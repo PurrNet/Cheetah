@@ -106,7 +106,8 @@ static int find(const numbering_list *all, const str name, const int64_t step)
 static int by_number(const void *a, const void *b)
 {
     const numbered_thing *x = a, *y = b;
-    return (x->number > y->number) - (x->number < y->number);
+    if (x->number != y->number) return x->number < y->number ? -1 : 1;
+    return (x->declared > y->declared) - (x->declared < y->declared);
 }
 
 // The things of a numbering, in the order of their numbers, each number's first
@@ -129,6 +130,7 @@ static void read_things(const program *prog, numbering *n)
                 one.parts = a;
             } else continue;
             one.number = (int)number;
+            one.declared = n->things.count;
             vec_push(n->things, one);
         }
     }

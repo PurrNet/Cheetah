@@ -331,4 +331,20 @@ PURR_TEST(numbered_refuses_a_damaged_layout)
     }
 }
 
+// One as short as a build's before numberings, whose types say they begin where a longer one's couldn't
+PURR_TEST(numbered_refuses_types_inside_the_layout)
+{
+    const uint32_t size = offsetof(purr_layout, numbering_count);
+    for (uintptr_t at = 0; at < size; at += 8u) {
+        uint8_t *block = calloc(1, sizeof(purr_layout));
+        PURR_REQUIRE(block != NULL);
+        const purr_layout root = {.match = {.input = -1}, .local = {.input = -1}};
+        memcpy(block, &root, size);
+        const uintptr_t types = at + 1u; // As a packed pointer is
+        memcpy(block + offsetof(purr_layout, types), &types, sizeof types);
+        PURR_CHECK(purr_layout_unpack(block, size) == NULL);
+        free(block);
+    }
+}
+
 #endif

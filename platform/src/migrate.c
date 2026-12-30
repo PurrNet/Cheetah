@@ -1656,6 +1656,8 @@ const purr_layout *purr_layout_unpack(void *block, const uint32_t size)
     if (!block || (uintptr_t)block % _Alignof(purr_layout) || size < offsetof(purr_layout, numbering_count)) return NULL;
     purr_layout *l = block;
     if (!unpack_pointer(b, size, (void *)&l->types, l->type_count, sizeof *l->types)) return NULL;
+    // Where they begin says whether it has numberings (purr_layout_numberings), which a file may be too short for
+    if (l->types && (const uint8_t *)l->types < b + offsetof(purr_layout, numbering_count)) return NULL;
     if (!unpack_pointer(b, size, (void *)&l->enums, l->enum_count, sizeof *l->enums)) return NULL;
     purr_layout_type *types = (purr_layout_type *)l->types;
     const uint32_t room = types ? (size - (uint32_t)((const uint8_t *)types - b)) / (uint32_t)sizeof *types : 0u;

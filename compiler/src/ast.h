@@ -2930,7 +2930,7 @@ const attribute *input_reads(const field *f); // [Reads("...")], NULL for none
 
 // What the numbers of a front end's assets, scenes and objects stand for (numberings.c)
 typedef struct numbered_thing {
-    int number;
+    int number, declared;   // `declared`: how many were before it
     const decl *scene;      // Its own, or NULL
     str key, name;
     const attribute *parts; // The [Numbered] whose values from the fourth on are its parts' keys and names, or NULL
