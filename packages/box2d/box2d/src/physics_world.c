@@ -920,6 +920,12 @@ void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 	b2Array_Clear( world->contactHitEvents );
 	b2Array_Clear( world->jointEvents );
 
+	// Purr: this step's alone (b2World_GetUnstableBody)
+	for ( int i = 0; i < world->workerCount; ++i )
+	{
+		world->taskContexts.data[i].unstableCount = 0;
+	}
+
 	world->profile = (b2Profile){ 0 };
 
 	b2TracyCZoneNC( world_step, "Step", b2_colorBox2DGreen, true );
@@ -1568,6 +1574,15 @@ b2JointEvents b2World_GetJointEvents( b2WorldId worldId )
 	int count = world->jointEvents.count;
 	b2JointEvents events = { world->jointEvents.data, count };
 	return events;
+}
+
+// Purr: see ../CHANGES.md
+int b2World_GetUnstableBody( b2WorldId worldId, b2BodyId* first )
+{
+	b2World* world = b2GetWorldFromId( worldId );
+	const b2TaskContext* total = world->taskContexts.data;
+	*first = total->unstableCount > 0 ? b2MakeBodyId( world, total->unstableBodyId ) : b2_nullBodyId;
+	return total->unstableCount;
 }
 
 bool b2World_IsValid( b2WorldId id )

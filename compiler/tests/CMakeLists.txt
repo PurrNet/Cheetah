@@ -90,6 +90,23 @@ purr_e2e_test(row_blocks) # Loops that put a wide component's rows back sixteen 
 add_test(NAME purrc_row_blocks_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_row_blocks/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/row_blocks_codegen.cmake")
+purr_e2e_test(row_edits) # Edits of the row in a list's loop, in another Edit's block and in a query within: each finds the row as it is
+purr_e2e_test(row_blocks_cond) # Loops with a conditional observation or break still write in blocks, flushing only on the taken path
+add_test(NAME purrc_row_blocks_cond_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_row_blocks_cond/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/row_blocks_cond_codegen.cmake")
+purr_e2e_test(row_get) # world.Get<T>(row.entity) reads the query row's lanes or just-closed Edit directly
+add_test(NAME purrc_row_get_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_row_get/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/row_get_codegen.cmake")
+purr_e2e_test(inplace_elem) # mut var a = list[i]; ... list[i] = a; updates flat list elements in place when sound
+add_test(NAME purrc_inplace_elem_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_inplace_elem/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/inplace_elem_codegen.cmake")
+purr_e2e_test(flat_equal_groups) # Flat loop views share one length check for lists indexed by the same variable
+add_test(NAME purrc_flat_equal_groups_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_flat_equal_groups/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/flat_equal_groups_codegen.cmake")
 purr_e2e_test(tag_search) # Loops over queries that bind nothing, over many archetypes
 add_test(NAME purrc_tag_search_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_tag_search/game.c"
@@ -101,7 +118,7 @@ add_test(NAME purrc_row_lanes_codegen
         -P "${CMAKE_CURRENT_SOURCE_DIR}/row_lanes_codegen.cmake")
 # ...and as a debugger's build has them (purr's debug builds, SPLIT_PLUMBING): rows copied whole, a wide component's
 # columns from a loop, and its lanes handed to the rows functions as arrays
-foreach(wide kept_lanes wide_lanes row_lanes row_blocks)
+foreach(wide kept_lanes wide_lanes row_lanes row_blocks row_blocks_cond row_get)
     purr_add_game(purrc_e2e_${wide}_debug SPLIT_PLUMBING SOURCES e2e/${wide}.purr NAME game
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/${wide}_test.c)
     target_include_directories(purrc_e2e_${wide}_debug PRIVATE "${PROJECT_SOURCE_DIR}/tests")
@@ -166,6 +183,24 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_world_rows_held PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_world_rows_held PRIVATE PURR_ROWS_HELD_THREADS=1)
 endif()
+# Edits, systems, handlers, queries, views and a prefab of components that no entity ever has. Also as an engine's build has it
+foreach(name unstored unstored_embed)
+    set(embed)
+    if(name STREQUAL "unstored_embed")
+        set(embed EMBED)
+    endif()
+    purr_add_game(purrc_e2e_${name} ${embed} SOURCES e2e/unstored.purr NAME game
+        WARNINGS "system 'Steps' never runs: no entity matches its parameters"
+            "system 'Hands' never runs: no entity matches its parameters"
+            "system 'Packs' never runs: no entity matches its parameters"
+            "view 'Draw' never runs: no entity matches its parameters"
+            "view 'Confirms' never runs: no entity matches its parameters"
+            "event handler 'WhenPoked' never runs: no entity matches its parameters"
+            "event handler 'Slowly' never runs: no entity matches its parameters"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/unstored_test.c")
+    target_include_directories(purrc_e2e_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_${name} COMMAND purrc_e2e_${name})
+endforeach()
 purr_e2e_test(world_edit) # world.Edit<T>(e, name) { ... }: in place, put back however the block is left; Get/Set's results
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_world_edit PRIVATE purr_platform)
@@ -840,6 +875,24 @@ foreach(file identity-active-children.purr.expected objects.tprefab)
 endforeach()
 purr_e2e_test(identity_active_children SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_active_children/game.purr"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_active_children/objects.tprefab" e2e/identity_active_children_scene.purr)
+# ...and turned by nothing but a change of parent: rounds taken out from under a holder saved off and put back, in a game
+# with no SetActive (compiler/csharp/tests/identity-active-moved), with what Unity's build declares in bake.purr
+foreach(file identity-active-moved.purr.expected bake.purr objects.tprefab)
+    string(REPLACE "identity-active-moved.purr.expected" "game.purr" to "${file}")
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-active-moved/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/${to}" COPYONLY)
+endforeach()
+purr_e2e_test(identity_active_moved SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/game.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/bake.purr" "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/objects.tprefab"
+    e2e/identity_active_moved_scene.purr)
+# What is above the objects at the top of a Unity scene, which the match has under the scene's own entity
+# (compiler/csharp/tests/identity-scene-top), with what Unity's build declares: its own, and identity-active-moved's
+foreach(file identity-scene-top.purr.expected bake.purr objects.tprefab)
+    string(REPLACE "identity-scene-top.purr.expected" "game.purr" to "${file}")
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-scene-top/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_scene_top/${to}" COPYONLY)
+endforeach()
+purr_e2e_test(identity_scene_top SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_scene_top/game.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_scene_top/bake.purr" "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/bake.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_scene_top/objects.tprefab" e2e/identity_scene_top_scene.purr)
 # A game's ScriptableObjects as the build's data: what
 # compiler/csharp/tests/identity-assets lowers to, with its rows.tprefab for what Unity's bake writes of the assets
 foreach(file identity-assets.purr.expected rows.tprefab objects.tprefab)
@@ -1902,6 +1955,10 @@ purr_e2e_test(copied_causes)
 purr_e2e_test(copied_sites)
 
 purr_e2e_test(visibility_predicted) # A client's tick of its projection: its hidden spawns, groups and [Native] fields as the server's projection has them
+purr_add_game(purrc_e2e_visibility_embed EMBED SOURCES e2e/visibility_embed.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/visibility_embed_test.c")
+target_include_directories(purrc_e2e_visibility_embed PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_visibility_embed COMMAND purrc_e2e_visibility_embed)
 purr_e2e_test(visibility_hash_memo) # Projection hashes kept for what didn't change: every change shows
 # The same game and test with nothing kept from one projection hash to the next: the same hashes
 purr_add_game(purrc_e2e_visibility_hash_memo_off SOURCES e2e/visibility_hash_memo.purr NAME game
@@ -2090,6 +2147,7 @@ purr_e2e_test(skinned_asset_references) # Typed current-pack identities preserve
 purr_e2e_test(function_acts) # Functions and methods that send, spawn and change entities, as their callers would
 purr_e2e_test(component_values SOURCES e2e/component_values.purr e2e/component_values.tprefab) # Copied component and payload values
 purr_e2e_test(function_tasks) # ...and start tasks, in their callers' worlds and for their callers' entities
+purr_e2e_test(task_told_to_end) # A task that ends itself goes on to its next wait, and what it awaits to its end; a [Coroutine]'s waits
 purr_e2e_test(task_queries) # A task hands its query to a function: an async function's, an async handler's, before a wait and after
 purr_e2e_test(task_owner) # An entity's tasks counted and ended: all or one function's, from a system, a handler, a function, a task
 add_test(NAME purrc_task_pass_codegen # The pass is handed its tasks and looks at no other; Task.Count in its place
@@ -2888,7 +2946,7 @@ purr_e2e_test(tasks_flow)
 # The games that keep match handles also have each tick the handles' collector skips swept all the same, and stop
 # where that freed something.
 if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS)
-    foreach(name tasks tasks_flow task_handles function_tasks task_owner task_queries task_collect task_unstarted task_stops task_visibility visibility_waits
+    foreach(name tasks tasks_flow task_handles function_tasks task_owner task_told_to_end task_queries task_collect task_unstarted task_stops task_visibility visibility_waits
             task_for_entity task_query_own intake_fields)
         add_test(NAME purrc_e2e_${name}_checked COMMAND purrc_e2e_${name})
         set_tests_properties(purrc_e2e_${name}_checked PROPERTIES ENVIRONMENT "PURR_TASKS_CHECK=1")
@@ -2909,10 +2967,12 @@ add_test(NAME purrc_text_order_codegen
 purr_e2e_test(lists)
 purr_e2e_test(lists_held) # Lists in structs, and what stands in for lists inside lists
 purr_e2e_test(lists_big SOURCES e2e/lists_big.purr e2e/lists_big_c.c) # Lists in chunks, and C reading them
+purr_e2e_test(lists_from_names) # A list, a map or an array written out from names has copies of what they name
 purr_e2e_test(lists_resize) # Resize: a list sized in one call, a few elements or chunks of them
 purr_e2e_test(inner_lists) # A list in a list's element or a map's value, handed to a function that changes it, and sorted
 purr_e2e_test(lists_in_place) # A list read where it is written, whose type is its values'
 purr_e2e_test(lists_own) # A function's own lists added to and removed from where they are
+purr_e2e_test(lists_two_names) # One thing by two `mut` names, and a list of it only read
 purr_e2e_test(lists_out SOURCES e2e/lists_out.purr e2e/lists_out_c.c) # `out List<T>`: lists C makes
 purr_e2e_test(resident SOURCES e2e/resident.purr e2e/resident_c.c) # A match singleton's Resident field: a C library's state as the world's pages
 purr_e2e_test(out_params SOURCES e2e/out_params.purr e2e/out_params_c.c) # `out` parameters and arguments, as C#'s
@@ -3035,6 +3095,21 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_row_heaps PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_row_heaps PRIVATE PURR_ROW_HEAPS_THREADS=1)
 endif()
+# ...and of the systems whose rows purrc finds out last can go to threads (position of their own entities, a component
+# read of entities that aren't theirs): each changes an owner no other system does. Built as a debugger's build too,
+# whose systems are worked out a second time
+purr_e2e_test(moving_heaps)
+purr_add_game(purrc_e2e_moving_heaps_debug SPLIT_PLUMBING SOURCES e2e/moving_heaps.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/moving_heaps_test.c)
+target_include_directories(purrc_e2e_moving_heaps_debug PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_moving_heaps_debug COMMAND purrc_e2e_moving_heaps_debug)
+foreach(target purrc_e2e_moving_heaps purrc_e2e_moving_heaps_debug)
+    purr_test_parallel_work(${target} 1)
+    if(PURR_PLATFORM)
+        target_link_libraries(${target} PRIVATE purr_platform)
+        target_compile_definitions(${target} PRIVATE PURR_MOVING_HEAPS_THREADS=1)
+    endif()
+endforeach()
 purr_e2e_test(row_grids) # ...and its rows' grids: new chunks, cells set and zeroed, grids replaced and copied, a parallel loop, one thread's world
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_row_grids PRIVATE purr_platform)
@@ -4004,7 +4079,8 @@ endforeach()
 # a test of a reference with the read it guards made one look (identity-tested: each form with the entity there,
 # gone, and for a reference that names nothing), and properties whose `get` is a function handed what it reaches
 # (identity-getters: the reference, the Transform, another component, the clock, through a reference, on a row), and
-# later calls and coroutines cancelled and stopped by their names (identity-stops), and LINQ's chains as the loops
+# later calls and coroutines cancelled and stopped by their names (identity-stops), and what each kind of wait takes and
+# how far a coroutine stopped by its own code goes on (identity-waits), and LINQ's chains as the loops
 # they lower to (identity-chains), and .NET's lists, queues, stacks, sets, dictionaries and text
 # (identity-lists), and the small forms a script has (identity-small: a parameter assigned to, a struct's
 # constructor, an infinity kept and worked on, a log line with a format; identity-small-unity: a coroutine's
@@ -4055,7 +4131,7 @@ endforeach()
 # the Purr its test's C# must lower to, so no dotnet is needed, and it runs on every
 # platform the suites do.
 foreach(name IN ITEMS identity_messages identity_clock identity_coroutines identity_properties identity_nulls identity_math
-        identity_joins identity_tested identity_getters identity_stops identity_chains identity_linq_entities identity_lists
+        identity_joins identity_tested identity_getters identity_stops identity_waits identity_chains identity_linq_entities identity_lists
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
         identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given

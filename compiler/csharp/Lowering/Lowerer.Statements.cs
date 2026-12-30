@@ -339,8 +339,7 @@ namespace PurrNet.Cheetah.CSharp
                     return "continue;";
                 // A coroutine's wait that is one line: `if (done) yield break;`, `while (busy) yield return null;`
                 case YieldStatementSyntax y when Yielded(y) is List<string> lines:
-                    return lines.Count == 1 && !lines[0].StartsWith("while", StringComparison.Ordinal)
-                        && (y.IsKind(SyntaxKind.YieldBreakStatement) || StoppedCheck() == null) ? lines[0] : null;
+                    return lines.Count == 1 && (y.IsKind(SyntaxKind.YieldBreakStatement) || StoppedCheck() == null) ? lines[0] : null;
             }
             return null;
         }
@@ -497,7 +496,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsCollection(m.ContainingType, "Dictionary") && m.Name == "Add" && call.ArgumentList.Arguments.Count == 2 && Hinted(call, m))
                     return Expression(access.Expression) + "[" + Expression(call.ArgumentList.Arguments[0].Expression) + "] = " + Expression(call.ArgumentList.Arguments[1].Expression) + ";";
             }
-            return Expression(e) + ";";
+            string said = Expression(e);
+            return e is ConditionalAccessExpressionSyntax && said.EndsWith("}", StringComparison.Ordinal) ? said : said + ";"; // (`b?.transform.SetParent(p);`, two lines of its own: ChainedCall)
         }
 
         string Return(ExpressionSyntax value)

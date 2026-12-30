@@ -716,7 +716,9 @@ void Ride(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character,
     }
     float3 at = body.position + body.velocity * time.dt;
     float3 arm = at - under.stepPosition;
-    mut float3 ride = (under.velocity + Math.Cross(under.angularVelocity, arm)) * time.dt;
+    // One its game moves is sent there over the step, after this: what it's to go is said by its place, and its velocity
+    // is how fast it went in the last
+    mut float3 ride = (Box3D.OwnVelocity(under) + Math.Cross(Box3D.OwnAngularVelocity(under), arm)) * time.dt;
     if (under.position != under.stepPosition || under.rotation.value != under.stepRotation.value)
         ride = under.position + Math.Rotate(under.rotation, Math.Rotate(Math.Inverse(under.stepRotation), arm)) - at;
     character.floorVelocity = ride / time.dt;

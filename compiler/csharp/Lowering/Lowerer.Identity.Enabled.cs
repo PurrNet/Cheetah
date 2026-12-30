@@ -261,6 +261,42 @@ namespace PurrNet.Cheetah.CSharp
                 yield return tag;
         }
 
+        // ---- A Start of a script that is off as it would start ----
+
+        // Unity starts a script before its first frame on. One turned off before its `Spawned` came (`enabled = false;`
+        // in its Awake, or on the line after it was made) never started, so where a script can be enabled again its
+        // class's Start asks in its first lines whether it is off, and marks it Unstarted as one saved off is: it starts
+        // as it is first enabled (ActiveStarts). It sends itself that start too, for one whose turn on was asked for
+        // already and came with nothing to say it never started: the copy finds it on, or leaves it held back.
+        INamedTypeSymbol HeldScript() =>
+            WritesStart() && SwitchedRoot(code.Method.ContainingType) is INamedTypeSymbol root && scriptsOn.Contains(root) ? root : null;
+
+        void ScriptStartPrelude(SyntaxNode syntax, int depth)
+        {
+            if (!(HeldScript() is INamedTypeSymbol root) || !WritesStart(syntax))
+                return;
+            string world = code.WorldName, unstarted = ScriptWord(root, "Unstarted");
+            Line(depth, "if (" + world + ".Has<" + ScriptWord(root, "Disabled") + ">(this))");
+            Line(depth, "{");
+            if (turning == Turning.StartOn)
+                Line(depth + 1, "this.Add(" + unstarted + ");");
+            else
+            {
+                Line(depth + 1, "if (!" + world + ".Has<" + unstarted + ">(this))");
+                Line(depth + 1, "{");
+                Line(depth + 2, "this.Add(" + unstarted + ");");
+                Line(depth + 2, "this.Send(" + StartEvent(code.Method.ContainingType) + " { });");
+                Line(depth + 1, "}");
+            }
+            Line(depth + 1, "return;");
+            Line(depth, "}");
+            if (turning == Turning.StartOn)
+                Line(depth, "this.Remove(" + unstarted + ");");
+        }
+
+        // ...with the World, where the method has none of its own
+        bool ScriptStartWorld(string kind) => kind == "event" && HeldScript() != null && code.World == Access.None;
+
         // ---- What is declared ----
 
         // After a class's component, where it is the top of a switched lineage: its tags and the events of its turns.

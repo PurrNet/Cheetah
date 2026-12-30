@@ -8289,6 +8289,10 @@ struct purr_client {
     void *correction_previous;
     void *correction_after;
     void *correction_after_previous;
+    void *correction_spare[2];
+    uint32_t correction_spare_count;
+    bool correction_after_live;
+    bool correction_after_prev_live;
     bool correction_pending;
     bool correction_reset;
 
@@ -8512,20 +8516,37 @@ static void note_download(purr_client *c, const uint32_t number, const uint8_t *
 }
 
 
+static void release_view_world(purr_client *c, void **slot)
+{
+    void *world = *slot;
+    if (!world) return;
+    *slot = NULL;
+    free_world(c->game, world);
+    if (c->correction_spare_count < 2u) {
+        memset(world, 0, c->game->world_size);
+        c->correction_spare[c->correction_spare_count++] = world;
+    } else {
+        free(world);
+    }
+}
+
+static void free_view_correction_spares(purr_client *c)
+{
+    for (uint32_t i = 0; i < c->correction_spare_count; i++) {
+        free(c->correction_spare[i]);
+        c->correction_spare[i] = NULL;
+    }
+    c->correction_spare_count = 0;
+}
+
 static void discard_view_correction(purr_client *c)
 {
-    free_world(c->game, c->correction_before);
-    free_world(c->game, c->correction_previous);
-    free_world(c->game, c->correction_after);
-    free_world(c->game, c->correction_after_previous);
-    free(c->correction_before);
-    free(c->correction_previous);
-    free(c->correction_after);
-    free(c->correction_after_previous);
-    c->correction_before = NULL;
-    c->correction_previous = NULL;
-    c->correction_after = NULL;
-    c->correction_after_previous = NULL;
+    release_view_world(c, &c->correction_before);
+    release_view_world(c, &c->correction_previous);
+    release_view_world(c, &c->correction_after);
+    release_view_world(c, &c->correction_after_previous);
+    c->correction_after_live = false;
+    c->correction_after_prev_live = false;
     c->correction_pending = false;
     c->correction_reset = false;
 }
@@ -8546,42 +8567,131 @@ static bool presented_retained(const purr_client *c)
         && c->ahead - first < c->ring;
 }
 
-// Called only for a replay overwrite, never ordinary advancement. Keep both
-// old endpoints once, even when an update replays the same tick repeatedly.
+// Moves a world out of `c->worlds[slot]` into `*dst` and replaces the ring slot
+// with a blank world, avoiding a cold copy_world for view correction snapshots.
+static bool steal_ring_world(purr_client *c, const uint32_t slot, void **dst)
+{
+    void *blank = c->correction_spare_count ? c->correction_spare[--c->correction_spare_count]
+        : calloc(1, c->game->world_size);
+    if (!blank) {
+        c->correction_reset = true;
+        return false;
+    }
+    *dst = c->worlds[slot];
+    c->worlds[slot] = blank;
+    return true;
+}
+
+// Copies a still-in-ring endpoint only if finish_view_correction needs a
+// separate before-snapshot for an endpoint that was never overwritten.
+static bool copy_ring_world(purr_client *c, const uint32_t tick, void **dst)
+{
+    void *copy = c->correction_spare_count ? c->correction_spare[--c->correction_spare_count]
+        : calloc(1, c->game->world_size);
+    if (!copy) {
+        c->correction_reset = true;
+        return false;
+    }
+    c->game->copy_world(copy, world_at(c, tick));
+    *dst = copy;
+    return true;
+}
+
+// Called only for a replay overwrite, never ordinary advancement. Steal each
+// old endpoint out of the ring once before its first overwrite in the update;
+// an endpoint that is never overwritten stays in `c->worlds` until finished.
 static void capture_view_correction(purr_client *c, const uint32_t tick)
 {
-    if (!c->desc.correct_views || !c->presented || c->correction_pending
-        || (tick != c->presented_tick && (!c->presented_previous || tick != c->presented_tick - 1u))) return;
-    c->correction_pending = true;
-    if (!presented_retained(c)) {
-        c->correction_reset = true;
-        return;
+    if (!c->desc.correct_views || !c->presented || c->correction_reset) return;
+    const bool is_cur = tick == c->presented_tick;
+    const bool is_prev = c->presented_previous && tick == c->presented_tick - 1u;
+    if (!is_cur && !is_prev) return;
+    if (!c->correction_pending) {
+        c->correction_pending = true;
+        if (!presented_retained(c)) {
+            c->correction_reset = true;
+            return;
+        }
     }
-    const purr_game *g = c->game;
-    c->correction_before = calloc(1, g->world_size);
-    if (c->presented_previous) c->correction_previous = calloc(1, g->world_size);
-    if (!c->correction_before || (c->presented_previous && !c->correction_previous)) {
-        free(c->correction_before);
-        free(c->correction_previous);
-        c->correction_before = NULL;
-        c->correction_previous = NULL;
-        c->correction_reset = true;
-        return;
+    void **dst = is_cur ? &c->correction_before : &c->correction_previous;
+    if (!*dst) (void)steal_ring_world(c, tick % c->ring, dst);
+}
+
+// Before freeing `c->worlds[tick % c->ring]` without replacing it (in-place
+// replay skipping intermediate ticks), steal any correction endpoint still
+// living in that ring slot — including when `tick` itself is that endpoint.
+static void preserve_view_before_free(purr_client *c, const uint32_t tick)
+{
+    if (!c->correction_pending || c->correction_reset) return;
+    const uint32_t slot = tick % c->ring;
+    if (slot == c->presented_tick % c->ring) {
+        if (!c->correction_before) (void)steal_ring_world(c, slot, &c->correction_before);
+        else if (c->correction_after_live && !c->correction_after) (void)steal_ring_world(c, slot, &c->correction_after);
     }
-    g->copy_world(c->correction_before, world_at(c, c->presented_tick));
-    if (c->presented_previous) g->copy_world(c->correction_previous, world_at(c, c->presented_tick - 1u));
+    if (c->presented_previous && slot == (c->presented_tick - 1u) % c->ring) {
+        if (!c->correction_previous) (void)steal_ring_world(c, slot, &c->correction_previous);
+        else if (c->correction_after_prev_live && !c->correction_after_previous)
+            (void)steal_ring_world(c, slot, &c->correction_after_previous);
+    }
+}
+
+// Before overwriting `c->worlds[tick % c->ring]` for another tick,
+// preserve any correction endpoint still living in that ring slot.
+static void preserve_view_slot(purr_client *c, const uint32_t tick)
+{
+    if (!c->correction_pending || c->correction_reset) return;
+    const uint32_t slot = tick % c->ring;
+    if (tick != c->presented_tick && slot == c->presented_tick % c->ring) {
+        if (!c->correction_before) (void)steal_ring_world(c, slot, &c->correction_before);
+        else if (c->correction_after_live && !c->correction_after) (void)steal_ring_world(c, slot, &c->correction_after);
+    }
+    if (c->presented_previous && tick != c->presented_tick - 1u && slot == (c->presented_tick - 1u) % c->ring) {
+        if (!c->correction_previous) (void)steal_ring_world(c, slot, &c->correction_previous);
+        else if (c->correction_after_prev_live && !c->correction_after_previous)
+            (void)steal_ring_world(c, slot, &c->correction_after_previous);
+    }
+}
+
+// Before growing `c->worlds`, steal any correction endpoint older than `oldest`
+// (which room_ahead does not copy into the resized ring).
+static void preserve_view_before_grow(purr_client *c, const uint32_t oldest)
+{
+    if (!c->correction_pending || c->correction_reset) return;
+    if (c->presented_tick < oldest) {
+        const uint32_t slot = c->presented_tick % c->ring;
+        if (!c->correction_before) (void)steal_ring_world(c, slot, &c->correction_before);
+        else if (c->correction_after_live && !c->correction_after) (void)steal_ring_world(c, slot, &c->correction_after);
+    }
+    if (c->presented_previous && c->presented_tick - 1u < oldest) {
+        const uint32_t slot = (c->presented_tick - 1u) % c->ring;
+        if (!c->correction_previous) (void)steal_ring_world(c, slot, &c->correction_previous);
+        else if (c->correction_after_prev_live && !c->correction_after_previous)
+            (void)steal_ring_world(c, slot, &c->correction_after_previous);
+    }
 }
 
 static void finish_view_correction(purr_client *c)
 {
     if (!c->correction_pending) return;
+    if (!c->correction_reset) {
+        if (!c->correction_before && !c->correction_previous) c->correction_reset = true;
+        else {
+            if (!c->correction_before) (void)copy_ring_world(c, c->presented_tick, &c->correction_before);
+            if (!c->correction_reset && c->presented_previous && !c->correction_previous)
+                (void)copy_ring_world(c, c->presented_tick - 1u, &c->correction_previous);
+        }
+    }
     const bool reset = c->correction_reset || !c->correction_before;
+    const void *after = reset ? NULL : c->correction_after ? c->correction_after
+        : c->correction_after_live ? world_at(c, c->presented_tick) : c->correction_before;
+    const void *after_prev = reset || !c->presented_previous ? NULL
+        : c->correction_after_previous ? c->correction_after_previous
+        : c->correction_after_prev_live ? world_at(c, c->presented_tick - 1u) : c->correction_previous;
     const purr_view_correction correction = {
         .before = reset ? NULL : c->correction_before,
         .before_previous = reset ? NULL : c->correction_previous,
-        .after = reset ? NULL : c->correction_after ? c->correction_after : c->correction_before,
-        .after_previous = reset ? NULL : c->correction_after_previous
-            ? c->correction_after_previous : c->correction_previous,
+        .after = after,
+        .after_previous = after_prev,
         .tick = c->presented_tick,
         .alpha = c->presented_alpha,
         .reset = reset,
@@ -8591,21 +8701,18 @@ static void finish_view_correction(purr_client *c)
     discard_view_correction(c);
 }
 
-// A catch-up update may confirm past the displayed pair and reuse its ring
-// slots before the callback. Keep each reconstructed endpoint as it changes;
-// an endpoint not rewritten is still the copied old endpoint.
+// Reconstructed endpoints stay in `c->worlds` until finish_view_correction
+// unless a catch-up update reuses their ring slot (preserve_view_slot).
 static void finish_view_rewrite(purr_client *c, const uint32_t tick)
 {
-    if (!c->correction_pending || c->correction_reset || !c->correction_before) return;
-    void **after = tick == c->presented_tick ? &c->correction_after
-        : c->presented_previous && tick == c->presented_tick - 1u ? &c->correction_after_previous : NULL;
-    if (!after) return;
-    if (!*after) *after = calloc(1, c->game->world_size);
-    if (!*after) {
-        c->correction_reset = true;
-        return;
+    if (!c->correction_pending || c->correction_reset) return;
+    if (tick == c->presented_tick) {
+        release_view_world(c, &c->correction_after);
+        c->correction_after_live = true;
+    } else if (c->presented_previous && tick == c->presented_tick - 1u) {
+        release_view_world(c, &c->correction_after_previous);
+        c->correction_after_prev_live = true;
     }
-    c->game->copy_world(*after, world_at(c, tick));
 }
 
 static void drop_base(purr_client *c)
@@ -9952,6 +10059,7 @@ static bool room_ahead(purr_client *c)
     if (c->ahead + 1u - oldest < c->ring) return true;
     const uint32_t most = c->w.prediction * 2u + 4u;
     if (c->ring >= most) return false;
+    preserve_view_before_grow(c, oldest);
     const uint32_t ring = c->ring * 2u > most ? most : c->ring * 2u;
     void **worlds = calloc(ring, sizeof *worlds);
     bool *moved = calloc(c->ring, sizeof *moved);
@@ -10033,6 +10141,7 @@ static void mirror_tick(purr_server *s, const uint32_t tick, const bool heard)
         purr_hearing_confirm(&c->hearing, tick);
     }
     if (!room_ahead(c)) return; // Behind: it takes the world whole (mirror_play)
+    preserve_view_slot(c, tick + 1u);
     s->game->copy_world(world_at(c, tick + 1u), s->world);
     c->verified = c->ahead = tick + 1u;
     if (c->sampled < c->ahead) skip_inputs(c, c->ahead);
@@ -10579,6 +10688,7 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
 static void run_predicted(purr_client *c, const uint32_t tick)
 {
     const purr_game *g = c->game;
+    preserve_view_slot(c, tick + 1u);
     void *world = world_at(c, tick + 1u);
     g->copy_world(world, world_at(c, tick));
     run_predicted_in(c, world, tick, true);
@@ -10677,7 +10787,10 @@ static void predict_from(purr_client *c, uint32_t from)
     }
     if (try_in_place && keep_from > from + 1u && (c->replay_work || (c->replay_work = calloc(1, g->world_size)))) {
         for (uint32_t t = from + 1u; t < keep_from; t++) {
-            if (world_kept(c, t)) free_world(g, world_at(c, t));
+            if (world_kept(c, t)) {
+                preserve_view_before_free(c, t);
+                free_world(g, world_at(c, t));
+            }
         }
         g->copy_world(c->replay_work, world_at(c, from));
         c->skipped_from = from + 1u;
@@ -10692,6 +10805,7 @@ static void predict_from(purr_client *c, uint32_t from)
                 break;
             }
         }
+        preserve_view_slot(c, keep_from);
         void **dst = &c->worlds[keep_from % c->ring];
         void *old = *dst;
         *dst = c->replay_work;
@@ -11153,12 +11267,14 @@ static void load_snapshot(purr_client *c)
             c->taken_size = kept_size;
         }
         capture_view_correction(c, from + 1u);
+        if (c->correction_pending && tick != from + 1u) capture_view_correction(c, tick);
         for (uint32_t t = from; t < tick; t++) suppress_guessed_lifecycle(c, t);
         hear_authoritative_events(c, &journal, UINT32_MAX);
         purr_event_log_free(&journal);
         const pending_frame transition = {.destroyed = destroyed, .destroyed_count = destroyed_count};
         hear_visibility_tick(c, world, world_at(c, from), &transition, tick - 1u);
         free(destroyed);
+        preserve_view_slot(c, tick);
         g->copy_world(world_at(c, tick), world);
         free_world(g, world);
         free(world);
@@ -11736,6 +11852,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
                 c->game->copy_world(c->near_kept, world_at(c, tick + 1u));
             }
             if (tick < c->ahead && world_kept(c, tick + 1u)) capture_view_correction(c, tick + 1u);
+            preserve_view_slot(c, tick + 1u);
             c->game->copy_world(world_at(c, tick + 1u), world_at(c, tick));
             if (tick + 1u == c->skipped_from && c->skipped_from < c->skipped_to) c->skipped_from++;
             if (profile) profile->again = true;
@@ -12548,6 +12665,7 @@ void purr_client_destroy(purr_client *c)
     stop_receiving(c);
     free(c->early_chunks);
     discard_view_correction(c);
+    free_view_correction_spares(c);
     purr_hearing_free(&c->hearing);
     purr_event_log_free(&c->start_heard);
     drop_base(c);
@@ -15068,6 +15186,7 @@ static void commit_client(purr_client *c, const purr_game *g, client_migration *
 {
     reset_view_correction(c);
     finish_view_correction(c);
+    free_view_correction_spares(c);
     const bool room = c->consensus && c->state != PURR_SESSION_OFFLINE;
     const bool another = room && memcmp(purr_game_simulation(c->game), purr_game_simulation(g), 32) != 0;
     if (room) consensus_drop_retained(c);

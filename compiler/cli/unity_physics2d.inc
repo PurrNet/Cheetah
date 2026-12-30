@@ -1145,15 +1145,16 @@ static bool physics2d_used_by_effector(const owned *collider)
 // Which of an object's colliders' shapes (`all`) are its entity's own, into `own`: the first of each of Box2D's forms
 // (an entity has one shape of each), and beside a PlatformEffector2D only those as one-way as the first is, Used By
 // Effector or not, since the entity's OneWay is all its shapes'. Each other is a part of its own. Where code tells the
-// object's colliders apart (physics2d_apart), the first shape of the first of them is the entity's alone. Whether any is
-// a part
+// object's colliders apart (physics2d_apart), the first shape of the first of them is the entity's alone; so is the first
+// of one cut into pieces, whose other pieces are that entity's too (physics2d_piece_put), where it comes first, and one that
+// comes later has none of its pieces the entity's. Whether any is a part
 static bool physics2d_own(const node *n, const physics2d_collider *all, const int count, bool *own)
 {
     const bool platform = physics2d_platform(n) != NULL, apart = physics2d_apart(n);
-    const bool first = count > 0 && physics2d_used_by_effector(all[0].o);
+    const bool first = count > 0 && physics2d_used_by_effector(all[0].o), cut = count > 0 && all[0].piece > 0;
     bool had[PHYSICS2D_FORMS] = {false}, parts = false;
     for (int i = 0; i < count; i++) {
-        own[i] = !had[all[i].shape.form] && (!apart || i == 0) && (!platform || physics2d_used_by_effector(all[i].o) == first);
+        own[i] = !had[all[i].shape.form] && (!apart || i == 0) && (cut ? i == 0 : all[i].piece == 0) && (!platform || physics2d_used_by_effector(all[i].o) == first);
         if (own[i]) had[all[i].shape.form] = true;
         else parts = true;
     }
@@ -1972,6 +1973,27 @@ static void physics2d_weight_put(emitter *e, const node *n, const owned *rb, con
     free(values.s);
 }
 
+// A piece of a collider cut into several (`all`'s `at`), but its first: the entity that has the first, by which the
+// simulation knows them as one collider (Box2D.PieceOf), so that a query gives it once, as Unity's does
+static void physics2d_piece_put(emitter *e, const node *n, const physics2d_collider *all, const bool *own, const int at, const int depth)
+{
+    if (all[at].piece <= 1) return;
+    int first = at;
+    while (all[first].piece > 1) first--; // (a collider's pieces are in turn: physics2d_colliders_of)
+    indent(&e->out, depth);
+    if (own[first]) {
+        char *path = joint_path(e, n);
+        putf(&e->out, "Box2D.PieceOf { collider = %s };\n", path);
+        free(path);
+        return;
+    }
+    char name[96];
+    physics_part_name(n, all[first].kind, all[first].place, all[first].piece, name, sizeof name);
+    char *path = path_to(e, n);
+    putf(&e->out, "Box2D.PieceOf { collider = %s%s%s };\n", path ? path : "", path ? "." : "", name);
+    free(path);
+}
+
 // An entity's 2D physics as the Box2D package's components: its Rigidbody2D's Body, or a static body of its
 // colliders' own, or for one under a Rigidbody2D a part of that body; then its colliders' shapes, the first of each
 // of Box2D's kinds its own and each after it a part of its own. With no Box2D in the build, an error that says to
@@ -2088,6 +2110,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         if (written[i]) continue;
         physics_part_begin(e, n, all[i].kind, all[i].place, all[i].piece, "Box2D.Part", depth);
         physics_part_mark(e, all[i].collider, all[i].piece > 0 ? all[i].piece - 1 : 0, depth + 1);
+        physics2d_piece_put(e, n, all, written, i, depth + 1);
         if (body && body != n) physics_part_hears(e, n, NULL, "Box2D", false, depth + 1, true); // A part's second, or piece
         if (body && body != n) active_body(e, n, depth + 1, "Box2D"); // Out of the body above it where its object is off
         const physics2d_shape *sh = &all[i].shape;

@@ -1219,7 +1219,8 @@ typedef struct decl {
     uint16_t heap_id;
     bool c_written;
     bool code_makes;     // A component code gives a value of its own (`Den { ... }`, `default`): one that reads it may read no entity's
-    bool heap_runs;      // ...and a system changes it in runs, each run's blocks in a heap of its own (system_heap_runs)
+    bool heap_runs;      // ...and a system changes it in runs, each run's blocks in a heap of its own (system_heap_runs;
+                         // set by analyze_parallelism)
     // A per-entity system that changes singletons only in statements nothing of its rows reads back: its rows
     // go to threads, and those statements run from a log in the rows' order (codegen.c, gather_codegen.inc;
     // set by analyze_parallelism)
@@ -1459,7 +1460,8 @@ typedef struct decl {
     unsigned preparation_reads; // Match/local scene metadata, propagated through helpers.
     bool reads_cameras;         // PurrPlayerCamera.Of, its own or a helper's: it's handed the match's world
     VEC(struct decl *) sent_events; // Preparation restrictions include synchronous event handlers.
-    bool task_cpu; // Reachable synchronous helper of async code: cooperative task stop checks.
+    bool waits_each;    // [Coroutine]: each await in it takes a tick at least, also of what is done at once (gen_wait_a_tick)
+    bool ended_by_name; // An async function or handler some Task.CancelAll names
 } decl;
 
 struct property {
