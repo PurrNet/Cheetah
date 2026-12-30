@@ -43,6 +43,10 @@ const text = read(log);
 check(/^Purr \S+, dev\.purrnet\.logtest, \S+ \S+, started \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC\r?\n/.test(text),
     `the log begins with the version, the game and the system: ${text.split('\n')[0]}`);
 check(text.includes('said before the end: end'), 'and has what it said');
+for (const [all, where] of [[first.err, 'on stderr'], [text, 'in the log']]) {
+    const [logged, said] = ['logged by a game', 'said before the end: end'].map(line => JSON.stringify(new RegExp(`${line}([\\r\\n]*)`).exec(all)?.[1]));
+    check(logged && logged === said, `what a game logs ends as any line does ${where} (${logged}, ${said})`);
+}
 check(folders().length === 0, 'and no crash folder');
 
 // The next keeps it as the previous run's

@@ -14,6 +14,7 @@
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <fcntl.h>
 #include <io.h>
 #elif !defined(__wasm__)
 #include <errno.h>
@@ -36,13 +37,22 @@ static void write_whole(FILE *stream, const char *text, const size_t size)
 {
     fflush(stream); // What it holds was said before this
 #if defined(_WIN32)
-    // With a \r before each \n, as the stream itself writes text
+    // With a \r before each \n where the stream itself writes one, which the log's doesn't (platform/src/log.c). Only setting a
+    // stream's mode tells what it was
+    _lock_file(stream);
+    const int mode = _setmode(_fileno(stream), _O_BINARY);
+    if (mode != -1) _setmode(_fileno(stream), mode);
+    _unlock_file(stream);
     size_t lines = 0, n = 0;
     for (size_t i = 0; i < size; i++) lines += text[i] == '\n';
     char *const out = malloc(size + lines + 1u);
-    if (!out) return;
+    if (!out) {
+        fwrite(text, 1, size, stream); // Not whole, but said
+        fflush(stream);
+        return;
+    }
     for (size_t i = 0; i < size; i++) {
-        if (text[i] == '\n') out[n++] = '\r';
+        if (text[i] == '\n' && mode != _O_BINARY) out[n++] = '\r';
         out[n++] = text[i];
     }
     const HANDLE to = (HANDLE)_get_osfhandle(_fileno(stream));
@@ -55,7 +65,8 @@ static void write_whole(FILE *stream, const char *text, const size_t size)
     fwrite(text, 1, size, stream);
     fflush(stream);
 #else
-    // A full pipe takes a long text in parts, so other threads and processes wait until it's all in (macOS can't lock a pipe)
+    // A full pipe takes a long text in parts, so other threads and processes wait until it's all in (but not on macOS, which can't
+    // lock a pipe)
     flockfile(stderr);
     const int to = fileno(stream);
     struct flock whole = {.l_type = F_WRLCK, .l_whence = SEEK_SET};

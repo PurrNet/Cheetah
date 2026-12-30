@@ -8,6 +8,7 @@
 // memory does (purr_memory_ran_out), without running out. Built with AddressSanitizer it
 // says so first: the sanitizer catches a crash before the log can.
 
+#include "purr/debug.h"
 #include "purr/page.h"
 #include "purr/platform.h"
 
@@ -28,6 +29,7 @@ int main(int argc, char **argv)
 #endif
     printf("log %s\n", path ? path : "(none)");
     fflush(stdout);
+    purr_debug_log("logged by a game");
     fprintf(stderr, "said before the end: %s\n", argv[2]);
     if (strcmp(argv[2], "crash") == 0) {
         volatile int *volatile nowhere = NULL;
