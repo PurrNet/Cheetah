@@ -23,5 +23,10 @@ public static class Rules
         var big = Spawn(new BigPup(), new Collar()).GetComponent<BigPup>();
         Spawn(new Scale { pal = big, pup = big, crate = crate });
         Spawn(new Collar());
+        Spawn(new Egg(), new Nest());
+        Spawn(new Worm());
+        Spawn(new Eel());
+        Spawn(new Leaf());
+        Spawn(new Feather());
     }
 }

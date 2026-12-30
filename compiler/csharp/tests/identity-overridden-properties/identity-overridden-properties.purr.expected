@@ -199,6 +199,41 @@ system Collar_Feed(mut Collar collar, mut World world)
 
 component Crate { }
 
+component Eel { }
+
+component Egg
+{
+    float room;
+}
+
+[Tick]
+system Egg_Look(mut Egg egg, World world)
+{
+    egg.room = -1;
+    if (world.Has<Nest>(this)) egg.room = (Nest_Room() at this);
+}
+
+component Feather { }
+
+component Leaf
+{
+    float fallen;
+}
+
+[Tick]
+system Leaf_Tick(with Leaf, without Feather)
+{
+    Leaf_Fall();
+}
+
+[Tick]
+system Feather_Tick(with Leaf, with Feather)
+{
+    Feather_Fall();
+}
+
+component Nest { }
+
 component Pup
 {
     int reach;
@@ -229,14 +264,19 @@ scene Main { }
 event(EarlySpawned) Rules_Setup(with Main)
 {
     var crate = Spawn(Crate);
-    Spawn(Scale { pal = Spawn(Blob, Beast, Collar), crate = crate, passing = Spawn(Blob, Beast) });
-    Spawn(Scale { pal = Spawn(Cat, Beast, Collar), crate = crate });
-    Spawn(Scale { pal = Spawn(Zoo.Cat, Beast), crate = crate });
+    Spawn(Scale { pal = Spawn(Blob, Beast, Collar, Transform), crate = crate, passing = Spawn(Blob, Beast, Transform) });
+    Spawn(Scale { pal = Spawn(Cat, Beast, Collar, Transform), crate = crate });
+    Spawn(Scale { pal = Spawn(Zoo.Cat, Beast, Transform), crate = crate });
     var pup = Spawn(Pup, Beast, Transform);
     Spawn(Scale { pal = pup, pup = pup, crate = crate });
     var big = Spawn(BigPup, Pup, Beast, Collar, Transform);
     Spawn(Scale { pal = big, pup = big, crate = crate });
     Spawn(Collar);
+    Spawn(Egg, Nest, Transform);
+    Spawn(Worm, Transform);
+    Spawn(Eel, Worm, Transform);
+    Spawn(Leaf, Transform);
+    Spawn(Feather, Leaf, Transform);
 }
 
 component Scale
@@ -353,6 +393,31 @@ system Scale_Passing(mut Scale scale, World world)
     if (scale.there == 8 && scale.gone == 0) scale.passing.Destroy();
 }
 
+component Worm
+{
+    int speed = 2;
+    float crawled;
+
+    int Speed
+    {
+        get
+        {
+            return speed;
+        }
+    }
+}
+
+command() Worm_Go(with Worm, with ownership)
+{
+    Worm_Crawl_any();
+}
+
+[Tick]
+system Worm_Tick(with Worm)
+{
+    Worm_Go();
+}
+
 int Cat_Legs() given (Beast beast)
 {
     return beast.size + 2;
@@ -393,6 +458,23 @@ float Beast_Edge() given (Transform transform, Beast beast)
     return transform.localPosition.y + beast.size;
 }
 
+float Nest_Room() given (Transform transform)
+{
+    return transform.localScale.x * 0.5;
+}
+
+void Leaf_Fall() given (mut Transform transform, mut Leaf leaf)
+{
+    transform.position += float3(0, -1, 0);
+    leaf.fallen = -transform.position.y;
+}
+
+void Feather_Fall() given (mut Transform transform, mut Leaf leaf)
+{
+    transform.position += float3(0, -1, 0) * 0.25;
+    leaf.fallen = -transform.position.y;
+}
+
 int Beast_Reach() given (Beast beast, World world, Entity self)
 {
     return world.ChildCount(self) * 10 + beast.size;
@@ -421,6 +503,12 @@ int Beast_Half() given (Beast beast)
 int Crate_Worth()
 {
     return Crate_Weight() + 1;
+}
+
+void Worm_Crawl() given (mut Transform transform, mut Worm worm)
+{
+    transform.position += float3(worm.Speed, 0, 0);
+    worm.crawled = transform.position.x;
 }
 
 int Pup_Count(int pairs)
@@ -498,6 +586,9 @@ int Beast_Half_any() given (Entity<Beast> self) = BigPup: BigPup_Half, Cat: Cat_
 
 // `IHeavy.Worth` called for an entity: the body that runs for its class
 int IHeavy_Worth_any() given (Entity self) = BigPup: BigPup_Worth, Blob: Blob_Worth, Cat: Cat_Worth, Pup: Pup_Worth, Zoo.Cat: Zoo_Cat_Worth, Crate: Crate_Worth;
+
+// `Worm.Crawl` called for an entity: the body that runs for its class
+void Worm_Crawl_any() given (Entity<Worm> self) = Eel: Eel_Crawl, Worm_Crawl;
 
 // `Beast.MaxHp` read of an entity: the property of its class
 int Beast_MaxHp_any() given (Entity<Beast> self, World world)
@@ -596,6 +687,17 @@ int BigPup_Half() given (Beast beast, BigPup bigPup)
 int Cat_Half() given (Beast beast, Cat cat)
 {
     return cat.MaxHp / 2;
+}
+
+void Eel_Crawl() given (mut Transform transform, mut Worm worm)
+{
+    transform.position += float3(Eel_Speed(), 0, 0);
+    worm.crawled = transform.position.x;
+}
+
+int Eel_Speed() given (Worm worm)
+{
+    return worm.speed * 3;
 }
 
 int Beast_Rank_BigPup() given (Beast beast)

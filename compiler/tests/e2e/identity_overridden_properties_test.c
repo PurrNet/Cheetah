@@ -110,5 +110,15 @@ PURR_TEST(identity_overridden_properties_read_of_their_class)
         PURR_CHECK(same(whose, "the health of one it feeds, and how often it did", (float)c.hp, big ? 304 : 0));
     }
     PURR_CHECK(collars == 4);
+
+    // Those whose Transform only another's code, a command or an override reaches
+    int moved = 0;
+    for (uint32_t i = 0; i < world.entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&world.entities, i);
+        if (purr_has_Egg(&world, e)) moved += same("the egg", "half the size of its nest", purr_get_Egg(&world, e).room, 0.5f);
+        if (purr_has_Worm(&world, e)) moved += same(purr_has_Eel(&world, e) ? "the eel" : "the worm", "the way it crawled", purr_get_Worm(&world, e).crawled, purr_has_Eel(&world, e) ? 24 : 8);
+        if (purr_has_Leaf(&world, e)) moved += same(purr_has_Feather(&world, e) ? "the feather" : "the leaf", "the way it fell", purr_get_Leaf(&world, e).fallen, purr_has_Feather(&world, e) ? 1 : 4);
+    }
+    PURR_CHECK(moved == 5);
     purr_world_free(&world);
 }
