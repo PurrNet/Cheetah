@@ -105,13 +105,26 @@ system Gate_order(mut Gate purrSelf, mut World purrWorld)
     var purrOnce10 = purrSelf.shots % 3;
     var purrOnce11 = Gate_found(1);
     purrSelf.marks[purrOnce10] = (purrWorld.Has<Gate>(purrOnce11) ? (Gate_raise(2) at purrOnce11) : 0);
-    purrWorld.Edit<Gate>(Gate_pick(1), purrEdit12)
+    var purrOnce12 = Gate_pick(1);
+    purrWorld.Edit<Gate>(purrOnce12, purrEdit13)
     {
-        purrEdit12.age = purrSelf.shots;
+        purrEdit13.age = purrSelf.shots;
     }
-    purrWorld.Edit<Gate>(purrSelf.other, purrEdit13)
+    purrWorld.Edit<Gate>(purrSelf.other, purrEdit14)
     {
-        purrEdit13.marks[purrSelf.age % 3] = purrSelf.shots;
+        purrEdit14.marks[purrSelf.age % 3] = purrSelf.shots;
+    }
+    var purrOnce15 = Gate_bump(1) % 3;
+    int purrValue16 = Gate_bump(2);
+    purrWorld.Edit<Gate>(purrSelf.other, purrEdit16)
+    {
+        purrEdit16.marks[purrOnce15] = purrValue16;
+    }
+    var purrOnce17 = Gate_pick(1);
+    int purrValue18 = (purrSelf.shots);
+    purrWorld.Edit<Gate>(purrOnce17, purrEdit18)
+    {
+        purrEdit18.pair.a = purrValue18;
     }
 }
 

@@ -2124,22 +2124,27 @@ export class Code {
      */
     private placeFirst(left: ts.Expression, right: ts.Expression, node: ts.Node, indent: number): void {
         const parts: ts.Expression[] = [];
-        let at = skipOuter(left);
-        for (; ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at); at = skipOuter(at.expression)) {
+        let at = skipOuter(left), another = false;
+        while (!another && (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at))) {
             if (ts.isElementAccessExpression(at)) parts.unshift(at.argumentExpression);
+            at = skipOuter(at.expression);
+            another = this.classes.isReference(at) && !this.ownReceiver(at);
         }
-        if (!this.acts(at)) {
+        another ||= ts.isIdentifier(at) && this.find(at.text)?.target?.kind === "edit";
+        if (!another && !this.acts(at)) {
             // Its own list's: what the value finds with `?.` is asked for on a line before, which may change the index
             if (!this.acts(right) || !holdsChain(right)) return;
             for (const part of parts.filter(p => this.acts(p) || readsState(p))) this.keptFirst(part, node, indent);
             return;
         }
         parts.unshift(at);
-        // (a value of more than a name is worked out before the Edit too: what it reads is what the place left)
-        const value = skipOuter(right), own = ts.isPropertyAccessExpression(value) && value.expression.kind === ts.SyntaxKind.ThisKeyword;
-        const last = this.acts(right) || !own && readsState(right) ? parts.length : parts.map(p => this.acts(p)).lastIndexOf(true);
+        // (a value that only reads, `(this.hp)` too, is worked out before the Edit: what it reads is what the place left)
+        const last = this.acts(right) || readsState(right) ? parts.length : parts.map(p => this.acts(p)).lastIndexOf(true);
         for (const [i, part] of parts.slice(0, last).entries()) {
-            if (!this.placed(part) || this.movedBy(part, [...parts.slice(i + 1), right])) this.keptFirst(part, node, indent);
+            const later = [...parts.slice(i + 1), right];
+            // (`this.other.hp = this.roll()`: whose it is stays, but for a roll that may put another there)
+            const named = part === at && /^[\w.!]+$/.test(at.getText());
+            if (named ? later.some(l => this.ctx.helpers.naming.movesIn(l, at)) : !this.placed(part) || this.movedBy(part, later)) this.keptFirst(part, node, indent);
         }
     }
 

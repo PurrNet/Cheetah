@@ -38,6 +38,8 @@ export class Gate extends Simulated {
         this.marks[this.shots % 3] = this.found(1)?.raise(2) ?? 0;
         this.pick(1).age = this.shots;
         this.other!.marks[this.age % 3] = this.shots;
+        this.other!.marks[this.bump(1) % 3] = this.bump(2);
+        this.pick(1).pair.a = (this.shots);
     }
 
     // A name for one that a list keeps has no line of its own, and a call that finds it has one
