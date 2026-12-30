@@ -13,7 +13,7 @@ namespace UnityEngine
         public Vector4 column2;
         public Vector4 column3;
 
-        public Matrix4x4(Vector4 column0, Vector4 column1, Vector4 column2, Vector4 column3)
+        public Matrix4x4(Vector4 column0, Vector4 column1, Vector4 column2, Vector4 column3) : this()
         {
             this.column0 = column0;
             this.column1 = column1;
@@ -27,7 +27,17 @@ namespace UnityEngine
         public static Matrix4x4 TRS(Vector3 position, Quaternion rotation, Vector3 scale) => default;
         public static Matrix4x4 Translate(Vector3 vector) => new Matrix4x4(new Vector4(1, 0, 0, 0), new Vector4(0, 1, 0, 0), new Vector4(0, 0, 1, 0), new Vector4(vector.x, vector.y, vector.z, 1));
 
+        public static Matrix4x4 Rotate(Quaternion q) => default;
+        public static Matrix4x4 Scale(Vector3 vector) => default;
+        public Vector3 MultiplyPoint(Vector3 point) => default;
+        public Vector3 MultiplyPoint3x4(Vector3 point) => default;
+        public Vector3 MultiplyVector(Vector3 vector) => default;
+        public Matrix4x4 inverse => default;
+        public Matrix4x4 transpose => default;
+        public float m00, m10, m20, m30, m01, m11, m21, m31, m02, m12, m22, m32, m03, m13, m23, m33;
+
         public static Matrix4x4 operator *(Matrix4x4 a, Matrix4x4 b) => default;
+        public static Vector4 operator *(Matrix4x4 a, Vector4 b) => default;
     }
 
     // UnityEngine.Rect: x and y from the top left in the GUI, as Purr's Rect's are.

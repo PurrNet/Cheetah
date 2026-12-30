@@ -70,7 +70,7 @@ namespace PurrNet.Cheetah.Unity
 
         const string PartName = "UnityColliderPart";
         static readonly string[] Shapes3D = { "Box3D.Box", "Box3D.Sphere", "Box3D.Capsule", "Box3D.HullCollider", "Box3D.MeshCollider", "Box3D.HeightFieldCollider" };
-        static readonly string[] Shapes2D = { "Box2D.Box", "Box2D.Circle", "Box2D.Capsule", "Box2D.Polygon", "Box2D.Segment" };
+        static readonly string[] Shapes2D = { "Box2D.Box", "Box2D.Circle", "Box2D.Capsule", "Box2D.Polygon", "Box2D.Segment", "Box2D.Pieces" };
         static readonly List<Component> mirroredFound = new List<Component>();
         readonly MirrorOf mirror3D = new MirrorOf(), mirror2D = new MirrorOf { Flat = true };
         int[] mirrorMost = Array.Empty<int>(); // By the packet's entity: how many colliders the match has of it, in the frame that asks

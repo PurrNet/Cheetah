@@ -65,7 +65,7 @@ namespace PurrNet.Cheetah.CSharp
                         entry.Why = $"`{field.Name}` is a {Describe(field.Type)}, which Unity can't save with the asset. Use a List or an array";
                         continue;
                     }
-                    if (IsUnityOwn(field.Type) && !prefabs.Contains(field))
+                    if ((IsUnityOwn(field.Type) || HoldsTiles(field.Type) && !tileFields.Contains(field.OriginalDefinition)) && !prefabs.Contains(field))
                     {
                         entry.Unity = true;
                         entry.Why = $"`{field.Name}` is a {Describe(field.Type)}, a Unity object that simulated code can't use";
@@ -119,7 +119,7 @@ namespace PurrNet.Cheetah.CSharp
         // the base's type could hold an asset of either), an abstract or a generic one. Null where it has.
         static string AssetClassRefusal(INamedTypeSymbol type, Compilation compilation)
         {
-            string fix = "Give each kind of asset its own class that derives directly from ScriptableObject.";
+            string fix = IsTileAsset(type) ? "Give each kind of tile its own class that derives directly from Tile." : "Give each kind of asset its own class that derives directly from ScriptableObject.";
             if (type.IsAbstract)
                 return $"`{type.Name}` is abstract, so simulated code can't use its assets. {fix}";
             if (type.IsGenericType)
@@ -152,6 +152,8 @@ namespace PurrNet.Cheetah.CSharp
             // Object.name, which a game reads of an asset; the game's own `name` field is that
             if (!layout.Any(f => f.Member.Name == "name"))
                 Line(1, "string name;");
+            if (IsTileAsset(symbol)) // (Unity.Tilemaps, TileRow)
+                Line(1, "Tiles.Tile " + TileOfRow + ";");
             var saved = model;
             foreach (var field in layout.Where(f => f.Type != null))
             {
@@ -174,6 +176,8 @@ namespace PurrNet.Cheetah.CSharp
             model = saved;
             From(syntax);
             Line(0, "}");
+            if (IsTileAsset(symbol)) // One that is no asset's, as a project may have none yet, and the rows are gone through
+                Line(0, "data " + symbol.Name + " " + symbol.Name + "_None { }");
         }
 
         // The data types written, for the facts (AssetFacts)
@@ -198,7 +202,7 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(first ? "\n" : ",\n");
                 first = false;
                 json.Append("    { \"name\": ").Append(Json(Qualified(type))).Append(", \"class\": ").Append(Json(MetadataName(type)))
-                    .Append(DevKey(type)).Append(", \"file\": ").Append(Json(path(span.Path))).Append(", \"line\": ").Append(span.StartLinePosition.Line + 1)
+                    .Append(IsTileAsset(type) ? ", \"tile\": true" : "").Append(DevKey(type)).Append(", \"file\": ").Append(Json(path(span.Path))).Append(", \"line\": ").Append(span.StartLinePosition.Line + 1)
                     .Append(",\n      \"fields\": [");
                 var held = AssetLayout(type).Where(f => f.Type != null).ToList();
                 for (int i = 0; i < held.Count; i++)
@@ -257,10 +261,10 @@ namespace PurrNet.Cheetah.CSharp
         // A name alone in a data type's method: the row's field, property or method, read through `self`.
         string AssetName(IdentifierNameSyntax id, ISymbol symbol)
         {
-            if (symbol == null || symbol.IsStatic || !(symbol is IFieldSymbol || symbol is IPropertySymbol) || !IsAssetClass(symbol.ContainingType)
+            if (symbol == null || symbol.IsStatic || !(symbol is IFieldSymbol || symbol is IPropertySymbol) || !IsAsset(symbol.ContainingType)
                 || id.Parent is MemberAccessExpressionSyntax through && through.Name == id || id.Parent is MemberBindingExpressionSyntax)
                 return null;
-            return AssetRead(id, symbol, "self");
+            return IsAssetClass(symbol.ContainingType) ? AssetRead(id, symbol, "self") : TileMember(id, symbol, symbol.ContainingType, null, "self");
         }
 
         // `item.maxStack`, `this.maxStack`, `item.name`, `item.Total`: a read of the row. Null for any other member.
@@ -269,6 +273,8 @@ namespace PurrNet.Cheetah.CSharp
             if (symbol.IsStatic || !(symbol is IFieldSymbol || symbol is IPropertySymbol))
                 return null;
             var receiver = model.GetTypeInfo(m.Expression).Type;
+            if (IsTileAsset(receiver)) // (Unity.Tilemaps)
+                return m.Expression is ThisExpressionSyntax ? TileMember(m, symbol, (INamedTypeSymbol)receiver, null, "self") : TileMember(m, symbol, (INamedTypeSymbol)receiver, Expression(m.Expression), null);
             if (!IsAssetClass(receiver))
                 return null;
             string row = m.Expression is ThisExpressionSyntax ? "self" : Expression(m.Expression);
@@ -300,6 +306,11 @@ namespace PurrNet.Cheetah.CSharp
             return row + "." + symbol.Name;
         }
 
+        // ...of an asset whose class is known, a tile or any other
+        string AssetReadOf(ExpressionSyntax at, ISymbol symbol, INamedTypeSymbol type, string asset) =>
+            IsTileAsset(type) ? TileMember(at, symbol, type, asset, null) : !IsAssetClass(symbol.ContainingType) ? symbol.Name == "name" ? Primary(asset) + ".name"
+                : RefuseAt(at, "PCS0533", $"`{type.Name}.{symbol.Name}` has no simulated version. {PlainInstead}") : AssetRead(at, symbol, asset);
+
         // `item.Worth(2)`: the row's function, `ItemData_Worth(item, 2)`. And what makes, copies or loads an asset at
         // run time, refused. Null for any other call.
         string AssetCall(InvocationExpressionSyntax call, IMethodSymbol method)
@@ -308,9 +319,8 @@ namespace PurrNet.Cheetah.CSharp
                 return refused;
             if (method.IsStatic || !IsAssetClass(method.ContainingType) || method.MethodKind != MethodKind.Ordinary)
                 return null;
-            string row = call.Expression is MemberAccessExpressionSyntax through
-                ? (through.Expression is ThisExpressionSyntax ? "self" : Expression(through.Expression))
-                : "self";
+            var on = ReceiverOf(call);
+            string row = on == null || on is ThisExpressionSyntax ? "self" : IsTileAsset(method.ContainingType) ? TileRow(method.ContainingType) + "(" + Expression(on) + ")" : Expression(on);
             var passed = new List<string> { row };
             Gives(Known(method.OriginalDefinition), call);
             Reach(method);
@@ -322,7 +332,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // A field or a property of an asset that is no object of Unity's: the row's, read or refused by the lowering
         static bool ReadsAsset(ISymbol symbol) =>
-            symbol != null && !symbol.IsStatic && IsAssetClass(symbol.ContainingType)
+            symbol != null && !symbol.IsStatic && IsAsset(symbol.ContainingType)
             && (symbol is IFieldSymbol f && !IsUnityOwn(f.Type) || symbol is IPropertySymbol p && !IsUnityOwn(p.Type));
 
         // A call of Unity's that makes, copies or loads an asset of the game's, which the build bakes once
@@ -336,7 +346,7 @@ namespace PurrNet.Cheetah.CSharp
             var made = method.ReturnType is IArrayTypeSymbol array ? array.ElementType : method.ReturnType;
             return (owner.Name == "Resources" && (method.Name == "Load" || method.Name == "LoadAll" || method.Name == "LoadAsync")
                     || owner.Name == "Object" && (method.Name == "Instantiate" || method.Name == "InstantiateAsync"))
-                && (IsAssetClass(made) || method.Parameters.Any(p => IsAssetClass(p.Type)));
+                && (IsAsset(made) || method.Parameters.Any(p => IsAsset(p.Type)));
         }
 
         string AssetCallRefused(InvocationExpressionSyntax call, IMethodSymbol method)
@@ -344,7 +354,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!AsksForAsset(method))
                 return null;
             var made = method.ReturnType is IArrayTypeSymbol array ? array.ElementType : method.ReturnType;
-            string type = IsAssetClass(made) ? made.Name : method.TypeArguments.FirstOrDefault()?.Name ?? "ScriptableObject";
+            string type = IsAsset(made) ? made.Name : method.TypeArguments.FirstOrDefault()?.Name ?? "ScriptableObject";
             switch (method.Name)
             {
                 case "CreateInstance":
@@ -364,7 +374,7 @@ namespace PurrNet.Cheetah.CSharp
         // A name that is a data type's row inside its own method: `this`
         string AssetThis(ThisExpressionSyntax t) =>
             t.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault() is TypeDeclarationSyntax type && model.GetDeclaredSymbol(type) is INamedTypeSymbol owner && IsAssetClass(owner)
-                ? "self" : null;
+                ? IsTileAsset(owner) ? "self." + TileOfRow : "self" : null;
 
         // A row's value where a condition is wanted (`if (item)`, `!item`): whether there is one.
         string AssetValue(ExpressionSyntax e)
@@ -372,15 +382,15 @@ namespace PurrNet.Cheetah.CSharp
             if (e is ParenthesizedExpressionSyntax || e is LiteralExpressionSyntax || e is DefaultExpressionSyntax || e is AssignmentExpressionSyntax || e is ConditionalExpressionSyntax)
                 return null;
             var info = model.GetTypeInfo(e);
-            if (!IsAssetClass(info.Type) || info.ConvertedType?.SpecialType != SpecialType.System_Boolean)
+            if (!IsAsset(info.Type) || info.ConvertedType?.SpecialType != SpecialType.System_Boolean)
                 return null;
             return "(" + Plain(e) + " != default)";
         }
 
         // `null` where a row goes, or compared with one: the row that is none
         bool AssetNull(LiteralExpressionSyntax literal) =>
-            IsAssetClass(model.GetTypeInfo(literal).ConvertedType)
-            || literal.Parent is BinaryExpressionSyntax compared && IsAssetClass(model.GetTypeInfo(compared.Left == literal ? compared.Right : compared.Left).Type);
+            IsAsset(model.GetTypeInfo(literal).ConvertedType)
+            || literal.Parent is BinaryExpressionSyntax compared && IsAsset(model.GetTypeInfo(compared.Left == literal ? compared.Right : compared.Left).Type);
 
         // Whether a place the code writes is reached through a row's field: `item.maxStack = 2`, `item.stats.hp++`,
         // `item.costs[0] = 1`, `item.tags.Add("x")`.
@@ -418,7 +428,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             for (var e = target; e != null; e = e is MemberAccessExpressionSyntax m ? m.Expression : e is ElementAccessExpressionSyntax el ? el.Expression : e is ParenthesizedExpressionSyntax p ? p.Expression : null)
                 if (e is MemberAccessExpressionSyntax member && model.GetSymbolInfo(member).Symbol is ISymbol s && !s.IsStatic && (s is IFieldSymbol || s is IPropertySymbol)
-                    && IsAssetClass(model.GetTypeInfo(member.Expression).Type))
+                    && IsAsset(model.GetTypeInfo(member.Expression).Type))
                     return true;
             return false;
         }

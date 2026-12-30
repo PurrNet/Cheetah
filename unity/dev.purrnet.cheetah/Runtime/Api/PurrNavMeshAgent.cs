@@ -293,5 +293,13 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static UnityEngine.AI.NavMeshObstacle Previous(this UnityEngine.AI.NavMeshObstacle obstacle) => throw PlainCSharp.Simulated("NavMeshObstacle.Previous");
 #endif
+
+#if PURR_UNITY_TILEMAP
+        /// <summary>
+        /// This tilemap as it was at the start of the tick: <c>was = ground.Previous().HasTile(cell);</c>. Reading it doesn't wait
+        /// for the methods of the tick that change its tiles, and it can't be changed.
+        /// </summary>
+        public static UnityEngine.Tilemaps.Tilemap Previous(this UnityEngine.Tilemaps.Tilemap map) => throw PlainCSharp.Simulated("Tilemap.Previous");
+#endif
     }
 }

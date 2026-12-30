@@ -401,6 +401,31 @@ namespace Godot
         public bool HasPoint(Vector2 point) => false;
     }
 
+    public struct Rect2I
+    {
+        public Vector2I Position;
+        public Vector2I Size;
+
+        public Rect2I(Vector2I position, Vector2I size) { Position = position; Size = size; }
+        public Rect2I(int x, int y, int width, int height) { Position = new Vector2I(x, y); Size = new Vector2I(width, height); }
+        public Vector2I End { get => new Vector2I(Position.X + Size.X, Position.Y + Size.Y); set => Size = new Vector2I(value.X - Position.X, value.Y - Position.Y); }
+        public int Area => Size.X * Size.Y;
+        public Vector2I GetCenter() => default;
+        public bool HasArea() => false;
+        public bool HasPoint(Vector2I point) => false;
+        public bool Intersects(Rect2I b) => false;
+        public bool Encloses(Rect2I b) => false;
+        public Rect2I Intersection(Rect2I b) => default;
+        public Rect2I Merge(Rect2I b) => default;
+        public Rect2I Expand(Vector2I to) => default;
+        public Rect2I Grow(int by) => default;
+        public Rect2I Abs() => default;
+        public static bool operator ==(Rect2I a, Rect2I b) => a.Position == b.Position && a.Size == b.Size;
+        public static bool operator !=(Rect2I a, Rect2I b) => !(a == b);
+        public override bool Equals(object obj) => obj is Rect2I o && this == o;
+        public override int GetHashCode() => 0;
+    }
+
     public static class Mathf
     {
         public const float Pi = 3.1415927f;

@@ -83,6 +83,7 @@ PCS0200 `Godot.Node2D.MoveLocalX()` >> Write `Position += Vector2.Right.Rotated(
 PCS0200 `Godot.Node2D.MoveLocalX()` >> `Position += Vector2.Right.Rotated(Rotation) * Scale.X * delta;`
 PCS0200 `Godot.Node2D.MoveLocalY()` >> `Position += Vector2.Down.Rotated(Rotation) * Scale.Y * delta;`
 PCS0200 `Godot.Node2D.MoveLocalY()` >> Write `Position += Vector2.Down.Rotated(Rotation) * delta;`.
+PCS0200 `EmitSignalStruck()` isn't supported in simulated code >> `View(() => EmitSignalStruck(...));`
 PCS0200 `Vector3[...]` can't use an index in simulated code. Use named components like `.X` or `.R`
 PCS0200 Wrap each part on its own, like `Mathf.PosMod(Speed.X, 2f)`
 PCS0200 Wrap each part on its own, like `Mathf.PosMod(Flat.X, 2f)`

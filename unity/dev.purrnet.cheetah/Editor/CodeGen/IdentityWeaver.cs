@@ -52,7 +52,7 @@ namespace PurrNet.Cheetah.CodeGen
         const int AsBytes = 0, AsWhole = 1, AsText = 2, AsNone = 3, AsReference = 4, AsRow = 5, AsPlayer = 6, AsFields = 7, AsLetter = 9, AsList = 16, InLocal = 32;
         const int AsCollection = 8;
         const string ListName = "System.Collections.Generic.List`1";
-        const string ShownKinds = "numbers, bools, enums, characters, text, Unity and Unity.Mathematics vectors, Entity, references to simulated classes and to a PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrAnimator, PurrNavMeshAgent, NavMeshObstacle, PurrCharacterController or CharacterController, ScriptableObject assets, structs and lists of them, and dictionaries and sets of plain values";
+        const string ShownKinds = "numbers, bools, enums, characters, text, Unity and Unity.Mathematics vectors, Entity, references to simulated classes and to a PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrAnimator, PurrNavMeshAgent, NavMeshObstacle, Tilemap, Grid, PurrCharacterController or CharacterController, ScriptableObject and tile assets, structs and lists of them, and dictionaries and sets of plain values";
 
         // A field of a simulated class that is the simulation's: the match's state, or this machine's ([Local])
         sealed class State
@@ -670,7 +670,10 @@ namespace PurrNet.Cheetah.CodeGen
             type != null && !type.IsArray && !type.IsByReference
             && (type.Namespace == Space
                 ? type.Name == "PurrRigidbody" || type.Name == "PurrRigidbody2D" || type.Name == "PurrWheelCollider" || type.Name == "PurrCar" || type.Name == "PurrAnimator" || type.Name == "PurrNavMeshAgent" || type.Name == "PurrCharacterController"
-                : type.Namespace == "UnityEngine" && type.Name == "CharacterController" || type.FullName == ObstacleType);
+                : type.Namespace == "UnityEngine" && type.Name == "CharacterController" || IsUnitys(type.FullName));
+
+        // ...and those that are Unity's own, which show what the match has of them
+        static bool IsUnitys(string type) => type == ObstacleType || type == TilemapType || type == GridType;
 
         // IdentityWeave's that finds the object of type `of` a reference names, and its that writes which entity one is
         MethodReference Referring(TypeReference of) => Generic(IsBody(of) ? "ReferBody" : IsThrough(of) ? "ReferThrough" : "Refer", 3, of);
@@ -719,14 +722,16 @@ namespace PurrNet.Cheetah.CodeGen
 
         // Whether a type is a ScriptableObject class of the game's, whose assets the build bakes as the rows of its
         // data type: a field of it holds its row's number, and plain C# is handed the asset (the lowering's rule,
-        // Lowerer.ScriptableObjects.cs: a class of the game's own deriving from Unity's ScriptableObject)
+        // Lowerer.ScriptableObjects.cs: a class of the game's own deriving from Unity's ScriptableObject). Or a tile, of
+        // the game's or not (Lowerer.Unity.Tilemaps.cs)
         bool IsRow(TypeReference type)
         {
             if (type == null || type.IsGenericParameter || type.IsArray || type.IsByReference || type.IsGenericInstance || type.IsValueType) return false;
             if (rowByName.TryGetValue(type.FullName, out var known)) return known;
             var found = Resolve(type);
             known = false;
-            if (found != null && found.IsClass && !found.HasGenericParameters && Own(found))
+            for (var at = found; at != null && !known; at = at.BaseType == null ? null : Resolve(at.BaseType)) known = at.FullName == TileType;
+            if (!known && found != null && found.IsClass && !found.HasGenericParameters && Own(found))
             {
                 for (var at = found.BaseType == null ? null : Resolve(found.BaseType); at != null; at = at.BaseType == null ? null : Resolve(at.BaseType))
                 {
@@ -2195,8 +2200,9 @@ namespace PurrNet.Cheetah.CodeGen
                 // its PurrRigidbody2D, the same way (Lowerer.Unity.Physics2D.cs), and Box3D's CharacterController
                 // Unity's (Lowerer.Unity.Controller.cs), whose capsule and filter the bake writes with it. Box3D's Wheel
                 // is its PurrWheelCollider (Lowerer.Unity.Physics.Wheels.cs), and its Car the PurrCar
-                // (Lowerer.Unity.Physics.Cars.cs). And Navigation's Agent is its PurrNavMeshAgent, and its Obstacle Unity's
-                // NavMeshObstacle (Lowerer.Unity.Agents.cs)
+                // (Lowerer.Unity.Physics.Cars.cs). Navigation's Agent is its PurrNavMeshAgent, and its Obstacle Unity's
+                // NavMeshObstacle (Lowerer.Unity.Agents.cs). And Tiles' Tilemap and CellGrid are Unity's Tilemap and Grid
+                // (Lowerer.Unity.Tilemaps.cs)
                 string name;
                 if (needed == "Box3D.Body")
                 {
@@ -2213,6 +2219,10 @@ namespace PurrNet.Cheetah.CodeGen
                     name = PurrAgentType;
                 else if (needed == "Navigation.Obstacle")
                     name = ObstacleType;
+                else if (needed == "Tiles.Tilemap")
+                    name = TilemapType;
+                else if (needed == "Tiles.CellGrid")
+                    name = GridType;
                 else if (needed == "Box3D.CharacterController")
                     name = UsesPurrController(type) ? "PurrNet.Cheetah.PurrCharacterController" : "UnityEngine.CharacterController";
                 else if (!facts.ClassOfComponent.TryGetValue(needed, out name))
@@ -2303,6 +2313,7 @@ namespace PurrNet.Cheetah.CodeGen
         const string PurrBodyType = "PurrNet.Cheetah.PurrRigidbody", PurrBody2DType = "PurrNet.Cheetah.PurrRigidbody2D";
         const string PurrControllerType = "PurrNet.Cheetah.PurrCharacterController", PurrWheelType = "PurrNet.Cheetah.PurrWheelCollider", PurrCarType = "PurrNet.Cheetah.PurrCar";
         const string PurrAgentType = "PurrNet.Cheetah.PurrNavMeshAgent", ObstacleType = "UnityEngine.AI.NavMeshObstacle";
+        const string TilemapType = "UnityEngine.Tilemaps.Tilemap", GridType = "UnityEngine.Grid", TileType = "UnityEngine.Tilemaps.TileBase";
 
         static bool UsesPurrController(TypeDefinition type)
         {
