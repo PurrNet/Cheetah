@@ -188,7 +188,7 @@ namespace PurrNet.Cheetah.CSharp
             var keys = new List<string>();
             if (kept)
             {
-                string each = ChainName("one", at), i = ChainName("i", at);
+                string each = ChainName(StepParameter(sorts[0])?.Name ?? "one", at), i = ChainName("i", at);
                 for (int k = 0; k < sorts.Count; k++)
                 {
                     keys.Add(ChainName(list + "Keys", sorts[k]));

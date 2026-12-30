@@ -240,7 +240,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether an assignment is a statement of its own: one, or what a method that gives nothing is
         // (`void Heavier() => rb.mass = 2;`), or a chain's, each of which is written as one (`a.mass = b.mass = 2;`)
-        static bool IsStatementOfItsOwn(AssignmentExpressionSyntax a) =>
+        bool IsStatementOfItsOwn(AssignmentExpressionSyntax a) =>
             a.Parent is ExpressionStatementSyntax || IsChainLine(a)
             || a.Parent is ArrowExpressionClauseSyntax arrow && arrow.Parent is MethodDeclarationSyntax method && method.ReturnType is PredefinedTypeSyntax returned && returned.Keyword.IsKind(SyntaxKind.VoidKeyword);
 

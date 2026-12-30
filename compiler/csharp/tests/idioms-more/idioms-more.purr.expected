@@ -41,45 +41,51 @@ system Made_Finds(mut Made made)
 {
     int n = made.ticks % 5;
     made.found = 0;
-    var sought = n;
-    mut bool has = false;
-    foreach (var item in [1, 2])
-    {
-        if (item == sought)
+    if (purr_value {
+        var sought = n;
+        mut bool has = false;
+        foreach (var item in [1, 2])
         {
-            has = true;
-            break;
+            if (item == sought)
+            {
+                has = true;
+                break;
+            }
         }
-    }
-    if (has) made.found |= 1;
+        return has;
+    }) made.found |= 1;
     if (![1, 3].Contains(n)) made.found |= 2;
     if (n == 2 || n == 4) made.found |= 4;
-    var sought2 = made.mood;
-    mut bool has2 = false;
-    foreach (var item in [Mood.Chase, Mood.Rest])
-    {
-        if (item == sought2)
+    if (purr_value {
+        var sought2 = made.mood;
+        mut bool has2 = false;
+        foreach (var item in [Mood.Chase, Mood.Rest])
         {
-            has2 = true;
-            break;
+            if (item == sought2)
+            {
+                has2 = true;
+                break;
+            }
         }
-    }
-    if (has2) made.found |= 8;
+        return has2;
+    }) made.found |= 8;
     if (["red", "blue"].Contains(made.team)) made.found |= 16;
     if ([4, 3, 2].IndexOf(n) > 0) made.found |= 32;
     if ([4, 3, 2].IndexOf(n) == 2) made.found |= 64;
     if ([1, 2].Has(n)) made.found |= 128;
     if ([1: "one", 4: "four"].Has(n)) made.found |= 256;
-    mut bool any = false;
-    foreach (var one in [1, 2])
-    {
-        if (one > n)
+    if (purr_value {
+        mut bool any = false;
+        foreach (var one in [1, 2])
         {
-            any = true;
-            break;
+            if (one > n)
+            {
+                any = true;
+                break;
+            }
         }
-    }
-    if (any) made.found |= 512;
+        return any;
+    }) made.found |= 512;
 }
 
 [Tick]
@@ -90,17 +96,19 @@ system Made_Typed(mut Made made)
     made.small = byte((made.ticks % 4));
     made.typed = 0;
     if ([1, float(2)].Contains(made.half)) made.typed |= 1;
-    var sought = made.half;
-    mut bool has = false;
-    foreach (var item in [1, float(2)])
-    {
-        if (item == sought)
+    if (purr_value {
+        var sought = made.half;
+        mut bool has = false;
+        foreach (var item in [1, float(2)])
         {
-            has = true;
-            break;
+            if (item == sought)
+            {
+                has = true;
+                break;
+            }
         }
-    }
-    if (has) made.typed |= 2;
+        return has;
+    }) made.typed |= 2;
     if ([1, long(2)].Contains(made.big)) made.typed |= 4;
     if ([1, long(2)].Has(made.big)) made.typed |= 8;
     if ([made.small, int(made.small)].Contains(made.ticks % 3)) made.typed |= 16;
@@ -114,12 +122,14 @@ system Made_Typed(mut Made made)
 system Made_Reads(mut Made made)
 {
     made.read = [10, 20, 30][made.ticks % 3] + [1, 2].count + [1, 2, 3].count;
-    mut int greatest = -2147483647 - 1;
-    foreach (var item in [10, made.read, 30])
-    {
-        greatest = Math.Max(greatest, item);
-    }
-    made.read += greatest;
+    made.read += purr_value {
+        mut int greatest = -2147483647 - 1;
+        foreach (var item in [10, made.read, 30])
+        {
+            greatest = Math.Max(greatest, item);
+        }
+        return greatest;
+    };
     made.read += int(([0: 1, 1: float(3)][made.ticks % 2] / 2 * 100));
     foreach (var one in [4, 5]) made.read += one;
     foreach (var one in [1, float(2)]) made.read += int((one / 2 * 1000));
@@ -211,18 +221,22 @@ system More_Shop(mut More more)
     if (more.shop.count > 6) more.shop.RemoveAt(0);
     more.shop[more.ticks % more.shop.count].bonus[more.ticks % 3] += 2;
     for (int itemAt = 0; itemAt < more.shop.count; itemAt++) more.shop[itemAt].price += 1;
-    mut int sum = 0;
-    foreach (var i in more.shop)
-    {
-        sum += i.Total();
-    }
-    more.cost = sum;
-    mut int least = 2147483647;
-    foreach (var i in more.shop)
-    {
-        least = Math.Min(least, i.price);
-    }
-    more.cheapest = least;
+    more.cost = purr_value {
+        mut int sum = 0;
+        foreach (var i in more.shop)
+        {
+            sum += i.Total();
+        }
+        return sum;
+    };
+    more.cheapest = purr_value {
+        mut int least = 2147483647;
+        foreach (var i in more.shop)
+        {
+            least = Math.Min(least, i.price);
+        }
+        return least;
+    };
     mut bool lowTaken = false;
     mut int lowKey = default;
     mut string lowKey2 = default;

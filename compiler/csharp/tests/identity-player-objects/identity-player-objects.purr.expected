@@ -117,15 +117,14 @@ system Shop_Count(mut Shop shop, query (with Player) everyPlayer, World world)
     shop.players = ObjectsOfPlayer(world, everyPlayer).count;
     shop.order = 0;
     foreach (var player in ObjectsOfPlayer(world, everyPlayer)) shop.order = shop.order * 10 + world.Get<Player>(player).number;
-    mut int greatest = -2147483647 - 1;
-    if (shop.players > 0)
-    {
+    shop.richest = shop.players > 0 ? purr_value {
+        mut int greatest = -2147483647 - 1;
         foreach (var p in ObjectsOfPlayer(world, everyPlayer))
         {
             greatest = Math.Max(greatest, world.Get<Player>(p).coins);
         }
-    }
-    shop.richest = shop.players > 0 ? greatest : 0;
+        return greatest;
+    } : 0;
 }
 
 [Tick]

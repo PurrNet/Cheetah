@@ -171,7 +171,8 @@ namespace PurrNet.Cheetah.CSharp
         List<string> Handing(LinqChain chain, Func<List<string>> write)
         {
             var handed = chain.Steps.OfType<InvocationExpressionSyntax>().Append(chain.End).Where(call => call != null).SelectMany(call => call.ArgumentList.Arguments)
-                .Select(argument => Strip(argument.Expression)).Where(e => !(e is LambdaExpressionSyntax)).ToList();
+                .Select(argument => Strip(argument.Expression)).Where(e => !(e is LambdaExpressionSyntax) && !SortComparer(e)
+                    && !(ChainOf(e, model) is LinqChain { End: null })).ToList(); // (a query nothing ends is the step's to refuse)
             var kept = new List<ExpressionSyntax>();
             var lines = new List<string>();
             if (handed.Any(e => !Calm(e)) || chain.Steps.Any(step => StepName(step, model) == "Prepend"))
@@ -384,7 +385,7 @@ namespace PurrNet.Cheetah.CSharp
                 else
                     source = Once(source, from, lines);
                 loop.At = lines.Count;
-                string i = ChainName("i", from);
+                string i = ChainName("purrAt", from); // (no name of the code's: what is said of an element names the lambda's own)
                 string items = IsQueue(type) || IsStack(type) ? source + ".items" : source;
                 string low = IsQueue(type) ? source + ".head" : "0";
                 bool up = IsQueue(type) ? !reversed : IsStack(type) && reversed;
@@ -398,7 +399,7 @@ namespace PurrNet.Cheetah.CSharp
             else if (!plain && from != null && chain.Steps.FirstOrDefault() is InvocationExpressionSyntax first && StepName(first, model) == "Skip" && (IsCollection(type, "List") || RankOf(type) == 1) && (body == null || !Mentions(body, from)))
             {
                 var past = first.ArgumentList.Arguments[0].Expression;
-                string skip = Kept(past, "skip", loop.Bodied || loop.Works, first, lines.Add), i = ChainName("i", from);
+                string skip = Kept(past, "skip", loop.Bodied || loop.Works, first, lines.Add), i = ChainName("purrAt", from);
                 source = Once(source, from, lines);
                 loop.Started = first;
                 loop.At = lines.Count;

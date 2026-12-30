@@ -262,7 +262,7 @@ public class Shelf : SimulatedIdentity
         foreach (var v in bins.SelectMany(b => b))
             flattenedLooped = flattenedLooped * 7 % 100003 + v;
         flattenedBroken = 0;
-        foreach (var v in bins.SelectMany(b => b)) // expect: PCS0916
+        foreach (var v in bins.SelectMany(b => b))
         {
             if (v > ticks * 3 + 8)
                 break;
@@ -277,7 +277,7 @@ public class Shelf : SimulatedIdentity
         chunked = items.Chunk(3).Count();
         chunkedLast = items.Chunk(3).Last().Length;
         chunksLooped = 0;
-        foreach (var part in items.Chunk(3)) // expect: PCS0916
+        foreach (var part in items.Chunk(3))
             chunksLooped = chunksLooped * 7 % 100003 + part.Length * 10 + part[0].id;
         // Append and Prepend: one value more, at the end and at the start, and what reads it
         appended = HashInts(items.Select(i => i.id).Append(99).ToList()); // expect: PCS0916

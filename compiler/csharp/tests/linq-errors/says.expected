@@ -7,8 +7,6 @@ PCS0550 `Reverse` can't follow `OrderBy`. Use `OrderByDescending` instead.
 PCS0550 `MinBy` can't follow `OrderBy`. Sort by both keys: `.OrderBy(x => x.hp).ThenBy(x => x.id).First()`.
 # How many, and what a chain is handed, worked out where C# works it out
 PCS0550 `Take` needs a whole number here: `Take(3)`. For a range like `Take(2..5)`, use `Skip(2).Take(3)`.
-PCS0550 `Roll()` may change something, so it can't run inside a query. Store it in a local on the line before.
-PCS0550 `Made()` may change something, so it can't run inside a query. Store it in a local on the line before.
 # What Distinct keeps in a set, and a set's and a dictionary's keys
 PCS0550 `Distinct` can't take a comparer in simulated code. Remove it, or compare a field: `.Select(x => x.id).Distinct()`.
 PCS0550 `Distinct` can't compare `float` values in simulated code. Use a whole number instead: `.Select(x => (int)(x * 100))`.
@@ -18,7 +16,6 @@ PCS0550 `ToHashSet` can't compare `bool` values in simulated code. Use `Any` to 
 PCS0550 `Reverse` can't follow `Take`. Move it to the start, or store the list with `.ToList()` and loop from its end.
 PCS0550 The two `Reverse` steps cancel out. Remove both.
 PCS0550 `Reverse` needs a List, an array, a Queue or a Stack. Use `.ToList()` and loop from the end: `for (int i = list.Count - 1; i >= 0; i--)`.
-PCS0550 Store `scores.ToList()` in a local before using `Reverse` on it.
 # Concat: first, of two sources the loop is written over
 PCS0550 `Concat` must come first in a query, not after `Where`. Store the first part in a local with `.ToList()`, then call `Concat` on it.
 PCS0550 `Concat` can't join `more.Where(m => m > 1)` directly. Store it in a local first: `var others = more.Where(m => m > 1).ToList();`
@@ -29,8 +26,6 @@ PCS0550 `ToHashSet` can't take a comparer in simulated code. Remove it. Items ar
 PCS0550 `ToDictionary` can't take a comparer in simulated code. Remove it. Keys are compared by value.
 # Aggregate's lambdas, written into the loop
 PCS0550 `Aggregate` needs a single-expression lambda. Move the block to a method and write `(total, item) => ...`.
-PCS0550 `more.Count(m => m == b)` is a query inside `Aggregate`. Use two nested `foreach` loops, or move it to a method.
-PCS0550 The lambda in `Aggregate` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) { total = ...; }`
 # Averages of numbers
 PCS0550 `scores.Average(s => (int?)s)` isn't supported in simulated code. Use `Average` on numbers, or a loop.
 # After a sort, an end that keeps the rows by value
@@ -54,8 +49,6 @@ PCS0550 `Enumerable.Repeat` isn't supported in simulated code. Use a loop: `for 
 PCS0550 `Enumerable.Empty<T>()` isn't supported in simulated code. Use `new List<T>()`.
 # A query is its calls: a clause is the step it is, whose expression is written into the loop
 PCS0550 This query can't sort here. Store the result first, then sort it: `var found = (from ... select ...).ToList(); found.Sort(...);`
-PCS0550 `more.Any(m => m == s)` is a query inside this query's `where`. Use two nested `foreach` loops, or move it to a method.
-PCS0550 The query's `let` changes something
 PCS0102 This query's result is never used. Add `.ToList()`, `.Count()`, `.Any()` or `.FirstOrDefault()`, or loop over it with `foreach`.
 # GroupBy: a key and the rows, each group read where it is gone through
 PCS0550 This form of `GroupBy` isn't supported in simulated code. Use a `Select` after it: `.GroupBy(x => x.team).Select(g => (g.Key, g.Count()))`.
@@ -94,6 +87,5 @@ PCS0551 Store `Pieces()` in a local before sorting it.
 PCS0551 `Array.Sort` needs a comparison to sort `Piece`: `Array.Sort(row, (a, b) => a.hp.CompareTo(b.hp));`
 PCS0550 `OrderBy` can't use `new ByHp()` in simulated code. Sort a copy instead: `var sorted = pieces.ToList(); sorted.Sort(new ByHp());`
 # A sort by a roll is a shuffle
-PCS0550 `OrderBy` with a random key doesn't work in simulated code. Shuffle in a loop: `var shuffled = pieces.Where(p => p.alive).ToList(); for (int i = shuffled.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (shuffled[i], shuffled[j]) = (shuffled[j], shuffled[i]); }`
 # Board.cs: a dictionary's entry kept
 PCS0300 A dictionary's entry can't be kept in simulated code. Go through the keys: `scores.Keys.OrderByDescending(key => scores[key])`, then `First()`, `Take(3)` or `ToList()`.

@@ -45,119 +45,156 @@ system Named_Step(mut Named named)
     named.log += named.ticks % 3 == 0 ? "a" : named.ticks % 5 == 0 ? " " : "7";
     named.numbers.Add(named.ticks * 13 % 29);
     named.loots.Add(Loot { weight = named.ticks * 5 % 9, id = "x", price = 2 });
-    mut int count = 0;
-    foreach (var item2 in named.log)
-    {
-        if (CharIsDigit(item2)) count += 1;
-    }
-    named.digits = count;
-    mut int count2 = 0;
-    foreach (var item2 in named.log)
-    {
-        if (CharIsLetter(item2)) count2 += 1;
-    }
-    named.letters = count2;
-    mut bool any = false;
-    foreach (var item2 in named.log)
-    {
-        if (CharIsWhiteSpace(item2))
+    named.digits = purr_value {
+        mut int count = 0;
+        foreach (var item2 in named.log)
         {
-            any = true;
-            break;
+            if (CharIsDigit(item2)) count += 1;
         }
-    }
-    named.spaced = any ? 1 : 0;
-    mut int count3 = 0;
-    foreach (var item2 in named.loots)
-    {
-        if (Rules_IsHeavy(item2)) count3 += 1;
-    }
-    named.heavy = count3;
-    mut int sum = 0;
-    foreach (var item2 in named.loots)
-    {
-        sum += Rules_Weight(item2);
-    }
-    named.weights = sum;
-    mut int sum2 = 0;
-    foreach (var item2 in named.numbers)
-    {
-        if (!Rules_IsOdd(item2)) continue;
-        sum2 += item2;
-    }
-    named.odd = sum2;
-    mut int first = default;
-    foreach (var item2 in named.numbers)
-    {
-        if (Rules_IsOdd(item2))
+        return count;
+    };
+    named.letters = purr_value {
+        mut int count2 = 0;
+        foreach (var item2 in named.log)
         {
-            first = item2;
-            break;
+            if (CharIsLetter(item2)) count2 += 1;
         }
-    }
-    named.firstOdd = first;
-    mut int result = default;
-    mut bool started = false;
-    foreach (var item2 in named.numbers)
-    {
-        if (started) result = Rules_Bigger(result, item2);
-        else result = item2;
-        started = true;
-    }
-    mut int result2 = named.ticks;
-    foreach (var item2 in named.grid)
-    {
-        result2 = Rules_Bigger(result2, item2);
-    }
-    named.best = result + result2;
-    mut int count4 = 0;
-    foreach (var item2 in named.numbers)
-    {
-        if (Named_Near(item2)) count4 += 1;
-    }
-    named.near = count4;
+        return count2;
+    };
+    named.spaced = purr_value {
+        mut bool any = false;
+        foreach (var item2 in named.log)
+        {
+            if (CharIsWhiteSpace(item2))
+            {
+                any = true;
+                break;
+            }
+        }
+        return any;
+    } ? 1 : 0;
+    named.heavy = purr_value {
+        mut int count3 = 0;
+        foreach (var item2 in named.loots)
+        {
+            if (Rules_IsHeavy(item2)) count3 += 1;
+        }
+        return count3;
+    };
+    named.weights = purr_value {
+        mut int sum = 0;
+        foreach (var item2 in named.loots)
+        {
+            sum += Rules_Weight(item2);
+        }
+        return sum;
+    };
+    named.odd = purr_value {
+        mut int sum2 = 0;
+        foreach (var item2 in named.numbers)
+        {
+            if (!Rules_IsOdd(item2)) continue;
+            sum2 += item2;
+        }
+        return sum2;
+    };
+    named.firstOdd = purr_value {
+        mut int first = default;
+        foreach (var item2 in named.numbers)
+        {
+            if (Rules_IsOdd(item2))
+            {
+                first = item2;
+                break;
+            }
+        }
+        return first;
+    };
+    named.best = purr_value {
+        mut int result = default;
+        mut bool started = false;
+        foreach (var item2 in named.numbers)
+        {
+            if (started) result = Rules_Bigger(result, item2);
+            else result = item2;
+            started = true;
+        }
+        return result;
+    } + purr_value {
+        mut int result2 = named.ticks;
+        foreach (var item2 in named.grid)
+        {
+            result2 = Rules_Bigger(result2, item2);
+        }
+        return result2;
+    };
+    named.near = purr_value {
+        mut int count4 = 0;
+        foreach (var item2 in named.numbers)
+        {
+            if (Named_Near(item2)) count4 += 1;
+        }
+        return count4;
+    };
     mut int item = 0;
     mut List<int> nSorted = named.numbers;
-    nSorted.Sort(a, b)
+    mut List<int> nSortedKeys = [];
+    foreach (var item22 in nSorted) nSortedKeys.Add(Named_Order(item22));
+    mut List<int> nSortedKeys2 = [];
+    foreach (var item22 in nSorted) nSortedKeys2.Add(Rules_Half(item22));
+    mut List<int> nSortedPlaces = [];
+    for (int i = 0; i < nSorted.count; i++) nSortedPlaces.Add(i);
+    nSortedPlaces.Sort(a, b)
     {
-        if (Named_Order(a) != Named_Order(b)) return Named_Order(a) < Named_Order(b);
-        return Rules_Half(a) > Rules_Half(b);
+        if (nSortedKeys[a] != nSortedKeys[b]) return nSortedKeys[a] < nSortedKeys[b];
+        return nSortedKeys2[a] > nSortedKeys2[b];
     }
+    mut List<int> nSortedInOrder = [];
+    foreach (var place in nSortedPlaces) nSortedInOrder.Add(nSorted[place]);
+    nSorted = nSortedInOrder;
     foreach (var n in nSorted) item = item * 31 + n;
     named.ordered = item;
-    mut bool all = true;
-    foreach (var item2 in named.numbers)
-    {
-        if (!Named_Near(item2))
+    named.all = purr_value {
+        mut bool all = true;
+        foreach (var item2 in named.numbers)
         {
-            all = false;
-            break;
+            if (!Named_Near(item2))
+            {
+                all = false;
+                break;
+            }
         }
-    }
-    named.all = all ? 1 : 0;
-    mut bool any2 = false;
-    foreach (var item2 in named.numbers)
-    {
-        if (Named_Near(item2))
+        return all;
+    } ? 1 : 0;
+    named.all += purr_value {
+        mut bool any2 = false;
+        foreach (var item2 in named.numbers)
         {
-            any2 = true;
-            break;
+            if (Named_Near(item2))
+            {
+                any2 = true;
+                break;
+            }
         }
-    }
-    named.all += any2 ? 2 : 0;
+        return any2;
+    } ? 2 : 0;
     int limit = named.ticks % 11;
-    mut int count5 = 0;
-    foreach (var item2 in named.numbers)
-    {
-        if (Named_Step_Under(limit, item2)) count5 += 1;
-    }
-    mut int count6 = 0;
-    foreach (var item2 in named.numbers)
-    {
-        if (Named_Step_Within(limit, item2)) count6 += 1;
-    }
-    named.local = count5 * 100 + count6;
-    if (named.ticks % 8 == 0) named.removed += named.numbers.RemoveAll(item22) { return Rules_IsOdd(item22); };
+    named.local = purr_value {
+        mut int count5 = 0;
+        foreach (var item2 in named.numbers)
+        {
+            if (Named_Step_Under(limit, item2)) count5 += 1;
+        }
+        return count5;
+    } * 100 + purr_value {
+        mut int count6 = 0;
+        foreach (var item2 in named.numbers)
+        {
+            if (Named_Step_Within(limit, item2)) count6 += 1;
+        }
+        return count6;
+    };
+    if (named.ticks % 8 == 0) named.removed += named.numbers.RemoveAll(item23) { return Rules_IsOdd(item23); };
 }
 
 component Phases

@@ -60,8 +60,8 @@ public class Tally : SimulatedIdentity
         total = scores.OrderBy(s => s % 3).MinBy(s => s); // expect: PCS0550
         // How many, worked out once before the loop
         total = scores.Take(1..3).Count(); // expect: PCS0550
-        total = scores.Take(Roll()).Count(); // expect: PCS0550
-        foreach (var s in scores.Take(Roll())) // expect: PCS0550
+        total = scores.Take(Roll()).Count();
+        foreach (var s in scores.Take(Roll()))
             total += s;
         // What Distinct keeps in a set
         total = scores.Distinct(EqualityComparer<int>.Default).Count(); // expect: PCS0550
@@ -70,12 +70,12 @@ public class Tally : SimulatedIdentity
         total = scores.Take(3).Reverse().First(); // expect: PCS0550
         total = scores.AsEnumerable().Reverse().Reverse().First(); // expect: PCS0550
         total = seen.Reverse().First(); // expect: PCS0550
-        total = scores.ToList().AsEnumerable().Reverse().First(); // expect: PCS0550
+        total = scores.ToList().AsEnumerable().Reverse().First();
         // Concat: first, of two sources the loop is written over
         total = scores.Where(s => s > 1).Concat(more).Count(); // expect: PCS0550
         total = scores.Concat(more.Where(m => m > 1)).Count(); // expect: PCS0550
         total = prices.Keys.Concat(scores).Count(); // expect: PCS0550
-        int joined = scores.Concat(Made()).Count(); // expect: PCS0550
+        int joined = scores.Concat(Made()).Count();
     }
 
     [Simulate]
@@ -92,9 +92,9 @@ public class Tally : SimulatedIdentity
         // Aggregate's lambdas, written into the loop
         total = scores.Aggregate(Add);
         total = scores.Aggregate((a, b) => { var c = a + b; return c; }); // expect: PCS0550
-        total = scores.Aggregate((a, b) => a + more.Count(m => m == b)); // expect: PCS0550
-        total = scores.Aggregate((a, b) => a + Roll()); // expect: PCS0550
-        total = scores.Aggregate(Roll(), (a, b) => a + b); // expect: PCS0550
+        total = scores.Aggregate((a, b) => a + more.Count(m => m == b));
+        total = scores.Aggregate((a, b) => a + Roll());
+        total = scores.Aggregate(Roll(), (a, b) => a + b);
         total = scores.Aggregate(0, (a, b) => a + b, Twice);
         // Averages of numbers
         double mean = scores.Average(s => (int?)s) ?? 0; // expect: PCS0550
@@ -131,9 +131,9 @@ public class Tally : SimulatedIdentity
         // A query is its calls: a clause is the step it is, whose expression is written into the loop
         foreach (var n in from s in scores from m in more orderby m select s + m) // expect: PCS0550
             total += n;
-        foreach (var s in from s in scores where more.Any(m => m == s) select s) // expect: PCS0550
+        foreach (var s in from s in scores where more.Any(m => m == s) select s)
             total += s;
-        foreach (var s in from s in scores let r = Roll() select s + r) // expect: PCS0550
+        foreach (var s in from s in scores let r = Roll() select s + r)
             total += s;
         var asked = from s in scores where s > 2 select s; // expect: PCS0102
     }
@@ -195,7 +195,7 @@ public class Tally : SimulatedIdentity
         Array.Sort(row); // expect: PCS0551
         total = pieces.OrderBy(p => p, new ByHp()).First().hp; // expect: PCS0550
         // A sort by a roll is a shuffle
-        total = pieces.Where(p => p.alive).OrderBy(p => UnityEngine.Random.value).First().hp; // expect: PCS0550
+        total = pieces.Where(p => p.alive).OrderBy(p => UnityEngine.Random.value).First().hp;
     }
 }
 

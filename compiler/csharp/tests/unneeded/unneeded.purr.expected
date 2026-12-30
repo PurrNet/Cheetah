@@ -57,13 +57,15 @@ system Walking_Look(Walker walker, Rules rules, Trail trail)
     foreach (var step in walker.steps) seen += step;
     if (walker.steps.Contains(3) || walker.name.StartsWith("a") || walker.name.ToUpper() == "B") seen += 1;
     seen += Math.Max(walker.at, 3) + ((walker.at) < seen ? -1 : (walker.at) > seen ? 1 : 0) + Walking_Longest(trail) + Walking_Twice(walker);
-    mut int count = 0;
-    foreach (var s in walker.steps)
-    {
-        if (!(s > 1)) continue;
-        count += 1;
-    }
-    seen += walker.stride.Total() + count;
+    seen += walker.stride.Total() + purr_value {
+        mut int count = 0;
+        foreach (var s in walker.steps)
+        {
+            if (!(s > 1)) continue;
+            count += 1;
+        }
+        return count;
+    };
     if (seen > 1000) Debug.Log("far");
 }
 

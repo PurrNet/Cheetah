@@ -747,9 +747,11 @@ static type check_value_block(checker *c, expr *e)
     }
     e->lhs = last->value;
     e->block->stmts.count--;
+    const int unused = c->unused.count;
     push_scope(c);
     for (int i = 0; i < e->block->stmts.count; i++) check_stmt(c, e->block->stmts.items[i]);
     const type gives = check_expr(c, e->lhs);
     pop_scope(c);
+    c->unused.count = unused; // A local of these lines that nothing reads is none the developer could take out
     return gives;
 }

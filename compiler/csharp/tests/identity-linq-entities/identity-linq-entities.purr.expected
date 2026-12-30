@@ -40,132 +40,158 @@ system Roster_Count(mut Roster roster, query (Unit unit, without UnityEngine.Ina
     {
         roster.objects[2].Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
     }
-    mut int count = 0;
-    mut Set<Entity> seen = [];
-    foreach (var u in everyUnit)
-    {
-        var owner = u.unit.owner;
-        if (!seen.Add(owner)) continue;
-        count += 1;
-    }
-    roster.owners = count;
-    mut int count2 = 0;
-    mut Set<Entity> seen2 = [];
-    foreach (var u in everyUnit)
-    {
-        var o2 = u.unit.owner;
-        if (!world.Has<Unit>(o2)) continue;
-        if (!seen2.Add(o2)) continue;
-        count2 += 1;
-    }
-    roster.ownersSet = count2;
-    mut int count3 = 0;
-    mut Set<Entity> seen3 = [];
-    foreach (var u in everyUnit)
-    {
-        var gameObject = u.entity;
-        if (!seen3.Add(gameObject)) continue;
-        count3 += 1;
-    }
-    roster.made = count3;
-    mut int count4 = 0;
-    foreach (var item in roster.units)
-    {
-        if (item == default) continue;
-        count4 += 1;
-    }
-    roster.present = count4;
-    mut int count5 = 0;
-    foreach (var item in roster.units)
-    {
-        count5 += 1;
-    }
-    roster.listed = count5;
-    mut Entity<Unit> last = default;
-    foreach (var item in roster.units)
-    {
-        if (item == default) continue;
-        last = item;
-    }
-    roster.lastPresent = last;
-    mut Entity<Unit> first = default;
-    foreach (var item in roster.units)
-    {
-        first = item;
-        break;
-    }
-    roster.firstListed = first;
-    mut int count6 = 0;
-    foreach (var item in roster.objects)
-    {
-        if (item == default) continue;
-        count6 += 1;
-    }
-    roster.presentObjects = count6;
-    mut int count7 = 0;
-    foreach (var item in roster.objects)
-    {
-        count7 += 1;
-    }
-    roster.listedObjects = count7;
-    mut int count8 = 0;
-    foreach (var o in roster.objects)
-    {
-        if (o == default) continue;
-        if (!world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(o))) count8 += 1;
-    }
-    roster.on = count8;
-    mut int count9 = 0;
-    foreach (var o in roster.objects)
-    {
-        var x2 = world.Exists(o) ? Entity<Unit>(o) : default;
-        if (!world.Has<Unit>(x2)) continue;
-        count9 += 1;
-    }
-    roster.components = count9;
-    mut Map<Entity, int> groupOf = [];
-    mut List<Entity<Unit>> groupKeys = [];
-    foreach (var u in roster.units)
-    {
-        if (u == default) continue;
-        var groupKey = world.Get<Unit>(u).owner;
-        if (!groupOf.Has(groupKey))
+    roster.owners = purr_value {
+        mut int count = 0;
+        mut Set<Entity> seen = [];
+        foreach (var u in everyUnit)
         {
-            groupOf[groupKey] = groupKeys.count;
-            groupKeys.Add(groupKey);
+            var owner = u.unit.owner;
+            if (!seen.Add(owner)) continue;
+            count += 1;
         }
-    }
-    mut int count10 = 0;
-    for (int group = 0; group < groupKeys.count; group++)
-    {
-        count10 += 1;
-    }
-    roster.groups = count10;
-    mut Map<int, int> groupOf2 = [];
-    mut List<int> groupKeys2 = [];
-    mut List<int> groupCounts = [];
-    foreach (var u in roster.units)
-    {
-        if (u == default) continue;
-        var groupKey2 = world.Get<Unit>(u).team;
-        mut var groupPlace2 = groupOf2.Get(groupKey2) ?? -1;
-        if (groupPlace2 < 0)
+        return count;
+    };
+    roster.ownersSet = purr_value {
+        mut int count2 = 0;
+        mut Set<Entity> seen2 = [];
+        foreach (var u in everyUnit)
         {
-            groupPlace2 = groupKeys2.count;
-            groupOf2[groupKey2] = groupPlace2;
-            groupKeys2.Add(groupKey2);
-            groupCounts.Add(0);
+            var o2 = u.unit.owner;
+            if (!world.Has<Unit>(o2)) continue;
+            if (!seen2.Add(o2)) continue;
+            count2 += 1;
         }
-        groupCounts[groupPlace2] += 1;
-    }
-    mut int first2 = default;
-    for (int g = 0; g < groupKeys2.count; g++)
-    {
-        if (!(groupCounts[g] == 2)) continue;
-        first2 = groupKeys2[g];
-        break;
-    }
-    roster.pairTeam = first2;
+        return count2;
+    };
+    roster.made = purr_value {
+        mut int count3 = 0;
+        mut Set<Entity> seen3 = [];
+        foreach (var u in everyUnit)
+        {
+            var gameObject = u.entity;
+            if (!seen3.Add(gameObject)) continue;
+            count3 += 1;
+        }
+        return count3;
+    };
+    roster.present = purr_value {
+        mut int count4 = 0;
+        foreach (var item in roster.units)
+        {
+            if (item == default) continue;
+            count4 += 1;
+        }
+        return count4;
+    };
+    roster.listed = purr_value {
+        mut int count5 = 0;
+        foreach (var item in roster.units)
+        {
+            count5 += 1;
+        }
+        return count5;
+    };
+    roster.lastPresent = purr_value {
+        mut Entity<Unit> last = default;
+        foreach (var item in roster.units)
+        {
+            if (item == default) continue;
+            last = item;
+        }
+        return last;
+    };
+    roster.firstListed = purr_value {
+        mut Entity<Unit> first = default;
+        foreach (var item in roster.units)
+        {
+            first = item;
+            break;
+        }
+        return first;
+    };
+    roster.presentObjects = purr_value {
+        mut int count6 = 0;
+        foreach (var item in roster.objects)
+        {
+            if (item == default) continue;
+            count6 += 1;
+        }
+        return count6;
+    };
+    roster.listedObjects = purr_value {
+        mut int count7 = 0;
+        foreach (var item in roster.objects)
+        {
+            count7 += 1;
+        }
+        return count7;
+    };
+    roster.on = purr_value {
+        mut int count8 = 0;
+        foreach (var o in roster.objects)
+        {
+            if (o == default) continue;
+            if (!world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(o))) count8 += 1;
+        }
+        return count8;
+    };
+    roster.components = purr_value {
+        mut int count9 = 0;
+        foreach (var o in roster.objects)
+        {
+            var x2 = world.Exists(o) ? Entity<Unit>(o) : default;
+            if (!world.Has<Unit>(x2)) continue;
+            count9 += 1;
+        }
+        return count9;
+    };
+    roster.groups = purr_value {
+        mut Map<Entity, int> groupOf = [];
+        mut List<Entity<Unit>> groupKeys = [];
+        foreach (var u in roster.units)
+        {
+            if (u == default) continue;
+            var groupKey = world.Get<Unit>(u).owner;
+            if (!groupOf.Has(groupKey))
+            {
+                groupOf[groupKey] = groupKeys.count;
+                groupKeys.Add(groupKey);
+            }
+        }
+        mut int count10 = 0;
+        for (int group = 0; group < groupKeys.count; group++)
+        {
+            count10 += 1;
+        }
+        return count10;
+    };
+    roster.pairTeam = purr_value {
+        mut Map<int, int> groupOf2 = [];
+        mut List<int> groupKeys2 = [];
+        mut List<int> groupCounts = [];
+        foreach (var u in roster.units)
+        {
+            if (u == default) continue;
+            var groupKey2 = world.Get<Unit>(u).team;
+            mut var groupPlace2 = groupOf2.Get(groupKey2) ?? -1;
+            if (groupPlace2 < 0)
+            {
+                groupPlace2 = groupKeys2.count;
+                groupOf2[groupKey2] = groupPlace2;
+                groupKeys2.Add(groupKey2);
+                groupCounts.Add(0);
+            }
+            groupCounts[groupPlace2] += 1;
+        }
+        mut int first2 = default;
+        for (int g = 0; g < groupKeys2.count; g++)
+        {
+            if (!(groupCounts[g] == 2)) continue;
+            first2 = groupKeys2[g];
+            break;
+        }
+        return first2;
+    };
     roster.groupOrder = 0;
     mut Map<int, int> groupOf3 = [];
     mut List<int> groupKeys3 = [];
@@ -188,38 +214,40 @@ system Roster_Count(mut Roster roster, query (Unit unit, without UnityEngine.Ina
     {
         roster.groupOrder = roster.groupOrder * 10 + groupKeys3[g] * 3 + groupCounts2[g];
     }
-    mut Map<Entity, int> groupOf4 = [];
-    mut List<Entity<Unit>> groupKeys4 = [];
-    mut List<int> groupCounts3 = [];
-    foreach (var u in roster.units)
-    {
-        if (u == default) continue;
-        if (!world.Has<Unit>(world.Get<Unit>(u).owner)) continue;
-        var groupKey4 = world.Get<Unit>(u).owner;
-        mut var groupPlace4 = groupOf4.Get(groupKey4) ?? -1;
-        if (groupPlace4 < 0)
+    roster.mostOwned = purr_value {
+        mut Map<Entity, int> groupOf4 = [];
+        mut List<Entity<Unit>> groupKeys4 = [];
+        mut List<int> groupCounts3 = [];
+        foreach (var u in roster.units)
         {
-            groupPlace4 = groupKeys4.count;
-            groupOf4[groupKey4] = groupPlace4;
-            groupKeys4.Add(groupKey4);
-            groupCounts3.Add(0);
+            if (u == default) continue;
+            if (!world.Has<Unit>(world.Get<Unit>(u).owner)) continue;
+            var groupKey4 = world.Get<Unit>(u).owner;
+            mut var groupPlace4 = groupOf4.Get(groupKey4) ?? -1;
+            if (groupPlace4 < 0)
+            {
+                groupPlace4 = groupKeys4.count;
+                groupOf4[groupKey4] = groupPlace4;
+                groupKeys4.Add(groupKey4);
+                groupCounts3.Add(0);
+            }
+            groupCounts3[groupPlace4] += 1;
         }
-        groupCounts3[groupPlace4] += 1;
-    }
-    mut bool greatestTaken = false;
-    mut int greatestKey = default;
-    mut Entity<Unit> greatest = default;
-    for (int g = 0; g < groupKeys4.count; g++)
-    {
-        var key = groupCounts3[g];
-        if (!greatestTaken || key > greatestKey)
+        mut bool greatestTaken = false;
+        mut int greatestKey = default;
+        mut Entity<Unit> greatest = default;
+        for (int g = 0; g < groupKeys4.count; g++)
         {
-            greatestTaken = true;
-            greatestKey = key;
-            greatest = groupKeys4[g];
+            var key = groupCounts3[g];
+            if (!greatestTaken || key > greatestKey)
+            {
+                greatestTaken = true;
+                greatestKey = key;
+                greatest = groupKeys4[g];
+            }
         }
-    }
-    roster.mostOwned = greatest;
+        return greatest;
+    };
 }
 
 scene Main { }

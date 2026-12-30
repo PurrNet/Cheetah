@@ -10,7 +10,7 @@ public class It
         Say($"{rows.Count} {rows[1].score} {rows[2].twice}");
         rows = (from s in scores where s > 3 select new ItRow { score = s }).ToList();
         Say($"{rows.Count} {rows[0].score} {rows[0].twice}");
-        rows = scores.Select(s => new ItRow(s) { score = s + 1 }).Where(r => r.twice > 6).ToList();
+        rows = scores.Select(s => new ItRow(s + 1)).Where(r => r.twice > 6).ToList();
         Say($"{rows.Count} {rows[0].score} {rows[1].twice}");
     }
 }
@@ -153,5 +153,62 @@ public class It
     {
         Say($"{(scores.Select(s => s + Next()).Contains(Next() + 9) ? 1 : 0)} {count}");
         Say($"{scores.Aggregate(Next(), (a, b) => a + b + Next())} {count}");
+    }
+}
+
+### QueryOnceRefused
+public class It
+{
+    public class Pile { public int count; public bool alive; public Pile(int c) { count = c; alive = c != 4; } }
+    public List<int> scores = new List<int> { 3, 8, 5, 1 };
+    public List<int> more = new List<int> { 5, 3, 3, 7 };
+    public List<Pile> items = new List<Pile> { new Pile(4), new Pile(1), new Pile(2) };
+    public int rolled, at;
+    int Roll() => rolled = (rolled * 7 + 3) % 11;
+    List<int> Made() { rolled++; return new List<int> { rolled, 2 }; }
+    void Run()
+    {
+        while (items.OrderBy(i => i.count).First().count < 3) items[items.FindIndex(i => i.count < 3)].count += ++at;
+        Say($"{at} {items[0].count} {items[1].count} {items[2].count}");
+        Say($"{scores.Take(Roll()).Count()} {rolled} {scores.Skip(Roll()).Sum()} {rolled}");
+        int sum = 0;
+        foreach (var s in scores.Take(Roll())) { sum = sum * 10 + s; Roll(); }
+        Say($"{sum} {rolled} {scores.ToList().AsEnumerable().Reverse().First()}");
+        Say($"{scores.Concat(Made()).Count()} {rolled} {scores.Concat(Made()).Sum()} {rolled}");
+        Say($"{new Queue<int>(scores).Count(o => o > 2)} {(scores.Select(s => s * 2).Contains(Roll()) ? 1 : 0)} {rolled}");
+        sum = 0;
+        foreach (var s in from s in scores let r = Roll() select s + r) sum = sum * 3 + s;
+        Say($"{sum} {rolled}");
+        Say($"{items.Where(p => p.alive).OrderBy(p => Roll()).First().count} {rolled} {items.OrderByDescending(p => Roll()).Last().count} {rolled}");
+        List<int> picked = at switch { 0 => new List<int>(), > 3 => scores.Where(s => s > 2).ToList(), _ => more };
+        Say($"{picked.Count} {picked[0]}");
+        if ((at = sum) > 2) sum++;
+        sum += (at = 3) * 2 + at;
+        Say($"{sum} {at}");
+    }
+}
+
+### QueryTwoSourcesInALoop
+public class It
+{
+    public List<int> scores = new List<int> { 3, 8, 5, 1 };
+    public List<int> more = new List<int> { 5, 3, 3, 7 };
+    public int hp = 4, sum;
+    public class Bin { public List<int> kept = new List<int>(); }
+    public List<Bin> items = new List<Bin> { new Bin { kept = new List<int> { 1, 3, 2 } }, new Bin(), new Bin { kept = new List<int> { 9, 4, 8, 6 } } };
+    void Run()
+    {
+        foreach (var s in scores.Concat(more).Where(s => s > hp)) { hp += 1; sum = sum * 10 + s; }
+        Say($"{hp} {sum}");
+        sum = 0;
+        foreach (var s in items.SelectMany(i => i.kept)) { if (sum > 5000) break; if (s == 3) continue; sum = sum * 10 + s; }
+        Say($"{sum}");
+        sum = 0;
+        foreach (var s in scores.Append(hp)) { sum = sum * 3 + s; if (s == 5) break; hp += 2; }
+        Say($"{sum} {hp}");
+        foreach (var part in scores.Chunk(3)) { sum = sum * 5 % 9973 + part.Length * part[0]; if (part.Length < 3) break; }
+        Say($"{sum}");
+        foreach (var s in scores.Union(more)) sum = sum * 7 % 9973 + s;
+        Say($"{sum}");
     }
 }

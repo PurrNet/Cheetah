@@ -247,13 +247,12 @@ void Barracks_Poke(mut Unit unit)
 
 int Barracks_Most(List<int> xs)
 {
-    mut int greatest = -2147483647 - 1;
-    if ((xs.count > 0))
-    {
+    return (xs.count > 0) ? purr_value {
+        mut int greatest = -2147483647 - 1;
         foreach (var item in xs)
         {
             greatest = Math.Max(greatest, item);
         }
-    }
-    return (xs.count > 0) ? greatest + xs.count : 0;
+        return greatest;
+    } + xs.count : 0;
 }

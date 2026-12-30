@@ -56,8 +56,8 @@ public class Hoard : SimulatedIdentity
         // A key asked for twice is one that is the same each time
         stock.TryAdd(Next(), 1); // expect: PCS0551
         count = stock.GetValueOrDefault(Next(), 7); // expect: PCS0551
-        // Whether it was added, the first thing its line works out; a value `==` doesn't compare
-        if (count > 0 && stock.TryAdd(3, 4)) count += 1; // expect: PCS0551
+        // Whether it was added, where the line asks for it, which is taken; a value `==` doesn't compare
+        if (count > 0 && stock.TryAdd(3, 4)) count += 1;
         if (lots.ContainsValue(scores)) count += 1; // expect: PCS0551
     }
 }

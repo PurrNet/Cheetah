@@ -173,12 +173,14 @@ system Ledger_Tick(mut Ledger ledger)
         taken += 1;
         ledger.stocks[stockAt2].count += 3;
     }
-    mut int sum = 0;
-    foreach (var s in low)
-    {
-        sum += ledger.stocks[s].count;
-    }
-    ledger.picked = ledger.picked * 3 + low.count + sum;
+    ledger.picked = ledger.picked * 3 + low.count + purr_value {
+        mut int sum = 0;
+        foreach (var s in low)
+        {
+            sum += ledger.stocks[s].count;
+        }
+        return sum;
+    };
     foreach (var entry7 in ledger.stocks) ledger.stocks[entry7.key].sold %= 11;
     ledger.all = Ledger_Sum();
 }
@@ -220,15 +222,14 @@ system Rooms_Tick(mut Rooms rooms)
         rooms.shelves[entry2.key][rooms.shelves[entry2.key].count - 1] = taken;
     }
     rooms.objects = 0;
-    foreach (var pair in rooms.shelves)
-    {
+    foreach (var pair in rooms.shelves) rooms.objects = rooms.objects * 5 + purr_value {
         mut int sum = 0;
         foreach (var s in pair.value)
         {
             sum += s.count + s.sold * 2 + s.label.length;
         }
-        rooms.objects = rooms.objects * 5 + sum;
-    }
+        return sum;
+    };
     foreach (var entry3 in rooms.scores) rooms.scores[entry3.key].Add(rooms.ticks % 5 + entry3.key.length);
     foreach (var entry4 in rooms.scores)
     {
@@ -247,15 +248,14 @@ system Rooms_Tick(mut Rooms rooms)
         else rooms.scores[entry5.key][0]++;
     }
     rooms.numbers = 0;
-    foreach (var pair in rooms.scores)
-    {
+    foreach (var pair in rooms.scores) rooms.numbers = rooms.numbers * 7 + purr_value {
         mut int sum2 = 0;
         foreach (var item in pair.value)
         {
             sum2 += item;
         }
-        rooms.numbers = rooms.numbers * 7 + sum2 + pair.value.count;
-    }
+        return sum2;
+    } + pair.value.count;
     foreach (var entry6 in rooms.seen)
     {
         rooms.seen[entry6.key].Add(rooms.ticks * (entry6.key + 1) % 7);
