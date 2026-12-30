@@ -1,2 +1,3 @@
 scene.purr
 ../../../../packages/box3d
+objects.tprefab

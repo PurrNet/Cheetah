@@ -97,8 +97,8 @@ namespace PurrNet.Cheetah.CSharp
                     if (held != null && NotDataValue(held, inside) is string why)
                         return $"its field `{member.Name}` is {why}" + (!why.EndsWith(HoldsItself, StringComparison.Ordinal) ? ""
                             : held is IArrayTypeSymbol || held is INamedTypeSymbol several && several.IsGenericType
-                                ? $". Store indexes instead: `public List<int> {member.Name};`"
-                                : $". Store an index instead: `public int {member.Name};`");
+                                ? $". Keep them all in one list and store their indexes in it here: `public List<int> {member.Name};`"
+                                : $". Keep them all in one list and store its index in it here: `public int {member.Name} = -1;`");
                 }
                 return null;
             }
@@ -286,6 +286,10 @@ namespace PurrNet.Cheetah.CSharp
             var tested = (at as BinaryExpressionSyntax ?? at.Parent as BinaryExpressionSyntax) is BinaryExpressionSyntax either ? IsNull(either.Left) ? either.Right : either.Left : (at as IsPatternExpressionSyntax ?? at.Parent as IsPatternExpressionSyntax)?.Expression ?? at as ExpressionSyntax;
             if (IsChanged(type) && tested != null && Strip(tested) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && Reassigned(local) && BoundTo(local) is ExpressionSyntax bound && FoundCall(bound) != null)
                 return "default";
+            // `var it = items.Find(...); items.Remove(it); if (it != null) spare.Add(it);`: taken out of its list before it is asked (Lowerer.ReadAs.Taken.cs)
+            if (tested != null && Strip(tested) is IdentifierNameSyntax taken && model.GetSymbolInfo(taken).Symbol is ILocalSymbol own && Strip(BoundTo(own)) is IdentifierNameSyntax was && model.GetSymbolInfo(was).Symbol is ILocalSymbol named
+                && FoundList(named, model) is ExpressionSyntax list && own.DeclaringSyntaxReferences[0].GetSyntax().FirstAncestorOrSelf<StatementSyntax>() is StatementSyntax line && NextLine(line) is StatementSyntax removes)
+                return RefuseAt(at, "PCS0535", $"Check `{named.Name}` for `null` before it is taken out of `{list}`: `if ({named.Name} != null) {{ {Brief(removes)}; ... }}`.");
             // `byRank[3] = null;` means the entry is gone, which a collection of values says by removing it
             if (at.Parent is AssignmentExpressionSyntax set && set.Right == at && set.IsKind(SyntaxKind.SimpleAssignmentExpression) && Strip(set.Left) is ElementAccessExpressionSyntax place
                 && place.ArgumentList.Arguments.Count == 1 && model.GetTypeInfo(place.Expression).Type is INamedTypeSymbol held && (IsCollection(held, "Dictionary") || IsCollection(held, "List")))

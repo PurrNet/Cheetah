@@ -207,6 +207,39 @@ namespace Identities.Tests
             yield return Until(() => bell.rung >= 5000, 10, "the console command to change the match");
         }
 
+        [UnityTest]
+        public IEnumerator TheConsolesKeyIsTheProjectsAndTakesNoShortcut()
+        {
+            const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var console = typeof(PurrRunner).GetMethod("ConsoleLine", Hidden);
+            string Run(string line, uint mode) => (string)console.Invoke(runner, new object[] { line, mode });
+            var was = PurrRunner.FindConsoleKey;
+            Assert.AreEqual(KeyCode.BackQuote, was(), "Project Settings' own, where nobody picked another");
+            string before = Run("", 9);
+            try
+            {
+                Assert.AreEqual('=', Run("bind F10 hash", 6)[0]);
+                PurrRunner.FindConsoleKey = () => KeyCode.F10; // Picked during Play
+                yield return null;
+                yield return null;
+                Assert.AreEqual("!F10 opens the console. Choose another key.", Run("bind F10 network", 6));
+                StringAssert.Contains("F10 hash  (doesn't run", Run("binds", 0));
+                LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("console can't open with Mouse0"));
+                PurrRunner.FindConsoleKey = () => KeyCode.Mouse0;
+                yield return null;
+                yield return null;
+                PurrRunner.FindConsoleKey = () => KeyCode.None;
+                yield return null;
+                yield return null;
+                Assert.AreEqual('=', Run("bind F10 network", 6)[0]);
+            }
+            finally
+            {
+                PurrRunner.FindConsoleKey = was;
+                Run(before, 10);
+            }
+        }
+
         // What is [Dev] is in the editor's Play: a command of the game's, and a [View]
         [UnityTest]
         public IEnumerator ADevCommandAndViewAreInTheEditorsPlay()

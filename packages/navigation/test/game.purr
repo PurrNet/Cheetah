@@ -217,4 +217,34 @@ system Run(mut Fixture f)
         f.corners.Add(at2);
         f.corners.Add(at3);
     }
+    if (action == 17) // 3 by 3 tiles with one left out: from the middle one through each of its corners and along each of its sides
+    {
+        f.ends.Clear();
+        for (var left = 0; left < 9; left++)
+        {
+            if (left == 4) continue;
+            f.mesh = default;
+            for (var i = 0; i < 16; i++) f.mesh.vertices.Add(float3(float(i % 4), 0, float(i / 4)));
+            for (var i = 0; i < 9; i++)
+            {
+                if (i == left) continue;
+                int v = i / 3 * 4 + i % 3;
+                foreach (var n in [v, v + 4, v + 1, v + 1, v + 4, v + 5]) f.mesh.indices.Add(n);
+            }
+            f.built = f.mesh.Build();
+            for (var way = 0; way < 12; way++)
+            {
+                float x = way % 2 == 0 ? 1 : -1;
+                float z = way / 2 % 2 == 0 ? 1 : -1;
+                mut float3 from = float3(1.5, 0, 1.5);
+                mut float3 to = float3(1.5 + x, 0, 1.5 + z);
+                if (way >= 8) { from = float3(1.5 + x * 0.5, 0, 1.5 - z * 0.9); to = float3(1.5 + x * 0.5, 0, 1.5 + z * 0.9); }
+                else if (way >= 4) { from = float3(1.5 - x * 0.9, 0, 1.5 + z * 0.5); to = float3(1.5 + x * 0.9, 0, 1.5 + z * 0.5); }
+                f.hit = f.mesh.Raycast(from, to, -1, out _);
+                f.status = f.mesh.FindPath(from, to, -1, f.corners);
+                f.ends.Add(f.hit ? 1 : 0);
+                f.ends.Add(f.corners.count == 2 && Math.Distance(f.corners[1], to) < 0.001 ? 0 : 1);
+            }
+        }
+    }
 }

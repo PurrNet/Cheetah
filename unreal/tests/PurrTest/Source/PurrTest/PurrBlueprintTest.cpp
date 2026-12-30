@@ -3825,11 +3825,14 @@ static void CheckAdvice(UWorld* World)
 		{ System, TEXT("GetGameTimeInSeconds"), TEXT("Use Match Time,") },
 		{ UGameplayStatics::StaticClass(), TEXT("GetWorldDeltaSeconds"), TEXT("Use Match Delta Time,") },
 		{ APlayerController::StaticClass(), TEXT("GetMousePosition"), TEXT("Use Match Get Mouse Position,") },
+		{ APlayerController::StaticClass(), TEXT("GetPlayerViewPoint"), TEXT("Use Match Get Player View Point,") }, // (AController's)
 		{ UKismetMathLibrary::StaticClass(), TEXT("RandomFloat"), TEXT("Each machine would roll its own.") }, // (Unreal's Random Integer is under Max, and Match Random Integer up to it)
 		{ UKismetArrayLibrary::StaticClass(), TEXT("Array_Length"), TEXT("choose Hide Exec pins") },
+		{ UKismetArrayLibrary::StaticClass(), TEXT("Array_Random"), TEXT("Each machine would roll its own.") },
 	};
 	FFlowDrawing Sheet(TEXT("BP_Advice"), ASimulatedActor::StaticClass());
 	Sheet.Variable(TEXT("Seconds"), FDrawing::Type(S::PC_Real));
+	Sheet.Variable(TEXT("Place"), FDrawing::Type(S::PC_Struct, TBaseStructure<FVector>::Get()));
 	Sheet.Variable(TEXT("Kinds"), FDrawing::Type(S::PC_Byte, StaticEnum<EObjectTypeQuery>(), EPinContainerType::Array));
 	Sheet.Compile();
 	Sheet.From(Sheet.Event(TEXT("SimulatedTick")));
@@ -3855,6 +3858,10 @@ static void CheckAdvice(UWorld* World)
 		if (Node->FindPin(S::PN_Execute))
 		{
 			Sheet.Do(Node);
+		}
+		else if (Node->FindPin(TEXT("Location")))
+		{
+			Sheet.Wire(Node, TEXT("Location"), Sheet.Do(Sheet.Set(TEXT("Place"))), TEXT("Place"));
 		}
 		else
 		{
@@ -4149,7 +4156,7 @@ static void CheckShared(UPurrMatch* Match, UWorld* World)
 static void CheckSharedParts(UPurrMatch* Match, UWorld* World)
 {
 	const UDuelPlayer* As = GetDefault<UDuelPlayer>();
-	Check(As->health == 100 && As->stats.armor == 3 && As->glow == 0.5f && As->tint == FLinearColor(1, 0.5f, 0) && !As->target && GetDefault<UPurrSpin>()->speed == 1, TEXT("a .purr file's component starts in Unreal as in Purr"));
+	Check(As->health == 100 && As->stats.armor == 3 && As->glow == 0.5f && As->tint == FLinearColor(1, 0.5f, 0) && !As->target && GetDefault<USpin>()->speed == 1, TEXT("a .purr file's component starts in Unreal as in Purr"));
 	const FEdGraphPinType Int = FDrawing::Type(S::PC_Int);
 	// Simulated Tick: Seen = its own health
 	FDrawing Champion(TEXT("BP_Champion"), UDuelPlayer::StaticClass());
@@ -4166,7 +4173,7 @@ static void CheckSharedParts(UPurrMatch* Match, UWorld* World)
 	USCS_Node* Player = Made->CreateNode(UDuelPlayer::StaticClass(), TEXT("Player"));
 	CastChecked<UDuelPlayer>(Player->ComponentTemplate)->health = 40;
 	Made->AddNode(Player);
-	Made->AddNode(Made->CreateNode(UPurrSpin::StaticClass(), TEXT("Spin")));
+	Made->AddNode(Made->CreateNode(USpin::StaticClass(), TEXT("Spin")));
 	FBlueprintEditorUtils::AddMemberVariable(Medic.Blueprint, TEXT("Left"), Int);
 	FBlueprintEditorUtils::AddMemberVariable(Medic.Blueprint, TEXT("Sum"), Int);
 	Medic.Compile();
@@ -4231,6 +4238,7 @@ static void CheckSharedParts(UPurrMatch* Match, UWorld* World)
 	Check(Ann->Player->target == Bob && Own->target == Bob && !Bob->Player->target && Bob->Player->stats.armor == 4, TEXT("and a pointer to an Actor and a struct in one are the match's"));
 	// A float is shown between two ticks, so the two are rounded apart
 	Check(Ann->Spin->speed > 60 && FMath::IsNearlyEqual(Bob->Spin->speed, Ann->Spin->speed - 8, 0.001f), TEXT("Purr's own system runs on one in no namespace"));
+	Check(Ann->Pawn->worth == 4 && Bob->Pawn->worth == 8, TEXT("one that Unreal has a class called as has Purr in front, and is Purr's"));
 	Check(Crew->Tank->health == 52 && Crew->Tank->stats.armor == 1 && Crew->Tank->Shells == 0, TEXT("a C++ class that derives from one has its fields and its own"));
 	Check(Tended->health == 50 && Read<int32>(Nurse, TEXT("Left")) == 50 && Read<int32>(Nurse, TEXT("Sum")) == 150 && Tended->hits.Num() > 50, TEXT("a Blueprint's Add Component gives one, and its graph calls Purr's functions of it"));
 	Check(Own->health == 510 && Own->stats.armor == 11 && Read<int32>(Own, TEXT("Seen")) == 510, TEXT("and so does the level's, of a Blueprint that derives from it"));
@@ -4406,6 +4414,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Selects"), [&] { CheckSelects(Match, World); } },
 		{ TEXT("Locals"), [&] { CheckLocals(Match, World); } },
 		{ TEXT("Outputs"), [&] { CheckOutputs(Match, World); } },
+		{ TEXT("References"), [&] { CheckReferences(Match, World); } },
 		{ TEXT("ViewCalls"), [&] { CheckViewCalls(Match, World); } },
 		{ TEXT("NativeEvents"), [&] { CheckNativeEvents(Match, World); } },
 		{ TEXT("Parts"), [&] { CheckParts(Match, World); } },
@@ -4436,6 +4445,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Curves"), [&] { CheckCurves(Match, World); } },
 		{ TEXT("Timelines"), [&] { CheckTimelines(Match, World); } },
 		{ TEXT("Navigation"), [&] { CheckNavigation(Match, World); } },
+		{ TEXT("Obstacles"), [&] { CheckObstacles(Match, World); } },
 		{ TEXT("EventGraphs"), [&] { CheckEventGraphs(World); } },
 		{ TEXT("PlainGraphs"), [&] { CheckPlainGraphs(World); } },
 		{ TEXT("Packages"), [&] { if (!Only.IsEmpty()) CheckPackages(); } }, // Else it was checked before the level began
@@ -4443,6 +4453,8 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("NextLevels"), [&] { CheckNextLevels(Match, World); } },
 		{ TEXT("StartAgain"), [&] { CheckStartAgain(Match, World); } },
 		{ TEXT("Shortcuts"), [&] { CheckShortcuts(Match, World); } },
+		{ TEXT("Packets"), [&] { CheckPackets(Match, World); } },
+		{ TEXT("Killed"), [&] { CheckKilled(World); } },
 	};
 	TArray<FString> Names;
 	Only.ParseIntoArray(Names, TEXT(","));

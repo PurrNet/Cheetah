@@ -1,0 +1,246 @@
+// A loop that changes a wide component of every row in one Edit, with nothing in it that could look at the rows before,
+// puts them into the component's lanes sixteen at a time (rows_in_blocks in compiler/src/codegen.c). Each loop here is
+// written twice, for Wide and for its twin Plain, whose loops hold a `for` that does nothing and so go a row at a time:
+// the two have to stay the same (row_blocks_test.c), and row_blocks_codegen.cmake holds which loops go in blocks.
+// 3,000 rows are in three chunks, of two kinds that take turns and of one alone. Where rows are destroyed a run of them
+// ends, short of a block or past some, and the rows that come after take their places out of order.
+
+struct Arm { float3 at; float reach; }
+
+component Wide
+{
+    int id;        // Step writes neither this
+    float3 place;
+    float3 speed;
+    int kept;      // ...nor this
+    float4 turn;
+    int[6] marks;
+    int seen;      // ...nor this, which it reads
+    Arm arm;
+    int last;
+    List<int> log;
+}
+
+component Plain
+{
+    int id;
+    float3 place;
+    float3 speed;
+    int kept;
+    float4 turn;
+    int[6] marks;
+    int seen;
+    Arm arm;
+    int last;
+    List<int> log;
+}
+
+component Weight { int grams; }
+component Few { int a; int b; }
+
+singleton Sums { int few; int wide; int plain; int rows; int chained; }
+
+scene Main { }
+
+void Make(int i)
+{
+    var place = float3(i, i * 2, -i);
+    List<int> log = [i, i + 1];
+    var e = Spawn(Wide { id = i, kept = i * 3, place = place, speed = float3(1, 0.5, i % 5), log = log },
+                  Plain { id = i, kept = i * 3, place = place, speed = float3(1, 0.5, i % 5), log = log }, Few { a = i });
+    if (i < 1500 && i % 3 != 0) e.Add(Weight { grams = i });
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 3000; i++) Make(i);
+}
+
+// Some lanes and not others: four in a row, and ones alone
+system Step(query (with Wide) all, mut World world)
+{
+    foreach (var row in all)
+    {
+        world.Edit<Wide>(row.entity, w)
+        {
+            w.place = w.place + w.speed * 0.25;
+            w.speed = float3(w.speed.y, w.speed.z, w.speed.x);
+            w.turn = float4(w.speed, w.seen);
+            w.marks = [w.seen, w.id, w.kept, w.seen + 1, w.id + 2, w.kept + 3];
+            w.arm = Arm { at = w.place, reach = w.seen };
+            w.last = w.seen * w.id;
+        }
+    }
+}
+
+system StepPlain(query (with Plain) all, mut World world)
+{
+    foreach (var row in all)
+    {
+        for (int i = 0; i < 0; i++) { }
+        world.Edit<Plain>(row.entity, w)
+        {
+            w.place = w.place + w.speed * 0.25;
+            w.speed = float3(w.speed.y, w.speed.z, w.speed.x);
+            w.turn = float4(w.speed, w.seen);
+            w.marks = [w.seen, w.id, w.kept, w.seen + 1, w.id + 2, w.kept + 3];
+            w.arm = Arm { at = w.place, reach = w.seen };
+            w.last = w.seen * w.id;
+        }
+    }
+}
+
+// All of them, by a block with an if in it that reads the row, beside another component's Edit
+[After(Step), After(StepPlain)]
+system Turn(query (Wide wide, Few few) all, mut World world, mut Sums sums)
+{
+    mut var sum = 0;
+    foreach (var row in all)
+    {
+        var push = row.wide.place * 0.5 + row.few.a;
+        world.Edit<Wide>(row.entity, w)
+        {
+            w.seen = w.seen + 1;
+            if (w.seen % 3 == 0) w.speed = -w.speed;
+            else
+            {
+                w.arm.at = w.arm.at + push;
+                w.marks[w.seen % 6] = w.seen;
+            }
+        }
+        if (row.few.a % 2 == 0) world.Edit<Few>(row.entity, few) { few.b = few.b + few.a; }
+        sum = sum + row.few.a;
+    }
+    sums.few = sum;
+}
+
+[After(Turn)]
+system TurnPlain(query (Plain plain, Few few) all, mut World world)
+{
+    foreach (var row in all)
+    {
+        for (int i = 0; i < 0; i++) { }
+        var push = row.plain.place * 0.5 + row.few.a;
+        world.Edit<Plain>(row.entity, w)
+        {
+            w.seen = w.seen + 1;
+            if (w.seen % 3 == 0) w.speed = -w.speed;
+            else
+            {
+                w.arm.at = w.arm.at + push;
+                w.marks[w.seen % 6] = w.seen;
+            }
+        }
+    }
+}
+
+// The row reads the world as it is: after its Edit, what the Edit wrote. A row at a time
+[After(TurnPlain)]
+system Look(query (Wide wide) all, mut World world, mut Sums sums)
+{
+    mut var sum = 0;
+    foreach (var row in all)
+    {
+        world.Edit<Wide>(row.entity, w)
+        {
+            w.seen = w.seen + 1;
+            if (w.seen % 2 == 0) w.marks[1] = w.seen;
+        }
+        sum = sum * 31 + row.wide.seen + row.wide.marks[1];
+    }
+    sums.wide = sum;
+}
+
+[After(Look)]
+system LookPlain(mut Plain w)
+{
+    w.seen = w.seen + 1;
+    if (w.seen % 2 == 0) w.marks[1] = w.seen;
+}
+
+[After(LookPlain)]
+system SumPlain(query (Plain plain) all, mut Sums sums)
+{
+    mut var sum = 0;
+    foreach (var row in all) sum = sum * 31 + row.plain.seen + row.plain.marks[1];
+    sums.plain = sum;
+}
+
+int LastOf(World world, Entity e)
+{
+    return world.Get<Wide>(e).last;
+}
+
+int LastThrough(World world, Entity e)
+{
+    return LastOf(world, e);
+}
+
+// These look at the row before, which has to be in its lanes by then
+[After(SumPlain)]
+system Chain(query (with Wide) all, mut World world)
+{
+    mut Entity before = default;
+    mut var any = false;
+    foreach (var row in all)
+    {
+        var last = any ? world.Get<Wide>(before).last : 0;
+        world.Edit<Wide>(row.entity, w)
+        {
+            if (w.id >= 0) w.last = last + 1;
+        }
+        before = row.entity;
+        any = true;
+    }
+}
+
+[After(Chain)]
+system ChainThrough(query (with Wide) all, mut World world, mut Sums sums)
+{
+    mut Entity before = default;
+    mut var rows = 0;
+    foreach (var row in all)
+    {
+        var last = rows > 0 ? LastThrough(world, before) : 0;
+        world.Edit<Wide>(row.entity, w)
+        {
+            if (w.id >= 0) w.last = w.last + last;
+        }
+        before = row.entity;
+        rows = rows + 1;
+    }
+    sums.rows = rows;
+    sums.chained = rows > 0 ? LastOf(world, before) : 0;
+}
+
+// Two Edits of the row's, with another between them that keeps them two: the second changes what the first wrote
+[After(ChainThrough)]
+system Twice(query (with Wide, Few few) all, mut World world)
+{
+    foreach (var row in all)
+    {
+        world.Edit<Wide>(row.entity, w) { if (w.id >= 0) w.last = 5; }
+        if (row.few.a % 2 != 0) world.Edit<Few>(row.entity, few) { few.b = few.b - 1; }
+        world.Edit<Wide>(row.entity, w) { if (w.last == 5) w.last = 7; }
+    }
+}
+
+[After(ChainThrough)]
+system TwicePlain(mut Plain w)
+{
+    w.last = 7;
+}
+
+// One row here and there and a block's worth and more side by side, and rows that take their places
+[After(Twice), After(TwicePlain)]
+system Leave(Wide wide, Time time)
+{
+    if (time.tick == 2 && (wide.id % 7 == 3 || (wide.id >= 1600 && wide.id < 1650))) this.Destroy();
+    if (time.tick == 4 && wide.id % 5 == 1) this.Destroy();
+}
+
+[After(Leave)]
+system Come(Time time)
+{
+    if (time.tick == 3) for (int i = 0; i < 200; i++) Make(4000 + i);
+}

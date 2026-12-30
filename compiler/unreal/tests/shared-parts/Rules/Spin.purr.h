@@ -8,7 +8,7 @@
 
 /** Turns by itself. */
 UCLASS(ClassGroup = (Purr), meta = (DisplayName = "Spin", BlueprintSpawnableComponent, Purr = "Spin"))
-class DUEL_API UPurrSpin : public USimulatedComponent
+class DUEL_API USpin : public USimulatedComponent
 {
 	GENERATED_BODY()
 

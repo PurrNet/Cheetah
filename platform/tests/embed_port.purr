@@ -1,0 +1,8 @@
+// A match on this machine's own port, which platform/tests/embed_port.c opens where another program has it.
+settings { tickRate = 60; maxPlayers = 4; }
+
+scene Main { }
+
+singleton Tally { int ticks; }
+
+system Count(mut Tally tally) { tally.ticks += 1; }

@@ -7,6 +7,9 @@
 //
 // It looks once a tick, as it's first asked, from where its object is then: its Transform's place, or its body's.
 
+#if PACKAGE_NAMED_Obstacle || PACKAGE_NAMED_SetLayers || PACKAGE_DECLARED
+#define OBSTACLES
+#endif
 namespace Navigation;
 
 #if PACKAGE_NAMED_Follower || PACKAGE_DECLARED
@@ -29,7 +32,7 @@ component Follower
     float height = 1;
     int layers = 1; // what it is to others that go around it
     float priority = 1; // it goes around none that matter less
-    Sight sight = Sight { mask = 1, range = 50, horizon = 1, edges = 0 };
+    Sight sight = Sight { mask = 1, range = 50, horizon = 1, edges = 0, obstacles = 0 };
     bool volume; // it flies: around others that do, in all three directions
     bool keepsHeight = true; // while it avoids and doesn't fly, `safe` goes up and down as was wanted, and not at all without
 
@@ -92,7 +95,19 @@ system AvoidOthers(mut Follower follower, Time time, without Off)
     if (follower.avoids)
     {
         // (By how it goes now, which is what the others see of it too: `safe` is that until this is worked out)
-        safe = Around(Sane(SeenOf(follower, this)), follower.sight, this, follower.velocity, follower.maxSpeed, time.delta, follower.within);
+        mut int over = 0;
+        mut float far = 0;
+        mut float left = 0;
+#if OBSTACLES
+        over = GroundOf(follower.way).id;
+        if (follower.way.route.any && !follower.finished)
+        {
+            far = Math.Distance(StandsAt(this).xz, PlaceAt(follower, follower.way.route.next).xz);
+            left = far;
+            for (var i = follower.way.route.next + 1; i < follower.way.route.corners.count; i++) left += Math.Distance(follower.way.route.corners[i - 1], follower.way.route.corners[i]);
+        }
+#endif
+        safe = Around(Sane(SeenOf(follower, this)), follower.sight, this, follower.velocity, follower.maxSpeed, time.delta, follower.within, over, far, left);
         if (!follower.volume && !follower.keepsHeight) safe.y = 0;
     }
     follower.safe = safe;
@@ -126,6 +141,9 @@ void SetTarget(mut Follower follower, float3 to)
     follower.way.destination = to;
     follower.way.wants = true;
     follower.asked = true;
+#if OBSTACLES
+    if (Anew(follower.way)) follower.way.route.any = false;
+#endif
     follower.looked = -1;
     follower.reached = false;
     follower.finished = false;
@@ -162,6 +180,9 @@ void Look(mut Follower follower, Entity self) given (Time purrTime)
             all = Math.LengthSq(feet - on) >= follower.maxDistance * follower.maxDistance;
         }
     }
+#if OBSTACLES
+    all = all || Due(follower.way);
+#endif
     if (all || follower.asked)
     {
         if (!Settle(follower.way, feet, 3e18)) return; // The match has no ground: it looks again the next tick
@@ -190,7 +211,11 @@ void Look(mut Follower follower, Entity self) given (Time purrTime)
     }
     Advance(follower, self, feet);
     // It goes on past the path's end where the target is near enough to it to be reached
-    if (follower.last && !Reaches(follower)) Finish(follower, self);
+    if (follower.last && !Reaches(follower)
+#if OBSTACLES
+        && !(follower.way.route.stale && follower.way.repaths) // (There may be more of it once it's searched for again)
+#endif
+        ) Finish(follower, self);
 }
 
 void Advance(mut Follower follower, Entity self, float3 feet)

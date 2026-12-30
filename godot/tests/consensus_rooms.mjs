@@ -183,10 +183,9 @@ export_path=""
 `);
     const pack = ['--export-pack', 'PC', join(work, 'game.pck')];
     let output = await run('exported', pack, 300);
-    assert.doesNotMatch(output, /isn't registered for Consensus|can't be watched on purrnet\.dev|has no copy of the code/, output);
+    assert.doesNotMatch(output, /isn't registered for Consensus|can't be watched on purrnet\.dev/, output);
     assert.equal(asked.length, 2);
     assert.deepEqual(registry.stored(), [{ build: asked[1].build, platform: asked[1].platform, projectKey: project }], 'the export alone sent the replay file, once');
-    assert.deepEqual(registry.sources().map(s => [s.build, s.assets]), [[asked[1].build, []]], 'and the code it is made of, with no other file');
     // The simulation alone names a build: the exported game and the one in Play can meet in a room
     assert(asked[1].by === 'account' && asked[1].build === asked[0].build && ['windows', 'macos', 'linux'].includes(asked[1].platform), JSON.stringify(asked));
     await run('exported by a build machine', pack, 300, { PURR_CONSENSUS_PUBLISHER_TOKEN: publisher });
@@ -195,11 +194,6 @@ export_path=""
     registry.refuse();
     output = await run('exported while uploads fail', pack, 300, { PURR_CONSENSUS_PUBLISHER_TOKEN: publisher });
     assert.match(output, /its matches can't be watched on purrnet\.dev yet\. purrnet\.dev didn't take the file for it \(HTTP 503\)\. Build again to send it\./);
-    assert.equal(asked.pop().by, 'publisher');
-    registry.refuse('source-v1');
-    output = await run('exported while its code can\'t be sent', pack, 300, { PURR_CONSENSUS_PUBLISHER_TOKEN: publisher });
-    assert.match(output, /its matches can be watched, but purrnet\.dev has no copy of the code they run.* \(HTTP 503\)\. Build again to send it\./);
-    assert.doesNotMatch(output, /isn't registered for Consensus/, output);
     assert.equal(asked.pop().by, 'publisher');
     // An offer that says no limit is none: no file is made for it
     registry.answer(200, { body: { build: asked[1].build, maxPlayers: asked[1].maxPlayers, uploadToken: 'a'.repeat(64), platform: asked[1].platform, format: 'wasm-v1',

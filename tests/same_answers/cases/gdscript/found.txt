@@ -1,0 +1,2315 @@
+An array inside an object under a name of its own, and an object that is found in a dictionary or made and put there: each line
+gives what Godot gives, or is refused.
+
+### t_out_call: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func bag_out() -> void:
+	bag.remove_at(0)
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	bag_out()
+	t.append(1)
+	print("t_out_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_out_param: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func first_out(b: Array[Slot]) -> void:
+	b.remove_at(0)
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	first_out(bag)
+	t.append(1)
+	print("t_out_param ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_back
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	bag.append(Slot.new())
+	t.append(1)
+	print("t_back ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_sort: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[2].tags
+	bag.sort_custom(func(a: Slot, b: Slot) -> bool: return a.id > b.id)
+	t.append(1)
+	print("t_sort ", t.size())
+	print("t_sort ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_new: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	bag[1] = Slot.new()
+	t.append(1)
+	print("t_new ", t.size())
+	print("t_new ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_new_tags_call: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func new_tags() -> void:
+	bag[1].tags = []
+var at := 1
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	new_tags()
+	t.append(1)
+	print("t_new_tags_call ", t.size())
+	print("t_new_tags_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_on_call
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func tags_on() -> void:
+	for s in bag:
+		s.tags.append(6)
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	tags_on()
+	print("t_on_call ", t.size())
+	print("t_on_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_on_both
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func tag_on(s: Slot) -> void:
+	s.tags.append(6)
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	tag_on(bag[1])
+	t.append(2)
+	print("t_on_both ", t)
+	print("t_on_both ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_i_new
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var i := 1
+	var t := bag[i].tags
+	i = 2
+	t.append(1)
+	print("t_i_new ", t.size())
+	print("t_i_new ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_field
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+var at := 1
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[at].tags
+	t.append(1)
+	print("t_field ", t.size())
+	print("t_field ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_last
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[-1].tags
+	t.append(1)
+	print("t_last ", t.size())
+	print("t_last ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_last_back
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[-1].tags
+	bag.append(Slot.new())
+	t.append(1)
+	print("t_last_back ", t.size())
+	print("t_last_back ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_by_out: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := by[4].tags
+	by.erase(4)
+	t.append(1)
+	print("t_by_out ", t.size())
+	print("t_by_out ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_by_out_call: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func by_out() -> void:
+	by.erase(4)
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := by[4].tags
+	by_out()
+	t.append(1)
+	print("t_by_out_call ", t.size())
+	print("t_by_out_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_by_add
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := by[4].tags
+	by[5] = Slot.new()
+	t.append(1)
+	print("t_by_add ", t.size())
+	print("t_by_add ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_s
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := bag[1]
+	var t := s.tags
+	t.append(1)
+	s.tags.append(2)
+	print("t_s ", t)
+	print("t_s ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_s_own
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := Slot.new()
+	var t := s.tags
+	t.append(1)
+	bag.append(s)
+	print("t_s_own ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_s_own_then: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := Slot.new()
+	var t := s.tags
+	bag.append(s)
+	t.append(1)
+	print("t_s_own_then ", bag[3].tags)
+	print("t_s_own_then ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_loop
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	for i in 3:
+		var t := bag[i].tags
+		t.append(i)
+		bag[i].tags.append(4)
+		print("t_loop ", t)
+	print("t_loop ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_loop_out
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	for i in 3:
+		var t := bag[i].tags
+		t.append(i)
+		if i == 1:
+			bag.push_front(Slot.new())
+	print("t_loop_out ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_dup_loop: refused PGD0125
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var all := bag.duplicate()
+	for s in bag:
+		var t := s.tags
+		t.append(1)
+	print("t_dup_loop ", all[1].tags.size())
+	print("t_dup_loop ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_dup_read
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var all := bag.duplicate()
+	var t := bag[1].tags
+	print("t_dup_read ", t.size(), all[1].tags.size())
+	print("t_dup_read ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_to_other: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	bag[0].tags = bag[1].tags
+	bag[0].tags.append(1)
+	print("t_to_other ", bag[1].tags.size())
+	print("t_to_other ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_to_other_name: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	bag[0].tags = t
+	t.append(1)
+	print("t_to_other_name ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_self
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	t.append(3)
+	bag[1].tags = t
+	print("t_self ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_self_i: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var i := 1
+	var t := bag[i].tags
+	t.append(3)
+	i = 2
+	bag[i].tags = t
+	print("t_self_i ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_self_other: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	t.append(3)
+	bag[2].tags = t
+	print("t_self_other ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### n_self_after: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := nums
+	nums = t
+	t.append(3)
+	nums.append(4)
+	print("n_self_after ", t)
+	print("n_self_after ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### n_self_twice: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := nums
+	t.append(3)
+	nums = t
+	more = t
+	t.append(4)
+	print("n_self_twice ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### n_self_call
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func nums_on() -> void:
+	nums.append(6)
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := nums
+	nums_on()
+	t.append(3)
+	nums = t
+	nums_on()
+	print("n_self_call ", t)
+	print("n_self_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### p_fill_by: refused PGD0125
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var other: Dictionary[int, Slot] = {4: Slot.new()}
+	var s := by[4]
+	by.merge(other, true)
+	s.count += 1
+	print("p_fill_by ", s.count)
+	print("p_fill_by ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### set_back
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := by[4]
+	s.count += 1
+	by[4] = s
+	print("set_back ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### set_key_new: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var k := 4
+	var s := by[k]
+	s.count += 1
+	k = 5
+	by[k] = s
+	print("set_key_new ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### set_out_call: refused PGD0125
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func by_out() -> void:
+	by.erase(4)
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := by[4]
+	by_out()
+	s.count += 1
+	by[4] = s
+	print("set_out_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### set_new
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := by[4]
+	by[4] = Slot.new()
+	s.count += 7
+	by[4] = s
+	print("set_new ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### set_if
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := by[4]
+	if s.count == 0:
+		s.count += 1
+		by[4] = s
+	s.count += 1
+	print("set_if ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### set_list
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := bag[1]
+	s.count += 1
+	bag[1] = s
+	s.count += 1
+	print("set_list ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### set_loop_in: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	for s in bag:
+		s.count += 1
+		bag[1] = s
+	print("set_loop_in ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := by[9] if by.has(9) else Slot.new()
+	s.count += 1
+	by[9] = s
+	s.count += 1
+	print("mk ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_not
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := Slot.new() if not by.has(9) else by[9]
+	s.count += 1
+	by[9] = s
+	s.count += 1
+	print("mk_not ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_get
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s: Slot = by.get(9, Slot.new())
+	s.count += 1
+	by[9] = s
+	s.count += 1
+	print("mk_get ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_key_new: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var k := 9
+	var s := by[k] if by.has(k) else Slot.new()
+	k = 10
+	s.count += 1
+	by[k] = s
+	print("mk_key_new ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_key_field_call: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func next_at() -> void:
+	at += 1
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := by[at] if by.has(at) else Slot.new()
+	next_at()
+	s.count += 1
+	by[at] = s
+	print("mk_key_field_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_size: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := by[9] if by.has(9) else Slot.new()
+	s.count = by.size()
+	by[9] = s
+	print("mk_size ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_tag_call
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func tag_on(s: Slot) -> void:
+	s.tags.append(6)
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := by[9] if by.has(9) else Slot.new()
+	tag_on(s)
+	by[9] = s
+	print("mk_tag_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_return: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := by[9] if by.has(9) else Slot.new()
+	if bag.size() == 3:
+		print("mk_return ", by.size(), s.count)
+		return
+	by[9] = s
+	print("mk_return ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_again: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := by[9] if by.has(9) else Slot.new()
+	s = Slot.new()
+	by[9] = s
+	print("mk_again ", by.size(), s.count)
+	print("mk_again ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_moved: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := by[9] if by.has(9) else Slot.new()
+	bag.append(s)
+	by[9] = s
+	print("mk_moved ", by.size(), s.count)
+	print("mk_moved ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_loop
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	for i in [4, 9, 9]:
+		var s := by[i] if by.has(i) else Slot.new()
+		s.count += 1
+		by[i] = s
+	print("mk_loop ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_loop_break: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	for i in [4, 9, 9]:
+		var s := by[i] if by.has(i) else Slot.new()
+		s.count += 1
+		if s.count == 2:
+			break
+		by[i] = s
+	print("mk_loop_break ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_name_dict: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var d := by
+	var s := by[9] if by.has(9) else Slot.new()
+	s.count = d.size()
+	by[9] = s
+	print("mk_name_dict ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_none
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s: Slot = by.get(9)
+	if s == null:
+		s = Slot.new()
+		by[9] = s
+	s.count += 1
+	s.count += 1
+	print("mk_none ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_none_other: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s: Slot = by.get(9)
+	if s == null:
+		s = Slot.new()
+		by[8] = s
+	s.count += 1
+	s.count += 1
+	print("mk_none_other ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_none_later: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s: Slot = by.get(9)
+	if s == null:
+		s = Slot.new()
+		s.count = by.size()
+		by[9] = s
+	s.count += 1
+	s.count += 1
+	print("mk_none_later ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_none_other_value
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s: Slot = by.get(9)
+	if s == null:
+		s = bag.pop_back()
+		by[9] = s
+	s.count += 1
+	s.count += 1
+	print("mk_none_other_value ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_later_put
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s: Slot = by.get(9)
+	if s == null:
+		s = Slot.new()
+		s.id = 3
+		s.count = 5
+		by[9] = s
+	s.count += 1
+	s.count += 1
+	print("mk_later_put ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_later_call
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func tag_on(s: Slot) -> void:
+	s.tags.append(6)
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s: Slot = by.get(9)
+	if s == null:
+		s = Slot.new()
+		tag_on(s)
+		by[9] = s
+	s.count += 1
+	s.count += 1
+	print("mk_later_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_later_field: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func next_at() -> void:
+	at += 1
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s: Slot = by.get(at)
+	if s == null:
+		s = Slot.new()
+		next_at()
+		by[at] = s
+	s.count += 1
+	print("mk_later_field ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_old_name
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var u := by[4]
+	var s := by[4]
+	s = Slot.new()
+	u.count = 5
+	by[4] = s
+	s.count += 1
+	print("mk_old_name ", u.count)
+	print("mk_old_name ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_field_read
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+var at := 1
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := by[at] if by.has(at) else Slot.new()
+	s.count = at
+	by[at] = s
+	print("mk_field_read ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### mk_loop_get
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	for i in [4, 9, 9]:
+		var s: Slot = by.get(i)
+		if s == null:
+			s = Slot.new()
+			by[i] = s
+		s.count += 1
+	print("mk_loop_get ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_branch
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	if bag.size() == 7:
+		bag.remove_at(0)
+		print("t_branch")
+		return
+	t.append(1)
+	print("t_branch ", t.size())
+	print("t_branch ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_branch_on: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	if bag.size() == 3:
+		bag.remove_at(0)
+	t.append(1)
+	print("t_branch_on ", t.size())
+	print("t_branch_on ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_while: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	var n := 0
+	while n < 2:
+		t.append(n)
+		if n == 0:
+			bag.remove_at(0)
+		n += 1
+	print("t_while ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_two
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	var u := bag[1].tags
+	t.append(1)
+	u.append(2)
+	print("t_two ", t, u)
+	print("t_two ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_chain
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	var u := t
+	t.append(1)
+	u.append(2)
+	print("t_chain ", t, u)
+	print("t_chain ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_sort_self
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	t.append(3)
+	t.append(1)
+	t.sort()
+	print("t_sort_self ", bag[1].tags)
+	print("t_sort_self ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_to_if
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	if bag.size() == 3:
+		bag[0].tags = bag[1].tags
+		bag[1].tags = []
+	bag[0].tags.append(1)
+	print("t_to_if ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### t_swap: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[0].tags
+	bag[0].tags = bag[1].tags
+	bag[1].tags = t
+	bag[0].tags.append(1)
+	print("t_swap ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### sort_name
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	bag[1].tags = [3, 1]
+	var t := bag[1].tags
+	t.sort()
+	print("sort_name ", bag[1].tags)
+	print("sort_name ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### custom
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	bag[1].tags = [3, 1]
+	bag[1].tags.sort_custom(func(a: int, b: int) -> bool: return a < b)
+	print("custom ", bag[1].tags)
+	print("custom ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### rev
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	bag[1].tags = [3, 1]
+	bag[1].tags.reverse()
+	print("rev ", bag[1].tags)
+	print("rev ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### pop
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	bag[1].tags = [3, 1]
+	var t := bag[1].tags
+	var x: int = t.pop_front()
+	print("pop ", bag[1].tags, x)
+	print("pop ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### pop_e
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	bag[1].tags = [3, 1]
+	var n: int = 1 + bag[1].tags.pop_back() * 2
+	print("pop_e ", n, bag[1].tags)
+	print("pop_e ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### pop_self
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	bag[1].tags = [3, 1]
+	bag[1].tags.append(bag[1].tags.pop_front())
+	print("pop_self ", bag[1].tags)
+	print("pop_self ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### pop_arg
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	bag[1].tags = [0, 1]
+	bag[bag[1].tags.pop_front()].tags.append_array(bag[1].tags)
+	print("pop_arg ", bag[0].tags)
+	print("pop_arg ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### self_arr
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	bag[1].tags = [0, 1]
+	bag[1].tags.append_array(bag[1].tags)
+	print("self_arr ", bag[1].tags)
+	print("self_arr ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### arr
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	bag[1].tags = [3, 1]
+	var t := bag[1].tags
+	t.append_array([4, 5])
+	print("arr ", bag[1].tags)
+	print("arr ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### filter
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	bag[1].tags = [3, 1]
+	var t := bag[1].tags
+	t.append(2)
+	print("filter ", t.filter(func(a: int) -> bool: return a > 1), t.has(2), t.find(1), t.back())
+	print("filter ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### by_get
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t: Array[int] = by.get(4).tags
+	t.append(1)
+	print("by_get ", by[4].tags)
+	print("by_get ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### held_sort
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	by[4].tags = [3, 2]
+	by[4].tags.sort()
+	print("held_sort ", by[4].tags)
+	print("held_sort ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+
+### arr_tags_stale
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := bag[1].tags
+	bag[1].tags.append(1)
+	print("arr_tags_stale ", t.size())
+	print("arr_tags_stale ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag[0].tags, bag[1].tags, by.size())
+
+### arr_tern_read
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := nums if bag.size() > 7 else more
+	print("arr_tern_read ", t.size())
+	print("arr_tern_read ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag[0].tags, bag[1].tags, by.size())
+
+### arr_tern_stale: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := nums if bag.size() > 7 else more
+	more.append(1)
+	print("arr_tern_stale ", t.size())
+	print("arr_tern_stale ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag[0].tags, bag[1].tags, by.size())
+
+### get_put_look: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var s := by[4] if by.has(4) else Slot.new()
+	s.count += 1
+	print("get_put_look ", by[4].count)
+	by[4] = s
+	print("get_put_look ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag[0].tags, bag[1].tags, by.size())
+
+### arr_put_filter
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := nums.filter(func(x: int) -> bool: return x > 2)
+	t.append(3)
+	nums = t
+	print("arr_put_filter ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag[0].tags, bag[1].tags, by.size())
+
+### arr_let: refused PGD0124
+class Gem:
+	var v := 1
+class Slot:
+	var gem := Gem.new()
+	var id := 0
+	var count := 0
+	var tags: Array[int] = []
+var bag: Array[Slot] = []
+var by: Dictionary[int, Slot] = {}
+var nums: Array[int] = []
+var more: Array[int] = []
+func go() -> void:
+	for i in 3:
+		var s := Slot.new()
+		s.id = i + 1
+		s.count = (i + 1) * 2
+		bag.append(s)
+	by[4] = Slot.new()
+	by[4].id = 4
+	var t := nums
+	t = []
+	t.append(4)
+	nums.append(1)
+	print("arr_let ", t.size())
+	print("arr_let ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag[0].tags, bag[1].tags, by.size())

@@ -30,6 +30,19 @@ public struct Item
     public string tag;
 }
 
+public struct Line
+{
+    public int id;
+    public int weight;
+    public string name;
+}
+
+public struct Pair
+{
+    public Line line;
+    public int count;
+}
+
 public class Shelf : SimulatedIdentity
 {
     public int ticks;
@@ -384,12 +397,44 @@ public class Shelf : SimulatedIdentity
         sortedByCalls = HashItems(items.OrderBy(i => System.Math.Abs(i.weight - 4)).ThenByDescending(i => System.Math.Min(i.weight, 5)).ThenBy(i => -i.id).ToList()); // expect: PCS0916
     }
 
+    // ---- Rows made as they go: `new Line { id = ..., weight = ... }`, whose assignments set the new row alone ----
+
+    static int HashLines(List<Line> values)
+    {
+        int h = 17;
+        foreach (var l in values)
+            h = (h * 31 + l.id * 100 + l.weight + l.name.Length * 7 + 1000) % 1000003;
+        return h;
+    }
+
+    public int madeList, madeQuery, madeFiltered, madeLooped, madeGroups, madeJoined, madePairs, madeBeside, madeBest;
+
+    [Simulate]
+    void Made()
+    {
+        // A Select's rows, into a list; a query's, by its `select`; with steps after; gone through; one a group, one a
+        // pair; a row in a row
+        madeList = HashLines(items.Select(i => new Line { id = i.id, weight = i.weight * 2, name = i.name }).ToList()); // expect: PCS0916
+        madeQuery = HashLines((from i in items where i.weight > 1 orderby i.id descending select new Line { id = i.id, weight = i.weight, name = i.tag }).ToList()); // expect: PCS0916
+        madeFiltered = items.Select(i => new Line { id = i.id, weight = i.weight * 2 }).Where(l => l.weight > 4).Sum(l => l.id * 10 + l.weight);
+        madeLooped = 0;
+        foreach (var line in items.Select(i => new Line { id = i.id, weight = i.weight }))
+            madeLooped = madeLooped * 7 % 100003 + line.id * 10 + line.weight;
+        madeGroups = HashLines(items.GroupBy(i => i.kind).Select(g => new Line { id = (int)g.Key, weight = g.Sum(i => i.weight), name = g.First().name }).ToList()); // expect: PCS0916
+        madeJoined = items.Join(names, i => i.name, n => n, (i, n) => new Line { id = i.id, weight = n.Length }).Sum(l => l.id * l.weight);
+        madePairs = items.Select(i => new Pair { line = new Line { id = i.id, weight = i.weight }, count = i.weight + 1 }).Sum(p => p.line.id * p.count + p.line.weight);
+        madeBest = items.Select(i => new Line { id = i.id, weight = i.weight }).OrderByDescending(l => l.weight).First().id;
+        // A query as a field of the row made: what is set before it changes nothing it reads
+        var beside = new Line { id = 3, weight = items.Count(i => i.weight > 2), name = names.Min() };
+        madeBeside = beside.id * 1000 + beside.weight * 10 + beside.name.Length;
+    }
+
     // ---- A sort in an order of the game's own ----
 
     public int[] ranks = new int[6];
     public int[] settled = { 5, 3, 9, 1 };
     public int byComparer, byComparerBlock, byMethod, byCreate, byDelegate, byDefault, byOrdinal, byIgnoringCase;
-    public int arraySorted, arrayByLambda, arrayByComparer, arrayByMethod, fieldArraySorted, defaultFirst, defaultMax, sortedCopyFirst;
+    public int arraySorted, arrayByLambda, arrayByComparer, arrayByMethod, fieldArraySorted, defaultFirst, defaultMax, sortedCopyFirst, keyed;
     public int tiedByComparer, tiedByLambda, settledFirst;
 
     // The heaviest first, the last made first of equal weights: a comparison handed by its name
@@ -472,6 +517,9 @@ public class Shelf : SimulatedIdentity
         tiedByLambda = 17;
         foreach (var t in tiedRow)
             tiedByLambda = (tiedByLambda * 31 + t.id + 1000) % 1000003;
+        // Dictionaries made with `[key] = value`: of what other queries give, and one for each item
+        var ends = new Dictionary<string, int> { ["low"] = items.Min(i => i.weight), ["high"] = items.Max(i => i.weight) };
+        keyed = ends["low"] * 1000 + ends["high"] + items.Select(i => new Dictionary<int, int> { [i.id] = i.weight, [-1] = 3 }).Sum(d => d.Count + d[-1]) * 100000; // expect: PCS0918
         // What Settle sorted the tick before
         settledFirst = settled[0] * 1000 + settled[3];
     }

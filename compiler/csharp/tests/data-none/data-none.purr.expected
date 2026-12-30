@@ -202,6 +202,7 @@ event(EarlySpawned) Game_Setup(with Main)
 {
     Spawn(Asks);
     Spawn(Hands);
+    Spawn(Slots);
 }
 
 component Hands
@@ -280,6 +281,47 @@ system Hands_Tick(mut Hands hands)
         hands.rack.Choose(i);
         hands.sum = (hands.sum * 7 + hands.rack.tiles[hands.rack.chosen].id * 3 + hands.rack.tiles[hands.rack.chosen].heat + hands.rack.tiles[hands.rack.chosen].marks.count + (hands.rack.tiles[hands.rack.chosen].lit ? 1 : 0)) % 100003;
     }
+}
+
+component Slots
+{
+    List<Tile> tiles = [Tile { id = 1 }, Tile { id = 2 }, Tile { id = 3, heat = 4 }, Tile { id = 4 }];
+    int ticks;
+    int state;
+    int found;
+    int placed;
+    int sum;
+}
+
+[Tick]
+system Slots_Tick(mut Slots slots)
+{
+    slots.ticks++;
+    int freeAt = Slots_Free_At();
+    if (freeAt >= 0)
+    {
+        slots.tiles[freeAt].heat = 1 + Slots_Roll(5);
+        slots.found++;
+    }
+    else slots.found += 10;
+    int found2At = Slots_Named_At(Slots_Roll(6));
+    if (found2At >= 0)
+    {
+        mut var found2 = slots.tiles[found2At];
+        found2.Warm(2);
+        slots.tiles[found2At] = found2;
+    }
+    int hotAt = Slots_Hottest_At();
+    slots.tiles[hotAt].heat = slots.tiles[hotAt].heat > 3 ? slots.tiles[hotAt].heat - 3 : 0;
+    if (slots.ticks % 3 == 0) slots.tiles[hotAt].lit = !slots.tiles[hotAt].lit;
+    int litAt = Slots_Lit_At();
+    if (litAt >= 0) slots.tiles[litAt].marks.Add(slots.ticks);
+    for (int tileAt = 0; tileAt < slots.tiles.count; tileAt++)
+    {
+        if (slots.tiles[tileAt].heat == 4) slots.placed = slots.placed * 5 % 10007 + tileAt;
+    }
+    slots.sum = 0;
+    foreach (var t in slots.tiles) slots.sum = (slots.sum * 7 + t.id * 3 + t.heat + t.marks.count + (t.lit ? 1 : 0)) % 100003;
 }
 
 struct Tile
@@ -428,6 +470,55 @@ int Hands_Of_At(in Hands hands, int id)
 int Hands_Maybe_At(int id) given (Hands hands)
 {
     return (id > 3 ? hands.own.FindIndex(t2) { return t2.id == id; } : -1);
+}
+
+int Slots_Free_At() given (Slots slots)
+{
+    for (int tileAt = 0; tileAt < slots.tiles.count; tileAt++)
+    {
+        if (slots.tiles[tileAt].heat == 0) return tileAt;
+    }
+    return -1;
+}
+
+int Slots_Roll(int below) given (mut Slots slots)
+{
+    slots.state = (slots.state * 1103 + 12345) % 65536;
+    return slots.state / 7 % below;
+}
+
+int Slots_Named_At(int id) given (Slots slots)
+{
+    mut int foundAt = -1;
+    for (int tAt = 0; tAt < slots.tiles.count; tAt++)
+    {
+        if (!(slots.tiles[tAt].id == id)) continue;
+        foundAt = tAt;
+        break;
+    }
+    return foundAt;
+}
+
+int Slots_Hottest_At() given (Slots slots)
+{
+    mut int bestAt = -1;
+    for (int tileAt = 0; tileAt < slots.tiles.count; tileAt++)
+    {
+        if (bestAt < 0 || slots.tiles[tileAt].heat > slots.tiles[bestAt].heat)
+        {
+            bestAt = tileAt;
+        }
+    }
+    return bestAt;
+}
+
+int Slots_Lit_At() given (Slots slots)
+{
+    for (int tileAt = 0; tileAt < slots.tiles.count; tileAt++)
+    {
+        if (slots.tiles[tileAt].lit) return tileAt;
+    }
+    return -1;
 }
 
 // .NET's List<T>.RemoveRange: `count` elements from `index` taken out, and what follows moved down once. Where

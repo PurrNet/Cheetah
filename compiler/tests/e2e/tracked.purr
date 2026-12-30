@@ -1,5 +1,7 @@
 // TrackedTransform: a headset's and two hands' places in a player's input, sent in steps, kept and followed on in a guess.
 
+settings { earlyInputs = false; } // A guess goes on until the tick is confirmed
+
 struct Hands
 {
     TrackedTransform left;

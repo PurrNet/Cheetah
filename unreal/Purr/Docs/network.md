@@ -262,6 +262,9 @@ not for a released game.
 `Open()` also listens on port 7777: a machine on the same network, or a player on this one, joins it directly with
 `ConnectTo(TEXT("192.168.1.20"))` (`TEXT("127.0.0.1")`), with no relay between them.
 
+- **If another program has the port you give**, players can still join by the room's code. The answer to the call and a
+  warning say so.
+
 ### Choose the code
 
 A room gets a random code. Give one of your own to open the room players already know about, for example a tournament's:

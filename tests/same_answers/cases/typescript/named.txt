@@ -1,0 +1,456 @@
+A variable that names an object which a list, a Map or a field has. The match keeps values, so the variable is a copy while
+nothing changes the object, its own where the place gives the object up, and else a name for the place itself. Where it could
+be none of these the line is refused. Most of these try to have the match change one and read the other.
+
+### FindThenChanged
+type ItSlot = { item: i32; count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ item: 1, count: 2 }, { item: 2, count: 9 }];
+    @on(Events.Spawned) run() {
+        const s = this.bag.find(b => b.item === 1)!;
+        this.bag[0]!.count += 3;
+        this.out.push(`${s.count}`);
+    }
+}
+
+### FindThenChangedByName
+type ItSlot = { item: i32; count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ item: 1, count: 2 }, { item: 2, count: 9 }];
+    @on(Events.Spawned) run() {
+        const first = this.bag[0]!;
+        const s = this.bag.find(b => b.item === 1)!;
+        s.count += 3;
+        const t = s;
+        t.count += 1;
+        this.out.push(`${first.count} ${s.count} ${t.count} ${this.bag[0]!.count}`);
+    }
+}
+
+### FindThenChangedByLoop
+type ItSlot = { item: i32; count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ item: 1, count: 2 }, { item: 2, count: 9 }];
+    @on(Events.Spawned) run() {
+        const s = this.bag.find(b => b.item === 1)!;
+        for (const b of this.bag) b.count += 3;
+        this.out.push(`${s.count}`);
+    }
+}
+
+### FindThenChangedByCall
+type ItSlot = { item: i32; count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ item: 1, count: 2 }, { item: 2, count: 9 }];
+    grow() { for (const b of this.bag) b.count += 3; }
+    @on(Events.Spawned) run() {
+        const s = this.bag.find(b => b.item === 1)!;
+        this.grow();
+        this.out.push(`${s.count}`);
+    }
+}
+
+### LoopReadsAnother
+type ItSlot = { item: i32; count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ item: 1, count: 2 }, { item: 2, count: 9 }];
+    @on(Events.Spawned) run() {
+        for (const b of this.bag) {
+            const first = this.bag[0]!;
+            b.count += 3;
+            this.out.push(`${first.count} ${b.count}`);
+        }
+    }
+}
+
+### InBranches
+type ItSlot = { item: i32; count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ item: 1, count: 2 }, { item: 2, count: 9 }];
+    take(item: i32): i32 {
+        const s = this.bag.find(b => b.item === item);
+        if (!s) return -1;
+        if (s.count > 5) s.count -= 5;
+        else {
+            s.count = 0;
+            this.bag[1]!.count += 1;
+        }
+        return s.count;
+    }
+    @on(Events.Spawned) run() {
+        const first = this.take(1), second = this.take(2), none = this.take(3);
+        this.out.push(`${first} ${second} ${none} ${this.bag[0]!.count} ${this.bag[1]!.count}`);
+    }
+}
+
+### IndexThatChanges
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    at: i32 = 0;
+    bag: ItSlot[] = [{ count: 2 }, { count: 9 }];
+    @on(Events.Spawned) run() {
+        const s = this.bag[this.at]!;
+        this.at = 1;
+        s.count += 3;
+        this.out.push(`${this.bag[0]!.count} ${this.bag[1]!.count}`);
+    }
+}
+
+### FoundByWhatChanges
+type ItSlot = { item: i32; count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ item: 1, count: 2 }, { item: 2, count: 9 }];
+    @on(Events.Spawned) run() {
+        const s = this.bag.find(b => b.count > 5)!;
+        s.count -= 9;
+        s.item = 7;
+        this.out.push(`${s.count} ${this.bag[1]!.item} ${this.bag[1]!.count}`);
+    }
+}
+
+### NewOneAfter
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ count: 2 }];
+    @on(Events.Spawned) run() {
+        const s = this.bag[0]!;
+        this.bag.push({ count: 5 });
+        s.count += 1;
+        this.out.push(`${this.bag[0]!.count} ${this.bag[1]!.count}`);
+    }
+}
+
+### NewOneBefore: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ count: 2 }];
+    @on(Events.Spawned) run() {
+        const s = this.bag[0]!;
+        this.bag.splice(0, 0, { count: 5 });
+        s.count += 1;
+        this.out.push(`${this.bag[0]!.count} ${this.bag[1]!.count}`);
+    }
+}
+
+### AnotherTakenOut: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ count: 2 }, { count: 9 }];
+    @on(Events.Spawned) run() {
+        const s = this.bag[1]!;
+        this.bag.splice(0, 1);
+        s.count += 1;
+        this.out.push(`${this.bag[0]!.count}`);
+    }
+}
+
+### TakenOutThenChanged
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ count: 2 }, { count: 9 }];
+    @on(Events.Spawned) run() {
+        const s = this.bag[0]!;
+        this.bag.splice(0, 1);
+        s.count += 1;
+        this.out.push(`${s.count} ${this.bag[0]!.count}`);
+    }
+}
+
+### TakenOutByCall: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ count: 2 }, { count: 9 }];
+    drop() { this.bag.splice(0, 1); }
+    @on(Events.Spawned) run() {
+        const s = this.bag[1]!;
+        this.drop();
+        s.count += 1;
+        this.out.push(`${s.count} ${this.bag[0]!.count}`);
+    }
+}
+
+### TakenOutInABranch: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ count: 2 }, { count: 9 }];
+    @on(Events.Spawned) run() {
+        const s = this.bag[0]!;
+        if (s.count > 5) this.bag.splice(0, 1);
+        s.count += 1;
+        this.out.push(`${this.bag[0]!.count}`);
+    }
+}
+
+### Swapped
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ count: 2 }, { count: 9 }];
+    @on(Events.Spawned) run() {
+        const s = this.bag[0]!;
+        this.bag[0] = this.bag[1]!;
+        this.bag[1] = s;
+        this.bag[1]!.count += 1;
+        this.out.push(`${this.bag[0]!.count} ${this.bag[1]!.count}`);
+    }
+}
+
+### GivenBackAfterMoving
+type ItCard = { cost: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    deck: ItCard[] = [{ cost: 2 }, { cost: 3 }];
+    hand: ItCard[] = [];
+    @on(Events.Spawned) run() {
+        const c = this.deck.pop()!;
+        c.cost += 1;
+        this.hand.push(c);
+        this.hand[0]!.cost -= 3;
+        const d = this.hand.shift()!;
+        this.deck.push(d);
+        this.deck[1]!.cost += 5;
+        this.out.push(`${this.deck[0]!.cost} ${this.deck[1]!.cost} ${this.hand.length}`);
+    }
+}
+
+### ChangedAfterItsMoved: refused PTS0002
+type ItCard = { cost: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    deck: ItCard[] = [{ cost: 2 }, { cost: 3 }];
+    hand: ItCard[] = [];
+    @on(Events.Spawned) run() {
+        const c = this.deck.pop()!;
+        this.hand.push(c);
+        c.cost += 1;
+        this.out.push(`${this.hand[0]!.cost}`);
+    }
+}
+
+### ByKey
+type ItSlot = { count: i32; tags: i32[] };
+export class It extends Simulated {
+    out: string[] = [];
+    byId: Map<i32, ItSlot> = new Map();
+    @on(Events.Spawned) run() {
+        this.byId.set(1, { count: 2, tags: [] });
+        this.byId.set(2, { count: 5, tags: [] });
+        const s = this.byId.get(1);
+        if (s) {
+            s.count += 3;
+            s.tags.push(4);
+        }
+        const none = this.byId.get(3);
+        if (none) none.count += 1;
+        this.byId.get(2)!.count += 1;
+        for (const b of this.byId.values()) b.count += 10;
+        for (const [id, b] of this.byId) if (id === 2) b.tags.push(id);
+        this.out.push(`${this.byId.size} ${this.byId.get(1)!.count} ${this.byId.get(1)!.tags.length} ${this.byId.get(2)!.count} ${this.byId.get(2)!.tags.length}`);
+    }
+}
+
+### ByKeyGivenAgain: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    byId: Map<i32, ItSlot> = new Map();
+    @on(Events.Spawned) run() {
+        this.byId.set(1, { count: 2 });
+        const s = this.byId.get(1)!;
+        this.byId.set(1, { count: 7 });
+        s.count += 3;
+        this.out.push(`${this.byId.get(1)!.count}`);
+    }
+}
+
+### InsideAnother
+type ItGem = { power: i32 };
+type ItSlot = { gem: ItGem; tags: i32[] };
+type ItRow = { slots: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = [];
+    rows: ItRow[] = [{ slots: [{ gem: { power: 1 }, tags: [1] }] }, { slots: [{ gem: { power: 5 }, tags: [] }] }];
+    @on(Events.Spawned) run() {
+        const row = this.rows[1]!;
+        const slot = row.slots[0]!;
+        const gem = slot.gem;
+        gem.power += 2;
+        slot.tags.push(8);
+        row.slots.push({ gem: { power: 9 }, tags: [] });
+        for (const r of this.rows) for (const s of r.slots) s.gem.power *= 2;
+        this.out.push(`${gem.power} ${slot.tags.length} ${this.rows[1]!.slots.length} ${this.rows[0]!.slots[0]!.gem.power}`);
+    }
+}
+
+### NamedList
+export class It extends Simulated {
+    out: string[] = [];
+    scores: i32[] = [1, 2];
+    @on(Events.Spawned) run() {
+        const all = this.scores;
+        all.push(3);
+        this.scores.push(4);
+        all[0] = 9;
+        this.out.push(`${all.length} ${this.scores[0]} ${this.scores.length}`);
+    }
+}
+
+### NamedListGivenAnother
+export class It extends Simulated {
+    out: string[] = [];
+    scores: i32[] = [1, 2];
+    @on(Events.Spawned) run() {
+        const all = this.scores;
+        this.scores = [];
+        all.push(3);
+        this.scores.push(4);
+        all.push(5);
+        this.out.push(`${all.length} ${this.scores.length}`);
+    }
+}
+
+### NamedOneThenAnother: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ count: 2 }, { count: 9 }];
+    @on(Events.Spawned) run() {
+        let most = this.bag[0]!;
+        for (const b of this.bag) if (b.count > most.count) most = b;
+        most.count = 0;
+        this.out.push(`${this.bag[0]!.count} ${this.bag[1]!.count}`);
+    }
+}
+
+### ReadOneThenAnother
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ count: 2 }, { count: 9 }];
+    @on(Events.Spawned) run() {
+        let most = this.bag[0]!;
+        for (const b of this.bag) if (b.count > most.count) most = b;
+        this.out.push(`${most.count}`);
+    }
+}
+
+### AcrossAWait
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ count: 2 }];
+    @on(Events.Spawned) async run() {
+        const s = this.bag[0]!;
+        await Match.nextTick();
+        s.count += 1;
+        this.out.push(`${this.bag[0]!.count}`);
+    }
+}
+
+### AcrossAWaitThatMovesIt: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ count: 2 }];
+    @simulate tick() { if (this.bag.length > 3) this.bag.splice(0, 1); }
+    @on(Events.Spawned) async run() {
+        const s = this.bag[0]!;
+        await Match.nextTick();
+        s.count += 1;
+        this.out.push(`${this.bag[0]!.count}`);
+    }
+}
+
+### SortedThenRead
+type ItScore = { who: i32; points: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    scores: ItScore[] = [{ who: 1, points: 3 }, { who: 2, points: 8 }, { who: 3, points: 5 }];
+    @on(Events.Spawned) run() {
+        const top = [...this.scores].sort((a, b) => b.points - a.points);
+        const low = this.scores.filter(s => s.points < 6).sort((a, b) => a.points - b.points);
+        for (const s of [...this.scores].sort((a, b) => a.points - b.points)) this.out.push(`${s.who}`);
+        this.out.push(`${top[0]!.who} ${low[0]!.who} ${this.scores[0]!.who}`);
+    }
+}
+
+### SortedThenChanged: refused PTS0002
+type ItScore = { who: i32; points: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    scores: ItScore[] = [{ who: 1, points: 3 }, { who: 2, points: 8 }];
+    @on(Events.Spawned) run() {
+        const top = [...this.scores].sort((a, b) => b.points - a.points);
+        this.scores[1]!.points = 0;
+        this.out.push(`${top[0]!.points}`);
+    }
+}
+
+### SortedAndTheFirstChanged: refused PTS0002
+type ItScore = { who: i32; points: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    scores: ItScore[] = [{ who: 1, points: 3 }, { who: 2, points: 8 }];
+    @on(Events.Spawned) run() {
+        const top = [...this.scores].sort((a, b) => b.points - a.points);
+        const first = top.shift()!;
+        first.points += 1;
+        this.out.push(`${this.scores[1]!.points}`);
+    }
+}
+
+### EmptiedWithItsOther: refused PTS0002
+export class It extends Simulated {
+    out: string[] = [];
+    hand: i32[] = [1, 2];
+    last: i32[] = [];
+    @on(Events.Spawned) run() {
+        this.last = this.hand;
+        this.hand.length = 0;
+        this.out.push(`${this.last.length}`);
+    }
+}
+
+### SetToAnotherOfItsOwn: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    byId: Map<i32, ItSlot> = new Map();
+    @on(Events.Spawned) run() {
+        this.byId.set(1, { count: 2 });
+        this.byId.set(2, { count: 5 });
+        for (const b of this.byId.values()) this.byId.set(1, b);
+        this.byId.get(1)!.count += 9;
+        this.out.push(`${this.byId.get(2)!.count}`);
+    }
+}
+
+### GivenToOneThatChangesIt: refused PTS0002
+class ItSlot { count: i32; constructor(count: i32) { this.count = count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [new ItSlot(2)];
+    fill(slot: ItSlot) {
+        slot.count += 8;
+        const same = slot;
+        this.out.push(`${same.count}`);
+    }
+    @on(Events.Spawned) run() {
+        this.fill(this.bag[0]!);
+        this.out.push(`${this.bag[0]!.count}`);
+    }
+}

@@ -345,8 +345,8 @@ export function hasClasses(game: Game): boolean {
     });
 }
 
-/** PathStatus, ObstacleAvoidanceType and BehaviorStatus, whose values are numbers on the page as in simulated code. */
-const NUMBERED: ReadonlySet<string> = new Set(["Navigation.PathStatus", "Navigation.Avoidance", "BehaviorTrees.Status"]);
+/** PathStatus, ObstacleAvoidanceType, NavMeshObstacleShape and BehaviorStatus, whose values are numbers on the page as in simulated code. */
+const NUMBERED: ReadonlySet<string> = new Set(["Navigation.PathStatus", "Navigation.Avoidance", "Navigation.ObstacleShape", "BehaviorTrees.Status"]);
 
 /** @internal The game's values, read and written by the schema. */
 export class Values {

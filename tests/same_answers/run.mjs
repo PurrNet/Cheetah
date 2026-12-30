@@ -4,7 +4,7 @@
 // that was written.
 //
 //   node tests/same_answers/run.mjs --host <csharp|godot-csharp|gdscript|typescript|unreal> --purr <installed purr>
-//        --work <folder> [--seed <n>] [--count <programs>] [--only <name>,...] [what the host needs: its own --help]
+//        --work <folder> [--seed <n>] [--count <programs>] [--only <name>,...] [--least no] [what the host needs: its own --help]
 //
 // Two kinds of programs:
 //   cases/<host>/*.txt   Written by hand: what once went wrong, and what a language has that no other does. A section
@@ -13,9 +13,11 @@
 //                        `: differs, <page>` is a difference the docs' page tells of (both sides run, and must differ).
 //   generate.mjs         Made from a seed: the same trees for every host, each written by its adapter.
 //                        A host can make more of its own (`also`): hosts/csharp/handed.mjs hands one object about under
-//                        several names.
+//                        several names, and named.mjs puts plain objects in several places, which the match can't always
+//                        follow: a program that is refused is right there, and one that answers wrong is not.
 //
-// A generated program that goes wrong is made smaller while it still does, and said with its source and both answers.
+// A generated program that goes wrong is made smaller while it still does (not with `--least no`), and said with its
+// source and both answers.
 //
 // hosts/<host>.mjs exports a function (options) => adapter:
 //   traits            What its programs may have (generate.mjs: wraps, ordered, shifts, hides)
@@ -23,8 +25,8 @@
 //   async host(list)  [{name, source}] => Map name -> [line, ...], or {error} where the language doesn't take it
 //   async match(list) ...the same as the match: name -> [line, ...], {refused: [{code, message}]}, {leak: message} for
 //                     purrc's error, or {crash: message}. One that is refused must not take the others with it.
-//   also              Optional: programs only its language has, one kind or a list of them, each { made: (seed, count) => [{name, seed, body}, ...],
-//                     source: body => text, smaller: body => [body, ...] }
+//   also              Optional: more kinds of programs, a list, each { made: (seed, count) => [{name, seed, body}, ...],
+//                     source: body => text, smaller: body => [body, ...], refusable: how many of 1 may be refused }
 //   covers(list)      Optional: a line about how much ran
 import { mkdirSync, readFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -125,7 +127,7 @@ async function main() {
         .flatMap(f => readCases(readFileSync(join(folder, f), "utf8"), f));
     const twice = written.find((c, i) => written.findIndex(o => o.name === c.name) !== i);
     if (twice) throw Error(`${twice.file}: "${twice.name}" is the name of two cases`);
-    const kinds = [{ made: (from, many) => generate(from, many, adapter.traits), source: adapter.source, smaller }, ...[adapter.also ?? []].flat()];
+    const kinds = [{ made: (from, many) => generate(from, many, adapter.traits), source: adapter.source, smaller }, ...(adapter.also ?? [])];
     const made = kinds.flatMap(by => by.made(seed, count).map(c => ({ ...c, by, source: by.source(c.body), generated: true })));
     const list = [...written, ...made].filter(c => !only || only.includes(c.name));
     if (!list.length) throw Error("no program has that name");
@@ -139,15 +141,17 @@ async function main() {
     // The first few of the generated, each made small. The rest are likely the same faults again
     const bad = wrong.filter(c => c.generated);
     for (const c of bad.slice(0, 3)) {
-        const small = await least(adapter, c);
+        const small = opts.least === "no" ? c : await least(adapter, c);
         console.log(`FAIL ${c.name} of seed ${seed}: ${small.why}`);
         show(c.name, small.source, small.answers, small.plays);
     }
     if (bad.length > 3) console.log(`...and ${bad.length - 3} more generated: ${bad.slice(3).map(c => c.name).join(", ")}`);
     const ran = results.filter(c => c.generated), refused = ran.filter(c => c.plays?.refused);
-    if (ran.length >= 50 && refused.length > ran.length * MOST_REFUSED) {
-        console.log(`FAIL ${refused.length} of ${ran.length} generated programs are refused, more than one in ten: the test holds too little. The first, ${refused[0].name}: ${said(refused[0].plays.refused)}`);
-        wrong.push(refused[0]);
+    for (const by of kinds) {
+        const all = ran.filter(c => c.by === by), out = all.filter(c => c.plays?.refused), most = by.refusable ?? MOST_REFUSED;
+        if (all.length < 50 || out.length <= all.length * most) continue;
+        console.log(`FAIL ${out.length} of ${all.length} generated programs are refused, more than ${most * 100} of 100: the test holds too little. The first, ${out[0].name}: ${said(out[0].plays.refused)}`);
+        wrong.push(out[0]);
     }
     console.log(`${opts.host}: ${results.length} programs (${results.length - ran.length} written, ${ran.length} made of seed ${seed}, ${refused.length} of those refused), ${wrong.length} wrong`);
     process.exitCode = wrong.length ? 1 : 0;

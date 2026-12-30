@@ -159,6 +159,9 @@ int Count(List<int> of, int more) { return of.count * 100 + more; }
 // What a function is given it reads once it runs, after what it's passed is worked out, and whose it is was said before
 int Weigh(int more) given (Hand hand) { return hand.total * 100 + more; }
 int Turn(Entity<Shop> to) given (mut Hand hand) { hand.shop = to; return 1; }
+// One instantiation's call is of the other of its name, which takes as many as it's written with
+int Worth<T>(T a, int n) given (Shop shop) { return n > 0 ? Worth(a, n, 5) : shop.stock; }
+int Worth(int a, int n, int more) given (Shop shop) { return shop.stock * 10 + a + more; }
 
 [Tick, After(Holds)] system Passes(mut Hand hand, mut World world)
 {
@@ -167,6 +170,7 @@ int Turn(Entity<Shop> to) given (mut Hand hand) { hand.shop = to; return 1; }
     Say(Weigh(Step(1))); // 202
     Say(Weigh((Step(1) at this)) at this); // 303
     Say(Buy(0) at hand.shop); // 4
+    Say(Worth(3, 1) at hand.shop); // 48
     Say(Buy(Turn(default)) at hand.shop); // 3: the shop it was, before the call took it away
     Say(hand.shop == default ? 1 : 0); // 1
 }
@@ -187,4 +191,17 @@ Entity Asks(Entity of) given (mut Asked asked) { asked.times++; return of; }
 [Tick, After(Asking)] system Asks_said(Asked asked)
 {
     if (Ticks() == 3) Say(asked.times * 10 + asked.told); // 31
+}
+
+// Two systems of one name and the same parameters, which only what one's call is given tells apart
+void Spends() given (mut Hand hand) { hand.total -= 5; }
+[Tick, After(Asks_said)] system Both(with Hand)
+{
+    if (Ticks() == 3) Say(1000);
+}
+[Tick, After(Asks_said)] system Both(with Hand)
+{
+    if (Ticks() != 3) return;
+    Spends();
+    Say(Weigh(0)); // -200
 }

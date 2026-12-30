@@ -20,16 +20,16 @@ public partial class Lost : SimulatedIdentity
         shared.TargetPosition = Position; // expect: PCS0530
     }
 
-    // What's under a new node comes with it as the tick ends, before it's added and after
+    // What's under a node code makes is there from the line that makes it, found as any node's is: by a field
     [Simulate]
     void Made()
     {
         var one = Scene.Instantiate<Lost>();
-        one.GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D").TargetPosition = Position; // expect: PCS0524
+        one.GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D").TargetPosition = Position; // expect: PCS0200
         AddChild(one);
         var two = Scene.Instantiate<Lost>();
         AddChild(two);
-        two.GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D").TargetPosition = Position; // expect: PCS0524
+        two.GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D").TargetPosition = Position; // expect: PCS0200
     }
 
     [Simulate]

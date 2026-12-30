@@ -1,0 +1,49 @@
+using Box2D;
+
+// Cars moved from one tick to the next to another place, their wheels left behind (stretched_test.c): a body and its wheels on each kind
+// of joint, a road for each, moved at tick 60 as far as `moves` says.
+scene Main { }
+
+enum Kind { Wheel, Slider, Hinge, Weld, Distance }
+
+singleton Cars
+{
+    List<Entity> bodies;
+    List<Entity> wheels; // Two a car
+    List<float> moves;
+    int tick;
+}
+
+event(EarlySpawned) Setup(with Main, mut Cars cars)
+{
+    List<float> moves = [5.0, 8.0, 12.0, 20.0, 100.0];
+    for (var i = 0; i < 25; i++)
+    {
+        var kind = Kind(i / 5);
+        float y = float(i) * 40;
+        cars.moves.Add(moves[i % 5]);
+        Spawn(Body { type = BodyType.Static, position = float2(0, y - 0.5) }, Box { size = float2(600, 1) });
+        var body = Spawn(Body { position = float2(0, y + 0.9) }, Box { size = float2(3, 0.6), density = 100 });
+        cars.bodies.Add(body);
+        foreach (var x in [-1.0, 1.0])
+            {
+                var wheel = Spawn(Body { position = float2(x, y + 0.4) }, Circle { radius = 0.4, density = 50 });
+                cars.wheels.Add(wheel);
+                var joint = Joint { a = body, b = wheel, anchorA = float2(x, -0.5), angleA = Math.PI / 2, angleB = Math.PI / 2 };
+                if (kind == Kind.Wheel) Spawn(joint, WheelJoint { hertz = 4, enableLimit = true, lowerTranslation = -0.2, upperTranslation = 0.2 });
+                if (kind == Kind.Slider) Spawn(joint, PrismaticJoint { enableLimit = true, lowerTranslation = -0.2, upperTranslation = 0.2 });
+                if (kind == Kind.Hinge) Spawn(joint, RevoluteJoint);
+                if (kind == Kind.Weld) Spawn(joint, WeldJoint);
+                if (kind == Kind.Distance) Spawn(joint, DistanceJoint { length = 0.1 });
+            }
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Move(mut Cars cars, mut World world)
+{
+    cars.tick += 1;
+    if (cars.tick != 60) return;
+    for (var i = 0; i < cars.bodies.count; i++)
+        world.Edit<Body>(cars.bodies[i], body) { body.position.x += cars.moves[i]; }
+}

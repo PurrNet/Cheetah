@@ -1,0 +1,10 @@
+// expect: 'Near' is cached, but it isn't pure: it takes 'reach' beside a query, and one that goes through rows takes queries alone
+scene Main { }
+component Unit { int hp; }
+cached int Near(query (Unit unit) units, int reach)
+{
+    mut var n = 0;
+    foreach (var row in units) if (row.unit.hp < reach) n += 1;
+    return n;
+}
+system Ask(mut Unit unit, query (Unit other) units) { unit.hp = Near(units, 3); }

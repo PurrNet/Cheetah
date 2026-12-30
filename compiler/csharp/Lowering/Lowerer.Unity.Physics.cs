@@ -40,15 +40,18 @@ namespace PurrNet.Cheetah.CSharp
             type is INamedTypeSymbol n && n.Name.StartsWith("Purr", StringComparison.Ordinal) && among.Contains(n.Name.Substring(4))
             && NamespaceEquals(n.ContainingNamespace, "PurrNet.Cheetah") ? n.Name.Substring(4) : null;
 
+        // One of the package's joints, 3D or 2D
+        static bool IsAnyJoint(ITypeSymbol type) => IsUnityJoint(type) || IsJoint2D(type);
+
         // Unity's name of the type one of them stands for (`HingeJoint` for PurrHingeJoint), or null for any other type
         static string TwinOf(ITypeSymbol type) => PurrNamed(type, Twins);
 
         // A type of the physics by the name the tables have it under: Unity's, for Unity's own and for the package's
         static string PhysicsName(ITypeSymbol type) => TwinOf(type) ?? type.Name;
 
-        // What is said of one of the package's 2D joints asked for as no single component of its object is (a
-        // GetComponentInChildren, AddComponent of the base): null for any other type
-        static string TwinJoint2DWords(ITypeSymbol type) => PurrNamed(type, Twins2D) == null ? null
+        // What is said of one of the package's joints asked for as no single component of its object is (a
+        // GetComponentInChildren, AddComponent of a 2D base): null for any other type
+        static string TwinJointWords(ITypeSymbol type) => !IsAnyJoint(type) ? null
             : $"`{type.Name}` can only be found on one object. Use `GetComponent<{type.Name}>()` or `other.GetComponent<{type.Name}>()`.";
 
         // The package's Body as C# sees it (dev.purrnet.cheetah.generated's), which a Spawn makes for a Rigidbody

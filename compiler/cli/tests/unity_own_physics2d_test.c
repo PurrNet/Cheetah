@@ -228,11 +228,9 @@ PURR_TEST(unity_own_physics2d_baked)
     PURR_CHECK(has(yard, "        Box2D.Body { angularDamping = 0.05, paused = true };\n"
                          "        Box2D.Circle { density = 1.27323954, friction = 0.4 };\n"));
     PURR_CHECK(has(yard, "        Box2D.Body { angularDamping = 0.05, lockPositionX = true };\n"));
+    // A body with no collider weighs its Mass by itself, as Unity's does (Lonely's 4: Box2D would give it none)
+    PURR_CHECK(has(yard, "        Box2D.Body { angularDamping = 0.05 };\n        Box2D.Weight { mass = 4 };\n    }\n"));
     // What the bake can't carry yet is said by its object, with what to do
-    PURR_CHECK(has(said, "Assets/Fixture/Yard2D.unity: warning: Lonely (\"Lonely\") has a PurrRigidbody2D and no "
-                         "simulated collider, so it doesn't fall and nothing hits it. Add a BoxCollider2D, "
-                         "CircleCollider2D, CapsuleCollider2D or PolygonCollider2D (a trigger if nothing should hit "
-                         "it), or make it Kinematic\n"));
     PURR_CHECK(has(said, "Assets/Fixture/Yard2D.unity: warning: Turned (\"Turned\") has a PurrRigidbody2D on an "
                          "object rotated around X or Y, which is lost once the body moves, because 2D bodies only "
                          "rotate around Z. Use SpriteRenderer's Flip, or rotate a child object\n"));
@@ -240,7 +238,7 @@ PURR_TEST(unity_own_physics2d_baked)
     static const char *const quiet[] = {"Floor", "Ramp", "Zone", "Twin", "Mirror", "Ball", "Platform (", "Floater", "Anchor",
                                         "Cart", "Wheel", "Fin", "Bell", "Crate", "Sleepy", "Restless", "Upright", "Pebble",
                                         "Heavy", "Pill", "Lopsided", "Wisp", "Debris", "Shard", "Ghost", "Asleep", "Off",
-                                        "Rail", "Statue", "Door", "error"};
+                                        "Rail", "Statue", "Door", "Lonely", "error"};
     for (size_t i = 0; i < sizeof quiet / sizeof quiet[0]; i++) PURR_CHECK(lacks(said, quiet[i]));
     // The project's settings: Physics 2D's gravity (0, -12) with a bounce threshold of 2
     const char *settings = text_of(&s, UNITY_PROJECT_PATH);
@@ -847,13 +845,20 @@ static void classless_body(const char *root, const char *name, const char *guid,
     put(root, file, text);
 }
 
+static bool says(const char *said, const char *expected)
+{
+    if (strcmp(said, expected) == 0) return true;
+    printf("    said:\n%s\n    not:\n%s\n", said, expected);
+    return false;
+}
+
 // A simulated class whose C# reads or sets its object's Rigidbody2D's mass or inertia needs the Box2D.Weight Unity's
 // numbers are kept in: the bake writes it after the body on each object of the
 // class, with the Inspector's Mass (Unity's clamp: a Mass of 0 is 0.0001) and its shapes' inertia for each kilogram,
 // as Box2D works it out, so the body's first tick reads Unity's numbers. With Use Auto Mass, its colliders' mass and
-// `automatic`. One with no collider weighs its Mass, with no inertia for each kilogram, and isn't warned of: Unity's
-// falls by its Mass. Objects with no such class have none; where any code of the game weighs a body it's handed (the
-// facts' "weighsEveryBody2D"), every Rigidbody2D's object has one
+// `automatic`. One with no collider weighs its Mass, with no inertia for each kilogram, whatever its class does: Unity's
+// falls by its Mass, and Box2D would give it none. Other objects with no such class have none; where any code of the game
+// weighs a body it's handed (the facts' "weighsEveryBody2D"), every Rigidbody2D's object has one
 PURR_TEST(unity_own_physics2d_a_class_that_weighs_its_rigidbody2d)
 {
     char *root = scratch("weighs");
@@ -893,21 +898,17 @@ PURR_TEST(unity_own_physics2d_a_class_that_weighs_its_rigidbody2d)
     PURR_CHECK(has(text_of(&s, "Assets/Plain.prefab"), "    Box2D.Weight { mass = 3, inertiaPerKilogram = 0.166666667 };\n"));
     PURR_CHECK(has(text_of(&s, "Assets/Heavy.prefab"), "    Box2D.Weight { mass = 2, inertiaPerKilogram = 0.166666667 };\n"));
     unity_sources_free(&s);
-    // ...and with no code that weighs a body: none, and the one with no collider warned of
+    // ...and with no code that weighs a body: the one with no collider's alone
     kicker_facts(root, "\"Box2D.Body\"", "");
     PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
-    PURR_CHECK(has(said, "Assets/Hollow.prefab: warning: ") && has(said, "a PurrRigidbody2D and no simulated collider"));
-    for (int i = 0; i < s.count; i++) PURR_CHECK(lacks(s.items[i].text, "Box2D.Weight"));
+    PURR_CHECK(says(said, ""));
+    PURR_CHECK(has(text_of(&s, "Assets/Hollow.prefab"), "    Box2D.Weight { mass = 0.0001 };\n"));
+    PURR_CHECK(lacks(text_of(&s, "Assets/Heavy.prefab"), "Box2D.Weight"));
+    PURR_CHECK(lacks(text_of(&s, "Assets/Auto.prefab"), "Box2D.Weight"));
+    PURR_CHECK(lacks(text_of(&s, "Assets/Plain.prefab"), "Box2D.Weight"));
     unity_sources_free(&s);
     free(assets);
     free(root);
-}
-
-static bool says(const char *said, const char *expected)
-{
-    if (strcmp(said, expected) == 0) return true;
-    printf("    said:\n%s\n    not:\n%s\n", said, expected);
-    return false;
 }
 
 // Physics 2D's settings with its Layer Collision Matrix `matrix` (32 rows of four bytes, each row's lowest first) and
@@ -1102,10 +1103,11 @@ PURR_TEST(unity_own_physics2d_query_settings)
     "  m_EdgeRadius: 0\n  m_Offset: {x: 0, y: 0}\n  m_Points:\n" points more
 
 // Shapes Unity draws that the simulation can't hold all of, each said at its object with what to do: a polygon whose
-// path crosses itself (a bow), one no wider than a centimeter (a sliver), a body whose only colliders are edges, which
-// weigh nothing (a kite), an edge whose Use Adjacent Start Point is on, and a box whose material isn't in the project.
+// path crosses itself (a bow), one no wider than a centimeter (a sliver), an edge whose Use Adjacent Start Point is on,
+// and a box whose material isn't in the project.
 // And what it holds as Unity does, said nothing of: a hole with an island in it (a moat: the island a piece of its own),
-// an edge with a point twice (one segment), a box of a material Unity 2022 saved (no combine modes: Unity's defaults)
+// an edge with a point twice (one segment), a box of a material Unity 2022 saved (no combine modes: Unity's defaults),
+// and a body whose only colliders are edges, which weigh nothing (a kite: it weighs its Mass by itself)
 PURR_TEST(unity_own_physics2d_shapes_said)
 {
     char *root = scratch("shapes");
@@ -1150,9 +1152,7 @@ PURR_TEST(unity_own_physics2d_shapes_said)
     PURR_CHECK(has(said, "Assets/Odd.unity: warning: Sliver (\"Sliver\") has a PolygonCollider2D that fills nothing, "
                          "or is under a centimeter wide, so it's left out of the simulation. Give it a path of at "
                          "least three points with some area\n"));
-    PURR_CHECK(has(said, "Assets/Odd.unity: warning: Kite (\"Kite\") has a PurrRigidbody2D with only EdgeCollider2Ds, "
-                         "which have no mass, so it doesn't fall. Add a BoxCollider2D, CircleCollider2D, "
-                         "CapsuleCollider2D or PolygonCollider2D, or make it Kinematic\n"));
+    PURR_CHECK(lacks(said, "Kite"));
     PURR_CHECK(has(said, "Assets/Odd.unity: warning: Rail (\"Rail\") has an EdgeCollider2D with Use Adjacent Start "
                          "Point or End Point, which aren't supported, so bodies can catch on its ends. Turn them off, "
                          "or add UnityOnlyPhysics to keep Unity's physics\n"));
@@ -1166,6 +1166,9 @@ PURR_TEST(unity_own_physics2d_shapes_said)
     // The sliver: a static body of no shape
     PURR_CHECK(has(odd, "    entity Sliver // Sliver\n    {\n        UnityEngine.Source { asset = 0, node = 2 };\n"
                         "        Box2D.Body { type = Box2D.BodyType.Static, position = float2(4, 0) };\n    }\n"));
+    // The kite: its Mass, which its edge has none of
+    PURR_CHECK(has(strstr(odd, "    entity Kite // Kite\n"), "        Box2D.Weight { mass = 1 };\n"
+                                                            "        Box2D.Segment { a = float2(0, 0), b = float2(1, 1), friction = 0.4 };\n"));
     // The rail: one segment, the point twice none
     PURR_CHECK(has(odd, "        Box2D.Body { type = Box2D.BodyType.Static, position = float2(16, 0) };\n"
                         "        Box2D.Segment { a = float2(0, 0), b = float2(1, 0), friction = 0.4 };\n    }\n"));
@@ -1588,9 +1591,8 @@ PURR_TEST(unity_own_physics2d_what_code_does_to_any_objects)
 // body of its tiles' polygons, the first the object's and each after it a part; a composite of Polygons on the Static
 // Rigidbody2D Unity requires of it is the match's static scenery, not Unity's own, with its polygons, and the tilemap and
 // the child's box it merges have no shape of their own and nothing is said of them; a composite of Outlines is the
-// segments of its chain. A tilemap the editor hasn't exported is left out and said, with each the bake read listed for
-// the editor to export; one in a prefab is said, as the editor exports none there; a composite on a Dynamic Rigidbody2D
-// stays Unity's own.
+// segments of its chain. A tilemap the editor hasn't exported is left out and said, in a scene or a prefab, with each the
+// bake read listed for the editor to export; a composite on a Dynamic Rigidbody2D, with no PurrRigidbody2D, stays Unity's.
 PURR_TEST(unity_own_physics2d_tilemaps_and_composites)
 {
     char *root = scratch("tilemaps");
@@ -1659,22 +1661,98 @@ PURR_TEST(unity_own_physics2d_tilemaps_and_composites)
     PURR_CHECK(has(said, "Assets/Level.unity: warning: Unexported (\"Unexported\") has a TilemapCollider2D whose "
                          "shapes the editor hasn't exported yet, so it's left out of this build. The editor will "
                          "export them and rebuild. If you use purr alone, build in the editor first\n"));
-    PURR_CHECK(has(said, "Assets/Ledge.prefab: warning: Ledge (\"\") has a TilemapCollider2D in a prefab, which only "
-                         "works on objects placed in a scene, so it's left out of the simulation. Put it in the "
-                         "scene, or add UnityOnlyPhysics to keep Unity's physics\n"));
+    PURR_CHECK(has(said, "Assets/Ledge.prefab: warning: Ledge (\"\") has a TilemapCollider2D whose shapes the editor "
+                         "hasn't exported yet, so it's left out of this build. The editor will export them and rebuild. "
+                         "If you use purr alone, build in the editor first\n"));
     PURR_CHECK(lacks(said, "Merged"));
     PURR_CHECK(lacks(said, "Block"));
     PURR_CHECK(lacks(said, "Outlined"));
     PURR_CHECK(lacks(said, "Tiles"));
     PURR_CHECK(lacks(said, "error"));
-    // What the editor is to export: each of the scene's the bake read
+    // What the editor is to export: each of the scene's and the prefab's the bake read
     PURR_CHECK(has(s.meshes, "7e570000000000000000000000000a01 102 shapes2d\n"));
     PURR_CHECK(has(s.meshes, "7e570000000000000000000000000a01 204 shapes2d\n"));
     PURR_CHECK(has(s.meshes, "7e570000000000000000000000000a01 403 shapes2d\n"));
     PURR_CHECK(has(s.meshes, "7e570000000000000000000000000a01 502 shapes2d\n"));
+    PURR_CHECK(has(s.meshes, "7e570000000000000000000000000a02 102 shapes2d\n"));
     unity_sources_free(&s);
     free(assets);
     free(root);
+}
+
+// A CompositeCollider2D on a body that moves: its object has a PurrRigidbody2D, and the Rigidbody2D Unity requires of the
+// composite, which can't be removed, says nothing whatever its Body Type. A Dynamic one's Mass is spread over its composite's
+// polygons, two boxes of 1 and 2 square meters here; a Kinematic one is a platform; and one of Outlines, whose segments weigh
+// nothing, weighs its Mass by itself. The colliders a composite merges, its object's own and a child's, have no shape of
+// their own, nothing is said of any of it, and the editor is asked for each composite's shapes.
+PURR_TEST(unity_own_physics2d_composites_on_moving_bodies)
+{
+    char *root = scratch("moving_composites");
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.3.27f1\n");
+#define A_MOVING(id, object, type, mass) \
+    "--- !u!114 &" #id "\n" PURR_RIGIDBODY_2D_YAML "  m_GameObject: {fileID: " #object "}\n  m_BodyType: " type "\n  m_Simulated: 1\n" \
+    "  m_UseAutoMass: 0\n  m_Mass: " mass "\n"
+#define FOUR(a, b, c, d) \
+    "  - component: {fileID: " #a "}\n  - component: {fileID: " #b "}\n  - component: {fileID: " #c "}\n  - component: {fileID: " #d "}\n"
+    static const char first[] =
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Ship", FOUR(102, 103, 104, 105), "\n  - {fileID: 201}", "0", "0")
+        A_UNITY_BODY_2D(102, 100, "0")
+        A_MOVING(103, 100, "0", "6")
+        A_BOX(104, 100) "  m_CompositeOperation: 1\n"
+        A_COMPOSITE(105, 100, "1")
+        A_LEVEL(2, "Wing", "  - component: {fileID: 202}\n", " []", "101", "3")
+        A_BOX(202, 200) "  m_CompositeOperation: 1\n";
+    static const char second[] =
+        A_LEVEL(3, "Lift", FOUR(302, 303, 304, 305), " []", "0", "40")
+        A_UNITY_BODY_2D(302, 300, "1")
+        A_MOVING(303, 300, "1", "1")
+        A_TILEMAP(304, 300, "1")
+        A_COMPOSITE(305, 300, "1")
+        A_LEVEL(4, "Ring", FOUR(402, 403, 404, 405), " []", "0", "80")
+        A_UNITY_BODY_2D(402, 400, "0")
+        A_MOVING(403, 400, "0", "5")
+        A_BOX(404, 400) "  m_CompositeOperation: 1\n"
+        A_COMPOSITE(405, 400, "0");
+    static char level[sizeof first + sizeof second];
+    snprintf(level, sizeof level, "%s%s", first, second);
+    put(root, "Assets/Fleet.unity", level);
+    put(root, "Assets/Fleet.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000c01\n");
+    put(root, "Library/Purr/meshes/7e570000000000000000000000000c01_105.shapes2d",
+        "PURRSHAPES2D 1\np 0 4 1 0 1 1 0 1 0 0\np 0 4 3 0 3 1 1 1 1 0\n");
+    put(root, "Library/Purr/meshes/7e570000000000000000000000000c01_305.shapes2d",
+        "PURRSHAPES2D 1\np 0 4 1 0 1 1 0 1 0 0\n");
+    put(root, "Library/Purr/meshes/7e570000000000000000000000000c01_405.shapes2d",
+        "PURRSHAPES2D 1\ne 0 5 -1 -1 1 -1 1 0 -1 0 -1 -1\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(says(said, ""));
+    const char *baked = text_of(&s, "Assets/Fleet.unity");
+    PURR_REQUIRE(baked != NULL);
+    const char *ship = strstr(baked, "    entity Ship // Ship\n"), *lift = strstr(baked, "    entity Lift // Lift\n");
+    const char *ring = strstr(baked, "    entity Ring // Ring\n");
+    PURR_REQUIRE(ship && lift && ring);
+    // 6 kilograms over 3 square meters: a density of 2 for each piece
+    PURR_CHECK(has(ship, "        Box2D.Body { angularDamping = 0.05 };\n"
+                         "        Box2D.Polygon { points = [float2(1, 0), float2(1, 1), float2(0, 1), float2(0, 0)], density = 2, friction = 0.4 };\n"));
+    PURR_CHECK(has(ship, "            Box2D.Polygon { points = [float2(3, 0), float2(3, 1), float2(1, 1), float2(1, 0)], density = 2, friction = 0.4 };\n"));
+    PURR_CHECK(lacks(baked, "Box2D.Box"));
+    PURR_CHECK(lacks(baked, "entity Wing"));
+    PURR_CHECK(has(lift, "        Box2D.Body { type = Box2D.BodyType.Kinematic, angularDamping = 0.05 };\n"
+                         "        Box2D.Polygon { points = [float2(1, 0), float2(1, 1), float2(0, 1), float2(0, 0)], "));
+    PURR_CHECK(has(ring, "        Box2D.Body { angularDamping = 0.05 };\n        Box2D.Weight { mass = 5 };\n"
+                         "        Box2D.Segment { a = float2(-1, -1), b = float2(1, -1), friction = 0.4 };\n"));
+    PURR_CHECK(has(s.meshes, "7e570000000000000000000000000c01 105 shapes2d\n"));
+    PURR_CHECK(has(s.meshes, "7e570000000000000000000000000c01 305 shapes2d\n"));
+    PURR_CHECK(has(s.meshes, "7e570000000000000000000000000c01 405 shapes2d\n"));
+    PURR_CHECK(lacks(s.meshes, "7e570000000000000000000000000c01 304 shapes2d\n"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+#undef FOUR
+#undef A_MOVING
 }
 
 // ...a CompositeCollider2D turned off (m_Enabled 0), as Unity saves one
@@ -1687,8 +1765,8 @@ PURR_TEST(unity_own_physics2d_tilemaps_and_composites)
 // As Unity's own 2D physics has them (the Physics2D project's Tilemap2D scene holds each to Unity's twin): a tilemap set
 // to merge into a CompositeCollider2D that's turned off has its own shapes, its tiles', and the composite none; a
 // tilemap or a box set to merge with no composite on its body (no Rigidbody2D at all) has its own. Said, each of its
-// object: a tilemap whose export is older than its scene (carried as it was exported), a composite the editor hasn't
-// exported, and a composite in a prefab (its merged tilemap not said again). A player's build of the same is an error
+// object: a tilemap whose export is older than its scene (carried as it was exported), and a composite the editor hasn't
+// exported, in the scene and in a prefab (its merged tilemap not said again). A player's build of the same is an error
 // for the composite not exported, and the bake fails.
 PURR_TEST(unity_own_physics2d_composites_off_alone_and_said)
 {
@@ -1754,8 +1832,8 @@ PURR_TEST(unity_own_physics2d_composites_off_alone_and_said)
     // The stale export: carried, and said
     PURR_CHECK(has(strstr(baked, "entity Stale"), square));
     PURR_CHECK(has(said, "Assets/Level.unity: warning: Stale (\"Stale\") has a TilemapCollider2D whose shapes were "
-                         "exported before its scene last changed, so the simulation uses the old ones. Build in the "
-                         "editor to update them\n"));
+                         "exported before its scene or prefab last changed, so the simulation uses the old ones. "
+                         "Build in the editor to update them\n"));
     // The composite not exported: left out, said, and listed for the editor
     PURR_CHECK(lacks(baked, "entity Bare"));
     PURR_CHECK(has(said, "Assets/Level.unity: warning: Bare (\"Bare\") has a CompositeCollider2D whose shapes the "
@@ -1763,10 +1841,11 @@ PURR_TEST(unity_own_physics2d_composites_off_alone_and_said)
                          "rebuild. If you use purr alone, build in the editor first\n"));
     PURR_CHECK(has(s.meshes, "7e570000000000000000000000000b01 503 shapes2d\n"));
     // The prefab's composite: said once, of the composite
-    PURR_CHECK(has(said, "Assets/Ledge.prefab: warning: Ledge (\"\") has a CompositeCollider2D in a prefab, which "
-                         "only works on objects placed in a scene, so it's left out of the simulation. Put it in the "
-                         "scene, or add UnityOnlyPhysics to keep Unity's physics\n"));
-    PURR_CHECK(lacks(said, "has a TilemapCollider2D in a prefab"));
+    PURR_CHECK(has(said, "Assets/Ledge.prefab: warning: Ledge (\"\") has a CompositeCollider2D whose shapes the editor "
+                         "hasn't exported yet, so it's left out of this build. "));
+    PURR_CHECK(lacks(said, "Assets/Ledge.prefab: warning: Ledge (\"\") has a TilemapCollider2D"));
+    PURR_CHECK(has(s.meshes, "7e570000000000000000000000000b02 104 shapes2d\n"));
+    PURR_CHECK(lacks(s.meshes, "7e570000000000000000000000000b02 103 shapes2d\n"));
     PURR_CHECK(lacks(said, "Unmerged"));
     PURR_CHECK(lacks(said, "Lone"));
     PURR_CHECK(lacks(said, "error"));
@@ -1781,6 +1860,173 @@ PURR_TEST(unity_own_physics2d_composites_off_alone_and_said)
                          "editor hasn't exported. Build the game in the editor, then build the player again (on a "
                          "build server, first run the editor with -executeMethod "
                          "PurrNet.Cheetah.Editor.PurrBuild.Batch)\n"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// An instance of the prefab `guid`, the PrefabInstance `id` of a scene or a prefab, a root there
+#define AN_INSTANCE(id, guid) \
+    "--- !u!1001 &" #id "\nPrefabInstance:\n  m_ObjectHideFlags: 0\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n" \
+    "    m_Modifications: []\n    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " guid ", type: 3}\n"
+
+// A TilemapCollider2D in a prefab is the shapes the editor exported of the prefab, for what code spawns; and where the
+// prefab is an instance, in another prefab and by that in a scene, the shapes exported of that place, by its ID in that
+// file, as Unity numbers it (the instance's ID ^ the object's in the prefab): its tiles may be painted over there. An
+// instance's export older than the prefab it's of is said at the scene, though the scene is older.
+PURR_TEST(unity_own_physics2d_tilemaps_in_prefabs)
+{
+    char *root = scratch("tilemap_prefabs");
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.3.27f1\n");
+    put(root, "Assets/Wall.prefab", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+                                    A_LEVEL(1, "Wall", "  - component: {fileID: 102}\n", " []", "0", "0") A_TILEMAP(102, 100, "0"));
+    put(root, "Assets/Wall.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d01\n");
+    put(root, "Assets/Room.prefab", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+                                    AN_INSTANCE(9000, "7e570000000000000000000000000d01"));
+    put(root, "Assets/Room.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d02\n");
+    put(root, "Assets/Level.unity", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+                                    AN_INSTANCE(70000, "7e570000000000000000000000000d02"));
+    put(root, "Assets/Level.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d03\n");
+    // One tile in the prefab, another place's in the room, and another in the level
+    char in_room[96], in_level[96], line[96];
+    const int room_id = 9000 ^ 102, level_id = 70000 ^ room_id;
+    snprintf(in_room, sizeof in_room, "Library/Purr/meshes/7e570000000000000000000000000d02_%d.shapes2d", room_id);
+    snprintf(in_level, sizeof in_level, "Library/Purr/meshes/7e570000000000000000000000000d03_%d.shapes2d", level_id);
+    put(root, "Library/Purr/meshes/7e570000000000000000000000000d01_102.shapes2d", "PURRSHAPES2D 1\np 0 4 1 -1 1 0 0 0 0 -1\n");
+    put(root, in_room, "PURRSHAPES2D 1\np 0 4 2 -1 2 0 1 0 1 -1\n");
+    put(root, in_level, "PURRSHAPES2D 1\np 0 4 3 -1 3 0 2 0 2 -1\n");
+    // The level's export an hour older than the prefab, and the level's and the room's files two
+    static const char *const files[] = {"Assets/Level.unity", "Assets/Room.prefab"};
+    char *wall = path_join(root, "Assets/Wall.prefab");
+    const int64_t saved = sys_mtime(wall);
+    free(wall);
+    for (int i = 0; i < 3; i++) {
+        char *path = path_join(root, i < 2 ? files[i] : in_level);
+        const time_t at = (time_t)(saved - (i < 2 ? 7200 : 3600));
+        struct test_utimbuf times = {at, at};
+        test_utime(path, &times);
+        free(path);
+    }
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    static const struct { const char *file, *has; } each[] = {
+        {"Assets/Wall.prefab", "Box2D.Polygon { points = [float2(1, -1), float2(1, 0), float2(0, 0), float2(0, -1)], friction = 0.4 };\n"},
+        {"Assets/Room.prefab", "Box2D.Polygon { points = [float2(2, -1), float2(2, 0), float2(1, 0), float2(1, -1)], friction = 0.4 };\n"},
+        {"Assets/Level.unity", "Box2D.Polygon { points = [float2(3, -1), float2(3, 0), float2(2, 0), float2(2, -1)], friction = 0.4 };\n"},
+    };
+    for (size_t i = 0; i < sizeof each / sizeof each[0]; i++) {
+        const char *baked = text_of(&s, each[i].file);
+        PURR_REQUIRE(baked != NULL);
+        PURR_CHECK(has(baked, each[i].has));
+    }
+    PURR_CHECK(has(s.meshes, "7e570000000000000000000000000d01 102 shapes2d\n"));
+    snprintf(line, sizeof line, "7e570000000000000000000000000d02 %d shapes2d\n", room_id);
+    PURR_CHECK(has(s.meshes, line));
+    snprintf(line, sizeof line, "7e570000000000000000000000000d03 %d shapes2d\n", level_id);
+    PURR_CHECK(has(s.meshes, line));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Wall (\"Wall\") has a TilemapCollider2D whose shapes were exported "
+                         "before its scene or prefab last changed, so the simulation uses the old ones. Build in the "
+                         "editor to update them\n"));
+    PURR_CHECK(lacks(said, "Assets/Wall.prefab: "));
+    PURR_CHECK(lacks(said, "Assets/Room.prefab: "));
+    PURR_CHECK(lacks(said, "error"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// A BoxCollider2D with Auto Tiling on object `object`, of a sprite with these borders (x left, y bottom, z right, w top),
+// pivot and size, which its renderer draws at `drawn` as `mode` says (0 Simple, 1 Sliced, 2 Tiled)
+#define A_TILED_BOX(id, object, offset, size, border, pivot, sprite, drawn, mode) \
+    "--- !u!61 &" #id "\nBoxCollider2D:\n  m_GameObject: {fileID: " #object "}\n  m_Enabled: 1\n  m_Density: 1\n" \
+    "  m_Offset: " offset "\n" AUTO_TILING(border, pivot, sprite, drawn, mode) "  m_Size: " size "\n  m_EdgeRadius: 0\n"
+#define AUTO_TILING(border, pivot, sprite, drawn, mode) \
+    "  m_SpriteTilingProperty:\n    border: " border "\n    pivot: " pivot "\n    oldSize: " sprite "\n    newSize: " drawn "\n" \
+    "    adaptiveTilingThreshold: 0.5\n    drawMode: " mode "\n    adaptiveTiling: 0\n  m_AutoTiling: 1\n"
+#define NO_BORDER "{x: 0, y: 0, z: 0, w: 0}"
+
+// A BoxCollider2D with Auto Tiling is as large as its sprite is drawn, Sliced or Tiled, not the one sprite its own Size
+// says (#385). What Unity 6000.3.27f1 made of each object below is beside its check
+PURR_TEST(unity_own_physics2d_auto_tiling)
+{
+    char *root = scratch("tiling");
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.3.27f1\n");
+    static const char first[] =
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Floor", "  - component: {fileID: 102}\n", " []", "0", "0")
+        A_TILED_BOX(102, 100, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 10, y: 1}", "2")
+        A_LEVEL(2, "Corner", "  - component: {fileID: 202}\n", " []", "0", "20")
+        A_TILED_BOX(202, 200, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", NO_BORDER, "{x: 0, y: 0}", "{x: 1, y: 1}", "{x: 10, y: 1}", "2")
+        A_LEVEL(3, "Side", "  - component: {fileID: 302}\n", " []", "0", "40")
+        A_TILED_BOX(302, 300, "{x: 0.5, y: 0}", "{x: 2, y: 1}", "{x: 0.25, y: 0, z: 0.5, w: 0}", "{x: 0.25, y: 0.5}", "{x: 2, y: 1}", "{x: 10, y: 1}", "1");
+    static const char second[] =
+        A_LEVEL(4, "Border", "  - component: {fileID: 402}\n", " []", "0", "60")
+        A_TILED_BOX(402, 400, "{x: 0.05, y: 0}", "{x: 0.8, y: 0.8}", "{x: 0.25, y: 0.25, z: 0.25, w: 0.25}", "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 2.5, y: 1}", "2")
+        A_LEVEL(5, "Gaps", "  - component: {fileID: 502}\n", " []", "0", "80")
+        A_TILED_BOX(502, 500, "{x: 0.05, y: 0}", "{x: 0.8, y: 0.8}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 2.5, y: 1}", "2")
+        A_LEVEL(6, "Simple", "  - component: {fileID: 602}\n", " []", "0", "100")
+        A_TILED_BOX(602, 600, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 10, y: 1}", "0")
+        A_LEVEL(7, "Spike", "  - component: {fileID: 702}\n", " []", "0", "120")
+        A_POLYGON(702, 700, "    - - {x: 0, y: 0}\n      - {x: 1, y: 0}\n      - {x: 0, y: 1}\n")
+        AUTO_TILING(NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 3, y: 1}", "2");
+    static const char third[] =
+        "--- !u!1001 &800\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:\n"
+        "    - target: {fileID: 102, guid: 7e570000000000000000000000000d02, type: 3}\n"
+        "      propertyPath: m_SpriteTilingProperty.newSize.x\n      value: 8\n      objectReference: {fileID: 0}\n"
+        "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: 7e570000000000000000000000000d02, type: 3}\n";
+    static char scene[sizeof first + sizeof second + sizeof third];
+    snprintf(scene, sizeof scene, "%s%s%s", first, second, third);
+    put(root, "Assets/Level.unity", scene);
+    put(root, "Assets/Level.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d01\n");
+    put(root, "Assets/Plank.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Plank", "  - component: {fileID: 102}\n", " []", "0", "0")
+        A_TILED_BOX(102, 100, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 4, y: 1}", "2"));
+    put(root, "Assets/Plank.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d02\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    const char *level = text_of(&s, "Assets/Level.unity");
+    PURR_REQUIRE(level != NULL);
+    // (-5, -0.5)..(5, 0.5)
+    PURR_CHECK(has(strstr(level, "entity Floor"), "type = Box2D.BodyType.Static };\n        Box2D.Box { size = float2(10, 1), friction = 0.4 };\n"));
+    // Drawn from its corner: (0, 0)..(10, 1)
+    PURR_CHECK(has(strstr(level, "entity Corner"), "position = float2(20, 0) };\n"
+                                                   "        Box2D.Box { size = float2(10, 1), offset = float2(5, 0.5), friction = 0.4 };\n"));
+    // Its pivot a quarter from the left, and drawn from there: (-2.5, -0.5)..(7.5, 0.5)
+    PURR_CHECK(has(strstr(level, "entity Side"), "position = float2(40, 0) };\n"
+                                                 "        Box2D.Box { size = float2(10, 1), offset = float2(2.5, 0), friction = 0.4 };\n"));
+    // Smaller than the sprite, in from its borders as far as on the one sprite: (-1.1, -0.4)..(1.2, 0.4)
+    PURR_CHECK(has(strstr(level, "entity Border"), "position = float2(60, 0) };\n"
+                                                   "        Box2D.Box { size = float2(2.29999995, 0.800000012), offset = float2(0.0500000007, 0), friction = 0.4 };\n"));
+    // ...with no borders a box a tile, the last cut off: -1.1..-0.3, -0.1..0.7 and 0.9..1.25. Here one round them all, said
+    PURR_CHECK(has(strstr(level, "entity Gaps"), "position = float2(80, 0) };\n"
+                                                 "        Box2D.Box { size = float2(2.3499999, 0.800000012), offset = float2(0.075000003, 0), friction = 0.4 };\n"));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Gaps (\"Gaps\") has a BoxCollider2D with Auto Tiling that covers only part "
+                         "of its sprite, so its shape isn't quite Unity's: it's one box, with no gaps between the tiles. Set its "
+                         "Size to the whole sprite's, or turn Auto Tiling off and set its Size and Offset yourself\n"));
+    // Not drawn to a size of its own: (-0.5, -0.5)..(0.5, 0.5)
+    PURR_CHECK(has(strstr(level, "entity Simple"), "position = float2(100, 0) };\n        Box2D.Box { friction = 0.4 };\n"));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Spike (\"Spike\") has a PolygonCollider2D with Auto Tiling, which isn't "
+                         "supported, so its shape isn't tiled or stretched with its sprite. Turn Auto Tiling off and draw its path "
+                         "around the whole sprite\n"));
+    PURR_CHECK(times(said, "warning") == 2);
+    PURR_CHECK(lacks(said, "error"));
+    // A prefab of 4 meters, 8 where the scene's own is: (-4, -0.5)..(4, 0.5)
+    PURR_CHECK(has(text_of(&s, "Assets/Plank.prefab"), "    Box2D.Box { size = float2(4, 1), friction = 0.4 };\n"));
+    PURR_CHECK(has(strstr(level, "entity Plank"), "        Box2D.Box { size = float2(8, 1), friction = 0.4 };\n"));
+    unity_sources_free(&s);
+    // Code that asks for its size gets the whole box's, where Unity gives it the one sprite's: said
+    kicker_facts(root, "\"UnityColliderSized2D\"", "");
+    kicker_prefab(root, "Sized", "7e570000000000000000000000000d03", "  - component: {fileID: 104}\n",
+                  A_TILED_BOX(104, 100, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 10, y: 1}", "2"));
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(has(text_of(&s, "Assets/Sized.prefab"), "UnityBoxCollider2DShape { size = float2(10, 1) }"));
+    PURR_CHECK(has(said, "has a BoxCollider2D with Auto Tiling whose size your code uses, so in the match its size is the whole box's, "
+                         "where Unity's is one sprite's. Turn Auto Tiling off and set its Size and Offset yourself\n"));
     unity_sources_free(&s);
     free(assets);
     free(root);

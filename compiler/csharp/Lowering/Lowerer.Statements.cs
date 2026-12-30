@@ -148,6 +148,9 @@ namespace PurrNet.Cheetah.CSharp
                 // loop and a collection's, which go over copies
                 case ForEachStatementSyntax fe when AnyData() && DataLoop(fe, depth):
                     break;
+                // One whose body puts another list in the place it goes over (Lowerer.Collections.cs)
+                case ForEachStatementSyntax fe when LoopOverOld(fe, depth):
+                    break;
                 // A loop over a chain is the chain's own loop (Lowerer.Linq.cs)
                 case ForEachStatementSyntax fe when ChainOf(fe.Expression, model) is LinqChain chain && ChainLooped(chain):
                     ChainForeach(fe, chain, depth);
@@ -434,6 +437,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (ChainedStatement(e, depth)) // `a = b = 0;` (Lowerer.Forms.Chained.cs)
                 return;
+            if (CoalesceStatement(e, depth)) // `lanes[Next()] ??= first;` (Lowerer.Maybe.cs)
+                return;
             if (GodotWritten(e, e, depth)) // `=> Other.LinearVelocity = v;` (a statement's is written before: StatementsAsWritten)
                 return;
             if (ArrayAssigned(e, depth))
@@ -566,7 +571,8 @@ namespace PurrNet.Cheetah.CSharp
             // Purr's `[]` takes its type from where it goes, so a `var` holding a new list says its type.
             bool newCollection = v.Initializer != null && MakesCollection(v.Initializer.Value) && IsShared(type);
             // ...and so does one of an interface, which any class that implements it is (Identity.Interfaces)
-            string typeName = d.Type.IsVar && !newCollection && !(v.Initializer?.Value is DefaultExpressionSyntax) && !IsSimulatedInterface(type) ? "var" : TypeOf(local, type, d.Type);
+            // ...and so does one given a scene by its path, which names a prefab only where its type is said (Godot.Prefabs)
+            string typeName = d.Type.IsVar && !newCollection && !(v.Initializer?.Value is DefaultExpressionSyntax) && !IsSimulatedInterface(type) && !GodotNamesLoaded(v.Initializer?.Value, model) ? "var" : TypeOf(local, type, d.Type);
             string text = (mut ? "mut " : "") + typeName + " " + v.Identifier.ValueText;
             if (v.Initializer != null)
                 text += " = " + Expression(v.Initializer.Value);
@@ -621,6 +627,9 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             // A list of the game's data that code changes has no copy that means the same: PCS0534 says so
             if (AnyData() && HoldsChanged(type))
+                return;
+            // `last = hand; hand = new List<int>();`: the one list goes from one place to the other (Lowerer.Data.Moved.cs)
+            if (HandedOver(assignment.Right))
                 return;
             // A local taken from a place and pointed at another is reported where it's declared (PCS0400).
             if (assignment.Left is IdentifierNameSyntax left && model.GetSymbolInfo(left).Symbol is ILocalSymbol local

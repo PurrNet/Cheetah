@@ -36,6 +36,7 @@ typedef enum purr_refusal {
     PURR_REFUSED_NETWORK_ROOMS, // ...or with a code on the game's own network, which names its matches itself
     PURR_REFUSED_NETWORK_CODE, // ...or with one no player could be shown, on a network that takes any other
     PURR_REFUSED_FULL,       // This machine's player joining the match it runs with nobody on it, which has no place left
+    PURR_REFUSED_PORT_ONLY,  // An open's port alone, which another program has: the match is open, to whoever has its code
 } purr_refusal;
 
 #define PURR_REFUSAL_BYTES 512u
@@ -48,3 +49,8 @@ void purr_refusal_text(char out[PURR_REFUSAL_BYTES], purr_front front, purr_refu
 // Why a command wasn't sent, after what it was and a colon: "this machine is in no match. ...". `connecting`: it's on
 // its way into one. "" for PURR_COMMAND_SENT.
 const char *purr_command_refusal(purr_command_result result, bool connecting);
+
+// Why a packet of the type called `name`, of `size` bytes, wasn't sent. `state`: this machine's, and `watches`: it runs the
+// match with no player in it. "" for PURR_PACKET_SENT.
+void purr_packet_refusal(char out[PURR_REFUSAL_BYTES], purr_front front, purr_packet_result result, const char *name,
+                         uint32_t size, purr_session_state state, bool watches);

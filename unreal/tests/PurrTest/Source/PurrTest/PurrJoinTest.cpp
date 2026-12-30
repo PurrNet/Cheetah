@@ -10,6 +10,7 @@
 #include "PurrBuild.h"
 #include "PurrDrifter.h"
 #include "PurrNetSite.h"
+#include "PurrPacketsTest.h"
 #include "PurrSettings.h"
 #include "PurrTestCheck.h"
 #include "UObject/StrongObjectPtr.h"
@@ -147,6 +148,7 @@ void CheckHost(UPurrMatch* Match, const FString& Folder, const FString& RoomFile
 	Check(UWordAuthenticator::Not == Before + 1, TEXT("after the wrong one was turned away, and the one with none never asked"));
 	Until(Match, 2, [] { return false; }); // It sees its ticks confirmed first
 	Check(Match->GetPlayers().Num() == 2 && Lobby->Has(FString::Printf(TEXT("joined %d"), Guest(Match).Number)), TEXT("who came is told of, and among the match's players"));
+	CheckPacketsBetween(Match, Match->GetGameInstance()->GetWorld(), true);
 	const FString Left = FString::Printf(TEXT("left %d"), Guest(Match).Number);
 	Check(!Match->KickPlayer(FPlayerID{ 1 }, TEXT("Me?")) && Hands(Match) == 2, TEXT("the player who runs the match isn't sent out of it"));
 	Check(Match->KickPlayer(Guest(Match), TEXT("Take a break.")) && Until(Match, 30, [&] { return Hands(Match) == 1; }), TEXT("a player is kicked"));
@@ -184,6 +186,7 @@ void CheckRooms(UPurrMatch* Match, const FString& Folder, const FString& RoomFil
 		TEXT("signed in, the editor registers the build, and the room opens with no host in it"));
 	FFileHelper::SaveStringToFile(Match->GetRoom(), *RoomFile);
 	Check(Until(Match, 60, [&] { return Hands(Match) == 2; }), TEXT("another machine joins by its code"));
+	CheckPacketsBetween(Match, Match->GetGameInstance()->GetWorld(), false);
 	FString TooMany;
 	UPurrMatch::Register(Settings->ProjectKey, FString::ChrN(64, 'a'), 65, [&](const FString& Why) { TooMany = Why; });
 	Check(Until(Match, 30, [&] { return !TooMany.IsEmpty(); }) && TooMany.Contains(TEXT("takes 2 to 64 players")) && TooMany.Contains(TEXT("PurrNet Cheetah > Max Players")),
@@ -227,6 +230,7 @@ void CheckJoin(UPurrMatch* Match, const FString& Folder, const FString& RoomFile
 	auto In = [&] { return Match->GetState() == EPurrSessionState::Connected && !Match->IsServer() && Hands(Match) == 2; };
 	Check(Until(Match, 30, In), TEXT("with the right word it's in the other's match"));
 	Check(!Match->EndMatch() && !Match->KickAll(TEXT("Mine now.")) && In(), TEXT("which isn't its own to end, or to send others out of"));
+	CheckPacketsBetween(Match, Match->GetGameInstance()->GetWorld(), true);
 	auto Heard = [&](EPurrDisconnectReason Reason, const TCHAR* Words)
 	{
 		return Until(Match, 60, [&]

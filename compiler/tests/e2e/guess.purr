@@ -1,6 +1,8 @@
 // What a machine guesses of another player's input: their last one for a
 // while, and then as if they'd let go, but for the fields marked [Absolute].
 
+settings { earlyInputs = false; } // A guess goes on until the tick is confirmed
+
 component Body
 {
     float2 position;

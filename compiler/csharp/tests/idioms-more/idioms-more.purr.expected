@@ -12,6 +12,7 @@ event(EarlySpawned) Game_Setup(with Main)
     Spawn(More);
     Spawn(Tables);
     Spawn(Made);
+    Spawn(Purse);
 }
 
 component Made
@@ -25,8 +26,13 @@ component Made
     byte small = 2;
     int found;
     int typed;
+    int summed;
     int read;
     int rounds;
+    float2 aim = float2(0, 0);
+    Color tint = Color(0, 0, 0, 0);
+    int zeros;
+    float moved;
 }
 
 [Tick]
@@ -119,6 +125,13 @@ system Made_Typed(mut Made made)
 }
 
 [Tick]
+system Made_Waves(mut Made made)
+{
+    var wave = Wave { hp = made.ticks };
+    made.summed = wave.Sum() * 2 + (wave.Over(made.ticks - 1) ? 1 : 0);
+}
+
+[Tick]
 system Made_Reads(mut Made made)
 {
     made.read = [10, 20, 30][made.ticks % 3] + [1, 2].count + [1, 2, 3].count;
@@ -140,6 +153,26 @@ system Made_Reads(mut Made made)
         at++;
         made.rounds++;
     }
+}
+
+[Tick]
+system Made_Zeros(mut Made made)
+{
+    mut float3 move = float3(0, 0, 0);
+    if (made.ticks % 2 == 0) move.x = 1.0;
+    mut float4 wider = float4(0, 0, 0, 0);
+    wider.w += made.ticks % 3;
+    made.moved = Made_Sum(float3(0, 0, 0) + move) + Made_Sum(float3(0, 0, 0)) + float4(0, 0, 0, 0).w + wider.w + made.aim.x + made.tint.r;
+    made.zeros = 0;
+    if (quaternion(0, 0, 0, 0).value.w == 0.0) made.zeros |= 1;
+    if (Rect(0, 0, 0, 0).width == 0.0) made.zeros |= 2;
+    if (int2(0, 0) == int2(0, 0)) made.zeros |= 4;
+    if ((move - float3(0, 0, 0)).x == 0.0) made.zeros |= 8;
+    if (Mood(0) == Mood.Wander) made.zeros |= 16;
+    if (Color(0, 0, 0, 0).a == 0.0) made.zeros |= 32;
+    if (0.0 == made.half - made.half && 0L == made.big - made.big && !false) made.zeros |= 64;
+    made.aim = float2(made.ticks % 4, 1.0);
+    if (made.ticks % 5 == 0) made.aim = float2(0, 0);
 }
 
 component More
@@ -331,6 +364,122 @@ system More_Numbers(mut More more)
     if (DotNetIntTryParse("12" + more.ticks % 10, out int parsed)) more.spread += parsed;
 }
 
+component Purse
+{
+    int ticks;
+    int total;
+    int most;
+    int many;
+    int worth;
+    int spent;
+    bool rich;
+    bool allSmall;
+    List<int> coins = [];
+    Pouch pouch;
+
+    int Total
+    {
+        get
+        {
+            mut int sum = 0;
+            foreach (int coin in coins) sum += coin;
+            return sum;
+        }
+        set
+        {
+            mut int left = Total;
+            while (left > value)
+            {
+                left -= coins[0];
+                coins.RemoveAt(0);
+            }
+        }
+    }
+
+    int Most
+    {
+        get
+        {
+            return purr_value {
+                mut int greatest = -2147483647 - 1;
+                foreach (var item in coins)
+                {
+                    greatest = Math.Max(greatest, item);
+                }
+                return greatest;
+            };
+        }
+    }
+
+    int Many
+    {
+        get
+        {
+            return purr_value {
+                mut int count = 0;
+                foreach (var coin in coins)
+                {
+                    if (coin > 2) count += 1;
+                }
+                return count;
+            };
+        }
+    }
+
+    bool Rich
+    {
+        get
+        {
+            return purr_value {
+                mut int sum = 0;
+                foreach (var coin in coins)
+                {
+                    sum += coin;
+                }
+                return sum;
+            } > 40;
+        }
+    }
+
+    bool AllSmall
+    {
+        get
+        {
+            return purr_value {
+                mut bool all = true;
+                foreach (var coin in coins)
+                {
+                    if (!(coin < 9))
+                    {
+                        all = false;
+                        break;
+                    }
+                }
+                return all;
+            };
+        }
+    }
+}
+
+[Tick]
+system Purse_Fill(mut Purse purse)
+{
+    purse.ticks++;
+    purse.coins.Add(purse.ticks * 7 % 10);
+    purse.coins.Add(purse.ticks % 4);
+    purse.total = purse.Total;
+    purse.most = purse.Most;
+    purse.many = purse.Many;
+    purse.rich = purse.Rich;
+    purse.allSmall = purse.AllSmall;
+    if (purse.rich) purse.Total = purse.total / 2;
+    purse.spent = purse.total - purse.Total;
+    purse.pouch.Worth = purse.total + purse.ticks;
+    purse.worth = purse.pouch.Worth * 1000 + purse.pouch.silver * 100 + purse.pouch.copper;
+    purse.pouch.Half += 3;
+    purse.worth += purse.pouch.Half;
+}
+
 component Tables
 {
     int ticks;
@@ -345,6 +494,20 @@ component Tables
     List<float> f = [default, default, default, default, default];
     int copied;
     int filled;
+    List<int> slots = [default, default, default, default];
+    int next;
+    int stored;
+    int got;
+    List<List<int>> grid = [[default, default, default, default], [default, default, default, default], [default, default, default, default], [default, default, default, default]];
+    int found;
+
+    int Slot
+    {
+        get
+        {
+            return next;
+        }
+    }
 }
 
 [Tick]
@@ -454,11 +617,140 @@ system Tables_Whole(mut Tables tables)
     foreach (float v in tables.f) tables.filled = tables.filled * 7 % 10007 + int((v * 2));
 }
 
+[Tick]
+system Tables_Store(mut Tables tables)
+{
+    var at2 = tables.next;
+    var values = Tables_Take();
+    tables.got = values.Item1;
+    tables.slots[at2] = values.Item2;
+    tables.stored = Tables_Hash(tables.slots);
+    var at3 = tables.next;
+    tables.got = Tables_Step();
+    tables.slots[at3] = 7 + tables.ticks;
+    tables.stored = (tables.stored * 3 + Tables_Hash(tables.slots)) % 1000003;
+    var at4 = tables.next;
+    var nextNext = tables.got;
+    var gotNext = Tables_Step();
+    tables.slots[at4] = nextNext;
+    tables.got = gotNext;
+    tables.stored = (tables.stored * 3 + Tables_Hash(tables.slots)) % 1000003;
+    mut int at = tables.ticks % 4;
+    var at5 = at;
+    var atNext = tables.ticks * 3;
+    var gotNext2 = Tables_Move(at);
+    tables.slots[at5] = atNext;
+    tables.got = gotNext2;
+    var at6 = at;
+    tables.got = Tables_Move(at) + tables.ticks;
+    tables.slots[at6] = tables.got;
+    var at7 = (tables.next + 1) % 4;
+    var values2 = Tables_Take();
+    tables.slots[at] = values2.Item1;
+    tables.slots[at7] = values2.Item2;
+    tables.stored = (tables.stored * 3 + Tables_Hash(tables.slots) + tables.got) % 1000003;
+}
+
+[Tick]
+system Tables_Find(mut Tables tables)
+{
+    mut int at = tables.ticks % 3;
+    var at2 = at;
+    var at3 = ++at;
+    tables.slots[at2] = tables.ticks;
+    tables.slots[at3] = tables.ticks * 2;
+    var at4 = at;
+    var at5 = Tables_Move(at);
+    tables.slots[at4] = tables.ticks * 3;
+    tables.slots[at5] = tables.ticks * 4;
+    var at6 = Tables_Next();
+    var at7 = Tables_Next();
+    var NextNext = tables.ticks;
+    var gotNext = Tables_Next();
+    tables.grid[at6][at7] = NextNext;
+    tables.got = gotNext;
+    var at8 = Tables_Next();
+    var at9 = Tables_Move(at);
+    tables.got = tables.ticks;
+    tables.grid[at8][at9] = tables.got;
+    mut Tuple2<int, int> pair;
+    var at10 = tables.next;
+    pair = Tables_Take();
+    var values = pair;
+    tables.got = values.Item1;
+    tables.slots[at10] = values.Item2;
+    tables.found = pair.Item1 * 100 + tables.got;
+    var at11 = tables.slots.count - (tables.next + 1);
+    var values2 = Tables_Take();
+    tables.got = values2.Item1;
+    tables.slots[at11] = values2.Item2;
+    var at12 = tables.slots.count - (at + 1);
+    var atNext = tables.ticks * 5;
+    var gotNext2 = Tables_Move(at);
+    tables.slots[at12] = atNext;
+    tables.got = gotNext2;
+    var at13 = at;
+    var sameNext = tables.ticks * 6;
+    var gotNext3 = Tables_Move(at);
+    tables.slots[at13] = sameNext;
+    tables.got = gotNext3;
+    var at14 = tables.Slot;
+    var nextNext = (tables.next + 3) % tables.slots.count;
+    var SlotNext = tables.ticks * 7;
+    tables.next = nextNext;
+    tables.slots[at14] = SlotNext;
+    var at15 = tables.slots[0] % 4;
+    tables.slots[0] = tables.ticks * 8;
+    tables.slots[at15] = tables.slots[0];
+    tables.found = (tables.found * 31 + Tables_Hash(tables.slots)) % 1000003;
+    var at16 = tables.slots[1] % 4;
+    int slotsNext = tables.ticks * 8 + 3;
+    tables.slots[1] = slotsNext;
+    tables.slots[at16] = slotsNext;
+    var at17 = at;
+    at = 2;
+    tables.slots[at17] = at;
+    var at18 = at;
+    var at19 = at;
+    tables.slots[at18] = Tables_Move(at);
+    tables.slots[at19] = tables.ticks * 9;
+    {
+        var at20 = Tables_Next();
+        var at21 = Tables_Next();
+        mut var one = tables.grid[at20][at21];
+        Tables_Bump(one, 5);
+        tables.grid[at20][at21] = one;
+    }
+    foreach (var row in tables.grid) tables.found = (tables.found * 31 + Tables_Hash(row)) % 1000003;
+    tables.found = (tables.found * 31 + Tables_Hash(tables.slots) + tables.got) % 1000003;
+}
+
 enum Mood
 {
     Wander,
     Chase = 3,
     Rest,
+}
+
+struct Wave
+{
+    int hp;
+
+    bool Over(int hp_)
+    {
+        return hp > hp_;
+    }
+
+    int Sum()
+    {
+        int hp_ = hp + 4;
+        return hp_ * 100 + hp;
+    }
+}
+
+float Made_Sum(float3 of)
+{
+    return of.x + of.y + of.z;
 }
 
 struct Span
@@ -538,6 +830,45 @@ int More_Numbers_Letter(char c)
     return c - 'a' + 1;
 }
 
+struct Pouch
+{
+    int copper;
+    int silver;
+
+    int Worth
+    {
+        get
+        {
+            mut int worth = 0;
+            for (int i = 0; i < silver; i++) worth += 10;
+            return worth + copper;
+        }
+        set
+        {
+            mut int left = value;
+            silver = 0;
+            while (left >= 10)
+            {
+                left -= 10;
+                silver++;
+            }
+            copper = left;
+        }
+    }
+
+    int Half
+    {
+        get
+        {
+            return Worth / 2;
+        }
+        set
+        {
+            Worth = value * 2;
+        }
+    }
+}
+
 enum Team
 {
     Red,
@@ -551,6 +882,35 @@ int Tables_Hash(List<int> values)
     mut int h = 7;
     foreach (int v in values) h = h * 31 % 1000003 + v;
     return h;
+}
+
+Tuple2<int, int> Tables_Take() given (mut Tables tables)
+{
+    tables.next = (tables.next + 1) % tables.slots.count;
+    return Tuple2<int, int> { Item1 = tables.next, Item2 = tables.ticks };
+}
+
+int Tables_Step() given (mut Tables tables)
+{
+    tables.next = (tables.next + 1) % tables.slots.count;
+    return tables.ticks * 2;
+}
+
+int Tables_Move(mut int at) given (Tables tables)
+{
+    at = (at + 1) % tables.slots.count;
+    return at;
+}
+
+int Tables_Next() given (mut Tables tables)
+{
+    tables.next = (tables.next + 1) % tables.slots.count;
+    return tables.next;
+}
+
+void Tables_Bump(mut int at, int by)
+{
+    at += by;
 }
 
 // The statics of `Luck` that the simulation's code reads or writes: one value each for the match

@@ -1,5 +1,7 @@
+using System.Linq;
 using PurrNet.Cheetah;
 using UnityEngine;
+using static PurrNet.Cheetah.Match;
 
 // What a tag and a search of Unity's scene can't say in the simulation (tests/identity-tags has what they can). A tag
 // is known when the code is compiled, as a component is, and is never text: one worked out while the game runs, read
@@ -71,4 +73,25 @@ public class Tags : SimulatedIdentity
         foreach (Wobble wobble in FindObjectsOfType<Wobble>()) seen++; // expect: PCS0510
         seen += FindObjectsOfType<Wobble>().Length; // expect: PCS0510
     }
+
+    // A tag set by what a method calls is a change of the match's as one it sets itself is: none of plain C#'s. A query's
+    // test may make one, as its loop is run where it stands
+    static bool Fell(Tags one) { one.tag = "Dead"; return true; }
+    static bool Falls(Tags one) => Fell(one);
+    [Simulate] void Felled() => Falls(other.GetComponent<Tags>());
+    void Update() => Falls(other.GetComponent<Tags>()); // expect: PCS0506
+    [Simulate] void Counted() => seen = FindAll<Tags>().Count(each => Falls(each));
+
+    // ...and so is an event sent or an object destroyed for another, beside a tag that's only read
+    struct Hurt : IEvent { }
+    static bool Hurts(Tags one) { if (one.CompareTag("Dead")) return false; one.entity.Send(new Hurt()); return true; }
+    static bool Ends(Tags one) { if (one.CompareTag("Dead")) return false; Destroy(one.gameObject); return true; }
+    [Simulate] void Struck() { if (Hurts(other.GetComponent<Tags>())) Ends(other.GetComponent<Tags>()); }
+    void LateUpdate()
+    {
+        Hurts(other.GetComponent<Tags>()); // expect: PCS0506
+        Ends(other.GetComponent<Tags>()); // expect: PCS0506
+    }
+    [Simulate] void Tallied() => seen = FindAll<Tags>().Count(each => Hurts(each));
+    [Simulate] void Cleared() => seen = FindAll<Tags>().Count(each => Ends(each));
 }

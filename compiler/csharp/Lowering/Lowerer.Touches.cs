@@ -110,7 +110,8 @@ namespace PurrNet.Cheetah.CSharp
                 return true; // Said there (TouchedMember)
             if (field.Name == "relativeVelocity" || field.Name == "contacts")
             {
-                Asks(f, Access.Read); // ...of its own entity's body: a helper is handed the entity
+                Asks(f, Access.Read);
+                f.Entity = true; // ...of its own entity's body: a helper is handed the entity
                 if (IsTouch2D(field.ContainingType))
                     Raise(ref f.Physics2D, Access.Read);
                 else

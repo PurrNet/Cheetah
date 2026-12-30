@@ -94,6 +94,7 @@
           "status": "done",
           "tests": ["unity/tests/run.mjs"]
         },
+        "packets": { "status": "done", "tests": ["compiler/csharp/tests/identity-packets", "unity/Identities/Assets/Tests/Play/PacketsTests.cs", "unity/tests/transports.mjs"] },
         "views-separation": {
           "status": "done",
           "tests": ["unity/tests/run.mjs", "compiler/csharp/tests"]
@@ -327,6 +328,7 @@
           "status": "done",
           "tests": ["purr_godot_demo"]
         },
+        "packets": { "status": "done", "tests": ["purr_godot_lower", "purr_godot_demo"] },
         "views-separation": {
           "status": "done",
           "tests": ["purr_godot_lower"]
@@ -650,6 +652,7 @@
           "status": "done",
           "tests": ["web/tests/typescript.mjs"]
         },
+        "packets": { "status": "done", "tests": ["web/tests/packets.mjs", "web/tests/shared_play.mjs"] },
         "views-separation": {
           "status": "done",
           "tests": ["web/tests/lower.mjs", "web/tests/typescript.mjs"]
@@ -864,6 +867,7 @@
           "status": "done",
           "tests": ["purr_godot_csharp_lower", "purr_docs_godot_csharp"]
         },
+        "packets": { "status": "done", "tests": ["compiler/csharp/tests/identity-packets", "purr_godot_csharp_live"] },
         "views-separation": {
           "status": "done",
           "tests": ["purr_godot_csharp_lower", "purr_docs_godot_csharp"]
@@ -1056,6 +1060,7 @@
         },
         "commands-ownership": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "Commands run, and SendCommand sends one from Unreal code, and a direct call from Tick is an error. A Blueprint's Custom Event is one by its Match Command node, and calling either sends it." },
         "events-local-verified": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "ON runs in the match, and Local and Verified handlers in Unreal; ON_CHANGED does the same for a field that changed; Blueprint has a node for each. There is no View lambda, as C++ can't run one." },
+        "packets": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"] },
         "views-separation": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor", "purr_docs_unreal"], "reason": "Tick, Local handlers and VIEW_CALL show the match, in C++ and in a Blueprint's own events, and one that would change it, or open a level on its own, is PUE0006 or an error on the node." },
         "view-calls": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "VIEW_CALL() in C++, and the Match View Call node after a Blueprint's Custom Event, are played by the plugin in Unreal 5.8." },
         "native-functions": {

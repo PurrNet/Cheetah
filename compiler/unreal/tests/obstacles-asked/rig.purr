@@ -1,0 +1,19 @@
+// What the editor writes: a manhole whose cover is on a hinge that the code turns, and what it cuts
+prefab PurrWheels0
+{
+    AManhole { Hinge = PurrPlace0 };
+    entity PurrPlace0 { USceneComponent { Which = 1 }; }
+    entity PurrPlace1 { USceneComponent { Which = 2, On = PurrPlace0, At = float3(0, 100, 0) }; }
+    entity PurrObstacle0
+    {
+        Transform { localPosition = float3(0, 100, 0) };
+        Navigation.Obstacle { size = float3(0.4, 2, 2.1), under = false, zUp = true, avoided = false, carves = true, onlyStationary = false, moveThreshold = 0.1, timeToStationary = 0.2 };
+        UnrealCut { Of = PurrPlace1 };
+    }
+}
+
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Navigation.Surfaces { all = [Navigation.Surface { baked = Navigation.Baked.Nav_Rig, cutBy = 1, step = 0.35 }] });
+    Spawn(PurrWheels0, ASimulatedActor, Transform { localPosition = float3(400, 0, 0) });
+}

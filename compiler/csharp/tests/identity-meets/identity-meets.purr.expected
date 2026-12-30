@@ -205,7 +205,7 @@ event(EarlySpawned) Stall_KeepsOnly(mut StallStatics stallStatics, with Stall)
 }
 
 // How many entities have a Walker: what counting a list every Walker adds itself to gives
-int CountOfWalker(query (with Walker) rows)
+cached int CountOfWalker(query (with Walker) rows)
 {
     mut var count = 0;
     foreach (var row in rows)

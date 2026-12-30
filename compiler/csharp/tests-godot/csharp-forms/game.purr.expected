@@ -16,6 +16,26 @@ component Forms
 }
 
 [Tick]
+system Forms_Printed(Transform transform, with Forms)
+{
+    int hits = 2;
+    mut int? best = null;
+    if (hits > 1) best = hits;
+    Debug.Log($"{hits}");
+    Debug.Log($"{hits}" + $"{hits + 1}");
+    Debug.Log("hits: " + $"{hits}" + (hits > 1 ? " several" : " one"));
+    Debug.Log($"{transform.localPosition}" + (best != null ? $"{best!}" : "<null>"));
+    Debug.Log($"{hits} hits");
+    Debug.Log("");
+    Debug.Log("at" + " " + $"{transform.localPosition}" + " " + $"{hits}");
+    Debug.Log($"{hits}" + "\t" + "hits");
+    Debug.Log("[b]" + $"{hits}");
+    Debug.Log("Error: " + $"{hits}");
+    Debug.Log("Error: " + "lost " + $"{hits}");
+    Debug.Log("Warning: " + $"{hits} left");
+}
+
+[Tick]
 system Forms_Read(mut Forms forms)
 {
     forms.First = purr_value {
@@ -61,7 +81,7 @@ scene Main { }
 
 event(EarlySpawned) Setup_Begin(with Main)
 {
-    Spawn(Forms);
+    Spawn(Forms, Transform);
     Spawn(Turner, Transform);
     Spawn(Spike, Box3D.Body);
     Spawn(Wall, Box3D.Body);

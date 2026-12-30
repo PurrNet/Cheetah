@@ -30,7 +30,7 @@ namespace PurrNet.Cheetah.CSharp
             List<SyntaxNode> uses = null;
             foreach (var e in DataEvents(body))
             {
-                if (!(e.Reaches || e.Calls != null ? Replaces(e.Calls, own) : ReplacedBy(e, own)))
+                if (!(e.Reaches || e.Calls != null ? Replaces(e.Calls, IsBaseCall(e), own) : ReplacedBy(e, own)))
                     continue;
                 uses ??= OwnUses(body, own).ToList();
                 if (uses.Count == 0)
@@ -52,29 +52,38 @@ namespace PurrNet.Cheetah.CSharp
 
         static ISymbol DataKeyOf(INamedTypeSymbol type) => type == null ? null : DataKey(type);
 
-        readonly Dictionary<(IMethodSymbol, INamedTypeSymbol), bool> dataReplaces = new Dictionary<(IMethodSymbol, INamedTypeSymbol), bool>();
+        // `base.Tick(guard)` runs the base's own body, never one that overrides it
+        static bool IsBaseCall(DataEvent e) => e.Node is InvocationExpressionSyntax call && IsBaseCall(call);
 
-        // Whether a method, or one it calls, does so. A call of a method a class overrides may run any of its bodies.
-        // What can't be followed (a delegate) is taken to replace nothing.
-        bool Replaces(IMethodSymbol method, INamedTypeSymbol own)
+        readonly Dictionary<(IMethodSymbol, bool, INamedTypeSymbol), bool> dataReplaces = new Dictionary<(IMethodSymbol, bool, INamedTypeSymbol), bool>();
+
+        // Whether a method, or one it calls, does so. A call of a method a class overrides may run any of its bodies,
+        // but by `base` (`based`) only the one it names. What can't be followed (a delegate) is taken to replace nothing.
+        bool Replaces(IMethodSymbol method, bool based, INamedTypeSymbol own)
         {
             if (method == null)
                 return false;
             method = (method.ReducedFrom ?? method).OriginalDefinition;
-            if (dataReplaces.TryGetValue((method, own), out var known))
+            if (dataReplaces.TryGetValue((method, based, own), out var known))
                 return known;
             bool replaces = false;
-            var seen = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default) { method };
-            var left = new Queue<IMethodSymbol>(new[] { method });
+            var seen = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+            var left = new Queue<IMethodSymbol>();
+            void run(IMethodSymbol called, bool byBase)
+            {
+                foreach (var body in byBase ? Enumerable.Empty<IMethodSymbol>() : FamilyFilling(called).Concat(OverridesOf(called)))
+                    if (seen.Add(body.OriginalDefinition))
+                        left.Enqueue(body.OriginalDefinition);
+                if (seen.Add(called))
+                    left.Enqueue(called);
+            }
+            run(method, based);
             var saved = model;
             try
             {
                 while (left.Count > 0 && !replaces)
                 {
                     var next = left.Dequeue();
-                    foreach (var body in FamilyFilling(next))
-                        if (seen.Add(body.OriginalDefinition))
-                            left.Enqueue(body.OriginalDefinition);
                     if (!(next.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is SyntaxNode syntax))
                         continue;
                     model = ModelOf(syntax.SyntaxTree);
@@ -82,8 +91,8 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         if (!e.Reaches && e.Calls == null)
                             replaces |= ReplacedBy(e, own);
-                        else if (e.Calls != null && (e.Calls.ReducedFrom ?? e.Calls).OriginalDefinition is IMethodSymbol called && seen.Add(called))
-                            left.Enqueue(called);
+                        else if (e.Calls != null)
+                            run((e.Calls.ReducedFrom ?? e.Calls).OriginalDefinition, IsBaseCall(e));
                     }
                 }
             }
@@ -91,7 +100,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 model = saved;
             }
-            return dataReplaces[(method, own)] = replaces;
+            return dataReplaces[(method, based, own)] = replaces;
         }
 
         // What of a body uses the object it runs for: a field of it, a method of it, `this`

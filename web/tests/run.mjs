@@ -63,6 +63,7 @@ run(packages, process.execPath, [tsc, '-b', 'packages/cheetah', 'packages/three'
 run('view_want + view_again filtering (tests/view_want.mjs)', process.execPath, [join(web, 'tests', 'view_want.mjs')]);
 run("the packages' functions outside simulated code (tests/plain_calls.mjs)", process.execPath, [join(web, 'tests', 'plain_calls.mjs')]);
 run("the game's values on the page (tests/values.mjs)", process.execPath, [join(web, 'tests', 'values.mjs')]);
+run("the packets a page sends others' (tests/packets.mjs)", process.execPath, [join(web, 'tests', 'packets.mjs')]);
 run('models of any renderer, and of PixiJS (tests/models.mjs)', process.execPath, [join(web, 'tests', 'models.mjs')]);
 run('a kind of entity drawn by one InstancedMesh (tests/instances.mjs)', process.execPath, [join(web, 'tests', 'instances.mjs')]);
 if (browser) for (const [version, page] of [['', 'instances_draw'], [' of the oldest version', 'instances_draw_oldest']]) {

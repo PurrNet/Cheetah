@@ -423,6 +423,15 @@ static expr *new_expr(const expr_kind kind, const loc at)
 static expr *parse_expr(parser *p);
 static expr *parse_out_arg(parser *p);
 
+// `word` before a type and a name, like the `out` of 'out Health health'. After its first name a type goes on in
+// 'Game.Health', 'List<int>', 'int?' and 'int[2]'. Anywhere else the word is a name like any other, a type's too.
+static bool at_word_before_type(const parser *p, const char *word)
+{
+    if (!at(p, T_IDENT) || !word_is(peek(p), word) || peek_at(p, 1)->kind != T_IDENT) return false;
+    const tok_kind after = peek_at(p, 2)->kind;
+    return after == T_IDENT || after == T_DOT || after == T_LT || after == T_QUESTION || after == T_LBRACKET;
+}
+
 // `out` before an argument, as in C#: `out health`, `out var health`, `out
 // Health health`, `out mut var health`. No expression has two names in a row,
 // so the word is a name like any other everywhere else.
@@ -2028,12 +2037,9 @@ static void parse_field_attributes(parser *p)
 }
 
 // `local` before a field: the word, then the field's type and its name.
-// Anywhere else it's a name like any other, a type's too.
 static bool at_local_field(const parser *p)
 {
-    if (!at(p, T_IDENT) || !word_is(peek(p), "local") || peek_at(p, 1)->kind != T_IDENT) return false;
-    const tok_kind after = peek_at(p, 2)->kind;
-    return after == T_IDENT || after == T_DOT || after == T_LT || after == T_QUESTION || after == T_LBRACKET;
+    return at_word_before_type(p, "local");
 }
 
 // Accessors are ordinary methods, with independent syntax trees for each
@@ -2181,17 +2187,14 @@ static void parse_routine_param_list(parser *p, decl *m)
                 prm.placement_local = true;
             }
             // `in Stats stats`: `in` before a type and a name (the checker says what it's for)
-            const tok_kind after = peek_at(p, 2)->kind;
-            if (prm.mode == PARAM_READ && at(p, T_IDENT) && word_is(peek(p), "in") && peek_at(p, 1)->kind == T_IDENT
-                && (after == T_IDENT || after == T_DOT || after == T_LT)) {
+            if (prm.mode == PARAM_READ && at_word_before_type(p, "in")) {
                 advance(p);
                 if (m->is_extern) prm.mode = PARAM_IN;
                 else prm.itself = p->prog->uses_givens = true;
             }
             // `out Health health`: `out` before a type and a name, as in C#. The call makes the caller's variable,
             // so it's a `mut` parameter to everything but what checks that the code assigns it
-            if (prm.mode != PARAM_IN && at(p, T_IDENT) && word_is(peek(p), "out") && peek_at(p, 1)->kind == T_IDENT
-                && (after == T_IDENT || after == T_DOT || after == T_LT || after == T_QUESTION)) {
+            if (prm.mode != PARAM_IN && at_word_before_type(p, "out")) {
                 if (mut) {
                     diag_error(mut->at, "a parameter can't be both 'out' and 'mut': remove 'mut'");
                     diag_note("like 'bool TryFind(Entity target, out Health health)'");
@@ -2206,8 +2209,7 @@ static void parse_routine_param_list(parser *p, decl *m)
                 prm.mode = PARAM_MUT;
             }
             // `verified Health health` is a view's parameter: a function takes the value it's passed
-            if (at(p, T_IDENT) && word_is(peek(p), "verified") && peek_at(p, 1)->kind == T_IDENT
-                && (after == T_IDENT || after == T_DOT || after == T_LT)) {
+            if (at_word_before_type(p, "verified")) {
                 diag_error(peek(p)->at, "a function's parameter can't be 'verified'");
                 diag_note("use it in the view and pass the value on: 'view Name(verified Health health) { "
                           "Show(health); }'");
@@ -2625,10 +2627,17 @@ static prefab_node *parse_prefab_node(parser *p, const str name, const loc where
     }
     expect(p, T_LBRACE, "'{' after prefab or entity name");
     while (!at(p, T_RBRACE)) {
+        // `loose entity Gun { ... }`: one the tree is made with that stands under nothing, as a body of Godot's does in
+        // the world. What's under it is under it
+        const bool loose = at(p, T_IDENT) && word_is(peek(p), "loose") && peek_at(p, 1)->kind == T_IDENT
+                           && word_is(peek_at(p, 1), "entity") && peek_at(p, 2)->kind == T_IDENT;
+        if (loose) advance(p);
         if (at(p, T_IDENT) && word_is(peek(p), "entity") && peek_at(p, 1)->kind == T_IDENT) {
             advance(p);
             const token *child = expect_ident(p, "child entity name");
-            vec_push(node->children, parse_prefab_node(p, child->text, child->at, depth + 1));
+            prefab_node *made = parse_prefab_node(p, child->text, child->at, depth + 1);
+            made->loose = loose;
+            vec_push(node->children, made);
         } else {
             // `offered Transform { ... };`: a Unity GameObject's own Transform, kept where code can reach it
             // (transform_kept.inc). A word of its own only before a name, as `entity` is
@@ -2951,10 +2960,7 @@ static void parse_query_params(parser *p, decl *d)
                     }
                     longjmp(p->fail, 1);
                 }
-                const bool out = at(p, T_IDENT) && word_is(peek(p), "out") && peek_at(p, 1)->kind == T_IDENT
-                              && (peek_at(p, 2)->kind == T_IDENT || peek_at(p, 2)->kind == T_DOT || peek_at(p, 2)->kind == T_LT
-                                  || peek_at(p, 2)->kind == T_QUESTION);
-                if (out) { // An `out` parameter is for the code that calls, and the engine calls these
+                if (at_word_before_type(p, "out")) { // An `out` parameter is for the code that calls, and the engine calls these
                     diag_error(peek(p)->at, "only functions and methods can have 'out' parameters");
                     if (peek_at(p, 2)->kind == T_IDENT) {
                         diag_note("use 'mut' instead: 'mut " STR_FMT " " STR_FMT "'", STR_ARG(peek_at(p, 1)->text),
@@ -3211,8 +3217,7 @@ static decl *parse_command(parser *p, decl **payload)
     if (!at(p, T_RPAREN)) {
         do {
             while (at(p, T_LBRACKET)) parse_field_attributes(p);
-            if (at(p, T_MUT) || (at(p, T_IDENT) && word_is(peek(p), "out") && peek_at(p, 1)->kind == T_IDENT
-                                 && peek_at(p, 2)->kind == T_IDENT)) {
+            if (at(p, T_MUT) || at_word_before_type(p, "out")) {
                 diag_error(peek(p)->at, "a command's argument can't be '" STR_FMT "'", STR_ARG(peek(p)->text));
                 diag_note("put the match state it changes in the second parentheses: 'command(int slot) PickCard(mut "
                           "Hand hand)'");

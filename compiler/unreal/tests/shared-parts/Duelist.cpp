@@ -3,7 +3,8 @@
 ADuelist::ADuelist()
 {
 	Player = CreateDefaultSubobject<UDuelPlayer>(TEXT("Player"));
-	Spin = CreateDefaultSubobject<UPurrSpin>(TEXT("Spin"));
+	Spin = CreateDefaultSubobject<USpin>(TEXT("Spin"));
+	Pawn = CreateDefaultSubobject<UPurrPawn>(TEXT("Pawn"));
 }
 
 void UTank::Load()
@@ -32,6 +33,8 @@ void ADuelist::Fight()
 		Player->stats.armor++;
 		Rival->Player->stats = Player->stats;
 		Rival->Player->hits.Add(1);
+		Rival->Pawn->worth += Pawn->worth;
+		UE_LOG(LogTemp, Display, TEXT("a pawn worth %d"), Rival->Pawn->worth);
 	}
 	if (Ticks == 2)
 	{
@@ -66,7 +69,7 @@ void ADuelist::Fight()
 			if (Cast<UTank>(One)) Tanks++;
 			else Duel::Hurt(One, 1);
 		}
-		for (UPurrSpin* One : Match::FindAll<UPurrSpin>()) All += One->speed;
+		for (USpin* One : Match::FindAll<USpin>()) All += One->speed;
 		UE_LOG(LogTemp, Display, TEXT("%d in all, %d tanks, %d hits of mine"), All, Tanks, Player->hits.Num());
 	}
 }
