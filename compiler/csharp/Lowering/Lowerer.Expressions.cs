@@ -942,10 +942,11 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // A struct's method is passed what its code needs with no parameter written (the tick's clock, for one that
                 // reads Match.deltaTime), before its own; any other is given it (Identity.Given)
-                if (IsMember(original) && Same(OwnToString(original.ContainingType), original))
-                    Reach(original); // (Lowerer.Text.Own.cs)
+                bool says = IsMember(original) && Same(OwnToString(original.ContainingType), original); // (Lowerer.Text.Own.cs)
+                if (says)
+                    Reach(original);
                 if (IsMember(original))
-                    return Callee(call, method) + "(" + string.Join(", ", MemberArguments(Known(original), call).Concat(CallArguments(call, method))) + ")";
+                    return Callee(call, method) + "(" + string.Join(", ", (says ? SaidWith(original, call) : MemberArguments(Known(original), call)).Concat(CallArguments(call, method))) + ")";
                 Gives(Known(original), call);
                 // An extension method is the function it is, and its first parameter what it is called on
                 if (method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax on && !IsPurrApi(original))

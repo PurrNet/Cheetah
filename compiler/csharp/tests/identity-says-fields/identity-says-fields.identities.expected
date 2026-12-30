@@ -10,7 +10,20 @@
       "requires": [],
       "methods": [{ "purr": "Runner_Run", "method": "Run", "kind": "simulate", "line": 13 }],
       "commands": [],
-      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 25 }] }
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 25 }] },
+    { "name": "Teller", "class": "Teller", "file": "Teller.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "split", "key": "split", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "best", "key": "best", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "price", "key": "price", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 9 },
+        { "name": "round", "key": "round", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 11 },
+        { "name": "orders", "key": "orders", "kind": "state", "serialized": true, "shape": 14, "default": "[]" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Teller_Run", "method": "Run", "kind": "simulate", "line": 18 }],
+      "commands": [] }
   ],
   "shapes": [
     { "form": "struct", "type": "Clock", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] },
@@ -18,12 +31,22 @@
     { "form": "struct", "type": "Lap", "fields": [{ "name": "number", "key": "number", "shape": 3 }, { "name": "time", "key": "time", "shape": 0 }] },
     { "form": "number", "type": "int" },
     { "form": "struct", "type": "Record", "fields": [{ "name": "best", "key": "best", "shape": 5 }] },
-    { "form": "struct", "type": "Late", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] }
+    { "form": "struct", "type": "Late", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] },
+    { "form": "struct", "type": "Split", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] },
+    { "form": "struct", "type": "Best", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] },
+    { "form": "struct", "type": "Price", "fields": [{ "name": "coins", "key": "coins", "shape": 3 }] },
+    { "form": "struct", "type": "Score", "fields": [{ "name": "points", "key": "points", "shape": 3 }] },
+    { "form": "struct", "type": "Round", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] },
+    { "form": "struct", "type": "Aim", "fields": [{ "name": "target", "key": "target", "shape": 12 }] },
+    { "form": "entity", "type": "Entity", "of": "Runner" },
+    { "form": "struct", "type": "Order", "fields": [{ "name": "target", "key": "target", "shape": 12 }] },
+    { "form": "list", "type": "List<Order>", "element": 13 }
   ],
   "enums": [],
   "clipEvents": [
     { "function": "Struck", "type": "Struck", "float": null, "int": "damage", "string": null }
   ],
   "classes": [
-    { "name": "Rules", "class": "Rules", "file": "Game.cs", "line": 50, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 53 }, { "purr": "Rules_Heard", "method": "Heard", "kind": "on", "line": 56 }], "commands": [] }
+    { "name": "Rules", "class": "Rules", "file": "Game.cs", "line": 120, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 123 }, { "purr": "Rules_Sell", "method": "Sell", "kind": "simulate", "line": 131 }, { "purr": "Rules_Heard", "method": "Heard", "kind": "on", "line": 139 }], "commands": [] },
+    { "name": "Times", "class": "Times", "file": "Game.cs", "line": 40, "methods": [], "commands": [] }
   ] }

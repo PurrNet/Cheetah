@@ -11,6 +11,7 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace PurrNet.Cheetah.CSharp
 {
@@ -84,7 +85,17 @@ namespace PurrNet.Cheetah.CSharp
             if (says == null)
                 return "";
             Reach(says);
-            return ".ToString(" + string.Join(", ", MemberArguments(Known(says), at)) + ")";
+            return ".ToString(" + string.Join(", ", SaidWith(says, at)) + ")";
+        }
+
+        // What a call of one passes for what it needs. The next lowering goes without it where the code here hasn't that
+        List<string> SaidWith(IMethodSymbol says, SyntaxNode at)
+        {
+            int before = diagnostics.Count;
+            var given = MemberArguments(Known(says), at);
+            if (diagnostics.Skip(before).FirstOrDefault(d => !d.IsHint) is LoweringDiagnostic error)
+                cantSay[says] = error;
+            return given;
         }
 
         const string TextJoinSaidCode =
@@ -131,35 +142,53 @@ namespace PurrNet.Cheetah.CSharp
         // Those this lowering goes without, each with what the one before it said of their code (Lower)
         Dictionary<ISymbol, LoweringDiagnostic> unsaid = new Dictionary<ISymbol, LoweringDiagnostic>(SymbolEqualityComparer.Default);
 
+        // ...and those that text asked this one for where it can't run them
+        readonly Dictionary<ISymbol, LoweringDiagnostic> cantSay = new Dictionary<ISymbol, LoweringDiagnostic>(SymbolEqualityComparer.Default);
+
         // Each `ToString` that text asked for, and where
         readonly List<(IMethodSymbol Says, SyntaxNode At)> textsAsked = new List<(IMethodSymbol, SyntaxNode)>();
 
-        // Whether an error is in the code of a `ToString` that text asked for, or in what that calls: the game builds without
+        // Whether the simulation can't run a `ToString` that text asked for: the game builds without
         bool AnyUnsaid()
         {
             int before = unsaid.Count;
-            if (AnySaysItself && diagnostics.Any(d => !d.IsHint))
+            if (AnySaysItself)
                 foreach (var says in queued.OfType<IMethodSymbol>().Where(method => Same(ItsToString(method.ContainingType), method)).ToList())
-                    if (ErrorIn(says, new HashSet<ISymbol>(SymbolEqualityComparer.Default)) is LoweringDiagnostic error)
+                    if (cantSay.TryGetValue(says, out var error) || (error = ErrorIn(says, new HashSet<ISymbol>(SymbolEqualityComparer.Default))) != null)
                         unsaid[says] = error;
             return unsaid.Count > before;
         }
 
+        // What stops code from being the simulation's: in it, or in what it names. (Another's `ToString` is asked for by itself)
         LoweringDiagnostic ErrorIn(ISymbol code, HashSet<ISymbol> seen)
         {
             foreach (var syntax in code.DeclaringSyntaxReferences.Select(r => r.GetSyntax()))
             {
-                if (diagnostics.FirstOrDefault(d => !d.IsHint && d.Location.SourceTree == syntax.SyntaxTree && syntax.Span.Contains(d.Location.SourceSpan)) is LoweringDiagnostic error)
+                var apart = code is INamedTypeSymbol ? syntax.Under<MethodDeclarationSyntax>().Where(IsOwnToString).Select(method => method.Span).ToList() : new List<TextSpan>();
+                bool its(TextSpan at) => syntax.Span.Contains(at) && !apart.Any(method => method.Contains(at));
+                if (diagnostics.FirstOrDefault(d => !d.IsHint && d.Location.SourceTree == syntax.SyntaxTree && its(d.Location.SourceSpan)) is LoweringDiagnostic error)
                     return error;
                 var m = ModelOf(syntax.SyntaxTree);
-                foreach (var name in syntax.Under<SimpleNameSyntax>())
+                foreach (var name in syntax.Under<SimpleNameSyntax>().Where(name => its(name.Span)))
+                {
+                    if (!(Definition(m.GetSymbolInfo(name).Symbol) is ISymbol named) || IsPurrApi(named))
+                        continue;
+                    if (apart.Count == 0 && OnlyPurrRefuses(named) is string why)
+                        return new LoweringDiagnostic(name.GetLocation(), "PCS0946", why);
                     // (a struct is written whole, whatever is asked of it)
-                    if (Definition(m.GetSymbolInfo(name).Symbol) is ISymbol named && (named is IMethodSymbol || named is IPropertySymbol || named is INamedTypeSymbol type && (type.TypeKind == TypeKind.Struct || IsDataClass(type)))
-                        && !IsPurrApi(named) && seen.Add(named) && ErrorIn(named, seen) is LoweringDiagnostic below)
+                    bool follow = named is IMethodSymbol method && !Same(ItsToString(method.ContainingType), method) || named is IPropertySymbol || named is IFieldSymbol { IsStatic: true }
+                        || named is INamedTypeSymbol type && (type.TypeKind == TypeKind.Struct || IsDataClass(type));
+                    if (follow && seen.Add(named) && ErrorIn(named, seen) is LoweringDiagnostic below)
                         return below;
+                }
             }
             return null;
         }
+
+        // What is lowered as it is, and refused once it's Purr
+        static string OnlyPurrRefuses(ISymbol named) =>
+            named is IFieldSymbol { IsStatic: true } shared && IsBuilder(shared.Type) ? $"All code shares the one `StringBuilder` in `{shared.Name}`, which simulated code can't change. Make one where you use it."
+                : IsLocalMember(named) && !IsIdentity(named.ContainingType) ? $"`{named.Name}` is `[Local]`, so simulated code can't read it." : null;
 
         // Where the match's text is no longer what C# makes of the value
         void UnsaidText()
@@ -169,22 +198,25 @@ namespace PurrNet.Cheetah.CSharp
                 var at = asked.Select(one => one.At).FirstOrDefault(code => MatchRuns(code, new HashSet<ISymbol>(SymbolEqualityComparer.Default)));
                 if (at == null)
                     continue;
-                string name = asked.Key.ContainingType.Name, kind = Kind(asked.Key.ContainingType), so = $"so the text at {PlaceOf(at)} has the fields of `{name}` instead.";
+                string name = asked.Key.ContainingType.Name, kind = Kind(asked.Key.ContainingType), so = $"so the text at {PlaceSaid(at)} has the fields of `{name}` instead.";
                 if (unsaid.TryGetValue(asked.Key, out var error))
-                    Report(error.Location, "PCS0946", $"Simulated code can't run the `ToString` of `{name}` because of this, {so} {error.Message}", $"Simulated code can't run the `ToString` of `{name}` because of this, {so} {error.Summary}");
+                    Report(asked.Key.Locations[0], "PCS0946", $"Simulated code can't run the `ToString` of `{name}`, {so} {PlaceSaid(error.Location)}: {error.Message}",
+                        $"Simulated code can't run the `ToString` of `{name}`, {so} {PlaceSaid(error.Location)}: {error.Summary}");
                 else
                     Report(asked.Key.Locations[0], "PCS0946", $"{(kind == "scene" ? "A" : "An")} {kind} has no `ToString` of its own in simulated code, {so} Make the text in a static method that takes the {kind}: `static string Words({name} {char.ToLowerInvariant(kind[0])}) => $\"...\";`.");
             }
         }
 
-        // Whether the match runs the code `at` is in: each method of a struct is written, also one that only plain C# calls
+        // Whether the match runs the code `at` is in: each method of a struct is written, also one that only plain C# calls, and
+        // so is what that calls
         bool MatchRuns(SyntaxNode at, HashSet<ISymbol> seen)
         {
             var m = ModelOf(at.SyntaxTree);
             if (!OnSimulation(at, m))
                 return false;
             var member = at.FirstAncestorOrSelf<MemberDeclarationSyntax>();
-            if (!(member is PropertyDeclarationSyntax || member is MethodDeclarationSyntax method && (method.Parent is StructDeclarationSyntax || IsOwnToString(method))) || !(m.GetDeclaredSymbol(member) is ISymbol symbol)
+            if (!(member is PropertyDeclarationSyntax || member is MethodDeclarationSyntax method && (method.Parent is StructDeclarationSyntax || IsOwnToString(method) || method.Modifiers.Any(SyntaxKind.StaticKeyword)))
+                || !(m.GetDeclaredSymbol(member) is ISymbol symbol) || symbol.IsStatic && Entries.Any(entry => Has(symbol, entry))
                 || Kind(symbol.ContainingType) == "input" && symbol.Name is "Sample" or "Sanitize" or "Extrapolate")
                 return true;
             return seen.Add(symbol) && UsesOf(symbol).Select(use => (SyntaxNode)use.Key).Concat(textsAsked.Where(asked => Same(asked.Says, symbol)).Select(asked => asked.At).ToList()).Any(use => MatchRuns(use, seen));

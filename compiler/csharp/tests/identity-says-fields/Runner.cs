@@ -22,5 +22,5 @@ public class Runner : SimulatedIdentity
 
     // Plain C#, which says each one's own words
     [View]
-    void Show() => board.text = $"{lap} {record.best} {record.Board()}";
+    void Show() => board.text = $"{lap} {record.best} {record.Board()} {record.Above()}";
 }

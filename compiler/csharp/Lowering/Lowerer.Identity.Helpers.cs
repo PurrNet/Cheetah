@@ -432,19 +432,13 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- What is said ----
 
-        static string PlaceOf(SyntaxNode node)
-        {
-            var span = node.GetLocation().GetLineSpan();
-            return $"{System.IO.Path.GetFileName(span.Path)} line {span.StartLinePosition.Line + 1}";
-        }
-
         // What an engine's helper uses, and where: "`Flash` uses Unity's objects (`anim.Play()`, G.cs line 9)"
         string EngineCause(Helper helper)
         {
             var by = helper;
             while (by.Engine == null)
                 by = by.EngineBy;
-            string at = PlaceOf(by.Engine);
+            string at = PlaceSaid(by.Engine);
             if (IsOwnerRead(by.Engine, by.Model))
                 return $"`{helper.Method.Name}` reads `{by.Engine}`, which differs between machines ({at})";
             ownAsk++;
@@ -464,11 +458,11 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // What a helper of the simulation's does, and where: "changes simulation state (`ammo -= 1`, G.cs line 12)"
-        static string ChangesCause(Helper helper)
+        string ChangesCause(Helper helper)
         {
             while (helper.Changes == null)
                 helper = helper.ChangesBy;
-            return (helper.Writes ? "changes simulation state" : "does what only simulated code can") + $" (`{Brief(helper.Changes)}`, {PlaceOf(helper.Changes)})";
+            return (helper.Writes ? "changes simulation state" : "does what only simulated code can") + $" (`{Brief(helper.Changes)}`, {PlaceSaid(helper.Changes)})";
         }
 
         // Whether a method's calls can become Views by its mark (Identity.ViewCall)
@@ -658,7 +652,7 @@ namespace PurrNet.Cheetah.CSharp
             string what = said.Message.Contains("needs the match entity") ? "needs the match entity"
                 : said.Message.Contains("simulated listeners") ? "raises an event with simulated listeners"
                 : said.Id == "PCS0532" ? said.Message.Contains("would only keep") ? "keeps a simulated object across scene loads" : "destroys a simulated object" : "changes simulation state";
-            return $"{what} (`{Brief(node)}`, {PlaceOf(node)})";
+            return $"{what} (`{Brief(node)}`, {PlaceSaid(node)})";
         }
 
         // Once every method of plain C#'s was looked at: a helper that changes the match is said where the engine's code
