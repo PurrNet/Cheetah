@@ -1291,6 +1291,9 @@ typedef struct decl {
     // ...or that, but that it also reads other entities through a World it's handed and can't change (infer_looks): it
     // gives the same again until something it reads there is changed
     bool looks;
+    // ...or that, but that it goes through the rows of the queries it's handed, and takes nothing else, in a `cached`
+    // function: it gives the same again until one of those rows is changed (kept_codegen.inc)
+    bool keeps;
     unsigned char ends;   // Whether it's pure and always ends soon (gather_ends): 0 not asked yet, 1 yes, 2 no, or being asked
     int inline_candidate; // Index + 1 in the split helper pass, or zero
     bool inline_code; // Small pure helper kept static inline in calling split partitions (bounded fanout)

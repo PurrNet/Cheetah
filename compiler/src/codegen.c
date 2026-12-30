@@ -402,6 +402,7 @@ typedef struct gen {
     // Whether the forms of functions handed a query are kept apart by whether a system that runs once a tick
     // hands it (query_codegen.inc, borrow_once)
     bool rows_split;
+    bool kept_split; // ...and by what the systems that hand it its query write of it (same_borrow_writes)
     // The statements being written in order, and which of them is: what comes after a local is where it's read
     // (local_borrows)
     struct stmt *const *run;
@@ -2661,6 +2662,12 @@ static void gen_long_literal(sb *o, int64_t v);
 static void gen_value_of(gen *g, sb *o, expr *e, type want);
 static bool cached_routine(const gen *g, const decl *m);
 static bool cached_any(const gen *g);
+static bool kept_any(const gen *g);
+static bool kept_variant(const gen *g, const borrow_variant *v);
+static const char *kept_name(const borrow_variant *v, const char *what);
+static void gen_routine_signature(gen *g, sb *o, const decl *m);
+static void gen_kept_types(gen *g);
+static void gen_kept_wrapper(gen *g, const decl *m);
 static bool local_prefab_roots(const gen *g); // prefab_codegen.inc
 static void gen_data_rows(gen *g);              // data_codegen.inc
 static bool places_many(const gen *g, stmt *const *run, int count); // spawn_codegen.inc
@@ -22351,6 +22358,7 @@ static bool query_asks_rows(const gen *g, const param *q, const int c)
 static void gen_query_walk(gen *g, const stmt *s, const char *gather);
 
 #include "index_codegen.inc"
+#include "kept_codegen.inc"
 
 static void gen_query_foreach(gen *g, const stmt *s)
 {
@@ -25355,7 +25363,7 @@ static void callees_first(const decl **items, const int count)
 // The name in C of the form of `m` being written (gen.borrow, cached_run, root_form, put_off)
 static const char *routine_form_cname(const gen *g, const decl *m)
 {
-    return m->borrows_queries ? borrow_cname(g->borrow) : g->cached_run ? cached_name(m, "run")
+    return m->borrows_queries && g->cached_run ? kept_name(g->borrow, "run") : m->borrows_queries ? borrow_cname(g->borrow) : g->cached_run ? cached_name(m, "run")
          : g->root_form ? root_cname(m, g->put_off) : g->put_off ? put_off_cname(m) : routine_cname(m);
 }
 
@@ -25522,7 +25530,7 @@ static void gen_routine(gen *g, const decl *m)
     sb_put(o, g->put_off ? ", as a system's rows call it where its World writes are put off until the rows are done\n" : "\n");
     code_start(g, m->at);
     // A cached function's code has a name of its own: its wrapper, which has the function's, comes after it
-    const bool cached = !g->borrow && cached_routine(g, m);
+    const bool kept = g->borrow && kept_variant(g, g->borrow), cached = kept || (!g->borrow && cached_routine(g, m));
     g->typing_params = true;
     g->cached_run = cached;
     // Its code is the form handed its caches; its wrapper, after it, has its name (declare_list_caches)
@@ -25613,7 +25621,8 @@ static void gen_routine(gen *g, const decl *m)
         g->typing_params = false;
         if (g->opts->split_code && m->inline_code) line_reset(g);
     }
-    if (cached) gen_cached_wrapper(g, m);
+    if (kept) gen_kept_wrapper(g, m);
+    else if (cached) gen_cached_wrapper(g, m);
     gen_sort_functions(g, NULL, m);
     if (m->is_worker || rows) {
         if (rows) { // Its rows' tasks spawn into the scene its own code does
