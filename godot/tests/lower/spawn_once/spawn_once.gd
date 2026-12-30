@@ -70,6 +70,29 @@ func _aimed(_delta: float) -> void:
 	add_child(either)
 
 
+# What one branch says of the node it added is of that branch's
+#@simulate
+func _told(_delta: float) -> void:
+	var one := preload("res://spawn_once.tscn").instantiate() as SpawnOnce
+	one.hp = seen
+	if seen > 3:
+		add_child(one)
+		one.hp = pick()
+	else:
+		add_sibling(one)
+	var two := preload("res://spawn_once.tscn").instantiate() as SpawnOnce
+	two.hp = pick()
+	if seen > 4:
+		add_child(two)
+		two.hp = 1
+	elif seen > 2:
+		two.hp = 2
+		add_sibling(two)
+	else:
+		add_child(two)
+		two.position = Vector3.RIGHT
+
+
 func pick() -> int:
 	next += 1
 	return next

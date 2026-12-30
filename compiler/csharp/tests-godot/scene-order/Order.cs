@@ -161,6 +161,48 @@ public partial class Order : SimulatedIdentity
         d.Hp = Seen + 2;
     }
 
+    // What one branch says of the node it added is of that branch's, and what every branch says again is said once
+    [Simulate]
+    void Told()
+    {
+        var one = A.Instantiate<Unit>();
+        one.Hp = Seen;
+        if (Seen > 3)
+        {
+            AddChild(one);
+            one.Hp = Roll();
+            one.Target = Held;
+        }
+        else
+            AddSibling(one);
+        var two = A.Instantiate<Unit>();
+        two.Hp = Seen;
+        two.Position = Vector3.Up * Roll();
+        if (Seen > 4)
+        {
+            AddChild(two);
+            two.Hp = 1;
+            two.Position = Vector3.Down;
+        }
+        else if (Seen > 2)
+        {
+            two.Hp = 2;
+            two.Position = Vector3.Left;
+            AddSibling(two);
+        }
+        else
+        {
+            AddChild(two);
+            two.Hp = Roll();
+            two.Position = Vector3.Right;
+        }
+        var three = A.Instantiate<Unit>();
+        three.Hp = 5;
+        if (Seen > 1) three.Hp = 6; // expect: PCS0906
+        AddChild(three);
+        three.Hp += 1;
+    }
+
     // Each way through these adds the node or frees it
     [Simulate]
     void Handed()

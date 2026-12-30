@@ -250,6 +250,63 @@ namespace Game
     }
 
     [Tick]
+    system Order_Told(mut Order order, mut World world)
+    {
+        int oneHp = order.Seen;
+        if (order.Seen > 3)
+        {
+            Entity<Unit> one = Spawn(order.A, Unit { Hp = Order_Roll(), Target = order.Held });
+            Godot.PutUnder(world, one, this);
+        }
+        else
+        {
+            Entity<Unit> one = Spawn(order.A, Unit { Hp = oneHp });
+            Godot.PutBeside(world, one, this);
+        }
+        _ = float3(0, 1, 0) * Order_Roll();
+        if (order.Seen > 4)
+        {
+            Entity<Unit> two = Spawn(order.A, Unit { Hp = 1 }, ifPresent: Transform { localPosition = float3(0, -1, 0) }
+    #if PACKAGE_BOX3D
+                , ifPresent: Box3D.Body { position = float3(0, -1, 0) }
+    #endif
+                );
+            Godot.PutUnder(world, two, this);
+        }
+        else if (order.Seen > 2)
+        {
+            Entity<Unit> two = Spawn(order.A, Unit { Hp = 2 }, ifPresent: Transform { localPosition = float3(-1, 0, 0) }
+    #if PACKAGE_BOX3D
+                , ifPresent: Box3D.Body { position = float3(-1, 0, 0) }
+    #endif
+                );
+            Godot.PutBeside(world, two, this);
+        }
+        else
+        {
+            Entity<Unit> two = Spawn(order.A, Unit { Hp = Order_Roll() }, ifPresent: Transform { localPosition = float3(1, 0, 0) }
+    #if PACKAGE_BOX3D
+                , ifPresent: Box3D.Body { position = float3(1, 0, 0) }
+    #endif
+                );
+            Godot.PutUnder(world, two, this);
+        }
+        Entity<Unit> three = Spawn(order.A, Unit { Hp = 5 });
+        if (order.Seen > 1)
+        {
+            world.Edit<Unit>(three, unit)
+            {
+                unit.Hp = 6;
+            }
+        }
+        Godot.PutUnder(world, three, this);
+        world.Edit<Unit>(three, unit)
+        {
+            unit.Hp += 1;
+        }
+    }
+
+    [Tick]
     system Order_Handed(mut Order order, mut World world)
     {
         Order_Add(Spawn(order.A));

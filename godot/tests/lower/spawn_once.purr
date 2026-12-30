@@ -110,6 +110,44 @@ system SpawnOnce__aimed(mut SpawnOnce spawnOnce, mut World world)
     Godot.PutUnder(world, either__ent, this);
 }
 
+[Tick]
+system SpawnOnce__told(SpawnOnce spawnOnce, mut World world)
+{
+    mut SpawnOnce one = GodotScenes.SpawnOnce(0, out var one__position, out var one__rotation);
+    one.hp = spawnOnce.seen;
+    if (spawnOnce.seen > 3)
+    {
+        mut Entity<SpawnOnce> one__ent = Entity<SpawnOnce>(GodotScenes.SpawnSpawnOnce(0, one__position, one__rotation, one, false, default));
+        Godot.PutUnder(world, one__ent, this);
+        world.Edit<SpawnOnce>(one__ent, edited) { edited.hp = SpawnOnce_pick(); }
+    }
+    else
+    {
+        var one__ent = GodotScenes.SpawnSpawnOnce(0, one__position, one__rotation, one, false, default);
+        Godot.PutBeside(world, one__ent, this);
+    }
+    mut SpawnOnce two = GodotScenes.SpawnOnce(0, out mut var two__position, out var two__rotation);
+    two.hp = SpawnOnce_pick();
+    if (spawnOnce.seen > 4)
+    {
+        two.hp = 1;
+        var two__ent = GodotScenes.SpawnSpawnOnce(0, two__position, two__rotation, two, false, default);
+        Godot.PutUnder(world, two__ent, this);
+    }
+    else if (spawnOnce.seen > 2)
+    {
+        two.hp = 2;
+        var two__ent = GodotScenes.SpawnSpawnOnce(0, two__position, two__rotation, two, false, default);
+        Godot.PutBeside(world, two__ent, this);
+    }
+    else
+    {
+        two__position = float3(1, 0, 0);
+        var two__ent = GodotScenes.SpawnSpawnOnce(0, two__position, two__rotation, two, false, default);
+        Godot.PutUnder(world, two__ent, this);
+    }
+}
+
 int SpawnOnce_pick() given (mut SpawnOnce spawnOnce)
 {
     spawnOnce.next += 1;

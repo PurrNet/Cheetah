@@ -1331,7 +1331,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             foreach (var said in making.Said.Where(said => !said.Steady && FollowsIn(line, said.At)).ToList())
                 // (one that a later line says again: `node.Hp = Next(); node.Hp = 3;`)
-                if (said.Name == "" || GodotSaidAgain(making, said, line))
+                if (said.Name == "" || GodotSaidAgain(making, said))
                 {
                     if (said.Does)
                         Line(depth, GodotDone(said));
@@ -1343,14 +1343,23 @@ namespace PurrNet.Cheetah.CSharp
                 }
         }
 
-        // Whether what a line says a node is made with is said again before its Spawn, by one that surely runs
-        bool GodotSaidAgain(GodotMaking making, GodotMadeWith said, SyntaxNode line)
+        // Whether the Spawn at `spawn` has what `line` says: one above it, or right after the one that adds the node there
+        static bool GodotSays(GodotSpawn lines, StatementSyntax spawn, SyntaxNode line) =>
+            FollowsIn(spawn, line) || lines.Adds.TryGetValue(spawn, out var with) && with.Contains(line);
+
+        // Whether no Spawn of a node has what a line says it's made with, as a later line that surely runs says it again in each
+        bool GodotSaidAgain(GodotMaking making, GodotMadeWith said)
         {
             string what(SyntaxNode at) => !(at is ExpressionStatementSyntax { Expression: var one }) ? null
                 : model.GetSymbolInfo(one is AssignmentExpressionSyntax set ? Strip(set.Left) : one).Symbol is not ISymbol symbol ? null
                 : !IsGodot(symbol.ContainingType) ? symbol.Name : symbol.Name is "GlobalPosition" ? "Position" : symbol.Name is "GlobalRotation" or "Quaternion" ? "Rotation" : symbol.Name;
-            return making.From != null && what(said.At) is string its && making.Lines.With.Concat(making.Lines.Adds.Where(add => add.Key.Parent == making.From.Parent).SelectMany(add => add.Value))
-                .Any(later => later.Parent == making.From.Parent && later.SpanStart > said.At.SpanStart && !making.There.Contains(later) && what(later) == its);
+            if (making.From == null || !(what(said.At) is string its))
+                return false;
+            var lines = making.Lines;
+            var spawns = lines.Before.Concat(lines.Adds.Keys).ToList();
+            var says = lines.With.Concat(lines.Adds.Values.SelectMany(with => with)).Where(later => later.SpanStart > said.At.SpanStart && what(later) == its).ToList();
+            // (a node is made by the first of its Spawns that a way through the lines comes to)
+            return says.Count > 0 && !spawns.Any(spawn => GodotSays(lines, spawn, said.At) && !spawns.Any(other => other != spawn && FollowsIn(spawn, other)) && !says.Any(later => GodotSays(lines, spawn, later)));
         }
 
         // One that is freed and never added is no node of the match, but what the code works out for it still runs
@@ -1596,7 +1605,7 @@ namespace PurrNet.Cheetah.CSharp
             var at = (SyntaxNode)making.From ?? line;
             From(at);
             string local = making.Local?.Name ?? "made";
-            var said = making.Said.Where(one => one.At == line || FollowsIn(line, one.At) || making.Taken.Contains(one.At)).ToList();
+            var said = making.Said.Where(one => one.At == line || FollowsIn(line, one.At) || line is StatementSyntax spawn && making.Lines != null && GodotSays(making.Lines, spawn, one.At)).ToList();
             // (the last wins)
             GodotMadeWith last(params string[] names) => said.LastOrDefault(one => one.Of == null && names.Contains(one.Name));
             GodotMadeWith scene = last("scene"), above = last("parent", "sibling"), place = last("position", "place"), turn = last("rotation", "turn"), speed = last("velocity"), spin = last("spin"),

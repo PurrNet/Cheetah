@@ -39,7 +39,7 @@
       ],
       "requires": [],
       "children": true,
-      "methods": [{ "purr": "Game.Order_Freed", "method": "Freed", "kind": "simulate", "line": 25 }, { "purr": "Game.Order_Either", "method": "Either", "kind": "simulate", "line": 38 }, { "purr": "Game.Order_Called", "method": "Called", "kind": "simulate", "line": 56 }, { "purr": "Game.Order_Asked", "method": "Asked", "kind": "simulate", "line": 74 }, { "purr": "Game.Order_Constant", "method": "Constant", "kind": "simulate", "line": 87 }, { "purr": "Game.Order_Patterns", "method": "Patterns", "kind": "simulate", "line": 99 }, { "purr": "Game.Order_Named", "method": "Named", "kind": "simulate", "line": 112 }, { "purr": "Game.Order_NamedLater", "method": "NamedLater", "kind": "simulate", "line": 124 }, { "purr": "Game.Order_SetOnce", "method": "SetOnce", "kind": "simulate", "line": 137 }, { "purr": "Game.Order_Counted", "method": "Counted", "kind": "simulate", "line": 150 }, { "purr": "Game.Order_Handed", "method": "Handed", "kind": "simulate", "line": 166 }],
+      "methods": [{ "purr": "Game.Order_Freed", "method": "Freed", "kind": "simulate", "line": 25 }, { "purr": "Game.Order_Either", "method": "Either", "kind": "simulate", "line": 38 }, { "purr": "Game.Order_Called", "method": "Called", "kind": "simulate", "line": 56 }, { "purr": "Game.Order_Asked", "method": "Asked", "kind": "simulate", "line": 74 }, { "purr": "Game.Order_Constant", "method": "Constant", "kind": "simulate", "line": 87 }, { "purr": "Game.Order_Patterns", "method": "Patterns", "kind": "simulate", "line": 99 }, { "purr": "Game.Order_Named", "method": "Named", "kind": "simulate", "line": 112 }, { "purr": "Game.Order_NamedLater", "method": "NamedLater", "kind": "simulate", "line": 124 }, { "purr": "Game.Order_SetOnce", "method": "SetOnce", "kind": "simulate", "line": 137 }, { "purr": "Game.Order_Counted", "method": "Counted", "kind": "simulate", "line": 150 }, { "purr": "Game.Order_Told", "method": "Told", "kind": "simulate", "line": 166 }, { "purr": "Game.Order_Handed", "method": "Handed", "kind": "simulate", "line": 208 }],
       "commands": [] },
     { "name": "Game.Unit", "class": "Game.Unit", "file": "Unit.cs", "line": 6, "transform": false,
       "fields": [
@@ -61,9 +61,9 @@
   ],
   "enums": [],
   "changes": [
-    { "class": "Game.Order", "method": "Add", "file": "Order.cs", "line": 186 },
+    { "class": "Game.Order", "method": "Add", "file": "Order.cs", "line": 228 },
     { "class": "Game.Order", "method": "Flag", "file": "Order.cs", "line": 20 },
-    { "class": "Game.Order", "method": "Make", "file": "Order.cs", "line": 194 },
+    { "class": "Game.Order", "method": "Make", "file": "Order.cs", "line": 236 },
     { "class": "Game.Order", "method": "Near", "file": "Order.cs", "line": 21 },
     { "class": "Game.Order", "method": "Pick", "file": "Order.cs", "line": 18 },
     { "class": "Game.Order", "method": "Roll", "file": "Order.cs", "line": 19 },
