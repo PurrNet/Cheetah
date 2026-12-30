@@ -1,0 +1,85 @@
+scene Main; // (Navigation.SetLayers, by Godot.NavigationRegion)
+
+// NavigationObstacle3D and NavigationRegion3D (obstacles.purr) in the two halls of rooms.purrbake, with a room between them and
+// another way round. The host (obstacles_test.c) says what one is set to, and reads what the match made of it and who gets by
+enum Orders { None, Set, Give, Take, Off, On, Lose, Region, LoseRegion }
+
+singleton Setup
+{
+    Orders order;
+    bool node; // a node's obstacle is there from the start, and what's set is its own
+    Godot.Obstacle shape;
+    float3 at;
+    float3 scale = float3(1);
+    quaternion turn = quaternion.identity;
+    bool enabled = true;
+    int layers = 2;
+    bool made;
+}
+
+struct Part { bool there; bool avoided; bool carves; bool grows; bool volume; Navigation.ObstacleShape shape; float radius; float height; float3 center; int corners; int layers; float3 pushes; bool pushed; }
+
+singleton Log { List<Part> parts; float length; Navigation.PathStatus status; int entities; float radius; bool has; }
+
+component Thing { }
+
+system Make(with Main, mut Setup setup)
+{
+    if (setup.made) return;
+    setup.made = true;
+    this.Add(Navigation.Surfaces { all = [Navigation.Surface { baked = Navigation.Baked.Rooms }] });
+    var at = Transform { localPosition = setup.at, localRotation = setup.turn, localScale = setup.scale };
+    if (setup.node) Spawn(at, Thing { }, Godot.ProcessMode { }, Godot.NavigationObstacle { shape = setup.shape });
+    else Spawn(at, Thing { }, Godot.ProcessMode { });
+    Spawn(Godot.NavigationRegion { on = this, area = 1, navigation_layers = 2 });
+}
+
+system Do(mut World world, mut Setup setup, query (with Thing) things, query (with Godot.NavigationRegion) regions)
+{
+    foreach (var one in things)
+    {
+        var on = one.entity;
+        switch (setup.order)
+        {
+            case Orders.Set: world.Edit<Godot.NavigationObstacle>(on, had) { had.shape = setup.shape; } break;
+            case Orders.Give: Godot.SetObstacle(on, setup.shape); break;
+            case Orders.Take: Godot.RemoveObstacle(on); break;
+            case Orders.Off: Godot.SetProcessMode(world, on, 4); break;
+            case Orders.On: Godot.SetProcessMode(world, on, 0); break;
+            case Orders.Lose: on.Destroy(); break;
+            default: break;
+        }
+    }
+    foreach (var one in regions)
+    {
+        if (setup.order == Orders.LoseRegion) one.entity.Destroy();
+        if (setup.order != Orders.Region) continue;
+        world.Edit<Godot.NavigationRegion>(one.entity, had) { had.enabled = setup.enabled; had.navigation_layers = setup.layers; }
+    }
+    setup.order = Orders.None;
+}
+
+[Tick(Last)]
+system See(mut Log log, query (Navigation.Obstacle obstacle) all, query (Godot.NavigationObstacle node) nodes)
+{
+    log.parts.Clear();
+    log.entities = 0;
+    foreach (var one in all)
+    {
+        var o = one.obstacle;
+        log.entities++;
+        if (!o.enabled) continue;
+        log.parts.Add(Part { there = true, avoided = o.avoided, carves = o.carves, grows = o.grows, volume = o.volume, shape = o.shape, radius = o.radius, height = o.height,
+            center = o.center, corners = o.outline.count, layers = o.layers, pushes = o.pushes ?? float3(0), pushed = o.pushes != null });
+    }
+    log.has = false;
+    foreach (var one in nodes)
+    {
+        log.has = true;
+        log.radius = one.node.shape.radius;
+    }
+    mut List<float3> corners = [];
+    log.status = Navigation.BakedPath("Rooms", float3(-6, 0, 0), float3(6, 0, 0), 7, corners);
+    log.length = 0;
+    for (var i = 1; i < corners.count; i++) log.length += Math.Distance(corners[i - 1], corners[i]);
+}

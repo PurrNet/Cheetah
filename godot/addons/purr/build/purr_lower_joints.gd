@@ -22,13 +22,11 @@ const AXIS_TO_Z := [Quaternion(Vector3.UP, PI / 2.0), Quaternion(Vector3.RIGHT, 
 const AXIS_TO_X := [Quaternion.IDENTITY, Quaternion(Vector3.BACK, PI / 2.0), Quaternion(Vector3.UP, -PI / 2.0)]
 
 
-## The lines that spawn the joint `j` ({path, joint}, as PurrBuild._joint and PurrBuild2D._joint read it), each a whole
-## statement; [] for one that joins nothing, and for one `lower` (a PurrLower, which writes the numbers) said an error of.
-## `bodies`: the variable each body is spawned in and what it is, by its path, {name, node: {position and rotation, or in
-## 2D position and angle, body}}. `root`: the variable of the root of the scene code makes
-## that the joint is in, "" in a scene of the game's own. There the lines have `position` and `rotation`, where the root
-## was put, and in 2D its axes `across` and `down`, and what they spawn goes with the root.
-static func lines(lower, j: Dictionary, bodies: Dictionary, root := "") -> PackedStringArray:
+## The entities of the joint `j` ({path, joint}, as PurrBuild._joint and PurrBuild2D._joint read it), [{name, parts (its
+## components), note}, ...], the joint last and with no name; [] for one that joins nothing, and for one `lower` (a PurrLower, which writes the
+## numbers) said an error of. `bodies`: what names each body and what it is, by its path, {name, node: {position and
+## rotation, or in 2D position and angle, body}}. `world`: the name of the static body a joint to the world joins.
+static func made(lower, j: Dictionary, bodies: Dictionary, world: String) -> Array:
 	var d: Dictionary = j.joint
 	var flat: bool = d.get("flat", false)
 	var kinds := KINDS_2D if flat else KINDS_3D
@@ -47,14 +45,15 @@ static func lines(lower, j: Dictionary, bodies: Dictionary, root := "") -> Packe
 		ends.append(bodies.get(end, {}))
 	if ends[0].is_empty() and ends[1].is_empty():
 		return []
-	return _lines_2d(lower, j, ends, root) if flat else _lines_3d(lower, j, ends, root)
+	return _made_2d(lower, j, ends, world) if flat else _made_3d(lower, j, ends, world)
 
 
 # Godot's 3D angles about an axis are B's to A the other way round from Box3D's: a limit, a motor and a spring's rest turn
 # over. Its distances are Box3D's, and so are its 2D angles.
-static func _lines_3d(lower, j: Dictionary, ends: Array, root: String) -> PackedStringArray:
+static func _made_3d(lower, j: Dictionary, ends: Array, world: String) -> Array:
 	var d: Dictionary = j.joint
 	var at: Vector3 = d.position
+	var scale: Vector3 = d.get("root_scale", Vector3.ONE)   # (PurrLowerScene.tree: what is told of the scene is as its root has no scale)
 	var turn: Quaternion = d.rotation
 	var kind: String = KINDS_3D[d.kind]
 	var settings := PackedStringArray()
@@ -84,25 +83,25 @@ static func _lines_3d(lower, j: Dictionary, ends: Array, root: String) -> Packed
 			turn = turn * six[1]
 			settings = six[2]
 			beside = six[3]
-	var out := PackedStringArray()
+	var out := []
 	var names := []
 	var frames := []
 	for k in 2:
 		var e: Dictionary = ends[k]
 		if e.is_empty():
-			names.append(_world(j, out, "Box3D", lower._float3(at) if root == "" else "position + rotation * %s, rotation = rotation" % lower._float3(at), root))
+			names.append(_world(j, out, "Box3D", lower._float3(at / scale), world))
 			frames.append("anchor%s = float3(0.0, 0.0, 0.0), rotation%s = %s" % ["AB"[k], "AB"[k], lower._quat(turn)])
 			continue
 		var back: Quaternion = (e.node.rotation as Quaternion).inverse()
 		names.append(e.name)
-		frames.append("anchor%s = %s, rotation%s = %s" % ["AB"[k], lower._float3(back * (at - (e.node.position as Vector3))), "AB"[k], lower._quat(back * turn)])
+		frames.append("anchor%s = %s, rotation%s = %s" % ["AB"[k], lower._float3(back * ((at - (e.node.position as Vector3)) / scale)), "AB"[k], lower._quat(back * turn)])
 	var breaks := PackedStringArray()
 	for most in [["break_force", "breakForce"], ["break_torque", "breakTorque"]]:
 		if float(d.get(most[0], 0.0)) > 0.0:
 			breaks.append("%s = %s" % [most[1], lower._float(float(d[most[0]]))])
 	if not breaks.is_empty():
 		beside.append("Box3D.Measured { %s }" % ", ".join(breaks))
-	_joint(j, out, "Box3D", names, frames, kind, settings, beside, root)
+	_joint(j, out, "Box3D", names, frames, kind, settings, beside)
 	return out
 
 
@@ -116,9 +115,10 @@ static func _crossed(lower, j: Dictionary, what: String, least: float, most: flo
 	return true
 
 
-static func _lines_2d(lower, j: Dictionary, ends: Array, root: String) -> PackedStringArray:
+static func _made_2d(lower, j: Dictionary, ends: Array, world: String) -> Array:
 	var d: Dictionary = j.joint
 	var at: Vector2 = d.position
+	var scale: Vector2 = d.get("root_scale", Vector2.ONE)
 	var down: Vector2 = d.down
 	var turn: float = d.angle
 	var anchors := [at, at]   # where on A and on B, in the scene
@@ -146,39 +146,33 @@ static func _lines_2d(lower, j: Dictionary, ends: Array, root: String) -> Packed
 				return []
 			settings.append("length = %s, enableSpring = true, hertz = %s, dampingRatio = %s" % [lower._float(rest),
 				lower._float(sqrt(d.stiffness / mass) / TAU), lower._float(d.damping / (2.0 * sqrt(d.stiffness * mass)))])
-	var out := PackedStringArray()
+	var out := []
 	var names := []
 	var frames := []
 	for k in 2:
 		var e: Dictionary = ends[k]
 		var p: Vector2 = anchors[k]
 		if e.is_empty():
-			names.append(_world(j, out, "Box2D", lower._float2(p) if root == "" else PurrLowerScene.under_2d(lower, p) + ", angle = rotation", root))
+			names.append(_world(j, out, "Box2D", lower._float2(p / scale), world))
 			frames.append("anchor%s = float2(0.0, 0.0), angle%s = %s" % ["AB"[k], "AB"[k], lower._float(turn)])
 			continue
 		var place: Vector2 = e.node.position
 		var angle: float = e.node.get("angle", 0.0)
 		names.append(e.name)
-		frames.append("anchor%s = %s, angle%s = %s" % ["AB"[k], lower._float2((p - place).rotated(-angle)), "AB"[k], lower._float(wrapf(turn - angle, -PI, PI))])
-	_joint(j, out, "Box2D", names, frames, KINDS_2D[d.kind], settings, [], root)
+		frames.append("anchor%s = %s, angle%s = %s" % ["AB"[k], lower._float2(((p - place) / scale).rotated(-angle)), "AB"[k], lower._float(wrapf(turn - angle, -PI, PI))])
+	_joint(j, out, "Box2D", names, frames, KINDS_2D[d.kind], settings, [])
 	return out
 
 
-# The static body a joint to the world joins, spawned in the last of `out`: its variable
-static func _world(j: Dictionary, out: PackedStringArray, box: String, place: String, root: String) -> String:
-	var name := "world_%s" % str(j.path).validate_node_name().replace("/", "_")
-	out.append("var %s = Spawn(%s.Body { type = %s.BodyType.Static, position = %s }%s); // %s's world" % [name, box, box, place, _part(root), j.path])
+# The static body a joint to the world joins, the last of `out`: its name
+static func _world(j: Dictionary, out: Array, box: String, place: String, name: String) -> String:
+	out.append({"name": name, "parts": ["%s.Body { type = %s.BodyType.Static, position = %s }" % [box, box, place]], "note": "%s's world" % j.path})
 	return name
 
 
-static func _joint(j: Dictionary, out: PackedStringArray, box: String, names: Array, frames: Array, kind: String, settings: PackedStringArray, more: Array, root: String) -> void:
-	var parts := ["%s.Joint { a = %s, b = %s, %s, %s%s }" % [box, names[0], names[1], frames[0], frames[1], ", collideConnected = true" if j.joint.collide else ""],
-		"%s.%s" % [box, kind] if settings.is_empty() else "%s.%s { %s }" % [box, kind, ", ".join(settings)]] + more
-	out.append("Spawn(%s%s); // %s" % [", ".join(parts), _part(root), j.path])
-
-
-static func _part(root: String) -> String:
-	return "" if root == "" else ", GodotPart { root = %s, node = -1, holder = %s }" % [root, root]
+static func _joint(j: Dictionary, out: Array, box: String, names: Array, frames: Array, kind: String, settings: PackedStringArray, more: Array) -> void:
+	out.append({"name": "", "parts": ["%s.Joint { a = %s, b = %s, %s, %s%s }" % [box, names[0], names[1], frames[0], frames[1], ", collideConnected = true" if j.joint.collide else ""],
+		"%s.%s" % [box, kind] if settings.is_empty() else "%s.%s { %s }" % [box, kind, ", ".join(settings)]] + more, "note": j.path})
 
 
 # A Generic6DOFJoint3D as the Box3D joint its free axes make: [kind, the frame's turn, settings, the components beside

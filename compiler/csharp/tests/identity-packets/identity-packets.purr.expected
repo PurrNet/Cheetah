@@ -1,0 +1,17 @@
+component Speaker
+{
+    int health = 5;
+}
+
+[Tick]
+system Speaker_Tick(mut Speaker speaker)
+{
+    speaker.health -= 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Speaker);
+}

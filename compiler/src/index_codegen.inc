@@ -130,7 +130,7 @@ static bool ix_reads_entity_stmt(const stmt *s, const str row_name, const str en
 static bool ix_program(gen *g)
 {
     if (g->opts->no_loop_indexes) return false;
-    bool any = false;
+    bool any = kept_any(g);
     for (int i = 0; i < g->prog->decls.count; i++) {
         const decl *d = g->prog->decls.items[i];
         if (d->kind == DECL_SYSTEM || d->kind == DECL_FUNCTION) any |= ix_stmt_any(g, d->body);
@@ -190,7 +190,8 @@ static void gen_index_helpers(gen *g)
     if (!g->ix_any) return;
     sb *o = &g->c;
     sb_printf(o, "// Indexed loops: where an index is kept, and what it was made from\n"
-                 "#define PURR_INDEX_CACHE_ABI 6u\n#define PURR_IX_LEAST %du\n#define PURR_IX_MOST %du\n", IX_LEAST, IX_MOST);
+                 "#define PURR_INDEX_CACHE_ABI %du\n#define PURR_IX_LEAST %du\n#define PURR_IX_MOST %du\n", kept_any(g) ? 8 : 7, IX_LEAST, IX_MOST);
+    if (kept_any(g)) gen_kept_types(g);
     sb_put(o,
         "typedef struct purr_ix_site {\n"
         "    uint32_t lock;      // Checking and building (purr_index_lock)\n"
@@ -213,7 +214,12 @@ static void gen_index_helpers(gen *g)
         "    // become the site's when the walk ends, the site's then kept for the next\n"
         "    uint64_t *fact_next;\n"
         "    purr_page **held_next;\n"
-        "    uint32_t fact_next_room, hold_next_room;\n"
+        "    uint32_t fact_next_room, hold_next_room;\n");
+    if (kept_any(g)) sb_put(o,
+        "    purr_kept *kept;      // A cached function's own: the result it gave last, read with no lock\n"
+        "    purr_kept *kept_gone; // ...the ones it replaced since the world last ran, which code may be reading\n"
+        "    uint32_t kept_made;   // ...and how many it kept since\n");
+    sb_put(o,
         "} purr_ix_site;\n"
         "struct purr_index_cache {\n"
         "    uint32_t abi, sites;\n"
@@ -246,7 +252,9 @@ static void gen_index_helpers(gen *g)
         "    return a != a || b != b ? __builtin_nan(\"\") : a > b ? a : b;\n}\n\n"
         "PURR_HELPER void purr_ix_let_go(purr_page **pages, const uint32_t from, const uint32_t to)\n{\n"
         "    for (uint32_t i = from; i < to; i++) if (pages[i]) purr_page_release(pages[i], 1u);\n}\n\n"
-        "PURR_HELPER void purr_ix_site_free(purr_ix_site *s)\n{\n"
+        "PURR_HELPER void purr_ix_site_free(purr_ix_site *s)\n{\n");
+    if (kept_any(g)) sb_put(o, "    purr_kept_release(s->kept);\n    purr_kept_let_go(&s->kept_gone);\n");
+    sb_put(o,
         "    purr_ix_let_go(s->held, 0u, s->holds);\n"
         "    free(s->held);\n    free(s->fact);\n    free(s->held_next);\n    free(s->fact_next);\n"
         "    purr_index_free(s->ix);\n    purr_index_free(s->spare);\n    memset(s, 0, sizeof *s);\n}\n\n"
@@ -283,7 +291,12 @@ static void gen_index_helpers(gen *g)
         "// isn't. A site the source can't give (not made, a list's, a page that can take no more references) leaves\n"
         "// the copy's as it was: its own, of its own facts\n"
         "PURR_HELPER void purr_ix_site_share(purr_ix_site *to, purr_ix_site *from)\n{\n"
-        "    purr_index_lock(&from->lock);\n"
+        "    purr_index_lock(&from->lock);\n");
+    if (kept_any(g)) sb_put(o,
+        "    if (from->kept && from->kept != to->kept) {\n"
+        "        __atomic_add_fetch(&from->kept->refs, 1u, __ATOMIC_RELAXED);\n"
+        "        purr_kept_release(to->kept);\n        to->kept = from->kept;\n    }\n");
+    sb_put(o,
         "    bool can = from->ready && from->portable && from->ix;\n"
         "    bool changed_holds = false;\n"
         "    if (can) {\n"
@@ -346,7 +359,12 @@ static void gen_index_helpers(gen *g)
         "        c->from = NULL;\n"
         "        if (from->abi == PURR_INDEX_CACHE_ABI && from->sites == sites) {\n"
         "            for (uint32_t i = 0; i < sites; i++) purr_ix_site_share(&c->site[i], &from->site[i]);\n        }\n"
-        "        purr_index_cache_free(from);\n    }\n"
+        "        purr_index_cache_free(from);\n    }\n");
+    if (kept_any(g)) sb_put(o,
+        "    for (uint32_t i = 0; i < sites; i++) { // No code of this world's is reading a result\n"
+        "        if (c->site[i].kept_gone) purr_kept_let_go(&c->site[i].kept_gone);\n"
+        "        c->site[i].kept_made = 0u;\n    }\n");
+    sb_put(o,
         "    c->epoch++;\n}\n\n"
         "// A local's declaration's run: a number no other has\n"
         "PURR_HELPER uint64_t purr_ix_call(void)\n{\n"
@@ -4000,7 +4018,7 @@ static bool gen_indexed_list(gen *g, const stmt *s)
     const int mark = task_mark(g);
     line(g, o, "{ // Through an index: %s", loop_index_summary(s));
     g->indent++;
-    const char *list = foreach_value(g, s, s->value);
+    const char *list = foreach_value(g, s);
     gen_ix_bounds(g, plan, "purr_xlo", "purr_xhi");
     line(g, o, "purr_index_hits %s;", hits);
     line(g, o, "purr_index_hits_init(&%s);", hits);

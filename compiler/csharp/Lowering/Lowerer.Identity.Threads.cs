@@ -83,7 +83,7 @@ namespace PurrNet.Cheetah.CSharp
                 hint.Regions.Add(name);
         }
 
-        static string QualifiedIn(IMethodSymbol method, INamedTypeSymbol root)
+        string QualifiedIn(IMethodSymbol method, INamedTypeSymbol root)
         {
             var of = SpaceOf(method);
             return (of.Length == 0 ? "" : of + ".") + ViewNameFor(method, root);

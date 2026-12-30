@@ -358,6 +358,24 @@ static void settle_reached(const program *prog, const code_calls *calls, decl *o
     }
 }
 
+// Whether all that an async function's or handler's code changes of the match, itself and through the functions it calls,
+// is of the entity it runs for, whose components its own are. One that starts another, or has handlers run, says no: what
+// those change is theirs.
+static bool changes_own_only(const program *prog, const code_calls *calls, decl *of)
+{
+    reached_code all = {0};
+    code_reaches(&all, of);
+    bool own = true;
+    for (int k = 0; own && k < all.count; k++) {
+        const decl *code = all.items[k];
+        own = (!k || (code->kind == DECL_FUNCTION && !code->is_async)) && !code->changes.count && !code->makes.count && !code->sent_events.count
+            && !code->changes_visibility && !code->loads_scenes && !mask_any(code->shared_writes); // (An object can be another's too)
+        for (int i = 0; own && i < code->params.count; i++) own = code->params.items[i].type.kind != TY_SINGLETON || code->params.items[i].mode != PARAM_MUT;
+        if (own) code_leads(prog, calls, code, &all);
+    }
+    return own;
+}
+
 // Whether match code takes a player's input, or a part of it: the devices they sent, or when they saw what they see
 static bool takes_input(const decl *code)
 {
@@ -485,6 +503,7 @@ static void settle_client_runs(checker *c)
             if (prog->handlers.items[h]->event == d && !prog->handlers.items[h]->is_local) code_reaches(&all, prog->handlers.items[h]);
         }
         settle_reached(prog, &calls, d, all);
+        if (!command) d->changes_own_only = changes_own_only(prog, &calls, d);
         d->client_uses = mask_and(d->client_uses, denied);
         d->client_beyond = mask_and(d->client_beyond, denied);
         int uses = 0;

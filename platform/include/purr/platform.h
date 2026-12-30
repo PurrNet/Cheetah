@@ -285,6 +285,9 @@ void purr_platform_room_finish(void);
 // is known, and on the web. A match on a port too goes on without it, so this says it while purr_platform_room_failed
 // doesn't.
 const char *purr_platform_room_why(void);
+// Why the room this machine hosts can't be reached now, while it's tried again and so hasn't failed: "" where it can be,
+// or nothing is known yet, and on the web.
+const char *purr_platform_room_unreached(void);
 // The ping the session measures to the room's host, in milliseconds, which a
 // host says every frame (purr_client_status.ping_ms: -1 for none, when this
 // machine hosts the room or isn't in its match yet), and what an answer takes
@@ -338,6 +341,7 @@ typedef struct purr_consensus_room {
     uint8_t simulation[32];
     uint32_t players; // How many it holds: 2 to 64
     uint32_t tick_rate; // The game's: how many ticks the relay closes a second
+    bool early; // Its players hear each other's inputs before their ticks close (purr_game_hears_early)
     int32_t late_join;  // How this machine joins a match under way (purr_session_late_join), 0 for PURR_LATE_JOIN_DEFAULT
     const char *region; // Where to open it, as PurrLay names it: "" or NULL for the one that answers first
     bool registers; // The program registers a build the project doesn't know (purr_platform_consensus_registered)
@@ -384,6 +388,10 @@ void purr_platform_consensus_finish(void); // ...and waits for the relay to hear
 // alone: UDP on 127.0.0.1, and a room only on a relay it was given ($PURR_RELAY,
 // purr_platform_set_relay), never on the public one.
 bool purr_platform_host_open(const char *code, uint16_t port, purr_transport *out);
+// Whether the last match opened so is on its port: false where another program had it, and on the web.
+bool purr_platform_host_on_port(void);
+// ...and whether this machine couldn't take that port, so players have the room alone: false on the web, which has none.
+bool purr_platform_host_port_taken(void);
 
 // A run of several players (purr_headless_desc.players): how
 // many it has, 0 for any other run, and which of them this process is, from 1.

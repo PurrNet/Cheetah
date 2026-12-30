@@ -37,6 +37,9 @@
   "enums": [],
   "active": true,
   "enabling": true,
+  "changes": [
+    { "class": "Player", "method": "ApplyStick", "file": "Player.cs", "line": 20 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 19, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 22 }], "commands": [] }
   ] }

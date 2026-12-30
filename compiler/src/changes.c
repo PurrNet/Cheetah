@@ -24,7 +24,9 @@ static void place(const expr *e, change_seen *seen, void *with)
 {
     const field *in = NULL;
     for (; e; e = e->object) {
-        if (held_type(e->type)) {
+        // (A component in a local is the local's own copy: `out var bag`)
+        const bool own = e->kind == E_NAME && e->bind == BIND_LOCAL && e->local && e->local->kind == S_VAR && !e->local->query;
+        if (held_type(e->type) && !own) {
             seen(&(change){.of = e->type.decl, .in = in}, with);
             return;
         }

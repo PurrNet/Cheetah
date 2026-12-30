@@ -14,7 +14,6 @@ class FPurrGiven;
 class FPurrInput;
 class FPurrMirror;
 class ULevelStreamingDynamic;
-namespace Purr { struct FArgument; }
 struct purr_unreal_match;
 struct purr_unreal_status;
 struct purr_unreal_input;
@@ -49,6 +48,59 @@ public:
 	virtual EState Follow(FString& Why) = 0;
 	virtual void Stop() = 0;
 };
+
+namespace Purr
+{
+	struct FArgument;
+
+	/** A type's own text, the same in every module, as each has its own templates. */
+	template <typename T>
+	const ANSICHAR* TypeText()
+	{
+#if defined(_MSC_VER) && !defined(__clang__)
+		return __FUNCSIG__;
+#else
+		return __PRETTY_FUNCTION__;
+#endif
+	}
+
+	/** Who hears a type of packet on this machine, for as long as Of is there. */
+	struct FPacketHearer
+	{
+		TWeakObjectPtr<const UObject> Of;
+		const ANSICHAR* Kind = nullptr; // Its method's type, null for what's no method
+		bool bGone = false;             // Unsubscribed
+		virtual ~FPacketHearer() = default;
+		virtual void Call(FPlayerID Sender, const void* Packet) const = 0;
+		virtual const void* Method() const = 0;
+		virtual bool Is(const ANSICHAR* OtherKind, const void* Other) const = 0;
+	};
+
+	template <typename TPacket, typename TObject, typename THeard>
+	struct TPacketHearer final : FPacketHearer
+	{
+		static constexpr bool bMethod = std::is_member_function_pointer_v<THeard>;
+		TObject* Object;
+		mutable THeard Heard;
+
+		TPacketHearer(TObject* InObject, THeard InHeard) : Object(InObject), Heard(MoveTemp(InHeard))
+		{
+			Of = InObject;
+			if constexpr (bMethod) Kind = TypeText<THeard>();
+		}
+		virtual void Call(FPlayerID Sender, const void* Packet) const override
+		{
+			if constexpr (bMethod) (Object->*Heard)(Sender, *static_cast<const TPacket*>(Packet));
+			else Heard(Sender, *static_cast<const TPacket*>(Packet));
+		}
+		virtual const void* Method() const override { return &Heard; }
+		virtual bool Is(const ANSICHAR* OtherKind, const void* Other) const override
+		{
+			if constexpr (bMethod) return !FCStringAnsi::Strcmp(OtherKind, Kind) && *static_cast<const THeard*>(Other) == Heard;
+			else return false;
+		}
+	};
+}
 
 /** A field across this frame's rows. The packet can be unaligned, so read each value by copy. */
 template <typename T>
@@ -402,6 +454,62 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Cheetah|Session")
 	FPurrHostChanged OnHostChanged;
 
+	/**
+	 * Calls Heard for each packet of a type that another player's machine sends this one: Subscribe<FVoiceFrame>(this, &UVoice::Heard),
+	 * with void Heard(FPlayerID Sender, const FVoiceFrame& Frame). It goes on from match to match, until Unsubscribe or until Object
+	 * is gone. Heard may be a lambda that takes the same, too.
+	 */
+	template <typename TPacket, typename TObject, typename THeard>
+	void Subscribe(TObject* Object, THeard Heard)
+	{
+		static_assert(std::is_base_of_v<UObject, TObject>, "Subscribe takes the UObject that hears it, an Actor, a component or a widget: Subscribe<FVoiceFrame>(this, &UVoice::Heard)");
+		if constexpr (std::is_member_function_pointer_v<THeard>)
+		{
+			static_assert(std::is_invocable_v<THeard, TObject*, FPlayerID, const TPacket&>, "What hears a packet takes who sent it and the packet: void Heard(FPlayerID Sender, const FVoiceFrame& Frame)");
+		}
+		else
+		{
+			static_assert(std::is_invocable_v<THeard, FPlayerID, const TPacket&>, "What hears a packet takes who sent it and the packet: [this](FPlayerID Sender, const FVoiceFrame& Frame) { }");
+		}
+		HearPackets(PacketType<TPacket>(), MakeShared<Purr::TPacketHearer<TPacket, TObject, THeard>>(Object, MoveTemp(Heard)));
+	}
+
+	/** Heard no longer hears that type. */
+	template <typename TPacket, typename TObject, typename THeard>
+	void Unsubscribe(TObject* Object, THeard Heard)
+	{
+		static_assert(std::is_member_function_pointer_v<THeard>, "Unsubscribe takes the method Subscribe had. For a lambda, leave it out: Unsubscribe<FVoiceFrame>(this) stops all of this object's");
+		ForgetPackets(PacketType<TPacket>(), Object, Purr::TypeText<THeard>(), &Heard);
+	}
+	/** Nothing of Object's hears that type any longer. */
+	template <typename TPacket>
+	void Unsubscribe(const UObject* Object) { ForgetPackets(PacketType<TPacket>(), Object, nullptr, nullptr); }
+
+	/**
+	 * Sends a packet to every other player's machine, whose Subscribe hears it: what a voice chat, a cursor or an add-on tells them
+	 * outside the match. It's sent once and may be lost, and no replay has it. At most 512 bytes, and 60 a second of each type.
+	 * False where it wasn't sent, and the Output Log says why. For this machine's own code, on the game's thread.
+	 */
+	template <typename TPacket>
+	bool SendPacket(const TPacket& Packet) { return SendPacketOf(PacketType<TPacket>(), &Packet, nullptr); }
+	/** ...to that player's alone. */
+	template <typename TPacket>
+	bool SendPacket(const TPacket& Packet, FPlayerID Player)
+	{
+		const TConstArrayView<FPlayerID> To = MakeArrayView(&Player, 1);
+		return SendPacketOf(PacketType<TPacket>(), &Packet, &To);
+	}
+	/** ...to those players', a team's: none of them is nobody. */
+	template <typename TPacket>
+	bool SendPacket(const TPacket& Packet, TConstArrayView<FPlayerID> Players) { return SendPacketOf(PacketType<TPacket>(), &Packet, &Players); }
+
+	// The same for a packet known by its UScriptStruct. Players: null for everyone else
+	bool SendPacketOf(const UScriptStruct& Struct, const void* Packet, const TConstArrayView<FPlayerID>* Players);
+	void HearPackets(const UScriptStruct& Struct, const TSharedRef<Purr::FPacketHearer>& Hearer);
+	void ForgetPackets(const UScriptStruct& Struct, const UObject* Object, const ANSICHAR* Kind, const void* Method);
+	/** Sets a pointer to what shows that entity here: null where none does, or it's of another class. */
+	void PointAt(const FProperty& Property, void* To, const FPurrEntity& Entity) const;
+
 	/** Whether the entity is this machine's player's. */
 	bool IsMine(const FPurrEntity& Entity) const;
 
@@ -590,6 +698,13 @@ public:
 	void Answer(uint64 Player, const FString& Account, const FString* Message);
 
 private:
+	template <typename TPacket>
+	static const UScriptStruct& PacketType()
+	{
+		static_assert(std::is_base_of_v<FMatchPacket, TPacket>, "A packet is a USTRUCT that derives from FMatchPacket: USTRUCT(BlueprintType) struct FVoiceFrame : public FMatchPacket");
+		return *TPacket::StaticStruct();
+	}
+	TSharedPtr<class FPurrPackets> Packets; // Who hears which, from the subsystem's start to its end
 	bool bProfiling = false; // This match was told to
 	TArray<FVector2D> ProfiledFrames; // The last ones, from ProfiledNext round
 	int32 ProfiledNext = 0;

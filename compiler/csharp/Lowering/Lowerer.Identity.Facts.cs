@@ -84,10 +84,11 @@ namespace PurrNet.Cheetah.CSharp
 
         sealed class CallSite
         {
-            public InvocationExpressionSyntax Node;
+            public InvocationExpressionSyntax Node; // Null: a property is read, whose `get` is the callee
             public IMethodSymbol Callee;
             public Bound Receiver;
             public Lookup Looked;           // The call is made on a component looked up through the World
+            public bool Base;               // ...or on `base`: the body it names runs
             public ExpressionSyntax Through; // ...or on one the code's entity doesn't have: a reference, a row's
             public List<Passed> Arguments = new List<Passed>();
         }
@@ -107,6 +108,9 @@ namespace PurrNet.Cheetah.CSharp
             public INamedTypeSymbol Identity;   // The identity whose instance method it is
             public Bound Self;                  // ...and its own component
             public readonly List<Bound> Components = new List<Bound>();
+            // The bodies it runs on its own entity without being handed what they reach, itself or through what it calls: one a
+            // command picks (PicksItsOwnAt), a property of a component it looked up (LooksItUp)
+            public readonly HashSet<IMethodSymbol> Beside = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
             public readonly List<Filter> Filters = new List<Filter>();
             // ...what those that ask for the object's own body say beside them, and the ones no filter says
             // (Unity.Physics.OwnBody)
@@ -181,6 +185,9 @@ namespace PurrNet.Cheetah.CSharp
             public readonly HashSet<ISymbol> Changes = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             // ...and whether it sets an object's layer, which its colliders' filters follow (Unity.Physics.Layers)
             public bool LayerSet, ColliderSwitched, ControllerSwitched;
+            // It changes the match with no component it has to say so: it sets a tag, sends an event, adds a component or a
+            // joint, turns an object on or off, destroys one. Itself, or through what it calls
+            public bool Alters;
             // Godot host mode: body/character/layers/car bindings on the identity's own entity (Lowerer.Godot.Nodes.cs)
             public Access GodotBody3D, GodotBody2D, GodotChar3D, GodotChar2D, GodotLayers, GodotVehicle;
             // Core packages: Chunks.Streaming
@@ -659,7 +666,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression):
                 {
-                    var side = IsNull(b.Right) ? b.Left : IsNull(b.Left) ? b.Right : null;
+                    var side = NamesNone(b.Right) ? b.Left : NamesNone(b.Left) ? b.Right : null;
                     var value = side == null ? null : ComponentValue(side, f);
                     if (value != null)
                         value.Present = b.IsKind(SyntaxKind.NotEqualsExpression);
@@ -667,12 +674,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 case IsPatternExpressionSyntax pattern:
                 {
-                    bool? present = pattern.Pattern switch
-                    {
-                        ConstantPatternSyntax c when IsNull(c.Expression) => false,
-                        UnaryPatternSyntax u when u.Pattern is ConstantPatternSyntax c && IsNull(c.Expression) => true,
-                        _ => null,
-                    };
+                    bool? present = AsksForOne(pattern.Pattern);
                     var value = present == null ? null : ComponentValue(pattern.Expression, f);
                     if (value != null)
                         value.Present = present.Value;
@@ -994,8 +996,8 @@ namespace PurrNet.Cheetah.CSharp
                 ILocalSymbol tested = null;
                 switch (node)
                 {
-                    case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (IsNull(b.Left) || IsNull(b.Right)):
-                        tested = f.Model.GetSymbolInfo(Strip(IsNull(b.Right) ? b.Left : b.Right)).Symbol as ILocalSymbol;
+                    case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (NamesNone(b.Left) || NamesNone(b.Right)):
+                        tested = f.Model.GetSymbolInfo(Strip(NamesNone(b.Right) ? b.Left : b.Right)).Symbol as ILocalSymbol;
                         break;
                     case IsPatternExpressionSyntax pattern:
                         tested = f.Model.GetSymbolInfo(Strip(pattern.Expression)).Symbol as ILocalSymbol;
@@ -1180,6 +1182,7 @@ namespace PurrNet.Cheetah.CSharp
                     f.World = Max(f.World, Access.Read);
                 return;
             }
+            f.Alters |= api is Api.AddComponent or Api.AddComponentValue or Api.RemoveComponent or Api.GiveOwnership or Api.RemoveOwnership or Api.Send or Api.DestroyObject;
             switch (api)
             {
                 case Api.GetComponent when self && method.TypeArguments[0] is INamedTypeSymbol type && IsComponentType(type):
@@ -1244,6 +1247,7 @@ namespace PurrNet.Cheetah.CSharp
             // that reads another entity's place goes through too
             var original = (method.ReducedFrom ?? method).OriginalDefinition;
             f.Snaps |= IsEntitySnap(original);
+            f.Alters |= f.Snaps || MatchChange(original, out bool mine) != null && !mine || original.Name == "Destroy" && IsPurr(original.ContainingType, "Entity");
             RigidbodyFacts(f, call, original);
             Rigidbody2DFacts(f, call, original);
             ControllerFacts(f, call, original);
@@ -1349,12 +1353,16 @@ namespace PurrNet.Cheetah.CSharp
 
         static Access Max(Access a, Access b) => a > b ? a : b;
 
-        // The code asks the World about its own entity: it is handed the World, and (a helper) the entity.
+        // The code asks the World about an entity: it is handed the World, and (a helper that runs for one) its own.
         static void Asks(Facts f, Access use)
         {
             f.World = Max(f.World, use);
-            f.Entity = true;
+            f.Entity |= HasOwn(f);
         }
+
+        // Whether the code runs for an entity, as what Purr runs and an identity's methods do. A static helper and a struct's
+        // method have the ones they are handed
+        static bool HasOwn(Facts f) => f.Entry || f.Identity != null;
 
         bool InConsumed(Facts f, SyntaxNode node) => node.Ancestors().Any(f.Consumed.Contains);
 
@@ -1369,7 +1377,7 @@ namespace PurrNet.Cheetah.CSharp
             SyntaxNode at = call;
             while (at.Parent is ParenthesizedExpressionSyntax)
                 at = at.Parent;
-            if (at.Parent is BinaryExpressionSyntax b && (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (IsNull(b.Left) || IsNull(b.Right)))
+            if (at.Parent is BinaryExpressionSyntax b && (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (NamesNone(b.Left) || NamesNone(b.Right)))
                 return true;
             if (at.Parent is IsPatternExpressionSyntax)
                 return true;
@@ -1475,19 +1483,24 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (!(symbol is IFieldSymbol || symbol is IPropertySymbol) || symbol.IsStatic)
                 return;
-            // Godot `[Export] PackedScene` fields lower to scene-index constants, not component fields
-            if (IsGodotHost && (symbol is IFieldSymbol psf && IsGodotPackedScene(psf.Type) || symbol is IPropertySymbol psp && IsGodotPackedScene(psp.Type)))
+            // A PackedScene field that is no prefab's is no component's field: a scene to change to (Godot.Scenes), or one a
+            // path names (Godot.Prefabs)
+            if (IsGodotHost && PrefabOf(TypeHeld(symbol)) is ITypeSymbol scene && IsGodotPackedScene(scene) && !prefabs.Contains(Definition(symbol)))
                 return;
             // A body's `Rewind` is its Body's (GodotLearnMember), no field of the class's component
             if (IsGodotHost && symbol.Name == "Rewind" && IsGodotNodeBase(owner))
                 return;
             // A field of a component the code holds: its own (named alone, or through `this`), or another's
             Bound bound = null;
-            // A property whose `get` is a function: a read of it is a call of it
-            if (IsIdentity(owner) && symbol is IPropertySymbol got && IsFunctionProperty(got))
+            // A property whose `get` is a function: a read of it is a call of it. And so it is where the `get` of another
+            // class the entity may be is one (Identity.Inherit)
+            if (symbol is IPropertySymbol got)
             {
-                Got(f, got, implicitly ? null : receiver);
-                return;
+                bool function = IsIdentity(owner) && IsFunctionProperty(got);
+                if (function || FunctionUnder(got, implicitly ? null : receiver, f))
+                    Got(f, node, got, implicitly ? null : receiver);
+                if (function)
+                    return;
             }
             if (IsIdentity(owner))
             {
@@ -1534,10 +1547,11 @@ namespace PurrNet.Cheetah.CSharp
 
         // A read of a property whose `get` is a function, as the call it is: on the code's own component, on one
         // looked up through the World, or through a reference.
-        void Got(Facts f, IPropertySymbol property, ExpressionSyntax receiver)
+        void Got(Facts f, SyntaxNode at, IPropertySymbol property, ExpressionSyntax receiver)
         {
             var site = new CallSite { Callee = ((IPropertySymbol)property.OriginalDefinition).GetMethod };
-            site.Receiver = receiver == null || Strip(receiver) is ThisExpressionSyntax ? f.Self : BoundOf(receiver, f);
+            var bound = receiver == null || IsThisOrBase(receiver) ? f.Self : BoundOf(receiver, f);
+            site.Receiver = HandedComponent(f, bound) ? bound : OnOwner(f, bound, property.ContainingType, at);
             if (site.Receiver == null && f.Model.GetSymbolInfo(Strip(receiver)).Symbol is ILocalSymbol local && f.Lookups.TryGetValue(local, out var looked))
             {
                 site.Looked = looked; // (read where the callee is handed it: Reach)
@@ -1546,6 +1560,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 site.Through = receiver;
             }
+            if (!InterfaceSite(site, receiver))
+                InheritedSite(f, site, receiver);
             f.Calls.Add(site);
         }
 
@@ -1873,6 +1889,7 @@ namespace PurrNet.Cheetah.CSharp
                         changed |= IsMember(callee.Method) ? Passes(f, callee) : PassesForMember(f, callee);
                         if (callee.WorldParameter == null)
                             changed |= Raise(ref f.World, callee.World);
+                        changed |= Altered(f, callee);
                         if (callee.Switches2D && !f.Switches2D)
                         {
                             f.Switches2D = true;
@@ -1918,8 +1935,14 @@ namespace PurrNet.Cheetah.CSharp
                         else if (HandedComponent(f, site.Receiver))
                         {
                             // ...and one called on a component the code is handed runs for that component's entity
-                            // (Identity.Entities, Handed)
-                            changed |= HandedReach(site.Receiver, callee);
+                            // (Identity.Entities, Handed), which needs what it runs beside that (NeedsOf)
+                            changed |= HandedReach(site.Receiver, callee) | calledOnHanded.Add(callee.Method);
+                        }
+                        else if (PicksItsOwnAt(f, site) || LooksItUp(site, callee))
+                        {
+                            // The code isn't handed what this body reaches of the entity, which needs it all the same (NeedsOf)
+                            changed |= pickedByClass.Add(callee.Method) | f.Beside.Add(callee.Method);
+                            changed |= Raise(ref f.ChunksStreaming, callee.ChunksStreaming); // (that is no entity's)
                         }
                         else
                         {
@@ -1931,6 +1954,9 @@ namespace PurrNet.Cheetah.CSharp
                             changed |= Raise(ref f.GodotLayers, callee.GodotLayers);
                             changed |= Raise(ref f.GodotVehicle, callee.GodotVehicle);
                             changed |= Raise(ref f.ChunksStreaming, callee.ChunksStreaming);
+                            int beside = f.Beside.Count;
+                            f.Beside.UnionWith(callee.Beside);
+                            changed |= f.Beside.Count != beside;
                             if (callee.Placed && !f.Placed)
                                 f.Placed = changed = true;
                             if (callee.Entity && !f.Entity)
@@ -1980,6 +2006,18 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
+        // What a method it calls changes with no component to say so (`Alters`), it changes too
+        static bool Altered(Facts f, Facts callee)
+        {
+            if (f.Alters || !callee.Alters)
+                return false;
+            return f.Alters = true;
+        }
+
+        // A property of a component the code looked up, or that the entity may lack: what it reads of the entity is the
+        // World's to give, where the read is (Identity.Properties)
+        static bool LooksItUp(CallSite site, Facts callee) => site.Node == null && site.Receiver == null && callee.Self != null;
+
         // The clock, the physics, the statics and the queries a struct's method takes: whoever calls it has them to pass
         bool Passes(Facts f, Facts callee)
         {
@@ -1998,7 +2036,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
             foreach (var query in callee.Queries.Where(q => !f.Queries.Any(mine => SameQuery(mine, q))).ToList())
             {
-                f.Queries.Add(new FoundQuery { Type = query.Type, Tag = query.Tag, Inactive = query.Inactive, Named = query.Named });
+                f.Queries.Add(new FoundQuery { Type = query.Type, Tag = query.Tag, Inactive = query.Inactive, Named = query.Named, Owned = query.Owned });
                 changed = true;
             }
             return changed;
@@ -2175,10 +2213,11 @@ namespace PurrNet.Cheetah.CSharp
             return !(f.Model.GetTypeInfo(receiver).Type is INamedTypeSymbol of && IsIdentity(of) && NeedsTransform(of));
         }
 
-        List<Need> NeedsOf(INamedTypeSymbol identity, out bool transform)
+        // `with`: the classes an entity is made with. Null where that isn't known, as of a prefab: any may be beside it
+        List<Need> NeedsOf(INamedTypeSymbol identity, out bool transform, IReadOnlyList<INamedTypeSymbol> with = null)
         {
             // The components of the classes above it first (Identity.Inherit)
-            var needs = LineageNeeds(identity).ToList();
+            var needs = LineageNeeds(identity, with).ToList();
             transform = godotReferencedTransforms?.Contains(identity) == true;
             // ...and the methods an `Invoke` names, which the handler written for each is handed the same
             foreach (var f in facts.Values.Where(f => (f.Entry || invokedLater.Contains(f.Method)) && Same(f.Identity, identity)).OrderBy(f => f.Syntax.SpanStart))
@@ -2195,8 +2234,42 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var bound in f.Components.Where(b => b.Needed && b.Parameter == null && !needs.Any(n => Same(n.Type, b.Type))))
                     needs.Add(new Need { Type = bound.Type, By = bound.By ?? f.Method, At = bound.At });
             }
+            // ...and what those run without being handed what it reaches, where the entity has the component it's of, or code may
+            // add one: a lone `Weapon` needs nothing of what `if (TryGetComponent(out Weapon weapon)) hit = weapon.Damage;` asks
+            // of a Player's
+            var called = facts.Values.Where(f => IsUnder(identity, f.Identity)).OrderBy(f => f.Code.SpanStart).ToList();
+            var running = called.Where(f => f.Entry || invokedLater.Contains(f.Method) || calledForAnother.Contains(f.Method)).ToList();
+            var handed = called.Where(f => calledOnHanded.Contains(f.Method)).ToList();
+            bool MayHave(INamedTypeSymbol type) => with == null || IsUnder(identity, type) || needs.Any(n => IsUnder(n.Type, type)) || with.Any(w => IsUnder(w, type))
+                || GameAdds().Any(add => IsUnder(add.Type, type));
+            for (int before = -1; before != needs.Count;)
+            {
+                before = needs.Count;
+                // (beside a handed component's method, what's read there alone: calledOnHanded)
+                foreach (var (body, named) in RunBeside(running, MayHave).Select(f => (f, true)).Concat(RunBeside(handed, MayHave).Select(f => (f, false))))
+                    foreach (var bound in body.Components.Where(b => b.Needed && (named || b.Use != Access.None) && b.Parameter == null && !IsAbove(b.Type, body.Identity) && !IsUnder(identity, b.Type) && !needs.Any(n => Same(n.Type, b.Type))))
+                        needs.Add(new Need { Type = bound.Type, By = bound.By ?? body.Method, At = bound.At });
+            }
+            // (each entity with a body's class is given a Transform the body reaches: one it doesn't use is no error, as a component
+            // it lacks would be)
+            transform |= facts.Values.Any(f => f.Transform != Access.None && pickedByClass.Contains(f.Method) && Same(f.Identity, identity));
             transform |= LineageTransform(identity);
             return needs;
+        }
+
+        // The bodies these methods run beside what they're handed (Facts.Beside), and those run in turn, on an entity that may
+        // have each one's class
+        IEnumerable<Facts> RunBeside(IEnumerable<Facts> running, Func<INamedTypeSymbol, bool> mayHave)
+        {
+            var seen = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+            var next = new Queue<Facts>(running);
+            while (next.Count > 0)
+                foreach (var method in next.Dequeue().Beside)
+                    if (facts.TryGetValue(method, out var body) && mayHave(body.Identity) && seen.Add(method))
+                    {
+                        next.Enqueue(body);
+                        yield return body;
+                    }
         }
     }
 }

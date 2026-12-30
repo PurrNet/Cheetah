@@ -76,6 +76,15 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (!IsPlace(value))
                 return links;
+            // `Rows()[0]`, `bags.Where(...).ToList()[0].items`
+            if (Chain(value).Last() is InvocationExpressionSyntax start)
+            {
+                links = HeldFrom(start, to);
+                foreach (var part in Chain(value).Reverse().Skip(1))
+                    links = part is ElementAccessExpressionSyntax ? links.Select(link => link.Element()).ToList()
+                        : links.Count > 0 && model.GetSymbolInfo(part).Symbol is ISymbol field ? new List<HeldLink> { new HeldLink { Place = value, Of = field, Root = field, By = links[0].By } } : new List<HeldLink>();
+                return links;
+            }
             var (of, level) = KeptAt(value);
             if (of == null)
                 return links;

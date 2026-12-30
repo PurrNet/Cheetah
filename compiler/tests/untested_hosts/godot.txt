@@ -40,7 +40,7 @@
 192: 'target' names no Health here: it was never set, it was spawned this tick (it is there once the tick ends), its node was freed, or it is a node of another class, so this read gave zeros. Set it (in the Inspector where it is an @export), or test it first: if not is_instance_valid(target): return
 198: 'spare' names no Health here: it was never set, it was spawned this tick (it is there once the tick ends), its node was freed, or it is a node of another class, so this read gave zeros. Set it (in the Inspector where it is an @export), or test it first: if not is_instance_valid(spare): return
 386: 'who' names no Health here: it was never set, it was spawned this tick (it is there once the tick ends), its node was freed, or it is a node of another class, so this read gave zeros. Test it first: if not is_instance_valid(who): return
-459: The prefab 'Bare' has no Health, so setting it on the new object did nothing. Add a Health to it, or remove the line that sets it.
+459: The scene Bare has no Health on its root, so setting it on the new node did nothing. Give its root a Health, or remove the line that sets it.
 ---- hints ----
 30: Seeker.Reads: 'target' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(target): return
 35: Seeker.Changes: 'target' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if not is_instance_valid(target): return

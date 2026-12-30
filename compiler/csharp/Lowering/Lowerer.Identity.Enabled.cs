@@ -226,8 +226,8 @@ namespace PurrNet.Cheetah.CSharp
             bool own = receiver == null || SelfEntity(receiver, f);
             if (outer.Parent is AssignmentExpressionSyntax set && set.Left == outer && set.IsKind(SyntaxKind.SimpleAssignmentExpression))
             {
-                if (own)
-                    f.Entity = true;
+                f.Entity |= own;
+                f.Alters = true;
             }
             else if (own)
                 Asks(f, Access.Read);

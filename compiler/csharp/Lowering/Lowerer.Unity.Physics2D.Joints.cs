@@ -125,9 +125,9 @@ namespace PurrNet.Cheetah.CSharp
             if (!left && !right || !b.IsKind(SyntaxKind.EqualsExpression) && !b.IsKind(SyntaxKind.NotEqualsExpression))
                 return null;
             bool equal = b.IsKind(SyntaxKind.EqualsExpression);
-            if (IsNull(b.Left) || IsNull(b.Right))
+            if (NamesNone(b.Left) || NamesNone(b.Right))
             {
-                string there = Joint2DThere(Expression(IsNull(b.Left) ? b.Right : b.Left), b);
+                string there = Joint2DThere(Expression(NamesNone(b.Left) ? b.Right : b.Left), b);
                 return equal ? "!" + there : there;
             }
             return Expression(b.Left) + " " + b.OperatorToken.Text + " " + Expression(b.Right);
@@ -300,6 +300,7 @@ namespace PurrNet.Cheetah.CSharp
             if (api == Api.GetComponent || api == Api.HasComponent || api == Api.TryGetComponent || api == Api.AddComponent)
             {
                 Asks(f, Access.Read);
+                f.Alters |= api == Api.AddComponent;
                 return true;
             }
             return false;

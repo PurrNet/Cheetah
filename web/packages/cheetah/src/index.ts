@@ -4,8 +4,10 @@
 
 export { Session, Simulation } from "./simulation.js";
 export type { ComponentRows } from "./rows.js";
-export type { ComponentOf, Disconnected, DisconnectReason, FieldOf, HostingMode, HotReloadDetail, LateJoiners, LoadOptions, SessionResult, Status, TimeTravelOptions, TravelInfo } from "./simulation.js";
+export type { ComponentOf, ConsoleKey, Disconnected, DisconnectReason, FieldOf, HostingMode, HotReloadDetail, LateJoiners, LoadOptions, SessionResult, Status, TimeTravelOptions, TravelInfo } from "./simulation.js";
 export { AuthenticationResult, MatchAuthenticator } from "./authentication.js";
+export { MatchPacket } from "./packets.js";
+export type { PacketClass } from "./packets.js";
 export { PurrError } from "./errors.js";
 export type { PurrErrorCode } from "./errors.js";
 export type { Command, Component, Entity, Game, GameFile, Rotation, Singleton, Vector2, Vector3, Vector4 } from "./types.js";
@@ -57,6 +59,8 @@ export { Navigation, PathStatus } from "./navigation.js";
 export { ObstacleAvoidanceType } from "./avoidance.js";
 export { PurrNavMeshAgent } from "./nav-agent.js";
 export type { PurrNavMeshAgentOptions } from "./nav-agent.js";
+export { NavMeshObstacleShape, PurrNavMeshObstacle } from "./nav-obstacle.js";
+export type { PurrNavMeshObstacleOptions } from "./nav-obstacle.js";
 export { Chunk, Chunks, Int3 } from "./chunks.js";
 export { Audience, Visibility, VisibilityGroup } from "./visibility.js";
 export { BehaviorStatus, BehaviorTree } from "./behavior-trees.js";

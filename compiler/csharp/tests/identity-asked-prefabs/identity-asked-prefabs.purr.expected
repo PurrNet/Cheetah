@@ -1,0 +1,46 @@
+component Camp
+{
+    Prefab<Guard> guardPrefab;
+    Prefab tentPrefab;
+    Entity<Camp> next;
+}
+
+scene Main { }
+
+component Guard
+{
+    int hp = 3;
+}
+
+component Scout
+{
+    Entity<Camp> camp;
+    Prefab kept;
+    Prefab<Guard> keptGuard;
+    int steps;
+}
+
+[Tick]
+system Scout_Keeps(mut Scout scout, World world)
+{
+    scout.kept = (world.Has<Camp>(scout.camp) ? world.Get<Camp>(scout.camp).tentPrefab : default);
+    scout.keptGuard = (UnityKept(Scout_Nearest(), out var camp) && world.Has<Camp>(camp) ? world.Get<Camp>(camp).guardPrefab : default);
+    if (scout.kept != default) Spawn(scout.kept);
+    if (scout.keptGuard != default) Spawn(scout.keptGuard);
+    var tent = (world.Has<Camp>(scout.camp) && world.Has<Camp>(world.Get<Camp>(scout.camp).next) ? world.Get<Camp>(world.Get<Camp>(scout.camp).next).tentPrefab : default);
+    if (tent != default) Spawn(tent);
+    if ((world.Has<Camp>(scout.camp) ? world.Get<Camp>(scout.camp).guardPrefab : default) == default) scout.steps = 0;
+}
+
+Entity<Camp> Scout_Nearest() given (mut Scout scout)
+{
+    scout.steps++;
+    return scout.camp;
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}

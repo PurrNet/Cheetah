@@ -1,0 +1,261 @@
+// Whose entities an Add, a Remove and a SetParent in a function reach (compiler/src/changes_reached.inc): each is followed
+// back to what the calls of the function hand it, and what can't be followed can be any entity. A kind of entity that is
+// missed has no storage, which ends the match as it's reached.
+//
+// Each case marks an entity that has a component of its own (Of...) with a tag of its own (Marked...), which nothing else
+// can give it. The first ones get their entity in a way that isn't followed, so its kind is there by the rule that it can
+// be any. The rest get it in one that is. changes_reached_test.c plays one a match, by Game.act.
+settings { title = "ChangesReached"; tickRate = 30; maxPlayers = 2; }
+
+scene Main { }
+
+singleton Game { int act = -1; }
+component Hub
+{
+    int ticks;
+    List<Entity> kept; // Case i's entity
+    List<Entity> listed;
+    Prefab<OfPrefab> what;
+}
+
+component OfList { }     component MarkedList { }
+component OfField { }    component MarkedField { }
+component OfRow { }      component MarkedRow { }
+component OfLookup { }   component MarkedLookup { }
+component OfReturned { } component MarkedReturned { }
+component OfEvent { }    component MarkedEvent { }
+component OfCommand { }  component MarkedCommand { }
+component OfEither { }   component MarkedEither { }
+component OfChanged { }  component MarkedChanged { }
+component OfSeveral { }  component MarkedSeveral { }
+component OfTurned { }   component MarkedTurned { }
+component OfTask { }     component MarkedTask { }
+component OfValue { }    component MarkedValue { }
+component OfTwo { }      component MarkedTwo { }
+component OfStripped { } component Worn { }
+component OfPrefab { }   component MarkedPrefab { }
+scene Yard { }           component MarkedScene { }
+
+void MarkList(Entity<OfList> e) { e.Add(MarkedList); }
+void MarkField(Entity<OfField> e) { e.Add(MarkedField); }
+void MarkRow(Entity<OfRow> e) { e.Add(MarkedRow); }
+void MarkLookup(Entity<OfLookup> e) { e.Add(MarkedLookup); }
+
+Entity Kept(List<Entity> kept, int i) { return kept[i]; }
+void MarkReturned(Entity<OfReturned> e) { e.Add(MarkedReturned); }
+
+event Called { Entity who; }
+event(Called call) Hears() { MarkEvent(Entity<OfEvent>(call.who)); }
+void MarkEvent(Entity<OfEvent> e) { e.Add(MarkedEvent); }
+
+command(Entity who) Order(PlayerID sender) { MarkCommand(Entity<OfCommand>(who)); }
+void MarkCommand(Entity<OfCommand> e) { e.Add(MarkedCommand); }
+
+void MarkEither(Entity<OfEither> e) { e.Add(MarkedEither); }
+void MarkChanged(Entity<OfChanged> e) { e.Add(MarkedChanged); }
+void MarkSeveral(Entity<OfSeveral> e) { e.Add(MarkedSeveral); } // The hub's own is one, and it isn't an OfSeveral
+
+// Each time round the two are the other way about, so the first is what the second was
+void MarkTurned(Entity one, Entity other, int left)
+{
+    if (left == 0) Entity<OfTurned>(one).Add(MarkedTurned);
+    else MarkTurned(other, one, left - 1);
+}
+
+async void MarkTask(Entity<OfTask> e)
+{
+    await Wait.Ticks(1);
+    e.Add(MarkedTask);
+}
+
+// No call names it. Such a value is this machine's alone, and so is what it marks
+local singleton Seen { int frames; LocalEntity kept; bool marked; }
+void MarkValue(LocalEntity e) { e.Add(MarkedValue); }
+view Marks(mut Seen seen, World world)
+{
+    seen.frames++;
+    if (seen.frames == 1) seen.kept = local Spawn(OfValue);
+    if (seen.frames == 2)
+    {
+        Func<LocalEntity, void> mark = MarkValue;
+        mark(seen.kept);
+    }
+    seen.marked = world.Has<MarkedValue>(seen.kept);
+}
+
+void HandTwo(Entity e) { MarkTwo(Entity<OfTwo>(e)); }
+void MarkTwo(Entity<OfTwo> e) { e.Add(MarkedTwo); }
+
+void Strip(Entity<OfStripped> e) { e.Remove(Worn); }
+
+prefab Thing { OfPrefab; }
+void MarkPrefab(Entity<OfPrefab> e) { e.Add(MarkedPrefab); }
+void MarkScene(Entity e) { if (e != default) Entity<Yard>(e).Add(MarkedScene); }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var above = Spawn(OfLookup);
+    var below = Spawn(Transform);
+    below.SetParent(above);
+    Spawn(Hub
+    {
+        kept = [default, Spawn(OfField), default, below, Spawn(OfReturned), Spawn(OfEvent), Spawn(OfCommand), Spawn(OfEither), Spawn(OfChanged),
+            Spawn(OfSeveral), Spawn(OfTurned), Spawn(OfTask), Spawn(OfTwo), Spawn(OfStripped, Worn)],
+        listed = [Spawn(OfList)],
+        what = Thing,
+    });
+    Spawn(OfRow);
+}
+
+[Tick]
+system Plays(mut Hub hub, Game game, World world, query (with OfRow) rows)
+{
+    hub.ticks++;
+    if (hub.ticks != 2) return;
+    var i = game.act;
+    switch (i)
+    {
+        case 0: foreach (var e in hub.listed) MarkList(Entity<OfList>(e)); break;
+        case 1: MarkField(Entity<OfField>(hub.kept[i])); break;
+        case 2: foreach (var row in rows) MarkRow(row.entity); break;
+        case 3: MarkLookup(Entity<OfLookup>(world.Parent(hub.kept[i]))); break;
+        case 4: MarkReturned(Entity<OfReturned>(Kept(hub.kept, i))); break;
+        case 5: Send(Called { who = hub.kept[i] }); break;
+        case 6: Order(hub.kept[i]); break;
+        case 7: MarkEither(Entity<OfEither>(i < 0 ? this : hub.kept[i])); break;
+        case 8:
+            mut Entity one = this;
+            if (hub.ticks > 1) one = hub.kept[i];
+            MarkChanged(Entity<OfChanged>(one));
+            break;
+        case 9:
+            MarkSeveral(Entity<OfSeveral>(this));
+            MarkSeveral(Entity<OfSeveral>(hub.kept[i]));
+            break;
+        case 10: MarkTurned(this, hub.kept[i], 3); break;
+        case 11: MarkTask(Entity<OfTask>(hub.kept[i])); break;
+        case 12: HandTwo(hub.kept[i]); break;
+        case 13: Strip(Entity<OfStripped>(hub.kept[i])); break;
+        case 14: MarkPrefab(Spawn(hub.what)); break;
+        case 15: MarkScene(Scene.Load(Yard)); break;
+        default: break;
+    }
+}
+
+// ---------------------------------------------------------------- followed
+
+component OfThis { }     component MarkedThis { int from; }
+component OfBorn { }     component MarkedBorn { }
+component OfHeard { }    component MarkedHeard { }
+component OfMade { }     component MarkedMade { }
+component OfHeld { }     component MarkedHeld { }
+component OfNamed { }    component MarkedNamed { }
+component OfPicked { }   component MarkedPicked { }
+component OfGiven { }    component MarkedGiven { }
+component OfMethod { }   component MarkedMethod { }
+component OfBare { }     component Coat { }
+component OfUsed { }     component MarkedUsed { }
+component Extra { }
+
+// `this`, through two functions and a local, from two systems
+void HandThis(Entity e, int from)
+{
+    var same = e;
+    MarkThis(from: from, on: same);
+}
+void MarkThis(Entity on, int from) { on.Add(MarkedThis { from = from }); }
+
+[Tick]
+system HandsThis(with OfThis, without Extra, without MarkedThis)
+{
+    Entity me = this;
+    HandThis(me, 1);
+}
+[Tick]
+system HandsMore(with OfThis, with Extra, without MarkedThis) { HandThis(this, 2); }
+
+// A handler's
+event(EarlySpawned) Born(with OfBorn) { MarkBorn(this); }
+void MarkBorn(Entity e) { e.Add(MarkedBorn); }
+event Told { }
+event(Told told) Hears(with OfHeard) { MarkHeard(this); }
+void MarkHeard(Entity e) { e.Add(MarkedHeard); }
+
+// What a Spawn made, as it's made and from a local
+void MarkMade(Entity e) { e.Add(MarkedMade); }
+void MarkHeld(Entity e) { e.Add(MarkedHeld); }
+
+// One that has a default, and arguments by their names
+void MarkNamed(int n, Entity e = default) { e.Add(MarkedNamed); }
+
+// Each version of a generic one, and one given its caller's entity
+void MarkPicked<T>(Entity e, T value) { e.Add(MarkedPicked); }
+void MarkGiven() given (Entity self) { self.Add(MarkedGiven); }
+
+// A type's own, and one that uses the entity it's of
+struct Marker { int marks; mut void Mark(Entity e) { marks++; e.Add(MarkedMethod); } }
+
+void Undress(Entity e) { e.Remove(Coat); }
+
+// Marked as it changes in the same tick: the kind it ends as has both
+void MarkUsed(Entity e) { e.Add(MarkedUsed); }
+
+[Tick]
+system Plain(with OfNamed, without MarkedNamed) { MarkNamed(e: this, n: 1); MarkNamed(2); }
+[Tick]
+system Picks(with OfPicked, without MarkedPicked) { MarkPicked(this, 1.5); }
+[Tick]
+system Gives(with OfGiven, without MarkedGiven) { MarkGiven(); }
+[Tick]
+system Methods(with OfMethod, without MarkedMethod)
+{
+    mut Marker marker = default;
+    marker.Mark(this);
+}
+[Tick]
+system Undresses(with OfBare, with Coat) { Undress(this); }
+[Tick]
+system Uses(with OfUsed, without MarkedUsed)
+{
+    MarkUsed(this);
+    this.Add(Extra);
+}
+
+// One put under another by a function is where that one has it, and so is read by a walk up from it
+component Load { Entity on; float3 at; }
+component Cargo { float3 at; }
+void Put(Entity child, Entity parent) { child.SetParent(parent, false); }
+
+[Tick]
+system Loads(mut Load load)
+{
+    if (load.on != default) Put(this, load.on); // Which can be any
+    load.on = default;
+}
+[Tick]
+system LoadIs(Transform place, mut Load load) { load.at = place.position; }
+[Tick]
+system CargoIs(Transform place, mut Cargo cargo) { cargo.at = place.position; }
+
+event(EarlySpawned) More(with Main)
+{
+    Spawn(OfThis);
+    Spawn(OfThis, Extra);
+    Spawn(OfBorn);
+    var heard = Spawn(OfHeard);
+    heard.Send(Told);
+    MarkMade(Spawn(OfMade));
+    var held = Spawn(OfHeld, Extra);
+    MarkHeld(held);
+    Spawn(OfNamed);
+    Spawn(OfPicked);
+    Spawn(OfGiven);
+    Spawn(OfMethod);
+    Spawn(OfBare, Coat);
+    Spawn(OfUsed);
+    var cart = Spawn(Transform { localPosition = float3(5, 0, 0) });
+    Spawn(Load { on = cart }, Transform { localPosition = float3(1, 0, 0) });
+    var ship = Spawn(Transform { localPosition = float3(50, 0, 0) }, Extra);
+    var crate = Spawn(Cargo, Transform { localPosition = float3(1, 0, 0) });
+    Put(crate, ship);
+}

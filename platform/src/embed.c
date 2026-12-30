@@ -8,6 +8,7 @@
 
 #include "purr/embed.h"
 
+#include <ctype.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -57,6 +58,12 @@ static bool from_library; // The game is the libraries purr builds in a folder, 
 #endif
 static purr_packet packet;
 static purr_packet local_read;
+static void packets_heard(void); // What this machine hears of packets (embed_packets.inc), to the session a frame runs
+static void packets_end(void);
+#if !defined(__wasm__)
+static void packets_begin_beside(void); // Those sent while a frame runs beside the program
+#endif
+static void packets_kept_send(void);
 static void work_frame(purr_embed *e); // Work the other program started (purr_embed_work): what a frame's end does of it
 static void work_free(purr_embed *e);
 #if !defined(__wasm__)
@@ -925,7 +932,8 @@ bool purr_embed_consensus_room(purr_embed *e, const uint32_t serial, const char 
         return true;
     }
     purr_consensus_room want = {.route = &to, .players = purr_game_players(game), .tick_rate = purr_run_rate(),
-                                .registers = purr_run_registers, .late_join = purr_run_late_join()};
+                                .early = purr_game_hears_early(game), .registers = purr_run_registers,
+                                .late_join = purr_run_late_join()};
     memcpy(want.simulation, purr_game_simulation(game), 32);
     if (!purr_platform_consensus_begin(&want, &network.room, &network.relay)) return false;
     network.carried = true;
@@ -1568,6 +1576,7 @@ void purr_embed_destroy(purr_embed *e)
     // What time travel kept, with the code of the build that made it
     drop_travel_local();
     session_tells_end();
+    packets_end();
     forget_givens();
     forget_input();
     memset(&camera_sent, 0, sizeof camera_sent);
@@ -1614,6 +1623,7 @@ void purr_embed_destroy(purr_embed *e)
         purr_run_supplied_network = NULL;
         purr_run_supplied_consensus = purr_run_supplied_opens = purr_run_supplied_codes = false;
         purr_run_open_port = PURR_PORT_UNSAID;
+        purr_run_port_missed = 0u;
         purr_platform_room_want(NULL);
     }
 #if !defined(__wasm__)
@@ -2254,7 +2264,7 @@ static void measure_rates(const float dt)
     rates.since += dt;
     if (rates.since < PURR_EMBED_RATE_SECONDS || !purr_run_session) return;
     const purr_session_status s = purr_session_status_of(purr_run_session);
-    const uint32_t match = purr_session_data_generation(purr_run_session);
+    const uint32_t match = purr_session_generation(purr_run_session);
     const bool same = rates.looked && rates.match == match; // The first look at a match has none before it to compare with
     const double a_second = 1.0 / rates.since;
 #define RATE(now, then) ((uint32_t)(same && (now) > (then) ? (double)((now) - (then)) * a_second + 0.5 : 0.0))
@@ -2298,6 +2308,7 @@ double purr_embed_frame(purr_embed *e, const float seconds, const purr_embed_inp
     }
 #endif
     if (!purr_run_game) return 0.0; // A build that didn't load after a restart: it said why
+    packets_heard();
     input_again(-1);
     write_camera(purr_run_local);
     travel_follow();
@@ -2400,6 +2411,7 @@ bool purr_embed_frame_begin(purr_embed *e, const float seconds, const purr_embed
     beside.height = height;
     beside.has_input = input != NULL;
     if (input) beside.input = *input;
+    packets_begin_beside();
     beside.jobs = jobs;
     atomic_store_explicit(&beside.done, false, memory_order_relaxed);
     beside.on = beside.going = purr_run_beside = true;
@@ -2431,6 +2443,7 @@ static void beside_land(void)
         }
         free(c->value);
     }
+    packets_kept_send();
 }
 
 static void beside_keep(const uint32_t type, const uint64_t birth, const uint64_t lineage, const void *value, const uint32_t size)
@@ -3382,6 +3395,14 @@ bool purr_embed_late_views(purr_embed *e, const purr_entity *entities, const uin
     return rebuild ? purr_embed_view_again(e) : true;
 }
 
+// For the player, of a match whose port another program has: with a room, and with none, `none` saying why once it's known
+static void port_missed(char out[PURR_MESSAGE_BYTES], const char *room, const char *none)
+{
+    const int size = snprintf(out, PURR_MESSAGE_BYTES, "Port %u isn't open on this machine (another program may have it)%s",
+                              (unsigned)purr_run_port_missed, room[0] ? ". Players can join by the room's code." : ", so nobody can join yet.");
+    if (!room[0] && none[0]) snprintf(out + size, PURR_MESSAGE_BYTES - (size_t)size, " %c%s", toupper((unsigned char)none[0]), none + 1);
+}
+
 void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
 {
     *out = (purr_embed_status){0};
@@ -3392,7 +3413,7 @@ void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
     if (!here(e) || !purr_run_session) return;
     const purr_session_status s = purr_session_status_of(purr_run_session);
     const purr_client_status *c = &s.client;
-    const uint32_t match = purr_session_data_generation(purr_run_session);
+    const uint32_t match = purr_session_generation(purr_run_session);
     const bool measured = rates.looked && rates.match == match;
     *out = (purr_embed_status){
         .state = (uint32_t)c->state,
@@ -3428,6 +3449,9 @@ void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
                                                                : !s.open && (s.server || c->state == PURR_SESSION_OFFLINE))) {
         out->reason = purr_run_opening.reason;
         memcpy(out->message, purr_run_opening.failure, sizeof out->message);
+    } else if (s.server && s.open && purr_run_port_missed) {
+        const char *why = purr_platform_room_why();
+        port_missed(out->message, out->room, why[0] ? why : purr_platform_room_unreached());
     } else if (s.server && s.open && purr_platform_room_why()[0]) {
         // It goes on on its port, where nobody has a code to join it by
         snprintf(out->message, sizeof out->message, "This match has no room code%s. %s",
@@ -3464,6 +3488,7 @@ static purr_refusal request_refusal(const purr_session_request *request)
 }
 
 #include "embed_session.inc"
+#include "embed_packets.inc"
 
 uint32_t purr_embed_request(purr_embed *e, const purr_session_request_kind kind, const char *text, const uint32_t number)
 {

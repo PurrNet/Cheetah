@@ -1,0 +1,623 @@
+using Navigation;
+
+scene Main;
+
+// Obstacles (obstacle.purr): holes in the ground, who finds a way round them, and who goes around those that cut none. The host
+// (obstacle_test.c) picks a scene and what's done in it, and reads what's cut and who walks where.
+enum Play
+{
+    None,
+    Doors, // a wall across the floor, with a door in it and maybe another way far off, and some on both sides who go to the other
+    Crate, // one on a floor that's pushed about
+    Deck, // one on a deck that moves and turns
+    Sizes, // one over the ground of two agent types
+    Dear, // one that's ground of another area
+    Crowd, // `count` over a hall, and a door in a wall through it
+    Rest, // ...or `count` with 100 obstacles that stand still, or none
+    Open, // a floor with nothing on it, and one who crosses it
+    Many, // five floors, each with one of its own
+    Rooms, // two halls, with a room between them from x = -4 to 4 and z = -2 to 2, and another way from z = 4 to 6: two baked regions that are closed and opened
+    Between, // `count` who go between two of them, or between two holes the ground was made with
+}
+
+// How one is walked
+enum Kinds
+{
+    Agent,
+    Follower,
+    Strider,
+    Avoiding, // a follower that goes around others
+    Drifter, // an avoider that knows no ground, and goes straight to where it goes
+    Flyer, // ...or that flies
+    Passer, // one with a walker and an avoider, moved by those alone
+}
+
+enum Orders
+{
+    None,
+    Shut, // the obstacle's on
+    Open, // ...or off
+    Off,
+    On,
+    Remove,
+    Destroy,
+    Put, // an obstacle on `who`, as `shape` says
+    Move, // it goes `to` a tick from now on
+    Turn, // ...and turns by `to`.y
+    Place, // it's there at once
+    Send, // `who` of the walkers goes there
+    Lose, // the cut meshes are gone, as for one who isn't sent them
+    Size, // the obstacle is as big as `to`,
+    Wide, // ...or `to`.x wide from its middle,
+    Tall, // ...or `to`.y high,
+    Shape, // ...or of the shape that's set
+    Layers, // region `who` is walked by those with the bits `to`.x
+    Free, // the object it's on is under no other, and stays where it is
+    RemoveDestroy, // Remove and Destroy in one tick,
+    DestroyRemove, // ...and the other way round
+}
+
+singleton Setup
+{
+    Play play;
+    Kinds kind;
+    int count;
+    bool other; // there's another way
+    int things = 100;
+    bool stays; // agents don't look for another way by themselves
+    bool still = true; // nobody walks before they're told
+    bool made;
+    Orders order;
+    int who;
+    float3 to;
+    // An obstacle that's put on an object
+    ObstacleShape shape;
+    float3 center;
+    float3 size = float3(1);
+    float radius = 0.5;
+    float height = 1;
+    List<float2> outline;
+    bool carves;
+    bool enabled = true;
+    int area = -1;
+    int kinds = 1;
+    int under; // whether ground below it is cut too: 1 and 2 are yes and no, and 0 is what a hole or an area does by itself
+    bool steps;
+    int layers = 1;
+    bool volume;
+    bool grows = true;
+    bool upright;
+    string type; // whose NavMeshes they walk
+    float3 start; // where the one in the Rooms begins
+    float3 goal;
+    bool always; // it's cut as it moves too
+    float3 at; // ...or on a new one there, where `who` is 77 or more: that's its id
+    float turned; // ...by so much
+    float leans; // ...and leaning over to -x by this
+    float3 scale = float3(1);
+    int mask = -1; // whom those who walk go around
+    int cutBy = -1; // which kinds the first of two grounds takes
+    float step; // ...and how high those who walk it step up
+    int ofThing = -1; // whose place a new one has
+    int ofUnit = -1;
+    int below; // ...or on a new object under that one, on one under such a one, or, with 3, with the place of the first of those
+    bool chases; // the first who flies goes to Thing 78
+    bool shut; // the door is from the start
+}
+
+component Unit
+{
+    int id;
+    float3 goal;
+    float3 was;
+    float3 from; // where its path was last searched for from
+    float3 sent;
+    int searched;
+    int arrived = -1;
+    float fastest; // the most it went in a tick, in metres a second
+}
+
+// Walked by its own code
+component Strider { Walker way; float speed = 3.5; }
+component Drifter { bool goes; }
+
+component Thing { int id; float3 goes; float turns; }
+
+struct Seen
+{
+    int id;
+    float3 at;
+    float3 velocity;
+    bool any;
+    bool stale;
+    bool pending;
+    int status;
+    float remaining;
+    int corners;
+    int searched;
+    int arrived;
+    float fastest;
+    float off; // how far from the ground that's walked now
+}
+
+struct Cut
+{
+    int holes;
+    int changes;
+    float4 bounds; // the last one's
+    float low;
+    float high;
+    int area;
+}
+
+singleton Log
+{
+    List<Seen> all;
+    List<Cut> cuts; // each ground's
+    int arrived;
+    int last;
+    int searched; // in this tick
+    int meshes; // how many cut ones there are
+    float3 shaped; // of the last obstacle: its velocity
+    float3 place; // ...and where it is
+    float turn;
+    float3 local; // where the first who walks is, as that one's object sees it
+    // What's asked of the ground every tick
+    float3 nearest;
+    PathStatus status;
+    float length;
+    bool blocked;
+    float3 hit;
+    // ...by code that runs before anything's cut in a tick, and by code that says nothing of when it runs
+    PathStatus early;
+    PathStatus plain;
+}
+
+singleton Asks { bool on; bool grid; string agent; float3 from; float3 to = float3(1, 0, 0); int mask = -1; }
+
+NavMesh Floor(float x, float z, float width, float depth, float cell, List<float4> holes)
+{
+    mut Geometry.Mesh floor = default;
+    int across = int(Math.Round(width / cell));
+    int along = int(Math.Round(depth / cell));
+    for (var i = 0; i < along; i++)
+        for (var j = 0; j < across; j++)
+        {
+            float2 at = float2(x + (float(j) + 0.5) * cell, z + (float(i) + 0.5) * cell);
+            mut bool open = true;
+            foreach (var hole in holes) open = open && (at.x < hole.x || at.x > hole.x + hole.z || at.y < hole.y || at.y > hole.y + hole.w);
+            if (open) floor.AddGrid(float3(at.x, 0, at.y), float2(cell), int2(1, 1), []);
+        }
+    return FromMesh(floor);
+}
+
+quaternion Turned(Setup setup) { return Math.Mul(quaternion.AxisAngle(float3(0, 1, 0), setup.turned), quaternion.AxisAngle(float3(0, 0, 1), setup.leans)); }
+
+void Walk(Setup setup, int id, float3 at, float3 goal)
+{
+    Unit unit = Unit { id = id, goal = goal, was = at };
+    switch (setup.kind)
+    {
+        case Kinds.Agent: Spawn(Transform { localPosition = at }, unit, Agent { way = Walker { type = setup.type, repaths = !setup.stays } }); break;
+        case Kinds.Avoiding: Spawn(Transform { localPosition = at }, unit, Follower { pathDesired = 0.3, targetDesired = 0.3, avoids = true, maxSpeed = 3.5, height = 2, sight = Sight { mask = setup.mask, obstacles = 2 } }); break;
+        case Kinds.Drifter: Spawn(Transform { localPosition = at }, unit, Drifter, Avoider { seen = Presence { at = at }, sight = Sight { mask = setup.mask } }); break;
+        case Kinds.Flyer: Spawn(Transform { localPosition = at }, unit, Drifter, Avoider { seen = Presence { at = at, volume = true }, sight = Sight { mask = setup.mask } }); break;
+        case Kinds.Passer: Spawn(Transform { localPosition = at }, unit, Strider, Avoider { seen = Presence { at = at }, sight = Sight { edges = 1 } }); break;
+        case Kinds.Follower: Spawn(Transform { localPosition = at }, unit, Follower { way = Walker { type = setup.type, repaths = !setup.stays }, pathDesired = 0.3, targetDesired = 0.3 }); break;
+        default: Spawn(Transform { localPosition = at }, unit, Strider { way = Walker { type = setup.type, repaths = !setup.stays } }); break;
+    }
+}
+
+[Tick]
+system Make(with Main, mut Setup setup)
+{
+    if (setup.made) return;
+    setup.made = true;
+    if (setup.play == Play.Rooms) setup.type = "Rooms";
+    Setup s = setup;
+    switch (s.play)
+    {
+        case Play.Doors:
+        {
+            // The wall is at x = 0 and 2 m thick, the door from z = -1 to 1, and the other way from 7 to 9
+            mut List<float4> walls = [float4(-1, -10, 2, 9), float4(-1, 1, 2, s.other ? 6 : 20)];
+            if (s.other) walls.Add(float4(-1, 9, 2, 1));
+            SetGround(Spawn(Transform), Floor(-20, -10, 40, 20, 1, walls));
+            Spawn(Transform, Thing { id = 0 }, Obstacle { enabled = s.shut, size = float3(0.4, 3, 2), carves = true });
+            for (var i = 0; i < s.count; i++)
+            {
+                float by = i % 2 == 0 ? -1 : 1;
+                float3 at = float3(by * (6 + float(i / 2 % 3) * 0.7 + float(i / 6) * 3), 0, (float(i / 2 % 3) - 1) * 1.5);
+                Walk(s, i, at, float3(-at.x, 0, at.z));
+            }
+            break;
+        }
+        case Play.Crate:
+            SetGround(Spawn(Transform), Floor(-10, -10, 20, 20, 2, []));
+            Spawn(Transform, Thing { id = 0 }, Obstacle { center = float3(0, 0.5, 0), carves = true });
+            Walk(s, 0, float3(-6, 0, 0), float3(6, 0, 0));
+            break;
+        case Play.Deck:
+        {
+            Entity deck = Spawn(Transform { localPosition = float3(5, 2, 0), localRotation = Turned(s) }, Thing { id = 1 });
+            SetGround(deck, Floor(-10, -5, 20, 10, 2, []));
+            Spawn(Transform { localPosition = float3(5, 2, 0), localRotation = Turned(s) }, Thing { id = 0 }, Obstacle { center = float3(0, 0.5, 0), carves = true });
+            Walk(s, 0, float3(5, 2, 0) + Math.Rotate(Turned(s), float3(-6, 0, 0)), float3(5, 2, 0) + Math.Rotate(Turned(s), float3(6, 0, 0)));
+            break;
+        }
+        case Play.Sizes:
+            // (Those of 1 m and 2 m tall, and of 0.35 m and 1.44 m, both from 0 to 4 each way)
+            Spawn(Surfaces { all = [Surface { baked = Baked.Grid, cutBy = s.cutBy, step = s.step }, Surface { baked = Baked.Tiles }] });
+            Spawn(Transform { localPosition = float3(2, 0, 2) }, Thing { id = 0 }, Obstacle { center = float3(0, 0.5, 0), size = float3(0.5, 1, 0.5), carves = true });
+            break;
+        case Play.Dear:
+        {
+            mut NavMesh floor = Floor(-10, -10, 20, 20, 2, []);
+            floor.costs = [1, 4];
+            SetGround(Spawn(Transform), floor);
+            Spawn(Transform, Thing { id = 0 }, Obstacle { center = float3(0, 0.5, 0), size = float3(2, 1, 2), carves = true, area = 1 });
+            Walk(s, 0, float3(-6, 0, 0.2), float3(6, 0, 0.2));
+            break;
+        }
+        case Play.Crowd:
+        {
+            SetGround(Spawn(Transform), Floor(-60, -30, 120, 60, 2, [float4(-1.9, -30, 3.8, 24), float4(-1.9, 6, 3.8, 40)]));
+            Spawn(Transform, Thing { id = 0 }, Obstacle { enabled = false, size = float3(1, 3, 12), carves = true });
+            for (var i = 0; i < s.count; i++)
+            {
+                float by = i % 2 == 0 ? -1 : 1;
+                float3 at = float3(by * (6 + float(i / 2 % 25) * 2), 0, (float(i / 50) - 9.5) * 2.8);
+                Walk(s, i, at, float3(s.other ? by * 58 : -at.x, 0, at.z));
+            }
+            break;
+        }
+        case Play.Rest:
+        {
+            SetGround(Spawn(Transform), Floor(-60, -60, 120, 120, 4, []));
+            for (var i = 0; i < (s.other ? s.things : 0); i++)
+                Spawn(Transform { localPosition = float3(float(i % 10 - 5) * 11 + 5.5, 0, float(i / 10 - 5) * 11 + 5.5), localRotation = quaternion.AxisAngle(float3(0, 1, 0), float(i)) }, Thing { id = i }, Obstacle { center = float3(0, 0.5, 0), size = float3(2, 1, 1), carves = s.carves, onlyStationary = !s.always, volume = s.volume });
+            mut var dice = Random(5);
+            for (var i = 0; i < s.count; i++)
+            {
+                float3 at = float3(float(i % 40 - 20) * 2.75 + 1.4, 0, float(i / 40 - 12) * 4 + 2);
+                Walk(s, i, at, float3(dice.NextFloat(-58, 58), 0, dice.NextFloat(-58, 58)));
+            }
+            break;
+        }
+        case Play.Open:
+            SetGround(Spawn(Transform), Floor(-20, -10, 40, 20, 4, []));
+            for (var i = 0; i < s.count; i++) Walk(s, i, float3(-8, 0, 0), float3(8, 0, 0));
+            break;
+        case Play.Many:
+            for (var i = 0; i < 5; i++)
+            {
+                SetGround(Spawn(Transform { localPosition = float3(0, 0, float(i) * 20) }, Thing { id = 10 + i }), Floor(-6, -4, 12, 8, 1, []));
+                Spawn(Transform { localPosition = float3(0, 0, float(i) * 20) }, Thing { id = i }, Obstacle { center = float3(0, 0.5, 0), size = float3(1, 1, 3), carves = true });
+            }
+            break;
+        case Play.Rooms:
+            Spawn(Surfaces { all = [Surface { baked = Baked.Tiles, position = float3(0, 50, 0) }, Surface { baked = Baked.Rooms }] });
+            for (var i = 0; i < s.count; i++) Walk(s, i, s.start, s.goal);
+            break;
+        case Play.Between:
+            SetGround(Spawn(Transform), Floor(-12, -5, 24, 10, 0.5, s.other ? [float4(-6.5, 1.5, 13, 3), float4(-6.5, -4.5, 13, 3)] : []));
+            if (!s.other)
+                for (var i = 0; i < 2; i++) Spawn(Transform { localPosition = float3(0, 0, i == 0 ? 3 : -3) }, Thing { id = i }, Obstacle { size = float3(12, 2, 2), carves = true });
+            for (var i = 0; i < s.count; i++)
+            {
+                float by = i % 2 == 0 ? -1 : 1;
+                float3 at = float3(by * (5 + float(i / 4) * 1.2), 0, (i % 4 < 2 ? 0.6 : -0.6));
+                Walk(s, i, at, float3(-at.x, 0, at.z));
+            }
+            break;
+        default: break;
+    }
+}
+
+// (Above those that change an obstacle, which are before the cut)
+[Tick]
+system AskPlain(mut Log log, Asks asks) { if (asks.on) log.plain = BakedPath(asks.agent, asks.from, asks.to, asks.mask); }
+
+[Tick, Before(ObstacleStages.Cut)]
+system Order(mut Obstacle obstacle, Thing thing, Setup setup)
+{
+    if (thing.id != setup.who) return;
+    if (setup.order == Orders.Shut) obstacle.enabled = true;
+    if (setup.order == Orders.Open) obstacle.enabled = false;
+    if (setup.order == Orders.Size) SetObstacleSize(obstacle, setup.to);
+    if (setup.order == Orders.Wide) SetObstacleRadius(obstacle, setup.to.x);
+    if (setup.order == Orders.Tall) SetObstacleHeight(obstacle, setup.to.y);
+    if (setup.order == Orders.Shape) obstacle.shape = setup.shape;
+}
+
+[Tick, Before(ObstacleStages.Cut)]
+system Push(mut Thing thing, mut Transform at, Setup setup, Time time)
+{
+    if (thing.id == setup.who || setup.who < 0)
+        switch (setup.order)
+        {
+            case Orders.Off: this.Add(Navigation.Off); break;
+            case Orders.On: this.Remove(Navigation.Off); break;
+            case Orders.Remove: this.Remove(Obstacle); break;
+            case Orders.Destroy: this.Destroy(); break;
+            case Orders.RemoveDestroy: this.Remove(Obstacle); this.Destroy(); break;
+            case Orders.DestroyRemove: this.Destroy(); this.Remove(Obstacle); break;
+            case Orders.Put: Navigation.SetObstacle(this, Told(setup)); break;
+            case Orders.Move: thing.goes = setup.to; break;
+            case Orders.Turn: thing.turns = setup.to.y; break;
+            case Orders.Place: at.localPosition = setup.to; break;
+            default: break;
+        }
+    at.localPosition += thing.goes * time.delta;
+    at.localRotation = Math.Mul(quaternion.AxisAngle(float3(0, 1, 0), thing.turns * time.delta), at.localRotation);
+}
+
+[Tick, Before(ObstacleStages.Cut)]
+system Close(with Surfaces, Setup setup) { if (setup.order == Orders.Layers) SetLayers(this, 1, setup.who, int(setup.to.x)); }
+
+[Tick, Before(ObstacleStages.Cut)]
+system FreeIt(Thing thing, Obstacle obstacle, Setup setup)
+{
+    if (setup.order != Orders.Free || setup.who != thing.id) return;
+    Entity on = obstacle.of != default ? obstacle.of : this;
+    on.SetParent(default);
+}
+
+[Tick, Before(ObstacleStages.Cut)]
+system Chase(with Drifter, mut Avoider avoider, Unit unit, Setup setup, query (Thing thing) things)
+{
+    if (!setup.chases || unit.id != 0) return;
+    foreach (var row in things)
+        if (row.thing.id == 78) avoider.sight.goal = row.entity;
+}
+
+[Tick, Before(ObstacleStages.Cut)]
+system PutNew(with Main, Setup setup, query (Thing thing) things, query (Unit unit) units)
+{
+    if (setup.order != Orders.Put || setup.who < 77) return;
+    if (setup.ofThing >= 0 || setup.ofUnit >= 0)
+    {
+        mut Obstacle one = Told(setup);
+        foreach (var row in things)
+            if (row.thing.id == setup.ofThing) one.of = row.entity;
+        foreach (var row in units)
+            if (row.unit.id == setup.ofUnit) one.of = row.entity;
+        for (var i = 0; i < setup.below && i < 2; i++)
+        {
+            var under = Spawn(Transform);
+            under.SetParent(one.of, false);
+            one.of = under;
+            if (setup.below == 3) break;
+        }
+        if (setup.below == 1 || setup.below == 2)
+        {
+            Entity on = one.of;
+            one.of = default;
+            on.Add(one);
+            on.Add(Thing { id = setup.who });
+        }
+        else Spawn(one, Thing { id = setup.who });
+        return;
+    }
+    SetObstacle(Spawn(Transform { localPosition = setup.at, localRotation = Turned(setup), localScale = setup.scale }, Thing { id = setup.who }), Told(setup));
+}
+
+Obstacle Told(Setup setup)
+{
+    mut bool? under = null;
+    if (setup.under != 0) under = setup.under == 1;
+    return Obstacle { enabled = setup.enabled, shape = setup.shape, center = setup.center, size = setup.size, radius = setup.radius, height = setup.height, outline = setup.outline, carves = setup.carves, area = setup.area,
+        layers = setup.layers, volume = setup.volume, grows = setup.grows, upright = setup.upright, onlyStationary = !setup.always,
+        kinds = setup.kinds, under = under, steps = setup.steps };
+}
+
+[Tick, Before(ObstacleStages.Cut)]
+system Ask(mut Log log, mut Asks asks, Setup setup)
+{
+    if (!asks.on) return;
+    asks.agent = setup.play == Play.Rooms ? "Rooms" : asks.grid ? "Grid" : "";
+    log.early = BakedPath(asks.agent, asks.from, asks.to, asks.mask);
+}
+
+[Tick(Last)]
+system Lose(mut CutPlaces places, mut CutMeshes meshes, Setup setup)
+{
+    if (setup.order != Orders.Lose) return;
+    places.all.Clear();
+    meshes.more.Clear();
+    meshes.first = default;
+    meshes.second = default;
+    meshes.third = default;
+}
+
+// (Told before the cut, as a game's code mostly is)
+[Tick, Before(ObstacleStages.Cut)]
+system SendAgents(mut Agent agent, mut Unit unit, Setup setup, World world)
+{
+    if (setup.still && !(setup.order == Orders.Send && (setup.who == unit.id || setup.who < 0))) return;
+    if (setup.order == Orders.Send && setup.who == unit.id)
+    {
+        unit.goal = setup.to;
+        unit.sent = float3(1e6); // (even where that's the same)
+        unit.arrived = -1;
+    }
+    if (unit.sent != unit.goal && SetDestination(agent, this, unit.goal)) unit.sent = unit.goal;
+}
+
+[Tick, After(ObstacleStages.Cut)]
+system MoveFollowers(mut Follower follower, mut Unit unit, mut Transform at, Setup setup, Time time, World world)
+{
+    if (setup.still) return;
+    bool told = setup.order == Orders.Send && setup.who == unit.id;
+    if (told) unit.goal = setup.to;
+    if (told) unit.arrived = -1;
+    if (told || unit.sent != unit.goal) SetTarget(follower, unit.goal);
+    unit.sent = unit.goal;
+    if (setup.kind == Kinds.Avoiding || Finished(follower, this)) return;
+    at.localPosition = Math.MoveTowards(at.localPosition, NextPlace(follower, this), 3.5 * time.delta);
+}
+
+[Tick, After(ObstacleStages.Cut)]
+system MoveStriders(mut Strider strider, mut Unit unit, mut Transform at, Setup setup, Time time, World world, without Avoider)
+{
+    if (setup.still) return;
+    if (setup.order == Orders.Send && setup.who == unit.id)
+    {
+        unit.goal = setup.to;
+        unit.arrived = -1;
+    }
+    if (unit.sent != unit.goal) Sends(strider.way, unit.goal);
+    unit.sent = unit.goal;
+    if (Heads(strider.way, at.localPosition, 2, 0.3)) at.localPosition = Math.MoveTowards(at.localPosition, NextCorner(strider.way), strider.speed * time.delta);
+}
+
+[Tick, After(ObstacleStages.Cut)]
+system MovePassers(mut Strider strider, mut Avoider avoider, mut Unit unit, mut Transform at, Setup setup, Time time, World world)
+{
+    if (setup.still) return;
+    if (unit.sent != unit.goal) Sends(strider.way, unit.goal);
+    unit.sent = unit.goal;
+    mut float3 wish = float3(0);
+    if (Heads(strider.way, at.localPosition, 2, 0.3))
+    {
+        float3 to = NextCorner(strider.way) - at.localPosition;
+        float far = Math.Length(to);
+        if (far > 0) wish = to / far * Math.Min(strider.speed, far / time.delta);
+    }
+    avoider.seen.at = at.localPosition;
+    avoider.seen.wish = wish;
+    avoider.seen.velocity = Around(avoider, strider.way, this, wish, time.delta);
+    at.localPosition += avoider.seen.velocity * time.delta;
+}
+
+[Tick, After(AvoidanceStages.Solve)]
+system MoveAvoiding(mut Follower follower, mut Transform at, with Unit, Setup setup, Time time)
+{
+    if (setup.kind != Kinds.Avoiding) return;
+    float3 to = NextPlace(follower, this) - at.localPosition;
+    SetVelocity(follower, setup.still || Finished(follower, this) || Math.LengthSq(to) == 0 ? float3(0) : Math.Normalize(to) * 3.5);
+    at.localPosition += follower.safe * time.delta;
+}
+
+[Tick]
+system Drift(with Drifter, mut Avoider avoider, mut Transform at, Unit unit, Setup setup, Time time)
+{
+    float3 to = unit.goal - at.localPosition;
+    float far = Math.Length(to);
+    float3 wish = setup.still || far == 0 ? float3(0) : to / far * Math.Min(3.5, far / time.delta);
+    avoider.seen.at = at.localPosition;
+    avoider.seen.wish = to;
+    avoider.seen.velocity = Around(avoider, this, wish, time.delta);
+    at.localPosition += avoider.seen.velocity * time.delta;
+}
+
+// ---------------------------------------------------------------- what the host reads
+
+float3 LengthOf(List<float3> corners)
+{
+    mut float all = 0;
+    for (var i = 1; i < corners.count; i++) all += Math.Distance(corners[i - 1], corners[i]);
+    return float3(all);
+}
+
+[Tick(Last)]
+system SeeCuts(mut Log log, query (Ground ground) made, query (Surfaces surfaces) baked, query (Obstacle obstacle) obstacles, CutPlaces places, Asks asks)
+{
+    log.cuts.Clear();
+    log.all.Clear();
+    log.searched = 0;
+    foreach (var row in made) log.cuts.Add(CutOf(row.ground.cuts));
+    foreach (var row in baked)
+        for (var i = 0; i < row.surfaces.all.count; i++) log.cuts.Add(CutOf(row.surfaces.all[i].cuts));
+    foreach (var row in obstacles)
+    {
+        log.shaped = row.obstacle.velocity;
+        log.place = row.obstacle.stood.at;
+        log.turn = Math.Atan2(row.obstacle.stood.x.z, row.obstacle.stood.x.x);
+    }
+    log.meshes = 0;
+    foreach (var place in places.all) log.meshes += place.id != 0 ? 1 : 0;
+    if (!asks.on) return;
+    BakedNearest(asks.agent, asks.from, asks.mask, out log.nearest);
+    mut List<float3> corners = [];
+    log.status = BakedPath(asks.agent, asks.from, asks.to, asks.mask, corners);
+    log.length = LengthOf(corners).x;
+    log.blocked = BakedRaycast(asks.agent, asks.from, asks.to, asks.mask, out log.hit);
+}
+
+Cut CutOf(Cuts cuts)
+{
+    mut Cut cut = Cut { holes = cuts.holes.count, changes = cuts.changes };
+    if (cut.holes == 0) return cut;
+    cut.bounds = float4(float2(1e9), float2(-1e9));
+    foreach (var p in cuts.holes[cut.holes - 1].outline) cut.bounds = float4(Math.Min(cut.bounds.xy, p), Math.Max(cut.bounds.zw, p));
+    cut.low = cuts.holes[cut.holes - 1].low;
+    cut.high = cuts.holes[cut.holes - 1].high;
+    cut.area = cuts.holes[cut.holes - 1].area;
+    return cut;
+}
+
+[Tick(Last), After(SeeCuts)]
+system SeeAll(mut Unit unit, Transform at, mut Log log, Setup setup, query (Thing thing, Transform transform) things, Time time, World world)
+{
+    mut Seen seen = Seen { id = unit.id, at = at.localPosition, velocity = (at.localPosition - unit.was) / time.delta };
+    if (world.TryGet<Agent>(this, out var agent))
+    {
+        seen.any = agent.way.route.any;
+        seen.stale = agent.way.route.stale;
+        seen.pending = PathPending(agent);
+        seen.status = int(StatusOf(agent));
+        seen.remaining = Remaining(agent);
+        seen.corners = agent.way.route.corners.count;
+        Searched(unit, log, agent.way);
+    }
+    else if (world.TryGet<Follower>(this, out var follower))
+    {
+        seen.any = follower.way.route.any;
+        seen.stale = follower.way.route.stale;
+        seen.status = int(follower.way.route.status);
+        seen.corners = follower.way.route.corners.count;
+        Searched(unit, log, follower.way);
+    }
+    else if (world.TryGet<Strider>(this, out var strider))
+    {
+        seen.any = strider.way.route.any;
+        seen.stale = strider.way.route.stale;
+        seen.status = int(strider.way.route.status);
+        seen.remaining = Remaining(strider.way);
+        seen.corners = strider.way.route.corners.count;
+        Searched(unit, log, strider.way);
+    }
+    if (log.all.count < 64 && BakedNearest(setup.type, at.localPosition, -1, out var ground)) seen.off = Math.Distance(ground, at.localPosition);
+    unit.fastest = Math.Max(unit.fastest, Math.Length(seen.velocity));
+    unit.was = at.localPosition;
+    // (Once there, it steps aside for those who come after it)
+    if (unit.arrived < 0 && Math.DistanceSq(at.localPosition, unit.goal) <= 0.16)
+    {
+        unit.arrived = time.tick;
+        log.last = time.tick;
+    }
+    if (unit.id == 0)
+        foreach (var row in things)
+            if (row.thing.id == 0) log.local = Math.Rotate(Math.Inverse(row.transform.localRotation), at.localPosition - row.transform.localPosition);
+    seen.searched = unit.searched;
+    seen.arrived = unit.arrived;
+    seen.fastest = unit.fastest;
+    log.all.Add(seen);
+}
+
+// How often its path was searched for: that's from another place each time
+void Searched(mut Unit unit, mut Log log, Walker way)
+{
+    if (!way.route.any || way.route.corners.count == 0 || way.route.corners[0] == unit.from) return;
+    unit.from = way.route.corners[0];
+    unit.searched++;
+    log.searched++;
+}
+
+[Tick(Last), After(SeeAll)]
+system Count(mut Log log)
+{
+    log.arrived = 0;
+    foreach (var seen in log.all) log.arrived += seen.arrived >= 0 ? 1 : 0;
+}

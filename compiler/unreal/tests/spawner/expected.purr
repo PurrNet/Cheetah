@@ -123,7 +123,7 @@ PlayerID UnrealOwnerOf(World world, Entity e)
     if (world.TryGet<Owner>(e, out var o)) return o.player;
     return default;
 }
-float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
 float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
 quaternion UnrealOfAxes(float3 x, float3 y, float3 z) // FQuat(FMatrix), by where its axes go
 {

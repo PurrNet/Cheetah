@@ -34,6 +34,8 @@ const LATE_JOIN_LIMIT := "cheetah/late_join_limit"
 const MAX_REWIND := "cheetah/max_rewind"
 ## Project Settings > Cheetah > Prediction: how clients keep up with the match, one of PurrLower.PREDICTIONS
 const PREDICTION := "cheetah/prediction"
+## Project Settings > Cheetah > Early Inputs: players hear each other's inputs a little before their ticks
+const EARLY_INPUTS := "cheetah/early_inputs"
 ## The autoload that runs the game (PurrRunner), and its script
 const AUTOLOAD := "Purr"
 const RUNNER := "res://addons/purr/runtime/purr_runner.gd"
@@ -599,15 +601,13 @@ func lower_project() -> PurrLower:
 				message = "The match has no scene with this class at its root. " + outside
 		diagnostics.append({"file": e.file, "line": e.line, "col": e.col, "severity": "error", "code": e.code,
 			"message": message, "notes": []})
-	for w in lower.warnings:
-		diagnostics.append({"file": w.file, "line": w.line, "col": w.col, "severity": "warning", "code": w.code,
-			"message": w.message, "notes": []})
+	_say_warnings(lower)
 	if lower.errors.is_empty():
 		var its_scenes := []
 		_scene_files("res://", its_scenes)
 		diagnostics.append_array(Wired.problems(its_scenes, lower.sides.wireable(lower), "PGD0099",
 			func(file: String, name: String, sig: String, own: bool) -> String: return lower.sides.wired(lower, file, name, sig, own)))
-	diagnostics.append_array(_navigation.problems(false))
+	diagnostics.append_array(_navigation.problems(false, lower.met.get("scenes")))
 	if not lower.errors.is_empty() or _errors() > errors_before:   # or a scene's node in the wrong place
 		return null
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SOURCE))
@@ -680,6 +680,7 @@ static func _project_settings(lower: PurrLower) -> void:
 	lower.late_join_limit = int(ProjectSettings.get_setting(PurrBuild.LATE_JOIN_LIMIT, PurrLower.DEFAULT_LATE_JOIN_LIMIT))
 	lower.max_rewind = float(ProjectSettings.get_setting(PurrBuild.MAX_REWIND, 0.0))
 	lower.prediction = int(ProjectSettings.get_setting(PurrBuild.PREDICTION, 0))
+	lower.early_inputs = ProjectSettings.get_setting(PurrBuild.EARLY_INPUTS, true)
 
 
 ## The project's scripts lowered as `texts` (path: text) has them, for Make Simulated (purr_port.gd): what is wrong with
@@ -1035,14 +1036,20 @@ func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {
 	if _is_component_node(node, simulated) and (above.is_empty() or above.has("joint")):
 		_stray_component(root, node)
 	var d := describe(root, node, simulated, pointed)
+	var before := diagnostics.size()
 	_unplayed(root, node, d)
 	if not d.is_empty():
+		var kind := PurrLowerRay.kind_of(d)
+		var maybe: bool = kind != "" and d[kind].has("asked")   # What's wrong with it is said if it stays (PurrLowerRay.settle)
 		if d.get("pointed", false):
 			var moved := _animated(root, node, d, pointed[node] if pointed[node] != "" else "A field of simulated code")
-			if not moved.is_empty() and d.get("ray", {}).has("asked"):   # Said if code does name it (PurrLowerRay.settle)
-				d.ray["moved"] = moved
-			elif not moved.is_empty() and not diagnostics.has(moved):
-				diagnostics.append(moved)
+			if not moved.is_empty() and maybe:
+				d[kind]["moved"] = moved
+			elif not moved.is_empty():
+				_say(moved)
+		if maybe:
+			d[kind]["said"] = diagnostics.slice(before)
+			diagnostics.resize(before)
 		out.append(d)
 		out.append_array(d.get("more", []))   # a TileMapLayer's other physics layers, each a body of its own
 		d.erase("more")
@@ -1060,8 +1067,8 @@ var fields_held := Callable()
 # The nodes that simulated fields of a scene are set to (`@export var muzzle: Marker3D`), with the field that is: the match
 # has each, one with no script too, as its place is what the field is for. {node: "`muzzle` of Gun"}. Not a joint, a wheel
 # or a collision shape, which the match has as parts of a body, nor a node that has no place, which the lowering says
-# (PGD0106). A RayCast that no such field is set to, but whose name a simulated script has, is there with "": the
-# lowering, which reads the script, leaves out those it doesn't name (PurrLowerRay.settle)
+# (PGD0106). A RayCast or a region that no such field is set to, but whose name a simulated script has, is there with "": the
+# lowering, which reads the script, leaves out those it doesn't name (PurrLowerRay.settle). So is every obstacle
 func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 	var pointed := {}
 	var scripts := []
@@ -1087,6 +1094,10 @@ func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 		for ray: Node in root.find_children("*", kind, true, false):
 			if not pointed.has(ray) and scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, ray)):
 				pointed[ray] = ""
+	for kind: String in PurrLowerObstacle.TYPES:
+		for ground: Node in root.find_children("*", kind, true, false):
+			if not pointed.has(ground) and (kind == PurrLowerObstacle.OBSTACLE or scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, ground))):
+				pointed[ground] = ""
 	return pointed
 
 
@@ -1097,6 +1108,9 @@ static func _gd_fields_held(script: Script) -> Array:
 
 const MOVED_BY_TRACK := ["position", "rotation", "rotation_degrees", "quaternion", "basis", "transform", "scale", "skew",
 	"global_position", "global_rotation", "global_rotation_degrees", "global_transform", "global_basis"]
+
+
+const MADE_BY_CODE := &"purr_made_by_code"   # on the root of a scene that is read as one code makes
 
 
 # What's said of a node with no script, which a field is set to, that is where only this machine has it: on a bone of a
@@ -1133,14 +1147,19 @@ func _animated(root: Node, node: Node, d: Dictionary, field: String) -> Dictiona
 # What Godot does of a body or an area that the match doesn't, and that a game would only find by playing it: said, as a
 # warning, since the rest of the node is as it should be
 func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
+	if node is PurrRunner:
+		_warn(root, "%s does nothing: the `%s` autoload already runs the match. Delete the node from the scene." % [_named(root, node), AUTOLOAD])
 	for said in PurrBuildAnimator.never_taken(node):
 		_warn(root, said)
+	if node is PinJoint2D and node.softness != 0.0 and not d.is_empty():
+		_warn(root, "%s's Softness does nothing in the match, where a pin is stiff. Set it to 0, or use a DampedSpringJoint2D." % _named(root, node))
+	_unplayed_top_level(root, node, d)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
-	var path := str(root.get_path_to(node))
+	var path := _named(root, node)
 	var dim := "2D" if node is Node2D else "3D"
-	if path == ".":
-		path = str(node.name)
+	if (node is RigidBody3D or node is RigidBody2D) and node.custom_integrator and d.get("body", {}).get("type", "") == "Dynamic":
+		_warn(root, "%s has Custom Integrator on, which does nothing in the match: gravity and damping move it all the same. Turn it off, and if its script does those, set its Gravity Scale to 0 and its Damp Modes to Replace." % path)
 	if node is StaticBody3D and (node.constant_linear_velocity != Vector3.ZERO or node.constant_angular_velocity != Vector3.ZERO) \
 			or node is StaticBody2D and (node.constant_linear_velocity != Vector2.ZERO or node.constant_angular_velocity != 0.0):
 		_warn(root, "%s has a Constant Linear or Angular Velocity, which the match doesn't apply: what's on it stays put. Set it to 0 and put a SimulatedArea%s over it: keep what enters and leaves that in a list, and push each from its tick." % [path, dim])
@@ -1151,8 +1170,9 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 		var left_out := _unplayed_of_character(node)
 		if not left_out.is_empty():
 			var one := left_out.size() == 1
-			_warn(root, "%s's %s nothing in the match. Set %s back to Godot's default, and change its velocity in its script instead." % [path,
-				left_out[0] + " does" if one else ", ".join(left_out.slice(0, -1)) + " and " + left_out[-1] + " do", "it" if one else "each"])
+			_warn(root, "%s's %s nothing in the match. Set %s back to Godot's default, and change its velocity in its script instead.%s" % [path,
+				left_out[0] + " does" if one else ", ".join(left_out.slice(0, -1)) + " and " + left_out[-1] + " do", "it" if one else "each",
+				" To keep it in line, set that axis of its velocity to 0 and of its position back to the line, each tick before move_and_slide()." if "Axis Lock" in left_out else ""])
 	if d.is_empty() or d.has("bone") or not d.get("body", {}).get("type", "") in ["Static", "Kinematic", "Area"]:
 		return
 	var moved := _animations_move(root)
@@ -1165,16 +1185,74 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 				return
 			if at == node or not (at is CollisionObject3D or at is CollisionObject2D):   # (what goes with a body that's said needs no word of its own)
 				_warn(root, "%s is moved by the animations of %s%s, which the match doesn't play: in the match it stays where the scene has it. Move it from the tick of a script that extends Simulated%s%s." % [
-					path, moved[at], "" if at == node else " with %s" % root.get_path_to(at), "Area" if node is Area3D or node is Area2D else "AnimatableBody", dim])
+					path, moved[at], "" if at == node else " with %s" % _named(root, at), "Area" if node is Area3D or node is Area2D else "AnimatableBody", dim])
 			return
 		if at == root or at.get("top_level"):
 			return
 		at = at.get_parent()
 
 
-# A character's settings that aren't Godot's defaults and that the match moves it without. In Floating none of them counts
+# A node as the player knows it: the root by its name, any other by its path
+static func _named(root: Node, node: Node) -> String:
+	return str(node.name) if node == root else str(root.get_path_to(node))
+
+
+# Top Level, on a node or on one that it's under, which in Godot leaves it where its own place says. In the match that's so of
+# the main scene's and a level's bodies. Any other node goes along with the one it's under there, as what's on a bone does,
+# and in a scene that code makes a body begins from where the root is put
+func _unplayed_top_level(root: Node, node: Node, d: Dictionary) -> void:
+	if d.is_empty() or d.has("joint") or d.has("wheel"):
+		return
+	var on: Dictionary = d.get("bone", d.get("posed", {}))
+	if not on.is_empty():
+		if on.has("loose"):
+			_warn(root, "%s has Top Level on, which the match doesn't do for what's on a bone: that still goes along with %s. Turn Top Level off." % [
+				_named(root, root.get_node(NodePath(on.loose))), _named(root, root.get_node(NodePath(on.animator)))])
+		return
+	var made := root.has_meta(MADE_BY_CODE)
+	var body: String = d.get("body", {}).get("type", "")
+	var top := node
+	while top != root and not top.get("top_level"):
+		top = top.get_parent()
+	if not top.get("top_level") or top == root and (node != root or body != "" or not made):
+		return
+	var said := "%s has Top Level on, " % _named(root, top)
+	if top == root:
+		_warn(root, said + "which the match does for bodies only: there it goes along with any simulated node that code adds it to. Turn Top Level off, and add it to a node that isn't simulated.")
+		return
+	var own := top == node
+	var it := "it" if own else "%s, which is under it," % root.get_path_to(node)
+	if body != "":
+		if made and d.get("carried", "") == "":
+			# (the body's own, as what's on a bone under `top` may need that one off)
+			_warn(root, said + "but in a scene that code makes, the match places %s from where %s is put, and turned as %s is. %s Top Level%s, and set its `%s` and `%s` in code." % [
+				it, root.name, root.name, "Keep" if own else "Turn on %s's own" % node.name, " on" if own else "", _in_code("global_position"), _in_code("global_rotation")])
+		return
+	var above: Node = root.get_node(NodePath(d.parent)) if d.get("parent", "") != "" else root if made else null
+	if above == null or not above.is_ancestor_of(top):   # (or both go with it)
+		return
+	var short := "it" if own else str(node.name)
+	var out := "move %s out from under %s" % [short, root.get_path_to(above)] if above != root else "give the scene a plain root, with both under that"
+	if made and d["class"] == "":
+		out = "%sset its `%s` and `%s` each tick" % ["" if own else "move %s out from under %s, and " % [short, root.get_path_to(top)],
+			_in_code("global_position"), _in_code("global_rotation")]
+	elif made:   # (code can only add a scene whose root has a simulated script)
+		out = "make %s a scene of its own, which code adds beside %s" % [short, root.name]
+	# (off on a node above, the bodies under that would go along too)
+	out = "Turn Top Level off, and " + out if own else out[0].to_upper() + out.substr(1)
+	_warn(root, said + "which the match does for bodies only: there %s goes along with %s. %s." % [it, _named(root, above), out])
+
+
+# A property as the game's scripts name it: a C# game's are in PascalCase
+func _in_code(property: String) -> String:
+	return property.to_pascal_case() if fields_held.is_valid() else property
+
+
+# A character's settings that aren't Godot's defaults and that the match moves it without. In Floating only Axis Lock counts
 static func _unplayed_of_character(node: Node) -> Array[String]:
 	var out: Array[String] = []
+	if node is CharacterBody3D and (node.axis_lock_linear_x or node.axis_lock_linear_y or node.axis_lock_linear_z):
+		out.append("Axis Lock")
 	if node.motion_mode == CharacterBody3D.MOTION_MODE_FLOATING:
 		return out
 	for one: Array in [["Constant Speed", node.floor_constant_speed], ["Block On Wall", not node.floor_block_on_wall],
@@ -1186,8 +1264,17 @@ static func _unplayed_of_character(node: Node) -> Array[String]:
 
 
 func _warn(root: Node, message: String) -> void:
-	var one := {"file": root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path(), "line": 0, "col": 0,
-		"severity": "warning", "code": "PGD0092", "message": message, "notes": []}
+	_say({"file": root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path(), "line": 0, "col": 0,
+		"severity": "warning", "code": "PGD0092", "message": message, "notes": []})
+
+
+func _say_warnings(lower: RefCounted) -> void:
+	for w in lower.warnings:
+		_say({"file": w.file, "line": w.line, "col": w.col, "severity": "warning", "code": w.code, "message": w.message, "notes": []})
+
+
+# Each thing once: several nodes can share what's wrong, such as the skeleton they're on
+func _say(one: Dictionary) -> void:
 	if not diagnostics.has(one):
 		diagnostics.append(one)
 
@@ -1256,6 +1343,7 @@ func _scene_root(path: String, simulated: Dictionary) -> Dictionary:
 
 func _described_root(packed: PackedScene, path: String, simulated: Dictionary) -> Dictionary:
 	var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+	root.set_meta(MADE_BY_CODE, true)
 	if _is_component_node(root, simulated):
 		_stray_component(root, root)
 	var d := describe(root, root, simulated)
@@ -1349,6 +1437,11 @@ static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {
 		d["ray"] = PurrLowerRay.describe(root, node)
 		if pointed[node] == "":
 			d.ray["asked"] = true
+	var of_ground := PurrLowerObstacle.describe(node) if not d.is_empty() and pointed.has(node) else []
+	if not of_ground.is_empty():
+		d[of_ground[0]] = of_ground[1]
+		if pointed[node] == "":
+			of_ground[1]["asked"] = true
 	for one: Dictionary in [d] + d.get("more", []):   # (a TileMapLayer's other layers)
 		if not one.is_empty() and not no_script(node):
 			one["off"] = PurrLowerOff.describe(root, node)
@@ -1432,6 +1525,8 @@ static func _describe(root: Node, node: Node, simulated: Dictionary, pointed: Di
 		d["pointed"] = true
 	if not body.is_empty():
 		d["above"] = above_in_match(root, node, simulated, pointed)
+	if carrier == "":
+		d["apart"] = PurrLowerCarried.broken(root, node, parent)
 	if not comps.is_empty():
 		d["components"] = comps
 	if spawner:
@@ -1648,10 +1743,9 @@ static func _joint_end(root: Node, j: Joint3D, path: NodePath) -> String:
 
 static func _world_of(root: Node, node: Node3D) -> Transform3D:
 	var t := node.transform
-	var parent := node.get_parent() if node != root else null
-	while parent is Node3D:
-		t = (parent as Node3D).transform * t
-		parent = parent.get_parent() if parent != root else null
+	while node != root and not node.top_level and node.get_parent() is Node3D:   # (Top Level: its own is the world's already)
+		node = node.get_parent()
+		t = node.transform * t
 	return t
 
 

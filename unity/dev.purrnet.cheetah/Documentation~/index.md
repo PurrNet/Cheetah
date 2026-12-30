@@ -130,4 +130,8 @@ they share.
 
 | Page | What it answers |
 |---|---|
+| [Sharing a Windows build](windows-build.md) | The error `0xc0e90002`, and signing a game so Windows runs it |
+
+| Page | What it answers |
+|---|---|
 | [Running the match without Unity](run-without-unity.md) | `purr run`: press keys, read values, several players and timings from a command line, for you or an AI agent |

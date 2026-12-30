@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
+import * as objects from "../named.mjs";
 
 const web = join(dirname(fileURLToPath(import.meta.url)), "../../../web");
 const IMPORT = 'import { Events, Match, on, Quat, Simulated, simulate, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";\n';
@@ -226,5 +227,6 @@ export default async function typescript(options) {
         return answers;
     }
 
-    return { traits: { wraps: false, ordered: true, shifts: true, hides: true }, source, host, match };
+    return { traits: { wraps: false, ordered: true, shifts: true, hides: true }, source, host, match,
+        also: [{ made: (seed, count) => objects.named(seed, count), source: objects.typescript, smaller: body => objects.smaller(body), refusable: 0.8 }] };
 }

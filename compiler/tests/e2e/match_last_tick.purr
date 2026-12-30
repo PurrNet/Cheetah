@@ -1,0 +1,76 @@
+// The match's end, decided by something no player sees: what it came to is still on every machine once it's over
+// (match_last_tick_test.c). The test says to the bomb, on the machine that runs the match, when it goes off and what
+// it does until then.
+settings { tickRate = 60; maxPlayers = 4; }
+
+struct NightResult
+{
+    PlayerID winner;
+    int score;
+    string town = "Harbour";
+}
+
+scene Main { }
+singleton Night
+{
+    int sparks;
+    int bell; // The tick the match ends in where everyone knows it
+    [MatchResult] NightResult result;
+}
+
+component Bomb
+{
+    int end;   // The tick it ends the match in, 0 for never
+    int every; // It sparks every so many ticks, where everyone sees that: 0 for never
+    int glare; // ...and lights up all the lamps, each otherwise, from this tick on: 0 for never
+}
+#if CROWD
+component Lamp { int number; int red; int green; int blue; int white; }
+#endif
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Bomb { }, Visibility { group = Visibility.CreateGroup(Audience.None) });
+#if CROWD
+    for (var i = 0; i < 5000; i++) Spawn(Lamp { number = i }, Visibility);
+#endif
+}
+
+void Over(mut Night night, int score)
+{
+    night.result.winner = PlayerID(1);
+    night.result.score = score;
+    night.result.town = "The last tick's, longer than text that is kept in place";
+    Scene.Finish();
+}
+
+system Burn(Bomb bomb, mut Night night, Time time)
+{
+    if (bomb.every > 0 && time.tick % bomb.every == 0) night.sparks = time.tick;
+    if (bomb.end > 0 && time.tick == bomb.end) Over(night, 7);
+}
+
+system Ring(mut Night night, Time time)
+{
+    if (night.bell > 0 && time.tick == night.bell) Over(night, 8);
+}
+
+#if CROWD
+int Shade(int number, int tick, int color)
+{
+    var mixed = (number * 73856093) ^ (tick * 19349663) ^ (color * 83492791);
+    return mixed ^ (mixed >> 13);
+}
+
+system Light(mut Lamp lamp, query (Bomb bomb) bombs, Time time)
+{
+    foreach (var row in bombs)
+    {
+        if (row.bomb.glare == 0 || time.tick < row.bomb.glare) continue;
+        lamp.red = Shade(lamp.number, time.tick, 1);
+        lamp.green = Shade(lamp.number, time.tick, 2);
+        lamp.blue = Shade(lamp.number, time.tick, 3);
+        lamp.white = Shade(lamp.number, time.tick, 4);
+    }
+}
+#endif

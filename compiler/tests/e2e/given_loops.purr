@@ -1,0 +1,58 @@
+// What a call at an entity makes with an `out var` in a loop's condition is made again each round: where the call isn't
+// run in one, it's the type's default there, not what the round before made
+
+settings { title = "given loops"; }
+scene Main { }
+component Unit { int hp; }
+component Links { Entity<Unit> unit; Entity<Unit> none; }
+struct Hit { int by; List<int> of; }
+
+bool Mut(int more, out int seen) given (mut Unit unit) { seen = unit.hp + more; return true; }
+bool See(int more, out int seen) given (Unit unit) { seen = unit.hp + more; return true; }
+bool Hits(int more, out Hit hit, out string word) given (mut Unit unit) { hit = Hit { by = unit.hp, of = [more, more] }; word = $"w{more}"; return true; }
+int Fails(int more, out int seen) given (mut Unit unit) fails string { seen = unit.hp + more; if (more > 5) fail "no"; return 1; }
+bool Any<T>(T more, out T seen) given (mut Unit unit) { seen = more; return unit.hp > 0; }
+int Twice(int a, out int b) { b = a * 2; return b; }
+Entity<Unit> At(Links links, int round) { return round == 1 ? links.none : links.unit; } // Nobody in round 1 alone
+
+[Tick] system Loops(Links links, Time time)
+{
+    if (time.tick != 1) return;
+    mut int i = 0; mut string all = ""; mut Entity<Unit> to = links.unit;
+    while (i < 3 && (Mut(i, out var v) at to || v == 0)) { all += $" {v}"; i++; to = At(links, i); }
+    Debug.Log($"at{all}"); // 100 0 102
+    all = "";
+    for (int k = 0; k < 3 && (Mut(k, out int v) at Maybe(At(links, k)) || v == 0); k++) { if (k == 0) continue; all += $" {v}"; }
+    Debug.Log($"maybe{all}"); // 0 102
+    all = "";
+    for (int k = 0; k < 3 && (See(k, out var v) at Maybe(At(links, k)) || v == 0); k++) all += $" {v}";
+    Debug.Log($"sees{all}"); // 100 0 102
+    all = "";
+    for (int k = 0; k < 3 && ((Fails(k, out var v) at Maybe(At(links, k)) ?? 0) > 0 || v == 0); k++) all += $" {v}";
+    Debug.Log($"fails{all}"); // 100 0 102
+    all = "";
+    for (int k = 0; k < 3 && (Any($"g{k}", out var v) at At(links, k) || v == ""); k++) all += $" '{v}'";
+    Debug.Log($"any{all}"); // 'g0' '' 'g2'
+    all = "";
+    for (int k = 0; k < 3 && (Hits(k, out var hit, out var word) at Maybe(At(links, k)) || hit.of.count == 0); k++) all += $" {hit.by}.{hit.of.count}'{word}'";
+    Debug.Log($"hits{all}"); // 100.2'w0' 0.0'' 100.2'w2'
+    all = "";
+    for (int k = 0; k < 3 && (Mut(Twice(k + 1, out var b), out var v) at Maybe(At(links, k)) || b + v == 0); k++) all += $" {b} {v}";
+    Debug.Log($"passed{all}"); // 2 102 0 0 6 106
+    all = "";
+    to = links.unit;
+    for (int k = 0; k < 3 && (Mut(k, out var v) at to || v == 0); to = At(links, ++k))
+        for (int n = 0; n < 2 && (Mut(n + v, out var w) at At(links, n + k) || w == 0); n++) all += $" {w}";
+    Debug.Log($"nested{all}"); // 200 0 0 101 202 203
+    all = ""; i = 0; to = links.unit;
+    while (true) { if (i > 2 || !(Mut(i, out var v) at to || v == 0)) break; all += $" {v}"; i++; to = At(links, i); }
+    Debug.Log($"inside{all}"); // 100 0 102
+}
+async void Waits(Links links)
+{
+    mut string all = ""; mut Entity<Unit> to = links.unit;
+    for (int k = 0; k < 3 && (Hits(k, out var hit, out _) at to || hit.by == 0); to = At(links, ++k)) { await Wait.Ticks(1); all += $" {hit.by}.{hit.of.count}"; }
+    Debug.Log($"waits{all}"); // 100.2 0.0 100.2
+}
+[Tick, After(Loops)] system Starts(Links links, Time time) { if (time.tick == 2) Waits(links); }
+event(EarlySpawned) Start(with Main) { var unit = Spawn(Unit { hp = 100 }); Spawn(Links { unit = unit }); }

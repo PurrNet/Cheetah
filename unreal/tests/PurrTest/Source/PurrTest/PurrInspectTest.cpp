@@ -23,6 +23,7 @@ namespace
 	{
 		int32 Step = 0, Waited = 0;
 		double Until = 0;
+		FPurrPatience Starts;
 	};
 
 	// Changed as Details does
@@ -50,9 +51,10 @@ bool FPurrInspected::Update()
 {
 	UWorld* World = GEditor->PlayWorld;
 	UPurrMatch* Match = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UPurrMatch>() : nullptr;
-	if (!Match || !Match->IsRunning())
+	const bool bRuns = Match && Match->IsRunning(), bLate = Its->Starts.IsOver(bRuns);
+	if (!bRuns)
 	{
-		if (!Its->Step && FPlatformTime::Seconds() < Its->Until) // Play begins a frame after it's asked for
+		if (!Its->Step && !bLate) // Play begins a frame after it's asked for
 		{
 			return false;
 		}
@@ -72,7 +74,7 @@ bool FPurrInspected::Update()
 	UPurrWheelComponent* Wheel = Car->FrontLeft;
 	if (Its->Step == 0) // Its own code turns its gravity off at tick 61, and turns it
 	{
-		if (Crate->Ticks < 80 && FPlatformTime::Seconds() < Its->Until)
+		if (Crate->Ticks < 80 && !bLate)
 		{
 			return false;
 		}
@@ -155,7 +157,6 @@ bool FPurrInspectTest::RunTest(const FString&)
 	TestTrue(TEXT("outside Play its collision is changed as ever"), Edits(Crate->GetRootComponent(), TEXT("BoxExtent")));
 	AddExpectedMessage(TEXT("Can't change bLockXTranslation of Body: the match was built with nothing of this body locked"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
 	const TSharedRef<FInspecting> Its = MakeShared<FInspecting>();
-	Its->Until = FPlatformTime::Seconds() + 60;
 	ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
 	ADD_LATENT_AUTOMATION_COMMAND(FPurrInspected(this, Its));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

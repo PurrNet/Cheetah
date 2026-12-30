@@ -1,0 +1,11 @@
+// expect: 'loose' is for the entity's own prefab to say. Remove it here, or write it before 'entity Child' in the source prefab
+scene Main { }
+component Data { int value; }
+prefab Base { entity Child { Data { value = 1 }; } }
+prefab Broken
+{
+    entity Item : Base
+    {
+        loose entity Child { Data { value = 9 }; }
+    }
+}

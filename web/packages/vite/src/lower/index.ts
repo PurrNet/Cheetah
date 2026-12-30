@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import ts from "@typescript/typescript6";
-import { AGENT_COMPONENT, AGENT_METHODS } from "./agents.js";
+import { NAV_PARTS, navNamed } from "./agents.js";
 import { animatorAssets } from "./animator.js";
 import { Shared, editorShared } from "../shared.js";
 import { Classes, holdsSimulated, ownName } from "./classes.js";
@@ -13,13 +13,15 @@ import {
     Code, floatText, intText, madeOf, maker, purrText, saysCopies, SUPPORT, textOf, zeroOf, type Compile, type Context,
 } from "./code.js";
 import {
-    heardByEach, OWN_ENUMS, ownEnumNames, problemAt, purrLocal, purrType, purrTypeName, purrWord, sameType, schemaName, viewCallEvent, viewCallRoot,
-    type Problem, type PType, type Shown, type SimClass, type SimEntity, type SimField, type SimMethod, type SimParam,
+    heardByEach, navSlot, OWN_ENUMS, ownEnumNames, problemAt, purrLocal, purrType, purrTypeName, purrWord, sameType, schemaName, viewCallEvent, viewCallRoot,
+    type NavKind, type Problem, type PType, type Shown, type SimClass, type SimEntity, type SimField, type SimMethod, type SimParam,
     type SimPlain, type SimStruct, type SimTreeNode,
 } from "./model.js";
+import { CARVING_OPTIONS } from "./obstacles.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
 import { markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
+import { packetsOf, type PacketBinding } from "./packets.js";
 import { Tree, type Dispatch, type Picked, type Region, type Variant } from "./tree.js";
 import { Helpers, MATCH_CLOCKS } from "./helpers.js";
 import { Sharing } from "./sharing.js";
@@ -48,6 +50,7 @@ const PAGE_CAMERA = [
 export { originAt, type Origin } from "./out.js";
 export type { Problem } from "./model.js";
 export { holdsSimulated, SIMULATED_TEXT } from "./classes.js";
+export { bindPacket, holdsPacket, packagedPackets, PACKET_TEXT, type PacketBinding, type PacketShape } from "./packets.js";
 
 /** The game's settings (Purr's `settings`): the title always, the rest where the project says them. */
 export interface Settings {
@@ -68,6 +71,8 @@ export interface Settings {
     readonly prediction?: "rollback" | "delay" | "owned";
     /** How far from their player's entities clients predict, in world units (everything when left out). */
     readonly predictionRange?: number;
+    /** Whether players hear each other's inputs before their ticks (true when left out). */
+    readonly earlyInputs?: boolean;
     /** Hand the match over to another peer when the host leaves. */
     readonly hostMigration?: boolean;
     /** Whether an entity's owner is given to its children too (true when left out). */
@@ -80,8 +85,8 @@ export type Asked = string | { readonly part: string; readonly of: string };
 /** What the page's bundle keeps of a simulated class or defined entity, and what it's bound to in the game's module. */
 export interface Binding {
     readonly name: string;
-    /** `plain`: a class of the page's too, whose objects the match keeps (Machine): what the page reads of one has its methods. */
-    readonly kind: "simulated" | "input" | "event" | "entity" | "console" | "plain";
+    /** `plain`: a class of the page's too, whose objects the match keeps (Machine): what the page reads of one has its methods. `packet`: one the page sends others' pages. */
+    readonly kind: "simulated" | "input" | "event" | "entity" | "console" | "plain" | "packet";
     readonly locals?: { start: number; end: number; body: number; name: string; isStatic: boolean;
         args: { name: string; type: string; values?: Record<string, number | string> }[] }[];
     /** Where the class or entity declaration ends in its file: the binding's call goes after the file. */
@@ -137,6 +142,8 @@ export interface Binding {
     readonly plain?: readonly string[];
     /** For `kind === "plain"`, a class of a family: the struct the match keeps one as. */
     readonly family?: string;
+    /** For `kind === "packet"`: its name to other machines and its fields. None for one that others extend. */
+    readonly packet?: PacketBinding;
 }
 
 export interface Lowered {
@@ -331,6 +338,13 @@ export class Frontend {
                 bindings.set(file.fileName, list);
             }
         }
+        for (const { file, name, end, packet } of packetsOf(program, this.root, problems)) {
+            texts.set(file.fileName, file.text);
+            const list = bindings.get(file.fileName) ?? [];
+            list.push({ name, kind: "packet", end, blank: [], fields: {}, staticFields: {}, commands: [], views: [], staticViews: [],
+                waits: [], workers: [], heard: [], shown: [], called: [], ...(packet ? { packet } : {}) });
+            bindings.set(file.fileName, list);
+        }
         // The declarations have no JavaScript implementation. Only allow runtime references in source
         // ranges the Vite transform removes, including the simulated part around an inline View.
         if (shared.file) {
@@ -355,15 +369,32 @@ export class Frontend {
                 visit(file);
             }
         }
-        // Nothing has ground to walk but what the game's code gives: agents and what asks for the way would find none
+        // Nothing has ground to walk but what the game's code gives: agents and what asks for the way would find none, and an obstacle is in no way
         if (!classes.laysGround) {
             const lay = "Give the object that is the ground its NavMesh when it spawns, like @on(Events.Spawned) lay() { " +
                 "Navigation.setGround(this, Navigation.NavMesh.fromMesh(floor)); }";
             for (const ent of classes.entities) {
-                const agent = ent.slots.find(s => s.kind === "agent");
+                const agent = navSlot(ent.slots, "agent"), obstacle = navSlot(ent.slots, "obstacle");
                 if (agent) problems.push(problemAt("PTS0004", agent.node, `${ent.name}'s PurrNavMeshAgent goes nowhere: the match has no ground to walk. ${lay}`));
+                if (obstacle) problems.push(problemAt("PTS0004", obstacle.node, `${ent.name}'s PurrNavMeshObstacle is in nobody's way: the match has no ground to walk. ${lay}`));
             }
             for (const [node, what] of classes.groundAsks) problems.push(problemAt("PTS0004", node, `${what}: the match has no ground to walk. ${lay}`));
+        }
+        if (!classes.givesObstacles && !classes.entities.some(ent => navSlot(ent.slots, "obstacle"))) {
+            for (const node of classes.removesObstacles) {
+                problems.push(problemAt("PTS0004", node, "Navigation.removeObstacle takes nothing away: nothing in the match has an obstacle. Give something one with " +
+                    "Navigation.setObstacle or a PurrNavMeshObstacle in its defineEntity, or remove this line."));
+            }
+        }
+        // One that has no hole goes by nothing that's said of it. (With carving: false it's there to be turned on again)
+        if (!classes.setsCarving) {
+            for (const ent of classes.entities) {
+                const options = navSlot(ent.slots, "obstacle")?.options;
+                if (options && !options.has("carving")) for (const name of CARVING_OPTIONS) if (options.has(name)) classes.carvingAsks.set(options.get(name)!, name);
+            }
+            for (const [node, name] of classes.carvingAsks) {
+                problems.push(problemAt("PTS0004", node, `${name} does nothing here: it's of the hole an obstacle cuts, and this one cuts none. Add carving: true, or remove ${name}.`));
+            }
         }
         // What else the lowering has against an expression that names what TypeScript can't have of a library: that is why
         const refused = refusals.map(r => wholeOf(r.node));
@@ -454,9 +485,9 @@ function flatten(text: string | ts.DiagnosticMessageChain): string {
     return ts.flattenDiagnosticMessageText(text, "\n");
 }
 
-/** The component of its entity that a parameter asks for: a class, a body, a collider, an agent, or the one that keeps a part of it. */
+/** The component of its entity that a parameter asks for: a class, a body, a collider, an agent, an obstacle, or the one that keeps a part of it. */
 function asked(p: SimParam): string {
-    if (p.component === "agent") return AGENT_COMPONENT;
+    if (p.component === "agent" || p.component === "obstacle") return NAV_PARTS[p.component].component;
     return p.part ?? (p.type.k === "entity" && p.type.of ? p.type.of.name : purrType(p.type));
 }
 
@@ -497,7 +528,7 @@ class Writer {
         private readonly problems: Problem[],
         private readonly settings: Settings,
     ) {
-        this.sharing = new Sharing(checker, classes, helpers);
+        this.sharing = new Sharing(checker, classes, helpers, helpers.sources);
     }
 
     write(): Out {
@@ -520,6 +551,7 @@ class Writer {
         if (this.settings.prediction === "delay") out.raw(1, "prediction = Prediction.Delay;");
         if (this.settings.prediction === "owned") out.raw(1, "prediction = Prediction.Owned;");
         if (this.settings.predictionRange !== undefined) out.raw(1, `predictionRange = ${this.settings.predictionRange};`);
+        if (this.settings.earlyInputs === false) out.raw(1, "earlyInputs = false;");
         if (this.settings.hostMigration) out.raw(1, "hostMigration = true;");
         if (this.settings.propagateOwnership === false) out.raw(1, "propagateOwnership = false;");
         out.raw(1, "rightHanded = true;"); // As glTF is, and every renderer the page can have: what a replay is shown by
@@ -1120,7 +1152,7 @@ class Writer {
             if (text === "VisibilityGroup.none") return null;
             return refuse("VisibilityGroup.none");
         }
-        case "navPathStatus": case "navAvoidance": case "behaviorStatus": {
+        case "navPathStatus": case "navAvoidance": case "navObstacleShape": case "behaviorStatus": {
             const own = OWN_ENUMS[type.k], [on, name = ""] = node.getText().replace(/\s+/g, "").replace(/^Navigation\./, "").split(".");
             if (on !== own.said || !Object.hasOwn(own.names, name)) return refuse(`${own.said}.${ownEnumNames(own)}`);
             return name === Object.keys(own.names)[0] ? null : `${own.purr}.${own.names[name]}`;
@@ -1507,14 +1539,15 @@ class Writer {
         }
     }
 
-    /** The member of a wheel or an agent that `expr` is or is in (`car.frontLeft.steerAngle`, `wheel.suspensionSpring.spring`). */
-    private partMemberIn(expr: ts.Expression): { name: string; of: "wheel" | "agent" } | null {
-        if (this.classes.physics !== 3 && !this.classes.usesAgent) return null;
+    /** The member of a wheel, an agent or an obstacle that `expr` is or is in (`car.frontLeft.steerAngle`, `wheel.suspensionSpring.spring`). */
+    private partMemberIn(expr: ts.Expression): { name: string; of: "wheel" | NavKind } | null {
+        if (this.classes.physics !== 3 && !this.classes.usesNav.size) return null;
         for (let at = expr; ts.isPropertyAccessExpression(at); at = at.expression) {
             const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(at.expression));
             const own = ownName(this.checker, type.getSymbol());
             if (own === "Physics3D.WheelCollider") return { name: at.name.text, of: "wheel" };
-            if (own === "PurrNavMeshAgent") return { name: at.name.text, of: "agent" };
+            const nav = navNamed(own);
+            if (nav) return { name: at.name.text, of: nav };
         }
         return null;
     }
@@ -1548,11 +1581,11 @@ class Writer {
             }
             const part = expr && this.partMemberIn(expr);
             if (part) {
-                // Reached from a parameter, an object of the page's or a variable: a wheel or an agent is the match's wherever it is
+                // Reached from a parameter, an object of the page's or a variable: a wheel, an agent or an obstacle is the match's wherever it is
                 if (write) {
                     this.problems.push(problemAt("PTS0009", node,
                         `${part.name} is read-only here. Change it in @simulate or store a @local value.`));
-                } else if (part.of === "wheel" ? WHEEL_CHANGES.has(part.name) : Object.hasOwn(AGENT_METHODS, part.name)) {
+                } else if (part.of === "wheel" ? WHEEL_CHANGES.has(part.name) : Object.hasOwn(NAV_PARTS[part.of].methods, part.name)) {
                     this.problems.push(problemAt("PTS0007", node, `Call ${part.name} in @simulate: it changes the ${part.of}, which is the match's.`));
                 }
             } else if (expr && ts.isPropertyAccessExpression(expr)) {
@@ -1679,8 +1712,8 @@ function entityBindingOf(ent: SimEntity): Binding {
         ? { key: s.key, kind: "simulated" as const, simulated: s.cls.name }
         : s.kind === "animator"
             ? { key: s.key, kind: "component" as const, componentName: "Animator.Animated" }
-        : s.kind === "agent"
-            ? { key: s.key, kind: "component" as const, componentName: AGENT_COMPONENT }
+        : s.kind === "agent" || s.kind === "obstacle"
+            ? { key: s.key, kind: "component" as const, componentName: NAV_PARTS[s.kind].component }
             : {
                 key: s.key, kind: "component" as const, componentName: s.part && s.tsName === "TilemapCollider" ? s.purr : s.schemaName, ...(s.part ? { part: s.part.kept } : {}),
             });

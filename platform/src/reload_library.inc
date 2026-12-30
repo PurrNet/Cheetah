@@ -850,6 +850,7 @@ static bool room_takes(const purr_host_game *next, char *why, const size_t size)
 {
     const purr_host_game *old = purr_run_game;
     const char *refusal = purr_session_consensus_refusal(next->game, purr_run_rate());
+    if (!refusal) refusal = purr_session_rebuild_refusal(purr_run_session, next->game);
     if (!refusal && !same_data(next)) refusal = carries_nothing(next);
     if (refusal) {
         snprintf(why, size, "%s", refusal);

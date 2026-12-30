@@ -9,7 +9,7 @@
 //
 // Three names have a value without a line that says so. A parameter that's only read is one from when the code was called,
 // a foreach's variable from when its turn began, and what an `out` argument or an `is` names from when that was asked. So
-// each is a local of the code's own, whose value is copied as any local's is (own_params, own_element, own_outs).
+// each is a local of the code's own, whose value is copied as any local's is (own_read, own_element, own_outs).
 
 // Whether the code being checked is of a language whose lists and structs are values, in a game that keeps objects
 static bool copies_objects(const checker *c)
@@ -110,7 +110,7 @@ static str handed_name(const str name)
 }
 
 // Before the code `m` is checked: each parameter it only reads, whose value has objects in it, is a local
-static void own_params(const checker *c, decl *m)
+static void own_read(const checker *c, decl *m)
 {
     if (!copies_objects(c) || !m->body || m->body->kind != S_BLOCK || m->is_worker || m->generic_of == c->prog->object_parts) return;
     bool any = false;
@@ -291,7 +291,7 @@ static void copy_in(checker *c, expr *e, const bool kept)
             if (!arg || e->compare[0]) continue; // (`items.Sort(a, b) { ... }`: the names its block has)
             const param *p = e->method && i < e->method->params.count ? &e->method->params.items[i] : NULL;
             const bool place = arg->is_out || (p && (p->mode == PARAM_MUT || p->names_object)) || (!p && only_reads(e))
-                || (p && !objects_unit(c->prog, e->method->unit) && run - element_runs(arg) == 0); // (Its code copies it: own_params)
+                || (p && !objects_unit(c->prog, e->method->unit) && run - element_runs(arg) == 0); // (Its code copies it: own_read)
             copy_in(c, arg, !place);
             if (p && (p->mode == PARAM_MUT || p->names_object)) change_in(c, arg, true);
         }

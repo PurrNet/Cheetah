@@ -1,3 +1,5 @@
+settings { earlyInputs = false; } // A guess goes on until the tick is confirmed
+
 struct Details { bool fire; int level = 7; }
 
 float Fade(float value) { return Math.Max(0, value - 1); }

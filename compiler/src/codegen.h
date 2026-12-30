@@ -14,11 +14,6 @@ typedef struct game_info {
     char **asset_paths;
     int asset_count;
     double collision_bytes; // What the game's own collision meshes and terrain come to, cooked (collision_room_codegen.inc)
-    // Every file its assets are made of (a glob's matches one by one, a .gltf's buffers, a fetched URL's copy) and its
-    // .tweaks files, with codegen_options.list_read: malloc'd as asset_paths are, in pairs. The first of a pair is the
-    // source file whose asset it is, "" for a file that is in the game's folder whichever source names it.
-    char **read_files;
-    int read_count; // Of both, twice as many as there are files
 } game_info;
 
 // What the CLI hashed of the game's C and of the symbols it builds with (compiler/cli/build.c), for the simulation's
@@ -81,10 +76,6 @@ typedef struct codegen_options {
     bool strip_server_assets; // Explicit closed-world promise for the simulation asset closure.
     sb *externs;             // If set, gets the C function of each extern function, a line each (for purr's checks).
     game_info *info;         // If set, gets what purr needs of the game's settings.
-    bool list_read;          // ...with the files it's made of (game_info.read_files), for its source (purr replay --source)
-    // The identity the program says in place of its own, 64 hex digits: a match built again from its source is the
-    // match it was, whichever purr builds it. `info` still gets its own.
-    const char *simulation;
     bool outline;            // Instead of the schedule, print what it declares, as JSON (purrc --outline: print_outline).
     sb *outline_to;          // If set, gets that JSON too as the game generates, once it's checked.
     bool local_uses;         // Instead of the schedule, print what the code does with local fields, as JSON (purrc --local-uses: print_local_uses).

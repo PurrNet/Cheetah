@@ -343,7 +343,7 @@ event(PlayerJoined joined) First(mut Ending ending) { ending.outcome.winner = jo
     const other = await replay(plain, desktop, "--dev");
     assert.equal(other.code, 1);
     assert.equal(other.bytes, null);
-    assert.match(other.said, new RegExp(`is simulation ${dev}, not ${desktop}, so nothing was written\\. Build the game again`));
+    assert.match(other.said, new RegExp(`is simulation ${dev}, not ${desktop}, so no replay file was written\\. Build the game again`));
 
     // A game with a package's C, and one that doesn't compile
     const solid = game("solid", "", "box3d\n");

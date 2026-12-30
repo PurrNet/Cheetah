@@ -1617,6 +1617,58 @@ void b3Joint_SetSpringRotationTarget( b3JointId jointId, b3Quat relativeBodyRota
 }
 #endif
 
+// Purr: how far a joint's two sides are from where it holds them, as the step begins
+static float b3GetJointTear( const b3JointSim* joint )
+{
+	b3Vec3 d;
+	switch ( joint->type )
+	{
+		case b3_revoluteJoint:
+			d = b3Add( joint->revoluteJoint.deltaCenter, b3Sub( joint->revoluteJoint.frameB.p, joint->revoluteJoint.frameA.p ) );
+			return b3Length( d );
+		case b3_sphericalJoint:
+			d = b3Add( joint->sphericalJoint.deltaCenter, b3Sub( joint->sphericalJoint.frameB.p, joint->sphericalJoint.frameA.p ) );
+			return b3Length( d );
+		case b3_weldJoint:
+			d = b3Add( joint->weldJoint.deltaCenter, b3Sub( joint->weldJoint.frameB.p, joint->weldJoint.frameA.p ) );
+			return b3Length( d );
+
+		case b3_prismaticJoint:
+		{
+			const b3PrismaticJoint* j = &joint->prismaticJoint;
+			b3Vec3 d = b3Add( j->deltaCenter, b3Sub( j->frameB.p, j->frameA.p ) );
+			float along = b3Dot( b3RotateVector( j->frameA.q, b3Vec3_axisX ), d );
+			float beside = sqrtf( b3MaxFloat( b3LengthSquared( d ) - along * along, 0.0f ) );
+			float beyond = j->enableLimit ? b3MaxFloat( j->lowerTranslation - along, along - j->upperTranslation ) : 0.0f;
+			return b3MaxFloat( beside, beyond );
+		}
+		case b3_wheelJoint:
+		{
+			const b3WheelJoint* j = &joint->wheelJoint;
+			b3Vec3 d = b3Add( j->deltaCenter, b3Sub( j->frameB.p, j->frameA.p ) );
+			float along = b3Dot( b3RotateVector( j->frameA.q, b3Vec3_axisX ), d );
+			float beside = sqrtf( b3MaxFloat( b3LengthSquared( d ) - along * along, 0.0f ) );
+			float beyond = j->enableSuspensionLimit ? b3MaxFloat( j->lowerSuspensionLimit - along, along - j->upperSuspensionLimit ) : 0.0f;
+			return b3MaxFloat( beside, beyond );
+		}
+
+		case b3_distanceJoint:
+		{
+			const b3DistanceJoint* j = &joint->distanceJoint;
+			float length = b3Length( b3Add( j->deltaCenter, b3Sub( j->anchorB, j->anchorA ) ) );
+			bool springs = j->enableSpring && ( j->minLength < j->maxLength || j->enableLimit == false );
+			if ( springs )
+			{
+				return j->enableLimit ? b3MaxFloat( j->minLength - length, length - j->maxLength ) : 0.0f;
+			}
+			return b3AbsFloat( length - j->length );
+		}
+
+		default:
+			return 0.0f;
+	}
+}
+
 void b3PrepareJoint( b3JointSim* joint, b3StepContext* context )
 {
 	// Clamp joint hertz based on the time step to reduce jitter.
@@ -1662,6 +1714,31 @@ void b3PrepareJoint( b3JointSim* joint, b3StepContext* context )
 
 		default:
 			B3_ASSERT( false );
+	}
+
+	// Purr: a joint pulls its sides together the faster the further they are apart, which for ones that code moved far from each
+	// other is so fast that what they're on is thrown away. Past half a meter it's no faster than at half a one
+	float tear = b3GetJointTear( joint );
+	float most = 0.5f * b3GetLengthUnitsPerMeter();
+	if ( tear > most )
+	{
+		joint->constraintSoftness.biasRate *= most / tear;
+		if ( joint->type == b3_wheelJoint )
+		{
+			joint->wheelJoint.suspensionSoftness.biasRate *= most / tear;
+		}
+		if ( joint->type == b3_weldJoint )
+		{
+			// (It has its own copies)
+			if ( joint->weldJoint.linearHertz == 0.0f )
+			{
+				joint->weldJoint.linearSpring = joint->constraintSoftness;
+			}
+			if ( joint->weldJoint.angularHertz == 0.0f )
+			{
+				joint->weldJoint.angularSpring = joint->constraintSoftness;
+			}
+		}
 	}
 }
 

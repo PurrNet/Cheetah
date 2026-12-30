@@ -5,6 +5,7 @@
 
 #define ASKS_MOST 8u          // Joins, connects and opens on their way at once: past that the first is over
 #define OPEN_WAIT_SECONDS 20.0 // An open match that has no room by then: the one who asked is told, and the match goes on
+#define PORT_WAIT_SECONDS 5.0  // ...and one on a port that was said, which others find it by: it's open then without one
 
 typedef struct session_ask {
     uint32_t number; // purr_embed_request's
@@ -125,7 +126,7 @@ static void look_at_session(void)
 {
     // The match this machine is in: the one that was told, another, or none. One that changes hands meanwhile is the same
     const purr_session_status s = purr_session_status_of(purr_run_session);
-    const uint64_t match = purr_session_data_generation(purr_run_session);
+    const uint64_t match = purr_session_generation(purr_run_session);
     const bool connected = s.client.state == PURR_SESSION_CONNECTED, moving = purr_session_changing_hands(purr_run_session);
     const bool stays = tells.in && (connected || moving) && tells.connects == purr_run_connects;
 
@@ -178,16 +179,22 @@ static void look_at_session(void)
             if (match != ask->match || (!ask->played && s.client.player.id)) ask_over(i, true, PURR_DISCONNECT_LEFT, NULL);
             else i++;
         } else if (tells.room[0]) {
-            ask_over(i, true, PURR_DISCONNECT_LEFT, NULL);
-        } else if (s.server && s.open && ask->port && purr_platform_room_why()[0]) {
-            ask_over(i, true, PURR_DISCONNECT_LEFT, purr_platform_room_why()); // On its port, which is what was asked for
+            char text[PURR_MESSAGE_BYTES] = "";
+            if (ask->port && purr_run_port_missed) port_missed(text, tells.room, "");
+            ask_over(i, true, PURR_DISCONNECT_LEFT, text);
         } else if (s.server && s.open) {
             if (ask->since == 0.0) ask->since = purr_run_heard_now > 0.0 ? purr_run_heard_now : 1e-9;
-            if (purr_platform_room_why()[0]) ask_over(i, false, PURR_DISCONNECT_FAILED, purr_platform_room_why());
-            else if (purr_run_heard_now - ask->since > OPEN_WAIT_SECONDS) {
-                ask_over(i, false, PURR_DISCONNECT_FAILED,
-                         "No room code came in 20 seconds. Check the internet connection.");
-            } else i++;
+            const double waited = purr_run_heard_now - ask->since;
+            const bool there = ask->port && purr_run_on_port(); // On its port, which is what was asked for
+            const char *none = purr_platform_room_why();
+            if (!none[0] && there) none = purr_platform_room_unreached();
+            if (!none[0] && there && waited > PORT_WAIT_SECONDS)
+                none = "No room code yet. Check the internet connection. Players can join by this computer's address.";
+            if (!none[0] && waited > OPEN_WAIT_SECONDS) none = "No room code came in 20 seconds. Check the internet connection.";
+            char text[PURR_MESSAGE_BYTES] = "";
+            if (ask->port && purr_run_port_missed) port_missed(text, "", none);
+            if (none[0]) ask_over(i, there, there ? PURR_DISCONNECT_LEFT : PURR_DISCONNECT_FAILED, text[0] ? text : none);
+            else i++;
         } else i++;
     }
 }
@@ -201,7 +208,7 @@ static session_ask ask_begin(const purr_session_request *request)
         .kind = request->kind,
         .gone = s.disconnects,
         .played = s.client.player.id != 0u,
-        .match = purr_session_data_generation(purr_run_session),
+        .match = purr_session_generation(purr_run_session),
         .port = request->port != PURR_PORT_UNSAID,
     };
 }

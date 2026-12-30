@@ -1,0 +1,3 @@
+// expect: earlyInputs needs 'prediction = Prediction.Rollback;': Prediction.Delay doesn't predict what other players do
+settings { earlyInputs = true; prediction = Prediction.Delay; }
+scene Main { }

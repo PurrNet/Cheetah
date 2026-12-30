@@ -317,13 +317,13 @@ void CheckPlay(UGameInstance* Game, UWorld* World)
 
 // The Play button itself, in a whole editor with no window (-RenderOffScreen): `Automation RunTests Purr.Play`
 
-DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FPurrPlayed, FAutomationTestBase*, Test, double, Until);
+DEFINE_LATENT_AUTOMATION_COMMAND_TWO_PARAMETER(FPurrPlayed, FAutomationTestBase*, Test, FPurrPatience, Patience);
 
 bool FPurrPlayed::Update()
 {
 	UWorld* World = GEditor->PlayWorld;
 	UPurrMatch* Match = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UPurrMatch>() : nullptr;
-	if ((!Match || Match->GetTick() < 30) && FPlatformTime::Seconds() < Until)
+	if (!Patience.IsOver(Match != nullptr) && (!Match || Match->GetTick() < 30))
 	{
 		return false;
 	}
@@ -341,6 +341,11 @@ bool FPurrPlayed::Update()
 			IConsoleManager::Get().ProcessUserConsoleInput(TEXT("cheetah.SetLabel \"ready now\" true"), *GLog, World);
 			Test->TestTrue(TEXT("a local command reaches the live hero immediately"), Heroes[0]->LocalFov == 60.f);
 			Test->TestTrue(TEXT("a static local command needs no HUD instance"), ALocalHud::LastLabel == TEXT("ready now"));
+			// As Unreal has its arguments before 5.8
+			ALocalHud::LastLabel.Reset();
+			IConsoleObject* SetLabel = IConsoleManager::Get().FindConsoleObject(TEXT("cheetah.SetLabel"));
+			if (SetLabel && SetLabel->AsCommand()) SetLabel->AsCommand()->Execute({ TEXT("\"all"), TEXT("set"), TEXT("now\""), TEXT("true") }, World, *GLog);
+			Test->TestTrue(TEXT("text between quotes is one argument where Unreal split it"), ALocalHud::LastLabel == TEXT("all set now"));
 		}
 	}
 	return true;
@@ -394,7 +399,7 @@ static int32 HeroLine(const TCHAR* Part)
 	return Lines.IndexOfByPredicate([Part](const FString& Line) { return Line.Contains(Part); }) + 1;
 }
 
-DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FPurrReloaded, FAutomationTestBase*, Test, double, Until, int32*, Tick);
+DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FPurrReloaded, FAutomationTestBase*, Test, FPurrPatience, Patience, int32*, Tick);
 
 bool FPurrReloaded::Update()
 {
@@ -411,7 +416,7 @@ bool FPurrReloaded::Update()
 		*Tick = Match->GetTick();
 		Test->TestTrue(TEXT("the source is saved"), SaveHero(TEXT("Stance = Step.IsZero() ? EStance::Standing"), TEXT("Stance = Step.IsZero() ? EStance::Running")));
 	}
-	if (Heroes[0]->Stance != EStance::Running && FPlatformTime::Seconds() < Until)
+	if (!Patience.IsOver(true) && Heroes[0]->Stance != EStance::Running)
 	{
 		return false;
 	}
@@ -615,11 +620,11 @@ static const FPurrMistake NoName = { nullptr, TEXT("[BP_Wrong: Set Timer by Func
 
 static FString NamedPurr; // The one this run builds with, which its environment names before any preference
 
-DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FPurrPlayEnded, FAutomationTestBase*, Test, double, Until, const FPurrMistake*, Mistake);
+DEFINE_LATENT_AUTOMATION_COMMAND_THREE_PARAMETER(FPurrPlayEnded, FAutomationTestBase*, Test, FPurrPatience, Patience, const FPurrMistake*, Mistake);
 
 bool FPurrPlayEnded::Update()
 {
-	if (GEditor->PlayWorld && FPlatformTime::Seconds() < Until)
+	if (!Patience.IsOver(false) && GEditor->PlayWorld)
 	{
 		return false;
 	}
@@ -659,11 +664,11 @@ bool FPurrPlayTest::RunTest(const FString&)
 	Level->SpawnActor<ABag>();
 	TestAction(TEXT("IA_Lift"), EInputActionValueType::Axis1D);
 	ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
-	ADD_LATENT_AUTOMATION_COMMAND(FPurrPlayed(this, FPlatformTime::Seconds() + 60));
+	ADD_LATENT_AUTOMATION_COMMAND(FPurrPlayed(this, FPurrPatience{ 60 }));
 	ADD_LATENT_AUTOMATION_COMMAND(FPurrRecorded(this, MakeShared<int32>(0)));
 	static int32 Tick;
 	Tick = 0;
-	ADD_LATENT_AUTOMATION_COMMAND(FPurrReloaded(this, FPlatformTime::Seconds() + 90, &Tick));
+	ADD_LATENT_AUTOMATION_COMMAND(FPurrReloaded(this, FPurrPatience{ 90 }, &Tick));
 	ADD_LATENT_AUTOMATION_COMMAND(FPurrTraveled(this, MakeShared<FTraveling>()));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([] {
@@ -674,13 +679,13 @@ bool FPurrPlayTest::RunTest(const FString&)
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
-	ADD_LATENT_AUTOMATION_COMMAND(FPurrPlayEnded(this, FPlatformTime::Seconds() + 90, nullptr));
+	ADD_LATENT_AUTOMATION_COMMAND(FPurrPlayEnded(this, FPurrPatience{ 90 }, nullptr));
 	for (const FPurrMistake* Mistake : { &NoFunction, &NoLoop, &NoName })
 	{
 		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Mistake] { return Mistake->Make(); }));
 		ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false));
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));
-		ADD_LATENT_AUTOMATION_COMMAND(FPurrPlayEnded(this, FPlatformTime::Seconds() + 150, Mistake));
+		ADD_LATENT_AUTOMATION_COMMAND(FPurrPlayEnded(this, FPurrPatience{ 150 }, Mistake));
 	}
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([] { bWrong = false; return true; }));
 	return true;

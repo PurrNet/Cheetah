@@ -16,6 +16,7 @@
 #include "K2Node_MatchCommand.h"
 #include "K2Node_MatchEvent.h"
 #include "K2Node_MatchViewCall.h"
+#include "K2Node_PacketEvent.h"
 #include "K2Node_StateMachine.h"
 #include "K2Node_Timeline.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -25,6 +26,7 @@
 #include "Engine/SCS_Node.h"
 #include "Engine/TimelineTemplate.h"
 #include "Engine/SimpleConstructionScript.h"
+#include "NavModifierComponent.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PurrAnimator.h"
 #include "PurrAssetRows.h"
@@ -529,6 +531,10 @@ FPurrBlueprints::ERuns FPurrBlueprints::WhoRuns(const UClass* Class, const UEdGr
 	{
 		return Heard->bLocal ? ERuns::Machine : ERuns::Match;
 	}
+	if (Event->IsA<UK2Node_PacketEvent>())
+	{
+		return ERuns::Machine;
+	}
 	const FName Name = CastChecked<UK2Node_Event>(Event)->GetFunctionName();
 	const bool bMatch = Known.Contains({ Class, Name }) || Algo::AnyOf(SimulatedEvents, [Name](const FSimulatedEvent& Is) { return Name == Is.Name; });
 	const UK2Node_MatchCommand* Asks = UK2Node_MatchCommand::Of(Event);
@@ -850,6 +856,10 @@ FString FPurrBlueprints::Text(const FWritten& Class, FNodes& Nodes) const
 			else if (Node->ComponentClass && Node->ComponentClass->IsChildOf(USceneComponent::StaticClass())) // In the match where a graph asks where it is, moves it, or turns its collision off or on
 			{
 				Put(FString::Printf(TEXT("	UPROPERTY() %s* %s;"), FPurrBodies::TypeOf(Node->ComponentClass), *Purr::CodeName(Node->GetVariableName().ToString())));
+			}
+			else if (Node->ComponentClass && Node->ComponentClass->IsChildOf(UNavModifierComponent::StaticClass()))
+			{
+				Put(FString::Printf(TEXT("	UPROPERTY() UNavModifierComponent* %s;"), *Purr::CodeName(Node->GetVariableName().ToString())));
 			}
 			else if (Node->ComponentClass && Node->ComponentClass->IsChildOf(USimulatedComponent::StaticClass()))
 			{

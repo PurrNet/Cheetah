@@ -756,6 +756,7 @@ bool program_simulation_digests(const program *prog, uint8_t out[32], const bool
     number(&w, prog->host_migration);
     number(&w, prog->owners_alone);
     number(&w, prog->delay_prediction);
+    number(&w, prog->late_inputs); // A room's players all hear the others early, or none does
     number(&w, prog->visibility_state != NULL);
     if (prog->visibility_state) { recipient_state_schema(&w); listener_wire(&w); }
     number(&w, prog->start_scenes.count);

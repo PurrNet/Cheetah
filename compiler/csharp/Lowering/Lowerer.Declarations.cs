@@ -387,9 +387,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 Begin(syntax, "method");
                 Line(2, "get");
-                Line(2, "{");
-                Line(3, "return " + Expression(syntax.ExpressionBody.Expression) + ";");
-                Line(2, "}");
+                Body(syntax.ExpressionBody, 2);
             }
             foreach (var accessor in syntax.AccessorList?.Accessors ?? default)
             {
@@ -397,13 +395,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (accessor.IsKind(SyntaxKind.GetAccessorDeclaration) && symbol.ContainingType.TypeKind == TypeKind.Struct && WritesOwnFields(accessor, symbol.ContainingType))
                     Report(accessor, "PCS0157", $"Reading `{symbol.Name}` changes `{symbol.ContainingType.Name}`, which a `get` can't in simulated code. Make it a method: `public {symbol.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} Take{symbol.Name}()`.");
                 Line(2, accessor.Keyword.Text);
-                Line(2, "{");
-                if (accessor.ExpressionBody != null)
-                    Line(3, (accessor.Keyword.Text == "get" ? "return " : "") + Expression(accessor.ExpressionBody.Expression) + ";");
-                else if (accessor.Body != null)
-                    foreach (var statement in accessor.Body.Statements)
-                        Statement(statement, 3);
-                Line(2, "}");
+                Body(accessor, 2);
             }
             Line(1, "}");
         }

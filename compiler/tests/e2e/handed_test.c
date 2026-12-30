@@ -29,6 +29,7 @@ static const said wanted[] = {
     {"Unchanged", 16, 4, {50, 50, 50, 50}},
     {"Takes", 17, 6, {45, 40, 3535, 45, 40, 3535}},
     {"TakesOther", 18, 12, {45, 40, 3535, 35, 35, 30, 50, 50, 5050, 50, 50, 50}},
+    {"Lends", 19, 8, {11, 22, 45, 12, 11, 22, 45, 12}},
 };
 
 PURR_TEST(handed_a_component_itself)
@@ -40,7 +41,7 @@ PURR_TEST(handed_a_component_itself)
         purr_world *w = run ? &snapshot : &world;
         int from = 0;
         size_t next = 0;
-        for (int tick = 0; tick <= 19; tick++) { // (The game's first is 0)
+        for (int tick = 0; tick <= 20; tick++) { // (The game's first is 0)
             purr_world_tick(w);
             const int had = (int)purr_list_count(w->Said.all) - from;
             const said *one = next < sizeof wanted / sizeof wanted[0] && wanted[next].tick == tick ? &wanted[next++] : NULL;

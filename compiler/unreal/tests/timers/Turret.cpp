@@ -116,6 +116,23 @@ void ATwinTurret::FireSecond()
 	}
 }
 
+void AFlareTurret::Lights()
+{
+	FTimerHandle Unused;
+	GetWorldTimerManager().SetTimer(Unused, this, &AFlareTurret::Flare, 0.1f, true);
+}
+
+void AFlareTurret::Fire()
+{
+	Super::Fire();
+	UE_LOG(LogTemp, Display, TEXT("%d: with a flare"), Number);
+}
+
+void AFlareTurret::Flare()
+{
+	Tocks++;
+}
+
 void AJammer::Jam()
 {
 	Age++;

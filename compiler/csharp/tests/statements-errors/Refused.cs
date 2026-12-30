@@ -107,7 +107,6 @@ public static class Game
         var (px, py) = new Point(); // expect: PCS0133
         if ((box.at, 1) == (Vector3.zero, 1)) box.total++; // expect: PCS0133
         (i, box.items[i]) = (1, 2); // expect: PCS0133
-        (box.items[i], box.total) = (1, Next(ref i)); // expect: PCS0133
         (Level, a) = (1, 2); // expect: PCS0133
         var made = ((a, i) = (1, 2)); // expect: PCS0133
         box.total += px + py + made.Item1;

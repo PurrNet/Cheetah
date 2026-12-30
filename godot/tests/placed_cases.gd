@@ -205,7 +205,7 @@ func _in_3d() -> void:
 	var lower := _lower(root, [])
 	_has("a 3D scene with no simulated script", lower, ["Transform { localPosition = float3(1.0, 2.0, 3.0)",
 		"Duel.Player { health = 40, team = Duel.Team(0), stats = Duel.Stats { armor = 3.5, inner = Duel.Inner { small = 6 } }", "Spin { speed = 0.25 }",
-		"node_1.Send(Godot.Links.Set0 { target = node_0, seen = [node_0, node_0] });", "Spin { speed = 1.0 }", "// Knight/Arm"])
+		"node_1.Send(GodotLinks.Set0 { target = node_0, seen = [node_0, node_0] });", "Spin { speed = 1.0 }", "// Knight/Arm"])
 	_check("a node goes with the one above it, for its component alone", lower.text.contains(".SetParent(") and lower.text.contains("under Knight"), lower.text)
 	_check("scenery stays out of the match", not lower.text.contains("// Scenery"), lower.text)
 	_check("the runner is told of each component's node", lower.components.map(func(c: Dictionary) -> String: return c.path + " " + c["class"])
@@ -245,7 +245,7 @@ func _simulated() -> void:
 	var lower := _lower(root, [fighter, tank, calls])
 	_has("simulated code that uses one", lower, [
 		"placedFighter.living = Duel.Alive(world.Get<Duel.Player>(placedFighter.foe)) && world.Has<Duel.Player>(placedFighter.foe);",
-		"Godot.Shared_Duel_Harden(world, placedFighter.foe, 1.5);", "Godot.CountDuel_Player(everyDuel_Player)",
+		"Godot.Shared_Duel_Harden(world, placedFighter.foe, 1.5);", "Count_Duel_Player(everyDuel_Player)",
 		"world.Edit<Duel.Player>(given_p, edited_p) { Duel.Harden(edited_p, given_by); }",
 		"world.Edit<Duel.Player>(given_p, edited_p) { result = Duel.Heal(edited_p, given_by, given_side); }",
 		"world.Edit<Duel.Player>(placedFighter.foe, edited) { edited.health -= 1; }", "edited.stats.armor += 1.0;", "query (with Duel.Player) everyDuel_Player",

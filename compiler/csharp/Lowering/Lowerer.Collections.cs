@@ -99,19 +99,21 @@ namespace PurrNet.Cheetah.CSharp
             "}\n";
 
         // `Queue<T>` or `Stack<T>` as the simulation names it, with its struct written into the game.
-        string QueueOrStackType(INamedTypeSymbol type, SyntaxNode at)
+        string QueueOrStackType(INamedTypeSymbol type, SyntaxNode at) => QueueOrStackOf(type, TypeName(type.TypeArguments[0], at));
+
+        string QueueOrStackOf(INamedTypeSymbol type, string of)
         {
             if (IsQueue(type))
                 Use("Queue", QueueCode);
             else
                 Use("Stack", StackCode);
-            return type.Name + "<" + TypeName(type.TypeArguments[0], at) + ">";
+            return type.Name + "<" + of + ">";
         }
 
         // `new Queue<T>()`, `new Stack<T>(items)`: empty, or holding a list's elements in its order.
         string NewQueueOrStack(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type, SeparatedSyntaxList<ArgumentSyntax> args)
         {
-            string name = QueueOrStackType(type, creation);
+            string name = TypeOf(GodotGoesTo(creation, model), type, creation);
             if (creation.Initializer != null && creation.Initializer.Expressions.Count > 0)
                 return RefuseAt(creation.Initializer, "PCS0551", $"A {type.Name} can't have a collection initializer. Add items after creating it, with `{(IsQueue(type) ? "Enqueue" : "Push")}`.");
             if (args.Count == 0)
@@ -356,6 +358,70 @@ namespace PurrNet.Cheetah.CSharp
             }
             Line(depth, "foreach (var " + item + " in " + source + ") " + on + "." + verb + "(" + item + ");");
         }
+
+        // ---- A loop whose body gives the place another list ----
+
+        // `foreach (var foe in foes) { ...; foes = foes.Where(f => f.hp > 0).ToList(); }`: C# goes on over the list it began
+        // with, which the simulation keeps in a local. False for any other loop. (One that changes its elements is DataLoop's)
+        bool LoopOverOld(ForEachStatementSyntax fe, int depth)
+        {
+            if (LoopCopied(fe) is ExpressionSyntax copied)
+            {
+                HeldLoop(fe, copied, ((MemberAccessExpressionSyntax)((InvocationExpressionSyntax)copied).Expression).Expression, depth);
+                return true;
+            }
+            var place = LoopStart(fe);
+            if (dataTaken.ContainsKey(place) || GivenOther(fe, place) is not SyntaxNode given)
+                return false;
+            // (The old one's own elements, changed: once the place has another, they are nowhere)
+            if (model.GetDeclaredSymbol(fe) is ILocalSymbol each && (IsShared(each.Type) && RowChanged(fe, place, each) || MapValue(place) is ITypeSymbol value && DataEvents(fe.Statement).Any(e => MayChangeValue(e, value, each))))
+            {
+                RefuseAt(given, HoldsChanged(each.Type) ? "PCS0536" : "PCS0403", $"`{Brief(given)}` gives `{place}` another {(IsCollection(model.GetTypeInfo(place).Type, "Dictionary") ? "dictionary" : "list")} while `foreach` is looping over it and changing what is in it. Do that after the loop.");
+                return true;
+            }
+            HeldLoop(fe, place, place, depth);
+            return true;
+        }
+
+        // The loop, over what `place`, which is as `of` is, has as it begins
+        void HeldLoop(ForEachStatementSyntax fe, ExpressionSyntax place, ExpressionSyntax of, int depth)
+        {
+            string local = LoopLocal(fe);
+            Line(depth, "{");
+            Line(depth + 1, TypeName(model.GetTypeInfo(of).Type, of) + " " + local + " = " + Expression(place) + ";");
+            dataTaken[place] = local;
+            Statement(fe, depth + 1);
+            dataTaken.Remove(place);
+            Line(depth, "}");
+        }
+
+        // `costs.ToArray()` and `(int[])costs.Clone()` that a loop goes over: written as `costs` (ArrayCall), which they are a
+        // copy of only where they are kept. Null where the loop's lines set no list and no element, and call nothing
+        ExpressionSyntax LoopCopied(ForEachStatementSyntax fe)
+        {
+            var copied = Strip(fe.Expression);
+            while (copied is CastExpressionSyntax cast)
+                copied = Strip(cast.Expression);
+            if (dataTaken.ContainsKey(copied) || !(copied is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "ToArray" or "Clone" } } } on, ArgumentList: { Arguments: { Count: 0 } } })
+                || !IsPlace(Strip(on.Expression)) || !IsShared(model.GetTypeInfo(on.Expression).Type))
+                return null;
+            return fe.Statement.DescendantNodesAndSelf().Any(n => n is InvocationExpressionSyntax)
+                || Writes(fe.Statement).Any(target => target.DescendantNodesAndSelf().Any(n => n is ElementAccessExpressionSyntax) || IsShared(model.GetTypeInfo(target).Type)) ? copied : null;
+        }
+
+        // The list or dictionary a loop goes over, or a chain on: `foes` of `foes.Where(...)`, `byId` of `byId.Values`.
+        ExpressionSyntax LoopStart(ForEachStatementSyntax fe)
+        {
+            var place = Strip(fe.Expression);
+            while (place is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && IsLinq(method) && method.ReducedFrom != null)
+                place = Strip(on.Expression);
+            return place is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Keys" or "Values" } } } part && model.GetSymbolInfo(part).Symbol is IPropertySymbol view && IsCollection(view.ContainingType, "Dictionary")
+                ? Strip(part.Expression) : place;
+        }
+
+        // The line in a loop's body that gives the place it goes over another list, where the loop goes on after it. Null for none.
+        SyntaxNode GivenOther(CommonForEachStatementSyntax loop, ExpressionSyntax place) =>
+            !IsPlace(place) || !IsShared(model.GetTypeInfo(place).Type) ? null : GivenAnother(place, DataEvents(loop.Statement)).FirstOrDefault(e => LoopEnds(e.Node, loop) == null)?.Node;
 
         // ---- Loops over a queue, a stack, a dictionary's keys and its values ----
 

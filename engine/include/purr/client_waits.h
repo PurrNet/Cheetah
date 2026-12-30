@@ -78,6 +78,10 @@ void purr_client_waits_free(purr_client_waits *l);
 void purr_client_waits_sum(const purr_client_wait_game *g, const purr_client_waits *l, uint64_t *of, uint32_t count);
 // Leaves out what isn't in a group marked `apart`
 void purr_client_waits_keep(const purr_client_wait_game *g, purr_client_waits *l, const uint8_t *apart, uint32_t groups);
+// Whether the server has the wait at `row` of a machine's own run as that has it: one it tells `recipient` of, in a group
+// whose sums were the same. `world` is in use (purr_client_wait_game.use)
+bool purr_client_waits_agreed(const purr_client_wait_game *g, const void *world, uint32_t kind, uint32_t row, purr_player_id recipient,
+                              const uint8_t *apart, uint32_t groups);
 // Leaves out those the other world has as well, where they aren't told: a machine's own, which nothing sent replaces
 void purr_client_waits_keep_told(purr_client_waits *l);
 

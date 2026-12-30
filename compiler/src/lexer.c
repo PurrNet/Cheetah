@@ -47,7 +47,7 @@ static const struct {
 static const char *const leading_words[] = {
     "asset", "async", "at", "build", "by", "cached", "chunk", "command", "const", "data", "dev", "entity", "enum",
     "event", "extern", "external", "extrapolate", "fails", "flags", "get", "given", "has", "in", "input", "local",
-    "lookup", "machine", "namespace", "offered", "offset", "operator", "out", "override", "ownership", "prefab",
+    "lookup", "loose", "machine", "namespace", "offered", "offset", "operator", "out", "override", "ownership", "prefab",
     "prepare", "previous", "query", "sample", "sanitize", "scene", "set", "settings", "shared", "struct", "tree", "tweak",
     "using", "verified", "view", "virtual", "where", "worker",
 };

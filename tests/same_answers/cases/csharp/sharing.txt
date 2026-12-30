@@ -406,3 +406,279 @@ public class It
         Say($"{b[0].items.Count}");
     }
 }
+
+### StructHandedElement: refused PCS0401
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static void Polish(ItBag it) { it.gems[0] = 9; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        Polish(bag);
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedBoth: refused PCS0401
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static void Earn(ItBag it) { it.coins++; it.gems.Add(5); }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        Earn(bag);
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedAdd: refused PCS0401
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static void Add(ItBag it) { it.gems.Add(5); }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        Add(bag);
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedOn: refused PCS0401
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static void Fill(List<int> all) { all.Add(5); }
+    static void Earn(ItBag it) { it.coins++; Fill(it.gems); }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        Earn(bag);
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedByName: refused PCS0401
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static void Polish(ItBag it) { var gems = it.gems; gems[0] = 9; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        Polish(bag);
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedArray: refused PCS0401
+public struct ItBag { public int coins; public List<int> gems; }
+public struct ItRow { public int[] gems; }
+public class It
+{
+    static void Polish(ItRow it) { it.gems[0] = 9; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        var row = new ItRow { gems = new int[2] };
+        Polish(row);
+        Say($"{row.gems[0]}");
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedMap: refused PCS0401
+public struct ItBag { public int coins; public List<int> gems; }
+public struct ItShop { public Dictionary<int, int> prices; }
+public class It
+{
+    static void Price(ItShop it) { it.prices[1] = 9; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        var shop = new ItShop { prices = new Dictionary<int, int>() };
+        Price(shop);
+        Say($"{shop.prices.Count}");
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedInside: refused PCS0401
+public struct ItBag { public int coins; public List<int> gems; }
+public struct ItChest { public ItBag bag; }
+public class It
+{
+    static void Polish(ItChest it) { it.bag.gems[0] = 9; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        var chest = new ItChest { bag = new ItBag { gems = new List<int> { 1 } } };
+        Polish(chest);
+        Say($"{chest.bag.gems[0]}");
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedField: refused PCS0401
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    public ItBag kept;
+    void Polish(ItBag it) { it.gems[0] = 9; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        kept = bag;
+        Polish(kept);
+        Say($"{kept.gems[0]}");
+    }
+}
+
+### StructHandedBackElsewhere: refused PCS0401
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static ItBag With(ItBag it, int gem) { it.coins++; it.gems.Add(gem); return it; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        var more = With(bag, 5);
+        Say($"{more.gems.Count}");
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedBack
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static ItBag With(ItBag it, int gem) { it.coins++; it.gems[0] = gem; return it; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        bag = With(bag, 5);
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedByRef
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static void Earn(ref ItBag it) { it.coins++; it.gems.Add(5); }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        Earn(ref bag);
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedCopied
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static int Earn(ItBag it) { it.gems = new List<int>(it.gems); it.gems.Add(5); return it.gems.Count; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        Say($"{Earn(bag)}");
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedValues
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static int Earn(ItBag it) { it.coins++; return it.coins + it.gems.Count; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        Say($"{Earn(bag)}");
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedBackTwice
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static ItBag With(ItBag it, int gem) { it.coins++; it.gems.Add(gem); return it; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        bag = With(With(bag, 5), 6);
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedBackAgain
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static ItBag With(ItBag it, int gem) { it.coins++; it.gems.Add(gem); return it; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        for (int i = 0; i < 3; i++) bag = With(bag, i);
+        var last = With(bag, 7);
+        Say($"{last.coins} {last.gems.Count}");
+    }
+}
+
+### StructHandedBackMade
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static ItBag With(ItBag it, int gem) { it.coins++; it.gems.Add(gem); return it; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        var made = With(new ItBag { gems = new List<int>() }, 5);
+        Say($"{made.coins} {made.gems.Count}");
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedBackExtension
+public struct ItBag { public int coins; public List<int> gems; }
+public static class ItBags { public static ItBag Plus(this ItBag it, int gem) { it.coins++; it.gems.Add(gem); return it; } }
+public class It
+{
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        bag = bag.Plus(5).Plus(6);
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedBackExtensionLost: refused PCS0401
+public struct ItBag { public int coins; public List<int> gems; }
+public static class ItBags { public static ItBag Plus(this ItBag it, int gem) { it.coins++; it.gems.Add(gem); return it; } }
+public class It
+{
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        bag.Plus(5).Plus(6);
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}
+
+### StructHandedBackPassed: refused PCS0401
+public struct ItBag { public int coins; public List<int> gems; }
+public class It
+{
+    static ItBag With(ItBag it, int gem) { it.coins++; it.gems.Add(gem); return it; }
+    static int Count(ItBag it) { return With(it, 5).gems.Count; }
+    void Run()
+    {
+        var bag = new ItBag { coins = 1, gems = new List<int> { 1, 2 } };
+        Say($"{Count(bag)}");
+        Say($"{bag.coins} {bag.gems.Count} {bag.gems[0]}");
+    }
+}

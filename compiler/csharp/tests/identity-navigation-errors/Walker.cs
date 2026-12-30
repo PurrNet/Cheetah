@@ -39,12 +39,6 @@ public class Walker : SimulatedIdentity
         if (NavMesh.CalculatePath(transform.position, target.position, NavMesh.AllAreas, path)) near = 2; // expect: PCS0108
     }
 
-    // An obstacle asked for
-    [Simulate]
-    void Blocked()
-    {
-        if (GetComponent<NavMeshObstacle>().carving) near = 3; // expect: PCS0510
-    }
 
     // How all of Unity's agents work, which isn't the match's to change
     [Simulate]

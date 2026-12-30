@@ -1,0 +1,101 @@
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Lane);
+    Spawn(Runner);
+}
+
+component Lane
+{
+    Entity<Runner> first;
+    Entity<Lane> next;
+    int? best;
+}
+
+component Runner
+{
+    Entity<Lane> lane;
+    Entity<Lane> spare;
+    Entity<Runner> rival;
+    List<Entity<Lane>> lanes = [];
+    int turn;
+}
+
+[Tick]
+system Runner_Found(mut Runner runner, mut World world)
+{
+    var at = Runner_Next();
+    if (!world.Has<Lane>(runner.lanes[at])) runner.lanes[at] = runner.spare;
+    var at2 = Runner_Next();
+    if (!world.Has<Lane>(runner.lanes[at2])) runner.lanes[at2] = Runner_Nearest();
+    var found = Runner_Nearest();
+    world.Edit<Lane>(found, lane)
+    {
+        if (!world.Has<Runner>(lane.first)) lane.first = runner.rival;
+    }
+    var found2 = world.Get<Lane>(Runner_Nearest()).next;
+    world.Edit<Lane>(found2, next)
+    {
+        if (!world.Has<Runner>(next.first)) next.first = Runner_Pick();
+    }
+    var found3 = runner.lanes[Runner_Next()];
+    world.Edit<Lane>(found3, lane)
+    {
+        if (!world.Has<Runner>(lane.first)) lane.first = Runner_Pick();
+    }
+    var found4 = Runner_Nearest();
+    world.Edit<Lane>(found4, lane)
+    {
+        if (lane.best == null) lane.best = Runner_Next();
+    }
+    if (runner.turn > 3)
+    {
+        var at3 = runner.turn++;
+        if (!world.Has<Lane>(runner.lanes[at3])) runner.lanes[at3] = runner.spare;
+    }
+}
+
+[Tick]
+system Runner_Plain(mut Runner runner, mut World world)
+{
+    if (!world.Has<Lane>(runner.lane)) runner.lane = runner.spare;
+    if (!world.Has<Lane>(runner.lanes[runner.turn])) runner.lanes[runner.turn] = runner.spare;
+    world.Edit<Lane>(runner.lane, lane)
+    {
+        if (!world.Has<Runner>(lane.first)) lane.first = Runner_Pick();
+    }
+}
+
+[Tick]
+system Runner_Asked(mut Runner runner, mut World world)
+{
+    runner.rival = (world.Has<Runner>(runner.rival) && UnityKept((Runner_Pick() at runner.rival), out var runner2) && world.Has<Runner>(runner2) ? runner2 : Entity<Runner>(this));
+    if (world.Has<Runner>(runner.rival) && UnityKept((Runner_Pick() at runner.rival), out var runner3) && world.Has<Runner>(runner3)) runner.turn = 0;
+    if (!(world.Has<Runner>(runner.rival) && UnityKept((Runner_Pick() at runner.rival), out var runner4) && world.Has<Runner>(runner4))) runner.turn = 1;
+    runner.lane = (UnityKept(Runner_Nearest(), out var lane) && world.Has<Lane>(lane) && world.Has<Lane>(world.Get<Lane>(lane).next) ? world.Get<Lane>(lane).next : runner.spare);
+}
+
+int Runner_Next() given (mut Runner runner)
+{
+    return runner.turn++ % 4;
+}
+
+Entity<Lane> Runner_Nearest() given (mut Runner runner)
+{
+    runner.turn++;
+    return runner.lane;
+}
+
+Entity<Runner> Runner_Pick() given (mut Runner runner)
+{
+    runner.turn++;
+    return runner.rival;
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}

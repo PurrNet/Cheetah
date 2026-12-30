@@ -1034,6 +1034,14 @@ static decl *find_method(const decl *d, const str name)
     return NULL;
 }
 
+// The method that a bare name means in the code being checked, which comes before any function of that name, as in C#: its own
+// type's. A lambda written in a method is that type's code too, though it has nothing to call one on (refuse_lambda_method)
+static decl *own_method(const checker *c, const str name)
+{
+    const decl *code = c->method && c->method->written_in ? c->method->written_in : c->method;
+    return code && !code->is_operator && !code->is_interpolate ? find_method(code->owner, name) : NULL;
+}
+
 static property *find_property(const decl *d, const str name)
 {
     if (d && d->placement_of) d = d->placement_of;
@@ -1086,7 +1094,7 @@ static bool same_package(const decl *a, const decl *b);
 // handlers are systems), and frags and verts.
 static bool same_name_kind(const decl *a, const decl *b)
 {
-    // A generic function and a plain one can share a name: the plain one wins where both take the arguments
+    // A generic function and a plain one can share a name: the plain one wins where both take the arguments as well
     const bool fa = a->kind == DECL_FUNCTION || a->kind == DECL_GENERIC, fb = b->kind == DECL_FUNCTION || b->kind == DECL_GENERIC;
     if (fa && fb) return true;
     return a->kind == b->kind && a->kind == DECL_SYSTEM;
@@ -1130,9 +1138,12 @@ static int signature_form(const int mode)
     return mode == PARAM_WITH ? 1 : mode == PARAM_WITHOUT ? 2 : mode == PARAM_QUERY ? 3 : 0;
 }
 
+// ...as its developer wrote it: a `with` stays one where a call reads what it only asked for (given.inc)
+static int written_mode(const param *p) { return p->given_bound ? PARAM_WITH : p->mode; }
+
 // Whether two parameter lists tell nothing apart: the same types in the same
-// order, and the same filters.
-static bool same_param_lists(const param *a, const int a_count, const param *b, const int b_count)
+// order, and the same filters, as they're written or as calls made them.
+static bool same_param_lists(const param *a, const int a_count, const param *b, const int b_count, const bool written)
 {
     int i = 0;
     int j = 0;
@@ -1142,16 +1153,39 @@ static bool same_param_lists(const param *a, const int a_count, const param *b, 
         if (i == a_count || j == b_count) return i == a_count && j == b_count;
         const param *p = &a[i++];
         const param *q = &b[j++];
-        if (signature_form(p->mode) != signature_form(q->mode) || p->ownership != q->ownership || p->scene != q->scene
+        if (signature_form(written ? written_mode(p) : p->mode) != signature_form(written ? written_mode(q) : q->mode) || p->ownership != q->ownership || p->scene != q->scene
             || p->verified != q->verified || p->placement_local != q->placement_local) return false;
         if (p->mode == PARAM_QUERY) {
-            if (!same_param_lists(p->query.items, p->query.count, q->query.items, q->query.count)) return false;
+            if (!same_param_lists(p->query.items, p->query.count, q->query.items, q->query.count, written)) return false;
         } else if (p->scene) {
             if (p->scene_of != q->scene_of) return false;
         } else if (!p->ownership && !same_type(p->type, q->type)) {
             return false;
         }
     }
+}
+
+// A declaration goes by the parameters it's written with: what purrc gives it for the calls it makes, and what its `given`
+// clause asks for, are none of those (given.inc). A function's stand in front of them, and a system's after.
+static const param *own_params(const decl *d) { return d->params.items + d->given_count; }
+
+static int own_param_count(const decl *d)
+{
+    int count = d->params.count;
+    while (d->kind == DECL_SYSTEM && count && d->params.items[count - 1].given) count--;
+    return count - d->given_count;
+}
+
+static bool same_own_params(const decl *a, const decl *b)
+{
+    return same_param_lists(own_params(a), own_param_count(a), own_params(b), own_param_count(b), true);
+}
+
+// ...but two that differ in what they're given are two: a call can say which function by its arguments' names, and
+// nothing calls a system
+static bool same_all_params(const decl *a, const decl *b)
+{
+    return same_own_params(a, b) && same_param_lists(a->params.items, a->params.count, b->params.items, b->params.count, false);
 }
 
 static bool params_have_errors(const param *params, const int count)
@@ -1180,7 +1214,7 @@ static void put_param_types(sb *out, const param *params, const int count)
             sb_put(out, ")");
             continue;
         }
-        if (p->mode == PARAM_WITH) sb_put(out, "with ");
+        if (written_mode(p) == PARAM_WITH) sb_put(out, "with ");
         if (p->mode == PARAM_WITHOUT) sb_put(out, "without ");
         if (p->verified) sb_put(out, "verified ");
         if (p->scene) sb_put(out, "scene ");
@@ -1198,7 +1232,7 @@ static void put_c_suffix(sb *out, const param *params, const int count)
         const param *p = &params[i];
         if (!in_signature(p)) continue;
         any = true;
-        sb_put(out, p->mode == PARAM_WITH ? "_with_" : p->mode == PARAM_WITHOUT ? "_without_" : "_");
+        sb_put(out, written_mode(p) == PARAM_WITH ? "_with_" : p->mode == PARAM_WITHOUT ? "_without_" : "_");
         if (p->verified) sb_put(out, "verified_");
         if (p->mode == PARAM_QUERY) {
             sb_put(out, "query");
@@ -1215,6 +1249,27 @@ static void put_c_suffix(sb *out, const param *params, const int count)
         }
     }
     if (!any) sb_put(out, "_void");
+}
+
+static void put_given_c_suffix(sb *out, const param *params, const int count, const int in_front, bool *any)
+{
+    for (int i = 0; i < count; i++) {
+        const param *p = &params[i];
+        if (p->mode == PARAM_QUERY) put_given_c_suffix(out, p->query.items, p->query.count, 0, any);
+        else if (in_signature(p) && (i < in_front || p->given || p->given_bound)) {
+            if (!*any) sb_put(out, "_given");
+            *any = true;
+            put_c_suffix(out, p, 1);
+        }
+    }
+}
+
+// Those it's written with, and then what it's given
+static void put_own_c_suffix(sb *out, const decl *d)
+{
+    bool any = false;
+    put_c_suffix(out, own_params(d), own_param_count(d));
+    put_given_c_suffix(out, d->params.items, d->params.count, d->given_count, &any);
 }
 
 // What tells two that share a name apart beside their parameters: the event each handles. Nothing calls a
@@ -1234,7 +1289,7 @@ static void settle_shared_name(const program *prog, decl *d)
     for (int k = 0; k < same.count && same.items[k] != d; k++) {
         const decl *other = same.items[k];
         if (params_have_errors(d->params.items, d->params.count) || params_have_errors(other->params.items, other->params.count)) continue;
-        if (!same_trigger(d, other) || !same_param_lists(d->params.items, d->params.count, other->params.items, other->params.count)) continue;
+        if (!same_trigger(d, other) || !same_all_params(d, other)) continue;
         char method[256];
         if (diag_from_csharp(d->at) && diag_csharp_method(d->at, d->name, method, sizeof method)) {
             diag_error(d->at, "another `%s` runs at the same moment with the same components. Rename one of them", method);
@@ -1262,8 +1317,7 @@ static void settle_shared_name(const program *prog, decl *d)
     // handles of what it spawns: causal_code)
     bool alone = !d->meets_function;
     for (int k = 0; k < same.count && alone; k++) {
-        alone = same.items[k] == d || same_trigger(d, same.items[k])
-             || !same_param_lists(d->params.items, d->params.count, same.items[k]->params.items, same.items[k]->params.count);
+        alone = same.items[k] == d || same_trigger(d, same.items[k]) || !same_all_params(d, same.items[k]);
     }
     if (!alone && d->is_handler && d->event) {
         sb_put(&suffix, "_on_");
@@ -1274,12 +1328,12 @@ static void settle_shared_name(const program *prog, decl *d)
     } else if (!alone && d->kind == DECL_SYSTEM) {
         sb_put(&suffix, d->is_view ? "_view" : "_system");
     }
-    put_c_suffix(&suffix, d->params.items, d->params.count);
+    put_own_c_suffix(&suffix, d);
     d->c_suffix = suffix.data;
     if (same.count < 2) return; // Alone of its kind: messages and tools have nothing to tell it from
     sb signature = {0};
     sb_printf(&signature, STR_FMT "(", STR_ARG(d->name));
-    put_param_types(&signature, d->params.items, d->params.count);
+    put_param_types(&signature, own_params(d), own_param_count(d));
     sb_put(&signature, ")");
     d->signature = signature.data;
 }
@@ -1290,7 +1344,7 @@ static const char *signature_of(const decl *d)
     if (d->signature) return d->signature;
     sb signature = {0};
     sb_printf(&signature, STR_FMT "(", STR_ARG(d->name));
-    put_param_types(&signature, d->params.items, d->params.count);
+    put_param_types(&signature, own_params(d), own_param_count(d));
     sb_put(&signature, ")");
     return signature.data;
 }
@@ -1327,7 +1381,7 @@ static bool signature_names(const program *prog, const unit *from, sig_item *ite
         sig_item *item = &items[i];
         const checker scoped = {.prog = (program *)prog, .unit = from};
         bind_alias_ref(&scoped, item->type_ref);
-        if (signature_form(item->mode) != signature_form(p->mode) || item->verified != p->verified) return false;
+        if (signature_form(item->mode) != signature_form(written_mode(p)) || item->verified != p->verified) return false;
         if (p->mode == PARAM_QUERY) {
             if (!signature_names(prog, from, item->query.items, item->query.count, p->query.items, p->query.count)) return false;
         } else if (!names_param_type(prog, from, item->type_name, p)) {
@@ -1388,10 +1442,18 @@ static decl *named_decl(const program *prog, const unit *from, decl *first, cons
         for (int k = 0; k < same.count; k++) diag_note("'%s'", signature_of(same.items[k]));
         return NULL;
     }
+    decl *meant = NULL;
     for (int k = 0; k < same.count; k++) {
         decl *d = same.items[k];
-        if (signature_names(prog, from, signature->items, signature->count, d->params.items, d->params.count)) return d;
+        if (!signature_names(prog, from, signature->items, signature->count, own_params(d), own_param_count(d))) continue;
+        if (meant) { // Two that only what their calls need tells apart, which nothing written says
+            diag_error(at, "'%s' is two systems, so this doesn't say which", signature_of(d));
+            diag_note("rename one of them");
+            return NULL;
+        }
+        meant = d;
     }
+    if (meant) return meant;
     sb written = {0};
     put_sig_items(&written, signature->items, signature->count);
     diag_error(at, "no '" STR_FMT "' takes (%s)", STR_ARG(first->name), written.data ? written.data : "");
@@ -1433,8 +1495,7 @@ static void check_shared_names(const checker *c, const decl_kind kind)
             if (strcmp(mine.data, theirs.data) == 0) met = other;
         }
         for (int j = 0; j < i && !met; j++) {
-            if (strcmp(names[j], names[i]) == 0 && (!same_trigger(d, shared.items[j]) || !same_param_lists(d->params.items, d->params.count,
-                    shared.items[j]->params.items, shared.items[j]->params.count))) met = shared.items[j];
+            if (strcmp(names[j], names[i]) == 0 && (!same_trigger(d, shared.items[j]) || !same_all_params(d, shared.items[j]))) met = shared.items[j];
         }
         if (!met) continue;
         diag_error(d->at, "'%s' and '%s' would have the same name in generated C, %s", signature_of(d),
@@ -2947,7 +3008,9 @@ static type resolve_prefab_of(const checker *c, const type_ref *r, const loc at)
     }
     decl *held = of.decl->placement_of ? of.decl->placement_of : of.decl;
     const type made = {TY_ENUM, prefab_values(c->prog), held};
-    bool any = !builds(c->prog); // (A package looked at alone has no game's prefabs)
+    // (A package looked at alone has no game's prefabs. In Godot's C# an empty field is the bake's to say, of the nodes that
+    // have one; where none does, its code never runs)
+    bool any = !builds(c->prog) || diag_host_of(arg->at) == DIAG_HOST_GODOT_CSHARP;
     for (int i = 0; !any && i < c->prog->prefab_valued.count; i++) any = prefab_value_names(c->prog, made, c->prog->prefab_valued.items[i]);
     if (!any && diag_from_csharp(arg->at)) {
         // A field typed by a simulated class (`public Mover playerPrefab;`) or by a component of a package's
@@ -4049,7 +4112,7 @@ static void note_unloads(const checker *c)
 static void record_change(const checker *c, const expr *e, const comp_mask comps, change_sites *sites)
 {
     note_touches(c, comps, e->object);
-    change_site s = {comps, NULL, NULL, e->local_world, NULL};
+    change_site s = {.comps = comps, .local = e->local_world, .entity = e->object, .code = reading_code(c)};
     entity_reach(c, e->object, &s.from, &s.spawn, &s.of);
     // (What an Add gives is mostly new to the entity: it's told by the entity, not by who has such components)
     const bool adds = sites == &c->prog->adds;
@@ -4117,7 +4180,7 @@ static void note_through_type(const checker *c, decl *of, const loc at)
 static void record_parent(const checker *c, const expr *e)
 {
     note_give(c, NULL, (str){0}, e->object, e->args.items[0]);
-    parent_site s = {.local = e->local_world, .at = e->at};
+    parent_site s = {.local = e->local_world, .at = e->at, .child = e->object, .parent = e->args.items[0], .code = reading_code(c)};
     entity_reach(c, e->object, &s.child_from, &s.child_spawn, &s.child_of);
     entity_reach(c, e->args.items[0], &s.parent_from, &s.parent_spawn, &s.parent_of);
     vec_push(c->prog->parent_sites, s);
@@ -5315,6 +5378,26 @@ static str up_to_name(const stmt *local, const loc from)
     return (str){local->name.ptr - before, local->name.len + before};
 }
 
+// Puts a local that an `out` argument declares in scope
+static void declare_out(checker *c, stmt *local)
+{
+    check_reserved(local->name, local->name_at);
+    if (name_declared(c, local->name)) {
+        diag_error(local->name_at, "'" STR_FMT "' is already declared", STR_ARG(local->name));
+        diag_note("write 'out " STR_FMT "' to assign the existing variable, or pick a new name",
+                  STR_ARG(local->name));
+        const str declares = up_to_name(local, local->at); // What editors offer: the name alone
+        if (declares.len > 0) suggest_replacement(declares, str_to_cstr(local->name));
+    }
+    vec_push(c->locals, local);
+}
+
+// ...and those of the block a call at an entity became, which are of the code around it
+static void declare_given_outs(checker *c, const stmt *block)
+{
+    for (int i = 0; i < block->given_outs.count; i++) declare_out(c, block->given_outs.items[i]);
+}
+
 // An argument written `out ...`, before the parameter it's for is known. A
 // declaration puts its local in scope, with its type if it writes one. `out
 // _`, where the code has nothing named `_`, and a declaration of that name
@@ -5349,17 +5432,7 @@ static void begin_out_arg(checker *c, expr *arg)
     if (local) {
         local->errors_before = diag_error_count();
         local->type = local->type_name.len ? method_type(c, type_ref_or_text(local->type_ref, local->type_name), local->type_qual_at, false) : T_ERR;
-        if (!local->discard) {
-            check_reserved(local->name, local->name_at);
-            if (name_declared(c, local->name)) {
-                diag_error(local->name_at, "'" STR_FMT "' is already declared", STR_ARG(local->name));
-                diag_note("write 'out " STR_FMT "' to assign the existing variable, or pick a new name",
-                          STR_ARG(local->name));
-                const str declares = up_to_name(local, local->at); // What editors offer: the name alone
-                if (declares.len > 0) suggest_replacement(declares, str_to_cstr(local->name));
-            }
-            vec_push(c->locals, local);
-        }
+        if (!local->discard && !local->given_outside) declare_out(c, local);
         arg->bind = BIND_LOCAL;
         arg->local = local;
         arg->type = local->type;
@@ -5453,22 +5526,34 @@ static int task_query_past(const decl *m, int i);
 static bool task_queries_passed(const checker *c, const expr *e, const decl *m, const int *param_of);
 static void task_queries_note(const decl *m);
 static expr *task_query_stand_in(const param *p, loc at);
+static int given_left(const expr *e, const decl *m); // given.inc
+static bool given_means(const expr *e, const decl *m);
+static void given_find_picks(checker *c, const expr *e);
+static bool given_picked(checker *c, const expr *e, const decl *first, const decl *m);
+
+// How many of a call's arguments, the first, are what its function is given and none of `m`'s parameters: a generic is
+// written without them, and each instantiation of it has them (given.inc)
+static int args_beside(const expr *e, const decl *m) { return e->given && m->kind == DECL_GENERIC ? e->given->put : 0; }
 
 // Which parameter of `m` each argument of a call is for, as in C#: in order,
 // then by name. `param_of` gets a parameter for each argument as written, or
 // -1. False when the arguments can't be `m`'s, which it says why unless `quiet`.
 // `leaves`: the call passes none of an async function's own queries, so the
-// arguments in order are for the parameters that aren't one.
+// arguments in order are for the parameters that aren't one. What `m` is given
+// and the call isn't known to pass (given_left) isn't said to be missing.
 static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool quiet, const bool leaves)
 {
     const int count = arg_params(m);
     const int own = leaves ? task_queries_own(m) : 0;
-    const int written = e->args.count;
+    const int written = e->args.count, beside = args_beside(e, m), left = given_left(e, m);
+    int past = left; // The parameters before the first the call passes, but for those it leaves out as a query
+    for (int k = 0; leaves && k < left; k++) past -= task_query_own(m, &m->params.items[k]);
     bool *given = arena_alloc(sizeof(bool) * (size_t)(count ? count : 1));
     bool ok = true;
     bool named = false;
     int unnamed = 0; // The arguments in order, before any name
-    for (int i = 0; i < written; i++) {
+    for (int i = 0; i < beside; i++) param_of[i] = -1;
+    for (int i = beside; i < written; i++) {
         param_of[i] = -1;
         const str name = arg_name(e, i);
         if (name.len == 0) {
@@ -5481,7 +5566,7 @@ static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool
                 continue;
             }
             unnamed++;
-            const int to = leaves ? task_query_past(m, i) : i;
+            const int to = leaves ? task_query_past(m, i - beside + past) : i - beside + past;
             if (to < count) {
                 param_of[i] = to;
                 given[to] = true;
@@ -5525,18 +5610,13 @@ static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool
         given[found] = true;
     }
     const int needed = args_needed(m) - own;
-    if (unnamed > count - own || (!named && written < needed)) {
-        // What it's given of its caller is nobody's to pass (given.inc)
-        const int given_too = m->given_count, asked = count - given_too, sent = written - given_too;
-        if (!quiet && given_too && !(e->given && e->given->callee)) {
-            diag_error(e->at, "'" STR_FMT "' is given what it needs by its caller, which only a system's, a handler's, a view's "
-                       "or a function's own code can do", STR_ARG(m->name));
-            diag_note("take what it needs as parameters of '" STR_FMT "', and pass them", STR_ARG(m->name));
-        } else if (!quiet) {
+    if (unnamed > count - own - past || (!named && written - beside < needed - past)) {
+        if (!quiet) { // (What it's given of its caller is nobody's to pass: given.inc)
+            const int asked = count - m->given_count, sent = written - (e->given ? e->given->put : 0);
             if (needed == count) {
                 diag_error(e->at, "'" STR_FMT "' takes %d argument%s, not %d", STR_ARG(m->name), asked, asked == 1 ? "" : "s", sent);
             } else {
-                diag_error(e->at, "'" STR_FMT "' takes %d to %d arguments, not %d", STR_ARG(m->name), needed - given_too, asked, sent);
+                diag_error(e->at, "'" STR_FMT "' takes %d to %d arguments, not %d", STR_ARG(m->name), needed - m->given_count, asked, sent);
             }
             if (m->takes_action) diag_note("write its Action as a block after the call, not as an argument");
             task_queries_note(m);
@@ -5544,7 +5624,7 @@ static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool
         return false;
     }
     for (int k = 0; ok && k < count; k++) { // Named ones can leave any out
-        if (given[k] || m->params.items[k].default_value) continue;
+        if (given[k] || m->params.items[k].default_value || k < left) continue;
         if (leaves && task_query_own(m, &m->params.items[k])) continue;
         if (!quiet) {
             diag_error(e->at, "'" STR_FMT "' needs its '" STR_FMT "'", STR_ARG(m->name),
@@ -5587,6 +5667,11 @@ static void settle_args(expr *e, const decl *m, const int *param_of)
     expr **full = arena_alloc(sizeof(expr *) * (size_t)(count ? count : 1));
     for (int k = 0; k < count; k++) full[k] = m->params.items[k].default_value;
     for (int i = 0; i < written; i++) full[param_of[i]] = e->args.items[i];
+    for (int k = given_left(e, m) - 1; k >= 0; k--) { // Checked only for what its calls mean (given_find_picks)
+        if (full[k]) continue;
+        full[k] = NEW(expr);
+        *full[k] = (expr){.kind = E_DEFAULT, .at = e->at, .type = m->params.items[k].type, .spawn_archetype = -1};
+    }
     for (int k = 0; k < count; k++) { // A query the call leaves out: nothing is passed (task_world.inc)
         if (!full[k] && task_query_own(m, &m->params.items[k])) full[k] = task_query_stand_in(&m->params.items[k], e->at);
     }
@@ -5742,8 +5827,9 @@ static void check_method_args(checker *c, expr *e, decl *m)
         bind_args(c, e, m, param_of, false); // What's wrong with them, after what's wrong in them
         return;
     }
+    if (!given_picked(c, e, m, m)) return;
     settle_args(e, m, param_of);
-    check_arg_types(c, e, m);
+    if (!given_left(e, m)) check_arg_types(c, e, m);
 }
 
 // Whether a place goes through a swizzle of several components, `v.xy` or
@@ -5991,41 +6077,91 @@ static bool arg_fits(const expr *arg, const param *p)
     return inner.kind == TY_BYTE && t.kind == TY_INT && fold_int(arg, &value) && value >= 0 && value <= 255;
 }
 
+static bool infer_type(const decl *g, const type_ref *pattern, type actual, type *bound, bool *set, int *clash);
+
+// Whether a value of type `from` goes where a `to` does by itself, as C# has it for the types two functions take: an int? where
+// a float? does, though no T? converts to another here, and a long where a float does
+static bool converts_to(const type from, const type to)
+{
+    if (type_assignable(to, from)) return true;
+    if (from.kind == TY_OPTIONAL && to.kind == TY_OPTIONAL) return converts_to(wrapped_value(from), wrapped_value(to));
+    return from.kind == TY_LONG && to.kind == TY_FLOAT;
+}
+
 // C#'s better conversion: which of two parameter types an argument goes to
 // better. Its own type is better than one it converts to, and of two it
 // converts to, the one that converts to the other (an int over a float, for a
-// byte). 1: `a`, -1: `b`, 0: neither.
+// byte, and an int? over a float?, for an int). 1: `a`, -1: `b`, 0: neither.
 static int better_conversion(const expr *arg, const type a, const type b)
 {
     if (same_type(a, b) || untyped_arg(arg) || arg->type.kind == TY_ERROR || a.kind == TY_ERROR || b.kind == TY_ERROR) return 0;
     const bool exact_a = same_but_kept(a, arg->type);
     const bool exact_b = same_but_kept(b, arg->type);
     if (exact_a != exact_b) return exact_a ? 1 : -1;
-    const bool a_to_b = type_assignable(b, a);
-    const bool b_to_a = type_assignable(a, b);
+    const bool a_to_b = converts_to(a, b);
+    const bool b_to_a = converts_to(b, a);
     if (a_to_b != b_to_a) return a_to_b ? 1 : -1;
     return 0;
 }
 
+// ...and where that's neither: a value goes better to a T? of its own type than to a type it's converted to. C# calls those two the
+// same, so this only picks where nothing of C#'s does
+static int better_wrap(const expr *arg, const type a, const type b)
+{
+    if (untyped_arg(arg)) return 0;
+    const bool own_a = a.kind == TY_OPTIONAL && same_type(wrapped_value(a), arg->type);
+    const bool own_b = b.kind == TY_OPTIONAL && same_type(wrapped_value(b), arg->type);
+    return own_a - own_b;
+}
+
+// Whether C# would find the types of generic instantiation `m` from the arguments too: it learns nothing of a T? from a value that isn't
+// one, which says its T here
+static bool types_said(const expr *e, const decl *m, const int *param_of)
+{
+    const decl *g = m->generic_of;
+    const int n = g->type_params.count;
+    if (e->type_args.count > 0) return true;
+    type *bound = arena_alloc(sizeof(type) * (size_t)n);
+    bool *set = arena_alloc(sizeof(bool) * (size_t)n);
+    for (int k = 0; k < n; k++) set[k] = false;
+    for (int i = 0; i < e->args.count; i++) {
+        const expr *arg = e->args.items[i];
+        const type_ref *pattern = m->params.items[param_of[i]].type_ref;
+        if (arg->is_out || untyped_arg(arg) || (pattern && pattern->optional && arg->type.kind != TY_OPTIONAL)) continue;
+        int clash = -1;
+        infer_type(g, pattern, arg->type, bound, set, &clash);
+    }
+    for (int k = 0; k < n; k++) if (!set[k]) return false;
+    return true;
+}
+
 // C#'s better function: `a` is, for a call, when no argument goes to it worse
-// than to `b` and one goes better; and when they're the same for every
-// argument, when the call wrote all of `a`'s parameters and `b` fills
-// defaults in. 1: `a`, -1: `b`, 0: neither.
+// than to `b` and one goes better; when that's neither, when the call wrote
+// all of `a`'s parameters and `b` fills defaults in; and then when `a` is
+// plain and `b` generic. 1: `a`, -1: `b`, 0: neither.
 static int better_candidate(const expr *e, const decl *a, const int *a_param, const decl *b, const int *b_param)
 {
+    const int plain = (b->generic_of != NULL) - (a->generic_of != NULL);
+    if (plain && !types_said(e, plain > 0 ? b : a, plain > 0 ? b_param : a_param)) return plain;
     bool a_better = false;
     bool b_better = false;
+    int wrap_a = 0, wrap_b = 0;
     for (int i = 0; i < e->args.count; i++) {
-        const int r = better_conversion(e->args.items[i], a->params.items[a_param[i]].type, b->params.items[b_param[i]].type);
+        const type to_a = a->params.items[a_param[i]].type, to_b = b->params.items[b_param[i]].type;
+        const int r = better_conversion(e->args.items[i], to_a, to_b), wrap = better_wrap(e->args.items[i], to_a, to_b);
         a_better |= r > 0;
         b_better |= r < 0;
+        wrap_a += wrap > 0;
+        wrap_b += wrap < 0;
     }
     if (a_better != b_better) return a_better ? 1 : -1;
-    if (a_better) return 0;
-    const bool a_whole = arg_params(a) == e->args.count;
-    const bool b_whole = arg_params(b) == e->args.count;
-    if (a_whole != b_whole) return a_whole ? 1 : -1;
-    return 0;
+    if (!a_better) {
+        const bool a_whole = arg_params(a) - given_left(e, a) == e->args.count;
+        const bool b_whole = arg_params(b) - given_left(e, b) == e->args.count;
+        if (a_whole != b_whole) return a_whole ? 1 : -1;
+    }
+    if (plain) return plain;
+    return a_better || !wrap_a == !wrap_b ? 0 : wrap_a ? 1 : -1;
 }
 
 // A function or method as its declaration writes its parameters: "Damage(float
@@ -6033,15 +6169,15 @@ static int better_candidate(const expr *e, const decl *a, const int *a_param, co
 static void put_routine(sb *out, const decl *m)
 {
     sb_printf(out, STR_FMT "(", STR_ARG(m->name));
-    for (int i = 0; i < m->params.count; i++) {
+    for (int i = m->given_count; i < m->params.count; i++) { // (What it's given is none of those)
         const param *p = &m->params.items[i];
         if (p->mode == PARAM_QUERY) {
-            if (i) sb_put(out, ", ");
+            if (i > m->given_count) sb_put(out, ", ");
             put_param_types(out, p, 1);
             sb_printf(out, " " STR_FMT, STR_ARG(p->name));
             continue;
         }
-        sb_printf(out, "%s%s" STR_FMT " " STR_FMT, i ? ", " : "",
+        sb_printf(out, "%s%s" STR_FMT " " STR_FMT, i > m->given_count ? ", " : "",
                   p->is_out ? "out " : p->mode == PARAM_MUT ? "mut " : p->mode == PARAM_IN || p->itself ? "in " : "", STR_ARG(p->type_name),
                   STR_ARG(p->name));
         if (p->default_value) sb_printf(out, " = " STR_FMT, STR_ARG(p->default_text));
@@ -6049,12 +6185,23 @@ static void put_routine(sb *out, const decl *m)
     sb_put(out, ")");
 }
 
+// The type a name's declaration says, for one a generic's code only knows as T
+static str said_type(const expr *arg)
+{
+    if (arg->out_local) return arg->out_local->type_name;
+    if (arg->bind == BIND_PARAM && arg->param) return arg->param->type_name;
+    if (arg->bind == BIND_LOCAL && arg->local) return arg->local->type_name;
+    if (arg->bind == BIND_FIELD && arg->field) return arg->field->type_name;
+    return (str){0};
+}
+
 static void put_arg_types(sb *out, const expr *e)
 {
-    for (int i = 0; i < e->args.count; i++) {
+    const int put = e->given ? e->given->put : 0;
+    for (int i = put; i < e->args.count; i++) {
         const expr *arg = e->args.items[i];
         const str name = arg_name(e, i);
-        if (i) sb_put(out, ", ");
+        if (i > put) sb_put(out, ", ");
         if (name.len) sb_printf(out, STR_FMT ": ", STR_ARG(name));
         if (arg->is_out) sb_put(out, "out ");
         if (out_untyped(arg)) sb_put(out, arg->out_local->discard ? "_" : "var");
@@ -6062,6 +6209,7 @@ static void put_arg_types(sb *out, const expr *e)
         else if (arg->kind == E_NULL) sb_put(out, "null");
         else if (arg->kind == E_LIST) sb_put(out, "[...]");
         else if (is_new_grid(arg)) sb_printf(out, STR_FMT "(...)", STR_ARG(arg->name));
+        else if (arg->type.kind == TY_ERROR && said_type(arg).len) sb_printf(out, STR_FMT, STR_ARG(said_type(arg)));
         else sb_put(out, arg->type.kind == TY_ERROR ? "?" : type_name(arg->type));
     }
 }
@@ -6081,18 +6229,23 @@ static bool type_rules_met(const checker *c, const decl *g, const type *args, lo
 #define GENERIC_DEPTH 8 // Instantiations made by instantiations, one inside another: more is an endless chain
 
 // What a type argument can be: what a list's element can (the proposal's rule), as a value.
-static bool type_arg_ok(const type t, const loc at, const str param)
+static bool type_arg_fits(const type t)
 {
     switch (t.kind) {
-    case TY_ERROR: return false;
-    case TY_VOID: case TY_OPTIONAL: case TY_FAILABLE: case TY_GRID: case TY_COMPONENT: case TY_SINGLETON: case TY_INPUT:
-    case TY_RECORD: case TY_EVENT: case TY_WORLD: case TY_QUERY: case TY_ACTION: case TY_RESIDENT:
-        diag_error(at, "'" STR_FMT "' can't be %s. A type argument must be a value that a list can hold",
-                   STR_ARG(param), type_name(t));
-        if (t.kind == TY_COMPONENT) diag_note("use a struct with the same fields");
-        return false;
+    case TY_ERROR: case TY_VOID: case TY_OPTIONAL: case TY_FAILABLE: case TY_GRID: case TY_COMPONENT: case TY_SINGLETON:
+    case TY_INPUT: case TY_RECORD: case TY_EVENT: case TY_WORLD: case TY_QUERY: case TY_ACTION: case TY_RESIDENT: return false;
     default: return true;
     }
+}
+
+// ...and saying so where it isn't one
+static bool type_arg_ok(const type t, const loc at, const str param)
+{
+    if (type_arg_fits(t)) return true;
+    if (t.kind == TY_ERROR) return false;
+    diag_error(at, "'" STR_FMT "' can't be %s. A type argument must be a value that a list can hold", STR_ARG(param), type_name(t));
+    if (t.kind == TY_COMPONENT) diag_note("use a struct with the same fields");
+    return false;
 }
 
 // Binds the type parameters `pattern` names to what `actual` has in their
@@ -6278,10 +6431,13 @@ static decl *generic_instance(checker *c, decl *g, const type *args, const loc a
         check_function_decl(&nested, d);
     }
     // Its name in generated C: the generic's, then its type arguments', Max_float (and its parameters', where
-    // generics share the name)
+    // another shares the name: Max<int>(int, int) is Max_int_takes_int_int, and Max(int, int, int) Max_int_int_int)
     sb suffix = {0};
     put_type_args_suffix(&suffix, d);
-    if (g->shares_name) put_c_suffix(&suffix, d->params.items, d->params.count);
+    if (g->shares_name) {
+        sb_put(&suffix, "_takes");
+        put_own_c_suffix(&suffix, d);
+    }
     if (objects) sb_printf(&suffix, "_keeps%llx", (unsigned long long)objects);
     d->c_suffix = suffix.data;
     d->signature = g->type_params.count ? d->generic_name : g->signature;
@@ -6406,7 +6562,7 @@ static decl *instantiate_for_call(checker *c, const expr *e, decl *g, const bool
     }
     for (int k = 0; k < n; k++) {
         if (set[k]) {
-            if (!type_arg_ok(bound[k], e->at, g->type_params.items[k])) return NULL;
+            if (!(loud ? type_arg_ok(bound[k], e->at, g->type_params.items[k]) : type_arg_fits(bound[k]))) return NULL;
             continue;
         }
         if (loud) {
@@ -6815,6 +6971,19 @@ static type resolve_instance(const checker *c, const type_ref *r, const type_pla
     return d ? (type){TY_STRUCT, d} : T_ERR;
 }
 
+// Whether a name where nothing is called is something else here before it's a function: a local, a parameter, a field or a property
+// of the type or the scene the code is of, what a command was called with, a constant, an asset
+static bool names_value(const checker *c, const str name)
+{
+    if (find_local(c, name) || find_param(c, name) || field_in_scope(c, name)) return true;
+    const decl *of = c->method ? c->method->owner : c->system ? c->system->preparation_owner : NULL;
+    if (of && (field_named(of, name) || find_property(of, name) || owned_tweak(of, name))) return true;
+    const param *payload = command_payload(c);
+    if (payload && field_named(payload->type.decl, name)) return true;
+    decl *other;
+    return lookup(c->prog, c->unit, name, NAME_CONST, &other) || lookup(c->prog, c->unit, name, NAME_ASSET, &other);
+}
+
 static decl *check_overloaded_args(checker *c, expr *e, decl *first)
 {
     decl_list same = {0};
@@ -6827,7 +6996,7 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         str function_name;
         const expr *function_root = chain_root(arg);
         if ((arg->kind == E_NAME || arg->kind == E_MEMBER) && qualified_text(arg, &function_name)
-            && function_root->kind == E_NAME && !find_local(c, function_root->name) && !find_param(c, function_root->name)
+            && function_root->kind == E_NAME && !names_value(c, function_root->name) && !own_method(c, function_root->name)
             && find_named(c, function_name, arg->at, NAME_FUNCTION)) arg->callable_reference = true;
         if (arg->is_out) { // In scope from here, whichever is picked
             begin_out_arg(c, arg);
@@ -6850,9 +7019,14 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
     }
     // A generic takes part as the instantiation its type arguments make: written in <>, or from the arguments
     bool *failed = arena_alloc(sizeof(bool) * (size_t)same.count);
+    bool *open = arena_alloc(sizeof(bool) * (size_t)same.count); // ...or may, once a probe's types are known
+    int **param_of = arena_alloc(sizeof(int *) * (size_t)same.count);
     bool said = false; // ...what's wrong with the one there is, said already
     for (int k = 0; k < same.count; k++) {
-        failed[k] = false;
+        param_of[k] = arena_alloc(sizeof(int) * (size_t)(written ? written : 1));
+        open[k] = false;
+        failed[k] = !given_means(e, same.items[k]);
+        if (failed[k]) continue;
         if (same.items[k]->kind != DECL_GENERIC) {
             failed[k] = e->type_args.count > 0;
             continue;
@@ -6861,16 +7035,15 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         const int errors = diag_error_count();
         c->met_unknown = false;
         decl *made = instantiate_for_call(c, e, same.items[k], loud);
-        said |= c->met_unknown; // An argument with an error said already, or a probe's unknown type: nothing more to say
+        open[k] = c->met_unknown && c->probing && bind_args(c, e, same.items[k], param_of[k], true);
+        said |= c->met_unknown && (open[k] || !c->probing); // An argument with an error said already, or a probe's unknown type: nothing more to say
         if (made) same.items[k] = made;
         failed[k] = !made;
         said |= loud && !made && diag_error_count() > errors;
     }
-    int **param_of = arena_alloc(sizeof(int *) * (size_t)same.count);
     bool *fits = arena_alloc(sizeof(bool) * (size_t)same.count);
     for (int k = 0; k < same.count; k++) {
         const decl *m = same.items[k];
-        param_of[k] = arena_alloc(sizeof(int) * (size_t)(written ? written : 1));
         fits[k] = !failed[k] && m->takes_action == (e->block != NULL) && bind_args(c, e, m, param_of[k], true);
     }
     // A T? or a failable call's value only goes where its own type does (as check_expr_want)
@@ -6879,6 +7052,7 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         if (arg->is_out || untyped_arg(arg) || !is_wrapped(arg->type)) continue;
         bool taken = false;
         for (int k = 0; k < same.count; k++) {
+            taken |= open[k];
             if (fits[k]) taken |= same_type(same.items[k]->params.items[param_of[k][i]].type, arg->type);
         }
         if (taken) continue;
@@ -6893,15 +7067,23 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         }
         applicable += fits[k];
     }
+    // In a generic's code as it's written, an argument of a type of its own fits any of them: where more than one takes the
+    // others, each instantiation says which
+    bool unknown = false;
+    for (int i = 0; c->probing && i < written; i++) unknown |= !untyped_arg(e->args.items[i]) && e->args.items[i]->type.kind == TY_ERROR;
+    int may = applicable;
+    for (int k = 0; k < same.count; k++) may += open[k];
+    for (int k = 0; unknown && may > 1 && k < same.count; k++) {
+        said = true;
+        fits[k] = false;
+    }
     int best = -1;
     for (int k = 0; k < same.count && best < 0; k++) {
         if (!fits[k]) continue;
         bool wins = true;
         for (int j = 0; j < same.count && wins; j++) {
             if (j == k || !fits[j]) continue;
-            const bool k_generic = same.items[k]->generic_of != NULL, j_generic = same.items[j]->generic_of != NULL;
-            wins = k_generic != j_generic ? !k_generic // A plain function wins over a generic, as in C#
-                                          : better_candidate(e, same.items[k], param_of[k], same.items[j], param_of[j]) > 0;
+            wins = better_candidate(e, same.items[k], param_of[k], same.items[j], param_of[j]) > 0;
         }
         if (wins) best = k;
     }
@@ -6929,7 +7111,9 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
                                   "one has");
         return NULL;
     }
-    decl *m = version_called(c, e, same.items[best], param_of[best]);
+    decl *m = same.items[best];
+    if (!given_picked(c, e, first, m)) return NULL;
+    m = version_called(c, e, m, param_of[best]);
     if (!m) return NULL;
     if (m->generic_of) place_generic_instance(c, m);
     e->call = m->kind == DECL_FUNCTION ? CALL_FUNCTION : CALL_METHOD;
@@ -6972,7 +7156,7 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
     c->goes_out = goes_out;
     for (int i = 0; i < m->params.count; i++) vec_push(e->arg_want, m->params.items[i].type);
     settle_args(e, m, param_of[best]);
-    check_arg_types(c, e, m);
+    if (!given_left(e, m)) check_arg_types(c, e, m);
     return m;
 }
 
@@ -7000,6 +7184,7 @@ static bool picked_by_args(const decl *m)
 
 static decl *check_routine_args(checker *c, expr *e, decl *m)
 {
+    given_find_picks(c, e);
     if (picked_by_args(m)) return check_overloaded_args(c, e, m);
     refuse_type_args(e, m);
     check_method_args(c, e, m);
@@ -7669,6 +7854,27 @@ static type check_entity_of(checker *c, expr *e)
     return target;
 }
 
+// A call of a method that was refused, though a function outside the type has the name too: that isn't the one it means
+static void note_hidden_function(const checker *c, const expr *e, const decl *own)
+{
+    decl *other;
+    if (!lookup(c->prog, c->unit, e->name, NAME_FUNCTION, &other)) return;
+    for (int i = 0; i < e->args.count; i++) if (e->args.items[i]->type.kind == TY_ERROR) return; // (What's wrong is in there)
+    diag_note("'" STR_FMT "' is " STR_FMT "'s own method here, not the function of that name outside it. Give one of them another "
+              "name to call both", STR_ARG(e->name), STR_ARG(own->owner->name));
+}
+
+// Big(v) in a lambda written in a method of the type whose Big it is: said, whatever else has the name
+static type refuse_lambda_method(checker *c, const expr *e, const decl *own)
+{
+    for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
+    diag_error(e->at, "'" STR_FMT "' is a method of '" STR_FMT "', and a lambda has none to call it on: it only keeps copies of what "
+               "it reads", STR_ARG(e->name), STR_ARG(own->owner->name));
+    diag_note("make '" STR_FMT "' a function outside '" STR_FMT "' that takes what it reads, under a name no method of it has",
+              STR_ARG(e->name), STR_ARG(own->owner->name));
+    return T_ERR;
+}
+
 static type check_call(checker *c, expr *e)
 {
     const type define_want = c->define_want; // A define(NAME, default)'s, if this is one: no call checked after it
@@ -7689,10 +7895,14 @@ static type check_call(checker *c, expr *e)
     param *const block = find_local(c, e->name) ? NULL : find_param(c, e->name);
     if (block && block->type.kind == TY_ACTION) return check_block_call(c, e, block);
 
-    decl *const own = c->method && !c->method->is_operator && !c->method->is_interpolate ? find_method(c->method->owner, e->name) : NULL;
+    decl *const own = own_method(c, e->name);
+    if (own && c->method->written_in) return refuse_lambda_method(c, e, own);
     if (own) {
         dev_used(c, own, e->name, e->at);
-        return check_self_call(c, e, own);
+        const int errors = diag_error_count();
+        const type t = check_self_call(c, e, own);
+        if (diag_error_count() > errors) note_hidden_function(c, e, own);
+        return t;
     }
     if (c->method && c->method->owner && dev_left_out(c, c->method->owner, e->name, e->at)) { // Its type's dev method
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
@@ -8456,7 +8666,7 @@ static type check_scene_call(checker *c, expr *e)
         // It is a SetParent under the scene's container, or the scene's own entity
         ensure_hierarchy(c->prog, false);
         component_placement(c->prog, find_type(c, str_from("Transform"), e->at), false, e->at);
-        parent_site moved = {.at = e->at};
+        parent_site moved = {.at = e->at, .child = e->args.items[0], .code = reading_code(c)};
         entity_reach(c, e->args.items[0], &moved.child_from, &moved.child_spawn, &moved.child_of);
         vec_push(c->prog->move_sites, moved);
         note_give(c, NULL, (str){0}, e->args.items[0], e->args.items[1]);
@@ -9409,6 +9619,12 @@ static bool edit_allowed(checker *c, const expr *e, const decl *d, const param *
         for (int i = 0; !helper && i < code->params.count; i++) {
             const param *p = &code->params.items[i];
             if (p->type.kind != TY_COMPONENT || p->type.decl != d || p->mode != PARAM_MUT) continue;
+            if (p->given) { // Nobody wrote it
+                diag_error(e->args.items[0]->at, "a call here is given this entity's " STR_FMT " to change, so an Edit of it would be of another copy",
+                           STR_ARG(d->name));
+                diag_note("ask for it, 'mut " STR_FMT " " STR_FMT "', and change that", STR_ARG(d->name), STR_ARG(p->name));
+                return false;
+            }
             diag_error(e->args.items[0]->at, "the %s's parameter '" STR_FMT "' is already this entity's " STR_FMT,
                        code_what, STR_ARG(p->name), STR_ARG(d->name));
             diag_note("change '" STR_FMT "' itself", STR_ARG(p->name));
@@ -11812,7 +12028,8 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
         if (is_scalar_number(l) && is_scalar_number(r)) return T_BOOL_;
         // Two values of one enum, by their numbers: Phase.Warmup < Phase.Playing as 0 < 5
         if (l.kind == TY_ENUM && same_type(l, r)) return T_BOOL_;
-        // Two entities, by age: the older is the lesser
+        // Two entities, by the tick they were made in: the older is the lesser. Those of one tick have an order that is
+        // the same on every machine and never changes, but is their age only among those one line made for one cause
         if (l.kind == TY_ENTITY && r.kind == TY_ENTITY) return T_BOOL_;
         break;
     case T_EQ:
@@ -12720,6 +12937,12 @@ static type check_name(checker *c, expr *e)
     if (k) return use_constant(c, e, k);
     k = find_named(c, e->name, e->at, NAME_ASSET);
     if (k) return use_asset(c, e, k);
+    const decl *own = own_method(c, e->name);
+    if (own) {
+        diag_error(e->at, "'" STR_FMT "' is a method of '" STR_FMT "', so its name alone isn't a value", STR_ARG(e->name), STR_ARG(own->owner->name));
+        diag_note("a Func can hold a function: write it outside '" STR_FMT "', under a name no method of it has", STR_ARG(own->owner->name));
+        return T_ERR;
+    }
     decl *function = find_named(c, e->name, e->at, NAME_FUNCTION);
     if (function && function->kind == DECL_GENERIC) {
         diag_error(e->at, "'" STR_FMT "' is generic, so its name alone isn't a value", STR_ARG(e->name));
@@ -14151,7 +14374,7 @@ static type check_expr_value(checker *c, expr *e)
 static type check_expr_any_raw(checker *c, expr *e);
 static bool keeps_outs(const expr *e);
 static void own_outs(const checker *c, const expr *e);
-static void own_params(const checker *c, decl *m);
+static void own_read(const checker *c, decl *m);
 static void own_element(const checker *c, stmt *s, type element);
 static void copy_objects(checker *c, stmt *body, int errors);
 static type keep_outs(checker *c, expr *e);
@@ -14296,6 +14519,7 @@ static type check_expr_any_raw(checker *c, expr *e)
     case E_SWITCH: t = check_switch_value(c, e, T_ERR, false); break;
     case E_BLOCK: // What a list's method became, checked as it was written, or a call at an entity (given.inc)
         if (e->given && e->given->gives) {
+            declare_given_outs(c, e->block);
             push_scope(c);
             e->given->gives = NULL;
             for (int i = 0; i < e->block->stmts.count; i++) check_stmt(c, e->block->stmts.items[i]);
@@ -17913,6 +18137,7 @@ static void check_stmt(checker *c, stmt *s)
 {
     switch (s->kind) {
     case S_BLOCK:
+        declare_given_outs(c, s);
         push_scope(c);
         for (int i = 0; i < s->stmts.count; i++) check_stmt(c, s->stmts.items[i]);
         pop_scope(c);
@@ -18983,6 +19208,13 @@ static void check_settings(checker *c)
                     prog->delay_prediction = member == 1;
                     prog->owned_prediction = member == 2;
                 }
+            } else if (str_eq_c(f->name, "earlyInputs")) {
+                const expr *known = bool_literal(value);
+                if (!known) diag_error(value->at, "earlyInputs must be true or false");
+                else {
+                    prog->late_inputs = !known->bool_value;
+                    if (known->bool_value) prog->early_inputs_at = f->at;
+                }
             } else if (str_eq_c(f->name, "title")) {
                 prog->title = text_literal(value);
                 if (!prog->title) {
@@ -19043,6 +19275,12 @@ static void check_settings(checker *c)
         diag_error(prog->shard_range_at, "reach needs 'shards = true;'");
     }
     if (prog->shards && prog->shard_range > 0.0) ensure_shards(prog);
+    if (prog->early_inputs_at.line && (prog->delay_prediction || prog->owned_prediction)) {
+        diag_error(prog->early_inputs_at, "earlyInputs needs 'prediction = Prediction.Rollback;': Prediction.%s doesn't "
+                   "predict what other players do", prog->delay_prediction ? "Delay" : "Owned");
+        diag_note("remove 'earlyInputs = true', or set 'prediction' to 'Prediction.Rollback'");
+    }
+    if (prog->delay_prediction || prog->owned_prediction) prog->late_inputs = true; // They have no use for the others' early
     if (late_joiners && late_limit_at.line) {
         diag_error(late_limit_at, "lateJoinLimit needs 'lateJoiners = LateJoiners.Checked;': %s",
                    late_joiners == 1 ? "LateJoiners.AlwaysChecked has no time limit" : "LateJoiners.NeverChecked checks nothing");
@@ -21571,7 +21809,7 @@ static void check_method_body(checker *c, decl *m)
     const int outs = c->outs;
     const int errors = diag_error_count();
     if (m->is_worker) objects_on_entry(c, m, m->body, false);
-    own_params(c, m);
+    own_read(c, m);
     check_stmt(c, m->body);
     copy_objects(c, m->body, errors);
     check_body_assigned(c, m, m->body, outs, errors);
@@ -24350,8 +24588,8 @@ static void derive_archetypes(const checker *c)
         next->sparse_fallback = true;
     }
     diag_error((loc){1, 1, 0}, "the game can create more than %d different component combinations", MAX_ARCHETYPES);
-    diag_note("adding or removing components on an Entity from a field or parameter multiplies them: use 'this', or an "
-              "entity spawned in the same code");
+    diag_note("adding or removing components on an Entity from a field, a list or a query multiplies them: use 'this', or an "
+              "entity the code has just spawned, there or in a function it's passed to");
     diag_note("or mark components that are often added and removed '[Sparse]'");
 }
 
@@ -24484,6 +24722,7 @@ static void link_prefabs(program *prog)
         const expr *made = prog->prefab_sites.items[s];
         const prefab_instance *p = made->prefab;
         for (int k = 1; k < p->entities.count; k++) {
+            if (p->entities.items[k].parent < 0) continue; // A loose one
             const expr *child = p->entities.items[k].spawn, *parent = p->entities.items[p->entities.items[k].parent].spawn;
             const int ca = find_archetype(prog, solid(prog, child->spawn_mask), made->local_world);
             const int pa = find_archetype(prog, solid(prog, parent->spawn_mask), made->local_world);
@@ -25077,7 +25316,7 @@ static void settle_position_walks(checker *c)
         sys->row_walk = sys->row_keeps = false;
         if (sys->kind != DECL_SYSTEM || !sys->per_entity || sys->is_view || sys->is_handler || sys->is_local || sys->entity_local
             || sys->extern_system || sys->preparation_reads || !sys->body || sys->is_async || sys->starts_tasks
-            || sys->position_settled) continue;
+            || sys->position_settled || sys->made_over_own) continue;
         const world_use *u = NULL;
         for (int k = 0; k < sys->world_uses.count && !u; k++) {
             if (sys->world_uses.items[k].component == prog->transform) u = &sys->world_uses.items[k];
@@ -26141,7 +26380,7 @@ static void check_embed_attribute(const program *prog, decl *d, const attribute 
 // [Made] on a function that says what a component of a new entity starts as, from the others it's spawned with and where it
 // is (`[Made] void Place(mut Body body, Transform at, World world, Entity entity)`). A handler of EarlySpawned calls it, and
 // code that has just spawned the entity finds the component as it leaves it (made.h)
-static void check_made_attribute(decl *d, const attribute *attr)
+static void check_made_attribute(const program *prog, decl *d, const attribute *attr)
 {
     static const char *form = "[Made] void Place(mut Body body, Transform at, World world, Entity entity)";
     decl *made = NULL;
@@ -26164,7 +26403,7 @@ static void check_made_attribute(decl *d, const attribute *attr)
                              "and the entity");
         if (odd) diag_note("'" STR_FMT "' is none of those: this function takes it, or one it calls asks for it", STR_ARG(odd->name));
         diag_note("write it like '%s'", form);
-    } else if (made->builtin) {
+    } else if (made->builtin && made != prog->transform) {
         diag_error(attr->at, "[Made] can't be on a function that changes '" STR_FMT "', which is the engine's own", STR_ARG(made->name));
         diag_note("change a component of the game's or a package's");
     } else if (made->made_by && made->made_by != d) {
@@ -28419,11 +28658,11 @@ static void match_override(const checker *c, decl *o)
         decl *candidate = same.items[k];
         if (v && (same_trigger(o, v) || !same_trigger(o, candidate))) continue;
         if (candidate == o || params_have_errors(candidate->params.items, candidate->params.count)) continue;
-        if (same_param_lists(o->params.items, o->params.count, candidate->params.items, candidate->params.count)) v = candidate;
+        if (same_own_params(o, candidate)) v = candidate;
     }
     if (!v) {
         sb written = {0};
-        put_param_types(&written, o->params.items, o->params.count);
+        put_param_types(&written, own_params(o), own_param_count(o));
         diag_error(o->at, "no '" STR_FMT "' takes (%s) to override", STR_ARG(o->override_name), written.data ?
                    written.data : "");
         for (int k = 0; k < same.count; k++) {
@@ -28568,6 +28807,7 @@ static void check_replaced(checker *c, decl *v)
 #include "transform_kept.inc"
 #include "tick_places.inc"
 #include "prefab_reached.inc"
+#include "changes_reached.inc"
 #include "given.inc"
 
 // A generic function as declared: what its type parameters are named, and
@@ -29031,6 +29271,11 @@ bool check(program *prog)
             if (!m->body_checked && (!m->placement_method || !m->placement_method->body_checked)) check_placement_body(&c, m);
         }
     }
+    if (prog->finds_picks) { // What the calls mean is known, and the program is compiled again with that (compile_inputs)
+        given_sort_picks(prog);
+        diag_silent(false);
+        return false;
+    }
     check_shared_names(&c, DECL_SYSTEM);
     diag_phase("checking code");
     check_roll_calls(&c);
@@ -29196,7 +29441,7 @@ bool check(program *prog)
     // the schedule
     for (int i = 0; i < prog->decls.count; i++) {
         const attribute *says = attribute_named(prog->decls.items[i], "Made");
-        if (says) check_made_attribute(prog->decls.items[i], says);
+        if (says) check_made_attribute(prog, prog->decls.items[i], says);
         prog->decls.items[i]->tick_end = attribute_named(prog->decls.items[i], "TickEnd") != NULL;
     }
     if (diag_error_count() == 0) find_made(prog);
@@ -29317,6 +29562,7 @@ bool check(program *prog)
         d->without_mask = mask_or(d->without_mask, bit(prog->predict_far));
     }
     settle_prefab_choices(&c);   // Before what they make is asked of
+    settle_changes(&c);          // ...and whose the code's changes are, before what those can make of it
     keep_offered_transforms(&c); // Before the archetypes: an entity whose offered Transform nothing reaches has none
     derive_archetypes(&c);
     settle_inputs(&c);
