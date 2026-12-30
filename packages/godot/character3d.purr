@@ -595,6 +595,9 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
             continue;
         }
         motion = rest - n * Math.Dot(rest, n);
+        // Up a floor it keeps its heading, as fast as it would slide
+        float3 ahead = Math.Cross(Math.Cross(character.up, rest), n);
+        if (upDot >= floorCos && Math.LengthSq(ahead) > 0.0000000001) motion = Math.Normalize(ahead) * Math.Length(motion);
         float into = Math.Dot(character.velocity, n);
         if (into >= 0.0) continue;
         // On a floor it keeps its speed across, whatever the slope
