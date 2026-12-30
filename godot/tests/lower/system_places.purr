@@ -9,6 +9,7 @@ component Balloon
     int up = 0;
 }
 
+
 [Tick]
 system Rules__step(query (with Balloon) everyBalloon)
 {
@@ -24,6 +25,13 @@ system Rules__each(with Balloon)
     Rules_lift(this);
 }
 
+[Tick]
+system Rules__spares(with Balloon)
+{
+    Rules_spare_for(this);
+    Rules_raise(this);
+}
+
 void Rules_lift(Entity node) given (mut World world)
 {
     Godot.SetPositionOf(world, node, Godot.PositionOf(world, node) + float3(0, 1, 0));
@@ -34,6 +42,19 @@ void Rules_lift(Entity node) given (mut World world)
     Rules_show_up(node);
 }
 
+void Rules_spare_for(Entity node) given (World world)
+{
+    mut Balloon spare = Godot.Scenes.Balloon(0, out var spare__position, out var spare__rotation);
+    spare.up = world.Get<Balloon>(node).up;
+    var spare__ent = Godot.Scenes.SpawnBalloonUnder(node, 0, spare__position, spare__rotation, spare, false, default);
+    spare__ent.SetParent(node, false);
+}
+
+void Rules_raise(Entity me) given (mut World world)
+{
+    world.Edit<Balloon>(me, edited) { edited.up += 1; }
+}
+
 void Rules_show_up(Entity node) given (Entity me)
 {
     Send(Godot.Views.V0 { self = me, line = 28, a0 = node });
@@ -41,6 +62,44 @@ void Rules_show_up(Entity node) given (Entity me)
 
 event(EarlySpawned) FillMain(with Main)
 {
+}
+
+// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
+namespace Godot.Scenes
+{
+    Balloon Balloon(int scene, out float3 position, out quaternion rotation)
+    {
+        if (scene == 0)
+        {
+            position = float3(0.0, 0.0, 0.0);
+            rotation = quaternion(0.0, 0.0, 0.0, 1.0);
+            return Balloon {  };
+        }
+        position = default;
+        rotation = quaternion.identity;
+        return Balloon { };
+    }
+    Entity SpawnBalloon(int scene, float3 position, quaternion rotation, Balloon value, bool owned, PlayerID owner)
+    {
+        if (scene == 0)
+        {
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 0 });
+            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
+        }
+        Debug.Log($"Purr: no scene with a Balloon at its root is number {scene}: set the PackedScene in the Inspector");
+        return default;
+    }
+    // Under another node, where that has it
+    Entity SpawnBalloonUnder(Entity above, int scene, float3 position, quaternion rotation, Balloon value, bool owned, PlayerID owner) given (World world)
+    {
+        if (scene == 0)
+        {
+            var node = SpawnBalloon(scene, position, rotation, value, owned, owner);
+            if (world.Has<Transform>(above)) node.SetParent(above, false);
+            return node;
+        }
+        return SpawnBalloon(scene, position, rotation, value, owned, owner);
+    }
 }
 
 // View lambdas sent from simulated code to this machine (Simulated.view / Simulated.view_verified)
@@ -54,9 +113,13 @@ namespace Godot.Views
 [Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
 [Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
 [Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(Spawned heard) PurrEmbed_Spawned_GodotScene(with GodotScene) { }
 [Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(Destroyed heard) PurrEmbed_Destroyed_GodotScene(with GodotScene) { }
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(Shown heard) PurrEmbed_Shown_GodotScene(with GodotScene) { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
 
 // What the scripts call of Godot's nodes, on another entity

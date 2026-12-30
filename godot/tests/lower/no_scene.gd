@@ -32,3 +32,30 @@ func picked() -> PackedScene:
 func keep(scene: PackedScene) -> void:
 	if scene:
 		seen += 1
+
+
+# A list or a dictionary of them has none as -1 too, where it is made, grown, asked or emptied
+var scenes: Array[PackedScene] = []
+var by: Dictionary[int, PackedScene] = {}
+
+
+#@simulate
+func _lists(_delta: float) -> void:
+	scenes = [null, big]
+	scenes.append(null)
+	scenes.resize(5)
+	scenes += [null]
+	seen += scenes.count(null) + scenes.find(null)
+	if held in [null] or null in scenes:
+		seen += 1
+	held = scenes.pop_back()
+	if scenes.pop_front() == null and scenes.pop_at(0) == big:
+		seen += 1
+	by = {1: null, 2: big}
+	if by.get(1) == null and by.get(9) == null and not by.get(9):
+		seen += 1
+	match held:
+		null:
+			seen += 1
+		_:
+			seen += 2

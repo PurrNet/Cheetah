@@ -68,6 +68,7 @@ func _step(_delta: float) -> void:
 	power += friends.pop_front().transform * power
 	power += friends.pop_front().transform.basis * power
 	power *= framed()
+	turned()
 
 
 func grown(more: Array[Vector3]) -> int:
@@ -91,3 +92,14 @@ func next_frame() -> Frame:
 
 func framed() -> float:
 	return next_frame().basis * 2.0 + frames.pop_front().transform * 2
+
+
+# The right side of a node's `basis` is worked out once too, and what's no node's keeps its own `*`
+func turned() -> void:
+	power = friends.pop_front().basis * pushes.pop_back()
+	power = next_friend().transform * friends.pop_front().pushes.pop_back()
+
+
+func next_friend() -> Ball:
+	calls += 1
+	return friend

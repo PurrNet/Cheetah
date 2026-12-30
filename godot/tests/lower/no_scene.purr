@@ -10,6 +10,8 @@ component NoScene
     int held = -1;
     bool on = false;
     int seen = 0;
+    List<int> scenes;
+    Map<int, int> by;
 }
 
 [Tick]
@@ -35,6 +37,42 @@ system NoScene__step(mut NoScene noScene)
     }
     NoScene_keep((noScene.on ? -1 : noScene.held));
     NoScene_keep(-1);
+}
+
+[Tick]
+system NoScene__lists(mut NoScene noScene)
+{
+    noScene.scenes = [-1, noScene.big];
+    noScene.scenes.Add(-1);
+    Godot.Resize_scene(noScene.scenes, 5);
+    List<int> more__47_2 = [-1];
+    foreach (var part__47_2 in more__47_2) noScene.scenes.Add(part__47_2);
+    noScene.seen += Godot.CountOf_int(noScene.scenes, -1) + noScene.scenes.IndexOf(-1);
+    if ([-1].Contains(noScene.held) || noScene.scenes.Contains(-1))
+    {
+        noScene.seen += 1;
+    }
+    noScene.held = Godot.PopBack_scene(noScene.scenes);
+    if (Godot.PopFront_scene(noScene.scenes) == -1 && Godot.PopAt_scene(noScene.scenes, 0) == noScene.big)
+    {
+        noScene.seen += 1;
+    }
+    mut Map<int, int> entries__54_7 = [];
+    entries__54_7[1] = -1;
+    entries__54_7[2] = noScene.big;
+    noScene.by = entries__54_7;
+    if ((noScene.by.Get(1) ?? -1) == -1 && (noScene.by.Get(9) ?? -1) == -1 && !((noScene.by.Get(9) ?? -1) >= 0))
+    {
+        noScene.seen += 1;
+    }
+    if (noScene.held == -1)
+    {
+        noScene.seen += 1;
+    }
+    else
+    {
+        noScene.seen += 2;
+    }
 }
 
 int NoScene_picked() given (NoScene noScene)
@@ -63,3 +101,41 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    void Resize_scene(mut List<int> list, int count)
+    {
+        while (list.count < count) list.Add(-1);
+        list.Resize(count);
+    }
+    int CountOf_int(List<int> list, int what)
+    {
+        mut int n = 0;
+        foreach (var one in list) if (one == what) n += 1;
+        return n;
+    }
+    int PopBack_scene(mut List<int> list)
+    {
+        if (list.count == 0) return -1;
+        int last = list[list.count - 1];
+        list.RemoveAt(list.count - 1);
+        return last;
+    }
+    int PopFront_scene(mut List<int> list)
+    {
+        if (list.count == 0) return -1;
+        int first = list[0];
+        list.RemoveAt(0);
+        return first;
+    }
+    int PopAt_scene(mut List<int> list, int at)
+    {
+        int from = at < 0 ? at + list.count : at;
+        if (from < 0 || from >= list.count) return -1;
+        int taken = list[from];
+        list.RemoveAt(from);
+        return taken;
+    }
+}

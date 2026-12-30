@@ -198,13 +198,17 @@ func run(stmts: Array) -> void:
 func me() -> String:
 	if kind == "helper" or by_class:
 		needs.me = true
-		return "me"
-	return "this"
+	return _own_text()
 
 
-# Whether `text` is this function's node, without asking for it. A system's own function has none
+# ...without asking for it
+func _own_text() -> String:
+	return "me" if kind == "helper" or by_class else "this"
+
+
+# Whether `text` is this function's node. A system's own function has none, and a parameter or a local may be named `me`
 func _is_me(text: String) -> bool:
-	return text == ("me" if kind == "helper" or by_class else "this") and not (kind == "helper" and lower._systems.has(fclass))
+	return text == _own_text() and not locals.has(text) and not (kind == "helper" and lower._systems.has(fclass))
 
 
 # ---------------------------------------------------------------------------
@@ -1774,7 +1778,7 @@ func _match_branches(s: Dictionary, test: Callable, pad: String, depth: int, out
 			if tests.size() > 1 and b.guard != null:
 				cond = "(" + cond + ")"
 		if b.guard != null:
-			var g := expr(b.guard)
+			var g := _yes(b.guard, true)
 			if cond == "":
 				cond = g[0]
 			elif _ahead.size() > from:   # what the guard needs ahead runs only where the pattern takes it
@@ -1859,6 +1863,8 @@ func _pattern_test(p: Dictionary, value: String, type: String, binds: Dictionary
 	var r := expr(p)
 	if r[0] == "":
 		return null
+	if type == "PackedScene" and r[1] == "Null":
+		return ["%s == %s" % [value, _kept_as(r, type)]]
 	if type == "PlayerID" and r[1] == "int":
 		note_nobody(_matched.get(value, [""])[0], _matched.get(value, ["", ""])[1], p)
 		return ["%s == %s" % [value, _as_player_id(r)]]
@@ -1990,7 +1996,7 @@ func _container_var(s: Dictionary, pad: String, out: Array, lkey := "") -> bool:
 		ct = next_ct
 		purr = lower.purr_of_ctx(ct)
 		locals[s.name] = ct
-	out.append({"text": "%s%s%s %s = %s;" % [pad, mut_kw, purr, s.name, r[0]], "line": s.line})
+	out.append({"text": "%s%s%s %s = %s;" % [pad, mut_kw, purr, s.name, _kept_as(r, ct)], "line": s.line})
 	return true
 
 
@@ -2658,6 +2664,8 @@ func _kept_as(r: Array, type: String) -> String:
 		return r[0]
 	if type == "PackedScene" and r[1] == "Null":   # (0 is the first scene)
 		return "-1"
+	if type == "Array[PackedScene]" and r[1] == "Array[Null]":   # `[null, null]`
+		return r[0].replace("default", "-1")
 	if type in ["int", "float"]:
 		r = _count(r, type)
 		return "int(%s)" % r[0] if type == "int" and r[1] == "float" else r[0]
@@ -2693,18 +2701,21 @@ func _type_said(type: String) -> String:
 	return "node" if type == "Entity" else "player" if type == "PlayerID" else "`%s`" % type
 
 
-# `e` as a place of the type `type` takes it: the enum values written in a list or a dictionary of ints are ints
+# `e` as a place of the type `type` takes it: the enum values written in a list or a dictionary of ints are ints, and a
+# null among scenes is no scene
 func _numbers_in(e: Dictionary, type: String) -> Dictionary:
 	var g := PurrLower.parse_generic(type) if type.contains("[") else []
-	var numbers := g.slice(1).map(func(t: String) -> bool: return t in ["int", "float"])
-	if not true in numbers:
+	var held := g.slice(1)
+	if not held.any(func(t: String) -> bool: return t in ["int", "float", "PackedScene"]):
 		return e
-	var item := func(i: Dictionary, number: bool) -> Dictionary:
-		return {"k": "number", "e": i, "line": i.get("line", 0), "col": i.get("col", 0)} if number and i.k in ["attr", "name", "call", "paren", "ternary", "index"] else i
+	var item := func(i: Dictionary, t: String) -> Dictionary:
+		if t == "PackedScene" and PurrLowerLists.written(i).k == "null":
+			return _raw(i, _kept_as(["default", "Null"], t), t)
+		return {"k": "number", "e": i, "line": i.get("line", 0), "col": i.get("col", 0)} if t in ["int", "float"] and i.k in ["attr", "name", "call", "paren", "ternary", "index"] else i
 	if e.k == "array" and g.size() == 2:
-		return e.merged({"items": e.items.map(func(i: Dictionary) -> Dictionary: return item.call(i, true))}, true)
+		return e.merged({"items": e.items.map(func(i: Dictionary) -> Dictionary: return item.call(i, held[0]))}, true)
 	if e.k == "dictionary" and g.size() == 3:
-		return e.merged({"pairs": e.pairs.map(func(p: Array) -> Array: return [item.call(p[0], numbers[0]), item.call(p[1], numbers[1])])}, true)
+		return e.merged({"pairs": e.pairs.map(func(p: Array) -> Array: return [item.call(p[0], held[0]), item.call(p[1], held[1])])}, true)
 	return e
 
 
@@ -2883,6 +2894,8 @@ func _expr(e: Dictionary, target := false) -> Array:
 			return ["(" + r[0] + ")", r[1]]
 		"number":
 			return _number(expr(e.e))
+		"yes":
+			return _yes(e.e)
 		"unary":
 			var op: String = {"not": "!", "!": "!", "-": "-", "+": "+"}.get(e.op, e.op)
 			var r := _yes(e.e, true) if op == "!" else _there(expr(e.e))
@@ -2936,6 +2949,8 @@ func _expr(e: Dictionary, target := false) -> Array:
 				_ahead.append({"text": "mut %s %s = default;" % [lower.purr_of_ctx(a[1]), one], "line": e.line})
 				_ahead_block("if (%s)" % c[0], lines_a, "%s = %s;" % [one, a[0]], e.line)
 				_ahead_block("else", lines_b, "%s = %s;" % [one, b[0]], e.line)
+				if _runs_code(e):   # (what was read before it stays before it)
+					_put += 1
 				return [one, a[1]]
 			if a[1] == "PlayerID" and b[1] == "int":
 				return ["(%s ? %s : %s)" % [c[0], a[0], _as_player_id(b)], "PlayerID"]
@@ -3013,11 +3028,13 @@ func _expr(e: Dictionary, target := false) -> Array:
 					elem = r[1]
 				elif elem != r[1] and "Enum:" in [elem.left(5), r[1].left(5)] and _number([elem, elem])[1] in ["int", "float"] and _number(r)[1] in ["int", "float"]:
 					elem = "float" if "float" in [elem, r[1]] else "int"   # `[Mood.CHASE, 7]`: ints
+				elif elem == "Null" and r[1] == "PackedScene":   # `[null, big]`
+					elem = r[1]
 				else:
 					elem = PurrLower.merge_player_type(elem, r[1])
 			var parts := PackedStringArray()
 			for r in items_r:
-				parts.append(_as_player_id(r) if elem == "PlayerID" and r[1] == "int" else (_number(r)[0] if elem in ["int", "float"] else r[0]))
+				parts.append(_as_player_id(r) if elem == "PlayerID" and r[1] == "int" else (_number(r)[0] if elem in ["int", "float"] else _kept_as(r, elem) if elem == "PackedScene" else r[0]))
 			e["texts"] = parts   # (PurrLowerLists.sought)
 			e["types"] = PackedStringArray(items_r.map(func(r: Array) -> String: return r[1]))
 			return ["[%s]" % ", ".join(parts), "Array[%s]" % elem]
@@ -3247,7 +3264,7 @@ func _binary(e: Dictionary) -> Array:
 		var both := _named_once("both__%d_%d" % [e.line, e.col])
 		var lines := _ahead.slice(from)
 		_ahead.resize(from)
-		if _runs_code(e.l):
+		if _runs_code(e):
 			_put += 1
 		_ahead.append({"text": "mut bool %s = %s;" % [both, l[0]], "line": e.line})
 		_ahead_block("if (%s%s)" % ["" if op == "&&" else "!", both], lines, "%s = %s;" % [both, r[0]], e.line)
@@ -3303,6 +3320,8 @@ func _binary(e: Dictionary) -> Array:
 			r = PurrLowerLists.sought(self, e.r, r, e.l, l)
 			if r[0] == "":
 				return r
+			if l[1] == "PackedScene" and r[1] == "Array[Null]":   # `held in [null]`
+				r = [_kept_as(r, "Array[PackedScene]"), "Array[PackedScene]"]
 			var elem_ctx: String = PurrLower.parse_generic(r[1])[1]
 			if elem_ctx == "PlayerID":
 				_note_nobody_in(e.r, "[]", e.l)
@@ -3579,6 +3598,8 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		return true
 	elif part == "" and s.op == "=" and f_ctx == "PlayerID" and v[1] == "int":
 		v = [_as_player_id(v), "PlayerID"]
+	elif part == "" and s.op == "=" and v[1] in ["Null", "Array[Null]"]:
+		v = [_kept_as(v, f_ctx), f_ctx]
 	# (the value goes in as `_edited`'s own, so it is only named here)
 	var to := "edited.%s%s" % [t.name, part]
 	var to_type: String = f_ctx if part == "" else "int" if f_ctx.ends_with("i") else "float"
@@ -4279,6 +4300,8 @@ func _placed(e: Dictionary) -> Array:
 	var moves := _is_transform(e.l)
 	if moves.is_empty() and not (e.l.k in ["name", "attr"] and (e.l.id if e.l.k == "name" else e.l.name) in ["basis", "global_basis"]):
 		return []
+	var began := _ahead.size()
+	var backs := _backs_so_far()
 	var l := _place_once(e.l)
 	var of := l
 	if not moves.is_empty():
@@ -4286,10 +4309,12 @@ func _placed(e: Dictionary) -> Array:
 	var v := expr(e.r)
 	if v[0] == "":
 		return ["", ""]
-	if v[1] != "Vector3":
+	var turned := _basis(of, v[0] if e.r.k in ["name", "num", "call", "paren"] else "(%s)" % v[0]) if v[1] == "Vector3" else []
+	if turned.is_empty():   # (another product: both sides are worked out again, so they run nothing here)
+		_ahead.resize(began)
+		_put_backs = backs
 		return []
-	var turned := _basis(of, v[0] if e.r.k in ["name", "num", "call", "paren"] else "(%s)" % v[0])
-	if turned.is_empty() or turned[0] == "" or moves.is_empty():
+	if turned[0] == "" or moves.is_empty():
 		return turned
 	var from := expr(_place_under(l, "global_position" if moves.global else "position"))
 	return ["(%s + %s)" % [from[0], turned[0]], "Vector3"] if from[0] != "" else ["", ""]
@@ -5930,9 +5955,11 @@ func _truth(r: Array, inside := false) -> Array:
 # An expression as a condition. null is false in one, so there `x if c else null` is `c and x`
 func _yes(e: Dictionary, inside := false) -> Array:
 	var i := PurrLowerLists.written(e)
-	if i.k != "ternary" or not "null" in [PurrLowerLists.written(i.a).k, PurrLowerLists.written(i.b).k]:
+	if i.k != "ternary" or i.has("data") or not _gives_null(i):
 		return _truth(expr(e), inside)
 	var at := {"line": i.line, "col": i.col}
+	if not "null" in [PurrLowerLists.written(i.a).k, PurrLowerLists.written(i.b).k]:   # `(x if c else null) if d else y`
+		return expr(i.merged({"a": at.merged({"k": "yes", "e": i.a}), "b": at.merged({"k": "yes", "e": i.b})}, true))
 	var within := func(of: Dictionary) -> Dictionary: return at.merged({"k": "paren", "e": of}) if of.k in ["binary", "ternary"] else of
 	var c: Dictionary = within.call(i.cond)
 	var x: Dictionary = i.a
@@ -5941,6 +5968,12 @@ func _yes(e: Dictionary, inside := false) -> Array:
 		x = i.b
 	var r := expr(at.merged({"k": "binary", "op": "and", "l": c, "r": within.call(x)}))
 	return ["(%s)" % r[0] if inside and r[0] != "" else r[0], r[1]]
+
+
+# Whether an expression may give null by a ternary's side
+static func _gives_null(e: Dictionary) -> bool:
+	e = PurrLowerLists.written(e)
+	return e.k == "null" or e.k == "ternary" and (_gives_null(e.a) or _gives_null(e.b))
 
 
 # What Godot makes of a text as a whole number: its digits up to a dot, and a `-` before them
@@ -6513,13 +6546,18 @@ func _shows(code: Variant, seen: Dictionary) -> bool:
 func _quietly(e: Dictionary) -> Array:
 	var ahead := _ahead
 	var said := lower.errors.size()
-	var backs := _put_backs.duplicate(true)
+	var backs := _backs_so_far()
 	_ahead = []
 	var r := expr(e)
 	_ahead = ahead
 	_put_backs = backs
 	lower.errors.resize(said)
 	return r
+
+
+# What is to be put back so far, to go back to: each is still the one its line ahead is told by
+func _backs_so_far() -> Array:
+	return _put_backs.map(func(those: Array) -> Array: return those.duplicate())
 
 
 # What a call hands `f` of `cls`: its arguments, then the defaults of the parameters it leaves out
@@ -6605,7 +6643,7 @@ func _ahead_block(head: String, lines: Array, last: String, line: int) -> void:
 func _join_ahead(e: Dictionary, to: String, type: String, r: Array) -> void:
 	var more := _named_once("more__%d_%d" % [e.line, e.col])
 	var part := _named_once("part__%d_%d" % [e.line, e.col])
-	_ahead.append({"text": "%s %s = %s;" % [lower.purr_of_ctx(type), more, r[0]], "line": e.line})
+	_ahead.append({"text": "%s %s = %s;" % [lower.purr_of_ctx(type), more, _kept_as(r, type)], "line": e.line})
 	_ahead.append({"text": "foreach (var %s in %s) %s.Add(%s);" % [part, more, to, part], "line": e.line})
 
 
@@ -7214,6 +7252,10 @@ func _add_view_capture(captures: Array, cap_by_key: Dictionary, key: String, r: 
 	if pt == "":
 		err(tok, "PGD0099", "`Simulated.view` can't capture `%s` (%s). Capture a value, String, Array, Dictionary or simulated node." % [tok.text, r[1]])
 		return ""
+	# The lambda would get the number the match has for it, of which none is `null` and none can be instantiated
+	if r[1] == "PackedScene":
+		err(tok, "PGD0099", "`Simulated.view` can't capture `%s` (PackedScene), which the match has as a number. If only views use it, start its name with `_`. Otherwise capture a value that says which scene to show." % tok.text)
+		return ""
 	var pname := "a%d" % captures.size()
 	cap_by_key[key] = pname
 	var named := key.get_slice(":", 1)   # `var:seeker`, `cls:Rules.seeker`, `sys:p.seeker`
@@ -7559,6 +7601,8 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 		elif elem_ctx == "PlayerID" and a[1] == "int":
 			return _as_player_id(a)
 		return _kept_as([texts[idx], a[1]], elem_ctx)
+	if name in ["append_array", "assign"] and args.size() == 1:
+		texts = [_kept_as([texts[0], args[0][1]], arr_type)]
 	match name:
 		"size":
 			return ["%s.count" % recv, "int"]
@@ -7610,6 +7654,8 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 			if args[0][1] == "PlayerID":
 				_player_arith_err(e.args[0], "resize")
 				return ["", ""]
+			if elem_ctx == "PackedScene":
+				return ["%s(%s, %s)" % [PurrLowerLists._need(self, "Resize", elem_ctx), recv, texts[0]], "void"]
 			return ["%s.Resize(%s)" % [recv, texts[0]], "void"]
 		"sort":
 			var a := "a" if not locals.has("a") and not locals.has("b") else "a__%d_%d" % [e.line, e.col]
@@ -7626,9 +7672,7 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 		"pop_back":
 			if elem_purr == "":
 				return ["", elem_ctx]
-			var hname := "PopBack_" + _mangle_type(elem_purr)
-			lower._extra_helpers[hname] = "    %s %s(mut List<%s> list)\n    {\n        if (list.count == 0) return default;\n        %s last = list[list.count - 1];\n        list.RemoveAt(list.count - 1);\n        return last;\n    }" % [elem_purr, hname, elem_purr, elem_purr]
-			return ["Godot.%s(%s)" % [hname, recv], elem_ctx]
+			return ["%s(%s)" % [PurrLowerLists._need(self, "PopBack", elem_ctx if elem_ctx == "PackedScene" else elem_purr), recv], elem_ctx]
 		"reverse":
 			if elem_purr == "":
 				return ["", "void"]
@@ -7691,7 +7735,7 @@ func _dict_method(e: Dictionary, recv: String, dict_type: String, name: String, 
 				var rt: String = args[1][1] if v_ctx == "?" else v_ctx
 				return ["(%s.Get(%s) ?? %s)" % [recv, kc, vc], rt]
 			if args.size() == 1:
-				return ["(%s.Get(%s)!)" % [recv, key_arg.call(0)], v_ctx]
+				return [("(%s.Get(%s) ?? -1)" if v_ctx == "PackedScene" else "(%s.Get(%s)!)") % [recv, key_arg.call(0)], v_ctx]
 			return _bad_arity(e, "Dictionary.get", 2)
 		"erase":
 			return ["%s.Remove(%s)" % [recv, key_arg.call(0)], "bool"] if args.size() == 1 else _bad_arity(e, "Dictionary.erase", 1)

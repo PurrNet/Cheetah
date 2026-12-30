@@ -97,6 +97,7 @@ system Ball__step(mut Ball ball, mut Box3D.Body body, Time time, mut World world
     mut Entity of__69_19 = Godot.PopFront_Entity(ball.friends);
     ball.power += Godot.BasisOf(world, of__69_19, ball.power);
     ball.power *= Ball_framed();
+    Ball_turned();
 }
 
 List<float3> Ball_shortened() given (mut Ball ball)
@@ -146,6 +147,24 @@ Ball_Frame Ball_next_frame() given (mut Ball ball)
 float Ball_framed() given (mut Ball ball)
 {
     return Ball_next_frame().basis * 2.0 + Godot.PopFront_Ball_Frame(ball.frames).transform * 2;
+}
+
+void Ball_turned() given (mut Ball ball, mut World world)
+{
+    mut Entity of__99_18 = Godot.PopFront_Entity(ball.friends);
+    ball.power = Godot.BasisOf(world, of__99_18, Godot.PopBack_float3(ball.pushes));
+    mut Entity of__100_10 = Ball_next_friend();
+    mut Entity of__100_44 = Godot.PopFront_Entity(ball.friends);
+    mut List<float3> out__100_56_2 = world.Get<Ball>(of__100_44).pushes;
+    mut float3 gave__100_63 = Godot.PopBack_float3(out__100_56_2);
+    world.Edit<Ball>(of__100_44, edited) { edited.pushes = out__100_56_2; }
+    ball.power = (Godot.LocalPositionOf(world, of__100_10) + Godot.BasisOf(world, of__100_10, gave__100_63));
+}
+
+Entity Ball_next_friend() given (mut Ball ball)
+{
+    ball.calls += 1;
+    return ball.friend;
 }
 
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)

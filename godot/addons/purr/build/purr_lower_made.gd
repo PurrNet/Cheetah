@@ -231,7 +231,7 @@ static func spawn(ctx: RefCounted, name: String, one: Dictionary, line: int, pad
 		ctx.needs.world = maxi(ctx.needs.world, 1)
 		given = given.replace("Spawn%s(" % sp.cls, "Spawn%sUnder(%s, " % [sp.cls, parent])
 	# Another node, named: where there's none, this line's SetParent says so
-	var named: bool = parent != "" and parent != ctx.me() and parent != "world.Parent(%s)" % ctx.me()
+	var named: bool = parent != "" and not ctx._is_me(parent) and parent != "world.Parent(%s)" % ctx._own_text()
 	var says := func(text: String) -> void: out.append({"text": pad + text, "line": line})
 	if sp.outer:
 		says.call("%s = Entity<%s>(%s);" % [sp.ent, sp.cls, given])

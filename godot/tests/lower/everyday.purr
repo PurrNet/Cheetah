@@ -32,6 +32,7 @@ system Everyday__step(Everyday everyday)
     Everyday_calls();
     Everyday_values();
     Everyday_nulls();
+    Everyday_deeper();
 }
 
 bool Everyday_get_living__value() given (Everyday everyday)
@@ -59,13 +60,13 @@ void Everyday_loops() given (mut Everyday everyday)
         everyday.said.Add(i);
     }
     everyday.tags = [1, 2];
-    int i__end_39 = everyday.tags.count;
-    for (mut int i = 0; i < i__end_39; i++)
+    int i__end_40 = everyday.tags.count;
+    for (mut int i = 0; i < i__end_40; i++)
     {
         everyday.tags.Add(i);
     }
-    int i__end_41 = everyday.tags.count;
-    for (mut int i = 0; i < i__end_41; i++)
+    int i__end_42 = everyday.tags.count;
+    for (mut int i = 0; i < i__end_42; i++)
     {
         everyday.tags[i] += 10;
     }
@@ -85,8 +86,8 @@ void Everyday_loops() given (mut Everyday everyday)
         t += 1;
         everyday.said.Add(t);
     }
-    List<int> n__in_51 = [5, 6];
-    foreach (var n in n__in_51)
+    List<int> n__in_52 = [5, 6];
+    foreach (var n in n__in_52)
     {
         everyday.said.Add(n);
     }
@@ -110,8 +111,8 @@ void Everyday_loops() given (mut Everyday everyday)
     everyday.said.Add(turns);
     while (true)
     {
-        mut List<int> handed__61_14 = [1, 2];
-        if (!(Everyday_grown(handed__61_14) + turns < 9)) break;
+        mut List<int> handed__62_14 = [1, 2];
+        if (!(Everyday_grown(handed__62_14) + turns < 9)) break;
         turns += 1;
     }
     everyday.said.Add(turns);
@@ -142,20 +143,20 @@ void Everyday_branches() given (mut Everyday everyday)
     }
     for (mut int n = 0; n < 4; n++)
     {
-        int matched_78_0 = n;
-        int matched_78_1 = everyday.tags.count;
-        if (matched_78_0 == 0)
+        int matched_79_0 = n;
+        int matched_79_1 = everyday.tags.count;
+        if (matched_79_0 == 0)
         {
             everyday.said.Add(300);
         }
-        else if ((matched_78_0 == 1 && matched_78_1 == 4) || (matched_78_0 == 2 && matched_78_1 == 5))
+        else if ((matched_79_0 == 1 && matched_79_1 == 4) || (matched_79_0 == 2 && matched_79_1 == 5))
         {
             everyday.said.Add(301);
         }
-        else if (matched_78_0 == 2)
+        else if (matched_79_0 == 2)
         {
-            int a = matched_78_0;
-            int b = matched_78_1;
+            int a = matched_79_0;
+            int b = matched_79_1;
             everyday.said.Add(a * 10 + b);
         }
         else
@@ -194,8 +195,8 @@ void Everyday_branches() given (mut Everyday everyday)
     }
     else
     {
-        mut List<int> handed__102_13 = [1];
-        if (Everyday_grown(handed__102_13) == 2)
+        mut List<int> handed__103_13 = [1];
+        if (Everyday_grown(handed__103_13) == 2)
         {
             everyday.said.Add(410);
         }
@@ -252,12 +253,12 @@ void Everyday_values() given (mut Everyday everyday)
     everyday.said.Add(power);
     everyday.said.Add(Godot.PowInt((-2), 3));
     everyday.said.Add(int(Math.Pow(2.0, 3) / 3.0));
-    mut List<int> joined__146_21 = everyday.tags;
-    List<int> more__146_21 = [70, 71];
-    foreach (var part__146_21 in more__146_21) joined__146_21.Add(part__146_21);
-    mut List<int> joined = joined__146_21;
-    List<int> more__147_2 = [72];
-    foreach (var part__147_2 in more__147_2) joined.Add(part__147_2);
+    mut List<int> joined__147_21 = everyday.tags;
+    List<int> more__147_21 = [70, 71];
+    foreach (var part__147_21 in more__147_21) joined__147_21.Add(part__147_21);
+    mut List<int> joined = joined__147_21;
+    List<int> more__148_2 = [72];
+    foreach (var part__148_2 in more__148_2) joined.Add(part__148_2);
     everyday.said.Add(joined.count);
     everyday.said.Add(joined[Godot.At(-1 + joined.count, joined.count)]);
     List<int> row = [40, 41, 42, 43, 44, 45, 46, 47];
@@ -347,6 +348,65 @@ void Everyday_nulls() given (mut Everyday everyday)
     }
     everyday.said.Add(some);
     everyday.said.Add(everyday.tags.count);
+}
+
+void Everyday_deeper() given (mut Everyday everyday)
+{
+    mut int some = 5;
+    string word = "five";
+    List<int> many__in_226 = [1, 3];
+    foreach (var many in many__in_226)
+    {
+        for (mut int k = 0; k < 2; k++)
+        {
+            everyday.hp = k;
+            everyday.said.Add(((many > 2 ? Everyday_get_living__value() && (some != 0) : many != 0) ? 1 : 0));
+            everyday.said.Add(((many > 2 ? many != 0 : Everyday_get_living__value() && (some != 0)) ? 1 : 0));
+            everyday.said.Add((!(many > 2 ? Everyday_get_living__value() && (word != "") : !Everyday_get_living__value() && (word != "")) ? 1 : 0));
+        }
+    }
+    everyday.tags = [0, 1, 2, 3];
+    everyday.said.Add(everyday.tags.Where(one__233_19) { return (Everyday_get_living__value() && (one__233_19 != 0)); }.count);
+    everyday.said.Add((everyday.tags.Any(one__234_24) { return ((one__234_24 > 2) && (word != "")); } ? 1 : 0));
+    everyday.said.Add((everyday.tags.All(one__235_24) { return (!(one__235_24 > 2) && (word != "")); } ? 1 : 0));
+    while (Everyday_get_living__value() && (some > 3))
+    {
+        some -= 1;
+    }
+    if ((some - 3 != 0))
+    {
+        everyday.said.Add(500);
+    }
+    else if (some == 3 && (Everyday_get_living__value() && (word != "")))
+    {
+        everyday.said.Add(501);
+    }
+    for (mut int k = 0; k < 2; k++)
+    {
+        everyday.hp = k;
+        int before__245_23 = Everyday_told(1) * 10;
+        mut int one__245_48 = default;
+        if (Everyday_get_living__value())
+        {
+            mut List<int> handed__245_37 = [Everyday_told(2)];
+            one__245_48 = Everyday_grown(handed__245_37);
+        }
+        else
+        {
+            one__245_48 = Everyday_told(9);
+        }
+        int before__245_28 = before__245_23 + (one__245_48);
+        everyday.said.Add(before__245_28);
+        mut List<int> handed__246_35 = [1];
+        int before__246_56 = Everyday_told(3) - (Everyday_grown(handed__246_35) > 1 && Everyday_get_living__value() ? 1 : 0) - Everyday_told(4);
+        everyday.said.Add(before__246_56);
+    }
+}
+
+int Everyday_told(int n) given (mut Everyday everyday)
+{
+    everyday.said.Add(n);
+    return n;
 }
 
 event(EarlySpawned) FillMain(with Main)

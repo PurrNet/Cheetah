@@ -26,6 +26,7 @@ func _step(_delta: float) -> void:
 	calls()
 	values()
 	nulls()
+	deeper()
 
 
 func loops() -> void:
@@ -216,3 +217,35 @@ func nulls() -> void:
 		some -= 1
 	said.append(some)
 	said.append(tags.size())
+
+
+# ...and so it is further down, in a guard, in a lambda and in a `while`. What a function gives is worked out in its turn
+func deeper() -> void:
+	var some := 5
+	var word := "five"
+	for many in [1, 3]:
+		for k in 2:
+			hp = k
+			said.append(1 if ((some if living else null) if many > 2 else many) else 0)
+			said.append(1 if (many if many > 2 else (some if living else null)) else 0)
+			said.append(1 if not ((word if living else null) if many > 2 else (null if living else word)) else 0)
+	tags = [0, 1, 2, 3]
+	said.append(tags.filter(func(i: int): return i if living else null).size())
+	said.append(1 if tags.any(func(i: int): return word if i > 2 else null) else 0)
+	said.append(1 if tags.all(func(i: int): return null if i > 2 else word) else 0)
+	while (some > 3 if living else null):
+		some -= 1
+	match some:
+		var n when n - 3:
+			said.append(500)
+		3 when (word if living else null):
+			said.append(501)
+	for k in 2:
+		hp = k
+		said.append(told(1) * 10 + (grown([told(2)]) if living else told(9)))
+		said.append(told(3) - int(grown([1]) > 1 and living) - told(4))
+
+
+func told(n: int) -> int:
+	said.append(n)
+	return n
