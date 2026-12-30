@@ -845,12 +845,15 @@ namespace PurrNet.Cheetah.CSharp
                 return AboveEntity(e, (IPropertySymbol)symbol);
             var held = HeldOf(e, code);
             if (held == null)
-                return HasPrefabs && IsPrefabValue(e, model) ? NotAnEntity(e, e) : Plain(e);
+                return HasPrefabs && IsPrefabValue(e, model) ? NotAnEntity(e, e) : AsItLowers(e);
             // What names the entity is the expression itself (a field, a local, an element, a call): as it lowers
             if (held.Kind == Hold.Reference && held.Variable == null && held.Entity == e)
-                return Plain(e);
+                return AsItLowers(e);
             return EntityOf(held, e);
         }
+
+        // (a call held to account as any expression's is: Lowerer.Lost.Effects.cs)
+        string AsItLowers(ExpressionSyntax e) => IsEffect(e) ? Effect(e, () => Plain(e)) : Plain(e);
 
         // ---- References that say their class: `Entity<Enemy>` ----
 
