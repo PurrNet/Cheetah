@@ -249,6 +249,11 @@ go at rest, set both to zero there too.
 Unreal, where it stopped before. To let it go at rest, call `SetPhysicsLinearVelocity(FVector::ZeroVector)` there too.
 :::
 
+:::godot godot-csharp
+**`apply_impulse` and `apply_force`** (`ApplyImpulse`, `ApplyForce`) now turn a body whose shapes aren't centered on it, as in
+Godot, with no position given too. To push it without turning it, use `apply_central_impulse` or `apply_central_force`.
+:::
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

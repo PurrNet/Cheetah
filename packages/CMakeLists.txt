@@ -1213,6 +1213,13 @@ purr_add_game(purr_godot_leaving SOURCES box2d/bridge.c box3d/bridge.c godot/tes
 target_include_directories(purr_godot_leaving PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_godot_leaving PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_leaving COMMAND purr_godot_leaving)
+# ...and rigid bodies pushed at a place, whose shape isn't around where they are
+purr_add_game(purr_godot_pushes SOURCES box2d/bridge.c box3d/bridge.c godot/test/pushes.purr NAME pushes
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/pushes.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/pushes_test.c)
+target_include_directories(purr_godot_pushes PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_pushes PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_pushes COMMAND purr_godot_pushes)
 
 # Where the bodies of a scene code spawns are, in the tick that spawns it and after
 purr_add_game(purr_godot_scene_bodies SOURCES box2d/bridge.c box3d/bridge.c godot/test/scenes.purr godot/test/scenes.tprefab NAME scenes

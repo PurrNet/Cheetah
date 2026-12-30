@@ -59,12 +59,12 @@ event(Box2D.Hit hit) Kicker2D_Struck(mut Box2D.Body body, World world, with Kick
 }
 
 [Tick]
-system Kicker2D_Kick(mut Box2D.Body body, Kicker2D kicker2D, Time time, mut World world)
+system Kicker2D_Kick(mut Box2D.Body body, Kicker2D kicker2D, Time time, Box2D.Physics physics2D, mut World world)
 {
-    if (!world.Has<Crate2D>(kicker2D.Crate)) GodotPushAt2D(body, (float2(0, -1) * 10.0) * time.dt, float2(1, 0));
-    else GodotPushAt2D(body, float2(0, -1), float2(1, 0));
+    if (!world.Has<Crate2D>(kicker2D.Crate)) Godot.PushAt(physics2D, body, (float2(0, -1) * 10.0) * time.dt, float2(1, 0));
+    else Godot.PushAt(physics2D, body, float2(0, -1), float2(1, 0));
     if (!world.Has<Crate2D>(kicker2D.Crate)) return;
-    GodotPushOtherAt2D(world, kicker2D.Crate, world.Get<Box2D.Body>(kicker2D.Crate).velocity, float2(1, 0));
+    GodotPushOtherAt2D(physics2D, world, kicker2D.Crate, world.Get<Box2D.Body>(kicker2D.Crate).velocity, float2(1, 0));
     GodotPushOther2D(world, kicker2D.Crate, (float2(0, -1)) * time.dt);
     GodotTurnOther2D(world, kicker2D.Crate, (3.0) * time.dt);
     if (kicker2D.Contacts > 0)
@@ -147,23 +147,16 @@ void Crate2D_Cast() given (mut Godot.Layers layers, mut Box2D.CollisionFilter fi
     Godot.SetFilter(filter, layers.layer, layers.mask, false);
 }
 
-// Godot's ApplyImpulse (ApplyForce: a tick's worth) beside the body's middle: the push, and the turn it makes
-void GodotPushAt2D(mut Box2D.Body body, float2 push, float2 at)
-{
-    body.impulse += push;
-    body.turn += at.x * push.y - at.y * push.x;
-}
-
 // Godot's ApplyCentralImpulse (ApplyCentralForce: a tick's worth) of another entity's body
 void GodotPushOther2D(mut World world, Entity other, float2 push)
 {
     world.Edit<Box2D.Body>(other, body) { body.impulse += push; }
 }
 
-// ...of another entity's body
-void GodotPushOtherAt2D(mut World world, Entity other, float2 push, float2 at)
+// Godot's ApplyImpulse (ApplyForce: a tick's worth) of another entity's body
+void GodotPushOtherAt2D(Box2D.Physics physics, mut World world, Entity other, float2 push, float2 at)
 {
-    world.Edit<Box2D.Body>(other, body) { GodotPushAt2D(body, push, at); }
+    world.Edit<Box2D.Body>(other, body) { Godot.PushAt(physics, body, push, at); }
 }
 
 // Godot's ApplyTorqueImpulse (ApplyTorque: a tick's worth) of another entity's body

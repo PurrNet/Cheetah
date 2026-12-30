@@ -1,0 +1,21 @@
+// A rigid body's apply_impulse and apply_force: a push at a place, as Godot gives it
+// (measured in 4.7.2, by both of its 3D engines and by its 2D one).
+namespace Godot;
+
+#if PACKAGE_BOX3D
+// `at` is from where the body is, in the world's axes. The push turns the body about where its weight is
+void PushAt(Box3D.Physics physics, mut Box3D.Body body, float3 push, float3 at)
+{
+    body.impulse += push;
+    body.angularImpulse += Math.Cross(at - Math.Rotate(body.rotation, physics.LocalCenterOf(body)), push);
+}
+
+#endif
+#if PACKAGE_BOX2D
+void PushAt(Box2D.Physics physics, mut Box2D.Body body, float2 push, float2 at)
+{
+    float2 arm = at - (physics.CenterOf(body) - body.position);
+    body.impulse += push;
+    body.turn += arm.x * push.y - arm.y * push.x;
+}
+#endif

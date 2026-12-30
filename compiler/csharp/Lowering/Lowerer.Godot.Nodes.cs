@@ -491,6 +491,11 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (method.Name is "ApplyCentralImpulse" or "ApplyImpulse" or "ApplyCentralForce" or "ApplyForce" or "ApplyTorque" or "ApplyTorqueImpulse")
             {
+                if (method.Name is "ApplyImpulse" or "ApplyForce") // By where its weight is (Godot.PushAt)
+                {
+                    if (method.ContainingType.Name.EndsWith("2D", StringComparison.Ordinal)) Raise(ref f.Physics2D, Access.Read);
+                    else Raise(ref f.Physics, Access.Read);
+                }
                 bool needsTime = method.Name is "ApplyCentralForce" or "ApplyForce" or "ApplyTorque";
                 if (needsTime) f.Time = true;
                 if (self && nodeType != null)
@@ -1841,41 +1846,27 @@ namespace PurrNet.Cheetah.CSharp
                 .Select(a => Expression(a.Expression)).FirstOrDefault();
             bool is2d = method.ContainingType.Name.EndsWith("2D", StringComparison.Ordinal);
             bool turns = method.Name.StartsWith("ApplyTorque", StringComparison.Ordinal);
-            string push = Given(0), at = turns ? null : Given(1);
+            // A push that isn't central is where the body is if no place is given
+            bool placed = method.Name is "ApplyImpulse" or "ApplyForce";
+            string push = Given(0), at = !placed ? null : Given(1) ?? (is2d ? "float2(0, 0)" : "float3(0, 0, 0)");
             if (method.Name is "ApplyCentralForce" or "ApplyForce" or "ApplyTorque") // A tick's worth of it, at once
                 push = "(" + push + ") * " + (code?.TimeName ?? "time") + ".dt";
             if (self)
-                return at != null ? GodotPushAt(is2d) + "(body, " + push + ", " + at + ")"
+                return at != null ? "Godot.PushAt(" + (is2d ? code.Physics2DName : code.PhysicsName) + ", body, " + push + ", " + at + ")"
                     : "body." + (!turns ? "impulse" : is2d ? "turn" : "angularImpulse") + " += " + push;
             if (ParallelEditRefused(call, is2d ? "Box2D.Body" : "Box3D.Body"))
                 return "";
             string helper = at != null ? GodotPushOtherAt(is2d) : turns ? GodotTurnOther(is2d) : GodotPushOther(is2d);
-            return helper + "(" + TheWorld(call) + ", " + EntityText(receiver) + ", " + push + (at != null ? ", " + at : "") + ")";
+            return helper + "(" + (at != null ? (is2d ? code.Physics2DName : code.PhysicsName) + ", " : "") + TheWorld(call) + ", " + EntityText(receiver) + ", " + push + (at != null ? ", " + at : "") + ")";
         }
-
-        string GodotPushAt(bool is2d) => is2d
-            ? Use("GodotPushAt2D",
-                "// Godot's ApplyImpulse (ApplyForce: a tick's worth) beside the body's middle: the push, and the turn it makes\n" +
-                "void GodotPushAt2D(mut Box2D.Body body, float2 push, float2 at)\n" +
-                "{\n" +
-                "    body.impulse += push;\n" +
-                "    body.turn += at.x * push.y - at.y * push.x;\n" +
-                "}\n")
-            : Use("GodotPushAt3D",
-                "// Godot's ApplyImpulse (ApplyForce: a tick's worth) beside the body's middle: the push, and the turn it makes\n" +
-                "void GodotPushAt3D(mut Box3D.Body body, float3 push, float3 at)\n" +
-                "{\n" +
-                "    body.impulse += push;\n" +
-                "    body.angularImpulse += Math.Cross(at, push);\n" +
-                "}\n");
 
         string GodotPushOtherAt(bool is2d)
         {
-            GodotPushAt(is2d);
             string d = is2d ? "2" : "3";
             return Use("GodotPushOtherAt" + d + "D",
-                $"// ...of another entity's body\nvoid GodotPushOtherAt{d}D(mut World world, Entity other, float{d} push, float{d} at)\n" +
-                $"{{\n    world.Edit<Box{d}D.Body>(other, body) {{ GodotPushAt{d}D(body, push, at); }}\n}}\n");
+                $"// Godot's ApplyImpulse (ApplyForce: a tick's worth) of another entity's body\n" +
+                $"void GodotPushOtherAt{d}D(Box{d}D.Physics physics, mut World world, Entity other, float{d} push, float{d} at)\n" +
+                $"{{\n    world.Edit<Box{d}D.Body>(other, body) {{ Godot.PushAt(physics, body, push, at); }}\n}}\n");
         }
 
         string GodotPushOther(bool is2d)

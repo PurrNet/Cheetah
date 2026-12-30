@@ -114,10 +114,10 @@ event(Changed<Health.hp> change) CrateSystems_changed(Health h, mut Box3D.Body r
 
 [Tick]
 [Before(Box3D.PhysicsStages.Step)]
-system TugSystems_pull(mut Box3D.Body rb, Time time)
+system TugSystems_pull(mut Box3D.Body rb, Time time, Box3D.Physics physics)
 {
     rb.impulse += (float3(0, 1, 0) * rb.mass) * time.dt;
-    rb.impulse += float3(0, 1, 0); rb.angularImpulse += Math.Cross(float3(1, 0, 0), float3(0, 1, 0));
+    Godot.PushAt(physics, rb, float3(0, 1, 0), float3(1, 0, 0));
     rb.angularImpulse += (float3(0, 1, 0)) * time.dt;
 }
 

@@ -613,7 +613,8 @@ public class Hauler : SimulatedIdentity
 A rigid body's own code reads and sets `linear_velocity`, `angular_velocity`, `rotation` and its place, pushes it by
 `apply_central_impulse`, `apply_impulse(j, at)`, `apply_central_force`, `apply_force(f, at)`, `apply_torque` and
 `apply_torque_impulse` (a force lasts the tick's step, as Godot's), and sets its layers as in 3D. In C# they are
-`LinearVelocity`, `ApplyCentralImpulse` and the others. Another node's rigid body is pushed the same way.
+`LinearVelocity`, `ApplyCentralImpulse` and the others. Another node's rigid body is pushed the same way. `at` counts from
+the body's origin along the world's axes, and the push turns the body about its center of mass, as in Godot.
 Drive an animatable body by its position and rotation. Its motion during the physics step can push rigid bodies
 and carry them by friction. A crate can slip as the platform accelerates or reverses. Let friction move the crate
 instead of adding the platform's displacement to it each tick. The platform has no rigid body velocity or impulse members.
