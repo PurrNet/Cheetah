@@ -328,6 +328,17 @@ static void span(JNIEnv *env, jobject buffer, const size_t start, const size_t e
     (*env)->DeleteLocalRef(env, (*env)->CallObjectMethod(env, buffer, java.set_position, (jint)start));
 }
 
+bool rtc_tls_here(void)
+{
+    return purr_android_vm() != NULL;
+}
+
+const char *rtc_tls_missing(void)
+{
+    return rtc_tls_here() ? NULL
+        : "Android's TLS is Java's, and this game's library was loaded without it. Load it with System.loadLibrary";
+}
+
 rtc_tls *rtc_tls_new(const char *host)
 {
     JNIEnv *env = jni();
@@ -723,6 +734,12 @@ bool rtc_tls_here(void)
     return here;
 }
 
+const char *rtc_tls_missing(void)
+{
+    return rtc_tls_here() ? NULL
+        : "This system has no OpenSSL that loads (libssl.so.4, libssl.so.3 or libssl.so.1.1). Install its openssl package";
+}
+
 struct rtc_tls {
     void *context;
     void *ssl;
@@ -796,6 +813,7 @@ int rtc_tls_receive(rtc_tls *t, const rtc_socket s, void *out, const size_t capa
 
 #endif
 
-#if defined(_WIN32) || defined(__ANDROID__) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__)
 bool rtc_tls_here(void) { return true; } // Part of the system
+const char *rtc_tls_missing(void) { return NULL; }
 #endif
