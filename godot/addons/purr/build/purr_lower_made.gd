@@ -20,8 +20,8 @@ const PLACES := ["position", "global_position", "rotation", "global_rotation", "
 
 
 ## Before the game is lowered: a line that waits for the frame to add a node (`add_child.call_deferred(b)`,
-## `call_deferred("add_child", b)`, `Callable(self, "add_child").call_deferred(b)`) adds it, as the match does so when the tick
-## ends, and a local that names one of the tree's own nodes (`var world := get_tree().current_scene`) is that where the lines
+## `call_deferred("add_child", b)`, `Callable(self, "add_child").call_deferred(b)`, `(func(): add_child(b)).call_deferred()`)
+## adds it, as the match does so when the tick ends, and a local that names one of the tree's own nodes (`var world := get_tree().current_scene`) is that where the lines
 ## after it use it
 static func prepare(scripts: Array) -> void:
 	for c: Dictionary in scripts:
@@ -77,6 +77,13 @@ static func _at_once(e: Dictionary) -> Dictionary:
 		to = to.callee.obj
 	if to.get("k", "") == "call" and to.callee.k == "name" and to.callee.id == "Callable" and to.args.size() == 2 and to.args[1].k == "str":
 		to = {"k": "attr", "obj": to.args[0], "name": to.args[1].text, "line": to.line, "col": to.col}   # `Callable(self, "add_child")`
+	if to.get("k", "") == "paren" and given.is_empty() and _uncast(to).k == "lambda":   # `(func(): add_child(b)).call_deferred()`
+		var fn := _uncast(to)
+		var body: Array = fn.get("body", [])
+		var does: Dictionary = fn.get("does", body[0].e if body.size() == 1 and body[0].k == "expr" else {})
+		if does.get("k", "") == "call":
+			to = does.callee
+			given = does.args
 	if given.is_empty() or not (to.get("k", "") == "name" and to.id in ADDS or to.get("k", "") == "attr" and to.name in ADDS):
 		return e
 	return e.merged({"callee": to, "args": given, "wrote": text(e)}, true)
@@ -246,6 +253,8 @@ static func text(e: Dictionary) -> String:
 			return "%s(%s)" % [text(e.callee), ", ".join(e.args.map(text))]
 		"str":
 			return "\"%s\"" % e.text
+		"lambda":
+			return "func():" + (e.raw if e.raw != "" else " ...")
 	return "..."
 
 

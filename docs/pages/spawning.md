@@ -350,9 +350,9 @@ Where the owner is the root of the match's own scene, `owner.add_sibling(p)` put
 and `p` stays when the scene changes.
 
 The deferred forms mean the same, as the match adds nodes at the end of the tick either way: `add_child.call_deferred(p)`,
-`call_deferred("add_child", p)`, `Callable(self, "add_child").call_deferred(p)`. A node that has no owner in the match, such as the
-root of a scene that code instantiates or a node of a scene whose root isn't simulated, has `owner.add_child(p)` and
-`owner.add_sibling(p)` put `p` at the top of the scene.
+`call_deferred("add_child", p)`, `Callable(self, "add_child").call_deferred(p)`, `(func(): add_child(p)).call_deferred()`. A node
+that has no owner in the match, such as the root of a scene that code instantiates or a node of a scene whose root isn't simulated,
+has `owner.add_child(p)` and `owner.add_sibling(p)` put `p` at the top of the scene.
 
 A node spawned under another moves with it. Under a physics body it doesn't: a body moves in the world, so the new node
 stays at the top of the scene, where its `position` put it. Inside a scene, what's under a plain `Node` goes along too,

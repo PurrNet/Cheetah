@@ -51,6 +51,7 @@ public class It
     float from = 1;
     int Next() { from += 1; return ++calls; }
     float Moved() => System.Math.Max(val2: Next(), val1: calls * 3);
+    static int Twice(int n) => n * 2;
     void Run()
     {
         int rounds = 0;
@@ -64,7 +65,7 @@ public class It
         Say($"{rounds} {calls} {Moved()} {calls}");
         var each = new List<int> { 1, 2 };
         foreach (int n in each) rounds += n > 1 ? System.Math.Max(val2: Next() + n, val1: calls - n) : 0;
-        Say($"{rounds} {calls}");
+        Say($"{rounds} {calls} {each.Where(n => System.Math.Max(val2: Twice(n), val1: n) > 3).Count()} {each.Sum(n => System.Math.Min(val2: Twice(n), val1: 3))}");
         if (calls < 0) Say($"never");
         else if (System.Math.Max(val2: Next(), val1: calls * 2) > 5) Say($"{calls}");
     }
