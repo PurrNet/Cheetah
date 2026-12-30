@@ -3600,6 +3600,11 @@ add_test(NAME purrc_given_same
     COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DSOURCES=${CMAKE_CURRENT_SOURCE_DIR}/given" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/given_same"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/given_same.cmake")
 
+# A front end's own lines are statements before their line, where that can't be told: the same C and schedule as those
+add_test(NAME purrc_lines_first
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DSOURCES=${CMAKE_CURRENT_SOURCE_DIR}/lines_first" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/lines_first"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/lines_first_same.cmake")
+
 # Schedule tests: `purrc --schedule` on schedule/<name>.purr must print
 # schedule/<name>.txt exactly.
 file(GLOB PURR_SCHEDULE_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/schedule/*.purr")

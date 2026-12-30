@@ -28847,6 +28847,7 @@ static bool direct_lanes_stmt_ok(const gen *g, const decl *sys, const stmt *s, b
 static bool direct_lanes_expr_ok(const gen *g, const decl *sys, const expr *e, bool *non_simd)
 {
     if (!e) return true;
+    if (e->kind == E_BLOCK) return direct_lanes_stmt_ok(g, sys, e->block, non_simd) && direct_lanes_expr_ok(g, sys, e->lhs, non_simd);
     if (e->lambda || e->lambda_body || e->block || e->task_start_value || e->kind == E_AWAIT) return false;
     if (e->snapped_field || e->callable_reference || e->callable_receiver) return false;
     if (e->call == CALL_TASK || (e->method && e->method->is_async)) return false;
@@ -28962,6 +28963,12 @@ static bool direct_lanes_stmt_ok(const gen *g, const decl *sys, const stmt *s, b
     return true;
 }
 
+static bool a_loop_in(const expr *e, const void *with)
+{
+    (void)with;
+    return e->kind == E_BLOCK;
+}
+
 static bool system_direct_lanes(const gen *g, const decl *sys)
 {
     if (!sys || !system_rows_plain(g, sys) || sys->entity_local || sys->gathers || batch_event(sys) || batch_destroy(sys)) return false;
@@ -29033,6 +29040,7 @@ static bool system_direct_lanes(const gen *g, const decl *sys)
     }
     for (; si < sys->body->stmts.count; si++) {
         const stmt *st = sys->body->stmts.items[si];
+        if (find_in_stmt(st, a_loop_in, NULL)) break;
         if (st->kind == S_ASSIGN && st->op == T_ASSIGN && st->target && st->target->kind == E_MEMBER
             && direct_lanes_comp_param(st->target->object) && st->target->object->param->mode == PARAM_MUT) {
             const param *p = st->target->object->param;

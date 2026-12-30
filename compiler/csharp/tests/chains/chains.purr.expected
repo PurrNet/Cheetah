@@ -527,17 +527,10 @@ system Chains_Lists(mut Squad squad, query (Unit unit) everyUnit, World world)
     squad.strongSum = strong[0] + strong[1] + strong[2];
     squad.sorted = purr_value {
         mut List<Entity> list = squad.units;
-        mut List<int> listKeys = [];
-        foreach (var u2 in list) listKeys.Add(world.Get<Unit>(u2).hp);
-        mut List<int> listPlaces = [];
-        for (int i = 0; i < list.count; i++) listPlaces.Add(i);
-        listPlaces.Sort(a, b)
+        list.Sort(a, b)
         {
-            return listKeys[a] > listKeys[b];
+            return world.Get<Unit>(a).hp > world.Get<Unit>(b).hp;
         }
-        mut List<Entity> listInOrder = [];
-        foreach (var place in listPlaces) listInOrder.Add(list[place]);
-        list = listInOrder;
         return list;
     };
     squad.sortedFirst = squad.sorted[0];
@@ -558,17 +551,10 @@ system Chains_Lists(mut Squad squad, query (Unit unit) everyUnit, World world)
         var e2 = u.entity;
         unitSorted.Add(e2);
     }
-    mut List<float> unitSortedKeys = [];
-    foreach (var e3 in unitSorted) unitSortedKeys.Add(world.Get<Unit>(e3).reach);
-    mut List<int> unitSortedPlaces = [];
-    for (int i2 = 0; i2 < unitSorted.count; i2++) unitSortedPlaces.Add(i2);
-    unitSortedPlaces.Sort(a3, b3)
+    unitSorted.Sort(a3, b3)
     {
-        return unitSortedKeys[a3] < unitSortedKeys[b3];
+        return world.Get<Unit>(a3).reach < world.Get<Unit>(b3).reach;
     }
-    mut List<Entity> unitSortedInOrder = [];
-    foreach (var place2 in unitSortedPlaces) unitSortedInOrder.Add(unitSorted[place2]);
-    unitSorted = unitSortedInOrder;
     foreach (var unit in unitSorted) squad.order = squad.order * 10 + world.Get<Unit>(unit).hp;
     mut var copy = squad.scores;
     copy.Add(1);

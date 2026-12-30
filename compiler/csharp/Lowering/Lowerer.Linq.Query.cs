@@ -174,7 +174,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The lines that sort `list` as C#'s OrderBy sorts: equal keys keep their order, and ThenBy's keys order them first.
-        // `side` is a sort's key of the element it is told the name of. A key that calls something is worked out once for
+        // `side` is a sort's key of the element it is told the name of. A key that does something is worked out once for
         // each element, in their order, and kept beside them, as .NET does; any other is read where two are compared, which
         // comes out the same and keeps nothing. False where a key is refused.
         bool SortLines(List<string> lines, string list, string elementType, List<SyntaxNode> sorts, Func<SyntaxNode, string, string> side, SyntaxNode at)
@@ -183,7 +183,7 @@ namespace PurrNet.Cheetah.CSharp
             for (int k = 0; k < sorts.Count; k++)
                 if (!SortKey(sorts[k], types[k]))
                     return false;
-            bool kept = sorts.Any(sort => !Calm(StepBody(sort)));
+            bool kept = sorts.Any(sort => !ChainQuiet(StepBody(sort), lambdas: true));
             string places = list;
             var keys = new List<string>();
             if (kept)

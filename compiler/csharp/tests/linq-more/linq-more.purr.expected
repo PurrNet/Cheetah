@@ -1697,20 +1697,11 @@ system Shelf_Many(mut Shelf shelf)
         {
             order.Add(group);
         }
-        mut List<int> orderKeys = [];
-        foreach (var g2 in order) orderKeys.Add(groupKeys5[g2]);
-        mut List<int> orderKeys2 = [];
-        foreach (var g2 in order) orderKeys2.Add(groupCounts3[g2]);
-        mut List<int> orderPlaces = [];
-        for (int i2 = 0; i2 < order.count; i2++) orderPlaces.Add(i2);
-        orderPlaces.Sort(a2, b2)
+        order.Sort(a2, b2)
         {
-            if (orderKeys[a2] != orderKeys[b2]) return orderKeys[a2] > orderKeys[b2];
-            return orderKeys2[a2] < orderKeys2[b2];
+            if (groupKeys5[a2] != groupKeys5[b2]) return groupKeys5[a2] > groupKeys5[b2];
+            return groupCounts3[a2] < groupCounts3[b2];
         }
-        mut List<int> orderInOrder = [];
-        foreach (var place in orderPlaces) orderInOrder.Add(order[place]);
-        order = orderInOrder;
         mut List<int> list11 = [];
         foreach (var g in order)
         {
@@ -2050,17 +2041,10 @@ system Shelf_Many(mut Shelf shelf)
             if (!(groupLeast2[g] < 9)) continue;
             order3.Add(g);
         }
-        mut List<int> order3Keys = [];
-        foreach (var g3 in order3) order3Keys.Add(groupCounts10[g3]);
-        mut List<int> order3Places = [];
-        for (int i3 = 0; i3 < order3.count; i3++) order3Places.Add(i3);
-        order3Places.Sort(a5, b5)
+        order3.Sort(a5, b5)
         {
-            return order3Keys[a5] > order3Keys[b5];
+            return groupCounts10[a5] > groupCounts10[b5];
         }
-        mut List<int> order3InOrder = [];
-        foreach (var place2 in order3Places) order3InOrder.Add(order3[place2]);
-        order3 = order3InOrder;
         mut int sum16 = 0;
         foreach (var g2 in order3)
         {

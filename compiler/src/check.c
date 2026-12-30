@@ -22,6 +22,7 @@
 #include "purr/skinned_data.h" // [BlendShapes] keeps some of an imported model's shapes
 #include "types.h"
 #include "indexing.h"
+#include "lines_first.h"
 #include "purity.h"
 #include "edits.h"
 #include "made.h"
@@ -28646,6 +28647,10 @@ bool check(program *prog)
             settle_grid_loops(prog, prog->decls.items[i]->body);
     }
     mark_log_callers(&c);
+    // Which functions are pure, once what each one does through its calls is known, and with that, which of a front end's
+    // own lines are as well before the line they stand in: they're statements from here on (lines_first.h)
+    infer_purity(prog);
+    if (diag_error_count() == 0) lines_first(prog);
     for (int i = 0; i < prog->decls.count; i++) { // Once every function's effects are known
         decl *d = prog->decls.items[i];
         if (runs_once_a_tick(d) || rows_function(d)) settle_row_loops(prog, d, d->body);
@@ -28658,11 +28663,6 @@ bool check(program *prog)
     collect_device_uses(&c);
     check_workers(&c);
     check_build_code(&c);
-    // Which functions are pure, once what each one does through its calls is known; then, in code that
-    // builds, repeated calls of one with the same arguments become one (repeats.c). After the loops' indexes
-    // are planned, from the code as written, and before the schedule, which goes by the code as it will run.
-    // An editor reads the tree as written.
-    infer_purity(prog);
     // What can look at an entity its own run has just spawned (made.h): what makes two looks one goes by it, and so does
     // the schedule
     for (int i = 0; i < prog->decls.count; i++) {
@@ -28671,6 +28671,9 @@ bool check(program *prog)
         prog->decls.items[i]->tick_end = attribute_named(prog->decls.items[i], "TickEnd") != NULL;
     }
     if (diag_error_count() == 0) find_made(prog);
+    // In code that builds, repeated calls of a pure function with the same arguments become one (repeats.c). After the
+    // loops' indexes are planned, from the code as written, and before the schedule, which goes by the code as it will
+    // run. An editor reads the tree as written.
     if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {
         merge_edits(prog); // Neighbouring Edits of one entity's component too (edits.c), first: a merged call's local would part them
         order_own_tests(prog); // And a row's own tests come before its reads of other entities (own_tests.c)

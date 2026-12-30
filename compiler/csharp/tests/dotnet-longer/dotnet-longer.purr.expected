@@ -138,20 +138,11 @@ system Named_Step(mut Named named)
     };
     mut int item = 0;
     mut List<int> nSorted = named.numbers;
-    mut List<int> nSortedKeys = [];
-    foreach (var item22 in nSorted) nSortedKeys.Add(Named_Order(item22));
-    mut List<int> nSortedKeys2 = [];
-    foreach (var item22 in nSorted) nSortedKeys2.Add(Rules_Half(item22));
-    mut List<int> nSortedPlaces = [];
-    for (int i = 0; i < nSorted.count; i++) nSortedPlaces.Add(i);
-    nSortedPlaces.Sort(a, b)
+    nSorted.Sort(a, b)
     {
-        if (nSortedKeys[a] != nSortedKeys[b]) return nSortedKeys[a] < nSortedKeys[b];
-        return nSortedKeys2[a] > nSortedKeys2[b];
+        if (Named_Order(a) != Named_Order(b)) return Named_Order(a) < Named_Order(b);
+        return Rules_Half(a) > Rules_Half(b);
     }
-    mut List<int> nSortedInOrder = [];
-    foreach (var place in nSortedPlaces) nSortedInOrder.Add(nSorted[place]);
-    nSorted = nSortedInOrder;
     foreach (var n in nSorted) item = item * 31 + n;
     named.ordered = item;
     named.all = purr_value {
@@ -194,7 +185,7 @@ system Named_Step(mut Named named)
         }
         return count6;
     };
-    if (named.ticks % 8 == 0) named.removed += named.numbers.RemoveAll(item23) { return Rules_IsOdd(item23); };
+    if (named.ticks % 8 == 0) named.removed += named.numbers.RemoveAll(item22) { return Rules_IsOdd(item22); };
 }
 
 component Phases

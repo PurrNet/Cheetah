@@ -123,7 +123,7 @@ public static class Chains
         var strong = everyUnit.Where(u => u.unit.hp > 5).Select(u => u.unit.hp).ToList(); // expect: PCS0916
         squad.strongCount = strong.Count;
         squad.strongSum = strong[0] + strong[1] + strong[2];
-        squad.sorted = squad.units.OrderByDescending(u => world.Get<Unit>(u).hp).ToList(); // expect: PCS0916 PCS0938
+        squad.sorted = squad.units.OrderByDescending(u => world.Get<Unit>(u).hp).ToList(); // expect: PCS0916
         squad.sortedFirst = squad.sorted[0];
         squad.sortedLast = squad.sorted[2];
         squad.ranked = squad.scores.OrderBy(s => s).ToList(); // expect: PCS0916
