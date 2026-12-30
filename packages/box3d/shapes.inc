@@ -1182,8 +1182,9 @@ static int32_t live_shape(physics *p, purr_entity entity, int64_t on, int kind, 
 //   entity's (`owned`); and the tick after an orphan, which is the one that takes the body out of C's world,
 //   finds the owner's row no longer its entity's (Remove took the entry) and touches its chunk's ids in Enter,
 //   before this is asked: the chunk is gone through in that tick, and is another version from then on
-//   (changed.inc, a suspect tick). A part's rows are written every tick with their body's id (PrepareParts),
-//   so they're another version when it's gone.
+//   (changed.inc, a suspect tick). A part's body isn't its own, and its rows have that body's id written where it's
+//   another (PrepareParts): 0 when it's gone. In the tick after an orphan it touches every part's, which goes through
+//   their chunks too.
 // - A mesh's and a height field's record has its body's type in it, which C's world says and which a copy of its
 //   entity's Body can change, or a part's body's entity, without a write of these rows. Enter says when it told Box3D
 //   another type for any body (`retyped`): in that tick nothing kept of these is asked, so each one on that body is

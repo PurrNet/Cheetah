@@ -93,7 +93,8 @@ typedef struct purr_rows {
     const purr_entities *entities; // Read-only identity and Snap metadata, for this call only
     purr_tick_completion *completion; // Internal; NULL for entity runs
     bool took; // A lane took a page: `held` is NULL or a page for every lane from then on, and nothing before
-    // A system that's asked by chunk (below, By chunk); NULL and 0 for any other
+    // A system that's asked by chunk (below, By chunk); NULL and 0 for any other, but its archetype
+    uint32_t archetype;       // The rows', as purr_entity_location says it; PURR_ARCHETYPE_NONE for any other
     uint64_t *due;            // While it's asked what a chunk has for it: a bit a row, 1 for one it's to be handed
     const uint64_t *admitted; // ...and a bit a row, 1 for one of the system's own; NULL where all of the chunk's are
     uint64_t admitted_as;     // A number of which rows those are: 0 where all of them are

@@ -39,7 +39,7 @@
 // weren't counted (a run passed by, below) make the rows fewer than they are, and so the loop run.
 //
 // PruneShapes drops the records whose entity no longer has the shape, or whose body is another than its
-// entity's Body names (a part's: its body's entity's). Where no entity is a Part:
+// entity's Body names (a part's: its body's entity's):
 // - A record whose entity lost the shape, lost its Body, or went: the entity's slot changed when it did, so
 //   the first tick after is this one or an earlier one that looked at it, and it's among this tick's slots or
 //   was dropped then.
@@ -47,6 +47,9 @@
 //   yet, in a run that was gone through in this tick, and the entity is noted. (A run that's kept as all right
 //   has none, and one kept as having one, in a tick that found its change after passing it by, sends the tick
 //   the long way.)
+// - A part's record that's on another body than its body's entity names, which that entity's rows say and the
+//   part's say nothing of: CheckParts looks at every chunk of parts that rests on a body that changed, and notes
+//   the part (parts.inc). It runs after the bodies were looked at, and its chunks are marked as theirs are.
 // So the records of the changed slots' entities and of the noted ones are all there is to look at, and they're
 // looked at as every record was: the same test, in the same order.
 //
@@ -59,7 +62,7 @@
 //   the entity went (the row went), the id was written, another shard owns it (nothing is followed in a
 //   sharded world), or another entity with a copy of its Body was destroyed, which is an orphan (below).
 // - A row becomes wrong where its id is written: its records are on the body it named. A part's records are on
-//   its body's id, not its own Body's: nothing is taken the short way while there's a Part.
+//   its body's id, not its own Body's, so a row that has both is always one with something to look at.
 // - A row that's wrong is put right by a look that makes the record again on the row's body (collider_slot):
 //   a look that makes a record touches the ids of its run's bodies (shapes.inc, SHAPE_MADE). And by
 //   PruneShapes, in a tick with a change, which drops what's wrong without writing a row. So a run with a
@@ -90,6 +93,18 @@ typedef struct wrong_run {
     bool always; // Whether or not the tick has a change: a row that isn't its entity's, in a suspect tick
 } wrong_run;
 
+// A chunk of bodies, as it was when the tick looked at it
+typedef struct body_marks {
+    purr_rows_mark entities, ids;
+    uint32_t archetype, rows;
+    bool said; // Both marks were made: nothing had written the chunk in this tick
+} body_marks;
+
+// ...and a chunk of parts
+typedef struct part_marks {
+    purr_rows_mark entities, of;
+} part_marks;
+
 enum { CHANGES_LEAST = 64 }; // More slots than this and an eighth of the table: the tick goes the long way
 
 static struct {
@@ -105,8 +120,12 @@ static struct {
     uint64_t bodies; // Rows, of every run
     slot_change *changes;
     int32_t change_count, change_room;
-    purr_rows_mark *marks;
+    body_marks *marks; // Of every chunk of bodies, in the order they were looked at
     int32_t mark_count, mark_room;
+    // The chunks of parts' (parts.inc), and whether each could be marked
+    part_marks *part_marks;
+    int32_t part_mark_count, part_mark_room;
+    bool parts_said;
     purr_entity *noted; // The entities CheckBodies found something for PruneShapes to look at
     int32_t noted_count, noted_room;
     wrong_run *wrong;
@@ -201,6 +220,9 @@ void b3t_topology(purr_rows *rows, physics *p)
     tick.following = tick.exact = tick.unnoted = tick.suspect = tick.touch_all = false;
     tick.said = true;
     tick.owned = tick.bodies = 0;
+    tick.parts_said = true;
+    tick.part_mark_count = 0;
+    parts_start();
     tick.change_count = tick.mark_count = tick.noted_count = tick.wrong_count = tick.found_count = 0;
     // In a sharded world, an entity that came or went is looked over as one that changed
     const int64_t moves = purr_shard_moves_now();
@@ -420,12 +442,13 @@ static void follow_bodies(purr_rows *rows, physics *p)
     if (!live) return;
     tick.bodies += live;
     // Marked where the marks stay: a world at rest does this for every run of bodies every tick
-    if (tick.mark_count + 2 > tick.mark_room) {
-        tick.marks = grown(tick.marks, tick.mark_count + 1, &tick.mark_room, sizeof *tick.marks);
-    }
-    purr_rows_mark *of = &tick.marks[tick.mark_count];
-    if (!purr_rows_mark_of(rows, PURR_ROWS_ENTITIES, 0, 0, &of[0])
-        || !purr_rows_mark_of(rows, 0, offsetof(body, id), sizeof(int64_t), &of[1])) {
+    tick.marks = grown(tick.marks, tick.mark_count, &tick.mark_room, sizeof *tick.marks);
+    body_marks *of = &tick.marks[tick.mark_count++];
+    of->archetype = rows->archetype;
+    of->rows = count;
+    of->said = purr_rows_mark_of(rows, PURR_ROWS_ENTITIES, 0, 0, &of->entities)
+               && purr_rows_mark_of(rows, 0, offsetof(body, id), sizeof(int64_t), &of->ids);
+    if (!of->said) {
         // Written earlier in this tick: nothing says whether it's written again before Begin. And they're
         // another version from this tick on, as a run that's touched is
         tick.said = false;
@@ -434,7 +457,6 @@ static void follow_bodies(purr_rows *rows, physics *p)
         for (uint32_t i = 0; i < count && !p->topology_changed; i++) p->topology_changed = !lo[i] && !hi[i] && purr_rows_has(rows, i);
         return;
     }
-    tick.mark_count += 2;
     // What a run was found to be, each by a number of its own: all right, or with a row that isn't its entity's
     // and none wrong, or with a wrong row. Each has a body in every row
     uint64_t right = 0;
@@ -443,7 +465,7 @@ static void follow_bodies(purr_rows *rows, physics *p)
     if (keeping && !tick.suspect) {
         // A world at rest asks for the first of them and no more. Each version is a mixed number already
         // (rows.c), so the two laid over each other are one of the pair
-        const uint64_t versions = of[0].version ^ (of[1].version << 32 | of[1].version >> 32);
+        const uint64_t versions = of->entities.version ^ (of->ids.version << 32 | of->ids.version >> 32);
         right = body_key(rows, 'O', versions);
         if (kept_seen(right)) {
             kept_left_alone++;
@@ -518,6 +540,7 @@ static void follow_bodies(purr_rows *rows, physics *p)
 
 void b3t_check_bodies(purr_rows *rows, physics *p)
 {
+    body_table_seen(rows);
     if (tick.following) {
         follow_bodies(rows, p);
         return;
@@ -544,7 +567,7 @@ static bool bodies_hold(void)
     // No entity came, went or moved since: none does within a tick (above), and no test reaches this
     if (__atomic_load_n(&tick.entities->moves, __ATOMIC_RELAXED) != tick.moves) return false;
     for (int32_t i = 0; i < tick.mark_count; i++) {
-        if (!purr_rows_mark_holds(&tick.marks[i])) return false;
+        if (!purr_rows_mark_holds(&tick.marks[i].entities) || !purr_rows_mark_holds(&tick.marks[i].ids)) return false;
     }
     return true;
 }
@@ -553,6 +576,16 @@ static bool bodies_hold(void)
 static bool tick_holds(void)
 {
     return tick.exact && bodies_hold();
+}
+
+// ...and the parts' chunks, since CheckParts looked at them
+static bool parts_hold(void)
+{
+    if (!tick.parts_said) return false;
+    for (int32_t i = 0; i < tick.part_mark_count; i++) {
+        if (!purr_rows_mark_holds(&tick.part_marks[i].entities) || !purr_rows_mark_holds(&tick.part_marks[i].of)) return false;
+    }
+    return true;
 }
 
 // Whether no two entities' Bodies name one body of C's world, so that nothing done to a body for one row is anything
@@ -594,12 +627,12 @@ static int found_order(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
-// For PruneShapes, in a tick with a change and no Part: how many records there are to look at (b3t_found says
+// For PruneShapes, in a tick with a change: how many records there are to look at (b3t_found says
 // which, in the order they're in), or -1 for every record, as before.
 int32_t b3t_prune_some(void)
 {
     const physics *p = shape_physics;
-    if (!p || !tick_holds() || tick.unnoted) return -1;
+    if (!p || !tick_holds() || !parts_hold() || tick.unnoted) return -1;
     // Looking an entity's records up costs about what looking at a record does
     if (too_many(p, tick.noted_count)) return -1;
     tick.found_count = 0;

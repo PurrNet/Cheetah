@@ -356,11 +356,10 @@ PURR_TEST(box2d_shapes_left_alone_change_nothing)
         PURR_CHECK(asked[level][0] < (PIECES / 4) * count[level][0]);
         PURR_CHECK(owed[level][1] == 0 && asked[level][1] == 0);
     }
-    // With no part in the world, a tick in which an entity came, went or changed what it has looks at what
-    // changed alone, as it does in a world of boxes: it went through every entity's shapes while the world had
-    // a capsule, a polygon, a segment or a chain in it. With a part it does still
-    PURR_CHECK(followed[1][0] >= 20 && followed[1][1] == 0);
-    PURR_CHECK(followed[0][0] == 0 && followed[0][1] == 0);
+    // A tick in which an entity came, went or changed what it has looks at what changed alone, as it does in a
+    // world of boxes: it went through every entity's shapes while the world had a capsule, a polygon, a segment
+    // or a chain in it, and until parts.inc while it had a part
+    for (level = 0; level < WORLDS; level++) PURR_CHECK(followed[level][0] >= 20 && followed[level][1] == 0);
 #endif
     PURR_CHECK(sequence[0][0] == WITH_PARTS_HASH);
     PURR_CHECK(sequence[1][0] == NO_PARTS_HASH);

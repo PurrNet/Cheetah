@@ -33911,7 +33911,7 @@ static void gen_projected_box3d(gen *g)
         name += 6;
         if (!strcmp(name, "CheckTopology") || !strcmp(name, "CheckBodies") || !strcmp(name, "Begin")
             || !strcmp(name, "BeginShapes") || !strcmp(name, "Enter") || !strcmp(name, "Own")
-            || !strcmp(name, "PrepareParts") || !strcmp(name, "RegisterShapes")
+            || !strcmp(name, "PrepareParts") || !strcmp(name, "DropParts") || !strcmp(name, "RegisterShapes")
             || (sys->extern_system && !strncmp(sys->c_name, "b3t_live_", 9))
             || !strcmp(name, "RecordParts") || !strcmp(name, "ApplyFilters") || !strcmp(name, "TurnOff"))
             sb_printf(o, "            purr_systems[%d],\n", j);

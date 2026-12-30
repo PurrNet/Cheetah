@@ -394,7 +394,7 @@ void purr_rows_begin(purr_rows *rows, purr_table *table, const purr_columns *col
 {
     // `held` is as generated code left it, which is whatever was there, until a lane takes a page (held_none)
     *rows = (purr_rows){table, columns, components, held, system, component_count, chunk, first, table ? count : 0u, whole, NULL, NULL,
-                        false, NULL, NULL, 0, NULL};
+                        false, PURR_ARCHETYPE_NONE, NULL, NULL, 0, NULL};
 }
 
 void purr_rows_after_tick(purr_rows *rows, void (*finish)(void *, const purr_entities *), void *context)
@@ -530,6 +530,7 @@ static bool walk_ask(purr_rows_walk *walk, purr_rows *rows)
         const uint64_t as = chunk_admitted(walk, place, t, chunk, count);
         purr_rows_begin(rows, t, place->columns, chunk, 0, count, true, place->components, walk->component_count, walk->held, walk->system);
         rows->entities = walk->entities;
+        rows->archetype = place->archetype;
         rows->walk = walk;
         rows->due = walk->bits + used->first + (size_t)chunk * place_words(place);
         rows->admitted = as ? walk->admitted : NULL;
@@ -593,6 +594,7 @@ static void walk_hand(purr_rows_walk *walk, purr_rows *rows, const purr_rows_pla
     purr_rows_begin(rows, place_table(walk, place), place->columns, row >> shift, row & ((1u << shift) - 1u), count, true, place->components,
                     walk->component_count, walk->held, walk->system);
     rows->entities = walk->entities;
+    rows->archetype = place->archetype;
     rows->walk = walk;
 }
 

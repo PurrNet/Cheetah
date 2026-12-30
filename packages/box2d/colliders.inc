@@ -257,30 +257,54 @@ static bool circle_valid(const circle *s)
     return geometry_point(s->offset) && geometry_float(s->radius) && s->radius > 0 && material_valid(s->density, s->friction, s->bounce);
 }
 
+// What a shape's fields come to on a body, for the function that makes the shape and for the look that asks whether one
+// would be made (others.inc, note_shape_rows), which must say what the first would do: no shape for what C's world has
+// now (the body isn't its, or a chain's is dynamic), no shape whatever C's world has (nothing can be made of the
+// fields), or a shape, with the number it's kept by. The body is asked first, as it was when these were one function
+// each. With no `key` asked for, the look that asks wants only which of the three it is (a row with no shape recorded is
+// kept by no number): nothing is written, and nothing is made of the filter.
+enum { SHAPE_NOT_NOW, SHAPE_NEVER, SHAPE_MADE };
+
+static int box_plan(int64_t on, const box *s, const collision_filter *filter, bool filtered, b2ShapeDef *def, uint64_t *key)
+{
+    if (!b2Body_IsValid(body_of(active, on))) return SHAPE_NOT_NOW;
+    if (!box_valid(s)) return SHAPE_NEVER;
+    if (!key) return SHAPE_MADE;
+    *def = fixture_def(s->density, s->friction, s->bounce, s->sensor, s->off, filter, filtered);
+    const float geometry[] = {s->size.x, s->size.y, s->offset.x, s->offset.y};
+    *key = fixture_key(0, on, def, geometry, sizeof geometry);
+    return SHAPE_MADE;
+}
 fixture b2t_sync_box(const fixture *old, purr_entity owner, int64_t on, const box *s, const collision_filter *filter, bool filtered)
 {
-    const b2BodyId body_id = body_of(active, on);
-    if (!b2Body_IsValid(body_id) || !box_valid(s)) return fixture_invalid(old, owner, on, 0, s);
-    const b2ShapeDef def = fixture_def(s->density, s->friction, s->bounce, s->sensor, s->off, filter, filtered);
-    const float geometry[] = {s->size.x, s->size.y, s->offset.x, s->offset.y};
-    const uint64_t key = fixture_key(0, on, &def, geometry, sizeof geometry);
+    b2ShapeDef def;
+    uint64_t key;
+    if (box_plan(on, s, filter, filtered, &def, &key) != SHAPE_MADE) return fixture_invalid(old, owner, on, 0, s);
     if (fixture_kept(old, on, key, 0)) return *old;
     b2t_drop_fixture(old);
     const b2Polygon shape = box_shape(s);
-    return remade(old, fixture_made(shape_handle(b2CreatePolygonShape(body_id, &def, &shape)), on, key, 0));
+    return remade(old, fixture_made(shape_handle(b2CreatePolygonShape(body_of(active, on), &def, &shape)), on, key, 0));
 }
 
+static int circle_plan(int64_t on, const circle *s, const collision_filter *filter, bool filtered, b2ShapeDef *def, uint64_t *key)
+{
+    if (!b2Body_IsValid(body_of(active, on))) return SHAPE_NOT_NOW;
+    if (!circle_valid(s)) return SHAPE_NEVER;
+    if (!key) return SHAPE_MADE;
+    *def = fixture_def(s->density, s->friction, s->bounce, s->sensor, s->off, filter, filtered);
+    const float geometry[] = {s->radius, s->offset.x, s->offset.y};
+    *key = fixture_key(1, on, def, geometry, sizeof geometry);
+    return SHAPE_MADE;
+}
 fixture b2t_sync_circle(const fixture *old, purr_entity owner, int64_t on, const circle *s, const collision_filter *filter, bool filtered)
 {
-    const b2BodyId body_id = body_of(active, on);
-    if (!b2Body_IsValid(body_id) || !circle_valid(s)) return fixture_invalid(old, owner, on, 1, s);
-    const b2ShapeDef def = fixture_def(s->density, s->friction, s->bounce, s->sensor, s->off, filter, filtered);
-    const float geometry[] = {s->radius, s->offset.x, s->offset.y};
-    const uint64_t key = fixture_key(1, on, &def, geometry, sizeof geometry);
+    b2ShapeDef def;
+    uint64_t key;
+    if (circle_plan(on, s, filter, filtered, &def, &key) != SHAPE_MADE) return fixture_invalid(old, owner, on, 1, s);
     if (fixture_kept(old, on, key, 1)) return *old;
     b2t_drop_fixture(old);
     const b2Circle shape = {{s->offset.x, s->offset.y}, s->radius};
-    return remade(old, fixture_made(shape_handle(b2CreateCircleShape(body_id, &def, &shape)), on, key, 1));
+    return remade(old, fixture_made(shape_handle(b2CreateCircleShape(body_of(active, on), &def, &shape)), on, key, 1));
 }
 
 // Whether a capsule can be made of the fields: what its proxy asks before it's made, for the plan, which makes
@@ -296,15 +320,6 @@ static bool capsule_proxy(const capsule *s, float angle, b2ShapeProxy *proxy)
     *proxy = b2MakeOffsetProxy(points, 2, s->radius, b2Vec2_zero, rot_of(angle));
     return true;
 }
-// What a capsule's, a polygon's, a segment's or a chain's fields come to on a body, for the function that makes
-// the shape and for the look that asks whether one would be made (others.inc, note_shape_rows), which must say
-// what the first would do: no shape for what C's world has now (the body isn't its, or a chain's is dynamic), no
-// shape whatever C's world has (nothing can be made of the fields), or a shape, with the number it's kept by.
-// The body is asked first, as it was when these were one function each. With no `key` asked for, the look that
-// asks wants only which of the three it is (a row with no shape recorded is kept by no number): nothing is
-// written, and nothing is made of the filter.
-enum { SHAPE_NOT_NOW, SHAPE_NEVER, SHAPE_MADE };
-
 static int capsule_plan(int64_t on, const capsule *s, const collision_filter *filter, bool filtered, b2ShapeDef *def, uint64_t *key)
 {
     if (!b2Body_IsValid(body_of(active, on))) return SHAPE_NOT_NOW;

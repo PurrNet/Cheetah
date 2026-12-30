@@ -384,6 +384,8 @@ static bool retyped;
 // ...and whether ConfigureBodies and Weigh had anything to tell Box3D in this tick (controls.inc)
 static bool settings_moved, weights_moved;
 static bool no_copies(void); // changed.inc
+static void body_table_seen(const purr_rows *rows); // parts.inc
+static void parts_start(void);
 
 // Whether what doesn't move by itself was changed in the running tick, for the wheels standing on it whose bodies are
 // asleep (wheels.inc): 1 once a static body was moved, retyped or brought back, 0 where nothing was, and -1 until
@@ -3955,6 +3957,8 @@ scene_bounds b3t_capsule_bounds(const capsule *shape, const purr_quaternion rota
 #include "wheels.inc"
 
 #include "changed.inc"
+
+#include "parts.inc"
 
 #include "hull_queries.inc"
 

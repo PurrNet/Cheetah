@@ -446,6 +446,8 @@ static int32_t entered_count, entered_room;
 // where another entity's Body may name the same body (no_copies)
 static bool kinds_moved, controls_moved;
 static bool no_copies(void); // changed.inc
+static void body_table_seen(const purr_rows *rows); // parts.inc
+static void parts_start(void);
 static bool owns_body(const physics *p, purr_entity entity, int64_t body);
 
 // The bodies code put to sleep this tick (sync_body), in the order Enter came
@@ -4223,6 +4225,7 @@ void b2t_keep_one_way(purr_rows *rows, physics *p)
     }
 }
 #include "changed.inc"
+#include "parts.inc"
 #include "others.inc"
 #include "off.inc"
 #include "ignored.inc"
