@@ -641,7 +641,11 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     if (prog->objects) {
         source *src = NEW(source);
         src->path = OBJECTS_PRELUDE_PATH;
-        src->text = "shared struct PurrKept<T> { T value; }\nshared struct PurrConstantObjects { }\nstruct PurrRowMaybe<T> { T? value; }\nTo PurrRemade<From, To>(From from) { return default; }\nTo PurrRemadeOr<From, To, Error>(From from) fails Error { return default; }\n";
+        // (Its type parameters have names no game's type has: one can be called T, or Error)
+        src->text = "shared struct PurrKept<PurrOf> { PurrOf value; }\nshared struct PurrConstantObjects { }\n"
+                    "struct PurrRowMaybe<PurrOf> { PurrOf? value; }\n"
+                    "PurrTo PurrRemade<PurrFrom, PurrTo>(PurrFrom from) { return default; }\n"
+                    "PurrTo PurrRemadeOr<PurrFrom, PurrTo, PurrError>(PurrFrom from) fails PurrError { return default; }\n";
         src->len = strlen(src->text);
         diag_add_source(src);
         token *toks = lex(src);

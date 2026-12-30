@@ -2765,6 +2765,7 @@ purr_e2e_test(objects_local)   # ...as has what this machine's own code makes an
 purr_e2e_test(objects_lists)   # A list two places have, whose methods run code that puts another there
 purr_e2e_test(objects_outside) # ...and what JSON, a function that can fail and rows with nothing in some give
 purr_e2e_test(objects_fails) # ...and an error that is one, and a plain struct's list through a T?
+purr_e2e_test(objects_prefabs) # ...and a constant a prefab gives to more than one place
 purr_e2e_test(task_handles LAYOUT)
 # What tasks cost a tick, printed: handles kept in a list, and a system whose rows may start a task (e2e/task_costs_test.c);
 # the times are said, and how many times the handles' collector went through them is checked

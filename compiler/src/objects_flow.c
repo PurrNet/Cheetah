@@ -800,7 +800,7 @@ static void keep_code(flow *f, const decl *d, const stmt *body)
     }
 }
 
-// What a constant and a row of data are made of: `const List<int> SAME = STEPS;` is one list
+// What a constant, a prefab and a row of data are made of: `const List<int> SAME = STEPS;` is one list
 static void flow_constants(flow *f)
 {
     const program *const prog = f->prog;
@@ -808,6 +808,7 @@ static void flow_constants(flow *f)
     for (int i = 0; i < prog->decls.count; i++) {
         const decl *d = prog->decls.items[i];
         if (d->kind == DECL_CONST && !d->is_tweak && !d->build_fn && d->value) unite(f, constant_shape(f, d), flow_expr(&c, d->value));
+        for (int k = 0; d->prefab_checked && k < d->prefab_checked->entities.count; k++) flow_expr(&c, d->prefab_checked->entities.items[k].spawn);
     }
     for (int i = 0; i < prog->data_types.count; i++) {
         const decl *d = prog->data_types.items[i];
