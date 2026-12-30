@@ -945,6 +945,10 @@ TArray<FPurrGraphWriter::FLine> FPurrGraphWriter::Whole(const UEdGraphNode* From
 	}
 	Root = From->FindPin(S::PN_Then, EGPD_Output);
 	Run(Root, {});
+	if (!Unreached.IsEmpty() && !(Lines.Num() && Lines.Last().Text.TrimStart().StartsWith(TEXT("return ")))) // A path that comes to no Return Node gives this, as in Unreal
+	{
+		Put(From, TEXT("return ") + Unreached + TEXT(";"));
+	}
 	const TArray<FLine> After = Finish();
 	TArray<FString> Takes = More;
 	if (const FString Given = Params(From); !Given.IsEmpty())
@@ -1023,7 +1027,7 @@ TArray<FPurrGraphWriter::FLine> FPurrGraphWriter::Function(const UEdGraph* Graph
 		Overrides = Over;
 		FString Gives, Why;
 		TArray<FString> Takes;
-		if (!Signature(Over, Gives, Takes, &Why))
+		if (!Signature(Over, Gives, Takes, &Why, &Unreached))
 		{
 			Fail(Entry, Why);
 		}
@@ -1047,12 +1051,14 @@ TArray<FPurrGraphWriter::FLine> FPurrGraphWriter::Function(const UEdGraph* Graph
 					Fail(Results[0], FString::Printf(TEXT("The match can't hold '%s', %s."), *Pin->GetDisplayName().ToString(), *S::TypeToText(Pin->PinType).ToString()));
 				}
 				Outputs.Add(Gives + TEXT("& ") + Purr::CodeName(Pin->PinName.ToString()));
+				Unreached = Nothing(Pin->PinType);
 			}
 		}
 	}
 	if (Outputs.Num() > 1 || Gives.IsEmpty())
 	{
 		Gives = TEXT("void");
+		Unreached.Reset();
 	}
 	else
 	{

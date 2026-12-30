@@ -1,10 +1,14 @@
-// What a graph reads of a loop after its Completed, held to the same graph run by Blueprint's own virtual machine
+// What a graph reads of a loop after its Completed, and a function whose path comes to no Return Node, held to the same graph run
+// by Blueprint's own virtual machine
 
 #include "Engine/World.h"
 #include "K2Node_ExecutionSequence.h"
 #include "K2Node_ForEachElementInEnum.h"
+#include "K2Node_FunctionEntry.h"
+#include "K2Node_FunctionResult.h"
 #include "K2Node_IfThenElse.h"
 #include "K2Node_SetForEach.h"
+#include "Kismet/KismetStringLibrary.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "PurrBuild.h"
 #include "PurrDrawing.h"
@@ -15,7 +19,7 @@
 namespace
 {
 	const TCHAR* const Finds[] = { TEXT("Ticks"), TEXT("Rounds"), TEXT("BrokeAt"), TEXT("BrokeOn"), TEXT("LastAt"), TEXT("LastOn"), TEXT("NoneAt"), TEXT("PastAll"), TEXT("StoppedAt"), TEXT("BackAt"), TEXT("BackOn"),
-		TEXT("NextPin"), TEXT("Outer"), TEXT("Kind") };
+		TEXT("NextPin"), TEXT("Outer"), TEXT("Kind"), TEXT("Good"), TEXT("Bad"), TEXT("Named") };
 
 	/** Draws loops one after another. */
 	struct FSearching : FFlowDrawing
@@ -58,6 +62,38 @@ namespace
 
 		TArray<FString> Names = [] { TArray<FString> All; All.Reserve(64); return All; }(); // Out keeps a pointer to one
 	};
+
+	// `Of > 3 ? Of * 10`, and nothing wired where it isn't
+	void GradeOf(FFlowDrawing& Draw, const TCHAR* Name, const FEdGraphPinType& Gives, const TCHAR* Says)
+	{
+		UEdGraph* const Events = Draw.Graph;
+		Draw.Graph = FBlueprintEditorUtils::CreateNewGraph(Draw.Blueprint, Name, UEdGraph::StaticClass(), S::StaticClass());
+		FBlueprintEditorUtils::AddFunctionGraph<UFunction>(Draw.Blueprint, Draw.Graph, true, nullptr);
+		TArray<UK2Node_FunctionEntry*> Entry;
+		Draw.Graph->GetNodesOfClass(Entry);
+		Entry[0]->CreateUserDefinedPin(TEXT("Of"), FDrawing::Type(S::PC_Int), EGPD_Output);
+		UK2Node_FunctionResult* Result = Draw.Add<UK2Node_FunctionResult>([](UK2Node_FunctionResult*) {});
+		Result->CreateUserDefinedPin(TEXT("Points"), Gives, EGPD_Input);
+		UEdGraphNode* More = Draw.Call(UKismetMathLibrary::StaticClass(), TEXT("Greater_IntInt"));
+		Draw.Wire(Entry[0], TEXT("Of"), More, TEXT("A"));
+		Draw.Say(More, TEXT("B"), TEXT("3"));
+		UEdGraphNode* If = Draw.Add<UK2Node_IfThenElse>([](UK2Node_IfThenElse*) {});
+		Draw.Wire(More, TEXT("ReturnValue"), If, TEXT("Condition"));
+		Draw.Then(Entry[0], If);
+		Draw.Then(If, Result);
+		if (Says)
+		{
+			Draw.Say(Result, TEXT("Points"), Says);
+		}
+		else
+		{
+			UEdGraphNode* Times = Draw.Call(UKismetMathLibrary::StaticClass(), TEXT("Multiply_IntInt"));
+			Draw.Wire(Entry[0], TEXT("Of"), Times, TEXT("A"));
+			Draw.Say(Times, TEXT("B"), TEXT("10"));
+			Draw.Wire(Times, TEXT("ReturnValue"), Result, TEXT("Points"));
+		}
+		Draw.Graph = Events;
+	}
 }
 
 void CheckSearches(UPurrMatch* Match, UWorld* World)
@@ -74,6 +110,9 @@ void CheckSearches(UPurrMatch* Match, UWorld* World)
 	}
 	Draw.Blueprint->NewVariables[FBlueprintEditorUtils::FindNewVariableIndex(Draw.Blueprint, TEXT("Items"))].DefaultValue = TEXT("(3,8,12,5)");
 	Draw.Compile();
+	GradeOf(Draw, TEXT("Grade"), Int, nullptr);
+	GradeOf(Draw, TEXT("Name"), FDrawing::Type(S::PC_String), TEXT("good"));
+	UClass* Class = Draw.Compile();
 
 	Draw.From(Draw.Event(TEXT("SimulatedTick")));
 	Draw.Grow(TEXT("Ticks"));
@@ -131,7 +170,19 @@ void CheckSearches(UPurrMatch* Match, UWorld* World)
 	UEdGraphNode* Number = Draw.Call(UKismetMathLibrary::StaticClass(), TEXT("Conv_ByteToInt"));
 	Draw.Wire(Node, TEXT("EnumValue"), Number, TEXT("InByte"));
 	Draw.Keep(TEXT("Kind"), Number);
-	UClass* Class = Draw.Compile();
+	// A path with no Return Node gives the output's default
+	for (const TCHAR* Of : { TEXT("5"), TEXT("1") })
+	{
+		Node = Draw.Do(Draw.Call(Class, TEXT("Grade")));
+		Draw.Say(Node, TEXT("Of"), Of);
+		Draw.Put(Of[0] == '5' ? TEXT("Good") : TEXT("Bad"), Node, TEXT("Points"));
+	}
+	Node = Draw.Do(Draw.Call(Class, TEXT("Name")));
+	Draw.Say(Node, TEXT("Of"), TEXT("2"));
+	UEdGraphNode* Long = Draw.Call(UKismetStringLibrary::StaticClass(), TEXT("Len"));
+	Draw.Wire(Node, TEXT("Points"), Long, TEXT("S"));
+	Draw.Keep(TEXT("Named"), Long);
+	Class = Draw.Compile();
 
 	const auto Values = [](const AActor* Actor)
 	{
@@ -145,10 +196,10 @@ void CheckSearches(UPurrMatch* Match, UWorld* World)
 	AActor* Own = World->SpawnActor<AActor>(Class);
 	Own->ProcessEvent(Own->FindFunctionChecked(TEXT("SimulatedTick")), nullptr);
 	const FString Unreals = Values(Own);
-	const bool bFound = Read<int32>(Own, TEXT("BrokeAt")) == 2 && Read<int32>(Own, TEXT("BrokeOn")) == 12 && Read<int32>(Own, TEXT("PastAll")) == 6;
+	const bool bFound = Read<int32>(Own, TEXT("BrokeAt")) == 2 && Read<int32>(Own, TEXT("BrokeOn")) == 12 && Read<int32>(Own, TEXT("PastAll")) == 6 && Read<int32>(Own, TEXT("Good")) == 50 && Read<int32>(Own, TEXT("Bad")) == 0;
 	Own->Destroy();
 	AActor* Actor = World->SpawnActor<AActor>(Class);
-	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a graph that reads loops after their Completed, builds"));
+	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a graph that reads loops after their Completed, and calls functions with a path to no Return Node, builds"));
 	for (int32 Frame = 0; Frame < 60 && Read<int32>(Actor, TEXT("Ticks")) < 3; Frame++)
 	{
 		Match->Advance(1 / 60.0f);

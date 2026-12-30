@@ -73,8 +73,8 @@ struct FPurrGraphWriter
 	static const UClass* FaceOf(const UFunction* Function); // The interface whose function this is, or whose a Blueprint's own is, null for none
 	static bool IsFace(const UClass* Class);                // One made in the editor, or the project's C++
 	static FString NameOfFace(const UClass* Face, const TCHAR* First = TEXT("I"));
-	/** A function as C++ declares it: what it returns, and each it takes. False where it takes what the match can't, which Why then says. */
-	static bool Signature(const UFunction* Of, FString& Gives, TArray<FString>& Takes, FString* Why = nullptr);
+	/** A function as C++ declares it: what it returns, Empty that type's default, and each it takes. False where it takes what the match can't, which Why then says. */
+	static bool Signature(const UFunction* Of, FString& Gives, TArray<FString>& Takes, FString* Why = nullptr, FString* Empty = nullptr);
 
 private:
 	static inline const FName WorldContext = TEXT("__WorldContext"); // The parameter Unreal gives each function of a Blueprint library
@@ -238,6 +238,7 @@ private:
 	int32 Made = 0;
 	bool bTangled = false;
 	const UFunction* Overrides = nullptr; // What the function being written is C++'s or an interface's
+	FString Unreached; // What the function being written returns where a path comes to no Return Node, nothing for one that returns nothing
 	const TCHAR* Me = TEXT("this"); // This Actor, which a function library's function hasn't
 	bool bApart = false; // Writing what a pin of a State Machine node or a Timeline runs: what the graph gave before isn't here
 };
