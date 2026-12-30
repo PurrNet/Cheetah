@@ -90,6 +90,14 @@ func either(_delta: float) -> void:
 			age = 3
 
 
+# What a call is asked of comes after what it's given, and what is looked in after what is looked for
+#@simulate
+func after(_delta: float) -> void:
+	age = int(Vector3(shots, 0, 0).dot(Vector3.UP * bump(1)))
+	if bump(2) in [shots, age] or bump(3) in marks:
+		age = 0
+
+
 # An empty text is in none, and splits one into its letters
 #@simulate
 func texts(_delta: float) -> void:

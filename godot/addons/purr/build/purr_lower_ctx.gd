@@ -825,7 +825,8 @@ func _args_first(e: Dictionary) -> Dictionary:
 	if on == 0 and e.callee.k != "attr":
 		return e
 	var whose: Dictionary = e.args[0] if on > 0 else e.callee.obj
-	if not _runs_code(whose):
+	# (`Vector3(hp, 0, 0).dot(heal())` too, which reads what the call changed)
+	if not _runs_code(whose) and not e.args.slice(on).any(func(a: Dictionary) -> bool: return _runs_code(a) and _changed_by(whose, a)):
 		return e
 	var ahead: Array = range(e.args.size()).map(func(i: int) -> bool:
 		var a: Dictionary = e.args[i]
@@ -3539,7 +3540,7 @@ func _in_order(e: Dictionary) -> bool:
 	if _runs_code(e.r):
 		return not _settled(e.l, {}, [e.r])
 	var list := PurrLowerLists.written(e.r)
-	return list.k == "array" and _runs_code(e.l) and not list.items.all(func(i: Dictionary) -> bool: return _settled(i, {}, [e.l]))
+	return _runs_code(e.l) and not (list.items if list.k == "array" else [e.r]).all(func(i: Dictionary) -> bool: return _settled(i, {}, [e.l]))
 
 
 func _binary(e: Dictionary) -> Array:
