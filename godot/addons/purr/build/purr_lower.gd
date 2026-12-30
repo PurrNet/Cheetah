@@ -1236,7 +1236,7 @@ func _emit_enums(ordered: Array, system_scripts: Array) -> void:
 			var info: Dictionary = _enums[key]
 			var items := PackedStringArray()
 			for m in info.order:
-				items.append("%s = %d" % [word(m.name), int(m.value)])
+				items.append("%s = %s" % [word(m.name), _whole(int(m.value))])
 			if not emitted:
 				_emit("", c.file, en.line)
 				emitted = true
@@ -5680,7 +5680,7 @@ func _field_values(cls: String, values: Dictionary) -> Array:
 # What a scene has in a field of the type, one of the lowering's own: "" for what it can't say, which starts as its class has it
 func _scene_value(type: String, v: Variant) -> String:
 	if type.begins_with("Enum:"):
-		return "%s(%d)" % [_enums[type.substr(5)].purr, v] if v is int else ""
+		return "%s(%s)" % [_enums[type.substr(5)].purr, _whole(v)] if v is int else ""
 	if type == "PlayerID":
 		return ("PlayerID(%d)" % (v - 1) if v > 0 else "default") if v is int else ""
 	var of := parse_generic(type)

@@ -4686,9 +4686,8 @@ static bool put_form(emitter *e, const node *n, const owned *o, const map_shape 
         snprintf(inner, sizeof inner, "%s.m_Bits", path);
         const char *bits = get_flat(o, inner);
         if (!bits) return false;
-        const int32_t value = (int32_t)(uint32_t)strtoull(bits, NULL, 10);
-        if (value == INT32_MIN) puts_(t, "0x80000000"); // (-2147483648 would be a long, negated)
-        else putf(t, "%d", (int)value);
+        snprintf(inner, sizeof inner, "%d", (int)(int32_t)(uint32_t)strtoull(bits, NULL, 10));
+        puts_(t, integer_said(inner));
         return true;
     }
     if (strcmp(form, "list") == 0) return put_items(e, n, o, shape_of(e->p, s->element), path, 0, t);

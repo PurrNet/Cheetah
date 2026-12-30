@@ -512,7 +512,11 @@ static bool agent_write(emitter *e, const node *n, const int depth)
             puts_(&values, "type = ");
             put_json(&values, type);
         }
-        if (areas != -1) putf(&values, "%smask = %d", type[0] ? ", " : "", areas);
+        if (areas != -1) {
+            char said[16];
+            snprintf(said, sizeof said, "%d", areas);
+            putf(&values, "%smask = %s", type[0] ? ", " : "", integer_said(said));
+        }
         puts_(&values, " }");
     }
     for (size_t i = 0; i < sizeof agent_fields / sizeof agent_fields[0]; i++) {

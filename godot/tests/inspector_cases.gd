@@ -66,14 +66,18 @@ func _lowest() -> void:
 	var s := _script("""class_name CaseScores
 extends SimulatedIdentity
 
+enum Rank { NONE, LAST = -2147483648 }
+
 @export var best := 0
+@export var rank: Rank
 @export var cell: Vector2i
 @export var all: Array[int]
 var seen := 0
 """ + TICKS + "\tseen = best + cell.x + all.size()\n")
 	var board := _node(Node3D.new(), "Board", s, [])
 	board.best = -2147483648
+	board.rank = -2147483648
 	board.cell = Vector2i(-2147483648, 3)
 	board.all.assign([-2147483648, -2147483647])
-	_case("the lowest int, alone, in a Vector2i and in a list", _lower(_root([board]), [s]),
-		["best = 0x80000000", "cell = int2(0x80000000, 3)", "all = [0x80000000, -2147483647]"])
+	_case("the lowest int, alone, an enum's, in a Vector2i and in a list", _lower(_root([board]), [s]),
+		["best = 0x80000000", "LAST = 0x80000000", "rank = CaseScores_Rank(0x80000000)", "cell = int2(0x80000000, 3)", "all = [0x80000000, -2147483647]"])

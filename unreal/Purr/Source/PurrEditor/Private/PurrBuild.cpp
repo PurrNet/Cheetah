@@ -711,7 +711,7 @@ namespace
 			if (const FStructProperty* Struct = CastField<FStructProperty>(Property))
 			{
 				if (FPurrCurve::IsOne(Struct->Struct)) return Curves.NameOf(FPurrCurve(*Struct->Struct, At));
-				if (Struct->Struct == FNavAvoidanceMask::StaticStruct()) return FString::FromInt(static_cast<const FNavAvoidanceMask*>(At)->Packed);
+				if (Struct->Struct == FNavAvoidanceMask::StaticStruct()) return Whole(static_cast<const FNavAvoidanceMask*>(At)->Packed);
 				const FName Name = Struct->Struct->GetFName();
 				if (Name == NAME_Vector) return Vector(*static_cast<const FVector*>(At));
 				if (Name == NAME_Quat) return Turn(*static_cast<const FQuat*>(At));
@@ -1886,7 +1886,7 @@ bool FPurrBuildRun::Start(const FString& InPurr, UWorld* InLevel, const FString&
 	Flags += Channels;
 	FString Project = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
 	FPaths::NormalizeDirectoryName(Project); // A \ or a / before the quote would be its own on Windows
-	Lowers = FString::Printf(TEXT(" -o \"%s\" --title \"%s\" --level \"%s\" --library \"%s\" --project \"%s\" --gravity %g%s"), *From,FApp::GetProjectName(), *FPackageName::GetShortName(InLevel->GetOutermost()), *FPaths::ConvertRelativePathToFull(Library), *Project,
+	Lowers = FString::Printf(TEXT(" -o \"%s\" --title \"%s\" --level \"%s\" --library \"%s\" --project \"%s\" --gravity %.9g%s"), *From,FApp::GetProjectName(), *FPackageName::GetShortName(InLevel->GetOutermost()), *FPaths::ConvertRelativePathToFull(Library), *Project,
 		InLevel->GetGravityZ(), *Flags);
 	if (FPurrShared::HasPackages())
 	{

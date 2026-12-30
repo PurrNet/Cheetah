@@ -434,6 +434,7 @@ PURR_TEST(unity_agents_carried)
         OBJECT(13, "Asleep") AGENT(13, 2, "0", "  m_WalkableMask: 9\n"),
         OBJECT(14, "Cart") BODY(14, 2, "1") AGENT(14, 3, "1", ""),
         OBJECT(15, "Crate") BODY(15, 2, "0") BOX(15, 4) AGENT(15, 3, "1", "  m_UpdatePosition: 0\n"),
+        OBJECT(16, "Last") AGENT(16, 2, "1", "  m_WalkableMask: 2147483648\n"), // Area 31 alone, the lowest int as its bits
         NULL,
     };
     make_project(agents, AGENTS(""));
@@ -442,12 +443,13 @@ PURR_TEST(unity_agents_carried)
     unity_assets_set_meshes(false);
     PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
     const char *text = text_of(&s, "Assets/Level.unity");
-    PURR_CHECK(times(text, "        Navigation.Agent;\n") == 2 && times(text, "Navigation.Agent") == 5);
+    PURR_CHECK(times(text, "        Navigation.Agent;\n") == 2 && times(text, "Navigation.Agent") == 6);
     PURR_CHECK(has(text, "        Navigation.Agent { way = Navigation.Walker { type = \"Large\", mask = -9 }, speed = 2, angularSpeed = 90, acceleration = 4, "
                          "stoppingDistance = 1.5, autoBraking = false, baseOffset = 0.25, radius = 1.5, height = 4, updatePosition = false, "
                          "updateRotation = false };\n"));
     PURR_CHECK(has(text, "        Navigation.Agent { way = Navigation.Walker { mask = 9 }, enabled = false };\n"));
     PURR_CHECK(has(text, "        Navigation.Agent { updatePosition = false };\n"));
+    PURR_CHECK(has(text, "        Navigation.Agent { way = Navigation.Walker { mask = 0x80000000 } };\n"));
     // The NavMeshes are the match's for them, though no call asks one
     PURR_CHECK(has(text, "    Navigation.Surfaces { all = [" BAKED(FLOOR) " }, " BAKED(LARGE) " }] };\n"));
     PURR_CHECK(has(s.meshes, FLOOR " 23800000 navmesh\n"));
