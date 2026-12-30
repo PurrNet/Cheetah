@@ -10,7 +10,18 @@ public abstract class Beast : SimulatedIdentity, IHeavy
     public abstract int Legs { get; }
     public int Paws => size * 2;
 
+    // What these read and call is the entity's own class's, so each class has its own of them, as it has of a method
+    public int Worth => Weight * 10 + (this).Walk();
+    public virtual int Rank => Worth + 1;
+    protected virtual int Walk() => Legs;
+    public int Twice() => Worth * 2;
+
     // Its own: which class's, each class's copy of the method knows
     [Simulate]
     void Eat() => eaten += Weight + this.Legs;
+
+    public int worth;
+
+    [Simulate]
+    void Rate() => worth = Worth + Rank * 1000;
 }

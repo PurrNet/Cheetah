@@ -75,7 +75,7 @@ PURR_TEST(identity_joint_breaks_run_heard_once)
 }
 
 // A joint kept in a field, asked in each way C# has whether it is there: every one says so until it breaks, and none
-// after. Three ways count the ticks it is there and three the ticks it isn't
+// after. Six ways count the ticks it is there and six the ticks it isn't
 PURR_TEST(identity_joint_breaks_run_kept)
 {
     purr_world_init(&world, 1.0f / 50.0f);
@@ -88,8 +88,8 @@ PURR_TEST(identity_joint_breaks_run_kept)
             const Hook h = purr_get_Hook(&world, e);
             hooks++;
             if (h.gone == 0) held = t;
-            PURR_CHECK(same("the ways that say it's there", h.there, 5 * held));
-            PURR_CHECK(same("the ways that say it's gone", h.gone, 5 * (t - held)));
+            PURR_CHECK(same("the ways that say it's there", h.there, 6 * held));
+            PURR_CHECK(same("the ways that say it's gone", h.gone, 6 * (t - held)));
         }
     }
     printf("    the hook's joint was there for %d ticks\n", held);

@@ -128,11 +128,9 @@ namespace PurrNet.Cheetah.CSharp
                 return "has an `init`, which simulated code doesn't support";
 
             var m = ModelOf(syntax.SyntaxTree);
-            // A field of a class above it is another component's, which a method is handed (Identity.Inherit); a
-            // property a class under it overrides is refused
-            var above = AboveRead(property, syntax, m, out bool handed);
-            if (above != null && !handed)
-                return above;
+            // A field of a class above it is another component's, which a method is handed, and one that turns on what a
+            // class under it overrides is written for each class as a method is (Identity.Inherit)
+            var above = AboveRead(property, syntax, m);
             foreach (var (body, get) in AccessorsOf(syntax))
             {
                 // The first thing it reaches, and of what starts at one place the innermost: `other` of `other.hp`
@@ -164,8 +162,8 @@ namespace PurrNet.Cheetah.CSharp
         // What one node of a property's code reaches beyond the class's own values. Null where nothing.
         string Beyond(SyntaxNode node, CachedModel m)
         {
-            // Whether a joint or a collider is there is the World's to say, which a function is handed
-            if (node is ExpressionSyntax asked && !NamesNone(asked) && TestedThere(asked, m) && m.GetTypeInfo(asked).Type is var part && (IsAnyJoint(part) || IsColliderPart(part)))
+            // Whether a joint, a body, a collider or a Transform is there is the World's to say, which a function is handed
+            if (node is ExpressionSyntax asked && !NamesNone(asked) && TestedThere(asked, m) && m.GetTypeInfo(asked).Type is var part && (IsAnyJoint(part) || IsKeptBody(part) || IsObjectNamed(part)))
                 return $"asks whether `{asked}` is there";
             switch (node)
             {
@@ -284,10 +282,8 @@ namespace PurrNet.Cheetah.CSharp
                 else
                     foreach (var reference in method.DeclaringSyntaxReferences)
                         todo.Enqueue((reference.GetSyntax(), ModelOf(reference.SyntaxTree)));
-                if (Inherits && Overridable(method) && IsIdentity(method.ContainingType))
-                    foreach (var c in Subtree(method.ContainingType).Skip(1))
-                        if (Declared(c, Slot(method)) is IMethodSymbol over)
-                            walk(over, null, null);
+                foreach (var over in OverridesOf(method))
+                    walk(over, null, null);
                 if (!method.IsStatic && IsSimulatedInterface(method.ContainingType))
                     foreach (var implementation in Implementations(method))
                         walk(implementation, null, null);
@@ -354,8 +350,10 @@ namespace PurrNet.Cheetah.CSharp
                 Gives(known, at);
                 return handed.EntityName == null ? Standing(at, Reference(getter) + "() with " + handed.Name) : CalledAt(Reference(getter) + "()", handed.EntityName, at, handed.Name);
             }
-            Reach(getter);
-            return Called(Reference(getter), known, Enumerable.Empty<string>(), at);
+            // (a method Purr runs once for every class asks the entity which it is, as for a method: Identity.Inherit)
+            if (PicksItsOwn && Dispatches(getter, view ?? code.Identity))
+                return Standing(at, Dispatched(DispatcherOf(getter, view ?? code.Identity)) + "()");
+            return Called(OwnBody(getter), known, Enumerable.Empty<string>(), at);
         }
 
         // Why a property that isn't its component's own can't be read here, said there. Null where it can.
@@ -398,7 +396,7 @@ namespace PurrNet.Cheetah.CSharp
             if (identitiesRefused.Contains(getter.ContainingType) || !(syntax.FirstAncestorOrSelf<PropertyDeclarationSyntax>() is PropertyDeclarationSyntax declared))
                 return;
             Begin(syntax, "function");
-            identityNames.Add(PurrName(getter));
+            identityNames.Add(ViewName(getter));
             Declare(getter, declared, declared.Identifier);
             Line(0, Signature(getter, syntax));
             Body(syntax, 0);

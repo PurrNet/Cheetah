@@ -54,6 +54,14 @@ namespace PurrNet.Cheetah.CSharp
                 && member.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Any(m => m.Expression is ThisExpressionSyntax && m.Name.Identifier.ValueText == name);
         }
 
+        // What a value's name gives the part it is of a tuple (`hp` of `(hp, 2)`), written out, as another name wouldn't give it
+        static string NameGiven(IdentifierNameSyntax id, CachedModel m)
+        {
+            string name = id.Identifier.ValueText;
+            return id.Parent is ArgumentSyntax { NameColon: null, Parent: TupleExpressionSyntax tuple } part && !(tuple.Parent is AssignmentExpressionSyntax set && set.Left == tuple)
+                && m.GetTypeInfo(tuple).Type is INamedTypeSymbol { IsTupleType: true } whole && whole.TupleElements[tuple.Arguments.IndexOf(part)].Name == name ? name + ": " : "";
+        }
+
         static SentMessages WordsAsNames(Reading reading)
         {
             var (compilation, cancel) = (reading.Compilation, reading.Cancel);
@@ -99,7 +107,7 @@ namespace PurrNet.Cheetah.CSharp
                         && m.GetConstantValue(text) is { HasValue: true, Value: string said })
                         Add(rewrites, tree, new Rewrite(text.Span).Write(SymbolDisplay.FormatLiteral(said, quote: true), text.Span));
                     else
-                        Add(rewrites, tree, new Rewrite(id.Span).Write(its, id.Span));
+                        Add(rewrites, tree, new Rewrite(id.Span).Write(NameGiven(id, m) + its, id.Span));
                 }
             }
             return Rewritten(compilation, rewrites, cancel);

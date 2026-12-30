@@ -28,6 +28,9 @@ public class Hook : SimulatedIdentity
     [Simulate]
     void IsAny() { if (weld is { }) there += 1; }
 
+    [Simulate]
+    void UnequalDefault() { if (weld != default) there += 1; }
+
     bool Hangs => weld != null;
 
     [Simulate]
@@ -38,6 +41,9 @@ public class Hook : SimulatedIdentity
 
     [Simulate]
     void EqualDefault() { if (weld == default) gone += 1; }
+
+    [Simulate]
+    void EqualDefaultOf() { if (default(PurrFixedJoint) == weld) gone += 1; }
 
     [Simulate]
     void NotItself() { if (!weld) gone += 1; }

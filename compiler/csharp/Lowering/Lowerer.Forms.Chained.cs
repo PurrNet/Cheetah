@@ -65,15 +65,17 @@ namespace PurrNet.Cheetah.CSharp
             var kept = new List<ExpressionSyntax>();
             var indexes = places.SelectMany(PlaceIndexes).ToList();
             var run = indexes.Append(value).Where(e => !Calm(e)).SelectMany(e => e.DescendantNodesAndSelf()).ToList();
-            // (a constant is what it was, whatever runs, and a local is too, unless the line changes it or calls a function in
-            // the method, which may)
-            var changed = new HashSet<ISymbol>(Writes(run).Select(place => model.GetSymbolInfo(Root(place)).Symbol).Where(s => s != null), SymbolEqualityComparer.Default);
+            // What the line changes: its places, and what the code it runs writes
+            var changed = new HashSet<ISymbol>(places.Concat(Writes(run)).Select(place => model.GetSymbolInfo(Root(place)).Symbol).Where(s => s != null), SymbolEqualityComparer.Default);
             bool within = run.OfType<InvocationExpressionSyntax>().Any(call => model.GetSymbolInfo(call).Symbol is IMethodSymbol { MethodKind: MethodKind.LocalFunction });
-            bool Stays(SimpleNameSyntax name) => model.GetSymbolInfo(name).Symbol switch
+            // Whether a name still says what it did once the places before it are written
+            bool Stays(SimpleNameSyntax name) => model.GetSymbolInfo(name).Symbol is var symbol && !changed.Contains(symbol) && symbol switch
             {
-                ILocalSymbol { RefKind: RefKind.None } or IParameterSymbol { RefKind: RefKind.None } => !within && !changed.Contains(model.GetSymbolInfo(name).Symbol),
-                // (where nothing runs, only code of its own could read a place the line assigns before: one it names is refused)
-                var symbol => symbol is IFieldSymbol { IsConst: true } || run.Count == 0 && !(symbol is IPropertySymbol or IMethodSymbol && symbol.DeclaringSyntaxReferences.Length > 0),
+                IFieldSymbol { IsConst: true } => true,
+                ILocalSymbol { RefKind: RefKind.None } or IParameterSymbol { RefKind: RefKind.None } => !within,
+                ILocalSymbol or IParameterSymbol => false, // (a `ref`, which may be one of the places)
+                IPropertySymbol or IMethodSymbol when symbol.DeclaringSyntaxReferences.Length > 0 => false, // (the game's own code may read one)
+                _ => run.Count == 0,
             };
             foreach (var index in indexes)
             {

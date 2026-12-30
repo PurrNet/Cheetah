@@ -215,8 +215,8 @@ namespace PurrNet.Cheetah.CSharp
             var m = f.Model;
             switch (node)
             {
-                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && IsNull(b.Left) != IsNull(b.Right):
-                    return IsSimulatedInterface(m.GetTypeInfo(Strip(IsNull(b.Right) ? b.Left : b.Right)).Type);
+                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && NamesNone(b.Left) != NamesNone(b.Right):
+                    return IsSimulatedInterface(m.GetTypeInfo(Strip(NamesNone(b.Right) ? b.Left : b.Right)).Type);
                 case IsPatternExpressionSyntax pattern:
                     return IsSimulatedInterface(m.GetTypeInfo(Strip(pattern.Expression)).Type);
                 case BinaryExpressionSyntax tested when tested.IsKind(SyntaxKind.IsExpression):

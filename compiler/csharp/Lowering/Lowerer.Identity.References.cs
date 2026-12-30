@@ -436,8 +436,8 @@ namespace PurrNet.Cheetah.CSharp
                         && (IsSelfTransform(same.Left, f) || IsSelfTransform(same.Right, f) || IsSelfGameObject(same.Left, f) || IsSelfGameObject(same.Right, f)):
                         f.Entity = true;
                         break;
-                    case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && IsNull(b.Left) != IsNull(b.Right):
-                        if (HeldOf(IsNull(b.Right) ? b.Left : b.Right, f)?.Kind == Hold.Reference)
+                    case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && NamesNone(b.Left) != NamesNone(b.Right):
+                        if (HeldOf(NamesNone(b.Right) ? b.Left : b.Right, f)?.Kind == Hold.Reference)
                             f.World = Max(f.World, Access.Read);
                         break;
                     // ...and `target is Harvester h` of any entity's, which the World is asked (Identity.Inherit)
@@ -529,7 +529,7 @@ namespace PurrNet.Cheetah.CSharp
                 // `Hero Me => this;` gives the entity; `void Look() => GetComponent<Hero>();` gives nothing
                 case ArrowExpressionClauseSyntax arrow:
                     return arrow.Parent is PropertyDeclarationSyntax || !(m.GetDeclaredSymbol(arrow.Parent) is IMethodSymbol { ReturnsVoid: true });
-                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (IsNull(b.Left) || IsNull(b.Right)):
+                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (NamesNone(b.Left) || NamesNone(b.Right)):
                     return false;
                 case EqualsValueClauseSyntax value when value.Parent is VariableDeclaratorSyntax declarator && m.GetDeclaredSymbol(declarator) is ILocalSymbol local
                     && (f.Aliases.ContainsKey(local) || f.Candidates.ContainsKey(local) || f.Lookups.ContainsKey(local)):

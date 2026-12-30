@@ -15,8 +15,9 @@ public static class Rules
     static void Setup(Events.EarlySpawned spawned)
     {
         var crate = Spawn(new Crate()).GetComponent<Crate>();
-        Spawn(new Scale { pal = Spawn(new Blob()).GetComponent<Blob>(), crate = crate });
+        Spawn(new Scale { pal = Spawn(new Blob()).GetComponent<Blob>(), crate = crate, passing = Spawn(new Blob()).GetComponent<Blob>() });
         Spawn(new Scale { pal = Spawn(new Cat()).GetComponent<Cat>(), crate = crate });
+        Spawn(new Scale { pal = Spawn(new Zoo.Cat()).GetComponent<Zoo.Cat>(), crate = crate });
         var pup = Spawn(new Pup()).GetComponent<Pup>();
         Spawn(new Scale { pal = pup, pup = pup, crate = crate });
         var big = Spawn(new BigPup()).GetComponent<BigPup>();

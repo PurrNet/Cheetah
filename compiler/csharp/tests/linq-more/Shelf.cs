@@ -434,7 +434,7 @@ public class Shelf : SimulatedIdentity
     public int[] ranks = new int[6];
     public int[] settled = { 5, 3, 9, 1 };
     public int byComparer, byComparerBlock, byMethod, byCreate, byDelegate, byDefault, byOrdinal, byIgnoringCase;
-    public int arraySorted, arrayByLambda, arrayByComparer, arrayByMethod, fieldArraySorted, defaultFirst, defaultMax, sortedCopyFirst;
+    public int arraySorted, arrayByLambda, arrayByComparer, arrayByMethod, fieldArraySorted, defaultFirst, defaultMax, sortedCopyFirst, keyed;
     public int tiedByComparer, tiedByLambda, settledFirst;
 
     // The heaviest first, the last made first of equal weights: a comparison handed by its name
@@ -517,6 +517,9 @@ public class Shelf : SimulatedIdentity
         tiedByLambda = 17;
         foreach (var t in tiedRow)
             tiedByLambda = (tiedByLambda * 31 + t.id + 1000) % 1000003;
+        // Dictionaries made with `[key] = value`: of what other queries give, and one for each item
+        var ends = new Dictionary<string, int> { ["low"] = items.Min(i => i.weight), ["high"] = items.Max(i => i.weight) };
+        keyed = ends["low"] * 1000 + ends["high"] + items.Select(i => new Dictionary<int, int> { [i.id] = i.weight, [-1] = 3 }).Sum(d => d.Count + d[-1]) * 100000; // expect: PCS0918
         // What Settle sorted the tick before
         settledFirst = settled[0] * 1000 + settled[3];
     }

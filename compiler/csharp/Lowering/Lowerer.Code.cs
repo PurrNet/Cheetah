@@ -63,7 +63,9 @@ namespace PurrNet.Cheetah.CSharp
             // A property's `get` that is a function is handed what it reaches, as a method is
             else if (GetterAt(node) is IMethodSymbol getter && IsFunctionProperty((IPropertySymbol)getter.AssociatedSymbol))
             {
+                Unview();
                 code = Known(getter);
+                Viewed(code);
                 lowered.Add(getter.OriginalDefinition);
             }
             // ...and so is a constructor that makes a value (Lowerer.Small.cs)

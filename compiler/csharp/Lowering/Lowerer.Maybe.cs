@@ -697,7 +697,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var side in new[] { c.WhenTrue, c.WhenFalse })
             {
                 var at = Strip(side);
-                if (NamesNone(at) || at is DefaultExpressionSyntax || !(at is ConditionalAccessExpressionSyntax) && !IsNullable(model.GetTypeInfo(at).Type)
+                if (NamesNone(at) || !(at is ConditionalAccessExpressionSyntax) && !IsNullable(model.GetTypeInfo(at).Type)
                     || at is ConditionalAccessExpressionSyntax && !IsNullable(ConvertedTo(model.GetTypeInfo(at)) ?? model.GetTypeInfo(at).Type))
                     continue;
                 Report(at, "PCS0132", $"`{at}` may have no value, which `? :` can't give in simulated code. Use `if` and `else` with an assignment in each, or read a value that is there: `best.Value` after `best.HasValue`, or `best ?? 0`.");

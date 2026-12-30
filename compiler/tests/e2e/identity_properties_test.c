@@ -75,6 +75,7 @@ PURR_TEST(identity_properties_one_is_read_through_its_code)
     start();
     ticks(4);
     PURR_CHECK(own().hp == 5);
+    PURR_CHECK(own().both == (5 + 4) * 10 + 2);
     ticks(1); // age 5: Normalized is 0.5, Alive, not Angry: Doubled = 6 halves it into hp
     PURR_CHECK(own().hp == 3);
     ticks(1); // age 6: hp = Doubled, twice 3 and the pair's sum of nothing

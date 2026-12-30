@@ -303,9 +303,9 @@ namespace PurrNet.Cheetah.CSharp
         // ---- Whether the loop may stand before its statement ----
 
         // Whether an assignment gives a new object one of its own fields, which changes nothing that was there:
-        // `new Row { score = s }` (no `[key] = s`, and no property whose `set` runs code)
+        // `new Row { score = s }`, `new Dictionary<int, int> { [s] = 1 }` (and no property whose `set` runs code)
         bool SetsNew(AssignmentExpressionSyntax set) => set.Parent is InitializerExpressionSyntax { Parent: BaseObjectCreationExpressionSyntax _ }
-            && model.GetSymbolInfo(set.Left).Symbol is ISymbol given && (given is IFieldSymbol || given is IPropertySymbol { IsIndexer: false } property && (IsAutoProperty(property) || property.DeclaringSyntaxReferences.Length == 0));
+            && model.GetSymbolInfo(set.Left).Symbol is ISymbol given && (given is IFieldSymbol || given is IPropertySymbol property && (IsAutoProperty(property) || property.DeclaringSyntaxReferences.Length == 0));
 
         // Whether a lambda only works a value out: no assignment, no call that changes or rolls, no lambda of its own.
         bool ChainQuiet(SyntaxNode body, bool lambdas = false)
@@ -975,7 +975,8 @@ namespace PurrNet.Cheetah.CSharp
                     ?? (lastSelect && chain.End != null && LambdaOf(chain.End) is LambdaExpressionSyntax endLambda ? ParameterOf(endLambda, model) : null);
                 string selected = lastSelect && wanted != null ? wanted
                     : ChainName(next?.Name ?? LastName(StepBody(step)) ?? "value", step, own: next != null);
-                lines.Add("    var " + selected + " = " + value + ";");
+                // (a new collection, `[s: s * 2]`, doesn't say what it is)
+                lines.Add("    " + (value.StartsWith("[", StringComparison.Ordinal) ? TypeName(model.GetTypeInfo(StepBody(step)).Type, step) : "var") + " " + selected + " = " + value + ";");
                 element = new Element { Name = selected };
             }
             opened = loop;

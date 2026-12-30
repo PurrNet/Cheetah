@@ -696,7 +696,7 @@ namespace PurrNet.Cheetah.CSharp
             if (library != null)
                 return library;
             // `this.x` in a struct's method is x: Purr's methods see their fields by name.
-            if (m.Expression is ThisExpressionSyntax)
+            if (Strip(m.Expression) is ThisExpressionSyntax)
                 return Word(m.Name.Identifier.ValueText);
             switch (symbol)
             {
@@ -1336,17 +1336,13 @@ namespace PurrNet.Cheetah.CSharp
                 && IsThere(pattern.Expression, present.Value) is string exists)
                 return exists;
             // `target?.hp is null`, `is not null`: whether the `?.` has a value
-            if ((Strip(pattern.Expression) is ConditionalAccessExpressionSyntax || IsLifted(Strip(pattern.Expression)))
-                && (pattern.Pattern is ConstantPatternSyntax absent && IsNull(absent.Expression) || pattern.Pattern is UnaryPatternSyntax unlike && unlike.Pattern is ConstantPatternSyntax nothing && IsNull(nothing.Expression))
+            if (present != null && (Strip(pattern.Expression) is ConditionalAccessExpressionSyntax || IsLifted(Strip(pattern.Expression)))
                 && (Strip(pattern.Expression) is ConditionalAccessExpressionSyntax asked ? NamedAfter(asked) : MaybeOf(pattern.Expression)) is Maybe maybe)
-            {
-                bool there = pattern.Pattern is UnaryPatternSyntax;
-                return maybe.There == null ? (there ? "true" : "false") : there ? maybe.There : maybe.Missing;
-            }
+                return maybe.There == null ? (present.Value ? "true" : "false") : present.Value ? maybe.There : maybe.Missing;
             // `transform.parent is null`: whether there is an entity
             if (present != null && code != null && IsEntityObject(model.GetTypeInfo(pattern.Expression).Type) && ObjectEntity(pattern.Expression) is string entity)
                 return ObjectThere(pattern.Expression, entity, present.Value);
-            if (present != null && PhysicsThere(pattern.Expression, present.Value) is string held)
+            if (present != null && (PhysicsThere(pattern.Expression, present.Value) ?? (code == null ? null : InterfaceThere(pattern.Expression, present.Value))) is string held)
                 return held;
             if (GodotCollisionPattern(pattern) is string touched)
                 return touched;
@@ -1412,12 +1408,12 @@ namespace PurrNet.Cheetah.CSharp
             if (code != null && ObjectCompare(b) is string same)
                 return same;
             // `d == null` of an interface: whether the entity is none of the classes that implement it (Identity.Interfaces)
-            if (code != null && IsNull(b.Left) != IsNull(b.Right) && InterfaceThere(IsNull(b.Right) ? b.Left : b.Right, b.IsKind(SyntaxKind.NotEqualsExpression)) is string one)
+            if (code != null && NamesNone(b.Left) != NamesNone(b.Right) && InterfaceThere(NamesNone(b.Right) ? b.Left : b.Right, b.IsKind(SyntaxKind.NotEqualsExpression)) is string one)
                 return one;
             if (PhysicsCompare(b) is string met)
                 return met;
             // `target == null`: whether there is no such entity with the component now
-            if (IsNull(b.Left) != IsNull(b.Right) && IsThere(IsNull(b.Right) ? b.Left : b.Right, b.IsKind(SyntaxKind.NotEqualsExpression)) is string there)
+            if (NamesNone(b.Left) != NamesNone(b.Right) && IsThere(NamesNone(b.Right) ? b.Left : b.Right, b.IsKind(SyntaxKind.NotEqualsExpression)) is string there)
                 return there;
             // `best == Mathf.Infinity`: whether a float is still the infinity it was set to (Lowerer.Small.cs)
             if (AgainstInfinity(b) is string infinite)

@@ -74,6 +74,8 @@ component Kept
     Entity rope;
     Entity plank;
     Prefab hingePrefab;
+    Entity seat;
+    Entity prize;
 }
 
 [Tick]
@@ -151,6 +153,12 @@ system Kept_NoneGiven(mut Kept kept, World world)
 }
 
 [Tick]
+system Kept_NoneOf(mut Kept kept, World world)
+{
+    if (!world.Exists(kept.ground) || world.Has<Box3D.Joint>(kept.hinge)) kept.count += 1;
+}
+
+[Tick]
 system Kept_Plank(mut Kept kept, World world)
 {
     if ((world.Exists(kept.plank))) kept.count += 1;
@@ -180,6 +188,12 @@ system Kept_Asks(mut Kept kept, World world)
     if (Kept_Grounded() && !Kept_Held()) kept.count += 1;
 }
 
+[Tick]
+system Kept_Sits(mut Kept kept, World world)
+{
+    if (Kept_Seated() && !Kept_Won()) kept.count += 1;
+}
+
 scene Main { }
 
 event(EarlySpawned) Rules_Setup(with Main)
@@ -207,6 +221,16 @@ bool Kept_Grounded() given (Kept kept, World world)
 bool Kept_Held() given (Kept kept, World world)
 {
     return world.Has<Box3D.Joint>(kept.hinge);
+}
+
+bool Kept_Seated() given (Kept kept, World world)
+{
+    return world.Exists(kept.seat);
+}
+
+bool Kept_Won() given (Kept kept, World world)
+{
+    return world.Exists(kept.prize);
 }
 
 // The first of what an overlap found, or none.

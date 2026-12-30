@@ -166,6 +166,7 @@ component Shelf
     int defaultFirst;
     int defaultMax;
     int sortedCopyFirst;
+    int keyed;
     int tiedByComparer;
     int tiedByLambda;
     int settledFirst;
@@ -2294,6 +2295,24 @@ system Shelf_Orders(mut Shelf shelf)
     }
     shelf.tiedByLambda = 17;
     foreach (var t in tiedRow) shelf.tiedByLambda = (shelf.tiedByLambda * 31 + t.id + 1000) % 1000003;
+    mut int least = 2147483647;
+    foreach (var i in shelf.items)
+    {
+        least = Math.Min(least, i.weight);
+    }
+    mut int greatest2 = -2147483647 - 1;
+    foreach (var i in shelf.items)
+    {
+        greatest2 = Math.Max(greatest2, i.weight);
+    }
+    Map<string, int> ends = ["low": least, "high": greatest2];
+    mut int sum = 0;
+    foreach (var i in shelf.items)
+    {
+        Map<int, int> d2 = [i.id: i.weight, -1: 3];
+        sum += d2.count + d2[-1];
+    }
+    shelf.keyed = ends["low"] * 1000 + ends["high"] + sum * 100000;
     shelf.settledFirst = shelf.settled[0] * 1000 + shelf.settled[3];
 }
 

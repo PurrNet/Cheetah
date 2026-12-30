@@ -669,6 +669,23 @@ system Tables_Find(mut Tables tables)
     var SlotNext = tables.ticks * 7;
     tables.next = nextNext;
     tables.slots[at14] = SlotNext;
+    var at15 = tables.slots[0] % 4;
+    tables.slots[0] = tables.ticks * 8;
+    tables.slots[at15] = tables.slots[0];
+    var at16 = at;
+    at = 2;
+    tables.slots[at16] = at;
+    var at17 = at;
+    var at18 = at;
+    tables.slots[at17] = Tables_Move(at);
+    tables.slots[at18] = tables.ticks * 9;
+    {
+        var at19 = Tables_Next();
+        var at20 = Tables_Next();
+        mut var one = tables.grid[at19][at20];
+        Tables_Bump(one, 5);
+        tables.grid[at19][at20] = one;
+    }
     foreach (var row in tables.grid) tables.found = (tables.found * 31 + Tables_Hash(row)) % 1000003;
     tables.found = (tables.found * 31 + Tables_Hash(tables.slots) + tables.got) % 1000003;
 }
@@ -838,6 +855,11 @@ int Tables_Next() given (mut Tables tables)
 {
     tables.next = (tables.next + 1) % tables.slots.count;
     return tables.next;
+}
+
+void Tables_Bump(mut int at, int by)
+{
+    at += by;
 }
 
 // The statics of `Luck` that the simulation's code reads or writes: one value each for the match

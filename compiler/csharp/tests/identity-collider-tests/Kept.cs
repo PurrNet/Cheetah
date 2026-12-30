@@ -52,6 +52,9 @@ public class Kept : SimulatedIdentity
     void NoneGiven() { if (hinge == default || rope == default) count += 1; }
 
     [Simulate]
+    void NoneOf() { if (ground == default(Collider) || default(PurrHingeJoint) != hinge) count += 1; }
+
+    [Simulate]
     void Plank() { if (plank) count += 1; }
 
     [Simulate]
@@ -70,4 +73,13 @@ public class Kept : SimulatedIdentity
 
     [Simulate]
     void Asks() { if (Grounded && !Held) count += 1; }
+
+    // ...a Transform and a GameObject too
+    public Transform seat;
+    public GameObject prize;
+    bool Seated => seat != default;
+    bool Won => prize is { };
+
+    [Simulate]
+    void Sits() { if (Seated && !Won) count += 1; }
 }

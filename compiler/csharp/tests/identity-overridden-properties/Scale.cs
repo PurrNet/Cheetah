@@ -6,6 +6,7 @@ public class Scale : SimulatedIdentity
     public Pup pup;
     public Crate crate;
     public int all, legs, one, asked, missing, fields, through;
+    public int worth, rank, twice, everyWorth, worthThrough;
     public float height, asHigh;
 
     [Simulate]
@@ -52,5 +53,40 @@ public class Scale : SimulatedIdentity
             through += heavy.Weight;
         if (other != null)
             through += other.Weight * 100;
+    }
+
+    // ...and those that turn on the class by what they read and call
+    [Simulate]
+    void Worths()
+    {
+        if (pal == null)
+            return;
+        worth = pal.Worth; // expect: PCS0938
+        rank = pal.Rank;
+        twice = pal.Twice();
+        IHeavy heavy = pal, other = crate;
+        worthThrough = heavy.Worth + other.Worth * 1000;
+        everyWorth = 0;
+        foreach (var beast in FindAll<Beast>()) // expect: PCS0938
+            everyWorth += beast.Worth;
+    }
+
+    // One that's destroyed in its second tick: `default` and `{ }` ask whether it's there, as null does
+    public Beast passing;
+    public int there, gone;
+
+    [Simulate]
+    void Passing()
+    {
+        IHeavy heavy = passing;
+        if (passing != default) there++;
+        if (passing is { }) there++;
+        if (heavy != default) there++;
+        if (heavy is { }) there++;
+        if (passing == default) gone++;
+        if (passing == default(Beast)) gone++;
+        if (passing is not { }) gone++;
+        if (heavy == default) gone++;
+        if (there == 8 && gone == 0) Destroy(passing.gameObject); // expect: PCS0938
     }
 }

@@ -657,7 +657,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression):
                 {
-                    var side = IsNull(b.Right) ? b.Left : IsNull(b.Left) ? b.Right : null;
+                    var side = NamesNone(b.Right) ? b.Left : NamesNone(b.Left) ? b.Right : null;
                     var value = side == null ? null : ComponentValue(side, f);
                     if (value != null)
                         value.Present = b.IsKind(SyntaxKind.NotEqualsExpression);
@@ -665,12 +665,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 case IsPatternExpressionSyntax pattern:
                 {
-                    bool? present = pattern.Pattern switch
-                    {
-                        ConstantPatternSyntax c when IsNull(c.Expression) => false,
-                        UnaryPatternSyntax u when u.Pattern is ConstantPatternSyntax c && IsNull(c.Expression) => true,
-                        _ => null,
-                    };
+                    bool? present = AsksForOne(pattern.Pattern);
                     var value = present == null ? null : ComponentValue(pattern.Expression, f);
                     if (value != null)
                         value.Present = present.Value;
@@ -977,8 +972,8 @@ namespace PurrNet.Cheetah.CSharp
                 ILocalSymbol tested = null;
                 switch (node)
                 {
-                    case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (IsNull(b.Left) || IsNull(b.Right)):
-                        tested = f.Model.GetSymbolInfo(Strip(IsNull(b.Right) ? b.Left : b.Right)).Symbol as ILocalSymbol;
+                    case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (NamesNone(b.Left) || NamesNone(b.Right)):
+                        tested = f.Model.GetSymbolInfo(Strip(NamesNone(b.Right) ? b.Left : b.Right)).Symbol as ILocalSymbol;
                         break;
                     case IsPatternExpressionSyntax pattern:
                         tested = f.Model.GetSymbolInfo(Strip(pattern.Expression)).Symbol as ILocalSymbol;
@@ -1328,7 +1323,7 @@ namespace PurrNet.Cheetah.CSharp
             SyntaxNode at = call;
             while (at.Parent is ParenthesizedExpressionSyntax)
                 at = at.Parent;
-            if (at.Parent is BinaryExpressionSyntax b && (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (IsNull(b.Left) || IsNull(b.Right)))
+            if (at.Parent is BinaryExpressionSyntax b && (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (NamesNone(b.Left) || NamesNone(b.Right)))
                 return true;
             if (at.Parent is IsPatternExpressionSyntax)
                 return true;

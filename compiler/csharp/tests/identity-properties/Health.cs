@@ -65,6 +65,10 @@ public class Health : SimulatedIdentity
         }
     }
 
+    // ...and one that names a tuple's part too
+    public int both;
+    public int Both { get { int hp = this.hp + 4; var pair = (hp, 2); return pair.hp * 10 + pair.Item2; } }
+
     // Nothing the simulation runs names these two: they stay C#'s, which plain C# reads
     public int Tripled => hp * 3;
     public string Label => hp + "/" + max;
@@ -72,6 +76,7 @@ public class Health : SimulatedIdentity
     [Simulate] public void OnTick()
     {
         age += 1;
+        both = Both;
         if (IsDead) return;
         if (age == 2) Hearts -= 1;
         if (age == 2) Armor = -5;

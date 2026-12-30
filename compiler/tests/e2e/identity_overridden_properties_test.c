@@ -1,6 +1,6 @@
 // Properties that classes under theirs override, for a game written in C# (compiler/csharp/tests/
-// identity-overridden-properties, whose lowered Purr this is): the weight, height and legs of four beasts, each read by a
-// scale of its own through a reference, a `?.`, a loop's row and an interface. The numbers are what C# gives: a property
+// identity-overridden-properties, whose lowered Purr this is): the weight, height, legs and worth of five beasts, each read
+// by a scale of its own through a reference, a `?.`, a loop's row and an interface. The numbers are what C# gives: a property
 // read as the class above has it, or a method that never ran, would leave others.
 
 #include <stdio.h>
@@ -23,23 +23,27 @@ typedef struct Wanted {
     int weight, legs;
     float height;
     int fields; // Its size and its paws, read through a Pup's reference: 0 of any other
+    int worth, rank; // Ten times its weight and how it walks, which each class has its own of
 } Wanted;
 
 static const Wanted beasts[] = {
-    {"the big pup", purr_has_BigPup, 2 * 3 + 10 + 2, 4, 5, 24}, // (a Pup too: asked about first)
-    {"the pup", purr_has_Pup, 2 * 3, 4, 5, 24},
-    {"the cat", purr_has_Cat, 9, 4, 1, 0},
-    {"the blob", purr_has_Blob, 2, 0, 1, 0},
+    {"the big pup", purr_has_BigPup, 2 * 3 + 10 + 2, 4, 5, 24, 184, 185 * 2}, // (a Pup too: asked about first)
+    {"the pup", purr_has_Pup, 2 * 3, 4, 5, 24, 64, 65},
+    {"the cat", purr_has_Cat, 9, 4, 1, 0, 90 + 4 + 9, 104},
+    {"the zoo's cat", purr_has_Zoo_Cat, 7, 1, 1, 0, 71, 72},
+    {"the blob", purr_has_Blob, 2, 0, 1, 0, 20, 21},
 };
+enum { BEASTS = sizeof beasts / sizeof *beasts };
 
 PURR_TEST(identity_overridden_properties_read_of_their_class)
 {
     purr_world_init(&world, 1.0f / 30.0f);
     for (int t = 1; t <= 4; t++) purr_world_tick(&world);
-    int all = 0, legs = 0, scales = 0;
-    for (int i = 0; i < 4; i++) {
+    int all = 0, legs = 0, worth = 0, scales = 0, passed = 0;
+    for (int i = 0; i < BEASTS; i++) {
         all += beasts[i].weight;
         legs += beasts[i].legs;
+        worth += beasts[i].worth;
     }
     for (uint32_t i = 0; i < world.entities.next_unused; i++) {
         const purr_entity e = purr_entity_in_slot(&world.entities, i);
@@ -58,10 +62,19 @@ PURR_TEST(identity_overridden_properties_read_of_their_class)
         PURR_CHECK(same(w->whose, "the weight through the interface, and the crate's", (float)s.through, (float)(w->weight + 1500)));
         PURR_CHECK(same(w->whose, "every weight", (float)s.all, (float)all));
         PURR_CHECK(same(w->whose, "every leg", (float)s.legs, (float)legs));
+        PURR_CHECK(same(w->whose, "the worth", (float)s.worth, (float)w->worth));
+        PURR_CHECK(same(w->whose, "the rank", (float)s.rank, (float)w->rank));
+        PURR_CHECK(same(w->whose, "the worth a method doubles", (float)s.twice, (float)(w->worth * 2)));
+        PURR_CHECK(same(w->whose, "the worth through the interface, and the crate's", (float)s.worthThrough, (float)(w->worth + 16000)));
+        PURR_CHECK(same(w->whose, "every worth", (float)s.everyWorth, (float)worth));
+        PURR_CHECK(same(w->whose, "its own worth and rank", (float)purr_get_Beast(&world, s.pal).worth, (float)(w->worth + w->rank * 1000)));
+        // The one that's there for two ticks, asked in four ways each: none of the other scales
+        passed += s.there == 8;
+        PURR_CHECK((s.there == 8 && s.gone == 8) || (s.there == 0 && s.gone == 16));
         // Its own, in each of its class's ticks
         const int eaten = purr_get_Beast(&world, s.pal).eaten, each = w->weight + w->legs;
         PURR_CHECK(each > 0 && eaten % each == 0 && eaten / each >= 3 && eaten / each <= 4);
     }
-    PURR_CHECK(scales == 4);
+    PURR_CHECK(scales == BEASTS && passed == 1);
     purr_world_free(&world);
 }

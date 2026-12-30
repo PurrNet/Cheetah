@@ -122,8 +122,8 @@ namespace PurrNet.Cheetah.CSharp
         // (An identity, a body or a joint is tested by its component: IsThere, JointThere)
         static bool IsObjectNamed(ITypeSymbol type) => IsEntityObject(type) || IsColliderPart(type);
 
-        // `null`, or C#'s `default` where an object goes
-        static bool NamesNone(ExpressionSyntax e) => IsNull(e) || Strip(e).IsKind(SyntaxKind.DefaultLiteralExpression);
+        // `null`, or C#'s `default` (`default(Transform)`) where an object goes
+        static bool NamesNone(ExpressionSyntax e) => IsNull(e) || Strip(e).IsKind(SyntaxKind.DefaultLiteralExpression) || Strip(e) is DefaultExpressionSyntax;
 
         // Whether the object a kept Transform, GameObject or collider names is there, as Unity's `!= null` asks: one that
         // was destroyed is null, so its World is asked. What the tick itself gave (`transform.parent`, a query's answer)
@@ -222,6 +222,7 @@ namespace PurrNet.Cheetah.CSharp
             return TestedThere(e, f.Model) && !IsPrefabValue(e, f.Model) && (joint || !GivenNow(e, f, 0));
         }
 
+        // ...by where it stands alone: beside a `==` with null, before a `?.`, where a bool goes
         static bool TestedThere(ExpressionSyntax e, CachedModel m)
         {
             SyntaxNode at = e;

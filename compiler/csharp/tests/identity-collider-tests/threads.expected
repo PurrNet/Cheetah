@@ -133,6 +133,8 @@ Kept_NoPlank (per entity): across threads
 Kept_NoRope (per entity): across threads
 Kept_None (per entity): across threads
 Kept_NoneGiven (per entity): across threads
+Kept_NoneOf (per entity): across threads
 Kept_Plank (per entity): across threads
 Kept_Prefab (per entity): across threads
 Kept_Rope (per entity): across threads
+Kept_Sits (per entity): across threads

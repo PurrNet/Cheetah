@@ -108,17 +108,15 @@ namespace PurrNet.Cheetah.CSharp
             switch (e)
             {
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression):
-                    if (IsNull(b.Right) && Is(b.Left))
+                    if (NamesNone(b.Right) && Is(b.Left))
                         return There(b.Left, b.IsKind(SyntaxKind.NotEqualsExpression));
-                    if (IsNull(b.Left) && Is(b.Right))
+                    if (NamesNone(b.Left) && Is(b.Right))
                         return There(b.Right, b.IsKind(SyntaxKind.NotEqualsExpression));
                     return Is(b.Left) && Is(b.Right)
                         ? "(" + Primary(Expression(b.Left)) + ".which " + b.OperatorToken.Text + " " + Primary(Expression(b.Right)) + ".which)"
                         : null;
                 case IsPatternExpressionSyntax p when Is(p.Expression):
-                    if (p.Pattern is ConstantPatternSyntax none && IsNull(none.Expression))
-                        return There(p.Expression, false);
-                    return p.Pattern is UnaryPatternSyntax { Pattern: ConstantPatternSyntax some } && IsNull(some.Expression) ? There(p.Expression, true) : null;
+                    return AsksForOne(p.Pattern) is bool asked ? There(p.Expression, asked) : null;
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.CoalesceExpression) && Is(b.Left):
                     return Use("UnityMaterial2DOr",
                         "// The material that is there, or the other: `ice ?? rubber`\n" +

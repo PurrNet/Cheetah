@@ -16,7 +16,6 @@ public class Weigher : SimulatedIdentity
         weight += mount.Counted; // expect: PCS0517
         weight += mount?.Shown ?? 0; // expect: PCS0517
         weight += mount.Kept; // expect: PCS0517
-        weight += mount.Pace; // expect: PCS0517
         weight += mount.Hurry; // expect: PCS0517
     }
 }

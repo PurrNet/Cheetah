@@ -217,6 +217,8 @@ PURR_TEST(linq_more_is_what_csharp_gives_tick_by_tick)
         SAME(defaultMax);
         SAME(sortedCopyFirst);
         SAME(settledFirst);
+        // `[key] = value` in a new Dictionary
+        SAME(keyed);
         // ...and equal elements, more of them than .NET sorts by insertion: in the order they came, not .NET's
         PURR_CHECK(s.tiedByComparer == tied_in_order(k));
         PURR_CHECK(s.tiedByLambda == tied_in_order(k));

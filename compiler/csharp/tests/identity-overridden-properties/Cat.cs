@@ -4,4 +4,5 @@ public class Cat : Beast
 
     public override int Weight => lives;
     public override int Legs => size + 2;
+    protected override int Walk() => Legs + lives;
 }

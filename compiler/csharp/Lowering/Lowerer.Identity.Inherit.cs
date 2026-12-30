@@ -859,18 +859,20 @@ namespace PurrNet.Cheetah.CSharp
         // The name a method has where it's compiled for `root`'s entities: its own in its class, else the root's name
         // with the method's (`AuraWeapon_Tick`: the base's Tick as it runs for an AuraWeapon), or, where the root or a
         // class between it and the method's declares a member of that name, both classes' (`Unit_TakeDamage_Harvester`).
-        static string ViewNameFor(IMethodSymbol method, INamedTypeSymbol root)
+        string ViewNameFor(IMethodSymbol method, INamedTypeSymbol root)
         {
             if (root == null || Same(root, method.ContainingType))
                 return PurrName(method);
+            // (with its namespace where another class of the tree has its name: `Zoo_Cat_Tick`)
+            string of = Subtree(method.ContainingType).Any(c => c.Name == root.Name && !Same(c, root)) ? root.ToDisplayString().Replace('.', '_') : root.Name;
             foreach (var at in Lineage(root))
             {
                 if (Same(at, method.ContainingType))
                     break;
-                if (at.GetMembers(method.Name).Any())
-                    return PurrName(method) + "_" + root.Name;
+                if (at.GetMembers(NameSaid(method)).Any())
+                    return PurrName(method) + "_" + of;
             }
-            return root.Name + "_" + method.Name;
+            return of + "_" + NameSaid(method);
         }
 
         // Each region's own entry: the Purr Entry writes, once for each, with its name and filters. False where the
@@ -956,7 +958,7 @@ namespace PurrNet.Cheetah.CSharp
                 var bound = f.Find(getter.ContainingType);
                 if (bound == null)
                 {
-                    bound = f.Bind(getter.ContainingType, true, f.Syntax, f.Method);
+                    bound = f.Bind(getter.ContainingType, true, f.Code, f.Method);
                     bound.Name = Taking(f, Camel(getter.ContainingType.Name));
                 }
                 bound.Use = Max(bound.Use, Access.Read);
@@ -1036,16 +1038,19 @@ namespace PurrNet.Cheetah.CSharp
             }
             var (method, at, body) = viewQueue.Dequeue();
             var syntax = method.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<MethodDeclarationSyntax>().FirstOrDefault(s => s.Body != null || s.ExpressionBody != null);
-            if (syntax == null)
+            var getter = method.AssociatedSymbol is IPropertySymbol property ? GetterOf(property) : null; // (Identity.Properties)
+            if (syntax == null && getter == null)
                 return true;
-            model = ModelOf(syntax.SyntaxTree);
+            model = ModelOf((syntax ?? getter).SyntaxTree);
             view = at;
             viewed = method;
             viewedName = body ? BodyName(method, at) : ViewNameFor(method, at);
             if (body)
                 BaseBody(syntax, method);
-            else
+            else if (syntax != null)
                 Function(syntax, method);
+            else
+                Getter(getter, method);
             Unview();
             view = null;
             viewed = null;
@@ -1054,7 +1059,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The function a method Purr runs is compiled as where an override calls it with `base.`
-        static string BodyName(IMethodSymbol method, INamedTypeSymbol at) => ViewNameFor(method, at) + "_base";
+        string BodyName(IMethodSymbol method, INamedTypeSymbol at) => ViewNameFor(method, at) + "_base";
 
         // A method Purr runs as a function of one entity, for `base.M()` in an override, with its parameters as written.
         void BaseBody(MethodDeclarationSyntax syntax, IMethodSymbol method)
@@ -1115,15 +1120,19 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(call, "PCS0513", $"`{original.Name}` has no code the simulation can run.");
             if (entry && (callee.Filters.Count > 0 || callee.Candidates.Values.Any(c => c.Leading) || callee.Heard))
                 return RefuseAt(call, "PCS0501", $"`base.{original.Name}()` can't run `{original.ContainingType.Name}.{original.Name}`, because it chooses which entities it runs for, or loops over FindAll. Move its code into a method that both `{original.Name}`s call.");
-            var v = ViewOf(target, at);
-            bool home = Same(v, target.ContainingType);
-            string name = entry ? BodyName(target, v) : home ? PurrName(target) : ViewNameFor(target, v);
-            if (entry || !home)
+            return Called(OwnBody(target, entry), callee, CallArguments(call, target), call);
+        }
+
+        // The function a body of the code's own entity's is for the class the code is compiled for, which is written
+        string OwnBody(IMethodSymbol target, bool entry = false)
+        {
+            var v = ViewOf(target, view ?? code.Identity);
+            if (entry || !Same(v, target.ContainingType))
                 Want(target, v, entry);
             else
                 Reach(target);
-            var of = SpaceOf(target);
-            return Called(of.Length == 0 || of == space ? name : of + "." + name, callee, CallArguments(call, target), call);
+            string name = entry ? BodyName(target, v) : ViewNameFor(target, v), of = SpaceOf(target);
+            return of.Length == 0 || of == space ? name : of + "." + name;
         }
 
         // ---- Through a reference: a function that tests the entity ----
@@ -1566,9 +1575,10 @@ namespace PurrNet.Cheetah.CSharp
                 return known;
             var list = new List<IMethodSymbol>();
             ownGetters[f.Method] = list;
-            if (!PropertiesOverridden || f.Syntax == null || f.Identity == null)
+            var body = f.Method.MethodKind == MethodKind.PropertyGet ? f.Accessor : f.Syntax; // (a `get` that is a function: Identity.Properties)
+            if (!PropertiesOverridden || body == null || f.Identity == null)
                 return list;
-            foreach (var name in f.Syntax.Under<SimpleNameSyntax>())
+            foreach (var name in body.Under<SimpleNameSyntax>())
             {
                 if (!(f.Model.GetSymbolInfo(name).Symbol is IPropertySymbol property) || !OverridableProperty(property))
                     continue;
@@ -1599,32 +1609,25 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // ...and why one reaches beyond its own class's fields: a field of a class above (another component), or a
-        // property or method that a class under it overrides. Null where it doesn't. `reaching` where it is a field above alone,
-        // which a method is handed (the entity has that component too): a `get` alone with it is a function.
-        string AboveRead(IPropertySymbol property, PropertyDeclarationSyntax syntax, CachedModel m, out bool reaching)
+        // property or method that a class under it overrides. Null where it doesn't. A method is handed the first and
+        // written again for that class where it's the second, and a `get` alone is a function, so it is too.
+        string AboveRead(IPropertySymbol property, PropertyDeclarationSyntax syntax, CachedModel m)
         {
-            reaching = false;
             if (!Inherits)
                 return null;
-            string above = null;
+            var type = property.ContainingType;
             foreach (var (body, _) in AccessorsOf(syntax))
                 foreach (var name in body.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
                 {
                     var symbol = m.GetSymbolInfo(name).Symbol;
-                    // Which of its bodies runs turns on the entity's class, and a property's code is written once
                     var runs = symbol as IMethodSymbol ?? (symbol as IPropertySymbol)?.GetMethod;
-                    bool own = name.Parent is MemberAccessExpressionSyntax of && of.Name == name ? of.Expression is ThisExpressionSyntax : !(name.Parent is MemberBindingExpressionSyntax or NameColonSyntax);
-                    if (own && runs != null && IsOpen(runs.OriginalDefinition, property.ContainingType))
-                        return $"{(symbol is IMethodSymbol ? "calls" : "reads")} `{symbol.Name}`, which a class derived from `{property.ContainingType.Name}` can override";
-                    if (!(symbol is IFieldSymbol || symbol is IPropertySymbol) || symbol.IsStatic || !IsIdentity(symbol.ContainingType))
-                        continue;
-                    if (IsAbove(symbol.ContainingType, property.ContainingType))
-                        above ??= $"reads `{symbol.Name}`, {(symbol is IPropertySymbol ? "a property" : "a field")} of the base class `{symbol.ContainingType.Name}`";
-                    else if (OverridableProperty(symbol) && HasSubclasses(property.ContainingType))
-                        return $"reads `{symbol.Name}`, which a class derived from `{property.ContainingType.Name}` can override";
+                    bool own = name.Parent is MemberAccessExpressionSyntax of && of.Name == name ? Strip(of.Expression) is ThisExpressionSyntax : !(name.Parent is MemberBindingExpressionSyntax or NameColonSyntax);
+                    if (own && runs != null && IsOpen(runs, type))
+                        return $"{(symbol is IMethodSymbol ? "calls" : "reads")} `{symbol.Name}`, which a class derived from `{type.Name}` overrides";
+                    if ((symbol is IFieldSymbol || symbol is IPropertySymbol) && !symbol.IsStatic && IsAbove(symbol.ContainingType, type))
+                        return $"reads `{symbol.Name}`, {(symbol is IPropertySymbol ? "a property" : "a field")} of the base class `{symbol.ContainingType.Name}`";
                 }
-            reaching = above != null;
-            return above;
+            return null;
         }
 
         // Identity.Properties': a property that is read, and every override of it, is written into its component.

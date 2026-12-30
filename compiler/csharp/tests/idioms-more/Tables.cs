@@ -150,6 +150,7 @@ public class Tables : SimulatedIdentity
     public int found;
 
     int Slot => next;
+    static void Bump(ref int at, int by) => at += by;
     int Next() { next = (next + 1) % slots.Length; return next; }
 
     [Simulate]
@@ -168,6 +169,10 @@ public class Tables : SimulatedIdentity
         ref int same = ref at;
         (slots[same], got) = (ticks * 6, Move(ref at));
         (next, slots[Slot]) = ((next + 3) % slots.Length, ticks * 7);
+        slots[slots[0] % 4] = slots[0] = ticks * 8;
+        slots[same] = at = 2;
+        (slots[at], slots[same]) = (Move(ref at), ticks * 9);
+        Bump(ref grid[Next()][Next()], 5);
         foreach (var row in grid) found = (found * 31 + Hash(row)) % 1000003;
         found = (found * 31 + Hash(slots) + got) % 1000003;
     }

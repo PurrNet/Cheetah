@@ -57,6 +57,12 @@ system Hook_IsAny(mut Hook hook, World world)
 }
 
 [Tick]
+system Hook_UnequalDefault(mut Hook hook, World world)
+{
+    if (world.Has<Box3D.Joint>(hook.weld)) hook.there += 1;
+}
+
+[Tick]
 system Hook_Property(mut Hook hook, World world)
 {
     if (Hook_Hangs()) hook.there += 1;
@@ -70,6 +76,12 @@ system Hook_Equal(mut Hook hook, World world)
 
 [Tick]
 system Hook_EqualDefault(mut Hook hook, World world)
+{
+    if (!world.Has<Box3D.Joint>(hook.weld)) hook.gone += 1;
+}
+
+[Tick]
+system Hook_EqualDefaultOf(mut Hook hook, World world)
 {
     if (!world.Has<Box3D.Joint>(hook.weld)) hook.gone += 1;
 }

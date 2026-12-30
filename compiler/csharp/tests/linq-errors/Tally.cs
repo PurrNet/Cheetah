@@ -202,7 +202,6 @@ public class Tally : SimulatedIdentity
         total = pieces.OrderBy(p => p, new ByHp()).First().hp; // expect: PCS0550
         // A sort by a roll is a shuffle
         total = pieces.Where(p => p.alive).OrderBy(p => UnityEngine.Random.value).First().hp; // expect: PCS0550
-        total = scores.Select(s => new Dictionary<int, int> { [s] = s * 2 }).Sum(d => d.Count); // expect: PCS0550
         total = scores.Select(s => new Halved { Whole = s }).Sum(h => h.half); // expect: PCS0550
     }
 }
