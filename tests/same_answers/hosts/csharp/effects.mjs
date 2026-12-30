@@ -18,10 +18,11 @@ public class ItGate
     public ItPair pair;
     public ItGate other;
     public List<int> marks = new List<int>();
+    public int? may;
     public int Size { get => shots; set { shots = value + 1; } }
     public int Raise(int by, int more = 2) { age += by; return age + more; }
     public bool Is(int size) => shots == size;
-    public void Reset() { age = 2; Size = 2; open = false; pair = default; other = null; marks = new List<int> { 6, 5, 4 }; }
+    public void Reset() { age = 2; Size = 2; open = false; pair = default; other = null; may = 3; marks = new List<int> { 6, 5, 4 }; }
 }
 public class It
 {
@@ -71,7 +72,7 @@ ${places.map(({ name, members, lines }) => `${members && members + "\n"}    int 
     void Tell(string name, int got)
     {
         Say($"{name} {trace} {n} {got} {r} [{s}] {(b ? 1 : 0)} {(int)kind} {pair.a} {pair.b}");
-        Say($"{name} {array[0]} {array[1]} {array[2]} {gate.age} {gate.shots} {(gate.open ? 1 : 0)} {gate.pair.a} {gate.pair.b} {(gate.other == null ? 0 : 1)}");
+        Say($"{name} {array[0]} {array[1]} {array[2]} {gate.age} {gate.shots} {(gate.open ? 1 : 0)} {gate.pair.a} {gate.pair.b} {(gate.other == null ? 0 : 1)} {gate.may ?? -1}");
         int all = list.Count, marks = gate.marks.Count, some = map.Count, items = set.Count * 100 + queue.Count * 10 + stack.Count;
         foreach (var x in list) all = (all * 11 + x) % 99991;
         foreach (var x in gate.marks) marks = (marks * 11 + x) % 99991;
@@ -88,7 +89,7 @@ ${places.map(({ name }) => `        Reset();\n        Tell("${name}", Go${name}(
 `;
 
 const calls = {
-    int: ["Bump(@)", "n", "trace", "(r = Bump(@))", "(r += Bump(@))", "n++", "gate.age", "?++gate.age"],
+    int: ["Bump(@)", "n", "trace", "(r = Bump(@))", "(r += Bump(@))", "n++", "gate.age"],
     bool: ["Fire(@)", "n > 1", "(b = Fire(@))"],
     text: ["Name(@)", "s"],
     kind: ["Kind(@)"],
@@ -112,16 +113,16 @@ const shows = {
 
 const places = {
     int: [
-        "#int + #int", "#int - #int * #int", "-#int", "?~#int", "#int / #int", "#int << #int % 4", "(#int)", "(int)(#int * 0.5f)",
+        "#int + #int", "#int - #int * #int", "-#int", "~#int", "#int / #int", "#int << #int % 4", "(#int)", "(int)(#int * 0.5f)",
         "#bool ? #int : #int", "Mix(#int, #int)", "Mix(#int, #int, #int)", "Mix(b: #int, a: #int)", "Mix(c: #int, b: #int, a: 4)",
         "array[#int % 3]", "list[#int % 3]", "map[#int % 3 + 1]", "array[^(#int % 3 + 1)]", "list[^(#int % 3 + 1)]",
         "(r = #int)", "(r += #int)", "(array[#int % 3] = #int)", "array[#int % 3]++", "++list[#int % 3]", "list[#int % 3] += #int", "?#gate.age++",
         "#gate.age", "#gate.Raise(#int)", "#gate.Raise(#int, #int)", "#gate.Raise(more: #int, by: #int)", "#gate.Size", "#gate.marks[#int % 3]", "#gate.marks.Count", "#gate.pair.a",
         "#pair.a", "#pair.Sum(#int)", "new ItPair(#int, #int).Sum(#int)", "new ItPair { a = #int, b = #int }.b", "(#pair + #pair).a", "(-#pair).b",
-        "(#found?.age ?? #int)", "(#found?.Raise(#int) ?? #int)", "(#maybe ?? #int)", "?#maybe.GetValueOrDefault(#int)", "#maybe.GetValueOrDefault()", "(#found ?? #gate).age",
+        "(#found?.age ?? #int)", "(#found?.may ?? #int)", "?((int?)#int).Value", "?++#gate.age", "(#found?.Raise(#int) ?? #int)", "(#maybe ?? #int)", "?#maybe.GetValueOrDefault(#int)", "#maybe.GetValueOrDefault()", "(#found ?? #gate).age",
         "(#found?.marks[#int % 3] ?? 1)", "(#found?.pair.a ?? 1)", "(#found?.marks.Count ?? 1)",
         "#int switch { 1 => #int, 2 => #int, _ => #int }", "?#int switch { > 1 when #bool => #int, _ => #int }", "?#pair switch { { a: 1 } => #int, _ => 4 }", "?#pair switch { var x => x.a }",
-        "?(#int, #int) switch { (1, 2) => #int, _ => 4 }", "#kind switch { ItKind.One => #int, _ => #int }", "?(#int is var y ? y : 3)", "(#int is int z && #bool ? z : 3)",
+        "?(#int, #int) switch { (1, 2) => #int, _ => 4 }", "#kind switch { ItKind.One => #int, _ => #int }", "?(#int is var y ? y : 3)", "?(#int is int z && #bool ? z : 3)", "?(n is int z && n > #int ? z : 3)",
         "#text.Length", "#text.IndexOf(#text)", "?int.Parse(\"4\" + #int)", "(int)#kind", "(#int, #int).Item2",
         "System.Math.Max(#int, #int)", "System.Math.Min(#int, #int)", "System.Math.Abs(#int)", "System.Math.Clamp(#int, #int, #int + 9)", "System.Math.Sign(#int)",
         "new List<int> { #int, #int }.Count", "new List<int>(#int).Count", "new int[#int].Length", "new[] { #int, #int }[1]", "new int[] { #int, #int }.Length",
@@ -132,7 +133,7 @@ const places = {
     bool: [
         "#bool && #bool", "#bool || #bool", "!#bool", "#bool & #bool", "#bool | #bool", "#bool ^ #bool", "#int > #int", "#int == #int", "#bool ? #bool : #bool", "#bool == #bool",
         "#int is 1", "?#int is 1 or 2", "?#int is > 1 and < 4", "#int is not 3", "?#pair is { a: 1, b: 2 }", "?#gate is { age: > 1 }", "#found is null", "#found is not null", "#found is { } q && q.age == #int", "?#maybe is int v && v == #int", "#maybe is null",
-        "#maybe.HasValue", "?#maybe == #int", "#found == null", "#gate == gate", "#found?.open == true", "#found?.Is(#int) ?? #bool", "#text == #text", "#text.Contains(#text)", "#text.StartsWith(\"n\")", "string.IsNullOrEmpty(#text)",
+        "#maybe.HasValue", "?#maybe == #int", "#found == null", "#found?.may == null", "#found?.may is not null", "?((int?)#int).HasValue", "#gate == gate", "#found?.open == true", "#found?.Is(#int) ?? #bool", "#text == #text", "#text.Contains(#text)", "#text.StartsWith(\"n\")", "string.IsNullOrEmpty(#text)",
         "#kind == ItKind.Two", "#kind.HasFlag(#kind)", "list.Contains(#int)", "map.ContainsKey(#int)", "set.Contains(#int)", "set.Add(#int)", "set.Remove(#int)", "list.Remove(#int)", "map.Remove(#int)", "map.TryAdd(#int, #int)", "map.TryGetValue(#int, out r)", "map.TryGetValue(#int, out _)", "queue.Contains(#int)",
         "?list.Any(x => x == #int)", "?list.All(x => x > #int)", "?list.Exists(x => x == #int)", "list.Any()", "(#int, #int) == (1, 2)", "queue.TryDequeue(out r) && #bool", "#gate.marks.Contains(#int)", "#gate.Is(#int)", "int.TryParse(\"4\" + #int, out r)", "?#int is var w && w > #int",
     ],
