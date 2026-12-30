@@ -11,6 +11,7 @@ component Gate
     quaternion turn;
     Color tint;
     List<int> list = [5, 6, 7];
+    Map<int, int> map = [];
     int? Best;
 }
 
@@ -85,6 +86,34 @@ system Gate_Engine(mut Transform transform, mut Gate gate, mut World world)
         otherTransform.position = position;
         otherTransform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(whose3))), rotation);
     }
+}
+
+[Tick]
+system Gate_Given(mut Gate gate, World world)
+{
+    int given = gate.shots;
+    int given2 = Gate_Bump(1);
+    gate.last = (gate.map.Has(given) ? gate.map[given] : given2);
+    var whose = Gate_Pick(1);
+    int given3 = Gate_Bump(2);
+    int given4 = Gate_Bump(3);
+    gate.last = (world.Get<Gate>(whose).map.Has(given3) ? world.Get<Gate>(whose).map[given3] : given4);
+    if (gate.age > 1 && OnceGetValueOrDefault(gate.map, gate.shots, Gate_Bump(1)) > 1) gate.last = 2;
+    int? whose2 = gate.Best;
+    int given5 = Gate_Bump(4);
+    gate.last = (whose2 ?? given5);
+    var key = Gate_Bump(1);
+    var value = Gate_Bump(2);
+    if (!gate.map.Has(key)) gate.map[key] = value;
+    int given6 = gate.shots;
+    int given7 = Gate_Bump(1);
+    int given8 = gate.last;
+    int given9 = Gate_Bump(2);
+    if (given6 == given8 && given7 == given9) gate.last = 3;
+    int given10 = Gate_Bump(1);
+    gate.way = float3(given10, gate.way.x, 2);
+    int given11 = gate.list[-(Gate_Bump(1) % 3 + 1) + gate.list.count] % 3;
+    gate.list.Insert(given11, gate.shots);
 }
 
 [Tick]
@@ -168,6 +197,12 @@ bool Done<T>(T value) { return true; }
 float3 OnceForward(World world, Entity<Gate> a)
 {
     return Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(a)), world.Get<Transform>(a).localRotation));
+}
+
+// `GetValueOrDefault` of what code works out once.
+int OnceGetValueOrDefault(Map<int, int> a, int b, int c)
+{
+    return (a.Has(b) ? a[b] : c);
 }
 
 // `Lerp` of what code works out once.

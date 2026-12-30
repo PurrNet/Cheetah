@@ -21,9 +21,13 @@ namespace PurrNet.Cheetah.CSharp
         string InTurn(ExpressionSyntax e, Func<string> write)
         {
             int marks = witnessed.Count, said = diagnostics.Count;
-            string text = write();
-            if (text == null || text.IndexOf(Witness) < 0 || diagnostics.Skip(said).Any(d => !LoweringDiagnostic.IsHintId(d.Id)) || !OutOfTurn(e, text, marks, out var given))
-                return text;
+            string text = null;
+            if (!GivesOther(e, out var given))
+            {
+                text = write();
+                if (text == null || text.IndexOf(Witness) < 0 || diagnostics.Skip(said).Any(d => !LoweringDiagnostic.IsHintId(d.Id)) || !OutOfTurn(e, text, marks, out given))
+                    return text;
+            }
             if (ahead == null || aheadIn == null || !IsFirstIn(e, aheadIn))
             {
                 if (ByFunction(e, write) is string called)
@@ -33,12 +37,13 @@ namespace PurrNet.Cheetah.CSharp
                 return text;
             }
             bool made = !aheadMade.Add(e);
+            var on = e is InvocationExpressionSyntax asked && ReceiverOf(asked) is ExpressionSyntax receiver ? Whose(receiver) : null;
             foreach (var value in given)
             {
                 string name = FormLocal(value, value == given[0] && value.Parent is MemberAccessExpressionSyntax ? "whose" : "given");
                 var type = model.GetTypeInfo(value).Type;
                 // (`Way(Next()).Normalize();` changes the one it's asked of)
-                bool changes = value == given[0] && model.GetSymbolInfo(e).Symbol is IMethodSymbol { ReturnsVoid: true, IsStatic: false, ContainingType: { IsValueType: true } };
+                bool changes = value == on && model.GetSymbolInfo(e).Symbol is IMethodSymbol { ReturnsVoid: true, IsStatic: false, ContainingType: { IsValueType: true } };
                 if (!made)
                     ahead.Add((changes ? "mut " : "") + (type != null && type.IsValueType ? TypeName(type, value) : "var") + " " + name + " = " + AsGiven(value) + ";");
                 chainKept[value] = name;
@@ -48,6 +53,25 @@ namespace PurrNet.Cheetah.CSharp
                 chainKept.Remove(value);
             return text;
         }
+
+        // `prices.GetValueOrDefault(id, Next())`: what is given for where there is none is worked out either way in C#, and only
+        // where it's needed in Purr
+        bool GivesOther(ExpressionSyntax e, out List<ExpressionSyntax> given)
+        {
+            given = null;
+            if (!(e is InvocationExpressionSyntax { ArgumentList: { Arguments: { Count: > 0 } arguments } } call) || CalledName(call) != "GetValueOrDefault" || arguments.All(argument => DoesNothing(argument.Expression)))
+                return false;
+            var all = GivenTo(e);
+            if (all == null)
+                return false;
+            all.RemoveRange(all.FindLastIndex(value => !DoesNothing(value)) + 1, all.Count - all.FindLastIndex(value => !DoesNothing(value)) - 1);
+            PlaceStays(e, all);
+            given = all.Select(Whose).Where(value => !IsSteady(value) && !chainKept.ContainsKey(value)).ToList();
+            return given.Count > 0;
+        }
+
+        // Whether `value` may be named more than once, and where it isn't always worked out: it does nothing, or is in a local by now
+        bool IsKept(ExpressionSyntax value) => chainKept.ContainsKey(Whose(value)) || Calm(value) || IsPlace(value) && FoundBy(value).All(IsKept);
 
         // (as Expression writes one, before it's what the member takes)
         string AsGiven(ExpressionSyntax value)
@@ -63,7 +87,7 @@ namespace PurrNet.Cheetah.CSharp
             var info = model.GetTypeInfo(e);
             var given = GivenTo(e)?.Select(Whose).Where(value => !IsSteady(value) && !chainKept.ContainsKey(value)).ToList();
             var gives = ConvertedTo(info) ?? info.Type;
-            if (code == null || given == null || given.Count == 0 || given.Count > 8 || gives == null || gives.SpecialType == SpecialType.System_Void)
+            if (code == null || given == null || given.Count == 0 || given.Count > 8 || gives == null || gives.SpecialType == SpecialType.System_Void || e is InvocationExpressionSyntax changing && IsPlaceChanged(changing))
                 return null;
             for (int i = 0; i < given.Count; i++)
                 chainKept[given[i]] = ((char)('a' + i)).ToString();
@@ -125,15 +149,20 @@ namespace PurrNet.Cheetah.CSharp
                 if (acts)
                     done = Math.Max(done, places[places.Count - 1]);
             }
-            if (!wrong)
+            // (`(a, b) == (c, d)` asks no further than the first two that differ, after C# has worked all four out)
+            if (!wrong && !(e is BinaryExpressionSyntax && last > 0))
                 return false;
+            PlaceStays(e, all);
             given = all.Select(Whose).Where(value => !IsSteady(value) && !chainKept.ContainsKey(value) && !(value is ThisExpressionSyntax || value is BaseExpressionSyntax)).ToList();
             return given.Count > 0;
         }
 
-        // What one of the engine's members is given: what it's asked of, then its arguments. Null for anything else
+        // What one of the engine's members is given: what it's asked of, then its arguments. What two tuples that are compared
+        // are made of. Null for anything else
         List<ExpressionSyntax> GivenTo(ExpressionSyntax e)
         {
+            if (e is BinaryExpressionSyntax both && IsTupleComparison(both))
+                return new[] { both.Left, both.Right }.SelectMany(side => Strip(side) is TupleExpressionSyntax made ? made.Arguments.Select(part => part.Expression) : new[] { side }).ToList();
             if (!(e is InvocationExpressionSyntax || e is MemberAccessExpressionSyntax || e is BaseObjectCreationExpressionSyntax { Initializer: null })
                 || !(model.GetSymbolInfo(e).Symbol is ISymbol member) || member.DeclaringSyntaxReferences.Length > 0 || IsGenerated(member))
                 return null;
@@ -153,6 +182,26 @@ namespace PurrNet.Cheetah.CSharp
                 }
             return all;
         }
+
+        // `way.Set(Next(), way.x, 0)`, `list.IndexOf(list[^Next()])`: a copy of the place wouldn't be the place, which the call
+        // changes, or has another in it by the time it's asked. So of what the member is given, what the place is found by is kept
+        void PlaceStays(ExpressionSyntax e, List<ExpressionSyntax> given)
+        {
+            if (given.Count == 0 || !(e is InvocationExpressionSyntax call) || ReceiverOf(call) != given[0] || !(IsPlaceChanged(call) || IsPlace(given[0]) && IsHeld(model.GetTypeInfo(given[0]).Type)))
+                return;
+            var place = given[0];
+            given.RemoveAt(0);
+            given.InsertRange(0, FoundBy(place));
+        }
+
+        // A list, a map, an array or text that grows
+        static bool IsHeld(ITypeSymbol type) =>
+            type is IArrayTypeSymbol || IsBuilder(type) || type?.ContainingNamespace?.ToDisplayString() == "System.Collections.Generic";
+
+        // Whether `call` changes the field, the element or the local it's asked of: `list.Insert(...)`, `way.Set(...)`
+        bool IsPlaceChanged(InvocationExpressionSyntax call) =>
+            model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: false } method && ReceiverOf(call) is ExpressionSyntax on && IsPlace(on)
+            && (Changes(method, on) || method is { ReturnsVoid: true, ContainingType: { IsValueType: true } });
 
         // The object a component or a Transform is asked of, which is what the Purr names: `Pick()` of `Pick().transform`
         ExpressionSyntax Whose(ExpressionSyntax value)

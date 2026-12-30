@@ -212,7 +212,7 @@ namespace PurrNet.Cheetah.CSharp
                     return compared;
                 // Two tuples, compared part by part (Lowerer.Forms.Tuples.cs)
                 case BinaryExpressionSyntax b when IsTupleComparison(b):
-                    return TupleComparison(b);
+                    return InTurn(b, () => TupleComparison(b));
                 // `Died != null`: whether the simulation's code subscribed anything to an event of its own (Identity.Events)
                 case BinaryExpressionSyntax b when HeardTested(b) is string any:
                     return any;

@@ -90,9 +90,6 @@ public class Nulls : SimulatedIdentity
         if (target?.hp > UnityEngine.Random.value * 9f) seen += 1; // expect: PCS0132
     }
 
-    [Simulate]
-    void Defaults() => seen = best.GetValueOrDefault(Roll()); // expect: PCS0200
-
     // `??=` as a value, and on what is never null
     [Simulate]
     void Fills()

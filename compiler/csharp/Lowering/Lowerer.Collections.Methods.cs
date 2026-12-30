@@ -984,7 +984,6 @@ namespace PurrNet.Cheetah.CSharp
         string AddedValue(InvocationExpressionSyntax call)
         {
             var receiver = ((MemberAccessExpressionSyntax)call.Expression).Expression;
-            var args = call.ArgumentList.Arguments;
             if (!FirstOnLine(call, receiver) || !IsPlace(receiver) || !Calm(receiver))
                 return RefuseAt(call, "PCS0551", "`TryAdd` must come first in its line, on a dictionary in a field or local. Write `bool added = map.TryAdd(key, value);` on the line before, then use `added`.");
             string added = ChainName("added", call);
@@ -992,21 +991,28 @@ namespace PurrNet.Cheetah.CSharp
                 return added;
             aheadMade.Add(call);
             string on = Expression(receiver);
-            // The key and the value are worked out once each, as C# hands them, whether or not the key is new
             var lines = new List<string>();
-            string Kept(ExpressionSyntax e, string wanted)
-            {
-                if (Calm(e))
-                    return Expression(e);
-                string name = ChainName(wanted, call);
-                lines.Add("var " + name + " = " + Expression(e) + ";");
-                return name;
-            }
-            string key = Kept(args[0].Expression, "key"), value = Kept(args[1].Expression, "value");
+            var (key, value) = KeptToAdd(call, lines.Add);
             lines.Add("bool " + added + " = !" + on + ".Has(" + key + ");");
             lines.Add("if (" + added + ") " + on + "[" + key + "] = " + value + ";");
             ahead.AddRange(lines);
             return added;
+        }
+
+        // The key and the value of a `TryAdd`, each worked out once and in C#'s order, whether or not the key is new
+        (string Key, string Value) KeptToAdd(InvocationExpressionSyntax call, Action<string> line)
+        {
+            ExpressionSyntax key = call.ArgumentList.Arguments[0].Expression, value = call.ArgumentList.Arguments[1].Expression;
+            string Kept(ExpressionSyntax e, string wanted, bool calm)
+            {
+                if (calm)
+                    return Expression(e);
+                string name = ChainName(wanted, call);
+                line("var " + name + " = " + Expression(e) + ";");
+                return name;
+            }
+            string first = Kept(key, "key", Calm(key) && (IsSteady(key) || Calm(value)));
+            return (first, Kept(value, "value", Calm(value)));
         }
 
         // The lines `write` writes, as text at no depth: what goes before a line (`ahead`).

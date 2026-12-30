@@ -31,6 +31,7 @@ public class Gate : SimulatedIdentity
     public Quaternion turn;
     public Color tint;
     public List<int> list = new List<int> { 5, 6, 7 };
+    public Dictionary<int, int> map = new Dictionary<int, int>();
 
     public int? Best { get; set; }
 
@@ -104,6 +105,23 @@ public class Gate : SimulatedIdentity
             last = 2;
         Pick(1).transform.Translate(Place(2), Pick(3).transform); // expect: PCS0902 PCS0903
         Pick(1).transform.SetPositionAndRotation(Place(2), Quaternion.AngleAxis(Bump(3), Vector3.up)); // expect: PCS0903
+    }
+
+    // What is given for where there is none, or beside two that differ, is worked out all the same. A place that is changed,
+    // or that has a list in it, stays the place
+    [Simulate]
+    void Given()
+    {
+        last = map.GetValueOrDefault(shots, Bump(1));
+        last = Pick(1).map.GetValueOrDefault(Bump(2), Bump(3)); // expect: PCS0902
+        if (age > 1 && map.GetValueOrDefault(shots, Bump(1)) > 1)
+            last = 2;
+        last = Best.GetValueOrDefault(Bump(4));
+        map.TryAdd(Bump(1), Bump(2));
+        if ((shots, Bump(1)) == (last, Bump(2)))
+            last = 3;
+        way.Set(Bump(1), way.x, 2);
+        list.Insert(list[^(Bump(1) % 3 + 1)] % 3, shots);
     }
 
     // A line that leaves what the engine's member gives still does what it's given

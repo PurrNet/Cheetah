@@ -253,15 +253,8 @@ namespace PurrNet.Cheetah.CSharp
                     return true;
                 case "TryAdd" when args.Count == 2:
                 {
-                    if (!Calm(args[0].Expression))
-                    {
-                        // (Read, so that what it calls is known to be called)
-                        Expression(args[0].Expression);
-                        RefuseAt(args[0].Expression, "PCS0551", "Store the key in a local before calling `TryAdd`.");
-                        return true;
-                    }
-                    string key = Expression(args[0].Expression);
-                    Line(depth, "if (!" + on + ".Has(" + key + ")) " + on + "[" + key + "] = " + Expression(args[1].Expression) + ";");
+                    var (key, value) = KeptToAdd(call, line => Line(depth, line));
+                    Line(depth, "if (!" + on + ".Has(" + key + ")) " + on + "[" + key + "] = " + value + ";");
                     return true;
                 }
             }
