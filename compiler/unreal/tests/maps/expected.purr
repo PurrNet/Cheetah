@@ -73,6 +73,17 @@ void ABag_Read() given (ABag self)
 {
     Debug.Log($"read {self.Scores.count} {self.Scores["ann"]} {self.Scores["none"]} {(self.Scores.Has("bo") ? 1 : 0)}");
     Debug.Log($"seen {self.Seen.count} {(self.Seen.Has(3) ? 1 : 0)} {(self.Seen.Has(2) ? 1 : 0)} {((self.Stats.count == 0) ? 1 : 0)}");
+    Set<int> purrAt1 = [1, 2, 2];
+    Set<int> purrAt2 = [4, 4];
+    Set<int> purrAt3 = [self.Asked, self.Asked];
+    Set<int> purrA4 = purrAt3;
+    Set<int> purrB4 = self.Seen;
+    mut Set<int> purrAll4 = purrA4;
+    foreach (var purrOne5 in purrB4)
+    {
+        purrAll4.Add(purrOne5);
+    }
+    Debug.Log($"unnamed {purrAt1.count} {purrAt2.count} {purrAll4.count}");
     Debug.Log($"made {((self.Stats.Has(9) ? self.Stats[9] : FBagStats { }).Wins)}");
 }
 

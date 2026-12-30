@@ -156,6 +156,7 @@ typedef struct lowering {
     const decl *view; // ...and for the Actors of which class: its own, or one under that (version_of)
     VEC(struct any_method *) any_methods; // The functions that call what an Actor's own class has (put_any_methods)
     const decl *in;   // Whose fields' defaults are, outside a method
+    const decl *constant; // The D_CONST whose value is written, NULL for none
     VEC(local) locals;
     methods none_of;  // Those a call may be of, where none takes what it's handed
     VEC(struct fresh_name {
@@ -1413,7 +1414,8 @@ static decl *lone_constant(const lowering *l, const expr *e)
         const int more = d->within.len - e->scope.len; // Swords::Reach is Combat::Swords::Reach
         if (e->kind == E_SCOPE && (more < 0 || !str_eq((str){d->within.ptr + more, e->scope.len}, e->scope) || (more && d->within.ptr[more - 1] != ':'))) continue;
         const bool here = d->at.file == e->at.file, header = cpp_in_header(d->at);
-        const str in = l->within ? l->within->within : (str){0};
+        const decl *const from = !l->constant ? l->within : l->constant->kept ? l->constant->of : l->constant;
+        const str in = from ? from->within : (str){0};
         const int near = str_eq(d->within, in) ? 3 : !d->within.len ? 2 : in.len > d->within.len && strncmp(in.ptr, d->within.ptr, (size_t)d->within.len) == 0 ? 2 : 1;
         const int score = (here || header ? 10 : 0) + near * 2 + here;
         if (score <= most) continue;
@@ -1559,6 +1561,11 @@ static value lower_name(lowering *l, const expr *e)
         return lost(l);
     }
     if (l->m && !l->within && tree_named(l, l->m->owner, e->name)) return tree_held(l, e->at, e->name);
+    for (const decl *k = l->constant ? l->constant->before : NULL; k; k = k->before)
+        if (str_eq(k->name, e->name)) {
+            cpp_parse_decl(&l->prog, (decl *)(uintptr_t)k);
+            return lone_value(l, e, (decl *)(uintptr_t)k);
+        }
     for (const decl *c = l->m ? NULL : l->in; c; c = c->parent)
         for (int i = 0; i < c->fields.count; i++)
             if (c->fields.items[i].constant && str_eq(c->fields.items[i].name, e->name))
@@ -5326,6 +5333,7 @@ static void lower_local(lowering *l, const stmt *s)
     const type *t = s->type;
     if (s->kept) {
         value *is = NEW(value);
+        s->kept->of = l->within ? l->within : l->m->owner;
         cpp_parse_decl(&l->prog, s->kept);
         *is = lone_value(l, &(expr){.kind = E_NAME, .at = s->at, .name = s->name}, s->kept);
         local *named = add_local(l, s->name, s->kept->fields.items[0].type);
@@ -6677,10 +6685,12 @@ static bool enum_value(lowering *l, const decl *d, const str name, long long *is
 
 static void put_types(lowering *l)
 {
+    l->locals.count = 0; // The last method's
     for (int i = 0; i < l->prog.decls.count; i++) {
         decl *d = l->prog.decls.items[i];
         if (!d->used || d->is_input || d->apart) continue; // put_input writes the input, put_physics a wheel and a constraint, and put_obstacles a Nav Modifier
         if (d->space) continue;
+        l->in = d->kind == D_CONST ? d->of : d;
         if (d->asset && !d->parent) put_rows(l, d);
         if (d->purr) { // The package's: what the plugin finds it by, and its members
             if (l->said) sb_printf(&l->held, "own\t" STR_FMT "\t%s\n", STR_ARG(d->name), d->purr);
@@ -6688,8 +6698,11 @@ static void put_types(lowering *l)
                 sb_printf(&l->held, STR_FMT "\t" STR_FMT "\t%s\n", STR_ARG(d->name), STR_ARG(d->fields.items[k].name), purr_of(&d->fields.items[k]));
             continue;
         }
-        if (d->kind == D_CONST) put_constant(l, &d->fields.items[0], lone_name(l, d));
-        else if (d->kind == D_ENUM) {
+        if (d->kind == D_CONST) {
+            l->constant = d;
+            put_constant(l, &d->fields.items[0], lone_name(l, d));
+            l->constant = NULL;
+        } else if (d->kind == D_ENUM) {
             sb out = {0};
             for (int k = 0; k < d->fields.count; k++) {
                 const field *v = &d->fields.items[k];

@@ -708,8 +708,10 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var p in copied)
             {
                 // (a `set`'s `value` is its own word there, which no local has)
-                string local = ChainName(p.IsImplicitlyDeclared ? "given" : p.Name, syntax);
-                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + p.Name + ";");
+                // (...nor where the set is a method of its own, which named it already: Property)
+                bool handed = renamed.TryGetValue(p, out var given);
+                string local = ChainName(handed ? "kept" : p.IsImplicitlyDeclared ? "given" : p.Name, syntax);
+                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + (handed ? given : p.Name) + ";");
                 renamed[p] = local;
             }
             BodyOf(syntax, depth);
@@ -880,6 +882,9 @@ namespace PurrNet.Cheetah.CSharp
                     if (RootOf(access.Expression) is ILocalSymbol under)
                         mutableLocals.Add(under);
                 }
+                else if (call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol grows && IsBuilder(grows.ContainingType) && Changes(grows)
+                    && Strip(on.Expression) is IdentifierNameSyntax given && model.GetSymbolInfo(given).Symbol is IParameterSymbol { RefKind: RefKind.None } text && Same(text.ContainingSymbol, model.GetDeclaredSymbol(body)))
+                    Report(call, "PCS0015", $"`{text.Name}` is read-only here. Take it as `ref StringBuilder {text.Name}`, and give it with `ref`, to add to the caller's text.");
             }
         }
 
