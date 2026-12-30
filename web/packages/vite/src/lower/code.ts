@@ -932,7 +932,13 @@ export class Code {
             if (type && !sameType(type, element)) {
                 throw this.refuse("PTS0001", d.initializer, `Expected ${spoken(type)}, got ${spoken(element)}`);
             }
-            const purr = this.declare(d.name.text, element, d.name), { name } = d;
+            const { name } = d, there = this.askedIfThere(name, element) ? `purrThere${++this.temps}` : null;
+            if (there) this.out.line(indent, `bool ${there} = ${list.code}.count > 0;`, d);
+            const purr = this.declare(name.text, element, name, false, false, undefined, !!there);
+            if (there) {
+                const scope = this.scopes[this.scopes.length - 1]!;
+                scope.set(name.text, { ...scope.get(name.text)!, there });
+            }
             this.notHalved(element, () => this.ctx.sharing.halvedIn(name as ts.Identifier, init));
             this.out.line(indent, `mut ${purrType(element)} ${purr} = ${zeroOf(element)};`, d);
             this.listChange(init, init.expression.expression, op, d, indent, purr);
@@ -1014,6 +1020,31 @@ export class Code {
     }
 
     /** Whether a variable is ever changed after it's declared: assigned, or a list/map/set of it changed in place. */
+    /**
+     * Whether a line after asks if `name`, what a list's pop or shift gave, is undefined: `if (last === undefined)`,
+     * `last ?? 0`. A reference and a class with a base are asked for null as any other of theirs is.
+     */
+    private askedIfThere(name: ts.Identifier, type: PType): boolean {
+        if (type.k === "entity" || type.k === "defined" || type.k === "struct" && type.of.family || !this.absentToo(name)) return false;
+        const symbol = this.checker.getSymbolAtLocation(name);
+        const names = (e: ts.Expression) => this.checker.getSymbolAtLocation(skipOuter(e)) === symbol;
+        const isNone = (e: ts.Expression) => {
+            const none = skipOuter(e);
+            return ts.isIdentifier(none) && none.text === "undefined" || none.kind === ts.SyntaxKind.NullKeyword;
+        };
+        let asked = false, written = false;
+        const visit = (node: ts.Node): void => {
+            if (ts.isBinaryExpression(node)) {
+                const { left, right, operatorToken: { kind } } = node;
+                asked ||= isEquality(kind) && (names(left) && isNone(right) || names(right) && isNone(left)) || kind === ts.SyntaxKind.QuestionQuestionToken && names(left);
+                written ||= isAssignment(kind) && names(left);
+            }
+            node.forEachChild(visit);
+        };
+        visit(blockOf(name));
+        return asked && !written;
+    }
+
     private assigned(name: ts.Identifier): boolean {
         const symbol = this.checker.getSymbolAtLocation(name);
         let found = false;
