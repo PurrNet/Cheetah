@@ -3,8 +3,6 @@
 //     mut var row = bag.rows[Next()];      mut int purr_in0 = Next();
 //     row.n += 1;                          bag.rows[purr_in0].n += 1;
 //     row = Row { };                       row = Row { };
-//     bag.rows.Add(row);                   bag.rows.Add(row); purr_in0 = bag.rows.count - 1;
-//     row.n += 1;                          bag.rows[purr_in0].n += 1;
 //
 // A line that makes one a name works out each index there, once and in order, and keeps them. What the line itself does
 // is then written with those. Where an object on the way is in the store, that object is kept in place of the indexes to
@@ -50,13 +48,10 @@ static nm_is nm_what(const checker *c, const int local)
     if (l->no) return NM_KEPT;
     if (c->names_gone[local]) return NM_NAME;
     type t = T_ERR;
-    if (l->param >= 0) t = c->names_for->params.items[l->param].type;
-    else {
-        for (int i = c->locals.count - 1; i >= 0 && t.kind == TY_ERROR; i--) {
-            if (nm_same(c->locals.items[i]->at, l->at) && str_eq(c->locals.items[i]->name, l->name)) t = c->locals.items[i]->type;
-        }
-        if (l->entry && t.kind == TY_STRUCT) t = t.decl->fields.items[1].type;
+    for (int i = c->locals.count - 1; i >= 0 && t.kind == TY_ERROR; i--) {
+        if (nm_same(c->locals.items[i]->at, l->at) && str_eq(c->locals.items[i]->name, l->name)) t = c->locals.items[i]->type;
     }
+    if (l->entry && t.kind == TY_STRUCT) t = t.decl->fields.items[1].type;
     return t.kind == TY_ERROR ? NM_UNKNOWN : is_kept(t) ? NM_KEPT : NM_NAME;
 }
 
@@ -265,19 +260,6 @@ static void nm_declare_all(checker *c, stmts_of *before, const name_local *l, co
     }
 }
 
-// After a line, `to`'s temporaries as those of the same steps of another place: the first `deep` of them of `of`, and the
-// rest of `was`, which starts there
-static void nm_as(checker *c, stmts_of *after, const name_path *to, const name_path *of, const name_path *was, const int deep, const loc at)
-{
-    type held;
-    const int from = nm_held(c, to, &held);
-    if (from >= 0) nm_add(after, lb_set(at, lb_name(at, nm_temp(to->handle)), lb_name(at, nm_temp((from < deep ? of : was)->handle))));
-    for (int x = to->steps.count - 1; x >= (from < 0 ? 0 : from); x--) {
-        const name_step *one = &to->steps.items[x];
-        if (!one->field.len) nm_add(after, lb_set(at, lb_name(at, nm_temp(one->temp)), lb_name(at, nm_temp((x < deep ? &of->steps.items[x] : &was->steps.items[x - deep])->temp))));
-    }
-}
-
 static const type_ref *type_ref_or_text(const type_ref *r, str text);
 
 // Whether a local, declared with a value of the type `t`, has an object in the store
@@ -398,7 +380,7 @@ static void nm_declared(const stmt *s, void *with)
     for (int i = 0; i < n->locals.count; i++) {
         const name_local *l = &n->locals.items[i];
         if (l->no || !nm_same(l->at, s->at) || !str_eq(l->name, s->name)) continue;
-        for (int k = 0; k < n->acts.count; k++) if (n->acts.items[k].kind == NAME_BINDS && n->acts.items[k].local == i && nm_same(n->acts.items[k].at, m->line->at)) return;
+        for (int k = 0; k < n->acts.count; k++) if (n->acts.items[k].local == i && nm_same(n->acts.items[k].at, m->line->at)) return;
         nm_declare_all(m->c, m->before, l, -1, m->line->at);
         ((stmt *)s)->read = true;
         return;
@@ -429,7 +411,7 @@ static void nm_own(checker *c, stmt *s, stmts_of *before)
 }
 
 // The `i`th line of a block, before it's checked: written with the places its names are for, and with what has to come
-// before and after it beside it
+// before it there
 static void names_line(checker *c, stmts_of *list, const int i)
 {
     stmt *s = list->items[i];
@@ -459,134 +441,64 @@ static void names_line(checker *c, stmts_of *list, const int i)
     }
     nm_uses(c, s);
     const loc at = s->at;
-    stmts_of before = {0}, after = {0};
+    stmts_of before = {0};
     nm_own(c, s, &before);
     if (!nm_acts_at(n, s) && !before.count) return;
     bool gone = false;
-    expr *const put_in = s->kind == S_ASSIGN ? s->target : s->kind == S_EXPR ? s->value : NULL;
-    const name_path *home = NULL; // Where the line puts something, in one of the names for it
     for (int k = 0; k < n->acts.count; k++) {
         const name_act *a = &n->acts.items[k];
         if (a->of != s->kind || !nm_same(a->at, at)) continue;
         const name_local *l = &n->locals.items[a->local];
         if (l->no) continue;
+        if (s->kind == S_FOREACH) {
+            s = nm_loop(c, s, a, &before);
+            continue;
+        }
         const name_path *path = &l->paths.items[a->path];
         const int last = path->steps.count - 1;
         nm_parts_of parts = {0};
-        if (a->kind != NAME_BINDS && nm_what(c, a->local) != NM_NAME) continue;
-        switch (a->kind) {
-        case NAME_BINDS: {
-            if (s->kind == S_FOREACH) {
-                s = nm_loop(c, s, a, &before);
-                break;
-            }
-            if (a->call.line) { // TryGet
-                nm_out found = {a->call, NULL};
-                nm_find_out_in(&found, s->value);
-                nm_find_out_in(&found, s->cond);
-                expr *e = found.call;
-                const expr *made = e->args.items[1];
-                const bool declares = made->out_local != NULL;
-                type map = nm_type(c, e->object);
-                if (is_box(map)) map = map.decl->fields.items[0].type;
-                if (declares) made->out_local->is_mut = true;
-                if (map.kind == TY_MAP && is_kept(map.decl->fields.items[1].type)) break;
-                nm_parts(c, e->object, path, last, &parts);
-                nm_part_add(c, &parts, path->steps.items[last].temp, T_ERR, e->args.items[0]);
-                if (declares) nm_declare_all(c, &before, l, a->path, at);
-                nm_keep(c, &before, &parts, declares, at);
-                e->object = nm_chain(c, path, last, e->at);
-                e->args.items[0] = lb_name(e->at, nm_temp(path->steps.items[last].temp));
-                if (!l->own) {
-                    e->name = str_from("Has");
-                    e->args.count = 1;
-                    c->names_gone[a->local] = true;
-                }
-                nm_uses(c, s); // What the line asks of it itself
-                break;
-            }
-            const bool declares = s->kind == S_VAR;
-            const type t = nm_type(c, s->value);
-            if (declares ? nm_kept(c, s, t) : nm_what(c, a->local) == NM_KEPT) break;
+        if (a->call.line) { // TryGet
+            nm_out found = {a->call, NULL};
+            nm_find_out_in(&found, s->value);
+            nm_find_out_in(&found, s->cond);
+            expr *e = found.call;
+            const expr *made = e->args.items[1];
+            const bool declares = made->out_local != NULL;
+            type map = nm_type(c, e->object);
+            if (is_box(map)) map = map.decl->fields.items[0].type;
+            if (declares) made->out_local->is_mut = true;
+            if (map.kind == TY_MAP && is_kept(map.decl->fields.items[1].type)) continue;
+            nm_parts(c, e->object, path, last, &parts);
+            nm_part_add(c, &parts, path->steps.items[last].temp, T_ERR, e->args.items[0]);
             if (declares) nm_declare_all(c, &before, l, a->path, at);
-            nm_parts(c, s->value, path, last + 1, &parts);
             nm_keep(c, &before, &parts, declares, at);
-            gone = nm_drops(c, s, a->local, t);
-            break;
+            e->object = nm_chain(c, path, last, e->at);
+            e->args.items[0] = lb_name(e->at, nm_temp(path->steps.items[last].temp));
+            if (!l->own) {
+                e->name = str_from("Has");
+                e->args.count = 1;
+                c->names_gone[a->local] = true;
+            }
+            nm_uses(c, s); // What the line asks of it itself
+            continue;
         }
-        case NAME_TAKES:
-            if (a->late) { // What goes there is worked out while the object's still there
-                sb text = {0};
-                sb_printf(&text, "purr_new%d", c->names_new++);
-                const str held = {text.data, (int)text.len};
-                stmt *first = lb_stmt(S_VAR, at);
-                first->name = held;
-                first->name_at = at;
-                first->value = s->value;
-                first->read = true;
-                nm_add(&before, first);
-                s->value = lb_name(at, held);
-                s->target = nm_chain(c, path, last + 1, at);
-            }
-            nm_add(&before, lb_set(at, lb_name(at, l->name), nm_chain(c, path, last + 1, at)));
-            break;
-        case NAME_PUTS:
-        case NAME_GOES: {
-            if (a->by >= 0) { // In the object that `by` had: from where that is now
-                const name_path *was = &l->paths.items[a->was];
-                stmts_of set = {0};
-                nm_as(c, &set, path, home, was, last + 1 - was->steps.count, at);
-                for (int x = 0; x < set.count; x++) vec_push(after, set.items[x]);
-                break;
-            }
-            if (home) { // Another name for the same place
-                nm_as(c, &after, path, home, NULL, last + 1, at);
-                break;
-            }
-            home = path;
-            if (s->kind == S_ASSIGN) {
-                nm_parts(c, put_in, path, last + 1, &parts);
-                nm_keep(c, &before, &parts, false, at);
-                s->target = nm_chain(c, path, last + 1, at);
-                break;
-            }
-            nm_parts(c, put_in->object, path, last, &parts);
-            const bool insert = put_in->args.count == 2;
-            if (insert) nm_part_add(c, &parts, path->steps.items[last].temp, T_ERR, put_in->args.items[0]);
-            nm_keep(c, &before, &parts, false, at);
-            put_in->object = nm_chain(c, path, last, put_in->at);
-            const str place = nm_temp(path->steps.items[last].temp);
-            if (insert) put_in->args.items[0] = lb_name(at, place);
-            else nm_add(&after, lb_set(at, lb_name(at, place), lb_binary(at, T_MINUS, lb_count(at, nm_chain(c, path, last, at)), lb_int(at, 1))));
-            break;
-        }
-        }
+        const bool declares = s->kind == S_VAR;
+        const type t = nm_type(c, s->value);
+        if (declares ? nm_kept(c, s, t) : nm_what(c, a->local) == NM_KEPT) continue;
+        if (declares) nm_declare_all(c, &before, l, a->path, at);
+        nm_parts(c, s->value, path, last + 1, &parts);
+        nm_keep(c, &before, &parts, declares, at);
+        gone = nm_drops(c, s, a->local, t);
     }
-    // The line, and what goes with it, in its place
+    // The line, and what goes before it, in its place
     s->named = true;
     stmts_of all = {0};
     for (int k = 0; k < i; k++) vec_push(all, list->items[k]);
     for (int k = 0; k < before.count; k++) vec_push(all, before.items[k]);
     if (!gone) vec_push(all, s);
-    for (int k = 0; k < after.count; k++) vec_push(all, after.items[k]);
-    if (gone && !before.count && !after.count) vec_push(all, lb_block(at, &(stmts_of){0}));
+    if (gone && !before.count) vec_push(all, lb_block(at, &(stmts_of){0}));
     for (int k = i + 1; k < list->count; k++) vec_push(all, list->items[k]);
     *list = all;
-}
-
-// The parameters that become names in the code: their places, before its first line
-static void names_params(checker *c, stmt *body)
-{
-    const names_code *n = names_here(c);
-    stmts_of all = {0};
-    for (int i = 0; n && i < n->locals.count; i++) {
-        if (n->locals.items[i].param >= 0 && !n->locals.items[i].no) nm_declare_all(c, &all, &n->locals.items[i], -1, n->at);
-    }
-    if (!all.count) return;
-    for (int i = 0; i < body->stmts.count; i++) vec_push(all, body->stmts.items[i]);
-    body->stmts.items = all.items;
-    body->stmts.count = all.count;
-    body->stmts.cap = all.cap;
 }
 
 // `async void Later(mut List<int> x)`: in a language with objects the task has a name for the object it's handed, as any

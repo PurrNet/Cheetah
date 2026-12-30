@@ -745,8 +745,7 @@ static void keep_code(flow *f, const decl *d, const stmt *body)
         const shape *s = i < 0 ? result_shape(f, d) : param_shape(f, d, i);
         while (goes_through(s)) s = s->in[0];
         for (int depth = 0; s && depth < 31; depth++, s = inside(s)) {
-            const bool refused = i >= 0 && !depth && names_refused(f->prog->names_found, d, d->params.items[i].at, d->params.items[i].name);
-            if (s->level >= 0 && (refused || sharing_param(f->prog->found, d, i, depth))) keep(f, s->level);
+            if (s->level >= 0 && sharing_param(f->prog->found, d, i, depth)) keep(f, s->level);
         }
     }
 }

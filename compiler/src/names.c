@@ -46,13 +46,7 @@ static int slot_of(const walk *w, const stmt *l)
 
 static int slot_named(const walk *w, const expr *e)
 {
-    if (e->kind != E_NAME) return -1;
-    if (e->bind == BIND_LOCAL) return slot_of(w, e->local);
-    for (int i = 0; e->bind == BIND_PARAM && i < w->out->locals.count; i++) {
-        const int p = w->out->locals.items[i].param;
-        if (p >= 0 && &w->code->params.items[p] == e->param) return i;
-    }
-    return -1;
+    return e->kind == E_NAME && e->bind == BIND_LOCAL ? slot_of(w, e->local) : -1;
 }
 
 typedef struct change_of {
@@ -106,7 +100,7 @@ static bool root_serves(const walk *w, const int slot, const expr *root)
     const name_local *l = &w->out->locals.items[slot];
     const bool local = root->kind == E_NAME && root->bind == BIND_LOCAL;
     const loc at = local ? root->local->at : (loc){0};
-    const bool before = !local || (l->param < 0 && (at.line < l->at.line || (at.line == l->at.line && at.col < l->at.col)));
+    const bool before = !local || at.line < l->at.line || (at.line == l->at.line && at.col < l->at.col);
     if (!before && name_type_again(w->prog, root->local->type).kind == TY_ERROR) return false;
     const bool writes = local ? root->local->is_mut || root->local->kind == S_VAR // (A `var` that's a root is `mut` then: names_line)
                       : root->kind == E_NAME && root->bind == BIND_PARAM ? root->param->mode == PARAM_MUT
@@ -265,14 +259,13 @@ static bool path_of(walk *w, const expr *e, name_path *path)
 static void go(walk *w, const expr *e);
 static void walk_stmt(walk *w, const stmt *s);
 
-static void act(walk *w, const name_act_kind kind, const int local, const int path, const int was, const int by, const loc call)
+static void act(walk *w, const int local, const int path, const loc call)
 {
-    const name_act one = {.kind = kind, .at = w->line->at, .of = w->line->kind, .local = local, .path = path, .was = was, .by = by,
-                          .late = kind == NAME_TAKES && w->stirred, .call = call};
+    const name_act one = {.at = w->line->at, .of = w->line->kind, .local = local, .path = path, .call = call};
     for (int i = 0; i < w->out->acts.count; i++) { // A loop's next round, or another way to the same line
         const name_act *a = &w->out->acts.items[i];
-        if (a->kind != kind || a->local != local || !same_loc(a->at, one.at) || a->of != one.of || !same_loc(a->call, call)) continue;
-        if (a->path != path || a->was != was || a->by != by) refuse(w, local, "another place each round");
+        if (a->local != local || !same_loc(a->at, one.at) || a->of != one.of || !same_loc(a->call, call)) continue;
+        if (a->path != path) refuse(w, local, "another place each round");
         return;
     }
     vec_push(w->out->acts, one);
@@ -323,12 +316,11 @@ static void binds(walk *w, const int slot, const loc at, const expr *from)
         else if (!path_of(w, from, &path) || !root_serves(w, slot, path.root)) refuse(w, slot, "a name for a place its line doesn't say");
         else {
             const int k = path_number(w, slot, &path);
-            act(w, NAME_BINDS, slot, k, -1, -1, (loc){0});
+            act(w, slot, k, (loc){0});
             w->now.is[slot] = NAME_PATHS + k;
         }
         return;
     }
-    case SHARING_EITHER: refuse(w, slot, "a place's name or its own"); return;
     default:
         l->own = true;
         w->now.is[slot] = NAME_OWN;
@@ -341,9 +333,7 @@ static void binds_found(walk *w, const expr *e, const int slot, const loc at, co
 {
     name_local *const l = &w->out->locals.items[slot];
     if (l->no) return;
-    const sharing_is is = sharing_binds(w->prog->found, w->code, w->stmts.items[slot], at);
-    if (is == SHARING_EITHER) refuse(w, slot, "a place's name or its own");
-    if (is != SHARING_NAME) {
+    if (sharing_binds(w->prog->found, w->code, w->stmts.items[slot], at) != SHARING_NAME) {
         l->own = true;
         w->now.is[slot] = NAME_OWN;
         return;
@@ -356,82 +346,9 @@ static void binds_found(walk *w, const expr *e, const int slot, const loc at, co
     else {
         path_index(w, &path, key);
         const int k = path_number(w, slot, &path);
-        act(w, NAME_BINDS, slot, k, -1, -1, e->at);
+        act(w, slot, k, e->at);
         w->now.is[slot] = NAME_PATHS + k;
         w->missing = slot;
-    }
-}
-
-static int turned(const walk *w, const sharing_turn *t)
-{
-    for (int i = 0; i < w->out->locals.count; i++) {
-        const name_local *l = &w->out->locals.items[i];
-        if (same_loc(l->at, t->local) && str_eq(l->name, t->name)) return i;
-    }
-    return -1;
-}
-
-// Whether `var x = e;` has a type
-static bool has_type(const expr *e) { return e->kind != E_LIST && e->kind != E_DEFAULT && e->kind != E_NULL && !e->lambda; }
-
-// What the line at `at` does to the locals. `value` is what it puts at `home`, or NULL where it puts nothing
-static void turns(walk *w, const loc at, const expr *value, const name_path *home)
-{
-    int count;
-    const sharing_turn *all = sharing_turns(w->prog->found, w->code, at, &count);
-    name_path from;
-    const bool said = value && path_of(w, value, &from);
-    int put = -1, into = -1;
-    for (int i = 0; i < count; i++) {
-        const int slot = turned(w, &all[i]);
-        if (slot < 0 || w->out->locals.items[slot].no) continue;
-        name_local *const l = &w->out->locals.items[slot];
-        const int is = w->now.is[slot];
-        switch (all[i].kind) {
-        case SHARING_TAKES:
-            if (!w->line || w->inside || is < NAME_PATHS || w->maybe || (w->stirred && !(value && has_type(value)))) refuse(w, slot, "taken out where no line can go before");
-            else {
-                act(w, NAME_TAKES, slot, is - NAME_PATHS, -1, -1, (loc){0});
-                l->own = true;
-                w->now.is[slot] = NAME_OWN;
-            }
-            break;
-        case SHARING_PUTS: {
-            if (is >= NAME_PATHS) break; // A name by now
-            const bool alone = said && !from.steps.count && slot_named(w, from.root) == slot;
-            if (!w->line || w->inside || !home || !root_serves(w, slot, home->root) || !alone || is == NAME_MIXED) refuse(w, slot, "put where its line doesn't say");
-            else {
-                into = path_number(w, slot, home);
-                act(w, NAME_PUTS, slot, into, -1, -1, (loc){0});
-                l->own = true;
-                w->now.is[slot] = NAME_PATHS + into;
-                put = slot;
-            }
-            break;
-        }
-        case SHARING_GOES: {
-            if (is < NAME_PATHS) {
-                if (is == NAME_MIXED) refuse(w, slot, "moved with a place it may not name");
-                break;
-            }
-            name_path was;
-            path_copy(&was, &l->paths.items[is - NAME_PATHS]);
-            if (!w->line || w->inside || !home || !root_serves(w, slot, home->root)) refuse(w, slot, "moved where its line doesn't say");
-            else if (put >= 0 && slot_named(w, was.root) == put) {
-                name_path now_at;
-                path_copy(&now_at, &w->out->locals.items[put].paths.items[into]);
-                for (int k = 0; k < was.steps.count; k++) vec_push(now_at.steps, was.steps.items[k]);
-                const int k = path_number(w, slot, &now_at);
-                act(w, NAME_GOES, slot, k, is - NAME_PATHS, put, (loc){0});
-                w->now.is[slot] = NAME_PATHS + k;
-            } else if (said && same_steps(&from, &was)) {
-                const int k = path_number(w, slot, home);
-                act(w, NAME_GOES, slot, k, is - NAME_PATHS, -1, (loc){0});
-                w->now.is[slot] = NAME_PATHS + k;
-            } else refuse(w, slot, "moved where its line doesn't say");
-            break;
-        }
-        }
     }
 }
 
@@ -484,14 +401,6 @@ static void go_call(walk *w, const expr *e)
         }
     }
     const bool list = e->call == CALL_LIST || e->call == CALL_MAP;
-    const bool grows = e->call == CALL_LIST && e->args.count && (str_eq_c(e->name, "Add") || str_eq_c(e->name, "Insert"));
-    const bool line = w->line && w->line->kind == S_EXPR && w->line->value == e;
-    if (list) {
-        name_path home;
-        const bool there = grows && line && path_of(w, e->object, &home);
-        if (there) path_index(w, &home, (type){TY_INT, NULL});
-        turns(w, e->at, grows && line ? e->args.items[e->args.count - 1] : NULL, there ? &home : NULL);
-    }
     if (!(list && only_reads(e)) && e->call != CALL_CONSTRUCT && e->call != CALL_BUILTIN) w->stirred = true;
     if (e->block) rounds(w, e->block);
 }
@@ -670,16 +579,14 @@ static void loop(walk *w, const stmt *s, const int slot)
         if (slot >= 0 && !w->out->locals.items[slot].no) {
             w->line = s;
             const expr *over = s->value;
-            const sharing_is is = sharing_binds(w->prog->found, w->code, s, s->at);
             name_path path;
             type key;
-            if (is == SHARING_EITHER) refuse(w, slot, "a place's name or its own");
-            else if (is != SHARING_NAME) w->now.is[slot] = NAME_OWN;
+            if (sharing_binds(w->prog->found, w->code, s, s->at) != SHARING_NAME) w->now.is[slot] = NAME_OWN;
             else if (w->inside || !index_type(w, over->type, &key) || !path_of(w, over, &path) || !root_serves(w, slot, path.root)) refuse(w, slot, "a name for a place its line doesn't say");
             else {
                 path_index(w, &path, key);
                 const int k = path_number(w, slot, &path);
-                act(w, NAME_BINDS, slot, k, -1, -1, (loc){0});
+                act(w, slot, k, (loc){0});
                 w->now.is[slot] = NAME_PATHS + k;
             }
         }
@@ -712,16 +619,11 @@ static void assign(walk *w, const stmt *s)
     if (slot >= 0 && s->op == T_ASSIGN) {
         go(w, s->value);
         if (w->now.over) return;
-        if (w->out->locals.items[slot].param >= 0) refuse(w, slot, "a parameter given another object");
-        else binds(w, slot, s->at, s->value);
+        binds(w, slot, s->at, s->value);
         return;
     }
     if (t->kind == E_MEMBER || t->kind == E_INDEX) go(w, t);
     go(w, s->value);
-    if (w->now.over || s->op != T_ASSIGN || s->operator_decl) return;
-    name_path home;
-    const bool there = path_of(w, t, &home);
-    turns(w, s->at, s->value, there ? &home : NULL);
 }
 
 // The names a block declared are gone with it, and with them what others are names for by those
@@ -832,7 +734,7 @@ static void found_local(const stmt *s, void *with)
     if (s->kind != S_VAR && s->kind != S_FOREACH && s->kind != S_PARALLEL) return;
     vec_push(w->others, s->name);
     if (s->query || s->kind == S_PARALLEL || !s->type.decl || !sharing_follows(w->prog->found, w->code, s)) return;
-    const name_local one = {.at = s->at, .name = s->name, .param = -1, .entry = s->kind == S_FOREACH && s->value->type.kind == TY_MAP};
+    const name_local one = {.at = s->at, .name = s->name, .entry = s->kind == S_FOREACH && s->value->type.kind == TY_MAP};
     vec_push(w->out->locals, one);
     vec_push(w->stmts, s);
 }
@@ -859,10 +761,6 @@ static void find_in(names *all, program *prog, const decl *d)
     w.out->at = d->at;
     for (int i = 0; i < d->params.count; i++) {
         vec_push(w.others, d->params.items[i].name);
-        if (!sharing_param_follows(prog->found, d, i)) continue;
-        const name_local one = {.at = d->params.items[i].at, .name = d->params.items[i].name, .param = i};
-        vec_push(w.out->locals, one);
-        vec_push(w.stmts, NULL);
     }
     for (int i = 0; i < 3; i++) if (bodies[i]) each_in_stmt(bodies[i], &(each_in){no_expr, found_local, &w});
     if (!w.out->locals.count) return;
@@ -876,7 +774,7 @@ static void find_in(names *all, program *prog, const decl *d)
         }
         for (int i = 0; i < 3; i++) {
             const now start = {false, arena_alloc((size_t)(w.out->locals.count + 1) * sizeof(int))};
-            for (int k = 0; k < w.out->locals.count; k++) start.is[k] = w.out->locals.items[k].param >= 0 ? NAME_OWN : NAME_NONE;
+            memset(start.is, 0, (size_t)w.out->locals.count * sizeof(int)); // NAME_NONE
             w.now = start;
             w.inside = 0;
             walk_stmt(&w, bodies[i]);

@@ -21396,7 +21396,6 @@ static void check_method_body(checker *c, decl *m)
     c->unit = m->unit;
     const int outs = c->outs;
     const int errors = diag_error_count();
-    if (c->prog->names) names_params(c, m->body);
     check_stmt(c, m->body);
     check_body_assigned(c, m, m->body, outs, errors);
     const type_kind ret = m->return_type.kind;
