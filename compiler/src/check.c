@@ -19903,6 +19903,10 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             check_kind_attribute((decl *)d, f, a);
             continue;
         }
+        if (str_eq_c(a->name, "Number")) { // A front end's own (numberings.c)
+            check_number_attribute(d, f, a);
+            continue;
+        }
         if (str_eq_c(a->name, "Absolute")) {
             check_absolute_attribute(d, f, a);
             continue;
@@ -26165,14 +26169,20 @@ static void check_attributes(checker *c)
                 else d->scene_container = true;
                 continue;
             }
-            if (str_eq_c(attr->name, "SceneNumber")) { // Read as SceneLoads is written (scene_loads.inc)
-                const expr *number = attr->values.count == 1 && !attr->args.count ? attr->values.items[0] : NULL;
+            if (str_eq_c(attr->name, "Numbered")) { // A front end's own (numberings.c)
+                check_numbered_attribute(attr);
+                continue;
+            }
+            if (str_eq_c(attr->name, "SceneNumber")) { // Read as SceneLoads is written (scene_loads.inc), and by numberings.c
+                bool fits = !attr->args.count && attr->values.count >= 1 && attr->values.count <= 3;
+                for (int k = 1; fits && k < attr->values.count; k++) fits = attr->values.items[k]->kind == E_STRING;
+                const expr *number = fits ? attr->values.items[0] : NULL;
                 if (d->kind != DECL_COMPONENT || !d->is_scene || d->is_local) diag_error(attr->at, "put [SceneNumber] on a scene of the match");
                 else if (!number || number->kind != E_INT || number->int_value < 1)
                     diag_error(attr->at, "SceneNumber takes the scene's number, from 1: '[SceneNumber(1)]'. 0 is Main");
                 for (int k = 0; number && k < i; k++) {
                     const attribute *other = c->prog->decls.items[k]->is_scene ? attribute_named(c->prog->decls.items[k], "SceneNumber") : NULL;
-                    if (!other || other->values.count != 1 || other->values.items[0]->int_value != number->int_value) continue;
+                    if (!other || other->values.count < 1 || other->values.items[0]->int_value != number->int_value) continue;
                     diag_error(attr->at, "'" STR_FMT "' has the number %lld too", STR_ARG(c->prog->decls.items[k]->name), (long long)number->int_value);
                     diag_note("give each scene a number of its own");
                 }

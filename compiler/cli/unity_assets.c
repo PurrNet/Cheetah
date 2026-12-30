@@ -3963,6 +3963,8 @@ typedef struct emitter {
     bool row; // A data type's row is being written, `root` its asset (write_rows)
     const char *start; // What the value being written starts with (map_field.starts), NULL for zeros
     text carried; // The numbers of a scene's nodes that can outlive it (carried)
+    text numbered; // Each node's key and name, as [Numbered] has a thing's parts (node_numbered)
+    size_t line;   // ...and where its last line began
 } emitter;
 
 static char *written_name(const emitter *e, const char *name);
@@ -4903,7 +4905,7 @@ static char *write_rows(project *p)
         }
         free(x.refs);
         owned *o = &n->owned[0];
-        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true, NULL, {0}};
+        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true, NULL, {0}, {0}, 0};
         text values = {0};
         puts_(&values, "");
         // Its name, Object.name, where the class has no field of that name
@@ -5675,6 +5677,29 @@ static bool carried(const emitter *e, const node *n)
     return false;
 }
 
+// What stays an object's own as others come and go before it, for a match saved in one build and loaded in another: its file
+// ID in the asset, or where it is in it. A scene's own entity, which no object shows, has none and is always the first
+static void node_numbered(emitter *e, const node *n, const char *path, const bool object)
+{
+    text *t = &e->numbered;
+    const bool wraps = t->n - e->line > 120;
+    puts_(t, wraps ? ",\n    " : ", ");
+    if (wraps) e->line = t->n;
+    const ident *own = NULL;
+    for (int i = 0; object && i < n->id_count && !own; i++) {
+        if (n->ids[i].what == 0 && strcmp(n->ids[i].guid, e->file->guid) == 0) own = &n->ids[i];
+    }
+    if (own) putf(t, "\"%lld\", ", (long long)own->file_id);
+    else if (object) {
+        text key = {0};
+        putf(&key, "/%s", path);
+        put_string(t, key.s);
+        puts_(t, ", ");
+        free(key.s);
+    } else puts_(t, "\"\", ");
+    put_string(t, object ? path : "");
+}
+
 static void write_entity(emitter *e, node *n, const trs placement, const int depth, const bool transform)
 {
     // Which GameObject shows it
@@ -5683,6 +5708,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     if (transform) game_object_path(e, n, &path); // Not a scene's own entity, which none does
     if (e->node_count) puts_(&e->nodes, ", ");
     put_json(&e->nodes, path.s);
+    node_numbered(e, n, path.s, transform);
     free(path.s);
     if (carried(e, n)) putf(&e->carried, "%s%d", e->carried.n ? ", " : "", e->node_count);
     indent(&e->out, depth);
@@ -5875,6 +5901,15 @@ static void warn_tagged(const project *p, const asset *a, node **roots, const in
     free((void *)firsts);
 }
 
+// What an asset's number in UnityEngine.Source stands for, and its nodes' (`nodes`: `, "key", "name"` of each): a match saved
+// in a build that had fewer assets, or more, finds each by them (purrc's numberings.c)
+static void put_numbered(text *t, const int number, const asset *a, const char *nodes)
+{
+    putf(t, "[Numbered(\"UnityEngine.Source\", %d, \"%s\", ", number, a->guid);
+    put_string(t, a->local);
+    putf(t, "%s)]\n", nodes);
+}
+
 static char *write_prefab(project *p, const asset *a, node **roots, const int count, const bool scene, const int number,
                           text *map)
 {
@@ -5885,6 +5920,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     warn_tagged(p, a, roots, count);
     emitter e = {p, a, NULL, {0}, number, {0}, 0, NULL, NULL, scene, false};
     puts_(&e.nodes, "");
+    puts_(&e.numbered, "");
     char *name = asset_name(a->local);
     char *folders = asset_folders(a->local);
     e.folders = folders;
@@ -5892,6 +5928,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     // A prefab's is UnityEngine.Prefabs.Folders.Name; a scene's, UnityEngine.SceneContents.Folders.Name, what its
     // scene type, UnityEngine.Scenes.Folders.Name, loads (unity_declarations)
     putf(&e.out, "namespace UnityEngine.%s%s%s;\n\n", scene ? "SceneContents" : "Prefabs", folders[0] ? "." : "", folders);
+    const size_t declared = e.out.n;
     putf(&e.out, "prefab %s\n{\n", name);
     if (scene || count != 1) {
         // A scene's roots go under an entity of its own: the scene's
@@ -5925,6 +5962,13 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         wired_said(&e);
     }
     puts_(&e.out, "}\n");
+    // Before `prefab`: what its number and its nodes' stand for (numbered)
+    text whole = {0};
+    put(&whole, e.out.s, declared);
+    put_numbered(&whole, number, a, e.numbered.s);
+    puts_(&whole, e.out.s + declared);
+    free(e.out.s);
+    free(e.numbered.s);
     held_any = false;
     held_root = NULL;
     free(name);
@@ -5939,7 +5983,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     puts_(map, "}");
     free(e.nodes.s);
     free(e.carried.s);
-    return e.out.s;
+    return whole.s;
 }
 
 // ---------------------------------------------------------------------------
@@ -6227,7 +6271,8 @@ static char *unity_declarations(const project *p, const unity_scene *scenes, con
     text t = {0};
     puts_(&t, "// What Purr's package for Unity needs of the match: which of Unity's GameObjects shows an entity, and which of\n"
               "// Unity's scenes the match has\n"
-              "namespace UnityEngine\n{\n    component Source\n    {\n        int asset;\n        int node;\n    }\n");
+              "namespace UnityEngine\n{\n    component Source\n    {\n        [Number(\"UnityEngine.Source\")] int asset = -1; // -1: none, as of one that's gone\n"
+              "        [Number(\"UnityEngine.Source\", 0)] int node = -1; // Which of its objects\n    }\n");
     // Declared whatever the scenes hold: Unity compiles C# written of the game's types (unity_code.c), and would compile
     // it again as a scene's first simulated object came or its last went. A Transform is a component of the game's
     // only where something names it, as the alias at the end does
@@ -6280,8 +6325,10 @@ static char *unity_declarations(const project *p, const unity_scene *scenes, con
     // The scenes, as Purr's: what game code loads (Scene.Load(UnityEngine.Scenes.Level)) and filters by (with scene ...)
     if (count) puts_(&t, "\n// The project's Unity scenes, as Purr's, each in its folders' namespace\n");
     for (int i = 0; i < count; i++) {
-        putf(&t, "namespace UnityEngine.Scenes%s%s\n{\n    [SceneNumber(%d)] scene %s { } // %s.unity\n}\n", scenes[i].ns[0] ? "." : "",
-             scenes[i].ns, scene_number(&scenes[i]), scenes[i].scene, scenes[i].base);
+        putf(&t, "namespace UnityEngine.Scenes%s%s\n{\n    [SceneNumber(%d, \"%s\", ", scenes[i].ns[0] ? "." : "",
+             scenes[i].ns, scene_number(&scenes[i]), scenes[i].guid);
+        put_string(&t, scenes[i].path);
+        putf(&t, ")] scene %s { } // %s.unity\n}\n", scenes[i].scene, scenes[i].base);
     }
     // The game's types a prefab's or a scene's text can't name plainly (written_name), each by a name of its own: in a
     // namespace that declares nothing else, its target is the game's
@@ -6627,8 +6674,9 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
         u->build = b;
         text prefab = {0};
         putf(&prefab, "// From %s, as Purr's package for Unity writes it: a scene with no simulated objects, which code loads\n"
-                      "namespace UnityEngine.SceneContents%s%s;\n\nprefab %s\n{\n    UnityEngine.Source { asset = %d, node = 0 };\n}\n",
-             a->local, u->ns[0] ? "." : "", u->ns, u->base, number);
+                      "namespace UnityEngine.SceneContents%s%s;\n\n", a->local, u->ns[0] ? "." : "", u->ns);
+        put_numbered(&prefab, number, a, ", \"\", \"\"");
+        putf(&prefab, "prefab %s\n{\n    UnityEngine.Source { asset = %d, node = 0 };\n}\n", u->base, number);
         grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
         out->items[out->count++] = (unity_source){dup(a->local), prefab.s, NULL};
         if (number) puts_(&map, ",");

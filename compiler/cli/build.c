@@ -6241,16 +6241,16 @@ static bool write_unity_package(const run *r, const char *schema, const uint32_t
     if (!typed) abort();
     memcpy(typed, schema, size);
     size_t typed_size = size;
-    static const char hash_key[] = "\"hash\":\"";
-    const size_t hash_member = sizeof hash_key - 1 + 16 + 2; // The key, 16 hex digits, the quote and the comma
-    for (size_t i = 0; i < 24 && i + hash_member < typed_size; i++) {
-        if (memcmp(typed + i, hash_key, sizeof hash_key - 1) != 0) continue;
-        if (typed[i + hash_member - 2] != '"' || typed[i + hash_member - 1] != ',') break;
-        memmove(typed + i, typed + i + hash_member, typed_size - i - hash_member);
-        typed_size -= hash_member;
-        break;
-    }
     typed[typed_size] = '\0';
+    static const char *const of_game[] = {"\"hash\":\"", "\"numbers\":\""}; // ...nor how it numbers its assets, for the same reason
+    for (size_t k = 0; k < sizeof of_game / sizeof of_game[0]; k++) {
+        const size_t member = strlen(of_game[k]) + 16 + 2; // The key, 16 hex digits, the quote and the comma
+        char *at = strstr(typed, of_game[k]);
+        const char *types = strstr(typed, "\"types\":[");
+        if (!at || !types || at + member > types || at[member - 2] != '"' || at[member - 1] != ',') continue;
+        memmove(at, at + member, typed_size - (size_t)(at - typed) - member + 1u);
+        typed_size -= member;
+    }
     // Fast path: when schema types, outline, player schema, packages, purr and every file in the generated package are
     // unchanged since the last write, skip regenerating and comparing every C# file and renamed.json.
     char *pkg_stamp_path = path_join(r->dir, "package.stamp");
@@ -6714,26 +6714,30 @@ static int unity_built_said(unity_built *u, const char *what, const char *dir)
     return 0;
 }
 
-// Which GameObject shows each entity of the Unity project's prefabs and scenes (unity.json)
-static bool write_unity_map(const run *r)
+// Which GameObject shows each entity of the Unity project's prefabs and scenes (unity.json). `numbers`: which numbering
+// that is by, as the build's schema says it (purr_schema_json), so a match in the editor that still runs another build isn't
+// shown by it (PurrRunner.LoadMap): "" where that isn't known, for a player of another system
+static bool write_unity_map(const run *r, const char *numbers)
 {
     char *path = path_join(r->dir, "unity.json");
     const char *map = r->b.unity_map ? r->b.unity_map : "{\"assets\": []}\n";
-    const bool ok = write_atomic_if_changed(path, map, strlen(map));
+    sb text = {0};
+    if (*numbers && *map == '{') sb_printf(&text, "{\"numbers\": \"%s\", %s", numbers, map + 1);
+    else sb_put(&text, map);
+    const bool ok = write_atomic_if_changed(path, text.data, text.len);
     if (!ok) say_cant_write(path);
     free(path);
     return ok;
 }
 
-// The hash a schema says, which two builds whose data lies the same way share
-static char *schema_hash(const char *schema)
+// What a schema says beside `name`, one of its hashes: before its types, whose names are the game's. "" for none
+static char *schema_says(const char *schema, const char *name)
 {
-    static const char name[] = "\"hash\"";
-    const char *at = strstr(schema, name);
-    at = at ? strchr(at + sizeof name - 1, '"') : NULL;
-    char *hash = copy_text(at ? at + 1 : "");
-    hash[strcspn(hash, "\"")] = '\0';
-    return hash;
+    const char *at = strstr(schema, name), *types = strstr(schema, "\"types\":[");
+    at = at && (!types || at < types) ? strchr(at + strlen(name), '"') : NULL;
+    char *said = copy_text(at ? at + 1 : "");
+    said[strcspn(said, "\"")] = '\0';
+    return said;
 }
 
 // The newest build's schema, from the build itself, as schema.json beside it: what the package's C# bindings are
@@ -6744,7 +6748,7 @@ static bool write_unity_schema(run *r)
 {
     // A library for another system can't be loaded here to ask. Nothing of a player's reads schema.json: its runner
     // asks the host it loaded, as on Android
-    if (for_another_system(r->b.opts)) return write_unity_map(r);
+    if (for_another_system(r->b.opts)) return write_unity_map(r, "");
     char *library_path = build_path(r, r->builds, library_suffix(r->b.opts));
     char *raw_path = path_join(r->dir, "schema.raw");
     char *raw_stamp_path = path_join(r->dir, "schema.raw.stamp");
@@ -6793,10 +6797,15 @@ static bool write_unity_schema(run *r)
     if (ok) {
         text = with_identities(r, text, &size);
         free(r->b.layout);
-        r->b.layout = schema_hash(text);
+        r->b.layout = schema_says(text, "\"hash\""); // Which two builds whose data lies the same way share
+        // The map first of all: a match in the editor may have taken the library by now, and waits for it
+        char *numbers = schema_says(text, "\"numbers\"");
+        ok = write_unity_map(r, numbers);
+        free(numbers);
         char *path = path_join(r->dir, "schema.json");
-        ok = write_atomic_if_changed(path, text, size);
-        if (!ok) say_error("can't write the schema of %s", library_path);
+        const bool written = write_atomic_if_changed(path, text, size);
+        if (!written) say_error("can't write the schema of %s", library_path);
+        ok = ok && written;
         // The game as a player has it, where that's another: its C# is written with this one's
         if (ok && !r->b.play_cache) find_player_schema(r);
         // The outline first: the package regenerates its C# when dev.purrnet.cheetah.generated's schema changes, and reads it
@@ -6805,7 +6814,6 @@ static bool write_unity_schema(run *r)
         free(text);
     }
     free(library_path);
-    ok = ok && write_unity_map(r);
     // ...and what the simulation takes of each of their objects, for the editor's hint (unity_hints.inc): the editor's
     // alone, so not of a player's build (--release), whose folder Unity's package copies named files from
     if (ok && !r->b.opts->release && r->b.unity_objects) {

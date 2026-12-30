@@ -1,0 +1,3 @@
+// expect: [Number] takes the name of what numbers it
+scene Main { }
+component Shown { [Number(3)] int asset; }

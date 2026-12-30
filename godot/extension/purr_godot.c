@@ -2418,6 +2418,33 @@ static void m_let_go(purr_simulation *self, const void *const *args, void *ret)
     purr_shown_let_go(self->showing, (uint32_t)variant_int(args[0]));
 }
 
+// Whether what the next view_step shows is of another build than what is shown now
+static void m_rebuilt(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    uint32_t size = 0;
+    uint64_t hash = self->schema_hash;
+    const uint8_t *raw = self->embed && self->showing && self->schema ? process.api.view(self->embed, &size) : NULL;
+    if (raw && size >= PURR_PACKET_HEADER) memcpy(&hash, raw + 8, sizeof hash);
+    set_bool(ret, hash != self->schema_hash);
+}
+
+// Before that view_step: which number a scene or a part of one had, and which it has in that build, one pair after
+// another in the order of those it had. What is shown stays the nodes it is (purr_shown_renumber)
+static void m_renumber(purr_simulation *self, const void *const *args, void *ret)
+{
+    gd.variant_new_nil(ret);
+    const uint32_t types[] = {self->t_godot_scene, self->t_godot_part};
+    for (int i = 0; i < 2; i++) {
+        gd_packed pairs;
+        gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&pairs, (GDExtensionVariantPtr)args[i]);
+        const int64_t count = packed_size(gd.int32s_size, &pairs) / 2;
+        if (count > 0 && types[i] != UINT32_MAX)
+            purr_shown_renumber(self->showing, types[i], (const int32_t (*)[2])(const void *)gd.int32s_at_const(&pairs, 0), (uint32_t)count);
+        gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&pairs);
+    }
+}
+
 // slot, node (its instance id, 0 for none), space (3, 2, or 0 for one that isn't placed), how (NODE_*), parent (UNDER: the
 // node's instance id; FOLLOWS: the slot), order (parts first, each parent before its children), scale (a body's, not
 // finite where the node's own is read)
@@ -6028,6 +6055,8 @@ static const method methods[] = {
     {"view_step", m_view_step, T(ARRAY), 0, {0}, {0}},
     {"_show_here", m_show_here, T(BOOL), 1, {T(BOOL)}, {"on"}},
     {"_let_go", m_let_go, T(NIL), 1, {T(INT)}, {"slot"}},
+    {"_rebuilt", m_rebuilt, T(BOOL), 0, {0}, {0}},
+    {"_renumber", m_renumber, T(NIL), 2, {T(PACKED_INT32_ARRAY), T(PACKED_INT32_ARRAY)}, {"scenes", "parts"}},
     {"_bind_node", m_bind_node, T(NIL), 7, {T(INT), T(INT), T(INT), T(INT), T(INT), T(INT), T(VECTOR3)},
      {"slot", "node", "space", "how", "parent", "order", "scale"}},
     {"_bind_script", m_bind_script, T(NIL), 3, {T(INT), T(INT), T(ARRAY)}, {"slot", "node", "components"}},

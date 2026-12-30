@@ -705,6 +705,11 @@ func _let_go(slot: int) -> void:
 	_shown_let_go(slot)
 
 
+# A page's game is never built again as it plays
+func _rebuilt() -> bool:
+	return false
+
+
 # A slot's entity has a node: it doesn't stand for a level
 func _node_slot(slot: int) -> int:
 	return -1 if _held.get(slot, true) else slot

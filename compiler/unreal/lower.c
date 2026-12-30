@@ -7164,14 +7164,16 @@ static void put_streams(lowering *l)
     if (!l->streams.count) return;
     const char *scene = l->levels.count ? text("%d + ", l->levels.count) : ""; // What each one's number comes after
     put(l, (loc){0}, "");
-    put(l, (loc){0}, "component UnrealStream { int which; } // A streamed level's scene, by its number in Unreal.Streams");
+    put(l, (loc){0}, "component UnrealStream { [Number(\"Unreal.Streams\")] int which; } // A streamed level's scene, by its number in Unreal.Streams");
     for (int i = 0; i < l->streams.count; i++) {
-        put(l, (loc){0}, "[SceneNumber(%d)] scene UnrealStream%d { } // %s", l->levels.count + i + 1, i + 1, l->streams.items[i]);
+        const char *name = l->streams.items[i]; // A match goes on by it in a build that numbers its levels otherwise (numberings.c)
+        put(l, (loc){0}, "[SceneNumber(%d, \"%s\")] [Numbered(\"Unreal.Streams\", %d, \"%s\", \"%s\")] scene UnrealStream%d { }",
+            l->levels.count + i + 1, name, i + 1, name, name, i + 1);
         put(l, (loc){0}, "event(EarlySpawned) UnrealStream%dShown(with UnrealStream%d) { this.Add(UnrealStream { which = %d }); }", i + 1, i + 1, i + 1);
         if (l->said) sb_printf(&l->held, "stream\t%d\t%s\n", i + 1, l->streams.items[i]);
     }
     const bool later = l->levels_open && l->levels.count; // An opening's go with the level it opens
-    if (later) put(l, (loc){0}, "singleton UnrealStreamsBegin { List<int> levels; } // Those its opening says, until the level it says is open");
+    if (later) put(l, (loc){0}, "singleton UnrealStreamsBegin { [Number(\"Unreal.Streams\")] List<int> levels; } // Those its opening says, until the level it says is open");
     put(l, (loc){0}, "namespace Unreal.Streams");
     put(l, (loc){0}, "{");
     put(l, (loc){0}, "    event Stream { int level; bool load; }");
@@ -7245,12 +7247,12 @@ static void put_levels(lowering *l)
     }
     if (!l->levels_open) return;
     put(l, (loc){0}, "");
-    put(l, (loc){0}, "component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads");
+    put(l, (loc){0}, "component UnrealLevel { [Number(\"SceneLoads\")] int which; } // The level a scene of the match is, by its number in SceneLoads");
     if (!l->levels.count) put(l, (loc){0}, "event(EarlySpawned) UnrealLevel0(with Main) { this.Add(UnrealLevel { which = 0 }); }");
     else {
         put(l, (loc){0}, "singleton UnrealOpening");
         put(l, (loc){0}, "{");
-        put(l, (loc){0}, "    int level; // The one its opening says, until it's open");
+        put(l, (loc){0}, "    [Number(\"SceneLoads\")] int level; // The one its opening says, until it's open");
         put(l, (loc){0}, "    bool began;");
         put(l, (loc){0}, "    bool opened;");
         put(l, (loc){0}, "}");
@@ -7262,7 +7264,7 @@ static void put_levels(lowering *l)
         put(l, (loc){0}, "}");
     }
     for (int i = 0; i < l->levels.count; i++) {
-        put(l, (loc){0}, "[SceneNumber(%d)] scene UnrealLevel%d { } // %s", i + 1, i + 1, l->levels.items[i]);
+        put(l, (loc){0}, "[SceneNumber(%d, \"%s\")] scene UnrealLevel%d { }", i + 1, l->levels.items[i], i + 1);
         put(l, (loc){0}, "event(EarlySpawned) UnrealLevel%dShown(with UnrealLevel%d) { this.Add(UnrealLevel { which = %d }); }", i + 1, i + 1, i + 1);
         if (l->said) sb_printf(&l->held, "level\t%d\t%s\n", i + 1, l->levels.items[i]);
     }

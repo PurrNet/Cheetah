@@ -555,9 +555,60 @@ static func walked(lower: RefCounted, path: String) -> PackedStringArray:
 	return PackedStringArray([] if surfaces == "" else ["this.Add(%s); // its NavigationRegion3Ds" % surfaces])
 
 
-## The scene simulated code changes to as number `k`, its file at `path`, and the head of its fill
+## The scene simulated code changes to as number `k`, its file at `path`
 static func level(k: int, path: String) -> String:
-	return "[SceneNumber(%d)] scene GodotLevel%d { } // %s, which simulated code changes to\n\nevent(EarlySpawned) FillGodotLevel%d(with GodotLevel%d)" % [k, k, path, k, k]
+	return "[SceneNumber(%d, \"%s\", \"%s\")] scene GodotLevel%d { } // %s, which simulated code changes to\n\n%s" % [
+		k, _text(key_of(path)), _text(path), k, path, numbered_level(k, path)]
+
+
+## Which scene the number of its own entity stands for (stands_for)
+static func numbered_level(k: int, path: String) -> String:
+	return "[Numbered(\"GodotSource\", %d, \"%s\", \"%s\")]" % [-2 - k, _text(key_of(path)), _text(path)]
+
+
+## ...and the head of its fill
+static func level_fill(k: int) -> String:
+	return "event(EarlySpawned) FillGodotLevel%d(with GodotLevel%d)" % [k, k]
+
+
+static func _text(said: String) -> String:
+	return said.c_escape()
+
+
+## What a scene file keeps while other scenes come and go, and while it is moved: its UID, or its path where it has none
+static func key_of(path: String) -> String:
+	if path.begins_with("uid://"):
+		return path
+	var id := ResourceLoader.get_resource_uid(path)
+	if id == ResourceUID.INVALID_ID and path.ends_with(".tscn"):   # Godot knows those the editor saw last: one moved since says it itself
+		var head := FileAccess.open(path, FileAccess.READ)
+		var said := head.get_line().get_slice(" uid=\"", 1) if head else ""
+		id = ResourceUID.text_to_id(said.get_slice("\"", 0)) if said.begins_with("uid://") else ResourceUID.INVALID_ID
+		if ResourceUID.has_id(id) and FileAccess.file_exists(ResourceUID.get_id_path(id)):   # a copy of the one that has it
+			id = ResourceUID.INVALID_ID
+	return ResourceUID.id_to_text(id) if id != ResourceUID.INVALID_ID else path
+
+
+## Which scene code made is number `i` (GodotScene), and the nodes under its root in the order of their numbers (Godot.ScenePart):
+## a match saved in a build with one scene more or less finds each by these (purrc's numberings.c)
+static func numbered_scene(i: int, path: String, parts: Array) -> String:
+	var its := PackedStringArray([_text(key_of(path)), _text(path)])
+	for part: Dictionary in parts:
+		its.append_array([_text(part.path), _text(part.path)])
+	return "[Numbered(\"GodotScene\", %d, \"%s\")]" % [i, "\", \"".join(its)]
+
+
+## Which node of a scene is number `id` (GodotSource): the one at `path` in the main scene, or in the level whose file is at
+## `level`. The number is made of both paths, and a level's file can be moved: its own key says which it is
+static func numbered_node(id: int, path: String, level := "") -> String:
+	var key := path if level == "" else "%s::%s" % [key_of(level), path]
+	return "[Numbered(\"GodotSource\", %d, \"%s\", \"%s\")]" % [id, _text(key), _text(path if level == "" else "%s::%s" % [level, path])]
+
+
+## The components that say which node an entity stands for. A node's number is its path's, and a scene's its place among the
+## build's: a scene that's gone from a later build is none, -1
+const SOURCE := "component GodotSource { [Number(\"GodotSource\", -1)] int node = -1; }"
+const SCENE := "component GodotScene { [Number(\"GodotScene\")] int scene = -1; }"
 
 
 ## The mark of the scene's own entity, whose number says which it is: the runner shows the scene it stands for

@@ -528,9 +528,9 @@ if(MODE MATCHES "^spawner(_csharp)?$")
 endif()
 
 # The rig of collision shapes code turns off and on (tests/shapes), of bodies under nodes that move (tests/carried), or of
-# plain nodes that fields are set to (tests/pointed), of bodies code asks things of as it makes them (tests/made), of RayCast nodes that code asks (tests/rays), of regions it walks (tests/navigation), or of who it tells the way (tests/agents), as this copy's main scene, its 3D scene or its 2D one; the same scenes
+# plain nodes that fields are set to (tests/pointed), of bodies code asks things of as it makes them (tests/made), of RayCast nodes that code asks (tests/rays), of regions it walks (tests/navigation), of who it tells the way (tests/agents), or of scenes that another build numbers otherwise (tests/numbers), as this copy's main scene, its 3D scene or its 2D one; the same scenes
 # for GDScript's scripts and for C#'s
-if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents)(2d)?(_csharp)?$")
+if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents|numbers)(2d)?(_csharp)?$")
     set(rigs "${CMAKE_MATCH_1}")
     file(GLOB arena_files "${project}/*.gd" "${project}/*.gd.uid" "${project}/*.tscn")
     file(REMOVE ${arena_files})
@@ -581,6 +581,8 @@ if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents)(
                     list(GET pair 1 pascal)
                     string(REGEX REPLACE "(\\[node name=\"PurrNavigationAgent3D\"[^[]*)\n${snake} = " "\\1\n${pascal} = " scene "${scene}")
                 endforeach()
+            elseif(rigs STREQUAL "numbers")
+                set(walked Gem Cave)
             endif()
             foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Crib Tall Step Muzzle Tip Spots Spot Zone Rail Ledge Turret Down Others Ground Area Sight Drone
                     Counter Hero Above Mover Saved Dozer Door Ball Eye Watch Guard Sleeper Pooled From To Ferry Island Gauge Wide ${walked})   # as C# spells them
@@ -1241,11 +1243,48 @@ elseif(MODE STREQUAL "physics")
     # Record each simulated tick even when the machine cannot draw a real-time frame per tick.
     godot("play" 120 --fixed-fps 120 --script res://tests/physics/play_physics.gd)
     shown_both_ways(360)
-elseif(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents)(2d)?(_csharp)?$")
+elseif(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents|numbers)(2d)?(_csharp)?$")
     if(NOT DEFINED PURR OR NOT EXISTS "${PURR}")
         message(FATAL_ERROR "MODE=${MODE} needs -DPURR=<purr executable>, an installed purr that builds games")
     endif()
     godot("build" 300 --script res://tests/build_game.gd)
+    if(rigs STREQUAL "numbers")   # The match is saved, and gone on from in two later builds, whose scenes have other numbers
+        set(rig_scene "${project}/tests/numbers/rig.tscn")
+        if(MODE MATCHES "_csharp$")
+            set(names First Crate Gem Attic Cave)
+        else()
+            set(names first crate gem attic cave)
+        endif()
+        list(GET names 0 first)
+        list(GET names 1 crate)
+        list(GET names 2 gem)
+        list(GET names 3 attic)
+        list(GET names 4 cave)
+        godot("save" 120 --fixed-fps 120 --script res://tests/numbers/play_numbers.gd -- save "${OUT}")
+        godot("reload" 300 --fixed-fps 120 --script res://tests/numbers/play_numbers.gd -- live "${OUT}") # (It leaves the rig as it was)
+        # One scene and one level more, each before the others
+        file(READ "${rig_scene}" scene)
+        string(REPLACE "[ext_resource type=\"PackedScene\" path=\"res://tests/numbers/crate.tscn\"" "[ext_resource type=\"PackedScene\" path=\"res://tests/numbers/first.tscn\" id=\"first\"]
+[ext_resource type=\"PackedScene\" path=\"res://tests/numbers/attic.tscn\" id=\"attic\"]
+[ext_resource type=\"PackedScene\" path=\"res://tests/numbers/crate.tscn\"" scene "${scene}")
+        string(REPLACE "\n${crate} = " "\n${first} = ExtResource(\"first\")\n${crate} = " scene "${scene}")
+        string(REPLACE "\n${cave} = " "\n${attic} = ExtResource(\"attic\")\n${cave} = " scene "${scene}")
+        if(NOT scene MATCHES "\n${first} = " OR NOT scene MATCHES "\n${attic} = ")
+            message(FATAL_ERROR "run.cmake couldn't add scenes to the numbers' rig")
+        endif()
+        file(WRITE "${rig_scene}" "${scene}")
+        godot("build with scenes added" 300 --script res://tests/build_game.gd)
+        godot("load with scenes added" 120 --fixed-fps 120 --script res://tests/numbers/play_numbers.gd -- added "${OUT}")
+        # ...and none that names the gem's, and the cave's in another file
+        string(REGEX REPLACE "\\[ext_resource [^\n]*gem.tscn[^\n]*\n" "" scene "${scene}")
+        string(REPLACE "\n${gem} = ExtResource(\"gem\")" "\n${gem} = ExtResource(\"crate\")" scene "${scene}")
+        file(RENAME "${project}/tests/numbers/cave.tscn" "${project}/tests/numbers/den.tscn")
+        string(REPLACE "res://tests/numbers/cave.tscn" "res://tests/numbers/den.tscn" scene "${scene}")
+        file(WRITE "${rig_scene}" "${scene}")
+        godot("build without the gem" 300 --script res://tests/build_game.gd)
+        godot("load without the gem" 120 --fixed-fps 120 --script res://tests/numbers/play_numbers.gd -- gone "${OUT}")
+        return()
+    endif()
     godot("play" 120 --fixed-fps 120 --script res://tests/${rigs}/play_${rigs}.gd)
     if(NOT MODE MATCHES "_csharp$")
         shown_both_ways(360)

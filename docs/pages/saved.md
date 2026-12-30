@@ -234,6 +234,10 @@ or cancel outstanding orders in game logic if they require a connected player.
 Both operations need a build with the game’s data layout. Check the return value even when the status
 message has text. After a code change, fields are matched by name and some may reset. Keep a backup
 before overwriting a save, and try a fresh launch with the player build you plan to ship.
+
+**After an update** with other prefabs and scenes, each saved object is still shown by the prefab or scene object it was
+saved with, also where you moved or renamed the file. One whose prefab or scene object is gone stays in the match and isn't
+shown, and the Console names it.
 :::
 
 :::godot godot-csharp
@@ -244,6 +248,10 @@ After a successful load, discard cached node references, wait until the runner h
 world, then look up each node again by a stable game ID. Reconnect any signals you wired by hand.
 For example, an undo button can keep a gear's grid cell and find the gear at that cell after restore.
 Keep the button on a plain UI node that survives the load.
+
+After an update with other scenes, each saved object is still shown by the scene it was saved with, also where you moved or
+renamed the file. One whose scene is gone stays in the match and isn't shown, and the output names it. A node of the main
+scene is known by its path, so one you rename or move in the tree is another node.
 :::
 
 :::godot

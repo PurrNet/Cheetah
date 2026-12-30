@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://bcave4rigs2m7"]
+
+[ext_resource type="Script" path="res://tests/numbers/thing.gd" id="thing"]
+
+[node name="Cave" type="Node3D"]
+
+[node name="Stalactite" type="Node3D" parent="."]
+script = ExtResource("thing")

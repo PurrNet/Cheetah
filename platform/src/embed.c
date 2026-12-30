@@ -1932,7 +1932,7 @@ static void travel_beside(void *user, const uint32_t tick, const uint32_t count,
 static void travel_reload(const purr_host_game *old, const purr_host_game *next)
 {
     drop_travel_local();
-    if (!desync_on && next && next->game->hash == old->game->hash && next->local_size == old->local_size) {
+    if (!desync_on && next && purr_same_data(old, next)) {
         purr_timeline_set_game(travel.live, next->game);
         purr_timeline_set_game(travel.replay, next->game);
         purr_timeline_set_layout(travel.live, next->layout); // The old build's description goes with its code
@@ -2553,9 +2553,10 @@ static void travel_words(const bool note)
               (unsigned)t.differs, (unsigned long long)t.got, (unsigned long long)t.expected);
     else if (t.unreadable) WORDS("This build can't replay tick %u of the recording.", (unsigned)t.unreadable);
     else if (t.other_build == 2u) {
-        const purr_checkpoint_loaded lost = {.fields_reset = t.fields_reset,
-                                             .carried = {.entities_dropped = t.entities_dropped, .tasks_dropped = t.tasks_dropped}};
-        char what[256];
+        purr_checkpoint_loaded lost = {.fields_reset = t.fields_reset,
+                                       .carried = {.entities_dropped = t.entities_dropped, .tasks_dropped = t.tasks_dropped}};
+        memcpy(lost.carried.gone_named, travel.about.gone_named, sizeof lost.carried.gone_named);
+        char what[400];
         purr_checkpoint_lost(&lost, what, sizeof what);
         WORDS("This recording comes from a build with other data, so its ticks aren't checked%s%s.", what[0] ? ": " : "", what);
     }
@@ -2848,7 +2849,8 @@ static bool checkpoint_can_load(const char *label, purr_embed_checkpoint *out)
     return true;
 }
 
-static bool checkpoint_load_unpacked(void *data, const uint32_t size, const char *what, const char *label, purr_embed_checkpoint *out)
+// `gone`, with room for 160 characters: what the loaded world showed that this build hasn't (purr_migration.gone_named)
+static bool checkpoint_load_unpacked(void *data, const uint32_t size, const char *what, const char *label, purr_embed_checkpoint *out, char *gone)
 {
     if (!checkpoint_can_load(label, out)) return false;
     const purr_layout *layout = purr_run_layout();
@@ -2861,6 +2863,7 @@ static bool checkpoint_load_unpacked(void *data, const uint32_t size, const char
     *out = (purr_embed_checkpoint){.tick = loaded.tick, .converted = !loaded.same, .fields_reset = loaded.fields_reset,
                                    .entities_dropped = loaded.carried.entities_dropped, .tasks_dropped = loaded.carried.tasks_dropped};
     purr_checkpoint_lost(&loaded, out->lost, sizeof out->lost);
+    if (gone) memcpy(gone, loaded.carried.gone_named, sizeof loaded.carried.gone_named);
     char summary[PURR_EMBED_CHECKPOINT_TEXT - 96u]; // With room for what comes after it
     purr_checkpoint_words(&loaded, label, summary, sizeof summary);
     const bool was_open = purr_run_session && purr_session_status_of(purr_run_session).open;
@@ -2919,7 +2922,7 @@ bool purr_embed_checkpoint_go(purr_embed *e, const char *folder, const char *nam
     if (!bytes) return checkpoint_said(out, "%s didn't load: %s", name, why);
     char path[4096];
     snprintf(path, sizeof path, "%s/%s.checkpoint", folder[0] ? folder : ".", name);
-    const bool ok = checkpoint_load_unpacked(bytes, size, path, name, out);
+    const bool ok = checkpoint_load_unpacked(bytes, size, path, name, out, NULL);
     free(bytes);
     return ok;
 #endif
@@ -2951,7 +2954,13 @@ bool purr_embed_checkpoint_load_bytes(purr_embed *e, const uint8_t *bytes, const
     void *copy = malloc(size);
     if (!copy) return checkpoint_said(out, "checkpoint didn't load: there wasn't enough memory");
     memcpy(copy, bytes, size);
-    const bool ok = checkpoint_load_unpacked(copy, size, "checkpoint", "checkpoint", out);
+    // A game loads its players' own saves with this, and shows none of `out`: what there's nothing to show for is said here
+    char gone[sizeof ((purr_migration *)0)->gone_named] = "", text[sizeof gone + 96u];
+    const bool ok = checkpoint_load_unpacked(copy, size, "checkpoint", "checkpoint", out, gone);
+    if (ok && gone[0]) {
+        snprintf(text, sizeof text, "purr: the save has things that are gone from this build, so they aren't shown: %s", gone);
+        notice(text);
+    }
     free(copy);
     return ok;
 }
