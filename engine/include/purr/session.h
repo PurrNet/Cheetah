@@ -219,14 +219,20 @@ typedef struct purr_game {
     // recipients of one match, outside its ticks and checks: no call writes
     // what another reads. NULL: repairs go as whole projections (client_state).
     //
+    // `rows` is about how many entities the recipient says it has
+    // (`client_rows`, of the world it confirmed): a plan names an entity by as
+    // few bytes as tell it from that many. Never the server's own count, whose
+    // hidden entities the length of a name would tell of.
+    //
     // `own`, where it isn't NULL, is what the recipient says its own run from
     // `base` to `world`'s tick came to: the entities of a group whose sum is
     // the same here are left out of all three, and `apart`
     // (PURR_CLIENT_GROUPS_MOST / 8 bytes) has a bit for each group that isn't.
     // `ends`, where it isn't NULL, receives each record's byte end, archetype and kind for record-level packing.
     bool (*client_changes)(const void *world, const void *base, const void *lineage, purr_player_id recipient,
-                           const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,
+                           uint64_t rows, const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,
                            purr_writer *was, uint32_t *changed_size, purr_writer *ends);
+    uint64_t (*client_rows)(const void *world);
     uint8_t *(*client_changes_base)(const void *world, purr_player_id recipient, const uint8_t *plan, uint32_t plan_size,
                                     uint32_t *size, purr_writer *ends);
     bool (*apply_client_changes)(void *world, const uint8_t *plan, uint32_t plan_size, const uint8_t *now, uint32_t now_size,
@@ -455,6 +461,9 @@ typedef struct purr_game {
     // Whether the match has finished explicitly or its last scene unloaded
     // with a local startup. NULL: it never ends by either mechanism.
     bool (*ended)(const void *world);
+    // A development build's purr_endless_why (purr/endless.h): why the match has to stop, as code of its never came to an
+    // end, or NULL. Asked after each update. NULL in a release build
+    const char *(*endless)(bool forget);
     // The match's result as `world` has it, the fields the game marks [MatchResult]:
     // JSON in UTF-8, an object (or `null`, of a struct that may be none), a player in
     // it as purr_json_add_player writes one. How many bytes that is, written to `out` where `capacity` holds them all.

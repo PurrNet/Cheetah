@@ -194,7 +194,7 @@ typedef struct lowering {
     int uses_square; // A bit a kind of number
     bool finds_rows, table_names; // tables.inc
     bool runs_own; // What's written is a system, a handler or a command, whose `this` the Actor is, and no function
-    bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale; // places.inc
+    bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale, relinks; // places.inc
     bool uses_answer, uses_become; // filters.inc
     bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves, uses_simulate, uses_gravity; // forces.inc
     const stmt *block; // The lines the one being written is among
@@ -224,6 +224,7 @@ typedef struct lowering {
     const char *level;
     bool levels_open;             // Its code opens one
     bool names_level;             // ...and asks which the match is in
+    bool keeps;                   // It keeps an Actor when one opens (Match::Keep)
     level_names streams; // What LoadStreamLevel, UnloadStreamLevel and GetStreamingLevel name, the 1st is 1
     VEC(state_machine *) machines;
     VEC(behavior_tree *) trees; // trees.inc
@@ -1109,15 +1110,17 @@ static const char *placed(const lowering *l, const char *line); // places.inc
 // `&` first: a line only of a match where something is attached, `|`: only of one where nothing is. `+` and `-` the same
 // of one whose capsules push, `^` of one whose code turns collision components off and on, `%` of one whose code
 // sizes one, `~` of one with animators, `@` of one that gives an Actor or a component another scale, `!` of one that doesn't,
-// `#` of one with bodies, and `*` of one where something cuts the NavMeshes
+// `#` of one with bodies, `*` of one where something cuts the NavMeshes, and `$` of one whose code changes what an Actor is
+// attached to and keeps its place on it
 static void put_lines(lowering *l, const char *const *lines, const size_t count)
 {
     for (size_t i = 0; i < count; i++) {
         const char *line = lines[i];
         bool has = true;
-        for (; *line && strchr("&|+-^~%@!#*", *line); line++) {
+        for (; *line && strchr("&|+-^~%@!#*$", *line); line++) {
             switch (*line) {
             case '&': has &= l->attaches; break;
+            case '$': has &= l->relinks; break;
             case '|': has &= !l->attaches; break;
             case '+': has &= l->uses_shoves; break;
             case '-': has &= !l->uses_shoves; break;
@@ -2903,6 +2906,8 @@ static value keep_call(lowering *l, const expr *call)
     }
     if (l->attaches) put(l, call->at, "Scene.Keep(%s, \"Match::Keep was given an Actor that's attached to another, and goes with it: keep the one it's attached to, or DetachFromActor first\");", who);
     else put(l, call->at, "Scene.Keep(%s);", who);
+    put(l, call->at, "UnrealKeepShapes();");
+    l->keeps = true;
     return made("", &t_void);
 }
 
@@ -6576,6 +6581,7 @@ static void put_fields(lowering *l, const decl *d)
     put_defaults(l); // An input's
     put(l, (loc){0}, "{");
     l->depth++;
+    if (l->relinks && str_eq_c(d->name, "ASimulatedActor")) put(l, (loc){0}, "int Relinked = -1; // The tick in which code last changed what it's attached to and kept its place on it (UnrealRelink)");
     put_members(l, d);
     l->depth--;
     put(l, (loc){0}, "}");
@@ -6830,9 +6836,10 @@ static void put_physics(lowering *l)
         "// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one",
         "~[After(Animator.AnimatorStages.Step)] // Root motion moved it too",
         "[FixedStep, Before(Box3D.PhysicsStages.Step)]",
-        "system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at$W)",
+        "system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at$W$T)",
         "{",
         "&    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));",
+        "$    if ((at.$P != body.position || turn.value != body.rotation.value) && world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
         "    if (at.$P != body.position)",
         "    {",
         "        target.position = at.$P;",
@@ -6849,8 +6856,10 @@ static void put_physics(lowering *l)
         "",
         "// The step's last system: every method after the step finds its Actor there",
         "[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]",
-        "system UnrealFromBody(Box3D.Body body, mut Transform at$W)",
+        "system UnrealFromBody(Box3D.Body body, mut Transform at$W$T)",
         "{",
+        "$    // Its place is on what it's attached to from the tick's end on already",
+        "$    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
         "&    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick",
         "&    {",
         "&        if (body.type != Box3D.BodyType.Dynamic) return;",
@@ -7224,6 +7233,16 @@ static const char *short_level(const char *name)
 // anything of the match, from who started it, and later than that only where the room's first tick had no room for them
 static void put_levels(lowering *l)
 {
+    if (l->keeps) {
+        put(l, (loc){0}, "");
+        put(l, (loc){0}, "// ...and what its body has beside its first shape, its wheels too: entities of their own in the level it was placed in");
+        put(l, (loc){0}, "void UnrealKeepShapes()");
+        put(l, (loc){0}, "{");
+        put(l, (loc){0}, "#if PACKAGE_BOX3D");
+        put(l, (loc){0}, "    Box3D.KeepShapes();");
+        put(l, (loc){0}, "#endif");
+        put(l, (loc){0}, "}");
+    }
     if (!l->levels_open) return;
     put(l, (loc){0}, "");
     put(l, (loc){0}, "component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads");
@@ -7644,7 +7663,7 @@ static void pass(lowering *l, const unreal_game *game)
     l->out = l->map = (sb){.line = 1};
     l->names = (sb){0};
     l->mapped = false;
-    l->grew = l->taps_joined = l->taps_left = l->names_level = l->taps_shown = l->taps_hidden = false;
+    l->grew = l->taps_joined = l->taps_left = l->names_level = l->keeps = l->taps_shown = l->taps_hidden = false;
     l->host_migration = game->host_migration;
     l->level = game->level;
     l->levels.count = 0;

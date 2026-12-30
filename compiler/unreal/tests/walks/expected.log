@@ -192,3 +192,49 @@
 27: -212 2928 157.4, 849 a second, 0
 27: 75 3241 -95.8, 849 a second, 0
 27: 349 3565 -593.9, 849 a second, 0
+28: -380 5200 181.0, 0 a second, 0
+28 lands at 33, at tick 1
+28: -263 5200 180.0, 600 a second, 1
+28: 37 5200 167.8, 600 a second, 0
+28 lands at 392, at tick 83
+28: 337 5200 90.0, 600 a second, 1
+28: 637 5200 90.0, 600 a second, 1
+29: -516 5600 91.0, 0 a second, 0
+29 lands at 33, at tick 1
+29: -399 5600 90.0, 600 a second, 1
+29: -99 5600 90.0, 600 a second, 1
+29: 201 5600 195.0, 600 a second, 0
+29 lands at 457, at tick 117
+29: 501 5600 90.0, 600 a second, 1
+30: -500 6000 91.0, 0 a second, 0
+30 lands at 33, at tick 1
+30: -383 6000 90.0, 600 a second, 1
+30: -83 6000 146.4, 600 a second, 0
+30 lands at 0, at tick 65
+30 went up to 164.4, and may jump again: 1
+30: 212 6000 180.0, 600 a second, 1
+30: 512 6000 180.0, 600 a second, 1
+31: -500 6400 91.0, 0 a second, 0
+31 lands at 33, at tick 1
+31: -383 6400 90.0, 600 a second, 1
+31: -83 6400 146.4, 600 a second, 0
+31 lands at 0, at tick 64
+31 went up to 161.3, and may jump again: 1
+31: 214 6400 200.0, 600 a second, 1
+31: 514 6400 200.0, 600 a second, 1
+32: -500 6800 91.0, 0 a second, 0
+32 lands at 33, at tick 1
+32: -383 6800 90.0, 600 a second, 1
+32: -83 6800 146.4, 600 a second, 0
+32 lands at 0, at tick 70
+32 went up to 175.6, and may jump again: 1
+32: 72 6800 212.0, 600 a second, 1
+32: 372 6800 212.0, 600 a second, 1
+33: -500 7200 91.0, 0 a second, 0
+33 lands at 33, at tick 1
+33: -383 7200 90.0, 600 a second, 1
+33: -83 7200 146.4, 600 a second, 0
+33: -36 7200 152.2, 0 a second, 0
+33 lands at 429, at tick 101
+33 went up to 180.0, and may jump again: 1
+33: -36 7200 90.0, 0 a second, 1

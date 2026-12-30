@@ -30,7 +30,7 @@ PCS0112 The local function `Counted` can't use `yield`. Make it a method of the 
 PCS0583 `Twice` is a local function, which `twice` can't hold in simulated code. Make `Twice` a method of the class.
 PCS0112 The local function `Hp` can't use the class member `hp`. Make it a method of the class and pass in what it needs.
 PCS0112 The local function `Peek` can't use the entity `other`. Make it a method of the class and pass in what it needs.
-PCS0112 The local function `Take` can't use the entity `its`. Make it a method of the class and pass in what it needs.
+PCS0112 The local function `Take` can't call `Drop`, which needs the current entity or the match time. Make it a method of the class and pass in what it needs.
 
 # Several locals in one statement, one of them the entity's Transform
 PCS0101 Declare `t` on its own line: `var t = transform;`

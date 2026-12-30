@@ -307,7 +307,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsGodotNodeBase(owner))
             {
                 if (symbol.Name == "Entity")
-                    f.Entity |= self;
+                    Asks(f, Access.None);
                 else if (symbol.Name == "OwnerId")
                 {
                     if (self) Asks(f, Access.Read);
@@ -437,6 +437,9 @@ namespace PurrNet.Cheetah.CSharp
 
             if (IsGodotInput(owner))
             {
+                // (an action is the player's input's, which LearnScreen has: Godot.InputMap)
+                if (ActionReadOf(call, f.Model) is ActionRead read && ActionRefused(read, f.Model) == null)
+                    return;
                 f.ReadsDevices = true;
                 f.DevicesAt ??= call;
                 return;
@@ -487,7 +490,6 @@ namespace PurrNet.Cheetah.CSharp
             if (method.Name == "QueueFree")
             {
                 if (self) f.Entity = true;
-                f.Alters = true;
                 return;
             }
             if (method.Name is "ApplyCentralImpulse" or "ApplyImpulse" or "ApplyCentralForce" or "ApplyForce" or "ApplyTorque" or "ApplyTorqueImpulse")
@@ -985,8 +987,8 @@ namespace PurrNet.Cheetah.CSharp
 
             if (IsGodot(owner) && method.Name == "QueueFree")
             {
-                if (self) return OwnEntity(call) + ".Destroy()";
-                return EntityText(receiver) + ".Destroy()";
+                string freed = self ? OwnEntity(call) : EntityText(receiver);
+                return GodotPartOf(receiver) is INamedTypeSymbol component ? GodotPartFreed(call, receiver, freed, component) : freed + ".Destroy()";
             }
 
             if (IsGodot(owner) && method.Name is ("ApplyCentralImpulse" or "ApplyImpulse" or "ApplyCentralForce" or "ApplyForce" or "ApplyTorque" or "ApplyTorqueImpulse"))

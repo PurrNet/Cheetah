@@ -1,0 +1,19 @@
+Steps of one chain whose lambdas share a name, and every cell of a grid.
+
+### SameLambdaName
+public class It
+{
+    List<int> all = new List<int> { 1, 2, 3, 4, 5 };
+    void Run()
+    {
+        var by = all.Select(p => p % 2).GroupBy(p => p).ToDictionary(g => g.Key, g => g.Count()); Say($"{by[0]} {by[1]}");
+        Say($"{all.Where(p => p > 1).Select(p => p * 2).Where(p => p < 9).Sum(p => p)}");
+    }
+}
+
+### GridCast
+public class It
+{
+    int[,] grid = new int[2, 3];
+    void Run() { grid[1, 2] = 4; grid[0, 1] = 5; Say($"{grid.Cast<int>().Count(v => v == 0)} {grid.Cast<int>().Sum()} {grid.Cast<int>().Max()}"); }
+}

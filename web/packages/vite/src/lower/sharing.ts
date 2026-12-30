@@ -43,6 +43,12 @@ interface Shared {
     readonly said: ts.Expression;
 }
 
+/** What was found of values and of variables. */
+interface Answers {
+    readonly of: Map<ts.Node, Shared[]>;
+    readonly values: Map<ts.Symbol, readonly Shared[]>;
+}
+
 /** Where a method puts what is at `given` in its parameter: at `path` in `to`. */
 interface Landing {
     readonly given: readonly string[];
@@ -80,6 +86,8 @@ export interface Halved {
 const METHODS_KEEPING = new Set(["filter", "slice", "values", "sort", "toSorted"]);
 /** A struct of more fields than these is long to write out. */
 const FEW = 4;
+/** How often a variable's values are asked again for what they share: `at = at.next` finds another place each time. */
+const TURNS = 4;
 /** A container's methods that read nothing in its elements. */
 const METHODS_BLIND = new Set(["push", "clear", "add", "set", "delete", "has"]);
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && begins(a, b);
@@ -87,7 +95,19 @@ const same = (a: readonly string[], b: readonly string[]) => a.length === b.leng
 const begins = (a: readonly string[], b: readonly string[]) => b.every((step, i) => a[i] === step);
 
 export class Sharing {
-    private readonly busy = new Set<ts.Node>();
+    /** What is being asked about, and how many were before it. */
+    private busy = new Map<ts.Node, number>();
+    private depth = 0;
+    /** The first of `busy`, and of `found`, that what is being asked came back to: its answer is no whole one without. */
+    private leans = Infinity;
+    private asks = Infinity;
+    /** What the values of each variable being asked about share, as far as it's known, and how many were before it (`values`). */
+    private readonly found = new Map<ts.Symbol, { readonly shared: readonly Shared[]; readonly depth: number }>();
+    /** Whole answers: what each value, and what each variable's values, share. */
+    private readonly known: Answers = { of: new Map(), values: new Map() };
+    /** ...and those by what `found` has now. */
+    private now: Answers = { of: new Map(), values: new Map() };
+    private readonly numbers = new Map<ts.Symbol, number>();
     private readonly landed = new Map<ts.Node, Map<number, readonly Landing[]>>();
     /** Every value the game puts somewhere, by the field or the variable that has an object of it. */
     private puts: Map<ts.Symbol, Put[]> | undefined;
@@ -98,13 +118,27 @@ export class Sharing {
 
     /** The objects in what `node` gives that a place has too, itself among them (`path` []) where it is no new one. */
     private shared(node: ts.Expression): Shared[] {
-        const e = bare(node);
-        if (this.busy.has(e)) return []; // A list made of itself, a method that calls itself
-        this.busy.add(e);
+        const e = bare(node), known = this.known.of.get(e) ?? this.now.of.get(e), open = this.busy.get(e);
+        if (known) return known;
+        if (open !== undefined) { // A list made of itself, a method that calls itself
+            this.leans = Math.min(this.leans, open);
+            return [];
+        }
+        const depth = ++this.depth, { leans, asks } = this;
+        this.leans = this.asks = Infinity;
+        this.busy.set(e, depth);
         try {
-            return this.read(e);
+            const read = this.read(e);
+            if (this.leans >= depth) {
+                (this.asks === Infinity ? this.known : this.now).of.set(e, read);
+                this.leans = Infinity;
+            }
+            return read;
         } finally {
             this.busy.delete(e);
+            this.depth--;
+            this.leans = Math.min(this.leans, leans);
+            this.asks = Math.min(this.asks, asks);
         }
     }
 
@@ -129,6 +163,7 @@ export class Sharing {
         if (ts.isPropertyAccessExpression(e)) {
             const field = this.checker.getSymbolAtLocation(e.name);
             if (!field) return [];
+            if (!this.classes.isKept(this.typeOf(e))) return []; // A number, a text, an enum's value: a copy in TypeScript too
             if (field.flags & ts.SymbolFlags.Accessor) return this.returned(e);
             if (this.within(e.expression)) return inner(this.shared(e.expression), e.name.text, undefined, e);
             const text = written(e);
@@ -191,14 +226,7 @@ export class Sharing {
         };
         if (ts.isForOfStatement(loop)) return all(inner(this.shared(loop.expression), "[]", undefined, e).map(s => ofTurn(s, name, e)).filter(s => s.path.length || !this.helpers.naming.takenBefore(at, e))
             .map(s => !s.path.length && this.helpers.naming.there(at, e) ? { ...s, at: e } : s));
-        const given: Shared[] = at.initializer ? this.shared(at.initializer) : [];
-        const visit = (n: ts.Node): void => {
-            if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(n.left)
-                && this.checker.getSymbolAtLocation(n.left) === name) given.push(...this.shared(n.right));
-            ts.forEachChild(n, visit);
-        };
-        if (at.parent.flags & ts.NodeFlags.Let) visit(blockOf(at));
-        given.push(...this.putInto(name, e));
+        const given = [...this.values(name, at), ...this.putInto(name, e)];
         // const copy = { ...this.bag }; copy.items = [...copy.items];
         // `slot.count += 1; low.push(slot);`: two have it from the push on. (What a `find` looks for may find another by then)
         const still = this.helpers.naming.still(at, e), there = still || this.helpers.naming.there(at, e);
@@ -208,6 +236,60 @@ export class Sharing {
             const part = s.path.reduce((p, name) => step(p, name), own.from), taken = this.takenOut(part, s, part) ?? this.takenOut(s.from, { ...s, via: name }, part);
             return !taken || taken.end > e.pos;
         }));
+    }
+
+    /**
+     * What each value the variable is given shares. One may be of the variable's own, `out = add(out, 1)`: it's asked with what the
+     * values were found to share so far, until they share nothing new. (Asking each inside another takes as many turns as they have orders)
+     */
+    private values(name: ts.Symbol, at: ts.VariableDeclaration): readonly Shared[] {
+        const had = this.known.values.get(name) ?? this.now.values.get(name), open = this.found.get(name);
+        if (had) return had;
+        if (open) {
+            this.asks = Math.min(this.asks, open.depth);
+            return open.shared;
+        }
+        const given: ts.Expression[] = at.initializer ? [at.initializer] : [];
+        const visit = (n: ts.Node): void => {
+            if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(n.left)
+                && this.checker.getSymbolAtLocation(n.left) === name) given.push(n.right);
+            ts.forEachChild(n, visit);
+        };
+        if (at.parent.flags & ts.NodeFlags.Let) visit(blockOf(at));
+        const { busy, now, leans, asks } = this, depth = ++this.depth;
+        this.busy = new Map(); // The answer is kept, so it's asked as if nothing else were
+        this.asks = Infinity;
+        let shared: Shared[] = [];
+        try {
+            for (let turn = 0; turn < TURNS; turn++) {
+                this.found.set(name, { shared, depth });
+                this.now = { of: new Map(), values: new Map() };
+                const all = new Map<string, Shared>();
+                for (const s of given.flatMap(value => this.shared(value))) {
+                    if (s.from.name === name && same(s.from.path, s.path)) continue; // Back where it was: the variable no longer has the list it was in
+                    const key = [s.path.join("."), this.numberOf(s.from.name), s.from.path.join("."), s.from.exact ?? "", s.at.pos, s.said.pos, s.by?.pos ?? "", s.also?.pos ?? "", s.loose ?? ""].join("|");
+                    if (!all.has(key)) all.set(key, s);
+                }
+                const more = all.size > shared.length;
+                shared = [...all.values()];
+                if (!more || this.asks > depth) break; // None of them is of its own
+            }
+        } finally {
+            this.found.delete(name);
+            Object.assign(this, { busy, now, leans });
+            this.depth--;
+            if (this.asks >= depth) this.asks = Infinity;
+        }
+        (this.asks === Infinity ? this.known : now).values.set(name, shared);
+        this.asks = Math.min(this.asks, asks);
+        return shared;
+    }
+
+    /** A number of its own for each name. */
+    private numberOf(name: ts.Symbol): number {
+        let number = this.numbers.get(name);
+        if (number === undefined) this.numbers.set(name, number = this.numbers.size);
+        return number;
     }
 
     /**

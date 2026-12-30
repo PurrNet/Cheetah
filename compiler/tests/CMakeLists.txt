@@ -2093,6 +2093,7 @@ purr_add_game(purrc_e2e_visibility_commands_split SPLIT_PLUMBING SPLIT_CODE
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/visibility_commands_test.c)
 target_include_directories(purrc_e2e_visibility_commands_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_visibility_commands_split COMMAND purrc_e2e_visibility_commands_split)
+purr_e2e_test(visibility_tells) # Two matches that differ only in how much is hidden send a player datagrams of the same lengths
 # What a match that can hide state sends its players, beside the same match with no visibility in it: everyone shown
 # everything (seen), each shown what is near (part), and the plain match (open)
 foreach(variant open seen part)
@@ -3553,6 +3554,10 @@ endif()
 purr_add_game(purrc_e2e_chain_endless SOURCES e2e/chain_endless.purr NAME game
     HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/chain_endless_main.c")
 target_compile_definitions(purrc_e2e_chain_endless PRIVATE PURR_MAX_CHAIN=1000u)
+# A development build watches loops and calls that may never end, and only those; a release build watches none
+add_test(NAME purrc_endless_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/endless_codegen.purr"
+        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/endless_codegen" -P "${CMAKE_CURRENT_SOURCE_DIR}/endless_codegen.cmake")
 add_test(NAME purrc_e2e_chain_endless COMMAND purrc_e2e_chain_endless)
 set_tests_properties(purrc_e2e_chain_endless PROPERTIES TIMEOUT 30
     PASS_REGULAR_EXPRESSION "an endless chain of events: P[io]ng is 1000 deep in one tick")
@@ -4097,7 +4102,7 @@ function(purr_e2e_graph_test name)
 endfunction()
 foreach(name IN ITEMS conditional structs methods overloads operators events commands enums switch_values loops strings
         lists maps generics generic_structs tasks actions sort defaults properties queries
-        local_events increments crossplatform random world_functions)
+        local_events increments crossplatform random world_functions given given_overloads)
     purr_e2e_graph_test(${name})
 endforeach()
 

@@ -54,7 +54,8 @@ namespace PurrNet.Cheetah.CSharp
                 lowered.Add(symbol.OriginalDefinition);
                 // Code nothing Purr runs was seen to call (a function named as a value) is taken as the simulation's
                 // (A worker is this machine's: Identity.Workers)
-                if (code != null && !code.Match && !code.Local)
+                // (...and what an input's `Sample` reads of Godot's actions is its own: Godot.InputMap)
+                if (code != null && !code.Match && !code.Local && !code.SampledReads)
                 {
                     Mark(code, !IsWorker(symbol), IsWorker(symbol));
                     Settle();
@@ -566,6 +567,12 @@ namespace PurrNet.Cheetah.CSharp
             CoroutineMark(syntax, method);
             Line(0, Signature(method, syntax));
             Body(syntax, 0);
+            SampledCopy(method, () =>
+            {
+                Begin(syntax, "function");
+                Line(0, Signature(method, syntax));
+                Body(syntax, 0);
+            });
         }
 
         // `[async ]Type Name<T>(parameters)[ given (needs)][ fails E][ where ...]`
@@ -587,7 +594,7 @@ namespace PurrNet.Cheetah.CSharp
                 fails = TypeName(error, at);
                 returns = value;
             }
-            text.Append(returns == null ? "void" : TypeOf(method, returns, at)).Append(' ').Append(Word(ViewName(method))).Append(TypeParameters(method.TypeParameters, at));
+            text.Append(returns == null ? "void" : TypeOf(method, returns, at)).Append(' ').Append(Word(ViewName(method) + SampledSuffix(method))).Append(TypeParameters(method.TypeParameters, at));
             // What its code needs with no parameter written: said after its own, where its callers pass nothing for it, and
             // before them in a struct's method, which is passed it (Identity.Given)
             var needs = HiddenParameters(facts.TryGetValue(method.OriginalDefinition, out var known) ? known : null);
@@ -708,8 +715,10 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var p in copied)
             {
                 // (a `set`'s `value` is its own word there, which no local has)
-                string local = ChainName(p.IsImplicitlyDeclared ? "given" : p.Name, syntax);
-                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + p.Name + ";");
+                // (...nor where the set is a method of its own, which named it already: Property)
+                bool handed = renamed.TryGetValue(p, out var given);
+                string local = ChainName(handed ? "kept" : p.IsImplicitlyDeclared ? "given" : p.Name, syntax);
+                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + (handed ? given : p.Name) + ";");
                 renamed[p] = local;
             }
             BodyOf(syntax, depth);
@@ -881,6 +890,9 @@ namespace PurrNet.Cheetah.CSharp
                     if (RootOf(access.Expression) is ILocalSymbol under)
                         mutableLocals.Add(under);
                 }
+                else if (call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol grows && IsBuilder(grows.ContainingType) && Changes(grows)
+                    && Strip(on.Expression) is IdentifierNameSyntax given && model.GetSymbolInfo(given).Symbol is IParameterSymbol { RefKind: RefKind.None } text && Same(text.ContainingSymbol, model.GetDeclaredSymbol(body)))
+                    Report(call, "PCS0015", $"`{text.Name}` is read-only here. Take it as `ref StringBuilder {text.Name}`, and give it with `ref`, to add to the caller's text.");
             }
         }
 

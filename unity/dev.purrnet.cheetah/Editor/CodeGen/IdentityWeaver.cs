@@ -2496,7 +2496,8 @@ namespace PurrNet.Cheetah.CodeGen
 
         // ---- What is said ----
 
-        // The codes of what the post-processor says, PCS0600 to PCS0699 (the lowering's analyzer has none of them), so a
+        // The codes of what the post-processor says, PCS0600 to PCS0699 (the lowering's analyzer has PCS0601 alone, for Godot's
+        // plain code and for [OnChanged(...), Local] handlers: Lowerer.Identity.Unshown.cs), so a
         // tool that reads diagnostics by their code finds them: `Assets/Hud.cs(12,9): warning PCS0601: ...`
         public static class Codes
         {

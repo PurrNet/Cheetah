@@ -158,6 +158,21 @@ public:
 };
 ```
 
+:::godot-csharp
+## Reading a collection from a HUD
+
+A HUD, a `[View]` method or any other plain C# reads the match's lists, arrays, dictionaries and sets as they are now.
+These don't reach it yet: it only gets what the field started with, and the build warns (`PCS0601`).
+
+| Field | What to write instead |
+|---|---|
+| `Queue<T>`, `Stack<T>` | a `List<T>` |
+| `T[,]`, `T[,,]` | a flat `T[]` |
+| a class of your own, or a collection of one | a `struct`, or simulated fields for what the HUD shows |
+
+In simulated code they all work.
+:::
+
 :::unity
 ## Reading a collection from a HUD
 

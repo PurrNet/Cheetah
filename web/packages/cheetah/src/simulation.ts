@@ -45,10 +45,13 @@ import { FramePacket, PacketEntity, type HeardEvent } from "./packet.js";
 import { hearPacket, hearPackets, sendPacket, type MatchPacket, type PacketClass } from "./packets.js";
 import { f32, textAt, u32, utf8, type PageCalls, type PageHost, type PageWork } from "./page.js";
 import { ComponentRows } from "./rows.js";
+import { countMatch, transportOf, type Counts } from "./telemetry.js";
 import type { Command, Component, Entity, Game, Singleton } from "./types.js";
 import { hasClasses, keepFamilies, Values, type FieldAt, type SchemaEnum, type SchemaShape, type SchemaType } from "./values.js";
 
 declare const __PURR_CONSOLE__: boolean;
+/** What the page may send of its match (telemetry.ts), null where the project turned it off. A page built without @purrnet/vite has none. */
+declare const __PURR_TELEMETRY__: Counts | null;
 
 /** Time travel options for `Simulation.load`. */
 export interface TimeTravelOptions {
@@ -643,6 +646,8 @@ export class Simulation implements SimulatedHost {
     private here: readonly PlayerID[] = [];
     /** The next build goes on with the last one's match: what it tells of that was told before. */
     private goesOn = false;
+    /** The match this page is in was told to the telemetry. */
+    private matchCounted = false;
     private readonly awaited = new Map<number, (result: SessionResult) => void>();
     private invited: ((result: SessionResult) => void)[] = [];
     private framedAt = 0;
@@ -1382,6 +1387,7 @@ export class Simulation implements SimulatedHost {
             switch (u32(event, SESSION_EVENT_AT.kind)) {
             case SessionKind.Connected:
                 entered = true;
+                this.countMatch();
                 if (!this.goesOn) tell(sessionHearers.onConnected, undefined);
                 else { // The same match, in the next build: who came and went meanwhile
                     this.goesOn = false;
@@ -1391,15 +1397,18 @@ export class Simulation implements SimulatedHost {
                 break;
             case SessionKind.Disconnected:
                 this.goesOn = false;
+                if (event[SESSION_EVENT_AT.ok] === 0) this.matchCounted = false; // Else an open was refused, and the match goes on with who is in it
                 tell(sessionHearers.onDisconnected, { reason, message: text });
                 for (const done of this.invited.splice(0)) done(failed(text, reason));
                 break;
             case SessionKind.Room:
                 if (text === this.toldRoom) break; // The next build's, of the match the last was in
                 this.toldRoom = text;
+                this.countMatch();
                 tell(sessionHearers.onRoomChanged, text);
                 break;
             case SessionKind.Joined:
+                this.countMatch();
                 tell(sessionHearers.onPlayerJoined, number as PlayerID);
                 break;
             case SessionKind.Left:
@@ -1418,6 +1427,16 @@ export class Simulation implements SimulatedHost {
             }
         }
         if (entered) for (const done of this.invited.splice(0)) done({ ok: true, reason: "left", message: "", room: this.toldRoom });
+    }
+
+    /** Tells the telemetry of a match once, from when it has a room or others in it. */
+    private countMatch(): void {
+        if (this.matchCounted || typeof __PURR_TELEMETRY__ === "undefined") return;
+        const now = this.page.host.status(), at = STATUS_AT, players = this.here.length;
+        const transport = now ? transportOf(now[at.consensus]!, now[at.server] !== 0, players, textAt(now, at.room, STATUS_ROOM.room)) : "";
+        if (!transport) return;
+        this.matchCounted = true;
+        void countMatch(__PURR_TELEMETRY__, transport, players);
     }
 
     /** A packet's entity, as the object of `type` where it names a class. */

@@ -751,7 +751,8 @@ static partial class Program
             string phys = result.GodotUsesPhysics ? (result.GodotIs2D ? "2d" : "3d") : "none";
             manifest = "{\n  \"host\": \"godot-csharp\",\n  \"physics\": \"" + phys + "\",\n  " + (result.GodotPrefabs(shownPath) ?? "\"prefabFields\": [],\n  \"loaded\": [],\n  \"loadedAs\": []")
                 + (identities != null ? ",\n  \"identities\": " + identities : "")
-                + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "") + "\n}\n";
+                + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "")
+                + (result.GodotActions != null ? ",\n  \"actions\": " + result.GodotActions : "") + "\n}\n";
         }
         if (godotManifestOut != null)
         {

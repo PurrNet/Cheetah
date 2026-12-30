@@ -6,12 +6,18 @@
 [ext_resource type="Script" path="res://tests/repair/health.gd" id="health"]
 [ext_resource type="Script" path="res://tests/repair/plain.gd" id="plain"]
 [ext_resource type="PackedScene" path="res://tests/repair/crate.tscn" id="crate"]
+[ext_resource type="Script" path="res://tests/repair/ogre.gd" id="ogre"]
+[ext_resource type="Script" path="res://tests/repair/burning.gd" id="burning"]
+[ext_resource type="Script" path="res://tests/repair/blaze.gd" id="blaze"]
+[ext_resource type="Script" path="res://tests/repair/dazed.gd" id="dazed"]
+[ext_resource type="PackedScene" path="res://tests/repair/scout.tscn" id="scout"]
 
 [node name="World" type="Node3D"]
 
 [node name="Maker" type="Node3D" parent="."]
 script = ExtResource("maker")
 crate_scene = ExtResource("crate")
+scout_scene = ExtResource("scout")
 
 [node name="Tower" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 0)
@@ -34,3 +40,29 @@ points_at = NodePath("../../../../Sign")
 [node name="Book" type="Node3D" parent="Tower/Shelf"]
 
 [node name="Sign" type="Node3D" parent="."]
+
+[node name="King" type="Node3D" parent="." node_paths=PackedStringArray("dazed")]
+script = ExtResource("ogre")
+dazed = NodePath("Dazed")
+
+[node name="Dazed" type="Node" parent="King"]
+script = ExtResource("dazed")
+
+[node name="Guard" type="Node3D" parent="King" node_paths=PackedStringArray("burning")]
+script = ExtResource("ogre")
+burning = NodePath("Burning")
+
+[node name="Burning" type="Node" parent="King/Guard"]
+script = ExtResource("burning")
+
+[node name="Flame" type="Node3D" parent="King/Guard/Burning"]
+
+[node name="Sword" type="Node3D" parent="King/Guard"]
+
+[node name="Captain" type="Node3D" parent="." node_paths=PackedStringArray("burning")]
+script = ExtResource("ogre")
+burning = NodePath("Blaze")
+quenches = 20
+
+[node name="Blaze" type="Node" parent="Captain"]
+script = ExtResource("blaze")

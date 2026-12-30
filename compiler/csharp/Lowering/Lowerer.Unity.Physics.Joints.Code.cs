@@ -363,13 +363,13 @@ namespace PurrNet.Cheetah.CSharp
             var api = ApiOf(method);
             if (method.TypeArguments.Length != 1 || !IsUnityJoint(method.TypeArguments[0]))
                 return false;
-            if (api == Api.GetComponent || api == Api.HasComponent || api == Api.TryGetComponent || api == Api.AddComponent)
-            {
+            if (api == Api.GetComponent || api == Api.HasComponent || api == Api.TryGetComponent)
                 Asks(f, Access.Read);
-                f.Alters |= api == Api.AddComponent;
-                return true;
-            }
-            return false;
+            else if (api == Api.AddComponent)
+                Asks(f, Access.Read);
+            else
+                return false;
+            return true;
         }
 
         // A member of a joint read asks the World, and one set changes it: the method then runs before the package's step,

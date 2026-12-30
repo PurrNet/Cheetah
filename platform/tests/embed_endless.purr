@@ -1,0 +1,120 @@
+// Code that never comes to an end, in a development build: platform/tests/embed_endless.c tells it which with a command, and
+// checks that the match ends with an error that says where it is, that the program goes on, and that another match can start.
+settings { tickRate = 60; maxPlayers = 2; }
+
+scene Main { }
+
+singleton Work
+{
+    int hang; // What the next tick does: one of embed_endless.c's
+    int ticks;
+    int steps;
+    int found;
+    int lost;
+}
+
+extern void Told(int ticks, int steps, int found, int lost);
+
+command(int what) Hang(mut Work work, PlayerID sender)
+{
+    work.hang = what;
+    if (what == 5) Blink();
+}
+
+// With `to` less than `n` it never comes to it
+int Down(int n, int to)
+{
+    if (n == to) return 0;
+    return Down(n + 1, to) + 1;
+}
+
+// Of an odd number, these two never come to 0
+int Even(int n)
+{
+    return n == 0 ? 1 : Odd(n - 2);
+}
+
+int Odd(int n)
+{
+    return n == 0 ? 0 : Even(n - 2);
+}
+
+int Search(List<int> all, int want)
+{
+    mut int i = 0;
+    while (true)
+    {
+        if (all[i % all.count] == want) return i;
+        i++;
+    }
+}
+
+async void Blink()
+{
+    mut int n = 0;
+    while (true)
+    {
+        n += 1;
+        if (n < 0) await Wait.Seconds(0.5);
+        n = 1;
+    }
+}
+
+system Tick(mut Work work)
+{
+    work.ticks += 1;
+    var hang = work.hang;
+    work.hang = 0;
+    if (hang == 1)
+    {
+        while (work.steps >= 0)
+        {
+            work.steps = work.steps == 7 ? 6 : 7;
+        }
+    }
+    if (hang == 2)
+    {
+        mut List<int> all = [1];
+        for (int i = 0; i < all.count; i++)
+        {
+            all.Add(i);
+        }
+        work.steps = all.count;
+    }
+    if (hang == 3) work.steps = Down(1, 0);
+    if (hang == 4) work.steps = Even(1);
+    if (hang == 6) work.steps = Search([1, 2, 3], 4);
+    // What takes long and comes to an end: many more rounds and calls than most loops have, and calls deep in one another
+    if (hang == 7)
+    {
+        mut int n = 0;
+        while (n < 30000000) n += 1 + (n & 1);
+        work.found = n;
+        work.steps = Down(0, 2000);
+        mut int all = 0;
+        for (int i = 0; i < 200; i++) all += Even(i * 4) + Down(0, 500);
+        work.lost = all;
+        Spawn(Chip { of = 7, left = 2999 });
+    }
+    if (hang == 8 || hang == 9) Spawn(Chip { of = hang });
+    if (hang == 10) Send(Again { });
+}
+
+view ShowWork(Work work) { Told(work.ticks, work.steps, work.found, work.lost); }
+
+// Handlers that set themselves off: by one spawn or two, or an event
+component Chip { int of; int left; }
+event Again { int left; }
+
+event(Spawned) OnChip(Chip chip, mut Work work)
+{
+    if (chip.left > 0) Spawn(Chip { of = 7, left = chip.left - 1 });
+    if (chip.of == 7) work.lost += 1;
+    if (chip.of == 8 || chip.of == 9) Spawn(Chip { of = chip.of });
+    if (chip.of == 9) Spawn(Chip { of = 9 });
+}
+
+event(Again again) OnAgain()
+{
+    Send(Again { left = again.left + 1 });
+}

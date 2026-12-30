@@ -107,7 +107,9 @@ struct FPurrAnimGraph
 		FVector2D Low = FVector2D::ZeroVector, High = FVector2D::ZeroVector;
 		TArray<int32> Triangles;
 		TArray<FVector2D> Marks; // A clip's sync markers: how far through is what it's in step with (X), and it (Y), and the first again a round later
+		int32 Round = 0; // Which round they're matched by: sequences of two aren't in step by their markers
 		bool bLed = false; // A blend that goes at the pace of its sequence with markers it shows most
+		bool bPaces = false; // One whose length is what its sequences' paces blend to, and not their lengths
 	};
 	struct FClip
 	{

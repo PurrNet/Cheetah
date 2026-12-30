@@ -160,4 +160,8 @@ public:
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Debug")
 	bool bDesyncCheck = false;
+
+	/** Sends PurrNet anonymous usage data, such as Cheetah's version and how many players a match has. Never names, room codes or anything a player types. Packaged games send it too. */
+	UPROPERTY(Config, EditAnywhere, Category = "Privacy")
+	bool bSendTelemetry = true;
 };
