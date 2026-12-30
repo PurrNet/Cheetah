@@ -1,0 +1,25 @@
+// Properties that classes under theirs override, read through a reference, a `?.`, a loop's row and an interface: each is
+// the entity's own class's, whether its code reads that class's fields alone or what a method reaches (a field of the
+// class above, `base`, the Transform, a method). compiler/tests/e2e/identity_overridden_properties_test.c runs it.
+
+using PurrNet.Cheetah;
+using static PurrNet.Cheetah.Match;
+
+[assembly: Settings(title = "Overridden properties", tickRate = 30, maxPlayers = 1)]
+
+public struct Main : IScene { }
+
+public static class Rules
+{
+    [On<Events.EarlySpawned>, With<Main>]
+    static void Setup(Events.EarlySpawned spawned)
+    {
+        var crate = Spawn(new Crate()).GetComponent<Crate>();
+        Spawn(new Scale { pal = Spawn(new Blob()).GetComponent<Blob>(), crate = crate });
+        Spawn(new Scale { pal = Spawn(new Cat()).GetComponent<Cat>(), crate = crate });
+        var pup = Spawn(new Pup()).GetComponent<Pup>();
+        Spawn(new Scale { pal = pup, pup = pup, crate = crate });
+        var big = Spawn(new BigPup()).GetComponent<BigPup>();
+        Spawn(new Scale { pal = big, pup = big, crate = crate });
+    }
+}

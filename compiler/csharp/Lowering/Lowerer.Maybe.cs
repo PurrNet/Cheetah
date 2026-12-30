@@ -217,11 +217,16 @@ namespace PurrNet.Cheetah.CSharp
                     return IsOwnerRefused(binding);
                 if (IsIdentity(owner) && (symbol is IFieldSymbol || symbol is IPropertySymbol) && !symbol.IsStatic)
                 {
+                    // A property a class under overrides is the entity's class's (Identity.Inherit), and a field of a class
+                    // above is that class's component's
+                    if (InheritedProperty(binding, symbol, on, held) is string picked)
+                        return picked;
+                    var of = Rebase(held, owner, code) ?? NotOnRow(binding, held, owner);
                     // The read is behind the `?.`: where it is, is the binding
-                    string component = held.Kind == Hold.Reference ? ReferenceComponent(held, binding)
+                    string component = held.Kind == Hold.Reference ? ReferenceComponent(of, binding)
                         // The code's own entity's, asked for where it's written: read through the World
-                        : held.Kind == Hold.Own && held.Bound == null ? code.WorldName + ".Get<" + ComponentName(held.Type) + ">(" + OwnEntity(binding) + ")"
-                        : ComponentText(held, on);
+                        : held.Kind == Hold.Own && held.Bound == null ? code.WorldName + ".Get<" + ComponentName(of.Type) + ">(" + OwnEntity(binding) + ")"
+                        : ComponentText(of, on);
                     return IdentityField(binding, symbol, component);
                 }
                 if (IsUnityObject(owner))

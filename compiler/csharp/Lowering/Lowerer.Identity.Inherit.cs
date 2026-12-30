@@ -317,9 +317,11 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // A field of a class above the rows' a query holds: refused, with what to write.
-        Held NotOnRow(MemberAccessExpressionSyntax m, Held held, INamedTypeSymbol owner)
+        Held NotOnRow(ExpressionSyntax at, Held held, INamedTypeSymbol owner)
         {
-            RefuseAt(m, "PCS0525", $"`{m.Expression}` only has the fields of `{held.Type.Name}`, and `{m.Name}` is a field of `{owner.Name}`. Loop over `FindAll<{owner.Name}>()`, or read `{m.Expression}.GetComponent<{owner.Name}>().{m.Name}`.");
+            var on = ReceiverOf(at);
+            var name = at is MemberBindingExpressionSyntax asked ? asked.Name : (at as MemberAccessExpressionSyntax)?.Name;
+            RefuseAt(at, "PCS0525", $"`{on}` only has the fields of `{held.Type.Name}`, and `{name}` is a field of `{owner.Name}`. Loop over `FindAll<{owner.Name}>()`, or read `{on}.GetComponent<{owner.Name}>().{name}`.");
             return held;
         }
 
@@ -925,7 +927,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (f?.Self == null || f.Identity == null || !PropertiesOverridden)
                 return;
-            var read = OwnGetters(f).Select(getter => Resolve(view ?? f.Identity, getter)).Where(m => m != null && !m.IsAbstract).ToList();
+            // (one that is a function is handed what it reads, as a method is)
+            var read = OwnGetters(f).Select(getter => Resolve(view ?? f.Identity, getter)).Where(m => m != null && !m.IsAbstract && !IsFunctionProperty((IPropertySymbol)m.AssociatedSymbol)).ToList();
             if (read.Count == 0)
                 return;
             viewing = new Saved { F = f, Self = f.Self.Use, Components = f.Components.Select(b => (b.Use, b.Needed)).ToList(), Taken = new HashSet<string>(f.Taken, StringComparer.Ordinal) };
@@ -1242,15 +1245,17 @@ namespace PurrNet.Cheetah.CSharp
             if (held == null || (held.Kind != Hold.Reference && held.Kind != Hold.Found && held.Kind != Hold.Row && held.Kind != Hold.Edited) || held.Transform || !Dispatches(original, held.Type))
                 return null;
             // The component an Edit's block has says nothing of its entity's class
+            string name = NameSaid(original);
+            bool got = original.MethodKind == MethodKind.PropertyGet; // (a property's `get` that is a function: Identity.Properties)
             if (held.Kind == Hold.Edited)
             {
                 ReachEach(original, held.Type);
-                return RefuseAt(call, "PCS0522", $"`{original.Name}` is overridden, so which one runs turns on the entity's class, which this Edit can't reach from `{receiver}`. Call `{original.Name}` on a reference to the entity.");
+                return RefuseAt(call, "PCS0522", $"`{name}` is overridden, so which one runs turns on the entity's class, which this Edit can't reach from `{receiver}`. {(got ? "Read" : "Call")} `{name}` on a reference to the entity.");
             }
             if (held.Previous)
-                return RefuseAt(call, "PCS0528", $"`{receiver}` is the entity as the tick started, where `{original.Name}` can't be called, because it's overridden. Call it on the current entity: `{(receiver is InvocationExpressionSyntax prev && prev.Expression is MemberAccessExpressionSyntax from ? from.Expression : receiver)}.{original.Name}(...)`.");
+                return RefuseAt(call, "PCS0528", $"`{receiver}` is the entity as the tick started, where `{name}` can't be {(got ? "read" : "called")}, because it's overridden. {(got ? "Read" : "Call")} it on the current entity: `{(receiver is InvocationExpressionSyntax prev && prev.Expression is MemberAccessExpressionSyntax from ? from.Expression : receiver)}.{name}{(got ? "" : "(...)")}`.");
             var d = DispatcherOf(original, held.Type);
-            MovedThrough(call, d, original.Name, receiver, true);
+            MovedThrough(call, d, name, receiver, true);
             return CallAt(Dispatched(d) + "(" + string.Join(", ", arguments(d)) + ")", held, call, EntityEditing(held));
         }
 
@@ -1274,9 +1279,10 @@ namespace PurrNet.Cheetah.CSharp
         {
             var original = d.Method;
             SyntaxNode syntax = original.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<MethodDeclarationSyntax>().FirstOrDefault();
-            // A `get` that is a function (Identity.Properties): its property's code
+            // A `get` that is a function (Identity.Properties): its property's code, or where that has none (an abstract one's,
+            // an interface's) its property
             if (syntax == null && original.MethodKind == MethodKind.PropertyGet && original.AssociatedSymbol is IPropertySymbol got)
-                syntax = GetterOf(got);
+                syntax = GetterOf(got) ?? got.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
             if (syntax == null)
                 return;
             model = ModelOf(syntax.SyntaxTree);
@@ -1334,19 +1340,23 @@ namespace PurrNet.Cheetah.CSharp
             d.Method.Parameters.Where(p => IsIdentity(p.Type) && p.Ordinal < c.Target.Parameters.Length && (IsReferenceParameter(p) || d.Whole.Contains(p.Ordinal))
                 && !IsReferenceParameter(c.Target.Parameters[p.Ordinal])).ToList();
 
+        // A class's property that is its component's own (Identity.Properties), where another class's is a function
+        IPropertySymbol OwnOf(Case c) => c.Target.AssociatedSymbol is IPropertySymbol property && !IsFunctionProperty(property) ? property : null;
+
         // What a case runs: its body, or where that takes a component of what the dispatcher takes as an entity, a function
-        // that looks it up (WriteHanding)
+        // that looks it up, or one that reads its component's own property (WriteHanding)
         string Handing(Dispatcher d, Case c)
         {
             var of = SpaceOf(c.Target);
-            return HandedOn(d, c).Count > 0 ? d.Name + "_" + c.Root.Name : of.Length == 0 || of == space ? c.Name : of + "." + c.Name;
+            return HandedOn(d, c).Count > 0 || OwnOf(c) != null ? d.Name + "_" + c.Root.Name : of.Length == 0 || of == space ? c.Name : of + "." + c.Name;
         }
 
         // `void IHittable_Hit_any_Crate(Entity<Unit> by) given (World world) { Crate_Hit(world.Get<Unit>(by)); }`
         void WriteHanding(Dispatcher d, Case c, string name, string parameters, string returns, string gives, SyntaxNode at)
         {
             var handed = HandedOn(d, c);
-            if (handed.Count == 0)
+            var property = OwnOf(c);
+            if (handed.Count == 0 && property == null)
                 return;
             names[space + "/" + name] = c.Target;
             var taken = new HashSet<string>(d.Method.Parameters.Select(p => p.Name), StringComparer.Ordinal);
@@ -1356,6 +1366,16 @@ namespace PurrNet.Cheetah.CSharp
                 for (int n = 2; IsLanguages(made) || !taken.Add(made); n++)
                     made = wanted + n;
                 return made;
+            }
+            // `int Animal_Weight_any_Animal() given (Animal animal) { return animal.Weight; }`
+            if (property != null)
+            {
+                string component = unique(Camel(property.ContainingType.Name));
+                Line(0, returns + " " + name + "()" + Given(new[] { ComponentName(property.ContainingType) + " " + component }));
+                Line(0, "{");
+                Line(1, "return " + component + "." + property.Name + ";");
+                Line(0, "}");
+                return;
             }
             string world = unique("world");
             var edits = new List<string>();
@@ -1502,7 +1522,8 @@ namespace PurrNet.Cheetah.CSharp
         // Each override is its own class's component property (Identity.Properties): one that reads that class's
         // fields alone. A read of the property on the code's own entity is the one of the class the code is compiled
         // for (a region's, a view's), which the regions are cut by as by a call; one through a reference whose class
-        // has overrides under it goes through a function that tests the entity.
+        // has overrides under it goes through a function that tests the entity. Where some class's is a function (one that
+        // reaches a class above its own, a Transform), it is picked as a method's body is.
 
         // Whether any identity's property overrides another's: nothing below does anything where none does.
         bool? propertiesOverridden;
@@ -1535,7 +1556,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (!(f.Model.GetSymbolInfo(name).Symbol is IPropertySymbol property) || !OverridableProperty(property))
                     continue;
-                var receiver = name.Parent is MemberAccessExpressionSyntax m && m.Name == name ? m.Expression : null;
+                var receiver = name.Parent is MemberAccessExpressionSyntax m && m.Name == name ? m.Expression : name.Parent is MemberBindingExpressionSyntax asked ? AskedOf(asked) : null;
                 if (receiver != null && (receiver is BaseExpressionSyntax || !(HeldOf(receiver, f) is Held held) || held.Kind != Hold.Own && held.Kind != Hold.Lookup))
                     continue;
                 if (!list.Any(g => Same(g, property.GetMethod.OriginalDefinition)))
@@ -1608,24 +1629,38 @@ namespace PurrNet.Cheetah.CSharp
             if (held == null || held.Kind == Hold.Own || held.Kind == Hold.Lookup)
             {
                 if (PicksItsOwn && IsOpen(property.GetMethod.OriginalDefinition, code.Identity))
-                    return DispatchedRead(PropertyDispatcherOf(property, code.Identity, false));
+                    return PickedAsMethod(at, PropertyCasesOf(property, code.Identity), out var unread) ? unread ?? Standing(at, Dispatched(DispatcherOf(property.GetMethod, code.Identity)) + "()")
+                        : DispatchedRead(PropertyDispatcherOf(property, code.Identity, false));
                 var read = ResolveProperty(view ?? code.Identity, property);
                 if (read.IsAbstract)
                     return RefuseAt(at, "PCS0501", $"`{property.Name}` is abstract, and no class this runs for overrides it. Override it in a class that derives from `{read.ContainingType.Name}` (`{OverrideOf(property)} => ...;`), or give it code and make it `virtual`.");
                 return IdentityField(at, read, OwnerName(read.ContainingType));
             }
-            if (held.Transform || held.Kind == Hold.Edited || !(at is MemberAccessExpressionSyntax m))
+            if (held.Transform || held.Kind == Hold.Edited || receiver == null)
                 return null;
             var over = held.Type;
             var getter = property.GetMethod.OriginalDefinition;
             if (!IsOpen(getter, over))
             {
                 var read = ResolveProperty(over, property);
-                return read.IsAbstract ? null : HeldField(m, read, Rebase(held, read.ContainingType, code) ?? NotOnRow(m, held, read.ContainingType));
+                return read.IsAbstract || !(at is MemberAccessExpressionSyntax m) ? null : HeldField(m, read, Rebase(held, read.ContainingType, code) ?? NotOnRow(m, held, read.ContainingType));
             }
+            if (PickedAsMethod(at, PropertyCasesOf(property, over), out var refused))
+                return refused ?? ThroughCall(at, getter, Known(getter), held, receiver, _ => Enumerable.Empty<string>());
             var d = PropertyDispatcherOf(property, over, held.Previous);
-            string entity = SaidToBe(held.Kind == Hold.Reference ? held.Entity : m.Expression, over, EntityOf(held, m.Expression));
+            string entity = SaidToBe(held.Kind == Hold.Reference ? held.Entity : receiver, over, EntityOf(held, receiver));
             return "(" + DispatchedRead(d) + " at " + entity + ")";
+        }
+
+        // Whether a property read of an entity is a function for some class it may be. `refused`: one of them can't be read
+        // here, which is said
+        bool PickedAsMethod(SyntaxNode at, List<(INamedTypeSymbol Root, IPropertySymbol Read)> cases, out string refused)
+        {
+            refused = null;
+            foreach (var (_, read) in cases)
+                if (HasCode(read) && !IsOwnProperty(read) && !identitiesRefused.Contains(read.ContainingType))
+                    refused ??= GetRefused(at, read);
+            return refused != null || cases.Any(c => IsFunctionProperty(c.Read));
         }
 
         string DispatchedRead(PropertyDispatcher d)
@@ -1634,12 +1669,26 @@ namespace PurrNet.Cheetah.CSharp
             return (of.Length == 0 || of == space ? d.Name : of + "." + d.Name) + "()";
         }
 
+        // Facts': whether a property read here is a function for some class the entity may be (Identity.Properties): one under
+        // the class it's read of, or one that implements the interface.
+        bool FunctionUnder(IPropertySymbol property, ExpressionSyntax receiver, Facts f)
+        {
+            if (property.IsStatic || property.GetMethod == null)
+                return false;
+            if (IsSimulatedInterface(property.ContainingType))
+                return InterfaceProperties(property).Any(IsFunctionProperty);
+            if (!PropertiesOverridden || !OverridableProperty(property) || receiver != null && Strip(receiver) is BaseExpressionSyntax)
+                return false;
+            var over = receiver == null || Strip(receiver) is ThisExpressionSyntax ? f.Identity : f.Model.GetTypeInfo(Strip(receiver)).Type as INamedTypeSymbol;
+            return over != null && IsIdentity(over) && Subtree(over).Any(c => IsFunctionProperty(ResolveProperty(c, property)));
+        }
+
         // Facts': a read of such a property through a row of a FindAll asks the World which class the entity is.
-        bool OpenPropertyRead(MemberAccessExpressionSyntax access, Facts f)
+        bool OpenPropertyRead(ExpressionSyntax access, Facts f)
         {
             if (!PropertiesOverridden || !(ModelFor(f).GetSymbolInfo(access).Symbol is IPropertySymbol property) || !OverridableProperty(property))
                 return false;
-            return HeldOf(access.Expression, f) is Held held && held.Kind != Hold.Own && held.Kind != Hold.Lookup && held.Type != null
+            return HeldOf(ReceiverOf(access), f) is Held held && held.Kind != Hold.Own && held.Kind != Hold.Lookup && held.Type != null
                 && IsOpen(property.GetMethod.OriginalDefinition, held.Type);
         }
 

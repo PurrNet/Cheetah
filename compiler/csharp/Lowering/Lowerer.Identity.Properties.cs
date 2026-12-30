@@ -322,19 +322,12 @@ namespace PurrNet.Cheetah.CSharp
         // A read of a property whose `get` is a function: the call, handed what the `get` reaches as a method's
         // call is. Through a reference it is handed that entity's component, and may reach no more of that entity
         // (a method's own limit, PCS0522).
-        string Got(SyntaxNode at, IPropertySymbol property, string on, string type)
+        string Got(SyntaxNode at, IPropertySymbol property, string on)
         {
+            if (GetRefused(at, property) is string refusal)
+                return refusal;
             var getter = ((IPropertySymbol)property.OriginalDefinition).GetMethod;
             var known = Known(getter);
-            // A field that is this machine's, read by code every machine runs
-            if (code.Match && LocalIn(known) is string local)
-                return RefuseAt(at, "PCS0517", $"`{property.Name}` reads the [Local] field `{local}`, so simulated code can't use it. Read it in a [View] method, or keep the value in a field that isn't [Local].");
-            if (known.Self != null && known.Self.Use == Access.Write || known.World == Access.Write || known.Transform == Access.Write || known.Entity && known.Calls.Count > 0 && known.Components.Any(b => b.Use == Access.Write))
-            {
-                // (Its code is the simulation's all the same: what it calls is no plain C#)
-                Reach(getter);
-                return RefuseAt(at, "PCS0517", $"The `get` of `{property.Name}` changes state. Make it a method: `{type} {Capitalize(property.Name)}() ...`.");
-            }
             var receiver = at is MemberAccessExpressionSyntax access ? access.Expression : at is MemberBindingExpressionSyntax binding ? ReceiverOf(binding) : null;
             if (receiver != null && !(Strip(receiver) is ThisExpressionSyntax) && BoundOf(receiver, code) == null)
             {
@@ -360,6 +353,24 @@ namespace PurrNet.Cheetah.CSharp
             }
             Reach(getter);
             return Called(Reference(getter), known, Enumerable.Empty<string>(), at);
+        }
+
+        // Why a property that isn't its component's own can't be read here, said there. Null where it can.
+        string GetRefused(SyntaxNode at, IPropertySymbol property)
+        {
+            var getter = ((IPropertySymbol)property.OriginalDefinition).GetMethod;
+            if (!IsFunctionProperty(property) || !(Known(getter) is Facts known))
+                return PropertyWithCode(at, property, null);
+            // A field that is this machine's, read by code every machine runs
+            if (code.Match && LocalIn(known) is string local)
+                return RefuseAt(at, "PCS0517", $"`{property.Name}` reads the [Local] field `{local}`, so simulated code can't use it. Read it in a [View] method, or keep the value in a field that isn't [Local].");
+            if (known.Self != null && known.Self.Use == Access.Write || known.World == Access.Write || known.Transform == Access.Write || known.Entity && known.Calls.Count > 0 && known.Components.Any(b => b.Use == Access.Write))
+            {
+                // (Its code is the simulation's all the same: what it calls is no plain C#)
+                Reach(getter);
+                return RefuseAt(at, "PCS0517", $"The `get` of `{property.Name}` changes state. Make it a method: `{property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} {Capitalize(property.Name)}() ...`.");
+            }
+            return null;
         }
 
         // A method's name as its author wrote it: a `get`'s is its property's.
@@ -500,7 +511,7 @@ namespace PurrNet.Cheetah.CSharp
             string type = property.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
             bool function = code != null && IsFunctionProperty(property);
             if (function && Known(((IPropertySymbol)property.OriginalDefinition).GetMethod) != null)
-                return Got(at, property, on, type);
+                return Got(at, property, on);
             string method = $"`{(property.GetMethod == null ? "void Set" : type + " ")}{Capitalize(property.Name)}({(property.GetMethod == null ? type + " value" : "")}) ...`";
             if (!function && NotOwn(property) is string why)
             {

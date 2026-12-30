@@ -1,0 +1,11 @@
+BigPup_Eat (per entity): across threads
+Blob_Eat (per entity): across threads
+Cat_Eat (per entity): across threads
+Pup_Eat (per entity): across threads
+Scale_All (per entity): across threads
+Scale_AsHigh (per entity): across threads
+Scale_Asked (per entity): across threads
+Scale_Fields (per entity): across threads
+Scale_Missing (per entity): across threads
+Scale_One (per entity): across threads
+Scale_Through (per entity): across threads

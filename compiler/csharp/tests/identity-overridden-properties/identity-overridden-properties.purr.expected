@@ -1,0 +1,266 @@
+settings
+{
+    title = "Overridden properties";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Beast
+{
+    int size = 2;
+    int eaten;
+
+    int Weight
+    {
+        get
+        {
+            return size;
+        }
+    }
+
+    float Height
+    {
+        get
+        {
+            return 1;
+        }
+    }
+
+    int Paws
+    {
+        get
+        {
+            return size * 2;
+        }
+    }
+}
+
+[Tick]
+system Blob_Eat(mut Beast beast, Blob blob)
+{
+    beast.eaten += beast.Weight + blob.Legs;
+}
+
+[Tick]
+system Cat_Eat(mut Beast beast, Cat cat)
+{
+    beast.eaten += cat.Weight + Cat_Legs();
+}
+
+[Tick]
+system Pup_Eat(mut Beast beast, with Pup, without BigPup)
+{
+    beast.eaten += Pup_Weight() + Pup_Legs();
+}
+
+[Tick]
+system BigPup_Eat(mut Beast beast, with BigPup)
+{
+    beast.eaten += BigPup_Weight() + Pup_Legs();
+}
+
+component BigPup
+{
+    int extra = 10;
+}
+
+component Blob
+{
+    int Legs
+    {
+        get
+        {
+            return 0;
+        }
+    }
+}
+
+component Cat
+{
+    int lives = 9;
+
+    int Weight
+    {
+        get
+        {
+            return lives;
+        }
+    }
+}
+
+component Crate { }
+
+component Pup { }
+
+event(EarlySpawned) Pup_Begin(mut Transform transform, with Pup)
+{
+    transform.position = float3(0, 4, 0);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var crate = Spawn(Crate);
+    Spawn(Scale { pal = Spawn(Blob, Beast), crate = crate });
+    Spawn(Scale { pal = Spawn(Cat, Beast), crate = crate });
+    var pup = Spawn(Pup, Beast, Transform);
+    Spawn(Scale { pal = pup, pup = pup, crate = crate });
+    var big = Spawn(BigPup, Pup, Beast, Transform);
+    Spawn(Scale { pal = big, pup = big, crate = crate });
+}
+
+component Scale
+{
+    Entity<Beast> pal;
+    Entity<Beast> none;
+    Entity<Pup> pup;
+    Entity<Crate> crate;
+    int all;
+    int legs;
+    int one;
+    int asked;
+    int missing;
+    int fields;
+    int through;
+    float height;
+    float asHigh;
+}
+
+[Tick]
+system Scale_All(mut Scale scale, query (Beast beast) everyBeast, World world)
+{
+    scale.legs = 0;
+    scale.all = scale.legs;
+    foreach (var beast in everyBeast)
+    {
+        scale.all += (Beast_Weight_any() at beast.entity);
+        scale.legs += (Beast_Legs_any() at beast.entity);
+    }
+}
+
+[Tick]
+system Scale_One(mut Scale scale, World world)
+{
+    if (world.Has<Beast>(scale.pal))
+    {
+        scale.one = (Beast_Weight_any() at scale.pal);
+        scale.height = (Beast_Height_any() at scale.pal);
+    }
+}
+
+[Tick]
+system Scale_Asked(mut Scale scale, World world)
+{
+    scale.asked = (world.Has<Beast>(scale.pal) ? (Beast_Weight_any() at scale.pal) : -1);
+}
+
+[Tick]
+system Scale_AsHigh(mut Scale scale, World world)
+{
+    scale.asHigh = (world.Has<Beast>(scale.pal) ? (Beast_Height_any() at scale.pal) : -1);
+}
+
+[Tick]
+system Scale_Missing(mut Scale scale, World world)
+{
+    scale.missing = (world.Has<Beast>(scale.none) ? (Beast_Weight_any() at scale.none) : -1);
+}
+
+[Tick]
+system Scale_Fields(mut Scale scale, World world)
+{
+    scale.fields = ((world.Has<Pup>(scale.pup) ? world.Get<Beast>(scale.pup).size : 0)) * 10 + ((world.Has<Pup>(scale.pup) ? world.Get<Beast>(scale.pup).Paws : 0));
+}
+
+[Tick]
+system Scale_Through(mut Scale scale, World world)
+{
+    Entity heavy = scale.pal;
+    Entity other = scale.crate;
+    scale.through = 0;
+    if (IHeavy_has(heavy, world)) scale.through += (IHeavy_Weight_any() at heavy);
+    if (IHeavy_has(other, world)) scale.through += (IHeavy_Weight_any() at other) * 100;
+}
+
+int Cat_Legs() given (Beast beast)
+{
+    return beast.size + 2;
+}
+
+int Pup_Weight() given (Beast beast)
+{
+    return beast.Weight * 3;
+}
+
+int Pup_Legs()
+{
+    return Pup_Count(2);
+}
+
+int BigPup_Weight() given (BigPup bigPup, Beast beast)
+{
+    return Pup_Weight() + bigPup.extra + beast.size;
+}
+
+float Pup_Height() given (Transform transform)
+{
+    return transform.position.y + 1;
+}
+
+int Crate_Weight()
+{
+    return Crate_Boards() * 5;
+}
+
+int Pup_Count(int pairs)
+{
+    return pairs * 2;
+}
+
+int Crate_Boards()
+{
+    return 3;
+}
+
+// `Beast.Weight` called for an entity: the body that runs for its class
+int Beast_Weight_any() given (Entity<Beast> self) = BigPup: BigPup_Weight, Cat: Beast_Weight_any_Cat, Pup: Pup_Weight, Beast_Weight_any_Beast;
+int Beast_Weight_any_Cat() given (Cat cat)
+{
+    return cat.Weight;
+}
+int Beast_Weight_any_Beast() given (Beast beast)
+{
+    return beast.Weight;
+}
+
+// `Beast.Legs` called for an entity: the body that runs for its class
+int Beast_Legs_any() given (Entity<Beast> self) = Blob: Beast_Legs_any_Blob, Cat: Cat_Legs, Pup_Legs;
+int Beast_Legs_any_Blob() given (Blob blob)
+{
+    return blob.Legs;
+}
+
+// `Beast.Height` called for an entity: the body that runs for its class
+float Beast_Height_any() given (Entity<Beast> self) = Pup: Pup_Height, Beast_Height_any_Beast;
+float Beast_Height_any_Beast() given (Beast beast)
+{
+    return beast.Height;
+}
+
+// `IHeavy.Weight` called for an entity: the body that runs for its class
+int IHeavy_Weight_any() given (Entity self) = BigPup: BigPup_Weight, Cat: IHeavy_Weight_any_Cat, Pup: Pup_Weight, Beast: IHeavy_Weight_any_Beast, Crate: Crate_Weight;
+int IHeavy_Weight_any_Cat() given (Cat cat)
+{
+    return cat.Weight;
+}
+int IHeavy_Weight_any_Beast() given (Beast beast)
+{
+    return beast.Weight;
+}
+
+// Whether the entity is an `IHeavy`: whether it has a class that implements it
+bool IHeavy_has(Entity self, World world)
+{
+    return world.Has<Beast>(self) || world.Has<Crate>(self);
+}

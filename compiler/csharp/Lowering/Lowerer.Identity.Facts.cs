@@ -1439,11 +1439,15 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             // A field of a component the code holds: its own (named alone, or through `this`), or another's
             Bound bound = null;
-            // A property whose `get` is a function: a read of it is a call of it
-            if (IsIdentity(owner) && symbol is IPropertySymbol got && IsFunctionProperty(got))
+            // A property whose `get` is a function: a read of it is a call of it. And so it is where the `get` of another
+            // class the entity may be is one (Identity.Inherit)
+            if (symbol is IPropertySymbol got)
             {
-                Got(f, got, implicitly ? null : receiver);
-                return;
+                bool function = IsIdentity(owner) && IsFunctionProperty(got);
+                if (function || FunctionUnder(got, implicitly ? null : receiver, f))
+                    Got(f, got, implicitly ? null : receiver);
+                if (function)
+                    return;
             }
             if (IsIdentity(owner))
             {
@@ -1502,6 +1506,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 site.Through = receiver;
             }
+            if (!InterfaceSite(site, receiver))
+                InheritedSite(f, site, receiver);
             f.Calls.Add(site);
         }
 

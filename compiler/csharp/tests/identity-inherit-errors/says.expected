@@ -42,3 +42,9 @@ PCS0501 `OnEnable` and `Unit.OnEnable` would both run in the simulation, where U
 
 # Removing a subclass of a tree (`RemoveComponent<Harvester>()`, Harvester.cs)
 PCS0505 `Harvester` can't be removed alone, because it derives from `Unit`. Use `RemoveComponent<Unit>()` to remove the whole script, or make `Harvester` a separate `SimulatedIdentity`.
+
+# A property a class under overrides with one that can't be read here (Weigher.cs)
+PCS0528 where `Weight` can't be read, because it's overridden. Read it on the current entity: `mount.Weight`.
+PCS0517 `Counted` is a property that changes `asked` in its `get`
+PCS0517 `Shown` reads the [Local] field `shown`, so simulated code can't use it
+PCS0517 `Kept` is a property that is an override and has a `set`

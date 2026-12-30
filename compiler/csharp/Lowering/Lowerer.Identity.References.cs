@@ -110,6 +110,9 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case ThisExpressionSyntax _:
                     return f?.Self == null ? null : new Held { Kind = Hold.Own, Type = type, Bound = f.Self };
+                // (`base.size` is the same entity's: the class the member is of says which component)
+                case BaseExpressionSyntax _:
+                    return f?.Self == null ? null : new Held { Kind = Hold.Own, Type = f.Self.Type, Bound = f.Self };
                 case InvocationExpressionSyntax call:
                 {
                     var api = ApiOf(m.GetSymbolInfo(call).Symbol as IMethodSymbol);
@@ -457,6 +460,8 @@ namespace PurrNet.Cheetah.CSharp
                         // `muzzle?.position`: another entity's Transform, through the World
                         if (m.GetSymbolInfo(binding).Symbol is IPropertySymbol placed && IsUnity(placed.ContainingType) && placed.ContainingType.Name == "Transform"
                             && TransformOf(ReceiverOf(binding), f) != null)
+                            f.World = Max(f.World, Access.Read);
+                        if (OpenPropertyRead(binding, f))
                             f.World = Max(f.World, Access.Read);
                         break;
                     // `target ?? other`, `target ??= other;`: whether the reference names an entity is asked of the World
