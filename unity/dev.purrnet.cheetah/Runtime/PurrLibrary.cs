@@ -231,6 +231,18 @@ namespace PurrNet.Cheetah.Unity
                 library.Dispose();
                 return null;
             }
+#if UNITY_ANDROID && !UNITY_EDITOR
+            // Java gives a library the app's VM as it loads one (System.loadLibrary), and dlopen gives none: without it
+            // the game has no TLS, and can open or join no room and fetch no https:// page (platform/src/android.c)
+            var loaded = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int>)NativeLoader.Find(handle, "JNI_OnLoad");
+            if (loaded == null)
+            {
+                Debug.LogError($"Purr: {name} has no JNI_OnLoad, so the game can't use Android's TLS for online rooms. Build the player again.");
+                library.Dispose();
+                return null;
+            }
+            loaded(AndroidJNI.GetJavaVM(), IntPtr.Zero);
+#endif
             var entry = (delegate* unmanaged[Cdecl]<IntPtr>)NativeLoader.Find(handle, "purr_host_library");
             var packed = (delegate* unmanaged[Cdecl]<ulong*, IntPtr>)NativeLoader.Find(handle, "purr_host_library_pack");
             library.Game = entry != null ? entry() : IntPtr.Zero;
