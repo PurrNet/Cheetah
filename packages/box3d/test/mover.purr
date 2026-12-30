@@ -6,8 +6,9 @@ using Box3D;
 // Target), and the next tick's moves start there. In the lanes: nothing; a wall; ground at 30 degrees, under the
 // limit, and at 60, over it; a step under the step offset and one over it; a ledge it walks off; a kinematic box
 // sent into one that stands; a dynamic box in the way. Three more have what isn't a size or a motion: a NaN motion, a
-// radius under 0, and a height under twice the radius. And four more: one walked by SimpleMove from a meter up, which
-// gravity takes; one that's off, one that lets bodies through, and one that stands, a box dropped on each.
+// radius under 0, and a height under twice the radius. And five more: one walked by SimpleMove from a meter up, which
+// gravity takes; one that's off, one that lets bodies through, and one that stands, a box dropped on each; and one that
+// SimpleMove walks off a high ledge, asking to go back while it's in the air, where a wall hangs in its way for a while.
 scene Main { }
 
 singleton Mover
@@ -26,6 +27,7 @@ component Walker
     float fall;     // Its speed up, which gravity takes
     bool broken;    // Its motion isn't a number
     bool simple;    // Walked by SimpleMove, which keeps its fall
+    bool back;      // ...and asks to go back while it's off the ground
     int along;      // What its move along the floor touched (its CollisionFlags), which the move of its fall then says for itself
 }
 
@@ -96,6 +98,11 @@ event(EarlySpawned) Setup(with Main, mut Mover mover)
                             CharacterController { detectCollisions = false }, CollisionFilter, Target, Walker));
     mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, 90) }, Capsule { offset = float3(0, 1, 0) },
                             CharacterController, CollisionFilter, Target, Walker));
+    // 16: SimpleMove off a ledge 6 m high to x 2, z -70, and the wall that hangs there: its face at x 3.9, its foot 4.5 m up
+    Spawn(Body { type = BodyType.Static, position = float3(0, 3, -70) }, Box { size = float3(4, 6, 4) });
+    Spawn(Body { type = BodyType.Static, position = float3(4, 7, -70) }, Box { size = float3(0.2, 5, 4) });
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 6.08, -70) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController, Target, Walker { heading = along, simple = true, back = true }));
     for (int i = 0; i < 3; i++) mover.dropped.Add(Spawn(Body { position = float3(0, 4, 70 + 10 * i) }, Box { size = float3(1, 1, 1) }));
 }
 
@@ -111,7 +118,8 @@ system Walk(Physics physics, Time time, mut Walker walker, mut CharacterControll
 {
     if (walker.simple)
     {
-        target.position = physics.SimpleMove(controller, capsule, body.position, walker.heading * 6, time.dt);
+        float speed = walker.back && (controller.collisionFlags & 4) == 0 ? -6 : 6;
+        target.position = physics.SimpleMove(controller, capsule, body.position, walker.heading * speed, time.dt);
         target.moves = true;
         return;
     }
