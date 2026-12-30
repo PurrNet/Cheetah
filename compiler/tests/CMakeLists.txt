@@ -2487,6 +2487,8 @@ if(PURR_NODE)
         add_dependencies(purrc_e2e_${build} purrc_hidden_objects_game)
         add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
     endforeach()
+    add_test(NAME purrc_constants_carried
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/constants_carried_test.mjs" "${PURRC_PATH}" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_constants_carried.purr")
     add_test(NAME purrc_split_code_stable
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/split_code_test.mjs" "${PURRC_PATH}")
     # Every type in every place a game can keep it, with nothing else that uses it: C with no warning, or a refusal
@@ -2901,6 +2903,8 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_objects_carried PRIVATE purr_platform)
     purr_e2e_test(objects_carried_new LAYOUT) # ...to one whose new fields start with objects
     target_link_libraries(purrc_e2e_objects_carried_new PRIVATE purr_platform)
+    purr_e2e_test(objects_constants_carried LAYOUT) # ...and what it has of the game's constants, where the two builds say the same
+    target_link_libraries(purrc_e2e_objects_constants_carried PRIVATE purr_platform)
 endif()
 purr_e2e_test(objects_input)   # An input with a class in it: values on the way in, and one object for all of a tick in the match
 target_compile_definitions(purrc_e2e_objects_input PRIVATE PURR_MAKING_CHECKS)

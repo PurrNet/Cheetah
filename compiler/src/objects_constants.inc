@@ -43,7 +43,7 @@ static expr *constants_field(const checker *c, const int kept, const loc at)
     return e;
 }
 
-static int constants_add(checker *c, const type t, expr *value, const loc at)
+static int constants_add(checker *c, const type t, expr *value, const char *of, const loc at)
 {
     decl *const d = c->prog->object_constants;
     sb name = {0};
@@ -53,6 +53,7 @@ static int constants_add(checker *c, const type t, expr *value, const loc at)
     one.at = at;
     one.type = t;
     one.default_value = value;
+    one.kept_name = str_from(of);
     vec_push(d->fields, one);
     return d->fields.count;
 }
@@ -113,7 +114,9 @@ static void constants_kept(checker *c)
                 built_value(value, read_type(plain));
                 vec_push(rows->args, maybe ? row_maybe(maybe, value, f->at) : value);
             }
-            f->kept_as = constants_add(c, list_of(prog, maybe ? (type){TY_STRUCT, maybe} : t), rows, f->at);
+            sb name = {0};
+            sb_printf(&name, STR_FMT "." STR_FMT, STR_ARG(d->qualified), STR_ARG(f->name));
+            f->kept_as = constants_add(c, list_of(prog, maybe ? (type){TY_STRUCT, maybe} : t), rows, name.data, f->at);
         }
     }
     for (int i = 0; i < prog->decls.count; i++) {
@@ -133,7 +136,7 @@ static void constants_kept(checker *c)
         value->name = k->name;
         value->bind = k->asset && !k->build_fn ? BIND_ASSET : BIND_CONST;
         value->constant = k;
-        k->kept_as = constants_add(c, t, built_value(value, k->return_type), k->at);
+        k->kept_as = constants_add(c, t, built_value(value, k->return_type), str_to_cstr(k->qualified), k->at);
         if (k->build_fn) k->match_fn = value_function(c, k, "PurrMade", (type_ref *)r, prefab_copy_expr(k->build_fn->body->stmts.items[0]->value, k->unit, (str){0}, 0));
     }
     c->unit = was;
@@ -276,7 +279,7 @@ static void constant_cell_add(const checker *c, constant_cells *cells, constant_
     if (cell.written) vec_push(*cells, cell); // (One of Purr's own files copies)
 }
 
-static void constant_fill(checker *c, constant_cells *cells, int n);
+static void constant_filled(checker *c, constant_cells *cells, int n);
 
 // Those that `e` names come first
 static void constant_needs(checker *c, constant_cells *cells, const expr *e)
@@ -285,7 +288,7 @@ static void constant_needs(checker *c, constant_cells *cells, const expr *e)
     const int kept = constant_kept(e);
     int row = 0;
     if (kept && e->kind == E_MEMBER && e->object->enum_member) row = (int)(e->object->enum_member - e->object->type.decl->members.items);
-    for (int i = 0; kept && i < cells->count; i++) if (cells->items[i].kept == kept && (cells->items[i].row == row || (e->kind == E_MEMBER && !row))) constant_fill(c, cells, i);
+    for (int i = 0; kept && i < cells->count; i++) if (cells->items[i].kept == kept && (cells->items[i].row == row || (e->kind == E_MEMBER && !row))) constant_filled(c, cells, i);
     if (kept) return;
     for (int i = 0; i < e->args.count; i++) constant_needs(c, cells, e->args.items[i]);
     for (int i = 0; i < e->inits.count; i++) constant_needs(c, cells, e->inits.items[i].value);
@@ -296,7 +299,7 @@ static void constant_needs(checker *c, constant_cells *cells, const expr *e)
 }
 
 // `<the constants' object>.kept3 = [SWORD, SWORD];`, or a row's: `<...>.kept4[2] = STEPS;`
-static void constant_fill(checker *c, constant_cells *cells, const int n)
+static void constant_filled(checker *c, constant_cells *cells, const int n)
 {
     if (cells->items[n].done) return;
     cells->items[n].done = true;
@@ -318,7 +321,7 @@ static void constant_fill(checker *c, constant_cells *cells, const int n)
     check_stmt(c, fill);
     c->fills_constants = false;
     c->unit = was;
-    vec_push(c->prog->constants_rest, fill);
+    vec_push(c->prog->constants_rest, ((constant_fill){fill, cell.kept, !cell.row}));
 }
 
 // Once their values are checked. `const List<int> SAME = STEPS;` is the same list, whole
@@ -359,7 +362,7 @@ static void constants_rest(checker *c)
             }
         }
     }
-    for (int i = 0; i < cells.count; i++) constant_fill(c, &cells, i);
+    for (int i = 0; i < cells.count; i++) constant_filled(c, &cells, i);
 }
 
 // A constant that build code makes (build_check.inc) can have another's object in it, `const List<Item> STOCK = Doubled(SWORD);`,

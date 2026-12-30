@@ -409,6 +409,8 @@ typedef struct field {
     int last_of, last_part;
     bool plain_left; // It can come to hold the object it's in, so an inspector's value has none of it (plain.h)
     bool heard; // An object's: a local handler's code may read it, so an event's record has it (heard_heap_codegen.inc)
+    str kept_name; // Of the match's constants' one object: the constant it is, `STEPS`, or the data type's field, `Item.drops` (objects_constants.inc)
+    uint64_t kept_said; // ...and what the build says of it, once it's written: the name then has that too (constants_said)
     int kept_as; // A data type's, whose rows' objects the match has: which field of its constants' one has them, from 1 (objects_constants.inc)
     int object_at; // An input's, whose class the match has objects of: which field of decl.input_objects has them, from 1 (objects_inputs.inc)
 } field;
@@ -2419,6 +2421,14 @@ typedef struct constant_written {
     expr *written;
 } constant_written;
 
+// What fills in a constant, or a row's place in one, which holds another's object: which field of the constants' one it's in
+// (decl.kept_as), and whether it's the whole of that
+typedef struct constant_fill {
+    struct stmt *fill;
+    int kept;
+    bool whole;
+} constant_fill;
+
 // `by` reads the object the match has of a constant: which field of the constants' one (decl.kept_as)
 typedef struct constant_read {
     decl *by;
@@ -2626,7 +2636,7 @@ typedef struct program {
     decl *object_entry;        // ...PurrEntry<Key, T>, the object a map has for a key, made where it has none (objects_copied.inc)
     VEC(constant_written) constants_written; // Constants' and rows' values as they're written, those that name something
     bool input_objects; // Some input has a class the match has objects of (decl.input_objects)
-    VEC(stmt *) constants_rest; // What a match fills in of its constants once it has made them: those that hold another's object
+    VEC(constant_fill) constants_rest; // What a match fills in of its constants once it has made them: those that hold another's object
     VEC(constant_read) constant_reads; // Which code reads the match's object of a constant
     VEC(decl *) constants_made; // The constants whose code a match runs as it starts (decl.match_fn), each after those it reads
     decl *object_constants;    // ...PurrConstantObjects, what the match has of constants, or NULL when that's nothing (objects_constants.inc)

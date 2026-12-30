@@ -27,14 +27,15 @@ static void gen_build_constants(gen *g)
         const build_value *v = d->built;
         if (t.kind == TY_LIST) continue; // The pack's: a hidden asset (build_code.c, build_code_apply)
         if (t.kind == TY_STRING) {
-            sb_printf(o, "static const purr_str purr_const_%s = {", name);
+            sb_printf(o, "static const purr_str purr_const_%s __attribute__((unused)) = {", name);
             gen_c_raw_literal(o, (str){v && v->size ? (const char *)v->data : "", v ? (int)v->size : 0});
             sb_printf(o, ", %d, %d}; // " STR_FMT "\n", v ? (int)v->size : 0, v ? (int)v->chars : 0, STR_ARG(d->qualified));
             continue;
         }
         // A plain value: its bytes, as build code left them, which C reads as its type while compiling
         const int size = type_layout(t).size;
-        sb_printf(o, "static const union { uint8_t bytes[%d]; %s value; } purr_const_%s = {{", size > 0 ? size : 1, c_type(t), name);
+        // (Nothing may read it: a match makes its own object of one that has another constant's in it, decl.match_fill)
+        sb_printf(o, "static const union { uint8_t bytes[%d]; %s value; } purr_const_%s __attribute__((unused)) = {{", size > 0 ? size : 1, c_type(t), name);
         if (v && (int)v->size == size) put_c_bytes(o, v->data, v->size);
         else put_c_bytes(o, NULL, 0);
         sb_printf(o, "}}; // " STR_FMT "\n", STR_ARG(d->qualified));
@@ -134,12 +135,14 @@ static void gen_build_main(gen *g)
             if (d->match_fill) {
                 const bool active = g->stores_active;
                 g->stores_active = true;
+                g->constants_own = prog->local_objects;
                 g->indent = 2;
                 const made_by was = gen_by_given(g, by.data);
                 gen_stmt(g, d->match_fill);
                 g->by = was;
                 g->indent = 0;
                 g->stores_active = active;
+                g->constants_own = false;
             }
             sb_put(o, "    }\n");
             continue;

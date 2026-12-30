@@ -1357,49 +1357,137 @@ static void gen_local_lent(gen *g)
     sb_put(o, "    purr_text_use(match, own);\n}\n\n");
 }
 
-// ...those that hold another's object, once that is there
-static void gen_constants_rest(gen *g, sb *o)
+// Which field of the constants' object each constant or data type's field has, and what the build says of its value: `said`, 0
+// for one that nothing has (`const List<int> SAME = STEPS;` is STEPS's)
+static void constants_said(program *prog)
 {
-    const int indent = g->indent;
-    const sb code = g->c;
-    if (o != &g->c) g->c = *o;
-    g->indent = 1;
-    for (int i = 0; i < g->prog->constants_rest.count; i++) gen_stmt(g, g->prog->constants_rest.items[i]);
-    // (As build code makes them, in turn: gen_build_main)
-    for (int i = 0; !generating_build && i < g->prog->constants_made.count; i++) gen_stmt(g, g->prog->constants_made.items[i]->match_fill);
-    g->indent = indent;
-    if (o == &g->c) return;
-    *o = g->c;
-    g->c = code;
+    decl *const d = prog->object_constants;
+    if (!d) return;
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *k = prog->decls.items[i];
+        if (k->kind == DECL_CONST && k->kept_as) d->fields.items[k->kept_as - 1].kept_said = 1u;
+    }
+    for (int i = 0; i < prog->data_types.count; i++) {
+        const decl *shape = prog->data_types.items[i]->data_shape;
+        for (int n = 0; n < shape->fields.count; n++) if (shape->fields.items[n].kept_as) d->fields.items[shape->fields.items[n].kept_as - 1].kept_said = 1u;
+    }
+    for (int i = 0; i < d->fields.count; i++) {
+        field *f = &d->fields.items[i];
+        if (!f->kept_said) continue;
+        const decl *made = NULL;
+        for (int n = 0; n < prog->constants_made.count; n++) if (prog->constants_made.items[n]->kept_as == i + 1) made = prog->constants_made.items[n]->match_fn;
+        f->kept_said = program_value_said(prog, f->default_value, made);
+        f->kept_said += !f->kept_said;
+        // The world's layout calls it that, so another build's world has the objects of each constant of which the two say the
+        // same, and none of any other's (platform's migrate.c)
+        sb name = {0};
+        sb_printf(&name, STR_FMT "#%016llx", STR_ARG(f->kept_name), (unsigned long long)f->kept_said);
+        f->kept_name = str_from(name.data);
+    }
 }
 
-// What the match has of the game's constants (objects_constants.inc): made as it starts, and as a world comes that has none, from
-// before the game's code had such a constant. And what this machine's own code reads with no match, or in a match's event
+// The places of a constant's value `at` that say an object, or what holds some, with ` || ` between them
+static void gen_constant_places(sb *o, const type t, const char *at)
+{
+    const char *held = t.kind == TY_LIST || t.kind == TY_GRID ? "at" : t.kind == TY_MAP || t.kind == TY_SET ? "entries.at"
+                       : t.kind == TY_STRUCT && t.decl->is_shared ? "id" : NULL;
+    if (held) sb_printf(o, "%s%s.%s", o->len ? " || " : "", at, held);
+    else if (t.kind == TY_ARRAY || t.kind == TY_STRUCT) {
+        const bool array = t.kind == TY_ARRAY;
+        for (int i = 0; i < (array ? t.decl->array_length : t.decl->fields.count); i++) {
+            const field *f = &t.decl->fields.items[array ? 0 : i];
+            if (!type_has_shared(f->type)) continue;
+            sb place = {0};
+            if (array) sb_printf(&place, "%s.at[%d]", at, i);
+            else sb_printf(&place, "%s.%s", at, field_cname(f));
+            gen_constant_places(o, f->type, place.data);
+        }
+    }
+}
+
+// The code that makes the constants that aren't there: every one as a match starts, and in a world of another build's, those of
+// which that one said something else. `own`: this machine's own, in the stores in use
+static void gen_constants_fill(gen *g, const bool own)
+{
+    const program *prog = g->prog;
+    const decl *d = prog->object_constants;
+    sb *o = &g->c;
+    const char *name = type_cname(d), *row = own && prog->local_objects ? "1u | PURR_STORE_LOCAL" : "1u";
+    const made_by by = g->by;
+    const bool active = g->stores_active, was = g->constants_own;
+    const int indent = g->indent;
+    g->stores_active = own;
+    g->constants_own = own && prog->local_objects;
+    sb_put(o, "    const uint64_t purr_mark = purr_scratch_mark();\n    purr_store *const purr_constants = ");
+    gen_store_ptr(g, o, d->shared_index);
+    sb_printf(o, "%s;\n    if (!purr_store_is_alive(purr_constants, &purr_store_desc_%s, 1u)) {\n        %s purr_made = purr_snew_%s(",
+              g->constants_own ? "->local" : "", name, name, name);
+    gen_store_ptr(g, o, d->shared_index);
+    sb_printf(o, ", (purr_shared_data_%s){0}", name);
+    gen_by_given(g, "UINT64_C(0x9c2e4d17b3f8a601)");
+    gen_by_arg(g, o, true);
+    sb_printf(o, ");\n        purr_own_%s(&purr_made, %s);\n    }\n", name, g->constants_own ? "PURR_IN_LOCAL" : "PURR_IN_MATCH");
+    for (int i = 0; i < d->fields.count; i++) {
+        if (d->fields.items[i].kept_said) sb_printf(o, "    const bool purr_is%d = purr_constant_is(purr_constants, %du);\n", i, i);
+    }
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        bool later = false; // (And build code's are the build's plain values until gen_build_main has made each)
+        for (int n = 0; n < prog->constants_rest.count; n++) later |= prog->constants_rest.items[n].whole && prog->constants_rest.items[n].kept == i + 1;
+        for (int n = 0; !generating_build && n < prog->constants_made.count; n++) later |= prog->constants_made.items[n]->kept_as == i + 1;
+        if (later || !f->kept_said) continue;
+        sb each = {0};
+        sb_printf(&each, "UINT64_C(0x%016llx)", (unsigned long long)f->kept_said);
+        gen_by_given(g, each.data);
+        sb_printf(o, "    if (!purr_is%d) {\n        const %s purr_v = ", i, c_type(f->type));
+        gen_value_of(g, o, f->default_value, f->type);
+        sb_printf(o, ";\n        purr_sset_%s_%s(", name, field_cname(f));
+        gen_store_ptr(g, o, d->shared_index);
+        sb_printf(o, ", (%s){%s}, purr_v);\n    }\n", name, row);
+    }
+    g->indent = 2;
+    for (int i = 0; i < prog->constants_rest.count + (generating_build ? 0 : prog->constants_made.count); i++) {
+        const bool rest = i < prog->constants_rest.count;
+        const decl *k = rest ? NULL : prog->constants_made.items[i - prog->constants_rest.count];
+        const int kept = (rest ? prog->constants_rest.items[i].kept : k->kept_as) - 1;
+        sb each = {0};
+        sb_printf(&each, "UINT64_C(0x%016llx)", (unsigned long long)d->fields.items[kept].kept_said ^ ((unsigned long long)i + 1u));
+        gen_by_given(g, each.data);
+        sb_printf(o, "    if (!purr_is%d) {\n", kept);
+        gen_stmt(g, rest ? prog->constants_rest.items[i].fill : k->match_fill);
+        sb_put(o, "    }\n");
+    }
+    g->indent = indent;
+    g->by = by;
+    g->stores_active = active;
+    g->constants_own = was;
+    sb_put(o, "    purr_scratch_reset(purr_mark);\n");
+}
+
+// What the match has of the game's constants (objects_constants.inc): made as it starts, and as a world comes that lacks some,
+// from a build that said something else of them. And what this machine's own code reads with no match, or in a match's event
 static void gen_constant_objects(gen *g)
 {
     const decl *d = g->prog->object_constants;
     if (!d) return;
     sb *o = &g->c;
     const char *name = type_cname(d);
-    const made_by by = gen_by_given(g, "UINT64_C(0x9c2e4d17b3f8a601)");
-    sb_printf(o, "static void purr_constants_start(purr_world *purr_w)\n{\n    const uint64_t purr_mark = purr_scratch_mark();\n    %s purr_made = ", name);
-    gen_value(g, o, d, NULL, 0);
-    sb_printf(o, ";\n    purr_own_%s(&purr_made, PURR_IN_MATCH);\n", name);
-    gen_constants_rest(g, o);
-    g->by = by;
-    sb_put(o, "    purr_scratch_reset(purr_mark);\n}\n\n");
+    sb_printf(o, "// Whether constant number `n` is there: a world of another build's that has it has its objects\n"
+                 "static bool purr_constant_is(const purr_store *st, const uint32_t n)\n{\n    switch (n) {\n");
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        if (!f->kept_said) continue;
+        sb places = {0};
+        gen_constant_places(&places, f->type, "v");
+        sb_printf(o, "    case %du: { const %s v = purr_sget_%s_%s(st, (%s){1u}); return %s; }\n", i, c_type(f->type), name, field_cname(f), name, places.data);
+    }
+    sb_put(o, "    default: return true;\n    }\n}\n\nstatic void purr_constants_start(purr_world *purr_w)\n{\n");
+    gen_constants_fill(g, false);
+    sb_put(o, "}\n\n");
     const int stores = g->prog->shared_structs.count, s = d->shared_index;
-    sb_printf(o, "// ...in the stores in use, which have this machine's own beside them\n"
-                 "static void purr_constants_beside(void)\n{\n    const uint64_t purr_mark = purr_scratch_mark();\n    %s purr_made = ", name);
-    const bool active = g->stores_active;
-    g->stores_active = true;
-    gen_by_given(g, "UINT64_C(0x9c2e4d17b3f8a601)");
-    gen_value(g, o, d, NULL, 0);
-    sb_printf(o, ";\n    purr_own_%s(&purr_made, %s);\n", name, g->prog->local_objects ? "PURR_IN_LOCAL" : "PURR_IN_MATCH");
-    gen_constants_rest(g, o);
-    g->stores_active = active;
-    g->by = by;
-    sb_put(o, "    purr_scratch_reset(purr_mark);\n}\n\n");
+    sb_put(o, "// ...in the stores in use, which have this machine's own beside them\nstatic void purr_constants_beside(void)\n{\n");
+    gen_constants_fill(g, true);
+    sb_put(o, "}\n\n");
     if (g->prog->local_objects) sb_printf(o, "PURR_HELPER void purr_local_constants_start(purr_local *l)\n{\n    purr_store *const stores = purr_active_stores;\n"
                  "    purr_store beside[%d];\n    purr_stores_beside(beside, NULL, l->purr_stores, purr_store_descs, %du);\n    purr_stores_use(beside);\n"
                  "    for (uint32_t i = 0; i < %du; i++) l->purr_stores[i].now = PURR_STORE_FIXED;\n"
@@ -1572,8 +1660,9 @@ static void gen_shared_rebuild_refs(gen *g, const bool local)
     // Another world can be the one in use: what a scene is prepared in, whose copies are unpacked beside it as it goes. And
     // its constants, for one that comes from a build that had none, or others (platform's migrate.c)
     for (int again = 0; again < (fixed ? 2 : 1); again++) {
-        if (again) sb_printf(o, "static bool purr_%sconstants_again(%s *w)\n{\n    if (purr_store_is_alive(&w->purr_stores[%du], &purr_store_desc_%s, 1u)) return true;\n",
-                             side, world, fixed->shared_index, type_cname(fixed));
+        if (again) sb_printf(o, "static bool purr_%sconstants_again(%s *w)\n{\n    bool all = purr_store_is_alive(&w->purr_stores[%du], &purr_store_desc_%s, 1u);\n"
+                                "    for (uint32_t i = 0; all && i < %du; i++) all = purr_constant_is(&w->purr_stores[%du], i);\n    if (all) return true;\n",
+                             side, world, fixed->shared_index, type_cname(fixed), fixed->fields.count, fixed->shared_index);
         else sb_printf(o, "static bool purr_rebuild_%srefs(%s *w)\n{\n", local ? "local_" : "store_", world);
         sb_put(o, "    purr_store *const stores = purr_active_stores;\n");
         if (prog->uses_heap) sb_printf(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const local = purr_world_heaps[PURR_IN_LOCAL];\n"

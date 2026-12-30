@@ -316,6 +316,7 @@ typedef struct gen {
     bool stores_active; // The code has no name for the match's stores: they're the ones in use (gen_store_ptr)
     bool no_objects; // What it writes a default of has none of the objects a new one makes (gen_missing)
     bool no_match;   // ...nor one of the game's constants', for there is no match to have it
+    bool constants_own; // It fills in this machine's own of those, beside the match's stores
     const decl *routine; // The method or function being generated: a mut method's fields are purr_self->
     const borrow_variant *borrow;
     VEC(borrow_variant *) borrows;
@@ -996,7 +997,7 @@ static void gen_constant_objects(gen *g);
 static void gen_input_objects_type(gen *g, sb *o);
 static void gen_input_objects_start(gen *g);
 static void gen_input_objects(gen *g);
-static void gen_constants_rest(gen *g, sb *o);
+static void constants_said(program *prog);
 static void gen_shared_store_accessors(gen *g);
 static void gen_whole(gen *g);
 static bool gen_whole_body(gen *g, const decl *m);
@@ -7277,6 +7278,10 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             break;
         }
         // Synthesized numeric defaults are constants without a receiver.
+        if (g->constants_own && e->type.decl == g->prog->object_constants) {
+            sb_printf(o, "((%s){1u | PURR_STORE_LOCAL})", type_cname(e->type.decl));
+            break;
+        }
         if (e->c_constant) {
             sb_put(o, strcmp(e->c_constant, "purr_match_seed") == 0 ? match_seed(g) : e->c_constant);
             break;
@@ -39761,8 +39766,8 @@ static void gen_layout_fields(sb *o, const layout_refs *refs, const decl *d, con
         // Its handles say which heap its blocks are in (decl.heap_id): in a
         // build where that's another, the field starts again rather than
         // carry handles into a heap that hasn't their blocks
-        gen_layout_field(o, refs, f->name, f->type, d->kinds && k == d->kind_field - 1 ? d : NULL, at.data, size.data,
-                         type_has_text(f->type) ? (unsigned)d->heap_id : 0u, f->hidden, !d->optional_of);
+        gen_layout_field(o, refs, f->kept_said ? f->kept_name : f->name, f->type, d->kinds && k == d->kind_field - 1 ? d : NULL, at.data, size.data,
+                         type_has_text(f->type) ? (unsigned)d->heap_id : 0u, f->hidden, !d->optional_of && !f->kept_said);
     }
     sb_put(o, "};\n\n");
 }
@@ -39806,6 +39811,10 @@ static void gen_layout_defaults(gen *g, const decl *d, const int i)
 {
     sb *o = &g->c;
     const char *name = d->is_shared ? shared_data_name(d) : type_cname(d);
+    if (d == g->prog->object_constants) { // Those a world lacks are made as it comes (purr_constants_again)
+        sb_printf(o, "static void purr_layout_defaults%d(void *value)\n{\n    *(%s *)value = (%s){0};\n}\n\n", i, name, name);
+        return;
+    }
     path_list paths = {0};
     text_paths(d, "", &paths);
     sb value = {0};
@@ -39866,7 +39875,7 @@ static void gen_layout_whole(gen *g, const layout_refs *refs)
     for (int i = 0; i < all; i++) {
         const int object = i - refs->types.count - refs->helds.count;
         const decl *d = i < refs->types.count ? refs->types.items[i] : object >= 0 ? g->prog->shared_structs.items[object] : NULL;
-        const bool has = d && (object >= 0 || !d->is_shared) && default_has_objects(d, 0);
+        const bool has = d && d != g->prog->object_constants && (object >= 0 || !d->is_shared) && default_has_objects(d, 0); // (Constants: the world's own code)
         if (has) {
             if (!any) {
                 sb_put(o, "static const void *purr_layout_object_field(const uint32_t store, uint32_t id, const uint32_t field)\n{\n"
@@ -40554,13 +40563,10 @@ bool codegen(program *prog, const codegen_options *opts)
     for (const char *p = types ? types : g.h.data; *p; p++) g.game_hash = (g.game_hash ^ (uint8_t)*p) * 0x100000001B3ull;
     // ...and what the match has of the game's constants, which a world keeps: a build where one says something else makes them
     // again, as it carries the world over
-    if (prog->object_constants) {
-        sb constants = {0};
-        const made_by was = gen_by_given(&g, "0"); // (Read alone, never run)
-        gen_value(&g, &constants, prog->object_constants, NULL, 0);
-        gen_constants_rest(&g, &constants);
-        g.by = was;
-        for (const char *p = constants.data; p && *p; p++) g.game_hash = (g.game_hash ^ (uint8_t)*p) * 0x100000001B3ull;
+    constants_said(prog);
+    for (int i = 0; prog->object_constants && i < prog->object_constants->fields.count; i++) {
+        const str of = prog->object_constants->fields.items[i].kept_name;
+        for (int k = 0; k < of.len; k++) g.game_hash = (g.game_hash ^ (uint8_t)of.ptr[k]) * 0x100000001B3ull;
     }
     // ...and its types' alone: the same of the header up to its archetypes
     const char *types_end = g.h.data + (g.types_end ? g.types_end : g.h.len);

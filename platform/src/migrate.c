@@ -1469,14 +1469,17 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     for (uint32_t k = 0; ok && k < store_count; k++) {
         const int32_t type = tw->attached[attached_count + k].type;
         c.stores[k].type = &to_layout->types[type];
-        if (strcmp(to_layout->types[type].name, "PurrConstantObjects#object") == 0) { // The constants are the new code's
-            c.store_count = k + 1u;
-            continue;
-        }
         for (uint32_t t = 0; t < old.store_count; t++) {
             if (c.types[type] >= 0 && old.stores[t].type == &from_layout->types[c.types[type]]) c.stores[k].was = &old.stores[t];
         }
         c.store_count = k + 1u;
+    }
+    // This machine's own copies of the game's constants say they're that where its objects say when each was made
+    // (PURR_STORE_FIXED): from a build whose objects said none, the constants are made again
+    bool unsaid = false;
+    for (uint32_t k = 0; c.own && k < c.store_count; k++) unsaid |= c.stores[k].was && lends(c.stores[k].type) && !lends(c.stores[k].was->type);
+    for (uint32_t k = 0; unsaid && k < c.store_count; k++) {
+        if (strcmp(c.stores[k].type->name, "PurrConstantObjects#object") == 0) c.stores[k].was = NULL;
     }
 
     // A scene that's gone takes the match with it, or forced, its entities alone
