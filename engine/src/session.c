@@ -22,6 +22,7 @@
 #include "recipient_delta.h"
 #include "recipient_needs.h"
 #include "recipient_records.h"
+#include "packets.h"
 #include "share_stream.h"
 
 // Every datagram starts with a header: "PU", the protocol version and a type.
@@ -133,7 +134,7 @@
 // the world's pages, says which of them its world lacks, and gets those.
 
 #define MAGIC 0x5449u // "TI"
-#define PROTOCOL 40u
+#define PROTOCOL 41u
 #define HEADER_CONNECTED_BIT 0x80u
 // On a CLIENT's or a SERVER's type: its sender's own connection brings everything (purr_transport.reliable). Two
 // machines that meet through a relay each know their own way to it alone, and what either says arrives only where
@@ -164,7 +165,7 @@ enum {
 };
 
 enum { MSG_HELLO = 1, MSG_WELCOME, MSG_REFUSE, MSG_CHUNK, MSG_CLIENT, MSG_SERVER, MSG_BYE, MSG_HANDOVER, MSG_COMMAND,
-       MSG_UPLOAD, MSG_DOWNLOAD, MSG_LOCAL_INTEREST, MSG_LOCAL_DATA, MSG_SPARE, MSG_SHARE, MSG_WAIT };
+       MSG_UPLOAD, MSG_DOWNLOAD, MSG_PACKET_TYPES, MSG_PACKET, MSG_SPARE, MSG_SHARE, MSG_WAIT };
 // What a SERVER says of the player's upload: nothing, the chunks it has of
 // one on its way, or that one is whole (and the number of its download)
 enum { UPLOAD_NONE = 0, UPLOAD_PART = 1, UPLOAD_WHOLE = 2 };
@@ -610,7 +611,10 @@ _Static_assert(LACKS_BYTES == 512u && CHUNK_WORDS == 8u, "CLIENT_OWN_MOST counts
 _Static_assert(CLIENT_OWN_MOST + 64 <= PURR_NET_MTU_LEAST, "a CLIENT's own part, and an input, fit the least datagram");
 _Static_assert(CLIENT_PLAYING_MOST == PURR_CLIENT_BEFORE_INPUTS, "purr/net.h's purr_input_room counts what this file sends");
 _Static_assert(HEADER_BYTES + 2u + PURR_MESSAGE_BYTES <= PURR_NET_MTU_LEAST, "a goodbye and its message fit the least datagram");
-_Static_assert(HEADER_BYTES + 5u + 8u + PURR_LOCAL_DATA_BYTES <= PURR_NET_MTU_LEAST, "local data fits the least datagram");
+#define PACKET_TO_BYTES (PURR_NET_MTU_LEAST - HEADER_BYTES - 4u - 5u - PURR_PACKET_BYTES) // Whom one datagram of a packet names
+_Static_assert(HEADER_BYTES + 5u + 4u + PURR_PACKET_BYTES <= PURR_NET_MTU_LEAST, "a packet and its sender fit the least datagram");
+_Static_assert(PACKET_TO_BYTES >= 128u && PACKET_TO_BYTES < PURR_NET_MTU_LEAST, "a packet and whom it's for fit the least datagram");
+_Static_assert(HEADER_BYTES + 1u + 4u * PURR_PACKET_TYPES <= PURR_NET_MTU_LEAST, "the types a machine hears fit the least datagram");
 _Static_assert(SERVER_OWN_MOST + PIECE_OWN_MOST <= PART_ROOM, "a tick's piece fits a SERVER with its own part");
 _Static_assert(CHUNK_OWN <= PART_ROOM && SPARE_OWN <= PART_ROOM, "a chunk fits its datagram");
 _Static_assert(UPLOAD_OWN_MOST <= PART_ROOM && DOWNLOAD_OWN_MOST <= PART_ROOM, "a big command's chunk fits its datagram");
@@ -1643,8 +1647,10 @@ typedef struct connection {
     bool greeted;
     bool new_player; // A new reservation goes away if it never writes back
     bool welcoming;  // It said hello and hasn't written back yet: welcomed every update until it does
-    double local_until; // A local-data subscription's lease; zero without one
-    double local_credit, local_time; // Bounded local-data relay work per sender
+    uint32_t *hears; // The types of packets it hears, PURR_PACKET_TYPES at most: NULL until it says some
+    uint32_t hear_count;
+    double hears_until;    // ...which it says again and again
+    purr_packet_credit packets; // What the server passes on of its own
     share_stream share; // The tools' messages with it (purr_session_share)
 
     // The world it's being sent
@@ -2319,6 +2325,8 @@ struct purr_server {
     struct injected *injected;
     uint32_t injected_count, injected_room;
     purr_player_set admitted; // Players of a sharded world it takes though closed (purr_server_admit)
+    bool carries;             // Its players' packets are for other servers' too (purr_server_carry_packets)...
+    purr_writer carried;      // ...and these, each its size, its sender and what they sent, wait to be taken to them
     // Its players on transports[0] (`local`) are its session's own, whose
     // worlds are its own (purr_client.mirror): nothing is sent or worked out
     // for them that only a world of their own would need (mirrors)
@@ -3405,6 +3413,7 @@ static void free_connection(purr_server *s, connection *c)
     free(c->verified_world);
     free_commands(&c->commands);
     share_free(&c->share);
+    free(c->hears);
     early_sent_free(c);
     early_stale(s);
     memset(c, 0, sizeof *c);
@@ -4301,7 +4310,7 @@ static void on_client(purr_server *s, connection *c, purr_reader *r)
         if (repair_tick == c->frame_ack + 1u && repair_tick <= s->tick && own_run_said != OWN_NONE) {
             // Against its own run, once it's known: it goes to the tick that goes to, so no stream has to catch up with
             // the ticks since. That's where the server was likely to be by now, so it may be a tick or two from there
-            const bool soon = own && (own->to <= s->tick || own->to - s->tick <= s->desc.tick_rate / 4u);
+            const bool soon = own && (s->ended || own->to <= s->tick || own->to - s->tick <= s->desc.tick_rate / 4u);
             if (soon && !c->sending && !c->whole_wanted) {
                 c->repair_pending = own->to;
                 c->repair_pending_stream = false;
@@ -4451,36 +4460,103 @@ static void on_upload(purr_server *s, connection *c, purr_reader *r)
     stop_upload(c);
 }
 
-static void on_local_data(purr_server *s, connection *c, purr_reader *r, const bool interest)
+// The types of packets a player's machine hears from now on: how many, and each
+static void on_packet_types(purr_server *s, connection *c, purr_reader *r)
 {
-    const uint32_t player = (uint32_t)(c - s->connections);
-    if (!c->greeted || s->ended) return;
-    if (interest) {
-        const uint8_t enabled = purr_read_u8(r);
-        if (r->failed || r->at != r->size || enabled > 1u) return;
-        c->local_until = enabled ? s->now + 1.5 : 0.0;
-        return;
-    }
+    uint32_t types[PURR_PACKET_TYPES];
+    const uint32_t count = purr_read_u8(r);
+    if (!c->greeted || s->ended || count > PURR_PACKET_TYPES) return;
+    for (uint32_t i = 0; i < count; i++) types[i] = purr_read_u32(r);
+    if (r->failed || r->at != r->size) return;
+    if (count && !c->hears) c->hears = malloc(sizeof types);
+    c->hear_count = c->hears ? count : 0u;
+    if (c->hear_count) memcpy(c->hears, types, count * sizeof *types);
+    c->hears_until = s->now + PACKETS_HEARD_FOR;
+}
+
+static void pass_to(purr_server *s, const uint32_t from, const uint32_t player, const uint32_t type, const uint8_t *bytes,
+                    const uint32_t size)
+{
+    const connection *to = &s->connections[player];
+    if (player == from || !to->used || !to->greeted || to->hears_until <= s->now
+        || !packet_heard(to->hears, to->hear_count, type)) return;
+    uint8_t data[PURR_NET_MTU];
+    purr_writer w = {data, sizeof data, 0, false, false};
+    authenticated_header(&w, MSG_PACKET, s->cookies[player], to->nonce);
+    purr_write_varint(&w, from + 1u);
+    purr_write_u32(&w, type);
+    purr_write_bytes(&w, bytes, size);
+    send_packet(&s->desc.transports[to->transport], to->address, &w, &s->traffic);
+}
+
+// A packet as its sender wrote it: its type, how many players it's for (0: everyone), each by index, and what it says.
+// False, and `r` where it was, for what isn't one.
+static bool packet_whole(const purr_server *s, purr_reader *r)
+{
+    purr_reader all = *r;
+    purr_read_u32(&all);
+    const uint32_t count = purr_read_varint(&all);
+    if (all.failed || count > all.size - all.at) return false;
+    for (uint32_t i = 0; i < count; i++) if (purr_read_varint(&all) >= s->players) return false;
+    return !all.failed && all.size - all.at <= PURR_PACKET_BYTES;
+}
+
+// ...to those of this server's players who hear it
+static void pass_packet(purr_server *s, const uint32_t from, purr_reader *r)
+{
+    const uint32_t type = purr_read_u32(r), count = purr_read_varint(r);
+    purr_reader named = *r;
+    for (uint32_t i = 0; i < count; i++) purr_read_varint(r);
+    const uint8_t *bytes = r->data + r->at;
     const uint32_t size = r->size - r->at;
-    if (!size || size > PURR_LOCAL_DATA_BYTES || c->local_until <= s->now) return;
-    if (s->now > c->local_time) {
-        c->local_credit += (s->now - c->local_time) * 60.0;
-        if (c->local_credit > 4.0) c->local_credit = 4.0;
-        c->local_time = s->now;
+    if (!count) for (uint32_t i = 0; i < s->players; i++) pass_to(s, from, i, type, bytes, size);
+    for (uint32_t i = 0; i < count; i++) pass_to(s, from, purr_read_varint(&named), type, bytes, size);
+}
+
+static void on_packet(purr_server *s, connection *c, purr_reader *r)
+{
+    if (!c->greeted || s->ended || !packet_whole(s, r)) return;
+    if (packet_credit_now(&c->packets, s->now, PACKETS_PASSED_PER_SECOND, PACKETS_PASSED_BURST) < 1.0) return;
+    c->packets.left -= 1.0;
+    const uint32_t from = (uint32_t)(c - s->connections), size = r->size - r->at;
+    // The match's other servers have players of theirs to pass it to (purr_server_carry_packets)
+    if (s->carries && s->carried.size + 4u + 5u + size <= PACKETS_CARRIED_BYTES) {
+        uint32_t from_bytes = 1u;
+        for (uint32_t v = from; v >= 0x80u; v >>= 7) from_bytes++;
+        s->carried.grows = true;
+        purr_write_u32(&s->carried, from_bytes + size);
+        purr_write_varint(&s->carried, from);
+        purr_write_bytes(&s->carried, r->data + r->at, size);
+        if (s->carried.overflow) purr_out_of_memory();
     }
-    if (c->local_credit < 1.0) return;
-    c->local_credit -= 1.0;
-    for (uint32_t i = 0; i < s->players; i++) {
-        const connection *to = &s->connections[i];
-        if (i == player || !to->used || !to->greeted || to->local_until <= s->now) continue;
-        uint8_t data[PURR_NET_MTU];
-        purr_writer w = {data, sizeof data, 0, false, false};
-        authenticated_header(&w, MSG_LOCAL_DATA, s->cookies[i], to->nonce);
-        purr_write_varint(&w, player + 1u);
-        purr_write_u64(&w, s->digests[player]);
-        purr_write_bytes(&w, r->data + r->at, size);
-        send_packet(&s->desc.transports[to->transport], to->address, &w, &s->traffic);
+    pass_packet(s, from, r);
+}
+
+void purr_server_carry_packets(purr_server *s, const bool on)
+{
+    s->carries = on;
+    if (!on) s->carried.size = 0;
+}
+
+const uint8_t *purr_server_carried_packets(purr_server *s, uint32_t *size)
+{
+    *size = s->carried.size;
+    s->carried.size = 0; // Its bytes stay until the next packet comes
+    return s->carried.data;
+}
+
+bool purr_server_hand_packets(purr_server *s, const uint8_t *data, const uint32_t size)
+{
+    purr_reader r = {data, size, 0, false};
+    while (r.at < r.size) {
+        const uint32_t n = purr_read_u32(&r);
+        purr_reader one = {purr_read_bytes(&r, n), n, 0, false};
+        if (r.failed) return false;
+        const uint32_t from = purr_read_varint(&one);
+        if (one.failed || from >= s->players || !packet_whole(s, &one)) return false;
+        if (!s->ended) pass_packet(s, from, &one);
     }
+    return true;
 }
 
 // The tools' messages (share_stream.h), either way: what has come to the sender, and a chunk where there is one
@@ -4551,8 +4627,8 @@ static void server_receive(purr_server *s, const uint32_t transport)
             on_other_protocol(s, transport, from, data, size);
             continue;
         }
-        if (type != MSG_CLIENT && type != MSG_COMMAND && type != MSG_UPLOAD && type != MSG_LOCAL_INTEREST
-            && type != MSG_LOCAL_DATA && type != MSG_SHARE && type != MSG_BYE) continue;
+        if (type != MSG_CLIENT && type != MSG_COMMAND && type != MSG_UPLOAD && type != MSG_PACKET_TYPES
+            && type != MSG_PACKET && type != MSG_SHARE && type != MSG_BYE) continue;
         const uint64_t tag = purr_read_u64(&r);
         if (r.failed) continue;
         connection *c = find_connection(s, transport, from);
@@ -4570,7 +4646,8 @@ static void server_receive(purr_server *s, const uint32_t transport)
             on_client(s, c, &r);
         } else if (type == MSG_COMMAND) on_command(s, c, &r);
         else if (type == MSG_UPLOAD) on_upload(s, c, &r);
-        else if (type == MSG_LOCAL_INTEREST || type == MSG_LOCAL_DATA) on_local_data(s, c, &r, type == MSG_LOCAL_INTEREST);
+        else if (type == MSG_PACKET_TYPES) on_packet_types(s, c, &r);
+        else if (type == MSG_PACKET) on_packet(s, c, &r);
         else if (type == MSG_SHARE) {
             if (s->sharing && c->greeted && !c->local) on_share(share_of(&c->share, c->nonce), &r, PURR_SHARE_ANSWER_BYTES);
         } else if (type == MSG_BYE && r.at == r.size) drop_connection(s, c);
@@ -7261,6 +7338,7 @@ void purr_server_destroy(purr_server *s)
     purr_event_log_free(&s->start_heard);
     free(s->scratch);
     free(s->received_inputs.data);
+    free(s->carried.data);
     free_server_tick_scratch(s);
     free(s->packed);
     free(s->server_last);
@@ -7516,6 +7594,13 @@ void purr_server_update(purr_server *s, const double now)
         // asked again or needs none)
         if (c->repair_pending_own && c->repair_pending
             && (c->said_run->from != c->frame_ack || c->said_run->to != c->repair_pending)) c->repair_pending = 0;
+        // (...and one of a run that goes past the match's last tick, where the server was likely to be by now, would wait
+        // for a tick that never comes: it's put right as of the last one, whole, which its run says nothing about)
+        if (waits && c->repair_pending_own && c->repair_pending > s->tick) {
+            c->repair_pending = s->tick;
+            c->repair_pending_own = false;
+            c->repair_pending_stream = false;
+        }
         if (!c->used || c->welcoming || c->making || c->whole_wanted || !c->repair_pending
             || (c->repair_pending_own && c->repair_pending > s->tick)
             || (c->repair_pending_stream && c->repair_gap > 1u && s->tick - c->repair_streamed < c->repair_gap)) continue;
@@ -7869,17 +7954,17 @@ struct purr_client {
     uint32_t prepared_count, prepared_room;
     purr_client_desc desc;
     struct consensus_client *consensus; // Only the local transport can opt in, never a packet.
+    packet_port *packets; // Its session's: NULL for a client with none
     struct early_inputs *early; // The others' inputs before their ticks run: NULL in a match without them (session_early.h)
-    purr_local_data_fn local_receive;
-    void *local_user;
     // Its session's, for a recorder (purr_session_record): each tick it confirms from the server's frame, as a
     // journal record of it (journal_tick's: the frame and the downloads it names), with the worlds before and after
     void (*journal)(void *user, uint32_t tick, const uint8_t *record, uint32_t size, const void *before, const void *after);
     void *journal_user;
     uint32_t history_cut; // As of the latest world sent, including a late join after a cut
     bool journal_restart;
-    bool local_subscribed;
-    double local_sent;
+    uint32_t packets_said; // The types this machine hears, as it last said them (packet_port.serial), and when
+    double packets_said_at;
+    bool relay_packets;    // Its room's relay passes packets on (session_consensus.h)
     bool sharing; // Its session's (purr_session_share), and the tools' messages with the server
     share_stream share;
     // ...or in a match with no host, with each player's tool, passed on by the room (session_consensus.h)
@@ -8174,6 +8259,11 @@ struct purr_client {
     // confirmed tick runs over it.
     uint32_t far_since;
     void *near_kept;
+    // The confirmed world with what's far tagged, to draw while no tick is predicted (drawn_world): the tick it's of, and
+    // the update it was made in. 0: none
+    void *far_drawn;
+    uint32_t far_drawn_tick;
+    uint64_t far_drawn_update;
     double slack_since;    // Since when it's had room to spare, to take delay back after a while
     double delay_hold_until; // No change of delay until then: the last one takes a round trip to show
 
@@ -8252,6 +8342,34 @@ struct purr_client {
     // so a tick it runs again tells them nothing twice (purr/events.h)
     purr_hearing hearing;
 };
+
+// A packet that came, where this machine hears its type: from another player, as a changed server could say anything
+static void take_packet(purr_client *c, const purr_player_id sender, const uint32_t type, const uint8_t *data, const uint32_t size)
+{
+    const packet_port *port = c->packets;
+    if (!port || !port->receive || size > PURR_PACKET_BYTES || sender.id == (uint32_t)(c->player + 1)
+        || !packet_heard(port->types, port->type_count, type)) return;
+    port->receive(port->user, sender, type, data, size);
+}
+
+// The types of packets this machine hears, to its server: as they change, and again and again, as that may be lost
+static void say_packet_types(purr_client *c)
+{
+    // In a match several servers run, one of them brings a player's packets: its home's, and the one that was before
+    // is told that this machine hears nothing of it any more
+    static const packet_port nothing = {0};
+    const packet_port *port = c->packets ? c->packets : &nothing;
+    if (c->packets_said == port->serial && (!port->type_count || c->now - c->packets_said_at < PACKETS_HEARD_EVERY)) return;
+    uint8_t data[HEADER_BYTES + 1u + 4u * PURR_PACKET_TYPES];
+    purr_writer w = {data, sizeof data, 0, false, false};
+    authenticated_header(&w, MSG_PACKET_TYPES, c->cookie, c->nonce);
+    purr_write_u8(&w, (uint8_t)port->type_count);
+    for (uint32_t i = 0; i < port->type_count; i++) purr_write_u32(&w, port->types[i]);
+    send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
+    c->packets_said = port->serial;
+    c->packets_said_at = c->now;
+}
+
 
 // The words of a server that never answered, or stopped: where it was, and what to check
 static void say_unanswered(purr_client *c, const double patience)
@@ -8513,6 +8631,10 @@ static void drop_taken(purr_client *c)
     c->repair_candidate_world = NULL;
     c->repair_candidate_waiting = false;
     drop_own_run(c->game, &c->own);
+    free_world(c->game, c->far_drawn);
+    free(c->far_drawn);
+    c->far_drawn = NULL;
+    c->far_drawn_update = 0;
 }
 
 static void read_frame_names(const purr_client *c, pending_frame *f);
@@ -9434,7 +9556,7 @@ static void client_receive(purr_client *c)
             r = (purr_reader){data, size, 4, false};
         }
         if (type == MSG_CHUNK || type == MSG_SPARE || type == MSG_DOWNLOAD || type == MSG_SERVER || type == MSG_HANDOVER
-            || type == MSG_LOCAL_DATA || type == MSG_SHARE || type == MSG_BYE) {
+            || type == MSG_PACKET || type == MSG_SHARE || type == MSG_BYE) {
             const uint64_t tag = purr_read_u64(&r);
             const uint64_t expected = c->welcomed ? c->cookie : c->desc.cookie;
             if (r.failed || tag != session_tag(expected, c->nonce) || (!c->welcomed && type != MSG_BYE)) continue;
@@ -9455,14 +9577,11 @@ static void client_receive(purr_client *c)
             if (c->state == PURR_SESSION_OFFLINE) return;
             continue;
         case MSG_HANDOVER: on_handover(c, &r); break;
-        case MSG_LOCAL_DATA: {
+        case MSG_PACKET: {
             const purr_player_id sender = {purr_read_varint(&r)};
-            const uint64_t connection = purr_read_u64(&r);
-            if (r.failed || !sender.id || sender.id > c->players
-                || sender.id == c->player + 1u || !connection || r.size == r.at
-                || r.size - r.at > PURR_LOCAL_DATA_BYTES || !c->loaded
-                || c->state != PURR_SESSION_CONNECTED || !c->local_receive) break;
-            c->local_receive(c->local_user, sender, connection, r.data + r.at, r.size - r.at);
+            const uint32_t packet = purr_read_u32(&r);
+            if (r.failed || !sender.id || sender.id > c->players || !c->loaded || c->state != PURR_SESSION_CONNECTED) break;
+            take_packet(c, sender, packet, r.data + r.at, r.size - r.at);
             break;
         }
         case MSG_SHARE:
@@ -12587,16 +12706,7 @@ static void run_client(purr_client *c, const double now)
     if (c->loaded) settle_verified_view(c);
     send_client(c, fresh);
     send_commands(c);
-    const bool listening = c->local_receive != NULL && c->state == PURR_SESSION_CONNECTED;
-    if (c->loaded && (listening != c->local_subscribed || (listening && now - c->local_sent >= 0.5))) {
-        uint8_t data[20];
-        purr_writer w = {data, sizeof data, 0, false, false};
-        authenticated_header(&w, MSG_LOCAL_INTEREST, c->cookie, c->nonce);
-        purr_write_u8(&w, listening ? 1u : 0u);
-        send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
-        c->local_subscribed = listening;
-        c->local_sent = now;
-    }
+    if (c->loaded && c->state == PURR_SESSION_CONNECTED) say_packet_types(c);
     adjust_delay(c);
     if (c->state == PURR_SESSION_CONNECTED) report_prepared(c);
 }
@@ -12736,6 +12846,25 @@ const void *purr_client_verified_world(const purr_client *c)
     return c->loaded ? world_at(c, c->verified) : NULL;
 }
 
+// The world of `tick` as views draw it. What's far from this machine's player is drawn from the confirmed worlds, at the
+// moment they're shown, by the tag that only predicted worlds have. A client with no tick past the last one confirmed (a
+// round trip shorter than a tick has it so once a tick) would draw a confirmed world, with everything as of the present:
+// what's far would jump there for a frame, and back. So it draws a copy of that world, tagged as a predicted tick's is.
+static const void *drawn_world(const purr_client *client, const uint32_t tick)
+{
+    purr_client *c = (purr_client *)(uintptr_t)client; // It keeps the copy, for the update's other views
+    const purr_game *g = c->game;
+    if (!g->predict_far || !c->predicts || tick > c->verified || c->player < 0) return world_at(c, tick);
+    if (!c->far_drawn) c->far_drawn = purr_alloc_zeroed(1, g->world_size);
+    if (c->far_drawn_update != c->updates || c->far_drawn_tick != tick) {
+        g->copy_world(c->far_drawn, world_at(c, tick));
+        g->predict_far(c->far_drawn, purr_player_from_index(c->player));
+        c->far_drawn_update = c->updates;
+        c->far_drawn_tick = tick;
+    }
+    return c->far_drawn;
+}
+
 purr_view_worlds purr_client_view(const purr_client *c)
 {
     const void *preparation = purr_preparation_view(c->mirror ? c->mirror->preparation : c->preparation);
@@ -12777,7 +12906,7 @@ purr_view_worlds purr_client_view(const purr_client *c)
     const uint32_t before = (uint32_t)verified_view;
     const double fraction = verified_view - (double)before;
     const uint32_t shown = fraction > 0.0 && before < c->verified ? before + 1u : before;
-    return (purr_view_worlds){.current = world_at(c, ahead),
+    return (purr_view_worlds){.current = drawn_world(c, ahead),
         .previous = ahead > c->first_tick && (!c->game->uses_finish || world_kept(c, ahead - 1u))
             ? world_at(c, ahead - 1u) : NULL,
         .alpha = (float)alpha, .verified = world_at(c, shown),
@@ -12811,9 +12940,8 @@ void purr_client_mark_presented(purr_client *c)
 struct purr_session {
     purr_session_desc desc;
     char server_name[PURR_SERVER_NAME_BYTES]; // purr_session_name_server's, for the next join
-    purr_local_data_fn local_receive;
-    void *local_user;
-    uint64_t local_generation;
+    packet_port packets; // purr_session_hear_packets, and what it sent lately
+    uint64_t generation; // purr_session_generation
     bool sharing; // purr_session_share
     // The match of another program on this machine that this one's next is (purr_session_carried)
     struct {
@@ -13013,8 +13141,7 @@ static void record_server(purr_session *s)
 // The session's own time starts over with each match.
 static void start_clock(purr_session *s, const double now)
 {
-    s->local_generation++;
-    if (!s->local_generation) s->local_generation++;
+    if (!++s->generation) s->generation++;
     s->last_now = now;
     s->paused = 0.0;
     s->owed = 0.0;
@@ -13947,11 +14074,20 @@ static void send_shares(purr_session *s)
     if (c && c->consensus) consensus_send_tools(c);
 }
 
+// Packets come from the server this machine's player is at home on, once each, whichever others it follows
+static void hear_packets_at_home(purr_session *s)
+{
+    for (uint32_t i = 0; s->shard_client && i < purr_shard_client_room(s->shard_client); i++) {
+        purr_client *c = purr_shard_client_session(s->shard_client, i);
+        if (c) c->packets = NULL;
+    }
+    s->client->packets = &s->packets;
+}
+
 void purr_session_update(purr_session *s, const double now)
 {
     if (!s->client) return;
-    s->client->local_receive = s->local_receive;
-    s->client->local_user = s->local_user;
+    hear_packets_at_home(s);
     s->client->sharing = s->sharing && !s->server;
     if (s->server) s->server->sharing = s->sharing;
     journal_client(s);
@@ -13998,8 +14134,7 @@ void purr_session_update(purr_session *s, const double now)
             purr_shard_client_update(s->shard_client, t);
         }
         s->client = purr_shard_client_home(s->shard_client);
-        s->client->local_receive = s->local_receive;
-        s->client->local_user = s->local_user;
+        hear_packets_at_home(s);
     } else {
         update_client(s->client, t); // Its inputs for the ticks the server runs now
         // A tick that runs beside the frame is left to it for as long as nothing needs it ended: the views
@@ -14021,6 +14156,7 @@ void purr_session_update(purr_session *s, const double now)
     }
 
     if (s->sharing) send_shares(s);
+    if (s->client && s->client->consensus) consensus_say_packet_types(s->client);
     record_client(s);
     const purr_client_status status = purr_client_status_of(s->client);
     if (!s->server && status.cookie) s->cookie = status.cookie;
@@ -14080,33 +14216,89 @@ bool purr_session_send_host_command(purr_session *s, const uint8_t *data, const 
     return append_command(&s->server->own, channel, 0u, data, size);
 }
 
-void purr_session_listen_data(purr_session *s, purr_local_data_fn receive, void *user)
+uint64_t purr_session_generation(const purr_session *s)
 {
-    if (!s) return;
-    s->local_receive = receive;
-    s->local_user = user;
-    if (s->client) {
-        s->client->local_receive = receive;
-        s->client->local_user = user;
+    return s ? s->generation : 0u;
+}
+
+bool purr_session_hear_packets(purr_session *s, const uint32_t *types, const uint32_t count, const purr_packet_fn receive,
+                               void *user)
+{
+    if (!s || count > PURR_PACKET_TYPES || (count && (!types || !receive))) return false;
+    packet_port *port = &s->packets;
+    port->receive = receive;
+    port->user = user;
+    if (port->type_count == count && (!count || !memcmp(port->types, types, count * sizeof *types))) return true;
+    if (count) memcpy(port->types, types, count * sizeof *types);
+    port->type_count = count;
+    if (!++port->serial) port->serial++;
+    return true;
+}
+
+void purr_session_packet_counts(const purr_session *s, purr_packet_counts *out)
+{
+    *out = s ? s->packets.counts : (purr_packet_counts){0};
+}
+
+purr_packet_result purr_packet_count(purr_packet_counts *counts, const uint32_t type, const uint32_t size, const double now)
+{
+    if (size > PURR_PACKET_BYTES) return PURR_PACKET_TOO_BIG;
+    uint32_t at = 0, oldest = 0;
+    for (; at < counts->sent_count && counts->sent[at].type != type; at++) {
+        if (counts->sent[at].credit.at < counts->sent[oldest].credit.at) oldest = at;
     }
+    if (at == counts->sent_count) {
+        // Past the most types it keeps count of, the one sent longest ago makes room: `all` holds whatever they do
+        if (counts->sent_count < PURR_PACKET_TYPES) counts->sent_count++;
+        else at = oldest;
+        counts->sent[at].type = type;
+        counts->sent[at].credit = (purr_packet_credit){0};
+    }
+    purr_packet_credit *one = &counts->sent[at].credit;
+    if (packet_credit_now(one, now, PACKETS_PER_SECOND, PACKETS_BURST) < 1.0) return PURR_PACKET_TOO_OFTEN;
+    if (packet_credit_now(&counts->all, now, PACKETS_ALL_PER_SECOND, PACKETS_ALL_BURST) < 1.0) return PURR_PACKET_TOO_MANY;
+    one->left -= 1.0;
+    counts->all.left -= 1.0;
+    return PURR_PACKET_SENT;
 }
 
-uint64_t purr_session_data_generation(const purr_session *s)
-{
-    return s ? s->local_generation : 0u;
-}
-
-bool purr_session_send_data(purr_session *s, const uint8_t *data, const uint32_t size)
+purr_packet_result purr_session_send_packet(purr_session *s, const uint32_t type, const purr_player_id *to, const uint32_t count,
+                                            const uint8_t *data, const uint32_t size)
 {
     purr_client *c = s ? s->client : NULL;
-    if (!c || c->consensus || c->watches || !c->local_receive || !c->loaded || c->state != PURR_SESSION_CONNECTED
-        || !data || !size || size > PURR_LOCAL_DATA_BYTES) return false;
-    uint8_t packet[PURR_NET_MTU];
-    purr_writer w = {packet, sizeof packet, 0, false, false};
-    authenticated_header(&w, MSG_LOCAL_DATA, c->cookie, c->nonce);
-    purr_write_bytes(&w, data, size);
-    send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
-    return !w.overflow;
+    if (!c || c->watches || c->player < 0 || c->state != PURR_SESSION_CONNECTED || !(c->consensus ? c->welcomed : c->loaded))
+        return PURR_PACKET_NO_MATCH;
+    if (size > PURR_PACKET_BYTES) return PURR_PACKET_TOO_BIG;
+    if (c->consensus && !c->relay_packets) return PURR_PACKET_NO_RELAY;
+    if (to && !count) return PURR_PACKET_SENT;
+    const purr_packet_result counted = purr_packet_count(&s->packets.counts, type, size, c->now);
+    if (counted != PURR_PACKET_SENT) return counted;
+    if (c->consensus) {
+        consensus_send_packet(c, type, to, count, data, size);
+        return PURR_PACKET_SENT;
+    }
+    uint32_t next = 0;
+    do {
+        // Whom it's for, as many as one datagram names: a match of thousands may need another for the rest
+        uint8_t names[PACKET_TO_BYTES];
+        purr_writer named = {names, sizeof names, 0, false, false};
+        uint32_t n = 0;
+        for (; to && next < count && named.size + 5u <= sizeof names; next++) {
+            if (!to[next].id || to[next].id > c->players || to[next].id == (uint32_t)c->player + 1u) continue;
+            purr_write_varint(&named, to[next].id - 1u);
+            n++;
+        }
+        if (to && !n) continue;
+        uint8_t packet[PURR_NET_MTU];
+        purr_writer w = {packet, sizeof packet, 0, false, false};
+        authenticated_header(&w, MSG_PACKET, c->cookie, c->nonce);
+        purr_write_u32(&w, type);
+        purr_write_varint(&w, n);
+        purr_write_bytes(&w, names, named.size);
+        purr_write_bytes(&w, data, size);
+        send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
+    } while (to && next < count);
+    return PURR_PACKET_SENT;
 }
 
 const purr_game *purr_session_game(const purr_session *s)
@@ -14935,6 +15127,7 @@ static void take_server_world(purr_client *c, const purr_server *s)
     forget_owed(c, s->tick);
     c->verified = s->tick;
     c->ahead = s->tick;
+    c->far_drawn_update = 0;
     c->let_go = c->input_guessed = c->far_from = UINT32_MAX;
     c->first_tick = s->tick;
     c->verified_view = (double)s->tick;

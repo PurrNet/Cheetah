@@ -23,10 +23,14 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 	var joined := {}   # the paths of bodies a joint names, or with wheels
 	var above := {}    # the paths of nodes a simulated node is nested under
 	var linked := {}   # the paths of nodes in another's field, or with one in a field of theirs
+	var ties := {}     # the paths of nodes a joint goes with
+	var ours := _ours(lower, nodes)
 	for n: Dictionary in nodes:
 		if n.has("joint"):
 			joined[n.joint.a] = true
 			joined[n.joint.b] = true
+			if n.joint.a != "" or n.joint.b != "":   # (one that joins nothing has no lines)
+				ties[_goes_with(n, ours)] = true
 			continue
 		if n.has("wheel"):
 			joined[n.wheel.car] = true
@@ -114,7 +118,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		var name := ""
 		if has_body and (not beside.is_empty() or shaped or joined.has(n.path) or goes or takes):
 			name = "body_%d" % k
-		elif above.has(n.path) or up != "" or linked.has(n.path):
+		elif above.has(n.path) or up != "" or linked.has(n.path) or ties.has(n.path):
 			name = "node_%d" % k
 		if name != "":
 			names[n.path] = name
@@ -131,7 +135,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		for field: Array in n.get("linked_fields", []) if takes else []:
 			carried.append([names[PurrLowerShape.path_of(n, field[0])], n.path])
 		# One that nothing else needs, and that needs nothing else
-		_spawned(out, says, n, its, up == "" and not n.has("region") and not goes and not on_bone and not above.has(n.path) and not joined.has(n.path) and not linked.has(n.path) and
+		_spawned(out, says, n, its, up == "" and not n.has("region") and not goes and not on_bone and not above.has(n.path) and not joined.has(n.path) and not linked.has(n.path) and not ties.has(n.path) and
 			not shaped and not n.get("body", {}).get("shapes", []).any(func(s: Dictionary) -> bool: return s.kind == "HeightField"))
 		if not has_body and up != "":   # (a body is where it is in the world)
 			out.append("%s.SetParent(%s); // where it is, under %s" % [name, up, n.parent])
@@ -147,17 +151,44 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		if names.has(path):
 			out.append_array(PurrLowerOff.links(names[path], turned[path], PurrLowerCarried.up(by[path]), names))
 	for k in nodes.size():
-		if nodes[k].has("joint"):
-			for one: Dictionary in says.joint.call(nodes[k], bodies, "world_%d" % k):
-				out.append(_spawn(one.name, one.parts, one.note))
+		if not nodes[k].has("joint"):
+			continue
+		var over: String = names.get(_goes_with(nodes[k], ours), "")
+		for one: Dictionary in says.joint.call(nodes[k], bodies, "world_%d" % k):
+			var goes: bool = one.name == "" and over != ""
+			var name: String = "joint_%d" % k if goes else one.name
+			out.append(_spawn(name, one.parts, one.note))
+			if goes:
+				out.append("%s.SetParent(%s, false); // it goes with the node it's under" % [name, over])
 	return out
+
+
+# The paths of all a joint may go with: none in a sharded match, where the joint would be on the server that has the node, and
+# its bodies may be on another
+static func _ours(lower: RefCounted, nodes: Array) -> Dictionary:
+	var ours := {}
+	for n: Dictionary in nodes:
+		if not lower.sharded and not n.has("joint") and not n.has("wheel"):
+			ours[n.path] = true
+	return ours
+
+
+# The node a joint goes with when code frees that, as in Godot: the nearest above it in the scene of those in `ours`. "" for
+# none, for the root of a scene code makes, which takes all along, and for a body it joins, without which it holds nothing
+static func _goes_with(j: Dictionary, ours: Dictionary) -> String:
+	var at: String = j.path
+	while at != ".":
+		at = at.get_base_dir() if at.contains("/") else "."
+		if ours.has(at):
+			return "" if at in [j.joint.a, j.joint.b] else at
+	return ""
 
 
 ## The scene at `path` that simulated code spawns, as the prefab `called`: its root with `root.parts`, `root.node` as described,
 ## its place left out, which is the spawn's to say, and under it what `nodes` has, each from the root (PurrBuild.from_root).
 ## Every node is an entity of the text by a name of its own, so what's in its fields is said there. A node is under what it is
-## in the scene, and a body, with its wheels, further shapes and joints, is loose: it stands in the world, where the
-## root has it (packages/godot/scenes.purr). `says`: as in lines
+## in the scene, and so is a joint, for it to go with that. A body, with its wheels and further shapes, is loose: it stands in
+## the world, where the root has it (packages/godot/scenes.purr). `says`: as in lines
 static func tree(lower: RefCounted, called: String, path: String, nodes: Array, says: Dictionary, root: Dictionary) -> PackedStringArray:
 	const ROOT := "this.root"
 	var turned: Dictionary = PurrLowerOff.placed(nodes, true) if lower.turns else {}
@@ -244,15 +275,22 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 		if not n.has("joint") and there.has(n.path):
 			for given: Array in says.links.call(n, names):
 				_give(there[n.path].parts, given[0], given[1])
+	var ours := _ours(lower, nodes)
 	for k in nodes.size():
 		if nodes[k].has("joint"):
 			nodes[k].joint["root_scale"] = scale
+			var over := _goes_with(nodes[k], ours)
 			for one: Dictionary in says.joint.call(nodes[k], bodies, "world_%d" % k):
-				var its := {"name": one.name if one.name != "" else "joint_%d" % k, "parts": one.parts + [_held_by(says.shape_of.call(""), ROOT)], "note": one.note, "loose": true, "under": []}
+				var its := {"name": one.name, "parts": one.parts, "note": one.note, "loose": true, "under": []}
+				if one.name == "":
+					its.name = "joint_%d" % k
+					its.loose = not there.has(over)
+				var up: String = "." if its.loose else over
+				its.parts.append(_held_by(says.shape_of.call(""), ROOT if its.loose else ""))
 				if one.name == "":
 					its.parts.append("Godot.PartJoint")
-				top.under.append(its)
-				held.append([its.name, its.parts])
+				there[up].under.append(its)
+				held.append([_within(names, up) + its.name, its.parts])
 	if not root_body and not held.is_empty():
 		top.parts.append("Godot.HoldsBodies { first = %s }" % held[0][0])
 		for i in held.size() - 1:

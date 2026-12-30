@@ -242,6 +242,10 @@ typedef struct b3StepContext
 	// Purr: the joints this step measures (b3World_MeasureJoints), or null
 	const struct b3JointMeasures* measures;
 
+	// Purr: bodies are damped once this step (b3SetDampOnce), and the substep it's at, which says when
+	bool dampOnce;
+	int subStep;
+
 	// padding to prevent false sharing
 	char padding1[64];
 

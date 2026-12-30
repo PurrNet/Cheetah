@@ -260,6 +260,17 @@ static partial class Program
                 if (workers.Count > 0)
                     failed++;
             }
+            // Packets between players' machines (PacketsTest.cs)
+            if (first)
+            {
+                var packets = PacketsTest.Problems();
+                run++;
+                Console.WriteLine((packets.Count == 0 ? "ok     " : "FAILED ") + "packets");
+                foreach (var problem in packets)
+                    Console.Error.WriteLine("  " + problem);
+                if (packets.Count > 0)
+                    failed++;
+            }
             // The analyzer the package ships, handed the last build's schedule as an IDE's project hands it
             // (AnalyzerTest.cs)
             if (first && analyzer != null)

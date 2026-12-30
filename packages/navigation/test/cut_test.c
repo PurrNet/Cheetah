@@ -12,6 +12,7 @@ static purr_world w;
 
 enum { CORRIDOR, FLOOR, GRID, HILLS, SLIVERS, BAKED_GRID, BAKED_TILES, BAKED_APART, BAKED_TOLL, BAKED_TURNED, BAKED_REGIONS, BAKED_DECK, BAKED_SLANT, FAR_OFF, STAIRS, GROUNDS };
 enum { CRATES, SHAPES, ALIGNED, NASTY, AREAS, KINDS };
+enum { WHY = 1000 }; // What is wrong first, in characters
 static const char *const ground_names[] = {"corridor", "floor", "grid", "hills", "slivers", "baked grid", "baked tiles", "baked apart", "baked toll", "baked turned", "baked regions", "baked deck", "baked slant", "far off", "stairs"};
 static const char *const kind_names[] = {"crates", "shapes", "aligned", "nasty", "areas"};
 
@@ -109,16 +110,16 @@ static int joined(const Navigation_NavMesh *g, const Navigation_CutGround *c, ch
         for (int i = 0; i < part_count; i++) {
             const int t = parts[i];
             reached += t >= n;
-            if (whole_of(c, t) != whole && !wrong++) sprintf(why, "%d isn't a piece of %d", t, whole);
-            if (area_at(&c->mesh, t) < 0 && (t >= n || area_at(g, t) >= 0) && !wrong++) sprintf(why, "%d, a piece of %d, is no ground", t, whole);
+            if (whole_of(c, t) != whole && !wrong++) snprintf(why, WHY, "%d isn't a piece of %d", t, whole);
+            if (area_at(&c->mesh, t) < 0 && (t >= n || area_at(g, t) >= 0) && !wrong++) snprintf(why, WHY, "%d, a piece of %d, is no ground", t, whole);
             for (int e = 0; e < 3 && !own; e++) {
                 const int u = int_at(c->mesh.neighbors, t * 3 + e);
                 const purr_float3 a = corner(&c->mesh, t, e), b = corner(&c->mesh, t, e + 1);
                 if (u < 0) continue;
-                if (u >= all || is_cut(c, u) || whole_of(c, u) < 0) { if (!wrong++) sprintf(why, "%d's neighbour %d isn't there", t, u); continue; }
+                if (u >= all || is_cut(c, u) || whole_of(c, u) < 0) { if (!wrong++) snprintf(why, WHY, "%d's neighbour %d isn't there", t, u); continue; }
                 int back = -1;
                 for (int k = 0; k < 3; k++) if (int_at(c->mesh.neighbors, u * 3 + k) == t && (back < 0 || same_place(corner(&c->mesh, u, k), b))) back = k;
-                if (back < 0) { if (!wrong++) sprintf(why, "%d's neighbour %d doesn't point back", t, u); continue; }
+                if (back < 0) { if (!wrong++) snprintf(why, WHY, "%d's neighbour %d doesn't point back", t, u); continue; }
                 if (same_place(corner(&c->mesh, u, back), b) && same_place(corner(&c->mesh, u, back + 1), a)) continue;
                 // (Only the ground's that meet over a gap or a step)
                 const int its = whole_of(c, u);
@@ -127,20 +128,20 @@ static int joined(const Navigation_NavMesh *g, const Navigation_CutGround *c, ch
                     if (int_at(g->neighbors, whole * 3 + k) == its)
                         for (int l = 0; l < 3; l++)
                             if (int_at(g->neighbors, its * 3 + l) == whole) gap |= !(same_place(corner(g, whole, k), corner(g, its, l + 1)) && same_place(corner(g, whole, k + 1), corner(g, its, l)));
-                if (!gap && !wrong++) sprintf(why, "%d and %d don't meet: (%.7g %.7g %.7g) (%.7g %.7g %.7g) and (%.7g %.7g %.7g) (%.7g %.7g %.7g)", t, u, a.x, a.y, a.z, b.x, b.y, b.z, corner(&c->mesh, u, back + 1).x, corner(&c->mesh, u, back + 1).y,
-                                              corner(&c->mesh, u, back + 1).z, corner(&c->mesh, u, back).x, corner(&c->mesh, u, back).y, corner(&c->mesh, u, back).z);
+                if (!gap && !wrong++) snprintf(why, WHY, "%d and %d don't meet: (%.7g %.7g %.7g) (%.7g %.7g %.7g) and (%.7g %.7g %.7g) (%.7g %.7g %.7g)", t, u, a.x, a.y, a.z, b.x, b.y, b.z, corner(&c->mesh, u, back + 1).x, corner(&c->mesh, u, back + 1).y,
+                                                      corner(&c->mesh, u, back + 1).z, corner(&c->mesh, u, back).x, corner(&c->mesh, u, back).y, corner(&c->mesh, u, back).z);
             }
         }
     }
     // (Those there are, are pieces of something)
     for (int t = n; t < all; t++) if (int_at(c->whole, t - n) > 0 && !is_cut(c, t)) reached--;
-    if (reached != 0 && !wrong++) sprintf(why, "%d pieces that nothing leads to", -reached);
+    if (reached != 0 && !wrong++) snprintf(why, WHY, "%d pieces that nothing leads to", -reached);
     // An edge with none: another triangle's has the same ends only where the ground was open too
     for (int t = 0; t < n; t++) {
         for (int e = 0; e < 3; e++) {
             const int u = int_at(g->neighbors, t * 3 + e);
             if (u <= t || is_cut(c, t) || is_cut(c, u)) continue;
-            if (int_at(c->mesh.neighbors, t * 3 + e) != u && !wrong++) sprintf(why, "%d and %d, both whole, are no neighbours", t, u);
+            if (int_at(c->mesh.neighbors, t * 3 + e) != u && !wrong++) snprintf(why, WHY, "%d and %d, both whole, are no neighbours", t, u);
         }
     }
     return wrong;
@@ -234,10 +235,10 @@ static int as_said(const Navigation_NavMesh *g, const Navigation_CutGround *c, i
             const int p = parts[i];
             const double s = size_of(corner(&c->mesh, p, 0), corner(&c->mesh, p, 1), corner(&c->mesh, p, 2));
             const double thin = -1e-3 * (1 + fabs(size));
-            if (s < thin && !wrong++) sprintf(why, "piece %d of %d faces down: %g", p, t, s);
+            if (s < thin && !wrong++) snprintf(why, WHY, "piece %d of %d faces down: %g", p, t, s);
             sum += s;
         }
-        if (sum > size * 1.0001 + 1e-3 && !wrong++) sprintf(why, "the pieces of %d are more than it: %g of %g", t, sum, size);
+        if (sum > size * 1.0001 + 1e-3 && !wrong++) snprintf(why, WHY, "the pieces of %d are more than it: %g of %g", t, sum, size);
         for (int i = 0; i < samples; i++) {
             double u = dice(), v = dice();
             if (u + v > 1) { u = 1 - u; v = 1 - v; }
@@ -269,8 +270,8 @@ static int as_said(const Navigation_NavMesh *g, const Navigation_CutGround *c, i
                 off = (h[1] * q[0].y + h[2] * q[1].y + h[0] * q[2].y) / s - y;
                 break;
             }
-            if (found != want) { if (!wrong++) sprintf(why, "at (%.7g %.7g %.7g) in %d there's %d, not %d (%.3g off)", x, y, z, t, found, want, least); }
-            else if (fabs(off) > 0.01 * (1 + slope) && !wrong++) sprintf(why, "at (%.7g %.7g %.7g) in %d it's %.3g off in height", x, y, z, t, off);
+            if (found != want) { if (!wrong++) snprintf(why, WHY, "at (%.7g %.7g %.7g) in %d there's %d, not %d (%.3g off)", x, y, z, t, found, want, least); }
+            else if (fabs(off) > 0.01 * (1 + slope) && !wrong++) snprintf(why, WHY, "at (%.7g %.7g %.7g) in %d it's %.3g off in height", x, y, z, t, off);
         }
     }
     return wrong;
@@ -422,7 +423,7 @@ static bool areas_right(void)
 // Everything that's to be so of every cut
 static bool sound(const char *what)
 {
-    static char why[1000];
+    static char why[WHY];
     why[0] = 0;
     int wrong = joined(&w.Map.ground, &w.Level.cut, why);
     if (!wrong) {
@@ -468,7 +469,7 @@ PURR_TEST(cut_same_from_anything)
                 w.Level.changes = 2;
                 for (int round = 0; round < 5; round++) {
                     char what[100];
-                    sprintf(what, "%s, %s, seed %d, round %d", ground_names[g], kind_names[k], seed, round);
+                    snprintf(what, sizeof what, "%s, %s, seed %d, round %d", ground_names[g], kind_names[k], seed, round);
                     if (round) {
                         w.Level.seed = seed * 1000 + round;
                         act(4);

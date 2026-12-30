@@ -1,0 +1,35 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "packets";
+    rightHanded = true;
+}
+
+scene Main { }
+
+input Talk
+{
+    bool on;
+
+    Sample(Devices devices)
+    {
+        on = devices.keyboard.v.down;
+    }
+}
+
+component Speaker
+{
+    bool talking;
+}
+
+event(PlayerJoined event) Speaker_joined()
+{
+    Spawn(Speaker, Transform, Owner { player = event.player });
+}
+
+[Tick]
+system Speaker_talk(Talk input, mut Speaker purrSelf)
+{
+    purrSelf.talking = input.on;
+}

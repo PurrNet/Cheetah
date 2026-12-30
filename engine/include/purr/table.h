@@ -131,6 +131,11 @@ void purr_table_scatter(purr_table *t, const purr_columns *c, uint32_t row, uint
 // row from purr_table_add_raw (skips comparing against zeros).
 void purr_table_scatter_raw(purr_table *t, const purr_columns *c, uint32_t row, uint32_t first, uint32_t lanes, uint32_t width,
                             const void *value);
+// Rows of a component of four-byte lanes into a chunk's lanes of it, whose pages are the table's own already: `n` rows from
+// the chunk's `row` on, `size` bytes apart in `rows`, and of them the lanes in `some`, a bit each. A lane is written for
+// all of the rows before the next one is: a wide component's written a row at a time goes to more places at once than a
+// processor follows.
+void purr_lanes_scatter_rows(uint8_t *const *restrict lanes, uint32_t row, const void *restrict rows, uint32_t n, uint32_t size, uint64_t some);
 
 // A chunk's lanes of a component (columns `first` on, `lanes` of them), for a
 // loop over its rows to change: where each lane's rows are read, into `in`,

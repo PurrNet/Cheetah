@@ -1376,7 +1376,9 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	_shapes_sized = PurrLowerShape.sizes(game_text)
 	_links = PurrLower.new()
 	_link_types = _node_field_types(game_text)
-	var has_settings := _settings_block(game_text) != null
+	var settings := _settings_block(game_text)
+	var has_settings := settings != null
+	_sharded = has_settings and settings.get_string().contains("shards = true")
 	var scene_match := RegEx.create_from_string("(?m)^scene\\s+(\\w+)").search(game_text)
 	var has_scene := scene_match != null
 	var scene_name := scene_match.get_string(1) if has_scene else "Main"
@@ -1577,7 +1579,8 @@ static func _layers_in_code(game_text: String) -> Dictionary:
 func _emit_fill(out: PackedStringArray, scene_nodes: Array, fixed_nodes: Array, joint_nodes: Array,
 		phys_mode: String, level := "") -> bool:
 	var lower := _writer()
-	for line in PurrLowerScene.lines(lower, _scenery(fixed_nodes) + scene_nodes + joint_nodes, _says({
+	var joints := joint_nodes.filter(func(j: Dictionary) -> bool: return phys_mode == ("2d" if j.joint.get("flat", false) else "3d"))
+	for line in PurrLowerScene.lines(lower, _scenery(fixed_nodes) + scene_nodes + joints, _says({
 		"held": func(n: Dictionary) -> bool: return not n.has("scenery") or phys_mode == ("2d" if n.flat else "3d"),
 		"node_of": func(n: Dictionary) -> String:
 			return "%s { node = %d }" % ["GodotFixed" if n.has("scenery") and not n.has("contact_node") else "GodotSource", n.id],
@@ -1617,6 +1620,7 @@ func _joint(j: Dictionary, bodies: Dictionary, world: String) -> Array:
 
 
 var _takes := false   # a body goes with the node it's under (PurrLowerCarried)
+static var _sharded := false   # the world is split between servers by place (`shards = true`)
 # PurrLower, which writes a GDScript game's bodies: a mesh or a height map it writes to a file is the whole build's
 static var _mesh_fields := {}
 static var _mesh_files := {}
@@ -1630,6 +1634,7 @@ static func _writer() -> PurrLower:
 	lower.navigation = _navigation
 	lower.shapes_sized = _shapes_sized
 	lower.turns = _turns
+	lower.sharded = _sharded
 	lower.moves.gives = _gives
 	return lower
 

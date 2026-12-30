@@ -2592,6 +2592,23 @@ PURR_TEST(embed_network_says_how_each_open_went)
     run(2.0);
     snprintf(want, sizeof want, "asked %u: Failed: No room code came in 20 seconds.", (unsigned)slow);
     PURR_CHECK(strncmp(told(bench.e), want, strlen(want)) == 0 && status().open);
+
+    // ...but on a port that was said others can join it by that: it's open in a few seconds, and says it has no room yet.
+    // One that comes after is told
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));
+    run(0.1);
+    (void)told(bench.e);
+    const uint32_t port = purr_embed_request(bench.e, PURR_REQUEST_OPEN, NULL, 9000u);
+    run(0.1);
+    PURR_CHECK(told(bench.e)[0] == '\0');
+    run(4.0);
+    PURR_CHECK(told(bench.e)[0] == '\0');
+    run(2.0);
+    snprintf(want, sizeof want, "asked %u: ok : No room code yet.", (unsigned)port);
+    PURR_CHECK(strncmp(told(bench.e), want, strlen(want)) == 0 && status().open);
+    purr_embed_network_address(bench.e, bench.state.serial, "late");
+    run(0.1);
+    PURR_CHECK(strcmp(told(bench.e), "room late\n") == 0);
     bench_end();
 }
 

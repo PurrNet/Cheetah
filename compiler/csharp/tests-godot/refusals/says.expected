@@ -7,7 +7,7 @@ PCS0587 isOwner >> [View]
 PCS0588 differs between machines >> Match.DeltaTime
 PCS0553 `Match.Finish()` ends the match for everyone, which a [View] can't do >> [Simulate]
 PCS0506 Score >> simulation state
-PCS0506 `AsAButton` changes simulation state (`Score = 0`, BadNode.cs line 59), and `_ExitTree` runs only on this machine. Make `AsAButton` a command: `[Command] void AsAButton(..., [Sender] PlayerID sender = default)`.
+PCS0506 `AsAButton` changes simulation state (`Score = 0`, BadNode.cs line 68), and `_ExitTree` runs only on this machine. Make `AsAButton` a command: `[Command] void AsAButton(..., [Sender] PlayerID sender = default)`.
 PCS0506 `_PhysicsProcess` runs only on this machine >> [Simulate] void Tick()
 PCS0586 OwnerId.Id >> OwnerId == default
 PCS0553 Match.TimeScale >> Engine.TimeScale
@@ -15,6 +15,8 @@ PCS0017 `SimulatedRigidBody3D` is a base type. Use your simulated node subclass 
 PCS0553 body.ApplyCentralImpulse >> [Simulate]
 PCS0553 Godot [View] cannot bind >> concrete simulated node
 PCS0506 `Session.Disconnected` is for plain C#, such as a menu. In simulated code, write `[On<Events.Disconnected>, Local] static void Gone(Events.Disconnected gone)`.
+PCS0506 `Session.SendPacket` is for plain C#, such as a menu. In simulated code, send an event for what the match must know, and send packets from a [View] method.
+PCS0506 `Session.Subscribe` is for plain C#, such as a menu. In simulated code, no packet arrives: hear them in this class's `_EnterTree`.
 PGC0008 `Shoot` is private or protected >> Make `Shoot` internal or public
 PCS0526 Move `Stray` from BadFiles.cs to its own file, `Stray.cs`. Godot attaches a script to a node by its file, whose class has the file's name.
 PCS0531 Send the entity an event (`Entity.Send(new Seated());`)

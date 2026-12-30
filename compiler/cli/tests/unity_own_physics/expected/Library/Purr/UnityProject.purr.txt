@@ -9,6 +9,13 @@ namespace UnityEngine
         physics.gravity = float3(0, -20, 0);
         physics.bounceSpeed = 3;
     }
+
+    // Linear and Angular Damping slow a body once a step in Unity
+    [Before(Box3D.PhysicsStages.Step)]
+    system ProjectDamping()
+    {
+        Box3D.DampOnce();
+    }
 }
 
 namespace UnityEngine

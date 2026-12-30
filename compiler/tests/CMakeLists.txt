@@ -86,6 +86,10 @@ purr_e2e_test(wide_lanes) # Lanes a system can't write past 64; text passed whol
 add_test(NAME purrc_wide_lanes_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_wide_lanes/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/wide_lanes_codegen.cmake")
+purr_e2e_test(row_blocks) # Loops that put a wide component's rows back sixteen at a time, against ones that go a row at a time
+add_test(NAME purrc_row_blocks_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_row_blocks/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/row_blocks_codegen.cmake")
 purr_e2e_test(tag_search) # Loops over queries that bind nothing, over many archetypes
 add_test(NAME purrc_tag_search_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_tag_search/game.c"
@@ -97,7 +101,7 @@ add_test(NAME purrc_row_lanes_codegen
         -P "${CMAKE_CURRENT_SOURCE_DIR}/row_lanes_codegen.cmake")
 # ...and as a debugger's build has them (purr's debug builds, SPLIT_PLUMBING): rows copied whole, a wide component's
 # columns from a loop, and its lanes handed to the rows functions as arrays
-foreach(wide kept_lanes wide_lanes row_lanes)
+foreach(wide kept_lanes wide_lanes row_lanes row_blocks)
     purr_add_game(purrc_e2e_${wide}_debug SPLIT_PLUMBING SOURCES e2e/${wide}.purr NAME game
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/${wide}_test.c)
     target_include_directories(purrc_e2e_${wide}_debug PRIVATE "${PROJECT_SOURCE_DIR}/tests")
@@ -3175,6 +3179,7 @@ purr_e2e_test(match_result)
 purr_e2e_test(match_result_fields)
 purr_e2e_test(match_result_maybe)
 purr_e2e_test(match_result_over)
+purr_e2e_test(match_result_hidden)
 purr_e2e_test(net_alone_seen) # Played alone, seeing part of the world: the server's ticks, taken rather than run again
 purr_e2e_test(net_join_big) # A world that takes longer to send than the ticks kept
 purr_e2e_test(guess) # Other players' inputs, guessed: their last ones for a while, then let go, but for [Absolute] fields

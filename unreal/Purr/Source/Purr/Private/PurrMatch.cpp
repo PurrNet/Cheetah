@@ -24,6 +24,7 @@
 #include "PurrMirror.h"
 #include "PurrModule.h"
 #include "PurrNames.h"
+#include "PurrPackets.h"
 #include "PurrResult.h"
 #include "PurrSettings.h"
 #include "PurrStarts.h"
@@ -169,6 +170,10 @@ bool UPurrMatch::Load(const FString& Folder)
 		return false;
 	}
 	Said.Reset();
+	if (Packets)
+	{
+		Packets->Begin(Match);
+	}
 #if !UE_BUILD_SHIPPING
 	ConsoleFolder = Place;
 #endif
@@ -593,6 +598,10 @@ void UPurrMatch::Stop()
 			Edits->Ended(*this);
 		}
 		bEdits = false;
+		if (Packets)
+		{
+			Packets->End();
+		}
 		Native().close(Match);
 		Given.Reset(); // They may point at that match's Actors
 	}
@@ -644,6 +653,7 @@ FString UPurrMatch::StagedName(const FString& Level)
 void UPurrMatch::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	Packets = MakeShared<FPurrPackets>(*this);
 	FWorldDelegates::OnWorldInitializedActors.AddWeakLambda(this, [this](const FActorsInitializedParams& Ready)
 	{
 		if (Ready.World && Ready.World->IsGameWorld() && Ready.World->GetGameInstance() == GetGameInstance())
@@ -1128,6 +1138,39 @@ void UPurrMatch::ShowFrame(bool bRead, double Began)
 	if (Match && bChecksJoins)
 	{
 		Authenticate();
+	}
+	if (const TSharedPtr<FPurrPackets> Its = Packets) // After who is there was told
+	{
+		Its->Frame();
+	}
+}
+
+bool UPurrMatch::SendPacketOf(const UScriptStruct& Struct, const void* Packet, const TConstArrayView<FPlayerID>* Players)
+{
+	return Packets && Packets->Send(Struct, Packet, Players);
+}
+
+void UPurrMatch::HearPackets(const UScriptStruct& Struct, const TSharedRef<Purr::FPacketHearer>& Hearer)
+{
+	if (Packets)
+	{
+		Packets->Hear(Struct, Hearer);
+	}
+}
+
+void UPurrMatch::ForgetPackets(const UScriptStruct& Struct, const UObject* Object, const ANSICHAR* Kind, const void* Method)
+{
+	if (Packets)
+	{
+		Packets->Forget(Struct, Object, Kind, Method);
+	}
+}
+
+void UPurrMatch::PointAt(const FProperty& Property, void* To, const FPurrEntity& Entity) const
+{
+	if (Mirror)
+	{
+		Mirror->PointAt(Property, To, Entity);
 	}
 }
 

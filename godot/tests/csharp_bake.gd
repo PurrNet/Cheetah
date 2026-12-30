@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_shapes_3d()
 	_big_meshes()
 	_six_dof()
+	_joint_goes_with()
 	_spawned_pin()
 	_joints_refused()
 	_mirrored()
@@ -750,6 +751,36 @@ func _six_dof() -> void:
 	bob.free()
 
 
+# What a joint goes with has a variable for it, and one that nothing uses is a warning about a game that is right
+func _joint_goes_with() -> void:
+	var root := Node3D.new()
+	var rope := Node3D.new()
+	rope.name = "Rope"
+	rope.set_script(_script("res://Rope.cs", "extends Node3D\n"))
+	root.add_child(rope)
+	var crate := RigidBody3D.new()
+	crate.name = "Crate"
+	_shape_3d(crate, BoxShape3D.new())
+	root.add_child(crate)
+	var pin := PinJoint3D.new()
+	pin.name = "Pin"
+	rope.add_child(pin)
+	var shards := "settings\n{\n    shards = true;\n    reach = 4;\n}\n"
+	for made: Array in [["a joint goes with the node it's under", "", "../../Crate", [1, 1]],
+			["...but not in a sharded match, where that may be on another server than the joint's bodies", shards, "../../Crate", [1, 0]],
+			["...and one that joins nothing isn't there", "", "", [0, 0]]]:
+		pin.node_a = NodePath(made[2])
+		var bake := PurrBuildCSharp.new()
+		var nodes := []
+		var joints := []
+		bake._read_scene(root, {"res://rope.cs": {"name": "Rope", "fields": []}}, {}, [], nodes, [], joints)
+		var text := bake._emit_scene_purr(made[1], nodes, [], joints, [], [], "3d")
+		var once := RegEx.create_from_string("var (\\w+) = ").search_all(text).map(func(m: RegExMatch) -> String: return m.get_string(1)).filter(
+			func(name: String) -> bool: return RegEx.create_from_string("\\b%s\\b" % name).search_all(text).size() == 1)
+		_check(made[0], [text.count("Box3D.Joint {"), text.count(".SetParent(node_0, false);")] == made[3] and once.is_empty(), "%s is never used in %s" % [once, text])
+	root.free()
+
+
 func _spawned_pin() -> void:
 	var balloon := RigidBody3D.new()
 	balloon.position.y = 3
@@ -762,6 +793,26 @@ func _spawned_pin() -> void:
 	anchor.name = "Anchor"
 	balloon.add_child(anchor)
 	anchor.position.y = -2
+	var rope := Node3D.new()
+	rope.name = "Rope"
+	rope.set_script(_script("res://Rope.cs", "extends Node3D\n"))
+	balloon.add_child(rope)
+	var knot := PinJoint3D.new()
+	knot.name = "Knot"
+	rope.add_child(knot)
+	for sharded in [false, true]:
+		knot.node_a = NodePath("../../Anchor")
+		var bake := PurrBuildCSharp.new()
+		var scene := _made("Balloon.tscn", false, {"body": PurrBuild._body(balloon)})
+		bake._read_scene(balloon, {"res://rope.cs": {"name": "Rope", "fields": []}}, {}, [], scene.nodes, scene.fixed, scene.joints)
+		bake._from_root(balloon, scene)
+		PurrBuildCSharp._sharded = sharded
+		var code := "\n".join(bake._prefab(0, scene))
+		PurrBuildCSharp._sharded = false
+		var part := RegEx.create_from_string("(?m)^( *)(loose )?entity joint_\\d+ // (Rope/)?Knot").search(code)
+		_check("a spawned scene's joint goes with the node it's under, or in a sharded match with the scene (%s)" % sharded,
+			part != null and part.get_string(1).length() == (4 if sharded else 8) and (part.get_string(2) != "") == sharded, code)
+	knot.node_a = NodePath("")
 	for explicit in [false, true]:
 		if explicit:
 			tether.node_b = NodePath("../Anchor")

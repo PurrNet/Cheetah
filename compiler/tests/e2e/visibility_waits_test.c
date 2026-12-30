@@ -12,7 +12,7 @@
 
 enum { PLAYERS = 2 };
 enum { ASK_GLOW = 1, ASK_GLOW_BURIED, ASK_DIG, ASK_GUARD, ASK_SPY, ASK_FOLLOW, ASK_FOLLOW_BURIED, ASK_ORDER, ASK_KEEP, ASK_DOUSE,
-       ASK_KEEP_BURIED, ASK_BUILD, ASK_FINISH, ASK_RECITE, ASK_CHAIN, ASK_CLEAR, ASK_LAMPS, ASK_SNUFF, ASK_DEEP, ASK_DICE, ASK_QUIET, ASK_HUSH, ASK_BURY };
+       ASK_KEEP_BURIED, ASK_BUILD, ASK_FINISH, ASK_RECITE, ASK_CHAIN, ASK_CLEAR, ASK_LAMPS, ASK_SNUFF, ASK_DEEP, ASK_DICE, ASK_QUIET, ASK_HUSH, ASK_BURY, ASK_BLINK, ASK_SHAKE };
 enum { NOT_KEPT = 3, RUNNING = 1, COMPLETED = 2, CANCELLED = 3 }; // What code finds of a handle
 
 typedef struct match {
@@ -20,6 +20,7 @@ typedef struct match {
     purr_world client[PLAYERS], own[PLAYERS];
     uint32_t repairs[PLAYERS];
     bool whole;
+    uint32_t behind; // Lamps whose number player 1's own run of the last tick came to otherwise than the server's
     bool sent_hidden; // The Vault's words were in what player 1 was sent
 } match;
 
@@ -99,6 +100,16 @@ static bool repair(match *m, const int i)
     return ok;
 }
 
+static uint32_t lamps_behind(const purr_world *own, const purr_world *server)
+{
+    uint32_t behind = 0;
+    for (uint32_t row = 0; row < server->arch1_Lamp_Visibility.count; row++) {
+        const purr_entity e = *(const purr_entity *)purr_table_get(&server->arch1_Lamp_Visibility, &purr_columns_arch1_Lamp_Visibility, row, 0);
+        if (!purr_row_gone(&e)) behind += purr_get_Lamp(own, e).number != purr_get_Lamp(server, e).number;
+    }
+    return behind;
+}
+
 // One tick of everybody's. `ask`: what the tick has to do. `known`: the players' machines do it themselves
 static bool tick(match *m, const int ask, const bool known)
 {
@@ -112,6 +123,7 @@ static bool tick(match *m, const int ask, const bool known)
         m->own[i].Say.ask = known ? ask : 0;
         purr_world_tick(&m->own[i]);
         m->own[i].Say.again = 0;
+        if (i == 1) m->behind = lamps_behind(&m->own[1], &m->server);
         if (hash_of(&m->own[i], i) == hash_of(&m->server, i)) purr_world_copy(&m->client[i], &m->own[i]);
         else {
             m->repairs[i]++;
@@ -383,6 +395,28 @@ PURR_TEST(visibility_waits_of_many_kept_tasks)
     PURR_CHECK(tick(&m, ASK_LAMPS, true) && ticks(&m, 1) && tick(&m, ASK_CLEAR, false) && ticks(&m, 1));
     for (int i = 0; i < PLAYERS; i++) PURR_CHECK(m.repairs[i] == 1 && m.client[i].purr_tasks_function_Flicker.count == 0);
     end(&m);
+}
+
+// Something hidden changes something everyone sees, tick after tick, so each tick of player 1's is repaired. That's nothing
+// to the waits of everything else: their machine goes on with every one of them by itself
+PURR_TEST(visibility_waits_go_on_while_another_thing_is_repaired)
+{
+    for (int whole = 0; whole < 2; whole++) {
+        match m;
+        PURR_REQUIRE(begin(&m, whole));
+        PURR_REQUIRE(tick(&m, ASK_LAMPS, true) && tick(&m, ASK_BLINK, true) && ticks(&m, 3));
+        const uint32_t before = m.repairs[1];
+        uint32_t wrong = 0, most = 0;
+        for (int i = 0; i < 40; i++) {
+            PURR_REQUIRE(tick(&m, ASK_SHAKE, true));
+            wrong += m.behind;
+            if (m.behind > most) most = m.behind;
+        }
+        printf("    %s: %u of 4000 were behind, %u at once\n", whole ? "over the world before" : "over its own run", (unsigned)wrong, (unsigned)most);
+        PURR_CHECK(m.repairs[1] - before == 40u && m.repairs[0] == 0u);
+        PURR_CHECK(wrong == 0u);
+        end(&m);
+    }
 }
 
 // Any of it at any tick, known to the players' machines or not, joined again at times: each always has what the server

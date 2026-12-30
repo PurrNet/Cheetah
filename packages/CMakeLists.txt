@@ -524,6 +524,20 @@ target_include_directories(purr_box2d_switched PRIVATE "${PROJECT_SOURCE_DIR}/te
 target_link_libraries(purr_box2d_switched PRIVATE purr_box2d)
 add_test(NAME purr_box2d_switched COMMAND purr_box2d_switched)
 
+# A push given in the tick that changes what a body is, or puts it back in the world (box2d/test/pushes_test.c)
+purr_add_game(purr_box2d_pushes SOURCES box2d/bridge.c box2d/test/pushes.purr NAME pushes PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/pushes_test.c)
+target_include_directories(purr_box2d_pushes PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_pushes PRIVATE purr_box2d)
+add_test(NAME purr_box2d_pushes COMMAND purr_box2d_pushes)
+
+# A car moved to another place without its wheels, on each kind of joint (box2d/test/stretched_test.c)
+purr_add_game(purr_box2d_stretched SOURCES box2d/bridge.c box2d/test/stretched.purr NAME stretched PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/stretched_test.c)
+target_include_directories(purr_box2d_stretched PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_stretched PRIVATE purr_box2d)
+add_test(NAME purr_box2d_stretched COMMAND purr_box2d_stretched)
+
 # A part turned off on its own, and with its body (box2d/test/parts_off_test.c)
 purr_add_game(purr_box2d_parts_off SOURCES box2d/bridge.c box2d/test/parts_off.purr NAME parts_off PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/parts_off_test.c)
@@ -963,6 +977,20 @@ target_link_libraries(purr_box3d_switched PRIVATE purr_box3d)
 add_test(NAME purr_box3d_switched COMMAND purr_box3d_switched)
 set_tests_properties(purr_box3d_switched PROPERTIES TIMEOUT 120)
 
+# A push given in the tick that changes what a body is, or puts it back in the world (box3d/test/pushes_test.c)
+purr_add_game(purr_box3d_pushes SOURCES box3d/bridge.c box3d/test/pushes.purr NAME pushes PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/pushes_test.c)
+target_include_directories(purr_box3d_pushes PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_pushes PRIVATE purr_box3d)
+add_test(NAME purr_box3d_pushes COMMAND purr_box3d_pushes)
+
+# A car moved to another place without its wheels, on each kind of joint (box3d/test/stretched_test.c)
+purr_add_game(purr_box3d_stretched SOURCES box3d/bridge.c box3d/test/stretched.purr NAME stretched PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/stretched_test.c)
+target_include_directories(purr_box3d_stretched PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_stretched PRIVATE purr_box3d)
+add_test(NAME purr_box3d_stretched COMMAND purr_box3d_stretched)
+
 # A part turned off on its own, and with its body (box3d/test/parts_off_test.c)
 purr_add_game(purr_box3d_parts_off SOURCES box3d/bridge.c box3d/test/parts_off.purr NAME parts_off PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/parts_off_test.c)
@@ -1164,6 +1192,13 @@ endif()
 add_test(NAME purr_box3d_mover COMMAND purr_box3d_mover)
 set_tests_properties(purr_box3d_mover PROPERTIES TIMEOUT 120)
 
+# Characters and round ground: rocks and a log too steep to walk on stop them, a stone under the step offset and a dome don't
+purr_add_game(purr_box3d_rocks SOURCES box3d/bridge.c box3d/test/rocks.purr NAME rocks PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/rocks_test.c)
+target_include_directories(purr_box3d_rocks PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_rocks PRIVATE purr_box3d)
+add_test(NAME purr_box3d_rocks COMMAND purr_box3d_rocks)
+
 # Characters with no CollisionFilter, off and letting bodies through, and on again (box3d/test/characters_test.c)
 purr_add_game(purr_box3d_characters SOURCES box3d/bridge.c box3d/test/characters.purr NAME characters PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/characters_test.c)
@@ -1249,6 +1284,18 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_box3d_off COMMAND purr_box3d_off)
 set_tests_properties(purr_box3d_off PROPERTIES TIMEOUT 120)
+
+# Bodies damped once a step, beside what Unity did with the same (DampOnce)
+purr_add_game(purr_box3d_damping SOURCES box3d/bridge.c box3d/test/damping.purr NAME damping PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/damping_test.c)
+target_include_directories(purr_box3d_damping PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_damping PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box3d_damping PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_box3d_damping PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box3d_damping COMMAND purr_box3d_damping)
+set_tests_properties(purr_box3d_damping PROPERTIES TIMEOUT 120)
 
 # Bodies going out and back every tick beside joints C's world is told of in the same ticks, on one thread and with
 # the steps shared out on the tick's threads: TurnOff and SynchronizeJoints one after the other

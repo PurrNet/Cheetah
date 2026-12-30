@@ -283,6 +283,12 @@ namespace Godot
         public static ulong GetTicksUsec() => 0;
     }
 
+    public static class OS
+    {
+        public static ulong GetThreadCallerId() => 1;
+        public static ulong GetMainThreadId() => 1;
+    }
+
     public static class GD
     {
         public static void Print(params object[] what) { }

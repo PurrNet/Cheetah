@@ -478,7 +478,7 @@ namespace PurrNet.Cheetah.CSharp
                 return IsLocalMember(member) && type is INamedTypeSymbol unity && IsUnity(unity) && UnityTypes.ContainsKey(unity.Name) ? "local" : "unity";
             // A plain object of the game's (an instance of a class that is no part of the simulation) is plain C#'s
             // own as a Unity object is Unity's: a line that reaches it is a shown line (Identity.Shown)
-            if (IsPlainOwn(type) || (IsLocalList(member, type) && !dataFields.Contains(member)))
+            if (IsPlainOwn(type) || (IsLocalList(member, type) && !dataFields.Contains(member)) || IsLocalNumber(member, type))
                 return "unity";
             // The game's own data is the simulation's where a line of the simulation's names the field, and plain
             // C#'s own where only plain C# does (Lowerer.Data.cs)

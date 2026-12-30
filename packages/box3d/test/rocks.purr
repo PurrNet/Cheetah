@@ -1,0 +1,36 @@
+using Box3D;
+
+// Characters that walk along +x at round ground (rocks_test.c), each in a lane of its own: a rock half in the floor, 1, 2 and 3 m
+// high; a log on its side, 1 m high; a stone 0.2 m high, under the step offset; and a wide dome 1 m high, no steeper than 19 degrees.
+scene Main { }
+
+singleton Rocks { List<Entity> walkers; }
+
+component Walker { float fall; }
+
+event(EarlySpawned) Setup(with Main, mut Rocks rocks)
+{
+    Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, 0) }, Box { size = float3(200, 1, 400) });
+    List<float> radii = [1.0, 2.0, 3.0, 0.0, 0.2, 20.0];
+    for (var i = 0; i < 6; i++)
+    {
+        float z = float(i) * 50 - 100;
+        mut Body body = Body { type = BodyType.Static, position = float3(i == 5 ? 12 : 5, i == 5 ? -19 : 0, z) };
+        if (i == 3) body.rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90));
+        if (i == 3) Spawn(body, Capsule { radius = 1, height = 10 });
+        else Spawn(body, Sphere { radius = radii[i] });
+        rocks.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, z) }, Capsule { offset = float3(0, 1, 0) },
+                                CharacterController, Target, Walker));
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Walk(Physics physics, Time time, mut Walker walker, mut CharacterController controller, Capsule capsule, Body body, mut Target target)
+{
+    if ((controller.collisionFlags & 4) != 0 && walker.fall < 0) walker.fall = -2;
+    mut float3 at = physics.Move(controller, capsule, body.position, float3(6 * time.dt, 0, 0), time.dt);
+    at = physics.Move(controller, capsule, at, float3(0, walker.fall * time.dt, 0), time.dt);
+    walker.fall += -20 * time.dt;
+    target.position = at;
+    target.moves = true;
+}

@@ -310,7 +310,10 @@ static void refused(lay_room *r, const char *doing, const int32_t status, const 
 {
     char said[256] = "", why[400];
     if (text) rtc_json_string(rtc_json_get(rtc_json_of(text, strlen(text)), "error"), said, sizeof said);
-    if (status == 0) {
+    const char *insecure = status == 0 && strncmp(r->balancer, "https://", 8) == 0 ? rtc_tls_missing() : NULL;
+    if (insecure) {
+        snprintf(why, sizeof why, "Online rooms need a secure connection. %s", insecure);
+    } else if (status == 0) {
         snprintf(why, sizeof why, "PurrLay's balancer at %s didn't answer while %s. Check the connection and try again",
                  r->balancer, doing);
     } else {

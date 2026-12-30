@@ -285,6 +285,9 @@ void purr_platform_room_finish(void);
 // is known, and on the web. A match on a port too goes on without it, so this says it while purr_platform_room_failed
 // doesn't.
 const char *purr_platform_room_why(void);
+// Why the room this machine hosts can't be reached now, while it's tried again and so hasn't failed: "" where it can be,
+// or nothing is known yet, and on the web.
+const char *purr_platform_room_unreached(void);
 // The ping the session measures to the room's host, in milliseconds, which a
 // host says every frame (purr_client_status.ping_ms: -1 for none, when this
 // machine hosts the room or isn't in its match yet), and what an answer takes
