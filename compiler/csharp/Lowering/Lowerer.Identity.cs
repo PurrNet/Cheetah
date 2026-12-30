@@ -447,7 +447,8 @@ namespace PurrNet.Cheetah.CSharp
             if (prefabs.Contains(member))
             {
                 if (report && IsLocalMember(member))
-                    Report(member.Locations[0], "PCS0529", $"`{member.Name}` holds a prefab used by the simulation. Remove [Local]. To make a local object from it, use `Local.Spawn({member.Name})`.");
+                    Report(member.Locations[0], "PCS0529", IsGodotHost ? $"Simulated code instantiates `{member.Name}`{SpawnedAt(member)}, so it can't be [Local]. Remove [Local]."
+                        : $"`{member.Name}` holds a prefab used by the simulation. Remove [Local]. To make a local object from it, use `Local.Spawn({member.Name})`.");
                 return "prefab";
             }
             // A GameObject or a Transform the simulation's code names is the entity it is of (Identity.Objects)
@@ -1298,6 +1299,7 @@ namespace PurrNet.Cheetah.CSharp
                 first = false;
                 json.Append("    { \"name\": ").Append(Json(Qualified(symbol))).Append(", \"class\": ").Append(Json(MetadataName(symbol))).Append(BaseKey(symbol))
                     .Append(DevKey(symbol)).Append(", \"file\": ").Append(Json(path(span.Path))).Append(", \"line\": ").Append(span.StartLinePosition.Line + 1)
+                    .Append(IsGodotHost && IsGodotBodyNode(symbol) ? ", \"body\": true" : "") // (a scene with one at its root has a body there: the bake)
                     .Append(", \"transform\": ").Append(transform ? "true" : "false").Append(",\n      \"fields\": [");
                 for (int i = 0; i < record.Fields.Count; i++)
                 {
@@ -1699,10 +1701,11 @@ namespace PurrNet.Cheetah.CSharp
                 shape.Type = "Entity";
                 shape.Of = type.Name;
             }
-            else if (IsEntityObject(type))
+            else if (IsEntityObject(type) || prefab != null && IsGodotPackedScene(type))
             {
                 // A GameObject or a Transform: the entity of the object, whatever it has; or a prefab, any of the
-                // game's, or one whose root has the class every object made from the field is asked for
+                // game's, or one whose root has the class every object made from the field is asked for. A PackedScene
+                // the simulation instantiates is one (Godot.Prefabs)
                 shape.Form = prefab != null ? "prefab" : "entity";
                 shape.Type = prefab == null ? "Entity" : prefabClass.TryGetValue(prefab, out var asked) ? "Prefab<" + Qualified(asked) + ">" : "Prefab";
                 shape.Of = prefab != null && prefabClass.TryGetValue(prefab, out var root) ? Qualified(root) : null;
@@ -1730,7 +1733,7 @@ namespace PurrNet.Cheetah.CSharp
                     // ...and its own data classes, which Unity saves as it does a struct
                     bool data = IsDataClass(named);
                     bool own = (named.TypeKind == TypeKind.Enum || named.TypeKind == TypeKind.Struct || data) && named.DeclaringSyntaxReferences.Length > 0;
-                    shape.Type = own ? SavedName(named) : SilentTypeName(type, IsCollection(named, "Dictionary") ? prefab : null);
+                    shape.Type = own ? SavedName(named) : SilentTypeName(type, IsCollection(named, "Dictionary") || IsQueue(named) || IsStack(named) ? prefab : null);
                     string cs = own ? MetadataName(named) : named.ToDisplayString();
                     shape.Cs = cs == shape.Type || IsPurrApi(named) ? null : cs;
                     switch (named.SpecialType)

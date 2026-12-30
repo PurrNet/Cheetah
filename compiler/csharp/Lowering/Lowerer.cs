@@ -68,7 +68,7 @@ namespace PurrNet.Cheetah.CSharp
         public LoweringResult(string purr, IReadOnlyList<LoweringDiagnostic> diagnostics, IReadOnlyDictionary<int, Location> sources,
             IReadOnlyCollection<string> identityNames = null, Func<Func<string, string>, string> identities = null, bool hasCSharpError = false,
             IReadOnlyDictionary<string, string> classNames = null, IReadOnlyDictionary<string, string> saidNames = null,
-            bool godotUsesPhysics = false, bool godotIs2D = false, IReadOnlyList<string> godotScenes = null, string godotScreen = null)
+            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null)
         {
             GodotScreen = godotScreen;
             Purr = purr;
@@ -81,12 +81,16 @@ namespace PurrNet.Cheetah.CSharp
             HasCSharpError = hasCSharpError;
             GodotUsesPhysics = godotUsesPhysics;
             GodotIs2D = godotIs2D;
-            GodotScenes = godotScenes ?? Array.Empty<string>();
+            this.godotPrefabs = godotPrefabs;
         }
 
         public bool GodotUsesPhysics { get; }
         public bool GodotIs2D { get; }
-        public IReadOnlyList<string> GodotScenes { get; }
+        readonly Func<Func<string, string>, string> godotPrefabs;
+
+        // What godot.json says of the scenes the match instantiates, as JSON keys (Lowerer.Godot.Prefabs, GodotPrefabsFile); null
+        // where the lowering failed. `path`: a C# file's, as the file says it
+        public string GodotPrefabs(Func<string, string> path) => godotPrefabs?.Invoke(path);
 
         // godot.json's "screen", as JSON: what the runner works out of the player's camera and pointer each frame for
         // the simulated code that reads them (Lowerer.Identity.Screen.Godot); null where it reads none
@@ -238,7 +242,7 @@ namespace PurrNet.Cheetah.CSharp
                 saidNames: lowerer.saidNames,
                 godotUsesPhysics: lowerer.godotHas3D || lowerer.godotHas2D || lowerer.usesPurrMeshCollider,
                 godotIs2D: lowerer.godotHas2D,
-                godotScenes: lowerer.godotScenes,
+                godotPrefabs: failed ? (Func<Func<string, string>, string>)null : lowerer.GodotPrefabsFile,
                 godotScreen: lowerer.IsGodotHost && !failed ? lowerer.GodotScreenSampler() : null);
         }
 

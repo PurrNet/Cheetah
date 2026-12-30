@@ -286,11 +286,13 @@ namespace Godot
         public static int RandRange(int from, int to) => 0;
         public static double RandRange(double from, double to) => 0.0;
         public static T Load<T>(string path) where T : class => null;
+        public static Resource Load(string path) => null;
     }
 
     public static class ResourceLoader
     {
         public static T Load<T>(string path, string typeHint = null) where T : class => null;
+        public static Resource Load(string path, string typeHint = null) => null;
     }
 
     public enum Key

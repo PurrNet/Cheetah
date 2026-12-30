@@ -100,7 +100,7 @@ namespace PurrNet.Cheetah.CSharp
                 return there == null ? null : there == "true" ? new Maybe() : Tested(there, "!" + there);
             }
             // A Transform or a GameObject: whether it is of an entity, as `!= null` asks. The code's own is
-            if (!IsEntityObject(model.GetTypeInfo(on).Type) || prefabs.Count > 0 && IsPrefabValue(on, model))
+            if (!IsEntityObject(model.GetTypeInfo(on).Type) || HasPrefabs && IsPrefabValue(on, model))
                 return null;
             if (IsSelfTransform(on, code) || IsSelfGameObject(on, code) || TransformOf(on, code) is Held moved && EditingOf(moved) != null)
                 return new Maybe();
@@ -299,6 +299,11 @@ namespace PurrNet.Cheetah.CSharp
             // Its value where nothing takes it at once (an argument, `is int found`): kept before the statement
             if (IsNullable(model.GetTypeInfo(maybe).Type) && KeptFirst(maybe) is string kept)
                 return kept;
+            if (HasPrefabs && IsPrefabValue(on, model))
+            {
+                Report(maybe.OperatorToken, "PCS0132", $"`?.` isn't supported on a scene. Use `if ({Short(on)} != null)`, then `{Short(on)}.` in it.");
+                return "default";
+            }
             Report(maybe.OperatorToken, "PCS0132", IsReference(type) && Named(on)?.There != null
                 ? "This `?.` may give no value. Add a default (`target?.health ?? 0`), store it (`int? health = target?.health;`), or check `if (target != null)` first."
                 : IsNullable(type)
@@ -361,8 +366,9 @@ namespace PurrNet.Cheetah.CSharp
             // A field the class keeps its own body in is set in a statement of its own (Unity.Physics.Kept)
             if (KeptBodyAssigned(a) is string own)
                 return own;
-            bool reference = IsReference(type);
-            if (!reference && !IsNullable(type))
+            // A Godot scene's name is a value that may be none (Godot.Prefabs)
+            bool reference = IsReference(type), scene = IsGodotHost && IsPrefabValue(a.Left, model);
+            if (!reference && !scene && !IsNullable(type))
             {
                 Report(a.OperatorToken, "PCS0103", $"`{a.Left}` is never `null` in simulated code. {(IsShared(type) ? $"The {CollectionKind(type)} starts empty, so remove this line." : "Remove this line, or store a `bool` for whether it was set.")}");
                 return "default";
@@ -372,7 +378,7 @@ namespace PurrNet.Cheetah.CSharp
                 Report(a.OperatorToken, "PCS0132", $"`??=` must be its own statement: write `{a.Left} ??= ...;` on its own line, then read `{a.Left}`.");
                 return "default";
             }
-            string missing = reference ? (Named(a.Left) is Maybe named ? named.There == null ? "false" : named.Missing : null) : Expression(a.Left) + " == null";
+            string missing = scene ? PrefabText(a.Left) + " == default" : reference ? (Named(a.Left) is Maybe named ? named.There == null ? "false" : named.Missing : null) : Expression(a.Left) + " == null";
             if (missing == null)
             {
                 Report(a.OperatorToken, "PCS0132", $"`??=` isn't supported on `{a.Left}`. Use `if ({a.Left} == null)`.");

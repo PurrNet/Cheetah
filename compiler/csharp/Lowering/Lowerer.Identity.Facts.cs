@@ -1431,8 +1431,9 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (!(symbol is IFieldSymbol || symbol is IPropertySymbol) || symbol.IsStatic)
                 return;
-            // Godot `[Export] PackedScene` fields lower to scene-index constants, not component fields
-            if (IsGodotHost && (symbol is IFieldSymbol psf && IsGodotPackedScene(psf.Type) || symbol is IPropertySymbol psp && IsGodotPackedScene(psp.Type)))
+            // A PackedScene field that is no prefab's is no component's field: a scene to change to (Godot.Scenes), or one a
+            // path names (Godot.Prefabs)
+            if (IsGodotHost && PrefabOf(TypeHeld(symbol)) is ITypeSymbol scene && IsGodotPackedScene(scene) && !prefabs.Contains(Definition(symbol)))
                 return;
             // A body's `Rewind` is its Body's (GodotLearnMember), no field of the class's component
             if (IsGodotHost && symbol.Name == "Rewind" && IsGodotNodeBase(owner))

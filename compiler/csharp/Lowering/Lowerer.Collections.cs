@@ -99,19 +99,21 @@ namespace PurrNet.Cheetah.CSharp
             "}\n";
 
         // `Queue<T>` or `Stack<T>` as the simulation names it, with its struct written into the game.
-        string QueueOrStackType(INamedTypeSymbol type, SyntaxNode at)
+        string QueueOrStackType(INamedTypeSymbol type, SyntaxNode at) => QueueOrStackOf(type, TypeName(type.TypeArguments[0], at));
+
+        string QueueOrStackOf(INamedTypeSymbol type, string of)
         {
             if (IsQueue(type))
                 Use("Queue", QueueCode);
             else
                 Use("Stack", StackCode);
-            return type.Name + "<" + TypeName(type.TypeArguments[0], at) + ">";
+            return type.Name + "<" + of + ">";
         }
 
         // `new Queue<T>()`, `new Stack<T>(items)`: empty, or holding a list's elements in its order.
         string NewQueueOrStack(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type, SeparatedSyntaxList<ArgumentSyntax> args)
         {
-            string name = QueueOrStackType(type, creation);
+            string name = TypeOf(GodotGoesTo(creation, model), type, creation);
             if (creation.Initializer != null && creation.Initializer.Expressions.Count > 0)
                 return RefuseAt(creation.Initializer, "PCS0551", $"A {type.Name} can't have a collection initializer. Add items after creating it, with `{(IsQueue(type) ? "Enqueue" : "Push")}`.");
             if (args.Count == 0)
