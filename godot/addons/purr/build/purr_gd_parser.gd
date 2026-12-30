@@ -1818,6 +1818,11 @@ func _postfix() -> Dictionary:
 		elif _is(t, "."):
 			_i += 1
 			var name := _expect_ident()
+			var whose := e
+			while whose.k == "paren":
+				whose = whose.e
+			if whose.k == "binary" and whose.op == "as":
+				whose.asked = true   # `(body as Player).hp`: a member of it at once, so it's one by the script's word
 			e = {"k": "attr", "obj": e, "name": name.text, "line": name.line, "col": name.col}
 		elif _is(t, "["):
 			_i += 1

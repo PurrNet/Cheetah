@@ -69,7 +69,8 @@ system Ball__step(mut Ball ball, mut Box3D.Body body, Time time, mut World world
     Godot.SetRotationOf(world, node__61_2, Math.Normalize(quaternion.AxisAngle(float3(0.0, 1.0, 0.0), 0.5) * Godot.RotationOf(world, node__61_2)));
     mut Entity node__62_10 = Godot.PopFront_Entity(ball.friends);
     { mut var placed_62_22 = Godot.LocalPositionOf(world, node__62_10); placed_62_22.x = 3.0; Godot.SetLocalPositionOf(world, node__62_10, placed_62_22); }
-    Godot.SetLocalPositionOf(world, Godot.PopFront_Entity(ball.friends), Godot.LocalPositionOf(world, Godot.PopFront_Entity(ball.friends)) + (float3(0, 1, 0)));
+    mut Entity node__63_23 = Godot.PopFront_Entity(ball.friends);
+    Godot.SetLocalPositionOf(world, node__63_23, Godot.LocalPositionOf(world, node__63_23) + (float3(0, 1, 0)));
     mut List<float3> list__64_34 = world.Get<Ball>(ball.friends[Godot.At(Ball_which(), ball.friends.count)]).pushes;
     ball.power = list__64_34[list__64_34.count - 1];
 }
