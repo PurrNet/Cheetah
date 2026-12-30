@@ -28,11 +28,22 @@ public class Gate : SimulatedIdentity
         Fire(2); // lost: refused
         shots = (int)speed; // wrong: gives_up
         speed = Mathf.Abs(speed); // wrong: misnames
+        if (open > 3 && Bump(1) || open > 4 && Bump(2)) // lost: one_side:25, one_side:48
+        {
+            shots = 0;
+        }
     }
 
     void Fire(int by)
     {
         shots += by;
+    }
+
+    bool Bump(int by)
+    {
+        open += by;
+        shots += 1;
+        return open > 5;
     }
 }
 

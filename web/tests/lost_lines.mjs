@@ -27,6 +27,9 @@ const breaks = {
     half: [['            if (node.elseStatement) {\n                this.out.line(indent, "else"', '            if (false) {\n                this.out.line(indent, "else"']],
     // A refusal whose error nobody said
     refused: [['    expressionStatement(e, node, indent) {', '    expressionStatement(e, node, indent) {\n        if (ts.isCallExpression(e)) throw new Refused("");']],
+    // A side of an `&&` that is worked out and then left out of the line, with a call in it that does something
+    one_side: [['const both = joined(this.condition(at.left), at.operatorToken.getText(), this.condition(at.right), BOOL);',
+        'const left = this.condition(at.left), right = this.condition(at.right), op = at.operatorToken.getText();\n            const both = op === "&&" ? left : joined(left, op, right, BOOL);']],
     // Purr that doesn't compile
     misnames: [['abs: { purr: "Math.Abs"', 'abs: { purr: "Math.Abz"']],
 };

@@ -28,6 +28,8 @@ const breaks = {
     refused: ['Lowerer.Statements.cs', 'void ExpressionStatement(ExpressionSyntax e, int depth)\n        {', 'void ExpressionStatement(ExpressionSyntax e, int depth)\n        {\n            if (e is InvocationExpressionSyntax && Broken("refused"))\n                return;'],
     // ...inside a line
     gives_up: ['Lowerer.Expressions.cs', '                    return Cast(cast);', '                    return Broken("gives_up") ? "" : Cast(cast);'],
+    // A side of an `&&` that is worked out and then left out of the line, with a call in it that does something
+    one_side: ['Lowerer.Expressions.cs', '                    return left == "true" ? right : right == "true" ? left : left + " && " + right;', '                    return Broken("one_side") ? left : left == "true" ? right : right == "true" ? left : left + " && " + right;'],
     // Purr that doesn't compile
     misnames: ['Lowerer.Unity.cs', '                        case "Abs": case "Sqrt":', '                        case "Abs" when Broken("misnames"):\n                            return "Math.Abz(" + all + ")";\n                        case "Abs": case "Sqrt":'],
     // A Godot node that code makes: its Spawn, and the lines that are in it

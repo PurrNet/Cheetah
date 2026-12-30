@@ -16,14 +16,16 @@ export function broken(text, edits, what) {
     return text;
 }
 
-/** The lines the game's comments say `name` loses and spoils, as `PUR0001 gate.ts:12`. */
+/** The lines the game's comments say `name` loses and spoils, as `PUR0001 gate.ts:12`, or `gate.ts:12:9` where one says a column (`one_side:9`). */
 export function expected(sources, name) {
     const all = [];
     for (const [file, text] of sources) {
         text.split(/\r?\n/).forEach((line, i) => {
             for (const [word, code] of [['lost', 'PUR0001'], ['wrong', 'PUR0002']]) {
-                const names = new RegExp(`(?://|#) ?${word}: ([\\w, ]+)`).exec(line)?.[1].split(',').map(n => n.trim());
-                if (names?.includes(name)) all.push(`${code} ${basename(file)}:${i + 1}`);
+                const names = new RegExp(`(?://|#) ?${word}: ([\\w:, ]+)`).exec(line)?.[1].split(',').map(n => n.trim().split(':')) ?? [];
+                for (const [of, column] of names) {
+                    if (of === name) all.push(`${code} ${basename(file)}:${i + 1}${column ? `:${column}` : ''}`);
+                }
             }
         });
     }
@@ -35,13 +37,16 @@ export function said(program, given) {
     const { stderr, error } = spawnSync(program, [...given, '--messages', 'json'], { encoding: 'utf8', timeout: 60000 });
     if (error) throw error;
     const events = stderr.split(/\r?\n/).filter(l => l.startsWith('{')).map(l => JSON.parse(l)).filter(e => e.event === 'message' && e.severity === 'error');
-    return { places: events.map(e => `${e.code ?? 'no code'} ${basename(e.file ?? '')}:${e.line}`).sort(), stderr };
+    return { places: events.map(e => `${e.code ?? 'no code'} ${basename(e.file ?? '')}:${e.line}:${e.column}`).sort(), stderr };
 }
 
 let failed = 0;
 
 /** Holds one break to what the game's comments say of it, and the lowerer as it is to nothing at all. */
 export function check(front, name, want, { places, stderr }) {
+    // A place is held to its column where the comments say one of that line
+    const asked = new Set(want);
+    places = places.map(p => asked.has(p) ? p : p.replace(/:\d+$/, '')).sort();
     const ok = JSON.stringify(want) === JSON.stringify(places) && (name === 'nothing' ? !want.length : want.length > 0);
     console.log(`${ok ? 'ok: ' : 'FAILED: '}${front}, ${name} broken: ${want.length ? want.join(', ') : 'no error'}`);
     if (ok) return;

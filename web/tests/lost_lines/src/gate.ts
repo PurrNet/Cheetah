@@ -19,9 +19,17 @@ export class Gate extends Simulated {
         }
         this.fire(2); // lost: refused
         this.speed = Math.abs(this.speed); // wrong: misnames
+        if (this.open > 3 && this.bump(1) || this.open > 4 && this.bump(2)) { // lost: one_side:30, one_side:63
+            this.shots = 0;
+        }
     }
 
     fire(by: i32) {
         this.shots += by;
+    }
+
+    bump(by: i32): boolean {
+        this.open += by;
+        return this.open > 5;
     }
 }

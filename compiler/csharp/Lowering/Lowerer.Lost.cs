@@ -72,8 +72,10 @@ namespace PurrNet.Cheetah.CSharp
             return written;
         }
 
+        // (what is in it is lost with it, and isn't said again)
         void MarkLost(SyntaxNode node, int depth)
         {
+            excused.Add(node);
             From(node);
             Line(depth, Lost);
         }
