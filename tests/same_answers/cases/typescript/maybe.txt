@@ -1,0 +1,369 @@
+A value that may be missing: `aim?: Vec3`, `best: number | null`, a parameter with `?` or a default, and what `!` says.
+
+### MaybeField
+export class It extends Simulated {
+    out: string[] = []; best?: number; last: i32 | null = null; nick?: string; armed?: boolean; at?: Vec3; from: Vec3 | null = new Vec3(1, 2, 3);
+    tell() {
+        this.out.push(`${this.best === undefined} ${this.last === null} ${this.nick === undefined} ${this.armed == null} ${this.at === undefined} ${this.from !== null}`);
+        this.out.push(`${this.best ?? -1} ${this.last ?? -2} ${this.nick ?? "none"} ${this.armed ?? false} ${(this.at ?? Vec3.one).x} ${this.from?.z ?? 9}`);
+    }
+    @on(Events.Spawned) run() {
+        this.tell();
+        this.best = 0; this.last = 0; this.nick = ""; this.armed = false; this.at = Vec3.zero; this.from = null;
+        this.tell();
+        this.best = undefined; this.last = null; this.nick = undefined; this.armed = undefined; this.at = undefined;
+        this.tell();
+    }
+}
+
+### MaybeTruth
+export class It extends Simulated {
+    out: string[] = []; n?: i32; f?: number; s?: string; b?: boolean; v?: Vec3; bare: number = 0;
+    tell() {
+        this.out.push(`${this.n ? "n" : "-"}${this.f ? "f" : "-"}${this.s ? "s" : "-"}${this.b ? "b" : "-"}${this.v ? "v" : "-"}${this.bare ? "x" : "-"}`);
+        this.out.push(`${!this.n} ${!this.f} ${!this.s} ${!this.b} ${!this.v} ${!this.bare}`);
+        if (this.n && this.f) this.out.push("both"); else if (this.n || this.s) this.out.push("one");
+    }
+    @on(Events.Spawned) run() {
+        this.tell();
+        this.n = 0; this.f = 0; this.s = ""; this.b = false; this.v = Vec3.zero;
+        this.tell();
+        this.n = 2; this.f = 0.5; this.s = "a"; this.b = true; this.bare = -1;
+        this.tell();
+        this.f = 0; this.bare = Math.sqrt(-1);
+        this.tell();
+    }
+}
+
+### MaybeEquals
+export class It extends Simulated {
+    out: string[] = []; a?: i32; b?: i32; f?: number; s: string | null = null; t: string | null = null; on?: boolean;
+    tell() {
+        this.out.push(`${this.a === this.b} ${this.a !== this.b} ${this.a === 0} ${this.a !== 0} ${this.f === 1.5} ${this.s === this.t} ${this.s === ""} ${this.on === false} ${this.on === true}`);
+        this.out.push(`${this.a == null} ${this.a != null} ${this.s === null} ${this.s !== null} ${this.a === undefined}`);
+    }
+    @on(Events.Spawned) run() {
+        this.tell();
+        this.a = 0; this.f = 1.5; this.s = ""; this.on = false;
+        this.tell();
+        this.b = 0; this.t = "";
+        this.tell();
+        this.b = 4; this.t = "x"; this.on = true;
+        this.tell();
+    }
+}
+
+### MaybeChanged
+type ItSlot = { count: i32; of: i32[] };
+export class It extends Simulated {
+    out: string[] = []; best?: i32; size: number | null = null; name?: string; slot?: ItSlot; path?: i32[]; ids?: Map<string, i32>; seen?: Set<i32>;
+    @on(Events.Spawned) run() {
+        this.best = 3;
+        this.best += 2; this.best++; this.best *= 2;
+        this.size = 1.5;
+        this.size -= 0.25;
+        this.name = "bo";
+        this.name += "b" + this.best;
+        this.slot = { count: 1, of: [1] };
+        this.slot.count += 4;
+        this.slot.of.push(8);
+        this.slot.of[0] = 5;
+        this.path = [];
+        this.path.push(1, 2, 3);
+        this.path[1] = 9;
+        this.ids = new Map();
+        this.ids.set("a", 1);
+        this.seen = new Set();
+        this.seen.add(4);
+        this.out.push(`${this.best} ${this.size} ${this.name} ${this.slot.count} ${this.slot.of[0]} ${this.slot.of[1]} ${this.path[1]} ${this.path[2]} ${this.path.length} ${this.ids.get("a") ?? 0} ${this.ids.size} ${this.seen.has(4)}`);
+        this.slot = undefined; this.path = undefined;
+        this.out.push(`${this.slot === undefined} ${this.path === undefined}`);
+    }
+}
+
+### MaybeChain
+type ItInner = { hp: i32; tag?: string }; type ItSlot = { inner?: ItInner; list: i32[] };
+export class It extends Simulated {
+    out: string[] = []; slot?: ItSlot; path: i32[] | null = null; at?: Vec3; nick?: string;
+    tell() {
+        this.out.push(`${this.slot?.list.length ?? -1} ${this.slot?.inner?.hp ?? -1} ${this.slot?.inner?.tag ?? "no"} ${this.path?.length ?? -1} ${this.path?.[0] ?? -1} ${this.at?.x ?? -1} ${this.nick?.length ?? -1}`);
+        this.out.push(`${this.slot?.inner === undefined} ${this.slot?.inner?.hp === 0} ${this.path?.length === 0} ${this.path?.includes(3) === true} ${this.nick?.startsWith("a") === true}`);
+        for (const n of this.path ?? []) this.out.push(`n ${n}`);
+    }
+    @on(Events.Spawned) run() {
+        this.tell();
+        this.slot = { list: [] }; this.path = []; this.at = new Vec3(4, 5, 6); this.nick = "";
+        this.tell();
+        this.slot = { inner: { hp: 0 }, list: [1, 2] }; this.path = [3, 1]; this.nick = "ab";
+        this.tell();
+        this.slot.inner = { hp: 7, tag: "x" };
+        this.tell();
+    }
+}
+
+### MaybeLocal
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [4, 9, 2]; near?: number; other: It | null = null; hp: i32 = 6;
+    @on(Events.Spawned) run() {
+        let best: number | undefined, at: i32 | null = null;
+        for (let i = 0; i < this.list.length; i++) {
+            const n = this.list[i]!;
+            if (best === undefined || n > best) { best = n; at = i; }
+        }
+        this.out.push(`${best} ${at}`);
+        let total: number;
+        total = 0;
+        for (const n of this.list) total += n;
+        let kept = this.near;
+        this.out.push(`${total} ${kept === undefined}`);
+        kept = 5;
+        kept += 1;
+        const hp = this.other?.hp;
+        this.out.push(`${kept} ${hp === undefined} ${hp ?? 1}`);
+        this.other = this;
+        const now = this.other?.hp, half = this.hp > 3 ? now : undefined;
+        if (now !== undefined) this.out.push(`${now + 1} ${half ?? 0}`);
+        const pick = this.hp > 9 ? 3 : null, other = this.hp > 3 ? "big" : null;
+        this.out.push(`${pick === null} ${pick ?? 0} ${other ?? "small"}`);
+    }
+}
+
+### MaybeOr
+export class It extends Simulated {
+    out: string[] = []; a?: i32; b?: i32; n: i32 = 0; who: It | null = null;
+    next(): i32 { this.n += 1; return this.n * 10; }
+    maybe(): i32 | undefined { this.n += 1; return this.n > 3 ? this.n : undefined; }
+    self(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.a ?? this.b ?? 7} ${this.a ?? this.next()} ${this.n}`);
+        this.a = 0;
+        this.out.push(`${this.a ?? this.next()} ${this.n} ${this.b ?? this.a}`);
+        const both = this.b ?? this.maybe();
+        this.out.push(`${both === undefined} ${this.n}`);
+        const last = this.b ?? this.maybe() ?? this.next();
+        this.out.push(`${last} ${this.n}`);
+        const later = this.maybe() ?? this.next();
+        this.out.push(`${later} ${this.n}`);
+        this.b ??= this.next();
+        this.b ??= this.next();
+        this.out.push(`${this.b} ${this.n}`);
+        this.who ??= this.self();
+        this.who ??= this.self();
+        this.out.push(`${this.who === this} ${this.n}`);
+    }
+}
+
+### MaybeGiven
+type ItHit = { by: i32; at?: Vec3 };
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; hp: i32 = 5;
+    next(): i32 { this.n += 1; return this.n; }
+    left(by?: i32, why?: string): string { return `${by ?? -1} ${why === undefined ? "none" : why}`; }
+    nothing(by: i32 | null, at: Vec3 | null = null): string { return `${by === null} ${at?.x ?? 0}`; }
+    from(by: i32 = this.next(), twice: i32 = by * 2, name = "it"): string { return `${by} ${twice} ${name}`; }
+    who(of?: It | null): boolean { return (of ?? this) === this; }
+    take(hit: ItHit): string { return `${hit.by} ${hit.at?.y ?? 0}`; }
+    find(n: i32): i32 | undefined { if (n > 2) return n; }
+    early(n: i32): i32 | null { if (n > 2) { return null; } return n; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.left()} ${this.left(0)} ${this.left(3, "x")} ${this.left(undefined, "y")}`);
+        this.out.push(`${this.nothing(null)} ${this.nothing(1, new Vec3(2, 0, 0))}`);
+        this.out.push(`${this.from()} ${this.from()} ${this.from(7)} ${this.from(undefined, 3)} ${this.from(1, undefined, "z")} ${this.n}`);
+        this.out.push(`${this.who()} ${this.who(null)} ${this.take({ by: 2 })} ${this.take({ by: 3, at: Vec3.one })}`);
+        this.out.push(`${this.find(1) === undefined} ${this.find(4) ?? 0} ${this.early(1) ?? 0} ${this.early(4) === null}`);
+        const maybe = this.find(1);
+        this.out.push(`${this.from(maybe)} ${this.left(maybe)} ${this.n}`);
+    }
+}
+
+### MaybeOrder
+export class It extends Simulated {
+    out: string[] = [];
+    say(s: string): i32 { this.out.push(s); return 1; }
+    f(a: i32 = this.say("a's default"), b: i32 = this.say("b's default")): i32 { this.out.push("body"); return a + b; }
+    @on(Events.Spawned) run() {
+        this.f();
+        this.f(this.say("a"));
+        this.f(undefined, this.say("b"));
+        this.f(this.say("a"), this.say("b"));
+    }
+}
+
+### MaybeAssert
+export class It extends Simulated {
+    out: string[] = []; best: i32 | null = 4; path?: i32[]; later!: i32; list: i32[] = [1, 2];
+    @on(Events.Spawned) run() {
+        this.later = 3;
+        this.path = [5, 6];
+        const at = this.best!;
+        this.out.push(`${at + 1} ${this.best! * 2} ${this.path![1]! + this.later} ${this.path!.length} ${this.list[1]!}`);
+        this.path!.push(7);
+        this.best! += 1;
+        this.out.push(`${this.path![2]!} ${this.best}`);
+    }
+}
+
+### MaybeList
+type ItSlot = { item?: string; n: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ n: 1 }, { item: "sword", n: 2 }]; by: Map<string, ItSlot> = new Map();
+    @on(Events.Spawned) run() {
+        this.slots[0]!.item = "bow";
+        this.slots.push({ n: 3 }, { item: undefined, n: 4 });
+        for (const s of this.slots) this.out.push(`${s.item ?? "-"} ${s.n} ${s.item === undefined}`);
+        this.slots[1]!.item = undefined;
+        this.out.push(`${this.slots.filter(s => s.item !== undefined).length} ${this.slots.findIndex(s => s.item === "bow")} ${this.slots.some(s => !s.item)}`);
+        this.by.set("a", { n: 5 });
+        const a = this.by.get("a");
+        if (a) this.out.push(`${a.item ?? "none"} ${a.n}`);
+    }
+}
+
+### MaybePlain
+export class ItGun {
+    ammo?: i32; name: string; last: number | null = null;
+    constructor(name = "gun", public size: i32 = 6, ammo?: i32) { this.name = name; this.ammo = ammo; }
+    fire(at: number, by: i32 = this.size): i32 { this.last = at; this.ammo = (this.ammo ?? 10) - by; return this.ammo; }
+    left(): i32 | undefined { return this.ammo; }
+}
+export class It extends Simulated {
+    out: string[] = []; gun = new ItGun(); other?: ItGun; third: ItGun = new ItGun("bow", 2, 30);
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.gun.name} ${this.gun.size} ${this.gun.ammo ?? -1} ${this.gun.last === null} ${this.third.name} ${this.third.ammo ?? 0}`);
+        this.out.push(`${this.gun.fire(2)} ${this.gun.fire(3, 1)} ${this.gun.last ?? 0} ${this.gun.left() ?? 0} ${this.third.fire(1)}`);
+        this.out.push(`${this.other === undefined} ${this.other?.left() === undefined}`);
+        this.other = new ItGun(undefined, 3);
+        this.out.push(`${this.other.name} ${this.other.fire(1)} ${this.other?.left() ?? 0}`);
+    }
+}
+
+### MaybeCleared
+export class It extends Simulated {
+    out: string[] = []; best?: i32; slot?: ItSlot; nick: string | null = null; who: It | null = null;
+    reset() { this.best = undefined; this.slot = undefined; this.nick = null; this.who = null; }
+    @on(Events.Spawned) run() {
+        this.best = 3; this.slot = { n: 2 }; this.nick = "a"; this.who = this;
+        this.reset();
+        this.out.push(`${this.best === undefined} ${this.best === 3} ${this.best ?? 8} ${this.best ? "yes" : "no"} ${this.slot?.n ?? 5} ${this.nick === null} ${this.nick ?? "none"} ${this.who === null}`);
+        this.best = 0;
+        this.reset();
+        this.out.push(`${this.best === 0} ${this.best !== 0}`);
+        if (!this.slot) this.out.push("no slot");
+    }
+}
+type ItSlot = { n: i32 };
+
+### MaybeText
+export class It extends Simulated {
+    out: string[] = []; best?: i32; size: number | null = null; nick?: string; on?: boolean; who: It | null = null; hp: i32 = 3;
+    tell() {
+        this.out.push(`${this.best} ${this.size} ${this.nick} ${this.on} ${this.who?.hp}`);
+        this.out.push("a" + this.best + this.nick);
+    }
+    @on(Events.Spawned) run() {
+        this.tell();
+        this.best = 2; this.size = 0.5; this.nick = "bo"; this.on = false; this.who = this;
+        this.tell();
+    }
+}
+
+### MaybeItem
+type ItSlot = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [4, 0]; names: string[] = ["a", ""]; slots: ItSlot[] = [{ n: 1 }]; all: (It | null)[] = []; best?: i32;
+    pick(i: i32): i32 | undefined { return this.list[i]; }
+    @on(Events.Spawned) run() {
+        this.all.push(this, null);
+        for (let i = -1; i < 3; i++) {
+            this.out.push(`${this.list[i] ?? 9} ${this.names[i] ?? "none"} ${this.slots[i]?.n ?? 7} ${this.list[i] === undefined} ${this.all[i] === undefined} ${this.pick(i) ?? -1}`);
+            this.best = this.list[i];
+            this.out.push(`${this.best === undefined} ${this.list[i] === 0} ${this.list[i] ? "x" : "-"} ${this.all[i] ? "x" : "-"}`);
+        }
+        const last = this.list.pop(), then = this.list.pop(), none = this.list.pop(), name = this.names.shift();
+        this.out.push(`${last ?? -1} ${then ?? -1} ${none ?? -1} ${none === undefined} ${name ?? "none"} ${this.list.length}`);
+        const slot = this.slots.pop();
+        if (slot) this.out.push(`${slot.n}`);
+        const more = this.slots.pop();
+        this.out.push(`${more === undefined} ${more?.n ?? 4}`);
+    }
+}
+
+### MaybeOverride
+export class ItFoe extends Simulated {
+    n: i32 = 1;
+    hit(by?: i32): i32 | undefined { return by; }
+    rest(by: i32 = this.n): i32 { return by; }
+    label(): string | null { return null; }
+}
+export class ItWolf extends ItFoe {
+    hit(by?: i32, hard = true): i32 { return (by ?? 5) + (hard ? 1 : 0); }
+    rest(by: i32 = 4, more?: i32): i32 { return by * 10 + (more ?? 0); }
+    label(): string { return "wolf"; }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    tell(f: ItFoe) {
+        this.out.push(`${f.hit() ?? -1} ${f.hit(2) ?? -1} ${f.rest()} ${f.rest(undefined)} ${f.rest(7)} ${f.label() ?? "none"} ${f.label() === null}`);
+    }
+    @on(Events.Spawned) run() {
+        const wolf = ItWolf.spawn({ n: 3 });
+        this.tell(ItFoe.spawn());
+        this.tell(wolf);
+        this.tell(ItFoe.spawn({ n: 6 }));
+        this.out.push(`${wolf.hit(1, false)} ${wolf.rest(1, 2)} ${wolf.label()}`);
+    }
+}
+
+### MaybeNeededBelow: refused PTS0002
+export class ItFoe extends Simulated { hit(by?: i32): i32 { return by ?? 0; } }
+export class ItWolf extends ItFoe { hit(by: i32): i32 { return by; } }
+export class It extends Simulated {
+    out: string[] = [];
+    tell(f: ItFoe) { this.out.push(`${f.hit(1)}`); }
+    @on(Events.Spawned) run() { this.tell(ItWolf.spawn()); }
+}
+
+### MaybeClearedGiven
+type ItSlot = { n?: i32 };
+export class It extends Simulated {
+    out: string[] = []; best?: i32; last?: i32; nick: string | null = null; slot: ItSlot = {}; kept: ItSlot[] = [];
+    reset() { this.best = undefined; this.nick = null; }
+    set() { this.best = 3; this.nick = "a"; }
+    shown(n?: i32, s: string | null = null): string { return `${n} ${s}`; }
+    half(n: i32): number | null { return n > 1 ? n / 2 : null; }
+    word(n: i32): string | undefined { return n > 1 ? "word" : undefined; }
+    back(): i32 | undefined { this.set(); if (this.best === undefined) return 1; this.reset(); return this.best; }
+    @on(Events.Spawned) run() {
+        this.set();
+        this.best = 3; this.nick = "a";
+        this.reset();
+        this.out.push(this.shown(this.best, this.nick));
+        this.best = 3; this.nick = "a";
+        this.reset();
+        this.last = this.best;
+        this.slot = { n: this.best };
+        this.slot.n = this.best;
+        this.kept.push({ n: this.best });
+        const local: i32 | undefined = this.best;
+        this.out.push(`${this.last} ${this.slot.n} ${this.kept[0]!.n} ${local} ${this.back()}`);
+        this.out.push("is " + this.back() + ` ${this.half(3)} ${this.half(1)} ${this.word(2)} ${this.word(0)}`);
+    }
+}
+
+### MaybeChainNull
+type ItHeld = { from: Vec3 | null; n: i32 | null };
+export class It extends Simulated {
+    out: string[] = []; held?: ItHeld;
+    tell() {
+        this.out.push(`${this.held?.from === null} ${this.held?.from === undefined} ${this.held?.from !== null} ${this.held?.from !== undefined} ${this.held?.from == null}`);
+        this.out.push(`${this.held?.n} ${this.held?.n === null} ${this.held?.n === undefined} ${this.held?.n === 3} ${this.held?.n ?? 7}`);
+        if (!(this.held?.n === null)) this.out.push("not null");
+    }
+    @on(Events.Spawned) run() {
+        this.tell();
+        this.held = { from: null, n: null };
+        this.tell();
+        this.held = { from: Vec3.one, n: 3 };
+        this.tell();
+    }
+}

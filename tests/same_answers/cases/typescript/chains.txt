@@ -61,18 +61,18 @@ export class It extends Simulated {
     }
 }
 
-### ChainShown: refused PTS0002
+### ChainShown
 export class It extends Simulated {
     out: string[] = []; other: It | null = null; nick = "bo";
     @on(Events.Spawned) run() { this.out.push(`${this.other?.nick}`); }
 }
 
-### ChainKept: refused PTS0002
+### ChainKept
 export class It extends Simulated {
     out: string[] = []; other: It | null = null; hp: i32 = 3;
     @on(Events.Spawned) run() {
         const hp = this.other?.hp;
-        if (hp === 0) this.out.push("none");
+        if (hp === 0) this.out.push("none"); else this.out.push(`${hp === undefined}`);
     }
 }
 
