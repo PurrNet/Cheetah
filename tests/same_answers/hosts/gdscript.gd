@@ -98,6 +98,9 @@ func _lower(list: Array) -> Dictionary:
 	var wrong: Array = heard.take()[1] + game.errors.map(func(e: Dictionary) -> String: return "%s:%d %s %s" % [e.file, e.line, e.code, e.message])
 	if not wrong.is_empty():
 		out["together"] = wrong
-	out.purr = game.text + "\nevent(EarlySpawned) Same_answers(with Main)\n{\n%s}\n" % "".join(out.order.map(func(name: String) -> String: return "    Spawn(%s { });\n" % name))
+	# What the file says about its plain values is its last line, after what is added here too
+	var end := game.text.rfind("\n// plain values: ")
+	var last := game.text.substr(end) if end >= 0 else ""
+	out.purr = game.text.trim_suffix(last) + "\nevent(EarlySpawned) Same_answers(with Main)\n{\n%s}\n" % "".join(out.order.map(func(name: String) -> String: return "    Spawn(%s { });\n" % name)) + last
 	out.map = PurrLineMap.text(game.lines, game.host_names())
 	return out

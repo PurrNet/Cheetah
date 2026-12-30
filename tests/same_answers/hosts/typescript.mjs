@@ -201,7 +201,8 @@ export default async function typescript(options) {
             }
             // What each has to say, once it ran: in Purr, as the page has no console here
             const says = left.map(({ name }) => `[Tick]\nsystem PurrSays_${name}(${name} it, Time time)\n{\n    if (time.tick != 3) return;\n    Debug.Log("@@${name}");\n    foreach (var line in it.out) Debug.Log("@@${name}|" + line);\n}\n`);
-            writeFileSync(join(game, "game.purr"), lowered.purr + "\n" + says.join("\n"));
+            const last = /\n\/\/ plain values: .*\n$/.exec(lowered.purr)?.[0] ?? ""; // Stays the file's last line
+            writeFileSync(join(game, "game.purr"), lowered.purr.slice(0, lowered.purr.length - last.length) + "\n" + says.join("\n") + last);
             writeFileSync(join(game, "game.purr.map"), lowered.map);
             const { said, ended } = await play(options.purr, game);
             const leaks = new Map();

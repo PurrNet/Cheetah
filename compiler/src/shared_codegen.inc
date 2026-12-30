@@ -56,7 +56,7 @@ static void gen_shared_store_helpers(gen *g)
                      "    if (where != PURR_IN_SCRATCH && v->id) purr_store_retain(purr_store_active(%du), &purr_store_desc_%s, v->id);\n}\n\n",
                   name, name, s, name);
         sb_printf(o, "PURR_INLINE_HELPER void purr_release_%s(%s *v, const uint32_t where)\n{\n"
-                     "    if (where != PURR_IN_SCRATCH && v->id) purr_store_release(purr_store_active(%du), &purr_store_desc_%s, v->id);\n}\n\n",
+                     "    if (where != PURR_IN_SCRATCH && v->id) { purr_store_release(purr_store_active(%du), &purr_store_desc_%s, v->id); v->id = 0u; }\n}\n\n",
                   name, name, s, name);
         sb_printf(o, "PURR_INLINE_HELPER void purr_assign_%s(%s *to, const %s value, const uint32_t where)\n{\n"
                      "    if (where == PURR_IN_SCRATCH) { *to = value; return; }\n"
