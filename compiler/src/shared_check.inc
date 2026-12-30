@@ -154,6 +154,7 @@ static void shared_note_writes(decl *fn, const decl *owner, const field *f, cons
 
 static void shared_walk_stmt(decl *fn, const stmt *s);
 static void shared_walk_expr(decl *fn, const expr *e, bool write_target, bool compound);
+static void shared_note_call(decl *fn, decl *to, bool with_block);
 
 static void shared_note_object(decl *fn, const decl *d)
 {
@@ -189,11 +190,41 @@ static void shared_note_put(decl *fn, const decl *d)
     if (d) fn->shared_rcs = mask_or(fn->shared_rcs, shared_decl_fields_mask(d));
 }
 
+// The functions that take a block whose code is being gone through as their caller's: it's written where they're called
+static VEC(const decl *) shared_copied;
+
+// `fn` calls `to` with a block: `to`'s code is `fn`'s, and so is the block's, which shared_walk_expr goes through where it is
+static void shared_note_copied(decl *fn, const decl *to)
+{
+    for (int i = 0; i < shared_copied.count; i++) {
+        if (shared_copied.items[i] != to) continue;
+        shared_note_unknown(fn);
+        return;
+    }
+    decl one = {.kind = to->kind, .owner = to->owner, .is_view = fn->is_view, .is_local = fn->is_local};
+    vec_push(shared_copied, to);
+    shared_walk_stmt(&one, to->body);
+    shared_copied.count--;
+    fn->shared_reads = mask_or(fn->shared_reads, one.shared_reads);
+    fn->shared_writes = mask_or(fn->shared_writes, one.shared_writes);
+    fn->shared_allocs = mask_or(fn->shared_allocs, one.shared_allocs);
+    fn->shared_rcs = mask_or(fn->shared_rcs, one.shared_rcs);
+    fn->shared_locals = mask_or(fn->shared_locals, one.shared_locals);
+    fn->shared_unknown |= one.shared_unknown;
+    for (int i = 0; i < one.shared_fields.count; i++) shared_note_reads(fn, one.shared_fields.items[i].of, one.shared_fields.items[i].field);
+    for (int i = 0; i < one.shared_calls.count; i++) shared_note_call(fn, one.shared_calls.items[i], false);
+    if (one.heap_owners.count) shared_add_match_heap(fn);
+}
+
 // `fn` calls `to`: what that does to objects is done by `fn` (analyze_shared_structs), and it's anything where the code
 // that runs may be other code than `to`'s own
-static void shared_note_call(decl *fn, decl *to)
+static void shared_note_call(decl *fn, decl *to, const bool with_block)
 {
-    if (to->is_virtual || to->is_override || to->replaced_by || to->takes_action) shared_note_unknown(fn);
+    if (to->is_virtual || to->is_override || to->replaced_by || (to->takes_action && !with_block)) shared_note_unknown(fn);
+    else if (to->takes_action) {
+        shared_note_copied(fn, to);
+        return;
+    }
     for (int i = 0; i < fn->shared_calls.count; i++) if (fn->shared_calls.items[i] == to) return;
     vec_push(fn->shared_calls, to);
 }
@@ -214,7 +245,7 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
                           : e->object->type.kind == TY_STRUCT && e->object->type.decl->is_shared ? e->object->type.decl : NULL;
         if (owner && write_target) shared_note_writes(fn, owner, e->field, compound);
         else if (owner) shared_note_reads(fn, owner, e->field);
-        if (e->property && e->property->get) shared_note_call(fn, e->property->get);
+        if (e->property && e->property->get) shared_note_call(fn, e->property->get, false);
         // (Which object it is of is read, never written)
         if (e->kind == E_MEMBER) shared_walk_expr(fn, e->object, write_target && !owner, compound && !owner);
         return;
@@ -232,7 +263,7 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
         if (e->kind == E_BINARY && e->lhs) shared_note_whole(fn, e->lhs->type);
         if (e->kind == E_BINARY && e->rhs) shared_note_whole(fn, e->rhs->type);
     }
-    if (e->method) shared_note_call(fn, e->method);
+    if (e->method) shared_note_call(fn, e->method, e->block && e->method->body);
     if (e->kind == E_LITERAL) {
         const decl *d = e->type_decl ? e->type_decl : e->type.decl;
         if (!d) return; // In a branch a generic's type arguments leave out
@@ -257,7 +288,7 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
     }
     if (e->kind == E_CALL || e->kind == E_METHOD) {
         const bool routine = e->call == CALL_FUNCTION || e->call == CALL_METHOD;
-        if ((routine && !e->method) || e->call == CALL_ACTION) shared_note_unknown(fn); // A function value, or its caller's block
+        if ((routine && !e->method) || (e->call == CALL_ACTION && !shared_copied.count)) shared_note_unknown(fn); // A function value, or its caller's block
         if (e->call == CALL_SPAWN || e->call == CALL_LOAD) {
             for (int i = 0; i < shared_prog->components.count; i++) {
                 if (!mask_has(e->spawn_mask, i)) continue;
@@ -313,7 +344,7 @@ static void shared_walk_stmt(decl *fn, const stmt *s)
     if ((s->kind == S_VAR || s->kind == S_FOREACH || s->kind == S_PARALLEL) && s->type.kind != TY_VOID) {
         fn->shared_locals = mask_or(fn->shared_locals, shared_type_mask(s->type));
     }
-    if (s->operator_decl) shared_note_call(fn, s->operator_decl);
+    if (s->operator_decl) shared_note_call(fn, s->operator_decl, false);
     if (s->kind == S_ASSIGN) {
         shared_walk_expr(fn, s->target, true, s->op != T_ASSIGN || s->property_set);
         const decl *owner = shared_member_owner(fn, s->target);

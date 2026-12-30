@@ -13926,6 +13926,11 @@ static type check_is(checker *c, expr *e)
     if (is_wrapped(t) && !member && has_kept(pattern) && !has_kept(wrapped_value(t)) && same_but_kept(pattern, wrapped_value(t))) {
         t = remade(c, e->lhs, t.kind == TY_OPTIONAL ? optional_type(c, pattern, e->at) : result_of(c->prog, pattern, wrapped_error(t), false));
     }
+    // ...and an error, which `fail` made or a function gave as the plain value it has
+    if (t.kind == TY_FAILABLE && !member && same_but_kept(pattern, wrapped_error(t))) {
+        if (!has_kept(pattern)) pattern = wrapped_error(t);
+        else if (!has_kept(wrapped_error(t))) t = remade(c, e->lhs, result_of(c->prog, wrapped_value(t), pattern, false));
+    }
     if (e->binding) {
         stmt *b = e->binding;
         b->type = member ? T_ERR : pattern;

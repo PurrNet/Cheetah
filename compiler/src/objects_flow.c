@@ -118,6 +118,7 @@ typedef struct placing {
     loc at;         // The name of a `var`, or no line for what nobody writes
     bool fixed;
     int code;
+    const type_ref *fails;     // The E of a `T fails E`
     const decl *in[2];         // Whose type parameters its text can name: the function's, and its type's
     struct shape *const *args[2]; // ...what each stands for there
 } placing;
@@ -198,7 +199,10 @@ static shape *shape_of(flow *f, const type of, const type_ref *r, const placing 
     case TY_FAILABLE:
         inner[count].t = t.decl->fields.items[0].type;
         inner[count++].r = r;
-        if (t.decl->fields.count > 1) inner[count++].t = t.decl->fields.items[1].type;
+        if (t.decl->fields.count > 1) {
+            inner[count].t = t.decl->fields.items[1].type;
+            inner[count++].r = p->fails;
+        }
         break;
     case TY_STRUCT:
         if (t.decl->task_handle) {
@@ -222,6 +226,7 @@ static shape *shape_of(flow *f, const type of, const type_ref *r, const placing 
     for (int i = 0; i < count; i++) {
         const int part = inner[i].r ? 0 : object_part(path, i);
         placing q = *p;
+        q.fails = NULL;
         if (!inner[i].r) q.at = at;
         s->in[i] = shape_of(f, inner[i].t, inner[i].r, &q, inner[i].r == r && r ? path : part);
     }
@@ -305,6 +310,7 @@ static shape *result_shape(flow *f, const decl *code)
     at.of = &code->result;
     at.code = number_of(f, code);
     const bool fails = code->result.kind == TY_FAILABLE;
+    at.fails = fails ? code->fails_ref : NULL;
     return cached(f, hash_in(29, (uint64_t)(uintptr_t)code), fails ? code->result : code->return_type, code->return_type_ref, &at);
 }
 

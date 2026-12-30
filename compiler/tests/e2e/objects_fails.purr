@@ -1,0 +1,51 @@
+// An error with an object in it, or that is one: what `fail` gives, a name for it, and the places that name goes to
+scene Main { }
+enum ParseError { Empty, NotANumber }
+struct Refused { int code; string message; }
+struct Pack { int n; List<int> xs; }
+component Door { Refused last; Refused other; Pack a; Pack b; Pack? maybe; Pack spare; }
+void Connect(int code) fails Refused { if (code != 0) fail Refused { code = code, message = "busy" }; }
+int Ask(int code) fails Refused { if (code != 0) fail Refused { code = code, message = "asked" }; return 7; }
+singleton Said { int seen; int plain; int first; int second; int third; }
+Pack? OrNothing(Pack one) { return one; }
+
+void Repeat(int times, Action body) { for (var i = 0; i < times; i++) body(); }
+int Parse(string text) fails ParseError { if (text == "") fail ParseError.Empty; return 3; }
+int Pick(string text) fails ParseError
+{
+    mut int all = 0;
+    Repeat(2) { all += try Parse(text); }
+    return all;
+}
+
+// A frame's code calls what takes a block: only what the block and the function do counts
+local singleton Picked { int good; int bad; }
+view Picks(mut Picked picked)
+{
+    picked.good = Pick("3") ?? -1;
+    picked.bad = Pick("") ?? -1;
+}
+
+event(EarlySpawned) Setup(with Main) { Spawn(Door); }
+event(Spawned) Go(mut Door d, mut Said said)
+{
+    if (Connect(3) is Refused refused)
+    {
+        d.last = refused;
+        d.other = refused;
+        d.last.code = 9;
+        said.seen = refused.code * 10 + d.other.code;
+    }
+    if (Ask(4) is Refused why) said.plain = why.code;
+    said.plain += Ask(0) ?? 100;
+
+    // A plain struct whose list two places have, through a T?
+    d.a = Pack { n = 1, xs = [1] };
+    d.b = OrNothing(d.a) ?? d.spare;
+    d.maybe = d.a;
+    d.a.xs.Add(9);
+    said.first = d.a.xs.count;
+    said.second = d.b.xs.count;
+    said.third = d.maybe!.xs.count;
+}
+// plain values: Pack

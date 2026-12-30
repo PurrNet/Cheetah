@@ -174,8 +174,8 @@ static stmt *remade_body(const type from, const type to, const loc at)
     return lb_block(at, &all);
 }
 
-// ...and that of PurrRemadeOr<From, To, Error>: `if (from is Error why) fail why; return from!;`
-static stmt *remade_or_body(const type error, const loc at)
+// ...and that of PurrRemadeOr<From, To, Error>: `if (from is Error why) fail why; return from!;`, with `error` From's
+static stmt *remade_or_body(const type error, const type to, const loc at)
 {
     stmts_of all = {0};
     type_ref *const written = NEW(type_ref);
@@ -189,7 +189,9 @@ static stmt *remade_or_body(const type error, const loc at)
     failed->binding = lb_local(at, str_from("why"), error, NULL);
     stmt *const fails = lb_stmt(S_FAIL, at);
     fails->value = lb_name(at, str_from("why"));
+    fails->value->taken = true;
     vec_push(all, lb_if(failed, fails, NULL));
+    if (to.kind == TY_VOID) return lb_block(at, &all);
     stmt *const back = lb_stmt(S_RETURN, at);
     back->value = lb_expr(E_DEFAULTED, at);
     back->value->lhs = lb_name(at, str_from("from"));
@@ -205,7 +207,7 @@ static decl *remake_of(checker *c, const type from, const type to, const loc at)
     const type args[3] = {from, fails ? wrapped_value(to) : to, fails ? wrapped_error(to) : T_VOID_};
     decl *const fn = generic_instance(c, fails ? c->prog->object_remake_or : c->prog->object_remake, args, at, (object_version){0});
     if (!fn) return NULL;
-    if (!fn->generic_placed) fn->body = fails ? remade_or_body(args[2], at) : remade_body(from, to, at);
+    if (!fn->generic_placed) fn->body = fails ? remade_or_body(wrapped_error(from), args[1], at) : remade_body(from, to, at);
     place_generic_instance(c, fn);
     return fn;
 }

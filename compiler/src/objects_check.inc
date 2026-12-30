@@ -422,7 +422,7 @@ static bool local_copy(const checker *c, const expr *e, const type t)
 static type plain_again(checker *c, expr *e, type t, type want)
 {
     if (t.kind != TY_OPTIONAL && want.kind == TY_OPTIONAL) want = wrapped_value(want);
-    if (is_kept(want)) return t;
+    if (is_kept(want) || same_value(t, want)) return t;
     if (is_kept(t)) {
         if (!same_but_kept(t, want)) return t;
         t = open_object(c, e);
