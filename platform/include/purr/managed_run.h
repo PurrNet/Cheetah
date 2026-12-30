@@ -360,8 +360,7 @@ PURR_MANAGED_EXPORT(purr_managed_update) void purr_managed_update(const double n
 PURR_MANAGED_EXPORT(purr_managed_status) uint32_t purr_managed_status(void)
 {
     return purr_managed_server ? purr_server_player_count(purr_managed_server)
-        | (purr_managed_ended || (purr_game_api.ended && purr_game_api.ended(purr_server_world(purr_managed_server)))
-            ? UINT32_C(0x40000000) : 0u) : 0u;
+        | (purr_managed_ended || purr_server_over(purr_managed_server) ? UINT32_C(0x40000000) : 0u) : 0u;
 }
 
 // Versioned envelope belongs to this exact WASM release. Authentication and
