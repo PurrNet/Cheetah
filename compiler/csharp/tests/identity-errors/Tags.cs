@@ -1,5 +1,7 @@
+using System.Linq;
 using PurrNet.Cheetah;
 using UnityEngine;
+using static PurrNet.Cheetah.Match;
 
 // What a tag and a search of Unity's scene can't say in the simulation (tests/identity-tags has what they can). A tag
 // is known when the code is compiled, as a component is, and is never text: one worked out while the game runs, read
@@ -71,4 +73,12 @@ public class Tags : SimulatedIdentity
         foreach (Wobble wobble in FindObjectsOfType<Wobble>()) seen++; // expect: PCS0510
         seen += FindObjectsOfType<Wobble>().Length; // expect: PCS0510
     }
+
+    // A tag set by what a method calls is a change of the match's as one it sets itself is: none of plain C#'s, and none in
+    // a query's test
+    static bool Fell(Tags one) { one.tag = "Dead"; return true; }
+    static bool Falls(Tags one) => Fell(one);
+    [Simulate] void Felled() => Falls(other.GetComponent<Tags>());
+    void Update() => Falls(other.GetComponent<Tags>()); // expect: PCS0506
+    [Simulate] void Counted() => seen = FindAll<Tags>().Count(each => Falls(each)); // expect: PCS0550
 }

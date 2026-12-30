@@ -154,6 +154,10 @@ namespace PurrNet.Cheetah.CSharp
                         var original = (callee.ReducedFrom ?? callee).OriginalDefinition;
                         if (original.MethodKind == MethodKind.Ordinary && original.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(original) && Known(original) is Facts called && called.Hidden)
                             return Refuse(call, $"call `{callee.Name}`, which needs the current entity or the match time");
+                        // ...or that takes the entity of an object, where a local function is handed the component alone
+                        if (call.ArgumentList.Arguments.FirstOrDefault(a => Strip(a.Expression) is IdentifierNameSyntax given && model.GetSymbolInfo(given).Symbol is IParameterSymbol its
+                                && IsIdentity(its.Type) && !IsReferenceParameter(its) && IsReferenceParameter(ParameterOf(a, callee))) is ArgumentSyntax taken)
+                            return Refuse(taken, $"use the entity `{taken.Expression}`");
                         break;
                     }
                     case StatementSyntax s when f.Outer != null && f.Outer.Out.ContainsKey(s):

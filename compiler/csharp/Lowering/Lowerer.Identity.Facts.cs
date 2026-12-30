@@ -185,7 +185,8 @@ namespace PurrNet.Cheetah.CSharp
             public readonly HashSet<ISymbol> Changes = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             // ...and whether it sets an object's layer, which its colliders' filters follow (Unity.Physics.Layers)
             public bool LayerSet, ColliderSwitched, ControllerSwitched;
-            // It sets a tag or adds a joint, which no component it has says
+            // It sets a tag, adds a joint or gives another node's entity something to do, itself or through what it calls: no
+            // component it has says so
             public bool Alters;
             // Godot host mode: body/character/layers/car bindings on the identity's own entity (Lowerer.Godot.Nodes.cs)
             public Access GodotBody3D, GodotBody2D, GodotChar3D, GodotChar2D, GodotLayers, GodotVehicle;
@@ -1885,6 +1886,7 @@ namespace PurrNet.Cheetah.CSharp
                         changed |= IsMember(callee.Method) ? Passes(f, callee) : PassesForMember(f, callee);
                         if (callee.WorldParameter == null)
                             changed |= Raise(ref f.World, callee.World);
+                        changed |= Altered(f, callee);
                         if (callee.Switches2D && !f.Switches2D)
                         {
                             f.Switches2D = true;
@@ -1999,6 +2001,14 @@ namespace PurrNet.Cheetah.CSharp
                     changed |= ReachCopies(f); // (Identity.Copies)
                 }
             }
+        }
+
+        // What a method it calls changes with no component to say so (`Alters`), it changes too
+        static bool Altered(Facts f, Facts callee)
+        {
+            if (f.Alters || !callee.Alters)
+                return false;
+            return f.Alters = true;
         }
 
         // A property of a component the code looked up, or that the entity may lack: what it reads of the entity is the
