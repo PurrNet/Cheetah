@@ -1542,6 +1542,22 @@ foreach(made made_uses added_uses part_prefabs)
     target_link_libraries(purr_unity_${made} PRIVATE purr_box3d purr_box2d)
     add_test(NAME purr_unity_${made} COMMAND purr_unity_${made})
 endforeach()
+# Unreal's bodies on what they're attached to, let go of, and put somewhere with it: two of compiler/unreal/tests, as the Purr
+# their C++ becomes (test/unreal_log_test.c)
+foreach(scene attached lets-go)
+    string(REPLACE "-" "_" name "${scene}")
+    set(scene_from "${PROJECT_SOURCE_DIR}/compiler/unreal/tests/${scene}")
+    set(scene_to "${CMAKE_CURRENT_BINARY_DIR}/unreal_scenes/${name}")
+    configure_file("${scene_from}/expected.purr" "${scene_to}/game.purr" COPYONLY)
+    configure_file("${scene_from}/rig.purr" "${scene_to}/rig.purr" COPYONLY)
+    purr_add_game(purr_unreal_${name} SOURCES box3d/bridge.c "${scene_to}/game.purr" "${scene_to}/rig.purr"
+        NAME ${name} PACKAGES Box3D box3d/box3d.purr HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unreal_log_test.c
+        WARNINGS "system 'UnrealResizeWheels' never runs" "event handler 'UnrealRescaleWheels' never runs") # Both give an Actor another scale, and have no wheels
+    target_include_directories(purr_unreal_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_unreal_${name} PRIVATE UNREAL_GAME="${name}.h" UNREAL_LOG="${scene_from}/expected.log")
+    target_link_libraries(purr_unreal_${name} PRIVATE purr_box3d)
+    add_test(NAME purr_unreal_${name} COMMAND purr_unreal_${name})
+endforeach()
 # ...and in a game with bodies under bodies, each of which goes its own way (box3d/test/unity_nested.purr and box2d's)
 foreach(dimension 2 3)
     purr_add_game(purr_box${dimension}d_unity_nested
