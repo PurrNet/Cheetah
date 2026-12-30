@@ -96,13 +96,14 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | `CircleCollider2D` | A circle, its **Radius** by the larger of the object's x and y scale |
 | `CapsuleCollider2D` (Vertical or Horizontal) | A capsule, its **Size** by the object's scale; one no longer than it's wide is a circle, as in Unity |
 | `PolygonCollider2D` | Its paths, with its **Offset** and the object's scale and turn, cut into convex pieces of up to eight corners, as Unity cuts them: a path inside another is a hole, a path inside a hole an island. Each piece is one more part of the body |
-| `EdgeCollider2D` | A segment from each point to the next, solid from both sides, as Unity's; with an **Edge Radius**, a capsule of that radius on each. It weighs nothing, as in Unity |
+| `EdgeCollider2D` | A segment from each point to the next, solid from both sides, as Unity's; with an **Edge Radius**, a capsule of that radius on each. It weighs nothing, as in Unity: a body of edges alone falls by its **Mass** |
 | A **Physics Material 2D**, the collider's, or else its `PurrRigidbody2D`'s | Its **Friction** and **Bounciness**. Two colliders mix as Unity's defaults have them: friction as **Mean** (the square root of the two multiplied), bounciness as **Maximum** (the larger) |
 | Several colliders of one kind on an object | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
 | **Is Trigger** | A sensor: bodies pass through it. Beside a solid collider it weighs nothing, as in Unity |
 | A collider on a child of a `PurrRigidbody2D`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody2D` of its own: one that has one is a body by itself, which its parent doesn't carry |
 | A collider with no `PurrRigidbody2D` on or above it | Scenery: a static body. Where your code moves or turns its object or one above it (`transform.position += ...`, `transform.rotation = ...`), the body goes where the Transform is at each step, as Unity moves the collider: what rests on it is woken, pushed up or left to fall after it, and isn't carried along, as in Unity. A static `PurrRigidbody2D` goes where its Transform goes too, and where your code sets its `position` or `rotation`, its Transform goes there |
-| A `TilemapCollider2D` or `CompositeCollider2D` of a scene | Its shapes, exported by the editor as it builds the game |
+| A `TilemapCollider2D` or `CompositeCollider2D`, in a scene or a prefab | Its shapes, exported by the editor as it builds the game. Tiles your code changes in a match don't change them |
+| A `CompositeCollider2D` on a body that moves | One body of its merged shapes: give the object a `PurrRigidbody2D` (Make Simulated does). Unity's `Rigidbody2D` stays beside it, because the composite requires one, and the match doesn't use it |
 | **Fixed Timestep** (Project Settings > Time) | Nothing: it is only for Unity's own physics. The match steps at [its tick rate](settings.md#the-tick-rate) |
 | **Gravity** and **Bounce Threshold** (Project Settings > Physics 2D) | The same, set as the match starts |
 | The object's **Layer**, and Physics 2D's **Layer Collision Matrix** | The same: each collider meets what its layer's row meets (Layers, below) |
@@ -130,8 +131,6 @@ and plays):
 | You have | What happens, and what to do |
 |---|---|
 | `CustomCollider2D` | Left out of the simulation. Use `BoxCollider2D`, `CircleCollider2D`, `CapsuleCollider2D`, `PolygonCollider2D` and `EdgeCollider2D` in its place |
-| A `TilemapCollider2D` or `CompositeCollider2D` in a prefab | Left out of the simulation: the editor exports the shapes of a scene's own. Put the object in the scene itself |
-| A `CompositeCollider2D` whose `Rigidbody2D` is Kinematic or Dynamic | The object stays Unity's physics'. Set its Body Type to Static for a level the simulation has |
 | A joint's **Break Action** set to Ignore or Callback Only | It never breaks (`Destroy` and `Disable` break as in Unity; `OnJointBreak2D` isn't carried yet) |
 | A `PurrHingeJoint2D`'s **Angle Limits** past 178 degrees either way | Held to 178: the simulation's hinge limits stay within a half turn |
 | A joint whose **Connected Rigid Body** UnityOnlyPhysics keeps, or is inactive, not **Simulated**, the joint's own, or in another scene or prefab | The bodies aren't joined. Put UnityOnlyPhysics on both, or connect it to a body of the simulation's in the same file |
@@ -145,8 +144,6 @@ and plays):
 | An `EdgeCollider2D`'s **Use Adjacent Start Point** or **End Point** | Not read: a body sliding off an end can catch on its corner. Turn them off |
 | **Layer Overrides** (Include and Exclude Layers), on a collider or a `PurrRigidbody2D` | It meets what its layer's row of the Layer Collision Matrix says. Set both to Nothing, and put the object on a layer that meets what it should |
 | **Use Full Kinematic Contacts** | The kinematic body meets dynamic bodies alone. Turn it off |
-| A dynamic `PurrRigidbody2D` with no collider the simulation has | Box2D gives it no mass: it doesn't fall, and nothing bumps into it. Give it a box, circle, capsule or polygon collider (a trigger, where nothing is to bump into it), or make it Kinematic |
-| A dynamic `PurrRigidbody2D` whose colliders are `EdgeCollider2D`s alone | Edges weigh nothing, so Box2D gives it no mass and it doesn't fall, where Unity's falls by its **Mass**. Give it a box, circle, capsule or polygon collider too, or make it Kinematic |
 | A `PurrRigidbody2D` on an object turned about X or Y | It starts where Unity has it, and as it moves its object shows its turn about z alone. Flip its sprite (the `SpriteRenderer`'s Flip) or a child object rather than turn the body's |
 
 In each case putting `UnityOnlyPhysics` on the object keeps its physics Unity's own instead.
