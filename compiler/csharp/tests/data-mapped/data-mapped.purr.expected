@@ -102,11 +102,7 @@ system Ledger_Tick(mut Ledger ledger)
         taken.Sell(ledger.ticks % 5);
         ledger.stocks["cheese"] = taken;
     }
-    {
-        mut var taken = ledger.stocks["bread"];
-        Ledger_Relabel(taken, ledger.ticks % 4 == 0 ? "!" : "");
-        ledger.stocks["bread"] = taken;
-    }
+    Ledger_Relabel(ledger.stocks["bread"], ledger.ticks % 4 == 0 ? "!" : "");
     ledger.stocks["bread"].count--;
     ledger.stocks["bread"].label = ledger.stocks["bread"].label.length > 4 ? "b" : ledger.stocks["bread"].label;
     ledger.keyed = Ledger_Sum();

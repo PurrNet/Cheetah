@@ -136,7 +136,7 @@ struct Stride
     }
 }
 
-int Walking_Longest(Trail trail)
+int Walking_Longest(purr_ref Trail trail)
 {
     return trail.length;
 }

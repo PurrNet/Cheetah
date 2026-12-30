@@ -66,9 +66,6 @@ namespace PurrNet.Cheetah.CSharp
             // and put back (Lowerer.Data.Changed.cs)
             if (DataStatement(s, depth))
                 return;
-            // `Add(ref row[i], 5);` (Lowerer.Arrays.Lent.cs)
-            if (LentStatement(s, depth))
-                return;
             if (code != null && IdentityStatement(s, depth))
                 return;
             // A value that may be missing, kept as it is: Purr makes its `T?` with statements (Lowerer.Maybe.cs)

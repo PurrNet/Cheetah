@@ -304,6 +304,23 @@ namespace PurrNet.Cheetah.CSharp
             return AskedParameters().TryGetValue(p.OriginalDefinition, out var of) && !of.Maybe ? holds ? "true" : "false" : null;
         }
 
+        // What says beside an argument whether it's there. Null where nothing does, or where it always is.
+        ExpressionSyntax ToldBeside(ArgumentSyntax argument) =>
+            argument.Parent is ArgumentListSyntax { Parent: InvocationExpressionSyntax _ } all && all.Arguments.IndexOf(argument) is int i && i + 1 < all.Arguments.Count
+            && ParameterOf(argument) is IParameterSymbol p && ParameterOf(all.Arguments[i + 1])?.Name == p.Name + ThereSuffix && !all.Arguments[i + 1].Expression.IsKind(SyntaxKind.TrueLiteralExpression)
+                ? all.Arguments[i + 1].Expression : null;
+
+        // Whether an argument is a dictionary's entry that may not be there: handed where it is, its key would be added.
+        bool MayAddKey(ArgumentSyntax argument)
+        {
+            if (AskedParameters().Count == 0 || ToldBeside(argument) == null)
+                return false;
+            var place = Strip(argument.Expression);
+            if (place is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && dataAliases.TryGetValue(local, out var of))
+                place = Strip(of);
+            return !(place is ElementAccessExpressionSyntax element && MapValue(element.Expression) == null);
+        }
+
         // `Hit(unit, unitIs)` of a dictionary's entry that may not be there: what is put back after it would add the key.
         // (A list's place outside it takes nothing.)
         string KeyHeld(SyntaxNode at, ExpressionSyntax element, ISymbol named)
@@ -311,11 +328,9 @@ namespace PurrNet.Cheetah.CSharp
             if (AskedParameters().Count == 0 || !(element is ElementAccessExpressionSyntax || element is InvocationExpressionSyntax || named != null))
                 return null;
             foreach (var argument in at.DescendantNodesAndSelf().OfType<ArgumentSyntax>())
-                if (argument.Parent is ArgumentListSyntax { Parent: InvocationExpressionSyntax _ } all && all.Arguments.IndexOf(argument) is int i && i + 1 < all.Arguments.Count
-                    && (Strip(argument.Expression) == element || named != null && Strip(argument.Expression) is IdentifierNameSyntax id && Same(model.GetSymbolInfo(id).Symbol, named))
-                    && ParameterOf(argument) is IParameterSymbol p && ParameterOf(all.Arguments[i + 1])?.Name == p.Name + ThereSuffix
-                    && !all.Arguments[i + 1].Expression.IsKind(SyntaxKind.TrueLiteralExpression) && !(element is ElementAccessExpressionSyntax of && MapValue(of.Expression) == null))
-                    return "if (" + Expression(all.Arguments[i + 1].Expression) + ") ";
+                if ((Strip(argument.Expression) == element || named != null && Strip(argument.Expression) is IdentifierNameSyntax id && Same(model.GetSymbolInfo(id).Symbol, named))
+                    && ToldBeside(argument) is ExpressionSyntax told && !(element is ElementAccessExpressionSyntax of && MapValue(of.Expression) == null))
+                    return "if (" + Expression(told) + ") ";
             return null;
         }
 

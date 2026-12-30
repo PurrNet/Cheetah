@@ -38,7 +38,7 @@ namespace PredictionBench
         int x;
         int z;
 
-        Sample(Asked asked)
+        Sample(purr_ref Asked asked)
         {
             sequence = asked.sequence;
             x = asked.x;

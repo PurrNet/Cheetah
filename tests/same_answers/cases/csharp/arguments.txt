@@ -105,10 +105,133 @@ public class It
     }
 }
 
-### ElementByRefUsedToo: refused PCS0158
+### ElementByRefUsedToo
 public class It
 {
     public int[] row = { 1, 2, 3 };
+    public int hp = 1;
+    int Next() => ++hp;
     int Add(ref int to) { row[0] = 9; to += row[0]; return to; }
-    void Run() { int n = Add(ref row[0]); Say($"{n}"); }
+    int Take(ref int from) { row[1] = 7; return from--; }
+    static int Twice(ref int to) { to *= 2; return to; }
+    static bool Find(int n, out int at) { at = n * 2; return n > 0; }
+    static void Both(ref int a, ref int b) { a += 1; b += 10; a += b; }
+    void Run()
+    {
+        int n = Add(ref row[0]);
+        Say($"{n} {row[0]}");
+        n = Take(ref row[1]) + row[1];
+        Say($"{n} {row[1]}");
+        n = Twice(ref row[2]) + row[2];
+        Say($"{n} {row[2]}");
+        if (n > 100 && Twice(ref row[2]) > 2) n = 0;
+        while (Twice(ref row[2]) < 90) n++;
+        Say($"{n} {row[2]}");
+        if (Find(hp, out row[Next()])) Say($"{row[2]} {hp}");
+        Both(ref row[0], ref row[0]);
+        Both(ref row[0], ref row[1]);
+        Say($"{row[0]} {row[1]} {(n > 0 ? Twice(ref row[0]) : Twice(ref row[1]))} {row[0]} {row[1]}");
+    }
+}
+
+### ReadByIn
+public struct InItem { public int count; public string name; }
+public class It
+{
+    public InItem[] items = new InItem[2];
+    public InItem held;
+    public int hp = 5, mp = 7;
+    void Hurt(in int by) { hp -= by; mp -= by; }
+    int Count(in InItem it) { items[0].count += 3; held.count += 1; return it.count; }
+    int Named(in InItem it, int more) { int was = it.count; held = new InItem { count = 40, name = "new" }; Say($"{it.name} {was} {it.count}"); return it.count + more; }
+    int Through(in InItem it) => Count(in it) + Count(it);
+    static int Sum(in InItem a, ref InItem b) { b.count += 5; return a.count; }
+    int Made(in long n) { hp += 1; return (int)n; }
+    void Run()
+    {
+        Hurt(in hp);
+        Say($"{hp} {mp}");
+        items[0].count = 1;
+        items[1].count = 10;
+        held.name = "held";
+        Say($"{Count(in items[0])} {Count(in items[1])} {Count(in held)}");
+        Say($"{Named(in held, 2)} {Named(new InItem { count = 3, name = "made" }, 1)}");
+        Say($"{Through(in items[0])} {Through(held)}");
+        int one = Sum(in items[0], ref items[0]);
+        Say($"{one} {Sum(in items[0], ref items[1])} {items[0].count} {items[1].count}");
+        Say($"{Made(hp)} {hp}");
+        var own = held;
+        Say($"{Count(in own)} {own.count} {held.count}");
+    }
+}
+
+### ListsInside
+public struct InsideSlot { public int id; public List<int> items; }
+public class InsideHorse { public int hp; }
+public class InsideBarn { public int id; public List<InsideHorse> inside = new List<InsideHorse>(); }
+public class It
+{
+    public List<InsideSlot> slots = new List<InsideSlot>();
+    public Dictionary<int, List<int>> byKey = new Dictionary<int, List<int>>();
+    public List<InsideBarn> barns = new List<InsideBarn>();
+    public int calls;
+    static void Fill(List<int> to) { to.Add(to.Count + 5); }
+    static void Tire(List<InsideHorse> all) { foreach (var horse in all) horse.hp--; all.Add(new InsideHorse { hp = 9 }); }
+    int Next() => calls++ % 2;
+    static int Took(List<int> from) { from.RemoveAt(0); return from.Count; }
+    void Run()
+    {
+        slots.Add(new InsideSlot { id = 1, items = new List<int> { 1 } });
+        slots.Add(new InsideSlot { id = 2, items = new List<int> { 2, 3 } });
+        byKey[2] = new List<int> { 4 };
+        byKey[7] = new List<int>();
+        for (int i = 0; i < 3; i++) { var barn = new InsideBarn { id = i }; barn.inside.Add(new InsideHorse { hp = i * 10 }); barns.Add(barn); }
+        Fill(slots[0].items);
+        Fill(slots[Next()].items);
+        Fill(slots[Next()].items);
+        Fill(byKey[2]);
+        Fill(byKey[7]);
+        Fill(byKey[7]);
+        Say($"{slots[0].items.Count} {slots[0].items[1]} {slots[1].items.Count} {calls} {byKey[2][1]} {byKey[7][1]}");
+        if (Took(slots[1].items) == 2 && Took(byKey[7]) == 1) Say($"{slots[1].items[0]} {byKey[7][0]}");
+        while (Took(slots[1].items) > 0) calls += 10;
+        Tire(barns[0].inside);
+        foreach (var barn in barns) Tire(barn.inside);
+        var first = barns[1];
+        Tire(first.inside);
+        var found = barns.Find(b => b.id == 2);
+        if (found != null) Tire(found.inside);
+        foreach (var barn in barns) Say($"{barn.id} {barn.inside.Count} {barn.inside[0].hp} {barn.inside[1].hp}");
+        Say($"{slots[1].items.Count} {calls}");
+    }
+}
+
+### HandedInPlace
+[System.Serializable] public class InPlaceUnit { public int id; public int hp; }
+public struct InPlaceItem { public int count; public int[] parts; }
+public class It
+{
+    public List<InPlaceUnit> units = new List<InPlaceUnit>();
+    public List<int> order = new List<int> { 2, 0, 1 };
+    public InPlaceItem[] items = new InPlaceItem[3];
+    public int at;
+    void Next(InPlaceUnit unit) { at++; unit.hp = at; }
+    void Turn(InPlaceUnit unit) { unit.hp++; order.RemoveAt(0); unit.hp += order[0]; }
+    void Raise(InPlaceUnit unit) { unit.hp += at * 7; at += unit.hp % 2; }
+    static int Swap(ref InPlaceItem a, ref InPlaceItem b) { var kept = a; a = b; b = kept; return a.count; }
+    static int Add(ref int to, int by) { to += by; return to; }
+    void Run()
+    {
+        for (int i = 0; i < 3; i++) { units.Add(new InPlaceUnit { id = i, hp = i * 10 }); items[i] = new InPlaceItem { count = i, parts = new int[] { i, i + 1 } }; }
+        Next(units[at]);
+        Next(units[at]);
+        Turn(units[order[0]]);
+        Raise(units[2]);
+        Raise(units[0]);
+        foreach (var unit in units) Raise(unit);
+        Say($"{units[0].hp} {units[1].hp} {units[2].hp} {order.Count} {at}");
+        int n = Swap(ref items[0], ref items[2]) + items[0].count * 10 + Add(ref items[1].count, items[0].count) * 100 + Add(ref items[1].parts[0], items[0].parts[1]);
+        Say($"{n} {items[0].count} {items[1].count} {items[2].count} {items[0].parts[0]} {items[2].parts[1]}");
+        if (n > 5 && Add(ref items[0].count, 3) == 5 || Add(ref items[1].count, 100) > 0) Say($"{items[0].count} {items[1].count}");
+    }
 }

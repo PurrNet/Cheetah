@@ -1003,8 +1003,6 @@ namespace PurrNet.Cheetah.CSharp
 
         string Argument(ArgumentSyntax a)
         {
-            if (LentRefused(a) is string lent) // (Lowerer.Arrays.Lent.cs)
-                return lent;
             string name = a.NameColon != null ? a.NameColon.Name.Identifier.ValueText + ": " : "";
             if (a.RefKindKeyword.IsKind(SyntaxKind.OutKeyword))
                 return name + "out " + Expression(a.Expression);

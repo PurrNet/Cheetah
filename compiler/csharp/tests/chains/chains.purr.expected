@@ -731,7 +731,7 @@ event(EarlySpawned) Chains_Setup(with Main)
     Spawn(Squad { scores = [4, -1, 7, 2, 7], units = [a, c, d] });
 }
 
-int Chains_Above(Squad squad, int floor)
+int Chains_Above(purr_ref Squad squad, int floor)
 {
     return purr_value {
         mut int count = 0;
@@ -743,7 +743,7 @@ int Chains_Above(Squad squad, int floor)
     };
 }
 
-int Chains_Over(Squad squad, int floor)
+int Chains_Over(purr_ref Squad squad, int floor)
 {
     return purr_value {
         mut int sum = 0;

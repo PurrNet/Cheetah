@@ -117,7 +117,7 @@ struct SeenBall
     float2 spoke;
 }
 
-float2 Physics2D_ToWorld(float2 position, Camera camera)
+float2 Physics2D_ToWorld(float2 position, purr_ref Camera camera)
 {
     var half = camera.pixels * 0.5;
     return camera.center + (position - half) / half.y * camera.size;

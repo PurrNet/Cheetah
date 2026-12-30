@@ -132,12 +132,7 @@ void Barracks_HurtAll(mut List<Unit> all)
 
 void Barracks_HandAll(mut List<Unit> all)
 {
-    for (int unitAt = 0; unitAt < all.count; unitAt++)
-    {
-        mut var unit = all[unitAt];
-        Barracks_Poke(unit);
-        all[unitAt] = unit;
-    }
+    for (int unitAt = 0; unitAt < all.count; unitAt++) Barracks_Poke(all[unitAt]);
 }
 
 void Barracks_Weakest(mut List<Unit> all)

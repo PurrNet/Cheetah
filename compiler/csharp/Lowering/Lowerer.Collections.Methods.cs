@@ -1178,9 +1178,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // A collection handed to a method that changes it, where the call's argument names no place (`Fill(new
-        // List<int>())`): the method changes the caller's variable, and there is none. Or where the place is in an
-        // element of a list or a dictionary's value (`Fill(byKey[1])`, `Fill(slots[0].items)`), which the simulation
-        // changes by taking it out and putting it back, as purrc says of a `mut` argument.
+        // List<int>())`): the method changes the caller's variable, and there is none.
         void CollectionArguments(SyntaxNode body)
         {
             SpreadArguments(body); // (Lowerer.Params.cs)
@@ -1198,14 +1196,6 @@ namespace PurrNet.Cheetah.CSharp
                     RefuseAt(argument, "PCS0536", $"`{Short(call.Expression)}` changes the `{lost.Name}` objects it's given, and `{Short(handed)}` makes copies of them in simulated code. Pass the stored list, or change each here: `foreach (var item in {Short(handed is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "ToList" or "ToArray" } } } listed } ? listed.Expression : handed)}) ...`.");
                 else if (!IsPlace(handed))
                     RefuseAt(argument, "PCS0015", $"`{Short(call.Expression)}` changes this {CollectionKind(type)}, so store it in a local first: `var made = {Short(argument.Expression)};`");
-                // (Not taken out for the developer: the list is copied twice. Of an element by
-                // a name for it too: `foreach (var squad in squads) HealAll(squad.units);`)
-                // (Two lists of the class's objects can't be kept, so no copy to put back)
-                else if (IsInElement(handed) && DataIn(type).Any())
-                    RefuseAt(argument, "PCS0015", $"`{Short(call.Expression)}` can't change `{handed}` in place, because it's inside another collection. Loop over it here: `foreach (var item in {handed}) ...`"
-                        + (handed is MemberAccessExpressionSyntax held && IsDataClass(model.GetTypeInfo(held.Expression).Type) ? $", or pass `{held.Expression}` to `{Short(call.Expression)}`, and change its `{held.Name}` there." : "."));
-                else if (IsInElement(handed))
-                    RefuseAt(argument, "PCS0015", $"`{Short(call.Expression)}` can't change `{handed}` in place, because it's inside another collection. Change a copy and put it back: {PutBack(call, argument, handed, InElement(handed), type)}");
             }
         }
 
@@ -1265,64 +1255,6 @@ namespace PurrNet.Cheetah.CSharp
             {
                 model = saved;
             }
-        }
-
-        // Whether a place is in an element of a collection, by the element or by a name for it: `squads[0].units`,
-        // `squad.units` of a loop's squad, or of one a search found.
-        bool IsInElement(ExpressionSyntax place)
-        {
-            for (int guard = 0; guard < 16; guard++)
-            {
-                if (InElement(place) != null)
-                    return true;
-                if (!(model.GetSymbolInfo(Chain(place).Last()).Symbol is ILocalSymbol local) || !IsDataClass(local.Type))
-                    return false;
-                if (local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is ForEachStatementSyntax || FoundList(local, model) != null)
-                    return true;
-                if (!(NamesPlace(local) is ExpressionSyntax named))
-                    return false;
-                place = named;
-            }
-            return false;
-        }
-
-        // The element a place is in, nearest the place: `byKey[1]` of itself, `slots[0]` of `slots[0].items`.
-        static ElementAccessExpressionSyntax InElement(ExpressionSyntax place)
-        {
-            for (var e = place; e != null;)
-            {
-                switch (e)
-                {
-                    case ElementAccessExpressionSyntax element:
-                        return element;
-                    case MemberAccessExpressionSyntax member:
-                        e = Strip(member.Expression);
-                        break;
-                    default:
-                        return null;
-                }
-            }
-            return null;
-        }
-
-        // What to write for a collection in an element handed to a method that changes it: the copy, the call handed
-        // the copy, and the copy put back where it was.
-        string PutBack(InvocationExpressionSyntax call, ArgumentSyntax argument, ExpressionSyntax handed, ElementAccessExpressionSyntax element, ITypeSymbol type)
-        {
-            string Handing(string local)
-            {
-                int from = argument.SpanStart - call.SpanStart;
-                return call.ToString().Substring(0, from) + local + call.ToString().Substring(from + argument.Span.Length) + ";";
-            }
-            // A field of a struct the element is: the struct taken out, its field handed, and the struct put back
-            if (handed is MemberAccessExpressionSyntax field && field.Expression == element && model.GetTypeInfo(element).Type is ITypeSymbol whole && whole.TypeKind == TypeKind.Struct)
-            {
-                string taken = whole.Name.Length > 0 ? char.ToLowerInvariant(whole.Name[0]) + whole.Name.Substring(1) : "taken";
-                return $"`var {taken} = {element}; {Handing(taken + "." + field.Name.Identifier.ValueText)} {element} = {taken};`";
-            }
-            // The element itself (a dictionary's value, a list in a list), copied, since a local given it names it
-            string local = handed is MemberAccessExpressionSyntax named ? named.Name.Identifier.ValueText : CollectionKind(type);
-            return $"`var {local} = {CopyOf(type, handed.ToString())}; {Handing(local)} {handed} = {local};`";
         }
 
         // A struct copied out of a place (`var s = slots[0];`) whose list is handed to a method that changes it: C#

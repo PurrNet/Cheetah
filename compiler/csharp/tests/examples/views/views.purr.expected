@@ -59,7 +59,7 @@ view ViewsExample_Controls(mut CameraSettings settings)
     settings.size = Math.Clamp(settings.size, 2.5, 4.5);
 }
 
-float2 ViewsExample_ToWorld(float2 position, Camera camera)
+float2 ViewsExample_ToWorld(float2 position, purr_ref Camera camera)
 {
     var half = camera.pixels * 0.5;
     return camera.center + (position - half) / half.y * camera.size;
