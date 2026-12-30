@@ -134,7 +134,7 @@ int CountOfBox3DBodyOnOrOff(query (Box3D.Body rigidbodyOnOrOff) rows)
 // Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
 namespace UnityEngine
 {
-    [Sparse] component InactiveSelf { }
-    component Inactive { }
+    [Sparse, TickEnd] component InactiveSelf { }
+    [TickEnd] component Inactive { }
     [Sparse] component Unawoken { }
 }

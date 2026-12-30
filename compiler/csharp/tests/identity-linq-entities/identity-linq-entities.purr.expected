@@ -268,7 +268,7 @@ Map<K, V> MapAnd<K, V>(Map<K, V> from, Map<K, V> more)
 // Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
 namespace UnityEngine
 {
-    [Sparse] component InactiveSelf { }
-    component Inactive { }
+    [Sparse, TickEnd] component InactiveSelf { }
+    [TickEnd] component Inactive { }
     [Sparse] component Unawoken { }
 }

@@ -3,6 +3,7 @@ extends SimulatedIdentity
 
 @export var crate: CrateBody
 @export var sibling: RigNode
+@export var kept: Array[RigNode]
 
 
 func _ready() -> void:
@@ -20,3 +21,7 @@ func _step(_delta: float) -> void:
 		scale = Vector3.ONE
 		sibling.reparent(self, true)
 		sibling.position = Vector3.ZERO
+	if not kept.is_empty():   # (one a call finds, too)
+		kept[mini(1, 0)].reparent(self)
+		kept[mini(1, 0)].position = Vector3.ZERO
+		kept[mini(1, 0)].position.x += 1.0

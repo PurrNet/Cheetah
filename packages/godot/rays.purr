@@ -64,7 +64,7 @@ component RayCast
 }
 
 // On a ray whose node is disabled by `process_mode`: it looks no more by itself, and has what it last met
-[Sparse] component RayOff { }
+[Sparse, TickEnd] component RayOff { }
 
 RayCast RayOf(World world, Entity ray)
 {

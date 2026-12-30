@@ -13,6 +13,9 @@ func _entered(body: Node2D) -> void:
 		(body as RigidBody2D).angular_velocity = 0.0
 	elif body is CharacterBody2D:
 		(body as CharacterBody2D).velocity.y = -300.0
+	var it := body as RigidBody2D
+	if it != null:
+		it.linear_velocity *= 0.5
 
 
 #@simulate

@@ -1,0 +1,146 @@
+settings
+{
+    title = "AddedUses";
+    tickRate = 60;
+}
+
+component Plain
+{
+    int Id;
+}
+
+scene Main { }
+
+component Energy
+{
+    int Left;
+
+    mut void Fill(int by)
+    {
+        Left += by;
+    }
+}
+
+event(EarlySpawned) Setup_Begin(with Main)
+{
+    Spawn(User { Target = Spawn(Plain) });
+    Spawn(Plain, Shield);
+}
+
+component Shield
+{
+    int Power = 1;
+    int Boosts;
+    int Ticks;
+}
+
+[Tick]
+system Shield_Count(mut Shield shield)
+{
+    shield.Ticks++;
+}
+
+component User
+{
+    int Ticks;
+    int Before;
+    int Made;
+    int Changed;
+    int There;
+    int Found;
+    int Later;
+    int Seen;
+    Entity<Plain> Target;
+    Entity<Shield> Kept;
+}
+
+[Tick]
+system User_Uses(mut User user, mut World world)
+{
+    if (user.Ticks++ > 0) return;
+    user.Before = world.Has<Shield>(this) ? 1 : 0;
+    this.Add(Shield);
+    var shield = Entity<Shield>(this);
+    user.Made = world.Get<Shield>(shield).Power;
+    world.Edit<Shield>(shield, otherShield)
+    {
+        otherShield.Power = 7;
+    }
+    Shield_Boost(3) at shield;
+    user.Changed = world.Get<Shield>(shield).Power;
+    if (world.Has<Shield>(this)) user.There += 10;
+    if (world.Has<Shield>(this)) user.There += 100;
+    var one = Entity<Shield>(this);
+    if (world.Has<Shield>(one)) user.Found = world.Get<Shield>(one).Power;
+    world.Edit<Shield>(this, otherShield)
+    {
+        otherShield.Power++;
+    }
+    user.Later = world.Get<Shield>(this).Power;
+}
+
+[Tick]
+system User_Either(mut User user, mut World world)
+{
+    var shield = (world.Has<Shield>(this) ? Entity<Shield>(this) : UnityAddedShield(this));
+    world.Edit<Shield>(shield, otherShield)
+    {
+        otherShield.Power++;
+    }
+    if (!world.Has<Shield>(user.Kept))
+    {
+        this.Add(Shield);
+        user.Kept = Entity<Shield>(this);
+    }
+    world.Edit<Shield>(user.Kept, Kept)
+    {
+        Kept.Power++;
+    }
+}
+
+[Tick]
+system User_Others(mut User user, mut World world)
+{
+    if (!world.Has<Plain>(user.Target)) return;
+    world.Edit<Shield>(UnityAddedShield(user.Target), shield)
+    {
+        shield.Power = 4;
+    }
+    user.Seen = world.Get<Shield>(user.Target).Power;
+    var made = Spawn(Plain { Id = 3 });
+    made.Add(Shield);
+    var on = Entity<Shield>(made);
+    world.Edit<Shield>(on, shield)
+    {
+        shield.Power = 12;
+    }
+    user.Seen += world.Get<Shield>(made).Power;
+}
+
+[Tick]
+system User_Struct(mut User user, mut World world)
+{
+    if (user.Ticks > 1 || !world.Has<Plain>(user.Target)) return;
+    this.Add(Energy { Left = 7 });
+    user.Found = world.Get<Energy>(this).Left;
+    world.Edit<Energy>(this, energy)
+    {
+        energy.Fill(2);
+    }
+    user.Later = world.Get<Energy>(this).Left;
+    user.Target.Add(Energy { Left = 4 });
+    user.Seen = world.Get<Energy>(user.Target).Left;
+}
+
+void Shield_Boost(int by) given (mut Shield shield)
+{
+    shield.Power += by;
+    shield.Boosts++;
+}
+
+// AddComponent<Shield>() inside a line: added there, and the entity as one that has it
+Entity<Shield> UnityAddedShield(Entity entity)
+{
+    entity.Add(Shield);
+    return Entity<Shield>(entity);
+}

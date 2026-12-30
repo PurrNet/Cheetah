@@ -148,8 +148,9 @@ namespace PurrNet.Cheetah.CSharp
             // Where a class above it goes (an argument, a field, a list of them), the entity said to be of that class:
             // a `Harvester` is a `Unit` (Identity.Inherit)
             if (info.ConvertedType is INamedTypeSymbol above && IsAbove(above, type))
-                return SaidToBe(e, above, EntityText(e));
-            return SaidToBe(e, type, EntityText(e));
+                type = above;
+            string entity = EntityText(e);
+            return AsItIs(e, type, entity) ?? SaidToBe(e, type, entity);
         }
 
         // An expression as it is written, whatever its type.
