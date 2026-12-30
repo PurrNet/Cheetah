@@ -405,7 +405,7 @@ public class SimCaller : SimulatedIdentity
             problems.Add($"C# error in reached plain helper should stop PCS diagnostics, got: {string.Join(", ", helperIds)}");
 
         // A local that is its own value, and two that are each other's, as a line half typed has them
-        const string halfHelper = @"public static class HalfHelper
+        const string halfHelper = @"using System.Collections.Generic; using UnityEngine; public static class HalfHelper
 {
     public static void Mark(HalfCaller its) { its.v = 1; }
     public static void Do(HalfCaller by)
@@ -413,6 +413,10 @@ public class SimCaller : SimulatedIdentity
         HalfCaller one = one; Mark(one);
         void Take(HalfCaller its) { HalfCaller two = three; HalfCaller three = two; Mark(two); }
         Take(by);
+        Transform at = at; at.position = Vector3.zero;
+        GameObject thing = thing; thing.SetActive(false);
+        List<HalfCaller> all = all; foreach (var each in all) Mark(each);
+        Collider hit = hit; if (hit != null && hit.gameObject == thing) Mark(by);
     }
 }
 ";

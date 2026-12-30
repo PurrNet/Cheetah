@@ -185,8 +185,9 @@ namespace PurrNet.Cheetah.CSharp
             public readonly HashSet<ISymbol> Changes = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             // ...and whether it sets an object's layer, which its colliders' filters follow (Unity.Physics.Layers)
             public bool LayerSet, ColliderSwitched, ControllerSwitched;
-            // It asks the World about an entity (Asks): its tag, its layer. One it's handed is enough for that, so a static
-            // helper's `Entity` stays false, but neither a query's test nor plain C# can call it, as one that needs its own
+            // It asks or sets what an entity has beside its class's fields: its tag, its layer, Godot's `Entity`. One it's handed
+            // is enough for that, so a static helper's `Entity` stays false, but neither a query's test nor plain C# can call
+            // it, as one that needs its own
             public bool Looks;
             // Godot host mode: body/character/layers/car bindings on the identity's own entity (Lowerer.Godot.Nodes.cs)
             public Access GodotBody3D, GodotBody2D, GodotChar3D, GodotChar2D, GodotLayers, GodotVehicle;

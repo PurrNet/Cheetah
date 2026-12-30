@@ -1438,7 +1438,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol called) || !(ChangesItsOwn(called) || OfTasks(called)) || !(Known((called.ReducedFrom ?? called).OriginalDefinition) is Facts callee))
                     continue;
-                if (callee.World != Access.None || callee.Entity || callee.Placed && callee.Transform == Access.Read && !OfTasks(called))
+                if (callee.World != Access.None || callee.Entity || callee.Looks || callee.Placed && callee.Transform == Access.Read && !OfTasks(called))
                     ReportThread(call, "PCS0904", $"`{called.Name}` does more than change its own fields, so calling it for another entity keeps `{method}` on one thread. Keep only the changes to `{type}`'s fields in it, or send the entity an event.");
             }
         }
