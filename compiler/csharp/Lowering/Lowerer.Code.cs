@@ -216,7 +216,7 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             // Devices read for objects nothing says are a player's are said, of code that lowers (Identity.Input)
             bool handed = code != null && (code.Devices && code.DevicesParameter == null || code.Screen && code.InputParameter == null);
-            int refusals = handed ? diagnostics.Count(d => !LoweringDiagnostic.IsHintId(d.Id)) : 0;
+            int refusals = handed ? Refusals : 0;
 
             if (turning == Turning.None) // A copy for a turn follows its method (Identity.Active)
             {
@@ -254,7 +254,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 activeOnChanged = prevOnChanged;
             }
-            if (handed && diagnostics.Count(d => !LoweringDiagnostic.IsHintId(d.Id)) == refusals)
+            if (handed && Refusals == refusals)
                 OwnerHint(method, syntax.Identifier, kind, list);
             ActiveCopies(syntax, method, message); // Its copies for an object turned on or off (Identity.Active)
         }

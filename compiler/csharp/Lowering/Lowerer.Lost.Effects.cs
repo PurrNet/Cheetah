@@ -96,6 +96,14 @@ namespace PurrNet.Cheetah.CSharp
             return plain.Append(text, from, text.Length - from).ToString();
         }
 
+        // `text` with no marks, which are still to come out
+        static string Bare(string text)
+        {
+            for (int at; (at = text.IndexOf(Witness)) >= 0;)
+                text = text.Remove(at, 2);
+            return text;
+        }
+
         // `node`, which the code that read it wrote by itself, with no text of its own to carry a mark
         void Came(SyntaxNode node) => came.Add(node);
 

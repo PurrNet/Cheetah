@@ -302,11 +302,11 @@ namespace PurrNet.Cheetah.CSharp
                     if (a.IsKind(SyntaxKind.ModuloAssignmentExpression)
                         && model.GetTypeInfo(a.Left).Type?.SpecialType is SpecialType.System_Single or SpecialType.System_Double)
                         return Refused(a, FloatingRemainder);
-                    int said = diagnostics.Count;
+                    int said = Refusals;
                     string target = Expression(a.Left);
                     string assigned = Expression(a.Right);
                     // An assignment is a line of its own in Purr (Lowerer.Forms.Chained.cs)
-                    if (IsAssignmentValue(a) && diagnostics.Count == said)
+                    if (IsAssignmentValue(a) && Refusals == said)
                         return Refused(a, AssignmentValueRefused(a));
                     // A reference a static keeps is typed (Identity.Statics)
                     if (statics.Count > 0 && a.IsKind(SyntaxKind.SimpleAssignmentExpression))

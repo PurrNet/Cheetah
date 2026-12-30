@@ -1,0 +1,120 @@
+scene Main { }
+
+component Gate
+{
+    int shots;
+    int age;
+    int last;
+    Entity<Gate> other;
+    Pair pair;
+    List<int> list = [5, 6, 7];
+    int? Best;
+}
+
+[Tick]
+system Gate_Several(mut Gate gate, mut World world)
+{
+    var whose = Gate_Pick(1);
+    gate.last = Gate_Bump(2);
+    world.Edit<Gate>(whose, otherGate)
+    {
+        otherGate.age = gate.last;
+    }
+    var shotsWas = gate.shots;
+    gate.last = Gate_Bump(3);
+    gate.shots = shotsWas;
+    gate.shots += gate.last;
+    var whose2 = Gate_Pick(1);
+    gate.list[0] = Gate_Bump(2);
+    world.Edit<Gate>(whose2, otherGate)
+    {
+        otherGate.age += gate.list[0];
+    }
+    var at = Gate_Bump(1);
+    gate.last = Gate_Bump(2);
+    gate.list[gate.list.count - (at)] = gate.last;
+    var at2 = gate.list[0] % 3;
+    gate.last = Gate_Bump(2);
+    gate.list[at2] = gate.last;
+}
+
+[Tick]
+system Gate_Either(mut Gate gate, mut World world)
+{
+    if ((Gate_Is(3) at (gate.age > 1 ? Entity<Gate>(this) : gate.other))) gate.last = 1;
+    gate.last = (Gate_Raise(Gate_Bump(3)) at (Gate_Is(1) ? Gate_Pick(2) : gate.other));
+    gate.pair = gate.pair + Pair { };
+}
+
+[Tick]
+system Gate_Asked(mut Gate gate, mut World world)
+{
+    if (!(UnityKept(Gate_Found(1), out var gate2) && world.Has<Gate>(gate2) && Done((Gate_Raise(Gate_Bump(2)) at gate2)))) gate.last = 1;
+    if (!(UnityKept(Gate_Found(1), out var gate3) && world.Has<Gate>(gate3) && world.Get<Gate>(gate3).Best != null)) gate.last = 2;
+    gate.last = (UnityKept(Gate_Found(1), out var gate4) && world.Has<Gate>(gate4) && world.Get<Gate>(gate4).Best != null ? world.Get<Gate>(gate4).Best! : Gate_Bump(2));
+}
+
+event(EarlySpawned) Gate_Setup(with Main)
+{
+    Spawn(Gate);
+}
+
+struct Pair
+{
+    int a;
+    int b;
+
+    int Sum(int more)
+    {
+        return a + b + more;
+    }
+
+    Pair operator +(Pair x, Pair y)
+    {
+        return Pair_New(x.a + y.a, x.b + y.b);
+    }
+}
+
+Entity<Gate> Gate_Pick(int by) given (mut Gate gate, Entity self)
+{
+    Gate_Bump(by);
+    return Entity<Gate>(self);
+}
+
+int Gate_Bump(int by) given (mut Gate gate)
+{
+    gate.shots = gate.shots * 10 + by;
+    return by;
+}
+
+bool Gate_Is(int size) given (Gate gate)
+{
+    return gate.shots == size;
+}
+
+int Gate_Raise(int by) given (mut Gate gate)
+{
+    gate.age += by;
+    return gate.age;
+}
+
+Entity<Gate> Gate_Found(int by) given (mut Gate gate)
+{
+    Gate_Bump(by);
+    return gate.other;
+}
+
+Pair Pair_New(int a, int b)
+{
+    return Pair { a = a, b = b };
+}
+
+// Works out a value where only that it's worked out matters.
+bool Done<T>(T value) { return true; }
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}

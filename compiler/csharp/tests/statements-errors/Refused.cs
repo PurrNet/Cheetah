@@ -153,6 +153,8 @@ public static class Game
         box.total += (at = 3) * 2; // expect: PCS0200
         var cells = new int[4];
         cells[at] = at = 2; // expect: PCS0133
+        box.total += box.total = 2; // expect: PCS0133
+        cells[at] += cells[box.total] = 2; // expect: PCS0133
         box.total += cells[2];
         // (in a list, a map or a switch's arm too)
         var items = new List<int> { 1, (at = 4) }; // expect: PCS0200

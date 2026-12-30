@@ -89,7 +89,20 @@ namespace PurrNet.Cheetah.CSharp
 
         // ...and one for the entity `entity`, whose component the code has as `with` where it has it
         static string CalledAt(string text, string entity, SyntaxNode at, string with = null) =>
-            Standing(at, text + " at " + entity + (with == null ? "" : " with " + with));
+            Standing(at, text + At(entity) + (with == null ? "" : " with " + with));
+
+        // ` at target`, ` at (close ? target : other)`: what is worked out from several is one in parentheses
+        static string At(string entity)
+        {
+            int depth = 0;
+            foreach (char c in entity)
+            {
+                depth += c is '(' or '[' or '{' ? 1 : c is ')' or ']' or '}' ? -1 : 0;
+                if (c == ' ' && depth == 0)
+                    return " at (" + entity + ")";
+            }
+            return " at " + entity;
+        }
 
         // Such a call in parentheses where something may be asked of its value: what follows it would be of the entity
         static string Standing(SyntaxNode at, string text)

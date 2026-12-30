@@ -15,6 +15,9 @@ namespace PurrNet.Cheetah.CSharp
         // A chain's value kept in a local first, for the places that don't read back what they are given
         readonly Dictionary<ExpressionSyntax, string> chainKept = new Dictionary<ExpressionSyntax, string>();
 
+        // How many errors there are: a hint, which there may be of the same line, is none
+        int Refusals => diagnostics.Count(d => !LoweringDiagnostic.IsHintId(d.Id));
+
         // The assignment whose value `e` is given, where the two are lines of their own
         static AssignmentExpressionSyntax ChainedIn(ExpressionSyntax e) =>
             e is AssignmentExpressionSyntax a && !a.IsKind(SyntaxKind.CoalesceAssignmentExpression) ? AssignmentIn(a.Right) : null;
@@ -34,19 +37,44 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             // C# finds each place before it assigns any: a place found through one assigned after it in the line
             var outer = (AssignmentExpressionSyntax)e;
+            bool adds = !outer.IsKind(SyntaxKind.SimpleAssignmentExpression), calm = true;
             for (var assigned = inner; assigned != null; assigned = ChainedIn(assigned))
+            {
+                calm &= Calm(assigned.Left) && (ChainedIn(assigned) != null || Calm(assigned.Right));
+                if (adds && MayBeOne(outer.Left, assigned.Left))
+                {
+                    RefuseAt(outer.Left, "PCS0133", $"This line changes `{outer.Left}`, and also assigns `{assigned.Left}`. Assign them one at a time.");
+                    return true;
+                }
                 if (PlaceRoot(assigned.Left) is ISymbol root && IsWholePlace(assigned.Left) && FoundThrough(outer.Left, root))
                 {
                     RefuseAt(outer.Left, "PCS0133", $"`{outer.Left}` depends on `{assigned.Left}`, which this line also assigns. Assign them one at a time.");
                     return true;
                 }
+            }
             var indexes = ChainIndexes(outer, depth); // (the places')
+            // C# reads what `+=` adds to before it works out the value, which may change it
+            string was = adds && !calm && ReadsBack(outer.Left) ? FormLocal(outer.Left, (LastName(outer.Left) ?? "value") + "Was") : null;
+            if (was != null)
+                LineOf(depth, outer.Left, () => "var " + was + " = " + Expression(outer.Left) + ";");
             var kept = ChainWritten(inner, depth);
+            if (was != null)
+                Line(depth, Expression(outer.Left) + " = " + was + ";");
             ExpressionStatement(e, depth);
             ChainDone(inner, kept);
             foreach (var index in indexes)
                 chainKept.Remove(index);
             return true;
+        }
+
+        // Whether two places are one, or may be: the same name, or elements of one list whose indexes aren't two constants
+        bool MayBeOne(ExpressionSyntax a, ExpressionSyntax b)
+        {
+            (a, b) = (Strip(a), Strip(b));
+            if (a is ElementAccessExpressionSyntax one && b is ElementAccessExpressionSyntax other)
+                return SyntaxFactory.AreEquivalent(Strip(one.Expression), Strip(other.Expression)) && !one.ArgumentList.Arguments.Zip(other.ArgumentList.Arguments, (x, y) =>
+                    model.GetConstantValue(x.Expression) is { HasValue: true } first && model.GetConstantValue(y.Expression) is { HasValue: true } second && !Equals(first.Value, second.Value)).Any(apart => apart);
+            return IsWholePlace(a) && IsWholePlace(b) ? Same(PlaceRoot(a), PlaceRoot(b)) : SyntaxFactory.AreEquivalent(a, b);
         }
 
         // `lanes[Next()] = last = Next();`: C# works out where each value goes from the left, before the value. The places
@@ -63,8 +91,9 @@ namespace PurrNet.Cheetah.CSharp
         List<ExpressionSyntax> IndexesFirst(IEnumerable<ExpressionSyntax> places, ExpressionSyntax value, int depth)
         {
             var kept = new List<ExpressionSyntax>();
-            var indexes = places.SelectMany(PlaceIndexes).ToList();
-            var run = indexes.Append(value).Where(e => !Calm(e)).SelectMany(e => e.DescendantNodesAndSelf()).ToList();
+            // (`Pick().hp = last = Next();`: whose it is, where finding that does something, then what each `[]` is given)
+            var found = places.Select(place => (From: FoundFrom(place) is var from && !(from is ElementAccessExpressionSyntax) && !Calm(from) ? from : null, At: PlaceIndexes(place).ToList())).ToList();
+            var run = found.SelectMany(place => place.At.Append(place.From)).Append(value).Where(e => e != null && !Calm(e)).SelectMany(e => e.DescendantNodesAndSelf()).ToList();
             // What the line changes: its places, and what the code it runs writes
             var changed = new HashSet<ISymbol>(places.Concat(Writes(run)).Select(PlaceRoot).Where(s => s != null), SymbolEqualityComparer.Default);
             bool within = run.OfType<InvocationExpressionSyntax>().Any(call => model.GetSymbolInfo(call).Symbol is IMethodSymbol { MethodKind: MethodKind.LocalFunction });
@@ -77,16 +106,25 @@ namespace PurrNet.Cheetah.CSharp
                 IPropertySymbol or IMethodSymbol when symbol.DeclaringSyntaxReferences.Length > 0 => false, // (the game's own code may read one)
                 _ => run.Count == 0,
             };
-            foreach (var index in indexes)
+            void Keep(ExpressionSyntax e, string named, System.Func<string> written)
             {
-                bool end = Strip(index).IsKind(SyntaxKind.IndexExpression);
-                if (chainKept.ContainsKey(index) || model.GetConstantValue(index).HasValue
-                    || Calm(index) && !(end && run.Count > 0) && index.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().All(Stays))
-                    continue;
-                string name = FormLocal(index, "at");
-                LineOf(depth, index, () => "var " + name + " = " + (end ? FromEnd(index.FirstAncestorOrSelf<ElementAccessExpressionSyntax>()) : Expression(index)) + ";");
-                chainKept[index] = name;
-                kept.Add(index);
+                string name = FormLocal(e, named);
+                LineOf(depth, e, () => "var " + name + " = " + written() + ";");
+                chainKept[e] = name;
+                kept.Add(e);
+            }
+            foreach (var place in found)
+            {
+                if (place.From != null && !chainKept.ContainsKey(place.From))
+                    Keep(place.From, "whose", () => Expression(place.From));
+                foreach (var index in place.At)
+                {
+                    bool end = Strip(index).IsKind(SyntaxKind.IndexExpression);
+                    if (chainKept.ContainsKey(index) || index.Ancestors().Any(kept.Contains) || model.GetConstantValue(index).HasValue
+                        || Calm(index) && !(end && run.Count > 0) && index.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().All(Stays))
+                        continue;
+                    Keep(index, "at", () => end ? FromEnd(index.FirstAncestorOrSelf<ElementAccessExpressionSyntax>()) : Expression(index));
+                }
             }
             return kept;
         }
