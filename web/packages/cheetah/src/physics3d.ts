@@ -372,7 +372,7 @@ export namespace Physics3D {
             throw simulatedOnly("Physics3D.CharacterController.move(...)");
         }
 
-        /** Moves horizontally at `speed` (m/s) with gravity. Returns whether it's on the ground. Only in simulated code. */
+        /** Moves horizontally at `speed` (m/s) with gravity; in the air at the speed it was last given on the ground. Returns whether it's on the ground. Only in simulated code. */
         simpleMove(_speed: Vec3): boolean {
             throw simulatedOnly("Physics3D.CharacterController.simpleMove(...)");
         }
