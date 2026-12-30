@@ -435,6 +435,10 @@ namespace PurrNet.Cheetah.CSharp
         // fields, of that entity, through the World. Its class's entities need what the body needs (NeedsOf).
         readonly HashSet<IMethodSymbol> calledForAnother = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
 
+        // ...and those called on a component the code is handed. A component one names of its entity is no need of its class:
+        // what's read there is refused at the call (HandedRefused), and the rest is kept, compared or tested for null
+        readonly HashSet<IMethodSymbol> calledOnHanded = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+
         bool ReachBeyond(Facts f, Held through, Facts callee)
         {
             if (through == null || through.Kind == Hold.Own || through.Kind == Hold.Lookup)

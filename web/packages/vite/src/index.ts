@@ -77,6 +77,12 @@ export interface PurrOptions {
      * farther away show their last confirmed state. Default: everything is predicted.
      */
     readonly predictionRange?: number;
+    /**
+     * With `prediction: "rollback"`, players hear each other's inputs a little before the tick they're for, as they reach
+     * the host or the relay. Clients then guess less and other players look more up to date. `false` turns it off, for a
+     * game where a changed client that sees an input a moment early would be unfair. Default: true.
+     */
+    readonly earlyInputs?: boolean;
     /** Move the match to another player when the host leaves. Needs PurrLay or a relay, and can't be used with hidden state. */
     readonly hostMigration?: boolean;
     /** Give an entity's owner to its children too, and take it from them with it. `false` leaves each child's its own. Default: true. */
@@ -89,7 +95,7 @@ export interface PurrOptions {
 }
 
 const MODES = ["debug", "release", "distribution"] as const;
-const OPTIONS = ["out", "mode", "purr", "title", "tickRate", "maxPlayers", "timeout", "lateJoiners", "lateJoinLimit", "maxRewind", "prediction", "predictionRange", "hostMigration", "propagateOwnership", "authenticator"];
+const OPTIONS = ["out", "mode", "purr", "title", "tickRate", "maxPlayers", "timeout", "lateJoiners", "lateJoinLimit", "maxRewind", "prediction", "predictionRange", "earlyInputs", "hostMigration", "propagateOwnership", "authenticator"];
 
 // The dev server's page hears its game's program fail (@purrnet/cheetah's `purr:failure` event, PWB0005) and says
 // so to the server, which puts it in the terminal and that page's overlay (a build's error is in every page's); and
@@ -809,6 +815,9 @@ function check(options: PurrOptions): void {
     }
     if (options.predictionRange !== undefined && !isRange(options.predictionRange)) {
         throw new Error(prefixed(`purr({ predictionRange }) must be a number above 0, in world units, not ${JSON.stringify(options.predictionRange)}`));
+    }
+    if (options.earlyInputs !== undefined && typeof options.earlyInputs !== "boolean") {
+        throw new Error(prefixed(`purr({ earlyInputs }) must be true or false, not ${JSON.stringify(options.earlyInputs)}`));
     }
     if (options.hostMigration !== undefined && typeof options.hostMigration !== "boolean") {
         throw new Error(prefixed(`purr({ hostMigration }) must be true or false, not ${JSON.stringify(options.hostMigration)}`));

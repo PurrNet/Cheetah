@@ -2,7 +2,7 @@
 // one named `component_`: its name says nothing outside its method, so no line the lowering writes of it has to know.
 // What keeps its name (a field, an enum's member) is written `@component` where it is declared or stands alone (Word).
 // So is one with the name of a field its method reads past it (`void Set(int x) { this.x = x; }`): a value's method has
-// no `this` in the simulation's language, where the field is `x` alone.
+// no `this` in the simulation's language, where the field is `x` alone, and nor has a component's property.
 
 using System;
 using System.Collections.Generic;
@@ -51,7 +51,15 @@ namespace PurrNet.Cheetah.CSharp
             var member = node.FirstAncestorOrSelf<MemberDeclarationSyntax>();
             // (a constructor only gives its parameters to fields: Lowerer.Small.cs)
             return member is not ConstructorDeclarationSyntax && member?.Parent is TypeDeclarationSyntax && MayHave(node.SyntaxTree, "this")
-                && member.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Any(m => m.Expression is ThisExpressionSyntax && m.Name.Identifier.ValueText == name);
+                && member.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Any(m => Strip(m.Expression) is ThisExpressionSyntax && m.Name.Identifier.ValueText == name);
+        }
+
+        // What a value's name gives the part it is of a tuple (`hp` of `(hp, 2)`), written out, as another name wouldn't give it
+        static string NameGiven(IdentifierNameSyntax id, CachedModel m)
+        {
+            string name = id.Identifier.ValueText;
+            return id.Parent is ArgumentSyntax { NameColon: null, Parent: TupleExpressionSyntax tuple } part && !(tuple.Parent is AssignmentExpressionSyntax set && set.Left == tuple)
+                && m.GetTypeInfo(tuple).Type is INamedTypeSymbol { IsTupleType: true } whole && whole.TupleElements[tuple.Arguments.IndexOf(part)].Name == name ? name + ": " : "";
         }
 
         static SentMessages WordsAsNames(Reading reading)
@@ -70,7 +78,8 @@ namespace PurrNet.Cheetah.CSharp
                     if (hides && !HidesField(node, name) || !reading.MayRun(node))
                         continue;
                     planner ??= reading.Planner();
-                    if (!(planner.ModelOf(tree).GetDeclaredSymbol(node) is ISymbol symbol) || hides && IsIdentity(symbol.ContainingType))
+                    // (an identity's method names its component: `hero.x`)
+                    if (!(planner.ModelOf(tree).GetDeclaredSymbol(node) is ISymbol symbol) || hides && IsIdentity(symbol.ContainingType) && node.FirstAncestorOrSelf<BasePropertyDeclarationSyntax>() == null)
                         continue;
                     string other = name + "_";
                     for (int n = 2; MayHave(tree, other); n++)
@@ -98,7 +107,7 @@ namespace PurrNet.Cheetah.CSharp
                         && m.GetConstantValue(text) is { HasValue: true, Value: string said })
                         Add(rewrites, tree, new Rewrite(text.Span).Write(SymbolDisplay.FormatLiteral(said, quote: true), text.Span));
                     else
-                        Add(rewrites, tree, new Rewrite(id.Span).Write(its, id.Span));
+                        Add(rewrites, tree, new Rewrite(id.Span).Write(NameGiven(id, m) + its, id.Span));
                 }
             }
             return Rewritten(compilation, rewrites, cancel);

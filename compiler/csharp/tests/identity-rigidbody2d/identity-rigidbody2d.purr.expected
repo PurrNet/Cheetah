@@ -137,6 +137,16 @@ system Switches_Switch(mut Switches switches, mut Box2D.Body rb)
         rb.velocity = float2(0, 1);
     }
     else if (switches.ticks == 11) rb.paused = !(switches.ticks > 0);
+    else if (switches.ticks == 12)
+    {
+        rb.type = Box2D.BodyType.Static;
+        rb.type = Box2D.BodyType.Dynamic;
+    }
+    else if (switches.ticks == 13)
+    {
+        rb.type = Box2D.BodyType.Static;
+        rb.type = Box2D.BodyType.Dynamic;
+    }
 }
 
 [After(Box2D.PhysicsStages.Step)]

@@ -210,10 +210,8 @@ namespace PurrNet.Cheetah.CSharp
         string GodotCollisionPattern(IsPatternExpressionSyntax pattern)
         {
             if (!IsGodotHost || !IsGodotCollision(model.GetTypeInfo(pattern.Expression).Type)) return null;
-            if (pattern.Pattern is ConstantPatternSyntax none && IsNull(none.Expression))
-                return "!" + Expression(pattern.Expression) + ".there";
-            if (pattern.Pattern is UnaryPatternSyntax not && not.Pattern is ConstantPatternSyntax some && IsNull(some.Expression))
-                return Expression(pattern.Expression) + ".there";
+            if (AsksForOne(pattern.Pattern) is bool present)
+                return (present ? "" : "!") + Expression(pattern.Expression) + ".there";
             return RefuseAt(pattern, "PGC0003", "Compare a simulated collision with null: `var hit = MoveAndCollide(motion); if (hit != null)`.");
         }
     }

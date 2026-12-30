@@ -38,6 +38,7 @@ typedef struct unreal_game {
     float max_rewind;    // Seconds, 0 for none
     const char *prediction; // How clients keep up, a member of Purr's Prediction. NULL for Rollback, its default
     float prediction_range; // ...and how far from its player a client predicts, in cm. 0 for everything
+    bool late_inputs;    // Players don't hear each other's inputs before their ticks
     long long objects;   // The collision channels that are kinds of object, a bit each: the rest are for traces
     int own;             // How many of the sources are the project's. The rest are the plugin's simulated classes, which the
     const char *const *asked; // match has where its own code uses one, or a level does, which names it here

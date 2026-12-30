@@ -175,11 +175,14 @@ function pump() {
     setImmediate(pump);
 }
 
+// A closed tick, with how early the player's own input came after its kind (0x8a, and 0x92 where inputs are told early)
+const closed = m => [0x82, 0x8a, 0x92].includes(m[0]);
+
 // Of the ticks the guest heard live, whether its own input was late, in order
 function lateOf(c) {
     const slot = c.heard.find(m => m[0] === 0x80)[2];
-    return c.heard.filter(m => m[0] === 0x82 || m[0] === 0x8a).map(m => {
-        let at = m[0] === 0x8a ? 2 : 1;
+    return c.heard.filter(closed).map(m => {
+        let at = m[0] === 0x82 ? 1 : 2;
         while (m[at++] & 0x80) {}
         const flags = m[at++];
         if (flags & 1) at += 1 + 2 * m[at];
@@ -237,7 +240,8 @@ const late = player('late', url, [], ['join:' + code, 'in', 'held:120', 'players
 await Promise.all([host(/^done/), joiner(/^done/), late(/^done/)]);
 const numbers = joiner.lines.filter(line => line.startsWith('room ')).map(line => line.split(' ')[3]);
 assert.ok(numbers.length === 3 && new Set(numbers).size === 1, 'The joiner came back as another player: ' + numbers);
-// Back from the lost connection, the joiner said the world it had at tick 300, and started from it with none sent.
+// Back from the lost connection, the joiner said the world it had at tick 300, and started from it: the relay welcomes it
+// again for that, and sends none after. A piece of the relay's own copy may have gone before it heard of the joiner's.
 // Its connections are the ones of its seat's token.
 const seat = c => c.heard.find(m => m[0] === 0x84)?.subarray(1, 33).toString('hex');
 const [opener, first] = connections.map(seat), mine = connections.filter(c => seat(c) === first);
@@ -253,21 +257,34 @@ assert.ok(welcomes.at(-1)?.readUInt32LE(52) >= 300 && !back.heard.slice(back.hea
 assert.ok(late_.heard.some(m => m[0] === 0x86) && connections.some(c => c.heard.some(m => m[0] === 0x85 && [17, 21].includes(m.length))),
     "The late player wasn't given the world the two had agreed on");
 assert.ok(!again.said.some(m => m[0] === 0x1a), 'The joiner left and still came back with a world');
-// Every player advertised "omit":1 in Hello, received compact confirmation (trailing 1 in Welcome),
+// Every player advertised "omit":1 and "early":1 in Hello, received the confirmation of both (trailing 3 in Welcome),
 // and the relay actually emitted compact decisions with same_mask set alongside whole/changed inputs.
 for (const c of connections) {
     const hello = JSON.parse(c.said[0].toString('utf8'));
     assert.equal(hello.omit, 1, 'Hello did not advertise omit: 1');
+    assert.equal(hello.early, 1, 'Hello did not advertise early: 1');
     const welcome = c.heard.find(m => m[0] === 0x80);
-    assert.ok(welcome && welcome.at(-1) === 1, 'Welcome did not confirm compact decisions');
+    assert.ok(welcome && welcome.at(-1) === 3, 'Welcome did not confirm compact decisions and early inputs');
 }
-const compactFlags = connections[0].heard.filter(m => m[0] === 0x82 || m[0] === 0x8a).map(m => {
-    let at = m[0] === 0x8a ? 2 : 1;
+const flags = c => c.heard.filter(closed).map(m => {
+    let at = m[0] === 0x82 ? 1 : 2;
     while (m[at++] & 0x80) {}
     return m[at];
 });
+const compactFlags = flags(connections[0]);
 assert.ok(compactFlags.some(f => (f & 4) !== 0), 'No compact decision omitted unchanged inputs (same_mask)');
 assert.ok(compactFlags.some(f => (f & 4) === 0), 'No compact decision carried full/changed inputs without same_mask');
+assert.ok(connections.some(c => c.said.some(m => m[0] === 0x1d || m[0] === 0x1e)), 'No player said that an input is what the others guess');
+
+// Four players who press and let go every few frames. The relay tells their inputs before their ticks, behind a closed
+// tick or on their own (0x93), and those ticks then leave out what was told where that's worth its mask
+const taps = [...Array.from({ length: 60 }, (_, i) => ['hold', 'wait:20', 'release', 'wait:20']).flat(), 'leave'];
+const taps1 = player('taps 1', url, [], ['open', 'in', 'players:4', ...taps], true);
+const [, tapped] = await taps1(/^room (\w{6})/);
+await Promise.all([taps1(/^did leave/), ...[2, 3, 4].map(n => player('taps ' + n, url, ['--join', tapped], ['in', 'players:4', ...taps], true)(/^did leave/))]);
+const tapping = connections.slice(-4);
+assert.ok(tapping.every(c => c.heard.some(m => m[0] === 0x93) || flags(c).some(f => (f & 32) !== 0)), 'No input was told before its tick');
+assert.ok(tapping.some(c => flags(c).some(f => (f & 16) !== 0)), 'No closed tick left out an input that was told before it');
 
 // How each says it joins a match under way: with one player there, all but "never" run its ticks themselves, and with
 // more, "always" still does. Past tick 300, where players say the first world others can start from

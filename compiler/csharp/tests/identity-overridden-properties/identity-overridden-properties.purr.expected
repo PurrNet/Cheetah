@@ -1,0 +1,895 @@
+settings
+{
+    title = "Overridden properties";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Ant
+{
+    int level = 2;
+    int carried;
+
+    int Rank
+    {
+        get
+        {
+            return level;
+        }
+    }
+}
+
+component Arm
+{
+    int force = 6;
+}
+
+component Beast
+{
+    int size = 2;
+    int eaten;
+    int MaxHp = 100;
+    int worth;
+
+    int Weight
+    {
+        get
+        {
+            return size;
+        }
+    }
+
+    float Height
+    {
+        get
+        {
+            return 1;
+        }
+    }
+
+    int Paws
+    {
+        get
+        {
+            return size * 2;
+        }
+    }
+}
+
+[Tick]
+system Blob_Eat(mut Beast beast, Blob blob)
+{
+    beast.eaten += beast.Weight + blob.Legs;
+}
+
+[Tick]
+system Cat_Eat(mut Beast beast, Cat cat)
+{
+    beast.eaten += cat.Weight + Cat_Legs();
+}
+
+[Tick]
+system Pup_Eat(mut Beast beast, with Pup, without BigPup)
+{
+    beast.eaten += Pup_Weight() + Pup_Legs();
+}
+
+[Tick]
+system Zoo_Cat_Eat(mut Beast beast, Zoo.Cat cat)
+{
+    beast.eaten += cat.Weight + cat.Legs;
+}
+
+[Tick]
+system BigPup_Eat(mut Beast beast, with BigPup)
+{
+    beast.eaten += BigPup_Weight() + Pup_Legs();
+}
+
+[Tick]
+system Blob_Rate(mut Beast beast, with Blob)
+{
+    beast.worth = Blob_Worth() + Blob_Rank() * 1000;
+}
+
+[Tick]
+system Cat_Rate(mut Beast beast, with Cat)
+{
+    beast.worth = Cat_Worth() + Cat_Rank() * 1000;
+}
+
+[Tick]
+system Pup_Rate(mut Beast beast, with Pup, without BigPup)
+{
+    beast.worth = Pup_Worth() + Pup_Rank() * 1000;
+}
+
+[Tick]
+system Zoo_Cat_Rate(mut Beast beast, with Zoo.Cat)
+{
+    beast.worth = Zoo_Cat_Worth() + Zoo_Cat_Rank() * 1000;
+}
+
+[Tick]
+system BigPup_Rate(mut Beast beast, with BigPup)
+{
+    beast.worth = BigPup_Worth() + BigPup_Rank() * 1000;
+}
+
+component BigPup
+{
+    int extra = 10;
+    int counted;
+    int nested;
+    int fed;
+
+    int MaxHp
+    {
+        get
+        {
+            return 300;
+        }
+    }
+}
+
+command() BigPup_Count(mut BigPup bigPup, Beast beast, World world, with ownership)
+{
+    bigPup.counted = BigPup_Worth();
+    bigPup.nested = Beast_Nest();
+}
+
+[Tick]
+system BigPup_Tally(with BigPup)
+{
+    BigPup_Count();
+}
+
+component Blob
+{
+    int Legs
+    {
+        get
+        {
+            return 0;
+        }
+    }
+}
+
+component Cat
+{
+    int lives = 9;
+    int MaxHp = 40;
+
+    int Weight
+    {
+        get
+        {
+            return lives;
+        }
+    }
+}
+
+component Claw
+{
+    int sharp = 4;
+}
+
+component Collar
+{
+    int ticks;
+    int weight;
+    int reach;
+    int plain;
+    int found;
+    int foundReach;
+    int hp;
+    float edge;
+    float foundEdge;
+}
+
+[Tick]
+system Collar_Ask(mut Collar collar, World world)
+{
+    collar.ticks++;
+    collar.weight = (world.Has<BigPup>(this) ? (BigPup_Weight() at this) : -1);
+    collar.reach = (world.Has<BigPup>(this) ? (BigPup_Reach() at this) : -1);
+    collar.plain = (world.Has<Blob>(this) ? world.Get<Beast>(this).Weight : -1);
+    collar.edge = (world.Has<BigPup>(this) ? (Beast_Edge() at this) : -1);
+}
+
+[Tick]
+system Collar_Look(mut Collar collar, World world)
+{
+    collar.foundReach = -1;
+    collar.found = collar.foundReach;
+    collar.foundEdge = -1;
+    if (world.Has<BigPup>(this))
+    {
+        collar.found = (BigPup_Weight() at this);
+        collar.foundReach = (BigPup_Reach() at this);
+        collar.foundEdge = (Beast_Edge() at this);
+    }
+}
+
+[Tick]
+system Collar_Feed(mut Collar collar, mut World world)
+{
+    world.Edit<BigPup>(this, big)
+    {
+        big.fed++;
+        collar.hp = big.MaxHp + big.fed;
+    }
+}
+
+component Crab
+{
+    int held;
+}
+
+[Tick]
+system Crab_Pinch(mut Crab crab, World world)
+{
+    crab.held = 1;
+    if (world.Has<Claw>(this)) crab.held = (Claw_Grip() at this);
+}
+
+component Crate { }
+
+component Crumb
+{
+    int weight = 5;
+}
+
+component Eel { }
+
+component Egg
+{
+    float room;
+}
+
+[Tick]
+system Egg_Look(mut Egg egg, World world)
+{
+    egg.room = -1;
+    if (world.Has<Nest>(this)) egg.room = (Nest_Room() at this);
+}
+
+component Feather { }
+
+component Hermit
+{
+    int hands;
+}
+
+[Tick]
+system Hermit_Count(mut Hermit hermit, World world)
+{
+    hermit.hands = Hands_Of(hermit, this);
+}
+
+component Leaf
+{
+    float fallen;
+}
+
+[Tick]
+system Leaf_Tick(with Leaf, without Feather)
+{
+    Leaf_Fall();
+}
+
+[Tick]
+system Feather_Tick(with Leaf, with Feather)
+{
+    Feather_Fall();
+}
+
+component Nest { }
+
+component Pup
+{
+    int reach;
+    int plainReach;
+    int foundReach;
+}
+
+command() Pup_Stretch(mut Pup pup, Beast beast, World world, with ownership)
+{
+    pup.plainReach = Beast_Reach();
+    pup.reach = (Pup_Reach_any());
+    pup.foundReach = (Pup_Reach_any());
+}
+
+[Tick]
+system Pup_Wake(with Pup)
+{
+    Pup_Stretch();
+}
+
+event(EarlySpawned) Pup_Begin(mut Transform transform, with Pup)
+{
+    transform.position = float3(0, 4, 0);
+}
+
+component QueenAnt { }
+
+component RedAnt { }
+
+command() RedAnt_Fetch(with RedAnt, with Ant, with ownership)
+{
+    RedAnt_Carry_any();
+}
+
+[Tick]
+system RedAnt_Tick(with RedAnt)
+{
+    RedAnt_Fetch();
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var crate = Spawn(Crate);
+    Spawn(Scale { pal = Spawn(Blob, Beast, Collar, Transform), crate = crate, passing = Spawn(Blob, Beast, Transform) });
+    Spawn(Scale { pal = Spawn(Cat, Beast, Collar, Transform), crate = crate });
+    Spawn(Scale { pal = Spawn(Zoo.Cat, Beast, Transform), crate = crate });
+    var pup = Spawn(Pup, Beast, Transform);
+    Spawn(Scale { pal = pup, pup = pup, crate = crate });
+    var big = Spawn(BigPup, Pup, Beast, Collar, Transform);
+    Spawn(Scale { pal = big, pup = big, crate = crate });
+    Spawn(Collar);
+    Spawn(Egg, Nest, Transform);
+    Spawn(Worm, Transform);
+    Spawn(Eel, Worm, Transform);
+    Spawn(Leaf, Transform);
+    Spawn(Feather, Leaf, Transform);
+    Spawn(Snail, Shell);
+    Spawn(Snail);
+    Spawn(Shell);
+    Spawn(Ant);
+    Spawn(RedAnt, Ant, Crumb);
+    Spawn(QueenAnt, RedAnt, Ant, Crumb);
+    Spawn(Crab, Claw, Arm);
+    Spawn(Crab);
+    Spawn(Claw);
+    Spawn(Hermit);
+    Spawn(Hermit, Claw);
+    Spawn(Hermit, Claw, Arm);
+}
+
+component Scale
+{
+    Entity<Beast> pal;
+    Entity<Beast> none;
+    Entity<Pup> pup;
+    Entity<Crate> crate;
+    int all;
+    int legs;
+    int one;
+    int asked;
+    int missing;
+    int fields;
+    int through;
+    int worth;
+    int rank;
+    int twice;
+    int everyWorth;
+    int worthThrough;
+    int most;
+    int half;
+    float height;
+    float asHigh;
+    Entity<Beast> passing;
+    int there;
+    int gone;
+}
+
+[Tick]
+system Scale_All(mut Scale scale, query (Beast beast) everyBeast, World world)
+{
+    scale.legs = 0;
+    scale.all = scale.legs;
+    foreach (var beast in everyBeast)
+    {
+        scale.all += (Beast_Weight_any() at beast.entity);
+        scale.legs += (Beast_Legs_any() at beast.entity);
+    }
+}
+
+[Tick]
+system Scale_One(mut Scale scale, World world)
+{
+    if (world.Has<Beast>(scale.pal))
+    {
+        scale.one = (Beast_Weight_any() at scale.pal);
+        scale.height = (Beast_Height_any() at scale.pal);
+    }
+}
+
+[Tick]
+system Scale_Asked(mut Scale scale, World world)
+{
+    scale.asked = (world.Has<Beast>(scale.pal) ? (Beast_Weight_any() at scale.pal) : -1);
+}
+
+[Tick]
+system Scale_AsHigh(mut Scale scale, World world)
+{
+    scale.asHigh = (world.Has<Beast>(scale.pal) ? (Beast_Height_any() at scale.pal) : -1);
+}
+
+[Tick]
+system Scale_Missing(mut Scale scale, World world)
+{
+    scale.missing = (world.Has<Beast>(scale.none) ? (Beast_Weight_any() at scale.none) : -1);
+}
+
+[Tick]
+system Scale_Fields(mut Scale scale, World world)
+{
+    scale.fields = ((world.Has<Pup>(scale.pup) ? world.Get<Beast>(scale.pup).size : 0)) * 10 + ((world.Has<Pup>(scale.pup) ? world.Get<Beast>(scale.pup).Paws : 0));
+}
+
+[Tick]
+system Scale_Through(mut Scale scale, World world)
+{
+    Entity heavy = scale.pal;
+    Entity other = scale.crate;
+    scale.through = 0;
+    if (IHeavy_has(heavy, world)) scale.through += (IHeavy_Weight_any() at heavy);
+    if (IHeavy_has(other, world)) scale.through += (IHeavy_Weight_any() at other) * 100;
+}
+
+[Tick]
+system Scale_Worths(mut Scale scale, query (Beast beast) everyBeast, World world)
+{
+    if (!world.Has<Beast>(scale.pal)) return;
+    scale.worth = (Beast_Worth_any() at scale.pal);
+    scale.rank = (Beast_Rank_any() at scale.pal);
+    scale.twice = (Beast_Twice_any() at scale.pal);
+    scale.most = (Beast_MaxHp_any() at scale.pal);
+    scale.half = (Beast_Half_any() at scale.pal);
+    Entity heavy = scale.pal;
+    Entity other = scale.crate;
+    scale.worthThrough = (IHeavy_Worth_any() at heavy) + (IHeavy_Worth_any() at other) * 1000;
+    scale.everyWorth = 0;
+    foreach (var beast in everyBeast) scale.everyWorth += (Beast_Worth_any() at beast.entity);
+}
+
+[Tick]
+system Scale_Passing(mut Scale scale, World world)
+{
+    Entity heavy = scale.passing;
+    if (world.Has<Beast>(scale.passing)) scale.there++;
+    if (world.Has<Beast>(scale.passing)) scale.there++;
+    if (IHeavy_has(heavy, world)) scale.there++;
+    if (IHeavy_has(heavy, world)) scale.there++;
+    if (!world.Has<Beast>(scale.passing)) scale.gone++;
+    if (!world.Has<Beast>(scale.passing)) scale.gone++;
+    if (!world.Has<Beast>(scale.passing)) scale.gone++;
+    if (!IHeavy_has(heavy, world)) scale.gone++;
+    if (scale.there == 8 && scale.gone == 0) scale.passing.Destroy();
+}
+
+component Shell
+{
+    int thick = 2;
+}
+
+component Snail
+{
+    int age = 5;
+    int guard;
+}
+
+[Tick]
+system Snail_Hide(mut Snail snail, World world)
+{
+    snail.guard = 1;
+    if (world.Has<Shell>(this)) snail.guard = (Shell_Guard() at this);
+}
+
+component Worm
+{
+    int speed = 2;
+    float crawled;
+
+    int Speed
+    {
+        get
+        {
+            return speed;
+        }
+    }
+}
+
+command() Worm_Go(with Worm, with ownership)
+{
+    Worm_Crawl_any();
+}
+
+[Tick]
+system Worm_Tick(with Worm)
+{
+    Worm_Go();
+}
+
+int Cat_Legs() given (Beast beast)
+{
+    return beast.size + 2;
+}
+
+int Pup_Weight() given (Beast beast)
+{
+    return beast.Weight * 3;
+}
+
+int Pup_Legs()
+{
+    return Pup_Count(2);
+}
+
+int BigPup_Weight() given (BigPup bigPup, Beast beast)
+{
+    return Pup_Weight() + bigPup.extra + beast.size;
+}
+
+int BigPup_Rank() given (Beast beast)
+{
+    return Beast_Rank_BigPup() * 2;
+}
+
+int Beast_Nest() given (Beast beast, World world, Entity self)
+{
+    return world.ChildCount(self) * 10 + beast.size + 1;
+}
+
+int BigPup_Reach() given (Beast beast, World world, Entity self)
+{
+    return Pup_Reach() + 100;
+}
+
+float Beast_Edge() given (Transform transform, Beast beast)
+{
+    return transform.localPosition.y + beast.size;
+}
+
+int Claw_Grip() given (Claw claw, Arm arm)
+{
+    return claw.sharp + arm.force;
+}
+
+float Nest_Room() given (Transform transform)
+{
+    return transform.localScale.x * 0.5;
+}
+
+int Hands_Of(Hermit hermit, Entity hermitEntity) given (World world)
+{
+    return (Hermit_Counted() at hermitEntity with hermit);
+}
+
+void Leaf_Fall() given (mut Transform transform, mut Leaf leaf)
+{
+    transform.position += float3(0, -1, 0);
+    leaf.fallen = -transform.position.y;
+}
+
+void Feather_Fall() given (mut Transform transform, mut Leaf leaf)
+{
+    transform.position += float3(0, -1, 0) * 0.25;
+    leaf.fallen = -transform.position.y;
+}
+
+int Beast_Reach() given (Beast beast, World world, Entity self)
+{
+    return world.ChildCount(self) * 10 + beast.size;
+}
+
+int Pup_Reach() given (Beast beast, World world, Entity self)
+{
+    return Beast_Reach() * 3;
+}
+
+float Pup_Height() given (Transform transform)
+{
+    return transform.position.y + 1;
+}
+
+int Crate_Weight()
+{
+    return Crate_Boards() * 5;
+}
+
+int Beast_Half() given (Beast beast)
+{
+    return beast.MaxHp / 2;
+}
+
+int Crate_Worth()
+{
+    return Crate_Weight() + 1;
+}
+
+int Shell_Guard() given (Shell shell, Snail snail)
+{
+    return shell.thick + snail.age;
+}
+
+void Worm_Crawl() given (mut Transform transform, mut Worm worm)
+{
+    transform.position += float3(worm.Speed, 0, 0);
+    worm.crawled = transform.position.x;
+}
+
+int Pup_Count(int pairs)
+{
+    return pairs * 2;
+}
+
+int Hermit_Counted() given (World world, Entity self)
+{
+    mut int counted = Hands_Any(Entity<Arm>(self)) ? 10 : 3;
+    if (world.Has<Claw>(self)) counted += (Claw_Armed() at self) ? 200 : 100;
+    return counted;
+}
+
+int Crate_Boards()
+{
+    return 3;
+}
+
+bool Hands_Any(Entity<Arm> arm) given (World world)
+{
+    return world.Has<Arm>(arm);
+}
+
+bool Claw_Armed() given (World world, Entity self)
+{
+    return Hands_Any(Entity<Arm>(self));
+}
+
+// `Pup.Reach` called for an entity: the body that runs for its class
+int Pup_Reach_any() given (Entity<Pup> self) = BigPup: BigPup_Reach, Pup_Reach;
+
+// `RedAnt.Carry` called for an entity: the body that runs for its class
+void RedAnt_Carry_any() given (Entity<RedAnt> self) = QueenAnt: QueenAnt_Carry, RedAnt_Carry;
+
+// `Beast.Weight` called for an entity: the body that runs for its class
+int Beast_Weight_any() given (Entity<Beast> self) = BigPup: BigPup_Weight, Cat: Beast_Weight_any_Cat, Pup: Pup_Weight, Zoo.Cat: Beast_Weight_any_Zoo_Cat, Beast_Weight_any_Beast;
+int Beast_Weight_any_Cat() given (Cat cat)
+{
+    return cat.Weight;
+}
+int Beast_Weight_any_Zoo_Cat() given (Zoo.Cat cat)
+{
+    return cat.Weight;
+}
+int Beast_Weight_any_Beast() given (Beast beast)
+{
+    return beast.Weight;
+}
+
+// `Beast.Legs` called for an entity: the body that runs for its class
+int Beast_Legs_any() given (Entity<Beast> self) = Blob: Beast_Legs_any_Blob, Cat: Cat_Legs, Pup: Pup_Legs, Beast_Legs_any_Zoo_Cat;
+int Beast_Legs_any_Blob() given (Blob blob)
+{
+    return blob.Legs;
+}
+int Beast_Legs_any_Zoo_Cat() given (Zoo.Cat cat)
+{
+    return cat.Legs;
+}
+
+// `Beast.Height` called for an entity: the body that runs for its class
+float Beast_Height_any() given (Entity<Beast> self) = Pup: Pup_Height, Beast_Height_any_Beast;
+float Beast_Height_any_Beast() given (Beast beast)
+{
+    return beast.Height;
+}
+
+// `IHeavy.Weight` called for an entity: the body that runs for its class
+int IHeavy_Weight_any() given (Entity self) = BigPup: BigPup_Weight, Cat: IHeavy_Weight_any_Cat, Pup: Pup_Weight, Zoo.Cat: IHeavy_Weight_any_Zoo_Cat, Beast: IHeavy_Weight_any_Beast, Crate: Crate_Weight;
+int IHeavy_Weight_any_Cat() given (Cat cat)
+{
+    return cat.Weight;
+}
+int IHeavy_Weight_any_Zoo_Cat() given (Zoo.Cat cat)
+{
+    return cat.Weight;
+}
+int IHeavy_Weight_any_Beast() given (Beast beast)
+{
+    return beast.Weight;
+}
+
+// `Beast.Worth` called for an entity: the body that runs for its class
+int Beast_Worth_any() given (Entity<Beast> self) = BigPup: BigPup_Worth, Blob: Blob_Worth, Cat: Cat_Worth, Pup: Pup_Worth, Zoo_Cat_Worth;
+
+// `Beast.Rank` called for an entity: the body that runs for its class
+int Beast_Rank_any() given (Entity<Beast> self) = BigPup: BigPup_Rank, Blob: Blob_Rank, Cat: Cat_Rank, Pup: Pup_Rank, Zoo_Cat_Rank;
+
+// `Beast.Twice` called for an entity: the body that runs for its class
+int Beast_Twice_any() given (Entity<Beast> self) = BigPup: BigPup_Twice, Blob: Blob_Twice, Cat: Cat_Twice, Pup: Pup_Twice, Zoo_Cat_Twice;
+
+// `Beast.Half` called for an entity: the body that runs for its class
+int Beast_Half_any() given (Entity<Beast> self) = BigPup: BigPup_Half, Cat: Cat_Half, Beast_Half;
+
+// `IHeavy.Worth` called for an entity: the body that runs for its class
+int IHeavy_Worth_any() given (Entity self) = BigPup: BigPup_Worth, Blob: Blob_Worth, Cat: Cat_Worth, Pup: Pup_Worth, Zoo.Cat: Zoo_Cat_Worth, Crate: Crate_Worth;
+
+// `Worm.Crawl` called for an entity: the body that runs for its class
+void Worm_Crawl_any() given (Entity<Worm> self) = Eel: Eel_Crawl, Worm_Crawl;
+
+// `Beast.MaxHp` read of an entity: the property of its class
+int Beast_MaxHp_any() given (Entity<Beast> self, World world)
+{
+    if (world.Has<BigPup>(self)) return world.Get<BigPup>(Entity<BigPup>(self)).MaxHp;
+    if (world.Has<Cat>(self)) return world.Get<Cat>(Entity<Cat>(self)).MaxHp;
+    return world.Get<Beast>(self).MaxHp;
+}
+
+// Whether the entity is an `IHeavy`: whether it has a class that implements it
+bool IHeavy_has(Entity self, World world)
+{
+    return world.Has<Beast>(self) || world.Has<Crate>(self);
+}
+
+int Blob_Worth() given (Beast beast)
+{
+    return beast.Weight * 10 + Blob_Walk();
+}
+
+int Blob_Rank() given (Beast beast)
+{
+    return Blob_Worth() + 1;
+}
+
+int Cat_Worth() given (Beast beast, Cat cat)
+{
+    return cat.Weight * 10 + Cat_Walk();
+}
+
+int Cat_Walk() given (Cat cat, Beast beast)
+{
+    return Cat_Legs() + cat.lives;
+}
+
+int Cat_Rank() given (Beast beast)
+{
+    return Cat_Worth() + 1;
+}
+
+int Pup_Worth() given (Beast beast)
+{
+    return Pup_Weight() * 10 + Pup_Walk();
+}
+
+int Pup_Rank() given (Beast beast)
+{
+    return Pup_Worth() + 1;
+}
+
+int Zoo_Cat_Worth() given (Beast beast, Zoo.Cat cat)
+{
+    return cat.Weight * 10 + Zoo_Cat_Walk();
+}
+
+int Zoo_Cat_Rank() given (Beast beast)
+{
+    return Zoo_Cat_Worth() + 1;
+}
+
+int BigPup_Worth() given (Beast beast)
+{
+    return BigPup_Weight() * 10 + Pup_Walk();
+}
+
+void QueenAnt_Carry() given (mut Ant ant, Crumb crumb)
+{
+    ant.carried = crumb.weight * QueenAnt_Rank();
+}
+
+int QueenAnt_Rank() given (Ant ant)
+{
+    return ant.level * 10;
+}
+
+void RedAnt_Carry() given (mut Ant ant, Crumb crumb)
+{
+    ant.carried = crumb.weight * RedAnt_Rank();
+}
+
+int RedAnt_Rank() given (Ant ant)
+{
+    return ant.level * 3;
+}
+
+int BigPup_Twice() given (Beast beast)
+{
+    return BigPup_Worth() * 2;
+}
+
+int Blob_Twice() given (Beast beast)
+{
+    return Blob_Worth() * 2;
+}
+
+int Cat_Twice() given (Beast beast)
+{
+    return Cat_Worth() * 2;
+}
+
+int Pup_Twice() given (Beast beast)
+{
+    return Pup_Worth() * 2;
+}
+
+int Zoo_Cat_Twice() given (Beast beast)
+{
+    return Zoo_Cat_Worth() * 2;
+}
+
+int BigPup_Half() given (Beast beast, BigPup bigPup)
+{
+    return bigPup.MaxHp / 2;
+}
+
+int Cat_Half() given (Beast beast, Cat cat)
+{
+    return cat.MaxHp / 2;
+}
+
+void Eel_Crawl() given (mut Transform transform, mut Worm worm)
+{
+    transform.position += float3(Eel_Speed(), 0, 0);
+    worm.crawled = transform.position.x;
+}
+
+int Eel_Speed() given (Worm worm)
+{
+    return worm.speed * 3;
+}
+
+int Beast_Rank_BigPup() given (Beast beast)
+{
+    return BigPup_Worth() + 1;
+}
+
+int Blob_Walk() given (Beast beast, Blob blob)
+{
+    return blob.Legs;
+}
+
+int Pup_Walk() given (Beast beast)
+{
+    return Pup_Legs();
+}
+
+int Zoo_Cat_Walk() given (Beast beast, Zoo.Cat cat)
+{
+    return cat.Legs;
+}
+
+namespace Zoo
+{
+    component Cat
+    {
+        int Weight
+        {
+            get
+            {
+                return 7;
+            }
+        }
+
+        int Legs
+        {
+            get
+            {
+                return 1;
+            }
+        }
+    }
+}

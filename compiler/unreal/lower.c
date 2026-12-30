@@ -7589,10 +7589,11 @@ static void pass(lowering *l, const unreal_game *game)
     l->any_methods.count = 0;
     settle_all_versions(l, false);
     put(l, (loc){0}, "// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.");
-    put(l, (loc){0}, "settings { title = \"%s\"; tickRate = %d; maxPlayers = %d; zUp = true; meter = 100;%s%s%s%s%s%s%s }", game->title, game->tick_rate, game->max_players,
+    put(l, (loc){0}, "settings { title = \"%s\"; tickRate = %d; maxPlayers = %d; zUp = true; meter = 100;%s%s%s%s%s%s%s%s }", game->title, game->tick_rate, game->max_players,
         game->host_migration ? " hostMigration = true;" : "", game->owners_alone ? " propagateOwnership = false;" : "", game->timeout != 5 ? text(" timeout = %d;", game->timeout) : "",
         game->late_joiners ? text(" lateJoiners = LateJoiners.%s;", game->late_joiners) : game->late_join_limit != 20 ? text(" lateJoinLimit = %d;", game->late_join_limit) : "", game->max_rewind > 0 ? text(" maxRewind = %.6f;", (double)game->max_rewind) : "",
-        game->prediction ? text(" prediction = Prediction.%s;", game->prediction) : "", game->prediction_range > 0 ? text(" predictionRange = %.6f;", (double)game->prediction_range) : "");
+        game->prediction ? text(" prediction = Prediction.%s;", game->prediction) : "", game->prediction_range > 0 ? text(" predictionRange = %.6f;", (double)game->prediction_range) : "",
+        game->late_inputs ? " earlyInputs = false;" : "");
     put(l, (loc){0}, "scene Main { }");
     put(l, (loc){0}, "");
     put_types(l);

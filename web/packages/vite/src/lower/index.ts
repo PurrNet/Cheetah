@@ -69,6 +69,8 @@ export interface Settings {
     readonly prediction?: "rollback" | "delay" | "owned";
     /** How far from their player's entities clients predict, in world units (everything when left out). */
     readonly predictionRange?: number;
+    /** Whether players hear each other's inputs before their ticks (true when left out). */
+    readonly earlyInputs?: boolean;
     /** Hand the match over to another peer when the host leaves. */
     readonly hostMigration?: boolean;
     /** Whether an entity's owner is given to its children too (true when left out). */
@@ -538,6 +540,7 @@ class Writer {
         if (this.settings.prediction === "delay") out.raw(1, "prediction = Prediction.Delay;");
         if (this.settings.prediction === "owned") out.raw(1, "prediction = Prediction.Owned;");
         if (this.settings.predictionRange !== undefined) out.raw(1, `predictionRange = ${this.settings.predictionRange};`);
+        if (this.settings.earlyInputs === false) out.raw(1, "earlyInputs = false;");
         if (this.settings.hostMigration) out.raw(1, "hostMigration = true;");
         if (this.settings.propagateOwnership === false) out.raw(1, "propagateOwnership = false;");
         out.raw(1, "rightHanded = true;"); // As glTF is, and every renderer the page can have: what a replay is shown by

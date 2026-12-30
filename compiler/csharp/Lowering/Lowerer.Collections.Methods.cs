@@ -277,6 +277,33 @@ namespace PurrNet.Cheetah.CSharp
             "    return keys;\n" +
             "}\n";
 
+        const string ListAndCode =
+            "// A List made from another and from what its braces list (`new List<T>(other) { a, b }`): the other's, then those.\n" +
+            "List<T> ListAnd<T>(List<T> from, List<T> more)\n" +
+            "{\n" +
+            "    mut List<T> all = from;\n" +
+            "    foreach (var item in more) all.Add(item);\n" +
+            "    return all;\n" +
+            "}\n";
+
+        const string SetAndCode =
+            "// A HashSet made from another and from what its braces list (`new HashSet<T>(other) { a, b }`).\n" +
+            "Set<T> SetAnd<T>(Set<T> from, List<T> more)\n" +
+            "{\n" +
+            "    mut Set<T> all = from;\n" +
+            "    foreach (var item in more) all.Add(item);\n" +
+            "    return all;\n" +
+            "}\n";
+
+        const string MapAndCode =
+            "// A Dictionary made from another and from what its braces list (`new Dictionary<K, V>(other) { [key] = value }`).\n" +
+            "Map<K, V> MapAnd<K, V>(Map<K, V> from, Map<K, V> more)\n" +
+            "{\n" +
+            "    mut Map<K, V> all = from;\n" +
+            "    foreach (var entry in more) all[entry.key] = entry.value;\n" +
+            "    return all;\n" +
+            "}\n";
+
         const string SetTryGetCode =
             "// .NET's HashSet.TryGetValue: whether `item` is there, and the key it equals (itself), or the type's zero.\n" +
             "bool SetTryGet<T>(Set<T> set, T item, out T actual)\n" +
@@ -669,7 +696,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (args.FirstOrDefault(a => IsComparer(model.GetTypeInfo(a.Expression).Type)) is ArgumentSyntax comparer)
                 return RefuseAt(comparer, "PCS0143", $"A {CollectionKind(type)} can't take a comparer in simulated code. Use `new {type.Name}<...>({(args.Count > 1 ? Short(args[0].Expression) : "")})`.");
-            if (args.Count != 1 || creation.Initializer != null && creation.Initializer.Expressions.Count > 0)
+            if (args.Count != 1)
                 return null;
             var from = Strip(args[0].Expression);
             var fromType = model.GetTypeInfo(from).Type;
@@ -697,7 +724,26 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(from, "PCS0143", $"A {CollectionKind(type)} can't be made from `{Short(from)}`, which is {Described(fromType)}. Create it empty and add each item in a loop.");
             if (items == null)
                 return null;
-            return toSet ? Use("ListSet", ListSetCode) + "(" + items + ")" : items;
+            return toSet ? Use("ListSet", ListSetCode) + HeldTypes(type, creation) + "(" + items + ")" : items;
+        }
+
+        // `new List<int>(party) { 7 }`: `from`, what the other gives, with what the braces add to it. (Purr's `[...]` lists
+        // what a collection has, and a copy is all of the other's: a function puts the two together.)
+        string CollectionAnd(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type, string from)
+        {
+            if (creation.Initializer == null || creation.Initializer.Expressions.Count == 0)
+                return from;
+            if (inDefault) // (a constant, which calls nothing)
+                return RefuseAt(creation, "PCS0143", $"A field's starting value can't copy `{Short(creation.ArgumentList.Arguments[0].Expression)}` and add to it. List every item in the braces.");
+            string with = IsCollection(type, "Dictionary") ? Use("MapAnd", MapAndCode) : IsCollection(type, "HashSet") ? Use("SetAnd", SetAndCode) : Use("ListAnd", ListAndCode);
+            return with + HeldTypes(type, creation) + "(" + from + ", " + CollectionOf(creation, type) + ")";
+        }
+
+        // `<int>`, `<Entity<Beast>>`, `<int, float3>`: what a collection holds, for a call whose arguments may not say it
+        string HeldTypes(INamedTypeSymbol type, SyntaxNode at)
+        {
+            string whole = TypeName(type, at);
+            return whole.Substring(whole.IndexOf('<'));
         }
 
         string SetList(ExpressionSyntax set)
