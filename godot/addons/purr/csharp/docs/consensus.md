@@ -128,5 +128,8 @@ seconds the console says who is missing the change.
 
 A new field or asset isn't sent. It goes in once everyone has it, for example from the same commit.
 
+A room keeps the most players it takes, and Early Inputs once it was opened with them on. A change to those waits until
+you leave the room, and the console says so.
+
 After a change, joining the room takes the code it runs now. Someone with the older code is told so, and can join once
 they have the change. A built game never changes code.

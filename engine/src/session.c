@@ -14762,9 +14762,17 @@ bool purr_session_can_reload(const purr_session *s)
     return !s->shards || purr_shards_quiet(s->shards);
 }
 
+const char *purr_session_rebuild_refusal(const purr_session *s, const purr_game *next)
+{
+    if (!purr_session_hostless(s) || !s->client->consensus->early || purr_game_hears_early(next)) return NULL;
+    // The relay goes on telling them, and whoever comes back with this build would be refused (consensus_welcome)
+    return "it turns Early Inputs off, and a room keeps that setting as it was opened";
+}
+
 bool purr_session_rebuild(purr_session *s, const purr_game *next)
 {
     if (!purr_session_hostless(s)) return purr_session_can_reload(s);
+    if (purr_session_rebuild_refusal(s, next)) return false;
     purr_client *c = s->client;
     consensus_client *room = c->consensus;
     if (consensus_takes(c, next)) return true;

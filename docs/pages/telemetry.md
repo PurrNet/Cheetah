@@ -35,4 +35,4 @@ If you use PurrNet Lion, **Tools > PurrNet > Misc > Disable Telemetry** turns of
 - In batch mode (`-batchmode`), which includes dedicated servers
 - Where the `CI` environment variable is `true`
 - In web builds
-- For a match you play alone
+- For a match you play alone, unless you open a room for it

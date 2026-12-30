@@ -144,6 +144,8 @@ namespace PurrNet.Cheetah.CSharp
                 list.Add(code.ScreenName ?? "default");
             if (callee.World != Access.None && callee.WorldParameter == null)
                 list.Add(code.WorldName);
+            if (callee.Entity || callee.Above)
+                list.Add(code.Own);
             foreach (var owner in callee.Statics.Keys.OrderBy(Qualified, StringComparer.Ordinal))
                 list.Add(code.StaticsNames.TryGetValue(owner, out var name) ? name : "default");
             foreach (var query in callee.Queries)
