@@ -4,7 +4,8 @@
 // - the floor, 40 by 1 meters about (0, 0), its top at y 0.5, on the Default layer;
 // - a ledge, 2 by 1 meters about (5, 1), its top at y 1.5, on layer 8, with a Target2D on it;
 // - a trigger, 2 by 0.5 meters about (-5, 2), its top at y 2.25;
-// - a wall, 1 by 4 meters about (10, 3), its face toward the scene at x 9.5.
+// - a wall, 1 by 4 meters about (10, 3), its face toward the scene at x 9.5;
+// - two more of its size on its layer, about (28, 3) at z 2 and (30, 3) at z 0, which Looper2D tells apart by depth.
 //
 // The classes that ask have no body: each is a place, a Transform the scene puts it at.
 
@@ -30,7 +31,11 @@ public static class Rules
             new CollisionFilter { category = 1 << 8, mask = 0x1FFFFFFFF }, new Transform { localPosition = new float3(5, 1, 0) });
         Spawn(new Body { type = BodyType.Static, position = new float2(-5, 2) }, new Box { size = new float2(2, 0.5f), sensor = true });
         Spawn(new Body { type = BodyType.Static, position = new float2(10, 3) }, new Box { size = new float2(1, 4) });
-        Spawn(new Grounder2D(), new Transform { localPosition = new float3(5, 3, 0) });
+        Spawn(new Body { type = BodyType.Static, position = new float2(28, 3) }, new Box { size = new float2(1, 4) },
+            new Transform { localPosition = new float3(28, 3, 2) });
+        Spawn(new Body { type = BodyType.Static, position = new float2(30, 3) }, new Box { size = new float2(1, 4) });
+        Spawn(new Looper2D(), new Transform { localPosition = new float3(25, 3, 0) });
+        Spawn(new Grounder2D(),new Transform { localPosition = new float3(5, 3, 0) });
         Spawn(new Watcher2D(), new Transform { localPosition = new float3(-5, 3, 0) });
         Spawn(new Sweeper2D(), new Transform { localPosition = new float3(0, 3, 0) });
         Spawn(new Counter2D(), new Transform { localPosition = new float3(5, 1, 0) });

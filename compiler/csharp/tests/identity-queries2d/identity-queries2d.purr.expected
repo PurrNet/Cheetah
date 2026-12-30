@@ -80,6 +80,46 @@ system Grounder2D_Look(Transform transform, mut Grounder2D grounder2D, Box2D.Phy
     grounder2D.ignores = ((UnityEngine.LayerMatrix2D.COLLIDES[0] & (1 << 8)) == 0);
 }
 
+component Looper2D
+{
+    float every;
+    float near;
+    float far;
+    float only;
+    float swapped;
+    float line;
+    float circle;
+    int both;
+    int nearHits;
+    int overlaps;
+    int nearOverlaps;
+    bool none;
+    bool farPoint;
+    bool nearPoint;
+}
+
+[Tick]
+system Looper2D_Loop(Transform transform, mut Looper2D looper2D, Box2D.Physics physics2D, World world)
+{
+    int layer = 1;
+    float2 at = transform.position.xy;
+    float side = 0.5;
+    looper2D.every = UnityRaycast2D(physics2D, at, float2(1, 0), 10.0, layer).distance;
+    looper2D.near = UnityHitInDepth2D(world, UnityRaycastAll2D(physics2D, at, float2(1, 0), 10.0, layer), -side, side).distance;
+    looper2D.far = UnityHitInDepth2D(world, UnityRaycastAll2D(physics2D, at, float2(1, 0), 10.0, layer), side, 3.4028235E+38).distance;
+    looper2D.only = UnityHitInDepth2D(world, UnityRaycastAll2D(physics2D, at, float2(1, 0), 10.0, layer), 2, 2).distance;
+    looper2D.swapped = UnityHitInDepth2D(world, UnityRaycastAll2D(physics2D, at, float2(1, 0), 10.0, layer), side, -side).distance;
+    looper2D.none = !UnityMet2D(UnityHitInDepth2D(world, UnityRaycastAll2D(physics2D, at, float2(1, 0), 10.0, layer), 3, 3.4028235E+38));
+    looper2D.line = UnityHitInDepth2D(world, UnityLinecastAll2D(physics2D, at, float2(35, 3), layer), -side, side).distance;
+    looper2D.circle = UnityHitInDepth2D(world, UnityCircleCastAll2D(physics2D, at, 0.5, float2(1, 0), 10.0, layer), -side, side).distance;
+    looper2D.both = UnityHitsInDepth2D(world, UnityRaycastAll2D(physics2D, at, float2(1, 0), 10.0, layer), 0, 2).count;
+    looper2D.nearHits = UnityHitsInDepth2D(world, UnityRaycastAll2D(physics2D, at, float2(1, 0), 10.0, layer), 0, 1).count;
+    looper2D.overlaps = UnityFoundInDepth2D(world, UnityOverlapBoxAll2D(physics2D, float2(29, 3), float2(4, 1), 0, layer), -1, 3.4028235E+38).count;
+    looper2D.nearOverlaps = UnityFoundInDepth2D(world, UnityOverlapBoxAll2D(physics2D, float2(29, 3), float2(4, 1), 0, layer), -1, 1).count;
+    looper2D.farPoint = UnityFirstInDepth2D(world, UnityOverlapPointAll2D(physics2D, float2(28, 3), layer), side, 3.4028235E+38) != default;
+    looper2D.nearPoint = UnityFirstInDepth2D(world, UnityOverlapPointAll2D(physics2D, float2(28, 3), layer), -side, side) != default;
+}
+
 scene Main { }
 
 event(EarlySpawned) Rules_Setup(with Main)
@@ -88,6 +128,9 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Target2D, Box2D.Body { type = Box2D.BodyType.Static, position = float2(5, 1) }, Box2D.Box { size = float2(2, 1) }, Box2D.CollisionFilter { category = 1 << 8, mask = 0x1FFFFFFFF }, Transform { localPosition = float3(5, 1, 0) });
     Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(-5, 2) }, Box2D.Box { size = float2(2, 0.5), sensor = true });
     Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(10, 3) }, Box2D.Box { size = float2(1, 4) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(28, 3) }, Box2D.Box { size = float2(1, 4) }, Transform { localPosition = float3(28, 3, 2) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(30, 3) }, Box2D.Box { size = float2(1, 4) });
+    Spawn(Looper2D, Transform { localPosition = float3(25, 3, 0) });
     Spawn(Grounder2D, Transform { localPosition = float3(5, 3, 0) });
     Spawn(Watcher2D, Transform { localPosition = float3(-5, 3, 0) });
     Spawn(Sweeper2D, Transform { localPosition = float3(0, 3, 0) });
@@ -257,11 +300,69 @@ Entity UnityFirst2D(List<Entity> found)
     return found[0];
 }
 
+// The first of the colliders a 2D overlap found between two depths, or none.
+Entity UnityFirstInDepth2D(World world, List<Entity> found, float least, float most)
+{
+    foreach (var each in found)
+    {
+        if (UnityInDepth2D(world, each, least, most)) return each;
+    }
+    return default;
+}
+
+// Those of the colliders a 2D overlap found between two depths.
+List<Entity> UnityFoundInDepth2D(World world, List<Entity> found, float least, float most)
+{
+    mut List<Entity> kept = [];
+    foreach (var each in found)
+    {
+        if (UnityInDepth2D(world, each, least, most)) kept.Add(each);
+    }
+    return kept;
+}
+
+// The first of a 2D query's hits on a collider between two depths, or none.
+UnityRaycastHit2D UnityHitInDepth2D(World world, List<UnityRaycastHit2D> hits, float least, float most)
+{
+    foreach (var each in hits)
+    {
+        if (UnityInDepth2D(world, each.part, least, most)) return each;
+    }
+    return default;
+}
+
+// Those of a 2D query's hits on a collider between two depths.
+List<UnityRaycastHit2D> UnityHitsInDepth2D(World world, List<UnityRaycastHit2D> hits, float least, float most)
+{
+    mut List<UnityRaycastHit2D> kept = [];
+    foreach (var each in hits)
+    {
+        if (UnityInDepth2D(world, each.part, least, most)) kept.Add(each);
+    }
+    return kept;
+}
+
+// Whether a collider is between two depths, by its object's z in the world: static scenery the build gave no
+// Transform is at 0.
+bool UnityInDepth2D(World world, Entity collider, float least, float most)
+{
+    var on = collider;
+    float z = world.Has<Transform>(on) ? world.LocalToWorld(on).c3.z : 0;
+    return least > most ? z >= most && z <= least : z >= least && z <= most;
+}
+
 // Unity's Physics2D.Linecast: a ray from `start` that goes as far as `end`.
 UnityRaycastHit2D UnityLinecast2D(Box2D.Physics physics, float2 start, float2 end, int layers)
 {
     float2 way = end - start;
     return UnityRaycast2D(physics, start, way, Math.Length(way), layers);
+}
+
+// Unity's Physics2D.LinecastAll: every collider a ray from `start` to `end` meets, nearest first.
+List<UnityRaycastHit2D> UnityLinecastAll2D(Box2D.Physics physics, float2 start, float2 end, int layers)
+{
+    float2 way = end - start;
+    return UnityRaycastAll2D(physics, start, way, Math.Length(way), layers);
 }
 
 // Unity's RaycastHit2D as a bool: whether it met a collider.

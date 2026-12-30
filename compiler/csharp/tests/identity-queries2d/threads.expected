@@ -52,6 +52,7 @@ Box2D.TurnOn (once)
 Box2D.Weigh (per entity): on one thread: it changes the singleton Box2D.Physics
 Counter2D_Count (per entity): across threads
 Grounder2D_Look (per entity): on one thread: it edits Target2D through its World, on any entity, and it calls C
+Looper2D_Loop (per entity): across threads
 Sweeper2D_Sweep (per entity): across threads
 Target2D_Weigh (per entity): on one thread: it changes the singleton Box2D.Physics
 Watcher2D_Watch (per entity): across threads

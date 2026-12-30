@@ -1,5 +1,5 @@
 # PurrRigidbody2D: 111 of 141 mapped, 30 refused with their reasons
-# Physics2D: 84 of 261 mapped, 177 refused with their reasons
+# Physics2D: 124 of 261 mapped, 137 refused with their reasons
 # RaycastHit2D: 12 of 14 mapped, 2 refused with their reasons
 # Collider2D: 43 of 82 mapped, 39 refused with their reasons
 # BoxCollider2D: 4 of 7 mapped, 3 refused with their reasons
@@ -158,13 +158,13 @@ Physics2D.BoxCast(Vector2, Vector2, float, Vector2, ContactFilter2D, RaycastHit2
 Physics2D.BoxCast(Vector2, Vector2, float, Vector2, ContactFilter2D, RaycastHit2D[], float): refused: PCS0533: `Physics2D.BoxCast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.BoxCastAll(..., layerMask)`.
 Physics2D.BoxCast(Vector2, Vector2, float, Vector2, float): mapped
 Physics2D.BoxCast(Vector2, Vector2, float, Vector2, float, int): mapped
-Physics2D.BoxCast(Vector2, Vector2, float, Vector2, float, int, float): refused: PCS0533: `Physics2D.BoxCast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.BoxCast(Vector2, Vector2, float, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.BoxCast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.BoxCast(Vector2, Vector2, float, Vector2, float, int, float): mapped
+Physics2D.BoxCast(Vector2, Vector2, float, Vector2, float, int, float, float): mapped
 Physics2D.BoxCastAll(Vector2, Vector2, float, Vector2): mapped
 Physics2D.BoxCastAll(Vector2, Vector2, float, Vector2, float): mapped
 Physics2D.BoxCastAll(Vector2, Vector2, float, Vector2, float, int): mapped
-Physics2D.BoxCastAll(Vector2, Vector2, float, Vector2, float, int, float): refused: PCS0533: `Physics2D.BoxCastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.BoxCastAll(Vector2, Vector2, float, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.BoxCastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.BoxCastAll(Vector2, Vector2, float, Vector2, float, int, float): mapped
+Physics2D.BoxCastAll(Vector2, Vector2, float, Vector2, float, int, float, float): mapped
 Physics2D.BoxCastNonAlloc(Vector2, Vector2, float, Vector2, RaycastHit2D[]): refused: PCS0533: `Physics2D.BoxCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.BoxCastAll(...);` and `found.Length`.
 Physics2D.BoxCastNonAlloc(Vector2, Vector2, float, Vector2, RaycastHit2D[], float): refused: PCS0533: `Physics2D.BoxCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.BoxCastAll(...);` and `found.Length`.
 Physics2D.BoxCastNonAlloc(Vector2, Vector2, float, Vector2, RaycastHit2D[], float, int): refused: PCS0533: `Physics2D.BoxCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.BoxCastAll(...);` and `found.Length`.
@@ -176,13 +176,13 @@ Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, Cont
 Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, ContactFilter2D, RaycastHit2D[], float): refused: PCS0533: `Physics2D.CapsuleCast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.CapsuleCastAll(..., layerMask)`.
 Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float): mapped
 Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int): mapped
-Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int, float): refused: PCS0533: `Physics2D.CapsuleCast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.CapsuleCast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int, float): mapped
+Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int, float, float): mapped
 Physics2D.CapsuleCastAll(Vector2, Vector2, CapsuleDirection2D, float, Vector2): mapped
 Physics2D.CapsuleCastAll(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float): mapped
 Physics2D.CapsuleCastAll(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int): mapped
-Physics2D.CapsuleCastAll(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int, float): refused: PCS0533: `Physics2D.CapsuleCastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.CapsuleCastAll(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.CapsuleCastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.CapsuleCastAll(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int, float): mapped
+Physics2D.CapsuleCastAll(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int, float, float): mapped
 Physics2D.CapsuleCastNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Vector2, RaycastHit2D[]): refused: PCS0533: `Physics2D.CapsuleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CapsuleCastAll(...);` and `found.Length`.
 Physics2D.CapsuleCastNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Vector2, RaycastHit2D[], float): refused: PCS0533: `Physics2D.CapsuleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CapsuleCastAll(...);` and `found.Length`.
 Physics2D.CapsuleCastNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Vector2, RaycastHit2D[], float, int): refused: PCS0533: `Physics2D.CapsuleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CapsuleCastAll(...);` and `found.Length`.
@@ -194,13 +194,13 @@ Physics2D.CircleCast(Vector2, float, Vector2, ContactFilter2D, RaycastHit2D[]): 
 Physics2D.CircleCast(Vector2, float, Vector2, ContactFilter2D, RaycastHit2D[], float): refused: PCS0533: `Physics2D.CircleCast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.CircleCastAll(..., layerMask)`.
 Physics2D.CircleCast(Vector2, float, Vector2, float): mapped
 Physics2D.CircleCast(Vector2, float, Vector2, float, int): mapped
-Physics2D.CircleCast(Vector2, float, Vector2, float, int, float): refused: PCS0533: `Physics2D.CircleCast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.CircleCast(Vector2, float, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.CircleCast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.CircleCast(Vector2, float, Vector2, float, int, float): mapped
+Physics2D.CircleCast(Vector2, float, Vector2, float, int, float, float): mapped
 Physics2D.CircleCastAll(Vector2, float, Vector2): mapped
 Physics2D.CircleCastAll(Vector2, float, Vector2, float): mapped
 Physics2D.CircleCastAll(Vector2, float, Vector2, float, int): mapped
-Physics2D.CircleCastAll(Vector2, float, Vector2, float, int, float): refused: PCS0533: `Physics2D.CircleCastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.CircleCastAll(Vector2, float, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.CircleCastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.CircleCastAll(Vector2, float, Vector2, float, int, float): mapped
+Physics2D.CircleCastAll(Vector2, float, Vector2, float, int, float, float): mapped
 Physics2D.CircleCastNonAlloc(Vector2, float, Vector2, RaycastHit2D[]): refused: PCS0533: `Physics2D.CircleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CircleCastAll(...);` and `found.Length`.
 Physics2D.CircleCastNonAlloc(Vector2, float, Vector2, RaycastHit2D[], float): refused: PCS0533: `Physics2D.CircleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CircleCastAll(...);` and `found.Length`.
 Physics2D.CircleCastNonAlloc(Vector2, float, Vector2, RaycastHit2D[], float, int): refused: PCS0533: `Physics2D.CircleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CircleCastAll(...);` and `found.Length`.
@@ -256,12 +256,12 @@ Physics2D.Linecast(Vector2, Vector2): mapped
 Physics2D.Linecast(Vector2, Vector2, ContactFilter2D, List<RaycastHit2D>): refused: PCS0533: `Physics2D.Linecast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.LinecastAll(..., layerMask)`.
 Physics2D.Linecast(Vector2, Vector2, ContactFilter2D, RaycastHit2D[]): refused: PCS0533: `Physics2D.Linecast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.LinecastAll(..., layerMask)`.
 Physics2D.Linecast(Vector2, Vector2, int): mapped
-Physics2D.Linecast(Vector2, Vector2, int, float): refused: PCS0533: `Physics2D.Linecast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.Linecast(Vector2, Vector2, int, float, float): refused: PCS0533: `Physics2D.Linecast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.Linecast(Vector2, Vector2, int, float): mapped
+Physics2D.Linecast(Vector2, Vector2, int, float, float): mapped
 Physics2D.LinecastAll(Vector2, Vector2): mapped
 Physics2D.LinecastAll(Vector2, Vector2, int): mapped
-Physics2D.LinecastAll(Vector2, Vector2, int, float): refused: PCS0533: `Physics2D.LinecastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.LinecastAll(Vector2, Vector2, int, float, float): refused: PCS0533: `Physics2D.LinecastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.LinecastAll(Vector2, Vector2, int, float): mapped
+Physics2D.LinecastAll(Vector2, Vector2, int, float, float): mapped
 Physics2D.LinecastNonAlloc(Vector2, Vector2, RaycastHit2D[]): refused: PCS0533: `Physics2D.LinecastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.LinecastAll(...);` and `found.Length`.
 Physics2D.LinecastNonAlloc(Vector2, Vector2, RaycastHit2D[], int): refused: PCS0533: `Physics2D.LinecastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.LinecastAll(...);` and `found.Length`.
 Physics2D.LinecastNonAlloc(Vector2, Vector2, RaycastHit2D[], int, float): refused: PCS0533: `Physics2D.LinecastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.LinecastAll(...);` and `found.Length`.
@@ -271,12 +271,12 @@ Physics2D.OverlapArea(Vector2, Vector2): mapped
 Physics2D.OverlapArea(Vector2, Vector2, ContactFilter2D, Collider2D[]): refused: PCS0533: `Physics2D.OverlapArea` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapAreaAll(..., layerMask)`.
 Physics2D.OverlapArea(Vector2, Vector2, ContactFilter2D, List<Collider2D>): refused: PCS0533: `Physics2D.OverlapArea` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapAreaAll(..., layerMask)`.
 Physics2D.OverlapArea(Vector2, Vector2, int): mapped
-Physics2D.OverlapArea(Vector2, Vector2, int, float): refused: PCS0533: `Physics2D.OverlapArea` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.OverlapArea(Vector2, Vector2, int, float, float): refused: PCS0533: `Physics2D.OverlapArea` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapArea(Vector2, Vector2, int, float): mapped
+Physics2D.OverlapArea(Vector2, Vector2, int, float, float): mapped
 Physics2D.OverlapAreaAll(Vector2, Vector2): mapped
 Physics2D.OverlapAreaAll(Vector2, Vector2, int): mapped
-Physics2D.OverlapAreaAll(Vector2, Vector2, int, float): refused: PCS0533: `Physics2D.OverlapAreaAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.OverlapAreaAll(Vector2, Vector2, int, float, float): refused: PCS0533: `Physics2D.OverlapAreaAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapAreaAll(Vector2, Vector2, int, float): mapped
+Physics2D.OverlapAreaAll(Vector2, Vector2, int, float, float): mapped
 Physics2D.OverlapAreaNonAlloc(Vector2, Vector2, Collider2D[]): refused: PCS0533: `Physics2D.OverlapAreaNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapAreaAll(...);` and `found.Length`.
 Physics2D.OverlapAreaNonAlloc(Vector2, Vector2, Collider2D[], int): refused: PCS0533: `Physics2D.OverlapAreaNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapAreaAll(...);` and `found.Length`.
 Physics2D.OverlapAreaNonAlloc(Vector2, Vector2, Collider2D[], int, float): refused: PCS0533: `Physics2D.OverlapAreaNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapAreaAll(...);` and `found.Length`.
@@ -285,12 +285,12 @@ Physics2D.OverlapBox(Vector2, Vector2, float): mapped
 Physics2D.OverlapBox(Vector2, Vector2, float, ContactFilter2D, Collider2D[]): refused: PCS0533: `Physics2D.OverlapBox` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapBoxAll(..., layerMask)`.
 Physics2D.OverlapBox(Vector2, Vector2, float, ContactFilter2D, List<Collider2D>): refused: PCS0533: `Physics2D.OverlapBox` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapBoxAll(..., layerMask)`.
 Physics2D.OverlapBox(Vector2, Vector2, float, int): mapped
-Physics2D.OverlapBox(Vector2, Vector2, float, int, float): refused: PCS0533: `Physics2D.OverlapBox` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.OverlapBox(Vector2, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.OverlapBox` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapBox(Vector2, Vector2, float, int, float): mapped
+Physics2D.OverlapBox(Vector2, Vector2, float, int, float, float): mapped
 Physics2D.OverlapBoxAll(Vector2, Vector2, float): mapped
 Physics2D.OverlapBoxAll(Vector2, Vector2, float, int): mapped
-Physics2D.OverlapBoxAll(Vector2, Vector2, float, int, float): refused: PCS0533: `Physics2D.OverlapBoxAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.OverlapBoxAll(Vector2, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.OverlapBoxAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapBoxAll(Vector2, Vector2, float, int, float): mapped
+Physics2D.OverlapBoxAll(Vector2, Vector2, float, int, float, float): mapped
 Physics2D.OverlapBoxNonAlloc(Vector2, Vector2, float, Collider2D[]): refused: PCS0533: `Physics2D.OverlapBoxNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapBoxAll(...);` and `found.Length`.
 Physics2D.OverlapBoxNonAlloc(Vector2, Vector2, float, Collider2D[], int): refused: PCS0533: `Physics2D.OverlapBoxNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapBoxAll(...);` and `found.Length`.
 Physics2D.OverlapBoxNonAlloc(Vector2, Vector2, float, Collider2D[], int, float): refused: PCS0533: `Physics2D.OverlapBoxNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapBoxAll(...);` and `found.Length`.
@@ -299,12 +299,12 @@ Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float): mapped
 Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float, ContactFilter2D, Collider2D[]): refused: PCS0533: `Physics2D.OverlapCapsule` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapCapsuleAll(..., layerMask)`.
 Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float, ContactFilter2D, List<Collider2D>): refused: PCS0533: `Physics2D.OverlapCapsule` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapCapsuleAll(..., layerMask)`.
 Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float, int): mapped
-Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float, int, float): refused: PCS0533: `Physics2D.OverlapCapsule` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float, int, float, float): refused: PCS0533: `Physics2D.OverlapCapsule` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float, int, float): mapped
+Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float, int, float, float): mapped
 Physics2D.OverlapCapsuleAll(Vector2, Vector2, CapsuleDirection2D, float): mapped
 Physics2D.OverlapCapsuleAll(Vector2, Vector2, CapsuleDirection2D, float, int): mapped
-Physics2D.OverlapCapsuleAll(Vector2, Vector2, CapsuleDirection2D, float, int, float): refused: PCS0533: `Physics2D.OverlapCapsuleAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.OverlapCapsuleAll(Vector2, Vector2, CapsuleDirection2D, float, int, float, float): refused: PCS0533: `Physics2D.OverlapCapsuleAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapCapsuleAll(Vector2, Vector2, CapsuleDirection2D, float, int, float): mapped
+Physics2D.OverlapCapsuleAll(Vector2, Vector2, CapsuleDirection2D, float, int, float, float): mapped
 Physics2D.OverlapCapsuleNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Collider2D[]): refused: PCS0533: `Physics2D.OverlapCapsuleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCapsuleAll(...);` and `found.Length`.
 Physics2D.OverlapCapsuleNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Collider2D[], int): refused: PCS0533: `Physics2D.OverlapCapsuleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCapsuleAll(...);` and `found.Length`.
 Physics2D.OverlapCapsuleNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Collider2D[], int, float): refused: PCS0533: `Physics2D.OverlapCapsuleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCapsuleAll(...);` and `found.Length`.
@@ -313,12 +313,12 @@ Physics2D.OverlapCircle(Vector2, float): mapped
 Physics2D.OverlapCircle(Vector2, float, ContactFilter2D, Collider2D[]): refused: PCS0533: `Physics2D.OverlapCircle` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapCircleAll(..., layerMask)`.
 Physics2D.OverlapCircle(Vector2, float, ContactFilter2D, List<Collider2D>): refused: PCS0533: `Physics2D.OverlapCircle` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapCircleAll(..., layerMask)`.
 Physics2D.OverlapCircle(Vector2, float, int): mapped
-Physics2D.OverlapCircle(Vector2, float, int, float): refused: PCS0533: `Physics2D.OverlapCircle` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.OverlapCircle(Vector2, float, int, float, float): refused: PCS0533: `Physics2D.OverlapCircle` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapCircle(Vector2, float, int, float): mapped
+Physics2D.OverlapCircle(Vector2, float, int, float, float): mapped
 Physics2D.OverlapCircleAll(Vector2, float): mapped
 Physics2D.OverlapCircleAll(Vector2, float, int): mapped
-Physics2D.OverlapCircleAll(Vector2, float, int, float): refused: PCS0533: `Physics2D.OverlapCircleAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.OverlapCircleAll(Vector2, float, int, float, float): refused: PCS0533: `Physics2D.OverlapCircleAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapCircleAll(Vector2, float, int, float): mapped
+Physics2D.OverlapCircleAll(Vector2, float, int, float, float): mapped
 Physics2D.OverlapCircleNonAlloc(Vector2, float, Collider2D[]): refused: PCS0533: `Physics2D.OverlapCircleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCircleAll(...);` and `found.Length`.
 Physics2D.OverlapCircleNonAlloc(Vector2, float, Collider2D[], int): refused: PCS0533: `Physics2D.OverlapCircleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCircleAll(...);` and `found.Length`.
 Physics2D.OverlapCircleNonAlloc(Vector2, float, Collider2D[], int, float): refused: PCS0533: `Physics2D.OverlapCircleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCircleAll(...);` and `found.Length`.
@@ -330,12 +330,12 @@ Physics2D.OverlapPoint(Vector2): mapped
 Physics2D.OverlapPoint(Vector2, ContactFilter2D, Collider2D[]): refused: PCS0533: `Physics2D.OverlapPoint` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapPointAll(..., layerMask)`.
 Physics2D.OverlapPoint(Vector2, ContactFilter2D, List<Collider2D>): refused: PCS0533: `Physics2D.OverlapPoint` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapPointAll(..., layerMask)`.
 Physics2D.OverlapPoint(Vector2, int): mapped
-Physics2D.OverlapPoint(Vector2, int, float): refused: PCS0533: `Physics2D.OverlapPoint` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.OverlapPoint(Vector2, int, float, float): refused: PCS0533: `Physics2D.OverlapPoint` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapPoint(Vector2, int, float): mapped
+Physics2D.OverlapPoint(Vector2, int, float, float): mapped
 Physics2D.OverlapPointAll(Vector2): mapped
 Physics2D.OverlapPointAll(Vector2, int): mapped
-Physics2D.OverlapPointAll(Vector2, int, float): refused: PCS0533: `Physics2D.OverlapPointAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.OverlapPointAll(Vector2, int, float, float): refused: PCS0533: `Physics2D.OverlapPointAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapPointAll(Vector2, int, float): mapped
+Physics2D.OverlapPointAll(Vector2, int, float, float): mapped
 Physics2D.OverlapPointNonAlloc(Vector2, Collider2D[]): refused: PCS0533: `Physics2D.OverlapPointNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapPointAll(...);` and `found.Length`.
 Physics2D.OverlapPointNonAlloc(Vector2, Collider2D[], int): refused: PCS0533: `Physics2D.OverlapPointNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapPointAll(...);` and `found.Length`.
 Physics2D.OverlapPointNonAlloc(Vector2, Collider2D[], int, float): refused: PCS0533: `Physics2D.OverlapPointNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapPointAll(...);` and `found.Length`.
@@ -346,13 +346,13 @@ Physics2D.Raycast(Vector2, Vector2, ContactFilter2D, RaycastHit2D[]): refused: P
 Physics2D.Raycast(Vector2, Vector2, ContactFilter2D, RaycastHit2D[], float): refused: PCS0533: `Physics2D.Raycast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.RaycastAll(..., layerMask)`.
 Physics2D.Raycast(Vector2, Vector2, float): mapped
 Physics2D.Raycast(Vector2, Vector2, float, int): mapped
-Physics2D.Raycast(Vector2, Vector2, float, int, float): refused: PCS0533: `Physics2D.Raycast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.Raycast(Vector2, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.Raycast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.Raycast(Vector2, Vector2, float, int, float): mapped
+Physics2D.Raycast(Vector2, Vector2, float, int, float, float): mapped
 Physics2D.RaycastAll(Vector2, Vector2): mapped
 Physics2D.RaycastAll(Vector2, Vector2, float): mapped
 Physics2D.RaycastAll(Vector2, Vector2, float, int): mapped
-Physics2D.RaycastAll(Vector2, Vector2, float, int, float): refused: PCS0533: `Physics2D.RaycastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Physics2D.RaycastAll(Vector2, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.RaycastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.RaycastAll(Vector2, Vector2, float, int, float): mapped
+Physics2D.RaycastAll(Vector2, Vector2, float, int, float, float): mapped
 Physics2D.RaycastNonAlloc(Vector2, Vector2, RaycastHit2D[]): refused: PCS0533: `Physics2D.RaycastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.RaycastAll(...);` and `found.Length`.
 Physics2D.RaycastNonAlloc(Vector2, Vector2, RaycastHit2D[], float): refused: PCS0533: `Physics2D.RaycastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.RaycastAll(...);` and `found.Length`.
 Physics2D.RaycastNonAlloc(Vector2, Vector2, RaycastHit2D[], float, int): refused: PCS0533: `Physics2D.RaycastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.RaycastAll(...);` and `found.Length`.
@@ -470,8 +470,8 @@ Collider2D.Raycast(Vector2, ContactFilter2D, RaycastHit2D[], float): mapped
 Collider2D.Raycast(Vector2, RaycastHit2D[]): mapped
 Collider2D.Raycast(Vector2, RaycastHit2D[], float): mapped
 Collider2D.Raycast(Vector2, RaycastHit2D[], float, int): mapped
-Collider2D.Raycast(Vector2, RaycastHit2D[], float, int, float): refused: PCS0533: `Collider2D.Raycast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
-Collider2D.Raycast(Vector2, RaycastHit2D[], float, int, float, float): refused: PCS0533: `Collider2D.Raycast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Collider2D.Raycast(Vector2, RaycastHit2D[], float, int, float): refused: PCS0533: `Collider2D.Raycast` can't filter by depth in simulated code yet. Use `Physics2D.Raycast(origin, direction, distance, layerMask, minDepth, maxDepth)`.
+Collider2D.Raycast(Vector2, RaycastHit2D[], float, int, float, float): refused: PCS0533: `Collider2D.Raycast` can't filter by depth in simulated code yet. Use `Physics2D.Raycast(origin, direction, distance, layerMask, minDepth, maxDepth)`.
 Collider2D.attachedRigidbody: refused: PCS0533: `found.attachedRigidbody` isn't simulated. Use `found.GetComponentInParent<PurrRigidbody2D>()`.
 Collider2D.bounciness: mapped
 Collider2D.callbackLayers: refused: PCS0533: `Collider2D.callbackLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.

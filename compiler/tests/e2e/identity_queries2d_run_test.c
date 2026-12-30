@@ -29,6 +29,7 @@ FIND(Watcher2D)
 FIND(Sweeper2D)
 FIND(Counter2D)
 FIND(Target2D)
+FIND(Looper2D)
 
 // Whether `v` is `x` to within what the queries' float arithmetic leaves, saying what it is where it isn't
 static bool near1(const char *what, const float v, const float x)
@@ -159,6 +160,30 @@ PURR_TEST(identity_queries2d_run_overlaps)
     PURR_CHECK(c.hasPoint);
     PURR_CHECK(c.nothing);
     PURR_CHECK(c.isTarget);
+    purr_world_free(&world);
+}
+
+// Two walls on one layer told apart by the z of their objects, as a loop's two halves are: a query's depths, both ends
+// included, either way round, of a ray, a line, a cast and the overlaps, a wall with no Transform at z 0
+PURR_TEST(identity_queries2d_run_depths)
+{
+    begin();
+    Looper2D l = {0};
+    PURR_REQUIRE(find_Looper2D(&l));
+    PURR_CHECK(near1("Looper2D.every", l.every, 2.5f));
+    PURR_CHECK(near1("Looper2D.near", l.near, 4.5f));
+    PURR_CHECK(near1("Looper2D.far", l.far, 2.5f));
+    PURR_CHECK(near1("Looper2D.only", l.only, 2.5f));
+    PURR_CHECK(near1("Looper2D.swapped", l.swapped, 4.5f));
+    PURR_CHECK(l.none);
+    PURR_CHECK(near1("Looper2D.line", l.line, 4.5f));
+    PURR_CHECK(near_cast("Looper2D.circle", l.circle, 4));
+    PURR_CHECK(same("Looper2D.both", l.both, 2));
+    PURR_CHECK(same("Looper2D.nearHits", l.nearHits, 1));
+    PURR_CHECK(same("Looper2D.overlaps", l.overlaps, 2));
+    PURR_CHECK(same("Looper2D.nearOverlaps", l.nearOverlaps, 1));
+    PURR_CHECK(l.farPoint);
+    PURR_CHECK(!l.nearPoint);
     purr_world_free(&world);
 }
 

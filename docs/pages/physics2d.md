@@ -924,7 +924,7 @@ export class Stomper extends Simulated {
 :::unity
 In a `[Simulate]` method, `Physics2D` asks the simulation's 2D physics.
 
-**Taken, in every overload with a layer mask or none:** `Raycast`, `Linecast`, `CircleCast`, `BoxCast`,
+**Taken, in every overload with a layer mask or none, and with depths:** `Raycast`, `Linecast`, `CircleCast`, `BoxCast`,
 `CapsuleCast` and their `All` forms; `OverlapPoint`, `OverlapCircle`, `OverlapBox`, `OverlapArea`, `OverlapCapsule`
 and their `All` forms; `Physics2D.AllLayers`, `DefaultRaycastLayers`, `IgnoreRaycastLayer`; `Physics2D.gravity` and
 `Physics2D.bounceThreshold`, read and set. A `RaycastHit2D` as a `bool` (`if (hit)`), and its `point`, `normal`,
@@ -944,7 +944,7 @@ where its simulated code asks.
 |---|---|
 | `RaycastNonAlloc` and the other `NonAlloc` forms | The form that gives an array, `var found = Physics2D.RaycastAll(...);` then `found.Length`: it is made in the tick's own memory, so it costs no garbage |
 | A `ContactFilter2D` given to `Physics2D`'s query, or a list or array of results the code keeps (Unity 6's forms) | The single form or the `All` form, with the layers as an `int` mask |
-| `minDepth` or `maxDepth` | Leave them out: the simulation's 2D bodies have no depth, and every query meets colliders at every depth |
+| `collider.Raycast` with `minDepth` or `maxDepth` | `Physics2D.Raycast(origin, direction, distance, layerMask, minDepth, maxDepth)` |
 | A `CapsuleDirection2D` kept in a variable or a field | Say it in the call: `CapsuleDirection2D.Vertical` |
 | `Physics2D.queriesHitTriggers`, `queriesStartInColliders` | Nothing: they are on, as Unity's are by default. Put what a query should pass by on a layer its mask leaves out |
 | `collider.density` | Set it in the Inspector: purr bakes it into the shape (`isTrigger`, `friction` and `bounciness` are the simulation's: "Turning a collider off, or making it a trigger"; `offset` and `sharedMaterial`: "A collider's material and offset"; its size: "A collider's size") |
@@ -961,6 +961,31 @@ class; a query in a property is refused too.
 Unity's own. It meets the level's colliders (scenery), and a simulated body's where the runner's **Physics Mirror** is
 When Asked ([What Unity sees of the simulation's objects](#what-unity-sees-of-the-simulations-objects), below). Use it
 for what only shows (aiming a cursor, a hover outline). What decides the game asks in a `[Simulate]` method.
+
+### Loops and crossing paths
+
+A query's `minDepth` and `maxDepth` keep the colliders whose object's z is between them, both included, as in Unity. So
+paths that cross need no layer each: put the ground at z 0, one half of a loop at z -1 and the other at z 1, and ask
+for the ground and the half the player is on.
+
+```csharp unity
+public class LoopRunner : SimulatedIdentity
+{
+    public LayerMask ground;
+    public float half = -1; // the half of the loop it runs on, by its z. A trigger at the top sets it to 1
+    public bool grounded;
+
+    [Simulate]
+    void Look()
+    {
+        // From the ground's depth to that half's, whichever is less
+        grounded = Physics2D.Raycast(transform.position, -transform.up, 1.1f, ground, 0, half);
+    }
+}
+```
+
+Depths are a query's alone: two bodies touch whatever their z. A character that moves by its own queries passes the half
+it isn't on, and one the physics pushes needs a layer for each half.
 
 ### Touches
 

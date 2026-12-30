@@ -54,8 +54,9 @@ namespace PurrNet.Cheetah.CSharp
             string arg(string name) => given.TryGetValue(name.ToLowerInvariant(), out var a) ? Expression(a.Expression) : null;
             if (code == null)
                 return RefuseAt(call, "PCS0521", $"`{key}` can't be called here. Call it inside a method, not in a property, operator or constant.");
-            if (ray && !Depths2D(given, key))
-                return "default";
+            foreach (var said in given)
+                if (SaysDepth2D(said.Key, said.Value, model))
+                    return RefuseAt(said.Value, "PCS0533", $"`{key}` can't filter by depth in simulated code yet. Use `Physics2D.Raycast(origin, direction, distance, layerMask, minDepth, maxDepth)`.");
             string who;
             if (body)
             {

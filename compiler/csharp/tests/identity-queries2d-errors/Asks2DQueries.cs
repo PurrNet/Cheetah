@@ -22,7 +22,6 @@ public class Asks2DQueries : SimulatedIdentity
     {
         hp += Physics2D.OverlapPointNonAlloc(Vector2.zero, null); // expect: PCS0533
         hp += Physics2D.OverlapPoint(Vector2.zero, filter, (Collider2D[])null); // expect: PCS0533
-        if (Physics2D.Raycast(Vector2.zero, Vector2.up, 5, 1, depth)) hp += 1; // expect: PCS0533
         if (Physics2D.queriesHitTriggers) hp += 1; // expect: PCS0533
         hp += Physics2D.OverlapCapsuleAll(Vector2.zero, Vector2.one, (CapsuleDirection2D)(hp % 2), 0).Length; // expect: PCS0533
         if (Physics2D.OverlapPoint(Vector2.zero).density > 1) hp += 1; // expect: PCS0533

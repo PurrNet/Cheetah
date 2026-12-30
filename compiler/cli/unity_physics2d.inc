@@ -1129,9 +1129,11 @@ static bool physics2d_more(const node *n)
 // Whether an entity is 2D static scenery whose body needs no Transform, as 3D's physics_no_transform says of 3D's: a
 // 2D collider alone makes it one, with no Rigidbody2D on it or above it, in a scene, with nothing under it that's an
 // entity and no part. Its body is where Unity has it in the scene's world; the GameObject stays where Unity has it.
+// One off z 0 keeps its Transform where the game's code asks for colliders by depth, which is that z.
 static bool physics2d_no_transform(const emitter *e, const node *n)
 {
     if (!e->scene || n->purr || !physics2d_entity(n) || physics2d_body(n) || physics2d_more(n)) return false;
+    if (every_collider.depths_2d && world_of(n).pos[2] != 0) return false;
     for (int i = 0; i < n->owned_count; i++) {
         if (!n->owned[i].removed && n->owned[i].component->identity) return false;
     }

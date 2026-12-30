@@ -642,6 +642,7 @@ static struct {
     bool platforms_2d;             // A PlatformEffector2D turned, or its offset read ("turnsEveryPlatform2D")
     bool marked;                   // The text has UnityColliderPart, the mark of an object's further ones ("namesColliderParts")
     bool kinds_2d;                 // ...or UnityCollider2DKind, which Unity's kind each 2D one is ("namesCollider2DKinds")
+    bool depths_2d;                // Physics2D asked for those of a depth, their objects' z ("asksDepth2D")
 } every_collider;
 
 static int compare_layers(const void *a, const void *b)
@@ -697,7 +698,8 @@ static void read_layers(project *p, const json *facts)
                      {"collidersApart", &every_collider.apart_3d}, {"collidersApart2D", &every_collider.apart_2d},
                      {"shapesEveryCollider2D", &every_collider.shapes_2d}, {"turnsEveryPlatform2D", &every_collider.platforms_2d},
                      {"namesColliderParts", &every_collider.marked}, {"namesCollider2DKinds", &every_collider.kinds_2d},
-                     {"sizesEveryCollider", &every_collider.sizes_3d}, {"sizesEveryCollider2D", &every_collider.sizes_2d}};
+                     {"sizesEveryCollider", &every_collider.sizes_3d}, {"sizesEveryCollider2D", &every_collider.sizes_2d},
+                     {"asksDepth2D", &every_collider.depths_2d}};
     for (size_t i = 0; i < sizeof colliders / sizeof colliders[0]; i++) {
         const json *said = json_get(facts, colliders[i].fact);
         *colliders[i].kept = *colliders[i].kept || (said && said->kind == JSON_TRUE);

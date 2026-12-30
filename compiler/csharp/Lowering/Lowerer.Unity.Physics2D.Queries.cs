@@ -93,7 +93,16 @@ namespace PurrNet.Cheetah.CSharp
             if (!symbol.IsStatic || !IsUnityPhysics2D(symbol.ContainingType))
                 return false;
             if (symbol is IMethodSymbol method && Physics2DQueries.Contains(method.Name))
+            {
                 Raise(ref f.Physics2D, Access.Read);
+                // One of a depth reads the z of what it met, which the build then keeps of scenery too
+                if (node.FirstAncestorOrSelf<InvocationExpressionSyntax>() is InvocationExpressionSyntax call
+                    && call.ArgumentList.Arguments.Any(a => ParameterOf(a, method) is IParameterSymbol p && SaysDepth2D(p.Name, a, f.Model)))
+                {
+                    Raise(ref f.World, Access.Read);
+                    everyBody.Add("asksDepth2D");
+                }
+            }
             else if (symbol is IPropertySymbol property && Physics2DSettings.ContainsKey(property.Name))
                 Raise(ref f.Physics2D, IsWritten(node) ? Access.Write : Access.Read);
             return true;
@@ -374,13 +383,15 @@ namespace PurrNet.Cheetah.CSharp
                     given[p.Name.ToLowerInvariant()] = argument;
             string arg(string name) => given.TryGetValue(name.ToLowerInvariant(), out var a) ? Expression(a.Expression) : null;
 
-            // What every query takes last: how far, of which layers, and of which depths (refused)
+            // What every query takes last: how far, of which layers, and of which depths
             string reach = arg("distance") ?? QueryReach;
             string layers = Layers2D(given);
-            if (!Depths2D(given, key))
-                return "default";
             string physics = rewound ? Expression(ReceiverOf(call)) : code.Physics2DName;
             bool all = method.Name.EndsWith("All", StringComparison.Ordinal);
+            // One of some depths alone asks for every collider and keeps those: the first of them, for a single one
+            bool deep = given.Any(a => SaysDepth2D(a.Key, a.Value, model));
+            string inDepth(string asked) => !deep ? asked
+                : (overlaps ? UnityFoundInDepth2D(!all) : UnityHitsInDepth2D(!all)) + "(" + code.WorldName + ", " + asked + ", " + (arg("mindepth") ?? "-" + LargestFloat) + ", " + (arg("maxdepth") ?? LargestFloat) + ")";
             string lying = null;
             if (plain == "CapsuleCast" || plain == "OverlapCapsule")
             {
@@ -393,29 +404,29 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 lying = Convert.ToInt32(value.Value) == 1 ? "true" : "false";
             }
-            string name = "Unity" + plain + (all ? "All" : "") + "2D";
+            string name = "Unity" + plain + (all || deep ? "All" : "") + "2D";
             switch (plain)
             {
                 case "Raycast":
-                    return UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("origin") + ", " + arg("direction") + ", " + reach + ", " + layers + ")";
+                    return inDepth(UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("origin") + ", " + arg("direction") + ", " + reach + ", " + layers + ")");
                 case "Linecast":
-                    return UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("start") + ", " + arg("end") + ", " + layers + ")";
+                    return inDepth(UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("start") + ", " + arg("end") + ", " + layers + ")");
                 case "CircleCast":
-                    return UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("origin") + ", " + arg("radius") + ", " + arg("direction") + ", " + reach + ", " + layers + ")";
+                    return inDepth(UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("origin") + ", " + arg("radius") + ", " + arg("direction") + ", " + reach + ", " + layers + ")");
                 case "BoxCast":
-                    return UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("origin") + ", " + arg("size") + ", " + arg("angle") + ", " + arg("direction") + ", " + reach + ", " + layers + ")";
+                    return inDepth(UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("origin") + ", " + arg("size") + ", " + arg("angle") + ", " + arg("direction") + ", " + reach + ", " + layers + ")");
                 case "CapsuleCast":
-                    return UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("origin") + ", " + arg("size") + ", " + lying + ", " + arg("angle") + ", " + arg("direction") + ", " + reach + ", " + layers + ")";
+                    return inDepth(UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("origin") + ", " + arg("size") + ", " + lying + ", " + arg("angle") + ", " + arg("direction") + ", " + reach + ", " + layers + ")");
                 case "OverlapPoint":
-                    return UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("point") + ", " + layers + ")";
+                    return inDepth(UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("point") + ", " + layers + ")");
                 case "OverlapCircle":
-                    return UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("point") + ", " + arg("radius") + ", " + layers + ")";
+                    return inDepth(UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("point") + ", " + arg("radius") + ", " + layers + ")");
                 case "OverlapBox":
-                    return UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("point") + ", " + arg("size") + ", " + arg("angle") + ", " + layers + ")";
+                    return inDepth(UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("point") + ", " + arg("size") + ", " + arg("angle") + ", " + layers + ")");
                 case "OverlapArea":
-                    return UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("pointA") + ", " + arg("pointB") + ", " + layers + ")";
+                    return inDepth(UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("pointA") + ", " + arg("pointB") + ", " + layers + ")");
                 case "OverlapCapsule":
-                    return UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("point") + ", " + arg("size") + ", " + lying + ", " + arg("angle") + ", " + layers + ")";
+                    return inDepth(UnityQuery2D(name, rewound) + "(" + physics + ", " + arg("point") + ", " + arg("size") + ", " + lying + ", " + arg("angle") + ", " + layers + ")");
             }
             return RefuseAt(call, "PCS0533", $"`{key}` has no simulated version.");
         }
@@ -425,22 +436,86 @@ namespace PurrNet.Cheetah.CSharp
         string Layers2D(Dictionary<string, ArgumentSyntax> given) =>
             given.TryGetValue("layermask", out var said) ? Expression(said.Expression) : DefaultRaycastLayers;
 
-        // A query's minDepth and maxDepth choose colliders by their Transform's z, which the simulation's 2D bodies
-        // don't have: refused where said, but as Unity's defaults (no limit either way)
-        bool Depths2D(Dictionary<string, ArgumentSyntax> given, string key)
+        // Whether an argument is a query's minDepth or maxDepth, which choose colliders by their object's z, and says other
+        // than Unity's default (no limit that way)
+        static bool SaysDepth2D(string parameter, ArgumentSyntax said, SemanticModel model)
         {
-            foreach (var (name, otherwise) in new[] { ("mindepth", float.NegativeInfinity), ("maxdepth", float.PositiveInfinity) })
-            {
-                if (!given.TryGetValue(name, out var said))
-                    continue;
-                var value = model.GetConstantValue(said.Expression);
-                if (value.HasValue && value.Value is float f && f == otherwise || value.HasValue && value.Value is double d && d == otherwise)
-                    continue;
-                RefuseAt(said, "PCS0533", $"`{key}` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.");
+            bool least = parameter.Equals("minDepth", StringComparison.OrdinalIgnoreCase);
+            if (!least && !parameter.Equals("maxDepth", StringComparison.OrdinalIgnoreCase))
                 return false;
-            }
-            return true;
+            float otherwise = least ? float.NegativeInfinity : float.PositiveInfinity;
+            var value = model.GetConstantValue(said.Expression);
+            return !(value.HasValue && (value.Value is float f && f == otherwise || value.Value is double d && d == otherwise));
         }
+
+        // The hits of a query that are of colliders between two depths, or the first of them alone
+        string UnityHitsInDepth2D(bool first)
+        {
+            UnityRaycastHit2D();
+            UnityInDepth2D();
+            return first
+                ? Use("UnityHitInDepth2D",
+                    "// The first of a 2D query's hits on a collider between two depths, or none.\n" +
+                    "UnityRaycastHit2D UnityHitInDepth2D(World world, List<UnityRaycastHit2D> hits, float least, float most)\n" +
+                    "{\n" +
+                    "    foreach (var each in hits)\n" +
+                    "    {\n" +
+                    "        if (UnityInDepth2D(world, each.part, least, most)) return each;\n" +
+                    "    }\n" +
+                    "    return default;\n" +
+                    "}\n")
+                : Use("UnityHitsInDepth2D",
+                    "// Those of a 2D query's hits on a collider between two depths.\n" +
+                    "List<UnityRaycastHit2D> UnityHitsInDepth2D(World world, List<UnityRaycastHit2D> hits, float least, float most)\n" +
+                    "{\n" +
+                    "    mut List<UnityRaycastHit2D> kept = [];\n" +
+                    "    foreach (var each in hits)\n" +
+                    "    {\n" +
+                    "        if (UnityInDepth2D(world, each.part, least, most)) kept.Add(each);\n" +
+                    "    }\n" +
+                    "    return kept;\n" +
+                    "}\n");
+        }
+
+        // ...and the colliders an overlap found
+        string UnityFoundInDepth2D(bool first)
+        {
+            UnityInDepth2D();
+            return first
+                ? Use("UnityFirstInDepth2D",
+                    "// The first of the colliders a 2D overlap found between two depths, or none.\n" +
+                    "Entity UnityFirstInDepth2D(World world, List<Entity> found, float least, float most)\n" +
+                    "{\n" +
+                    "    foreach (var each in found)\n" +
+                    "    {\n" +
+                    "        if (UnityInDepth2D(world, each, least, most)) return each;\n" +
+                    "    }\n" +
+                    "    return default;\n" +
+                    "}\n")
+                : Use("UnityFoundInDepth2D",
+                    "// Those of the colliders a 2D overlap found between two depths.\n" +
+                    "List<Entity> UnityFoundInDepth2D(World world, List<Entity> found, float least, float most)\n" +
+                    "{\n" +
+                    "    mut List<Entity> kept = [];\n" +
+                    "    foreach (var each in found)\n" +
+                    "    {\n" +
+                    "        if (UnityInDepth2D(world, each, least, most)) kept.Add(each);\n" +
+                    "    }\n" +
+                    "    return kept;\n" +
+                    "}\n");
+        }
+
+        // A collider's depth is its object's z in the world, 0 for scenery the build gave no Transform (which off z 0 it
+        // gives one: the facts' "asksDepth2D"). Both ends are in, and two the wrong way round are swapped, as Unity's are
+        string UnityInDepth2D() => Use("UnityInDepth2D",
+            "// Whether a collider is between two depths, by its object's z in the world: static scenery the build gave no\n" +
+            "// Transform is at 0.\n" +
+            "bool UnityInDepth2D(World world, Entity collider, float least, float most)\n" +
+            "{\n" +
+            "    var on = " + (inProject ? UnityColliderObject2D() + "(world, collider)" : "collider") + ";\n" +
+            "    float z = world.Has<Transform>(on) ? world.LocalToWorld(on).c3.z : 0;\n" +
+            "    return least > most ? z >= most && z <= least : z >= least && z <= most;\n" +
+            "}\n");
 
         // ---- Helpers, written once into the output ----
 

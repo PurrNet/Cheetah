@@ -1178,6 +1178,44 @@ PURR_TEST(unity_own_physics2d_shapes_said)
     free(root);
 }
 
+// A scene's scenery has no Transform, its body being where Unity has it, but where the game's code asks for colliders by
+// depth (Physics2D's `minDepth` and `maxDepth`: the facts' "asksDepth2D"): then one whose object isn't at z 0 keeps it,
+// which is where a query reads the z. What a parent moves away from z 0 is too
+PURR_TEST(unity_own_physics2d_scenery_at_a_depth)
+{
+    char *root = scratch("depths");
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
+    put(root, "Assets/Loop.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        AN_OBJECT(1, "Near", "0", "  - component: {fileID: 102}\n", " []", "0", "{x: 3, y: 0, z: 0}")
+        A_BOX(102, 100)
+        AN_OBJECT(2, "Far", "0", "  - component: {fileID: 202}\n", " []", "0", "{x: 4, y: 0, z: 2}")
+        A_BOX(202, 200)
+        AN_OBJECT(3, "Group", "0", "", "\n  - {fileID: 401}", "0", "{x: 0, y: 0, z: 5}")
+        AN_OBJECT(4, "Under", "0", "  - component: {fileID: 402}\n", " []", "301", "{x: 6, y: 0, z: 0}")
+        A_BOX(402, 400));
+    put(root, "Assets/Loop.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000001\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    static const char near_body[] = "Box2D.Body { type = Box2D.BodyType.Static, position = float2(3, 0) };\n";
+    static const char far_body[] = "Box2D.Body { type = Box2D.BodyType.Static, position = float2(4, 0) };\n";
+    static const char under_body[] = "Box2D.Body { type = Box2D.BodyType.Static, position = float2(6, 0) };\n";
+    for (int asks = 0; asks < 2; asks++) {
+        kicker_facts(root, "", asks ? ",\n  \"asksDepth2D\": true" : "");
+        PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+        PURR_CHECK(says(said, ""));
+        const char *loop = text_of(&s, "Assets/Loop.unity");
+        const bool as_expected = has(loop, near_body) && has(loop, far_body) == !asks && has(loop, under_body) == !asks &&
+                                 has(loop, "Transform { localPosition = float3(4, 0, 2)") == (asks != 0) && lacks(loop, "float3(3, 0, 0)");
+        if (!as_expected) printf("    %s depths, the scene baked as:\n%s\n", asks ? "asked for" : "with no", loop ? loop : "(nothing)");
+        PURR_CHECK(as_expected);
+        unity_sources_free(&s);
+    }
+    free(assets);
+    free(root);
+}
+
 // A circle on the object, and `more`
 #define A_CIRCLE(id, object, more) \
     "--- !u!58 &" #id "\nCircleCollider2D:\n  m_GameObject: {fileID: " #object "}\n  m_Enabled: 1\n  m_Density: 1\n" \
