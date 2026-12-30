@@ -259,15 +259,24 @@ Welding joins only vertices whose normals, uvs and tangents are equal as well as
 by one (each with uvs from 0 to 1) never weld. A navigation mesh needs no weld: it joins triangles where their corners
 meet ([A grid with blocked cells](navigation.md#a-grid-with-blocked-cells)).
 
-A triangle's front is the side from which its corners go counterclockwise.
+:::unity
+A triangle's front is the side from which its corners go clockwise, as it is in Unity: to draw the mesh on this
+machine, give a Unity `Mesh` its lists as they are.
+:::
 
-:::unity godot godot-csharp
-The engine draws the clockwise side as the front: to draw the mesh on this machine, read each triangle's indices
-backwards, or call `FlipWinding()` on a copy.
+:::godot godot-csharp
+A triangle's front is the side from which its corners go counterclockwise. Godot draws the clockwise side as the front:
+to draw the mesh on this machine, read each triangle's indices backwards, and keep its normals as they are.
+:::
+
+:::web
+A triangle's front is the side from which its corners go counterclockwise. Three.js and PixiJS 3D draw the mesh as it
+is. For Babylon.js, read each triangle's indices backwards, and keep its normals as they are.
 :::
 
 :::unreal
-Unreal draws the clockwise side as the front. In this machine's code, give what draws it `GetTriangles()`:
+A triangle's front is the side from which its corners go clockwise. Unreal draws the counterclockwise side as the
+front. In this machine's code, give what draws it `GetTriangles()`:
 
 ```cpp unreal fragment
 Mesh->CreateMeshSection(0, Ground.Vertices, Ground.GetTriangles(), Ground.Normals, Ground.UVs, {}, {}, false);   // a Procedural Mesh Component, in Tick
