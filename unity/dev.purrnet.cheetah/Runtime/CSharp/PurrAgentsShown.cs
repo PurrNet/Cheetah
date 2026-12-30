@@ -26,8 +26,8 @@ namespace PurrNet.Cheetah.Unity
         static int speed, angularSpeed, acceleration, stoppingDistance, autoBraking, baseOffset, radius, height, updatePosition,
             updateRotation, stopped, enabled, velocity, desired, avoidance, priority;
         // ...its Walker, and the walker's Route
-        static int agentType, mask, wants, destination, placed, at, position, groundPosition, groundRotation;
-        static int any, status, corners, next, goal;
+        static int agentType, mask, wants, repaths, destination, placed, at, position, groundPosition, groundRotation;
+        static int any, status, corners, next, goal, stale;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Hook()
@@ -53,12 +53,12 @@ namespace PurrNet.Cheetah.Unity
                 && Laid(agent, 0, "stopped", "bool", 1, out stopped) && Laid(agent, 0, "enabled", "bool", 1, out enabled)
                 && Laid(agent, 0, "velocity", "float3", 12, out velocity) && Laid(agent, 0, "desired", "float3", 12, out desired)
                 && Laid(agent, 0, "priority", "int", 4, out priority)
-                && Laid(walker, way, "mask", "int", 4, out mask) && Laid(walker, way, "wants", "bool", 1, out wants)
+                && Laid(walker, way, "mask", "int", 4, out mask) && Laid(walker, way, "wants", "bool", 1, out wants) && Laid(walker, way, "repaths", "bool", 1, out repaths)
                 && Laid(walker, way, "destination", "float3", 12, out destination) && Laid(walker, way, "placed", "bool", 1, out placed)
                 && Laid(walker, way, "at", "float3", 12, out at) && Laid(walker, way, "position", "float3", 12, out position)
                 && Laid(walker, way, "groundPosition", "float3", 12, out groundPosition)
                 && Laid(walker, way, "groundRotation", "quaternion", 16, out groundRotation)
-                && Laid(path, route, "any", "bool", 1, out any)
+                && Laid(path, route, "any", "bool", 1, out any) && Laid(path, route, "stale", "bool", 1, out stale)
                 && Laid(path, route, "next", "int", 4, out next) && Laid(path, route, "goal", "float3", 12, out goal);
             var named = walker.Field("type");
             var through = path.Field("corners");
@@ -124,6 +124,8 @@ namespace PurrNet.Cheetah.Unity
             agent.UpdatePosition = row[updatePosition] != 0;
             agent.UpdateRotation = row[updateRotation] != 0;
             agent.Stopped = row[stopped] != 0;
+            agent.AutoRepath = row[repaths] != 0;
+            agent.PathStale = row[stale] != 0;
             agent.Velocity = Vector(row + velocity);
             agent.DesiredVelocity = Vector(row + desired);
             agent.AreaMask = *(int*)(row + mask);

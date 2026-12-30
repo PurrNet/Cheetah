@@ -49,4 +49,4 @@ Box2D.TurnOff (per entity): on one thread: it changes the singleton Box2D.Physic
 Box2D.TurnOn (once)
 Box2D.Weigh (per entity): on one thread: it changes the singleton Box2D.Physics
 Looker2D_Look (per entity): across threads
-Shifter2D_Shift (per entity): on one thread: it edits UnityEngine.Layer through its World, on any entity, and calls UnityLayer, which reads UnityEngine.Layer through the World
+Shifter2D_Shift (per entity): on one thread: it edits UnityEngine.Layer through its World, on any entity, and it looks at components it has just added

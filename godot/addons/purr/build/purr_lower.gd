@@ -199,6 +199,7 @@ var _place_lines := {}   # class: {file, line, col} of the first line of its cod
 var _place_asked := {}   # class: true, where code that has it runs for its nodes (_on_a_body)
 var _body_tags := {}  # Native node classes requested by type tests, keyed by their empty component
 var _extra_helpers := {} # generated typed helper bodies in namespace Godot (MapKeys_*, PopBack_*, Reverse_*, ToInt, ToFloat)
+var _as_helpers := {}   # class -> the function `x as Class` calls (PurrLowerCtx._as_one)
 var _scene_index := {}   # res:// path: its index in scenes
 var _scene_info: Array = []   # scenes' root descriptions, by index
 var _spawned := {}       # class: {file, line, col} of the first instantiate() of it
@@ -606,6 +607,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		_file = c.file
 		_cur_class = c.name
 		_say_obsolete(c)
+		_say_uncalled(c)
 		_validate_bindings(c)
 	_cur_class = ""
 	for c in system_scripts:
@@ -669,6 +671,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	var made := _scene_info.map(func(info: Dictionary) -> Array: return [info] + info.get("nested", []))
 	turns = turns or PurrLowerOff.any(everywhere) or made.any(PurrLowerOff.any)
 	navigation.asked = not navigation_asks.is_empty() or navigation.walks
+	navigation.moves = moves
+	navigation.links_on = _links_on
 	navigation.classes_on = _classes_on
 	for cls: String in _classes:
 		for field: String in _classes[cls].agents:
@@ -676,6 +680,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_scene(scene)
 	_levels()
 	_scenes_code()
+	if not navigation.named.is_empty():
+		_emit(PurrLowerObstacle.said(navigation.named), "", 0)
 	met = _reach(everywhere)
 	for handler in link_handlers():
 		_emit(handler, "", 0)
@@ -879,7 +885,7 @@ const MAP_KEY_PURR := ["int", "string", "int2", "int3", "PlayerID", "Entity"]
 const NODE_TYPES := ["Node", "Node3D", "SimulatedIdentity", "SimulatedIdentity2D", "SimulatedRigidBody3D", "SimulatedAnimatableBody3D",
 	"SimulatedVehicleBody3D", "VehicleBody3D", "VehicleWheel3D", "CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "CollisionShape",
 	"SimulatedCharacterBody3D", "SimulatedArea3D", "PhysicsBody3D", "RigidBody3D", "CollisionObject3D", "Area3D", "StaticBody3D", "AnimatableBody3D", "CharacterBody3D",
-	"RayCast3D", "RayCast2D", "RayCast", "Marker3D", "Marker2D", "Node2D", "SimulatedRigidBody2D", "SimulatedAnimatableBody2D", "SimulatedCharacterBody2D", "SimulatedArea2D",
+	"RayCast3D", "RayCast2D", "RayCast", "NavigationObstacle3D", "NavigationRegion3D", "Marker3D", "Marker2D", "Node2D", "SimulatedRigidBody2D", "SimulatedAnimatableBody2D", "SimulatedCharacterBody2D", "SimulatedArea2D",
 	"PhysicsBody2D", "RigidBody2D", "CollisionObject2D", "Area2D", "StaticBody2D", "AnimatableBody2D", "CharacterBody2D"]
 
 
@@ -1014,6 +1020,8 @@ func _declare(c: Dictionary) -> void:
 				f.type = t
 			elif t.begins_with("Enum:"):
 				f.type = t.substr(5)
+			elif not f in c.consts and t != "" and t == _written_new(f.value) and _purr_type(t) != "":   # `var shape := Navigation.Obstacle.new()`
+				f.type = t
 			elif f in c.consts and (t.begins_with("Array[") or t.begins_with("Dictionary[")):   # `const STEPS := [1, 2]`
 				f.type = t.replace("Enum:", "")
 	# A constant dictionary or list of text, which no constant of Purr's holds: a static the match keeps, which nothing sets
@@ -1235,7 +1243,7 @@ func _emit_enums(ordered: Array, system_scripts: Array) -> void:
 			var info: Dictionary = _enums[key]
 			var items := PackedStringArray()
 			for m in info.order:
-				items.append("%s = %d" % [word(m.name), int(m.value)])
+				items.append("%s = %s" % [word(m.name), _whole(int(m.value))])
 			if not emitted:
 				_emit("", c.file, en.line)
 				emitted = true
@@ -1427,6 +1435,8 @@ func _purr_type(t: String, ctx_cls := "") -> String:
 		return "Geometry.Bounds"
 	if t == "Navigation.NavMesh":
 		return "Navigation.NavMesh"
+	if t == PurrLowerObstacle.VALUE:
+		return PurrLowerObstacle.STRUCT
 	if t == "Navigation.Hit":
 		return "Godot.NavHit"
 	if t == "Navigation.NearestPoint":
@@ -1487,7 +1497,7 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 		return "Enum:" + ek
 	if t == "Geometry.Mesh" or t == "Geometry.MeshData" or t == "Geometry.Bounds":
 		return "Geometry.Mesh" if t == "Geometry.MeshData" else t
-	if t == "Navigation.NavMesh" or t == "Navigation.Hit" or t == "Navigation.NearestPoint":
+	if t == "Navigation.NavMesh" or t == "Navigation.Hit" or t == "Navigation.NearestPoint" or t == PurrLowerObstacle.VALUE:
 		return t
 	if t == "Chunks.Chunk":
 		uses_chunks = true
@@ -1501,8 +1511,8 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 		return "Entity:" + t
 	if t == "SimulatedVehicleBody3D":
 		return PurrLowerVehicle.CAR
-	if t in ["VehicleBody3D", "VehicleWheel3D"] or t in PurrLowerShape.TYPES or PurrLowerShape.SHAPES.has(t) or t in PurrLowerRay.TYPES:
-		return "Entity:" + t   # Whose members simulated code has with no class of the game's (PurrLowerVehicle, PurrLowerShape, PurrLowerRay)
+	if t in ["VehicleBody3D", "VehicleWheel3D"] or t in PurrLowerShape.TYPES or PurrLowerShape.SHAPES.has(t) or t in PurrLowerRay.TYPES or t in PurrLowerObstacle.TYPES:
+		return "Entity:" + t   # Whose members simulated code has with no class of the game's (PurrLowerVehicle, PurrLowerShape, PurrLowerRay, PurrLowerObstacle)
 	if moving_body(t) != "":
 		return "Entity:" + t   # ...and a body's speed
 	if t in NODE_TYPES:
@@ -1537,6 +1547,8 @@ func purr_of_ctx(t: String) -> String:
 		return "Geometry.Mesh" if t == "Geometry.MeshData" else t
 	if t == "Navigation.NavMesh":
 		return t
+	if t == PurrLowerObstacle.VALUE:
+		return PurrLowerObstacle.STRUCT
 	if t == "Navigation.Hit":
 		return "Godot.NavHit"
 	if t == "Navigation.NearestPoint":
@@ -1613,7 +1625,7 @@ func has_property(cls: String, name: String) -> bool:
 ## Whether GDScript hands a value of this type as itself, so what a function does to it the caller's has: an array, a
 ## dictionary, a mesh. Any other is a value, copied.
 static func by_reference(t: String) -> bool:
-	return t.begins_with("Array") or t.begins_with("Dictionary") or PACKED_ARRAYS.has(t) or t in ["Geometry.Mesh", "Geometry.MeshData"]
+	return t.begins_with("Array") or t.begins_with("Dictionary") or PACKED_ARRAYS.has(t) or t in ["Geometry.Mesh", "Geometry.MeshData", PurrLowerObstacle.VALUE]
 
 
 # What a function is known by in `_written`: a class's with its ancestors' and children's of the same name, since a
@@ -2099,7 +2111,7 @@ func _no_input_marks(c: Dictionary) -> void:
 
 static func _watchable(ftype: String) -> bool:
 	return not (ftype == "String" or ftype.begins_with("Array") or ftype.begins_with("Dictionary") or ftype.begins_with("Packed") \
-			or ftype in ["Geometry.Mesh", "Navigation.NavMesh", "Navigation.Path", "BehaviorTree"] or ftype in PARTS_OF_NODE)
+			or ftype in ["Geometry.Mesh", "Navigation.NavMesh", PurrLowerObstacle.VALUE, "Navigation.Path", "BehaviorTree"] or ftype in PARTS_OF_NODE)
 
 
 func _validate_changed_binding(info: Dictionary, c: Dictionary, b: Dictionary, attempted_bound: Dictionary) -> void:
@@ -2728,7 +2740,7 @@ func check_name(at: Dictionary) -> void:
 	if at.name in ["Godot", "Math", "Debug", "Random"] and at.get("k", "") != "func":
 		_error(at.line, at.col, "PGD0102", "`%s` is a name the match's own code uses. Rename it, for example to `my_%s`." % [at.name, at.name.to_lower()])
 	if at.name.begins_with("purr_") or (at.name.begins_with(PurrGDParser.SHAPE_FIELD) and not at.has("shapes")) \
-			or (at.name.begins_with(PurrGDParser.RAY_FIELD) and not at.has("rays")):
+			or (at.name.begins_with(PurrGDParser.RAY_FIELD) and not at.has("rays")) or (at.name.begins_with(PurrGDParser.NAV_FIELD) and not at.has("navs")):
 		_error(at.line, at.col, "PGD0102", "`%s` is reserved in simulated code. Rename it, for example to `my_%s`." % [at.name, at.name])
 
 
@@ -3450,7 +3462,8 @@ static func _uniq(items: Array) -> Array:
 # `#@simulate`: a system, once a tick for each entity of the class
 func _tick(info: Dictionary, f: Dictionary, binding: Dictionary) -> void:
 	if f.params.size() != 1 or (f.params[0].type != "float" and f.params[0].type != ""):
-		_error(f.line, 1, "PGD0007", "`%s` must take the tick length: `func %s(delta: float) -> void:`." % [f.name, f.name])
+		# (Godot has an `_integrate_forces` of its own, which takes no tick length)
+		_error(f.line, 1, "PGD0007", "`%s` must take the tick length: `func %s(delta: float) -> void:`." % [f.name, "_push" if f.name == "_integrate_forces" else f.name])
 		return
 	var ctx := _new_ctx(info, f, "system")
 	ctx.locals[f.params[0].name] = "float"
@@ -3520,6 +3533,12 @@ func _handler(info: Dictionary, f: Dictionary, event: String, var_name: String, 
 			t = "Entity"
 		elif binding.kind == "agent_event":
 			t = PurrLowerAgent.carries(binding.sig_name)[fields[i]]
+			if not p.type in ["", "Variant", t]:
+				_error(p.line, p.col, "PGD0053", "`%s` hands `%s` a %s. Write `%s: %s`." % [binding.sig_name, f.name, t, p.name, t])
+				return
+			if t == PurrLowerAgent.DETAILS:
+				t = PurrLowerAgent.WAYPOINT
+				fields = ["position"]
 		elif binding.get("sig_name", "") != "" and _signals.has(binding.sig_name):
 			var sp: Dictionary = _signals[binding.sig_name].params[i]
 			var sp_t := _ctx_type(sp.type)
@@ -3550,6 +3569,8 @@ func _check_early() -> void:
 				_file = handler[2]
 				if use.ray:
 					_error(at.line, at.col, "PGD0130", "The RayCast nodes code asks are made after `early_spawned`, so `%s` would have none of them. Write `#@on(spawned)` above it, which runs before the first tick." % handler[1])
+				elif use.ground != "":
+					_error(at.line, at.col, PurrLowerAgent.CODE, "The %s nodes code reaches are made after `early_spawned`, so `%s` would have none of them. Write `#@on(spawned)` above it, which runs before the first tick." % [use.ground.trim_prefix("Array[").trim_suffix("]"), handler[1]])
 				elif use.shape:
 					_error(at.line, at.col, "PGD0121", "The collision shapes code reaches are made after `early_spawned`, so `%s` would have none of them. Write `#@on(spawned)` above it, which runs before the first tick, or tick `Disabled` in the Inspector." % handler[1])
 				else:
@@ -4333,7 +4354,7 @@ func _view_state(cls: String, path: PackedStringArray, names: Dictionary, inner:
 			# how it looks
 			if PurrLowerShape.SHAPES.has(base):
 				return j > start and PurrLowerShape.SIZES.has(field)
-			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerShape.TYPES and field in ["disabled", "shape"]) or (base in PurrLowerRay.TYPES and PurrLowerRay.SETTINGS.has(field)) or (base == "VehicleWheel3D" and \
+			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerShape.TYPES and field in ["disabled", "shape"]) or (base in PurrLowerRay.TYPES and PurrLowerRay.SETTINGS.has(field)) or (base in PurrLowerObstacle.TYPES and PurrLowerObstacle._of(base).has(field)) or (base == "VehicleWheel3D" and \
 				[PurrLowerVehicle.SAID, PurrLowerVehicle.TAKES, PurrLowerVehicle.SETTINGS].any(func(names: Dictionary) -> bool: return names.has(field))))
 		if field == "owner_id" or (base != "SimulatedComponent" and placed):
 			return true
@@ -4573,7 +4594,7 @@ func _scene(scene: Array, level := 0) -> void:
 			if _still(n):
 				return "GodotFixed { node = %d }" % n.id if main else ""   # not shown: there for Godot_Refill to find
 			at[n.path] = shown.size()
-			shown.append(_scaled({"path": n.path, "class": n.get("class", ""), "parent": at.get(PurrLowerCarried.up(n), -1), "id": n.id}, n))
+			shown.append(_scaled({"path": n.path, "class": PurrLowerObstacle.shown_as(navigation, n), "parent": at.get(PurrLowerCarried.up(n), -1), "id": n.id}, n))
 			return "GodotSource { node = %d }" % n.id,
 		"shape_of": func(path: String) -> String:
 			if path == "":
@@ -4617,6 +4638,17 @@ func _classes_on(n: Dictionary) -> Array:
 	var out := []
 	for holder: Dictionary in [n] + n.get("components", []):
 		out.append_array(_classes.get(holder.get("class", ""), {}).get("chain", []))
+	return out
+
+
+# What the fields of a node's classes are set to: {"<Class>.<field>": the paths of the nodes}
+func _links_on(n: Dictionary) -> Dictionary:
+	var out := {}
+	for holder: Dictionary in [n] + n.get("components", []):
+		for name: String in holder.get("links", {}):
+			for c: String in _classes.get(holder.get("class", ""), {}).get("chain", []):
+				if _classes[c].fields.has(name):
+					out["%s.%s" % [c, name]] = holder.links[name] if holder.links[name] is Array else [holder.links[name]]
 	return out
 
 
@@ -4889,6 +4921,14 @@ func _say_obsolete(c: Dictionary) -> void:
 	for old: Dictionary in PurrGDUpgrade.old_calls(c, _guesses_in_init(c)):
 		if not gone.has(old.line):
 			_warn({"file": c.file, "line": old.line, "col": old.col, "code": PurrGDUpgrade.CODE, "message": PurrGDUpgrade.says(old)})
+
+
+# Godot asks `_integrate_forces` of the bodies it moves itself, and the match moves a simulated one
+func _say_uncalled(c: Dictionary) -> void:
+	for f: Dictionary in c.funcs:
+		if f.name == "_integrate_forces" and not f.read and _classes.get(c.name, {}).get("base", "") in ["SimulatedRigidBody2D"] + RIGID_3D:
+			_warn({"file": c.file, "line": f.line, "col": 1, "code": "PGD0092", "message": ("`_integrate_forces` is never called: the match moves this body, not Godot. "
+				+ "Put its forces in a function that runs every tick, `func _push(delta: float) -> void:` with `#@simulate` above it, and call `apply_central_force()` there.")})
 
 
 # Attributes in a script the match runs nothing of, which would do nothing without a word: a plain script's, and an events
@@ -5634,7 +5674,7 @@ func _shown_value(v: Variant, t: String, cls: String, name: String, said := true
 		return "-1" if name.ends_with("]") else ""   # (a field alone is -1 by itself)
 	var ek := resolve_enum(t, cls)
 	if ek != "":
-		return "%s(%d)" % [_enums[ek].purr, int(v)] if typeof(v) == TYPE_INT else ""
+		return "%s(%s)" % [_enums[ek].purr, _whole(v)] if typeof(v) == TYPE_INT else ""
 	if t == "PlayerID":
 		if typeof(v) != TYPE_INT:
 			return ""
@@ -5670,7 +5710,7 @@ func _field_values(cls: String, values: Dictionary) -> Array:
 # What a scene has in a field of the type, one of the lowering's own: "" for what it can't say, which starts as its class has it
 func _scene_value(type: String, v: Variant) -> String:
 	if type.begins_with("Enum:"):
-		return "%s(%d)" % [_enums[type.substr(5)].purr, v] if v is int else ""
+		return "%s(%s)" % [_enums[type.substr(5)].purr, _whole(v)] if v is int else ""
 	if type == "PlayerID":
 		return ("PlayerID(%d)" % (v - 1) if v > 0 else "default") if v is int else ""
 	var of := parse_generic(type)
@@ -5974,7 +6014,7 @@ func _nest(i: int, info: Dictionary, scene_comps: Array = []) -> Array:
 			if _still(n):
 				return part.call(-1)   # not shown; it goes with the root (Godot_PartsGo)
 			at[n.path] = shown.size()
-			shown.append(_scaled({"path": n.path, "class": n.get("class", ""), "parent": at.get(PurrLowerCarried.up(n), -1)}, n))
+			shown.append(_scaled({"path": n.path, "class": PurrLowerObstacle.shown_as(navigation, n), "parent": at.get(PurrLowerCarried.up(n), -1)}, n))
 			return part.call(shown.size() - 1),
 		"shape_of": func(shape: String) -> String:
 			if shape == "":
@@ -6136,6 +6176,8 @@ func _heard_taps() -> void:
 
 
 func _godot_helpers() -> void:
+	for cls in _as_helpers:
+		_emit("\n" + _as_helpers[cls], "", 0)
 	if _helpers_used.is_empty() and _extra_helpers.is_empty() and _body_tags.is_empty():
 		return
 	var before := _out.size()
@@ -6219,17 +6261,23 @@ func _godot_helpers() -> void:
 	_emit("}", "", 0)
 
 
+## A whole number as a Purr literal: the lowest int and the lowest long are their bits, as `-2147483648` is a long made
+## negative, which no int takes
+static func _whole(v: int) -> String:
+	return "0x80000000" if v == -2147483648 else "0x8000000000000000" if v == -9223372036854775807 - 1 else str(v)
+
+
 ## A Godot value as a Purr literal
 static func _value(v) -> String:
 	match typeof(v):
 		TYPE_BOOL: return "true" if v else "false"
-		TYPE_INT: return str(v)
+		TYPE_INT: return _whole(v)
 		TYPE_FLOAT: return _float(v)
 		TYPE_STRING: return "\"%s\"" % _escape_str(v)
 		TYPE_VECTOR2: return "float2(%s, %s)" % [_float(v.x), _float(v.y)]
 		TYPE_VECTOR3: return _float3(v)
-		TYPE_VECTOR2I: return "int2(%d, %d)" % [v.x, v.y]
-		TYPE_VECTOR3I: return "int3(%d, %d, %d)" % [v.x, v.y, v.z]
+		TYPE_VECTOR2I: return "int2(%s, %s)" % [_whole(v.x), _whole(v.y)]
+		TYPE_VECTOR3I: return "int3(%s, %s, %s)" % [_whole(v.x), _whole(v.y), _whole(v.z)]
 		TYPE_VECTOR4: return "float4(%s, %s, %s, %s)" % [_float(v.x), _float(v.y), _float(v.z), _float(v.w)]
 		TYPE_QUATERNION: return _quat(v)
 		TYPE_COLOR: return "Color(%s, %s, %s, %s)" % [_float(v.r), _float(v.g), _float(v.b), _float(v.a)]
@@ -6295,12 +6343,13 @@ static func tick_rate() -> int:
 
 ## A float as Purr reads it back to the same 32-bit value
 ## (GDScript's float is 64-bit: it's rounded to the 32-bit value the match holds, and written as the shortest text
-## that reads back to it)
+## that reads back to it). Infinity is the largest float, as `Mathf.Inf` is in a C# game's code
 static func _float(f: float) -> String:
-	var s := var_to_str(PackedFloat32Array([f])[0])
-	if not ("." in s or "e" in s or "inf" in s or "nan" in s):
-		s += ".0"
-	return s
+	f = PackedFloat32Array([f])[0]
+	if not is_finite(f):
+		return "0.0" if is_nan(f) else "3.4028235E+38" if f > 0 else "-3.4028235E+38"
+	var s := var_to_str(f)
+	return s if "." in s or "e" in s else s + ".0"
 
 
 # ---------------------------------------------------------------------------
@@ -7057,7 +7106,10 @@ func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: St
 	for i in fields.size():
 		var p: Dictionary = f.params[i]
 		var t: String = event_types[i]
-		if not (event.begins_with("Box3D.") or event.begins_with("Box2D.")) and p.type != "":
+		if t == PurrLowerAgent.DETAILS and binding.kind == "agent_event":
+			t = PurrLowerAgent.WAYPOINT
+			fields = ["position"]
+		elif not (event.begins_with("Box3D.") or event.begins_with("Box2D.")) and p.type != "":
 			var pt := _ctx_type(p.type)
 			if pt != "" and not has_player_type(t):
 				t = pt
@@ -7136,7 +7188,7 @@ func _system_helper_lines(sys: Dictionary, f: Dictionary, ctx: RefCounted) -> vo
 		if ret == "":
 			_error(f.line, 1, "PGD0057", "`%s` can't return %s. Return a type the match supports, such as `float` or `Vector3`." % [f.name, rtype])
 			return
-	_emit_body(ctx, f, sys.file, "\n%s %s_%s(%s)" % [ret, sys.name, f.name, ", ".join(params)], pre)
+	_emit_body(ctx, f, sys.file, "\n%s %s_%s(%s)%s" % [ret, sys.name, f.name, ", ".join(params), _given(sys, ctx.needs)], pre)
 
 
 # ---------------------------------------------------------------------------

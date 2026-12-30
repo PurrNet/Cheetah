@@ -17,7 +17,7 @@
 enum { TICKS = 120 };
 
 // The hash of the 120 ticks, one after another: native and web pin the same
-#define JOINTS_DRIVES_HASH 0x125f1509b35207c1ull
+#define JOINTS_DRIVES_HASH 0xa35f48f7a95f7446ull
 
 static bool within(const char *what, const float v, const float low, const float high)
 {

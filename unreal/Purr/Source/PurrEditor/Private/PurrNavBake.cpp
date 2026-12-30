@@ -15,14 +15,17 @@
 #include "Misc/Paths.h"
 #include "NavAreas/NavArea.h"
 #include "NavAreas/NavArea_Default.h"
+#include "NavAreas/NavArea_Null.h"
 #include "NavMesh/RecastHelpers.h"
 #include "NavMesh/RecastNavMesh.h"
 #include "NavMesh/RecastNavMeshDataChunk.h"
 #include "NavigationSystem.h"
+#include "PurrCuts.h"
 #include "PurrNames.h"
 #include "PurrPathFollowing.h"
 #include "PurrText.h"
 #include "SourceCodeNavigation.h"
+#include "UObject/UObjectIterator.h"
 #include "WorldPartition/NavigationData/NavigationDataChunkActor.h"
 
 using namespace PurrText;
@@ -116,6 +119,10 @@ FPurrNavBake::FPurrNavBake(TConstArrayView<FString> Fields)
 		{
 			Named.Add({ Words[1], Words[2], Words[3] });
 		}
+		else if (Count == 4 && Words[0] == TEXT("navclass"))
+		{
+			Classes.Add({ Words[1], Words[2], Words[3] });
+		}
 		else if (Count == 2 && Words[0] == TEXT("navground"))
 		{
 			Grounds.Add(Words[1]);
@@ -125,6 +132,8 @@ FPurrNavBake::FPurrNavBake(TConstArrayView<FString> Fields)
 			Spawns.Add(Words[1], TEXT("Class_") + Words[2]); // As the level's writer names a prefab
 		}
 	}
+	bObstacles = Fields.Contains(TEXT("obstacles"));
+	bCosts = Fields.Contains(TEXT("navcosts"));
 }
 
 FPurrNavBake::FReach FPurrNavBake::Reach(const bool bAnyone) const
@@ -174,10 +183,20 @@ void FPurrNavBake::Walks(const UPurrPathFollowing& Path, const UObject& In, cons
 	Walkers.Add({ Writing, Agent, Called + TEXT(" has a Purr Path Following that"), FPaths::ConvertRelativePathToFull(File) + TEXT(":0") });
 }
 
-FString FPurrNavBake::Of(UWorld* Level)
+FString FPurrNavBake::NumberOf(const UClass* Area)
+{
+	if (!Area || Area == UNavArea_Null::StaticClass())
+	{
+		return Area ? TEXT("-1") : TEXT("0");
+	}
+	Used.AddUnique(Area);
+	return TEXT("UnrealNavClass_") + Purr::AreaName(*Area);
+}
+
+FString FPurrNavBake::Of(UWorld* Level, bool bStreamed)
 {
 	const FString Package = UWorld::RemovePIEPrefix(Level->GetOutermost()->GetName());
-	if (const FString* Had = Lines.Find(Package))
+	if (const FString* Had = Made.Find(Package))
 	{
 		return *Had;
 	}
@@ -201,11 +220,25 @@ FString FPurrNavBake::Of(UWorld* Level)
 		if (Mesh.Corners.Num())
 		{
 			Mesh.Name = FString::Printf(TEXT("Nav_%s_%s_%08x"), *Purr::CodeName(Short), *Purr::CodeName(Mesh.Agent), uint32(Purr::NameHash(Package + TEXT("|") + Mesh.Agent)));
-			Surfaces.Add(TEXT("Navigation.Surface { baked = Navigation.Baked.") + Mesh.Name + TEXT(" }"));
+			int32 Mode = Purr::CutBy(*One.Value);
+			if (const int32* Main = bStreamed ? Modes.Find(Mesh.Agent) : nullptr)
+			{
+				Mode = *Main;
+			}
+			else if (!bStreamed)
+			{
+				Modes.Add(Mesh.Agent, Mode);
+			}
+			Cut |= Mode;
+			if (!Mode)
+			{
+				Still.FindOrAdd(Package).Add(Mesh.Called);
+			}
+			Surfaces.Add(TEXT("Navigation.Surface { baked = Navigation.Baked.") + Mesh.Name + (bObstacles ? FString::Printf(TEXT(", cutBy = %d, step = %s"), Mode, *Number(Mesh.Step)) : FString()) + TEXT(" }"));
 			All.Add(MoveTemp(Mesh));
 		}
 	}
-	return Lines.Add(Package, Surfaces.IsEmpty() ? FString() : TEXT("    Spawn(Navigation.Surfaces { all = [") + FString::Join(Surfaces, TEXT(", ")) + TEXT("] });\n"));
+	return Made.Add(Package, Surfaces.IsEmpty() ? FString() : TEXT("    Spawn(Navigation.Surfaces { all = [") + FString::Join(Surfaces, TEXT(", ")) + TEXT("] });\n"));
 }
 
 void FPurrNavBake::Read(ARecastNavMesh& Nav, const UWorld& Level, FMesh& Out)
@@ -374,6 +407,36 @@ FString FPurrNavBake::Text()
 			}
 		}
 	}
+	// Those the match's Actors and its code may change the ground to, where nothing may be of them yet
+	for (const FNamed& One : Classes)
+	{
+		const UClass* Is = nullptr;
+		for (TObjectIterator<UClass> It; It && !Is; ++It)
+		{
+			Is = It->IsChildOf<UNavArea>() && Purr::AreaName(**It) == One.Area ? *It : nullptr;
+		}
+		if (Is)
+		{
+			Used.AddUnique(Is);
+			continue;
+		}
+		Errors.Add(FPurrSaid::Of(One.At, TEXT(""), FString::Printf(TEXT("Unreal has no area class %s, which this names. Build the project in your IDE, and press Play again."), *One.Area)));
+		bGood = false;
+	}
+	TArray<const UClass*> Holes;
+	for (const UClass* One : Used)
+	{
+		if (Purr::IsWalked(One))
+		{
+			Areas.AddUnique(UNavArea_Default::StaticClass()); // Code's own ground is of the first
+			Areas.AddUnique(One);
+		}
+		else if (One != UNavArea_Null::StaticClass())
+		{
+			Holes.Add(One);
+		}
+	}
+	Holes.Sort([](const UClass& A, const UClass& B) { return A.GetPathName() < B.GetPathName(); });
 	Areas.Sort([](const UClass& A, const UClass& B)
 	{
 		const bool bA = &A == UNavArea_Default::StaticClass(), bB = &B == UNavArea_Default::StaticClass();
@@ -381,17 +444,33 @@ FString FPurrNavBake::Text()
 	});
 	if (Areas.Num() > MaxAreas)
 	{
-		Errors.Emplace(FString::Printf(TEXT("The match's NavMeshes have ground of %d area classes, and an Area Mask tells %d apart. Use fewer in its Nav Modifiers, and build paths again."), Areas.Num(), MaxAreas));
+		Errors.Emplace(FString::Printf(TEXT("The match's NavMeshes have ground of %d area classes, and an Area Mask tells %d apart. Use fewer in its Nav Modifiers and Dynamic Obstacles, and build paths again."), Areas.Num(), MaxAreas));
 		bGood = false;
 	}
 	const FReach Sure = Reach(false), Maybe = Reach(true);
-	auto IsIn = [&Maybe](const FString& Class) { return Class == TEXT("*") || Maybe.Classes.Contains(Class); };
+	auto MayBe = [&Maybe](const FString& Class) { return Class == TEXT("*") || Maybe.Classes.Contains(Class); };
 	FString Out;
+	const auto Numbers = [&Out, this](const UClass* One, int32 Is)
+	{
+		if (Used.Contains(One))
+		{
+			Out += FString::Printf(TEXT("const int UnrealNavClass_%s = %d;\n"), *Purr::AreaName(*One), Is);
+			Lines.Add(FString::Printf(TEXT("navnumber\t%d\t%s"), Is, *One->GetPathName()));
+		}
+	};
+	for (int32 i = 0; i < Areas.Num(); i++)
+	{
+		Numbers(Areas[i], i + 1);
+	}
+	for (int32 i = 0; i < Holes.Num(); i++)
+	{
+		Numbers(Holes[i], -2 - i);
+	}
 	TSet<FString> Written;
 	for (const FNamed& One : Named)
 	{
-		const int32 Is = Areas.IndexOfByPredicate([&One](const UClass* Class) { return Purr::CodeName(*Class) == One.Area; });
-		if (Is == INDEX_NONE && All.Num() && IsIn(One.Class))
+		const int32 Is = Areas.IndexOfByPredicate([&One](const UClass* Class) { return Purr::AreaName(*Class) == One.Area; });
+		if (Is == INDEX_NONE && All.Num() && MayBe(One.Class))
 		{
 			Errors.Add(FPurrSaid::Of(One.At, TEXT("PUE0089"), FString::Printf(TEXT("none of the match's baked ground is %s, so its mask has nothing in it. Put a Nav Modifier Volume with that Area Class where it belongs, choose Build > Build Paths and save the level"), *One.Area), false));
 		}
@@ -399,19 +478,23 @@ FString FPurrNavBake::Text()
 		Written.Add(One.Area, &bHad);
 		if (!bHad)
 		{
-			Out += FString::Printf(TEXT("const int UnrealNavArea_%s = %d;\n"), *One.Area, Is == INDEX_NONE ? 0 : int32(1u << Is));
+			Out += FString::Printf(TEXT("const int UnrealNavArea_%s = 0x%X;\n"), *One.Area, Is == INDEX_NONE ? 0u : 1u << Is);
 		}
 	}
 	TArray<FString> Costs, Entering;
-	bool bCosts = false, bEntering = false;
+	bool bAnyCost = false, bEntering = false;
 	for (const UClass* One : Areas)
 	{
 		UNavArea* Area = One->GetDefaultObject<UNavArea>();
 		const double Cost = Area->DefaultCost, Enters = Area->GetFixedAreaEnteringCost();
 		Costs.Add(Number(FMath::Max(Cost, 0.001))); // One that costs nothing is far cheaper than any other
 		Entering.Add(Number(FMath::Max(Enters, 0.0) / 100)); // By the centimeter in Unreal, and by the meter here
-		bCosts |= Cost != 1;
+		bAnyCost |= Cost != 1;
 		bEntering |= Enters > 0;
+	}
+	if (bCosts)
+	{
+		Out += TEXT("List<float> UnrealNavCosts() { return [") + (bAnyCost ? FString::Join(Costs, TEXT(", ")) : FString()) + TEXT("]; }\nList<float> UnrealNavEntering() { return [") + (bEntering ? FString::Join(Entering, TEXT(", ")) : FString()) + TEXT("]; }\n");
 	}
 	TArray<FString> Rows, Asked;
 	for (const FMesh& Mesh : All)
@@ -431,7 +514,7 @@ FString FPurrNavBake::Text()
 		}
 		FString Row = FString::Printf(TEXT("{ \"name\": %s, \"called\": %s, \"agent\": %s, "), *Quoted(Mesh.Name), *Quoted(Mesh.Called), *Quoted(Mesh.Agent));
 		Row += (Mesh.bFirst ? TEXT("\"first\": true, ") : TEXT("")) + FString::Printf(TEXT("\"radius\": %s, \"height\": %s, \"step\": %s"), *Number(Mesh.Radius), *Number(Mesh.Height), *Number(Mesh.Step));
-		Row += bCosts ? TEXT(", \"costs\": [") + FString::Join(Costs, TEXT(", ")) + TEXT("]") : FString();
+		Row += bAnyCost ? TEXT(", \"costs\": [") + FString::Join(Costs, TEXT(", ")) + TEXT("]") : FString();
 		Row += bEntering ? TEXT(", \"entering\": [") + FString::Join(Entering, TEXT(", ")) + TEXT("]") : FString();
 		Row += FString(TEXT(",\n\"vertices\": [")) + Points.ToView() + TEXT("],\n\"indices\": [") + Corners.ToView() + TEXT("]");
 		Row += Areas.Num() > 1 ? FString(TEXT(",\n\"areas\": [")) + Its.ToView() + TEXT("] }") : FString(TEXT(" }"));
@@ -450,7 +533,7 @@ FString FPurrNavBake::Text()
 	};
 	for (const FAsk& One : Asks)
 	{
-		if (IsIn(One.Class))
+		if (MayBe(One.Class))
 		{
 			Ask(One.Agent, One.Said, One.At, false, !Sure.Classes.Contains(One.Class));
 		}
@@ -467,7 +550,7 @@ FString FPurrNavBake::Text()
 			}
 		}
 	}
-	const FString Whole = TEXT("{ \"purrbake\": 1, \"host\": \"unreal\", \"navmeshes\": {\n\"meshes\": [\n") + FString::Join(Rows, TEXT(",\n")) + TEXT("\n],\n\"asks\": [\n") + FString::Join(Asked, TEXT(",\n")) + TEXT("\n]") + (Grounds.ContainsByPredicate(IsIn) ? TEXT(", \"ground\": true") : TEXT("")) + TEXT(" } }\n");
+	const FString Whole = TEXT("{ \"purrbake\": 1, \"host\": \"unreal\", \"navmeshes\": {\n\"meshes\": [\n") + FString::Join(Rows, TEXT(",\n")) + TEXT("\n],\n\"asks\": [\n") + FString::Join(Asked, TEXT(",\n")) + TEXT("\n]") + (Grounds.ContainsByPredicate(MayBe) ? TEXT(", \"ground\": true") : TEXT("")) + TEXT(" } }\n");
 	Files.Add(TEXT("navmeshes.purrbake"), Utf8(Whole));
 	Files.Add(TEXT("navmeshes.purrbake.map"), Utf8(Map));
 	return Out;

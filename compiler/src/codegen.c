@@ -2783,11 +2783,15 @@ static void gen_expr(gen *g, sb *o, const expr *e);
 static const decl *through_tested(gen *g, const expr *e);
 static bool through_own(gen *g, const expr *e);
 static void gen_entity_through(gen *g, sb *o, const expr *entity, const decl *through);
+static void gen_call_entity(gen *g, sb *o, const expr *e, const decl *through);
 static void gen_expected_entity(gen *g, sb *o, const expr *entity);
 static void gen_nowhere(gen *g, sb *o, const char *at);
 static void previous_wants(gen *g, const decl *comp, int lane); // previous_codegen.inc
 static bool gen_made(gen *g, sb *o, const expr *e); // made_codegen.inc
 static void gen_made_ask(gen *g, sb *o, const expr *e, const char *at);
+static void gen_added_ask(gen *g, sb *o, const expr *e, const char *at);
+static bool added_through(gen *g, const expr *e);
+static const char *changing_by(const expr *e, int which);
 static const char *place_where(const gen *g, const expr *e);
 
 // ---------------------------------------------------------------------------
@@ -3195,12 +3199,15 @@ static bool lv_can_version_stmt(const stmt *s, int *budget, const bool allow_edi
     return false;
 }
 
-static void lv_flat_condition(const gen *g, sb *cond, const int from, const int to)
+// Whether all the lists a loop indexes are flat: its own views, from `from` on, and those of the loops around it that it
+// uses (`outer`), which in their loop's other version may not be
+static void lv_flat_condition(const gen *g, sb *cond, const int from, const int to, const uint64_t outer)
 {
-    for (int i = from; i < to; i++) {
+    for (int i = 0; i < to; i++) {
+        if (i < from && (i >= 64 || !(outer & (UINT64_C(1) << i)))) continue;
         const char *name = g->lv_names.items[i];
         const char *ptr = g->lv_writes.items[i] ? "_m" : "_f";
-        sb_printf(cond, "%s(%s%s != NULL || %s_c == 0u)", i > from ? " && " : "", name, ptr, name);
+        sb_printf(cond, "%s(%s%s != NULL || %s_c == 0u)", cond->len ? " && " : "", name, ptr, name);
     }
 }
 
@@ -3246,9 +3253,12 @@ static const decl *listed_constant(const expr *e);
 
 // Views of the lists loop `loop` indexes and keeps the shape of, found before
 // it, in a block of their own where `block` says the loop has none. Whether
-// there are any.
-static bool open_loop_views(gen *g, const stmt *loop, const bool block, uint64_t *flat_uses)
+// there are any. `flat_uses` and `other_uses`: which of the loops' around it
+// it indexes, of those that are flat and of the others, a bit each. (Past the
+// 64th there are no bits: `other_uses` is all of them then.)
+static bool open_loop_views(gen *g, const stmt *loop, const bool block, uint64_t *flat_uses, uint64_t *other_uses)
 {
+    const int outer = g->lv_keys.count;
     if (!g->list_caches || g->frame || g->task || g->par_loop || g->comparing) return false;
     lv_scan scan = {0};
     if (loop->kind == S_FOREACH) {
@@ -3271,6 +3281,7 @@ static bool open_loop_views(gen *g, const stmt *loop, const bool block, uint64_t
         for (int k = 0; k < g->lv_keys.count; k++) {
             if (strcmp(g->lv_keys.items[k], u->key) != 0) continue;
             if (flat_uses && k < g->lv_flat_count && k < 64) *flat_uses |= UINT64_C(1) << k;
+            if (other_uses && k >= g->lv_flat_count && k < outer) *other_uses |= k < 64 ? UINT64_C(1) << k : UINT64_MAX;
             known = true;
             break;
         }
@@ -4081,7 +4092,7 @@ static void gen_component_owner(gen *g, sb *o, const expr *e)
     const char *logged = gather_owner(g, e, false); // A row's component a gathering system logged, with its entity
     const param *p = query_component(e);
     if (logged) sb_put(o, logged);
-    else if (got_from_world(e)) gen_entity_through(g, o, e->args.items[0], through_tested(g, e));
+    else if (got_from_world(e)) gen_call_entity(g, o, e, through_tested(g, e));
     else if (p) sb_printf(o, "%s.entity", local_cname(g, e->object->name));
     else if (e->bind == BIND_PARAM && e->param->edit) sb_put(o, owner_name(g, e->param, "entity")); // An Edit's entity
     else if (e->bind == BIND_PARAM && e->param->function_param && !e->param->task_ref) sb_put(o, owner_name(g, e->param, "entity"));
@@ -6098,7 +6109,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         sb_put(o, e->hoisted); // Already ran, or was read, before the statement (see hoist_ordered)
         return;
     }
-    if (e->made && gen_made(g, o, e)) return;
+    if ((e->made || e->added) && gen_made(g, o, e)) return;
     if (e->fold && g->rows_task == e->fold_loop) { // A fold's field in a task of its loop's rows: the run's partial (gen_row_steps)
         sb_printf(o, "purr_f%d", e->fold - 1);
         return;
@@ -6830,7 +6841,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             gen_expr(g, o, e->args.items[1]);
             for (int i = 0; through && i < 2; i++) {
                 const decl *of = i ? e->through_parent : e->through;
-                if (of) sb_printf(o, ", purr_changing_%s", type_cname(of));
+                if (of) sb_printf(o, ", purr_changing_%s%s", changing_by(e, i ? ADDED_PARENT : ADDED_THROUGH), type_cname(of));
                 else sb_put(o, ", NULL");
             }
             sb_put(o, ")");
@@ -7134,7 +7145,9 @@ static void gen_method(gen *g, const expr *e)
     // An Entity<T>'s entity that has no T now is no entity: nothing is recorded for it (purr_changing_<T> says, once
     // for the statement, and each command's helper goes by it)
     const char *through = e->through ? "_through" : "", *asked = e->through ? ", purr_t" : "";
-    if (e->through) sb_printf(o, " const uint32_t purr_t = purr_changing_%s(%s, purr_e);", type_cname(e->through), world);
+    if (e->through) {
+        sb_printf(o, " const uint32_t purr_t = purr_changing_%s%s(%s, purr_e);", changing_by(e, ADDED_THROUGH), type_cname(e->through), world);
+    }
     if (e->through && e->object->expected.len) { // Untested: said where it has no T, by the same look, or isn't there
         sb_put(o, " if (purr_t && (purr_t == UINT32_MAX || ");
         gen_nowhere(g, o, "purr_e");
@@ -10056,20 +10069,21 @@ static void gen_world_edit(gen *g, const expr *e)
     const bool own = through_own(g, e); // Its own helper tests for an Entity<T>'s T with the lookup it makes
     sb own_name = {0};
     if (own) sb_printf(&own_name, "_through_%s", type_cname(e->through));
-    sb_printf(o, "const purr_entity %s = ", entity);
-    gen_entity_through(g, o, e->args.items[0], own ? NULL : through_tested(g, e));
-    sb_put(o, ";\n");
-    line(g, o, "%s %s;", name, row);
     // (From a log whose run is by share, the entity is where its row found it: gather_codegen.inc. An Entity<T>'s
     // T is asked of that place, as its own helper asks it of the place it looks up.)
     const char *place = gather_place(g, e);
+    const bool added = (e->added & ADDED_NAMED) && !place;
+    sb_printf(o, "%spurr_entity %s = ", added ? "" : "const ", entity);
+    gen_call_entity(g, o, e, own ? NULL : through_tested(g, e));
+    sb_put(o, ";\n");
+    line(g, o, "%s %s;", name, row);
     const decl *tested = place ? through_tested(g, e) : NULL;
     // Direct-row Edit<T>(row.entity, binding) inside a sequential canonical query foreach:
     // reuses the loop's known archetype/chunk/row and chunk-cached column pointers, loading only
     // lanes read before written and scattering only written lanes.
     const qmut_entry *qmut = NULL;
     if (!place && !own && !through_tested(g, e) && g->qrow_mut_count > 0 && g->qrow_arch >= 0 && !d->is_local
-        && !d->has_preparation_state && comp_lanes(d) > 0 && !sharded(g) && !e->made
+        && !d->has_preparation_state && comp_lanes(d) > 0 && !sharded(g) && !e->made && !e->added
         && e->args.count >= 1 && e->args.items[0]->kind == E_MEMBER
         && e->args.items[0]->object && e->args.items[0]->object->kind == E_NAME
         && str_eq(e->args.items[0]->object->name, g->qrow_var) && str_eq(e->args.items[0]->member, g->qrow_entity)
@@ -10140,11 +10154,19 @@ static void gen_world_edit(gen *g, const expr *e)
         line(g, o, "}");
         return;
     }
-    // One the code has just spawned has no row: its component is among what the Spawn was queued with, and is changed there
-    const char *const bound = value, *new_at = NULL;
-    if (e->made && !place) {
+    // One the code has just spawned has no row: its component is among what the Spawn was queued with, and is changed there.
+    // One it has just added is changed in the Add, whatever the entity's row has
+    const char *const bound = value, *new_at = NULL, *added_at = NULL;
+    if ((e->made || added) && !place) {
         value = made_up(g, "edit_found");
         new_at = made_up(g, "edit_made");
+    }
+    if (added) {
+        added_at = made_up(g, "edit_added");
+        indent(g, o);
+        sb_printf(o, "%s *const %s = ", name, added_at);
+        gen_added_ask(g, o, e, entity);
+        sb_put(o, ";\n");
     }
     if (tested) {
         line(g, o, "%s *const %s = purr_at_%s(%s, %s) ? purr_world_edit_%s_at(%s, purr_bindings, %s, %s, &%s) : NULL;", name, value,
@@ -10152,13 +10174,18 @@ static void gen_world_edit(gen *g, const expr *e)
     } else if (place) {
         line(g, o, "%s *const %s = purr_world_edit_%s_at(%s, purr_bindings, %s, %s, &%s);", name, value, name, world, entity, place, row);
     } else {
-        line(g, o, "%s *const %s = purr_world_edit_%s%s(%s, purr_bindings, %s, &%s);", name, value, name, own ? own_name.data : "", world,
-             entity, row);
+        line(g, o, "%s *const %s = %s%spurr_world_edit_%s%s(%s, purr_bindings, %s, &%s);", name, value, added ? added_at : "",
+             added ? " ? NULL : " : "", name, own ? own_name.data : "", world, entity, row);
     }
     if (new_at) {
         indent(g, o);
-        sb_printf(o, "%s *const %s = %s ? NULL : ", name, new_at, value);
-        gen_made_ask(g, o, e, entity);
+        sb_printf(o, "%s *const %s = ", name, new_at);
+        if (added) sb_printf(o, "%s%s", added_at, e->made ? " ? " : "");
+        if (added && e->made) sb_printf(o, "%s : ", added_at);
+        if (e->made) {
+            sb_printf(o, "%s ? NULL : ", value);
+            gen_made_ask(g, o, e, entity);
+        }
         sb_put(o, ";\n");
         line(g, o, "%s *const %s = %s ? %s : %s;", name, bound, value, value, new_at);
         value = bound;
@@ -10584,9 +10611,10 @@ static void gen_stmt_now(gen *g, const stmt *s)
         // A direct native body already has flat views. Reuse the loop scan to find which it indexes.
         // Version only the outer eligible loop, including on the unequal-length fallback.
         uint64_t equal_mask = 0;
+        uint64_t other_mask = 0; // ...and which of those of the loops around it aren't known to be flat here
         const bool native_buffers = saved_flat >= 2 && g->lv_equal_rep < 0;
-        const bool viewed = open_loop_views(g, s, !own_block, native_buffers ? &equal_mask : NULL);
-        const bool new_views = g->lv_keys.count > views_before && saved_flat == 0;
+        const bool viewed = open_loop_views(g, s, !own_block, native_buffers ? &equal_mask : NULL, &other_mask);
+        const bool new_views = g->lv_keys.count > views_before && saved_flat == 0 && other_mask != UINT64_MAX;
         const bool multiple = equal_mask && (equal_mask & (equal_mask - 1));
         int vbudget = 64;
         const bool can_version = (new_views || multiple)
@@ -10599,7 +10627,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         const bool version_loop = version_flat || version_equal;
         sb flat_cond = {0};
         int equal_rep = -1;
-        if (version_flat) lv_flat_condition(g, &flat_cond, views_before, g->lv_keys.count);
+        if (version_flat) lv_flat_condition(g, &flat_cond, views_before, g->lv_keys.count, other_mask);
         else if (version_equal) equal_rep = lv_equal_condition(g, &flat_cond, equal_mask);
         for (int vpass = 0; vpass < (version_loop ? 2 : 1); vpass++) {
             if (version_loop) {
@@ -11302,18 +11330,26 @@ static void gen_stmt_now(gen *g, const stmt *s)
             const bool own = through_own(g, set); // Its own helper tests for an Entity<T>'s T with the lookup it makes
             sb own_name = {0};
             if (own) sb_printf(&own_name, "_through_%s", type_cname(set->through));
-            sb_put(o, "const purr_entity purr_to = ");
-            gen_entity_through(g, o, set->args.items[0], own ? NULL : through_tested(g, set));
+            const bool added = set->added & ADDED_NAMED;
+            sb_printf(o, "%spurr_entity purr_to = ", added ? "" : "const ");
+            gen_call_entity(g, o, set, own ? NULL : through_tested(g, set));
             sb_put(o, ";\n");
             indent(g, o);
             sb_printf(o, "const %s purr_value = ", name);
             gen_value_of(g, o, set->args.items[1], (type){TY_COMPONENT, (decl *)d});
             sb_put(o, ";\n");
-            if (set->made) { // Into what the entity will start with, where the code has just spawned it (made_codegen.inc)
+            if (set->made || added) { // Into what the entity will start with, or what was added to it, where the code has just done that (made_codegen.inc)
                 indent(g, o);
-                sb_printf(o, "%s *const purr_new = ", name);
-                gen_made_ask(g, o, set, "purr_to");
+                sb_printf(o, "%s *%spurr_new = ", name, added && set->made ? "" : "const ");
+                if (added) gen_added_ask(g, o, set, "purr_to");
+                else gen_made_ask(g, o, set, "purr_to");
                 sb_put(o, ";\n");
+                if (added && set->made) {
+                    indent(g, o);
+                    sb_put(o, "if (!purr_new) purr_new = ");
+                    gen_made_ask(g, o, set, "purr_to");
+                    sb_put(o, ";\n");
+                }
                 line(g, o, "if (purr_new) purr_made_put_%s(purr_new, purr_value);", name);
                 line(g, o, "else {");
                 g->indent++;
@@ -11343,7 +11379,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             } else {
                 line(g, o, "purr_world_set_%s%s(%s, purr_bindings, purr_to, purr_value);", name, own ? own_name.data : "", world);
             }
-            if (set->made) {
+            if (set->made || added) {
                 g->indent--;
                 line(g, o, "}");
             }
@@ -15933,6 +15969,8 @@ static void gen_columns(gen *g)
 //   purr_changing_<T>(w, e)   for a change recorded for `e`: 0 where it has T, UINT32_MAX where it has none (nothing
 //                             is recorded), and for a handle with no place T's number and one, which the command
 //                             keeps (purr_command.through): the T is asked for as the change is done
+//   purr_changing_made_<T>, purr_changing_added_<T>: ...of one the running code can have made, or given its T
+//                             (made_codegen.inc)
 //   purr_get_<U>_through_<T>, purr_has_, purr_world_set_, purr_world_edit_: the World calls of U with the test
 //                             made on the place their one lookup found
 static bool through_tests(gen *g, const decl *of, const decl *component)
@@ -15945,9 +15983,17 @@ static bool through_tests(gen *g, const decl *of, const decl *component)
     return false;
 }
 
+// Whether a call finds out whether its Entity<T>'s entity has T by what the code has just added too (gen_call_entity).
+// Not of the match's entities a view reads: it adds nothing to those
+static bool added_through(gen *g, const expr *e)
+{
+    return e->through && (e->added & ADDED_THROUGH) && (e->through->is_local || !view_reads(g));
+}
+
 // The T a World call's entity is tested for, or NULL where it needn't be
 static const decl *through_tested(gen *g, const expr *e)
 {
+    if (added_through(g, e)) return NULL;
     return e->through && through_tests(g, e->through, e->type_decl) ? e->through : NULL;
 }
 
@@ -20466,6 +20512,9 @@ static const char *par_stays_why(const program *prog, const decl *sys, const stm
     if (sys->is_local && !sys->is_view) return "a local handler's loops stay on its thread";
     if (sys->is_view && prog->shard_state) return "a sharded game's views stay on the frame's thread";
     if (sees_made_in(sys, loop->then_stmt)) return "its steps look at entities the code has just spawned, which wait in its own thread's queue";
+    if ((loop->adds_beyond || loop->kind != S_FOREACH || !loop->query) && sees_added_in(sys, loop->then_stmt)) {
+        return "its steps look at components the code has just added, which wait in its own thread's queue";
+    }
     stmt_list locals = {0};
     outer_locals_stmt(loop->then_stmt, loop->then_stmt, loop, &locals);
     for (int i = 0; i < locals.count; i++) {
@@ -21489,6 +21538,10 @@ static void gen_row_steps(gen *g, const decl *sys, const stmt *s, const int inde
     gen_fold_starts(g, s); // What its steps change of the code around them: this run's own, handed back at its end
     if (sends) sb_put(o, "    purr_queue *const purr_was = purr_loop_sends_task(purr_cx->purr_sends, purr_task);\n");
     if (s->rows_spawns) sb_put(o, "    purr_loop_keys_task(purr_cx->purr_sends, purr_task); // The keys it spawns: the loop's thread's to make\n");
+    if (sends && sees_added_in(sys, s->then_stmt)) { // What a step has just added is in the task's queue (made.h)
+        sb_put(o, "    purr_made_run purr_made_here __attribute__((cleanup(purr_made_end)));\n"
+                  "    purr_made_begin(&purr_made_here, purr_w, purr_recording(&purr_w->commands));\n");
+    }
     // Its run: purr_task's of purr_per keys, the last one up to the end (of its window, counted from the
     // window's first key, for a loop a `break` can end)
     sb_put(o, "    const purr_entity *const purr_keys = purr_cx->purr_keys;\n    const uint32_t *const purr_key_slots = purr_cx->purr_slots;\n");
@@ -22392,14 +22445,15 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
     const loop_layouts layouts = once ? (loop_layouts){0} : loop_layouts_of(g, selection, qmuts, qmut_count, row_lanes);
     const int lv_before = g->lv_keys.count;
     const int lv_saved_flat = g->lv_flat_count;
-    if (!gather && !rows_task && !twice && rows_call < 0) (void)open_loop_views(g, s, false, NULL);
+    uint64_t lv_others = 0;
+    if (!gather && !rows_task && !twice && rows_call < 0) (void)open_loop_views(g, s, false, NULL, &lv_others);
     int qvbudget = 64;
-    const bool qversion_flat = g->lv_keys.count > lv_before && g->lv_flat_count == 0
+    const bool qversion_flat = g->lv_keys.count > lv_before && g->lv_flat_count == 0 && lv_others != UINT64_MAX
         && !gather && !rows_task && !twice && rows_call < 0 && !g->frame && !g->task && !g->par_loop
         && !g->comparing && !g->gather && !g->rows_few
         && lv_can_version_stmt(s->then_stmt, &qvbudget, true);
     sb qflat_cond = {0};
-    if (qversion_flat) lv_flat_condition(g, &qflat_cond, lv_before, g->lv_keys.count);
+    if (qversion_flat) lv_flat_condition(g, &qflat_cond, lv_before, g->lv_keys.count, lv_others);
     if (canonical) {
         if (use_spans) {
             indent(g, o); sb_put(o, "static const uint32_t purr_query_arches[] = {");
@@ -25476,10 +25530,11 @@ static void gen_routine(gen *g, const decl *m)
     }
 }
 
-// Whether a task of `fn` in that world can have its `d` from an entity the code that starts it has just spawned
+// Whether a task of `fn` in that world can have its `d` from an entity the code that starts it has just spawned, or has
+// just added it to
 static bool task_starts_made(const decl *fn, const decl *d, const bool local)
 {
-    return fn->made_started && d->made_looked && (d->is_local || !local);
+    return fn->made_started && (d->made_looked || d->added_looked) && (d->is_local || !local);
 }
 
 // A task's code for one world (gen_task_resume) as a function: from where it
@@ -25624,10 +25679,16 @@ static void gen_task_resume(gen *g, task_info *ti, const bool local)
         const bool made = task_starts_made(fn, d, local);
         sb_printf(o, "    %s purr_c%d;\n", type_cname(d), i);
         if (made) { // One that starts for what its caller has just spawned has it where the Spawn waits (made.h)
-            sb_printf(o, "    %s *const purr_new%d = purr_made_at_%s(%s%s, purr_this);\n    if (!purr_new%d && ", type_cname(d), i, type_cname(d), world,
-                      d->made_by && takes_world_bindings(d->made_by) ? ", NULL" : "", i);
+            const char *none = d->made_by && takes_world_bindings(d->made_by) ? ", NULL" : "";
+            if (d->added_looked) {
+                sb_printf(o, "    purr_entity purr_at%d = purr_this;\n    %s *%spurr_new%d = purr_added_%s(%s, &purr_at%d);\n", i, type_cname(d),
+                          d->made_looked ? "" : "const ", i, type_cname(d), world, i);
+                if (d->made_looked) sb_printf(o, "    if (!purr_new%d) purr_new%d = purr_made_at_%s(%s%s, purr_at%d);\n", i, i, type_cname(d), world, none, i);
+            } else sb_printf(o, "    %s *const purr_new%d = purr_made_at_%s(%s%s, purr_this);\n", type_cname(d), i, type_cname(d), world, none);
+            sb_printf(o, "    if (!purr_new%d && ", i);
         } else sb_put(o, "    if (");
-        sb_printf(o, "!purr_load_%s(%s, purr_this, &purr_c%d)) return PURR_TASK_GONE;\n", type_cname(d), world, i);
+        if (made && d->added_looked) sb_printf(o, "!purr_load_%s(%s, purr_at%d, &purr_c%d)) return PURR_TASK_GONE;\n", type_cname(d), world, i, i);
+        else sb_printf(o, "!purr_load_%s(%s, purr_this, &purr_c%d)) return PURR_TASK_GONE;\n", type_cname(d), world, i);
         if (p->mode == PARAM_READ && world_sets_component(fn, d) && type_has_list(p->type)) {
             sb_put(o, "    ");
             if (made) sb_printf(o, "if (!purr_new%d) ", i);

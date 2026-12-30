@@ -72,6 +72,7 @@ public partial class Runner : SimulatedCharacterBody3D
 | In Godot | In the match |
 |---|---|
 | `_PhysicsProcess(double delta)` | A `[Simulate]` method, with `Match.DeltaTime` ([Every tick](scripts.md#every-tick)) |
+| `_IntegrateForces(state)` | The same, with `ApplyCentralForce()` and the rest called on the body itself. Godot never calls this one here |
 | `_Process(double delta)` that shows things | Stays. It reads the match, and changes nothing of it |
 | `_Ready()` that sets the match's fields | An `[On<Events.Spawned>]` method ([When it is made](scripts.md#when-it-is-made-and-destroyed)) |
 | `_Input`, `_UnhandledInput` | Read `Input` in a tick. For mouse look, see [Input](input.md) |

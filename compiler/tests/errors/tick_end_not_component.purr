@@ -1,0 +1,8 @@
+// expect: TickEnd only works on components, not 'Score'
+// expect: use it on a component that says a turn the whole game sees at the tick's end, also the code that makes it: '[TickEnd] component Off { }'
+[TickEnd]
+singleton Score
+{
+    int value;
+}
+scene Main { }

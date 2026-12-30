@@ -1199,18 +1199,17 @@ PURR_TEST(unity_simulated_class_struct_saved_before_it_had_a_field)
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 
-// A float Unity saved as infinity is the largest float, and its negative the lowest, as `Mathf.Infinity` is in the
-// simulation's code: a field that starts at infinity is one value in an entity spawned by code and in one a prefab or
-// a scene has, so a search that starts from the field finds what it is given in both. What is no number is 0. A
-// double's infinity is 0 too: the simulation's code has no infinity of a double to hold it against.
+// A float or a double Unity saved as infinity is the largest float, and its negative the lowest, as `Mathf.Infinity` is in
+// the simulation's code: a field that starts at infinity is one value in an entity spawned by code and in one a prefab or
+// a scene has, so a search that starts from the field finds what it is given in both. What is no number is 0.
 PURR_TEST(unity_simulated_class_infinity_is_the_largest_float)
 {
     static const char floats[] = FACTS("Thing", "Game.Thing", "Assets/Scripts/Thing.cs", "{\"form\": \"number\", \"type\": \"float\"}");
     static const char doubles[] = FACTS("Thing", "Game.Thing", "Assets/Scripts/Thing.cs", "{\"form\": \"number\", \"type\": \"double\"}");
     static const struct { const char *facts, *saved, *read; } values[] = {
         {floats, "Infinity", "3.4028235E+38"}, {floats, "-Infinity", "-3.4028235E+38"}, {floats, "NaN", "0"},
-        {floats, "0.5", "0.5"}, {floats, "3.4028235e+38", "3.4028235e+38"}, {doubles, "Infinity", "0d"},
-        {doubles, "-Infinity", "0d"},
+        {floats, "0.5", "0.5"}, {floats, "3.4028235e+38", "3.4028235e+38"}, {doubles, "Infinity", "3.4028235E+38"},
+        {doubles, "-Infinity", "-3.4028235E+38"}, {doubles, "NaN", "0d"},
     };
     for (size_t i = 0; i < sizeof values / sizeof values[0]; i++) {
         char expected[256];
@@ -1221,6 +1220,40 @@ PURR_TEST(unity_simulated_class_infinity_is_the_largest_float)
         PURR_CHECK(has(text_of(&s, "Assets/Thing.prefab"), expected));
         unity_sources_free(&s);
     }
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
+// The lowest int and the lowest long, as `int best = int.MinValue` starts in the Inspector: written as their bits, which
+// Purr reads as an int, wherever a number is (a field, a list, a Vector2Int, an enum's). Purr's `-2147483648` is a long.
+PURR_TEST(unity_simulated_class_lowest_whole_numbers)
+{
+#define A_LONG "{\"form\": \"number\", \"type\": \"long\"}"
+#define THE(shape) FACTS("Thing", "Game.Thing", "Assets/Scripts/Thing.cs", shape)
+    static const struct { const char *facts, *saved, *read; } values[] = {
+        {THE(AN_INT), "-2147483648", "0x80000000"}, {THE(AN_INT), "-2147483647", "-2147483647"},
+        {THE(A_LONG), "-9223372036854775808", "0x8000000000000000"}, {THE(A_LONG), "-2147483648", "0x80000000"},
+        {THE(A_LONG), "-9223372036854775807", "-9223372036854775807"}, {THE(A_LONG), "2147483648", "2147483648"},
+        {THE("{\"form\": \"list\", \"type\": \"List<int>\", \"element\": 1}, " AN_INT), "0000008001000000i", "[0x80000000, 1]"},
+        {THE("{\"form\": \"list\", \"type\": \"List<long>\", \"element\": 1}, " A_LONG), "0000000000000080l", "[0x8000000000000000]"},
+        {THE("{\"form\": \"int2\", \"type\": \"int2\"}"), "{x: -2147483648, y: 3}", "int2(0x80000000, 3)"},
+        {"{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Thing\", "
+         "\"class\": \"Game.Thing\", \"file\": \"Assets/Scripts/Thing.cs\", \"line\": 4, \"fields\": [{\"name\": \"size\", "
+         "\"key\": \"size\", \"formerly\": [], \"kind\": \"state\", \"serialized\": true, \"lowered\": true, "
+         "\"shape\": 0, \"default\": \"Mode.Idle\"}], \"requires\": [], \"methods\": [], \"commands\": []}], "
+         "\"shapes\": [{\"form\": \"enum\", \"type\": \"Mode\", \"enum\": \"Mode\"}], "
+         "\"enums\": [{\"name\": \"Mode\", \"members\": [\"Idle\"], \"values\": [0]}]}\n", "-2147483648", "Mode(0x80000000)"},
+    };
+    for (size_t i = 0; i < sizeof values / sizeof values[0]; i++) {
+        char expected[256];
+        valued_project("Thing", values[i].facts, true, values[i].saved);
+        unity_sources s;
+        PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+        snprintf(expected, sizeof expected, "size = %s };\n", values[i].read);
+        PURR_CHECK(has(text_of(&s, "Assets/Thing.prefab"), expected));
+        unity_sources_free(&s);
+    }
+#undef THE
+#undef A_LONG
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 
@@ -1561,7 +1594,7 @@ PURR_TEST(unity_tags_named_in_code)
         "  ] }\n";
     static const char declared[] =
         "// Unity's tags that the game's C# names: an entity has a tag's component while it has the tag\n"
-        "namespace UnityEngine.Tags\n{\n    [Sparse] component Dead { }\n    [Sparse] component Enemy { }\n    component Player_00201 { }\n}\n"
+        "namespace UnityEngine.Tags\n{\n    [Sparse, TickEnd] component Dead { }\n    [Sparse, TickEnd] component Enemy { }\n    component Player_00201 { }\n}\n"
         "\n// `tag = \"...\"`: an object has one tag, so every other is taken off the entity\n"
         "namespace UnityEngine.SetTag\n{\n"
         "    void Dead(Entity entity)\n    {\n        entity.Remove(UnityEngine.Tags.Enemy);\n"
@@ -1704,7 +1737,7 @@ PURR_TEST(unity_objects_saved_off)
         "// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while\n" \
         "// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no\n" \
         "// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them\n" \
-        "namespace UnityEngine\n{\n    [Sparse] component InactiveSelf { }\n    component Inactive { }\n" \
+        "namespace UnityEngine\n{\n    [Sparse, TickEnd] component InactiveSelf { }\n    [TickEnd] component Inactive { }\n" \
         "    [Sparse] component Unawoken { }\n" events "}\n"
     // ...with the events each assembly's turns send (one Game's, the other Other's)
     static const char declared[] = DECLARED("    event Enabling { }\n    event Disabling { }\n");
@@ -1738,7 +1771,7 @@ PURR_TEST(unity_objects_saved_off)
         "{ \"version\": 1, \"assembly\": \"Other\", \"identities\": [], \"shapes\": [], \"enums\": [], \"active\": true, \"disabling\": true, "
         "\"unstarted\": true }\n");
     PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
-    PURR_CHECK(reads(&s, UNITY_SOURCE_PATH, DECLARED("    [Sparse] component Unstarted { }\n    event Enabling { }\n    event Disabling { }\n")));
+    PURR_CHECK(reads(&s, UNITY_SOURCE_PATH, DECLARED("    [Sparse, TickEnd] component Unstarted { }\n    event Enabling { }\n    event Disabling { }\n")));
     unity_sources_free(&s);
     sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Other" UNITY_IDENTITIES_SUFFIX,
         "{ \"version\": 1, \"assembly\": \"Other\", \"identities\": [], \"shapes\": [], \"enums\": [], \"active\": true, \"disabling\": true }\n");
@@ -2021,7 +2054,7 @@ PURR_TEST(unity_objects_under_others_off)
         "{ \"version\": 1, \"assembly\": \"Other\", \"identities\": [], \"shapes\": [], \"enums\": [], \"active\": true }\n");
     PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
     all = text_of(&s, UNITY_SOURCE_PATH);
-    PURR_CHECK(has(all, "    [Sparse] component InactiveSelf { }\n") && !strstr(all, "Settle"));
+    PURR_CHECK(has(all, "    [Sparse, TickEnd] component InactiveSelf { }\n") && !strstr(all, "Settle"));
     unity_sources_free(&s);
     sys_remove(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Other" UNITY_IDENTITIES_SUFFIX);
     free(purr);
@@ -2424,7 +2457,7 @@ PURR_TEST(unity_inactive_objects_fields_are_set_to_are_in_the_match_off)
     PURR_CHECK(has(blade, "            UnityEngine.Inactive;\n            UnityEngine.Dormant;\n") && strstr(blade, "InactiveSelf") > nest);
     PURR_CHECK(!strstr(yard, "Rust") && !strstr(yard, "Coil") && !strstr(yard, "Spare") && !strstr(yard, "entity Shed"));
     const char *declared = text_of(&s, UNITY_SOURCE_PATH);
-    PURR_CHECK(has(declared, "    [Sparse] component InactiveSelf { }\n    component Inactive { }\n    [Sparse] component Dormant { }\n}\n"));
+    PURR_CHECK(has(declared, "    [Sparse, TickEnd] component InactiveSelf { }\n    [TickEnd] component Inactive { }\n    [Sparse] component Dormant { }\n}\n"));
     PURR_CHECK(declared && !strstr(declared, "Unawoken"));
     PURR_CHECK(s.objects && strstr(s.objects, "\"why\": [\"referenced\", \"keptOff\"]"));
     unity_sources_free(&s);
@@ -2435,7 +2468,7 @@ PURR_TEST(unity_inactive_objects_fields_are_set_to_are_in_the_match_off)
     yard = text_of(&s, "Assets/Yard.unity");
     declared = text_of(&s, UNITY_SOURCE_PATH);
     PURR_CHECK(yard && !strstr(yard, "Turret") && !strstr(yard, "Nest") && !strstr(yard, "Inactive"));
-    PURR_CHECK(has(declared, "namespace UnityEngine\n{\n    component Inactive { }\n    [Sparse] component Dormant { }\n}\n"));
+    PURR_CHECK(has(declared, "namespace UnityEngine\n{\n    [TickEnd] component Inactive { }\n    [Sparse] component Dormant { }\n}\n"));
     unity_sources_free(&s);
     // Another assembly turns objects off: all of them in the match, as ones that can be turned on
     sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Other" UNITY_IDENTITIES_SUFFIX,
@@ -2935,7 +2968,7 @@ PURR_TEST(unity_tag_fields_set_in_the_inspector)
     PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
     const char *alone = text_of(&s, UNITY_SOURCE_PATH);
     PURR_CHECK(alone && strlen(alone) > sizeof declared && strcmp(alone + strlen(alone) - (sizeof declared - 1), declared) == 0);
-    PURR_CHECK(has(alone, "    [Sparse] component Alert { }\n    component Boss { }\n    [Sparse] component Dead { }\n    component Enemy { }\n"));
+    PURR_CHECK(has(alone, "    [Sparse, TickEnd] component Alert { }\n    component Boss { }\n    [Sparse, TickEnd] component Dead { }\n    component Enemy { }\n"));
     unity_sources_free(&s);
     // A prefab whose root asks for "Boss" and sounds "Alert", and whose child asks for none (the empty text) and sounds
     // "Boss", which every object's tag can be set to from now on; a scene whose instance of it asks for "Enemy"
@@ -2963,7 +2996,7 @@ PURR_TEST(unity_tag_fields_set_in_the_inspector)
     const char *all = text_of(&s, UNITY_SOURCE_PATH);
     PURR_CHECK(has(all, "    component Source\n"));
     PURR_CHECK(all && strlen(all) > sizeof baked && strcmp(all + strlen(all) - (sizeof baked - 1), baked) == 0);
-    PURR_CHECK(has(all, "    [Sparse] component Alert { }\n    [Sparse] component Boss { }\n"));
+    PURR_CHECK(has(all, "    [Sparse, TickEnd] component Alert { }\n    [Sparse, TickEnd] component Boss { }\n"));
     PURR_CHECK(has(all, "    void Boss(Entity entity)\n    {\n"));
     // Each object has its text as Unity saved it
     const char *post = text_of(&s, "Assets/Post.prefab");

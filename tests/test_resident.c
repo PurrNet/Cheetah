@@ -313,6 +313,38 @@ PURR_TEST(resident_registry_is_adopted_with_its_arenas)
     PURR_CHECK(purr_resident_arena(purr_resident_kind_of("kept")) == a);
 }
 
+static bool registered(const purr_residents *t, const purr_arena *a)
+{
+    for (int i = 0; i < PURR_RESIDENT_KINDS; i++) {
+        if (t->arena[i] == a) return true;
+    }
+    return false;
+}
+
+// A match paused before its first tick is shown by frames with a local state of their own (platform/src/embed.c). An
+// arena first made there is the match's as well: the next build of the game is handed the match's registry, and one
+// made again there would be at another address than the one the match's pages point into.
+// (Kinds that tests above name, and none made an arena for)
+PURR_TEST(resident_registry_under_another_has_what_is_made_meanwhile)
+{
+    purr_residents match = {0}, shown = {0};
+    purr_residents_adopt(&match);
+    purr_residents_adopt(&shown);
+    const purr_arena *meanwhile = purr_resident_arena(purr_resident_kind_of("packs"));
+    PURR_CHECK(registered(&match, meanwhile) && registered(&shown, meanwhile));
+    purr_residents_release(&shown);
+    memset(&shown, 0xa5, sizeof shown);
+    const purr_arena *after = purr_resident_arena(purr_resident_kind_of("digest-cache"));
+    PURR_CHECK(registered(&match, after) && registered(&match, meanwhile));
+    // Let go of first, the one under it isn't written again
+    memset(&shown, 0, sizeof shown);
+    purr_residents_adopt(&shown);
+    purr_residents_release(&match);
+    PURR_CHECK(registered(&shown, after) && registered(&shown, meanwhile));
+    purr_residents_release(&shown);
+    PURR_CHECK(purr_resident_arena(purr_resident_kind_of("packs")) == meanwhile);
+}
+
 static void pack_arena_value(void *context, const purr_resident *r, purr_writer *w)
 {
     purr_arena *a = context;

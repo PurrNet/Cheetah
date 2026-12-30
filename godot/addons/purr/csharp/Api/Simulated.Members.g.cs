@@ -26,9 +26,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedAnimatableBody2D.GiveOwnership");
 
@@ -51,12 +51,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedAnimatableBody2D.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedAnimatableBody2D.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>
@@ -160,9 +163,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedAnimatableBody3D.GiveOwnership");
 
@@ -185,12 +188,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedAnimatableBody3D.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedAnimatableBody3D.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>
@@ -294,9 +300,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedArea2D.GiveOwnership");
 
@@ -319,12 +325,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedArea2D.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedArea2D.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>
@@ -428,9 +437,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedArea3D.GiveOwnership");
 
@@ -453,12 +462,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedArea3D.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedArea3D.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>
@@ -562,9 +574,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedCharacterBody2D.GiveOwnership");
 
@@ -587,12 +599,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedCharacterBody2D.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedCharacterBody2D.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>
@@ -696,9 +711,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedCharacterBody3D.GiveOwnership");
 
@@ -721,12 +736,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedCharacterBody3D.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedCharacterBody3D.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>
@@ -830,9 +848,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedComponent.GiveOwnership");
 
@@ -855,12 +873,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedComponent.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedComponent.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>
@@ -964,9 +985,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedIdentity.GiveOwnership");
 
@@ -989,12 +1010,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedIdentity.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedIdentity.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>
@@ -1098,9 +1122,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedIdentity2D.GiveOwnership");
 
@@ -1123,12 +1147,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedIdentity2D.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedIdentity2D.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>
@@ -1232,9 +1259,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedRigidBody2D.GiveOwnership");
 
@@ -1257,12 +1284,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedRigidBody2D.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedRigidBody2D.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>
@@ -1366,9 +1396,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedRigidBody3D.GiveOwnership");
 
@@ -1391,12 +1421,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedRigidBody3D.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedRigidBody3D.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>
@@ -1500,9 +1533,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedStaticBody2D.GiveOwnership");
 
@@ -1525,12 +1558,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedStaticBody2D.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedStaticBody2D.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>
@@ -1634,9 +1670,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedStaticBody3D.GiveOwnership");
 
@@ -1659,12 +1695,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedStaticBody3D.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedStaticBody3D.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>
@@ -1768,9 +1807,9 @@ namespace PurrNet.Cheetah
         public bool IsOwner { get; private set; }
 
         /// <summary>
-        /// Makes <paramref name="player"/> the owner of this entity at the end of the tick, or at once if you just
-        /// spawned it. Its children get the same owner, unless the game's settings have
-        /// <c>propagateOwnership = false</c>.
+        /// Makes <paramref name="player"/> the owner of this entity. The code that gives it reads the new owner at once,
+        /// and the rest of the match from the end of the tick. Its children get the same owner, unless the game's
+        /// settings have <c>propagateOwnership = false</c>.
         /// </summary>
         public void GiveOwnership(PlayerID player) => throw PlainCSharp.Simulated("SimulatedVehicleBody3D.GiveOwnership");
 
@@ -1793,12 +1832,15 @@ namespace PurrNet.Cheetah
         public bool TryGetComponent<T>(out T component) => PurrGodotBridge.TryGet(this, out component);
 
         /// <summary>
-        /// Adds the component with default values at the end of the tick. If the entity already has it, its values are
-        /// reset.
+        /// Adds the component with default values. The code that adds it can use it at once, and the rest of the match
+        /// has it from the end of the tick. If the entity already has it, its values are reset.
         /// </summary>
         public T AddComponent<T>() => throw PlainCSharp.Simulated("SimulatedVehicleBody3D.AddComponent");
 
-        /// <summary>Adds the component with these values at the end of the tick.</summary>
+        /// <summary>
+        /// Adds the component with these values. The code that adds it can use it at once, and the rest of the match has
+        /// it from the end of the tick.
+        /// </summary>
         public void AddComponent<T>(T component) where T : IComponent => throw PlainCSharp.Simulated("SimulatedVehicleBody3D.AddComponent");
 
         /// <summary>Removes the component at the end of the tick. Does nothing if the entity doesn't have it.</summary>

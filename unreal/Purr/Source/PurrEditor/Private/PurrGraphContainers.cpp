@@ -124,6 +124,13 @@ const UEdGraphPin* FPurrGraphWriter::RunEntries(const UK2Node_ForEachElementInEn
 	return Next(Node->FindPin(S::PN_Then));
 }
 
+// Length, Contains and the others that change nothing have no Exec pins here, though a graph can show them
+static bool OnlyReads(const UK2Node_CallFunction* Node)
+{
+	return Node->GetTargetFunction()->HasAnyFunctionFlags(FUNC_BlueprintPure);
+}
+static const TCHAR* const HidePins = TEXT("It only reads, and a simulated graph has it with no Exec pins. Right-click it and choose Hide Exec pins.");
+
 // The nodes that run. Those that only say something are forms (PurrGraphForms.cpp)
 void FPurrGraphWriter::RunArray(const UK2Node_CallFunction* Node)
 {
@@ -242,7 +249,7 @@ void FPurrGraphWriter::RunArray(const UK2Node_CallFunction* Node)
 	}
 	else
 	{
-		Fail(Node, TEXT("A simulated graph can't do this to an array yet. It has Add, Add Unique, Insert, Append Array, Remove Index, Remove Item, Clear, Resize, Swap, Reverse, Shuffle, Sort, Filter Array, Set Array Elem, Length, Contains, Find Item, Get, Is Valid Index, Is Empty and Last Index."));
+		Fail(Node, OnlyReads(Node) ? HidePins : TEXT("A simulated graph can't do this to an array yet. It has Add, Add Unique, Insert, Append Array, Remove Index, Remove Item, Clear, Resize, Swap, Reverse, Shuffle, Sort, Filter Array, Set Array Elem, Length, Contains, Find Item, Get, Is Valid Index, Is Empty and Last Index."));
 	}
 }
 
@@ -328,6 +335,6 @@ void FPurrGraphWriter::RunMapOrSet(const UK2Node_CallFunction* Node)
 	}
 	else
 	{
-		Fail(Node, TEXT("A simulated graph can't do this to a map or a set yet. Maps have Add, Remove, Clear, Find, Contains, Keys, Values, Length and Is Empty; sets have Add, Remove, Clear, Contains Item, To Array, Length, Is Empty, Union, Intersection and Difference; both have For Each Loop."));
+		Fail(Node, OnlyReads(Node) ? HidePins : TEXT("A simulated graph can't do this to a map or a set yet. Maps have Add, Remove, Clear, Find, Contains, Keys, Values, Length and Is Empty; sets have Add, Remove, Clear, Contains Item, To Array, Length, Is Empty, Union, Intersection and Difference; both have For Each Loop."));
 	}
 }
