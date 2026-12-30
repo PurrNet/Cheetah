@@ -192,7 +192,7 @@ static void expr_reads(const expr *e, const reads_root *root, byte_writes *r)
         // (By the types alone, which says so at least wherever the call does.)
         const param *taken = &callee->params.items[i];
         const bool copied = taken->mode != PARAM_MUT && type_has_list(taken->type)
-            && call_changes_lists_of(callee, e, taken->type, NULL, NULL, false);
+            && call_changes_lists_of(callee, e, taken->type, NULL, NULL, false, NULL);
         const byte_writes *sub = code_reads(callee, i);
         if (copied && p.size == type_layout(taken->type).size) heap_bytes(taken->type, p.off, r);
         else if (copied) sub = NULL;

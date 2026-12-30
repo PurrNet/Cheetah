@@ -4588,6 +4588,13 @@ static bool takes_where(const param *p)
         && p->type.kind != TY_WORLD;
 }
 
+// Whether `e` is an asset of the pack by its name alone (gen_expr writes its id)
+static bool names_asset(const expr *e)
+{
+    return e->bind == BIND_ASSET && (e->asset_reference || (e->type.kind == TY_STRUCT && e->type.decl->asset_ref_of
+        && e->constant->return_type.kind == TY_MESH));
+}
+
 // Whether `e` makes a new value, rather than naming one that's somewhere: a
 // call's result, or a literal. A value named elsewhere with a list in it is
 // copied as it's taken, so no two variables share a list.
@@ -4602,6 +4609,7 @@ static bool is_fresh(const expr *e)
     if (e->kind == E_CONDITIONAL) return is_fresh(e->lhs) && is_fresh(e->rhs);
     if (e->kind == E_METHOD && e->call == CALL_WORLD) return false; // world.Get<Health>(e): out of that entity's row
     if (e->kind == E_MEMBER && e->data_field) return true;          // A data row's field, made as it's read
+    if (names_asset(e)) return true;
     if (value_of_object(e)) return false;
     return e->kind == E_CALL || e->kind == E_METHOD || e->kind == E_LIST || e->kind == E_LITERAL || e->kind == E_DEFAULT;
 }
@@ -6145,16 +6153,46 @@ static place_owner owner_of_place(const expr *e, const decl *code)
 // Whether places `a` and `b` are in different parameters or locals of `code`, which calls: then no list of one
 // is a list of the other. A value's lists are its own; two parameters are the same lists only where the caller
 // handed them places of one thing, and a read-only one of those was handed over as a copy (this rule, there). Two `mut`
-// ones can both be it: `Both(log.bag, log.bag)`, where one's type can hold the other's.
+// ones can both be it (two_names).
 static bool places_apart(const expr *a, const expr *b, const decl *code)
 {
     const place_owner x = owner_of_place(a, code), y = owner_of_place(b, code);
     if ((!x.param && !x.local) || (!y.param && !y.local)) return false;
-    if (x.param && y.param && x.param->mode == PARAM_MUT && y.param->mode == PARAM_MUT && x.param->function_param) {
-        if (value_contains_type(x.param->type, y.param->type) || value_contains_type(y.param->type, x.param->type)) return false;
-    }
     if (x.param && y.param) return x.param != y.param;
     if (x.local && y.local) return x.local != y.local;
+    return true;
+}
+
+// Whether they are in two `mut` parameters of `code`, which a call can hand one thing, `Both(log.bag, log.bag)`, or a part
+// of the other's: one's type can hold the other's
+static bool two_names(const expr *a, const expr *b, const decl *code)
+{
+    const param *const x = owner_of_place(a, code).param, *const y = owner_of_place(b, code).param;
+    return x && y && x != y && x->mode == PARAM_MUT && y->mode == PARAM_MUT && x->function_param
+           && (value_contains_type(x->type, y->type) || value_contains_type(y->type, x->type));
+}
+
+// Whether a value of type `t` can have a `part` in what a list or a map of it holds, away from its own bytes
+static bool held_apart(const type t, const type part, type_walk *been)
+{
+    if (!t.decl || !type_walk_new(been, t.decl)) return false;
+    const bool inside = t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT || t.kind == TY_ARRAY || t.kind == TY_OPTIONAL;
+    for (int i = 0; i < t.decl->fields.count; i++) {
+        const type f = t.decl->fields.items[i].type;
+        if (inside ? held_apart(f, part, been) : value_contains_type(f, part)) return true;
+    }
+    return false;
+}
+
+// Whether the match can tell by where they are if place `a`, of `code`'s parameter, is place `b` or a part of it, or `b` of
+// `a`: each is in its parameter's own bytes. (`a[i].mods` and `a` aren't: a list's elements are elsewhere)
+static bool told_by_place(const expr *a, const expr *b, const decl *code)
+{
+    const type x = owner_of_place(a, code).param->type, y = owner_of_place(b, code).param->type;
+    type_walk one = {0}, other = {0};
+    if (held_apart(x, y, &one) || held_apart(y, x, &other)) return false;
+    for (const expr *e = a; e; e = e->kind == E_MEMBER ? e->object : NULL) if (e->kind == E_INDEX) return false;
+    for (const expr *e = b; e; e = e->kind == E_MEMBER ? e->object : NULL) if (e->kind == E_INDEX) return false;
     return true;
 }
 
@@ -6206,9 +6244,15 @@ static bool read_looks(const gen *g, const expr *e)
 // lists and another's to change, or the world to Set a component in, reads
 // them where they are.
 // `given`: the read-only value's expression in the call, in `code`; or NULL to go by types alone. `receiver`: the value
-// is the call's receiver, `given` NULL for `code`'s own (receiver_apart).
+// is the call's receiver, `given` NULL for `code`'s own (receiver_apart). `maybe`, where it isn't NULL, has the arguments
+// that change them only if `code` was handed the two as one thing, which the match can tell (gen_kept_value).
+typedef struct maybe_one {
+    const expr *of[8];
+    int count;
+} maybe_one;
+
 static bool call_changes_lists_of(const decl *m, const expr *e, const type t, const expr *given, const decl *code,
-                                  const bool receiver)
+                                  const bool receiver, maybe_one *maybe)
 {
     // Set can change a bound component without an explicit mut argument: the components `m` and what it
     // calls can Set (their world_uses reach it, check.c), which is all a Set through the world changes.
@@ -6230,9 +6274,12 @@ static bool call_changes_lists_of(const decl *m, const expr *e, const type t, co
         const type mt = m->params.items[i].type;
         if (m->params.items[i].mode == PARAM_MUT && type_has_list(mt) && (value_contains_type(mt, t) || value_contains_type(t, mt))) {
             // A place of something else: `Route(ground, party, to, party.path)` changes no list of `ground`
-            if (code && receiver && receiver_apart(given, e->args.items[i], code)) continue;
-            if (given && code && !receiver && places_apart(given, e->args.items[i], code)) continue;
-            return true;
+            const expr *arg = e->args.items[i];
+            const bool apart = code && (receiver ? receiver_apart(given, arg, code) : given && places_apart(given, arg, code));
+            if (!apart) return true;
+            if (!given || !two_names(given, arg, code)) continue;
+            if (!maybe || maybe->count == 8 || !told_by_place(given, arg, code)) return true;
+            maybe->of[maybe->count++] = arg;
         }
     }
     return false;
@@ -6262,6 +6309,24 @@ static bool row_walks(const program *prog)
     return false;
 }
 
+// The read-only value `e` of a call which changes its lists if it's one place with one of `maybe`: a copy if it is
+static void gen_kept_value(gen *g, sb *o, expr *e, const type want, const maybe_one *maybe)
+{
+    sb place = {0};
+    gen_expr(g, &place, e);
+    sb_put(o, "(");
+    for (int i = 0; i < maybe->count; i++) {
+        sb other = {0};
+        gen_expr(g, &other, (expr *)maybe->of[i]);
+        sb_printf(o, "%spurr_places_meet(&(%s), sizeof(%s), &(%s), sizeof(%s))", i ? " || " : "", place.data, c_type(e->type), other.data, c_type(maybe->of[i]->type));
+    }
+    sb_put(o, " ? ");
+    gen_value_of(g, o, e, want);
+    sb_put(o, " : ");
+    gen_as(g, o, e, want);
+    sb_put(o, ")");
+}
+
 static void gen_routine_call(gen *g, sb *o, const expr *e)
 {
     const decl *m = e->method;
@@ -6281,8 +6346,9 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
                       : m->owner && m->owner->kind == DECL_SINGLETON ? TY_SINGLETON : TY_STRUCT, m->owner};
     // (In an input's Sample its fields are the input's, not a method's value: by types alone there)
     const decl *caller = g->in_input ? NULL : g->routine ? g->routine : g->code;
+    maybe_one self_maybe = {0};
     const bool copy_self = m->owner && !m->is_mut_method && !m->c_self_indirect && type_has_list(self)
-        && call_changes_lists_of(m, e, self, e->kind == E_METHOD ? e->object : NULL, caller, true);
+        && call_changes_lists_of(m, e, self, e->kind == E_METHOD ? e->object : NULL, caller, true, &self_maybe);
     const borrow_variant *borrowed = m->borrows_queries ? borrow_call(g, borrow_caller(g), g->borrow, e) : NULL;
     // From a gathering system's rows, and from a second form, a function the World is written through is called
     // by its second form, which logs (decl.puts_off)
@@ -6383,6 +6449,7 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
             if (m->is_mut_method) sb_put(o, "&(");
             if (m->c_self_indirect) gen_indirect_arg(g, o, e->object, self);
             else if (copy_self) gen_value_of(g, o, e->object, self);
+            else if (self_maybe.count) gen_kept_value(g, o, e->object, self, &self_maybe);
             else gen_expr(g, o, e->object);
             if (m->is_mut_method) sb_printf(o, "), %s", place_where(g, e->object));
         }
@@ -6404,6 +6471,8 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
     // the value a mut method is called on, could change it during the call:
     // then it's a copy. The pack's own list or map of meshes is never one.
     for (int i = 0; i < e->args.count; i++) {
+        maybe_one maybe = {0};
+        bool copied = false;
         if (m->params.items[i].type.kind == TY_WORLD) continue; // The worlds it's handed, above
         if (args++) sb_put(o, ", ");
         if (m->params.items[i].type.kind == TY_QUERY) {
@@ -6416,8 +6485,10 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
             if (ends) gen_ends_close(g, o, e, true);
         } else if (m->params.items[i].mode != PARAM_MUT && type_has_list(m->params.items[i].type)
                    && !lent_meshes(e->args.items[i])
-                   && call_changes_lists_of(m, e, m->params.items[i].type, e->args.items[i], g->routine ? g->routine : g->code, false)) {
-            gen_value_of(g, o, e->args.items[i], e->arg_want.items[i]);
+                   && ((copied = call_changes_lists_of(m, e, m->params.items[i].type, e->args.items[i], g->routine ? g->routine : g->code, false, &maybe))
+                       || maybe.count)) {
+            if (copied) gen_value_of(g, o, e->args.items[i], e->arg_want.items[i]);
+            else gen_kept_value(g, o, e->args.items[i], e->arg_want.items[i], &maybe);
         } else if (i == slot_arg) {
             sb_printf(o, "purr_at ? purr_at : &purr_none, purr_at ? %s : PURR_IN_SCRATCH", place_where(g, e->args.items[i]));
         } else if (m->params.items[i].mode == PARAM_MUT && m->params.items[i].type.kind == TY_STRING) {
@@ -6692,8 +6763,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         return;
     }
     if (e->bind == BIND_ASSET) { // Its global, set as the pack is loaded
-        if (e->asset_reference || (e->type.kind == TY_STRUCT && e->type.decl->asset_ref_of
-            && e->constant->return_type.kind == TY_MESH)) {
+        if (names_asset(e)) {
             sb_printf(o, "((%s){.id = INT64_C(%llu)})", c_type(e->type), (unsigned long long)asset_reference_id(e->constant));
             return;
         }

@@ -80,6 +80,12 @@ static inline void purr_list_prepare(purr_list *l, const uint32_t size, const ui
 // Reading and writing elements is inline, as code does it for every element
 // it touches.
 
+// Whether two places are one, or one a part of the other: a function handed a thing by two names tells by it
+static inline bool purr_places_meet(const void *a, const size_t a_size, const void *b, const size_t b_size)
+{
+    return (uintptr_t)a < (uintptr_t)b + b_size && (uintptr_t)b < (uintptr_t)a + a_size;
+}
+
 static inline int32_t purr_list_count(const purr_list l)
 {
     const purr_block *b = purr_block_at(l.at);
