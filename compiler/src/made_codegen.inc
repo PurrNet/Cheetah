@@ -178,10 +178,11 @@ static void gen_made_transform(gen *g, sb *o, const expr *e, const char *at)
     gen_made_other(g, o, e, 0, at);
 }
 
-// A read, or a Set where one is a value: false where the call is written as any other is
+// A read, or a Set where one is a value: false where the call is written as any other is. One that changes the entity at
+// the tick's end is: it asks for its Entity<T>'s T as it's recorded (purr_changing_added_T)
 static bool gen_made(gen *g, sb *o, const expr *e)
 {
-    if ((!e->made && !e->added) || g->made_plain == e || !e->args.count) return false;
+    if ((!e->made && !e->added) || g->made_plain == e || !e->args.count || changes_entity(e)) return false;
     const bool local = e->call == CALL_WORLD ? e->type_decl->is_local : e->local_world;
     if (!local && view_reads(g)) return false; // Match entities a view reads: none of its own
     const char *at = made_up(g, "made"), *world = local ? "purr_l" : "purr_w";

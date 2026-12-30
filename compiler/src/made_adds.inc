@@ -124,6 +124,11 @@ static void adds_loops_look(adds_walk *w, const int of, const comp_mask asked)
     }
 }
 
+bool changes_entity(const expr *e)
+{
+    return e->call == CALL_ADD || e->call == CALL_REMOVE || e->call == CALL_DESTROY || e->call == CALL_SNAP || e->call == CALL_PARENT;
+}
+
 static void asks_for(adds_walk *w, expr *e, const unsigned bit, decl *comp, const expr *entity)
 {
     if (!comp || comp->kind != DECL_COMPONENT || comp->index < 0) return;
@@ -133,9 +138,8 @@ static void asks_for(adds_walk *w, expr *e, const unsigned bit, decl *comp, cons
         adds_loops_look(w, of, mask_bit(comp->index));
         return;
     }
-    const bool changes = e->call == CALL_ADD || e->call == CALL_REMOVE || e->call == CALL_DESTROY || e->call == CALL_SNAP || e->call == CALL_PARENT;
     comp->added_looked = true;
-    if (bit != ADDED_NAMED && changes) comp->added_changing = true;
+    if (bit != ADDED_NAMED && changes_entity(e)) comp->added_changing = true;
     else if (bit != ADDED_NAMED) comp->added_through = true;
     e->added |= (unsigned char)bit;
     asks_to(w->of, adds_whose(w->of->code, w->row, entity), mask_bit(comp->index));

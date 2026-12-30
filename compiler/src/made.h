@@ -61,3 +61,6 @@ const expr *sees_made_in(const decl *code, const stmt *s);
 
 // ...or ask for a component the run added
 const expr *sees_added_in(const decl *code, const stmt *s);
+
+// Whether a call asks for a change of an entity, which is done with the tick's others
+bool changes_entity(const expr *e);
