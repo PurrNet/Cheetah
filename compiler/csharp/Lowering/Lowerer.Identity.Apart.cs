@@ -56,7 +56,7 @@ namespace PurrNet.Cheetah.CSharp
             // In a helper that changes the match too, the two are what is wrong; and a helper that is the engine's is said
             // where it is called, with what it uses (Identity.Helpers)
             if (BothSides(f) is Helper both)
-                return Mixes(f.Method, node, m, ChangesCause(both)) + UnityAnimatorWords(node, m) + TurnedFieldWords(node, m);
+                return Mixes(f.Method, node, m, ChangesCause(both)) + UnityAnimatorWords(node, m) + TileWords(node, m) + TurnedFieldWords(node, m);
             if (EngineAsked(node, m) is (Helper engines, var called))
                 return CallsEngine(engines, node, called, false);
             string asked = Brief(FirstAsked(node, m));
@@ -79,7 +79,8 @@ namespace PurrNet.Cheetah.CSharp
                 string param = p != null ? $"{EventDisplay(heard)} {p.Name}" : "";
                 said += $", or move it to `[On<{EventDisplay(heard)}>, Local] void {name}({param})`";
             }
-            said += "." + UnityAnimatorWords(node, m); // Unity's Animator: the wrap is for one only shown, and the match's is PurrAnimator (Unity.Animator)
+            said += "." + UnityAnimatorWords(node, m) // Unity's Animator: the wrap is for one only shown, and the match's is PurrAnimator (Unity.Animator)
+                + TileWords(node, m); // ...and an engine's tiles, whose colliders it leaves (Unity.Tilemaps)
             if (!f.Entry && Callers(f) is string callers)
                 said += $" `{f.Method.Name}` is simulated code because {callers}." + HelperWords(f.Method, set);
             return said + TurnedFieldWords(node, m); // (Identity.Active.Helpers)

@@ -772,6 +772,14 @@ namespace Godot
 
     // ---- Physics 2D ----
 
+    // (as far as simulated code is told of the tiles it sets: Lowerer.Unity.Tilemaps.cs)
+    public class TileMapLayer : Node2D
+    {
+        public void SetCell(Vector2I coords, int sourceId = -1, Vector2I? atlasCoords = null, int alternativeTile = 0) { }
+        public void EraseCell(Vector2I coords) { }
+        public void Clear() { }
+    }
+
     public class CollisionShape2D : Node2D
     {
         public new class PropertyName { public static readonly StringName Disabled = "disabled"; }
