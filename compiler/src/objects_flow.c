@@ -4,7 +4,6 @@
 #include "find.h"
 #include "names.h"
 #include "sharing.h"
-#include "sharing_next.h"
 
 #include <string.h>
 

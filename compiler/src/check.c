@@ -24,6 +24,7 @@
 #include "indexing.h"
 #include "purity.h"
 #include "edits.h"
+#include "find.h"
 #include "made.h"
 #include "own_tests.h"
 #include "repeats.h"
