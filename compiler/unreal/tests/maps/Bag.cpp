@@ -19,6 +19,8 @@ void ABag::Read()
 {
 	UE_LOG(LogTemp, Display, TEXT("read %d %d %d %d"), Scores.Num(), Scores[TEXT("ann")], Scores.FindRef(TEXT("none")), Scores.Contains(TEXT("bo")));
 	UE_LOG(LogTemp, Display, TEXT("seen %d %d %d %d"), Seen.Num(), Seen.Contains(3), Seen.Contains(2), Stats.IsEmpty());
+	// One with no name of its own holds each item once too
+	UE_LOG(LogTemp, Display, TEXT("unnamed %d %d %d"), TSet<int32>({1, 2, 2}).Num(), TSet<int32>{4, 4}.Num(), TSet<int32>({Asked, Asked}).Union(Seen).Num());
 	// One that isn't there is as its struct declares it
 	UE_LOG(LogTemp, Display, TEXT("made %d"), Stats.FindRef(9).Wins);
 }

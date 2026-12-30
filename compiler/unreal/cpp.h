@@ -263,6 +263,7 @@ typedef struct decl {
     str within; // The namespace a D_CONST, or what is `free`, is in, "Combat" or "Combat::Swords", and none
     loc at;
     const tok *body; // After its '{'
+    const tok *named; // A D_CONST's name where another of its type comes before it: B of int32 A = 1, B = 2;
     bool parsed, used, simulated, is_event;
     bool is_input; // A player's input, which plain code sets: a USTRUCT that derives from FMatchInput
     bool taken;    // ...and simulated code takes it
@@ -297,6 +298,8 @@ typedef struct decl {
     bool shared;      // A header purr wrote of the project's .purr files has it (shared.inc)
     bool global;      // A D_CONST's name with nothing constant in it: a global variable, which the match hasn't
     bool kept;        // ...a function's own static one, which only its line names
+    const struct decl *before; // ...the one its function has before it, whose name its value may say
+    const struct decl *of;     // ...and what its function is of
     bool free;        // No class: the functions the project's code has in a namespace, or in none (functions.inc)
     const tok *empty; // A USTRUCT's constructor of no values has code of its own, here
     bool space;       // ...a namespace of them, or the class that has its functions as nodes: its methods are the functions
