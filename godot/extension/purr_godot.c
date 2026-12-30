@@ -1182,6 +1182,83 @@ static void m_session_next(purr_simulation *self, const void *const *args, void 
     gd.destroy[GDEXTENSION_VARIANT_TYPE_ARRAY](&out);
 }
 
+// Packets between players' machines (purr_embed_send_packet). A type's number, by its name and its fields: 0 where it can't
+// have one, last_error() saying why
+static void m_packet_type(purr_simulation *self, const void *const *args, void *ret)
+{
+    if (!running(self, "packet_type()")) {
+        set_int(ret, 0);
+        return;
+    }
+    char *name = variant_text(args[0]), *shape = variant_text(args[1]);
+    const uint32_t type = process.api.packet_type(self->embed, name, shape);
+    if (!type) say(self, "Purr: %s", process.api.refused(self->embed));
+    free(name);
+    free(shape);
+    set_int(ret, type);
+}
+
+// The types this machine hears from now on
+static void m_hear_packets(purr_simulation *self, const void *const *args, void *ret)
+{
+    if (!running(self, "hear_packets()")) {
+        set_bool(ret, false);
+        return;
+    }
+    gd_packed types;
+    gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&types, (GDExtensionVariantPtr)args[0]);
+    const int64_t count = packed_size(gd.int32s_size, &types);
+    const bool ok = process.api.hear_packets(self->embed, count > 0 ? (const uint32_t *)gd.int32s_at_const(&types, 0) : NULL,
+                                             (uint32_t)count);
+    if (!ok) say(self, "Purr: %s", process.api.refused(self->embed));
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&types);
+    set_bool(ret, ok);
+}
+
+// To everyone else in the match, or to `players`, none of them being nobody. False where it wasn't sent: the embed says why
+// among what take_log gives, once in a while
+static void m_send_packet(purr_simulation *self, const void *const *args, void *ret)
+{
+    if (!running(self, "send_packet()")) {
+        set_bool(ret, false);
+        return;
+    }
+    static const uint32_t nobody = 0;
+    gd_packed players, value;
+    gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&players, (GDExtensionVariantPtr)args[2]);
+    gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY](&value, (GDExtensionVariantPtr)args[3]);
+    const int64_t count = packed_size(gd.int32s_size, &players), size = packed_size(gd.bytes_size, &value);
+    const uint32_t *to = variant_bool(args[1]) ? NULL : count > 0 ? (const uint32_t *)gd.int32s_at_const(&players, 0) : &nobody;
+    const bool ok = process.api.send_packet(self->embed, (uint32_t)variant_int(args[0]), to, to ? (uint32_t)count : 0u,
+                                            size > 0 ? gd.bytes_at_const(&value, 0) : NULL,
+                                            size < UINT32_MAX ? (uint32_t)size : UINT32_MAX);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY](&value);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&players);
+    set_bool(ret, ok);
+}
+
+// The next that came, as [who sent it, its type, its bytes]; empty for no more
+static void m_packet_next(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    gd_ref out;
+    gd.new_array(&out, NULL);
+    uint32_t sender, type, size;
+    const uint8_t *bytes = self->embed ? process.api.packet_next(self->embed, &sender, &type, &size) : NULL;
+    if (bytes) {
+        array_resize_to(&out, 3);
+        gd_variant v;
+        set_int(&v, sender);
+        array_put(&out, 0, &v);
+        set_int(&v, type);
+        array_put(&out, 1, &v);
+        set_bytes(&v, bytes, size);
+        array_put(&out, 2, &v);
+    }
+    gd.from_type[GDEXTENSION_VARIANT_TYPE_ARRAY](ret, &out);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_ARRAY](&out);
+}
+
 // ---------------------------------------------------------------------------
 // Shared C view-packet schema, frame diff, view_want, and command encoder (purr/embed_view.h)
 
@@ -5919,6 +5996,11 @@ static const method methods[] = {
     {"take_log", m_take_log, T(ARRAY), 0, {0}, {0}},
     {"_error_at", m_error_at, T(NIL), 3, {T(STRING), T(STRING), T(INT)}, {"text", "file", "line"}},
     {"session_next", m_session_next, T(ARRAY), 0, {0}, {0}},
+    {"packet_type", m_packet_type, T(INT), 2, {T(STRING), T(STRING)}, {"name", "shape"}},
+    {"hear_packets", m_hear_packets, T(BOOL), 1, {T(PACKED_INT32_ARRAY)}, {"types"}},
+    {"send_packet", m_send_packet, T(BOOL), 4, {T(INT), T(BOOL), T(PACKED_INT32_ARRAY), T(PACKED_BYTE_ARRAY)},
+     {"type", "everyone", "players", "bytes"}},
+    {"packet_next", m_packet_next, T(ARRAY), 0, {0}, {0}},
     {"request", m_request, T(INT), 3, {T(INT), T(STRING), T(INT)}, {"kind", "text", "number"}},
     {"command", m_command, T(BOOL), 4, {T(INT), T(INT), T(INT), T(PACKED_BYTE_ARRAY)}, {"type", "birth", "lineage", "value"}},
     {"send_command", m_send_command, T(BOOL), 4, {T(STRING), T(INT), T(INT), T(ARRAY)},

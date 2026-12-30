@@ -42,6 +42,7 @@ import { localConsole } from "./local-commands.js";
 import { attachConsole } from "./console.js";
 import { PageDevices } from "./input.js";
 import { FramePacket, PacketEntity, type HeardEvent } from "./packet.js";
+import { hearPacket, hearPackets, sendPacket, type MatchPacket, type PacketClass } from "./packets.js";
 import { f32, textAt, u32, utf8, type PageCalls, type PageHost, type PageWork } from "./page.js";
 import { ComponentRows } from "./rows.js";
 import type { Command, Component, Entity, Game, Singleton } from "./types.js";
@@ -1346,6 +1347,7 @@ export class Simulation implements SimulatedHost {
         this.placeFrame(this.packet); // Before the handlers, which find the model of what the event is of
         this.hear();
         this.hearSession();
+        hearPackets(this.page.host, this.entityAt);
         for (const show of this.staticViews) {
             this.atHand(); // What the page ran before it may have sent a command
             show();
@@ -1407,6 +1409,19 @@ export class Simulation implements SimulatedHost {
             }
         }
         if (entered) for (const done of this.invited.splice(0)) done({ ok: true, reason: "left", message: "", room: this.toldRoom });
+    }
+
+    /** A packet's entity, as the object of `type` where it names a class. */
+    private readonly entityAt = (b0: number, b1: number, l0: number, l1: number, type?: Function): unknown => {
+        this.atHand(); // What a listener before did may have moved the memory
+        const entity = this.packet.entityOf(b0, b1, l0, l1);
+        if (!entity || type && !this.classOf(entity, type)) return null;
+        return type ? this.objectOf(type, entity) : this.entityObject(entity);
+    };
+
+    /** @internal Session's `sendPacket`. */
+    sendPacket(packet: MatchPacket, to: readonly unknown[]): boolean {
+        return sendPacket(this.closed || this.failure ? null : this.page.host, packet, to);
     }
 
     /** @internal Session's: who is in the match, as its events told. */
@@ -2621,6 +2636,27 @@ export const Session: {
      *     Session.onDisconnected(({ reason, message }) => { if (reason === "denied") login.showError(message); });
      */
     onDisconnected(listener: (gone: Disconnected) => void): () => void;
+    /**
+     * Sends `packet` to other players' pages at once, outside the match: voice, a cursor, a ping on a map. It may not
+     * arrive, or arrive after a later one. Give a player or a list of them, or leave it out for everyone else. An empty
+     * list is nobody. A page only gets the classes it hears with `onPacket`.
+     *
+     *     Session.sendPacket(frame);
+     *     Session.sendPacket(frame, teammates);
+     *
+     * False when it can't go, with a warning in the console: this page is in no match, the packet is larger than 512
+     * bytes, or more than 60 of its class went out in a second.
+     */
+    sendPacket(packet: MatchPacket): boolean;
+    sendPacket(packet: MatchPacket, to: PlayerID | Iterable<PlayerID>): boolean;
+    /**
+     * Calls `listener` for each packet of the class `type` that another player's page sends this one. Don't trust what's
+     * in it: a player can send anything. You can call this before the game loads. Returns a function that removes the
+     * listener.
+     *
+     *     const stop = Session.onPacket(VoiceFrame, (sender, frame) => { play(sender, frame.data); });
+     */
+    onPacket<T extends MatchPacket>(type: PacketClass<T>, listener: (sender: PlayerID, packet: T) => void): () => void;
 } = Object.freeze({
     open(options: { code?: string } = {}): Promise<SessionResult> {
         const sim = activeSimulation("Session.open()"), code = options?.code;
@@ -2674,6 +2710,8 @@ export const Session: {
     onPlayerJoined: (listener: (player: PlayerID) => void) => listen("onPlayerJoined", "a player", listener),
     onPlayerLeft: (listener: (player: PlayerID) => void) => listen("onPlayerLeft", "a player", listener),
     onHostChanged: (listener: (here: boolean) => void) => listen("onHostChanged", "whether this machine runs the match", listener),
+    sendPacket: (packet: MatchPacket, ...to: unknown[]) => current && current !== "loading" ? current.sendPacket(packet, to) : sendPacket(null, packet, to),
+    onPacket: hearPacket,
     get room(): string {
         if (!current || current === "loading") return "";
         return current.status.room;

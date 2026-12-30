@@ -13,6 +13,7 @@ public class Keeper : SimulatedIdentity
     public int Score;
     public bool beat;
     [Local] int highScore;
+    [Local] ushort sequence;
 
     void OnEnable() { highScore = PlayerPrefs.GetInt("HighScore", 0); }
 
@@ -33,6 +34,8 @@ public class Keeper : SimulatedIdentity
         Score += 1;
         if (Score == 3)
             highScore = 0; // expect: PCS0585
+        if (Score == 4)
+            sequence++; // expect: PCS0585
     }
 
     [Command, WithOwnership]

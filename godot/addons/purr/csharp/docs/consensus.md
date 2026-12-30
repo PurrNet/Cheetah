@@ -13,8 +13,7 @@ It's on already: Consensus is the default. While you play from the editor, rooms
 **Before you export**, [link a PurrNet project](link-project.md) at the top of the **Cheetah** panel, at the bottom of the
 editor: a new free one, or one you already have. Without one, an exported game can't open or join rooms.
 
-If your project was set to **Player Hosted**, change **Project Settings > Cheetah > Hosting Mode** to **Consensus**. A
-`PurrRunner` node can have its own choice in the Inspector.
+If your project was set to **Player Hosted**, change **Project Settings > Cheetah > Hosting Mode** to **Consensus**.
 
 ## Open a room and join it
 

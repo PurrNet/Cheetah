@@ -61,6 +61,24 @@ AGazer::AGazer()
 	Neck = Fixes(this, CreateDefaultSubobject<UPhysicsConstraintComponent>(TEXT("Neck")));
 }
 
+ASash::ASash()
+{
+	Body->Mass = 10;
+	Body->GravityScale = 0;
+	Rail = CreateDefaultSubobject<UPhysicsConstraintComponent>(TEXT("Rail"));
+	Rail->SetupAttachment(Box);
+	Rail->SetAngularTwistLimit(ACM_Locked, 0);
+	Rail->SetAngularSwing1Limit(ACM_Locked, 0);
+	Rail->SetAngularSwing2Limit(ACM_Locked, 0);
+}
+
+ARope::ARope()
+{
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	Hold = CreateDefaultSubobject<UPhysicsConstraintComponent>(TEXT("Hold"));
+	Hold->SetupAttachment(RootComponent);
+}
+
 static FString Near(const FVector& At)
 {
 	return FString::Printf(TEXT("%d %d %d"), FMath::RoundToInt32(At.X), FMath::RoundToInt32(At.Y), FMath::RoundToInt32(At.Z));
@@ -198,4 +216,35 @@ void AGazer::Look()
 		Neck->SetOrientationDriveSLERP(false);
 		Neck->SetAngularVelocityDriveSLERP(false);
 	}
+}
+
+void ASash::Slide()
+{
+	Ticks++;
+	const float Is = GetActorLocation().Y - 4000;
+	Farthest = FMath::Max(Farthest, Is);
+	if (Ticks == 1)
+	{
+		Rail->SetConstrainedComponents(Box, NAME_None, Frame->Box, NAME_None);
+		Rail->SetLinearYLimit(LCM_Limited, 200);
+		Rail->SetLinearPositionDrive(false, true, false);
+		Rail->SetLinearVelocityDrive(false, true, false);
+		Rail->SetLinearDriveParams(400, 40, 0);
+		Rail->SetLinearPositionTarget(FVector(0, 100, 0));
+	}
+	if (Ticks == 16) UE_LOG(LogTemp, Display, TEXT("sash: a quarter second on it's at %.0f"), Is);
+	if (Ticks == 90) UE_LOG(LogTemp, Display, TEXT("sash: it stands at %.0f, and was no farther than %.0f"), Is, Farthest);
+}
+
+void ARope::Hang()
+{
+	Ticks++;
+	if (Ticks == 1) Hold->SetConstrainedComponents(Crate->Box, NAME_None, Hook->Box, NAME_None);
+	if (Ticks == 60) Destroy();
+}
+
+void ALantern::Hangs()
+{
+	Ticks++;
+	if (Ticks == 60 || Ticks == 90) UE_LOG(LogTemp, Display, TEXT("rope: its crate is at %.0f"), GetActorLocation().Z);
 }

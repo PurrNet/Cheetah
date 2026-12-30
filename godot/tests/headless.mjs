@@ -1,9 +1,9 @@
 // A project set up with no editor, as a developer's CI or an agent does it, held to a clean console: the plugin turned
 // on in project.godot and no `Purr` autoload, the game built by a script, a test that adds the main scene itself, a
 // run, the editor. Every launch ends with no script error, no leak at exit and no message for a cause that isn't
-// there. The project has two simulated scripts ordered against one another, a
-// field made by its initialiser (`Label.new()`), and a class_name for each of the addon's inner classes. Then a copy of
-// the addon unpacked inside the addon is said, with what to delete.
+// there. The project has two simulated scripts ordered against one another, a field made by its initialiser
+// (`Label.new()`), and a class_name for each of the addon's inner classes, which don't name each other in a circle. Then a
+// copy of the addon unpacked inside the addon is said, with what to delete.
 //
 //   node godot/tests/headless.mjs --godot <Godot console executable> --addon <the addon> --purr <purr> --work <folder>
 
@@ -23,6 +23,16 @@ for (const needed of ["godot", "addon", "work", "purr"]) if (!values[needed]) fa
 const work = resolve(values.work), project = join(work, "project"), twice = join(work, "twice");
 const addon = resolve(values.addon);
 
+// The inner classes of a script that name each other in a circle, which Godot 4.5.2 crashed on in 5 of 100 runs as it quit
+function circle(code) {
+    const parts = code.replaceAll("\r", "").replace(/"(?:[^"\\\n]|\\.)*"|#[^\n]*/g, "").split(/^class (\w+)/m), classes = new Map();
+    for (let i = 1; i < parts.length; i += 2) classes.set(parts[i], parts[i + 1].split(/^(?=\S)/m)[0]); // (its own lines)
+    const names = (name) => [...classes.keys()].filter((other) => other !== name && new RegExp(`(?<![\\w.])${other}\\b`).test(classes.get(name)));
+    const from = (at, path) => path.includes(at) ? [...path.slice(path.indexOf(at)), at] : names(at).map((next) => from(next, [...path, at])).find(Boolean);
+    return [...classes.keys()].map((name) => from(name, [])).find(Boolean);
+}
+if (circle("class A:\n\tvar b: B\n\n\nclass B extends C:\n\tpass\n\n\nclass C:\n\tvar a := A.new()\n")?.join() !== "A,B,C,A") fail("a circle isn't found");
+
 // The addon's inner classes, each a name a project may give its own class, but for those the addon gives a class of its
 // own (Match): a project's second one is Godot's own error
 const inner = new Set(), taken = new Set();
@@ -34,6 +44,8 @@ const inner = new Set(), taken = new Set();
             const text = readFileSync(path, "utf8");
             for (const m of text.matchAll(/^\s*class _?([A-Z][A-Za-z0-9]*)/gm)) inner.add(m[1]);
             for (const m of text.matchAll(/^class_name (\w+)/gm)) taken.add(m[1]);
+            const round = circle(text);
+            if (round) fail(`${path}: its inner classes name each other in a circle: ${round.join(" -> ")}`);
         }
     }
 })(addon);

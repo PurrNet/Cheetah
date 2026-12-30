@@ -1306,6 +1306,7 @@ void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 	context.maxLinearVelocity = world->maxLinearSpeed;
 	context.enableWarmStarting = world->enableWarmStarting;
 	context.measures = measures;
+	context.dampOnce = b3GetDampOnce();
 
 	// Narrow phase : update contacts
 	{

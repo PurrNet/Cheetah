@@ -13,6 +13,7 @@
 #include "K2Node_MapForEach.h"
 #include "K2Node_MatchCommand.h"
 #include "K2Node_MatchEvent.h"
+#include "K2Node_PacketEvent.h"
 #include "K2Node_SetFieldsInStruct.h"
 #include "K2Node_SetForEach.h"
 #include "K2Node_StateMachine.h"
@@ -134,6 +135,10 @@ FString FPurrGraphWriter::Before(const UEdGraphPin* Pin)
 	if (const UK2Node_MatchEvent* Is = Cast<UK2Node_MatchEvent>(Node); Is && Is->Hears == EMatchHeard::Input)
 	{
 		return Fail(Node, TEXT("What reads its Input runs in other ticks too, each with an input of its own. Set a variable to the part of Input you need, and read the variable there."));
+	}
+	if (Node->IsA<UK2Node_PacketEvent>())
+	{
+		return Fail(Node, FString::Printf(TEXT("A packet is outside the match and only some machines have it, so a simulated graph can't read its '%s'. What the match should have, a player sends it: wire a Custom Event to a Match Command node, and call that event here."), *Name));
 	}
 	if (!StandardMacro(Node).IsNone() || Node->IsA<UK2Node_MapForEach>() || Node->IsA<UK2Node_SetForEach>() || Node->IsA<UK2Node_ForEachElementInEnum>())
 	{

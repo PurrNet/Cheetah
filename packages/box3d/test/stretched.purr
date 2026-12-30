@@ -1,0 +1,51 @@
+using Box3D;
+
+// Cars moved from one tick to the next to another place, their wheels left behind (stretched_test.c): a body and its wheels on each kind
+// of joint, a road for each, moved at tick 60 as far as `moves` says.
+scene Main { }
+
+enum Kind { Wheel, Slider, Hinge, Weld, Distance }
+
+singleton Cars
+{
+    List<Entity> bodies;
+    List<Entity> wheels; // Four a car
+    List<float> moves;
+    int tick;
+}
+
+event(EarlySpawned) Setup(with Main, mut Cars cars)
+{
+    List<float> moves = [5.0, 8.0, 12.0, 20.0, 100.0];
+    var upright = quaternion(0, 0, 0.70710678, 0.70710678);
+    for (var i = 0; i < 25; i++)
+    {
+        var kind = Kind(i / 5);
+        float y = float(i) * 40;
+        cars.moves.Add(moves[i % 5]);
+        Spawn(Body { type = BodyType.Static, position = float3(0, y - 0.5, 0) }, Box { size = float3(600, 1, 100) });
+        var body = Spawn(Body { position = float3(0, y + 0.9, 0) }, Box { size = float3(3, 0.6, 1), density = 100 });
+        cars.bodies.Add(body);
+        foreach (var x in [-1.0, 1.0])
+            foreach (var z in [-0.6, 0.6])
+            {
+                var wheel = Spawn(Body { position = float3(x, y + 0.4, z) }, Sphere { radius = 0.4, density = 50 });
+                cars.wheels.Add(wheel);
+                var joint = Joint { a = body, b = wheel, anchorA = float3(x, -0.5, z), rotationA = upright, rotationB = upright };
+                if (kind == Kind.Wheel) Spawn(joint, WheelJoint { suspensionHertz = 4, enableSuspensionLimit = true, lowerSuspensionLimit = -0.2, upperSuspensionLimit = 0.2 });
+                if (kind == Kind.Slider) Spawn(joint, PrismaticJoint { enableLimit = true, lowerTranslation = -0.2, upperTranslation = 0.2 });
+                if (kind == Kind.Hinge) Spawn(joint, RevoluteJoint);
+                if (kind == Kind.Weld) Spawn(joint, WeldJoint);
+                if (kind == Kind.Distance) Spawn(joint, DistanceJoint { length = 0.1 });
+            }
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Move(mut Cars cars, mut World world)
+{
+    cars.tick += 1;
+    if (cars.tick != 60) return;
+    for (var i = 0; i < cars.bodies.count; i++)
+        world.Edit<Body>(cars.bodies[i], body) { body.position.x += cars.moves[i]; }
+}

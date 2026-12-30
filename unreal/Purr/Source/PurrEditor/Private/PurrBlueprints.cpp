@@ -16,6 +16,7 @@
 #include "K2Node_MatchCommand.h"
 #include "K2Node_MatchEvent.h"
 #include "K2Node_MatchViewCall.h"
+#include "K2Node_PacketEvent.h"
 #include "K2Node_StateMachine.h"
 #include "K2Node_Timeline.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -529,6 +530,10 @@ FPurrBlueprints::ERuns FPurrBlueprints::WhoRuns(const UClass* Class, const UEdGr
 	if (const UK2Node_MatchEvent* Heard = Cast<UK2Node_MatchEvent>(Event))
 	{
 		return Heard->bLocal ? ERuns::Machine : ERuns::Match;
+	}
+	if (Event->IsA<UK2Node_PacketEvent>())
+	{
+		return ERuns::Machine;
 	}
 	const FName Name = CastChecked<UK2Node_Event>(Event)->GetFunctionName();
 	const bool bMatch = Known.Contains({ Class, Name }) || Algo::AnyOf(SimulatedEvents, [Name](const FSimulatedEvent& Is) { return Name == Is.Name; });

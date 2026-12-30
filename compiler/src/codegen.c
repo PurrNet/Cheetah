@@ -505,7 +505,10 @@ typedef struct qmut_entry {
     const char *id;
     bool unconditional;
     bool hoisted;
+    bool blocks; // Where it's hoisted, its rows go into their lanes ROW_BLOCK at a time (rows_in_blocks)
 } qmut_entry;
+
+#define ROW_BLOCK 16
 
 static bool stmt_writes_component(const stmt *s, const decl *comp);
 static bool edit_alone(const stmt *block, const decl *comp);
@@ -10076,7 +10079,6 @@ static void gen_world_edit(gen *g, const expr *e)
     sb_printf(o, "%spurr_entity %s = ", added ? "" : "const ", entity);
     gen_call_entity(g, o, e, own ? NULL : through_tested(g, e));
     sb_put(o, ";\n");
-    line(g, o, "%s %s;", name, row);
     const decl *tested = place ? through_tested(g, e) : NULL;
     // Direct-row Edit<T>(row.entity, binding) inside a sequential canonical query foreach:
     // reuses the loop's known archetype/chunk/row and chunk-cached column pointers, loading only
@@ -10093,6 +10095,12 @@ static void gen_world_edit(gen *g, const expr *e)
             if (g->qrow_muts[mi].comp == d) { qmut = &g->qrow_muts[mi]; break; }
         }
     }
+    const bool blocks = qmut && qmut->hoisted && qmut->blocks;
+    if (blocks) { // The row is the block's next
+        sb at = {0};
+        sb_printf(&at, "purr_block_%s[purr_blocked_%s]", qmut->id, qmut->id);
+        row = at.data;
+    } else line(g, o, "%s %s;", name, row);
     if (qmut) {
         const int a = g->qrow_arch;
         const int lanes = comp_lanes(d), width = comp_width(d);
@@ -10121,7 +10129,11 @@ static void gen_world_edit(gen *g, const expr *e)
         line(g, o, "(void)%s; (void)%s;", owner_name(g, binding, "entity"), owner_name(g, binding, "world"));
         sb store = {0};
         if (wmask) {
-            if (qmut->hoisted) {
+            if (blocks) {
+                sb_printf(&store, "if (%s) %s = *%s; if (++purr_blocked_%s == %du) { purr_lanes_scatter_rows(purr_qh->changed_%s, purr_qi - %du, purr_block_%s, %du,"
+                                  " sizeof(%s), UINT64_C(0x%llx)); purr_blocked_%s = 0; }",
+                          active, row, active, qmut->id, ROW_BLOCK, qmut->id, ROW_BLOCK - 1, qmut->id, ROW_BLOCK, name, (unsigned long long)wmask, qmut->id);
+            } else if (qmut->hoisted) {
                 sb_printf(&store, "purr_scatter_some_%s(purr_qh->changed_%s, purr_qi, %s, UINT64_C(0x%llx));",
                           name, qmut->id, value, (unsigned long long)wmask);
             } else {
@@ -12951,13 +12963,17 @@ static void gen_list_helpers(gen *g, const bool bodies)
         sb_printf(o, "PURR_HELPER int32_t purr_list%d_ccount(purr_list_cache *cache, const purr_list l)\n{\n"
                      "    return purr_list_cached_count(cache, l, sizeof(%s));\n}\n\n", k, sz);
         if (loop_viewed(e)) { // Through a loop's view (purr_list_loop): the list is the view's, found before the loop
+            const bool whole = e.kind == TY_STRUCT;
             sb_printf(o, "static const %s purr_list%d_lzero = {0};\n", ec, k);
             sb_printf(o, "PURR_HELPER __attribute__((always_inline)) %s purr_list%d_lget(purr_list_loop *v, const %s *flat, const uint32_t count, const purr_list l, const int32_t i)\n{\n"
-                         "    (void)l;\n"
-                         "    if (__builtin_expect((uint32_t)i >= count, 0)) return (%s){0};\n"
+                         "%s", vc, k, ec, whole ? "" : "    (void)l;\n");
+            // (A struct is copied from the one place it's found to be in. Returned from three, clang took it apart into
+            // its numbers, which met again one by one: 60 instructions for 48 bytes that are three moves)
+            if (whole) sb_printf(o, "    return *purr_list%d_lat(v, flat, count, l, i);\n}\n\n", k);
+            else sb_printf(o, "    if (__builtin_expect((uint32_t)i >= count, 0)) return (%s){0};\n"
                          "    if (__builtin_expect(flat != NULL, 1)) return flat[(uint32_t)i];\n"
                          "    return *(const %s *)purr_list_loop_at_chunked_cold(v, i, sizeof(%s));\n}\n\n",
-                      vc, k, ec, ec, ec, sz);
+                      ec, ec, sz);
             sb_printf(o, "PURR_HELPER __attribute__((always_inline)) const %s *purr_list%d_lat(purr_list_loop *v, const %s *flat, const uint32_t count, const purr_list l, const int32_t i)\n{\n"
                          "    (void)l;\n"
                          "    if (__builtin_expect((uint32_t)i >= count, 0)) return &purr_list%d_lzero;\n"
@@ -12976,10 +12992,11 @@ static void gen_list_helpers(gen *g, const bool bodies)
                          "    %s *p = (%s *)purr_list_loop_at_mut_cold(v, i, sizeof(%s));\n    if (p) *p = value;\n}\n\n",
                       k, ec, vc, ec, ec, sz);
             // Keep borrowed-buffer access static inline in every split object that uses it.
-            sb_printf(o, "PURR_INLINE_HELPER %s purr_list%d_flget(const %s *flat, const uint32_t count, const purr_list l, const int32_t i)\n{\n"
-                         "    (void)l;\n"
+            sb_printf(o, "PURR_INLINE_HELPER %s purr_list%d_flget(const %s *flat, const uint32_t count, const purr_list l, const int32_t i)\n{\n", vc, k, ec);
+            if (whole) sb_printf(o, "    return *purr_list%d_flat(flat, count, l, i);\n}\n\n", k);
+            else sb_printf(o, "    (void)l;\n"
                          "    if (__builtin_expect((uint32_t)i >= count, 0)) return (%s){0};\n"
-                         "    return flat[(uint32_t)i];\n}\n\n", vc, k, ec, ec);
+                         "    return flat[(uint32_t)i];\n}\n\n", ec);
             sb_printf(o, "PURR_INLINE_HELPER const %s *purr_list%d_flat(const %s *flat, const uint32_t count, const purr_list l, const int32_t i)\n{\n"
                          "    (void)l;\n"
                          "    if (__builtin_expect((uint32_t)i >= count, 0)) return &purr_list%d_lzero;\n"
@@ -22139,6 +22156,72 @@ static bool stmt_writes_component_outside_qrow(const stmt *s, const decl *comp, 
     }
 }
 
+// A component written this wide goes into its lanes ROW_BLOCK rows at a time (purr_lanes_scatter_rows). A row at a time is
+// a place for each lane, more than a processor has registers for or follows ahead of: an arena of 1,024 actors of 27
+// lanes took 18.5 us to put back so, and 12 us in blocks. Of 8, 16 and 32 rows, 16 is a cache line of a lane.
+#define ROW_BLOCK_LANES_LEAST 16
+
+// Whether the statements of a query's loop do no more with `comp`, or with anything that could look at it, than change
+// it in one Edit of the row's own, whose rows can then go into their lanes a little later: nobody is there to miss them.
+// Counts its Edits in `edits`; other components may have theirs. A list of what may be there: what isn't on it may look.
+static bool edit_unseen(const stmt *s, const decl *comp, int *edits)
+{
+    if (!s) return true;
+    switch (s->kind) {
+    case S_BLOCK:
+        for (int i = 0; i < s->stmts.count; i++) if (!edit_unseen(s->stmts.items[i], comp, edits)) return false;
+        return true;
+    case S_IF:
+        return pure_followed_expr(s->cond) && !expr_reaches_component(s->cond, comp, true)
+            && edit_unseen(s->then_stmt, comp, edits) && edit_unseen(s->else_stmt, comp, edits);
+    case S_VAR:
+        return pure_followed_expr(s->value) && !expr_reaches_component(s->value, comp, true);
+    case S_ASSIGN:
+        return !s->property_set && (!s->operator_decl || s->operator_decl->pure)
+            && pure_followed_expr(s->target) && !expr_reaches_component(s->target, comp, true)
+            && pure_followed_expr(s->value) && !expr_reaches_component(s->value, comp, true);
+    case S_EXPR: {
+        const expr *e = s->value;
+        if (!e || e->call != CALL_WORLD || !str_eq_c(e->name, "Edit") || !e->type_decl || !e->block || !e->args.count) return false;
+        for (int i = 1; i < e->args.count; i++) if (e->args.items[i]->kind != E_NAME) return false; // What the block calls it
+        if (e->type_decl == comp) (*edits)++;
+        return pure_followed_expr(e->args.items[0]) && !expr_reaches_component(e->args.items[0], comp, true) && edit_unseen(e->block, comp, edits);
+    }
+    default:
+        return false;
+    }
+}
+
+static bool rows_in_blocks(const qmut_entry *m, const stmt *body)
+{
+    int edits = 0;
+    return m->unconditional && comp_width(m->comp) == 4 && __builtin_popcountll(m->write_mask) >= ROW_BLOCK_LANES_LEAST
+        && edit_unseen(body, m->comp, &edits) && edits == 1;
+}
+
+// The blocks (rows_in_blocks) a run of rows is changed in, empty; or with `end`, the row after the last one changed, what
+// the last of them has put into its lanes
+static void gen_row_blocks(gen *g, const qmut_entry *m, const int count, const char *end)
+{
+    sb *o = &g->c;
+    for (int i = 0; i < count; i++) {
+        if (!m[i].hoisted || !m[i].blocks) continue;
+        const char *name = type_cname(m[i].comp);
+        if (!end) {
+            line(g, o, "%s purr_block_%s[%d]; // The rows changed and not in their lanes yet, %d at a time", name, m[i].id, ROW_BLOCK, ROW_BLOCK);
+            line(g, o, "uint32_t purr_blocked_%s = 0;", m[i].id);
+            continue;
+        }
+        line(g, o, "if (purr_blocked_%s) {", m[i].id);
+        g->indent++;
+        line(g, o, "purr_lanes_scatter_rows(purr_qh->changed_%s, %s - purr_blocked_%s, purr_block_%s, purr_blocked_%s, sizeof(%s), UINT64_C(0x%llx));",
+             m[i].id, end, m[i].id, m[i].id, m[i].id, name, (unsigned long long)m[i].write_mask);
+        line(g, o, "purr_blocked_%s = 0;", m[i].id);
+        g->indent--;
+        line(g, o, "}");
+    }
+}
+
 static void collect_qrow_edits_stmt(gen *g, const stmt *s, const str qvar, const str qent,
                                     qmut_entry *out, int *count, const int cap);
 
@@ -22412,6 +22495,7 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
             qmuts[mi].id = made_up(g, "qm");
             qmuts[mi].unconditional = qmut_unconditional_in(s->then_stmt, s->name, row->fields.items[0].name, qmuts[mi].comp);
             qmuts[mi].hoisted = false;
+            qmuts[mi].blocks = rows_in_blocks(&qmuts[mi], s->then_stmt);
             qmuts[kept++] = qmuts[mi];
         }
         qmut_count = kept;
@@ -22720,13 +22804,26 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
                 }
                 g->indent++;
             }
+            gen_row_blocks(g, qmuts, qmut_count, NULL);
             if (use_spans) line(g, o, "for (uint32_t purr_qi = purr_qfrom; purr_qi < purr_qn; purr_qi++) {");
             else if (by_key) line(g, o, "{");
             else if (canonical) line(g, o, "for (uint32_t purr_qi = purr_qn - 1u; purr_qi < purr_qn; purr_qi++) {");
             else line(g, o, "for (uint32_t purr_qi = 0; purr_qi < purr_qn; purr_qi++) {");
             g->indent++;
             if (row_asked) line(g, o, "if (purr_row_gone(&purr_qe[purr_qi])) continue; // A hole (purr_table_remove)");
-            else if (!by_key) line(g, o, "if (purr_qholes && purr_row_gone(&purr_qe[purr_qi])) continue; // A hole (purr_table_remove)");
+            else if (!by_key) {
+                bool blocks = false;
+                for (int mi = 0; mi < qmut_count; mi++) blocks = blocks || (qmuts[mi].hoisted && qmuts[mi].blocks);
+                if (!blocks) line(g, o, "if (purr_qholes && purr_row_gone(&purr_qe[purr_qi])) continue; // A hole (purr_table_remove)");
+                else {
+                    line(g, o, "if (purr_qholes && purr_row_gone(&purr_qe[purr_qi])) { // A hole (purr_table_remove)");
+                    g->indent++;
+                    gen_row_blocks(g, qmuts, qmut_count, "purr_qi");
+                    line(g, o, "continue;");
+                    g->indent--;
+                    line(g, o, "}");
+                }
+            }
             for (int c = 0; once && c < g->prog->components.count; c++) {
                 if (!query_asks_rows(g, selection, c)) continue;
                 if (by_key) {
@@ -22930,6 +23027,7 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
             }
             g->indent--;
             line(g, o, "}");
+            gen_row_blocks(g, qmuts, qmut_count, "purr_qn");
             if (qversion_flat) g->indent--;
         }
         if (qversion_flat) line(g, o, "}");

@@ -18,10 +18,28 @@ namespace PurrNet.Cheetah.CSharp
         // The lines already said, so a line that names the field twice, or holds another line that does, is said once
         readonly HashSet<SyntaxNode> localFieldLines = new HashSet<SyntaxNode>();
 
+        // A [Local] field of a number the match has no type for (`[Local] ushort sequence`): it is this machine's alone,
+        // so it stays plain C#'s own, and a line the match runs is refused as with any other [Local] field
+        static bool IsLocalNumber(ISymbol member, ITypeSymbol type)
+        {
+            switch (type.SpecialType)
+            {
+                case SpecialType.System_SByte:
+                case SpecialType.System_Int16:
+                case SpecialType.System_UInt16:
+                case SpecialType.System_UInt32:
+                case SpecialType.System_UInt64:
+                    return IsLocalMember(member);
+                default:
+                    return false;
+            }
+        }
+
         // `highScore` on a line of a [Simulate], [On<T>] or [Command] method, where it is a [Local] field. Null where it isn't
         string LocalFieldNamed(SyntaxNode at, ISymbol symbol)
         {
-            if (localCode || code?.Method == null || !IsMatchCode() || FieldKind(symbol) != "local")
+            if (localCode || code?.Method == null || !IsMatchCode()
+                || FieldKind(symbol) != "local" && !IsLocalNumber(symbol, symbol is IFieldSymbol f ? f.Type : ((IPropertySymbol)symbol).Type))
                 return null;
             var line = at.AncestorsAndSelf().OfType<StatementSyntax>().FirstOrDefault(s => !(s is BlockSyntax)) ?? (SyntaxNode)at;
             if (line.AncestorsAndSelf().Any(localFieldLines.Contains))

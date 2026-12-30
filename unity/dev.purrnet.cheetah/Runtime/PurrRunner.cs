@@ -1125,6 +1125,7 @@ namespace PurrNet.Cheetah.Unity
             }
             holdsStarts = ReadStartScenes(); // The scenes open, which its matches start with
             embed = Create();
+            gameMade = ++gamesMade;
             profilingApplied = false; // A new embed measures nothing until it's told
             takesCodesSaid = null;    // ...and knows nothing of the network's codes
             smoothingApplied = 1f;
@@ -1878,6 +1879,7 @@ namespace PurrNet.Cheetah.Unity
             // Manager callbacks may inspect this frame's views, leave or start another room.
             if (embed != IntPtr.Zero && networkNow is IConsensusNetwork consensus) consensus.Applied(this, in statusNow);
             HearSession();
+            if (enabled && embed != IntPtr.Zero) PacketsFrame?.Invoke();
             if (!enabled || embed == IntPtr.Zero) return; // A handler may have ended the runner
             if (dedicatedConnect && state != PurrSessionState.Offline) dedicatedSeenActive = true;
             // The network the game started with ended, and the match with it: the game ends too, and the runner

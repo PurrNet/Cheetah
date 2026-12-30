@@ -802,8 +802,11 @@ field in `[On<Events.EarlySpawned>]`, `[On<Events.Spawned>]` or a `[Simulate]` m
 :::godot godot-csharp
 Add Godot's 2D joints to your scene. Set Node A and Node B to bodies in that scene, or leave one empty to
 anchor the other body to the world. The build reads the joints and their settings from the scene. To bring
-in a joint during play, instantiate a packed scene with a simulated root containing the joint and its bodies. Simulated code
-can't add, remove or retarget an individual joint on existing bodies.
+in a joint during play, instantiate a packed scene with a simulated root containing the joint and its bodies. A joint goes with
+the simulated node it's under: free that node, and what hung from it falls. One under a body it joins goes with that body
+alone, and a `RigidBody2D` isn't freed with what it's under, except with the root of a scene your code made: free the body
+itself. In a C# match with [`shards`](settings.md), a joint goes with no node. Other than that, simulated code can't add,
+remove or retarget an individual joint on existing bodies.
 
 | Joint | In the match |
 |---|---|

@@ -10,6 +10,7 @@
 #include "Curves/CurveBase.h"
 #include "EdGraph/EdGraph.h"
 #include "Engine/LevelStreaming.h"
+#include "GameFramework/Pawn.h"
 #include "InputAction.h"
 #include "EdGraph/EdGraphPin.h"
 #include "EdGraphSchema_K2.h"
@@ -47,6 +48,7 @@
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "NavAreas/NavArea.h"
 #include "NavModifierComponent.h"
+#include "NavigationSystem.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PurrAnimator.h"
 #include "PurrAssetRows.h"
@@ -57,6 +59,7 @@
 #include "PurrGraphForms.h"
 #include "PurrNames.h"
 #include "PurrNodes.h"
+#include "PurrPacketNodes.h"
 #include "PurrWheel.h"
 #include "Simulated.h"
 #include "SourceCodeNavigation.h"
@@ -1101,7 +1104,8 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 	{
 		const FString Said = Name.ToString();
 		const bool bSystem = Of == UKismetSystemLibrary::StaticClass(); // (a Widget has a Set Visibility too, which isn't the match's)
-		if (const FString Own = bSystem || Of == APlayerController::StaticClass() ? OwnNode(Function) : FString(); !Own.IsEmpty())
+		const bool bAsks = bSystem || Of == APlayerController::StaticClass() || Of == AController::StaticClass() || Of == APawn::StaticClass() || Of == UNavigationSystemV1::StaticClass();
+		if (const FString Own = bAsks ? OwnNode(Function) : FString(); !Own.IsEmpty())
 		{
 			return Fail(Node, FString::Printf(TEXT("It asks this machine alone. Use %s, which asks the match."), *Own));
 		}
@@ -1110,6 +1114,7 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 			return Fail(Node, FString::Printf(TEXT("It's this machine's time. Use %s, which is the same on every machine."), Own));
 		}
 		return Fail(Node, Of == UPurrInputNodes::StaticClass() ? TEXT("This machine sets its player's input: put Set Input in Event Tick, or after an input event. A simulated graph reads it from the Simulated Tick node that has the struct's name.")
+			: Of == UPurrPacketNodes::StaticClass() ? TEXT("Every machine runs this graph, so each would send one. Use Match Send for what everyone should see or hear, which never gets lost. A packet is this machine's own: put Send Packet in Event Tick, or after an input event.")
 			: Said.Contains(TEXT("SpawnActor")) ? TEXT("Spawn with Match Spawn, so every machine has it.")
 			: Said == TEXT("PrintText") ? TEXT("The match has no Text. Use Print String.")
 			: bSystem && (Said.Contains(TEXT("TraceSingle")) || Said.Contains(TEXT("TraceMulti")) || Said.Contains(TEXT("Overlap")))

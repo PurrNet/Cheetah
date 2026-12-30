@@ -84,7 +84,8 @@ typedef struct lay_region {
     char name[64], host[256]; // `host` and `port`: its relay's WebSocket, "" for unsaid
     double port;
     uint32_t ping;     // 0 once answered or let go
-    uint32_t answered; // Which one it was to answer, from 1: 0 for not yet, or never
+    bool answered;     // Its ping was
+    double took;       // ...in so many seconds, however late this program read it
     bool asked;        // It was asked for this room
 } lay_region;
 
@@ -367,8 +368,10 @@ static void begin(lay_room *r)
 static void unreachable(lay_room *r, const char *doing)
 {
     char why[PURR_MESSAGE_BYTES];
-    snprintf(why, sizeof why, "PurrLay at %.100s didn't answer while %s. Check the network connection and try again.",
-             r->balancer, doing);
+    const char *insecure = loopback(r->balancer) ? NULL : lay_insecure();
+    if (insecure) snprintf(why, sizeof why, "Online rooms need a secure connection. %s.", insecure);
+    else snprintf(why, sizeof why, "PurrLay at %.100s didn't answer while %s. Check the network connection and try again.",
+                  r->balancer, doing);
     fail(r, why);
 }
 
@@ -473,13 +476,17 @@ static void hear_pings(lay_room *r)
         int32_t status = 0;
         char *text = NULL;
         if (!g->ping) continue;
+        const double took = lay_took(g->ping);
         if (!lay_got(g->ping, &status, &text)) {
             r->pinging = true;
             continue;
         }
         free(text);
         g->ping = 0;
-        if (status == 200) g->answered = ++r->answers;
+        if (status != 200) continue;
+        g->answered = true;
+        g->took = took;
+        r->answers++;
     }
     if (r->pinging && lay_now() - r->pinged > PING_SECONDS) forget_pings(r);
     if (r->answers == before) return;
@@ -489,7 +496,7 @@ static void hear_pings(lay_room *r)
     known.until = lay_now() + KNOWN_SECONDS;
 }
 
-// Asks the next region for the room: the first to have answered, and those that never did as listed, once no other may
+// Asks the next region for the room: the quickest of those that answered, and those that never did as listed, once no other may
 // still. False when every one was asked.
 static bool ask_region(lay_room *r)
 {
@@ -497,7 +504,7 @@ static bool ask_region(lay_room *r)
     for (uint32_t i = 0; i < r->region_count; i++) {
         const lay_region *g = &r->regions[i];
         if (g->asked || !g->answered) continue;
-        if (!next || g->answered < next->answered) next = g;
+        if (!next || g->took < next->took) next = g;
     }
     if (!next && r->pinging) {
         if (r->stage != REGIONS) go(r, REGIONS);
@@ -760,7 +767,7 @@ static void say_hello(lay_room *r)
     char hello[768], token[65];
     int n = snprintf(hello, sizeof hello,
                      "{\"protocol\":2,\"room\":\"%s\",\"build\":\"%s\",\"create\":%s,\"recovery\":3,\"capacity\":%u,"
-                     "\"inline\":%u,\"rate\":%u,\"snapshotBytes\":%u,\"worlds\":1,\"ready\":1,\"omit\":1,"
+                     "\"inline\":%u,\"rate\":%u,\"snapshotBytes\":%u,\"worlds\":1,\"ready\":1,\"omit\":1,\"packets\":1,"
                      "\"late\":%d%s",
                      r->code, r->build, r->create ? "true" : "false", (unsigned)r->players,
                      (unsigned)INPUT_MOST, (unsigned)r->tick_rate, (unsigned)PURR_CONSENSUS_SNAPSHOT_BYTES,
@@ -1016,8 +1023,10 @@ static void room_send(void *self, const purr_address to, const void *data, const
         if (r->stage >= WELCOME) lay_socket_send(r->socket, runs, sizeof runs);
         return;
     }
-    if (r && !r->failed && r->stage >= WELCOME && size > 2u && size <= PACKET_MOST && m[0] == 0x1bu) {
-        lay_socket_send(r->socket, m, size); // One tool to another: apart from the match's own, which wait for the frame
+    if (r && !r->failed && r->stage >= WELCOME && size <= PACKET_MOST
+        && ((size > 2u && m[0] == 0x1bu) || (size && (m[0] == 0x1fu || m[0] == 0x20u)))) {
+        // One tool to another, and the players' packets: apart from the match's own, which wait for the frame
+        lay_socket_send(r->socket, m, size);
         return;
     }
     // The session's first (0x01, its build) was said to the balancer: only the match's own go to the relay
@@ -1052,7 +1061,7 @@ static uint32_t room_receive(void *self, purr_address *from, void *data, const u
     if (!read_ahead(r) || r->next_size > capacity) return 0;
     const uint32_t size = r->next_size;
     const uint8_t *m = r->next;
-    if (r->stage == WELCOME && m[0] != 0x90u && m[0] != 0x91u) { // Tools may speak before it's in
+    if (r->stage == WELCOME && m[0] != 0x90u && m[0] != 0x91u && m[0] != 0x94u) { // Tools and packets may come before it's in
         // One that keeps no worlds has an older welcome, shorter: a relay on this machine, reached with no ticket
         const bool older = !r->balancer[0] && size >= 20u && (m[1] == 1u || m[1] == 2u);
         if (m[0] != 0x80u || (!older && (size < 56u || m[1] != 3u))) {
@@ -1378,6 +1387,11 @@ uint32_t lay_get(const char *url, const char *headers, const float seconds)
     return purr_web_socket_get(url, headers, seconds);
 }
 
+double lay_took(const uint32_t ticket)
+{
+    return purr_web_io_request_took(ticket);
+}
+
 bool lay_got(const uint32_t ticket, int32_t *status, char **text)
 {
     uint32_t size = 0;
@@ -1453,6 +1467,11 @@ bool lay_unlinked(void)
     return purr_web_socket_unlinked();
 }
 
+const char *lay_insecure(void)
+{
+    return NULL; // The browser's
+}
+
 #else
 
 #include "fetch.h"
@@ -1485,6 +1504,11 @@ struct lay_socket {
 uint32_t lay_get(const char *url, const char *headers, const float seconds)
 {
     return purr_request_direct_begin(url, headers, seconds);
+}
+
+double lay_took(const uint32_t ticket)
+{
+    return purr_request_took(ticket);
 }
 
 bool lay_got(const uint32_t ticket, int32_t *status, char **text)
@@ -1563,6 +1587,11 @@ void lay_project(char *out, const size_t size)
 bool lay_unlinked(void)
 {
     return false;
+}
+
+const char *lay_insecure(void)
+{
+    return rtc_tls_missing();
 }
 
 // What the relay still says to a player who left: its last ticks, which nobody plays, and before them the seat of one who
