@@ -101,9 +101,16 @@ typedef struct system_cost {
 // and as many on another, in turn, so that whatever else goes on is on both:
 // the next one down, the next one up, and one thread, which wakes nobody and
 // so may be quickest where each step down to it is slower. The next trial comes at once while they find better, and
-// after a longer rest each time they don't. Ticks past TRIAL_NS go to all the
-// threads and try nothing, so a trial never costs a tick more than it has to
-// spare.
+// after a longer rest each time they don't.
+//
+// Ticks past TRIAL_MOST_NS go to all the threads and try nothing: threads cost
+// a tick far less than that, so they aren't what makes it long. Those between
+// TRIAL_NS and it are tried too, since the threads alone can take a tick past
+// TRIAL_NS (eight slow cores of a phone: 1.4 ms on all of them, 0.6 ms on one),
+// but such a trial ends at the first tick that takes over twice as long.
+//
+// A way is found for a tick of some work. One with over twice as much starts
+// again from all the threads.
 #define WAYS 5u
 #define TRIAL_TICKS 16u
 #define TRIAL_RUN 4u // As many on one, then on the other: a tick finds the threads as the one before it left them
@@ -111,6 +118,7 @@ typedef struct system_cost {
 #define MOST_REST 2048u
 #define TRIAL_NOISE 0.03 // Two trials of the same differ by as much: more threads have to be quicker by more
 #define TRIAL_NS (2u * (uint64_t)PARALLEL_WORK / WORK_PER_NS)
+#define TRIAL_MOST_NS (4u * TRIAL_NS)
 
 enum { TRY_FEWER, TRY_MORE, TRY_ONE, TRIES };
 
@@ -122,6 +130,7 @@ typedef struct tick_ways {
     uint32_t rest, rested;       // The ticks from one trial to the next, and those there have been
     uint32_t turn;               // What the next trial tries: TRY_FEWER, TRY_MORE or TRY_ONE
     uint64_t last_ns;            // The last tick's
+    uint64_t found_for;          // The work of a tick, as purrc reckons it, when the way there is was found
 } tick_ways;
 
 typedef struct cost_table {
@@ -168,11 +177,16 @@ static uint32_t way_beside(const uint32_t way, const bool fewer, const purr_jobs
 }
 
 // The way the next tick goes.
-static uint32_t way_next(tick_ways *ways, const purr_jobs *jobs)
+static uint32_t way_next(tick_ways *ways, const purr_jobs *jobs, const uint64_t work)
 {
-    if (ways->last_ns > TRIAL_NS) {
+    if (ways->last_ns > TRIAL_MOST_NS) {
         ways->ticks = 0u; // What else there was to a trial went another way
         return 0u;
+    }
+    if (work / 2u > ways->found_for) {
+        ways->way = ways->ticks = ways->rest = ways->rested = 0u;
+        ways->turn = TRY_FEWER;
+        ways->found_for = work;
     }
     if (ways->rested < ways->rest) {
         ways->rested++;
@@ -200,27 +214,39 @@ static double middle(double *const took)
     return (took[TRIAL_TICKS / 2u - 1u] + took[TRIAL_TICKS / 2u]) / 2.0;
 }
 
+// A trial that found nothing better: another comes after a longer rest.
+static void way_stays(tick_ways *ways)
+{
+    ways->ticks = 0u;
+    ways->rested = 0u;
+    ways->turn = (ways->turn + 1u) % TRIES;
+    ways->rest = ways->rest < LEAST_REST ? LEAST_REST : ways->rest < MOST_REST ? ways->rest * 2u : MOST_REST;
+}
+
 // What a tick of this much work took on the way it went. A trial over, ticks
 // go the way it tried if that has fewer threads and isn't slower, or has more
 // and is quicker.
 static void way_seen(tick_ways *ways, const uint64_t ns, const uint64_t work)
 {
-    const bool counts = ways->last_ns <= TRIAL_NS && ways->tried != ways->way && work;
+    const bool counts = ways->last_ns <= TRIAL_MOST_NS && ways->tried != ways->way && work;
     ways->last_ns = ns;
     if (!counts) return;
     const uint32_t run = ways->ticks / TRIAL_RUN;
-    ways->took[run & 1u][run / 2u * TRIAL_RUN + ways->ticks % TRIAL_RUN] = (double)ns / (double)work;
+    const uint32_t at = run / 2u * TRIAL_RUN + ways->ticks % TRIAL_RUN;
+    ways->took[run & 1u][at] = (double)ns / (double)work;
+    if (run & 1u && ns > TRIAL_NS && ways->took[1][at] > ways->took[0][at] * 2.0) {
+        way_stays(ways);
+        return;
+    }
     if (++ways->ticks < 2u * TRIAL_TICKS) return;
-    ways->ticks = 0u;
-    ways->rested = 0u;
+    ways->found_for = work;
     const double here = middle(ways->took[0]), there = middle(ways->took[1]);
     if (ways->tried < ways->way ? there < here * (1.0 - TRIAL_NOISE) : there <= here) {
         ways->way = ways->tried;
-        ways->rest = 0u;
+        ways->ticks = ways->rest = ways->rested = 0u;
         return;
     }
-    ways->turn = (ways->turn + 1u) % TRIES;
-    ways->rest = ways->rest < LEAST_REST ? LEAST_REST : ways->rest < MOST_REST ? ways->rest * 2u : MOST_REST;
+    way_stays(ways);
 }
 
 // A system's work this tick: purrc's reckoning, or what its last ticks' time
@@ -1879,7 +1905,7 @@ void purr_run_systems(void *world, const purr_tick_systems *tick, const purr_job
                 reckoned += work;
             }
             ways = &table->ways;
-            way = way_next(ways, jobs);
+            way = way_next(ways, jobs, reckoned);
             way_began = purr_time_now_ns();
         }
         const uint32_t threads = way_threads(way, jobs->threads);
