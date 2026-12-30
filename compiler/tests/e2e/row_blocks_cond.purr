@@ -1,0 +1,237 @@
+// A loop that edits a wide component unconditionally and only looks at it (or breaks) inside an `if` still puts its
+// rows into their lanes sixteen at a time, flushing waiting rows inside the taken branch before any statement that can
+// look at the component (edit_block_ok / flush_qrow_blocks_before in compiler/src/codegen.c).
+
+struct Arm { float3 at; float reach; }
+
+component Wide
+{
+    int id;
+    float3 place;
+    float3 speed;
+    int kept;
+    float4 turn;
+    int[6] marks;
+    int seen;
+    Arm arm;
+    int last;
+}
+
+component Plain
+{
+    int id;
+    float3 place;
+    float3 speed;
+    int kept;
+    float4 turn;
+    int[6] marks;
+    int seen;
+    Arm arm;
+    int last;
+}
+
+component Few { int a; }
+component Weight { int grams; }
+
+singleton Config { int mode; int stopAt; }
+singleton Sums { int wideShow; int plainShow; int wideBreak; int plainBreak; int uncondSum; }
+
+scene Main { }
+
+void Make(int i)
+{
+    var place = float3(i, i * 2, -i);
+    var speed = float3(1, 0.5, i % 5);
+    var e = Spawn(
+        Wide { id = i, kept = i * 3, place = place, speed = speed, last = i },
+        Plain { id = i, kept = i * 3, place = place, speed = speed, last = i },
+        Few { a = i });
+    if (i < 600 && i % 3 != 0) e.Add(Weight { grams = i });
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 1000; i++) Make(i);
+}
+
+int ObserveWide(World world, Entity cur, Entity prev, bool hasPrev)
+{
+    var cw = world.Get<Wide>(cur);
+    mut var h = cw.seen * 17 + cw.last + int(cw.place.x) + cw.marks[2];
+    if (hasPrev)
+    {
+        var pw = world.Get<Wide>(prev);
+        h = h * 31 + pw.seen + pw.last + int(pw.arm.at.x);
+    }
+    return h;
+}
+
+int ObservePlain(World world, Entity cur, Entity prev, bool hasPrev)
+{
+    var cw = world.Get<Plain>(cur);
+    mut var h = cw.seen * 17 + cw.last + int(cw.place.x) + cw.marks[2];
+    if (hasPrev)
+    {
+        var pw = world.Get<Plain>(prev);
+        h = h * 31 + pw.seen + pw.last + int(pw.arm.at.x);
+    }
+    return h;
+}
+
+// Conditional observation after Edit<Wide>: must use block scatter, flushing only inside the taken `if`
+system CondLook(query (with Wide, Few few) all, mut World world, Config cfg, mut Sums sums)
+{
+    mut var acc = 0;
+    mut Entity prev = default;
+    mut var hasPrev = false;
+    foreach (var row in all)
+    {
+        var a = row.few.a;
+        world.Edit<Wide>(row.entity, w)
+        {
+            w.place = w.place + w.speed * 0.25;
+            w.speed = float3(w.speed.y, w.speed.z, w.speed.x);
+            w.turn = float4(w.speed, w.seen);
+            w.marks = [w.seen, w.id, w.kept + a, w.seen + 1, w.id + 2, w.kept + 3];
+            w.seen = w.seen + 1;
+            w.arm = Arm { at = w.place, reach = w.seen };
+            w.last = w.seen * 7 + a;
+        }
+        if (cfg.mode == 1)
+        {
+            acc = acc * 31 + ObserveWide(world, row.entity, prev, hasPrev);
+        }
+        else if (cfg.mode == 2 && a % 11 == 0)
+        {
+            acc = acc * 31 + ObserveWide(world, row.entity, prev, hasPrev);
+        }
+        prev = row.entity;
+        hasPrev = true;
+    }
+    sums.wideShow = acc;
+}
+
+[After(CondLook)]
+system CondLookPlain(query (with Plain, Few few) all, mut World world, Config cfg, mut Sums sums)
+{
+    mut var acc = 0;
+    mut Entity prev = default;
+    mut var hasPrev = false;
+    foreach (var row in all)
+    {
+        for (int i = 0; i < 0; i++) { }
+        var a = row.few.a;
+        world.Edit<Plain>(row.entity, w)
+        {
+            w.place = w.place + w.speed * 0.25;
+            w.speed = float3(w.speed.y, w.speed.z, w.speed.x);
+            w.turn = float4(w.speed, w.seen);
+            w.marks = [w.seen, w.id, w.kept + a, w.seen + 1, w.id + 2, w.kept + 3];
+            w.seen = w.seen + 1;
+            w.arm = Arm { at = w.place, reach = w.seen };
+            w.last = w.seen * 7 + a;
+        }
+        if (cfg.mode == 1)
+        {
+            acc = acc * 31 + ObservePlain(world, row.entity, prev, hasPrev);
+        }
+        else if (cfg.mode == 2 && a % 11 == 0)
+        {
+            acc = acc * 31 + ObservePlain(world, row.entity, prev, hasPrev);
+        }
+        prev = row.entity;
+        hasPrev = true;
+    }
+    sums.plainShow = acc;
+}
+
+// Conditional break after Edit<Wide>: pending rows including the breaking row must flush before leaving the loop
+[After(CondLookPlain)]
+system CondBreak(query (with Wide, with Few) all, mut World world, Config cfg, mut Sums sums)
+{
+    mut var n = 0;
+    foreach (var row in all)
+    {
+        world.Edit<Wide>(row.entity, w)
+        {
+            w.place = w.place + float3(1, 2, 3);
+            w.speed = w.speed + float3(0.5, 0.25, 0.125);
+            w.turn = float4(w.place, w.last);
+            w.marks = [w.last, w.last + 1, w.last + 2, w.last + 3, w.last + 4, w.last + 5];
+            w.arm = Arm { at = w.place, reach = w.last };
+            w.last = w.last + 1;
+        }
+        n = n + 1;
+        if (cfg.stopAt > 0 && n == cfg.stopAt) break;
+    }
+    sums.wideBreak = n;
+}
+
+[After(CondBreak)]
+system CondBreakPlain(query (with Plain, with Few) all, mut World world, Config cfg, mut Sums sums)
+{
+    mut var n = 0;
+    foreach (var row in all)
+    {
+        for (int i = 0; i < 0; i++) { }
+        world.Edit<Plain>(row.entity, w)
+        {
+            w.place = w.place + float3(1, 2, 3);
+            w.speed = w.speed + float3(0.5, 0.25, 0.125);
+            w.turn = float4(w.place, w.last);
+            w.marks = [w.last, w.last + 1, w.last + 2, w.last + 3, w.last + 4, w.last + 5];
+            w.arm = Arm { at = w.place, reach = w.last };
+            w.last = w.last + 1;
+        }
+        n = n + 1;
+        if (cfg.stopAt > 0 && n == cfg.stopAt) break;
+    }
+    sums.plainBreak = n;
+}
+
+// Unconditional observation after Edit<Wide>: must stay row-by-row
+[After(CondBreakPlain)]
+system UncondLook(query (with Wide) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    mut Entity prev = default;
+    mut var hasPrev = false;
+    foreach (var row in all)
+    {
+        world.Edit<Wide>(row.entity, w)
+        {
+            w.place = w.place + float3(0.25, 0.25, 0.25);
+            w.speed = w.speed + float3(0.125, 0.125, 0.125);
+            w.turn = float4(w.place, w.seen);
+            w.marks = [w.seen, w.id, w.kept, w.seen + 1, w.id + 2, w.kept + 3];
+            w.arm = Arm { at = w.place, reach = w.seen };
+        }
+        acc = acc * 31 + ObserveWide(world, row.entity, prev, hasPrev);
+        prev = row.entity;
+        hasPrev = true;
+    }
+    sums.uncondSum = acc;
+}
+
+[After(CondBreakPlain)]
+system UncondLookPlain(query (with Plain) all, mut World world)
+{
+    foreach (var row in all)
+    {
+        for (int i = 0; i < 0; i++) { }
+        world.Edit<Plain>(row.entity, w)
+        {
+            w.place = w.place + float3(0.25, 0.25, 0.25);
+            w.speed = w.speed + float3(0.125, 0.125, 0.125);
+            w.turn = float4(w.place, w.seen);
+            w.marks = [w.seen, w.id, w.kept, w.seen + 1, w.id + 2, w.kept + 3];
+            w.arm = Arm { at = w.place, reach = w.seen };
+        }
+    }
+}
+
+[After(UncondLook), After(UncondLookPlain)]
+system Leave(Wide wide, Time time)
+{
+    if (time.tick == 2 && wide.id % 9 == 4) this.Destroy();
+}

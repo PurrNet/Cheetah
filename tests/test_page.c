@@ -313,3 +313,36 @@ PURR_TEST(page_try_retain_succeeds_below_limit_and_refuses_at_saturation)
     purr_page_release(p, 1u);
     purr_pages_free();
 }
+
+// Batch release handles NULLs, shared pages, sole-owner pages, non-spare sizes, and spare-pool overflow identically to single releases.
+PURR_TEST(page_release_many_handles_shared_sole_null_and_overflow)
+{
+    enum { N = 400 };
+    purr_page *pages[N];
+    purr_page *kept = purr_page_new(4096u);
+    purr_page *odd = purr_page_new(5000u); // Non-spare size
+    PURR_REQUIRE(kept && odd);
+    memset(purr_page_data(kept), 0x5A, 4096u);
+    purr_page_retain(kept); // refs == 2 (sole-owner fast path 1 -> 2)
+    PURR_CHECK(purr_page_refs(kept) == 2u);
+    purr_page_retain(kept); // refs == 3 (shared path 2 -> 3)
+    PURR_CHECK(purr_page_refs(kept) == 3u);
+
+    for (uint32_t i = 0; i < N; i++) {
+        if (i == 0) pages[i] = NULL;
+        else if (i == 1) pages[i] = kept;
+        else if (i == 2) pages[i] = odd;
+        else pages[i] = purr_page_new(4096u);
+    }
+    purr_page_release_many(pages, N);
+    PURR_CHECK(purr_page_refs(kept) == 2u);
+    PURR_CHECK(((const uint8_t *)purr_page_data(kept))[0] == 0x5Au && ((const uint8_t *)purr_page_data(kept))[4095] == 0x5Au);
+
+    // Full copy (keep == size) leaves every byte intact and releases cleanly via sole-owner path.
+    purr_page *copy = purr_page_own_copy(kept, 1u, 4096u);
+    PURR_CHECK(purr_page_refs(copy) == 1u && purr_page_refs(kept) == 1u);
+    PURR_CHECK(memcmp(purr_page_data(copy), purr_page_data(kept), 4096u) == 0);
+    purr_page_release(copy, 1u);
+    purr_page_release(kept, 1u);
+    purr_pages_free();
+}

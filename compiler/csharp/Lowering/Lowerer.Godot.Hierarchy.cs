@@ -96,7 +96,8 @@ namespace PurrNet.Cheetah.CSharp
             if (GodotAddedNode(call, method) is ExpressionSyntax node)   // (GodotAddedTo)
             {
                 var made = GodotInstantiates(node, f.Model, out var its) ? its : f.Model.GetTypeInfo(node).Type;
-                var of = self ? f.Identity : f.Model.GetTypeInfo(ReceiverOf(call)).Type;
+                var of = self ? f.Identity : ReceiverOf(call) is ExpressionSyntax on ? f.Model.GetTypeInfo(on).Type
+                    : f.Model.GetEnclosingSymbol(call.SpanStart)?.ContainingType;   // (a plain node class's own, which code here may call)
                 bool under = !IsGodotBodyNode(made) && !IsGodotBodyNode(of) && !(method.Name == "AddSibling" && IsGodotComponent(of));
                 if (under && GodotIsMade(node, f.Model) != GodotMade.Never)   // (Godot.PutUnder, Godot.PutBeside)
                 {
@@ -114,7 +115,7 @@ namespace PurrNet.Cheetah.CSharp
                     f.Entity = true;
                 return;
             }
-            if (method.Name == "GetParent" && IsGodotComponent(ReceiverOf(call) is ExpressionSyntax on && !(Strip(on) is ThisExpressionSyntax) ? f.Model.GetTypeInfo(on).Type : f.Identity))
+            if (method.Name == "GetParent" && IsGodotComponent(ReceiverOf(call) is ExpressionSyntax whose && !(Strip(whose) is ThisExpressionSyntax) ? f.Model.GetTypeInfo(whose).Type : f.Identity))
                 f.Entity |= self; // (GodotPartOf: the node it's on is its own entity)
             else if (self)
                 Asks(f, Access.Read);
