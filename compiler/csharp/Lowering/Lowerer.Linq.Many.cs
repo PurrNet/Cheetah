@@ -672,29 +672,44 @@ namespace PurrNet.Cheetah.CSharp
             if (chain.Steps.Any(step => IsOrder(StepName(step, model)))
                 || RangeOf(chain.Source) == null && Expression(chain.Source) == on)
                 return false;
-            // `a.Concat(b)`, `a.Union(b)`: the second is worked out where the first's were added already (one that is a
-            // chain of its own has its loop before the line, and the whole is made first)
-            bool joins = chain.Steps.Count > 0 && StepName(chain.Steps[0], model) is "Concat" or "Union";
-            if (joins && JoinedTo(chain).Any(other => RangeOf(other) == null && (ChainOf(other, model) != null || Expression(other).Contains(on))))
+            if (!SpreadInPlace(chain, on))
                 return false;
             var steps = new LinqChain { Source = chain.Source, Query = chain.Query };
             steps.Steps.AddRange(chain.Steps);
-            var written = Named(() => Handing(steps, () =>
+            AddEach(steps, on, verb, other, depth);
+            return true;
+        }
+
+        // `a.Concat(b)`, `a.Union(b)`: the second is worked out where the first's were added already (one that is a chain
+        // of its own has its loop before the line, and the whole is made first)
+        bool SpreadInPlace(LinqChain chain, string on) => !Joins(chain)
+            || !JoinedTo(chain).Any(other => RangeOf(other) == null && (ChainOf(other, model) != null || Expression(other).Contains(on)));
+
+        bool Joins(LinqChain chain) => chain.Steps.Count > 0 && StepName(chain.Steps[0], model) is "Concat" or "Union";
+
+        // A chain's loops, with the add where a row reaches the end. `adding`: what the chain is given is worked out before
+        // them then, as in C#, where it is a count, which may be of the list that grows.
+        void AddEach(LinqChain chain, string on, string verb, ExpressionSyntax other, int depth)
+        {
+            var written = Named(() => Handing(chain, other, () =>
             {
                 var lines = new List<string>();
-                var element = ChainOpen(steps, lines, null, other);
+                adding = true;
+                var element = ChainOpen(chain, lines, null, other);
+                adding = false;
                 if (element == null)
                     return null;
                 var loop = opened;
                 lines.Add("    " + on + "." + verb + "(" + element.Value + ");");
                 lines.Add("}");
                 lines = Finished(lines, loop, other);
-                return joins ? Joined(steps, lines, loop, other) : lines;
+                return Joins(chain) ? Joined(chain, lines, loop, other) : lines;
             }));
             foreach (var line in written ?? new List<string>())
                 Line(depth, line);
-            return true;
         }
+
+        bool adding;
 
         // ---- `SequenceEqual` ----
 

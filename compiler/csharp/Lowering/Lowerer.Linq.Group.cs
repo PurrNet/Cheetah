@@ -394,7 +394,7 @@ namespace PurrNet.Cheetah.CSharp
             var (saved, made) = (groupLines, groupMade);
             try
             {
-                var lines = Named(() => Handing(chain, () => GroupWrite(chain, other, false, tail =>
+                var lines = Named(() => Handing(chain, null, () => GroupWrite(chain, other, false, tail =>
                 {
                     var written = new List<string>();
                     if (tail.Steps.Any(step => IsOrder(StepName(step, model))))
@@ -407,7 +407,9 @@ namespace PurrNet.Cheetah.CSharp
                         sorted.Add("foreach (var " + each + " in " + list + ") " + on + "." + verb + "(" + each + ");");
                         return sorted;
                     }
+                    adding = true;
                     var element = ChainOpen(tail, written, null, other);
+                    adding = false;
                     if (element == null)
                         return null;
                     var loop = opened;

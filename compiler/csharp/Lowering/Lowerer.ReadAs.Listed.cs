@@ -131,7 +131,7 @@ namespace PurrNet.Cheetah.CSharp
                         made.Write(".ToList(" + ListedMark + ")");
                 }
                 if (ends)
-                    made.Write(" }");
+                    made.Write(" }" + ListedMark);
                 else if (!spread)
                     made.Write(",");
                 if ((spread || ends) && (spread ? !first : elements.Take(i).Any(e => e.RawKind == SpreadElement)))
@@ -146,13 +146,27 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             linq = true;
-            return made.Copy(TextSpan.FromBounds(at, close)).Write("." + end + of + "(" + ListedMark + ")");
+            // (Each in turn, as C# makes a set, and a list or an array with a spread that doesn't say how many it has)
+            bool inTurn = joins && (end == "ToHashSet" || !spreads.All(e => Counted(m.GetTypeInfo(e).Type)));
+            return made.Copy(TextSpan.FromBounds(at, close)).Write("." + end + of + "(" + (inTurn ? ListedInTurn : ListedMark) + ")");
         }
 
-        // In the call that ends such a chain, which the code doesn't have: what is said of it is said of the `[..]`
-        const string ListedMark = "/*[..]*/";
+        // In the call that ends such a chain, which the code doesn't have: what is said of it is said of the `[..]`. After
+        // each array of its own items too
+        const string ListedMark = "/*[..]*/", ListedInTurn = "/*[..] in turn*/";
 
-        static bool OfListed(InvocationExpressionSyntax end) => end != null && end.ArgumentList.OpenParenToken.TrailingTrivia.ToString() == ListedMark;
+        static bool OfListed(InvocationExpressionSyntax end) => end != null && end.ArgumentList.OpenParenToken.TrailingTrivia.ToString() is ListedMark or ListedInTurn;
+
+        // Whether a sequence says how many it has.
+        static bool Counted(ITypeSymbol type)
+        {
+            if (type is IArrayTypeSymbol || type?.SpecialType == SpecialType.System_String || type?.TypeKind == TypeKind.Interface && type.AllInterfaces.Any(Counted))
+                return true;
+            for (; type != null; type = type.BaseType)
+                if (type.GetMembers().Any(member => member is IPropertySymbol { IsStatic: false, Name: "Count" or "Length" }))
+                    return true;
+            return false;
+        }
 
         // The collection C# makes of `listed`: the one it goes into, and a list for an interface. Null for one the
         // simulation has none of. `whole`: `listed`, with the cast that says its type (`(List<int>)[1]`).

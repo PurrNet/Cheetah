@@ -39,7 +39,7 @@ public class Camp : SimulatedIdentity
         foreach (var unit in units) Hire(ref unit.hp);
         Last(ref units[1].hp);
         Beside(ref units[at].hp);
-        Known(byKey[2]);
+        Known(byKey[2]); // expect: PCS0918
         Hire(ref own);
     }
 }
