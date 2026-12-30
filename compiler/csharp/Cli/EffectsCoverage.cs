@@ -82,6 +82,8 @@ static partial class Program
 
     static int EffectsCoverage(string folder, string purrc, bool update)
     {
+        if (!OnlyListedIsHarmless())
+            return 1;
         var purr = File.ReadAllLines(Path.Combine(folder, "purr.txt")).Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => Path.Combine(folder, l)).ToList();
         var game = EffectsPlaces();
         // An error hides the lines that are lost, and a member that isn't the match's hides its errors: until there are none
@@ -133,6 +135,39 @@ static partial class Program
         else if (!SameText(File.ReadAllText(file).Replace("\r\n", "\n"), kept.ToString(), "what is refused for its calls", file))
             return 1;
         return problems.Count == 0 ? 0 : 1;
+    }
+
+    // What does nothing is a list (Lowerer.Lost.Harmless.cs): each name in it is a member there is, and the same names on a
+    // type that isn't in it do something, whoever's it is
+    static bool OnlyListedIsHarmless()
+    {
+        var wrong = new List<string>();
+        var known = new[] { References(), GodotReferences() }.Select(references => CSharpCompilation.Create("Listed", new SyntaxTree[0], references)).ToList();
+        IEnumerable<INamedTypeSymbol> within(INamespaceOrTypeSymbol space) => space.GetMembers().OfType<INamespaceOrTypeSymbol>()
+            .SelectMany(member => (member is INamedTypeSymbol type ? new[] { type } : Enumerable.Empty<INamedTypeSymbol>()).Concat(within(member)));
+        var there = new HashSet<string>(known.SelectMany(host => within(host.GlobalNamespace)).SelectMany(type => type.GetMembers().OfType<IMethodSymbol>().Where(Lowerer.IsHarmless)
+            .SelectMany(method => new[] { method.Name, "*" }).Select(name => Lowerer.NamedInList(type) + "." + name)));
+        wrong.AddRange(Lowerer.HarmlessMembers.Where(member => !there.Contains(member)).Select(member => $"`{member}` is listed as harmless, and no engine has it"));
+        string members = string.Join(" ", Lowerer.HarmlessMembers.Select(member => member.Substring(member.LastIndexOf('.') + 1)).Where(name => name != "*").Distinct()
+            .Select(name => $"public static int {name}(int by) => by; public int {name}() => 1; public static bool {name}<T>(out T found) {{ found = default; return true; }}"));
+        var spaces = Lowerer.HarmlessMembers.Select(member => Regex.Match(member, @"^(System(\.\w+)*|UnityEngine|Unity\.Mathematics|Godot|PurrNet\.Cheetah)(?=\.\w+\.[\w*]+$)").Value).Where(space => space.Length > 0).Distinct();
+        var others = CSharpCompilation.Create("Unlisted", new[] { CSharpSyntaxTree.ParseText(string.Join("\n", spaces.Select(space => $"namespace {space} {{ public class Unlisted {{ {members} }} }}"))) }, known[0].References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var file = new MemoryStream();
+        var made = others.Emit(file);
+        if (!made.Success)
+            throw new InvalidOperationException(string.Join("\n", made.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        file.Position = 0;
+        var unlisted = CSharpCompilation.Create("Uses", new SyntaxTree[0], known[0].References.Append(MetadataReference.CreateFromStream(file)));
+        int asked = 0;
+        foreach (var method in within(unlisted.GlobalNamespace).Where(type => type.Name == "Unlisted").SelectMany(type => type.GetMembers().OfType<IMethodSymbol>()))
+        {
+            asked++;
+            if (Lowerer.IsHarmless(method))
+                wrong.Add($"`{method.ToDisplayString()}` is harmless, and nobody listed it");
+        }
+        foreach (var said in wrong)
+            Console.Error.WriteLine("purr-cs: " + said);
+        return wrong.Count == 0 && asked > 0;
     }
 
     // Lowers every use that isn't refused yet: `refused` is how many are now, each marked with why

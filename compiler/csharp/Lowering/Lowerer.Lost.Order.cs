@@ -231,16 +231,15 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     for (int n = marks; n < witnessed.Count; n++)
                         if (witnessed[n] == effect)
-                            for (int at = text.IndexOf((char)(FirstMark + n % Marks)); at > 0; at = text.IndexOf((char)(FirstMark + n % Marks), at + 1))
-                                if (text[at - 1] == Witness)
-                                {
-                                    // (one call may carry more than one mark: it's one place)
-                                    int end = at + 1;
-                                    while (end < text.Length && text[end] == Witness)
-                                        end += 2;
-                                    if (!places.Contains(end))
-                                        places.Add(end);
-                                }
+                            for (int at = text.IndexOf(MarkOf(n), StringComparison.Ordinal); at >= 0; at = text.IndexOf(MarkOf(n), at + 1, StringComparison.Ordinal))
+                            {
+                                // (one call may carry more than one mark: it's one place)
+                                int end = at + MarkLength;
+                                while (end < text.Length && text[end] == Witness)
+                                    end += MarkLength;
+                                if (!places.Contains(end))
+                                    places.Add(end);
+                            }
                     if (places.Count > 0)
                     {
                         places.Sort();
@@ -290,8 +289,6 @@ namespace PurrNet.Cheetah.CSharp
             return true;
         }
 
-        static readonly HashSet<string> Telling = new HashSet<string> { "Contains", "ContainsKey", "ContainsValue", "IndexOf", "LastIndexOf", "CompareTag", "Equals", "HasState" };
-
         // `Mathf.Max(Next(), 3);`: what it's given does something, and the statement leaves what the engine's member gives,
         // which is all the member does. `line`: its Purr, which may say so
         bool OnlyGives(ExpressionSyntax statement, string line)
@@ -300,7 +297,7 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             if (line.StartsWith("Random.", StringComparison.Ordinal)) // Its next one is another
                 return true;
-            bool gives = OnlyAsks(call) || method.ContainingType.SpecialType == SpecialType.System_String || Telling.Contains(method.Name)
+            bool gives = OnlyAsks(call)
                 || line.StartsWith("Math.", StringComparison.Ordinal) || line[0] == '!' || line[line.Length - 1] != ')';
             return gives && GivenTo(call)?.Any(value => !DoesNothing(value)) == true;
         }

@@ -132,7 +132,127 @@ system Gate_Leaves(Transform transform, mut Gate gate, World world)
 
 event(EarlySpawned) Gate_Setup(with Main)
 {
-    Spawn(Gate, Transform);
+    Spawn(Gate, Guards, Transform);
+}
+
+component Guards
+{
+    int age;
+    int shots;
+    int? may;
+    bool open;
+    string text;
+    Pair pair;
+    List<int> list = [5, 6, 7];
+}
+
+[Tick]
+system Guards_Cases(mut Guards guards)
+{
+    {
+        var value = guards.age;
+        if (value == 1 && Guards_Raise(2))
+        {
+        }
+        else if (value == 1)
+        {
+            guards.shots += 10;
+        }
+    }
+    {
+        var value2 = guards.age;
+        if (Guards_Raise(1))
+        {
+            var years = value2;
+            guards.text = $"{years}";
+        }
+        else
+        {
+            var years = value2;
+            guards.shots = years;
+        }
+    }
+    {
+        var value3 = guards.may;
+        if (value3 != null && Guards_Raise(1))
+        {
+            var there = value3!;
+            guards.shots = there;
+        }
+        else if (value3 == null)
+        {
+            guards.shots = 0;
+        }
+    }
+    {
+        var value4 = guards.age;
+        var value5 = Guards_Next(1);
+        if (value4 == 1 && value5 == 1)
+        {
+            guards.shots = 1;
+        }
+    }
+    {
+        var value6 = guards.pair;
+        if (value6.a == 1 && Guards_Raise(2))
+        {
+        }
+        else if (value6.a == 1)
+        {
+            var b = value6.b;
+            guards.shots = b;
+        }
+    }
+    if (guards.age == 1 && guards.open)
+    {
+    }
+    else if (guards.age == 1 && Guards_Raise(3))
+    {
+    }
+    int years2 = guards.age;
+    if (years2 == 1 && Guards_Raise(3))
+    {
+    }
+    else if (years2 == 1)
+    {
+        guards.shots = years2;
+    }
+}
+
+[Tick]
+system Guards_Arms(mut Guards guards)
+{
+    var value = guards.age;
+    guards.shots = (value == 1 && Guards_Raise(2) ? 5 : value == 1 ? 12 : 0);
+    var value2 = guards.age;
+    guards.shots = (Guards_Raise(2) ? value2 : Guards_Next(1) + value2);
+    var value3 = guards.pair;
+    guards.shots = (Guards_Raise(3) ? value3.a : 0);
+    var value4 = guards.age;
+    if (guards.open && (value4 == 1 && Guards_Raise(2) ? 5 : value4 == 1 ? 12 : 0) > 3) guards.shots = 2;
+}
+
+[Tick]
+system Guards_Unused(mut Guards guards)
+{
+    List<int> one = [Guards_Next(1), Guards_Next(2)]; _ = one;
+    Map<int, int> map = [Guards_Next(1): Guards_Next(2)]; _ = map;
+    List<int> either = guards.open ? [Guards_Next(1)] : []; _ = either;
+    List<int> unused = [Guards_Next(1)]; _ = unused;
+    var years = Guards_Next(2);
+    List<int> unused2 = [Guards_Next(1)]; _ = unused2;
+    List<int> unused3 = [Guards_Next(3)]; _ = unused3;
+    _ = Pair { a = Guards_Next(4) };
+    guards.shots = years;
+}
+
+[Tick]
+system Guards_Texts(mut Guards guards)
+{
+    guards.age = Guards_Next(1);
+    guards.text = "A﷐B" + Guards_Next(2);
+    guards.text = $"﷐{Guards_Next(3)}﷑";
+    guards.text = "a\tb" + Guards_Next(4);
 }
 
 struct Pair
@@ -183,6 +303,20 @@ Entity<Gate> Gate_Found(int by) given (mut Gate gate)
 float3 Gate_Place(int by) given (mut Gate gate)
 {
     return float3(Gate_Bump(by), 0, 0);
+}
+
+bool Guards_Raise(int by) given (mut Guards guards)
+{
+    guards.age += by;
+    guards.may = null;
+    guards.pair = Pair_New(by, guards.age);
+    return by % 2 == 1;
+}
+
+int Guards_Next(int by) given (mut Guards guards)
+{
+    guards.age += by;
+    return by;
 }
 
 Pair Pair_New(int a, int b)

@@ -16,9 +16,14 @@ namespace PurrNet.Cheetah.CSharp
 {
     public sealed partial class Lowerer
     {
-        // A mark is these two characters, of which the first is one no text has: Unicode has none there
-        const char Witness = '\uFDD0';
-        const int FirstMark = 0xE000, Marks = 0x1900;
+        // A mark is the first of these characters and an effect's number in two of the others. No line has the first by
+        // itself: Purr's text can't hold a control character, so a game's never has one here (Escaped)
+        const char Witness = '\u0002';
+        const int FirstMark = 0xE000, Marks = 0x1900, MarkLength = 3;
+
+        static string MarkOf(int n) => new string(new[] { Witness, (char)(FirstMark + n / Marks), (char)(FirstMark + n % Marks) });
+
+        static int MarkedAt(string text, int at) => (text[at + 1] - FirstMark) * Marks + text[at + 2] - FirstMark;
 
         readonly List<ExpressionSyntax> witnessed = new List<ExpressionSyntax>();
         // The effects some line has, those an expression was made of, and what was left out for a reason, with all in it
@@ -57,7 +62,7 @@ namespace PurrNet.Cheetah.CSharp
             tried.Add(e);
             if (text != null && MarkAt(e, text) is int at && at >= 0)
             {
-                text = text.Insert(at, new string(new[] { Witness, (char)(FirstMark + witnessed.Count % Marks) }));
+                text = text.Insert(at, MarkOf(witnessed.Count));
                 witnessed.Add(e);
             }
             // (a call that Purr has as no call: what it reads, of a call that isn't the game's own code)
@@ -87,11 +92,9 @@ namespace PurrNet.Cheetah.CSharp
             int from = 0;
             for (; at >= 0; at = text.IndexOf(Witness, from))
             {
-                // Of those with this mark, the last one made
-                int n = text[at + 1] - FirstMark;
-                came.Add(witnessed[n + (witnessed.Count - 1 - n) / Marks * Marks]);
+                came.Add(witnessed[MarkedAt(text, at)]);
                 plain.Append(text, from, at - from);
-                from = at + 2;
+                from = at + MarkLength;
             }
             return plain.Append(text, from, text.Length - from).ToString();
         }
@@ -100,7 +103,7 @@ namespace PurrNet.Cheetah.CSharp
         static string Bare(string text)
         {
             for (int at; (at = text.IndexOf(Witness)) >= 0;)
-                text = text.Remove(at, 2);
+                text = text.Remove(at, MarkLength);
             return text;
         }
 
@@ -189,29 +192,11 @@ namespace PurrNet.Cheetah.CSharp
                 MarkLost(node, 0);
         }
 
-        // ...of the engine's and .NET's own: those that look something up, or give what's there another way. The first are
-        // how their names begin
-        static readonly string[] LookUps = { "Find", "Get", "Intersect" };
-        static readonly HashSet<string> Asking = new HashSet<string>
-        {
-            "ReadValue", "ScreenPointToRay", "ScreenToWorldPoint", "CompareTo", "Create", "ConvertAll", "Parallel", "Indexed", "For", "Load",
-            "CastMotion", "CreateTimer", "Rewind2D", "Rewind3D",
-        };
-
         // A call that does nothing but work out a value, so that it's the same whether it's made or not
-        bool OnlyAsks(SyntaxNode node)
-        {
-            if (!(node is InvocationExpressionSyntax call))
-                return false;
-            if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol method))
-                return true; // `nameof(...)`
-            if (IsQuiet(method) || method.Name == "TryGetComponent")
-                return true;
-            // (one that fills what it's given does something)
-            if (method.DeclaringSyntaxReferences.Length > 0 || method.Parameters.Any(p => p.RefKind != RefKind.None || p.Type is IArrayTypeSymbol))
-                return false;
-            return method.ContainingType?.ToDisplayString() == "System.Linq.Enumerable" || Asking.Contains(method.Name)
-                || LookUps.Any(name => method.Name.StartsWith(name, StringComparison.Ordinal));
-        }
+        // (Lowerer.Lost.Harmless.cs)
+        bool OnlyAsks(SyntaxNode node) =>
+            node is InvocationExpressionSyntax call && (model.GetSymbolInfo(call).Symbol is IMethodSymbol method ? IsHarmless(method) : IsNameOf(call));
+
+        static bool IsNameOf(InvocationExpressionSyntax call) => call.Expression is IdentifierNameSyntax { Identifier: { ValueText: "nameof" } };
     }
 }

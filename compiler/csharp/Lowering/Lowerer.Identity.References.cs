@@ -1352,26 +1352,6 @@ namespace PurrNet.Cheetah.CSharp
             return node.DescendantNodesAndSelf().Any(n => n is AwaitExpressionSyntax || n is LambdaExpressionSyntax);
         }
 
-        // A call that only works out a value: math, and what asks about a reference.
-        bool IsQuiet(IMethodSymbol method)
-        {
-            var api = ApiOf(method);
-            if (api == Api.GetComponent || api == Api.HasComponent || api == Api.Previous)
-                return true;
-            var owner = method.ContainingType;
-            if (method.DeclaringSyntaxReferences.Length > 0 || IsGenerated(method))
-                return false;
-            string ns = owner.ContainingNamespace?.ToDisplayString() ?? "";
-            if (ns == "Unity.Mathematics")
-                return true;
-            if (ns == "UnityEngine")
-                return method.IsStatic && (owner.Name == "Mathf" || owner.Name.StartsWith("Vector", StringComparison.Ordinal) || owner.Name == "Quaternion" || owner.Name == "Color");
-            // No method of Godot's math changes the value it is called on: each returns another
-            if (IsGodot(owner) && (owner.IsValueType || owner.Name == "Mathf"))
-                return method.Parameters.All(p => p.RefKind == RefKind.None || p.RefKind == RefKind.In);
-            return ns == "System" && (owner.Name == "Math" || owner.Name == "MathF" || owner.SpecialType == SpecialType.System_Char);
-        }
-
         // ---- What a shape costs ----
 
         // Only a [Simulate] method runs for its entities on threads (a handler, a command and a view run one at a

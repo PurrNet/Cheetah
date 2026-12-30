@@ -138,5 +138,5 @@ public class Gate : SimulatedIdentity
     }
 
     [On<Events.EarlySpawned>, With<Main>]
-    static void Setup() => Match.Spawn(new Gate());
+    static void Setup() => Match.Spawn(new Gate(), new Guards());
 }

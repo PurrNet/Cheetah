@@ -415,11 +415,13 @@ namespace PurrNet.Cheetah.CSharp
         // ---- Text and numbers as C# writes them ----
 
         // Whether every escape in a C# text's written form is one Purr's text has (`\"`, `\\`, `\n`, `\r`, `\t`):
-        // then it is written as it is, byte for byte.
+        // then it is written as it is, byte for byte. A control character typed into it, as a tab may be, isn't.
         static bool PurrEscapes(string written)
         {
             for (int i = 0; i < written.Length; i++)
             {
+                if (written[i] < ' ' || written[i] == '\u007f')
+                    return false;
                 if (written[i] != '\\')
                     continue;
                 if (i + 1 >= written.Length || "\"\\nrt".IndexOf(written[i + 1]) < 0)
