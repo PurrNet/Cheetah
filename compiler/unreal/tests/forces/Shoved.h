@@ -35,3 +35,16 @@ public:
 	SIMULATE() void Blow();
 	void Blows(AShoved* At) const;
 };
+
+// Lets go of what it asks for, each asked for once
+UCLASS()
+class ATaker : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() TArray<TObjectPtr<AShoved>> All;
+	UPROPERTY() int32 Ticks = 0;
+	UPROPERTY() int32 Asked = 0;
+	AShoved* Next() { return All[Asked++ % All.Num()]; }
+	SIMULATE() void Take();
+};

@@ -379,8 +379,9 @@ points, less than nothing by how deep they overlap (`overlapped`), `pointA` on
 the first and `pointB` on the second, the `normal` from pointB to pointA, and
 `valid` false where either has no shape on a body yet. `skin` grows polygons and
 segments, as Unity's 2D grows them by its Default Contact Offset (0.01), and
-leaves circles and capsules as they are; nothing by default. Each asks the world
-as the last step left it, and nothing is kept for them;
+leaves circles and capsules as they are; nothing by default. These, and
+`Overlaps` and `CastAll` of a collider or a body, skip a disabled shape (`off`). Each asks the
+world as the last step left it, and nothing is kept for them;
 `physics.Distance(body, at, angle, b, skin)` has the body where code put it since.
 
 ```csharp

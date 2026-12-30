@@ -1,0 +1,12 @@
+// What the bake writes of the game's scenes (godot/addons/purr/build)
+namespace GodotScenes
+{
+    prefab Scene_enemy   // res://enemy.tscn
+    {
+        Transform; Game.Enemy { Health = 5 }; GodotScene { scene = 0 };
+    }
+    prefab Scene_ghost   // res://ghost.tscn, whose root extends Enemy
+    {
+        Transform; Game.Enemy { Health = 2 }; Game.Ghost; GodotScene { scene = 1 };
+    }
+}

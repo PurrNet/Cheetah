@@ -36,6 +36,9 @@ enum {
 #define CONSENSUS_REPLAY_SECONDS 0.012
 // ...and where one does, on reading what comes for it
 #define CONSENSUS_READ_SECONDS 0.004
+// How long past the link's round trip a player who is back with a world of their own waits to be let in with it, before
+// they play the match from its first tick
+#define CONSENSUS_CLAIM_SECONDS 1.0
 
 // A client can receive a checkpoint only before joining, and can supply one
 // only afterwards. The two directions never need storage at the same time.
@@ -174,6 +177,7 @@ typedef struct consensus_client {
     uint32_t mark_ticks[2];
     uint8_t marks[2][32];
     consensus_world claim;
+    double claim_until; // Until when the relay may still let it in with that one: 0 before the first welcome
     // A world that passed through, all of it sent: a word for more that crossed the last of it isn't a new ask.
     // The relay's end to it lets the same be asked again.
     uint32_t given;
@@ -499,6 +503,9 @@ static bool consensus_ask(purr_client *c)
     consensus_client *room = c->consensus;
     const consensus_missed *m = room->missed;
     if (!room->paged || room->snapshot.bytes) return true;
+    // The relay may begin a player at the first tick before it read which world they came back with, and welcome them again
+    // from that one right after. To a relay that did, asking for the first tick says that world was wrong
+    if (!room->asked && room->claim.world && c->now < room->claim_until) return true;
     const uint32_t ran = __atomic_load_n(&m->ran, __ATOMIC_ACQUIRE), window = consensus_window(m);
     while (room->asked < room->history) {
         const uint32_t left = room->history - room->asked;
@@ -1247,6 +1254,7 @@ static bool consensus_welcome(purr_client *c, purr_reader *r)
     if (early) consensus_early_start(c);
     consensus_first_lead(c);
     if (history) {
+        if (room->claim_until == 0.0) room->claim_until = c->now + CONSENSUS_CLAIM_SECONDS + room->trip;
         room->replay = purr_alloc_zeroed(1, c->game->world_size);
         consensus_miss(c);
         return !boundary || room->snapshot.size || consensus_own(c);

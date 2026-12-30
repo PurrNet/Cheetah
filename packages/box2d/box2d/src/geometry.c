@@ -540,6 +540,19 @@ bool b2PointInCapsule( const b2Capsule* shape, b2Vec2 point )
 
 bool b2PointInPolygon( const b2Polygon* shape, b2Vec2 point )
 {
+	// Purr: check the edges first. For a point on the inner side of every edge, the distance below must be 0. But close to
+	// a diagonal, rounding can make it the distance to the diagonal. See ../CHANGES.md
+	bool inside = shape->count >= 3;
+	for ( int i = 0; i < shape->count && inside; ++i )
+	{
+		inside = b2Dot( shape->normals[i], b2Sub( point, shape->vertices[i] ) ) <= 0.0f;
+	}
+
+	if ( inside )
+	{
+		return true;
+	}
+
 	b2DistanceInput input = { 0 };
 	input.proxyA = b2MakeProxy( shape->vertices, shape->count, 0.0f );
 	input.proxyB = b2MakeProxy( &point, 1, 0.0f );

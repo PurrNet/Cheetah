@@ -2989,10 +2989,11 @@ PURR_TEST(consensus_session_gives_a_passing_world_as_far_as_the_relay_says)
 }
 
 // Back from a lost connection, the player says the world it had at the last 300th tick. The relay starts it there
-// when it is this room's, also after it began passing it another's; it may pass another's instead, or turn it away.
+// when it is this room's, also after it began passing it another's or began it at the first tick; it may pass another's
+// instead, or turn it away.
 PURR_TEST(consensus_session_comes_back_from_a_lost_connection_with_its_own_world)
 {
-    for (uint32_t way = 0; way < 7; way++) {
+    for (uint32_t way = 0; way < 8; way++) {
         purr_game game = room_extended();
         if (way == 6) game.late_join = PURR_LATE_JOIN_ALWAYS; // It takes nobody else's, and this one is its own
         room_link link;
@@ -3050,7 +3051,13 @@ PURR_TEST(consensus_session_comes_back_from_a_lost_connection_with_its_own_world
         memset(own + size - 36, 0, 36); // A size of nothing: its own
         memcpy(passing, hello, size);
         memset(passing + size - 32, 0, 32); // A digest of nothing: another's, as it's given
-        if (way == 0 || way == 4 || way == 6) room_deliver(&link, now + 0.01, own, size);
+        if (way == 7) { // The first tick isn't asked for meanwhile: that would say its own world is wrong
+            uint8_t seed[192];
+            room_deliver(&link, now + 0.01, seed, room_offer(seed, 4, 1, link.limit, 330, later, NULL));
+            purr_session_update(link.s, now + 0.02);
+            PURR_CHECK(!link.pulls && !link.closes);
+        }
+        if (way == 0 || way == 4 || way == 6 || way == 7) room_deliver(&link, now + 0.02, own, size);
         if (way == 1) {
             room_deliver(&link, now + 0.01, passing, size);
             PURR_CHECK(!link.pulls && !link.closes);
@@ -3065,7 +3072,7 @@ PURR_TEST(consensus_session_comes_back_from_a_lost_connection_with_its_own_world
             else room_deliver(&link, now + 0.02, (const uint8_t[]){0x89}, 1);
         }
         room_hidden(&link);
-        if (way >= 3 && way != 6) {
+        if (way >= 3 && way < 6) {
             const purr_client_status status = purr_session_status_of(link.s).client;
             PURR_CHECK(link.closes == 1 && status.reason == PURR_DISCONNECT_FAILED);
             if (way == 3) PURR_CHECK(strstr(status.message, "disagree") != NULL);
@@ -3084,6 +3091,41 @@ PURR_TEST(consensus_session_comes_back_from_a_lost_connection_with_its_own_world
         PURR_CHECK(!link.closes && link.reports == 1 && link.hash == room_full_hash(&after));
         purr_session_destroy(link.s);
     }
+}
+
+// A relay that says nothing of the world a player came back with, as one that doesn't know it any more: after a moment they
+// play the match from its first tick.
+PURR_TEST(consensus_session_plays_from_the_first_tick_where_its_own_world_is_none_of_the_rooms)
+{
+    const purr_game game = room_extended();
+    room_link link;
+    room_open(&link, &game);
+    link.sample = 0;
+    link.limit = 1200;
+    uint8_t hello[192], chain[32] = {0};
+    room_deliver(&link, 0.1, hello, room_offer(hello, 4, 1, link.limit, 0, chain, NULL));
+    room_world world = {.seed = 87, .numbered = 15, .active = 15};
+    double now = 0;
+    for (uint32_t t = 0; t < 320; t++) {
+        uint32_t n;
+        const uint8_t *body = room_turn(t, &world, &n);
+        const room_record tick = room_next(&world, body, n, false, chain);
+        now = 0.25 + t / 60.0;
+        room_deliver(&link, now, tick.bytes, tick.size);
+        PURR_REQUIRE(!link.closes && link.reports == world.tick);
+    }
+    purr_session_room_lost(link.s, "");
+    now += 0.5;
+    room_reopen(&link, now);
+    link.sample = 0;
+    PURR_REQUIRE(link.hellos == 1 && link.claims == 1 && link.claim_tick == 300);
+    room_deliver(&link, now + 0.01, hello, room_offer(hello, 4, 1, link.limit, 320, chain, NULL));
+    purr_session_update(link.s, now + 0.9);
+    PURR_CHECK(!link.pulls && !link.closes);
+    link.next = 0;
+    purr_session_update(link.s, now + 1.1);
+    PURR_CHECK(link.pulls >= 1 && !link.closes);
+    purr_session_destroy(link.s);
 }
 
 // A room of every seat, with the longest inputs and commands, at the game's own rate.

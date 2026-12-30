@@ -15,6 +15,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "PurrAgain.h"
 #include "PurrBuild.h"
@@ -215,6 +216,26 @@ void CheckLeftOut()
 	const TArray<FString> Fields = { TEXT("level\t1\t/Engine/Maps/Entry"), TEXT("level\t2\tRooms"), TEXT("stream\t1\t/Game/PurrLevels/Rooms"), TEXT("class\tAHero\tHero") };
 	Check(FPurrBuild::LeftOut(Fields, { TEXT("/Engine/Maps/Entry"), TEXT("/Game/PurrLevels/Rooms") }).IsEmpty(), TEXT("a cook with each level the match opens lacks none"));
 	Check(FPurrBuild::LeftOut(Fields, { TEXT("/Engine/Maps/Entry") }) == TArray<FString>({ TEXT("/Game/PurrLevels/Rooms") }), TEXT("and one without says which, once"));
+}
+
+// Where memory runs out Linux ends purr as it builds, and Unreal has no exit code of it: the last build isn't played in its place
+void CheckKilled(UWorld* World)
+{
+#if PLATFORM_UNIX || PLATFORM_MAC
+	AAgain* Its = World->SpawnActor<AAgain>();
+	const FString Purr = FPlatformMisc::GetEnvironmentVariable(TEXT("PURR")), Ends = FPaths::ConvertRelativePathToFull(FPaths::ProjectIntermediateDir() / TEXT("purr-ends.sh"));
+	FFileHelper::SaveStringToFile(FString::Printf(TEXT("#!/bin/sh\n[ \"$1\" = unity ] && kill -9 $$\nexec '%s' \"$@\"\n"), *Purr), *Ends);
+	FPlatformProcess::ExecProcess(TEXT("/bin/chmod"), *FString::Printf(TEXT("+x \"%s\""), *Ends), nullptr, nullptr, nullptr);
+	FPlatformMisc::SetEnvironmentVar(TEXT("PURR"), *Ends);
+	{
+		const FListens Log;
+		const bool bBuilt = FPurrBuild::Build(World);
+		Check(!bBuilt && !FPaths::FileExists(UPurrMatch::LevelFile()), TEXT("a purr that the system ends has built nothing"));
+		Check(Log.Said.Contains(TEXT("The match didn't build: the system ended purr before it was done")), TEXT("and the Output Log says so, with what to do"));
+	}
+	FPlatformMisc::SetEnvironmentVar(TEXT("PURR"), *Purr);
+	Its->Destroy();
+#endif
 }
 
 namespace

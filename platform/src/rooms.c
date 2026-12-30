@@ -1009,6 +1009,8 @@ void purr_platform_room_invite(const char *room, char *out, const size_t size)
 typedef struct both both;
 static both *hosted;
 static bool hosted_room_lost(void);
+static bool on_port;    // The match purr_platform_host_open last opened is on its port...
+static bool port_taken; // ...or couldn't be
 
 bool purr_platform_room_failed(void)
 {
@@ -1172,6 +1174,16 @@ static void both_end(void *self)
     if (b->room.end) b->room.end(b->room.self);
 }
 
+bool purr_platform_host_on_port(void)
+{
+    return on_port;
+}
+
+bool purr_platform_host_port_taken(void)
+{
+    return port_taken;
+}
+
 bool purr_platform_host_open(const char *code, const uint16_t port, purr_transport *out)
 {
     purr_transport udp = {0}, in_room = {0};
@@ -1180,6 +1192,10 @@ bool purr_platform_host_open(const char *code, const uint16_t port, purr_transpo
     const bool hidden = purr_hidden();
     const bool has_udp = hidden ? purr_platform_udp_open_local(port, &udp) : purr_platform_udp_open(port, &udp);
     const bool has_room = (!hidden || relay_named()) && purr_platform_room_host(code, &in_room);
+    on_port = has_udp;
+#if !defined(__wasm__)
+    port_taken = !has_udp;
+#endif
     both *b = has_udp && has_room ? malloc(sizeof *b) : NULL;
     if (b) {
         *b = (both){udp, in_room, false, NULL, port, false};

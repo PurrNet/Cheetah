@@ -217,7 +217,7 @@ func _made_scene() -> void:
 	# (what names a class that Godot has not seen yet, for the lowering alone)
 	s.text = ASKS.replace("var seen", "@export var island: PackedScene\nvar seen") + "\tif seen == 0:\n\t\tvar made := island.instantiate() as CaseNavRaft\n\t\tget_parent().add_child(made)\n"
 	_case("one in a scene code makes is on its root, a body with its Transform", _lower(_root([asker]), [s, body]),
-		[_row(path + "|made|."), "localPosition = position", "Godot_FollowBody"], [], ["this.Add(Navigation.Surfaces"])
+		[_row(path + "|made|."), "Godot.BodyStands;", "Godot_FollowBody"], [], ["this.Add(Navigation.Surfaces"])
 
 
 func _level() -> void:
@@ -588,6 +588,14 @@ func _switched() -> void:
 		["Godot.NavigationRegion { enabled = false, navigation_layers = 1, on = this, index = 0, area = 1 }", "Godot.NavigationRegion { navigation_layers = 3, on = this, index = 0, area = 2 }",
 		"edited.enabled = ", "edited.navigation_layers = 6;", "Godot.SetNavigationLayer(world, ", "Godot.OnNavigationLayer(world, ", "SetLayers"])
 	_held("...are areas of their own, one that starts off closed", written.meshes.size() == 1 and written.meshes[0].layers == [1.0, 0.0, 3.0] and written.meshes[0].areas == [0.0, 0.0, 1.0, 1.0, 2.0, 2.0], written)
+	var raft := _script("class_name CaseNavRaft\nextends SimulatedIdentity\n\n@onready var deck: NavigationRegion3D = $Deck" + TICKS + "\tdeck.enabled = not deck.enabled\n")
+	var path := _save("Raft", _node(Node3D.new(), "Raft", raft, [_region("Deck")]))
+	var maker := _script("extends SimulatedIdentity\n\n@export var raft: PackedScene\nvar seen := 0\n")
+	var by := _node(Node3D.new(), "Maker", maker, [])
+	by.set("raft", load(path))
+	maker.text = ASKS.replace("var seen", "@export var raft: PackedScene\nvar seen") + "\tif seen == 1:\n\t\tvar one := raft.instantiate() as CaseNavRaft\n\t\tget_parent().add_child(one)\n"
+	_case("one of a scene code makes, which has its ground itself, as it can move in there", _lower(_root([_region("Ground"), by]), [maker, raft]),
+		["CaseNavRaft { deck = part_0 };", "Godot.NavigationRegion { navigation_layers = 1, index = 0, area = 0 };"])
 	var mesh := _script("extends SimulatedIdentity" + TICKS + "\t$\"../Bridge\".bake_navigation_mesh()\n")
 	_case("baking in the match", _lower(_root([_region("Bridge"), _node(Node3D.new(), "Lever", mesh, [])]), [mesh]), [],
 		["PGD0206 `bake_navigation_mesh()` of a NavigationRegion3D isn't part of the match. The match has the region as it was baked in the editor, and code can set its `enabled` and `navigation_layers`. For ground that code makes, write `Navigation.set_ground("])

@@ -1,0 +1,620 @@
+settings
+{
+    title = "SceneValues";
+    tickRate = 60;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup_Begin(with Main)
+{
+    Spawn(Game.Spawner);
+    Spawn(Game.Picker);
+}
+
+namespace Game
+{
+    component Ball
+    {
+        int Bounces;
+    }
+
+    component Boss
+    {
+        int Rage;
+    }
+
+    component Crate
+    {
+        int Hp = 3;
+    }
+
+    component Picker
+    {
+        Prefab<Unit> A;
+        Prefab<Unit> B;
+        Prefab<Unit> C;
+        Prefab CrateScene;
+        Prefab<Unit> Coin = GodotScenes.Scene_pickups__coin_x2d_2;
+        List<Prefab<Unit>> Waves = [default, default, default];
+        Entity Muzzle;
+        Prefab<Unit> Next;
+        Prefab First;
+        Prefab Second;
+        Queue<Prefab<Unit>> Line = Queue<Prefab<Unit>> { };
+        Map<string, Prefab<Unit>> Names = [];
+        List<Drop> Drops = [];
+        int Level;
+    }
+
+    event(Spawned) Picker_Switches(mut Picker picker, mut World world)
+    {
+        var scene = picker.Level switch { 1 => picker.A, 2 => picker.B, _ => picker.C };
+        Entity<Unit> made = Spawn(scene);
+        Godot.PutUnder(world, made, this);
+        Prefab<Unit> other = (picker.Level > 3 ? picker.Coin : default);
+        if (other == default) return;
+        Entity<Unit> made2 = Spawn(other);
+        Godot.PutUnder(world, made2, this);
+        if (picker.Next == default) picker.Next = picker.A;
+        Entity<Unit> made3 = Spawn(picker.Next);
+        Godot.PutUnder(world, made3, this);
+        Entity<Unit> made4 = Spawn(Picker_Best());
+        Godot.PutUnder(world, made4, this);
+        Spawn(GodotScenes.Scene_ball);
+        Entity<Unit> made5 = Spawn(picker.Coin);
+        Godot.PutUnder(world, made5, this);
+        mut Prefab<Unit> picked = default;
+        if (picker.Level > 2) picked = picker.Coin;
+        if (picked != default)
+        {
+            Entity<Unit> made6 = Spawn(picked);
+            Godot.PutUnder(world, made6, this);
+        }
+        if (Picker_TryPick(out var given))
+        {
+            Entity<Unit> made7 = Spawn(given);
+            Godot.PutUnder(world, made7, this);
+        }
+        var FirstNext = picker.Second;
+        var SecondNext = picker.First;
+        picker.First = FirstNext;
+        picker.Second = SecondNext;
+        if (picker.First != default)
+        {
+            Entity<Unit> made8 = Entity<Unit>(Spawn(picker.First));
+            Godot.PutUnder(world, made8, this);
+        }
+        if (picker.Second != default)
+        {
+            Entity<Unit> made9 = Entity<Unit>(Spawn(picker.Second));
+            Godot.PutUnder(world, made9, this);
+        }
+    }
+
+    event(Spawned) Picker_Listed(mut Picker picker, mut World world)
+    {
+        picker.Line.Enqueue(picker.A);
+        while (picker.Line.Count() > 0)
+        {
+            Entity<Unit> made = Spawn(picker.Line.Dequeue());
+            Godot.PutUnder(world, made, this);
+        }
+        picker.Names["a"] = picker.B;
+        foreach (var pair in picker.Names)
+        {
+            Entity<Unit> made2 = Spawn(pair.value);
+            Godot.PutUnder(world, made2, this);
+        }
+        foreach (var entry in picker.Names)
+        {
+            var name = entry.key;
+            var one = entry.value;
+            if (name != "")
+            {
+                Entity<Unit> made3 = Spawn(one);
+                Godot.PutUnder(world, made3, this);
+            }
+        }
+        foreach (var entry2 in picker.Names)
+        {
+            Entity<Unit> made4 = Spawn(entry2.value);
+            Godot.PutUnder(world, made4, this);
+        }
+        List<Prefab<Unit>> several = [picker.A, picker.B, picker.Coin];
+        Entity<Unit> made5 = Spawn(several[picker.Level % 3]);
+        Godot.PutUnder(world, made5, this);
+        Map<string, Prefab<Unit>> byName = ["a": picker.A, "b": picker.B];
+        if (byName.TryGet("a", out var named))
+        {
+            Entity<Unit> made6 = Spawn(named);
+            Godot.PutUnder(world, made6, this);
+        }
+        picker.Drops.Add(Drop { What = picker.A, Weight = 2 });
+        mut Drop drop = default;
+        foreach (var d in picker.Drops)
+        {
+            if (d.Weight > 1)
+            {
+                drop = d;
+                break;
+            }
+        }
+        Entity<Unit> made7 = Spawn(drop.What);
+        Godot.PutUnder(world, made7, this);
+        foreach (var wave in picker.Waves)
+        {
+            if (wave == default || !world.Exists(picker.Muzzle)) continue;
+            Entity unitParent = world.Parent(this);
+            float3 unitPosition = GodotPlaceUnder(world, unitParent, world.LocalToWorld(picker.Muzzle).c3.xyz);
+            quaternion unitRotation = GodotTurnUnder(world, unitParent, quaternion.Euler(Godot.Euler(Math.Mul(UnityRotationOf(world.ParentToWorld(picker.Muzzle)), world.Get<Transform>(picker.Muzzle).localRotation))));
+            Entity<Unit> unit = Spawn(wave, Unit { Hp = 4 }, ifPresent: Transform { localPosition = unitPosition, localRotation = unitRotation }, ifPresent: Box3D.Body { position = unitPosition, rotation = unitRotation });
+            Godot.PutBeside(world, unit, this);
+        }
+        Entity<Unit> made8 = Spawn(picker.Waves[Godot.RandRangeInt(0, picker.Waves.count - 1)]);
+        Godot.PutUnder(world, made8, this);
+        mut List<Entity<Unit>> units = [];
+        for (int i = 0; i < 3; i++) units.Add(Spawn(picker.A));
+        foreach (var unit in units)
+        {
+            Godot.PutUnder(world, unit, this);
+            world.Edit<Transform>(unit, purrEd) { purrEd.localPosition = float3(0, 1, 0); }
+        }
+    }
+
+    event(Spawned) Picker_Tuples(Picker picker, mut World world)
+    {
+        List<Tuple2<Prefab, int>> options = [Tuple2<Prefab, int> { Item1 = picker.A, Item2 = 1 }, Tuple2<Prefab, int> { Item1 = picker.B, Item2 = 3 }];
+        Entity<Unit> made = Entity<Unit>(Spawn(options[picker.Level].Item1));
+        Godot.PutUnder(world, made, this);
+        foreach (var item in options)
+        {
+            var scene = item.Item1;
+            var weight = item.Item2;
+            if (weight > 1)
+            {
+                Entity<Unit> made2 = Entity<Unit>(Spawn(scene));
+                Godot.PutUnder(world, made2, this);
+            }
+        }
+        var picked = options[1].Item1;
+        Entity<Unit> made3 = Entity<Unit>(Spawn(picked));
+        Godot.PutUnder(world, made3, this);
+        var values = Picker_Roll();
+        var one = values.Item1;
+        var count = values.Item2;
+        for (int i = 0; i < count; i++)
+        {
+            Entity<Unit> made4 = Entity<Unit>(Spawn(one));
+            Godot.PutUnder(world, made4, this);
+        }
+    }
+
+    command(int which) Picker_Buy(mut Picker picker, mut World world, with ownership)
+    {
+        Picker_Buy_Give(which == 1 ? picker.A : picker.B, 2);
+        Entity<Unit> a = Spawn(picker.A);
+        Entity<Unit> b = Spawn(picker.B);
+        Godot.PutUnder(world, a, this);
+        Godot.PutUnder(world, b, a);
+        world.Edit<Unit>(a, unit)
+        {
+            unit.Target = b;
+        }
+        if (!world.Has<Unit>(world.Get<Unit>(a).Gun)) return;
+        Entity<Unit> made = Spawn(picker.C);
+        Godot.PutUnder(world, made, world.Get<Unit>(a).Gun);
+        world.Get<Unit>(a).Gun.Destroy();
+        b.Destroy();
+        if (picker.A == picker.B) picker.Level++;
+    }
+
+    [Tick]
+    system Picker_Kinds(Picker picker, mut World world)
+    {
+        Entity made = Spawn(picker.CrateScene);
+        var crate = Entity<Crate>(made);
+        if (world.Has<Crate>(crate))
+        {
+            world.Edit<Crate>(crate, otherCrate)
+            {
+                otherCrate.Hp = 5;
+            }
+        }
+        Godot.PutUnder(world, made, this);
+        Entity hurt = Spawn(picker.CrateScene);
+        IHurt_Hurt_any(2) at hurt;
+        Godot.PutUnder(world, hurt, this);
+        Spawn(GodotScenes.Scene_ball, ifPresent: Box3D.Body { position = float3(0, 1, 0), velocity = float3(1, 0, 0) });
+    }
+
+    [Tick]
+    system Picker_Statics(Picker picker, mut World world)
+    {
+        Picker_Make(picker.A, this, float3(0, 1, 0));
+    }
+
+    component Spawner
+    {
+        Prefab<Unit> UnitScene;
+        Prefab<Unit> RareScene;
+        Prefab<Ball> BallScene;
+        Prefab AnyScene;
+        List<Prefab<Unit>> Waves;
+        Entity<Spawner> Other;
+        Prefab<Unit> Next;
+        List<Prefab<Unit>> Queue = [];
+        Map<int, Prefab<Unit>> ByLevel = [];
+        Wave Current;
+        Entity<Unit> Kept;
+        List<Entity<Unit>> Held = [];
+        int Seen;
+        bool Lucky;
+        List<Entity<Ball>> Thrown = [];
+        Map<int, Entity<Ball>> ById = [];
+    }
+
+    event(Spawned) Spawner_FromOther(Spawner spawner, mut World world)
+    {
+        if (!world.Has<Spawner>(spawner.Other)) return;
+        Entity<Unit> unit = Spawn(world.Get<Spawner>(spawner.Other).UnitScene, Unit { Hp = 3 });
+        Godot.PutUnder(world, unit, this);
+        Entity<Unit> made = Spawn(spawner.Lucky ? spawner.RareScene : world.Get<Spawner>(spawner.Other).UnitScene);
+        Godot.PutUnder(world, made, this);
+        Entity<Unit> one = Spawn(spawner.Lucky ? spawner.RareScene : spawner.UnitScene, ifPresent: Transform { localPosition = float3(0, 1, 0) }, ifPresent: Box3D.Body { position = float3(0, 1, 0) });
+        Godot.PutBeside(world, one, this);
+    }
+
+    event(Spawned) Spawner_ByName(Spawner spawner, mut World world)
+    {
+        var scene = spawner.Lucky ? spawner.RareScene : spawner.UnitScene;
+        if (scene == default) return;
+        Entity<Unit> made = Spawn(scene);
+        Godot.PutUnder(world, made, this);
+        Spawner_Make(scene, 4);
+        Spawner_Make(GodotSceneOr_Game_Unit(spawner.Next, spawner.UnitScene), 5);
+        Entity<Unit> made2 = Spawn(Spawner_Pick(2));
+        Godot.PutUnder(world, made2, this);
+    }
+
+    event(Spawned) Spawner_Collected(mut Spawner spawner, mut World world)
+    {
+        spawner.Queue.Add(spawner.UnitScene);
+        spawner.Queue.Add(spawner.RareScene);
+        foreach (var scene in spawner.Queue)
+        {
+            Entity<Unit> made = Spawn(scene);
+            Godot.PutUnder(world, made, this);
+        }
+        for (int i = 0; i < spawner.Waves.count; i++)
+        {
+            if (spawner.Waves[i] != default)
+            {
+                Entity<Unit> made2 = Spawn(spawner.Waves[i]);
+                Godot.PutUnder(world, made2, this);
+            }
+        }
+        spawner.ByLevel[1] = spawner.UnitScene;
+        if (spawner.ByLevel.TryGet(1, out var found))
+        {
+            Entity<Unit> made3 = Spawn(found);
+            Godot.PutUnder(world, made3, this);
+        }
+        spawner.Current = Wave { What = spawner.RareScene, Count = 2 };
+        for (int i = 0; i < spawner.Current.Count; i++)
+        {
+            Entity<Unit> made4 = Spawn(spawner.Current.What);
+            Godot.PutUnder(world, made4, this);
+        }
+    }
+
+    [Tick]
+    system Spawner_Turns(mut Spawner spawner, mut World world)
+    {
+        if (spawner.Next == default) spawner.Next = spawner.UnitScene;
+        if (spawner.Next == spawner.RareScene) spawner.Seen++;
+        if (spawner.Next != default && spawner.Next != spawner.UnitScene) spawner.Seen--;
+        Prefab<Unit> unitScene = spawner.Next;
+        spawner.Next = spawner.RareScene;
+        Entity<Unit> unit = Spawn(unitScene, Unit { Hp = spawner.Seen });
+        Godot.PutUnder(world, unit, this);
+    }
+
+    event(Spawned) Spawner_Named(mut Spawner spawner, mut World world)
+    {
+        Entity<Unit> coin = Spawn(GodotScenes.Scene_pickups__coin_x2d_2, ifPresent: Unit { Hp = 2 });
+        Godot.PutUnder(world, coin, this);
+        Spawn(GodotScenes.Scene_ball, ifPresent: Box3D.Body { velocity = float3(0, 1, 0) });
+        Prefab<Ball> scene = GodotScenes.Scene_ball;
+        Spawn(scene);
+        Entity<Unit> made = Spawn(GodotScenePicked_Game_Unit(spawner.Lucky ? GodotScenes.Scene_pickups__coin_x2d_2 : spawner.UnitScene));
+        Godot.PutUnder(world, made, this);
+        spawner.Queue.Add(GodotScenes.Scene_pickups__coin_x2d_2);
+        spawner.Next = GodotScenes.Scene_pickups__coin_x2d_2;
+        if (spawner.Next == GodotScenes.Scene_pickups__coin_x2d_2) spawner.Seen++;
+    }
+
+    event(Spawned) Spawner_Taken(mut Spawner spawner)
+    {
+        spawner.Thrown.Add(Spawn(spawner.BallScene));
+        _ = spawner.Thrown[spawner.Thrown.count - 1];
+        spawner.ById[2] = Spawn(spawner.BallScene);
+        if (spawner.ById.TryGet(2, out var ball))
+        {
+            _ = ball;
+        }
+    }
+
+    event(Spawned) Spawner_Under(mut Spawner spawner, mut World world)
+    {
+        Entity<Unit> unit = Spawn(spawner.UnitScene);
+        world.Edit<Unit>(world.Get<Unit>(unit).Gun, Gun)
+        {
+            Gun.Hp = 5;
+        }
+        Godot.PutUnder(world, unit, this);
+        Unit_Hurt(1) at world.Get<Unit>(unit).Gun;
+        spawner.Seen = world.ChildCount(unit) + world.Get<Unit>(Entity<Unit>(world.Child(unit, 0))).Hp;
+        world.Edit<Unit>(unit, otherUnit)
+        {
+            otherUnit.Target = otherUnit.Gun;
+        }
+        if (world.Parent(unit) == this) spawner.Seen++;
+        Entity<Ball> ball = Spawn(spawner.BallScene);
+        GodotPushOther3D(world, ball, float3(0, 1, 0));
+    }
+
+    event(Spawned) Spawner_KeptFirst(mut Spawner spawner, mut World world)
+    {
+        spawner.Kept = Spawn(spawner.UnitScene);
+        world.Edit<Unit>(spawner.Kept, Kept)
+        {
+            Kept.Hp = 9;
+        }
+        Godot.PutUnder(world, spawner.Kept, this);
+        world.Edit<Transform>(spawner.Kept, purrEd) { purrEd.localPosition += float3(0, 1, 0); }
+        for (int i = 0; i < 3; i++) spawner.Held.Add(Spawn(spawner.UnitScene));
+        foreach (var one in spawner.Held)
+        {
+            Godot.PutUnder(world, one, this);
+        }
+        mut Entity<Unit> late;
+        if (spawner.Lucky) late = Spawn(spawner.RareScene);
+        else late = Spawn(spawner.UnitScene);
+        Godot.PutBeside(world, late, this);
+        Godot.PutUnder(world, Spawner_Made(3), this);
+        Spawner_Setup(Spawn(spawner.BallScene));
+    }
+
+    event(Spawned) Spawner_AsOthers(Spawner spawner, mut World world)
+    {
+        float3 bossPosition = float3(spawner.Seen, 0.0, 0.0);
+        Entity<Boss> boss = Entity<Boss>(Spawn(spawner.RareScene, Unit { Hp = 50 }, ifPresent: Boss { Rage = 2 }, ifPresent: Transform { localPosition = bossPosition }, ifPresent: Box3D.Body { position = bossPosition }));
+        Godot.PutUnder(world, boss, this);
+        float3 anyPosition = float3(0, 1, 0) * spawner.Seen;
+        Entity any = Spawn(spawner.AnyScene, ifPresent: Transform { localPosition = anyPosition }, ifPresent: Box3D.Body { position = anyPosition });
+        Godot.PutUnder(world, any, this);
+        Entity made = Spawn(spawner.AnyScene);
+        Godot.PutUnder(world, made, this);
+        Entity<Unit> cast = Spawn(spawner.UnitScene);
+        Godot.PutUnder(world, cast, this);
+        Entity<Unit> held = Spawn(spawner.RareScene, Unit { Drops = GodotScenes.Scene_pickups__coin_x2d_2 });
+        Godot.PutUnder(world, held, this);
+        if (world.Get<Unit>(held).Drops != default)
+        {
+            Entity<Unit> made2 = Spawn(world.Get<Unit>(held).Drops);
+            Godot.PutUnder(world, made2, this);
+        }
+    }
+
+    event(Spawned) Spawner_InOrder(mut Spawner spawner, mut World world)
+    {
+        Prefab<Unit> unitScene = Spawner_Pick(Spawner_Roll());
+        _ = float3(0, 1, 0) * Spawner_Roll();
+        _ = Spawner_Roll();
+        int unitHp = Spawner_Roll();
+        float3 unitPlace = float3(1, 0, 0) * Spawner_Roll();
+        float3 unitPosition = GodotPlaceUnder(world, this, unitPlace);
+        Entity<Unit> unit = Spawn(unitScene, Unit { Hp = unitHp }, ifPresent: Transform { localPosition = unitPosition }, ifPresent: Box3D.Body { position = unitPosition });
+        Godot.PutUnder(world, unit, this);
+    }
+
+    event(Spawned) Spawner_Dropped(Spawner spawner, mut World world)
+    {
+        Spawner_Drop();
+    }
+
+    [Tick]
+    system Spawner_Drawn(with Spawner)
+    {
+        Send(PurrShown_Game { self = this, line = 273515853 });
+    }
+
+    component Unit
+    {
+        Entity<Unit> Gun;
+        Prefab<Unit> Drops;
+        int Hp = 1;
+        Entity<Unit> Target;
+    }
+
+    struct Drop
+    {
+        Prefab<Unit> What;
+        int Weight;
+    }
+
+    Prefab<Unit> Picker_Best() given (Picker picker)
+    {
+        return picker.Level > 3 ? picker.A : picker.B;
+    }
+
+    bool Picker_TryPick(out Prefab<Unit> scene) given (Picker picker)
+    {
+        scene = picker.A;
+        return scene != default;
+    }
+
+    Tuple2<Prefab, int> Picker_Roll() given (Picker picker)
+    {
+        return picker.Level > 2 ? Tuple2<Prefab, int> { Item1 = picker.A, Item2 = 1 } : Tuple2<Prefab, int> { Item1 = GodotScenes.Scene_pickups__coin_x2d_2, Item2 = 2 };
+    }
+
+    void Picker_Buy_Give(Prefab<Unit> scene, int hp) given (mut World world, Entity self)
+    {
+        Entity<Unit> unit = Spawn(scene, Unit { Hp = hp });
+        Godot.PutUnder(world, unit, self);
+    }
+
+    void Crate_Hurt(int by) given (mut Crate crate)
+    {
+        crate.Hp -= by;
+    }
+
+    void Picker_Make(Prefab<Unit> scene, Entity under, float3 at) given (mut World world)
+    {
+        Entity<Unit> unit = Spawn(scene, ifPresent: Transform { localPosition = at }, ifPresent: Box3D.Body { position = at });
+        Godot.PutUnder(world, unit, under);
+    }
+
+    struct Wave
+    {
+        Prefab<Unit> What;
+        int Count;
+    }
+
+    void Spawner_Make(Prefab<Unit> scene, int hp) given (mut World world, Entity self)
+    {
+        Entity<Unit> unit = Spawn(scene, Unit { Hp = hp });
+        Godot.PutUnder(world, unit, self);
+    }
+
+    Prefab<Unit> Spawner_Pick(int level) given (Spawner spawner)
+    {
+        return level > 1 ? spawner.RareScene : spawner.UnitScene;
+    }
+
+    void Unit_Hurt(int by) given (mut Unit unit)
+    {
+        unit.Hp -= by;
+    }
+
+    Entity<Unit> Spawner_Made(int hp) given (Spawner spawner)
+    {
+        Entity<Unit> unit = Spawn(spawner.UnitScene, Unit { Hp = hp });
+        return unit;
+    }
+
+    void Spawner_Setup(Entity<Ball> ball) given (mut World world, Entity self)
+    {
+        world.Edit<Ball>(ball, otherBall)
+        {
+            otherBall.Bounces = 2;
+        }
+    }
+
+    int Spawner_Roll() given (mut Spawner spawner)
+    {
+        return ++spawner.Seen;
+    }
+
+    void Spawner_Drop() given (Spawner spawner, mut World world, Entity self)
+    {
+        Entity<Unit> made = Spawn(spawner.UnitScene);
+        Godot.PutUnder(world, made, self);
+    }
+
+    // `IHurt.Hurt` called for an entity: the body that runs for its class
+    void IHurt_Hurt_any(int by) given (Entity self) = Crate: Crate_Hurt;
+}
+
+// A place in the world as a node put under another has it
+float3 GodotPlaceUnder(World world, Entity above, float3 at)
+{
+    return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
+}
+
+// Godot's ApplyCentralImpulse (ApplyCentralForce: a tick's worth) of another entity's body
+void GodotPushOther3D(mut World world, Entity other, float3 push)
+{
+    world.Edit<Box3D.Body>(other, body) { body.impulse += push; }
+}
+
+// C#'s `??` of two PackedScenes
+Prefab<Game.Unit> GodotSceneOr_Game_Unit(Prefab<Game.Unit> scene, Prefab<Game.Unit> otherwise) { return scene != default ? scene : otherwise; }
+
+// One of several scenes
+Prefab<Game.Unit> GodotScenePicked_Game_Unit(Prefab<Game.Unit> scene) { return scene; }
+
+// A turn in the world as a node put under another has it
+quaternion GodotTurnUnder(World world, Entity above, quaternion turn)
+{
+    return world.Has<Transform>(above) ? Math.Mul(Math.Inverse(UnityRotationOf(world.LocalToWorld(above))), turn) : turn;
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// C#'s tuple of 2 values: its values in order, Item1 on
+struct Tuple2<T1, T2>
+{
+    T1 Item1;
+    T2 Item2;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }

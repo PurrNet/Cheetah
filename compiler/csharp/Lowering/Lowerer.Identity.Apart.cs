@@ -60,11 +60,15 @@ namespace PurrNet.Cheetah.CSharp
             if (EngineAsked(node, m) is (Helper engines, var called))
                 return CallsEngine(engines, node, called, false);
             string asked = Brief(FirstAsked(node, m));
+            if (IsGodotHost && GodotElsewhereWords((node as ExpressionStatementSyntax)?.Expression ?? node, m) is string elsewhere)
+                return elsewhere;
             // A class of the game's that the simulation could keep but for what is in it: that is what is wrong
             if (FirstAsked(node, m).DescendantNodesAndSelf().OfType<ExpressionSyntax>().Select(e => PlainClass(m.GetTypeInfo(e).Type)).FirstOrDefault(c => c != null && IsPlainClass(c) && !UnderEngines(c) && WhyNotData(c) != null) is INamedTypeSymbol kept)
                 return ClassRefused(kept) + $" Where `{asked}` only shows something, write it in a `View(() => ...)`.";
             if (IsGodotHost && GodotNavigationWords(node, m, asked) is string navigation)
                 return navigation;
+            if (IsGodotHost && GodotScenesHeldWords(node, m) is string scenes)
+                return scenes;
             string who = EngineWho(node, m);
             string wrapped = node is ExpressionStatementSyntax statement ? $"View(() => {Brief(statement.Expression)});"
                 : node is ExpressionSyntax body ? $"View(() => {Brief(body)})"

@@ -457,8 +457,10 @@ FString PurrJoints::Write(UWorld* Level, const TMap<const AActor*, FString>& Nam
 		FVector At = One->GetComponentLocation();
 		if (Is.GetAngularTwistMotion() == ACM_Locked && Is.GetAngularSwing1Motion() == ACM_Locked && Is.GetAngularSwing2Motion() == ACM_Locked && !Is.IsAngularBreakable())
 		{
-			// What can't turn is held the same from anywhere, and stiffest from where it is: not at the end of a long arm
-			At = Ends[0] && Ends[1] ? (Ends[0]->GetActorLocation() + Ends[1]->GetActorLocation()) / 2 : (Ends[0] ? Ends[0] : Ends[1])->GetActorLocation();
+			// What can't turn is held the same from anywhere, and stiffest from where it is: not at the end of a long arm. Of two,
+			// from where the one is that physics moves
+			const bool bFrom[2] = { Ends[0] && (!Ends[1] || FPurrBodies::Simulates(Ends[0])), Ends[1] && (!Ends[0] || FPurrBodies::Simulates(Ends[1])) };
+			At = bFrom[0] == bFrom[1] ? (Ends[0]->GetActorLocation() + Ends[1]->GetActorLocation()) / 2 : Ends[bFrom[1]]->GetActorLocation();
 		}
 		const FQuat Whole = One->GetComponentQuat() * Frame;
 		FString Body, Frames;
@@ -488,8 +490,14 @@ FString PurrJoints::Write(UWorld* Level, const TMap<const AActor*, FString>& Nam
 		{
 			Breaks += (Breaks.IsEmpty() ? TEXT("") : TEXT(", ")) + FString(TEXT("breakTorque = ")) + Number(Is.GetAngularBreakThreshold());
 		}
-		Out += FString::Printf(TEXT("    {\n%s        Spawn(Box3D.Joint { %scollideConnected = %s }, %s%s);\n    }\n"), *Body, *Frames, Is.IsCollisionDisabled() ? TEXT("false") : TEXT("true"), *Joint,
-			Breaks.IsEmpty() ? TEXT("") : *(TEXT(", Box3D.Measured { ") + Breaks + TEXT(" }")));
+		const FString* const Goes = Names.Find(Its); // With an Actor of the match, once that is destroyed
+		if (Goes)
+		{
+			Named.Add(Its);
+		}
+		Out += FString::Printf(TEXT("    {\n%s        %sSpawn(Box3D.Joint { %scollideConnected = %s }, %s%s);\n%s    }\n"), *Body, Goes ? TEXT("Entity joint = ") : TEXT(""), *Frames,
+			Is.IsCollisionDisabled() ? TEXT("false") : TEXT("true"), *Joint, Breaks.IsEmpty() ? TEXT("") : *(TEXT(", Box3D.Measured { ") + Breaks + TEXT(" }")),
+			Goes ? *FString::Printf(TEXT("        joint.SetParent(%s, false);\n"), **Goes) : TEXT(""));
 	}
 	return Out;
 }
