@@ -545,7 +545,7 @@ namespace PurrNet.Cheetah.CSharp
             var target = InvokedMethod(f.Model, f.Identity, call, out _);
             if (target == null)
                 return;
-            f.Entity = f.Alters = true;
+            f.Entity = true;
             f.Later.Add(target);
             invokedLater.Add(target);
         }

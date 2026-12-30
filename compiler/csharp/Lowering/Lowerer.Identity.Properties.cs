@@ -390,7 +390,7 @@ namespace PurrNet.Cheetah.CSharp
             // A field that is this machine's, read by code every machine runs
             if (code.Match && LocalIn(known) is string local)
                 return RefuseAt(at, "PCS0517", $"`{property.Name}` reads the [Local] field `{local}`, so simulated code can't use it. Read it in a [View] method, or keep the value in a field that isn't [Local].");
-            if (known.Self != null && known.Self.Use == Access.Write || known.World == Access.Write || known.Transform == Access.Write || known.Entity && known.Calls.Count > 0 && known.Components.Any(b => b.Use == Access.Write))
+            if (known.Self != null && known.Self.Use == Access.Write || known.World == Access.Write || known.Transform == Access.Write || (known.Entity || known.Looks) && known.Calls.Count > 0 && known.Components.Any(b => b.Use == Access.Write))
             {
                 // (Its code is the simulation's all the same: what it calls is no plain C#)
                 Reach(getter);

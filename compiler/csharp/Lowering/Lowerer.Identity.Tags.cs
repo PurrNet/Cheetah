@@ -256,8 +256,7 @@ namespace PurrNet.Cheetah.CSharp
                         Asks(f, Access.Read);
                         break;
                     case AssignmentExpressionSyntax a when IsTagProperty(f.Model.GetSymbolInfo(Strip(a.Left)).Symbol):
-                        f.Entity |= HasOwn(f);
-                        f.Alters = true;
+                        Asks(f, Access.None);
                         break;
                 }
             }

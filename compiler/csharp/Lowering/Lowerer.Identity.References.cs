@@ -165,8 +165,9 @@ namespace PurrNet.Cheetah.CSharp
                     // `target.Previous() is Truck truck`, and `var seen = target.Previous();`, stay the reference as the tick started
                     if (symbol is ILocalSymbol && testedBefore.Contains(symbol))
                         return new Held { Kind = Hold.Reference, Type = type, Entity = e, Previous = true };
-                    if (symbol is ILocalSymbol local && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax declarator
-                        && declarator.Initializer != null && declarator.SyntaxTree == e.SyntaxTree && HeldOf(declarator.Initializer.Value, f) is Held from && from.Previous)
+                    // (one declared after it's read, or in its own value, is half-typed code: `Unit one = one;`)
+                    if (symbol is ILocalSymbol local && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax declarator && declarator.Initializer != null
+                        && declarator.SyntaxTree == e.SyntaxTree && declarator.Span.End <= e.SpanStart && HeldOf(declarator.Initializer.Value, f) is Held from && from.Previous)
                         return new Held { Kind = Hold.Reference, Type = type, Entity = e, Previous = true };
                     // ...as the body `target.Previous().TryGetComponent(out PurrRigidbody body)` gives is
                     if (IsMovedBody(type) && symbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is SingleVariableDesignationSyntax { Parent.Parent.Parent.Parent: InvocationExpressionSyntax tried }
