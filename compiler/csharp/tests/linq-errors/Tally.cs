@@ -4,7 +4,7 @@
 // alone, and text compared for order where it is handed what the simulation can't hand on, or a culture; GroupBy, Zip,
 // Except, Append, Join, GroupJoin, SelectMany over a query's rows, Cast, OfType and SequenceEqual where they are handed
 // what the simulation can't keep. ../linq-run and ../linq-more have what the simulation writes, run tick by tick against C# itself; ../identity-errors
-// (Chaining.cs) has where a chain's loop may stand.
+// (Chaining.cs) has more of them.
 
 using System;
 using System.Collections.Generic;

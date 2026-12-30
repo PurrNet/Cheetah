@@ -4,8 +4,7 @@ using PurrNet.Cheetah;
 using UnityEngine;
 
 // LINQ the simulation writes no loop for, each with what to write (tests/identity-chains has what it runs): a chain
-// is one loop, written before the line that reads its result, so it stands where a line can come before it, changes
-// nothing, and is made of the steps the simulation has.
+// is one loop, made of the steps the simulation has, over the collections it keeps.
 public class Chaining : SimulatedIdentity
 {
     public List<int> scores = new List<int>();
