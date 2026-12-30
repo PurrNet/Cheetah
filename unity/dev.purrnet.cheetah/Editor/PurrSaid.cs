@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -114,42 +115,74 @@ namespace PurrNet.Cheetah.Editor
             || (Folder && path.StartsWith(file.TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase));
     }
 
-    // What a run of purr said: read a line at a time, from any thread
+    // What a run of purr said. Any thread hands it a line; only the main thread asks what the lines say, and they're read
+    // then: a process's reader has lines to hand on after the editor has quit, when Unity's JsonUtility is gone and a call
+    // of it ends the editor in a crash.
     internal sealed class PurrOutput
     {
-        // What needs fixing, errors and warnings. The rest of what purr says isn't for the Console.
-        internal readonly List<PurrSaid> messages = new List<PurrSaid>();
+        readonly ConcurrentQueue<string> unread = new ConcurrentQueue<string>();
+        readonly List<PurrSaid> fixes = new List<PurrSaid>();
         // Lines that aren't purr's messages: the last words of a crash, or of a purr too old to have them
         readonly StringBuilder other = new StringBuilder();
+        PurrSaid progress;
+        PurrRead[] reads;
 
-        internal PurrSaid Progress { get; private set; } // The latest
-        internal PurrRead[] Reads { get; private set; } // Null for a run that didn't end by itself
+        // What needs fixing, errors and warnings. The rest of what purr says isn't for the Console.
+        internal List<PurrSaid> messages
+        {
+            get
+            {
+                Read();
+                return fixes;
+            }
+        }
+
+        // The latest
+        internal PurrSaid Progress
+        {
+            get
+            {
+                Read();
+                return progress;
+            }
+        }
+
+        // Null for a run that didn't end by itself
+        internal PurrRead[] Reads
+        {
+            get
+            {
+                Read();
+                return reads;
+            }
+        }
 
         internal bool Failed => messages.Exists(m => m.Error);
+        internal int Unread => unread.Count;
 
         internal void Line(string line)
         {
-            if (string.IsNullOrWhiteSpace(line)) return;
-            var said = PurrSaid.Read(line);
-            lock (messages)
+            if (!string.IsNullOrWhiteSpace(line)) unread.Enqueue(line);
+        }
+
+        void Read()
+        {
+            while (unread.TryDequeue(out var line))
             {
+                var said = PurrSaid.Read(line);
                 if (said == null) other.Append('\n').Append(line);
-                else if (said.@event == "progress") Progress = said;
-                else if (said.@event == "end") Reads = said.reads;
-                else if (said.@event == "message" && said.severity != "info") messages.Add(said);
+                else if (said.@event == "progress") progress = said;
+                else if (said.@event == "end") reads = said.reads;
+                else if (said.@event == "message" && said.severity != "info") fixes.Add(said);
             }
         }
 
         // An error of the editor's own, about running purr
-        internal void Error(string text)
-        {
-            lock (messages) messages.Add(new PurrSaid { @event = "message", severity = "error", text = text, shown = "purr: error: " + text });
-        }
+        internal void Error(string text) =>
+            messages.Add(new PurrSaid { @event = "message", severity = "error", text = text, shown = "purr: error: " + text });
 
-        internal void Warning(string text)
-        {
-            lock (messages) messages.Add(new PurrSaid { @event = "message", severity = "warning", text = text, shown = "purr: warning: " + text });
-        }
+        internal void Warning(string text) =>
+            messages.Add(new PurrSaid { @event = "message", severity = "warning", text = text, shown = "purr: warning: " + text });
 
         // `what` ended with `code`. One that failed has an error to show for it, whatever ended it.
         internal void Ended(string what, int code)
@@ -162,12 +195,9 @@ namespace PurrNet.Cheetah.Editor
         internal string Text(bool warnings)
         {
             var text = new List<string>();
-            lock (messages)
+            foreach (var said in messages)
             {
-                foreach (var said in messages)
-                {
-                    if (warnings || said.Error) text.Add(said.shown);
-                }
+                if (warnings || said.Error) text.Add(said.shown);
             }
             return string.Join("\n", text);
         }
