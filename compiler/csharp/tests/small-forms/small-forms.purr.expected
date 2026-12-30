@@ -448,7 +448,7 @@ void Pack_Asked() given (Transform transform, mut Pack pack, World world, Entity
     if (pack.slot.count > 3 && ValueNamed(pack.slot.count, out int many)) pack.parted += many * 100;
     Tuple2<int, int> pair = Tuple2<int, int> { Item1 = 7, Item2 = 8 };
     if (pair.Item1 == 7 && ValueNamed(pair.Item2, out int second)) pack.parted += second * 1000;
-    if (ValueNamed(Math.Mul(UnityRotationOf(world.ParentToWorld(self)), transform.localRotation), out quaternion value) && value.value.w > 0.5) pack.parted += 10000;
+    if (ValueNamed(UnityTurn(world.ParentTurn(self), world.ParentFlips(self), transform.localRotation), out quaternion value) && value.value.w > 0.5) pack.parted += 10000;
     mut int count2 = 0;
     foreach (var x in pack.needs)
     {
@@ -616,12 +616,17 @@ struct Tuple2<T1, T2>
     T2 Item2;
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
 {
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
+
+// Unity's transform.rotation of an entity with this localRotation, by what is above it: its parents' rotation
+// (world.ParentTurn) and the axes their scales flip (world.ParentFlips, 1 or -1 for each).
+quaternion UnityTurn(quaternion parents, float3 flips, quaternion rotation)
+{
+    return Math.Mul(parents, UnityFlipped(flips, rotation));
 }
 
 // Unity's Vector3 ==: equal when less than 1e-5 apart.

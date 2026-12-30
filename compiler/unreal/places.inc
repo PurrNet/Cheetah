@@ -135,9 +135,13 @@ static void put_jump(lowering *l, const loc at, const char *e, const bool links,
     if (l->attaches) {
         const char *its = e ? text("%s.Get<Transform>(%s)", world(l, false), e) : place(l, false);
         l->carries = l->uses_rotation = true;
-        put(l, at, "UnrealPutCarried(%s, %s, %s, %s);", world(l, true), who,
+        const char *const own = text("UnrealFlips(%s.localScale)", its);
+        put(l, at, "UnrealPutCarried(%s, %s, %s, %s, %s, %s);", world(l, true), who,
             !links ? text("%s.LocalToWorld(%s)", world(l, false), who)
                    : !to ? text("UnrealMatrixOf(%s)", its) : text("Math.Mul(%s.LocalToWorld(%s), UnrealMatrixOf(%s))", world(l, false), to, its),
+            turn,
+            !links ? text("%s.ParentFlips(%s) * %s", world(l, false), who, own)
+                   : !to ? own : text("UnrealFlips(UnrealScaleIn(%s, %s)) * %s", world(l, false), to, own),
             links && !to ? "false" : "true");
     }
     if (links && !to) {
@@ -676,20 +680,21 @@ static void put_attached(lowering *l)
         "",
         "float4x4 UnrealMatrixOf(Transform at) { return float4x4.TRS(at.localPosition, Math.Normalize(at.localRotation), at.localScale); }",
         "",
-        "// The bodies of what's attached to one that's put `there` go with it, at any depth: `jump`, they're there already, or over the step",
-        "void UnrealPutCarried(mut World world, Entity on, float4x4 there, bool jump)",
+        "// The bodies of what's attached to one that's put `there`, turned so and flipped along `signs`, go with it, at any depth:",
+        "// `jump`, they're there already, or over the step",
+        "void UnrealPutCarried(mut World world, Entity on, float4x4 there, quaternion turn, float3 signs, bool jump)",
         "{",
         "    for (var one = world.FirstChild(on); one != default; one = world.NextSibling(one))",
         "    {",
         "        if (!world.TryGet<Transform>(one, out var at)) continue;",
         "        float4x4 its = Math.Mul(there, UnrealMatrixOf(at));",
+        "        quaternion turned = Math.Normalize(UnrealTurned(turn, signs, at.localRotation));",
         "        if (world.TryGet<Box3D.Body>(one, out var body) && body.type == Box3D.BodyType.Kinematic)",
         "        {",
-        "            quaternion turn = Math.Normalize(Math.Mul(UnrealRotationOf(there), at.localRotation));",
-        "            if (jump) UnrealJumpBody(world, one, its.c3.xyz, turn);",
-        "            else UnrealSendBody(world, one, its.c3.xyz, turn);",
+        "            if (jump) UnrealJumpBody(world, one, its.c3.xyz, turned);",
+        "            else UnrealSendBody(world, one, its.c3.xyz, turned);",
         "        }",
-        "        UnrealPutCarried(world, one, its, jump);",
+        "        UnrealPutCarried(world, one, its, turned, signs * UnrealFlips(at.localScale), jump);",
         "    }",
         "}",
         "",

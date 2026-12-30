@@ -270,15 +270,17 @@ Entity UnityFirst2D(List<Entity> found)
     return found[0];
 }
 
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
+
 // A value, named: what is asked of it and read of it is of the one it was worked out as.
 bool UnityKept<T>(T value, out T kept)
 {
     kept = value;
     return true;
-// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
-quaternion UnityFlipped(float3 flips, quaternion turn)
-{
-    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
 }
 
 // Unity's Physics2D.Linecast: a ray from `start` that goes as far as `end`.

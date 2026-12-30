@@ -110,6 +110,7 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
     this.Add(GodotSource { node = -2 }); // the runner shows the scene this stands for
     physics.gravity = float3(0.0, -9.8, 0.0);
     physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // The scenes simulated code changes to, as Godot names them, by their numbers in SceneLoads (0: the main scene)

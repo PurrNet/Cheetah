@@ -75,11 +75,11 @@ system AHopper_Hop(with AHopper, mut Transform purrPlace, mut Box3D.Body purrBod
         return;
     }
     purrPlace.position = purrPlace.position + float3(10, 0, 0);
-    purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), UnrealRotator(float3(0, 6, 0)));
+    purrPlace.localRotation = UnrealTurnedUnder(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), UnrealRotator(float3(0, 6, 0)));
     purrMe.Snap();
-    UnrealPutCarried(purrWorld, purrMe, purrWorld.LocalToWorld(purrMe), true);
+    UnrealPutCarried(purrWorld, purrMe, purrWorld.LocalToWorld(purrMe), UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), purrWorld.ParentFlips(purrMe) * UnrealFlips(purrPlace.localScale), true);
     purrBody.position = purrPlace.position;
-    purrBody.rotation = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation);
+    purrBody.rotation = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation);
     purrBody.velocity = float3(0);
 }
 
@@ -95,7 +95,12 @@ int AYard_After(int Lane)
 
 int AYard_How(int Lane)
 {
-    return (Lane < 22) ? Lane / 4 : 6;
+    return (Lane < 22) ? Lane / 4 : (Lane < 26) ? 6 : (Lane < 28) ? 2 : 4;
+}
+
+bool AYard_IsFlipped(int Lane)
+{
+    return Lane >= 26;
 }
 
 [Tick]
@@ -156,7 +161,7 @@ void AYard_Moves(Entity What, int Way, Entity Truck) given (Time purrTime, mut W
     float3 At = purrWorld.LocalToWorld(What).c3.xyz + float3(10, 0, 0);
     if (Way == 0)
     {
-        quaternion purrTo1 = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(What))), UnrealRotator(float3(0, 6, 0)));
+        quaternion purrTo1 = UnrealTurnedUnder(purrWorld.ParentTurn(What), purrWorld.ParentFlips(What), UnrealRotator(float3(0, 6, 0)));
         purrWorld.Edit<Transform>(What, purrOther) { purrOther.localRotation = purrTo1; }
     }
     if (Way == 1)
@@ -166,18 +171,18 @@ void AYard_Moves(Entity What, int Way, Entity Truck) given (Time purrTime, mut W
     if (Way == 2)
     {
         purrWorld.Edit<Transform>(What, purrOther) { purrOther.position = At; }
-        quaternion purrTo2 = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(What))), UnrealRotator(float3(0, 6, 0)));
+        quaternion purrTo2 = UnrealTurnedUnder(purrWorld.ParentTurn(What), purrWorld.ParentFlips(What), UnrealRotator(float3(0, 6, 0)));
         purrWorld.Edit<Transform>(What, purrOther) { purrOther.localRotation = purrTo2; }
         What.Snap();
-        UnrealPutCarried(purrWorld, What, purrWorld.LocalToWorld(What), true);
-        UnrealJumpBody(purrWorld, What, purrWorld.LocalToWorld(What).c3.xyz, UnrealRotationOf(purrWorld.LocalToWorld(What)));
+        UnrealPutCarried(purrWorld, What, purrWorld.LocalToWorld(What), UnrealTurned(purrWorld.ParentTurn(What), purrWorld.ParentFlips(What), purrWorld.Get<Transform>(What).localRotation), purrWorld.ParentFlips(What) * UnrealFlips(purrWorld.Get<Transform>(What).localScale), true);
+        UnrealJumpBody(purrWorld, What, purrWorld.LocalToWorld(What).c3.xyz, UnrealTurned(purrWorld.ParentTurn(What), purrWorld.ParentFlips(What), purrWorld.Get<Transform>(What).localRotation));
     }
     if (Way == 3)
     {
         purrWorld.Edit<Transform>(What, purrOther) { purrOther.position = At; }
         What.Snap();
-        UnrealPutCarried(purrWorld, What, purrWorld.LocalToWorld(What), true);
-        UnrealJumpBody(purrWorld, What, purrWorld.LocalToWorld(What).c3.xyz, UnrealRotationOf(purrWorld.LocalToWorld(What)));
+        UnrealPutCarried(purrWorld, What, purrWorld.LocalToWorld(What), UnrealTurned(purrWorld.ParentTurn(What), purrWorld.ParentFlips(What), purrWorld.Get<Transform>(What).localRotation), purrWorld.ParentFlips(What) * UnrealFlips(purrWorld.Get<Transform>(What).localScale), true);
+        UnrealJumpBody(purrWorld, What, purrWorld.LocalToWorld(What).c3.xyz, UnrealTurned(purrWorld.ParentTurn(What), purrWorld.ParentFlips(What), purrWorld.Get<Transform>(What).localRotation));
     }
     if (Way == 4)
     {
@@ -190,8 +195,8 @@ void AYard_Moves(Entity What, int Way, Entity Truck) given (Time purrTime, mut W
             Entity<ASimulatedActor>(What).SetParent(Entity<ACart>(Truck), false);
             What.Snap();
             UnrealRelink(purrWorld, What, purrTime);
-            UnrealPutCarried(purrWorld, What, Math.Mul(purrWorld.LocalToWorld(Truck), UnrealMatrixOf(purrWorld.Get<Transform>(What))), true);
-            UnrealJumpBody(purrWorld, What, UnrealOn(purrWorld.LocalToWorld(Truck), purrWorld.Get<Transform>(What).localPosition), Math.Normalize(Math.Mul(UnrealRotationOf(purrWorld.LocalToWorld(Truck)), purrWorld.Get<Transform>(What).localRotation)));
+            UnrealPutCarried(purrWorld, What, Math.Mul(purrWorld.LocalToWorld(Truck), UnrealMatrixOf(purrWorld.Get<Transform>(What))), Math.Normalize(UnrealTurned(UnrealTurned(purrWorld.ParentTurn(Truck), purrWorld.ParentFlips(Truck), purrWorld.Get<Transform>(Truck).localRotation), UnrealFlips(UnrealScaleIn(purrWorld, Truck)), purrWorld.Get<Transform>(What).localRotation)), UnrealFlips(UnrealScaleIn(purrWorld, Truck)) * UnrealFlips(purrWorld.Get<Transform>(What).localScale), true);
+            UnrealJumpBody(purrWorld, What, UnrealOn(purrWorld.LocalToWorld(Truck), purrWorld.Get<Transform>(What).localPosition), Math.Normalize(UnrealTurned(UnrealTurned(purrWorld.ParentTurn(Truck), purrWorld.ParentFlips(Truck), purrWorld.Get<Transform>(Truck).localRotation), UnrealFlips(UnrealScaleIn(purrWorld, Truck)), purrWorld.Get<Transform>(What).localRotation)));
         }
     }
     if (Way == 6)
@@ -199,7 +204,7 @@ void AYard_Moves(Entity What, int Way, Entity Truck) given (Time purrTime, mut W
         Entity<ASimulatedActor>(What).SetParent(default, false);
         What.Snap();
         UnrealRelink(purrWorld, What, purrTime);
-        UnrealPutCarried(purrWorld, What, UnrealMatrixOf(purrWorld.Get<Transform>(What)), false);
+        UnrealPutCarried(purrWorld, What, UnrealMatrixOf(purrWorld.Get<Transform>(What)), purrWorld.Get<Transform>(What).localRotation, UnrealFlips(purrWorld.Get<Transform>(What).localScale), false);
         UnrealSendBody(purrWorld, What, purrWorld.Get<Transform>(What).localPosition, purrWorld.Get<Transform>(What).localRotation);
     }
 }
@@ -216,7 +221,7 @@ system AYard_Say(AYard self, Time purrTime, World purrWorld)
     {
         float3 At = purrWorld.LocalToWorld(self.Loads[Lane]).c3.xyz;
         float3 Goes = purrWorld.Get<Box3D.Body>(self.Loads[Lane]).velocity;
-        Debug.Log($"{((AYard_How(Lane) == 0) ? "turned" : (AYard_How(Lane) == 1) ? "moved" : (AYard_How(Lane) == 2) ? "put and turned" : (AYard_How(Lane) == 3) ? "put" : (AYard_How(Lane) == 4) ? "put on a truck" : (AYard_How(Lane) == 5) ? "put by a hopper" : "taken off a truck")}, let go of {AYard_After(Lane)} after, {(AYard_IsCarried(Lane) ? "carried" : "by itself")}: at {double(At.x):F1} {double(At.y - Lane * 1000):F1}, facing {double(UnrealDegrees(UnrealRotationOf(purrWorld.LocalToWorld(self.Loads[Lane]))).y):F1}, going {double(Goes.x):F0} {double(Goes.y):F0}, turning {double(purrWorld.Get<Box3D.Body>(self.Loads[Lane]).angularVelocity.z):F2}");
+        Debug.Log($"{((AYard_How(Lane) == 0) ? "turned" : (AYard_How(Lane) == 1) ? "moved" : (AYard_How(Lane) == 2) ? "put and turned" : (AYard_How(Lane) == 3) ? "put" : (AYard_How(Lane) == 4) ? "put on a truck" : (AYard_How(Lane) == 5) ? "put by a hopper" : "taken off a truck")}, let go of {AYard_After(Lane)} after, {(AYard_IsFlipped(Lane) ? "carried by a flipped one" : AYard_IsCarried(Lane) ? "carried" : "by itself")}: at {double(At.x):F1} {double(At.y - Lane * 1000):F1}, facing {double(UnrealDegrees(UnrealTurned(purrWorld.ParentTurn(self.Loads[Lane]), purrWorld.ParentFlips(self.Loads[Lane]), purrWorld.Get<Transform>(self.Loads[Lane]).localRotation)).y):F1}, going {double(Goes.x):F0} {double(Goes.y):F0}, turning {double(purrWorld.Get<Box3D.Body>(self.Loads[Lane]).angularVelocity.z):F2}");
     }
 }
 
@@ -248,7 +253,7 @@ event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at, World wor
 [FixedStep, Before(Box3D.PhysicsStages.Step)]
 system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world, Time time)
 {
-    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));
+    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(this), world.ParentFlips(this), at.localRotation));
     if ((at.position != body.position || turn.value != body.rotation.value) && UnrealRelinks(world, this, time)) return;
     if (at.position != body.position)
     {
@@ -272,7 +277,7 @@ system UnrealFromBody(Box3D.Body body, mut Transform at, World world, Time time)
     {
         if (body.type != Box3D.BodyType.Dynamic) return;
         at.position = body.position;
-        at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);
+        at.localRotation = UnrealTurnedUnder(world.ParentTurn(this), world.ParentFlips(this), body.rotation);
         return;
     }
     if (body.position != at.localPosition) at.localPosition = body.position;
@@ -298,7 +303,19 @@ void UnrealSimulate(mut Box3D.Body body, bool on)
     body.type = on ? Box3D.BodyType.Dynamic : Box3D.BodyType.Kinematic;
 }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 // The scale of what it's attached to, all the way up, as Unreal counts it
 float3 UnrealScaleAbove(World world, Entity e)
 {
@@ -319,7 +336,7 @@ float3 UnrealOver(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, 
 // The turn an Actor has in the level, its own to the bit where it's attached to nothing
 quaternion UnrealTurnOf(World world, Entity e, Transform at)
 {
-    return world.Parent(e) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(e)), at.localRotation));
+    return world.Parent(e) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(e), world.ParentFlips(e), at.localRotation));
 }
 
 // One that's spawned on another has its body there from the start, and isn't brought there over a step
@@ -352,20 +369,21 @@ void UnrealSendBody(mut World world, Entity e, float3 at, quaternion turn)
 
 float4x4 UnrealMatrixOf(Transform at) { return float4x4.TRS(at.localPosition, Math.Normalize(at.localRotation), at.localScale); }
 
-// The bodies of what's attached to one that's put `there` go with it, at any depth: `jump`, they're there already, or over the step
-void UnrealPutCarried(mut World world, Entity on, float4x4 there, bool jump)
+// The bodies of what's attached to one that's put `there`, turned so and flipped along `signs`, go with it, at any depth:
+// `jump`, they're there already, or over the step
+void UnrealPutCarried(mut World world, Entity on, float4x4 there, quaternion turn, float3 signs, bool jump)
 {
     for (var one = world.FirstChild(on); one != default; one = world.NextSibling(one))
     {
         if (!world.TryGet<Transform>(one, out var at)) continue;
         float4x4 its = Math.Mul(there, UnrealMatrixOf(at));
+        quaternion turned = Math.Normalize(UnrealTurned(turn, signs, at.localRotation));
         if (world.TryGet<Box3D.Body>(one, out var body) && body.type == Box3D.BodyType.Kinematic)
         {
-            quaternion turn = Math.Normalize(Math.Mul(UnrealRotationOf(there), at.localRotation));
-            if (jump) UnrealJumpBody(world, one, its.c3.xyz, turn);
-            else UnrealSendBody(world, one, its.c3.xyz, turn);
+            if (jump) UnrealJumpBody(world, one, its.c3.xyz, turned);
+            else UnrealSendBody(world, one, its.c3.xyz, turned);
         }
-        UnrealPutCarried(world, one, its, jump);
+        UnrealPutCarried(world, one, its, turned, signs * UnrealFlips(at.localScale), jump);
     }
 }
 

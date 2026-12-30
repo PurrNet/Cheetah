@@ -50,7 +50,8 @@ public:
 	// Of a lane: by what it's moved, how soon it's let go of, and how it's moved
 	static bool IsCarried(int32 Lane) { return Lane < 20 ? Lane % 2 == 1 : Lane < 22 || Lane > 23; }
 	static int32 After(int32 Lane) { return 1 + (Lane >= 20 ? Lane % 2 : Lane / 2 % 2); }
-	static int32 How(int32 Lane) { return Lane < 22 ? Lane / 4 : 6; }
+	static int32 How(int32 Lane) { return Lane < 22 ? Lane / 4 : Lane < 26 ? 6 : Lane < 28 ? 2 : 4; }
+	static bool IsFlipped(int32 Lane) { return Lane >= 26; } // The cart it's on, whose scale is below zero along X
 
 	SIMULATE() void Work()
 	{
@@ -92,7 +93,7 @@ public:
 		{
 			const FVector At = Loads[Lane]->GetActorLocation(), Goes = Loads[Lane]->Body->GetPhysicsLinearVelocity();
 			UE_LOG(LogTemp, Display, TEXT("%s, let go of %d after, %s: at %.1f %.1f, facing %.1f, going %.0f %.0f, turning %.2f"),
-				How(Lane) == 0 ? TEXT("turned") : How(Lane) == 1 ? TEXT("moved") : How(Lane) == 2 ? TEXT("put and turned") : How(Lane) == 3 ? TEXT("put") : How(Lane) == 4 ? TEXT("put on a truck") : How(Lane) == 5 ? TEXT("put by a hopper") : TEXT("taken off a truck"), After(Lane), IsCarried(Lane) ? TEXT("carried") : TEXT("by itself"),
+				How(Lane) == 0 ? TEXT("turned") : How(Lane) == 1 ? TEXT("moved") : How(Lane) == 2 ? TEXT("put and turned") : How(Lane) == 3 ? TEXT("put") : How(Lane) == 4 ? TEXT("put on a truck") : How(Lane) == 5 ? TEXT("put by a hopper") : TEXT("taken off a truck"), After(Lane), IsFlipped(Lane) ? TEXT("carried by a flipped one") : IsCarried(Lane) ? TEXT("carried") : TEXT("by itself"),
 				At.X, At.Y - Lane * 1000, Loads[Lane]->GetActorRotation().Yaw, Goes.X, Goes.Y, Loads[Lane]->Body->GetPhysicsAngularVelocityInRadians().Z);
 		}
 	}

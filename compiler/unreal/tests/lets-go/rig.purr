@@ -1,18 +1,19 @@
-// A lane each, half of them loaded on a cart, two on one that puts itself there, and the last four on a truck that is 10 behind the level's middle
+// A lane each, half of them loaded on a cart, two on one that puts itself there, four on a truck that is 10 behind the
+// level's middle, and the last four, turned 20, on a cart that's flipped
 event(EarlySpawned) Rig(with Main, mut World world)
 {
     Entity yard = Spawn(ASimulatedActor, AYard, Transform);
-    for (var lane = 0; lane < 26; lane++)
+    for (var lane = 0; lane < 30; lane++)
     {
         float3 at = float3(0, lane * 1000, 0);
         mut Entity cart = default;
-        if (lane < 20 || lane > 21) cart = Spawn(ASimulatedActor, ACart, Transform { localPosition = at });
+        if (lane < 20 || lane > 21) cart = Spawn(ASimulatedActor, ACart, Transform { localPosition = at, localScale = float3(lane < 26 ? 1 : -1, 1, 1) });
         else cart = Spawn(ASimulatedActor, ACart, AHopper, Transform { localPosition = at }, Box3D.Body { type = Box3D.BodyType.Kinematic, gravityScale = 0 }, Box3D.Target,
             Box3D.Box { size = float3(20, 20, 20), density = 0.001 });
-        Entity load = Spawn(ASimulatedActor, ALoad, Transform { localPosition = at + float3(50, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic, gravityScale = 0 }, Box3D.Target,
+        Entity load = Spawn(ASimulatedActor, ALoad, Transform { localPosition = at + float3(50, 0, 0), localRotation = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(lane < 26 ? 0 : 20)) }, Box3D.Body { type = Box3D.BodyType.Kinematic, gravityScale = 0 }, Box3D.Target,
             Box3D.Box { size = float3(20, 20, 20), density = 0.001 });
         mut Entity truck = default;
-        if (lane < 22) truck = Spawn(ASimulatedActor, ACart, Transform { localPosition = at + float3(0, 200, 0), localRotation = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(30)) });
+        if (lane < 22 || lane > 25) truck = Spawn(ASimulatedActor, ACart, Transform { localPosition = at + float3(0, 200, 0), localRotation = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(30)) });
         else truck = Spawn(ASimulatedActor, ACart, Transform { localPosition = float3(-10, 0, 0) });
         world.Edit<AYard>(yard, its)
         {
