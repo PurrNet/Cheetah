@@ -409,6 +409,27 @@ namespace Identities.EditorTests
             Assert.AreEqual("purr: error: the build failed with exit code 3:\nAssertion failed: x", heard.Text(false));
         }
 
+        // A process's reader has lines for the editor after it has quit too, when a call of Unity's JsonUtility crashes it: the
+        // thread a line comes on only keeps it, and it's read once the main thread asks
+        [Test]
+        public void ALineOfPurrsIsReadByWhoAsksForItAndNotByTheThreadItComesOn()
+        {
+            var heard = new PurrOutput();
+            var reader = new System.Threading.Thread(() =>
+            {
+                heard.Line("{\"event\":\"progress\",\"step\":\"linking\"}");
+                heard.Line("{\"event\":\"message\",\"severity\":\"error\",\"text\":\"no such file\",\"shown\":\"purr: error: no such file\"}");
+                heard.Line("Assertion failed: x");
+            });
+            reader.Start();
+            reader.Join();
+            Assert.AreEqual(3, heard.Unread, "the lines as they came");
+            Assert.IsTrue(heard.Failed);
+            Assert.AreEqual(0, heard.Unread);
+            Assert.AreEqual("linking", heard.Progress.step);
+            Assert.AreEqual("purr: error: no such file", heard.Text(false));
+        }
+
         [Test]
         public void ABakeErrorIsSaidAtItsPrefabAndNamesItsObject()
         {

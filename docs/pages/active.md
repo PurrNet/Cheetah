@@ -482,8 +482,14 @@ An object you saved off in a scene or a prefab is in the match, off, with every 
 on when your code turns it on.
 
 In a game whose code never turns objects off, moves one under another or asks whether one is off, an object saved off is
-left out of the match, unless a simulated field (or a `UnityEvent` listener the simulation calls) is set to it. Then it
-is in the match, off, with what is on under it: other objects read its fields and its place, and call its methods.
+left out of the match, unless:
+
+- a simulated field (or a `UnityEvent` listener the simulation calls) is set to it;
+- your simulated code finds it as Unity does: by `transform.Find`, as a child (`childCount`, `GetChild`, a loop over
+  `transform`), or by a search that includes inactive objects (`GetComponentsInChildren<T>(true)`,
+  `FindObjectsInactive.Include`).
+
+Then it is in the match, off, with what is on under it: other objects read its fields and its place, and call its methods.
 
 ```csharp unity
 public class Barracks : SimulatedIdentity
