@@ -159,24 +159,34 @@ target_link_libraries(purr_platform_migrate PRIVATE purr_platform)
 add_test(NAME purr_platform_migrate COMMAND purr_platform_migrate)
 
 # ...and what a game's lists, maps, sets, arrays and grids hold: one game built twice, its enums and structs changed in
-# between. The first keeps its match in a file, and the second goes on with it.
-foreach(build before after)
-    purr_add_game(purr_platform_held_${build} SOURCES tests/held/${build}.purr tests/held/held.purr NAME game LAYOUT
-        HOST tests/held/held.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
-    target_include_directories(purr_platform_held_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-    target_link_libraries(purr_platform_held_${build} PRIVATE purr_platform)
-    if(PURR_ANDROID) # Each program runs in a device folder of its own: the match goes through this folder (run_android.mjs)
-        add_test(NAME purr_platform_held_${build} COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} --fixture held.kept
-            "$<TARGET_FILE:purr_platform_held_${build}>" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
-    else()
-        add_test(NAME purr_platform_held_${build} COMMAND purr_platform_held_${build}
-            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+# between. The first keeps its match in a file, and the second goes on with it. And the same of a game whose places share
+# objects, some of which only one of the builds shares.
+foreach(game held objects)
+    set(before before)
+    set(after after)
+    if(game STREQUAL "objects")
+        set(before objects_before)
+        set(after objects_after)
     endif()
-    set_tests_properties(purr_platform_held_${build} PROPERTIES TIMEOUT 120)
+    foreach(build ${before} ${after})
+        purr_add_game(purr_platform_held_${build} SOURCES tests/held/${build}.purr tests/held/${game}.purr NAME game LAYOUT
+            HOST tests/held/held.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+        target_include_directories(purr_platform_held_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_link_libraries(purr_platform_held_${build} PRIVATE purr_platform)
+        target_compile_definitions(purr_platform_held_${build} PRIVATE "HELD_KEPT=\"${game}.kept\"")
+        if(PURR_ANDROID) # Each program runs in a device folder of its own: the match goes through this folder (run_android.mjs)
+            add_test(NAME purr_platform_held_${build} COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} --fixture ${game}.kept
+                "$<TARGET_FILE:purr_platform_held_${build}>" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        else()
+            add_test(NAME purr_platform_held_${build} COMMAND purr_platform_held_${build}
+                WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        endif()
+        set_tests_properties(purr_platform_held_${build} PROPERTIES TIMEOUT 120)
+    endforeach()
+    target_compile_definitions(purr_platform_held_${before} PRIVATE HELD_BEFORE)
+    set_tests_properties(purr_platform_held_${before} PROPERTIES FIXTURES_SETUP purr_${game}_match)
+    set_tests_properties(purr_platform_held_${after} PROPERTIES FIXTURES_REQUIRED purr_${game}_match)
 endforeach()
-target_compile_definitions(purr_platform_held_before PRIVATE HELD_BEFORE)
-set_tests_properties(purr_platform_held_before PROPERTIES FIXTURES_SETUP purr_held_match)
-set_tests_properties(purr_platform_held_after PROPERTIES FIXTURES_REQUIRED purr_held_match)
 
 # The watching page's reloads (web/purr.js), with fetch and instantiation the test's: Node alone
 if(PURR_NODE)

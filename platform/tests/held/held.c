@@ -17,7 +17,6 @@
 extern const purr_layout purr_game_layout;
 
 enum { KEPT_AT = 24, GOES_ON = 9 }; // Ticks
-#define KEPT "held.kept"
 
 static purr_world world;
 static purr_local local;
@@ -78,7 +77,7 @@ PURR_TEST(held_keeps_a_match_for_the_next_build)
         tell();
     }
     PURR_CHECK(nothing_left());
-    FILE *f = fopen(KEPT, "wb");
+    FILE *f = fopen(HELD_KEPT, "wb");
     PURR_REQUIRE(f != NULL);
     uint32_t size = 0;
     void *layout = purr_layout_pack(&purr_game_layout, &size);
@@ -149,7 +148,7 @@ static void *carried(const purr_layout *from, const purr_layout_world *fw, const
 
 PURR_TEST(held_goes_on_in_a_build_whose_elements_changed)
 {
-    FILE *f = fopen(KEPT, "rb");
+    FILE *f = fopen(HELD_KEPT, "rb");
     PURR_REQUIRE(f != NULL);
     uint32_t sizes[5];
     void *parts[5];

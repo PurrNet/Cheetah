@@ -289,6 +289,7 @@ typedef struct gen {
     int indent;
     bool in_input; // Generating the input's constructor: fields live in purr_self.
     bool no_objects; // What it writes a default of has none of the objects a new one makes (gen_missing)
+    int layout_objects; // It writes a default whose objects purr/layout.h's `make` makes: the type there of the first store's
     const decl *routine; // The method or function being generated: a mut method's fields are purr_self->
     const borrow_variant *borrow;
     VEC(borrow_variant *) borrows;
@@ -3914,7 +3915,7 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
         sb_printf(o, "(%s){0}", type_cname(d));
         return;
     }
-    if (g->no_objects && d->is_shared) {
+    if (g->no_objects && d->is_shared && !g->shared_literal_data) {
         sb_printf(o, "(%s){0}", type_cname(d));
         return;
     }
@@ -3922,13 +3923,15 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
     g->shared_literal_data = g->shared_alloc_owned = false;
     const expr *whole = init_count == 1 && !inits[0].field && !inits[0].name.len ? inits[0].value : NULL; // An object of a value, or a value of an object
     if (whole) {
-        sb_printf(o, "({ const %s purr_of = ", c_type(whole->type));
+        sb_printf(o, "__extension__({ const %s purr_of = ", c_type(whole->type));
         gen_expr(g, o, whole);
         sb_put(o, "; ");
     }
     if (d->is_shared) {
         if (data) {
             sb_printf(o, "(purr_shared_data_%s){", type_cname(d));
+        } else if (g->layout_objects) {
+            sb_printf(o, "(%s){make(context, %d, &(purr_shared_data_%s){", type_cname(d), g->layout_objects + d->shared_index, type_cname(d));
         } else {
             sb_printf(o, "purr_snew_%s%s(", owned ? "owned_" : "", type_cname(d));
             gen_store_ptr(g, o, d->shared_index);
@@ -3973,7 +3976,7 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
         gen_value_of(g, o, value, f->type);
     }
     if (written == 0) sb_put(o, "0");
-    sb_put(o, d->is_shared && !data ? "})" : "}");
+    sb_put(o, d->is_shared && !data ? g->layout_objects ? "})}" : "})" : "}");
     if (whole) sb_put(o, "; })");
     g->shared_literal_data = data;
     g->shared_alloc_owned = owned;
@@ -4022,6 +4025,14 @@ static void gen_missing(gen *g, sb *o, const type t)
     g->no_objects = had;
 }
 
+// A component a Spawn, a Load or an Add gives, `Bag { number = 1 }`, `bag` or `Bag` alone. One whose objects were made
+// before, in their turn, waits in a temporary
+static void gen_component(gen *g, sb *o, const expr *arg, const decl *component)
+{
+    if (!arg->hoisted && (arg->kind == E_LITERAL || arg->bind == BIND_TYPE)) gen_value(g, o, component, arg->inits.items, arg->inits.count);
+    else gen_expr(g, o, arg);
+}
+
 static void gen_load(gen *g, sb *o, const expr *e);
 static void prefab_recorder_name(const gen *g, sb *o, int site);
 
@@ -4046,8 +4057,7 @@ static void gen_spawn(gen *g, sb *o, const expr *e)
             const expr *value = e->args.items[i];
             if (!choice_override(value)) continue;
             sb_put(o, ", ");
-            if (value->kind == E_LITERAL || value->bind == BIND_TYPE) gen_value(g, o, value->type_decl, value->inits.items, value->inits.count);
-            else gen_expr(g, o, value);
+            gen_component(g, o, value, value->type_decl);
         }
         sb_put(o, ")");
         return;
@@ -4062,8 +4072,7 @@ static void gen_spawn(gen *g, sb *o, const expr *e)
         for (int i = 0; i < p->overrides.count; i++) {
             const expr *value = p->overrides.items[i];
             sb_put(o, ", ");
-            if (value->kind == E_LITERAL || value->bind == BIND_TYPE) gen_value(g, o, value->type_decl, value->inits.items, value->inits.count);
-            else gen_expr(g, o, value);
+            gen_component(g, o, value, value->type_decl);
         }
         sb_put(o, e->switches_scene ? "))" : ")");
         return;
@@ -4089,8 +4098,7 @@ static void gen_spawn(gen *g, sb *o, const expr *e)
         // A bare component with no declared defaults is all zeros; leave it out.
         if (arg->bind == BIND_TYPE && !has_defaults(arg->type_decl)) continue;
         sb_printf(o, "%s.%s = ", written++ ? ", " : "", type_cname(arg->type_decl));
-        if (arg->kind == E_LITERAL || arg->bind == BIND_TYPE) gen_value(g, o, arg->type_decl, arg->inits.items, arg->inits.count);
-        else gen_expr(g, o, arg);
+        gen_component(g, o, arg, arg->type_decl);
     }
     if (written == 0) sb_put(o, "0");
     sb_put(o, "})");
@@ -4110,8 +4118,7 @@ static void gen_load(gen *g, sb *o, const expr *e)
         if (i) sb_put(o, ", ");
         if (arg->type_decl->is_sparse) sb_printf(o, ".purr_has_%s = 1, ", type_cname(arg->type_decl));
         sb_printf(o, ".%s = ", type_cname(arg->type_decl));
-        if (arg->kind == E_LITERAL || arg->bind == BIND_TYPE) gen_value(g, o, arg->type_decl, arg->inits.items, arg->inits.count);
-        else gen_expr(g, o, arg);
+        gen_component(g, o, arg, arg->type_decl);
     }
     sb_put(o, e->switches_scene ? "}))" : "})");
 }
@@ -7461,8 +7468,7 @@ static void gen_method(gen *g, const expr *e)
                           e->type_arg.len ? (long long)visibility_key(e->type_decl) : -1LL);
                 asked = "";
             } else sb_printf(o, " purr_cmd_add_%s%s(%s, purr_e, ", type_cname(comp), through, world);
-            if (arg->kind == E_LITERAL || arg->bind == BIND_TYPE) gen_value(g, o, comp, arg->inits.items, arg->inits.count);
-            else gen_expr(g, o, arg);
+            gen_component(g, o, arg, comp);
             sb_printf(o, "%s);", asked);
         } else {
             sb_printf(o, " %scmd_remove%s(%s, purr_e, %d%s);", prefix, through, world, comp->index, asked);
@@ -11796,9 +11802,11 @@ static void gen_stmt_now(gen *g, const stmt *s)
                    || s->value->call == CALL_GRID_BYTES || s->value->call == CALL_TASKS) { // Debug.Log(...), Debug.Assert(...)
             indent(g, o);
             // A result nobody reads: a call that kept its order is its temporary's name by now
-            if (s->value->hoisted && s->value->type.kind != TY_VOID) sb_put(o, "(void)");
-            gen_expr(g, o, s->value);
-            sb_put(o, ";\n");
+            sb call = {0};
+            gen_expr(g, &call, s->value);
+            // (...or an expression of statements around the call, for the place in a store it changes: gen_stored_call)
+            const bool stored = g->prog->uses_shared && call.data && strstr(call.data, "__extension__");
+            sb_printf(o, "%s%s;\n", (s->value->hoisted || stored) && s->value->type.kind != TY_VOID ? "(void)" : "", call.data);
         } else if (s->value->call == CALL_RANDOM || s->value->call == CALL_ROLL) { // random.NextInt();: a number nobody reads, which still steps it
             indent(g, o);
             sb_put(o, "(void)");
@@ -30933,12 +30941,22 @@ static void gen_heap_runs_join(gen *g, const decl *sys)
     }
 }
 
+// Whether `sys` writes a lane of archetype `a`'s: what it changes can be an object's in a store alone
+static bool writes_lanes(gen *g, const decl *sys, const int a)
+{
+    for (int c = 0; c < g->prog->components.count; c++) {
+        lane_run runs[LANE_MASK_MOST];
+        if (arch_stores(g, a, c) && changes_component(sys, c, false) && written_runs(g, sys, c, runs)) return true;
+    }
+    return false;
+}
+
 static void gen_canonical_lanes(gen *g, const decl *sys, const bool done, const sys_arch_table *sat)
 {
     sb *o = &g->c;
     if (sat) {
         const int a = sat->rep;
-        if (!rows_part(g, sys, a)) return;
+        if (!rows_part(g, sys, a) || !writes_lanes(g, sys, a)) return;
         sb_printf(o, "    for (uint32_t purr_ai = 0u; purr_ai < %du; purr_ai++) {\n"
                      "        const %s *const purr_sa = &%s[purr_ai];\n"
                      "        (void)purr_sa;\n"
@@ -36176,11 +36194,11 @@ static void gen_world_bytes(gen *g, const bool local)
     for (int i = 0; i < resident_count; i++) {
         sb_printf(o, "    purr_resident_pack(&w->%s.%s, &bytes);\n", type_cname(residents[i].singleton), field_cname(residents[i].f));
     }
-    if (world_heap(prog, local)) sb_put(o, "    purr_heaps_pack(&w->heap, &bytes);\n");
     if (!local && prog->uses_shared) {
         sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_pack(&w->purr_stores[purr_si], purr_store_descs[purr_si], &bytes);\n",
                   prog->shared_structs.count);
     }
+    if (world_heap(prog, local)) sb_put(o, "    purr_heaps_pack(&w->heap, &bytes);\n");
     sb_put(o, "    return bytes.size;\n}\n\n");
 
     // Unpacking: bytes from the network or another build, so each part is
@@ -36211,7 +36229,7 @@ static void gen_world_bytes(gen *g, const bool local)
     sb_put(o, "        if (at.archetype != PURR_ARCHETYPE_NONE) ok = placed-- > 0;\n    }\n");
     sb_put(o, "    return ok && placed == 0;\n}\n\n");
 
-    const bool reclaim = world_heap(prog, local) && (g->opts->layout || g->opts->embed || inspect_set_command(prog));
+    const bool reclaim = (world_heap(prog, local) || (!local && prog->uses_shared)) && (g->opts->layout || g->opts->embed || inspect_set_command(prog));
     if (reclaim) sb_printf(o, "static bool %sread_packed(%s *w, const uint8_t *data, const uint32_t size)\n{\n", prefix, world);
     else sb_printf(o, "bool %sunpack(%s *w, const uint8_t *data, const uint32_t size)\n{\n", prefix, world);
     sb_printf(o, "    %sfree(w);\n", prefix);
@@ -36308,11 +36326,11 @@ static void gen_world_bytes(gen *g, const bool local)
     for (int i = 0; i < resident_count; i++) {
         sb_printf(o, "    ok = ok && purr_resident_unpack(&w->%s.%s, &bytes);\n", type_cname(residents[i].singleton), field_cname(residents[i].f));
     }
-    if (world_heap(prog, local)) sb_put(o, "    ok = ok && purr_heaps_unpack(&w->heap, &bytes);\n");
     if (!local && prog->uses_shared) {
         sb_printf(o, "    for (uint32_t purr_si = 0u; ok && purr_si < %du; purr_si++) ok = purr_store_unpack(&w->purr_stores[purr_si], purr_store_descs[purr_si], &bytes);\n",
                   prog->shared_structs.count);
     }
+    if (world_heap(prog, local)) sb_put(o, "    ok = ok && purr_heaps_unpack(&w->heap, &bytes);\n");
     sb_put(o, "    ok = ok && bytes.at == size;\n");
     sb_printf(o, "    ok = ok && %splaced(w);\n", prefix);
     if (reclaim) {
@@ -38124,9 +38142,13 @@ static void layout_hold(layout_helds *helds, const type t)
     for (int i = 0; i < t.decl->fields.count; i++) layout_hold(helds, t.decl->fields.items[i].type);
 }
 
-static layout_helds layout_held_types(const layout_decls *types)
+static layout_helds layout_held_types(const program *prog, const layout_decls *types)
 {
     layout_helds out = {0};
+    for (int i = 0; i < prog->shared_structs.count; i++) { // What the match's objects have
+        const decl *d = prog->shared_structs.items[i];
+        for (int k = 0; k < d->fields.count; k++) layout_hold(&out, d->fields.items[k].type);
+    }
     for (int i = 0; i < types->count; i++) {
         for (int k = 0; k < types->items[i]->fields.count; k++) layout_hold(&out, types->items[i]->fields.items[k].type);
     }
@@ -38202,11 +38224,38 @@ static const decl *layout_holds_prefab(const type t)
     return NULL;
 }
 
+// Whether its bytes name objects of the match's stores: it's one, or a list, an array, a map or a grid of them. (A struct
+// that has one is a type of the layout's, which says so of its field)
+static bool layout_names_objects(const type t)
+{
+    if (t.kind == TY_STRUCT && t.decl->is_shared) return true;
+    const bool holds = t.decl && layout_holds(t);
+    for (int i = 0; holds && i < t.decl->fields.count; i++) {
+        if (layout_names_objects(t.decl->fields.items[i].type)) return true;
+    }
+    return false;
+}
+
+static const char *layout_field_name(const type t);
+
+// ...what it's named: as the plain value is, and that it's an object, or holds some, which is this build's own to say. A
+// field that was a plain value and is an object now, or the other way, keeps what it had (platform's purr/migrate.h)
+static const char *layout_objects_name(const type t)
+{
+    sb name = {0};
+    const bool object = t.kind == TY_STRUCT;
+    sb_printf(&name, "%s%s", object && t.decl->is_box ? layout_field_name(t.decl->fields.items[0].type) : layout_name(t),
+              object ? "#object" : "#objects");
+    return name.data;
+}
+
 static const char *layout_field_name(const type t)
 {
+    if (t.kind == TY_STRUCT && t.decl->is_shared) return layout_objects_name(t);
     const bool maps = t.kind != TY_STRUCT && layout_holds_map(t);
     const decl *prefabs = t.kind != TY_STRUCT && t.kind != TY_ENUM ? layout_holds_prefab(t) : NULL;
-    if (!maps && !prefabs) return layout_name(t);
+    const bool objects = layout_names_objects(t);
+    if (!maps && !prefabs) return objects ? layout_objects_name(t) : layout_name(t);
     sb name = {0};
     sb_printf(&name, "%s%s", type_name(layout_plain(t)), maps ? "#map-order-2" : "");
     if (prefabs) { // The game's prefabs, in their order: another list is another type, and the field starts again
@@ -38218,6 +38267,7 @@ static const char *layout_field_name(const type t)
         }
         sb_printf(&name, "#prefabs-%08X", h);
     }
+    if (objects) sb_put(&name, "#objects");
     return name.data;
 }
 
@@ -38264,7 +38314,8 @@ static uint64_t task_schema_fingerprint(uint64_t h, const type t, const task_sch
 {
     sb part = {0};
     const layout shape = type_layout(t);
-    sb_printf(&part, "%d:%s:%d:%d;", t.kind, type_name(layout_plain(t)), shape.size, shape.align);
+    sb_printf(&part, "%d:%s:%d:%d;%s", t.kind, type_name(layout_plain(t)), shape.size, shape.align,
+              t.kind == TY_STRUCT && t.decl->is_shared ? "object;" : "");
     for (const char *p = part.data; *p; p++) h = (h ^ (uint8_t)*p) * UINT64_C(1099511628211);
     if (!t.decl) return h;
     for (const task_schema_outer *p = outer; p; p = p->previous) if (p->decl == t.decl) return h;
@@ -38305,8 +38356,23 @@ static uint64_t frame_fingerprint(gen *g, const task_info *ti)
     return h;
 }
 
-static void gen_layout_world(gen *g, const layout_decls *types, const layout_helds *helds, const bool local)
+// What a layout's fields name by number: its types, its enums, then its types' kinds, and past its types what holds many,
+// then what the match's `objects` stores' objects have (0: a layout that says none)
+typedef struct layout_refs {
+    layout_decls types, enums, kinds;
+    layout_helds helds;
+    int objects;
+} layout_refs;
+
+static int layout_object(const layout_refs *r, const decl *d)
 {
+    return r->types.count + r->helds.count + d->shared_index;
+}
+
+static void gen_layout_world(gen *g, const layout_refs *refs, const bool local)
+{
+    const layout_decls *types = &refs->types;
+    const layout_helds *helds = &refs->helds;
     const program *prog = g->prog;
     sb *o = &g->c;
     const char *world = world_type(local);
@@ -38389,30 +38455,55 @@ static void gen_layout_world(gen *g, const layout_decls *types, const layout_hel
             sb_put(o, "};\n\n");
         }
     }
-    // Only on a migration that dropped tasks. Walk surviving handles in a temporary world and
+    const bool stores = !local && prog->uses_shared, heap = world_heap(prog, local);
+    if (stores) { // The match's stores of objects, each the type that says what one has
+        sb_put(o, "static const purr_layout_place purr_layout_match_stores[] = {\n");
+        for (int i = 0; i < prog->shared_structs.count; i++) sb_printf(o, "    {%d, 0, false},\n", layout_object(refs, prog->shared_structs.items[i]));
+        sb_put(o, "};\n\n");
+    }
+    // Only on a migration that dropped tasks or objects. Walk surviving handles in a temporary world and
     // replace just the packed heaps. Ordinary unpack never sweeps snapshot bytes.
-    if (world_heap(prog, local)) {
+    if (heap || stores) {
         sb_printf(o, "static bool %s_reclaim(uint8_t *bytes, uint32_t *size, uint32_t heap_at)\n{\n"
                      "    %s *w = calloc(1, sizeof *w);\n"
                      "    if (!w) return false;\n"
-                     "    bool ok = %s_read_packed(w, bytes, *size);\n"
-                     "    if (ok) {\n"
+                     "    bool ok = %s_read_packed(w, bytes, *size);\n", world, world, world);
+        // The objects nothing names first, once every handle and number is known to be one: what they hold goes with
+        // them, and the world is packed again, its heaps last
+        if (stores) {
+            sb_put(o, "    ok = ok && purr_world_intake(w, NULL) && purr_rebuild_store_refs(w);\n"
+                      "    if (ok) {\n");
+            for (int i = 0; i < prog->shared_structs.count; i++) {
+                sb_printf(o, "        purr_store_unnamed(&w->purr_stores[%du], &purr_store_desc_%s);\n", i, type_cname(prog->shared_structs.items[i]));
+            }
+            sb_put(o, "        purr_reclaim_all_stores(w);\n");
+            if (heap) sb_put(o, "        purr_heaps_flush(&w->heap);\n        purr_heaps_settle(&w->heap);\n");
+            sb_put(o, "        const uint32_t packed = purr_world_pack(w, NULL, 0);\n"
+                      "        ok = packed <= *size && purr_world_pack(w, bytes, *size) == packed;\n"
+                      "        *size = packed;\n");
+            sb_put(o, heap ? "        heap_at = packed - purr_heaps_packed_size(&w->heap);\n    }\n" : "        (void)heap_at;\n    }\n");
+        }
+        if (heap) sb_printf(o, "    if (ok) {\n"
                      "        purr_intake in;\n"
                      "        purr_intake_begin(&in, &w->heap);\n"
                      "        %s_intake_walk(w, &in);\n"
                      "        ok = purr_intake_reclaim(&in, bytes, size, heap_at);\n"
                      "        ok = purr_intake_end(&in, NULL) && ok;\n"
-                     "    }\n"
-                     "    %s_free(w);\n"
+                     "    }\n", world);
+        sb_printf(o, "    %s_free(w);\n"
                      "    free(w);\n"
-                     "    return ok;\n}\n\n", world, world, world, world, world);
+                     "    return ok;\n}\n\n", world);
     }
     sb_printf(o, "static const purr_layout_binding purr_layout_%s_binding = {", side);
     if (archetypes) sb_printf(o, "purr_layout_%s_numbers, ", side);
     else sb_put(o, "NULL, ");
-    if (world_heap(prog, local)) sb_printf(o, "%s_reclaim, %s};\n\n", world, layout_helds_in_heap(helds) ? "&purr_carry_heaps, purr_layout_ways" : "NULL, NULL");
-    else sb_put(o, "NULL, NULL, NULL};\n\n");
-    sb_printf(o, "#define PURR_LAYOUT_%s {sizeof(%s), %d, ", local ? "LOCAL" : "MATCH", world, singletons);
+    if (heap || stores) sb_printf(o, "%s_reclaim, ", world);
+    else sb_put(o, "NULL, ");
+    sb_printf(o, "%s, %s, %s};\n\n", heap ? "&purr_carry_heaps" : "NULL", heap && layout_helds_in_heap(helds) ? "purr_layout_ways" : "NULL",
+              stores ? "purr_layout_whole" : "NULL");
+    // (What a tool is given names no stores: gen_plain_layout)
+    if (stores) sb_printf(o, "#define PURR_LAYOUT_MATCH PURR_LAYOUT_MATCH_OF(%d, purr_layout_match_stores)\n", prog->shared_structs.count);
+    sb_printf(o, "#define PURR_LAYOUT_%s%s {sizeof(%s), %d, ", local ? "LOCAL" : "MATCH", stores ? "_OF(stores, places)" : "", world, singletons);
     if (singletons) sb_printf(o, "purr_layout_%s_singletons, ", side);
     else sb_put(o, "NULL, ");
     sb_printf(o, "%d, ", archetypes);
@@ -38432,7 +38523,7 @@ static void gen_layout_world(gen *g, const layout_decls *types, const layout_hel
         sb_put(o, "0, NULL, 0, 0, ");
     }
     if (attached) sb_printf(o, "%d, purr_layout_local_attached, ", attached);
-    else sb_put(o, "0, NULL, ");
+    else sb_put(o, stores ? "stores, places, " : "0, NULL, ");
     resident_field residents[RESIDENTS_MOST];
     const int resident_count = local ? 0 : resident_fields(prog, residents, RESIDENTS_MOST);
     if (resident_count) sb_printf(o, "%d, purr_layout_match_residents, ", resident_count);
@@ -38443,16 +38534,16 @@ static void gen_layout_world(gen *g, const layout_decls *types, const layout_hel
     sb_printf(o, "true, {.binding = &purr_layout_%s_binding}}\n\n", side);
 }
 
-// What a layout's fields name by number: its types, its enums, then its types' kinds, and what holds many past its types
-typedef struct layout_refs {
-    layout_decls types, enums, kinds;
-    layout_helds helds;
-} layout_refs;
-
-// A field, `at` its offset and `size` its bytes in C. `named`: the struct whose [Kind] names its kinds, for that field
+// A field, `at` its offset and `size` its bytes in C. `named`: the struct whose [Kind] names its kinds, for that field.
+// `always`: where it's an object's place, it always has one
 static void gen_layout_field(sb *o, const layout_refs *r, const str name, const type t, const decl *named, const char *at,
-                             const char *size, const unsigned heap, const bool hidden)
+                             const char *size, const unsigned heap, const bool hidden, const bool always)
 {
+    if (r->objects && t.kind == TY_STRUCT && t.decl->is_shared) {
+        sb_printf(o, "    {\"" STR_FMT "\", \"%s\", PURR_LAYOUT_OBJECT, %d, %d, %s, %s, 0, %s},\n", STR_ARG(name), layout_field_name(t),
+                  always && t.decl->is_object, layout_object(r, t.decl), at, size, hidden ? "true" : "false");
+        return;
+    }
     const int held = layout_holds(t) ? layout_held_index(&r->helds, t) : -1; // (None in what another program has: plain.h)
     const int ref = layout_holds(t)        ? held >= 0 ? r->types.count + held : -1
                   : t.kind == TY_STRUCT    ? layout_index(&r->types, t.decl)
@@ -38468,13 +38559,23 @@ static void gen_layout_field(sb *o, const layout_refs *r, const str name, const 
         sb_printf(&dim, "%d", layout_holds(t) ? t.kind == TY_ARRAY ? t.decl->array_length : 0
                               : type_dim(t) > 0 ? type_dim(t) : t.kind == TY_LONG ? 1 : 0);
     }
-    sb_printf(o, "    {\"" STR_FMT "\", \"%s\", %s, %s, %d, %s, %s, %u, %s},\n", STR_ARG(name), layout_field_name(t),
+    const bool unsaid = !r->objects && layout_names_objects(t); // (To a tool it's what it is)
+    sb_printf(o, "    {\"" STR_FMT "\", \"%s\", %s, %s, %d, %s, %s, %u, %s},\n", STR_ARG(name), unsaid ? layout_name(t) : layout_field_name(t),
               named ? "PURR_LAYOUT_ENUM" : layout_kind(t), dim.data, ref, at, size, heap, hidden ? "true" : "false");
 }
 
+// The C type of what an object has, whole
+static const char *shared_data_name(const decl *d)
+{
+    sb name = {0};
+    sb_printf(&name, "purr_shared_data_%s", type_cname(d));
+    return name.data;
+}
+
 // What an element of each list, array, map, set and grid is, for the types past the game's; and by their places there,
-// how a map's keys are found and a grid's cells are cut, for what makes them again (purr_layout_binding)
-static void gen_layout_helds(sb *o, const layout_refs *r)
+// how a map's keys are found and a grid's cells are cut, for what makes them again (purr_layout_binding). `heap`: a world
+// has one, whose text an object's becomes, or the other way
+static void gen_layout_helds(sb *o, const layout_refs *r, const bool heap)
 {
     for (int i = 0; i < r->helds.count; i++) {
         const type t = r->helds.items[i];
@@ -38488,12 +38589,14 @@ static void gen_layout_helds(sb *o, const layout_refs *r)
             else sb_put(&at, "0");
             if (map) sb_printf(&size, "sizeof(((purr_map%d_entry *)0)->%s)", t.decl->index, slot);
             else sb_printf(&size, "sizeof(%s)", elem_ctype(e));
-            gen_layout_field(o, r, str_from(map ? slot : "item"), e, NULL, at.data, size.data, 0u, false);
+            gen_layout_field(o, r, str_from(map ? slot : "item"), e, NULL, at.data, size.data, 0u, false, true);
         }
         sb_put(o, "};\n\n");
     }
-    if (!layout_helds_in_heap(&r->helds)) return;
-    sb_put(o, "#include \"purr/carry.h\"\n\nstatic const void *const purr_layout_ways[] = {\n");
+    const bool ways = layout_helds_in_heap(&r->helds);
+    if (ways || heap) sb_put(o, "#include \"purr/carry.h\"\n\n");
+    if (!ways) return;
+    sb_put(o, "static const void *const purr_layout_ways[] = {\n");
     for (int i = 0; i < r->helds.count; i++) {
         const type t = r->helds.items[i];
         if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(o, "    &purr_map%d_kind,\n", t.decl->index);
@@ -38507,7 +38610,7 @@ static void gen_layout_helds(sb *o, const layout_refs *r)
 static void gen_layout_fields(sb *o, const layout_refs *refs, const decl *d, const char *table, const int i)
 {
     if (d->fields.count == 0) return;
-    const char *name = type_cname(d);
+    const char *name = d->is_shared ? shared_data_name(d) : type_cname(d);
     sb_printf(o, "static const purr_layout_field %s%d[] = {\n", table, i);
     for (int k = 0; k < d->fields.count; k++) {
         const field *f = &d->fields.items[k];
@@ -38518,7 +38621,7 @@ static void gen_layout_fields(sb *o, const layout_refs *refs, const decl *d, con
         // build where that's another, the field starts again rather than
         // carry handles into a heap that hasn't their blocks
         gen_layout_field(o, refs, f->name, f->type, d->kinds && k == d->kind_field - 1 ? d : NULL, at.data, size.data,
-                         type_has_text(f->type) ? (unsigned)d->heap_id : 0u, f->hidden);
+                         type_has_text(f->type) ? (unsigned)d->heap_id : 0u, f->hidden, !d->optional_of);
     }
     sb_put(o, "};\n\n");
 }
@@ -38534,7 +38637,7 @@ static void gen_plain_layout(gen *g, const layout_refs *of, const int enum_count
 {
     if (!g->prog->plains.count) return;
     sb *o = &g->c;
-    const layout_refs refs = {of->types, of->enums, of->kinds, {0}};
+    const layout_refs refs = {of->types, of->enums, of->kinds, {0}, 0};
     for (int i = 0; i < refs.types.count; i++) {
         if (refs.types.items[i]->plain) gen_layout_fields(o, &refs, refs.types.items[i]->plain, "purr_plain_fields", i);
     }
@@ -38547,8 +38650,68 @@ static void gen_plain_layout(gen *g, const layout_refs *of, const int enum_count
         else sb_put(o, "NULL, NULL},\n");
     }
     sb_printf(o, "};\n\nstatic const purr_layout purr_plain_layout = {.type_count = %d, .types = purr_plain_types, .enum_count = %d, .enums = %s,\n"
-                 "    .match = PURR_LAYOUT_MATCH, .local = PURR_LAYOUT_LOCAL};\n\n",
+                 "    .match = PURR_LAYOUT_MATCH_OF(0, NULL), .local = PURR_LAYOUT_LOCAL};\n\n",
               refs.types.count, enum_count, enum_count ? "purr_layout_enums" : "NULL");
+}
+
+// `purr_layout_defaults<i>`, a value of `d` with its declared defaults (purr_layout_type). Text and lists start empty:
+// their defaults are borrowed, in the scratch area, not the world's own. With `whole`, `purr_layout_whole<i>`, where a
+// place that always has an object has one too, made as whoever carries a world over says (purr_layout_binding)
+static void gen_layout_defaults(gen *g, const layout_refs *refs, const decl *d, const int i, const bool whole)
+{
+    sb *o = &g->c;
+    const char *name = d->is_shared ? shared_data_name(d) : type_cname(d);
+    path_list paths = {0}; // (With `whole` only the objects are looked at)
+    if (!whole) text_paths(d, "", &paths);
+    if (whole) sb_printf(o, "static void purr_layout_whole%d(void *value, const purr_layout_make make, void *context)\n{\n", i);
+    else sb_printf(o, "static void purr_layout_defaults%d(void *value)\n{\n", i);
+    if (paths.count || whole) sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
+    sb_printf(o, "    *(%s *)value = ", name);
+    // There's no world to make objects in
+    if (whole) g->layout_objects = refs->types.count + refs->helds.count;
+    else g->no_objects = g->prog->uses_shared;
+    g->shared_literal_data = d->is_shared;
+    gen_value(g, o, d, NULL, 0);
+    g->no_objects = g->shared_literal_data = false;
+    g->layout_objects = 0;
+    sb_put(o, ";\n");
+    for (int k = 0; k < paths.count; k++) {
+        sb_printf(o, "    memset(&((%s *)value)->%s, 0, sizeof ((%s *)value)->%s);\n", name, paths.items[k].path, name,
+                  paths.items[k].path);
+    }
+    if (paths.count || whole) sb_put(o, "    purr_scratch_reset(mark);\n");
+    sb_put(o, "}\n\n");
+}
+
+// Whether a value of `d` has a place in it, not in a list of its own, that always has an object
+static bool layout_always_has(const decl *d, const int depth)
+{
+    for (int i = 0; !d->optional_of && depth < 32 && i < d->fields.count; i++) {
+        type t = d->fields.items[i].type;
+        while (t.kind == TY_ARRAY) t = t.decl->fields.items[0].type;
+        if (t.kind != TY_STRUCT) continue;
+        if (t.decl->is_object || (!t.decl->is_shared && layout_always_has(t.decl, depth + 1))) return true;
+    }
+    return false;
+}
+
+static void gen_layout_whole(gen *g, const layout_refs *refs)
+{
+    sb *o = &g->c;
+    sb table = {0};
+    const int all = refs->types.count + refs->helds.count + refs->objects;
+    for (int i = 0; i < all; i++) {
+        const int object = i - refs->types.count - refs->helds.count;
+        const decl *d = i < refs->types.count ? refs->types.items[i] : object >= 0 ? g->prog->shared_structs.items[object] : NULL;
+        const bool has = d && (object >= 0 || !d->is_shared) && layout_always_has(d, 0);
+        if (has) {
+            gen_layout_defaults(g, refs, d, i, true);
+            sb_printf(&table, "purr_layout_whole%d, ", i);
+        } else {
+            sb_put(&table, "NULL, ");
+        }
+    }
+    sb_printf(o, "static void (*const purr_layout_whole[])(void *value, purr_layout_make make, void *context) = {%s};\n\n", table.data);
 }
 
 static void gen_layout(gen *g)
@@ -38557,7 +38720,7 @@ static void gen_layout(gen *g)
     sb *o = &g->c;
     const layout_decls types = layout_types(prog);
     const layout_decls enums = layout_enums(prog), kinds = layout_kinds(&types);
-    const layout_refs refs = {types, enums, kinds, layout_held_types(&types)};
+    const layout_refs refs = {types, enums, kinds, layout_held_types(prog, &types), prog->shared_structs.count};
     sb_put(o, "// The data layout, for hot reloading (purr/layout.h)\n\n#include \"purr/layout.h\"\n\n");
 
     for (int i = 0; i < types.count; i++) {
@@ -38567,26 +38730,15 @@ static void gen_layout(gen *g)
             sb_printf(o, "static void purr_layout_defaults%d(void *value)\n{\n    *(%s *)value = (%s){0};\n}\n\n", i, name, name);
             continue;
         }
-        // Text and lists start empty: their defaults are borrowed, in the
-        // scratch area, not the world's own.
-        path_list paths = {0};
-        text_paths(d, "", &paths);
-        sb_printf(o, "static void purr_layout_defaults%d(void *value)\n{\n", i);
-        if (paths.count) sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
-        sb_printf(o, "    *(%s *)value = ", name);
-        g->no_objects = prog->plains.count > 0; // There's no world to make them in
-        gen_value(g, o, d, NULL, 0);
-        g->no_objects = false;
-        sb_put(o, ";\n");
-        for (int k = 0; k < paths.count; k++) {
-            sb_printf(o, "    memset(&((%s *)value)->%s, 0, sizeof ((%s *)value)->%s);\n", name, paths.items[k].path, name,
-                      paths.items[k].path);
-        }
-        if (paths.count) sb_put(o, "    purr_scratch_reset(mark);\n");
-        sb_put(o, "}\n\n");
+        gen_layout_defaults(g, &refs, d, i, false);
         gen_layout_fields(o, &refs, d, "purr_layout_fields", i);
     }
-    gen_layout_helds(o, &refs);
+    gen_layout_helds(o, &refs, world_heap(prog, false) || world_heap(prog, true));
+    for (int i = 0; i < prog->shared_structs.count; i++) { // What an object of each of the match's stores has
+        gen_layout_defaults(g, &refs, prog->shared_structs.items[i], layout_object(&refs, prog->shared_structs.items[i]), false);
+        gen_layout_fields(o, &refs, prog->shared_structs.items[i], "purr_layout_fields", layout_object(&refs, prog->shared_structs.items[i]));
+    }
+    if (prog->uses_shared) gen_layout_whole(g, &refs);
     sb_put(o, "static const purr_layout_type purr_layout_types[] = {\n");
     for (int i = 0; i < types.count; i++) {
         const decl *d = types.items[i];
@@ -38602,6 +38754,13 @@ static void gen_layout(gen *g)
         if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(o, "sizeof(purr_map%d_entry), false, %d, ", t.decl->index, t.kind == TY_MAP ? 2 : 1);
         else sb_printf(o, "sizeof(%s), false, 1, ", elem_ctype(t.decl->fields.items[0].type));
         sb_printf(o, "purr_layout_held%d, NULL},\n", i);
+    }
+    for (int i = 0; i < prog->shared_structs.count; i++) {
+        const decl *d = prog->shared_structs.items[i];
+        const int at = layout_object(&refs, d);
+        sb_printf(o, "    {\"%s\", sizeof(%s), false, %d, ", layout_objects_name((type){TY_STRUCT, (decl *)d}), shared_data_name(d), d->fields.count);
+        if (d->fields.count) sb_printf(o, "purr_layout_fields%d, purr_layout_defaults%d},\n", at, at);
+        else sb_printf(o, "NULL, purr_layout_defaults%d},\n", at);
     }
     sb_put(o, "};\n\n");
 
@@ -38638,8 +38797,8 @@ static void gen_layout(gen *g)
         sb_put(o, "};\n\n");
     }
 
-    gen_layout_world(g, &types, &refs.helds, false);
-    gen_layout_world(g, &types, &refs.helds, true);
+    gen_layout_world(g, &refs, false);
+    gen_layout_world(g, &refs, true);
     // The entities prefabs offer a Transform, and whether this build makes each with it and without
     // (transform_kept.inc): a game with none says nothing, and the description is as it was
     const int offered = g->prog->offered_names.count;

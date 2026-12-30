@@ -13827,7 +13827,11 @@ static type check_is(checker *c, expr *e)
 {
     const type t = check_expr_any(c, e->lhs);
     const enum_member *member = NULL;
-    const type pattern = is_pattern_type(c, e, &member);
+    type pattern = is_pattern_type(c, e, &member);
+    // `c.found is Row r`: the name is for what's there, so it has the object where the place keeps one
+    if (is_wrapped(t) && !member && !has_kept(pattern) && has_kept(wrapped_value(t)) && same_but_kept(pattern, wrapped_value(t))) {
+        pattern = wrapped_value(t);
+    }
     if (e->binding) {
         stmt *b = e->binding;
         b->type = member ? T_ERR : pattern;

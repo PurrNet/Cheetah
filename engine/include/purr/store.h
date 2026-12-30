@@ -381,6 +381,9 @@ void purr_store_copy(purr_store *to, const purr_store *from, const purr_store_de
 uint64_t purr_store_hash(uint64_t h, const purr_store *st, const purr_store_desc *desc);
 void purr_store_stale(const purr_store *st, const purr_store_desc *desc, purr_stale_pages *s);
 
+// Every object nothing refers to is up for reclaim, for a world made from bytes that can have some (platform's
+// purr/migrate.h): in a match's own each is told as its last reference goes.
+void purr_store_unnamed(purr_store *st, const purr_store_desc *desc);
 uint32_t purr_store_packed_size(const purr_store *st, const purr_store_desc *desc);
 void purr_store_pack(const purr_store *st, const purr_store_desc *desc, purr_writer *w);
 bool purr_store_unpack(purr_store *st, const purr_store_desc *desc, purr_reader *r);

@@ -13,6 +13,9 @@ struct purr_carry {
     purr_heaps was; // The old world's, read alone
     purr_heaps now; // ...and a copy to change, which shares the pages nothing changes
     purr_intake in; // Over `was`: each block named once
+    purr_intake over; // The same for what's copied, once something is: each named once by one copy
+    uint32_t copying; // How many copies are being made, one in another
+    uint32_t there;   // ...and whose
     purr_heaps *kept[PURR_WORLD_HEAPS]; // This thread's, given back at the end
 };
 
@@ -20,6 +23,7 @@ static void let_go(purr_carry *c)
 {
     purr_text_put_back(c->kept);
     (void)purr_intake_end(&c->in, NULL);
+    if (c->over.heaps) (void)purr_intake_end(&c->over, NULL);
     purr_heaps_free(&c->now);
     purr_heaps_free(&c->was);
     free(c);
@@ -52,20 +56,51 @@ static bool zeros(const uint8_t *p, const uint32_t n)
 }
 
 // Where what's made of the value at `at` goes: where that was, or for one that's an asset's, its owner's
-static uint32_t made_where(const purr_handle at, const uint32_t where)
+static uint32_t made_where(const purr_carry *c, const purr_handle at, const uint32_t where)
 {
+    if (c->copying) return c->there;
     return at && purr_handle_where(at) != PURR_IN_SCRATCH ? purr_handle_where(at) : where;
+}
+
+static purr_intake *reads(purr_carry *c)
+{
+    return c->copying ? &c->over : &c->in;
+}
+
+static uint32_t carry_copies(purr_carry *c, const bool on, const uint32_t there)
+{
+    const uint32_t before = c->there;
+    c->there = there;
+    if (on && !c->over.heaps) {
+        purr_intake_begin(&c->over, &c->was);
+        c->over.keeps = true;
+    }
+    c->copying += on ? 1u : (uint32_t)-1;
+    if (!c->copying) purr_intake_forget(&c->over);
+    return before;
+}
+
+static bool carry_text(purr_carry *c, purr_handle *at, const uint32_t where)
+{
+    purr_intake *in = reads(c);
+    purr_intake_text(in, *at, where);
+    if (!in->ok) return false;
+    purr_text t = {*at};
+    if (t.at && !purr_pack_holds(t.at)) purr_text_own(&t, c->there);
+    *at = t.at;
+    return true;
 }
 
 static bool carry_list(purr_carry *c, purr_handle *at, const uint32_t where, const uint32_t from, const uint32_t to,
                        const bool plain, const purr_carry_each each, void *context)
 {
     if (!*at) return true;
+    purr_intake *in = reads(c);
     purr_intake_list_at v;
-    uint32_t n = purr_intake_list(&c->in, *at, where, from, &v);
-    if (!c->in.ok) return false;
+    uint32_t n = purr_intake_list(in, *at, where, from, &v);
+    if (!in->ok) return false;
     if (v.where == PURR_IN_SCRATCH && !plain) n = 0;
-    const uint32_t there = made_where(*at, where);
+    const uint32_t there = made_where(c, *at, where);
     purr_list made = {0};
     if (n) {
         purr_list_resize(&made, (int32_t)n, to, there);
@@ -78,22 +113,23 @@ static bool carry_list(purr_carry *c, purr_handle *at, const uint32_t where, con
         free(element);
     }
     purr_list old = {*at};
-    purr_list_release(&old, there);
+    if (!c->copying) purr_list_release(&old, there);
     *at = made.at;
-    return c->in.ok;
+    return in->ok;
 }
 
 static bool carry_map(purr_carry *c, purr_map *m, const uint32_t where, const uint32_t from, const purr_map_kind *to,
                       const bool text, const bool plain, const purr_carry_each each, void *context)
 {
+    purr_intake *in = reads(c);
     purr_intake_list_at v;
-    uint32_t n = purr_intake_map(&c->in, m, where, from, &v);
-    if (!c->in.ok) return false;
+    uint32_t n = purr_intake_map(in, m, where, from, &v);
+    if (!in->ok) return false;
     if (v.where == PURR_IN_SCRATCH && !plain) n = 0;
-    const uint32_t there = made_where(m->entries.at, where);
+    const uint32_t there = made_where(c, m->entries.at, where);
     purr_map made = {0};
     uint8_t *entry = purr_alloc_zeroed(1, to->entry_size);
-    for (uint32_t i = 0; i < n && c->in.ok; i++) {
+    for (uint32_t i = 0; i < n && in->ok; i++) {
         const void *old = purr_intake_at(&v, i, from);
         if (!purr_map_live(old)) continue;
         memset(entry, 0, to->entry_size);
@@ -102,8 +138,8 @@ static bool carry_map(purr_carry *c, purr_map *m, const uint32_t where, const ui
         purr_str said;
         if (text) {
             const purr_text kept = *(const purr_text *)key;
-            purr_intake_text(&c->in, kept.at, where);
-            if (!c->in.ok) break;
+            if (!c->copying) purr_intake_text(in, kept.at, where); // (One that's copied was read as it was)
+            if (!in->ok) break;
             said = purr_text_view(kept);
             key = &said;
         }
@@ -118,11 +154,13 @@ static bool carry_map(purr_carry *c, purr_map *m, const uint32_t where, const ui
         memcpy(slot, entry, to->entry_size);
     }
     free(entry);
-    if (!c->in.ok) return false;
+    if (!in->ok) return false;
     made.last_order = m->last_order;
     purr_map old = *m;
-    purr_list_release(&old.entries, made_where(old.entries.at, where));
-    purr_list_release(&old.index, made_where(old.index.at, where));
+    if (!c->copying) {
+        purr_list_release(&old.entries, made_where(c, old.entries.at, where));
+        purr_list_release(&old.index, made_where(c, old.index.at, where));
+    }
     *m = made;
     return true;
 }
@@ -131,13 +169,14 @@ static bool carry_grid(purr_carry *c, purr_handle *at, const uint32_t where, con
                        const purr_grid_shape *to, const purr_carry_each each, void *context)
 {
     if (!*at) return true;
-    purr_intake_grid(&c->in, *at, where, from);
-    if (!c->in.ok) return false;
+    purr_intake *in = reads(c);
+    purr_intake_grid(in, *at, where, from);
+    if (!in->ok) return false;
     if (purr_pack_holds(*at)) { // The pack's, which a world's field doesn't keep (purr_grid_own)
         *at = 0;
         return true;
     }
-    const uint32_t there = purr_handle_where(*at);
+    const uint32_t there = made_where(c, *at, where);
     const purr_heap *heap = purr_heaps_read(&c->was, *at);
     const purr_grid_dir *d = (const purr_grid_dir *)(const void *)(purr_heap_block(heap, purr_handle_offset(*at)) + 1);
     const uint64_t mark = purr_scratch_mark();
@@ -165,7 +204,7 @@ static bool carry_grid(purr_carry *c, purr_handle *at, const uint32_t where, con
     }
     free(cell);
     purr_grid old = {*at};
-    purr_grid_release(&old, from, there);
+    if (!c->copying) purr_grid_release(&old, from, there);
     *at = made.at;
     return true;
 }
@@ -186,4 +225,4 @@ static void carry_end(purr_carry *c, void *bytes)
     let_go(c);
 }
 
-const purr_carry_api purr_carry_heaps = {carry_begin, carry_list, carry_map, carry_grid, carry_size, carry_end};
+const purr_carry_api purr_carry_heaps = {carry_begin, carry_copies, carry_text, carry_list, carry_map, carry_grid, carry_size, carry_end};

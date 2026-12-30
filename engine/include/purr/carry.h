@@ -16,7 +16,7 @@
 //
 // The old world's heaps are only ever read, through the intake's checks (purr/intake.h), so bytes that aren't a
 // world's are refused here as they are on their way in. What's made goes in a copy of them, each value in the heap,
-// and the run's of it, that it was in.
+// and the run's of it, that it was in; or, while something is copied (`copies`), in the heap of who it's copied for.
 
 typedef struct purr_carry purr_carry;
 
@@ -28,6 +28,12 @@ typedef bool (*purr_carry_each)(void *context, void *to, const void *from);
 typedef struct purr_carry_api {
     // The heaps of an old world, as it packed them (purr_heaps_pack), for this thread until `end`. NULL: not heaps.
     purr_carry *(*begin)(const void *heaps, uint32_t size);
+    // From here to the same with false, which nest: what's read goes to an owner of its own, whose `where` is `there`,
+    // and the old one stays where it is, to be read again for another. What nothing names in the end goes with the
+    // build's `reclaim` (purr/layout.h). Gives back the owner before, for the call that ends it.
+    uint32_t (*copies)(purr_carry *c, bool on, uint32_t there);
+    // Text, while something is copied: a copy of its owner's.
+    bool (*text)(purr_carry *c, purr_handle *at, uint32_t where);
     // Each of these makes the value at `at` again from the old world's, and lets go of that; false where it isn't one.
     // `where` is its owner's (purr/text.h), `from` and `to` what an element takes in each build. `plain`: an element
     // holds no text, list, map or grid. One that does, in a list that's an asset's own bytes, names a pack that's

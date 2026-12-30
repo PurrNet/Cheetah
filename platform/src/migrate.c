@@ -13,6 +13,30 @@
 
 // See purr/migrate.h.
 
+// A store of objects of the match (purr/store.h), as its packed bytes have it (purr_store_pack)
+typedef struct old_store {
+    const purr_layout_type *type; // What an object of it has: a column for each field
+    uint32_t count, collect_at;
+    const uint8_t *alive;    // A bit for each object, by its number less one
+    const uint8_t **columns; // Each field's, `count` of them side by side
+} old_store;
+
+// ...and one of the new build's: the old one's objects of the same type under the numbers they had, then those made here
+typedef struct new_store {
+    const purr_layout_type *type;
+    const old_store *was; // NULL: the old build kept none of this type so
+    uint32_t count, room;
+    uint8_t *rows; // Each object's data, whole
+    uint8_t *alive;
+} new_store;
+
+// An object being copied out as a plain value, and those it's in: one that holds itself can't be one
+typedef struct copied {
+    const struct copied *in;
+    const old_store *store;
+    uint32_t id;
+} copied;
+
 typedef struct carry {
     const purr_layout *from;
     const purr_layout *to;
@@ -27,7 +51,21 @@ typedef struct carry {
     uint32_t world;       // PURR_IN_MATCH or PURR_IN_LOCAL
     uint32_t where;       // The owner's of the field at hand (purr/text.h)
     bool failed;          // The old world's heaps aren't what its fields say
+    // The match's objects. A place that names one in only one of the two builds is made from the other's: a plain value
+    // becomes an object of its own, and an object a copy for each place that names it. Those are copies (`copying`), as
+    // another place can need the same, for an owner in another heap (`there`)
+    const old_store *old_stores;
+    new_store *stores;
+    uint32_t old_store_count, store_count;
+    bool copying;
+    uint32_t there;
+    const copied *chain;
+    uint32_t copies; // Made so far
+    bool too_many;   // ...past COPIES_MOST
 } carry;
+
+// Objects copied out as plain values, all told: objects that hold each other in many ways are each way's own copy then
+enum { COPIES_MOST = 1 << 20 };
 
 static int32_t find_type(const purr_layout *l, const char *name)
 {
@@ -45,14 +83,22 @@ static const purr_layout_field *find_field(const purr_layout_type *t, const char
     return NULL;
 }
 
-// Whether two fields' types are the same by name. One that keeps prefabs by their numbers says which prefabs its build
-// had, which makes no difference where both builds say what an element is: its prefabs carry over by their names.
+// How much of a type's name the other build's has to have. Not "#object...", which says the match keeps its objects once
+// each: whether it does is one build's own. And one that keeps prefabs by their numbers says which prefabs its build had,
+// which makes no difference where both builds say what an element is: its prefabs carry over by their names.
+static size_t name_length(const char *type, const bool held)
+{
+    const char *objects = strstr(type, "#object"), *prefabs = held ? strstr(type, "#prefabs-") : NULL;
+    const char *end = !prefabs || (objects && objects < prefabs) ? objects : prefabs;
+    return end ? (size_t)(end - type) : strlen(type);
+}
+
+// Whether two fields' types are the same by name.
 static bool type_named(const purr_layout_field *a, const purr_layout_field *b)
 {
-    if (a->kind < PURR_LAYOUT_LIST || b->kind < PURR_LAYOUT_LIST) return strcmp(a->type, b->type) == 0;
-    const char *x = strstr(a->type, "#prefabs-"), *y = strstr(b->type, "#prefabs-");
-    const size_t n = x ? (size_t)(x - a->type) : strlen(a->type);
-    return n == (y ? (size_t)(y - b->type) : strlen(b->type)) && memcmp(a->type, b->type, n) == 0;
+    const bool held = a->kind >= PURR_LAYOUT_LIST && b->kind >= PURR_LAYOUT_LIST;
+    const size_t n = name_length(a->type, held);
+    return n == name_length(b->type, held) && memcmp(a->type, b->type, n) == 0;
 }
 
 // Whether a field's value carries over to a field of the same name: the same
@@ -60,6 +106,10 @@ static bool type_named(const purr_layout_field *a, const purr_layout_field *b)
 // float and to long) or by a widening cast (long to float).
 static bool carries(const purr_layout_field *to, const purr_layout_field *from)
 {
+    if ((to->kind == PURR_LAYOUT_OBJECT) != (from->kind == PURR_LAYOUT_OBJECT)) { // One made from the other, in its own heap
+        const uint32_t value = to->kind == PURR_LAYOUT_OBJECT ? from->kind : to->kind;
+        return to->decl >= 0 && from->decl >= 0 && type_named(to, from) && (value == PURR_LAYOUT_STRUCT || value >= PURR_LAYOUT_LIST);
+    }
     if (to->heap != from->heap) return false; // Its handles name a heap that isn't its blocks' any more: it starts again
     if (type_named(to, from)) {
         // As it is, bytes and all: a plain one, and an array of a build that didn't say what an element is
@@ -76,6 +126,8 @@ static bool carries(const purr_layout_field *to, const purr_layout_field *from)
 
 static bool carry_fields(carry *c, int32_t to_type, int32_t from_type, uint8_t *to, const uint8_t *from);
 static bool carry_held(carry *c, const purr_layout_field *tf, uint8_t *to, const purr_layout_field *ff, const uint8_t *from);
+static bool carry_object(carry *c, const purr_layout_field *tf, uint8_t *to, const purr_layout_field *ff, const uint8_t *from);
+static bool open_heaps(carry *c);
 
 // An enum's value, as wide as its field: a byte, a ushort or an int.
 static int32_t member_at(const uint8_t *at, const uint32_t size)
@@ -213,6 +265,7 @@ static bool carry_field(carry *c, const purr_layout_field *tf, uint8_t *to, cons
         }
         return true;
     }
+    if (tf->kind == PURR_LAYOUT_OBJECT || ff->kind == PURR_LAYOUT_OBJECT) return carry_object(c, tf, to, ff, from);
     switch (tf->kind) {
     case PURR_LAYOUT_STRUCT:
         return carry_fields(c, tf->decl, ff->decl, to, from);
@@ -229,8 +282,22 @@ static bool carry_field(carry *c, const purr_layout_field *tf, uint8_t *to, cons
         return carry_held(c, tf, to, ff, from);
     default:
         memcpy(to, from, tf->size);
+        if (c->copying && strcmp(tf->type, "string") == 0 && open_heaps(c)) {
+            purr_handle at;
+            memcpy(&at, from, sizeof at);
+            c->failed = !c->binding->carry->text(c->heaps, &at, c->where);
+            memcpy(to, &at, sizeof at);
+        }
         return true;
     }
+}
+
+// Whether a value of a `T?` has none, from its bytes: what's in it is nothing then, an object neither
+static bool has_none(const purr_layout_type *t, const uint8_t *value)
+{
+    const size_t n = strlen(t->name);
+    const purr_layout_field *ok = n && t->name[n - 1u] == '?' ? find_field(t, "ok") : NULL;
+    return ok && !value[ok->offset];
 }
 
 // The fields of a value of `from_type` into one of `to_type` that has its
@@ -240,6 +307,10 @@ static bool carry_fields(carry *c, const int32_t to_type, const int32_t from_typ
     if (to_type < 0 || from_type < 0) return true;
     const purr_layout_type *tt = &c->to->types[to_type];
     const purr_layout_type *ft = &c->from->types[from_type];
+    if (has_none(ft, from)) { // Nothing still, whatever its default says
+        memset(to, 0, tt->size);
+        return true;
+    }
     bool whole = true;
     for (uint32_t i = 0; i < tt->field_count; i++) {
         const purr_layout_field *ff = find_field(ft, tt->fields[i].name);
@@ -248,9 +319,120 @@ static bool carry_fields(carry *c, const int32_t to_type, const int32_t from_typ
     return whole;
 }
 
-// A whole value of a world's own, a component's, singleton's or input's: the new type's defaults, then what carries
-// over. `from` may be NULL, for a value that's new. Once for each value there is, as what a list of it held is let go
-// of when it's made again.
+// The new build's store of the objects that have type `type`, or NULL
+static new_store *store_of(const carry *c, const int32_t type)
+{
+    for (uint32_t i = 0; i < c->store_count; i++) {
+        if (c->stores[i].type == &c->to->types[type]) return &c->stores[i];
+    }
+    return NULL;
+}
+
+// Text, lists, maps and grids of a value left empty: a default's are borrowed, in the scratch area
+static void clear_blocks(const purr_layout *l, const purr_layout_type *t, uint8_t *value)
+{
+    for (uint32_t i = 0; i < t->field_count; i++) {
+        const purr_layout_field *f = &t->fields[i];
+        uint8_t *at = value + f->offset;
+        const bool held = f->kind == PURR_LAYOUT_LIST || f->kind == PURR_LAYOUT_MAP || f->kind == PURR_LAYOUT_GRID;
+        if (held || (f->kind == PURR_LAYOUT_PLAIN && strcmp(f->type, "string") == 0)) memset(at, 0, f->size);
+        const uint32_t many = f->kind == PURR_LAYOUT_STRUCT ? 1u : f->kind == PURR_LAYOUT_ARRAY ? f->dim : 0u;
+        for (uint32_t k = 0; f->decl >= 0 && k < many; k++) clear_blocks(l, &l->types[f->decl], at + (size_t)k * l->types[f->decl].size);
+    }
+}
+
+// An object that has `data`, after those the store has: its number
+static uint32_t add_object(new_store *s, const uint8_t *data)
+{
+    const uint32_t size = s->type->size;
+    if (s->count == s->room) {
+        const uint32_t room = s->room ? s->room * 2u : 64u;
+        s->rows = purr_realloc(s->rows, (size_t)s->room * size, (size_t)room * size);
+        s->alive = purr_realloc(s->alive, s->room / 8u, room / 8u);
+        memset(s->rows + (size_t)s->room * size, 0, (size_t)(room - s->room) * size);
+        memset(s->alive + s->room / 8u, 0, (room - s->room) / 8u);
+        s->room = room;
+    }
+    const uint32_t at = s->count++;
+    memcpy(s->rows + (size_t)at * size, data, size);
+    s->alive[at / 8u] |= (uint8_t)(1u << (at % 8u));
+    return at + 1u;
+}
+
+// ...one a default has (purr_layout_make)
+static uint32_t make_object(void *context, const uint32_t type, const void *data)
+{
+    const carry *c = context;
+    new_store *s = store_of(c, (int32_t)type);
+    if (!s) return 0u;
+    const uint32_t id = add_object(s, data);
+    clear_blocks(c->to, s->type, s->rows + (size_t)(id - 1u) * s->type->size);
+    return id;
+}
+
+// Whether a value of `t` has a place with no object that always has one, for a field the new build has just given it
+static bool lacks_object(const purr_layout *l, const purr_layout_type *t, const uint8_t *value)
+{
+    if (has_none(t, value)) return false;
+    for (uint32_t i = 0; i < t->field_count; i++) {
+        const purr_layout_field *f = &t->fields[i];
+        uint32_t id;
+        if (f->kind == PURR_LAYOUT_OBJECT && f->dim) {
+            memcpy(&id, value + f->offset, sizeof id);
+            if (!id) return true;
+        }
+        const uint32_t many = f->kind == PURR_LAYOUT_STRUCT ? 1u : f->kind == PURR_LAYOUT_ARRAY ? f->dim : 0u;
+        for (uint32_t k = 0; f->decl >= 0 && k < many; k++) {
+            const purr_layout_type *e = &l->types[f->decl];
+            if (lacks_object(l, e, value + f->offset + (size_t)k * e->size)) return true;
+        }
+    }
+    return false;
+}
+
+// ...and those places the objects `made`, a value of the same type, has there
+static void give_objects(const purr_layout *l, const purr_layout_type *t, uint8_t *value, const uint8_t *made)
+{
+    if (has_none(t, value)) return;
+    for (uint32_t i = 0; i < t->field_count; i++) {
+        const purr_layout_field *f = &t->fields[i];
+        uint32_t id;
+        if (f->kind == PURR_LAYOUT_OBJECT && f->dim) {
+            memcpy(&id, value + f->offset, sizeof id);
+            if (!id) memcpy(value + f->offset, made + f->offset, sizeof id);
+        }
+        const uint32_t many = f->kind == PURR_LAYOUT_STRUCT ? 1u : f->kind == PURR_LAYOUT_ARRAY ? f->dim : 0u;
+        for (uint32_t k = 0; f->decl >= 0 && k < many; k++) {
+            const purr_layout_type *e = &l->types[f->decl];
+            const size_t at = f->offset + (size_t)k * e->size;
+            give_objects(l, e, value + at, made + at);
+        }
+    }
+}
+
+// An object for each place of a value of `type` that always has one and got none from the old world: its default's
+static void fill(carry *c, const int32_t type, uint8_t *value)
+{
+    const purr_layout_type *t = &c->to->types[type];
+    if (!c->store_count || !c->binding || !c->binding->whole || !c->binding->whole[type] || !lacks_object(c->to, t, value)) return;
+    uint8_t *made = purr_alloc_zeroed(1, t->size);
+    c->binding->whole[type](made, make_object, c);
+    give_objects(c->to, t, value, made);
+    free(made);
+}
+
+// ...and the same for an element's field, whose struct's own defaults it has
+static void fill_field(carry *c, const purr_layout_field *f, uint8_t *at)
+{
+    if (f->decl < 0 || !c->store_count) return;
+    const purr_layout_type *t = &c->to->types[f->decl];
+    if (f->kind == PURR_LAYOUT_STRUCT) fill(c, f->decl, at);
+    for (uint32_t i = 0; f->kind == PURR_LAYOUT_ARRAY && i < f->dim; i++) fill_field(c, &t->fields[0], at + (size_t)i * t->size);
+}
+
+// A whole value of a world's own, a component's, singleton's, input's or object's: the new type's defaults, then what
+// carries over. `from` may be NULL, for a value that's new. Once for each value there is, as what a list of it held is
+// let go of when it's made again.
 static void carry_value(carry *c, const int32_t to_type, const int32_t from_type, uint8_t *to, const uint8_t *from)
 {
     const purr_layout_type *tt = &c->to->types[to_type];
@@ -259,7 +441,145 @@ static void carry_value(carry *c, const int32_t to_type, const int32_t from_type
         const purr_layout_field *tf = &tt->fields[i];
         const purr_layout_field *ff = find_field(&c->from->types[from_type], tf->name);
         c->where = PURR_WHERE(c->world, tf->heap);
+        if (ff && tf->kind == PURR_LAYOUT_OBJECT) c->where = PURR_WHERE(c->world, ff->heap); // The number is in no heap
         if (ff) (void)carry_field(c, tf, to + tf->offset, ff, from + ff->offset);
+    }
+    fill(c, to_type, to);
+}
+
+// Whether the old store has an object of that number: 0 is none
+static bool had_object(const old_store *s, const uint32_t id)
+{
+    return id && id <= s->count && (s->alive[(id - 1u) / 8u] >> ((id - 1u) % 8u) & 1u);
+}
+
+// What the old store's object `id` has, gathered from its columns
+static void object_at(const old_store *s, const uint32_t id, uint8_t *data)
+{
+    for (uint32_t i = 0; i < s->type->field_count; i++) {
+        const purr_layout_field *f = &s->type->fields[i];
+        memcpy(data + f->offset, s->columns[i] + (size_t)(id - 1u) * f->size, f->size);
+    }
+}
+
+// Begins or ends copying what's read from `where` for an owner whose own is `there`, and gives back what was there before
+typedef struct copy_state {
+    bool copying;
+    uint32_t where, there;
+} copy_state;
+
+static copy_state begin_copy(carry *c, const uint32_t where, const uint32_t there)
+{
+    const copy_state before = {c->copying, c->where, c->there};
+    c->copying = true;
+    c->where = where;
+    c->there = there;
+    if (open_heaps(c)) (void)c->binding->carry->copies(c->heaps, true, there);
+    return before;
+}
+
+static void end_copy(carry *c, const copy_state before)
+{
+    if (c->heaps) (void)c->binding->carry->copies(c->heaps, false, before.there);
+    c->copying = before.copying;
+    c->where = before.where;
+    c->there = before.there;
+}
+
+// Whether an object's type is what a list, a map or another value kept as an object has, rather than a class's fields
+static bool is_box(const purr_layout_field *value)
+{
+    return value->kind != PURR_LAYOUT_STRUCT;
+}
+
+// A place that names an object in one of the builds, or in both: its number where it does in both, as each object keeps
+// its own (carry_stores); a new object that has what the plain value had; or a copy of what the object has
+static bool carry_object(carry *c, const purr_layout_field *tf, uint8_t *to, const purr_layout_field *ff, const uint8_t *from)
+{
+    if (tf->kind == ff->kind) {
+        memcpy(to, from, sizeof(uint32_t));
+        return true;
+    }
+    const uint32_t objects = PURR_WHERE(c->world, 0u); // Whose text and lists are in the match's own heap
+    if (tf->kind == PURR_LAYOUT_OBJECT) {
+        const purr_layout_type *t = &c->to->types[tf->decl];
+        new_store *s = store_of(c, tf->decl);
+        if (!s) return true;
+        uint8_t *data = purr_alloc_zeroed(1, t->size);
+        t->defaults(data);
+        const copy_state before = begin_copy(c, c->where, objects);
+        if (!is_box(ff)) (void)carry_fields(c, tf->decl, ff->decl, data, from);
+        else if (t->field_count == 1u) {
+            purr_layout_field value = *ff; // In the object's heap now, whoever's it was in
+            value.heap = t->fields[0].heap;
+            (void)carry_field(c, &t->fields[0], data + t->fields[0].offset, &value, from);
+        }
+        end_copy(c, before);
+        fill(c, tf->decl, data);
+        const uint32_t id = add_object(s, data);
+        free(data);
+        memcpy(to, &id, sizeof id);
+        return true;
+    }
+    uint32_t id;
+    memcpy(&id, from, sizeof id);
+    const old_store *s = NULL;
+    for (uint32_t i = 0; i < c->old_store_count && !s; i++) {
+        if (c->old_stores[i].type == &c->from->types[ff->decl]) s = &c->old_stores[i];
+    }
+    if (!id || !s) return true;
+    if (!had_object(s, id)) {
+        c->failed = true;
+        return true;
+    }
+    for (const copied *in = c->chain; in; in = in->in) {
+        if (in->store == s && in->id == id) return true; // It holds itself, which no plain value can: its default there
+    }
+    if (c->copies++ >= COPIES_MOST) c->too_many = c->failed = true;
+    if (c->failed) return true;
+    const copied here = {c->chain, s, id};
+    c->chain = &here;
+    uint8_t *data = purr_alloc_zeroed(1, s->type->size);
+    object_at(s, id, data);
+    const copy_state before = begin_copy(c, objects, c->copying ? c->there : c->where);
+    bool whole = true;
+    if (!is_box(tf)) whole = carry_fields(c, tf->decl, ff->decl, to, data);
+    else if (s->type->field_count == 1u) {
+        purr_layout_field value = s->type->fields[0];
+        value.heap = tf->heap;
+        whole = carry_field(c, tf, to, &value, data + value.offset);
+    }
+    end_copy(c, before);
+    free(data);
+    c->chain = here.in;
+    return whole;
+}
+
+// The objects the old build kept, each under its own number in the new build's store of its type: what they have is carried
+// over as any value is. Those of a type the new build keeps no longer are copied out where they're named (carry_object)
+static void carry_stores(carry *c)
+{
+    for (uint32_t i = 0; i < c->store_count; i++) { // Room for all of them first: a field of one can make another's object
+        new_store *s = &c->stores[i];
+        s->count = s->was ? s->was->count : 0u;
+        s->room = (s->count + 63u) & ~63u;
+        s->rows = purr_alloc_zeroed((size_t)s->room + 1u, s->type->size ? s->type->size : 1u);
+        s->alive = purr_alloc_zeroed((size_t)s->room / 8u + 1u, 1u);
+    }
+    for (uint32_t i = 0; i < c->store_count; i++) {
+        const old_store *was = c->stores[i].was;
+        if (!was) continue;
+        const purr_layout_type *t = c->stores[i].type;
+        uint8_t *had = purr_alloc_zeroed(1, was->type->size + 1u), *has = purr_alloc_zeroed(1, t->size + 1u);
+        for (uint32_t id = 1; id <= was->count; id++) {
+            if (!had_object(was, id)) continue;
+            object_at(was, id, had);
+            carry_value(c, (int32_t)(t - c->to->types), (int32_t)(was->type - c->from->types), has, had);
+            memcpy(c->stores[i].rows + (size_t)(id - 1u) * t->size, has, t->size);
+            c->stores[i].alive[(id - 1u) / 8u] |= (uint8_t)(1u << ((id - 1u) % 8u));
+        }
+        free(had);
+        free(has);
     }
 }
 
@@ -289,6 +609,7 @@ static bool carry_element(void *context, void *to, const void *from)
         uint8_t *at = (uint8_t *)to + tf->offset;
         fresh(h->c, tf, at);
         const bool whole = !ff || carry_field(h->c, tf, at, ff, (const uint8_t *)from + ff->offset);
+        fill_field(h->c, tf, at);
         if (strcmp(tf->name, "key") == 0) kept = whole;
     }
     return kept;
@@ -301,6 +622,7 @@ static bool holds_blocks(const purr_layout *l, const purr_layout_type *t, const 
     for (uint32_t i = 0; i < t->field_count; i++) {
         const purr_layout_field *f = &t->fields[i];
         if (f->kind == PURR_LAYOUT_LIST || f->kind == PURR_LAYOUT_MAP || f->kind == PURR_LAYOUT_GRID) return true;
+        if (f->kind == PURR_LAYOUT_OBJECT) return true; // (No pack's list holds one)
         if (f->kind == PURR_LAYOUT_PLAIN && strcmp(f->type, "string") == 0) return true;
         const bool in = f->kind == PURR_LAYOUT_STRUCT || f->kind == PURR_LAYOUT_ARRAY;
         if (in && (f->decl < 0 || depth == 0 || holds_blocks(l, &l->types[f->decl], depth - 1u))) return true;
@@ -313,13 +635,30 @@ static purr_grid_shape cells_of(const purr_layout_field *f, const purr_layout_ty
     return (purr_grid_shape){cell->size, f->dim & 0xFFu, {f->dim >> 8 & 0xFFu, f->dim >> 16 & 0xFFu, f->dim >> 24}};
 }
 
+// What makes the old world's text, lists, maps and grids again; NULL where one of the worlds has no heap
+static const purr_carry_api *carry_api(const carry *c)
+{
+    return c->binding && c->heap ? c->binding->carry : NULL;
+}
+
+// The old world's heaps, open for that: false where they can't be, and then `failed` where that's its bytes' fault
+static bool open_heaps(carry *c)
+{
+    const purr_carry_api *api = carry_api(c);
+    if (!api || c->failed) return false;
+    if (!c->heaps) c->heaps = api->begin(c->heap, c->heap_size);
+    c->failed = !c->heaps;
+    return !c->failed;
+}
+
 // A field that holds many: an array's elements are in it, and any other's in the world's heaps, where the new build's
 // engine makes it again from the old world's. Carried as it is where an element is the same bytes in both builds.
 static bool carry_held(carry *c, const purr_layout_field *tf, uint8_t *to, const purr_layout_field *ff, const uint8_t *from)
 {
-    const purr_carry_api *api = c->binding ? c->binding->carry : NULL;
+    const purr_carry_api *api = carry_api(c);
     const bool array = tf->kind == PURR_LAYOUT_ARRAY;
-    if (ff->kind != tf->kind || tf->decl < 0 || ff->decl < 0 || (c->differs && !c->differs[tf->decl]) || (!array && !api)) {
+    const bool same = !c->copying && c->differs && tf->decl >= 0 && !c->differs[tf->decl] && c->types[tf->decl] == ff->decl;
+    if (ff->kind != tf->kind || tf->decl < 0 || ff->decl < 0 || same || (!array && !api)) {
         memcpy(to, from, tf->size < ff->size ? tf->size : ff->size);
         return true;
     }
@@ -332,9 +671,7 @@ static bool carry_held(carry *c, const purr_layout_field *tf, uint8_t *to, const
         }
         return whole;
     }
-    if (!c->heaps && !c->failed) c->heaps = api->begin(c->heap, c->heap_size);
-    c->failed = c->failed || !c->heaps;
-    if (c->failed) return true;
+    if (!open_heaps(c)) return true;
     const uint32_t where = c->where;
     const bool plain = !holds_blocks(c->from, h.from, 16u);
     const void *way = c->binding->ways[(uint32_t)tf->decl - c->to->type_count];
@@ -568,6 +905,8 @@ typedef struct old_world {
     uint32_t *attached_counts;
     const uint8_t **resident_parts; // Each resident's canonical bytes, with their kind and size before them
     uint32_t *resident_sizes;
+    old_store *stores; // The match's objects, each store's of `store_count`
+    uint32_t store_count;
     const uint8_t *heap;  // Its heap's bytes, the rest of them
     uint32_t heap_size;
     uint32_t commands; // The local world's: how many were waiting to be sent, which go to no other layout
@@ -584,6 +923,8 @@ static void free_old(old_world *w)
     free(w->attached_counts);
     free(w->resident_parts);
     free(w->resident_sizes);
+    for (uint32_t i = 0; i < w->store_count; i++) free(w->stores[i].columns);
+    free(w->stores);
 }
 
 // The old table of local fields that `p`'s carries over from: the one of the
@@ -630,6 +971,24 @@ static int32_t old_resident(const purr_layout_world *fw, const char *name)
     return -1;
 }
 
+// A store of the match's objects, as purr_store_pack wrote it
+static bool read_store(purr_reader *r, old_store *s)
+{
+    s->count = purr_read_u32(r);
+    s->collect_at = purr_read_u32(r);
+    const uint64_t bits = ((uint64_t)s->count + 63u) / 64u * 8u;
+    if (r->failed || bits > r->size - r->at) return false;
+    s->alive = purr_read_bytes(r, (uint32_t)bits);
+    s->columns = calloc(s->type->field_count + 1u, sizeof *s->columns);
+    if (!s->columns) return false;
+    for (uint32_t i = 0; i < s->type->field_count; i++) {
+        const uint64_t bytes = (uint64_t)s->count * s->type->fields[i].size;
+        if (r->failed || bytes > r->size - r->at) return false;
+        s->columns[i] = purr_read_bytes(r, (uint32_t)bytes);
+    }
+    return !r->failed;
+}
+
 static bool read_old(const purr_layout *l, const purr_layout_world *fw, const uint8_t *from, const uint32_t size,
                      old_world *w, purr_migration *m)
 {
@@ -641,8 +1000,10 @@ static bool read_old(const purr_layout *l, const purr_layout_world *fw, const ui
     w->attached_counts = calloc(fw->attached_count ? fw->attached_count : 1u, sizeof *w->attached_counts);
     w->resident_parts = calloc(fw->resident_count ? fw->resident_count : 1u, sizeof *w->resident_parts);
     w->resident_sizes = calloc(fw->resident_count ? fw->resident_count : 1u, sizeof *w->resident_sizes);
+    const uint32_t stores = fw == &l->match ? fw->attached_count : 0u, attached = stores ? 0u : fw->attached_count;
+    w->stores = calloc(stores + 1u, sizeof *w->stores);
     if (!w->rows || !w->counts || !w->task_rows || !w->task_counts || !w->attached_rows || !w->attached_counts || !w->resident_parts
-        || !w->resident_sizes) {
+        || !w->resident_sizes || !w->stores) {
         snprintf(m->failed, sizeof m->failed, "there wasn't enough memory");
         return false;
     }
@@ -676,7 +1037,7 @@ static bool read_old(const purr_layout *l, const purr_layout_world *fw, const ui
         ok = !r.failed && bytes <= r.size - r.at;
         if (ok) w->task_rows[t] = purr_read_bytes(&r, (uint32_t)bytes);
     }
-    for (uint32_t t = 0; ok && t < fw->attached_count; t++) {
+    for (uint32_t t = 0; ok && t < attached; t++) {
         w->attached_counts[t] = purr_read_u32(&r);
         const uint64_t bytes = (uint64_t)w->attached_counts[t]
                              * (sizeof(purr_entity) + l->types[fw->attached[t].type].size);
@@ -693,6 +1054,11 @@ static bool read_old(const purr_layout *l, const purr_layout_world *fw, const ui
             w->resident_parts[t] = from + start;
             w->resident_sizes[t] = r.at - start;
         }
+    }
+    for (uint32_t t = 0; ok && t < stores; t++) {
+        w->store_count = t + 1u;
+        w->stores[t].type = &l->types[fw->attached[t].type];
+        ok = read_store(&r, &w->stores[t]);
     }
     w->heap = from + r.at;
     w->heap_size = ok ? size - r.at : 0u;
@@ -767,7 +1133,9 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     const uint32_t to_all = purr_layout_types_all(to_layout), from_all = purr_layout_types_all(from_layout);
     carry c = {.from = from_layout, .to = to_layout, .types = calloc(to_all + 1u, sizeof(int32_t)),
                .differs = calloc(to_all + 1u, sizeof(bool)), .world = tw == &to_layout->local ? PURR_IN_LOCAL : PURR_IN_MATCH};
-    if (tw->heap && fw->heap && tw->bound) c.binding = tw->binding;
+    if (tw->bound) c.binding = tw->binding;
+    const uint32_t store_count = tw == &to_layout->match ? tw->attached_count : 0u, attached_count = store_count ? 0u : tw->attached_count;
+    c.stores = calloc(store_count + 1u, sizeof *c.stores);
     uint32_t *counts = calloc(tw->archetype_count ? tw->archetype_count : 1u, sizeof *counts);
     int32_t *goes = calloc(fw->archetype_count ? fw->archetype_count : 1u, sizeof *goes);
     uint32_t largest = 1; // A component's value, whole, on its way between lanes
@@ -775,7 +1143,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     for (uint32_t i = 0; i < to_layout->type_count; i++) largest = to_layout->types[i].size > largest ? to_layout->types[i].size : largest;
     uint8_t *old_value = malloc(largest);
     uint8_t *new_value = malloc(largest);
-    bool ok = c.types && c.differs && counts && goes && old_value && new_value;
+    bool ok = c.types && c.differs && c.stores && counts && goes && old_value && new_value;
     if (!ok) snprintf(m->failed, sizeof m->failed, "there wasn't enough memory");
     ok = ok && read_old(from_layout, fw, from, from_size, &old, m);
     uint64_t identity_clock = 0;
@@ -787,8 +1155,18 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
         }
     }
     if (ok) types_differ(&c, to_all, from_all);
-    c.heap = old.heap;
+    c.heap = tw->heap && fw->heap ? old.heap : NULL;
     c.heap_size = old.heap_size;
+    c.old_stores = old.stores;
+    c.old_store_count = old.store_count;
+    for (uint32_t k = 0; ok && k < store_count; k++) {
+        const int32_t type = tw->attached[k].type;
+        c.stores[k].type = &to_layout->types[type];
+        for (uint32_t t = 0; t < old.store_count; t++) {
+            if (c.types[type] >= 0 && old.stores[t].type == &from_layout->types[c.types[type]]) c.stores[k].was = &old.stores[t];
+        }
+        c.store_count = k + 1u;
+    }
 
     // A scene that's gone takes the match with it, or forced, its entities alone
     bool *lost = calloc(fw->archetype_count ? fw->archetype_count : 1u, sizeof *lost);
@@ -884,7 +1262,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
         const int32_t t = old_tasks(fw, &tw->tasks[k]);
         size += 4u + (t >= 0 ? (uint64_t)old.task_counts[t] * tw->tasks[k].size : 0u);
     }
-    for (uint32_t k = 0; ok && k < tw->attached_count; k++) {
+    for (uint32_t k = 0; ok && k < attached_count; k++) {
         const int32_t t = old_attached(&c, fw, &tw->attached[k]);
         const uint64_t row = sizeof(purr_entity) + to_layout->types[tw->attached[k].type].size;
         size += 4u + (t >= 0 ? old.attached_counts[t] * row : 0u);
@@ -893,7 +1271,6 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
         const int32_t t = old_resident(fw, tw->residents[k]);
         size += t >= 0 ? old.resident_sizes[t] : 12u;
     }
-    if (tw->heap) size += fw->heap ? old.heap_size : empty_heap;
     uint8_t *to = ok && size <= UINT32_MAX ? calloc(1, (size_t)size) : NULL;
     if (ok && !to) {
         snprintf(m->failed, sizeof m->failed, "there wasn't enough memory");
@@ -903,6 +1280,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
         free_old(&old);
         free(c.types);
         free(c.differs);
+        free(c.stores);
         free(counts);
         free(goes);
         free(lost);
@@ -921,6 +1299,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
         memcpy(to + tw->lifecycle_occurrences, from + fw->lifecycle_occurrences, (size_t)count * sizeof(uint64_t));
     }
 
+    carry_stores(&c);
     for (uint32_t i = 0; i < tw->singleton_count; i++) {
         const purr_layout_place *ts = &tw->singletons[i];
         const purr_layout_place *fs = NULL;
@@ -1005,7 +1384,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     }
     // The local fields kept for the match's entities carry over like any value,
     // by their component's name: the entities as they are, then each one's value
-    for (uint32_t k = 0; k < tw->attached_count; k++) {
+    for (uint32_t k = 0; k < attached_count; k++) {
         const int32_t t = old_attached(&c, fw, &tw->attached[k]);
         const uint32_t count = t >= 0 ? old.attached_counts[t] : 0u;
         purr_write_u32(&w, count);
@@ -1032,21 +1411,44 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
             purr_write_u32(&w, 0);
         }
     }
+    // The objects, then the heaps: as they were, or what some of its fields held made again
+    uint64_t rest = 0;
+    for (uint32_t k = 0; k < c.store_count; k++) {
+        const new_store *s = &c.stores[k];
+        rest += 8u + ((uint64_t)s->count + 63u) / 64u * 8u;
+        for (uint32_t i = 0; i < s->type->field_count; i++) rest += (uint64_t)s->count * s->type->fields[i].size;
+    }
+    const uint32_t heap_size = c.failed || !tw->heap ? 0u : c.heaps ? c.binding->carry->size(c.heaps) : fw->heap ? old.heap_size : empty_heap;
+    const uint64_t all = w.size + rest + heap_size;
+    uint8_t *grown = !c.failed && all <= UINT32_MAX ? realloc(to, (size_t)all + 1u) : NULL;
+    if (grown) to = grown;
+    else if (!c.failed) snprintf(m->failed, sizeof m->failed, "there wasn't enough memory");
+    if (grown) memset(to + w.size, 0, (size_t)all - w.size);
+    w = (purr_writer){to, grown ? (uint32_t)all : w.size, w.size, false, false};
+    for (uint32_t k = 0; grown && k < c.store_count; k++) { // As purr_store_pack writes one
+        const new_store *s = &c.stores[k];
+        purr_write_u32(&w, s->count);
+        purr_write_u32(&w, s->was ? s->was->collect_at : 0u);
+        purr_write_bytes(&w, s->alive, (s->count + 63u) / 64u * 8u);
+        for (uint32_t i = 0; i < s->type->field_count; i++) {
+            const purr_layout_field *f = &s->type->fields[i];
+            for (uint32_t row = 0; row < s->count; row++) purr_write_bytes(&w, s->rows + (size_t)row * s->type->size + f->offset, f->size);
+        }
+    }
     const uint32_t heap_at = w.size;
-    if (c.heaps) { // What some of its fields held was made again
-        const uint32_t heap_size = c.failed ? 0u : c.binding->carry->size(c.heaps);
-        const uint64_t all = (uint64_t)heap_at + heap_size;
-        uint8_t *grown = !c.failed && all <= UINT32_MAX ? realloc(to, (size_t)all) : NULL;
-        if (grown) to = grown;
-        else if (!c.failed) snprintf(m->failed, sizeof m->failed, "there wasn't enough memory");
-        c.binding->carry->end(c.heaps, grown ? grown + heap_at : NULL);
-        w = (purr_writer){to, (uint32_t)all, (uint32_t)all, false, false};
-    } else if (tw->heap && fw->heap) purr_write_bytes(&w, old.heap, old.heap_size);
-    else if (tw->heap) take(&w, empty_heap); // Zeros: an empty heap
-    if (c.failed) snprintf(m->failed, sizeof m->failed, "its data isn't a valid world of the old build");
-    const bool made = c.heaps != NULL;
+    if (c.heaps) c.binding->carry->end(c.heaps, grown ? take(&w, heap_size) : NULL);
+    else if (grown && tw->heap && fw->heap) purr_write_bytes(&w, old.heap, old.heap_size);
+    else if (grown) take(&w, heap_size); // Zeros: an empty heap
+    if (c.too_many) snprintf(m->failed, sizeof m->failed, "its objects hold each other in too many ways for the plain values this build has");
+    else if (c.failed) snprintf(m->failed, sizeof m->failed, "its data isn't a valid world of the old build");
+    const bool made = c.heaps != NULL, objects = c.store_count || old.store_count;
 
     free_old(&old);
+    for (uint32_t k = 0; k < c.store_count; k++) {
+        free(c.stores[k].rows);
+        free(c.stores[k].alive);
+    }
+    free(c.stores);
     free(c.types);
     free(c.differs);
     free(counts);
@@ -1061,12 +1463,13 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
         free(to);
         return false;
     }
-    // What the dropped tasks held, or an element made again without a field it had, is named by nothing now
-    if ((m->tasks_dropped || made) && tw->heap && fw->heap && tw->bound && tw->binding->reclaim
+    // What the dropped tasks held, an element made again without a field it had, or an object nothing names now
+    if ((m->tasks_dropped || made || objects) && ((tw->heap && fw->heap) || store_count) && tw->bound && tw->binding->reclaim
         && !tw->binding->reclaim(to, &w.size, heap_at)) {
         free(to);
-        snprintf(m->failed, sizeof m->failed, made ? "what its lists, maps and grids hold isn't valid"
-                                                   : "the world isn't valid after its waiting tasks were dropped");
+        snprintf(m->failed, sizeof m->failed, objects ? "what its objects, lists, maps and grids hold isn't valid"
+                                              : made  ? "what its lists, maps and grids hold isn't valid"
+                                                      : "the world isn't valid after its waiting tasks were dropped");
         return false;
     }
     *to_bytes = to;
@@ -1279,7 +1682,13 @@ const purr_layout *purr_layout_unpack(void *block, const uint32_t size)
     if (!unpack_pointer(b, size, (void *)&l->enums, l->enum_count, sizeof *l->enums)) return NULL;
     purr_layout_type *types = (purr_layout_type *)l->types;
     const uint32_t room = types ? (size - (uint32_t)((const uint8_t *)types - b)) / (uint32_t)sizeof *types : 0u;
-    uint32_t all = l->type_count; // Those past the count too, which the fields gone through so far name
+    if (!unpack_world(b, size, &l->match) || !unpack_world(b, size, &l->local)) return NULL;
+    uint32_t all = l->type_count; // Those past the count too, which its stores and the fields gone through so far name
+    for (uint32_t i = 0; i < l->match.attached_count; i++) {
+        const int32_t type = l->match.attached[i].type;
+        if (type < 0 || (uint32_t)type >= room) return NULL;
+        if ((uint32_t)type >= all) all = (uint32_t)type + 1u;
+    }
     for (uint32_t i = 0; i < all; i++) {
         purr_layout_type *t = &types[i];
         if (!unpack_string(b, size, &t->name)) return NULL;
@@ -1302,7 +1711,6 @@ const purr_layout *purr_layout_unpack(void *block, const uint32_t size)
             if (!unpack_string(b, size, &members[k].name)) return NULL;
         }
     }
-    if (!unpack_world(b, size, &l->match) || !unpack_world(b, size, &l->local)) return NULL;
     if (!unpack_pointer(b, size, (void *)&l->offered, l->offered_count, sizeof *l->offered)) return NULL;
     purr_layout_offered *offered = (purr_layout_offered *)l->offered;
     for (uint32_t i = 0; i < l->offered_count; i++) {

@@ -1704,6 +1704,14 @@ bool purr_intake_take_in(purr_intake *in, const purr_heap *h, const uint32_t num
     }
     set_mark(marks, offset);
     in->named++;
+    if (in->keeps) {
+        if (in->names_count == in->names_room) {
+            const uint32_t room = in->names_room ? in->names_room * 2u : 64u;
+            in->names = purr_realloc(in->names, in->names_room * sizeof *in->names, room * sizeof *in->names);
+            in->names_room = room;
+        }
+        in->names[in->names_count++] = (purr_intake_name){offset, number};
+    }
     *out = (purr_intake_block){
         .b = b,
         .heap = h,
@@ -1713,6 +1721,16 @@ bool purr_intake_take_in(purr_intake *in, const purr_heap *h, const uint32_t num
         .room = ((uint64_t)16 << size_class) - sizeof(purr_block),
     };
     return true;
+}
+
+void purr_intake_forget(purr_intake *in)
+{
+    for (uint32_t i = 0; i < in->names_count; i++) {
+        const purr_intake_name n = in->names[i];
+        in->marks[n.number][n.offset >> 10] &= ~(UINT64_C(1) << (n.offset >> 4 & 63u));
+    }
+    in->named -= in->names_count;
+    in->names_count = 0;
 }
 
 bool purr_intake_take(purr_intake *in, const purr_handle at, const uint32_t where, purr_intake_block *out)
@@ -1881,6 +1899,9 @@ bool purr_intake_end(purr_intake *in, purr_intake_counts *counts)
     }
     free(in->marks);
     free(in->leases);
+    free(in->names);
+    in->names = NULL;
+    in->names_count = in->names_room = 0;
     in->marks = in->leases = NULL;
     in->numbers = 0;
     if (!in->ok) {

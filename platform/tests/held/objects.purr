@@ -1,0 +1,116 @@
+// A match whose places share objects, kept by one build (objects_before.purr) and gone on with in the next
+// (objects_after.purr), for platform/tests/held.c, as held.purr is: the two builds say the same of the match as it was
+// kept, so each object is where it was with what it had, and again once each has gone on with it, so two places that
+// named one object still do.
+
+singleton Turns
+{
+    int turn;
+}
+
+scene Main { }
+
+extern void Say(string line);
+
+Mood MoodOf(int i)
+{
+    return i % 3 == 0 ? Mood.Cross : i % 3 == 1 ? Mood.Calm : Mood.Cross;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 120; i++) Spawn(Shop { number = i });
+}
+
+event(Spawned) Open(mut Shop s)
+{
+    for (int i = 0; i < 6; i++)
+    {
+        mut var row = RowOf(s.number * 10 + i, MoodOf(i));
+        row.notes.Add($"note {i}");
+        s.rows.Add(row);
+        s.byName[row.name] = row;
+    }
+    s.best = s.rows[2];
+    s.found = s.rows[3];
+    s.pair[0] = s.rows[4];
+    s.pair[1] = s.rows[4];
+    s.rows[0].near.Add(s.rows[1]); // Each names the other, and one itself
+    s.rows[1].near.Add(s.rows[0]);
+    s.rows[2].near.Add(s.rows[2]);
+    s.slots.Add(Slot { at = 1, row = s.rows[5] });
+    s.slots.Add(Slot { at = 2, row = s.rows[5] });
+    s.shelves.Add([s.rows[0], s.rows[5]]);
+    s.shelves.Add([]);
+    for (int i = 0; i < 3; i++)
+    {
+        s.coins.Add(Coin { name = $"coin {i}", count = i, marks = ["x", "y"], item = Item { count = i * 10 } });
+        s.gems.Add(Gem { name = $"gem {i}", count = i, marks = ["a", "b"], item = Item { count = i * 10 } });
+        s.owned.Add(i + 5);
+    }
+    s.owned.Add(8);
+    s.lent = [5, 6, 7, 8];
+    s.left = [1, 2, 3];
+    s.byCoin["one"] = Coin { name = "coin 0", marks = ["x", "y"] };
+    s.byCoin["two"] = Coin { name = "coin 0", marks = ["x", "y"] };
+    Share(s);
+}
+
+system Turn(mut Shop s, mut Turns t)
+{
+    if (s.number == 0) t.turn += 1;
+    s.best.count += 1;
+    s.best.notes.Add($"turn {t.turn}");
+    s.pair[0].item.count += 2;
+    s.slots[1].row.name = $"slot {t.turn}";
+    s.shelves[0][0].mood = MoodOf(t.turn);
+    s.byName[s.rows[1].name].count += 3;
+    if (t.turn % 5 == 0)
+    {
+        s.rows.RemoveAt(4);
+        mut var row = RowOf(s.number * 10 + t.turn, MoodOf(t.turn));
+        row.near.Add(s.best);
+        s.rows.Insert(0, row);
+    }
+}
+
+string Line(Row r)
+{
+    return $"{r.name} {int(r.count)} {Named(r.mood)} {int(r.item.count)} {Named(r.item.mood)} {r.notes.count} {r.near.count}";
+}
+
+string Money(Coin c)
+{
+    return $"{c.name} {int(c.count)} {c.marks.count} {c.marks[0]}{c.marks[1]} {int(c.item.count)}";
+}
+
+string Stone(Gem c)
+{
+    return $"{c.name} {int(c.count)} {c.marks.count} {c.marks[0]}{c.marks[1]} {int(c.item.count)}";
+}
+
+view Tell(Shop s, Turns t)
+{
+    Say($"shop {s.number} at {t.turn}, {s.rows.count} rows, {Added(s)}");
+    foreach (var r in s.rows)
+    {
+        Say($"  {Line(r)}");
+        foreach (var n in r.notes) Say($"    {n}");
+        foreach (var n in r.near) Say($"    near {Line(n)}");
+    }
+    Say($"  best {Line(s.best)}");
+    if (s.found is Row f) Say($"  found {Line(f)}");
+    Say($"  pair {Line(s.pair[0])} {Line(s.pair[1])}");
+    foreach (var e in s.byName) Say($"  by {e.key}: {Line(e.value)}");
+    foreach (var l in s.slots) Say($"  slot {l.at} {Line(l.row)}");
+    foreach (var l in s.shelves) foreach (var r in l) Say($"  shelf {Line(r)}");
+    foreach (var c in s.coins) Say($"  {Money(c)}");
+    Say($"  lucky {Money(s.lucky)}");
+    foreach (var e in s.byCoin) Say($"  {e.key}: {Money(e.value)}");
+    foreach (var c in s.gems) Say($"  {Stone(c)}");
+    Say($"  gem {Stone(s.gem)}");
+    Say($"  tied {int(s.knot.number)} {s.knot.ends.count} {int(s.tied.number)} {s.tied.ends.count}");
+    Say($"  {s.owned.count} {s.owned[3]} {s.lent.count} {s.lent[3]} {s.left.count} {s.left[2]} {s.right.count} {s.right[2]}");
+}
+
+// plain values: Slot

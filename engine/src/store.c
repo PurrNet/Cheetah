@@ -452,6 +452,15 @@ void purr_store_stale(const purr_store *st, const purr_store_desc *desc, purr_st
     }
 }
 
+void purr_store_unnamed(purr_store *st, const purr_store_desc *desc)
+{
+    for (uint32_t id = 1; id <= st->count; id++) {
+        const uint32_t c = (id - 1u) >> PURR_STORE_SHIFT, in = (id - 1u) & PURR_STORE_MASK;
+        const uint32_t *counts = (const uint32_t *)(const void *)st->rcols[desc->data_cols + 1u][c];
+        if (purr_store_is_alive(st, desc, id) && counts[in] == 0u) purr_store_zct_push(st, id - 1u);
+    }
+}
+
 uint32_t purr_store_packed_size(const purr_store *st, const purr_store_desc *desc)
 {
     uint64_t total = 8u; // count, collect_at
