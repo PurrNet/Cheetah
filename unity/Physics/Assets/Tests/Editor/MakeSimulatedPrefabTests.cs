@@ -469,27 +469,27 @@ namespace Yard.EditorTests
             Assert.IsNotEmpty(Others(alone.GetComponentInChildren(twin), Prefab("Kind").GetComponentInChildren(twin)), "the prefab has its own");
         }
 
-        // An Animator's menu (PurrAnimatorMenu)
+        // An Animator's menu (PurrAnimatorMenu). The prefab's is on or off, the variant's and the placed one's the other
         [Test]
-        public void AVariantsAnimatorKeepsItsOwn()
+        public void AVariantsAnimatorKeepsItsOwn([Values] bool on)
         {
             var controllers = new[] { "One", "Two", "Three" }.Select(name => UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(At(name + ".controller"))).ToArray();
-            void Has(GameObject o, int controller, bool moves, bool on)
+            void Has(GameObject o, int controller, bool moves, bool its)
             {
                 var animator = new SerializedObject(o.GetComponent<Animator>());
                 animator.FindProperty("m_Controller").objectReferenceValue = controllers[controller];
                 animator.FindProperty("m_ApplyRootMotion").boolValue = moves;
-                animator.FindProperty("m_Enabled").boolValue = on;
+                animator.FindProperty("m_Enabled").boolValue = its;
                 animator.ApplyModifiedPropertiesWithoutUndo();
             }
             var made = new GameObject("Fighter", typeof(Animator));
-            Has(made, 0, false, false);
+            Has(made, 0, false, on);
             var fighter = Saved(made);
             var boss = Placed(fighter, "Boss");
-            Has(boss, 1, true, true);
+            Has(boss, 1, true, !on);
             Saved(boss);
             Saved(Placed(fighter, "Plain"));
-            Has(Placed(fighter, "Placed"), 2, false, true);
+            Has(Placed(fighter, "Placed"), 2, false, !on);
             Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), At("Level.unity")));
             Assert.IsTrue(AssetDatabase.CopyAsset(At("Level.unity"), At("Closed.unity")));
             var before = File.ReadAllText(At("Boss.prefab"));
@@ -497,29 +497,31 @@ namespace Yard.EditorTests
             Undo.IncrementCurrentGroup();
             PurrAnimatorMenu.MakeSimulated(fighter.GetComponent<Animator>(), true);
             AssetDatabase.SaveAssets();
-            void Is(GameObject o, int controller, bool moves)
+            void Is(GameObject o, int controller, bool moves, bool its)
             {
                 Assert.AreSame(controllers[controller], Field<PurrAnimator>(o, "m_Controller").objectReferenceValue, o.name);
                 Assert.AreEqual(moves, Field<PurrAnimator>(o, "m_ApplyRootMotion").boolValue, o.name);
+                Assert.AreEqual(its, o.GetComponent<PurrAnimator>().enabled, $"{o.name}'s PurrAnimator is {(its ? "on" : "off")}");
                 Assert.IsFalse(o.TryGetComponent<Animator>(out _), $"{o.name}'s Animator is gone");
             }
-            Is(Prefab("Boss"), 1, true);
-            Is(Prefab("Plain"), 0, false);
-            Is(Root("Placed"), 2, false);
+            Is(Prefab("Fighter"), 0, false, on);
+            Is(Prefab("Boss"), 1, true, !on);
+            Is(Prefab("Plain"), 0, false, on);
+            Is(Root("Placed"), 2, false, !on);
 
             Undo.PerformUndo();
             AssetDatabase.SaveAssets();
             Assert.AreEqual(before, File.ReadAllText(At("Boss.prefab")));
             var back = Prefab("Boss").GetComponent<Animator>();
-            Assert.AreEqual((true, true, true), (back.enabled, back.applyRootMotion, back.runtimeAnimatorController == controllers[1]));
+            Assert.AreEqual((!on, true, true), (back.enabled, back.applyRootMotion, back.runtimeAnimatorController == controllers[1]));
             back = Root("Placed").GetComponent<Animator>();
-            Assert.AreEqual((true, false, true), (back.enabled, back.applyRootMotion, back.runtimeAnimatorController == controllers[2]));
+            Assert.AreEqual((!on, false, true), (back.enabled, back.applyRootMotion, back.runtimeAnimatorController == controllers[2]));
 
             Undo.PerformRedo();
             AssetDatabase.SaveAssets();
-            Is(Root("Placed"), 2, false);
+            Is(Root("Placed"), 2, false, !on);
             EditorSceneManager.OpenScene(At("Closed.unity"));
-            Is(Root("Placed"), 2, false);
+            Is(Root("Placed"), 2, false, !on);
         }
     }
 }
