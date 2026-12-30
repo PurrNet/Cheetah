@@ -75,6 +75,45 @@ public:
 	SIMULATE() void Look();
 };
 
+// A door that slides in a frame which stands 3 meters off: its motor is as strong as beside it
+UCLASS()
+class ASash : public ACargo
+{
+	GENERATED_BODY()
+public:
+	ASash();
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPhysicsConstraintComponent> Rail;
+	UPROPERTY() TObjectPtr<ACargo> Frame;
+	UPROPERTY() int32 Ticks = 0;
+	UPROPERTY() float Farthest = 0;
+	SIMULATE() void Slide();
+};
+
+// A rope as an Actor of its own, which holds a crate to a hook until it's destroyed
+UCLASS()
+class ARope : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	ARope();
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPhysicsConstraintComponent> Hold;
+	UPROPERTY() TObjectPtr<ACargo> Hook;
+	UPROPERTY() TObjectPtr<ACargo> Crate;
+	UPROPERTY() int32 Ticks = 0;
+	SIMULATE() void Hang();
+	ON(Destroyed) void Cut() { UE_LOG(LogTemp, Display, TEXT("rope: cut")); }
+};
+
+// What says where the crate is, whose rope is gone by then
+UCLASS()
+class ALantern : public ACargo
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() int32 Ticks = 0;
+	SIMULATE() void Hangs();
+};
+
 // What spawns a hatch, whose hinge holds it from where that is
 UCLASS()
 class AJoiner : public ASimulatedActor

@@ -195,7 +195,7 @@ typedef struct lowering {
     bool runs_own; // What's written is a system, a handler or a command, whose `this` the Actor is, and no function
     bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale; // places.inc
     bool uses_answer, uses_become; // filters.inc
-    bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves; // forces.inc
+    bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves, uses_simulate, uses_gravity; // forces.inc
     const stmt *block; // The lines the one being written is among
     const expr *snapped; // The line after a Spawn that snaps what it spawned to another, which spawned it so
     unsigned traces[2], overlaps[2]; // Of traces.inc, the forms and shapes asked for, of the match as it is and of the past
@@ -1979,9 +1979,9 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
         {"AddForce", "impulse", "(%s) * purrTime.delta", &t_vec3, true}, {"AddAngularImpulseInRadians", "angularImpulse", "(%s)", &t_vec3, true},
         {"AddTorqueInRadians", "angularImpulse", "(%s) * purrTime.delta", &t_vec3, true},
         {"AddAngularImpulseInDegrees", "angularImpulse", "(%s) * Math.Radians(1.0)", &t_vec3, true},
-        {"AddTorqueInDegrees", "angularImpulse", "(%s) * (Math.Radians(1.0) * purrTime.delta)", &t_vec3, true}, {"SetUseCCD", "bullet", "%s", &t_bool, false}, {"SetEnableGravity", "gravityScale", "(%s) ? 1.0 : 0.0", &t_bool, false},
+        {"AddTorqueInDegrees", "angularImpulse", "(%s) * (Math.Radians(1.0) * purrTime.delta)", &t_vec3, true}, {"SetUseCCD", "bullet", "%s", &t_bool, false}, {"SetEnableGravity", "gravityScale", "%s", &t_bool, false},
         {"SetLinearDamping", "linearDamping", "%s", &t_float, false}, {"SetAngularDamping", "angularDamping", "%s", &t_float, false},
-        {"SetSimulatePhysics", "type", "(%s) ? Box3D.BodyType.Dynamic : Box3D.BodyType.Kinematic", &t_bool, false},
+        {"SetSimulatePhysics", "type", "%s", &t_bool, false},
         {"SetEnableRewind", "rewind", "%s", &t_bool, false}, {"WakeAllRigidBodies", "asleep", "false", NULL, false}, {"PutAllRigidBodiesToSleep", "asleep", "true", NULL, false},
     };
     l->physics = true;
@@ -2007,10 +2007,13 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
         l->sets_rewind |= str_eq_c(n, "SetEnableRewind");
         // What Unreal calls bVelChange or bAccelChange of a push, and bAddToCurrent of a speed
         const char *const also = vector ? flag_of(l, call, 1) : "false", *const field = writes[i].field;
-        const char *const v = writes[i].takes ? text(writes[i].value, arg(l, call, 0, writes[i].takes)) : text("%s", writes[i].value);
+        const char *v = writes[i].takes ? text(writes[i].value, arg(l, call, 0, writes[i].takes)) : text("%s", writes[i].value);
         if (strstr(v, "purrTime")) reach(l, N_TIME);
         const char *const b = e ? "purrOther" : body(l, true);
-        const char *const plain = writes[i].adds ? text("%s.%s = %s.%s + %s;", b, field, b, field, v) : text("%s.%s = %s;", b, field, v);
+        const bool simulates = str_eq_c(n, "SetSimulatePhysics");
+        l->uses_simulate |= simulates;
+        if (str_eq_c(n, "SetEnableGravity")) v = pulls_again(l, v, e, whose);
+        const char *const plain = simulates ? text("UnrealSimulate(%s, %s);", b, v) : writes[i].adds ? text("%s.%s = %s.%s + %s;", b, field, b, field, v) : text("%s.%s = %s;", b, field, v);
         // Whatever it weighs. As Unreal's: a body that isn't simulating is pushed by nothing
         const char *const speed = field[0] == 'i' ? "velocity" : "angularVelocity";
         const char *const other = writes[i].adds ? text("if (%s.type == Box3D.BodyType.Dynamic) %s.%s = %s.%s + %s;", b, b, speed, b, speed, v)
@@ -2018,7 +2021,7 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
         const char *const does = strcmp(also, "false") == 0 ? plain : strcmp(also, "true") == 0 ? other : text("if (%s) { %s } else %s", also, other, plain);
         if (e) put_edit(l, call->at, "Box3D.Body", e, does);
         else put(l, call->at, "%s", does);
-        if (l->attaches && str_eq_c(n, "SetSimulatePhysics")) { // It goes by itself from now on, as Unreal lets go of it
+        if (l->attaches && simulates) { // It goes by itself from now on, as Unreal lets go of it
             const char *type = e ? text("%s.Get<Box3D.Body>(%s)", world(l, false), e) : body(l, false), *who = e ? e : me(l);
             put(l, call->at, "if (%s.type == Box3D.BodyType.Dynamic && %s.Parent(%s) != default) %s.SetParent(default);", type, world(l, false), who, who);
         }
@@ -7639,6 +7642,7 @@ static void pass(lowering *l, const unreal_game *game)
         if (d->meshes) sb_printf(&l->held, "mesh\t" STR_FMT "\n", STR_ARG(d->name));
         if (d->answers) sb_printf(&l->held, "answers\t" STR_FMT "\n", STR_ARG(d->name));
         if (d->centers) sb_printf(&l->held, "centers\t" STR_FMT "\n", STR_ARG(d->name));
+        if (d->floats) sb_printf(&l->held, "floats\t" STR_FMT "\n", STR_ARG(d->name));
         if (d->lives) sb_printf(&l->held, "life\t" STR_FMT "\n", STR_ARG(d->name));
         if (!d->made) continue;
         str chain = d->name;
