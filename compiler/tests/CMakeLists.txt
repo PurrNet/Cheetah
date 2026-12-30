@@ -2404,6 +2404,17 @@ if(PURR_NODE)
             "$<TARGET_FILE:purrc_e2e_repeated_reads_random>" "$<TARGET_FILE:purrc_e2e_repeated_reads_random_plain>"
             ${CMAKE_CROSSCOMPILING_EMULATOR})
     set_tests_properties(purrc_repeated_reads_random_same PROPERTIES TIMEOUT 120)
+    # A random game that keeps values with lists in them, takes them apart and hands them on, among changes of what they
+    # were read from: each is what the script that wrote the game worked out
+    set(kept_values "${CMAKE_CURRENT_BINARY_DIR}/kept_values/game.purr")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/kept_values")
+    add_custom_command(OUTPUT "${kept_values}"
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/kept_values_random.mjs" "${kept_values}" "${PURR_DIFFERENTIAL_SEED}"
+        DEPENDS kept_values_random.mjs VERBATIM)
+    purr_e2e_test(kept_values_random SOURCES "${kept_values}")
+    target_sources(purrc_e2e_kept_values_random PRIVATE "${PROJECT_SOURCE_DIR}/tests/memory_limit.c")
+    target_compile_definitions(purrc_e2e_kept_values_random PRIVATE RANDOM_SEED=${PURR_DIFFERENTIAL_SEED})
+    set_tests_properties(purrc_e2e_kept_values_random PROPERTIES TIMEOUT 20)
     add_test(NAME purrc_split_code_stable
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/split_code_test.mjs" "${PURRC_PATH}")
     # Every type in every place a game can keep it, with nothing else that uses it: C with no warning, or a refusal
