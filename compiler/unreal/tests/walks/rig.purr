@@ -52,6 +52,13 @@ event(EarlySpawned) Rig(with Main)
         Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(1000 + side * 293.3, 1750, 383), rotation = quaternion.AxisAngle(float3(0, 1, 0), Math.Radians(side * -60)) },
               Box3D.Box { size = float3(1000, 150, 100) });
     Walks(AWalker { Lane = 21, JumpAt = 90 }, float3(980, 1750, 300));
+    // Off the sides of platforms that go at 600, each from a little further on: they keep that speed in the air, whatever of
+    // their round feet was last over it
+    for (int i = 0; i < 4; i++)
+    {
+        Lifts(ARide { Speed = float3(600, 0, 0) }, float3(-1800 + 400 * i, 2600, 100));
+        Walks(AWalker { Lane = 24 + i, Way = float3(0, 1, 0) }, float3(-1800 + 400 * i, 2500 + 3 * i, 211));
+    }
 }
 
 void Crates(APushedCrate crate, float3 at, float3 size, float mass)

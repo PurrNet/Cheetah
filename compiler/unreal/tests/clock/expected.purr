@@ -536,7 +536,17 @@ float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, Transform
     if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };
     mut var ignore = Box3D.Body { };
     if (world.TryGet<Box3D.Body>(e, out var body)) ignore = body;
-    if (!physics.Cast(capsule, at.localPosition, quaternion.identity, at.localPosition - float3(0, 0, 4), out var met, ignore, filter)) return float3(0, 0, 0);
+    // It touches what's within 4 of its round bottom. A rim beside that is further down, or a little too far aside to meet
+    // on the way there, and then it's looked for as much wider as UnrealMoveCapsule keeps it from things, and the half that a cast goes in
+    float3 low = at.localPosition + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));
+    float3 far = float3(0, 0, Math.Sqrt(capsule.radius * 8 + 16));
+    mut bool found = physics.Cast(capsule, at.localPosition, quaternion.identity, at.localPosition - far, out mut var met, ignore, filter);
+    if (!found || Math.Distance(met.point, low) > capsule.radius + 4)
+    {
+        Box3D.Capsule wide = Box3D.Capsule { radius = capsule.radius + 3, height = capsule.height + 6, offset = capsule.offset, rotation = capsule.rotation };
+        found = physics.Cast(wide, at.localPosition + far, quaternion.identity, at.localPosition - far, out met, ignore, filter);
+        if (!found || Math.Distance(met.point, low) > capsule.radius + 4) return float3(0, 0, 0);
+    }
     if (!world.TryGet<Box3D.Body>(met.entity, out var floor) || floor.type == Box3D.BodyType.Static) return float3(0, 0, 0);
     if (weight > 0 && floor.type == Box3D.BodyType.Dynamic) met.entity.Send(UnrealShoved { push = float3(0, 0, physics.gravity.z * weight * dt), at = met.point });
     float3 arm = met.point - floor.position;
