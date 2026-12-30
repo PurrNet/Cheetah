@@ -30,7 +30,7 @@ struct FSplashed : public FMatchEvent
 {
 	GENERATED_BODY()
 
-	UPROPERTY() FLinearColor With;
+	UPROPERTY() FLinearColor With = FLinearColor(0, 0, 0, 0);
 };
 
 UCLASS()

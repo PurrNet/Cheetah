@@ -65,7 +65,7 @@ struct FCoat
 
 event FSplashed
 {
-    Color With;
+    Color With = Color(float(0), float(0), float(0), float(0));
 }
 
 const Color APainter_House = Color(0.8, 0.3, 0.1, 0.5);
