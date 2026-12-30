@@ -1,0 +1,396 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "nav-links-code"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FTransform
+{
+    quaternion Rotation = quaternion.identity;
+    float3 Translation;
+    float3 Scale3D = float3(1);
+}
+
+enum ENavLinkDirection { BothWays, LeftToRight, RightToLeft }
+struct FNavigationLink
+{
+    float3 Left = float3(0, -50, 0);
+    float3 Right = float3(0, 50, 0);
+    float LeftProjectHeight = 0;
+    float MaxFallDownLength = 1000;
+    float SnapRadius = 30;
+    float SnapHeight = 50;
+    bool bUseSnapHeight = false;
+    ENavLinkDirection Direction = ENavLinkDirection.BothWays;
+    int SupportedAgents = 2147483647;
+    int AreaClass;
+}
+
+component APunt
+{
+    Entity Ramp;
+    int Trips = 0;
+}
+
+component AHarbour
+{
+    Entity Gate;
+    List<Entity> Bridges;
+    Entity Ferry;
+    int Water;
+    FNavigationLink Jetty;
+    List<FNavigationLink> Laid;
+}
+
+component PurrPlainActor { long Which; int stream; } // An Actor of the level whose class isn't simulated
+
+float3 FTransform_TransformPosition(FTransform self, float3 At)
+{
+    return Math.Rotate(self.Rotation, self.Scale3D * At) + self.Translation;
+}
+
+void FNavigationLink_SetAreaClass(mut FNavigationLink self, int InAreaClass)
+{
+    if (InAreaClass != 0)
+    {
+        self.AreaClass = InAreaClass;
+    }
+}
+
+int FNavigationLink_GetAreaClass(FNavigationLink self)
+{
+    return self.AreaClass != 0 ? self.AreaClass : UnrealNavClass_UNavArea_Default;
+}
+
+FNavigationLink FNavigationLink_Transform(FNavigationLink self, FTransform By)
+{
+    mut FNavigationLink To = self;
+    To.Left = FTransform_TransformPosition(By, self.Left);
+    To.Right = FTransform_TransformPosition(By, self.Right);
+    return To;
+}
+
+FNavigationLink FNavigationLink_Translate(FNavigationLink self, float3 By)
+{
+    mut FNavigationLink To = self;
+    To.Left += By;
+    To.Right += By;
+    return To;
+}
+
+FNavigationLink FNavigationLink_Rotate(FNavigationLink self, float3 By)
+{
+    mut FNavigationLink To = self;
+    To.Left = Math.Rotate(UnrealRotator(By), self.Left);
+    To.Right = Math.Rotate(UnrealRotator(By), self.Right);
+    return To;
+}
+
+[Tick]
+system APunt_Sail(APunt self, mut Transform purrPlace, Time purrTime, mut World purrWorld)
+{
+    int Tick = purrTime.tick;
+    if (Tick == 5)
+    {
+        UnrealSwitchLink(purrWorld, self.Ramp, false);
+    }
+    if (Tick == 6)
+    {
+        purrPlace.position = float3(1000, 0, 0);
+        UnrealSwitchLink(purrWorld, self.Ramp, !UnrealSmartOf(purrWorld, self.Ramp).Enabled);
+    }
+}
+
+[Tick]
+system AHarbour_Open(mut AHarbour self, Time purrTime, Box3D.Physics purrPhysics, mut World purrWorld)
+{
+    Entity purrMe = this;
+    int Tick = purrTime.tick;
+    Entity Smart = self.Gate;
+    if (Tick == 1)
+    {
+        AHarbour_Say("the gate", Smart);
+        AHarbour_Say("the ramp", purrWorld.Get<APunt>(self.Ferry).Ramp);
+        foreach (var Bridge in self.Bridges)
+        {
+            Debug.Log($"a bridge at {double(purrWorld.LocalToWorld(Bridge).c3.xyz.x):F0} is {(UnrealSmartOf(purrWorld, Bridge).Enabled ? "on" : "off")}, busy {(false ? 1 : 0)}");
+        }
+        mut float3 Start = default;
+        mut float3 End = default;
+        mut ENavLinkDirection Way = default;
+        Start = UnrealSmartOf(purrWorld, Smart).Link.Left;
+        End = UnrealSmartOf(purrWorld, Smart).Link.Right;
+        Way = UnrealSmartOf(purrWorld, Smart).Link.Direction;
+        Debug.Log($"its own ({double(Start.x):F0}, {double(Start.y):F0}) to ({double(End.x):F0}, {double(End.y):F0}), way {int(Way)}");
+        Debug.Log($"areas: null shut {((UnrealSmartOf(purrWorld, Smart).DisabledArea == UnrealNavClass_UNavArea_Null) ? 1 : 0)}, water open {((UnrealSmartOf(purrWorld, Smart).EnabledArea == self.Water) ? 1 : 0)}");
+        Entity purrActor1 = UnrealLinkOwner(purrWorld, purrWorld.Get<APunt>(self.Ferry).Ramp);
+        Debug.Log($"owners: the gate {((UnrealLinkOwner(purrWorld, Smart) == self.Gate) ? 1 : 0)}, the ferry {(((purrWorld.Has<APunt>(purrActor1) ? purrActor1 : default) == self.Ferry) ? 1 : 0)}");
+    }
+    if (Tick == 2)
+    {
+        UnrealPutLink(purrWorld, Smart, float3(-100, 0, 0), float3(0, 200, 50), ENavLinkDirection.RightToLeft);
+        UnrealSetLinkArea(purrWorld, Smart, self.Water);
+        UnrealSetClosedArea(purrWorld, Smart, UnrealNavClass_UNavArea_Obstacle);
+        mut int Large = 2147483647;
+        Large = 0;
+        UnrealAddAgent(Large, 1);
+        UnrealSetLinkAgents(purrWorld, Smart, Large);
+        mut int Its = 2147483647;
+        Its = UnrealSmartOf(purrWorld, Smart).Link.SupportedAgents;
+        Debug.Log($"agents: {(UnrealHasAgent(Its, 0) ? 1 : 0)} {(UnrealHasAgent(Its, 1) ? 1 : 0)}");
+        UnrealSwitchLink(purrWorld, self.Gate, false);
+        Entity purrActor2 = self.Bridges[0];
+        UnrealSwitchLink(purrWorld, purrActor2, false);
+    }
+    if (Tick == 3)
+    {
+        AHarbour_Say("the gate", Smart);
+        Debug.Log($"the bridge is {(UnrealSmartOf(purrWorld, self.Bridges[0]).Enabled ? "on" : "off")}");
+        mut List<Entity> All = default;
+        All = UnrealSmartsOf(purrWorld, self.Ferry);
+        Debug.Log($"the ferry has {All.count}, first its ramp {((UnrealFirstSmart(purrWorld, self.Ferry) == purrWorld.Get<APunt>(self.Ferry).Ramp) ? 1 : 0)}");
+        Entity Any = self.Bridges[0];
+        Entity Other = self.Ferry;
+        Debug.Log($"a bridge is a proxy {((purrWorld.Has<PurrPlainActor>(Any) && purrWorld.Has<UNavLinkCustomComponent>(Any) ? Any : default) != default ? 1 : 0)}, a punt {((purrWorld.Has<PurrPlainActor>(Other) && purrWorld.Has<UNavLinkCustomComponent>(Other) ? Other : default) != default ? 1 : 0)}, one's {(purrWorld.Has<ASimulatedActor>(self.Bridges[0]) ? 1 : 0)}");
+    }
+    if (Tick == 4)
+    {
+        float3 purrGiven3 = float3(0, -50, 0);
+        float3 purrGiven4 = float3(0, 300, 0);
+        mut FNavigationLink Plank = FNavigationLink { Left = purrGiven3, Right = purrGiven4 };
+        Plank.Direction = ENavLinkDirection.LeftToRight;
+        Plank.SnapRadius = 20;
+        Plank.bUseSnapHeight = true;
+        Plank.SnapHeight = 80;
+        FNavigationLink_SetAreaClass(Plank, self.Water);
+        FNavigationLink_SetAreaClass(Plank, 0);
+        Plank.SupportedAgents &= ~(1 << 0);
+        Debug.Log($"the plank is for {(UnrealHasAgent(Plank.SupportedAgents, 0) ? 1 : 0)} and {(UnrealHasAgent(Plank.SupportedAgents, 1) ? 1 : 0)}, of water {((FNavigationLink_GetAreaClass(Plank) == self.Water) ? 1 : 0)}, and a fresh one of ground {((FNavigationLink_GetAreaClass(FNavigationLink { }) == UnrealNavClass_UNavArea_Default) ? 1 : 0)}, for {(FNavigationLink { }.SupportedAgents & 2147483647)}");
+        self.Laid.Add(Plank);
+        self.Laid.Add(FNavigationLink_Translate(Plank, float3(10, 0, 0)));
+        self.Laid.Add(FNavigationLink_Rotate(self.Jetty, float3(0, 90, 0)));
+        float3 purrGiven5 = float3(0, 0, 100);
+        self.Laid.Add(FNavigationLink_Transform(self.Jetty, FTransform { Translation = purrGiven5 }));
+        UnrealSetLinks(purrMe, self.Laid);
+        Debug.Log($"turned ({double(self.Laid[2].Left.x):F0}, {double(self.Laid[2].Left.y):F0}), put ({double(self.Laid[3].Right.x):F0}, {double(self.Laid[3].Right.y):F0}, {double(self.Laid[3].Right.z):F0})");
+    }
+    if (Tick == 7)
+    {
+        AHarbour_Say("the ramp", purrWorld.Get<APunt>(self.Ferry).Ramp);
+    }
+    if (Tick == 8)
+    {
+        self.Laid.Clear();
+        UnrealSetLinks(purrMe, self.Laid);
+        mut float3 Speed = float3(0);
+        bool bThere = UnrealSuggestArc(Speed, float3(0), float3(400, 0, 0), purrPhysics.gravity.z, 0, 0.5);
+        Debug.Log($"{(bThere ? 1 : 0)}, ({double(Speed.x):F2}, {double(Speed.y):F2}, {double(Speed.z):F2})");
+        bool bSteep = UnrealSuggestArc(Speed, float3(0, 0, 0), float3(300, 400, 200), purrPhysics.gravity.z, -500, 0.3);
+        Debug.Log($"{(bSteep ? 1 : 0)}, ({double(Speed.x):F2}, {double(Speed.y):F2}, {double(Speed.z):F2})");
+        bool bFlat = UnrealSuggestArc(Speed, float3(0), float3(300, 0, 200), purrPhysics.gravity.z, 0, 1);
+        Debug.Log($"{(bFlat ? 1 : 0)}, ({double(Speed.x):F2}, {double(Speed.y):F2}, {double(Speed.z):F2})");
+    }
+}
+
+command(List<FNavigationLink> Links, int Of) AHarbour_Order(PlayerID Sender, mut AHarbour self)
+{
+    Entity purrMe = this;
+    self.Laid = Links;
+    UnrealSetLinks(purrMe, self.Laid);
+    foreach (var One in self.Laid)
+    {
+        Debug.Log($"ordered ({double(One.Left.x):F0}, {double(One.Left.y):F0}, {double(One.Left.z):F0}) to ({double(One.Right.x):F0}, {double(One.Right.y):F0}, {double(One.Right.z):F0}), way {int(One.Direction)}, falls {double(One.LeftProjectHeight):F0} and {double(One.MaxFallDownLength):F0}, reaches {double(One.SnapRadius):F0} and {double(One.SnapHeight):F0} {(One.bUseSnapHeight ? 1 : 0)}, for {(UnrealHasAgent(One.SupportedAgents, 0) ? 1 : 0)} {(UnrealHasAgent(One.SupportedAgents, 1) ? 1 : 0)}, of the area {((FNavigationLink_GetAreaClass(One) == Of) ? 1 : 0)}");
+    }
+}
+
+void AHarbour_Say(string What, Entity Link) given (Time purrTime, World purrWorld)
+{
+    float3 From = UnrealLinkEnd(purrWorld, Link, false);
+    float3 To = UnrealLinkEnd(purrWorld, Link, true);
+    Debug.Log($"tick {purrTime.tick}, {What}: {(UnrealSmartOf(purrWorld, Link).Enabled ? "on" : "off")}, ({double(From.x):F0}, {double(From.y):F0}, {double(From.z):F0}) to ({double(To.x):F0}, {double(To.y):F0}, {double(To.z):F0})");
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at) { UnrealPutBody(body, at); }
+
+// The code that spawned it finds it there at once
+[Made] void UnrealPutBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+const int UnrealNavClass_UNavArea_Null = -1; // The rest are the editor's to number
+
+// One of Unreal's as the match has it: for each of the project's agents it's for, or one for all. `area` is what it's crossed as, below 0
+// one that nobody crosses. Its ends are in the match's centimeters, with z up
+void UnrealAddLink(mut List<Navigation.LinkInfo> all, FNavigationLink its, int area, bool smart)
+{
+    bool back = its.Direction == ENavLinkDirection.RightToLeft;
+    mut var link = Navigation.LinkInfo { enabled = area >= 0, bothWays = its.Direction == ENavLinkDirection.BothWays, smart = smart };
+    link.start = (back ? its.Right : its.Left).xzy / 100;
+    link.end = (back ? its.Left : its.Right).xzy / 100;
+    link.startFalls = smart ? 0 : Math.Max(its.LeftProjectHeight, 0) / 100;
+    link.endFalls = smart ? 0 : Math.Max(its.MaxFallDownLength, 0) / 100;
+    link.reach = Math.Max(its.SnapRadius, 1) / 100;
+    link.rise = its.bUseSnapHeight ? Math.Max(its.SnapHeight, 1) / 100 : -1;
+    link.area = Math.Max(area - 1, 0);
+    link.mask = 1 << link.area;
+    var agents = UnrealNavAgents();
+    int here = UnrealNavAgentsHere();
+    if ((its.SupportedAgents & here) == here)
+    {
+        all.Add(link);
+        return;
+    }
+    int takes = (its.SupportedAgents & here) != 0 ? its.SupportedAgents & here : its.SupportedAgents;
+    link.everyAgent = false;
+    for (var i = 0; i < agents.count; i++)
+    {
+        link.agent = agents[i];
+        if ((takes & (1 << i)) != 0) all.Add(link);
+    }
+}
+
+// What a smart link is switched by: its ends, and what it's crossed as while it's open and while it isn't. It's on the entity of its
+// Nav Link Proxy, or on one of its own that is its Actor's child. One that isn't Relevant is nobody's way
+component UNavLinkCustomComponent { long Which; bool Relevant = true; bool Enabled = true; int EnabledArea; int DisabledArea = -1; FNavigationLink Link; }
+
+UNavLinkCustomComponent UnrealSmartOf(World world, Entity e)
+{
+    return world.Get<UNavLinkCustomComponent>(Expected(e, "A smart link was asked for by a pointer to none of the match's. Check that the UPROPERTY it's from holds a Nav Link Proxy of the level, or one of the Actor's own."));
+}
+
+void UnrealPutSmart(mut World world, Entity e, UNavLinkCustomComponent to)
+{
+    world.Edit<UNavLinkCustomComponent>(e, its)
+    {
+        its.Enabled = to.Enabled;
+        its.EnabledArea = to.EnabledArea;
+        its.DisabledArea = to.DisabledArea;
+        its.Link = to.Link;
+    }
+    if (!to.Relevant) return;
+    mut List<Navigation.LinkInfo> all = [];
+    UnrealAddLink(all, to.Link, to.Enabled ? to.EnabledArea : to.DisabledArea, true);
+    Navigation.SetLinks(e, all, true);
+}
+
+void UnrealSwitchLink(mut World world, Entity e, bool on) { mut var its = UnrealSmartOf(world, e); its.Enabled = on; UnrealPutSmart(world, e, its); }
+void UnrealSetLinkArea(mut World world, Entity e, int area) { mut var its = UnrealSmartOf(world, e); its.EnabledArea = area; UnrealPutSmart(world, e, its); }
+void UnrealSetClosedArea(mut World world, Entity e, int area) { mut var its = UnrealSmartOf(world, e); its.DisabledArea = area; UnrealPutSmart(world, e, its); }
+void UnrealSetLinkAgents(mut World world, Entity e, int agents) { mut var its = UnrealSmartOf(world, e); its.Link.SupportedAgents = agents; UnrealPutSmart(world, e, its); }
+void UnrealPutLink(mut World world, Entity e, float3 start, float3 end, ENavLinkDirection way)
+{
+    mut var its = UnrealSmartOf(world, e);
+    its.Link.Left = start;
+    its.Link.Right = end;
+    its.Link.Direction = way;
+    UnrealPutSmart(world, e, its);
+}
+
+float3 UnrealLinkEnd(World world, Entity e, bool end)
+{
+    var link = UnrealSmartOf(world, e).Link;
+    return Math.Mul(world.LocalToWorld(e), float4(end ? link.Right : link.Left, 1)).xyz;
+}
+
+// Those an Actor has, and the first
+List<Entity> UnrealSmartsOf(World world, Entity on)
+{
+    mut List<Entity> all = [];
+    if (world.Has<UNavLinkCustomComponent>(on)) all.Add(on);
+    for (var e = world.FirstChild(on); e != default; e = world.NextSibling(e))
+        if (world.Has<UNavLinkCustomComponent>(e) && !world.Has<ASimulatedActor>(e)) all.Add(e);
+    return all;
+}
+
+Entity UnrealFirstSmart(World world, Entity on)
+{
+    var all = UnrealSmartsOf(world, on);
+    return all.count > 0 ? all[0] : default;
+}
+
+// Those that code gives an Actor, in place of what it gave it before
+void UnrealSetLinks(Entity on, List<FNavigationLink> links)
+{
+    mut List<Navigation.LinkInfo> all = [];
+    foreach (var one in links) UnrealAddLink(all, one, one.AreaClass, false);
+    Navigation.SetLinks(on, all, true);
+}
+
+// Whose a link is: a Nav Link Proxy's is on that itself, and a component's on a child of its Actor's
+Entity UnrealLinkOwner(World world, Entity e) { return e == default || world.Has<ASimulatedActor>(e) ? e : world.Parent(e); }
+
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}
+bool UnrealHasAgent(int agents, int which) { return which >= 0 && which < 31 && (agents & (1 << which)) != 0; }
+void UnrealAddAgent(mut int agents, int which) { if (which >= 0 && which < 31) agents |= 1 << which; }
+bool UnrealSuggestArc(mut float3 velocity, float3 from, float3 to, float gravity, float instead, float arc)
+{
+    velocity = float3(0);
+    float3 way = to - from;
+    float far = Math.Length(way);
+    if (far <= 0.0001) return false;
+    float falls = Math.Abs(instead) <= 0.0001 ? gravity : instead;
+    float3 aim = Math.Normalize(Math.Lerp(float3(0, 0, 1), way / far, arc));
+    float angle = Math.Atan2(aim.z, Math.Length(aim.xy));
+    float across = Math.Length(way.xy);
+    float slow = Math.Cos(angle);
+    float square = falls * across * across * 0.5 / ((way.z - across * Math.Tan(angle)) * slow * slow);
+    if (!(square >= 0)) return false;
+    velocity = aim * Math.Sqrt(square);
+    return true;
+}

@@ -4449,6 +4449,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Timelines"), [&] { CheckTimelines(Match, World); } },
 		{ TEXT("Navigation"), [&] { CheckNavigation(Match, World); } },
 		{ TEXT("Obstacles"), [&] { CheckObstacles(Match, World); } },
+		{ TEXT("Links"), [&] { CheckLinks(Match, World); } },
 		{ TEXT("EventGraphs"), [&] { CheckEventGraphs(World); } },
 		{ TEXT("PlainGraphs"), [&] { CheckPlainGraphs(World); } },
 		{ TEXT("Packages"), [&] { if (!Only.IsEmpty()) CheckPackages(); } }, // Else it was checked before the level began

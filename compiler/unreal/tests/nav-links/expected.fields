@@ -1,0 +1,10 @@
+navigation
+links
+smartlinks
+navagents
+own	FPurrOver	Navigation.LinkOver
+FPurrOver	bAny	any
+own	FPurrLeg	Navigation.WayLeg
+navlinks	APlank	Climber.cpp:71
+navground	ABarge
+navhears	AClimber	Climber.h:29

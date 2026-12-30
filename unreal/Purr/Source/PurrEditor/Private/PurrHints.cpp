@@ -15,7 +15,11 @@
 #include "IDetailCustomization.h"
 #include "ISceneOutlinerColumn.h"
 #include "Modules/ModuleManager.h"
+#include "EngineUtils.h"
+#include "NavLinkComponent.h"
+#include "NavLinkCustomComponent.h"
 #include "NavModifierComponent.h"
+#include "Navigation/NavLinkProxy.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PropertyEditorModule.h"
 #include "PurrAnimator.h"
@@ -25,6 +29,7 @@
 #include "PurrCuts.h"
 #include "PurrEditorSettings.h"
 #include "PurrJoints.h"
+#include "PurrLinks.h"
 #include "PurrWheel.h"
 #include "SceneOutlinerModule.h"
 #include "Simulated.h"
@@ -39,6 +44,7 @@ namespace
 {
 	TMap<TWeakObjectPtr<const AActor>, FPurrHint> Worked;
 	TMap<TWeakObjectPtr<const UWorld>, bool> Physics; // Whether a level's match has any, so that scenery is in it
+	TMap<TWeakObjectPtr<const UWorld>, bool> Matches; // Whether a level has a match, whose agents go over its links
 	FDelegateHandle Changed, Listed, Undone;
 
 	const TCHAR* Word(EPurrHint Is)
@@ -60,6 +66,12 @@ namespace
 		return Physics.Add(World, FPurrBodies::Any(World));
 	}
 
+	bool HasMatch(const UWorld* World)
+	{
+		const bool* Known = Matches.Find(World);
+		return Known ? *Known : Matches.Add(World, World && TActorIterator<ASimulatedActor>(World));
+	}
+
 	FPurrHint Work(const AActor* Actor)
 	{
 		FPurrHint Out;
@@ -72,6 +84,17 @@ namespace
 		const bool bScenery = !Top && !Actor->IsA<APawn>() && !Actor->IsEditorOnly() && HasPhysics(Actor->GetWorld());
 		const UPurrBodyComponent* Body = Actor->FindComponentByClass<UPurrBodyComponent>();
 		TInlineComponentArray<UActorComponent*> Parts(Actor);
+		const bool bLinks = !Actor->IsEditorOnly() && HasMatch(Actor->GetWorld());
+		const ANavLinkProxy* Proxy = bLinks ? Cast<ANavLinkProxy>(Actor) : nullptr;
+		if (Proxy && Proxy->PointLinks.Num())
+		{
+			Out.bLinks = true;
+			Out.Rows.Add({ nullptr, TEXT("Simple Links"), EPurrHint::Simulated, TEXT("the match's agents go over them") });
+		}
+		for (const FString& Note : Proxy ? FPurrLinks::Own(*Proxy) : TArray<FString>())
+		{
+			Out.Rows.Add({ nullptr, GetNameSafe(Proxy->GetClass()->ClassGeneratedBy), EPurrHint::NotTaken, Note });
+		}
 		for (const UActorComponent* Part : Parts)
 		{
 			if (Part->IsEditorOnly() || Part->IsVisualizationComponent())
@@ -100,6 +123,15 @@ namespace
 			{
 				Is = EPurrHint::Simulated;
 				Why = TEXT("it changes the match's NavMeshes where its Actor's collision is");
+			}
+			else if (Part->IsA<UNavLinkComponent>() || Part->IsA<UNavLinkCustomComponent>())
+			{
+				if (bLinks && (!Proxy || Proxy->bSmartLinkIsRelevant))
+				{
+					Out.bLinks = true;
+					Is = EPurrHint::Simulated;
+					Why = Part->IsA<UNavLinkComponent>() ? TEXT("the match's agents go over its links") : TEXT("the match's agents go over it, and hear On Smart Link Reached as they come to it");
+				}
 			}
 			else if (Out.bSimulated && Part->IsA<UMovementComponent>())
 			{
@@ -142,6 +174,7 @@ namespace
 		{
 			Worked.Remove(Actor);
 			Physics.Reset();
+			Matches.Reset();
 			// A joint says whether what it holds has a body
 			for (auto It = Worked.CreateIterator(); It; ++It)
 			{
@@ -158,6 +191,7 @@ namespace
 	{
 		Worked.Reset();
 		Physics.Reset();
+		Matches.Reset();
 	}
 
 	/** A dot beside what the match has, with what it takes of it as the tip. Off in the Outliner's header menu, like any column. */
@@ -233,7 +267,7 @@ namespace
 
 FString FPurrHint::Tip() const
 {
-	FString Out = bSimulated ? TEXT("In the match, on every machine") : TEXT("Scenery of the match");
+	FString Out = bSimulated ? TEXT("In the match, on every machine") : bLinks ? TEXT("Links of the match") : TEXT("Scenery of the match");
 	FString Rest;
 	for (const FRow& Row : Rows)
 	{

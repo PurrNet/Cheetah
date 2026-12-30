@@ -1,0 +1,33 @@
+tick 1, the gate: on, (150, 0, 0) to (50, 0, 0)
+tick 1, the ramp: on, (70, 900, 0) to (-70, 900, 0)
+a bridge at 500 is on, busy 0
+a bridge at 700 is off, busy 0
+its own (50, 0) to (-50, 0), way 0
+areas: null shut 1, water open 1
+owners: the gate 1, the ferry 1
+tick 1, links of the ferry: [(0.7, 0, 0) (-0.7, 0, 0) all mask 1 area 0 reach 0.3 rise -1 falls 0 0 both smart]
+tick 1, links of proxy 11: [(0.5, 0, 0) (-0.5, 0, 0) all mask 4 area 2 reach 0.3 rise -1 falls 0 0 both smart]
+tick 1, links of proxy 12: [(0, 0, -0.5) (0, 0, 0.5) all mask 1 area 0 reach 0.3 rise -1 falls 0 0 both smart]
+agents: 0 1
+tick 3, the gate: off, (0, 0, 0) to (100, 200, 50)
+the bridge is off
+the ferry has 1, first its ramp 1
+a bridge is a proxy 1, a punt 0, one's 1
+tick 3, links of the ferry: [(0.7, 0, 0) (-0.7, 0, 0) all mask 1 area 0 reach 0.3 rise -1 falls 0 0 both smart]
+tick 3, links of proxy 11: [(0, 0.5, 2) (-1, 0, 0) 'large' mask 2 area 1 reach 0.3 rise -1 falls 0 0 smart]
+tick 3, links of proxy 12: [(0, 0, -0.5) (0, 0, 0.5) all mask 1 area 0 reach 0.3 rise -1 falls 0 0 both off smart]
+the plank is for 0 and 1, of water 1, and a fresh one of ground 1, for 2147483647
+turned (0, 100), put (200, 0, 100)
+tick 5, links of the ferry: [(0.7, 0, 0) (-0.7, 0, 0) all mask 1 area 0 reach 0.3 rise -1 falls 0 0 both off smart]
+tick 5, links of the harbour: [(0, 0, -0.5) (0, 0, 3) 'large' mask 4 area 2 reach 0.2 rise 0.8 falls 0 10] [(0.1, 0, -0.5) (0.1, 0, 3) 'large' mask 4 area 2 reach 0.2 rise 0.8 falls 0 10] [(0, 0, 1) (0, 0, 2) all mask 1 area 0 reach 0.3 rise -1 falls 0 10 both] [(1, 1, 0) (2, 1, 0) all mask 1 area 0 reach 0.3 rise -1 falls 0 10 both]
+tick 5, links of proxy 11: [(0, 0.5, 2) (-1, 0, 0) 'large' mask 2 area 1 reach 0.3 rise -1 falls 0 0 smart]
+tick 5, links of proxy 12: [(0, 0, -0.5) (0, 0, 0.5) all mask 1 area 0 reach 0.3 rise -1 falls 0 0 both off smart]
+tick 7, the ramp: on, (1070, 0, 0) to (930, 0, 0)
+1, (442.72, 0.00, 442.72)
+1, (133.81, 178.42, 649.69)
+0, (0.00, 0.00, 0.00)
+tick 9, links of the ferry: [(0.7, 0, 0) (-0.7, 0, 0) all mask 1 area 0 reach 0.3 rise -1 falls 0 0 both smart]
+tick 9, links of proxy 11: [(0, 0.5, 2) (-1, 0, 0) 'large' mask 2 area 1 reach 0.3 rise -1 falls 0 0 smart]
+tick 9, links of proxy 12: [(0, 0, -0.5) (0, 0, 0.5) all mask 1 area 0 reach 0.3 rise -1 falls 0 0 both off smart]
+Error: link 0 of entity Entity(0000000000000001:5ca01b239fa66032) joins nothing, so nobody takes it: the match has no ground for the agent type "large". Bake a NavMesh in the scene, or give an object one with Navigation.SetGround
+Error: link 0 of entity Entity(0000000000000001:cfd9ac0ff935be66) joins nothing, so nobody takes it: the match has no ground. Bake a NavMesh in the scene, or give an object one with Navigation.SetGround
