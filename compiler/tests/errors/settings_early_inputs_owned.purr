@@ -1,0 +1,3 @@
+// expect: earlyInputs needs 'prediction = Prediction.Rollback;': Prediction.Owned doesn't predict what other players do
+settings { prediction = Prediction.Owned; earlyInputs = true; }
+scene Main { }

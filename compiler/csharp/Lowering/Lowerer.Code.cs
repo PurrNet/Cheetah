@@ -809,10 +809,12 @@ namespace PurrNet.Cheetah.CSharp
             DataBody(body);
             // A list handed, made where it is handed, to a method that changes it (Lowerer.Collections.Methods.cs)
             CollectionArguments(body);
+            WorkedOutAfter(body); // (Lowerer.Data.Order.cs)
             NamedRefused(body);
             // One list with two names, and what is changed of a copy (Lowerer.Collections.Shared.cs)
             SharedStores(body);
             ChangedCopies(body);
+            CopiedRows(body);
             foreach (var target in Writes(body))
             {
                 // A field of an identity is the entity's, wherever the reference to it is kept: the name it is

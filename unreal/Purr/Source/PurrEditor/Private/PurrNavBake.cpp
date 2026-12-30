@@ -478,7 +478,7 @@ FString FPurrNavBake::Text()
 		Written.Add(One.Area, &bHad);
 		if (!bHad)
 		{
-			Out += FString::Printf(TEXT("const int UnrealNavArea_%s = %d;\n"), *One.Area, Is == INDEX_NONE ? 0 : int32(1u << Is));
+			Out += FString::Printf(TEXT("const int UnrealNavArea_%s = 0x%X;\n"), *One.Area, Is == INDEX_NONE ? 0u : 1u << Is);
 		}
 	}
 	TArray<FString> Costs, Entering;

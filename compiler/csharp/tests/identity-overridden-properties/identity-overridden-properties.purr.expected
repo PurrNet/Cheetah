@@ -19,6 +19,11 @@ component Ant
     }
 }
 
+component Arm
+{
+    int force = 6;
+}
+
 component Beast
 {
     int size = 2;
@@ -164,6 +169,11 @@ component Cat
     }
 }
 
+component Claw
+{
+    int sharp = 4;
+}
+
 component Collar
 {
     int ticks;
@@ -211,6 +221,18 @@ system Collar_Feed(mut Collar collar, mut World world)
     }
 }
 
+component Crab
+{
+    int held;
+}
+
+[Tick]
+system Crab_Pinch(mut Crab crab, World world)
+{
+    crab.held = 1;
+    if (world.Has<Claw>(this)) crab.held = (Claw_Grip() at this);
+}
+
 component Crate { }
 
 component Crumb
@@ -233,6 +255,17 @@ system Egg_Look(mut Egg egg, World world)
 }
 
 component Feather { }
+
+component Hermit
+{
+    int hands;
+}
+
+[Tick]
+system Hermit_Count(mut Hermit hermit, World world)
+{
+    hermit.hands = Hands_Of(hermit, this);
+}
 
 component Leaf
 {
@@ -317,6 +350,12 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Ant);
     Spawn(RedAnt, Ant, Crumb);
     Spawn(QueenAnt, RedAnt, Ant, Crumb);
+    Spawn(Crab, Claw, Arm);
+    Spawn(Crab);
+    Spawn(Claw);
+    Spawn(Hermit);
+    Spawn(Hermit, Claw);
+    Spawn(Hermit, Claw, Arm);
 }
 
 component Scale
@@ -516,9 +555,19 @@ float Beast_Edge() given (Transform transform, Beast beast)
     return transform.localPosition.y + beast.size;
 }
 
+int Claw_Grip() given (Claw claw, Arm arm)
+{
+    return claw.sharp + arm.force;
+}
+
 float Nest_Room() given (Transform transform)
 {
     return transform.localScale.x * 0.5;
+}
+
+int Hands_Of(Hermit hermit, Entity hermitEntity) given (World world)
+{
+    return (Hermit_Counted() at hermitEntity with hermit);
 }
 
 void Leaf_Fall() given (mut Transform transform, mut Leaf leaf)
@@ -579,9 +628,26 @@ int Pup_Count(int pairs)
     return pairs * 2;
 }
 
+int Hermit_Counted() given (World world, Entity self)
+{
+    mut int counted = Hands_Any(Entity<Arm>(self)) ? 10 : 3;
+    if (world.Has<Claw>(self)) counted += (Claw_Armed() at self) ? 200 : 100;
+    return counted;
+}
+
 int Crate_Boards()
 {
     return 3;
+}
+
+bool Hands_Any(Entity<Arm> arm) given (World world)
+{
+    return world.Has<Arm>(arm);
+}
+
+bool Claw_Armed() given (World world, Entity self)
+{
+    return Hands_Any(Entity<Arm>(self));
 }
 
 // `Pup.Reach` called for an entity: the body that runs for its class

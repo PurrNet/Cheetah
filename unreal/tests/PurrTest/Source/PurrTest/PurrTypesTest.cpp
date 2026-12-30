@@ -55,10 +55,47 @@ namespace
 			UE_LOG(LogTemp, Display, TEXT("PURR_TEST FAIL %s doesn't take %s"), Variable, *With);
 		}
 	}
+
+	/** Numbers as Details has them: a Float with every digit it has, and whole ones at their lowest. */
+	void CheckNumbers(UPurrMatch* Match, UWorld* World)
+	{
+		using D = FDrawing;
+		using M = UKismetMathLibrary;
+		FFlowDrawing Sheet(TEXT("BP_Numbers"), ASimulatedActor::StaticClass());
+		auto Has = [&Sheet](const TCHAR* Name, const FEdGraphPinType& Type, const TCHAR* Value) { FBlueprintEditorUtils::AddMemberVariable(Sheet.Blueprint, Name, Type, Value); };
+		Has(TEXT("Tenth"), D::Type(S::PC_Real), TEXT("0.1"));
+		Has(TEXT("Lowest"), D::Type(S::PC_Int), TEXT("-2147483648"));
+		Has(TEXT("Longest"), D::Type(S::PC_Int64), TEXT("-9223372036854775808"));
+		Has(TEXT("Pair"), D::Type(S::PC_Struct, TBaseStructure<FIntPoint>::Get()), TEXT("(X=-2147483648,Y=7)"));
+		Has(TEXT("Same"), D::Type(S::PC_Boolean), TEXT("false"));
+		Has(TEXT("Next"), D::Type(S::PC_Int), TEXT("0"));
+		Sheet.Compile();
+		Sheet.From(Sheet.Event(TEXT("OnSpawned")));
+		UEdGraphNode* Equals = Sheet.Call(M::StaticClass(), TEXT("EqualEqual_DoubleDouble"));
+		Sheet.Wire(Sheet.Get(TEXT("Tenth")), TEXT("Tenth"), Equals, TEXT("A"));
+		D::Say(Equals, TEXT("B"), TEXT("0.1"));
+		Sheet.Keep(TEXT("Same"), Equals);
+		UEdGraphNode* Adds = Sheet.Call(M::StaticClass(), TEXT("Add_IntInt"));
+		Sheet.Wire(Sheet.Get(TEXT("Lowest")), TEXT("Lowest"), Adds, TEXT("A"));
+		D::Say(Adds, TEXT("B"), TEXT("1"));
+		Sheet.Keep(TEXT("Next"), Adds);
+		AActor* Actor = World->SpawnActor<AActor>(Sheet.Compile());
+		Check(Read<int32>(Actor, TEXT("Lowest")) == MIN_int32 && Read<int64>(Actor, TEXT("Longest")) == MIN_int64 && Read<FIntPoint>(Actor, TEXT("Pair")).X == MIN_int32, TEXT("an Actor has the lowest int32 and int64 in Details"));
+		Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("and a level with them builds"));
+		for (int32 Frame = 0; Frame < 60 && Match->GetTick() < 3; Frame++)
+		{
+			Match->Advance(1 / 60.0f);
+		}
+		Check(Read<int32>(Actor, TEXT("Next")) == MIN_int32 + 1 && Read<int64>(Actor, TEXT("Longest")) == MIN_int64 && Read<FIntPoint>(Actor, TEXT("Pair")) == FIntPoint(MIN_int32, 7), TEXT("the match has them as they are"));
+		Check(Read<bool>(Actor, TEXT("Same")), TEXT("and a Float of 0.1 is 0.1 there"));
+		Match->Stop();
+		Actor->Destroy();
+	}
 }
 
 void CheckTypes(UPurrMatch* Match, UWorld* World)
 {
+	CheckNumbers(Match, World);
 	using D = FDrawing;
 	UUserDefinedEnum* Element = DrawEnum(TEXT("E_Element"), { TEXT("Fire"), TEXT("Frost"), TEXT("Storm") });
 	UUserDefinedStruct* Item = DrawStruct(TEXT("S_Item"), {

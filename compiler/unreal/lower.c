@@ -5657,7 +5657,9 @@ static void lower_each(lowering *l, const stmt *s)
     const type *among = NULL; // for (AActor* One : { Left, Right }): a list of what goes through it
     if (e->kind == E_MAKE && !e->type && e->args.count) among = t->kind == K_AUTO ? looked_at(l, e->args.items[0], NULL).type : t;
     value v = among ? lower_for(l, e, list_of(among)) : lower_expr(l, e);
-    if (among && v.type->kind == K_LIST) {
+    // `TArray<FItem>(Items)` is written as `Items`, which it's a copy of only where it's kept: the loop may change those
+    const bool copied = e->kind == E_MAKE && e->type && e->args.count == 1 && (v.type->kind == K_LIST || v.type->kind == K_SET || v.type->kind == K_MAP);
+    if ((among && v.type->kind == K_LIST) || copied) {
         const char *all = text("purrAmong%d", ++l->made);
         put(l, s->at, "%s %s = %s;", type_name(l, v.type, e->at), all, v.s);
         v = (value){.s = (char *)all, .type = v.type, .simple = true};
@@ -7002,7 +7004,7 @@ static void put_physics(lowering *l)
     if (l->said && l->asks_past && !l->sets_rewind) sb_put(&l->held, "rewinds\n"); // ...and it warns where none keeps its past
     put(l, (loc){0}, "event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)");
     put(l, (loc){0}, "{");
-    put(l, (loc){0}, "    physics.gravity = float3(0, 0, %g);", (double)l->gravity);
+    put(l, (loc){0}, "    physics.gravity = float3(0, 0, %.9g);", (double)l->gravity);
     put(l, (loc){0}, "    physics.contactSpeed = 300;");
     put(l, (loc){0}, "    physics.bounceSpeed = 100;");
     put(l, (loc){0}, "    physics.hitSpeed = 100;");
@@ -7587,10 +7589,11 @@ static void pass(lowering *l, const unreal_game *game)
     l->any_methods.count = 0;
     settle_all_versions(l, false);
     put(l, (loc){0}, "// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.");
-    put(l, (loc){0}, "settings { title = \"%s\"; tickRate = %d; maxPlayers = %d; zUp = true; meter = 100;%s%s%s%s%s%s%s }", game->title, game->tick_rate, game->max_players,
+    put(l, (loc){0}, "settings { title = \"%s\"; tickRate = %d; maxPlayers = %d; zUp = true; meter = 100;%s%s%s%s%s%s%s%s }", game->title, game->tick_rate, game->max_players,
         game->host_migration ? " hostMigration = true;" : "", game->owners_alone ? " propagateOwnership = false;" : "", game->timeout != 5 ? text(" timeout = %d;", game->timeout) : "",
         game->late_joiners ? text(" lateJoiners = LateJoiners.%s;", game->late_joiners) : game->late_join_limit != 20 ? text(" lateJoinLimit = %d;", game->late_join_limit) : "", game->max_rewind > 0 ? text(" maxRewind = %.6f;", (double)game->max_rewind) : "",
-        game->prediction ? text(" prediction = Prediction.%s;", game->prediction) : "", game->prediction_range > 0 ? text(" predictionRange = %.6f;", (double)game->prediction_range) : "");
+        game->prediction ? text(" prediction = Prediction.%s;", game->prediction) : "", game->prediction_range > 0 ? text(" predictionRange = %.6f;", (double)game->prediction_range) : "",
+        game->late_inputs ? " earlyInputs = false;" : "");
     put(l, (loc){0}, "scene Main { }");
     put(l, (loc){0}, "");
     put_types(l);

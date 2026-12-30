@@ -196,14 +196,14 @@ static func link(lower: RefCounted, nodes: Array, file: String, root := {}) -> v
 						_fill(lower, at, holder, fields[name], name, c, file)
 		for path: String in lower._linked(n):
 			named[path] = true
-	settle(nodes, named, func(problem: Dictionary) -> void: lower.errors.append(problem), lower.navigation, file)
+	settle(nodes, named, func(said: Dictionary) -> void: (lower.errors if said.severity == "error" else lower.warnings).append(said), lower.navigation, file)
 	if nodes.any(func(n: Dictionary) -> bool: return n.has("ray")):
 		lower.physics = true
 
 
 ## Leaves out of a scene's nodes the rays and the regions that are there only as code might name them, where it doesn't, and the
 ## obstacles that are in nobody's way in this match (PurrBuildNavigation.takes) either: what was under one is under what that
-## was. `say`: takes what's wrong with where one is, of those that stay. `path`: the scene's
+## was. `say`: takes each thing the build has to say of one, of those that stay. `path`: the scene's
 static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: RefCounted, path: String) -> void:
 	for n: Dictionary in nodes.duplicate():
 		var kind := kind_of(n)
@@ -213,11 +213,11 @@ static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: R
 			navigation.met(path, n, named.has(n.path))
 		if not n[kind].has("asked"):
 			continue
-		if named.has(n.path):
-			if n[kind].has("moved"):
-				say.call(n[kind].moved)
-			continue
-		if kind == "obstacle" and navigation.takes(n):
+		if named.has(n.path) and n[kind].has("moved"):
+			say.call(n[kind].moved)
+		if named.has(n.path) or kind == "obstacle" and navigation.takes(n):
+			for one: Dictionary in n[kind].get("said", []):
+				say.call(one)
 			continue
 		nodes.erase(n)
 		for other: Dictionary in nodes:

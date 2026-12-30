@@ -73,12 +73,15 @@ func _use(_delta: float) -> void:
 		held = slots.pop_back()     # moved out of the array
 ```
 
-`slots[i]`, a loop's variable and `var slot := slots[i]` are the object in the array, as in Godot. Another script writes
+`slots[i]`, a loop's variable and `var slot := slots[i]` are the object in the array, as in Godot, and `var tags := slot.tags` is
+the object's own array. To get one from a dictionary or make it, put the new one there before anything else looks:
+`var slot: Slot = by_id.get(id)`, `if slot == null:`, `slot = Slot.new()`, `by_id[id] = slot`. Another script writes
 `Backpack.Slot`. `_process` and views read the same objects off the node, each with its fields and functions. A field can
 keep a player, as a script's own does: `var player := 0` in a `class Row:` of a scoreboard.
 
-An object the match changes is in one place at a time. To put it in a second, take it out of the first or make another with
-`Slot.new()`. One that nothing changes after `new()`, like a price, can be in many.
+An object the match changes is in one place at a time. To put it in a second, take it out of the first before anything changes it
+(`chest.append(slots[0])`, `slots.remove_at(0)`, or `slots.erase(slot)` by its variable), or make another with `Slot.new()`. One that
+nothing changes after `new()`, like a price, can be in many. `for slot in slots.duplicate():` can take out the one it is at.
 
 `String`, `Array[T]`, `Dictionary[K, V]` and five of the Packed arrays: `PackedInt32Array`, `PackedFloat32Array`,
 `PackedVector2Array`, `PackedVector3Array` and `PackedColorArray`. For another, write the `Array[T]`: `Array[String]` for a
@@ -154,12 +157,12 @@ Unicode, the same on every machine: every capital comes before every small lette
 | a function of several lines inside `items.filter(...)` and the like | the call becomes a loop around one value | a function of your script, by its name: `items.filter(is_heavy)`, or one a local keeps |
 | `step = func(n: int) -> int: return n * 3` of a local that keeps another (`PGD0127`), `var step: Callable` in the script (`PGD0005`) | the match's state holds values, not functions | a local for each function, or a field that says which, and an `if` or a `match` where you call it |
 | `sort()` of an `Array` that isn't of `int`, `float` or `String` | the match orders numbers and text by itself | `items.sort_custom(func(a: Item, b: Item) -> bool: return a.weight < b.weight)` |
-| `last = hand`, then `hand.append(3)`; `var pick := a if c else b`, then `pick.append(3)` (`PGD0124`) | in Godot both names hold one array or dictionary; the match keeps one in each field | one name for it, or a copy: `last = hand.duplicate()` |
+| `last = hand`, then `hand.append(3)`; `var pick := a if c else b`, then `pick.append(3)` (`PGD0124`) | in Godot both names hold one array or dictionary; the match keeps one in each field | one name for it, a copy, `last = hand.duplicate()`, or a new one on the next line: `hand = []` |
 | `get_hand().append(3)`, where the function returns a field (`PGD0124`) | the match gives the caller a copy | `hand.append(3)` |
-| `other.append(slots[0])` of a data class the match changes (`PGD0124`) | the object would be in two places | `other.append(slots.pop_front())`, or a new one |
-| `low = slots.filter(...)`, `all = slots + more` of one the match changes (`PGD0124`) | both arrays would hold the same objects | their indexes in the second array, or a loop over the first where you need them |
-| `slot.count` after `slots.remove_at(0)`, where `var slot := slots[0]` (`PGD0125`) | the array has moved on | read what you need first, or name `slots[i]` again |
-| `a == b`, `slots.has(slot)` of data classes (`PGD0126`) | it would ask whether they are one object | compare a field that tells them apart: `a.item == b.item` |
+| `equipped = slots[0]`, `other.append(slots[0])` of a data class the match changes, while it stays there (`PGD0124`) | the object would be in two places | its index or its id, `equipped_at = 0`, then `slots[equipped_at]`; or move it: `other.append(slots.pop_front())` |
+| `low = slots.filter(...)`, `all = slots + more` of one the match changes (`PGD0124`) | both arrays would hold the same objects | `slots = slots.filter(...)`, a local you only read, or their indexes in the second array |
+| `slot.count += 1` after `slots.remove_at(0)` or a sort, where `var slot := slots[1]` (`PGD0125`) | another object may be there by then | change it before that line, or name `slots[i]` again |
+| `a == b`, `other.has(slot)` of data classes, where `slot` names none of `other` (`PGD0126`) | it would ask whether they are one object | compare a field that tells them apart: `a.item == b.item` |
 | a data class that `extends` another, or has a `signal` or a `static` (`PGD0123`) | it holds values | a field of the other class, and the rest in the script around it |
 | a command parameter that is an `Array[String]`, a `PackedStringArray`, a `Dictionary` or a nested `Array` (`PGD0055`) | a command carries plain values, `String`, nodes and `Array`s of plain values | send each text in a command of its own, or a number that stands for it |
 

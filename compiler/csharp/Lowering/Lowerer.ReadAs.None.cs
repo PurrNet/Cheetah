@@ -343,7 +343,7 @@ namespace PurrNet.Cheetah.CSharp
             var done = new HashSet<SyntaxNode>();
             foreach (var node in member.Under<ExpressionSyntax>())
             {
-                if (!(node is ConditionalAccessExpressionSyntax || node is IsPatternExpressionSyntax || node is InvocationExpressionSyntax || node is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression })
+                if (!(node is ConditionalAccessExpressionSyntax || node is IsPatternExpressionSyntax || node is InvocationExpressionSyntax || node is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression } || node is ParenthesizedExpressionSyntax { Expression: ConditionalExpressionSyntax })
                     || done.Contains(node.FirstAncestorOrSelf<StatementSyntax>() ?? (SyntaxNode)member) || node.Ancestors().TakeWhile(a => !(a is StatementSyntax) && a != member).Any(a => a is AnonymousFunctionExpressionSyntax))
                     continue;
                 // (`int HpOf(Unit u) => u?.hp ?? 0;` has no line to keep a search before, and needs none)
@@ -415,7 +415,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (at.Parent is EqualsValueClauseSyntax || at.Parent is AssignmentExpressionSyntax set && set.Right == at && Strip(set.Left) is IdentifierNameSyntax to && model.GetSymbolInfo(to).Symbol is ILocalSymbol)
                         return false;
                     bool tested = at.Parent is BinaryExpressionSyntax b && (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (IsNull(b.Left) || IsNull(b.Right));
-                    if (!tested && search.Index == null && !(IsChanged(model.GetTypeInfo(call).Type) && DataEvents(s).Any(e => (e.Node == at.Ancestors().OfType<ExpressionSyntax>().FirstOrDefault(a => a == e.Node)) && StartsChain(e.Node, call))))
+                    if (!tested && search.Index == null && !UsesWithin(s, call))
                         return false;
                     if (Kept(call, s, null, changes))
                         return true;
@@ -426,6 +426,9 @@ namespace PurrNet.Cheetah.CSharp
                     changes.Add(new Rewrite(TextSpan.FromBounds(search.Index.Span.End, call.Span.End), "]"));
                     return true;
                 }
+                // `(turn > 2 ? bag[1] : bag[0]).gem.level++`
+                case ParenthesizedExpressionSyntax { Expression: ConditionalExpressionSyntax either } picked when IsElement(either) && UsesWithin(s, either):
+                    return Kept(picked, s, null, changes);
             }
             return false;
         }
@@ -468,6 +471,29 @@ namespace PurrNet.Cheetah.CSharp
             changes.Add(new Rewrite(new TextSpan(call.ArgumentList.CloseParenToken.SpanStart, 0)).Write(", out var ").Write(name, v.Identifier.Span));
             changes.AddRange(tests);
             return true;
+        }
+
+        // Whether a line changes, names or hands on what is in the element `found` is (`var gem = bag.Find(...).gem;`,
+        // `Raise(bag.Find(...).gem);`): the element is named first, so it is what is in the list and not in a copy of it.
+        bool UsesWithin(StatementSyntax s, ExpressionSyntax found)
+        {
+            if (!IsChanged(model.GetTypeInfo(found).Type))
+                return false;
+            ExpressionSyntax at = found;
+            while (at.Parent is ParenthesizedExpressionSyntax || at.Parent is MemberAccessExpressionSyntax read && read.Expression == at && !(read.Parent is InvocationExpressionSyntax) || at.Parent is ElementAccessExpressionSyntax element && element.Expression == at)
+                at = (ExpressionSyntax)at.Parent;
+            if (DataEvents(s).Any(e => StartsChain(e.Node, found)))
+                return true;
+            if (Strip(at) == found)
+                return false;
+            if (at.Parent is ArgumentSyntax argument)
+                return DataArgumentChanged(argument) || argument.RefKindKeyword.IsKind(SyntaxKind.None) && argument.Parent.Parent is InvocationExpressionSyntax && CollectionParameterChanged(ParameterOf(argument));
+            // (`bag.Find(...).gems.Find(...)`: the list looked through is the element's)
+            if (at.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax inner } && FoundCall(inner) != null)
+                at = inner;
+            while (at.Parent is ParenthesizedExpressionSyntax || at != found && at.Parent is MemberAccessExpressionSyntax on && on.Expression == at && !(on.Parent is InvocationExpressionSyntax))
+                at = (ExpressionSyntax)at.Parent;
+            return at.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax } && s is LocalDeclarationStatementSyntax && model.GetTypeInfo(at).Type is ITypeSymbol named && (IsChanged(named) || IsShared(named));
         }
 
         // Whether what a line writes, or a method that changes what it is called on, is reached from `call`.

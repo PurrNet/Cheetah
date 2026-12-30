@@ -20,6 +20,15 @@ public class Spawns : SimulatedIdentity
         Spawn(new Spade());
     }
 
+    // The same with a Drill that the Outfitter adds later on, and where a method is handed the Foreman
+    [Simulate]
+    void Later()
+    {
+        Spawn(new Miner()); // expect: PCS0505
+        Spawn(new Foreman(), new Spade()); // expect: PCS0505
+        Spawn(new Foreman());
+    }
+
     [Simulate]
     void Kept()
     {

@@ -26,10 +26,18 @@ namespace PurrNet.Cheetah.CSharp
         // ...and those tested for `null`, given another later, compared or looked for, which only a place can be
         readonly HashSet<ISymbol> foundAsked = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
 
-        // Whether a local is written as its place: one a search gives that is only read is a copy (ChainDeclared), and its
-        // list may move.
-        bool IsFound(ILocalSymbol local) => FoundList(local, model) != null && (foundAsked.Contains(local)
-            || IsChanged(local.Type) && DataEvents(local.DeclaringSyntaxReferences[0].GetSyntax().Ancestors().OfType<MemberDeclarationSyntax>().First()).Any(e => e.Through.Contains(local, SymbolEqualityComparer.Default)));
+        // Whether a local is written as its place: one a search gives that is only read, and before anything changes what
+        // it is, is a copy (ChainDeclared), and its list may move.
+        bool IsFound(ILocalSymbol local)
+        {
+            if (FoundList(local, model) == null || foundAsked.Contains(local))
+                return FoundList(local, model) != null;
+            if (!foundKept.TryGetValue(local, out bool kept))
+                foundKept[local] = kept = IsChanged(local.Type) && (!(BoundTo(local) is InvocationExpressionSyntax) || FirstThrough(local) != null || ReadStale(local) != null);
+            return kept;
+        }
+
+        readonly Dictionary<ISymbol, bool> foundKept = new Dictionary<ISymbol, bool>(SymbolEqualityComparer.Default);
 
         // The names taken for their places, a method's each
         readonly Dictionary<SyntaxNode, HashSet<string>> foundTaken = new Dictionary<SyntaxNode, HashSet<string>>();
@@ -161,7 +169,7 @@ namespace PurrNet.Cheetah.CSharp
             var lambda = count == 1 ? OneExpression(end) : null;
             if (count > 1 || count == 1 && lambda == null)
                 return null;
-            if (linq && method.Name is "FirstOrDefault" or "First" or "LastOrDefault" or "Last" || IsCollection(method.ContainingType, "List") && method.Name is "Find" or "FindLast")
+            if (linq && method.Name is "FirstOrDefault" or "First" or "Single" or "SingleOrDefault" or "LastOrDefault" or "Last" || IsCollection(method.ContainingType, "List") && method.Name is "Find" or "FindLast")
             {
                 search.Last = method.Name is "LastOrDefault" or "Last" or "FindLast";
                 if (lambda != null)

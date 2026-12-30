@@ -1,7 +1,7 @@
 # What a message advises, where the advice is the point: `<ID> <text>`, parts of one message in their order (` >> `).
 
 # A plain class the simulation can't keep as a value: why that class is none, and what to write (never "make it a struct")
-PCS0547 `drawPile` is a `List<Stacked>`, and `Stacked` is a plain C# class >> Keep its data in a `List<int>` >> its field `under` is a `Stacked`, and a value can't hold itself >> `public int under;`
+PCS0547 `drawPile` is a `List<Stacked>`, and `Stacked` is a plain C# class >> Keep its data in a `List<int>` >> its field `under` is a `Stacked`, and a value can't hold itself >> Keep them all in one list and store its index in it here >> `public int under = -1;`
 PCS0547 `discards` is a `Queue<Stacked>`, and `Stacked` is a plain C# class >> `Stacked` can't be simulation data because its field `under` is a `Stacked`, and a value can't hold itself
 PCS0547 `byRank` is a `Dictionary<int, Stacked>`, and `Stacked` is a plain C# class >> `Stacked` can't be simulation data because its field `under` is a `Stacked`, and a value can't hold itself
 PCS0547 `hand` is a `Stacked[]`, and `Stacked` is a plain C# class >> `Stacked` can't be simulation data because its field `under` is a `Stacked`, and a value can't hold itself

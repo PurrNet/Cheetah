@@ -214,7 +214,8 @@ namespace PurrNet.Cheetah.CSharp
                             Mark(callee, match, local);
         }
 
-        // The bodies an open call on the code's own entity picks between: an entity with one needs the Transform it reaches
+        // The bodies that code runs without being handed what they reach: those an open call on its own entity picks between, one a
+        // command picks, a property of a component it looked up (Reach). An entity with one is given the Transform it reaches
         readonly HashSet<IMethodSymbol> pickedByClass = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
 
         // What an open call through a reference reaches of that entity: what each body it may run reads and changes of
@@ -366,16 +367,16 @@ namespace PurrNet.Cheetah.CSharp
 
         // The components an entity of this class needs for what it is, before anything its code says: those of the
         // classes above it, and what each of those needs.
-        IEnumerable<Need> LineageNeeds(INamedTypeSymbol identity)
+        IEnumerable<Need> LineageNeeds(INamedTypeSymbol identity, IReadOnlyList<INamedTypeSymbol> with)
         {
             if (!Inherits || BaseIdentity(identity) == null)
                 yield break;
             var at = identity.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ClassDeclarationSyntax>().FirstOrDefault();
-            var said = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+            var said = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default) { identity };
             foreach (var above in Lineage(identity).Skip(1))
                 if (said.Add(above))
                     yield return new Need { Type = above, At = (SyntaxNode)at?.BaseList ?? at };
-            foreach (var need in NeedsOf(BaseIdentity(identity), out _))
+            foreach (var need in NeedsOf(BaseIdentity(identity), out _, with))
                 if (said.Add(need.Type))
                     yield return need;
         }

@@ -238,6 +238,12 @@ func _errors() -> int:
 	return diagnostics.filter(func(d: Dictionary) -> bool: return d.severity == "error").size()
 
 
+# Each thing once: a scene that several classes make is read for each
+func _say(one: Dictionary) -> void:
+	if not diagnostics.has(one):
+		diagnostics.append(one)
+
+
 # Writes one of the build's files; where it can't, says which and why (the build then stops, rather than going on with
 # the last one). One whose bytes are `text`'s is left alone: purr knows an unchanged game by its files' times
 func _write_out(path: String, text: String) -> bool:
@@ -647,6 +653,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 				PurrBuild.EditorThread.run(func() -> void:
 					var sroot := sp.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
 					if sroot != null:
+						sroot.set_meta(PurrBuild.MADE_BY_CODE, true)
 						var ident := _ident_of(sroot, by_path, by_name)
 						sdesc["class"] = str(ident.get("name", "")) if not ident.is_empty() else sroot.name
 						if sroot is Node2D:
@@ -760,8 +767,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		for fault: Array in ad.get("faults", []):
 			var said := {"file": "res://" + str(ad.at) if ad.at != "" else "", "line": 0, "col": 0, "severity": "error", "code": fault[0][1],
 				"message": fault[1], "notes": []}
-			if not diagnostics.has(said):
-				diagnostics.append(said)
+			_say(said)
 		if ad.get("purr_name", "") != "":
 			animated.append(ad)
 			var classes := [n["class"]]
@@ -987,7 +993,8 @@ static func settings_unused(block: String, script_unused: bool) -> PackedStringA
 	for one: Array in [["Max Players", _build().MAX_PLAYERS, "maxPlayers", str(PurrLower.DEFAULT_MAX_PLAYERS)], ["Timeout", _build().TIMEOUT, "timeout", str(PurrLower.DEFAULT_TIMEOUT)],
 			["Late Joiners", _build().LATE_JOINERS, "lateJoiners", "Checked"], ["Late Join Limit", _build().LATE_JOIN_LIMIT, "lateJoinLimit", str(PurrLower.DEFAULT_LATE_JOIN_LIMIT)],
 			["Host Migration", _build().HOST_MIGRATION, "hostMigration", "false"], ["Propagate Ownership", _build().PROPAGATE_OWNERSHIP, "propagateOwnership", "true"],
-			["Max Rewind", _build().MAX_REWIND, "maxRewind", "0"], ["Prediction", _build().PREDICTION, "prediction", "Rollback"]]:
+			["Max Rewind", _build().MAX_REWIND, "maxRewind", "0"], ["Prediction", _build().PREDICTION, "prediction", "Rollback"],
+			["Early Inputs", _build().EARLY_INPUTS, "earlyInputs", "true"]]:
 		if not ProjectSettings.has_setting(one[1]):
 			continue
 		var value := str(ProjectSettings.get_setting(one[1]))
@@ -1066,7 +1073,7 @@ func _link_rays(nodes: Array, file: String, root := {}) -> void:
 					var there := nodes.filter(func(n: Dictionary) -> bool: return type in PurrLowerRay.KINDS.get(PurrLowerRay.kind_of(n), [])).map(func(n: Dictionary) -> String: return n.path)
 					diagnostics.append({"file": "res://" + str(r.file).replace("\\", "/").trim_prefix("/"), "line": int(r.line), "col": 0, "severity": "error",
 						"code": "PGC0097" if r.has("type") else "PGD0130", "message": PurrLowerRay.not_found(there, holder.path, "GetNode(\"%s\")" % r.path, file, type), "notes": []})
-	PurrLowerRay.settle(nodes, named, func(problem: Dictionary) -> void: diagnostics.append(problem), _navigation, file)
+	PurrLowerRay.settle(nodes, named, _say, _navigation, file)
 
 
 # The shapes code can reach, after the nodes the runner is given: each shows the `disabled` of its Godot.CollisionShape.
@@ -1356,7 +1363,8 @@ func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: A
 	var walk := _walker(by_path, by_name)
 	var found := []
 	walk._walk(root, root, _simulated(root, by_path, by_name), found)
-	diagnostics.append_array(walk.diagnostics.filter(func(d: Dictionary) -> bool: return not diagnostics.has(d)))
+	for one: Dictionary in walk.diagnostics:
+		_say(one)
 	var file := root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path()
 	for at in found.size():
 		var n: Dictionary = found[at]
@@ -1455,6 +1463,8 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		if rewind > 0.0:
 			extra += " maxRewind = %s;" % PurrLower._float(rewind)
 		extra += PurrLower.prediction_setting(int(ProjectSettings.get_setting(_build().PREDICTION, 0)))
+		if not ProjectSettings.get_setting(_build().EARLY_INPUTS, true):
+			extra += " earlyInputs = false;"
 		out.append("settings { title = \"%s\"; tickRate = %d; maxPlayers = %d;%s }" % [title, PurrLower.tick_rate(), max_p, extra])
 	if not has_scene:
 		out.append("scene Main { }")
@@ -2174,12 +2184,12 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 			if str(of.get("form", "")) == "enum":
 				var etype := str(of.get("type", of.get("enum", "")))
 				if etype != "":
-					return "%s(%d)" % [etype, int(val)]
+					return "%s(%s)" % [etype, PurrLower._whole(val)]
 			if str(of.get("type", "")) == "PlayerID":   # 0 is none in the Inspector
 				return "PlayerID(%d)" % (int(val) - 1) if int(val) > 0 else "default"
-			return str(val)
+			return PurrLower._whole(val)
 		TYPE_FLOAT:
-			return _field_float(val)
+			return _field_double(val) if str(of.get("type", "")) == "double" else PurrLower._float(val)
 		TYPE_BOOL:
 			return "true" if val else "false"
 		TYPE_VECTOR2:
@@ -2193,9 +2203,9 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 			return PurrLower._value(val)
 		# ...and as the C# lowering has these (Lowerer.Godot.Math.cs, GodotValueTypes)
 		TYPE_VECTOR4:
-			return "float4(%s, %s, %s, %s)" % [_field_float(val.x), _field_float(val.y), _field_float(val.z), _field_float(val.w)]
+			return "float4(%s, %s, %s, %s)" % [PurrLower._float(val.x), PurrLower._float(val.y), PurrLower._float(val.z), PurrLower._float(val.w)]
 		TYPE_RECT2:
-			return "Rect(%s, %s, %s, %s)" % [_field_float(val.position.x), _field_float(val.position.y), _field_float(val.size.x), _field_float(val.size.y)]
+			return "Rect(%s, %s, %s, %s)" % [PurrLower._float(val.position.x), PurrLower._float(val.position.y), PurrLower._float(val.size.x), PurrLower._float(val.size.y)]
 		TYPE_BASIS:
 			return "float3x3(%s, %s, %s)" % [PurrLower._float3(val.x), PurrLower._float3(val.y), PurrLower._float3(val.z)]
 		TYPE_STRING:
@@ -2205,12 +2215,9 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 	return ""
 
 
-# A field's float with every digit str() has: a C# `double` holds more than PurrLower._float writes
-static func _field_float(v: float) -> String:
-	var s := str(v)
-	if not ("." in s) and not ("e" in s) and not ("E" in s):
-		s += ".0"
-	return s
+# A `double`'s digits, with the `d` without which Purr reads a float
+static func _field_double(v: float) -> String:
+	return String.num_scientific(v) + "d" if is_finite(v) else PurrLower._float(v)
 
 
 static var _gives := false   # Whether code puts a node there is under another (PurrLowerCarried.moves)

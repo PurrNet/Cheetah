@@ -13,7 +13,7 @@ static const char usage[] = "usage: purr unreal <Source folder>... -o <folder> [
                             "                   [--library <folder>] [--library-class <name>]...\n"
                             "                   [--tick-rate <1 to 1000>] [--max-players <1 to 65536>] [--timeout <2 to 3600>]\n"
                             "                   [--late-joiners <always, never or 1 to 3600 seconds>] [--host-migration] [--owners-alone] [--max-rewind <seconds>]\n"
-                            "                   [--prediction <rollback, delay or owned>] [--prediction-range <cm>]\n"
+                            "                   [--prediction <rollback, delay or owned>] [--prediction-range <cm>] [--no-early-inputs]\n"
                             "                   [--object-channels <number>,<number>...] [--project <the .uproject's folder>]\n"
                             "       purr unreal --shared <the .uproject's folder>\n";
 
@@ -159,6 +159,7 @@ int purr_unreal(const int argc, char **argv)
         else if (strcmp(argv[i], "--constraints") == 0) game.constraints = true;
         else if (strcmp(argv[i], "--host-migration") == 0) game.host_migration = true;
         else if (strcmp(argv[i], "--owners-alone") == 0) game.owners_alone = true;
+        else if (strcmp(argv[i], "--no-early-inputs") == 0) game.late_inputs = true;
         else if (strcmp(argv[i], "--tick-rate") == 0 && i + 1 < argc) {
             if (!whole_of("--tick-rate", argv[++i], 1, 1000, &game.tick_rate)) return 2;
         } else if (strcmp(argv[i], "--max-players") == 0 && i + 1 < argc) {
