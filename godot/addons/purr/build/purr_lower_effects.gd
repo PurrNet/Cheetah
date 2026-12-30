@@ -14,7 +14,7 @@ const CLOSE := "\uFDD1"
 # Godot's own methods that only look something up or work it out, by how their names begin, and by name. Any other may
 # do something
 const LOOKS_UP := ["get_", "is_", "has_", "find", "to_", "intersect_", "distance_", "angle", "direction_", "project_", "unproject_", "from_", "looking_at", "rotated", "limit_"]
-const ASKS := ["get", "size", "length", "length_squared", "count", "keys", "values", "duplicate", "slice", "new", "create", "create_timer", "instantiate",
+const ASKS := ["get", "has", "size", "length", "length_squared", "count", "keys", "values", "duplicate", "slice", "new", "create", "create_timer", "instantiate",
 	"back", "front", "max", "min", "map", "filter", "any", "all", "reduce", "hash", "normalized", "dot", "cross", "abs", "floor", "ceil", "round", "sign",
 	"lerp", "slerp", "clamp", "snapped", "move_toward", "bounce", "slide", "reflect", "orthogonal", "inverse", "xform", "contains", "begins_with", "ends_with",
 	"split", "join", "substr", "left", "right", "strip_edges", "replace", "format", "pad_zeros", "pad_decimals", "rfind", "bsearch", "cast_motion", "collide_shape",

@@ -8,6 +8,7 @@ var age := 0
 var shots := 0
 var marks: Array[int] = [6, 5, 4]
 var other: Gate
+var made: Dictionary[int, int] = {1: 2}
 var corners: PackedVector3Array
 var turn: Quaternion
 
@@ -105,3 +106,13 @@ func ways(_delta: float) -> void:
 	Navigation.find_path(Vector3.UP * bump(1), Vector3.UP * bump(2), pick(3).corners, bump(4))
 	turn = Quaternion(Basis.looking_at(Vector3.UP * bump(1), Vector3.RIGHT * bump(2), bump(3) > 2))
 	turn = Quaternion(Basis.looking_at(Vector3.FORWARD, Vector3.UP, true))
+
+
+# A line that leaves what Godot's method gives still does what it's given
+#@simulate
+func leaves(_delta: float) -> void:
+	marks.has(bump(1))
+	max(bump(2), 3)
+	made.has(bump(3))
+	Vector3(bump(4), 1, 2).normalized()
+	pick(5).marks.has(6)
