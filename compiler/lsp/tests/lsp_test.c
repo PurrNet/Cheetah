@@ -287,6 +287,24 @@ PURR_TEST(lsp_diagnostics)
     PURR_CHECK(has(last_sent(), "\"severity\":1"));
 }
 
+// Functions that share a name, where only one is given something: which one a call means takes a check of its own to find
+// out, and what's said and known is of the one after it
+PURR_TEST(lsp_calls_of_overloads_that_are_given_things)
+{
+#define SAYS                                                                                                       \
+    "scene Main { }\ncomponent Unit { int hp; }\nint Say(string a) { return 3; }\n"                                \
+    "int Say(int a) given (mut Unit unit) { unit.hp += a; return a; }\nint Greet() { return Say(\"x\"); }\n"
+    start();
+    open_document(SAYS "system Tick(Time time) { if (time.tick == Greet()) Debug.Log(\"three\"); }\n");
+    PURR_CHECK(has(last_sent(), "\"diagnostics\":[]"));
+
+    open_document(SAYS "system Tick(Time time) { if (time.tick == Gr$eet()) Debug.Log(3 + Say(1)); }\n");
+    PURR_CHECK(has(sent[0], "this needs the Unit of the entity it is of, and 'Tick' runs for no entity"));
+    PURR_CHECK(!has(sent[0], "'Greet'"));
+    PURR_CHECK(has(request("textDocument/hover"), "int Greet()"));
+#undef SAYS
+}
+
 PURR_TEST(lsp_diagnostics_keep_going_after_syntax_errors)
 {
     start();

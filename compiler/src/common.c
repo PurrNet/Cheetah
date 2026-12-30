@@ -334,7 +334,9 @@ static void *suggestion_user;
 // suggestions go with it (`muted` until the next one).
 static uint64_t *said;
 static int said_count, said_room;
+static int said_earlier; // How many of them the compile before this one of the same program said, and this one hasn't
 static bool muted;
+static bool silent; // diag_silent
 static int noted_file = -1; // The file of the diagnostic its notes are of (host_names_in)
 
 // With PURRC_TIMES set in the environment, says on stderr how long each phase
@@ -467,19 +469,38 @@ void diag_reset(void)
 {
     sources_forget();
     error_count = 0;
-    said_count = 0;
-    muted = false;
+    said_count = said_earlier = 0;
+    muted = silent = false;
 }
 
-// Whether this diagnostic was said already; remembers it if not.
-static bool said_before(const diag_severity severity, const loc at, const char *message)
+void diag_reset_again(void)
+{
+    const int earlier = said_count;
+    diag_reset();
+    said_count = said_earlier = earlier;
+}
+
+void diag_silent(const bool on)
+{
+    silent = on;
+}
+
+// Whether this diagnostic was said already; remembers it if not. `earlier`: by the compile before this one, and it's the
+// first time here.
+static bool said_before(const diag_severity severity, const loc at, const char *message, bool *earlier)
 {
     uint64_t h = 1469598103934665603ull;
     const int place[4] = {(int)severity, at.file, at.line, at.col};
     for (size_t i = 0; i < sizeof place; i++) h = (h ^ ((const unsigned char *)place)[i]) * 1099511628211ull;
     for (const char *c = message; *c; c++) h = (h ^ (unsigned char)*c) * 1099511628211ull;
     for (int i = 0; i < said_count; i++) {
-        if (said[i] == h) return true;
+        if (said[i] != h) continue;
+        *earlier = i < said_earlier;
+        if (*earlier) { // Among this one's from here on
+            said[i] = said[--said_earlier];
+            said[said_earlier] = h;
+        }
+        return true;
     }
     if (said_count == said_room) {
         said_room = said_room ? said_room * 2 : 64;
@@ -911,24 +932,32 @@ static char *message_of(char *fixed, const size_t room, const char *fmt, va_list
     return message;
 }
 
-// Says a diagnostic, unless it was said already; false then, with its notes muted.
-static bool diagnose(const diag_severity severity, const loc at, const char *fmt, va_list args)
+typedef enum said_when { SAID_ALREADY, SAID_EARLIER, SAID_NOW } said_when;
+
+// Says a diagnostic, unless it was said already, with its notes muted then.
+static said_when diagnose(const diag_severity severity, const loc at, const char *fmt, va_list args)
 {
     char fixed[1024];
     char *message = message_of(fixed, sizeof fixed, fmt, args);
     noted_file = at.file;
     message = in_host_words(at.file, message, fixed);
-    muted = said_before(severity, at, message);
+    bool earlier = false;
+    muted = said_before(severity, at, message, &earlier);
     if (!muted) {
         if (sink) to_sink(severity, at, message);
         else report(at, severity, message);
     }
     if (message != fixed) free(message);
-    return !muted;
+    return !muted ? SAID_NOW : earlier ? SAID_EARLIER : SAID_ALREADY;
 }
 
 void diag_error(const loc at, const char *fmt, ...)
 {
+    if (silent) {
+        muted = true;
+        error_count++;
+        return;
+    }
     // Purr's own text has none by itself: one after another error only echoes it (a game's own WebRequest)
     const source *src = error_count > 0 ? diag_source(at.file) : NULL;
     if (src && src->path && strncmp(src->path, "<purr", 5) == 0) {
@@ -937,7 +966,7 @@ void diag_error(const loc at, const char *fmt, ...)
     }
     va_list args;
     va_start(args, fmt);
-    if (diagnose(DIAG_ERROR, at, fmt, args)) error_count++;
+    if (diagnose(DIAG_ERROR, at, fmt, args) != SAID_ALREADY) error_count++;
     va_end(args);
 }
 
@@ -952,25 +981,25 @@ bool diag_quiet_warnings(const bool quiet)
 
 void diag_warning(const loc at, const char *fmt, ...)
 {
-    if (quiet_warnings) {
+    if (quiet_warnings || silent) {
         muted = true; // Its notes too
         return;
     }
     va_list args;
     va_start(args, fmt);
-    if (diagnose(DIAG_WARNING, at, fmt, args)) warnings_said++;
+    if (diagnose(DIAG_WARNING, at, fmt, args) == SAID_NOW) warnings_said++;
     va_end(args);
 }
 
 void diag_info(const loc at, const char *fmt, ...)
 {
-    if (quiet_warnings) {
+    if (quiet_warnings || silent) {
         muted = true;
         return;
     }
     va_list args;
     va_start(args, fmt);
-    if (diagnose(DIAG_INFO, at, fmt, args)) warnings_said++;
+    if (diagnose(DIAG_INFO, at, fmt, args) == SAID_NOW) warnings_said++;
     va_end(args);
 }
 

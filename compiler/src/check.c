@@ -5275,22 +5275,34 @@ static int task_query_past(const decl *m, int i);
 static bool task_queries_passed(const checker *c, const expr *e, const decl *m, const int *param_of);
 static void task_queries_note(const decl *m);
 static expr *task_query_stand_in(const param *p, loc at);
+static int given_left(const expr *e, const decl *m); // given.inc
+static bool given_means(const expr *e, const decl *m);
+static void given_find_picks(checker *c, const expr *e);
+static bool given_picked(checker *c, const expr *e, const decl *first, const decl *m);
+
+// How many of a call's arguments, the first, are what its function is given and none of `m`'s parameters: a generic is
+// written without them, and each instantiation of it has them (given.inc)
+static int args_beside(const expr *e, const decl *m) { return e->given && m->kind == DECL_GENERIC ? e->given->put : 0; }
 
 // Which parameter of `m` each argument of a call is for, as in C#: in order,
 // then by name. `param_of` gets a parameter for each argument as written, or
 // -1. False when the arguments can't be `m`'s, which it says why unless `quiet`.
 // `leaves`: the call passes none of an async function's own queries, so the
-// arguments in order are for the parameters that aren't one.
+// arguments in order are for the parameters that aren't one. What `m` is given
+// and the call isn't known to pass (given_left) isn't said to be missing.
 static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool quiet, const bool leaves)
 {
     const int count = arg_params(m);
     const int own = leaves ? task_queries_own(m) : 0;
-    const int written = e->args.count;
+    const int written = e->args.count, beside = args_beside(e, m), left = given_left(e, m);
+    int past = left; // The parameters before the first the call passes, but for those it leaves out as a query
+    for (int k = 0; leaves && k < left; k++) past -= task_query_own(m, &m->params.items[k]);
     bool *given = arena_alloc(sizeof(bool) * (size_t)(count ? count : 1));
     bool ok = true;
     bool named = false;
     int unnamed = 0; // The arguments in order, before any name
-    for (int i = 0; i < written; i++) {
+    for (int i = 0; i < beside; i++) param_of[i] = -1;
+    for (int i = beside; i < written; i++) {
         param_of[i] = -1;
         const str name = arg_name(e, i);
         if (name.len == 0) {
@@ -5303,7 +5315,7 @@ static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool
                 continue;
             }
             unnamed++;
-            const int to = leaves ? task_query_past(m, i) : i;
+            const int to = leaves ? task_query_past(m, i - beside + past) : i - beside + past;
             if (to < count) {
                 param_of[i] = to;
                 given[to] = true;
@@ -5347,18 +5359,13 @@ static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool
         given[found] = true;
     }
     const int needed = args_needed(m) - own;
-    if (unnamed > count - own || (!named && written < needed)) {
-        // What it's given of its caller is nobody's to pass (given.inc)
-        const int given_too = m->given_count, asked = count - given_too, sent = written - given_too;
-        if (!quiet && given_too && !(e->given && e->given->callee)) {
-            diag_error(e->at, "'" STR_FMT "' is given what it needs by its caller, which only a system's, a handler's, a view's "
-                       "or a function's own code can do", STR_ARG(m->name));
-            diag_note("take what it needs as parameters of '" STR_FMT "', and pass them", STR_ARG(m->name));
-        } else if (!quiet) {
+    if (unnamed > count - own - past || (!named && written - beside < needed - past)) {
+        if (!quiet) { // (What it's given of its caller is nobody's to pass: given.inc)
+            const int asked = count - m->given_count, sent = written - (e->given ? e->given->put : 0);
             if (needed == count) {
                 diag_error(e->at, "'" STR_FMT "' takes %d argument%s, not %d", STR_ARG(m->name), asked, asked == 1 ? "" : "s", sent);
             } else {
-                diag_error(e->at, "'" STR_FMT "' takes %d to %d arguments, not %d", STR_ARG(m->name), needed - given_too, asked, sent);
+                diag_error(e->at, "'" STR_FMT "' takes %d to %d arguments, not %d", STR_ARG(m->name), needed - m->given_count, asked, sent);
             }
             if (m->takes_action) diag_note("write its Action as a block after the call, not as an argument");
             task_queries_note(m);
@@ -5366,7 +5373,7 @@ static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool
         return false;
     }
     for (int k = 0; ok && k < count; k++) { // Named ones can leave any out
-        if (given[k] || m->params.items[k].default_value) continue;
+        if (given[k] || m->params.items[k].default_value || k < left) continue;
         if (leaves && task_query_own(m, &m->params.items[k])) continue;
         if (!quiet) {
             diag_error(e->at, "'" STR_FMT "' needs its '" STR_FMT "'", STR_ARG(m->name),
@@ -5409,6 +5416,11 @@ static void settle_args(expr *e, const decl *m, const int *param_of)
     expr **full = arena_alloc(sizeof(expr *) * (size_t)(count ? count : 1));
     for (int k = 0; k < count; k++) full[k] = m->params.items[k].default_value;
     for (int i = 0; i < written; i++) full[param_of[i]] = e->args.items[i];
+    for (int k = given_left(e, m) - 1; k >= 0; k--) { // Checked only for what its calls mean (given_find_picks)
+        if (full[k]) continue;
+        full[k] = NEW(expr);
+        *full[k] = (expr){.kind = E_DEFAULT, .at = e->at, .type = m->params.items[k].type, .spawn_archetype = -1};
+    }
     for (int k = 0; k < count; k++) { // A query the call leaves out: nothing is passed (task_world.inc)
         if (!full[k] && task_query_own(m, &m->params.items[k])) full[k] = task_query_stand_in(&m->params.items[k], e->at);
     }
@@ -5562,8 +5574,9 @@ static void check_method_args(checker *c, expr *e, decl *m)
         bind_args(c, e, m, param_of, false); // What's wrong with them, after what's wrong in them
         return;
     }
+    if (!given_picked(c, e, m, m)) return;
     settle_args(e, m, param_of);
-    check_arg_types(c, e, m);
+    if (!given_left(e, m)) check_arg_types(c, e, m);
 }
 
 // Whether a place goes through a swizzle of several components, `v.xy` or
@@ -5821,8 +5834,8 @@ static int better_candidate(const expr *e, const decl *a, const int *a_param, co
     }
     if (a_better != b_better) return a_better ? 1 : -1;
     if (a_better) return 0;
-    const bool a_whole = arg_params(a) == e->args.count;
-    const bool b_whole = arg_params(b) == e->args.count;
+    const bool a_whole = arg_params(a) - given_left(e, a) == e->args.count;
+    const bool b_whole = arg_params(b) - given_left(e, b) == e->args.count;
     if (a_whole != b_whole) return a_whole ? 1 : -1;
     return 0;
 }
@@ -5832,15 +5845,15 @@ static int better_candidate(const expr *e, const decl *a, const int *a_param, co
 static void put_routine(sb *out, const decl *m)
 {
     sb_printf(out, STR_FMT "(", STR_ARG(m->name));
-    for (int i = 0; i < m->params.count; i++) {
+    for (int i = m->given_count; i < m->params.count; i++) { // (What it's given is none of those)
         const param *p = &m->params.items[i];
         if (p->mode == PARAM_QUERY) {
-            if (i) sb_put(out, ", ");
+            if (i > m->given_count) sb_put(out, ", ");
             put_param_types(out, p, 1);
             sb_printf(out, " " STR_FMT, STR_ARG(p->name));
             continue;
         }
-        sb_printf(out, "%s%s" STR_FMT " " STR_FMT, i ? ", " : "",
+        sb_printf(out, "%s%s" STR_FMT " " STR_FMT, i > m->given_count ? ", " : "",
                   p->is_out ? "out " : p->mode == PARAM_MUT ? "mut " : p->mode == PARAM_IN || p->itself ? "in " : "", STR_ARG(p->type_name),
                   STR_ARG(p->name));
         if (p->default_value) sb_printf(out, " = " STR_FMT, STR_ARG(p->default_text));
@@ -5850,10 +5863,11 @@ static void put_routine(sb *out, const decl *m)
 
 static void put_arg_types(sb *out, const expr *e)
 {
-    for (int i = 0; i < e->args.count; i++) {
+    const int put = e->given ? e->given->put : 0;
+    for (int i = put; i < e->args.count; i++) {
         const expr *arg = e->args.items[i];
         const str name = arg_name(e, i);
-        if (i) sb_put(out, ", ");
+        if (i > put) sb_put(out, ", ");
         if (name.len) sb_printf(out, STR_FMT ": ", STR_ARG(name));
         if (arg->is_out) sb_put(out, "out ");
         if (out_untyped(arg)) sb_put(out, arg->out_local->discard ? "_" : "var");
@@ -6579,7 +6593,8 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
     bool *failed = arena_alloc(sizeof(bool) * (size_t)same.count);
     bool said = false; // ...what's wrong with the one there is, said already
     for (int k = 0; k < same.count; k++) {
-        failed[k] = false;
+        failed[k] = !given_means(e, same.items[k]);
+        if (failed[k]) continue;
         if (same.items[k]->kind != DECL_GENERIC) {
             failed[k] = e->type_args.count > 0;
             continue;
@@ -6657,6 +6672,7 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         return NULL;
     }
     decl *m = same.items[best];
+    if (!given_picked(c, e, first, m)) return NULL;
     if (m->generic_of) place_generic_instance(c, m);
     e->call = m->kind == DECL_FUNCTION ? CALL_FUNCTION : CALL_METHOD;
     e->method = m;
@@ -6693,7 +6709,7 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
     }
     for (int i = 0; i < m->params.count; i++) vec_push(e->arg_want, m->params.items[i].type);
     settle_args(e, m, param_of[best]);
-    check_arg_types(c, e, m);
+    if (!given_left(e, m)) check_arg_types(c, e, m);
     return m;
 }
 
@@ -6715,6 +6731,7 @@ static void refuse_type_args(const expr *e, const decl *m)
 
 static decl *check_routine_args(checker *c, expr *e, decl *m)
 {
+    given_find_picks(c, e);
     if (m->shares_name || m->kind == DECL_GENERIC) return check_overloaded_args(c, e, m);
     refuse_type_args(e, m);
     check_method_args(c, e, m);
@@ -9124,6 +9141,12 @@ static bool edit_allowed(checker *c, const expr *e, const decl *d, const param *
         for (int i = 0; !helper && i < code->params.count; i++) {
             const param *p = &code->params.items[i];
             if (p->type.kind != TY_COMPONENT || p->type.decl != d || p->mode != PARAM_MUT) continue;
+            if (p->given) { // Nobody wrote it
+                diag_error(e->args.items[0]->at, "a call here is given this entity's " STR_FMT " to change, so an Edit of it would be of another copy",
+                           STR_ARG(d->name));
+                diag_note("ask for it, 'mut " STR_FMT " " STR_FMT "', and change that", STR_ARG(d->name), STR_ARG(p->name));
+                return false;
+            }
             diag_error(e->args.items[0]->at, "the %s's parameter '" STR_FMT "' is already this entity's " STR_FMT,
                        code_what, STR_ARG(p->name), STR_ARG(d->name));
             diag_note("change '" STR_FMT "' itself", STR_ARG(p->name));
@@ -28488,6 +28511,11 @@ bool check(program *prog)
             decl *m = d->methods.items[k];
             if (!m->body_checked && (!m->placement_method || !m->placement_method->body_checked)) check_placement_body(&c, m);
         }
+    }
+    if (prog->finds_picks) { // What the calls mean is known, and the program is compiled again with that (compile_inputs)
+        given_sort_picks(prog);
+        diag_silent(false);
+        return false;
     }
     check_shared_names(&c, DECL_SYSTEM);
     diag_phase("checking code");

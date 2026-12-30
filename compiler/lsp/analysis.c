@@ -1931,9 +1931,9 @@ static bool game_names(const str word, const void *context)
     return false;
 }
 
-void analysis_run(const analysis_file *given, const int given_count)
+// `picks`: which functions the program's calls mean, where a check of it before this one had to find that out (compile.c)
+static void analysis_run_with(const analysis_file *given, const int given_count, const call_picks *picks)
 {
-    arena_reset();
     memset(&A, 0, sizeof A);
     // Web.Request's types are Purr's own code, a file of the game's for as long as the game names them
     const analysis_file *files = given;
@@ -1993,6 +1993,7 @@ void analysis_run(const analysis_file *given, const int given_count)
     A.file_count = given_count; // The game's own: Web.Request's file is behind them, for what its declarations point to
     A.files = arena_alloc(sizeof(afile) * (size_t)(count > 0 ? count : 1));
     A.prog = program_new();
+    A.prog->picks = picks;
     A.prog->game_folder = asset_roots.game_folder; // The checker keeps the assets' hashes and fetched URLs there
     A.prog->asset_metadata_only = true; // Checked model names never need geometry, side buffers or a network request.
     // The symbols #if lines read, as `purr run` has them: DEBUG, and the game's packages. What a
@@ -2085,7 +2086,10 @@ void analysis_run(const analysis_file *given, const int given_count)
         }
     }
     tweaks_read(A.prog, &tweaks_folder, tweaks_folder ? 1 : 0, asset_roots.game_folder != NULL);
-    check(A.prog);
+    if (!check(A.prog) && A.prog->finds_picks) {
+        analysis_run_with(given, given_count, &A.prog->found);
+        return;
+    }
     diag_set_sink(NULL, NULL);
     diag_set_suggestion_sink(NULL, NULL);
 
@@ -2093,6 +2097,12 @@ void analysis_run(const analysis_file *given, const int given_count)
     index_program();
     collect_assets();
     check_assets();
+}
+
+void analysis_run(const analysis_file *given, const int given_count)
+{
+    arena_reset();
+    analysis_run_with(given, given_count, NULL);
 }
 
 bool analysis_select(const char *uri)
