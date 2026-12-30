@@ -31,25 +31,38 @@ static void gen_inspect_apply(gen *g)
     sb *o = &g->c;
     const layout_decls types = layout_types(prog);
     const char *name = type_cname(set);
-    sb_printf(o, "// A dev build's inspector's change of a field of the match (purr/inspect.h), which PurrSetField takes to the server\n"
-                 "#include \"purr/inspect.h\"\n\nextern const purr_layout purr_game_layout;\nextern const purr_shapes purr_game_shapes;\n\n"
-                 "PURR_HELPER void purr_inspect_apply(purr_world *w, const purr_entity target, const %s *f)\n{\n"
+    sb_put(o, "// A dev build's inspector's change of a field of the match (purr/inspect.h), which PurrSetField takes to the server\n"
+              "#include \"purr/inspect.h\"\n\nextern const purr_layout purr_game_layout;\nextern const purr_shapes purr_game_shapes;\n");
+    if (prog->plains.count) {
+        sb_put(o, "static const purr_layout purr_plain_layout;\n\n");
+        gen_plain_ats(g);
+    } else {
+        sb_put(o, "\n");
+    }
+    sb_printf(o, "PURR_HELPER void purr_inspect_apply(purr_world *w, const purr_entity target, const %s *f)\n{\n"
                  "    const int64_t words[4] = {f->%s, f->%s, f->%s, f->%s};\n"
                  "    uint8_t bytes[sizeof words];\n    memcpy(bytes, words, sizeof bytes);\n"
                  "    if (f->%s <= 0 || f->%s > (int32_t)sizeof bytes || f->%s < 0) return;\n"
                  "    const uint32_t offset = (uint32_t)f->%s, size = (uint32_t)f->%s;\n"
-                 "    if (!purr_inspect_writable(&purr_game_layout, &purr_game_shapes, f->%s, offset, bytes, size)) return;\n"
+                 "    if (!purr_inspect_writable(&%s, &purr_game_shapes, f->%s, offset, bytes, size)) return;\n"
                  "%s"
                  "    switch (f->%s) {\n",
               name, inspect_field(set, "a"), inspect_field(set, "b"), inspect_field(set, "c"), inspect_field(set, "d"),
               inspect_field(set, "size"), inspect_field(set, "size"), inspect_field(set, "offset"),
-              inspect_field(set, "offset"), inspect_field(set, "size"), inspect_field(set, "type"),
+              inspect_field(set, "offset"), inspect_field(set, "size"), plain_layout(prog), inspect_field(set, "type"),
               // Bytes written over that may be a task's handle (task_trace_codegen.inc)
               prog->task_slots[0] ? "    purr_task_touch();\n" : "", inspect_field(set, "type"));
     for (int c = 0; c < prog->components.count; c++) {
         const decl *d = prog->components.items[c];
         if (d->is_local || !embed_component_kept(g, c)) continue;
         const char *cname = type_cname(d);
+        if (d->plain) {
+            sb_printf(o, "    case %d: { // " STR_FMT "\n        %s v;\n        if (!purr_load_%s(w, target, &v)) return;\n"
+                         "        uint8_t *const at = purr_plain_at_%s(w, &v, offset);\n        if (at) memcpy(at, bytes, size);\n"
+                         "        purr_store_%s(w, target, &v);\n        return;\n    }\n",
+                      layout_index(&types, d), STR_ARG(d->qualified), cname, cname, cname, cname);
+            continue;
+        }
         sb_printf(o, "    case %d: { // " STR_FMT "\n        %s v;\n        if (!purr_load_%s(w, target, &v)) return;\n"
                      "        memcpy((uint8_t *)&v + offset, bytes, size);\n        purr_store_%s(w, target, &v);\n        return;\n    }\n",
                   layout_index(&types, d), STR_ARG(d->qualified), cname, cname, cname);
@@ -57,6 +70,13 @@ static void gen_inspect_apply(gen *g)
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
         if (d->is_local || layout_index(&types, d) < 0) continue;
+        if (d->plain) {
+            const char *cname = type_cname(d);
+            sb_printf(o, "    case %d: { // " STR_FMT "\n        uint8_t *const at = purr_entity_is_null(target) ? purr_plain_at_%s(w, &w->%s, offset) : NULL;\n"
+                         "        if (at) memcpy(at, bytes, size);\n        return;\n    }\n",
+                      layout_index(&types, d), STR_ARG(d->qualified), cname, cname);
+            continue;
+        }
         sb_printf(o, "    case %d: // " STR_FMT "\n        if (purr_entity_is_null(target)) memcpy((uint8_t *)&w->%s + offset, bytes, size);\n"
                      "        return;\n",
                   layout_index(&types, d), STR_ARG(d->qualified), type_cname(d));
@@ -168,8 +188,9 @@ static void gen_inspect(gen *g)
     sb_put(o, "static bool purr_inspect_set_local(void *local_state, const purr_entity target, const int32_t type, const uint32_t offset,\n"
               "                                   const void *bytes, const uint32_t size)\n{\n"
               "    purr_local *l = local_state;\n    (void)l;\n    (void)target;\n"
-              "    if (!purr_inspect_writable(&purr_game_layout, &purr_game_shapes, type, offset, bytes, size)) return false;\n"
-              "    switch (type) {\n");
+              "    if (!purr_inspect_writable(&");
+    sb_put(o, plain_layout(prog));
+    sb_put(o, ", &purr_game_shapes, type, offset, bytes, size)) return false;\n    switch (type) {\n");
     for (int c = 0; c < prog->components.count; c++) {
         const decl *d = prog->components.items[c];
         if (!d->is_local || layout_index(&types, d) < 0) continue;
@@ -194,7 +215,8 @@ static void gen_inspect(gen *g)
                      "        memcpy((uint8_t *)&l->%s + offset, bytes, size);\n        return true;\n",
                   layout_index(&types, d), STR_ARG(d->qualified), type_cname(d));
     }
-    sb_put(o, "    default:\n        return false;\n    }\n}\n\n"
-              "static const purr_inspect_api purr_inspect = {&purr_game_layout, &purr_game_shapes, purr_inspect_view, purr_inspect_set, purr_inspect_set_local};\n"
-              "const struct purr_inspect_api *purr_game_inspect(void)\n{\n    return &purr_inspect;\n}\n\n");
+    sb_printf(o, "    default:\n        return false;\n    }\n}\n\n"
+                 "static const purr_inspect_api purr_inspect = {&%s, &purr_game_shapes, purr_inspect_view, purr_inspect_set, purr_inspect_set_local};\n",
+              plain_layout(prog));
+    sb_put(o, "const struct purr_inspect_api *purr_game_inspect(void)\n{\n    return &purr_inspect;\n}\n\n");
 }

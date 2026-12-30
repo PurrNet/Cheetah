@@ -114,6 +114,46 @@ static decl_list plain_shown(const program *prog)
     return all;
 }
 
+// Where the byte `offset` of `d`'s plain value is in the match (purr_plain_at_<type>), or NULL: for a dev build's inspector,
+// which changes one number, bool or entity of it (purr_inspect_writable). In an object of a store, that object's own, which
+// every place that has it shows; none where there's no object, and in a list or a map, which it doesn't look in
+static void gen_plain_at_head(sb *o, const decl *d)
+{
+    const char *name = type_cname(d);
+    sb_printf(o, "PURR_HELPER uint8_t *purr_plain_at_%s(purr_world *w, %s %sv, const uint32_t offset)", name, name, d->is_object ? "" : "*");
+}
+
+static void gen_plain_at(sb *o, const decl *d)
+{
+    const decl *plain = d->is_object ? plain_decl(d->value_of) : d->plain;
+    const char *name = type_cname(d), *pname = type_cname(plain);
+    gen_plain_at_head(o, d);
+    sb_put(o, "\n{\n    (void)w;\n    (void)v;\n    (void)offset;\n");
+    for (int i = 0; i < d->fields.count; i++) {
+        const type t = d->fields.items[i].type;
+        const char *f = field_cname(&d->fields.items[i]);
+        const bool differs = plain_differs(t);
+        if (differs && (t.decl->is_box || t.kind != TY_STRUCT)) continue;
+        sb_printf(o, "    if (offset - (uint32_t)offsetof(%s, %s) < (uint32_t)sizeof(((%s *)0)->%s)) {\n        const uint32_t in = offset - (uint32_t)offsetof(%s, %s);\n",
+                  pname, f, pname, f, pname, f);
+        if (d->is_object) sb_printf(o, "        %s *const at = purr_smut_%s_%s(&w->purr_stores[%du], v);\n", shared_column_type(t), name, f, d->shared_index);
+        else sb_printf(o, "        %s *const at = &v->%s;\n", elem_ctype(t), f);
+        if (differs) sb_printf(o, "        return at ? purr_plain_at_%s(w, %sat, in) : NULL;\n    }\n", type_cname(t.decl), t.decl->is_object ? "*" : "");
+        else sb_put(o, "        return at ? (uint8_t *)at + in : NULL;\n    }\n");
+    }
+    sb_put(o, "    return NULL;\n}\n\n");
+}
+
+static void gen_plain_ats(gen *g)
+{
+    const decl_list all = plain_shown(g->prog);
+    for (int i = 0; i < all.count; i++) {
+        gen_plain_at_head(&g->c, all.items[i]);
+        sb_put(&g->c, ";\n");
+    }
+    for (int i = 0; i < all.count; i++) gen_plain_at(&g->c, all.items[i]);
+}
+
 static void gen_plain_heads(gen *g)
 {
     const decl_list all = plain_shown(g->prog);

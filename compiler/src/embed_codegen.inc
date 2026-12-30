@@ -1822,7 +1822,7 @@ static bool embed_writable(const layout_decls *types, const decl *d)
 // state and what embed_kept keeps are Purr's and that library's
 static bool embed_match_field(const field *f)
 {
-    return !f->hidden && !f->is_local && !f->native && !embed_kept(f->type);
+    return !f->hidden && !f->is_local && !f->native && !embed_kept(f->type) && !plain_differs(f->type);
 }
 
 static bool embed_match_fields(const decl *d)
@@ -1952,7 +1952,7 @@ static void gen_embed_match_writes(gen *g, const decl_list *matched)
                          "        %s said;\n        memcpy(&said, value, sizeof said);\n"
                          "        const purr_embed_said from = {(const uint8_t *)value + sizeof said, size - (uint32_t)sizeof said, false};\n"
                          "        (void)from;\n        %s made = said;\n        ok = true;\n",
-                      name, fname, embed_needs_put(f->type) ? "<" : "!=", ft, ft, ft);
+                      type_cname(plain_decl(d)), fname, embed_needs_put(f->type) ? "<" : "!=", ft, ft, ft);
             if (embed_needs_make(f->type)) {
                 embed_make_value(o, f->type, "made", "&from", "        ", 0);
                 sb_put(o, "        if (!ok) break;\n");
