@@ -649,6 +649,7 @@ int rtc_tls_receive(rtc_tls *t, const rtc_socket s, void *out, const size_t capa
 static const char *const libraries[] = {"libssl.so.4", "libssl.so.3", "libssl.so.1.1"};
 
 typedef struct ssl_api {
+    int (*OPENSSL_init_ssl)(uint64_t, const void *);
     const void *(*TLS_client_method)(void);
     void *(*SSL_CTX_new)(const void *);
     int (*SSL_CTX_set_default_verify_paths)(void *);
@@ -669,6 +670,7 @@ static ssl_api api; // Written once, before `loaded`
 static bool loaded, said;
 static pthread_mutex_t loading = PTHREAD_MUTEX_INITIALIZER; // Rooms and each web request ask on threads of their own
 
+#define OPENSSL_INIT_NO_ATEXIT 0x00080000u
 #define SSL_ERROR_WANT_READ 2
 #define SSL_ERROR_WANT_WRITE 3
 #define SSL_VERIFY_PEER 1
@@ -679,6 +681,7 @@ static pthread_mutex_t loading = PTHREAD_MUTEX_INITIALIZER; // Rooms and each we
 static bool find(void *lib)
 {
 #define FIND(name) *(void **)&api.name = dlsym(lib, #name); if (!api.name) return false
+    FIND(OPENSSL_init_ssl);
     FIND(TLS_client_method);
     FIND(SSL_CTX_new);
     FIND(SSL_CTX_set_default_verify_paths);
@@ -694,7 +697,9 @@ static bool find(void *lib)
     FIND(SSL_write);
     FIND(SSL_get_error);
 #undef FIND
-    return true;
+    // Before any other call of it: else it frees what it has as the program ends, under a request's thread that still
+    // opens a connection, as nothing waits for those (fetch.c)
+    return api.OPENSSL_init_ssl(OPENSSL_INIT_NO_ATEXIT, NULL) == 1;
 }
 
 // Looked for again until it's there: OpenSSL may be installed while an editor

@@ -8,6 +8,7 @@
 #include "PurrBuild.h"
 #include "PurrDrawing.h"
 #include "PurrMatch.h"
+#include "PurrPacketsTest.h"
 #include "PurrTestCheck.h"
 #include "data-assets/Armory.h"
 
@@ -110,6 +111,11 @@ namespace
 			Shot += Bolt->From == Pistol && Bolt->Hurts == 3;
 		}
 		Check(Shot == 1, TEXT("what's spawned of an asset's class knows the asset"));
+
+		FOffer Offer;
+		Offer.Item = Elixir;
+		Offer.Others = { Rifle, nullptr };
+		CheckPacketHolds(Match, *FOffer::StaticStruct(), &Offer, TEXT("a packet's data assets"));
 
 		Gunman.Shown->SendCommand<&ABuyer::Order>(Elixir, 1);
 		Until(Match, 16);

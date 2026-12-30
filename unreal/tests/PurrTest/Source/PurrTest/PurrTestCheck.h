@@ -117,6 +117,9 @@ void CheckStartAgain(class UPurrMatch* Match, class UWorld* World);
 void CheckShortcuts(class UPurrMatch* Match, class UWorld* World);
 void CheckLeftOut();
 
+/** Packets beside the match: what one holds, who hears it, and Blueprint's nodes (PurrPacketsTest.cpp). */
+void CheckPackets(class UPurrMatch* Match, class UWorld* World);
+
 /** The PurrNet Packages window's work, against the site $PURRNET_API names. */
 void CheckPackages();
 

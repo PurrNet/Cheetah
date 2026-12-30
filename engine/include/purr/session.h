@@ -951,6 +951,14 @@ const uint8_t *purr_server_injected_message(const purr_server *s, uint32_t i, ui
 // waiting, and says how many: a reloaded sharded world drops its ghosts on
 // their way, which are sent again whole.
 uint32_t purr_server_drop_injected(purr_server *s, uint8_t kind);
+// Shards: packets (purr_session_send_packet) are for the players of every shard, and each player's machine hears them
+// from the shard it's at home on. On, the server keeps what its players send for the others until it's taken
+// (purr_server_carried_packets: valid until the server's next update), and purr_server_hand_packets gives its players
+// what another's sent: false, stopping there, for bytes that aren't any. The match's ticks have no part in it, and what
+// doesn't come is lost, as packets are.
+void purr_server_carry_packets(purr_server *s, bool on);
+const uint8_t *purr_server_carried_packets(purr_server *s, uint32_t *size);
+bool purr_server_hand_packets(purr_server *s, const uint8_t *data, uint32_t size);
 // Shards: a player of the world, who joins this shard's match as `player` by
 // presenting `cookie` (the one their first shard gave them), closed or not.
 // False when another player has the slot.
@@ -1161,13 +1169,23 @@ void purr_client_set_beside(purr_client *c, bool beside);
 
 typedef struct purr_session purr_session;
 
-// Unreliable machine-local data, outside simulation, commands and snapshots.
-// The server supplies the sender and a connection identity (not its secret
-// cookie). Bytes are borrowed only for the callback. Calls run on the frame
-// thread. A receiver must not change/destroy its session inside the callback.
-#define PURR_LOCAL_DATA_BYTES 512u
-typedef void (*purr_local_data_fn)(void *user, purr_player_id sender, uint64_t connection,
-                                   const uint8_t *data, uint32_t size);
+// Packets: what one player's machine tells others' outside the match (a voice chat's sound, a cursor), each of a type
+// the game or an add-on of it numbers (a hash of what the type is). They may be lost, come twice or in another order, and
+// no world, command, snapshot or recording has them. A machine is sent only the types it hears, in a hosted match and in
+// a Consensus room alike.
+#define PURR_PACKET_BYTES 512u // The longest
+#define PURR_PACKET_TYPES 32u  // The most a machine hears
+// `data` lasts for the call, on the thread of the session's update. It must not change or destroy its session.
+typedef void (*purr_packet_fn)(void *user, purr_player_id sender, uint32_t type, const uint8_t *data, uint32_t size);
+
+typedef enum purr_packet_result {
+    PURR_PACKET_SENT,      // On its way, as far as this machine knows: also one for nobody
+    PURR_PACKET_NO_MATCH,  // This machine is in no match, still joins one, or only watches it
+    PURR_PACKET_TOO_BIG,   // Over PURR_PACKET_BYTES
+    PURR_PACKET_TOO_OFTEN, // Over 60 a second of this type, past a burst of 15
+    PURR_PACKET_TOO_MANY,  // Over 240 a second of all types, past a burst of 60
+    PURR_PACKET_NO_RELAY,  // The room's relay is from before packets
+} purr_packet_result;
 
 typedef struct purr_session_desc {
     const purr_game *game;
@@ -1442,17 +1460,33 @@ void purr_session_fail_message(purr_session *s, purr_disconnect_reason reason, c
 // browser that froze the page): the match goes on from where it stopped.
 void purr_session_update(purr_session *s, double now);
 bool purr_session_send_command(purr_session *s, const uint8_t *data, uint32_t size);
-// Subscribe, or unsubscribe with NULL. Only subscribed, connected players
-// receive data. The subscription follows this session across matches/migration.
-// The server relays to the other subscribed players, never back to the sender.
-// No listener means no subscription traffic or packet buffers. Payloads are
-// 1..PURR_LOCAL_DATA_BYTES bytes; at most 60 packets/second, with a four-packet
-// burst. Lost, reordered and duplicate packets are the application's concern.
-void purr_session_listen_data(purr_session *s, purr_local_data_fn receive, void *user);
-bool purr_session_send_data(purr_session *s, const uint8_t *data, uint32_t size);
-// Local identity changes when this session starts/joins/adopts another match.
-// Used to discard presentation buffers even if player/cookie values repeat.
-uint64_t purr_session_data_generation(const purr_session *s);
+// The types of packets this machine hears from now on, in this match and those after it, and who is told of each: none
+// with a `count` of 0. False past PURR_PACKET_TYPES, and then nothing changes. With none, nothing is sent or kept for it.
+bool purr_session_hear_packets(purr_session *s, const uint32_t *types, uint32_t count, purr_packet_fn receive, void *user);
+// To the `count` players of `to` who hear the type, or to every other player with `to` NULL. No players is nobody, and
+// neither this machine's own nor one who isn't in the match is sent it. This machine needn't hear the type itself.
+purr_packet_result purr_session_send_packet(purr_session *s, uint32_t type, const purr_player_id *to, uint32_t count,
+                                            const uint8_t *data, uint32_t size);
+// How many this machine sent lately, of each type and of all. A program whose frames run on another thread asks of a copy
+// whether one may go, while the session is that thread's, and hands it to the session after: the session never has less
+// left than the copy had.
+typedef struct purr_packet_credit {
+    double left, at;
+    bool begun;
+} purr_packet_credit;
+typedef struct purr_packet_counts {
+    struct {
+        uint32_t type;
+        purr_packet_credit credit;
+    } sent[PURR_PACKET_TYPES];
+    uint32_t sent_count;
+    purr_packet_credit all;
+} purr_packet_counts;
+void purr_session_packet_counts(const purr_session *s, purr_packet_counts *out);
+// Counts one of `type` that takes `size` bytes at `now`, a time of the session's: PURR_PACKET_SENT where it may go
+purr_packet_result purr_packet_count(purr_packet_counts *counts, uint32_t type, uint32_t size, double now);
+// Another number each time this session starts, joins or takes over a match, though its players and cookies be the same
+uint64_t purr_session_generation(const purr_session *s);
 // The game it runs, or would: of the build that came in last (purr_session_set_game, purr_session_migrate)
 const purr_game *purr_session_game(const purr_session *s);
 // What the development tools of the machines in a match say to each other over its own connections (the host's edits:

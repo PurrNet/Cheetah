@@ -31,6 +31,7 @@ async function launch(name, room) {
     mkdirSync(join(root, 'src'), { recursive: true });
     writeFileSync(join(root, 'tsconfig.json'), readFileSync(join(import.meta.dirname, 'arena/tsconfig.json')));
     writeFileSync(join(root, 'src/probe.ts'), source);
+    writeFileSync(join(root, 'src/wave.ts'), 'import { MatchPacket, type i32 } from "@purrnet/cheetah";\nexport class Wave extends MatchPacket { load: i32 = 0; }\n');
     // Who joins is checked, before an edit and as everyone comes back after one
     writeFileSync(join(root, 'src/auth.ts'), 'import { AuthenticationResult, MatchAuthenticator } from "@purrnet/cheetah";\n' +
         'export class Named extends MatchAuthenticator<string> {\n' +
@@ -46,12 +47,15 @@ async function launch(name, room) {
         'import { Simulation, Session } from "@purrnet/cheetah";',
         'import { Probe } from "./probe";',
         'import { game } from "./game/game.js";',
+        'import { Wave } from "./wave";',
         'const sim = await Simulation.load(game, { relay: ' + JSON.stringify(relay.url) + ', hosting: "player-hosted" });',
         room ? 'Session.join(' + JSON.stringify(room) + ');' : 'Session.open();',
-        'let count = 0; const w = window as any;',
+        'let count = 0; const w = window as any, waves: Record<number, number> = {}, wave = new Wave();',
+        'Session.onPacket(Wave, (sender, packet) => { waves[sender] = packet.load; });',
         'setInterval(async () => { sim.frame(); if (++count % 12) return;',
         '  const p = sim.entities(Probe)[0] as any, root = document.querySelector("purr-edits")?.shadowRoot;',
-        '  const order = await w.report({ ...sim.status, ticks: p?.ticks, speed: p?.speed, came: Probe.came, went: Probe.went,',
+        '  wave.load = w.reloads; if (sim.status.state === "connected") Session.sendPacket(wave);',
+        '  const order = await w.report({ ...sim.status, waves, ticks: p?.ticks, speed: p?.speed, came: Probe.came, went: Probe.went,',
         '    loads: w.loads, reloads: w.reloads, asks: !!root?.querySelector("[role=dialog]"), says: root?.querySelector("[role=status]")?.textContent ?? "" });',
         '  if (order === "leave") Session.leave();',
         '  else if (order === "start") Session.start();',
@@ -100,6 +104,9 @@ try {
     const ana = await launch('ana', room), ben = await launch('ben', room);
     const all = [host, ana, ben];
     await until('both join', () => at(1, ...all) && ana.now.ticks > 30 && ben.now.ticks > 30 && host.now.came >= 2);
+    // Packets beside the match, from each to the others, by the relay and the host
+    const wave = reloads => all.every(p => Object.keys(p.now.waves).length === 2 && !p.now.waves[p.now.player] && Object.values(p.now.waves).every(load => load === reloads));
+    await until("each hears the others' packets", () => wave(0));
     await delay(1000);
     assert.ok(!ana.now.asks && !ben.now.asks, 'nobody is asked before there is an edit');
     const { came, went } = host.now, players = all.map(p => p.now.player);
@@ -111,6 +118,7 @@ try {
     ana.order = 'This match';
     ben.order = 'Always in this project';
     await until('the edit is in everywhere', () => at(3, ...all));
+    await until("...and each hears the others' packets still", () => wave(1));
     for (const speed of [5, 1]) { // ...asked once, and an edit undone is one too
         // The others stand ready longer than a match waits for anyone who went quiet
         ben.slow = speed === 5 ? 22000 : 0;

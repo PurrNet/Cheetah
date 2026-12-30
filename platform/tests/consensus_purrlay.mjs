@@ -217,9 +217,9 @@ async function playLinks() {
 }
 if (links) await playLinks();
 if (udp) {
-    const opener = player('opener', url, [], ['open', 'in', 'players:2', 'bump', 'bumps:2', 'players:1', 'players:2', 'players:1', 'leave']);
+    const opener = player('opener', url, [], ['open', 'in', 'players:2', 'talks:40', 'bump', 'bumps:2', 'players:1', 'players:2', 'players:1', 'leave']);
     const [, code] = await opener(/^room (\w{6})/);
-    const joiner = player('joiner', url, ['--join', code], ['in', 'players:2', 'bump', 'hold', 'held:340', 'leave', 'join:' + code, 'in',
+    const joiner = player('joiner', url, ['--join', code], ['in', 'players:2', 'talks:40', 'bump', 'hold', 'held:340', 'leave', 'join:' + code, 'in',
         'players:2', 'bumps:2', 'leave']);
     await Promise.all([opener(/^done/), joiner(/^done/)]);
     const numbers = joiner.lines.filter(line => line.startsWith('room ')).map(line => line.split(' ')[3]);
@@ -285,6 +285,17 @@ await Promise.all([taps1(/^did leave/), ...[2, 3, 4].map(n => player('taps ' + n
 const tapping = connections.slice(-4);
 assert.ok(tapping.every(c => c.heard.some(m => m[0] === 0x93) || flags(c).some(f => (f & 32) !== 0)), 'No input was told before its tick');
 assert.ok(tapping.some(c => flags(c).some(f => (f & 16) !== 0)), 'No closed tick left out an input that was told before it');
+
+// What they tell each other outside the match (0x20), which comes from the relay as 0x94, after a late player's seat too
+const talks = ['in', 'players:3', 'talks:40', 'bump', 'bumps:3', 'leave'];
+const talks1 = player('talks 1', url, [], ['open', ...talks]);
+const [, talked] = await talks1(/^room (\w{6})/);
+await Promise.all([talks1(/^did leave/), ...[2, 3].map(n => player('talks ' + n, url, ['--join', talked], talks)(/^did leave/))]);
+for (const c of connections.slice(-3)) {
+    assert.equal(JSON.parse(c.said[0].toString('utf8')).packets, 1, 'Hello did not say it takes packets');
+    assert.equal(c.heard[0][0], 0x84, 'Something came before the seat');
+    assert.ok(c.heard.filter(m => m[0] === 0x94 && m.length === 126).length >= 40, 'The packets did not come through the relay');
+}
 
 // How each says it joins a match under way: with one player there, all but "never" run its ticks themselves, and with
 // more, "always" still does. Past tick 300, where players say the first world others can start from

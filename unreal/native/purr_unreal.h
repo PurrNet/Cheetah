@@ -13,9 +13,9 @@ extern "C" {
 
 // The table below as it's written by hand: one more whenever that changes. What tools/embed_api.mjs writes of it changes
 // with the embed's own number, so the whole's version has both
-#define PURR_UNREAL_TABLE 30u
+#define PURR_UNREAL_TABLE 31u
 // <embed_api version>
-#define PURR_UNREAL_VERSION (PURR_UNREAL_TABLE * 1000u + 70u)
+#define PURR_UNREAL_VERSION (PURR_UNREAL_TABLE * 1000u + 71u)
 // </embed_api>
 
 typedef struct purr_unreal_match purr_unreal_match;
@@ -236,6 +236,10 @@ typedef enum purr_unreal_ready {
     PURR_UNREAL_UNREADABLE, // What the match shows can't be read (last_error says why)
 } purr_unreal_ready;
 
+// purr/session.h's PURR_PACKET_TYPES and PURR_PACKET_BYTES: the types a machine hears and the bytes of a packet at most
+#define PURR_UNREAL_PACKET_TYPES 32u
+#define PURR_UNREAL_PACKET_BYTES 512u
+
 typedef struct purr_unreal_api {
     uint32_t version; // PURR_UNREAL_VERSION
 
@@ -390,6 +394,14 @@ typedef struct purr_unreal_api {
     // why it couldn't be, which the game hears
     bool (*consensus_unregistered)(purr_unreal_match *match, uint8_t simulation[32], uint32_t *players);
     void (*consensus_registered)(purr_unreal_match *match, const char *why);
+
+    // Packets between players' machines, outside the match, as purr/embed.h has each ("Packets"): a type's number by its name
+    // and its fields, 0 where it can't have one, and the types this machine hears. `players`: `count` of them, NULL for everyone
+    // else. What came holds until the next call, NULL for no more. `refused` says why one of these did nothing
+    uint32_t (*packet_type)(purr_unreal_match *match, const char *name, const char *shape);
+    bool (*hear_packets)(purr_unreal_match *match, const uint32_t *types, uint32_t count);
+    bool (*send_packet)(purr_unreal_match *match, uint32_t type, const uint32_t *players, uint32_t count, const void *data, uint32_t size);
+    const uint8_t *(*packet_next)(purr_unreal_match *match, uint32_t *sender, uint32_t *type, uint32_t *size);
 
     // Edits shared with everyone in a match an editor plays, between the match and `purr edits`:
     // the next line it has for it, NULL for none, until the next call, and one of the tool's answers, false for a line
