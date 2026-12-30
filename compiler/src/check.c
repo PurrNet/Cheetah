@@ -5924,6 +5924,16 @@ static void put_routine(sb *out, const decl *m)
     sb_put(out, ")");
 }
 
+// The type a name's declaration says, for one a generic's code only knows as T
+static str said_type(const expr *arg)
+{
+    if (arg->out_local) return arg->out_local->type_name;
+    if (arg->bind == BIND_PARAM && arg->param) return arg->param->type_name;
+    if (arg->bind == BIND_LOCAL && arg->local) return arg->local->type_name;
+    if (arg->bind == BIND_FIELD && arg->field) return arg->field->type_name;
+    return (str){0};
+}
+
 static void put_arg_types(sb *out, const expr *e)
 {
     const int put = e->given ? e->given->put : 0;
@@ -5938,6 +5948,7 @@ static void put_arg_types(sb *out, const expr *e)
         else if (arg->kind == E_NULL) sb_put(out, "null");
         else if (arg->kind == E_LIST) sb_put(out, "[...]");
         else if (is_new_grid(arg)) sb_printf(out, STR_FMT "(...)", STR_ARG(arg->name));
+        else if (arg->type.kind == TY_ERROR && said_type(arg).len) sb_printf(out, STR_FMT, STR_ARG(said_type(arg)));
         else sb_put(out, arg->type.kind == TY_ERROR ? "?" : type_name(arg->type));
     }
 }
@@ -6657,8 +6668,12 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
     }
     // A generic takes part as the instantiation its type arguments make: written in <>, or from the arguments
     bool *failed = arena_alloc(sizeof(bool) * (size_t)same.count);
+    bool *open = arena_alloc(sizeof(bool) * (size_t)same.count); // ...or may, once a probe's types are known
+    int **param_of = arena_alloc(sizeof(int *) * (size_t)same.count);
     bool said = false; // ...what's wrong with the one there is, said already
     for (int k = 0; k < same.count; k++) {
+        param_of[k] = arena_alloc(sizeof(int) * (size_t)(written ? written : 1));
+        open[k] = false;
         failed[k] = !given_means(e, same.items[k]);
         if (failed[k]) continue;
         if (same.items[k]->kind != DECL_GENERIC) {
@@ -6669,26 +6684,16 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         const int errors = diag_error_count();
         c->met_unknown = false;
         decl *made = instantiate_for_call(c, e, same.items[k], loud);
-        said |= c->met_unknown; // An argument with an error said already, or a probe's unknown type: nothing more to say
+        open[k] = c->met_unknown && c->probing && bind_args(c, e, same.items[k], param_of[k], true);
+        said |= c->met_unknown && (open[k] || !c->probing); // An argument with an error said already, or a probe's unknown type: nothing more to say
         if (made) same.items[k] = made;
         failed[k] = !made;
         said |= loud && !made && diag_error_count() > errors;
     }
-    int **param_of = arena_alloc(sizeof(int *) * (size_t)same.count);
     bool *fits = arena_alloc(sizeof(bool) * (size_t)same.count);
     for (int k = 0; k < same.count; k++) {
         const decl *m = same.items[k];
-        param_of[k] = arena_alloc(sizeof(int) * (size_t)(written ? written : 1));
         fits[k] = !failed[k] && m->takes_action == (e->block != NULL) && bind_args(c, e, m, param_of[k], true);
-    }
-    // In a generic's code as it's written, an argument of a type of its own fits any of them: each instantiation says which
-    int open = 0;
-    for (int k = 0; c->probing && k < same.count; k++) open += given_means(e, same.items[k]) && bind_args(c, e, same.items[k], param_of[k], true);
-    for (int i = 0; open > 1 && i < written; i++) {
-        const expr *arg = e->args.items[i];
-        if (arg->is_out || untyped_arg(arg) || arg->type.kind != TY_ERROR) continue;
-        said = true;
-        for (int k = 0; k < same.count; k++) fits[k] = false;
     }
     // A T? or a failable call's value only goes where its own type does (as check_expr_want)
     for (int i = 0; i < written; i++) {
@@ -6696,6 +6701,7 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         if (arg->is_out || untyped_arg(arg) || !is_wrapped(arg->type)) continue;
         bool taken = false;
         for (int k = 0; k < same.count; k++) {
+            taken |= open[k];
             if (fits[k]) taken |= same_type(same.items[k]->params.items[param_of[k][i]].type, arg->type);
         }
         if (taken) continue;
@@ -6709,6 +6715,16 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
             fits[k] = arg_fits(e->args.items[i], &same.items[k]->params.items[param_of[k][i]]);
         }
         applicable += fits[k];
+    }
+    // In a generic's code as it's written, an argument of a type of its own fits any of them: where more than one takes the
+    // others, each instantiation says which
+    bool unknown = false;
+    for (int i = 0; c->probing && i < written; i++) unknown |= !untyped_arg(e->args.items[i]) && e->args.items[i]->type.kind == TY_ERROR;
+    int may = applicable;
+    for (int k = 0; k < same.count; k++) may += open[k];
+    for (int k = 0; unknown && may > 1 && k < same.count; k++) {
+        said = true;
+        fits[k] = false;
     }
     int best = -1;
     for (int k = 0; k < same.count && best < 0; k++) {
