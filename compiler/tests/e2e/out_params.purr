@@ -52,6 +52,7 @@ component Body
 extern bool c_try_half(int value, out int half);
 extern void c_out_pair(int seed, out Pair pair);
 extern void c_out_two(float seed, out float a, out float3 b);
+extern void c_out_ends(int length, out int[2] ends);
 // ...and an `out` list, which C makes through its writer
 extern int c_out_squares(int count, out List<int> squares);
 
@@ -124,6 +125,12 @@ void Pack(int seed, out Pair pair)
 bool Lookup(Map<int, float> scores, int key, out float score)
 {
     return scores.TryGet(key, out score);
+}
+
+// An array, whose type goes on after its first name
+void Ends(int from, int length, out int[2] ends)
+{
+    ends = [from, from + length];
 }
 
 bool Half(int value, out int half)
@@ -293,6 +300,8 @@ singleton FromC
     int count;
     int localCount;
     int localLast;
+    int[2] ends;
+    int purrEnds;
 }
 
 singleton Loops
@@ -465,6 +474,9 @@ system CallC(mut FromC from)
     from.count = c_out_squares(5, out from.squares);
     from.localCount = c_out_squares(4, out var squares);
     from.localLast = squares[3];
+    c_out_ends(7, out from.ends);
+    Ends(3, 4, out int[2] ends);
+    from.purrEnds = ends[0] * 10 + ends[1];
 }
 
 // In a parallel loop's step and a comparison, a local `out` declares is their own
