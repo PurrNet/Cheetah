@@ -19,7 +19,7 @@ const SETTINGS := {"path_desired_distance": ["pathDesired", "float"], "target_de
 	"navigation_layers": ["way.mask", "int"], "target_position": ["way.destination", "Vector3"],
 	"avoidance_enabled": ["avoids", "bool"], "velocity": ["velocity", "Vector3"], "max_speed": ["maxSpeed", "float"],
 	"radius": ["radius", "float"], "height": ["height", "float"], "neighbor_distance": ["sight.range", "float"],
-	"max_neighbors": ["sight.most", "int"], "time_horizon_agents": ["sight.horizon", "float"],
+	"max_neighbors": ["sight.most", "int"], "time_horizon_agents": ["sight.horizon", "float"], "time_horizon_obstacles": ["sight.obstacles", "float"],
 	"avoidance_layers": ["layers", "int"], "avoidance_mask": ["sight.mask", "int"], "avoidance_priority": ["priority", "float"],
 	"use_3d_avoidance": ["volume", "bool"], "keep_y_velocity": ["keepsHeight", "bool"]}
 
@@ -48,30 +48,34 @@ const CALLS := {
 ## around each other (PurrLower._safe)
 const SAFE := "velocity_computed"
 
-## Its signals: the match's event that each is, and what that carries, by GDScript's types
-const SIGNALS := {"path_changed": ["Navigation.PathChanged", {}], "waypoint_reached": ["Navigation.WaypointReached", {"position": "Vector3"}],
+## Its signals: the match's event that each is, and what that carries, by GDScript's types. A Dictionary is Godot's own, `details`,
+## of which the match has the `position` (detail)
+const SIGNALS := {"path_changed": ["Navigation.PathChanged", {}], "waypoint_reached": ["Navigation.WaypointReached", {"details": DETAILS}],
 	"target_reached": ["Navigation.TargetReached", {}], "navigation_finished": ["Navigation.PathFinished", {}],
 	SAFE: ["", {"safe_velocity": "Vector3"}]}
+
+const DETAILS := "Dictionary"
+## ...and what such a parameter is to the code that has it
+const WAYPOINT := "Waypoint"
 
 const HAS := "Simulated code can set `target_position`, `path_desired_distance`, `target_desired_distance`, `path_max_distance`, " \
 	+ "`path_height_offset`, `navigation_layers`, `velocity` and what's under Avoidance in the Inspector, and call `get_next_path_position()`, " \
 	+ "`is_navigation_finished()`, `is_target_reached()`, `is_target_reachable()`, `distance_to_target()`, `get_final_position()`, " \
 	+ "`get_current_navigation_path()` and `get_current_navigation_path_index()`."
 
-## Godot's of going around obstacles, which the match has none of
-const OBSTACLES: Array[String] = ["time_horizon_obstacles"]
+## What code sets of whom an agent goes around, so that its scene doesn't say it (PurrBuildNavigation.avoids_set)
+const MINDS: Array[String] = ["avoidance_enabled", "use_3d_avoidance", "avoidance_mask", "set_avoidance_mask_value"]
 
 
 ## What code is told that names one of Godot's own navigation classes, `written`: the match's words for it. "" for any other
 static func godots(written: String) -> String:
 	var its := RegEx.create_from_string("(?<![.\\w])Navigation(Agent|Server|Region|Obstacle|Link|Path)\\w*").search(written)
-	if its == null:
+	if its == null or its.get_string() in PurrLowerObstacle.TYPES:   # (which the match has)
 		return ""
 	var name := its.get_string()
 	return "Simulated code can't use Godot's own navigation (`%s`), which every machine would work out differently. " % name \
 		+ ("The match's is 3D: for a 2D game, keep a `Navigation.NavMesh` that code makes in a field, and ask it with `ground.find_path(from, to, corners)`." if name.ends_with("2D")
 			else "Put a PurrNavigationAgent3D, which has the same members, under this node in its place, and write `PurrNavigationAgent3D` here." if name == "NavigationAgent3D"
-			else "The match's agents don't go around obstacles. Bake the NavigationRegion3D around what doesn't move." if name == "NavigationObstacle3D"
 			else "Ask the baked regions with `Navigation.find_path(position, goal, corners)`, `Navigation.nearest` or `Navigation.raycast`, or have a PurrNavigationAgent3D tell the way.")
 
 
@@ -104,6 +108,35 @@ static func _uses(ctx: RefCounted, a: String, changes: bool) -> void:
 		ctx.needs.agent = maxi(ctx.needs.agent, how)
 
 
+static func _minds(ctx: RefCounted, name: String, sets: bool) -> void:
+	if sets and name in MINDS:
+		ctx.lower.navigation.avoids_set = true
+
+
+## `details` of `waypoint_reached` as code has it: `details.position`, `details["position"]`, `details.get("position")` or
+## `details.has("position")`. [] for any expression of another
+static func detail(ctx: RefCounted, e: Dictionary, target := false) -> Array:
+	var of: Dictionary = e.callee if e.k == "call" else e
+	if not of.k in ["attr", "index"] or of.obj.k != "name" or ctx.locals.get(of.obj.id, "") != WAYPOINT:
+		return []
+	var key := ""
+	if e.k == "attr":
+		key = e.name
+	elif e.k == "index":
+		key = e.index.text if e.index.k == "str" else ""
+	elif of.k == "attr" and of.name in ["get", "has"] and not e.args.is_empty() and e.args[0].k == "str":
+		key = e.args[0].text
+		if of.name == "has":
+			return ["true" if key == "position" else "false", "bool"]
+	if key == "position" and not target:
+		return [ctx.renamed.get(of.obj.id, of.obj.id), "Vector3"]
+	if key == "position":
+		ctx.err(e, CODE, "`%s` says what happened, and can't be changed. Copy it first: `var at: Vector3 = %s.position`." % [of.obj.id, of.obj.id])
+	else:
+		ctx.err(e, CODE, "%s `position` is all that `waypoint_reached` tells in the match: `%s.position`." % ["There's no `%s`." % key if key != "" else "Read it by its name.", of.obj.id])
+	return ["", ""]
+
+
 ## What a line of code says of how the agent's node goes, or the function `name` hears, which the build holds the scenes' nodes
 ## to (PurrBuildNavigation._unheard)
 static func says(ctx: RefCounted, does: String, line: int, col: int, name := "") -> void:
@@ -120,8 +153,6 @@ static func _refused(ctx: RefCounted, e: Dictionary, name: String, called: bool)
 	var said := "`%s%s` of a PurrNavigationAgent3D" % [name, "()" if called else ""]
 	if SIGNALS.has(name):
 		ctx.err(e, CODE, "%s is a signal the match sends. Write `#@on(%s.%s)` above the function that hears it." % [said, "agent", name])
-	elif bare in OBSTACLES:
-		ctx.err(e, CODE, "%s isn't part of the match, whose agents go around each other and not around obstacles. Remove this line, and bake the NavigationRegion3D around what doesn't move." % said)
 	elif called and SETTINGS.has(bare):
 		ctx.err(e, CODE, "%s isn't part of the match. Write `agent.%s%s`." % [said, bare, " = ..." if name.begins_with("set_") else ""])
 	else:
@@ -134,6 +165,7 @@ static func read(ctx: RefCounted, e: Dictionary, a: String, name: String, target
 	if not SETTINGS.has(name):
 		return _refused(ctx, e, name, false)
 	_uses(ctx, a, target)
+	_minds(ctx, name, target)
 	return ["%s.%s" % [a, SETTINGS[name][0]], SETTINGS[name][1]]
 
 
@@ -142,6 +174,8 @@ static func read(ctx: RefCounted, e: Dictionary, a: String, name: String, target
 static func assign(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> bool:
 	var t: Dictionary = s.target
 	var axis := ""
+	if not detail(ctx, t, true).is_empty():
+		return true
 	if t.k == "attr" and t.obj.k == "attr" and SET_BY.has(t.obj.name) and SETTINGS[t.obj.name][1] == "Vector3" and named(ctx, t.obj.obj):
 		axis = t.name
 		t = t.obj
@@ -162,6 +196,7 @@ static func assign(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> b
 		ctx.err(s.value, CODE, "`%s` is %s. This is %s." % [t.name + ("." + axis if axis != "" else ""), PurrLowerLists._a(type), PurrLowerLists._a(v[1])])
 		return true
 	_uses(ctx, a, true)
+	_minds(ctx, t.name, true)
 	if t.name == "velocity":
 		says(ctx, PurrBuildNavigation.WANTS, s.line, t.col)
 	var now: String = "%s.%s" % [a, SETTINGS[t.name][0]]
@@ -185,6 +220,7 @@ static func call_on(ctx: RefCounted, e: Dictionary, a: String, name: String) -> 
 			ctx.err(e, CODE, "`%s()` of a PurrNavigationAgent3D takes %s." % [name, ("a Vector3, " if takes[0] == "Vector3" else "") + CALLS[name][2]])
 			return ["", ""]
 		_uses(ctx, a, CALLS[name][3] == "void")
+		_minds(ctx, name, true)
 		if name in ["set_velocity", "set_velocity_forced"]:
 			says(ctx, PurrBuildNavigation.WANTS if name == "set_velocity" else PurrBuildNavigation.GOES, e.line, e.col)
 		return [CALLS[name][0].format({"a": a, "0": of[0][0], "1": of.back()[0]}), CALLS[name][3]]

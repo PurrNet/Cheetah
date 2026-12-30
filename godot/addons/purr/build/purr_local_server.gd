@@ -58,8 +58,8 @@ static func _program() -> String:
 # Which game Play has: its library is another file after each build that changed it, game-<n> with the greatest n
 static func _game() -> String:
 	var newest := ""
-	for file in DirAccess.get_files_at(PurrRunner.DEFAULT_FOLDER):
-		if file.begins_with("game-") and file.get_extension() in ["dll", "so", "dylib"] and int(file) > int(newest):
+	for file in DirAccess.get_files_at(PurrRunner.DEFAULT_FOLDER):   # (int() takes the "-" of "game-6.dll" for a minus)
+		if file.begins_with("game-") and file.get_extension() in ["dll", "so", "dylib"] and int(file.trim_prefix("game-")) > int(newest.trim_prefix("game-")):
 			newest = file
 	return FileAccess.get_sha256(PurrRunner.DEFAULT_FOLDER.path_join(newest)) if newest != "" else ""
 

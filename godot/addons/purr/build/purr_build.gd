@@ -99,11 +99,15 @@ static func find_purr(why := []) -> String:
 
 ## The project's simulated scripts by language: {"gd": [res:// paths], "cs": [res:// paths]}. A game's simulation is
 ## in one of them; scripts that aren't simulated (a HUD, a menu, a view) are in either, and mix freely. Its GDScript is
-## only looked through where it has simulated C# (the GDScript build reads it anyway).
+## only looked through where it has C# (the GDScript build reads it anyway). The nodes purr wrote for .purr components
+## aren't the project's to say (_bindings)
 func simulated_languages() -> Dictionary:
-	var cs := PurrBuildCSharp.find_scripts("res://")
+	var cs := PackedStringArray()
+	for path in PurrBuildCSharp.find_scripts("res://"):
+		if PurrSchema.node_component(path) == "":
+			cs.append(path)
 	var paths := PackedStringArray()
-	if not cs.is_empty():
+	if not cs.is_empty() or _has_csproj():
 		var gd := []
 		_find_scripts("res://", gd)
 		for s in gd:
@@ -128,12 +132,14 @@ static func _listed(paths: PackedStringArray) -> String:
 
 ## Which bindings the project's .purr libraries get: C# where it's a .NET project (a .csproj), GDScript where it has a
 ## script of its own in GDScript, or isn't a .NET project. Both where both: the libraries are reachable from either.
-func _bindings() -> Dictionary:
-	var csharp := false
-	for file in DirAccess.get_files_at("res://"):
-		if file.get_extension() == "csproj":
-			csharp = true
-	return {"cs": csharp, "gd": not csharp or _has_gd("res://")}
+## `nodes`: whether their components' nodes are C#, as a .NET project's are unless its simulation is GDScript.
+func _bindings(found := simulated_languages()) -> Dictionary:
+	var csharp := _has_csproj()
+	return {"cs": csharp, "gd": not csharp or _has_gd("res://"), "nodes": csharp and found.gd.is_empty()}
+
+
+static func _has_csproj() -> bool:
+	return Array(DirAccess.get_files_at("res://")).any(func(file: String) -> bool: return file.get_extension() == "csproj")
 
 
 ## The runner's autoload, `Purr`, which plays the game. The plugin adds it when the editor opens the project; a project set
@@ -163,7 +169,7 @@ func _has_gd(dir: String) -> bool:
 	if d == null:
 		return false
 	for file in d.get_files():
-		if file.get_extension() == "gd" and not file.ends_with(".purr.gd"):
+		if file.get_extension() == "gd" and not file.ends_with(".purr.gd") and dir != PurrSchema.NODES:
 			return true
 	for sub in d.get_directories():
 		if not sub.begins_with(".") and not (dir == "res://" and sub == "addons") and not d.is_link(sub) and _has_gd(dir.path_join(sub)):
@@ -183,19 +189,22 @@ func import_libraries() -> bool:
 		return false
 	var inputs := shared.discover()
 	var bindings := _bindings()
-	return publish_libraries(shared.check(exe, bindings.cs, inputs, bindings.gd))
+	return publish_libraries(shared.check(exe, bindings.cs, inputs, bindings.gd, bindings.nodes))
 
 
 # No scene access or editor settings on this path. Safe to run on the save worker.
 func check_libraries() -> bool:
 	var found := simulated_languages()
 	var mixed := mixed_languages(found)
-	cs_build = PurrBuildCSharp.new() if mixed == "" and not found.cs.is_empty() else null
+	cs_build = null
 	if mixed != "":
 		shared.error = mixed
 		return false
-	var bindings := _bindings()
-	return shared.check(purr_path, bindings.cs, shared.discover(), bindings.gd)
+	var bindings := _bindings(found)
+	var checked := shared.check(purr_path, bindings.cs, shared.discover(), bindings.gd, bindings.nodes)
+	if not found.cs.is_empty() or shared.has_csharp_nodes():
+		cs_build = PurrBuildCSharp.new()
+	return checked
 
 
 func publish_libraries(checked: bool) -> bool:
@@ -553,9 +562,11 @@ func lower_project() -> PurrLower:
 	lower.navigation = _navigation
 	lower.shared_types = shared.types
 	lower.shared_helpers = shared.helpers
+	lower.shared_components = shared.components
+	lower.shared_without = shared.without
 	var actions := _input_actions()
 	var title: String = ProjectSettings.get_setting("application/config/name", "Game")
-	var simulated := _simulated_paths(scripts)
+	var simulated := _simulated_paths(scripts, shared.components)
 	lower.scene_reader = func(path: String) -> Dictionary: return _scene_root(path, simulated)
 	# A scene simulated code changes to: its nodes as the main scene's
 	lower.main_scene = PurrLower.main_scene_path()
@@ -598,7 +609,7 @@ func lower_project() -> PurrLower:
 		_scene_files("res://", its_scenes)
 		diagnostics.append_array(Wired.problems(its_scenes, lower.sides.wireable(lower), "PGD0099",
 			func(file: String, name: String, sig: String, own: bool) -> String: return lower.sides.wired(lower, file, name, sig, own)))
-	diagnostics.append_array(_navigation.problems(false))
+	diagnostics.append_array(_navigation.problems(false, lower.met.get("scenes")))
 	if not lower.errors.is_empty() or _errors() > errors_before:   # or a scene's node in the wrong place
 		return null
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SOURCE))
@@ -613,7 +624,7 @@ func lower_project() -> PurrLower:
 		return null
 	unwritten = PurrBuildAnimator.write(lower.baked_animators.values(), SOURCE, "godot", lower.animator_players, lower.animator_uses, lower.clip_events())
 	if unwritten == "":
-		unwritten = _navigation.write(SOURCE, "godot", lower.navigation_asks, lower.classes_met)
+		unwritten = _navigation.write(SOURCE, "godot", lower.navigation_asks, lower.met.classes, lower.met.scenes)
 	if unwritten != "":
 		_general(unwritten)
 		return null
@@ -685,7 +696,7 @@ func lower_texts(given: Dictionary) -> PurrLower:
 	_sort_scripts(all, scripts, lower.plain_scripts)
 	var classes := {}
 	for s in scripts:
-		classes[s.path] = s.header.name if s.header.name != "" else PurrGDParser._pascal(s.path.get_file().get_basename())
+		classes[s.path] = s.header.name if s.header.name != "" else PurrSchema.class_of_file(s.path)
 	lower.outside = PurrLower.outside_classes(all.filter(func(s: Dictionary) -> bool: return not classes.has(s.path)))
 	lower.scene_reader = func(path: String) -> Dictionary:
 		var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
@@ -790,6 +801,8 @@ static func _sort_scripts(all: Array, out: Array, plain: Variant) -> void:
 				found = true
 	var simulated_names := names.keys().filter(func(name: String) -> bool: return simulated.has(names[name]))
 	for s in all:
+		if PurrSchema.node_component(s.path) != "":
+			continue   # a .purr component's, whose class the lowering has of purr (_declare_components)
 		if simulated.has(s.path):
 			out.append(s)
 		elif plain != null and (s.text.contains("worker") or s.text.contains("native") or PurrGDAttributes.may_have(s.text) or PurrLower.has_physics_read(s.text)
@@ -858,8 +871,11 @@ static func is_system_script(script: Script) -> bool:
 	return false
 
 
-static func _simulated_paths(scripts: Array) -> Dictionary:
+# `components`: the .purr files', whose scripts purr writes
+static func _simulated_paths(scripts: Array, components := {}) -> Dictionary:
 	var simulated := {}
+	for name: String in components:
+		simulated[PurrSchema.NODES.path_join(name + ".gd")] = "component"
 	var names := {}
 	var headers := {}   # path: PurrGDParser.read_header
 	for s in scripts:
@@ -888,7 +904,7 @@ static func _simulated_paths(scripts: Array) -> Dictionary:
 # The main scene's nodes the match has, as the scene places them: those that carry a simulated script, and the static
 # bodies (scenery, whatever their script)
 func _main_scene(scripts: Array) -> Array:
-	var found = _scene_nodes(PurrLower.main_scene_path(), _simulated_paths(scripts))
+	var found = _scene_nodes(PurrLower.main_scene_path(), _simulated_paths(scripts, shared.components))
 	return found if found != null else []
 
 
@@ -1026,8 +1042,9 @@ func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {
 	if not d.is_empty():
 		if d.get("pointed", false):
 			var moved := _animated(root, node, d, pointed[node] if pointed[node] != "" else "A field of simulated code")
-			if not moved.is_empty() and d.get("ray", {}).has("asked"):   # Said if code does name it (PurrLowerRay.settle)
-				d.ray["moved"] = moved
+			var kind := PurrLowerRay.kind_of(d)
+			if not moved.is_empty() and kind != "" and d[kind].has("asked"):   # Said if code does name it (PurrLowerRay.settle)
+				d[kind]["moved"] = moved
 			elif not moved.is_empty() and not diagnostics.has(moved):
 				diagnostics.append(moved)
 		out.append(d)
@@ -1047,8 +1064,8 @@ var fields_held := Callable()
 # The nodes that simulated fields of a scene are set to (`@export var muzzle: Marker3D`), with the field that is: the match
 # has each, one with no script too, as its place is what the field is for. {node: "`muzzle` of Gun"}. Not a joint, a wheel
 # or a collision shape, which the match has as parts of a body, nor a node that has no place, which the lowering says
-# (PGD0106). A RayCast that no such field is set to, but whose name a simulated script has, is there with "": the
-# lowering, which reads the script, leaves out those it doesn't name (PurrLowerRay.settle)
+# (PGD0106). A RayCast or a region that no such field is set to, but whose name a simulated script has, is there with "": the
+# lowering, which reads the script, leaves out those it doesn't name (PurrLowerRay.settle). So is every obstacle
 func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 	var pointed := {}
 	var scripts := []
@@ -1074,6 +1091,10 @@ func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 		for ray: Node in root.find_children("*", kind, true, false):
 			if not pointed.has(ray) and scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, ray)):
 				pointed[ray] = ""
+	for kind: String in PurrLowerObstacle.TYPES:
+		for ground: Node in root.find_children("*", kind, true, false):
+			if not pointed.has(ground) and (kind == PurrLowerObstacle.OBSTACLE or scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, ground))):
+				pointed[ground] = ""
 	return pointed
 
 
@@ -1336,6 +1357,11 @@ static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {
 		d["ray"] = PurrLowerRay.describe(root, node)
 		if pointed[node] == "":
 			d.ray["asked"] = true
+	var of_ground := PurrLowerObstacle.describe(node) if not d.is_empty() and pointed.has(node) else []
+	if not of_ground.is_empty():
+		d[of_ground[0]] = of_ground[1]
+		if pointed[node] == "":
+			of_ground[1]["asked"] = true
 	for one: Dictionary in [d] + d.get("more", []):   # (a TileMapLayer's other layers)
 		if not one.is_empty() and not no_script(node):
 			one["off"] = PurrLowerOff.describe(root, node)
@@ -1347,8 +1373,7 @@ static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {
 		return d
 	if d.is_empty():   # A wheel under no car, a joint of nothing: Godot's own, but its script was to be the match's
 		d = {"path": str(root.get_path_to(node)), "class": "", "fields": {}, "links": {}, "parent": "", "body": {}}
-	var cls := script.get_global_name()
-	d["lost"] = lost_script(node, d.path, cls if cls != "" else PurrGDParser._pascal(script.resource_path.get_file().get_basename()))
+	d["lost"] = lost_script(node, d.path, PurrSchema.class_of(script))
 	return d
 
 
@@ -1372,9 +1397,9 @@ static func _describe(root: Node, node: Node, simulated: Dictionary, pointed: Di
 		if (typeof(kind) == TYPE_STRING and (kind == "component" or kind == "system")) or is_component_script(own_script) or is_system_script(own_script):
 			return {}
 	if node is Node2D:
-		var d2 := PurrBuild2D.describe(root, node as Node2D, simulated, pointed)
+		var comps2 := _child_components(root, node, simulated) if not node is Joint2D else []
+		var d2 := PurrBuild2D.describe(root, node as Node2D, simulated, pointed, not comps2.is_empty())
 		if not d2.is_empty() and not d2.has("joint"):
-			var comps2 := _child_components(root, node, simulated)
 			if not comps2.is_empty():
 				d2["components"] = comps2
 			var anim2 := PurrBuildAnimator.describe(node, str(root.get_path_to(node)))
@@ -1395,9 +1420,7 @@ static func _describe(root: Node, node: Node, simulated: Dictionary, pointed: Di
 		for p in script.get_script_property_list():
 			if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 				fields[p.name] = node.get(p.name)
-		cls = script.get_global_name()
-		if cls == "":
-			cls = PurrGDParser._pascal(script.resource_path.get_file().get_basename())
+		cls = PurrSchema.class_of(script)
 	var body := _body(node)
 	var comps := _child_components(root, node, simulated)
 	var spawner := PurrLowerSpawner.is_spawner(node)
@@ -1411,7 +1434,7 @@ static func _describe(root: Node, node: Node, simulated: Dictionary, pointed: Di
 	var t := _world_of(root, node as Node3D)
 	# A simulated node under another, itself not a body: its entity is the other's child, and moves with it (under a
 	# body too, whose Transform follows the body: PurrLower._scene)
-	var parent := above_in_match(root, node, simulated, pointed) if (cls != "" or spawner or pointed.has(node)) and body.is_empty() else ""
+	var parent := above_in_match(root, node, simulated, pointed) if (cls != "" or spawner or pointed.has(node) or not comps.is_empty()) and body.is_empty() else ""
 	# ...or it's on a bone the match plays, by a BoneAttachment3D: its entity is where the tick's pose has it
 	var posed := PurrBuildAnimator.posed(root, node, parent) if body.is_empty() else {}
 	if not posed.is_empty():
@@ -1492,10 +1515,7 @@ static func _child_components(root: Node, node: Node, simulated: Dictionary) -> 
 		for p in cscript.get_script_property_list():
 			if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 				cfields[p.name] = child.get(p.name)
-		var ccls := cscript.get_global_name()
-		if ccls == "":
-			ccls = PurrGDParser._pascal(cscript.resource_path.get_file().get_basename())
-		comps.append({"class": ccls, "path": str(root.get_path_to(child)), "fields": cfields, "links": links(root, cfields)})
+		comps.append({"class": PurrSchema.class_of(cscript), "path": str(root.get_path_to(child)), "fields": cfields, "links": links(root, cfields)})
 	return comps
 
 

@@ -379,6 +379,10 @@ void csharp_data_put_enum(const csharp_out *o, const csharp_data_enum *e)
     putf(o, "    public enum %s : %s\n    {\n", e->cs, e->size == 1 ? "byte" : e->size == 2 ? "ushort" : "int");
     for (int k = 0; k < e->count; k++) {
         if (!e->ids[k]) continue;
+        if (strcmp(e->ids[k], "value__") == 0) { // What C# calls an enum's own value
+            putf(o, "        // No value__. %s: C# has 'value__' for itself. Rename it.\n", e->name);
+            continue;
+        }
         if (e->docs) csharp_data_summary(o, "        ", e->docs[k], NULL);
         putf(o, "        %s = %d,\n", e->ids[k], e->values[k]);
     }

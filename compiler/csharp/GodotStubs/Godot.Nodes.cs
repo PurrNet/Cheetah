@@ -20,6 +20,15 @@ namespace Godot
 
     public enum PropertyHint : long { None = 0, Range = 1, Layers3DNavigation = 14, LayersAvoidance = 37 }
 
+    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+    public sealed class ExportSubgroupAttribute : Attribute
+    {
+        public ExportSubgroupAttribute(string name, string prefix = "") { }
+    }
+
+    [AttributeUsage(AttributeTargets.Class)]
+    public sealed class GlobalClassAttribute : Attribute { }
+
     [AttributeUsage(AttributeTargets.Class)]
     public sealed class IconAttribute : Attribute
     {
@@ -109,6 +118,7 @@ namespace Godot
         public byte[] AsByteArray() => value as byte[] ?? System.Array.Empty<byte>();
         public long[] AsInt64Array() => value as long[] ?? System.Array.Empty<long>();
         public static implicit operator Variant(byte[] v) => new Variant(v);
+        public static Variant From<T>(in T v) => new Variant(v);
         public T As<T>() => value is T t ? t : default;
         public object Obj => value;
         // Godot's numbers of the packed arrays, a Projection and a Dictionary, and Nil for all the others
@@ -547,7 +557,40 @@ namespace Godot
     public class Marker3D : Node3D { }
     public class Marker2D : Node2D { }
 
-    public class NavigationRegion3D : Node3D { }
+    public class NavigationMesh : Resource { }
+    public class NavigationRegion3D : Node3D
+    {
+        public bool Enabled { get; set; }
+        public uint NavigationLayers { get; set; }
+        public NavigationMesh NavigationMesh { get; set; }
+        public float TravelCost { get; set; }
+        public float EnterCost { get; set; }
+        public bool UseEdgeConnections { get; set; }
+        public bool GetNavigationLayerValue(int layerNumber) => default;
+        public void SetNavigationLayerValue(int layerNumber, bool value) { }
+        public void BakeNavigationMesh(bool onThread = true) { }
+        public void SetNavigationMap(Rid navigationMap) { }
+        public Rid GetNavigationMap() => default;
+        public Rid GetRid() => default;
+    }
+    public class NavigationObstacle3D : Node3D
+    {
+        public float Radius { get; set; }
+        public float Height { get; set; }
+        public Vector3[] Vertices { get; set; }
+        public Vector3 Velocity { get; set; }
+        public bool AvoidanceEnabled { get; set; }
+        public uint AvoidanceLayers { get; set; }
+        public bool Use3DAvoidance { get; set; }
+        public bool AffectNavigationMesh { get; set; }
+        public bool CarveNavigationMesh { get; set; }
+        public bool GetAvoidanceLayerValue(int layerNumber) => default;
+        public void SetAvoidanceLayerValue(int layerNumber, bool value) { }
+        public void SetNavigationMap(Rid navigationMap) { }
+        public Rid GetNavigationMap() => default;
+        public Rid GetRid() => default;
+    }
+    public class NavigationObstacle2D : Node2D { }
     public class NavigationAgent3D : Node
     {
         public Vector3 TargetPosition { get; set; }
@@ -957,6 +1000,7 @@ namespace Godot
             IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
+        public class Dictionary<TKey, TValue> : System.Collections.Generic.Dictionary<TKey, TValue> { }
         public class Array : List<Variant> { }
         public class Array<T> : List<T> { }
     }

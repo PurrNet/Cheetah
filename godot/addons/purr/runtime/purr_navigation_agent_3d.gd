@@ -18,8 +18,8 @@ extends Node
 ##     velocity = position.direction_to(agent.get_next_path_position()) * speed
 ##     move_and_slide()
 ## [/codeblock]
-## With [member avoidance_enabled] ticked, agents go around each other: set the [member velocity] it wants every tick, and
-## move the node by the one [signal velocity_computed] hands back, which hits no other agent.
+## With [member avoidance_enabled] ticked, agents go around each other and around [NavigationObstacle3D]s: set the
+## [member velocity] it wants every tick, and move the node by the one [signal velocity_computed] hands back, which hits none.
 ## [codeblock]
 ## #@simulate
 ## func _walk(_delta: float) -> void:
@@ -35,13 +35,13 @@ extends Node
 
 ## Its path changed: it was given somewhere to go, or strayed from the way there.
 signal path_changed
-## It came near enough to a corner of its path to go for the next.
-signal waypoint_reached(position: Vector3)
+## It came near enough to a corner of its path to go for the next. [param details] has where that is, as [code]position[/code].
+signal waypoint_reached(details: Dictionary)
 ## It came as near to its target as [member target_desired_distance].
 signal target_reached
 ## It came to the target, or as near as can be walked.
 signal navigation_finished
-## How to go this tick to hit no other agent, once simulated code has set [member velocity]. What the match runs for it
+## How to go this tick to hit no other agent and no obstacle, once simulated code has set [member velocity]. What the match runs for it
 ## ([code]#@on(agent.velocity_computed)[/code]) moves the node, in the same tick. This machine's own code hears it each frame.
 signal velocity_computed(safe_velocity: Vector3)
 
@@ -80,7 +80,7 @@ signal velocity_computed(safe_velocity: Vector3)
 			navigation_layers = value
 
 @export_group("Avoidance")
-## Whether it goes around other agents, and they around it. Off, [signal velocity_computed] has the velocity as it was wanted.
+## Whether it goes around other agents and [NavigationObstacle3D]s, and other agents around it. Off, [signal velocity_computed] has the velocity as it was wanted.
 @export_custom(PROPERTY_HINT_GROUP_ENABLE, "") var avoidance_enabled := false:
 	get: return _setting("avoids", avoidance_enabled)
 	set(value):
@@ -116,13 +116,20 @@ signal velocity_computed(safe_velocity: Vector3)
 	set(value):
 		if not _kept("set time_horizon_agents"):
 			time_horizon_agents = value
+## How far ahead in time it looks at where [NavigationObstacle3D]s are and go. At 0 it goes around one only as it comes to it.
+@export_range(0, 10, 0.01, "or_greater", "suffix:s") var time_horizon_obstacles := 0.0:
+	get: return _setting("sight.obstacles", time_horizon_obstacles)
+	set(value):
+		if not _kept("set time_horizon_obstacles"):
+			time_horizon_obstacles = value
 ## The fastest it goes to get around others.
 @export_range(0.01, 10000, 0.01, "or_greater", "suffix:m/s") var max_speed := 10.0:
 	get: return _setting("maxSpeed", max_speed)
 	set(value):
 		if not _kept("set max_speed"):
 			max_speed = value
-## Whether it goes around others in all three directions, as what flies does. Agents that do and those that don't take no notice of each other.
+## Whether it goes around others in all three directions, as what flies does. Agents that do and those that don't take no notice of
+## each other, and neither do obstacles whose setting is another.
 @export var use_3d_avoidance := false:
 	get: return _setting("volume", use_3d_avoidance)
 	set(value):
@@ -140,7 +147,7 @@ signal velocity_computed(safe_velocity: Vector3)
 	set(value):
 		if not _kept("set avoidance_layers"):
 			avoidance_layers = value
-## The avoidance layers of the agents it goes around.
+## The avoidance layers of the agents and the obstacles it goes around.
 @export_flags_avoidance var avoidance_mask := 1:
 	get: return _setting("sight.mask", avoidance_mask) & 0xFFFFFFFF
 	set(value):

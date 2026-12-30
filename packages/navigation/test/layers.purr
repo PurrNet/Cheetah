@@ -1,0 +1,41 @@
+using Navigation;
+
+scene Main;
+
+// A region that's closed and opened in a game that has nothing else in anyone's way, and so none of that in it (layers_test.c)
+singleton Setup { int bits = 2; bool set; }
+
+[Tick]
+system Make(with Main, mut Setup setup)
+{
+    if (setup.set) return;
+    setup.set = true;
+    Spawn(Surfaces { all = [Surface { baked = Baked.Rooms }] });
+    Spawn(Transform { localPosition = float3(-9, 0, 0) }, Follower { way = Walker { type = "Rooms" }, pathDesired = 0.3, targetDesired = 0.3 });
+}
+
+[Tick]
+system Close(with Surfaces, Setup setup) { SetLayers(this, 0, 1, setup.bits); }
+
+[Tick]
+system Go(mut Follower follower, mut Transform at, Time time)
+{
+    if (!follower.way.wants) SetTarget(follower, float3(9, 0, 0));
+    if (!Finished(follower, this)) at.localPosition = Math.MoveTowards(at.localPosition, NextPlace(follower, this), 3.5 * time.delta);
+}
+
+singleton Log { float3 at; bool done; PathStatus status; float length; }
+
+[Tick(Last)]
+system See(mut Log log, query (Follower follower, Transform transform) all)
+{
+    foreach (var one in all)
+    {
+        log.at = one.transform.localPosition;
+        log.done = one.follower.reached;
+    }
+    mut List<float3> corners = [];
+    log.status = BakedPath("Rooms", float3(-6, 0, 0), float3(6, 0, 0), -1, corners);
+    log.length = 0;
+    for (var i = 1; i < corners.count; i++) log.length += Math.Distance(corners[i - 1], corners[i]);
+}

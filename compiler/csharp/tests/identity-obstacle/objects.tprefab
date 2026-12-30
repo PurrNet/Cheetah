@@ -1,0 +1,12 @@
+prefab Box
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Navigation.Obstacle { enabled = false };
+}
+prefab Keep
+{
+    offered Transform { localPosition = float3(2, 0, 3) };
+    Keeper { cratePrefab = Box };
+    Navigation.Agent { };
+    Navigation.Obstacle { enabled = false, shape = Navigation.ObstacleShape.Round, radius = 0.5, height = 2, carves = true };
+}

@@ -1,0 +1,32 @@
+// The prefabs as Unity's bake writes them: an object for each of the test's cases, and the one an Other makes
+prefab Kid
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Plain { id = 1 };
+}
+prefab Court
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    User;
+    entity Holds { offered Transform; Holder; }
+    entity Target { offered Transform; Plain; }
+    entity Others { offered Transform; Other { target = Target, kid = Kid }; }
+    entity Turns { offered Transform; Turner; }
+    entity Throws { offered Transform; Thrower; }
+    entity Waits { offered Transform; Waiter; }
+    entity Tanks { offered Transform; Tank; }
+    entity Keeps1 { offered Transform; Keeper { way = 1 }; }
+    entity Keeps2 { offered Transform; Keeper { way = 2 }; }
+    entity Keeps3 { offered Transform; Keeper { way = 3 }; }
+    entity Keeps4 { offered Transform; Keeper { way = 4 }; }
+    entity Keeps5 { offered Transform; Keeper { way = 5 }; }
+    entity Keeps6 { offered Transform; Keeper { way = 6 }; }
+    entity Keeps7 { offered Transform; Keeper { way = 7 }; }
+    entity Keeps8 { offered Transform; Keeper { way = 8 }; }
+    entity Keeps9 { offered Transform; Keeper { way = 9 }; }
+    entity Keeps10 { offered Transform; Keeper { way = 10 }; }
+}
+prefab Start
+{
+    Level { court = Court };
+}

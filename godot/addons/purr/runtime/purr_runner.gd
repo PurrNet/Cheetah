@@ -691,6 +691,7 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 			_hear_here(s)
 	_data.write = _write_field
 	_data.key = _convert_val
+	_data.component = _component_of
 	_data.read(data.get("data", {}))
 	for sig: String in _data.signals():   # the extension emits every signal but those named here itself, and its values are the match's
 		if not _system_signals.has(sig):
@@ -1058,6 +1059,7 @@ func _sample_screen(viewport: Viewport, mouse: Vector2) -> void:
 
 
 func _collect_watched_classes() -> void:
+	_component_fields.clear()
 	_watched_set.clear()
 	_watched_set["Godot.ProcessMode"] = true   # each node's `process_mode`, in a game that disables any
 	for i in _nodes.size():
@@ -1106,9 +1108,7 @@ func _collect_watched_classes() -> void:
 func _add_script_chain(script: Script) -> void:
 	var s := script
 	while s != null:
-		var cname := s.get_global_name()
-		if cname == "" and s.resource_path != "":
-			cname = s.resource_path.get_file().get_basename().to_pascal_case()
+		var cname := PurrSchema.class_of(s)
 		if cname != "":
 			_watched_set[cname] = true
 			_class_scripts[cname] = s
@@ -1377,6 +1377,23 @@ func _sync_view_want() -> void:
 	_sync_field_format()
 
 
+var _component_fields := {}   # the class of a .purr component: its script's variables, null for any other class
+
+
+# Whether a .purr component's node is without the field: one GDScript can't have, or whose name is the node's own
+# (`name`), which the match's value isn't
+func _lacks(cls: StringName, field: StringName) -> bool:
+	if not _component_fields.has(cls):
+		var script = _class_scripts.get(String(cls))
+		var fields = null
+		if script is GDScript and PurrSchema.node_component(script.resource_path) != "":
+			fields = {}
+			for p in script.get_script_property_list():
+				fields[StringName(p.name)] = true
+		_component_fields[cls] = fields
+	return _component_fields[cls] != null and not _component_fields[cls].has(field)
+
+
 # The fields of GDScript's the extension writes: all but a variable that holds an object, a list or a dictionary of them
 # (a data class's), which the match's value isn't
 func _sync_own_fields() -> void:
@@ -1388,7 +1405,7 @@ func _sync_own_fields() -> void:
 	var any := false
 	for i in own.size():
 		var script = _class_scripts.get(names[i * 2])
-		if script is GDScript and not _object_props_of(script).has(names[i * 2 + 1]) \
+		if script is GDScript and not _lacks(names[i * 2], names[i * 2 + 1]) and not _object_props_of(script).has(names[i * 2 + 1]) \
 				and not _data.held_by(script).has(names[i * 2 + 1]):
 			own[i] = 1
 			any = true
@@ -1568,7 +1585,7 @@ func _bind_script(s: int, node: Node) -> void:
 			components.append(String(c))
 			components.append(0 if child.has_method(&"_PurrSetField") else child.get_instance_id())
 	# A collision shape's fields are its Shape's too, which _show_shape knows; a plain node's come with the C# nodes' (_register_views)
-	var apart := node.has_method(&"_PurrSetField") or (_of_csharp and _turns and node.get_script() == null) or node is CollisionShape3D or node is CollisionShape2D
+	var apart := node.has_method(&"_PurrSetField") or (_of_csharp and (_turns or _is_ground(node)) and node.get_script() == null) or node is CollisionShape3D or node is CollisionShape2D
 	simulation._bind_script(s, 0 if apart else node.get_instance_id(), components)
 
 
@@ -1577,8 +1594,8 @@ func _bind_script(s: int, node: Node) -> void:
 func _register_views(s: int, node: Node, birth: int, lineage: int) -> void:
 	var script := node.get_script() as Script
 	# A collision shape code can reach has no script, and its `disabled` comes with the C# nodes' fields. So does the
-	# `process_mode` of any node, where the match turns them
-	var has_cs := _is_cs_script(script) or (_of_csharp and script == null and (_turns or node is CollisionShape3D or node is CollisionShape2D or node is CollisionPolygon2D))
+	# `process_mode` of any node, where the match turns them, and what it has of an obstacle and a region
+	var has_cs := _is_cs_script(script) or (_of_csharp and script == null and (_turns or node is CollisionShape3D or node is CollisionShape2D or node is CollisionPolygon2D or _is_ground(node)))
 	var has_gd := script != null and not has_cs
 	var has_views := node.has_method(&"_PurrDispatchViews")
 	var comps = _slot_comp_nodes[s]
@@ -2503,6 +2520,8 @@ func _write_changes(changes: Array) -> void:
 		var fname: StringName = changes[i + 2]
 		var val = changes[i + 3]
 		i += 4
+		if _lacks(comp_name, fname):
+			continue
 		if s >= 0 and s < _slot_node.size():
 			var comp_map = _slot_components[s]
 			if comp_map != null and (comp_map as Dictionary).has(comp_name):
@@ -2511,7 +2530,7 @@ func _write_changes(changes: Array) -> void:
 					_write_field(cnode as Node, fname, val)
 			else:
 				var raw = _slot_node[s]
-				if raw != null and is_instance_valid(raw):
+				if raw != null and is_instance_valid(raw) and (comp_name != &"Godot.NavigationObstacle" or raw is NavigationObstacle3D):   # (one that code gave another node)
 					_write_field(raw as Node, fname, val)
 
 
@@ -3121,9 +3140,8 @@ func _raise_step(events: Array) -> void:
 			var cdot := inner_c.rfind(".")
 			var cfield := inner_c.substr(cdot + 1) if cdot >= 0 else inner_c
 			var cowner := inner_c.substr(0, cdot) if cdot >= 0 else ""
-			var cns := cowner.rfind(".")
-			if cns >= 0:
-				cowner = cowner.substr(cns + 1)
+			if not _class_scripts.has(cowner):   # (a .purr component's name has its namespace, and a C# class's hasn't)
+				cowner = cowner.get_slice(".", cowner.get_slice_count(".") - 1)
 			_dispatch_gd_changed(node, cfield, fields, predicted, verified, cowner)
 			if comps != null:
 				for comp in comps:   # a component's own field, which its own script asked to hear
@@ -3134,8 +3152,8 @@ func _raise_step(events: Array) -> void:
 		var args := []
 		if AGENT_SIGNALS.has(ename):   # Its agent sends it, and a static function hears it by its node
 			sig = AGENT_SIGNALS[ename]
-			if fields.has("position"):
-				args.append(_convert_val(fields.position))
+			if fields.has("position"):   # (waypoint_reached's `details`, as Godot has them)
+				args.append({"position": _convert_val(fields.position)})
 			if _system_signals.has("PurrNavigationAgent3D." + sig):
 				_hear_systems("PurrNavigationAgent3D." + sig, node, args, predicted, verified)
 			var agent := _agent_of(node)
@@ -3425,6 +3443,18 @@ func _node_of(e) -> Node:
 	return _node_of_ids(int(e.birth), int(e.lineage))
 
 
+# The SimulatedComponent of the class `cls` that a value of the match names, whose entity is that of the node it's under
+func _component_of(e: Variant, cls: StringName) -> Node:
+	var node := _node_of(e)
+	var s: int = _slot_of.get(node.get_instance_id(), -1) if node != null else -1
+	if s >= 0 and _slot_components[s] != null and is_instance_valid(_slot_components[s].get(cls)):
+		return _slot_components[s][cls]
+	for child in node.get_children() if node != null else []:   # (one that left the match has no slot)
+		if child is SimulatedComponent and String(cls) in _chain_of(child, ""):
+			return child
+	return null
+
+
 var _chains := {}   # a script: the class names of it and its ancestors
 
 
@@ -3437,8 +3467,7 @@ func _chain_of(node: Node, cls: String) -> Array:
 		var names := []
 		var s := script
 		while s:
-			var name := s.get_global_name()
-			var cname := name if name != "" else s.resource_path.get_file().get_basename().to_pascal_case()
+			var cname := PurrSchema.class_of(s)
 			if cname != "" and not (cname in names):
 				names.append(cname)
 			if cname != "":
@@ -3473,7 +3502,24 @@ func _show_shape(node: Node, fname: StringName, v) -> void:
 		node.shape.set(fname, v)
 
 
+# What the match has of an obstacle (Godot.NavigationObstacle) or a region that code switches (Godot.NavigationRegion), on the
+# node's own members. C#'s come here too (PurrGodotBridge.Ground)
+func _show_ground(node: Node, fname: StringName, v) -> void:
+	var its: Dictionary = _convert_val(v) if fname == &"shape" else {fname: v} if fname in [&"enabled", &"navigation_layers", &"process_mode"] else {}
+	for name in its:
+		var value = PackedVector3Array(its[name]) if name == "vertices" else its[name] & 0xFFFFFFFF if its[name] is int else its[name]
+		if node.get(name) != value:
+			node.set(name, value)
+
+
+static func _is_ground(node: Object) -> bool:
+	return node is NavigationObstacle3D or node is NavigationRegion3D
+
+
 func _write_field(node: Object, fname: StringName, v) -> void:
+	if _is_ground(node):
+		_show_ground(node, fname, v)
+		return
 	if (node is CollisionShape3D or node is CollisionShape2D) and node.get_script() == null:
 		_show_shape(node, fname, v)
 		return
@@ -3583,8 +3629,7 @@ func set_input(input: SimulatedInput) -> bool:
 				tracked[p.name] = true
 			if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not p.name.begins_with("_"):
 				named.append(p.name)
-		var said := script.get_global_name()
-		_input_names[script] = [said if said != "" else script.resource_path.get_file().get_basename().to_pascal_case(), named, tracked]
+		_input_names[script] = [PurrSchema.class_of(script), named, tracked]
 	var fields := {}
 	for name in _input_names[script][1]:
 		var v = input.get(name)
@@ -3669,9 +3714,7 @@ func command(node: Node, method: StringName, values: Array = []) -> bool:
 	var cls: String = script.get_global_name() if script else ""
 	var cmd_name := ""
 	while script and cmd_name == "":
-		var cname := script.get_global_name()
-		if cname == "":
-			cname = script.resource_path.get_file().get_basename().to_pascal_case()
+		var cname := PurrSchema.class_of(script)
 		var candidate := "%s_%s" % [cname, method]
 		var type := schema.type_named(candidate)
 		if type >= 0 and schema.type_at(type).get("kind", "") == "command":

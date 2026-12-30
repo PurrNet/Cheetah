@@ -80,6 +80,7 @@ typedef struct value {
     const struct wanted *state; // An FAnimatorStateInfo's: the class whose animator was asked, and in which layer (animator.inc)
     const struct value *mask; // An FNavAvoidanceMask's bGroup3: the mask it's a bit of, and which (avoidance.inc). NULL for anything else
     int group;
+    const struct cut_member *cut; // A component's bDynamicObstacle, which of its settings that is (obstacles.inc). NULL for anything else
 } value;
 
 // What a K_FOUND points at: the value of `key` in `map`
@@ -234,6 +235,12 @@ typedef struct lowering {
     bool animator; // It uses packages/animator
     bool navigates; // It asks the NavMeshes baked in the editor (navigation.inc)
     bool avoids; // Characters may go around each other (avoidance.inc)
+    decl *modifier; // UNavModifierComponent
+    decl *area;     // What a TSubclassOf<UNavArea> is of
+    bool obstacles; // Something may cut the NavMeshes as the match goes (obstacles.inc),
+    bool cuts;      // ...its code asks or says what one of its components cuts by,
+    bool sets_obstacle, sets_ground; // ...and it has FMatchNavigation::SetObstacle, and SetGround beside one
+    bool uses_null, masks_area;      // It names UNavArea_Null as a value, and asks MaskOf of one
     unsigned chunks;  // What of chunks.inc it uses
     int timer_roots, timer_classes; // How many classes have a list of timers, and how many have methods timers call (timers.inc)
     bool any_timer; // A handle may name another Actor's timer, which the World is asked for
@@ -359,6 +366,12 @@ static const char *body(lowering *l, const bool writes)
     return "purrBody";
 }
 
+// A simulated class as the match's component: one of the project's .purr files has its own name there, Duel.Player
+static const char *part_name(const decl *d)
+{
+    return d->purr ? d->purr : str_to_cstr(d->name);
+}
+
 // The name this entity's component of `d` has in the code being written
 static char *self_of(const lowering *l, const decl *d)
 {
@@ -436,6 +449,20 @@ static bool holds_plain(const type *t); // plain.inc
 static void asks(lowering *l, const field *f);
 static bool unasked(const field *f);
 static void say_plain(lowering *l, loc at, const type *t, str n);
+enum { OF_SHAPE = 1, OF_MODIFIER = 2, OF_MESH = 4 }; // obstacles.inc
+static bool is_area(const type *t);
+static bool holds_area(const type *t);
+static const char *cut_instead(str n);
+static void suggest_cuts(suggestion *near, int of);
+static bool is_modifier(const type *t);
+static bool holds_modifier(const type *t);
+static void use_modifiers(lowering *l);
+static void asks_area(lowering *l, const field *f);
+static bool cut_member_of(lowering *l, loc at, value on, str n, value *v);
+static bool cut_call(lowering *l, const expr *call, str n, value on, value *gives);
+static void say_no_cut(lowering *l, loc at, const type *t, str n);
+static bool says_volume(lowering *l, loc at, const type *t, str n);
+static const char *who_asks(const lowering *l); // navigation.inc
 static bool of_avoidance(const lowering *l, const field *f); // avoidance.inc
 static bool is_mask(const type *t);
 static value mask_member(lowering *l, value mask, loc at, str n);
@@ -575,12 +602,14 @@ static bool is_shared_header(const source *s)
     return s->len >= sizeof mark - 1 && memcmp(s->text, mark, sizeof mark - 1) == 0;
 }
 
-// Why C++ can't have a type of theirs, which its header says in a comment: NULL for any other name
+// Why C++ can't have a type of theirs, or a component's field (UDuelPlayer::rows), which its header says in a comment: NULL for
+// any other name
 static const char *not_shared(const lowering *l, const str name)
 {
-    const char *const line = text("\n// " STR_FMT ": ", STR_ARG(name));
+    const char *const line = text("// " STR_FMT ": ", STR_ARG(name));
     for (int i = 0; i < l->source_count; i++) {
         const char *at = is_shared_header(&l->sources[i]) ? strstr(l->sources[i].text, line) : NULL;
+        if (at && at[-1] != '\n' && at[-1] != '\t') at = NULL;
         if (at) return str_to_cstr((str){at + strlen(line), (int)strcspn(at + strlen(line), "\r\n")});
     }
     return NULL;
@@ -589,6 +618,7 @@ static const char *not_shared(const lowering *l, const str name)
 // A struct's or an enum's name in the Purr: a package's own, or as the project has it
 static char *decl_name(lowering *l, const decl *d)
 {
+    if (d->plain_purr) return (char *)(uintptr_t)d->plain_purr;
     if (!d->purr) return str_to_cstr(d->name);
     if (!d->shared) own_need(l, d->purr);
     return (char *)(uintptr_t)d->purr;
@@ -641,6 +671,7 @@ static char *type_name(lowering *l, const type *t, const loc at)
         use(l, t->of);
         return decl_name(l, t->of);
     case K_ENUM:
+        if (is_area(t)) return "int";
         use(l, t->of);
         return decl_name(l, t->of);
     case K_LIST: return text("List<%s>", type_name(l, t->item, at));
@@ -773,8 +804,9 @@ static char *exists(lowering *l, const value v)
     if (v.type->of) use(l, v.type->of);
     if (holds_constraint(v.type)) use_constraints(l);
     if (is_scene(v.type)) use_scenes(l);
+    if (is_modifier(v.type)) use_modifiers(l);
     l->physics |= is_wheel(v.type);
-    return v.type->of ? text("%s.Has<" STR_FMT ">(%s)", world(l, false), STR_ARG(v.type->of->name), v.s) : text("%s != default", wrap(v));
+    return v.type->of ? text("%s.Has<%s>(%s)", world(l, false), part_name(v.type->of), v.s) : text("%s != default", wrap(v));
 }
 
 // float3(10, 90, 0), the angles of a default's or a constant's rotator, as a quaternion that calls no function of the
@@ -848,6 +880,8 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
             SAY(l, at, "PUE0005: a " STR_FMT "* isn't a " STR_FMT "*", STR_ARG(from->of->name), STR_ARG(to->of->name));
             if (from->of->wheel) NOTE(l, "a wheel is no Actor: Wheel->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
             else if (from->of->constraint) NOTE(l, "a constraint is no Actor: Hinge->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
+            else if (from->of->modifier) NOTE(l, "a Nav Modifier is no Actor: Modifier->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
+            else if (to->of->modifier) NOTE(l, "name the Actor's Nav Modifier, as Door->Modifier, or take its first: Door->FindComponentByClass<UNavModifierComponent>()");
             else if (from->of->scene && to->of->collider) NOTE(l, "give the UPROPERTY that names the component its own class: UPROPERTY() UBoxComponent* Shield;");
             else if (from->of->collider || from->of->scene) NOTE(l, "a component is no Actor: Shield->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
             else if (to->of->collider || to->of->scene) NOTE(l, "name the Actor's component, as Door->Shield");
@@ -871,7 +905,9 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
         return v.s;
     }
     if (from->kind == K_NULL && (to->kind == K_OBJECT || to->kind == K_CLASS || to->kind == K_ASSET || to->kind == K_PLAYER)) return "default";
+    if (from->kind == K_NULL && is_area(to)) return "0";
     if (to->kind == K_BOOL) {
+        if (is_area(from)) return text("%s != 0", wrap(v));
         if (from->kind == K_FOUND) return v.s;
         if (from->kind == K_STRING && is_literal(v)) return "true"; // TEXT("Red"), a pointer in C++
         if (number(from)) return text("%s != 0", wrap(v));
@@ -896,7 +932,9 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
     else if (is_mask(to) && number(from)) NOTE(l, "set its Packed, a bit each group, or a group of it: AvoidanceGroup.bGroup1 = true");
     else if (to->kind == K_STRING && number(from)) NOTE(l, "%s", from->kind >= K_FLOAT ? "write FString::Printf(TEXT(\"%.2f\"), ...) or FString::SanitizeFloat(...)" : "write FString::Printf(TEXT(\"%d\"), ...) or FString::FromInt(...)");
     if (to->kind == K_CHAR && from->kind == K_STRING) NOTE(l, "write one character as TEXT('a'), or a text's first as Text[0]");
-    if (from->kind == K_ENUM && number(to)) NOTE(l, "write static_cast<int32>(...)");
+    if (is_area(from) && number(to)) NOTE(l, "its bit of an AreaMask is FMatchNavigation::MaskOf(...)");
+    else if (is_area(to)) NOTE(l, "write the area's class: UNavArea_Null::StaticClass() for a hole");
+    else if (from->kind == K_ENUM && number(to)) NOTE(l, "write static_cast<int32>(...)");
     return v.s;
 }
 
@@ -907,7 +945,7 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
 static bool unheld(const type *t)
 {
     if (is_input(t)) return true; // This machine's, which fills and sends it
-    if (t->kind == K_OBJECT && t->of && (t->of->constraint || t->of->collider || t->of->scene)) return !t->of->used; // Which a game whose code uses none has no need of
+    if (t->kind == K_OBJECT && t->of && (t->of->constraint || t->of->collider || t->of->scene || t->of->modifier)) return !t->of->used; // Which a game whose code uses none has no need of
     if (t->kind == K_MAP) return !keys(t->key) || unheld(t->item);
     if (t->kind == K_SET) return !keys(t->item);
     return t->kind == K_LIST ? unheld(t->item) : t->kind == K_PAIR || t->kind == K_BAD || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS || t->kind == K_AUTO || t->kind == K_VOID;
@@ -1070,13 +1108,13 @@ static const char *placed(const lowering *l, const char *line); // places.inc
 // `&` first: a line only of a match where something is attached, `|`: only of one where nothing is. `+` and `-` the same
 // of one whose capsules push, `^` of one whose code turns collision components off and on, `%` of one whose code
 // sizes one, `~` of one with animators, `@` of one that gives an Actor or a component another scale, `!` of one that doesn't,
-// and `#` of one with bodies
+// `#` of one with bodies, and `*` of one where something cuts the NavMeshes
 static void put_lines(lowering *l, const char *const *lines, const size_t count)
 {
     for (size_t i = 0; i < count; i++) {
         const char *line = lines[i];
         bool has = true;
-        for (; *line && strchr("&|+-^~%@!#", *line); line++) {
+        for (; *line && strchr("&|+-^~%@!#*", *line); line++) {
             switch (*line) {
             case '&': has &= l->attaches; break;
             case '|': has &= !l->attaches; break;
@@ -1087,6 +1125,7 @@ static void put_lines(lowering *l, const char *const *lines, const size_t count)
             case '@': has &= l->resizes; break;
             case '!': has &= !l->resizes; break;
             case '#': has &= l->physics; break;
+            case '*': has &= l->obstacles; break;
             default: has &= l->animator; break;
             }
         }
@@ -1206,7 +1245,7 @@ static char *other(lowering *l, const decl *d, const char *e)
 {
     const local *at = loop_at(l, e);
     if (at && (!d || is_a(at->every, d))) return d ? text("%s.purr" STR_FMT, at->row, STR_ARG(d->name)) : text("%s.purrWhere", at->row);
-    return d ? text("%s.Get<" STR_FMT ">(%s)", world(l, false), STR_ARG(d->name), e) : text("%s.Get<Transform>(%s)", world(l, false), e);
+    return d ? text("%s.Get<%s>(%s)", world(l, false), part_name(d), e) : text("%s.Get<Transform>(%s)", world(l, false), e);
 }
 
 // The query a loop through every `d` goes through, with what's read at its rows
@@ -1219,13 +1258,13 @@ static char *query_of(const needs *n, const decl *d)
         if (r.every != d) continue;
         if (r.only_has && r.of == d) continue;
         sb_put(&out, out.len ? ", " : "");
-        if (r.only_has) sb_printf(&out, "with %s", r.of ? str_to_cstr(r.of->name) : "Transform");
-        else if (r.of) sb_printf(&out, STR_FMT " purr" STR_FMT, STR_ARG(r.of->name), STR_ARG(r.of->name));
+        if (r.only_has) sb_printf(&out, "with %s", r.of ? part_name(r.of) : "Transform");
+        else if (r.of) sb_printf(&out, "%s purr" STR_FMT, part_name(r.of), STR_ARG(r.of->name));
         else sb_put(&out, "Transform purrWhere");
         own = own || (r.of == d && !r.only_has);
     }
     if (own) return text("query (%s) every" STR_FMT, out.data, STR_ARG(d->name));
-    return text("query (with " STR_FMT "%s%s) every" STR_FMT, STR_ARG(d->name), out.len ? ", " : "", out.len ? out.data : "", STR_ARG(d->name));
+    return text("query (with %s%s%s) every" STR_FMT, part_name(d), out.len ? ", " : "", out.len ? out.data : "", STR_ARG(d->name));
 }
 
 // A name of the project's where Purr declares it, or a member's in { }: one of Purr's words is '@system'.
@@ -1268,6 +1307,8 @@ static local *add_local(lowering *l, const str name, const type *t)
 static bool shows(lowering *l, loc at, str name, bool bare);
 static bool says_shows(lowering *l, loc at, method *m);
 static const field *plain_of(const decl *d, str name);
+
+static bool says_unshared(lowering *l, const decl *d, str n, loc at);
 
 // What one of the plugin's own components has to call, where a line names what it hasn't
 static void note_calls(const decl *d)
@@ -1539,6 +1580,7 @@ static value lower_name(lowering *l, const expr *e)
             for (int i = 0; i < d->plain.count; i++)
                 if (str_eq(d->plain.items[i].name, e->name)) {
                     if (plain_of(d, e->name) && shows(l, e->at, e->name, true)) return lost(l);
+                    if (says_unshared(l, d, e->name, e->at)) return lost(l);
                     SAY(l, e->at, "PUE0006: simulated code can't reach " STR_FMT ", which has no UPROPERTY: it's this machine's alone", STR_ARG(e->name));
                     NOTE(l, "for a field of the match's, the same on every machine, put UPROPERTY() before it");
                     return lost(l);
@@ -1558,6 +1600,7 @@ static value lower_name(lowering *l, const expr *e)
     }
     decl *d = lone_constant(l, e);
     if (d) return lone_value(l, e, d);
+    if (l->m && !l->within && says_unshared(l, l->m->owner, e->name, e->at)) return lost(l);
     SAY(l, e->at, "PUE0007: there's no '" STR_FMT "' simulated code can read here", STR_ARG(e->name));
     const char *instead = unreal_only(e->name);
     if (instead) NOTE(l, "%s", instead);
@@ -1720,6 +1763,24 @@ static bool screen_call(lowering *l, const expr *call, str n, value *v);
 static void put_screen_fields(lowering *l, bool sent);
 static void put_screen_sample(lowering *l);
 
+// Whether `n` is what simulated C++ has none of a component's of the project's .purr files, said
+static bool says_unshared(lowering *l, const decl *d, const str n, const loc at)
+{
+    for (; d; d = d->parent) {
+        if (!d->shared || !d->component) continue;
+        const char *const why = not_shared(l, str_from(text(STR_FMT "::" STR_FMT, STR_ARG(d->name), STR_ARG(n))));
+        if (why) SAY(l, at, "PUE0004: %s", why);
+        for (int i = 0; i < d->plain.count && !why; i++) {
+            if (!str_eq(d->plain.items[i].name, n)) continue;
+            SAY(l, at, "PUE0006: " STR_FMT " is this machine's alone, a local field of %s: simulated code can't use it", STR_ARG(n), d->purr);
+            NOTE(l, "read it where this machine shows it, in Tick or an ON(..., Local) method, or take `local` off it in the .purr file, for every machine to have it");
+            return true;
+        }
+        if (why) return true;
+    }
+    return false;
+}
+
 // Whether `n` is what the match has none of a `loose` struct, said
 static bool says_left(lowering *l, const decl *d, const str n, const loc at)
 {
@@ -1821,7 +1882,10 @@ static value lower_member(lowering *l, const expr *e)
         return lost(l);
     }
     if (is_apart(t)) {
-        if (is_collider(t)) say_no_collider(l, e->at, n);
+        value cut;
+        if ((is_collider(t) || is_modifier(t)) && cut_member_of(l, e->at, a, n, &cut)) return cut;
+        if (is_modifier(t)) say_no_cut(l, e->at, t, n);
+        else if (is_collider(t)) say_no_collider(l, e->at, n);
         else if (is_scene(t)) say_no_scene(l, e->at, t, n);
         else say_no_constraint(l, e->at, n);
         return lost(l);
@@ -1859,7 +1923,9 @@ static value lower_member(lowering *l, const expr *e)
     for (const decl *d = t->kind == K_OBJECT ? t->of : NULL; d; d = d->parent)
         for (int i = 0; d->simulated && i < d->plain.count; i++)
             if (str_eq(d->plain.items[i].name, n) && plain_of(d, n) && shows(l, e->at, n, true)) return lost(l);
+    if (says_volume(l, e->at, t, n)) return lost(l);
     if (t->plain) return say_plain(l, e->at, t, n), lost(l);
+    if (t->kind == K_OBJECT && says_unshared(l, t->of, n, e->at)) return lost(l);
     SAY(l, e->at, "PUE0007: " STR_FMT " has no '" STR_FMT "' simulated code can read", STR_ARG(owner), STR_ARG(n));
     if (matrix_in(t)) {
         matrix_note(l);
@@ -2135,7 +2201,7 @@ static bool apart_own(lowering *l, const loc at, const str name, const decl *d)
         NOTE(l, "name the component itself in a UPROPERTY of the class that has it, UPROPERTY() USceneComponent* Muzzle;, and write Muzzle->GetComponentLocation()");
         return false;
     }
-    const char *const is = d->wheel ? "UPurrWheelComponent" : "UPhysicsConstraintComponent";
+    const char *const is = d->wheel ? "UPurrWheelComponent" : d->modifier ? "UNavModifierComponent" : "UPhysicsConstraintComponent";
     if (str_eq_c(name, is)) return true;
     SAY(l, at, "PUE0002: a " STR_FMT " is a %s in the match, which can't tell it from the others", STR_ARG(name), is);
     NOTE(l, "look for %s, or keep the ones meant in a UPROPERTY() TArray<%s*>", is, is);
@@ -2250,6 +2316,7 @@ static value wheel_call(lowering *l, const expr *call, const str n, const value 
 #include "scenes.inc"
 #include "colliders.inc"
 #include "plain.inc"
+#include "obstacles.inc"
 
 // ---------------------------------------------------------------------------
 // Calls
@@ -2702,7 +2769,7 @@ static void put_parts_of(sb *out, const decl *d, const spawn *s)
         for (int k = i + 1; k < s->sets.count; k++) again |= s->sets.items[k].of == d && str_eq(s->sets.items[k].name, one->name);
         if (again) continue;
         if (any) sb_put(out, ", ");
-        else sb_printf(out, ", " STR_FMT " { ", STR_ARG(d->name));
+        else sb_printf(out, ", %s { ", part_name(d));
         sb_printf(out, "%s = %s", safe(one->name), one->value);
         any = true;
     }
@@ -3277,6 +3344,13 @@ static void find_helpers(const lowering *l)
     }
 }
 
+// Whether `m` is one of the project's .purr files that C++ can't have, whose header says why
+static bool says_instead(lowering *l, const loc at, const method *m)
+{
+    if (m->instead) SAY(l, at, "PUE0007: %s", m->instead);
+    return m->instead;
+}
+
 static value call_reached(lowering *l, const expr *call, method *m, const value *on, const decl *seen, lents *lends)
 {
     method *const shown = view_call_of(m);
@@ -3300,6 +3374,7 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
         if (!takes_all(l, call, m, text(STR_FMT, STR_ARG(m->name)))) return lost(l);
         return made(m->returns->kind == K_VOID ? "" : default_of(l, m->returns, call->at), m->returns);
     }
+    if (says_instead(l, call->at, m)) return lost(l);
     if (!m->from && !(m->pure && over.count)) {
         SAY(l, call->at, "PUE0009: " STR_FMT "::" STR_FMT " has no body in the project's sources", STR_ARG(m->owner->name), STR_ARG(m->name));
         return lost(l);
@@ -3376,10 +3451,10 @@ static value vector_call(lowering *l, const expr *call, const value v, const str
     if (str_eq_c(n, "SizeSquared") || str_eq_c(n, "SquaredLength") || str_eq_c(n, "SizeSquared2D")) return made(text("Math.LengthSq(%s)", s), &t_float);
     if (str_eq_c(n, "GetSafeNormal") || flat) {
         if (!takes(l, call, 0, 1)) return lost(l);
-        const bool two = flat || v.type->kind == K_VEC2;
-        char *const its = text("UnrealSafeNormal%s(%s, %s)", two ? "2D" : "", s, call->args.count ? arg(l, call, 0, &t_float) : SHORTEST);
+        char *const its = text(flat ? "UnrealSafeNormal(float3(%s, 0), %s)" : v.type->kind == K_VEC2 ? "UnrealSafeNormal2D(%s, %s)" : "UnrealSafeNormal(%s, %s)", s,
+            call->args.count ? arg(l, call, 0, &t_float) : SHORTEST);
         unreal_sum_need(its, &l->sums);
-        return flat ? made(text("float3(%s, 0)", its), &t_vec3) : made(its, v.type);
+        return made(its, v.type);
     }
     if (str_eq_c(n, "IsZero")) return made(text("(%s == default)", wrap(v)), &t_bool);
     SAY(l, call->at, "PUE0002: simulated code can't call " STR_FMT "::" STR_FMT, STR_ARG(v.type->name), STR_ARG(n));
@@ -3388,12 +3463,20 @@ static value vector_call(lowering *l, const expr *call, const value v, const str
     return lost(l);
 }
 
-// Way.Normalize(): a vector's of length 1, a rotation's angles within half a turn. A vector too short to have a way stays as it is
+// An FQuat of length 1. One that's too short to be is no turn
+static char *unit_quat(lowering *l, const expr *call, const value on)
+{
+    char *const its = text("UnrealSafeTurn(%s, %s)", on.s, call->args.count ? arg(l, call, 0, &t_float) : SHORTEST);
+    unreal_sum_need(its, &l->sums);
+    return its;
+}
+
+// Way.Normalize(): a vector's of length 1, a rotation's angles within half a turn. Too short to have a way, an FVector stays as it is and an FVector2D is 0
 static value normalize_call(lowering *l, const expr *call, const value on)
 {
     const bool turn = on.type->kind == K_TURN, way = !turn && on.type->kind != K_QUAT;
     if (!takes(l, call, 0, turn ? 0 : 1) || !can_change(l, call->a->a, on)) return lost(l);
-    char *const to = text(turn ? "UnrealNormalized(%s)" : "Math.Normalize(%s)", on.s);
+    char *const to = on.type->kind == K_QUAT ? unit_quat(l, call, on) : text(turn ? "UnrealNormalized(%s)" : "Math.Normalize(%s)", on.s);
     unreal_sum_need(to, &l->sums);
     const char *does = way ? text("Math.LengthSq(%s) > %s", on.s, call->args.count ? arg(l, call, 0, &t_float) : SHORTEST) : NULL;
     if (way && l->line != call) {
@@ -3402,7 +3485,7 @@ static value normalize_call(lowering *l, const expr *call, const value on)
         does = name;
     }
     write_to(l, on);
-    put_change(l, call->at, on, "", way ? text(" = %s ? %s : %s", does, to, on.s) : text(" = %s", to));
+    put_change(l, call->at, on, "", way ? text(" = %s ? %s : %s", does, to, on.type->kind == K_VEC2 ? "float2(0)" : on.s) : text(" = %s", to));
     return !way || l->line == call ? made("", &t_void) : (value){.s = (char *)(uintptr_t)does, .type = &t_bool, .simple = true};
 }
 
@@ -3508,7 +3591,7 @@ static void put_change(lowering *l, const loc at, const value to, const char *be
         put(l, at, "%s", change(l, at, it, before, after));
         return;
     }
-    it.s = text("purrOther.%s", to.path);
+    it.s = *to.path ? text("purrOther.%s", to.path) : "purrOther"; // (A whole component, handed to a shared function)
     it.path = NULL;
     it.in = NULL;
     VEC(const part *) way = {0};
@@ -3521,14 +3604,15 @@ static void put_change(lowering *l, const loc at, const value to, const char *be
         one->outer = it.in;
         it.in = one;
     }
-    put_edit(l, at, str_to_cstr(to.of->name), to.entity, change(l, at, it, before, after));
+    put_edit(l, at, part_name(to.of), to.entity, change(l, at, it, before, after));
 }
 
 
 // What C++ makes a `t` of nothing
 static char *default_of(lowering *l, const type *t, const loc at)
 {
-    return is_mask(t) ? "0" : t->kind == K_STRUCT ? text("%s { }", type_name(l, t, at)) : t->kind == K_CHAR ? "'\\0'" : number(t) ? "0" : t->kind == K_BOOL ? "false" : t->kind == K_STRING ? "\"\"" : "default";
+    if (t->kind == K_STRUCT && t->of->plain_purr) return text("%s(0, 0, 0, 0)", t->of->plain_purr);
+    return is_mask(t) || is_area(t) ? "0" : t->kind == K_STRUCT ? text("%s { }", type_name(l, t, at)) : t->kind == K_CHAR ? "'\\0'" : number(t) ? "0" : t->kind == K_BOOL ? "false" : t->kind == K_STRING ? "\"\"" : "default";
 }
 
 static void lower_stmt(lowering *l, const stmt *s);
@@ -3588,6 +3672,8 @@ static value static_call(lowering *l, const expr *call, const expr *f)
             tell_spawns(l, d);
             return (value){.s = prefab_of(l, d), .type = t, .simple = true, .is_constant = true};
         }
+        value area;
+        if (area_class(l, call, of, &area)) return area;
     }
     if (str_eq_c(of, "Input")) return input_call(l, call, n);
     if (str_eq_c(of, "Algo")) return algo_call(l, call, n);
@@ -3673,7 +3759,7 @@ static value static_call(lowering *l, const expr *call, const expr *f)
 static value seen_as(lowering *l, const char *e, decl *d)
 {
     use(l, d);
-    value v = made(text("(%s.Has<" STR_FMT ">(%s) ? %s : default)", world(l, false), STR_ARG(d->name), e, e), pointer_to(d));
+    value v = made(text("(%s.Has<%s>(%s) ? %s : default)", world(l, false), part_name(d), e, e), pointer_to(d));
     v.asked = true;
     return v;
 }
@@ -3685,16 +3771,16 @@ static bool entity_call(lowering *l, const expr *call, const str n, const decl *
         const value found = lower_expr(l, call->args.items[0]);
         const bool those = found.type->kind == K_LIST && is_apart(found.type->item);
         if (found.type->kind != K_BAD && !those) {
-            SAY(l, call->at, "PUE0002: GetComponents gives simulated code an Actor's wheels, or its Physics Constraints: TArray<UPurrWheelComponent*> Wheels; GetComponents(Wheels);");
+            SAY(l, call->at, "PUE0002: GetComponents gives simulated code an Actor's wheels, its Physics Constraints or its Nav Modifiers: TArray<UPurrWheelComponent*> Wheels; GetComponents(Wheels);");
             NOTE(l, "a UPROPERTY names any other component, and FindComponentByClass finds it");
         }
         if (!those || !apart_own(l, call->at, found.type->item->name, found.type->item->of) || !can_change(l, call->args.items[0], found)) {
             *v = lost(l);
             return true;
         }
-        const bool wheels = is_wheel(found.type->item);
+        const bool wheels = is_wheel(found.type->item), modifiers = is_modifier(found.type->item);
         needs_apart(l, found.type->item->of);
-        put_change(l, call->at, found, "", text(" = %s(%s, %s)", wheels ? "UnrealWheelsOf" : "UnrealConstraintsOf", world(l, false), e ? e : me(l)));
+        put_change(l, call->at, found, "", text(" = %s(%s, %s)", wheels ? "UnrealWheelsOf" : modifiers ? "UnrealModifiersOf" : "UnrealConstraintsOf", world(l, false), e ? e : me(l)));
         *v = made("", &t_void);
         return true;
     }
@@ -3715,17 +3801,17 @@ static bool entity_call(lowering *l, const expr *call, const str n, const decl *
         return true;
     }
     if (call->type->of && call->type->of->apart) { // The first it has, as Unreal's gives
-        const bool wheel = call->type->of->wheel;
+        const bool wheel = call->type->of->wheel, modifier = call->type->of->modifier;
         if (!apart_own(l, call->at, call->type->of->name, call->type->of)) {
             *v = lost(l);
             return true;
         }
         needs_apart(l, call->type->of);
-        *v = made(text("%s(%s, %s)", wheel ? "UnrealWheelOf" : "UnrealConstraintOf", world(l, false), e ? e : me(l)), pointer_to(wheel ? l->wheel : l->constraint));
+        *v = made(text("%s(%s, %s)", wheel ? "UnrealWheelOf" : modifier ? "UnrealModifierOf" : "UnrealConstraintOf", world(l, false), e ? e : me(l)), pointer_to(wheel ? l->wheel : modifier ? l->modifier : l->constraint));
         return true;
     }
     if (!call->type->of || !call->type->of->component) {
-        SAY(l, call->at, "PUE0006: " STR_FMT " is this machine's: the match knows an Actor's USimulatedComponents, its UPurrBodyComponent, its UPurrAnimatorComponent, its UPurrWheelComponents and its UPhysicsConstraintComponents", STR_ARG(call->type->name));
+        SAY(l, call->at, "PUE0006: " STR_FMT " is this machine's: the match knows an Actor's USimulatedComponents, its UPurrBodyComponent, its UPurrAnimatorComponent, its UPurrWheelComponents, its UPhysicsConstraintComponents and its UNavModifierComponents", STR_ARG(call->type->name));
         *v = lost(l);
         return true;
     }
@@ -3890,7 +3976,7 @@ static value lower_call(lowering *l, const expr *e)
         if (on.row) on = *on.row;
         const type *t = on.type;
         if (t->kind == K_BAD) return lost(l);
-        if (str_eq_c(n, "Get") && !e->args.count && (t->kind == K_CLASS || t->kind == K_ASSET || t->kind == K_BODY || t->kind == K_ANIMATOR || (t->kind == K_OBJECT && t->of && !method_of(t->of, n))))
+        if (str_eq_c(n, "Get") && !e->args.count && (t->kind == K_CLASS || t->kind == K_ASSET || t->kind == K_BODY || t->kind == K_ANIMATOR || is_area(t) || (t->kind == K_OBJECT && t->of && !method_of(t->of, n))))
             return on; // A TObjectPtr's, or a TSubclassOf's
         if (t->kind == K_ASSET) return asset_call(l, e, n, &on);
         if (t->kind == K_LIST) return list_call(l, e, on, n);
@@ -3917,7 +4003,7 @@ static value lower_call(lowering *l, const expr *e)
             const unreal_sum *sum = unreal_sum_of(str_from("FQuat."), n);
             if (sum) return sum_call(l, e, sum, on.s);
             if (str_eq_c(n, "Rotator") && takes(l, e, 0, 0)) return turn_made(l, on.s);
-            if (str_eq_c(n, "GetNormalized") && takes(l, e, 0, 0)) return made(text("Math.Normalize(%s)", on.s), &t_quat);
+            if (str_eq_c(n, "GetNormalized") && takes(l, e, 0, 1)) return made(unit_quat(l, e, on), &t_quat);
             if (str_eq_c(n, "RotateVector") && takes(l, e, 1, 1)) return made(text("Math.Rotate(%s, %s)", on.s, arg(l, e, 0, &t_vec3)), &t_vec3);
             if (str_eq_c(n, "Inverse") || str_eq_c(n, "GetInverse")) return made(text("Math.Inverse(%s)", on.s), &t_quat);
             if (str_eq_c(n, "Vector") || str_eq_c(n, "GetForwardVector")) return made(text("Math.Rotate(%s, float3(1, 0, 0))", on.s), &t_vec3);
@@ -3965,9 +4051,11 @@ static value lower_call(lowering *l, const expr *e)
                 use(l, t->of);
                 return attach_call(l, e, on, t->of);
             }
+            if (says_volume(l, e->at, t, n)) return lost(l);
             if (is_wheel(t)) return wheel_call(l, e, n, on);
             if (is_collider(t)) return collider_call(l, e, n, on);
             if (is_scene(t)) return scene_call(l, e, n, on);
+            if (is_modifier(t)) return modifier_call(l, e, n, on);
             if (is_apart(t)) return constraint_call(l, e, n, on);
             decl *const of = own && l->m && t->of->face ? l->m->owner : t->of; // This Actor by an interface it implements
             use(l, of);
@@ -4050,6 +4138,11 @@ static value lower_call(lowering *l, const expr *e)
             SAY(l, e->at, "PUE0005: a wheel is only a wheel in simulated code, so there's nothing to Cast");
             if (is_wheel(v.type)) NOTE(l, "the Actor it's on is Wheel->GetOwner(), and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(e->type->name));
             else NOTE(l, "name the Actor's wheel, as Car->FrontLeft, or take its first: Car->FindComponentByClass<UPurrWheelComponent>()");
+            return lost(l);
+        }
+        if (is_modifier(v.type) || (e->type->of && e->type->of->modifier)) {
+            SAY(l, e->at, "PUE0005: a Nav Modifier is only that in simulated code, so there's nothing to Cast");
+            NOTE(l, "name it in a UPROPERTY of its Actor's, UPROPERTY() UNavModifierComponent* Modifier;, or take the Actor's first: Door->FindComponentByClass<UNavModifierComponent>(). The Actor it's on is Modifier->GetOwner()");
             return lost(l);
         }
         value sized;
@@ -4270,6 +4363,7 @@ static value lower_make(lowering *l, const expr *e)
             return lost(l);
         }
         sb out = {0};
+        const char *channels[4] = {"0", "0", "0", "0"}; // A Color's, which Purr writes in order
         sb_printf(&out, "%s {", decl_name(l, t->of));
         for (int i = 0; i < args; i++) {
             const field *f = e->names.count ? NULL : &t->of->fields.items[i];
@@ -4280,9 +4374,12 @@ static value lower_make(lowering *l, const expr *e)
                 SAY(l, e->args.items[i]->at, "PUE0007: " STR_FMT " has no '" STR_FMT "' simulated code can read", STR_ARG(t->of->name), STR_ARG(e->names.items[i]));
                 return lost(l);
             }
-            sb_printf(&out, "%s %s = %s", i ? "," : "", purr_of(f), arg(l, e, i, f->type));
+            char *const is = arg(l, e, i, f->type);
+            if (t->of->plain_purr) channels[strcspn("rgba", purr_of(f))] = is;
+            sb_printf(&out, "%s %s = %s", i ? "," : "", purr_of(f), is);
         }
         sb_put(&out, " }");
+        if (t->of->plain_purr) return made(text("%s(%s, %s, %s, %s)", t->of->plain_purr, channels[0], channels[1], channels[2], channels[3]), t);
         return made(out.data, t);
     }
     case K_LIST: {
@@ -4351,7 +4448,7 @@ static value lower_make(lowering *l, const expr *e)
 // `v` made a `to`, as (T)a, static_cast<T>(a) and T(a) are: an enum of a number and a number of an enum too
 static value cast_to(lowering *l, const value v, const type *to, const loc at)
 {
-    if (to->kind == K_ENUM && number(v.type)) {
+    if (to->kind == K_ENUM && !is_area(to) && number(v.type)) {
         const bool byte = str_eq_c(to->of->base, "uint8") || str_eq_c(to->of->base, "TEnumAsByte");
         char *end;
         const long is = strtol(v.s, &end, 0);
@@ -4359,7 +4456,7 @@ static value cast_to(lowering *l, const value v, const type *to, const loc at)
         char *const n = as(l, v, &t_int, at);
         return made(text(byte && !holds ? "%s(int(byte(%s)))" : "%s(%s)", type_name(l, to, at), n), to); // What a uint8 has left of 300
     }
-    if (v.type->kind == K_ENUM && number(to)) return made(text("%s(%s)", type_name(l, to, at), v.s), to);
+    if (v.type->kind == K_ENUM && !is_area(v.type) && number(to)) return made(text("%s(%s)", type_name(l, to, at), v.s), to);
     if (number(v.type) && number(to)) return made(v.exact && to->kind == K_FLOAT ? single(v.s) : text("%s(%s)", type_name(l, to, at), v.s), to);
     return widened(l, v, to, at);
 }
@@ -4442,6 +4539,7 @@ static value lower_operator(lowering *l, const expr *e, value a, value b, const 
     if (compares && (x->kind == K_NULL) != (y->kind == K_NULL) && (x->kind == K_OBJECT || y->kind == K_OBJECT || x->kind == K_CLASS || y->kind == K_CLASS || x->kind == K_ASSET || y->kind == K_ASSET)) {
         return is_there(l, y->kind == K_NULL ? a : b, sign[0] == '!');
     }
+    if (compares && (is_area(x) || is_area(y)) && (x->kind == K_NULL || y->kind == K_NULL)) return (value){.s = text("%s %s 0", wrap(is_area(x) ? a : b), sign), .type = &t_bool, .compound = true};
     if (compares && x->kind == K_LIST && same(x, y)) return same_lists(l, e, a, b, c == '!');
     if (compares && (x->kind == K_MAP || x->kind == K_SET) && same(x, y) && l->m && l->m == l->m->owner->same) return same_maps(l, e, a, b, c == '!');
     if (x->kind == K_STRING && y->kind == K_STRING && (is_fname(x) || is_fname(y))) { // Tag == TEXT("Red")
@@ -4682,6 +4780,7 @@ static value lower_unary(lowering *l, const expr *e)
         if (all.count) return function_call(l, &(expr){.kind = E_CALL, .at = e->at}, &all, &v);
     }
     if (op(e, "!") && (v.type->kind == K_CLASS || v.type->kind == K_ASSET || (v.type->kind == K_OBJECT && (v.fresh || v.asked)))) return is_there(l, v, false);
+    if (op(e, "!") && is_area(v.type)) return (value){.s = text("%s == 0", wrap(v)), .type = &t_bool, .compound = true};
     if (op(e, "!")) return made(text("!%s", wrap((value){.s = as(l, v, &t_bool, e->at), .compound = v.compound || number(v.type)})), &t_bool);
     if (v.type->kind == K_BAD) return lost(l);
     if (op(e, "+")) return number(v.type) && v.type->kind < K_INT ? made(v.s, &t_int) : v;
@@ -5025,6 +5124,10 @@ static void lower_change(lowering *l, const expr *e)
             if (v.s[0] && v.type->kind != K_BAD) put(l, e->at, "%s;", v.s);
             return;
         }
+    }
+    if (to.cut) {
+        set_cut(l, e, to);
+        return;
     }
     if (to.mask && e->kind != E_ASSIGN) {
         SAY(l, e->at, "PUE0005: a group is in the mask or not: set it to true or false");
@@ -5896,9 +5999,9 @@ static char *needs_of(const lowering *l, const method *m, const decl *of)
     for (int i = 0; i < all.count; i++) {
         const decl *d = all.items[i];
         const bool sets = has(n->sets.items, n->sets.count, d);
-        if (sets || has(n->reads.items, n->reads.count, d)) ADD("%s" STR_FMT " %s", sets ? "mut " : "", STR_ARG(d->name), self_of(l, d));
+        if (sets || has(n->reads.items, n->reads.count, d)) ADD("%s%s %s", sets ? "mut " : "", part_name(d), self_of(l, d));
     }
-    if (of && !(of == m->owner && out.len && (has(n->sets.items, n->sets.count, of) || has(n->reads.items, n->reads.count, of)))) ADD("with " STR_FMT, STR_ARG(of->name));
+    if (of && !(of == m->owner && out.len && (has(n->sets.items, n->sets.count, of) || has(n->reads.items, n->reads.count, of)))) ADD("with %s", part_name(of));
     if (!of && (n->bits & N_ENTITY)) ADD("Entity purrMe");
     if (n->bits & N_PLACE) ADD("%sTransform purrPlace", n->bits & N_PLACE_SET ? "mut " : "");
     if (n->bits & N_BODY) ADD("%sBox3D.Body purrBody", n->bits & N_BODY_SET ? "mut " : "");
@@ -5932,7 +6035,7 @@ static char *given_clause(const lowering *l, const method *m)
 static void put_takes(const lowering *l, sb *out, const method *m, const run_for *one, const bool comma)
 {
     sb all = {0};
-    sb_put(&all, m->called ? text("with " STR_FMT, STR_ARG(one->of->name)) : needs_of(l, m, one->of));
+    sb_put(&all, m->called ? text("with %s", part_name(one->of)) : needs_of(l, m, one->of));
     for (int i = 0; m->called && i < m->params.count; i++) {
         const type *t = m->params.items[i].type;
         bool had = !is_input(t);
@@ -5941,7 +6044,7 @@ static void put_takes(const lowering *l, sb *out, const method *m, const run_for
     }
     if (m->with_owner) sb_put(&all, ", with Owner");
     if (m->with_ownership) sb_put(&all, ", with ownership");
-    for (int i = 0; i < one->without.count; i++) sb_printf(&all, ", without " STR_FMT, STR_ARG(one->without.items[i]->name));
+    for (int i = 0; i < one->without.count; i++) sb_printf(&all, ", without %s", part_name(one->without.items[i]));
     sb_printf(out, "%s%s", comma ? ", " : "", all.data);
 }
 
@@ -6361,7 +6464,7 @@ static void put_members(lowering *l, const decl *d)
         }
         if (d->kind == D_STRUCT && holds_placed(f->type)) {
             SAY(l, f->at, "PUE0004: " STR_FMT " can't keep " STR_FMT ": a %s is named by the class that has it", STR_ARG(d->name), STR_ARG(f->name), placed_kind(f->type));
-            NOTE(l, "write UPROPERTY() U%sComponent* " STR_FMT "; in the ASimulatedActor, and keep that Actor here", holds_collider(f->type) ? "Primitive" : "Scene", STR_ARG(f->name));
+            NOTE(l, "write UPROPERTY() U%sComponent* " STR_FMT "; in the ASimulatedActor, and keep that Actor here", holds_modifier(f->type) ? "NavModifier" : holds_collider(f->type) ? "Primitive" : "Scene", STR_ARG(f->name));
             lose(l, f->at);
             return;
         }
@@ -6533,12 +6636,12 @@ static void put_types(lowering *l)
 {
     for (int i = 0; i < l->prog.decls.count; i++) {
         decl *d = l->prog.decls.items[i];
-        if (!d->used || d->is_input || d->apart) continue; // put_input writes the input, and put_physics a wheel and a constraint
+        if (!d->used || d->is_input || d->apart) continue; // put_input writes the input, put_physics a wheel and a constraint, and put_obstacles a Nav Modifier
         if (d->space) continue;
         if (d->asset && !d->parent) put_rows(l, d);
         if (d->purr) { // The package's: what the plugin finds it by, and its members
             if (l->said) sb_printf(&l->held, "own\t" STR_FMT "\t%s\n", STR_ARG(d->name), d->purr);
-            for (int k = 0; l->said && d->kind == D_STRUCT && k < d->fields.count; k++)
+            for (int k = 0; l->said && (d->kind == D_STRUCT || d->component) && k < d->fields.count; k++)
                 sb_printf(&l->held, STR_FMT "\t" STR_FMT "\t%s\n", STR_ARG(d->name), STR_ARG(d->fields.items[k].name), purr_of(&d->fields.items[k]));
             continue;
         }
@@ -6558,7 +6661,7 @@ static void put_types(lowering *l)
             check_made(l, d);
             for (int k = 0; k < d->fields.count; k++)
                 if (d->fields.items[k].named && (d->fields.items[k].constant || !d->asset)) put_constant(l, &d->fields.items[k], text(STR_FMT "_" STR_FMT, STR_ARG(d->name), STR_ARG(d->fields.items[k].name)));
-            if (d->kind != D_STRUCT) continue;
+            if (d->kind != D_STRUCT || d->plain_purr) continue;
             for (int k = 0; l->said && k < d->left.count; k++) sb_printf(&l->held, "left\t" STR_FMT "\t" STR_FMT "\n", STR_ARG(d->name), STR_ARG(d->left.items[k].name));
             put(l, d->at, "%s " STR_FMT, d->is_event ? "event" : "struct", STR_ARG(d->name));
             put_fields(l, d);
@@ -6899,7 +7002,7 @@ static void put_physics(lowering *l)
     if (l->said && l->asks_past && !l->sets_rewind) sb_put(&l->held, "rewinds\n"); // ...and it warns where none keeps its past
     put(l, (loc){0}, "event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)");
     put(l, (loc){0}, "{");
-    put(l, (loc){0}, "    physics.gravity = float3(0, 0, %g);", (double)l->gravity);
+    put(l, (loc){0}, "    physics.gravity = float3(0, 0, %.9g);", (double)l->gravity);
     put(l, (loc){0}, "    physics.contactSpeed = 300;");
     put(l, (loc){0}, "    physics.bounceSpeed = 100;");
     put(l, (loc){0}, "    physics.hitSpeed = 100;");
@@ -7324,6 +7427,10 @@ static bool state_method(const state_machine *sm, const expr *e, method **out)
         diag_note("move what both need to a method of its own, and call it from both");
         return false;
     }
+    if (m->instead) {
+        diag_error(e->at, "PUE0007: %s", m->instead);
+        return false;
+    }
     if (!m->from) {
         diag_error(e->at, "PUE0009: " STR_FMT "::" STR_FMT " has no body in the project's sources", STR_ARG(c), STR_ARG(n));
         return false;
@@ -7493,6 +7600,7 @@ static void pass(lowering *l, const unreal_game *game)
     // Before every class: a system that waits for it would else be put after those written between them, which don't
     find_life_spans(l);
     put_life_spans(l);
+    put_cuts(l);
     put_plains(l);
     put_tags(l);
     put_wheels_rescale(l);
@@ -7518,6 +7626,7 @@ static void pass(lowering *l, const unreal_game *game)
     put_physics(l);
     put_cars(l);
     put_avoidance(l);
+    put_obstacles(l);
     put_chunks(l);
     put_animators(l);
     put_helpers(l);
@@ -7746,6 +7855,23 @@ static void check_shown_wheel(const method *m, const tok *name)
     if (probed(name->at, "a wheel")) return;
     diag_error(name->at, "PUE0006: " STR_FMT " is what the match made its wheel with, and " STR_FMT " is this machine's: this changes nothing", STR_ARG(name->s), STR_ARG(m->name));
     say_where(m, text("%s(...)", setter), "");
+}
+
+// Box->bDynamicObstacle = false, Modifier->SetAreaClass(...) there, `name` what's after the arrow: this machine's NavMesh
+// alone hears of it, and the match finds its paths over its own
+static void check_shown_cut(const lowering *l, const method *m, const tok *name)
+{
+    const tok *const next = name + 1;
+    if (l->navigates && sets_cut(name->s, tok_is(next, "(")) && (tok_is(next, "(") || assigns(next))) say_nothing(m, name, "obstacle");
+}
+
+// ...of a component that simulated code names nowhere, or of a level's Nav Modifier Volume
+static void check_shown_cuts_of(const lowering *l, const method *m, const type *t, const tok *name)
+{
+    if (t->kind == K_OBJECT && (is_collider(t) || is_modifier(t))) check_shown_cut(l, m, name);
+    if (!l->navigates || !t->plain || !str_eq_c(t->name, "ANavModifierVolume") || !tok_is(name + 1, "(") || !str_eq_c(name->s, "SetAreaClass") || probed(name->at, "a Nav Modifier Volume")) return;
+    diag_error(name->at, "PUE0006: SetAreaClass changes this machine's NavMesh alone, and the match finds its paths over its own: it does nothing there");
+    diag_note("%s", volume_instead);
 }
 
 // Errors where a method Unreal runs, or one that it calls, changes what is the match's. Its body may be any C++, so it's
@@ -8015,8 +8141,14 @@ static void check_shown(const lowering *l, method *m)
             if (in->collider) {
                 bool known = !tok_is(next, "(") || sizes_one(name->s) || !collider_shows(name->s);
                 for (size_t i = 0; i < sizeof collider_calls / sizeof *collider_calls; i++) known |= str_eq_c(name->s, collider_calls[i]);
+                known |= is_cutting(name->s);
                 if (!known) showed(name->at, name->s, false, NULL);
                 if (in->used && (str_starts_with_c(name->s, "SetCollisionEnabled") || (l->sizes && sizes_one(name->s)))) say_nothing(m, name, "collision");
+                check_shown_cut(l, m, name);
+                break;
+            }
+            if (in->modifier) {
+                check_shown_cut(l, m, name);
                 break;
             }
             const field *f = field_of(in, name->s, NULL);
@@ -8041,6 +8173,7 @@ static void check_shown(const lowering *l, method *m)
                 break;
             }
             if (f->constant || unheld(f->type) || unasked(f) || (f->type->kind == K_OBJECT && (!f->type->of || !points_at(f->type->of)))) {
+                if (tok_is(next, "->") && next[1].kind == T_NAME) check_shown_cuts_of(l, m, f->type, next + 1);
                 if ((f->type->kind == K_OBJECT || unreals(f->type)) && tok_is(next, "->")) showed(name->at, f->name, false, NULL);
                 break;
             }
@@ -8276,8 +8409,9 @@ static void say_marked_apart(const decl *d)
     const tok *const end = cpp_past(d->body - 1);
     for (const tok *t = d->body; t < end; t = tok_is(t, "{") ? cpp_past(t) : t + 1) {
         if ((!tok_is(t, "SIMULATE") && !tok_is(t, "ON") && !tok_is(t, "COMMAND") && !tok_is(t, "VIEW_CALL")) || !tok_is(t + 1, "(")) continue;
-        diag_error(t->at, "PUE0003: " STR_FMT " is a %s, which has no code of its own in the match: " STR_FMT " is for a method of its Actor's", STR_ARG(d->name), d->wheel ? "wheel" : d->constraint ? "Physics Constraint" : d->scene ? "component of Unreal's" : "collision component", STR_ARG(t->s));
+        diag_error(t->at, "PUE0003: " STR_FMT " is a %s, which has no code of its own in the match: " STR_FMT " is for a method of its Actor's", STR_ARG(d->name), d->wheel ? "wheel" : d->constraint ? "Physics Constraint" : d->modifier ? "Nav Modifier" : d->scene ? "component of Unreal's" : "collision component", STR_ARG(t->s));
         if (d->wheel) diag_note("write it in the ASimulatedActor that has the wheel, or in a USimulatedComponent beside it, and call the wheel there: FrontLeft->SetSteerAngle(30)");
+        else if (d->modifier) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Modifier->SetAreaClass(UNavArea_Null::StaticClass())");
         else if (d->scene) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Muzzle->GetComponentLocation(). One with code of the match's derives from USimulatedComponent");
         else if (d->collider) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision)");
         else diag_note("write it in the ASimulatedActor that has the constraint, or in a USimulatedComponent beside it, and call the constraint there: Hinge->BreakConstraint()");
@@ -8287,7 +8421,7 @@ static void say_marked_apart(const decl *d)
 bool unreal_lower(source *sources, const int count, const unreal_game *game, unreal_match *made)
 {
     lowering l = {.sources = sources, .source_count = count, .physics = game->physics, .animator = game->animator, .lives = game->life_spans, .uses_center = game->centered, .gravity = game->gravity, .objects = game->objects,
-        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .avoids = game->avoids};
+        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .avoids = game->avoids, .obstacles = game->obstacles};
     const int had = diag_error_count();
     // What every simulated class derives from is a component of each too, so a pointer to it is to any of them
     decl *root = NEW(decl);
@@ -8304,6 +8438,12 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
     l.constraint = NEW(decl);
     *l.constraint = (decl){.kind = D_CLASS, .name = str_from("UPhysicsConstraintComponent"), .parsed = true, .constraint = true, .apart = true};
     vec_push(l.prog.decls, l.constraint);
+    l.modifier = NEW(decl);
+    *l.modifier = (decl){.kind = D_CLASS, .name = str_from("UNavModifierComponent"), .parsed = true, .modifier = true, .apart = true};
+    vec_push(l.prog.decls, l.modifier);
+    l.area = NEW(decl);
+    *l.area = (decl){.kind = D_ENUM, .name = str_from("TSubclassOf<UNavArea>"), .parsed = true, .area = true}; // As no code can name it
+    vec_push(l.prog.decls, l.area);
     for (size_t i = 0; i < sizeof collider_names / sizeof *collider_names; i++) {
         decl *const one = NEW(decl);
         *one = (decl){.kind = D_CLASS, .name = str_from(collider_names[i]), .parsed = true, .collider = true, .apart = true};
@@ -8317,7 +8457,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         if (!i) l.scene = one;
     }
     l.collider->parent = l.scene; // A pointer to a component takes one
-    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s%s%s", mesh_types, baked_types, way_types, mask_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
+    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s%s", matrix_makers, math_library(), collision_types, obstacle_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s%s%s", mesh_types, baked_types, way_types, mask_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
     for (size_t i = 0; i < sizeof headers / sizeof *headers; i++) {
         l.prog.names_purr = i > 3; // The methods of a transform's, a curve's and a Timeline's are lowered, and what the others have is purr's
         source *own = NEW(source);
@@ -8339,15 +8479,17 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
     }
     cpp_scanned(&l.prog);
     l.prog.names_purr = l.prog.shares = false;
+    color_is_purrs(&l);
     for (int i = 0; i < l.prog.decls.count; i++) {
         decl *d = l.prog.decls.items[i];
         d->component = d == part || (d->kind == D_CLASS && derives(&l.prog, d, "USimulatedComponent"));
         d->simulated = d == root || d->component || (d->kind == D_CLASS && derives(&l.prog, d, "ASimulatedActor"));
         d->wheel = d == l.wheel || (d->kind == D_CLASS && derives(&l.prog, d, "UPurrWheelComponent"));
         d->constraint = d == l.constraint || (d->kind == D_CLASS && derives(&l.prog, d, "UPhysicsConstraintComponent"));
+        d->modifier = d == l.modifier || (d->kind == D_CLASS && derives(&l.prog, d, "UNavModifierComponent"));
         for (size_t k = 0; !d->collider && d->kind == D_CLASS && k < sizeof collider_names / sizeof *collider_names; k++) d->collider = derives(&l.prog, d, collider_names[k]);
         for (size_t k = 0; !d->scene && !d->wheel && !d->constraint && !d->collider && d->kind == D_CLASS && k < sizeof scene_names / sizeof *scene_names; k++) d->scene = derives(&l.prog, d, scene_names[k]);
-        d->apart = d->wheel || d->constraint || d->collider || d->scene;
+        d->apart = d->wheel || d->constraint || d->collider || d->scene || d->modifier;
         d->is_event = d->kind == D_STRUCT && derives(&l.prog, d, "FMatchEvent");
         for (int k = 1; d->kind == D_STRUCT && k < d->bases.count; k++) // One made in the editor that a graph sends is a table's row too
             d->is_event |= str_eq_c(d->bases.items[k], "FMatchEvent");

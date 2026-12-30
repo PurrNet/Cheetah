@@ -25,6 +25,7 @@
 #include "Engine/SCS_Node.h"
 #include "Engine/TimelineTemplate.h"
 #include "Engine/SimpleConstructionScript.h"
+#include "NavModifierComponent.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PurrAnimator.h"
 #include "PurrAssetRows.h"
@@ -850,6 +851,10 @@ FString FPurrBlueprints::Text(const FWritten& Class, FNodes& Nodes) const
 			else if (Node->ComponentClass && Node->ComponentClass->IsChildOf(USceneComponent::StaticClass())) // In the match where a graph asks where it is, moves it, or turns its collision off or on
 			{
 				Put(FString::Printf(TEXT("	UPROPERTY() %s* %s;"), FPurrBodies::TypeOf(Node->ComponentClass), *Purr::CodeName(Node->GetVariableName().ToString())));
+			}
+			else if (Node->ComponentClass && Node->ComponentClass->IsChildOf(UNavModifierComponent::StaticClass()))
+			{
+				Put(FString::Printf(TEXT("	UPROPERTY() UNavModifierComponent* %s;"), *Purr::CodeName(Node->GetVariableName().ToString())));
 			}
 			else if (Node->ComponentClass && Node->ComponentClass->IsChildOf(USimulatedComponent::StaticClass()))
 			{

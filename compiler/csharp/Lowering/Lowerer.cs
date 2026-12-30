@@ -486,6 +486,8 @@ namespace PurrNet.Cheetah.CSharp
                 return CarDriveEnum;
             if (IsPurrApi(symbol))
                 return symbol.Name;
+            if (NodeOf(symbol) is string component) // (Lowerer.Godot.Components.cs)
+                return component;
             symbol = Import(symbol);
             var of = SpaceOf(symbol);
             return of.Length == 0 || of == space ? PurrName(symbol) : of + "." + PurrName(symbol);
@@ -557,7 +559,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Types `purr unity` generated from `.purr` files: Purr declares them already.
         static bool IsGenerated(ISymbol symbol) =>
-            NamespaceUnder(symbol.ContainingNamespace, "PurrNet.Cheetah.Game");
+            NamespaceUnder(symbol.ContainingNamespace, "PurrNet.Cheetah.Game") || NodeOf(symbol as INamedTypeSymbol ?? symbol.ContainingType) != null;
 
         // Where each line came from: the C# being lowered when it was written, by namespace and line in it.
         Location here;
@@ -663,11 +665,10 @@ namespace PurrNet.Cheetah.CSharp
         // Null for any other type
         static string NavigationWords(ITypeSymbol type, string said, string member = null)
         {
-            if (type?.ContainingNamespace?.ToDisplayString() != "UnityEngine.AI")
+            if (type?.ContainingNamespace?.ToDisplayString() != "UnityEngine.AI" || IsNavMeshObstacle(type)) // (an obstacle is the match's: Unity.Agents)
                 return null;
             return $"{said} is Unity's own navigation, which every machine would work out differently. "
                 + (type.Name == "NavMeshAgent" ? "Use a PurrNavMeshAgent, which has the same members: right-click the NavMeshAgent in the Inspector and pick Make Simulated (PurrNavMeshAgent), then write `PurrNavMeshAgent` here"
-                    : type.Name == "NavMeshObstacle" ? "The match's agents go around each other, but not around obstacles. Bake the NavMesh around what doesn't move"
                     : member == "avoidancePredictionTime" ? "How far ahead the match's agents look for each other is always the same. Remove this line"
                     : member == "pathfindingIterationsPerFrame" ? "The match finds a whole path in the tick that asks for it. Remove this line"
                     : "In a [Simulate] method, ask the baked NavMesh with `Navigation.FindPath(transform.position, goal, corners);`, `Navigation.Nearest` or `Navigation.Raycast`, or send a PurrNavMeshAgent there");

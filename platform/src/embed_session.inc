@@ -123,21 +123,23 @@ static void take_players(const bool telling)
 
 static void look_at_session(void)
 {
+    // The match this machine is in: the one that was told, another, or none. One that changes hands meanwhile is the same
+    const purr_session_status s = purr_session_status_of(purr_run_session);
+    const uint64_t match = purr_session_data_generation(purr_run_session);
+    const bool connected = s.client.state == PURR_SESSION_CONNECTED, moving = purr_session_changing_hands(purr_run_session);
+    const bool stays = tells.in && (connected || moving) && tells.connects == purr_run_connects;
+
     // The matches that ended. An ask whose own one is: that was its join, or the room it couldn't open
     purr_disconnect_reason why;
     for (const char *message; (message = purr_session_next_gone(purr_run_session, &purr_run_gone_heard, &why)) != NULL;) {
-        tell(PURR_EMBED_SESSION_DISCONNECTED, (uint32_t)why, message);
+        tell(PURR_EMBED_SESSION_DISCONNECTED, (uint32_t)why, message)->ok = stays;
         for (uint32_t i = 0; i < tells.ask_count;) {
             if ((int32_t)(purr_run_gone_heard - tells.asks[i].gone) > 0) ask_over(i, false, why, message);
             else i++;
         }
     }
 
-    // The match this machine is in: another than was told, or none. One that changes hands meanwhile is the same
-    const purr_session_status s = purr_session_status_of(purr_run_session);
-    const uint64_t match = purr_session_data_generation(purr_run_session);
-    const bool connected = s.client.state == PURR_SESSION_CONNECTED, moving = purr_session_changing_hands(purr_run_session);
-    if (tells.in && ((!connected && !moving) || tells.connects != purr_run_connects)) {
+    if (!stays) {
         tells.in = false;
         tells.player_count = 0u;
     }

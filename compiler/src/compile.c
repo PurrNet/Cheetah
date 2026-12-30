@@ -447,20 +447,31 @@ static bool put_schedule(const program *prog, const char *name, const char *meas
     return ok;
 }
 
-// What the libraries declare, as JSON, with the files each of the host's languages is told it by. False after saying all
-// that one of them can't have
+// What the libraries declare, as JSON, with the files each of the host's languages is told it by, and what of it the
+// language can't have. False once what's wrong is said
 static bool print_bindings(const program *prog, const codegen_options *opts, sb *out)
 {
     shared_texts texts = {0};
-    shared_api api = {0};
+    shared_api api = {0}, nodes = {0};
     const bool script = opts->bindings_gdscript || opts->bindings_typescript;
+    size_t len = 0;
+    const char *taken = opts->bindings_taken ? read_file(opts->bindings_taken, &len) : NULL;
+    if (opts->bindings_taken && !taken) {
+        say_error("can't read '%s', the names --taken gives; check that it exists and is readable", opts->bindings_taken);
+        return false;
+    }
     if (script) {
-        shared_find(&api, prog, opts->bindings_gdscript ? SHARED_GDSCRIPT : SHARED_TYPESCRIPT);
+        shared_find(&api, prog, opts->bindings_gdscript ? SHARED_GDSCRIPT : SHARED_TYPESCRIPT, taken);
+        api.csharp_nodes = opts->bindings_csharp_nodes;
         script_api_texts(&api, &texts);
     }
     if (opts->bindings_csharp) {
         sb csharp = {0};
-        csharp_data_print(prog, &csharp, CSHARP_GODOT);
+        if (opts->bindings_csharp_nodes) {
+            shared_find(&nodes, prog, SHARED_CSHARP, taken);
+            csharp_node_texts(&nodes, &texts);
+        }
+        csharp_data_print(prog, &csharp, CSHARP_GODOT, opts->bindings_csharp_nodes ? &nodes : NULL);
         vec_push(texts, ((shared_text){"PurrShared.g.cs", csharp.data ? csharp.data : ""}));
     }
     if (diag_error_count()) return false;
@@ -678,7 +689,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     if (!named.name) named.name = path_stem(inputs[0].path);
     if (schedule && opts->csharp_data) {
         csharp_data_print(prog, schedule, opts->unity_helpers ? CSHARP_UNITY_HELPERS :
-                          opts->bindings ? CSHARP_GODOT : CSHARP_STANDALONE);
+                          opts->bindings ? CSHARP_GODOT : CSHARP_STANDALONE, NULL);
         return diag_error_count() == 0;
     }
     if (schedule && opts->unreal_api) {
@@ -709,7 +720,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         // Even a first component-only recovery needs C#-valid types. Keep no signatures
         // from the reduced program, which lacks the game's own functions.
         sb ignored = {0};
-        csharp_data_print(prog, components_only ? &ignored : &helpers, CSHARP_UNITY_HELPERS);
+        csharp_data_print(prog, components_only ? &ignored : &helpers, CSHARP_UNITY_HELPERS, NULL);
         if (diag_error_count()) return false;
     }
     if (opts->baked_hulls && !opts->declarations_only && !opts->build_program) baked_shapes_check(prog, opts->baked_hulls);

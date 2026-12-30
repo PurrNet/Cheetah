@@ -40,7 +40,7 @@ const runs = (program, ...words) => new Promise((done) => {
 const library = join(here, "..", "..", "..", "unreal", "Purr", "Source", "Purr", "Simulated");
 // What Project Settings hand over for a fixture that shoots at the past, and the editor for one whose level attaches Actors or
 // whose classes hold themselves
-const settings = { ...Object.fromEntries(["rewind", "rewind-waits", "waits-input"].map((name) => [name, ["--max-rewind", "0.5"]])), rows: ["--attached"], "constraints-asked": ["--constraints"], "avoids-asked": ["--avoidance"], spawner: ["--library-class", "APurrPlayerSpawner"] };
+const settings = { ...Object.fromEntries(["rewind", "rewind-waits", "waits-input"].map((name) => [name, ["--max-rewind", "0.5"]])), rows: ["--attached"], "constraints-asked": ["--constraints"], "avoids-asked": ["--avoidance"], "obstacles-asked": ["--obstacles"], "obstacles-channels": ["--obstacles"], "obstacles-off": ["--obstacles"], "obstacles-doors": ["--obstacles", "--avoidance"], spawner: ["--library-class", "APurrPlayerSpawner"] };
 let failed = false;
 const fail = (what, said) => {
     failed = true;
@@ -107,8 +107,9 @@ async function lower(name) {
     // The editor writes a class's prefab, with what its constructor sets. Here each has what its fields declare, where rig.purr has none
     const lines = readFileSync(join(out, "game.fields"), "utf8").split("\n").map((line) => line.split("\t"));
     const classes = lines.filter((words) => words[0] === "class"), lives = lines.filter((words) => words[0] === "life").map((words) => words[1]);
+    const theirs = new Map(lines.filter((words) => words[0] === "own").map((words) => [words[1], words[2]])); // A component of a .purr file's, by its name there
     const prefabs = join(out, "classes.purr"), rig = join(source, "rig.purr"), written = existsSync(rig) ? readFileSync(rig, "utf8") : "";
-    writeFileSync(prefabs, classes.filter(([, name]) => !written.includes(`prefab Class_${name}\n`) && !written.includes(`prefab Class_${name}\r`)).map(([, name, parts]) => `prefab Class_${name} { ${parts.trim().split(" ").join("; ")};${parts.split(" ").some((part) => lives.includes(part)) ? " UnrealLifeSpan;" : ""} Transform; }\n`).join(""));
+    writeFileSync(prefabs, classes.filter(([, name]) => !written.includes(`prefab Class_${name}\n`) && !written.includes(`prefab Class_${name}\r`)).map(([, name, parts]) => `prefab Class_${name} { ${parts.trim().split(" ").map((part) => theirs.get(part) ?? part).join("; ")};${parts.split(" ").some((part) => lives.includes(part)) ? " UnrealLifeSpan;" : ""} Transform; }\n`).join(""));
     // ...and how far each Input Action's value goes, by the project's assets
     const actions = lines.filter((words) => words[0] === "action" || (words[0] === "asset" && words.length === 3)).map((words) => words.at(-1));
     if (actions.length) writeFileSync(join(out, "actions.purr"), `namespace UnrealActionLimits\n{\n${actions.map((field) => `    const float ${field} = 1.0;\n`).join("")}}\n`);
@@ -147,7 +148,7 @@ async function lower(name) {
         copyFileSync(rig, join(out, "rig.purr"));
         if (existsSync(baked)) copyFileSync(baked, join(out, "rig.purrbake"));
         rmSync(join(out, "c"), { recursive: true, force: true });
-        const played = await runs(resolve(installed), "run", out, "--frames", ["cars", "constraints", "paths"].includes(name) ? "480" : readFileSync(join(out, "game.purr"), "utf8").includes("Box3D.") ? "130" : { waits: "40", timers: "120", lifespans: "40", chunks: "80", animator: "130" }[name] ?? "12");
+        const played = await runs(resolve(installed), "run", out, "--frames", ["cars", "constraints", "paths", "obstacles-doors"].includes(name) ? "480" : readFileSync(join(out, "game.purr"), "utf8").includes("Box3D.") ? "130" : { waits: "40", timers: "120", lifespans: "40", chunks: "80", animator: "130", "obstacles-code": "40", "obstacles-asked": "40" }[name] ?? "12");
         if (played.code !== 0) return fail(name, played.said);
         // Each can be a Consensus room, the default, which a match that begins by calling native code can't
         const made = join(out, ".purr", "native-debug", "gen");
@@ -261,18 +262,43 @@ if (!only || only.includes("headers")) {
     share(1, "Box.purr:2:");
     has("Source/Assets/Private/Boxes/Crates.purr.h", "FCratesBox"); // The last that was right
     put("Source/Assets/Private/Boxes/Box.purr", "int Loose() { return 1; }\n");
-    share(1, "C++ can't have what is shared outside a namespace", "namespace Combat;");
+    share(0);
+    if (existsSync(join(source, "Assets", "Private", "Boxes", "Crates.purr.h"))) fail("headers", "  it left the header of a namespace that's gone, beside what is in none");
     put("Source/Assets/Private/Boxes/Box.purr", "namespace Match;\nint Loose() { return 1; }\n");
-    share(1, "C++ has 'Match' for itself", "rename the namespace");
+    share(0);
+    has("Source/Assets/Private/Boxes/Match.purr.h", "#error \"namespace Match isn't in C++: C++ has 'Match' for itself. Rename the namespace.\"");
     put("Source/Assets/Private/Boxes/Box.purr", "namespace Crates { int One() { return 1; } }\nnamespace crates { int Two() { return 1; } }\n");
-    share(1, "crates.Two: C++ can't have the namespace crates beside Crates, as their files have one name", "rename one of them");
+    share(0);
+    has("Source/Assets/Private/Boxes/Crates.purr.h", "int32 One()", "// namespace crates isn't in C++: C++ can't have the namespace crates beside Crates, as their files have one name");
     put("Source/Assets/Private/Boxes/Box.purr", "namespace Crates.Small;\nstruct Box { int size; }\nint One(int most = 2) { return 1; }\n");
     share(0);
     has("Source/Assets/Private/Boxes/Crates.Small.purr.h", '#include "Crates.Small.purr.generated.h"', "FCratesSmallBox", 'Category = "Crates|Small"', "namespace Crates::Small\n{",
         'TEXT("Crates::Small::One")', 'meta = (Purr = "Crates.Small")', "class ASSETS_API UCratesSmallFunctions", "return Crates::Small::One(most);");
     put("Source/Assets/Private/Boxes/Box.purr", "namespace Crates;\nstruct Box { int size; }\n");
     put("Source/Assets/Private/Boxes/Crates.purr.h", "// Mine\n");
-    share(1, "Crates.purr.h isn't purr's", "rename your file, or the namespace");
+    share(1, "Crates.purr.h isn't purr's", "rename your file, or Crates");
+    rmSync(join(source, "Assets", "Private", "Boxes", "Crates.purr.h"));
+    // A component in no namespace has a header of its own, and takes the namespaces' with it
+    put("Source/Assets/Private/Boxes/Box.purr", "component Spin { Crates.Box box; Entity<Crates.Lid> lid; }\n");
+    put("Source/Assets/Private/Boxes/Crates.purr", "namespace Crates;\nstruct Box { int size; }\ncomponent Lid { bool shut; }\nvoid Shut(mut Lid lid, Lid other) { lid.shut = !other.shut; }\n");
+    share(0);
+    has("Source/Assets/Private/Boxes/Spin.purr.h", '#include "Crates.purr.h"', '#include "Spin.purr.generated.h"', "class ASSETS_API UPurrSpin : public USimulatedComponent", 'DisplayName = "Spin"', 'Purr = "Spin"', "FCratesBox box;");
+    has("Source/Assets/Private/Boxes/Crates.purr.h", "class ASSETS_API UCratesLid : public USimulatedComponent", "void Shut(UCratesLid* lid, const UCratesLid* other)");
+    put("Source/Assets/Private/Boxes/Box.purr", "component Crates { int size; }\n");
+    share(0);
+    has("Source/Assets/Private/Boxes/Crates.purr.h", "// UPurrCrates: Crates of Box.purr, line 1, isn't in C++: C++ can't have it beside the namespace Crates.");
+    if (existsSync(join(source, "Assets", "Private", "Boxes", "Spin.purr.h"))) fail("headers", "  it left the header of a component that's gone");
+    // What runs on what only a level makes, or hears what only C++ sends, is nothing to say here
+    put("Source/Assets/Private/Boxes/Box.purr", "component Spin { int turns; }\nevent Struck { int by; }\ncomponent Hit { Entity<Spin> on; int seen; }\n[Tick]\nsystem Look(mut Hit hit, World world) { if (world.Has<Hit>(hit.on)) hit.seen++; }\nevent(Struck struck) Hear(mut Hit hit) { hit.seen += struck.by; }\n");
+    share(0);
+    // No component takes the name of a class the plugin has
+    rmSync(join(source, "Assets", "Private", "Boxes", "Crates.purr"));
+    const plugin = join(here, "..", "..", "..", "unreal", "Purr", "Source");
+    const classes = new Set(readdirSync(plugin, { recursive: true }).filter((file) => /\.(h|cpp)$/.test(file)).flatMap((file) => [...readFileSync(join(plugin, file), "utf8").matchAll(/^class (?:\w+_API )?UPurr(\w+)[^;]*$/gm)].map((one) => one[1])));
+    if (classes.size < 10) fail("headers", `  the plugin has only ${classes.size} classes named UPurr...`);
+    put("Source/Assets/Private/Boxes/Box.purr", [...classes].map((name) => `component ${name} { int size; }\n`).join(""));
+    share(0);
+    for (const name of classes) has(`Source/Assets/Private/Boxes/${name}.purr.h`, `the plugin has a 'UPurr${name}' of its own. Rename it, or put it in a namespace.`);
     rmSync(join(source, "Assets"), { recursive: true });
     put("Source/Other.purr", "namespace Other;\nint One() { return 1; }\n");
     share(1, "Source/Other.purr is in no C++ module", "Source/<your game>/Other.purr");

@@ -105,8 +105,8 @@ component Sleeper
 
 // Unity's `enabled` of a Sleeper: Sleeper_Disabled while it is false, which its [Simulate] and [View] methods
 // leave out; Sleeper_Unstarted while it was never on (Unity sent it no `Start`)
-component Sleeper_Disabled { }
-[Sparse] component Sleeper_Unstarted { }
+[TickEnd] component Sleeper_Disabled { }
+[Sparse, TickEnd] component Sleeper_Unstarted { }
 
 event(EarlySpawned) Sleeper_OnEarlySpawned(Sleeper sleeper, mut World world, without UnityEngine.Inactive)
 {
@@ -235,8 +235,8 @@ struct PurrHeard
 // Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
 namespace UnityEngine
 {
-    [Sparse] component InactiveSelf { }
-    component Inactive { }
+    [Sparse, TickEnd] component InactiveSelf { }
+    [TickEnd] component Inactive { }
     [Sparse] component Unawoken { }
     event Enabling { }
     event Disabling { }

@@ -1,0 +1,24 @@
+Portcullis.cpp:29:11: error: PUE0006: bDynamicObstacle changes the match's obstacle, and BeginPlay is this machine's: it does nothing here
+   29 | 	Unnamed->bDynamicObstacle = true;
+      | 	         ^
+      = note: write it in an ON(Spawned) method
+Portcullis.cpp:30:8: error: PUE0006: SetAreaClass changes the match's obstacle, and BeginPlay is this machine's: it does nothing here
+   30 | 	Sand->SetAreaClass(UNavArea_Null::StaticClass());
+      | 	      ^
+      = note: write it in an ON(Spawned) method
+Portcullis.cpp:31:10: error: PUE0006: SetAreaClass changes this machine's NavMesh alone, and the match finds its paths over its own: it does nothing there
+   31 | 	Volume->SetAreaClass(UNavArea_Null::StaticClass());
+      | 	        ^
+      = note: put a Nav Modifier component on a simulated Actor with a box as big as the volume, and write Modifier->SetAreaClass(UNavArea_Null::StaticClass()) there
+Portcullis.cpp:45:7: error: PUE0006: FailsafeExtent changes the match's obstacle, and Tick is this machine's: it does nothing here
+   45 | 	Mud->FailsafeExtent = FVector(20);
+      | 	     ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Portcullis.cpp:46:7: error: PUE0006: SetAreaClass changes the match's obstacle, and Tick is this machine's: it does nothing here
+   46 | 	Mud->SetAreaClass(nullptr);
+      | 	     ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Portcullis.cpp:47:2: error: PUE0006: Tick is this machine's, and what Shut changes (its obstacle) is the match's, which writes over this
+   47 | 	Shut(bShown);
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand

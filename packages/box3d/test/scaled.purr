@@ -12,6 +12,8 @@ singleton Scaled
     Entity part;
     Entity wheel; // Sized by the code that spawned it
     float wheelSeen;
+    Entity cart; // On a wheel of its own and one that's a part, on ground of its own
+    Entity cartWheel;
 }
 
 component Kept { }
@@ -62,6 +64,12 @@ event(EarlySpawned) Setup(with Main, mut Scaled all, mut World world)
                       Wheel { radius = 0.5, suspensionDistance = 0.25 }, one);
     all.wheelSeen = world.Get<Wheel>(all.wheel).radius;
     world.Edit<Wheel>(all.wheel, wheel) { wheel.radius = 0.7; }
+    // A cart twice as large, which comes to rest on its two wheels
+    Spawn(Body { type = BodyType.Static, position = float3(200, -0.5, 0) }, Box { size = float3(20, 1, 20) });
+    all.cart = Spawn(Transform { localPosition = float3(200, 1, 0), localScale = float3(2, 2, 2) }, Body { position = float3(200, 1, 0), mass = 300 },
+                     BodySettings { lockRotationX = true, lockRotationY = true, lockRotationZ = true }, Box { size = float3(0.5, 0.1, 1) },
+                     Wheel { radius = 0.2, center = float3(0, 0, 0.4) }, one);
+    all.cartWheel = Spawn(Transform { localScale = float3(2, 2, 2) }, Part { of = all.cart }, Wheel { radius = 0.2, center = float3(0, 0, -0.4) }, one);
     // One under another, whose scale in the world is the product
     Spawn(Holder, Transform { localPosition = float3(90, 50, 0), localRotation = turned, localScale = float3(2, 2, 2) });
 }

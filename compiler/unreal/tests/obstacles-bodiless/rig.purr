@@ -1,0 +1,18 @@
+// What the editor writes of a sluice, whose gate starts as no obstacle
+prefab PurrWheels0
+{
+    ASluice { Gate = PurrShape0 };
+    entity PurrShape0 { UPrimitiveComponent { Which = 1 }; UnrealCuts { Area = -1 }; }
+    entity PurrObstacle0
+    {
+        Transform;
+        Navigation.Obstacle { enabled = false, size = float3(0.4, 2, 2.4), under = false, zUp = true, avoided = false, carves = true, onlyStationary = false, moveThreshold = 0.1, timeToStationary = 0.2 };
+        UnrealCut { Of = PurrShape0, By = PurrShape0 };
+    }
+}
+
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Navigation.Surfaces { all = [Navigation.Surface { baked = Navigation.Baked.Nav_Rig, cutBy = 1, step = 0.35 }] });
+    Spawn(PurrWheels0, ASimulatedActor, Transform { localPosition = float3(400, 100, 0) });
+}

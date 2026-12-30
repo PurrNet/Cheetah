@@ -1,0 +1,68 @@
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+using PurrNet.Cheetah.Game.Duel;
+
+public struct Struck : IEvent
+{
+    public DuelPlayer By;
+    public Stats Now;
+    public List<DuelPlayer> Them;
+}
+
+// Test-only (purr_godot_placed_csharp): knight.gd in C#. It holds the components of .purr files: read, changed, handed to
+// their functions, looked for, kept in a list and a dictionary, and handed on in an event.
+public partial class PlacedKnight : SimulatedIdentity
+{
+    [Export] public DuelPlayer Foe;
+    [Export] public DuelPlayer Mate;
+    [Export] public PackedScene Bullet;
+    public int Ticks;
+    public float Armor;
+    public bool Living;
+    public int Count;
+    public List<DuelPlayer> All = new();
+    public Dictionary<int, DuelPlayer> ByTeam = new();
+    public DuelPlayer Facing;
+
+    [Local] public DuelPlayer HeardBy;
+    [Local] public float HeardArmor;
+    [Local] public int HeardOf;
+    [Local] public DuelPlayer Turned, TurnedTo;
+
+    [Simulate]
+    void Tick()
+    {
+        Ticks++;
+        if (Foe == null || Mate == null) return;
+        Living = Duel.Alive(Foe);
+        Duel.Harden(Foe, 0.25f);
+        Foe.stats.armor += 0.25f;
+        Armor = Foe.stats.armor;
+        Duel.Heal(Mate, 1, Team.Red);
+        Count = 0;
+        foreach (var one in FindAll<DuelPlayer>()) Count++;
+        All.Clear();
+        All.Add(Foe);
+        All.Add(Mate);
+        ByTeam[4] = Mate;
+        Facing = Ticks % 2 == 0 ? Mate : Foe;
+        if (Ticks == 3)
+        {
+            var bullet = Bullet.Instantiate<PlacedBullet>();
+            AddSibling(bullet);
+        }
+        this.Send(new Struck { By = Foe, Now = Foe.stats, Them = new List<DuelPlayer>(All) });
+    }
+
+    [On<Struck>, Local]
+    void OnStruck(Struck s)
+    {
+        HeardBy = s.By;
+        HeardArmor = s.Now.armor;
+        HeardOf = s.Them.Count == 2 && s.Them[0] == Foe && s.Them[1] == Mate ? 2 : 0;
+    }
+
+    [OnChanged(nameof(Facing)), Local]
+    void OnTurned(DuelPlayer old, DuelPlayer now) => (Turned, TurnedTo) = (old, now);
+}

@@ -1,0 +1,16 @@
+6:13 The match's is 3D: for a 2D game, keep a `Navigation.NavMesh` that code makes in a field
+12:32 `affect_navigation_mesh` is a bool. This is an int.
+13:16 `velocity` is a Vector3, which has no `w`.
+14:14 `radius` is a float, which has no `x`.
+15:18 `vertices` is an Array[Vector3]. This is an Array[int].
+16:7 Set all of `avoidance_enabled` at once: `wall.avoidance_enabled = ...`.
+17:7 `set_navigation_map()` of a NavigationObstacle3D isn't part of the match. The match has no maps and no RIDs: each obstacle is in the way on every ground it stands on.
+18:14 `get_radius()` of a NavigationObstacle3D takes no arguments. Write `wall.radius`.
+19:7 `set_avoidance_layer_value()` of a NavigationObstacle3D takes a layer's number, from 1 to 32, and whether it's on it.
+20:6 code can set its `enabled` and `navigation_layers`. For ground that code makes, write `Navigation.set_ground(
+23:35 `NavigationObstacle3D.new()` makes a node that the match hasn't got. For an obstacle that code makes, write `Navigation.set_obstacle(self, shape)`
+27:13 `Navigation.set_obstacle(node, shape)` takes a simulated node and a `Navigation.Obstacle`: `var shape := Navigation.Obstacle.new()`
+30:13 `Navigation.set_ground(node, mesh[, radius])` takes a simulated node
+37:16 `wall.vertices` hands out a copy, so this changes nothing of the obstacle. Change an array of your own and set that: `wall.vertices = corners`.
+38:7 Set all of `vertices` at once: `wall.vertices = ...`.
+39:7 `set_height()` of a NavigationObstacle3D takes one value. Write `wall.height = ...`.

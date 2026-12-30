@@ -1,0 +1,56 @@
+// What the editor writes of these (PurrBuild.cpp, PurrObstacles.cpp): each component that cuts the NavMesh has an entity of
+// its own under its Actor's, with where it is and how big, in meters with y up. The code changes what they cut by, so each
+// says whose it is. The slab is solid: only the large agent's NavMesh, whose Runtime Generation is Dynamic, has it in it
+prefab PurrWheels0
+{
+    ABarrier { Leaf = PurrShape0, Slab = PurrShape1, Kinds = [-1, 2] };
+    entity PurrShape0 { USceneComponent { Which = 1 }; UPrimitiveComponent { Which = 1, Size = float3(20, 120, 100) }; UnrealSized { kind = 1 }; UnrealCuts { On = true, Area = -1 }; }
+    entity PurrShape1 { USceneComponent { Which = 2, At = float3(-300, 200, 0) }; UPrimitiveComponent { Which = 2, Size = float3(0, 0, 0) }; UnrealSized; UnrealCuts; }
+    entity PurrObstacle0
+    {
+        Transform;
+        Navigation.Obstacle { size = float3(0.4, 2, 2.4), under = false, zUp = true, avoided = false, carves = true, onlyStationary = false, moveThreshold = 0.1, timeToStationary = 0.2 };
+        UnrealCut { Of = PurrShape0, By = PurrShape0 };
+    }
+    entity PurrObstacle1
+    {
+        Transform { localPosition = float3(-300, 200, 0) };
+        Navigation.Obstacle { size = float3(2.4, 2, 0.4), kinds = 2, steps = true, zUp = true, avoided = false, carves = true, onlyStationary = false, moveThreshold = 0.1, timeToStationary = 0.2 };
+        UnrealCut { Of = PurrShape1 };
+        UnrealSolid { Blocks = 0x44 };
+    }
+}
+prefab PurrWheels1
+{
+    ATarPit { Tar = PurrModifier0, Pool = PurrShape0 };
+    entity PurrShape0 { USceneComponent { Which = 3, Kept = 1 }; UPrimitiveComponent { Which = 3, Size = float3(110, 0, 0) }; UnrealSized { kind = 2 }; UnrealCuts; }
+    entity PurrModifier0 { UNavModifierComponent { Which = 4 }; UnrealCuts { On = true, Area = 2 }; }
+    entity PurrObstacle0
+    {
+        Transform;
+        Navigation.Obstacle { size = float3(2.2, 2.2, 2.2), area = 1, under = true, zUp = true, avoided = false, carves = true, onlyStationary = false, moveThreshold = 0.1, timeToStationary = 0.2 };
+        UnrealCut { Of = PurrShape0, By = PurrModifier0, Form = 1 };
+    }
+}
+
+const int UnrealNavClass_UNavArea_Obstacle = 2;
+
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Navigation.Surfaces { all = [Navigation.Surface { baked = Navigation.Baked.Nav_Rig, cutBy = 1, step = 0.35 }, Navigation.Surface { baked = Navigation.Baked.Nav_Rig_Large, cutBy = 3, step = 0.35 }] });
+    Entity pit = Spawn(PurrWheels1, ASimulatedActor, Transform { localPosition = float3(700, 300, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Sphere { radius = 110, density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF }, Box3D.FollowsScale { unreal = true },
+        UnrealPiece { Which = 3, mask = 0x400000003FFFFFFF, density = 0.001 });
+    Spawn(PurrWheels0, ASimulatedActor, ABarrier { Pit = pit }, Transform { localPosition = float3(400, 100, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(40, 240, 200), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF }, Box3D.FollowsScale { unreal = true },
+        UnrealPiece { Which = 1, mask = 0x400000003FFFFFFF, density = 0.001 }, UnrealShapes, PurrParts { Which = 0 });
+}
+
+component PurrParts { int Which; }
+
+event(EarlySpawned) PurrAddParts(with PurrParts, mut World world)
+{
+    Entity part0 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(240, 40, 200), offset = float3(-300, 200, 0), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF },
+        UnrealPiece { Which = 2, mask = 0x400000003FFFFFFF, density = 0.001 }, Box3D.FollowsScale { of = this, unreal = true });
+    world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); }
+}

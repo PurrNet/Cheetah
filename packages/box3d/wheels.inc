@@ -71,6 +71,13 @@ _Static_assert(sizeof(tire) == 20 && offsetof(wheel, category) == 128 && offseto
                    && offsetof(wheel, ground) == 272 && sizeof(wheel) == 288,
                "Wheel ABI changed");
 
+// A whole row, as purr_rows_get and purr_rows_set have it: in a game with MadeAt or FollowsScale each wheel has the scale it
+// was sized by after all of the above (madeAtX), which nothing here goes by
+typedef struct wheel_whole {
+    wheel w;
+    purr_float3 made_at;
+} wheel_whole;
+
 enum { TIRE_SLIPS, TIRE_FIRM }; // WheelTire
 enum { WHEEL_HOLDS_FORWARD = 1, WHEEL_HOLDS_SIDEWAYS = 2 };
 // Its small steps are to be all the wheels'; every wheel is to have its share worked out again; and its own share was
@@ -508,12 +515,12 @@ static void look_at_wheels(purr_rows *rows, const size_t ids)
         // No body falls asleep on a wheel that turns (roll_vehicle, stand_still), so code set it turning since
         const bool turns = spin[i] != 0 && !(b3AbsFloat(spin[i]) * wheel_radius(radius[i]) <= v->still);
         if (!known || scenery || turns) {
-            wheel w;
-            purr_rows_get(rows, 1, i, &w);
-            if (turns && fitted(&w)) stirs = true;
-            if (!known && !quiet(&w)) stirs = true;
+            wheel_whole its;
+            purr_rows_get(rows, 1, i, &its);
+            if (turns && fitted(&its.w)) stirs = true;
+            if (!known && !quiet(&its.w)) stirs = true;
             else chunk->quiet++;
-            if (!stirs && scenery) stirs = scenery_stirs(&w, body, body_of(active, body));
+            if (!stirs && scenery) stirs = scenery_stirs(&its.w, body, body_of(active, body));
         }
         if (stirs) {
             v->asleep = false;
@@ -1564,11 +1571,11 @@ static inline int32_t lane_after(const rolling *r, const size_t lane)
 // sleeps with, so nothing written in the same tick wakes it in the next
 static void stand_still(purr_rows *rows, const uint32_t at)
 {
-    wheel w;
-    purr_rows_get(rows, 0, at, &w);
-    w.settled = wheel_settled(&w);
-    w.spin = w.turned_by = 0;
-    purr_rows_set(rows, 0, at, &w);
+    wheel_whole its;
+    purr_rows_get(rows, 0, at, &its);
+    its.w.settled = wheel_settled(&its.w);
+    its.w.spin = its.w.turned_by = 0;
+    purr_rows_set(rows, 0, at, &its);
 }
 
 // The systems WriteWheels and WriteWheelParts, through the same rows again: how the step left each, and what's set of it

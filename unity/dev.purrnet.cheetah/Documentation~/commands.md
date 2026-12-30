@@ -114,8 +114,8 @@ without stopping gets to. A headless test can run hundreds of frames between tic
 and wait for its result in the match, with a timeout.
 
 **Two commands can run in the same tick.** If the first calls `AddComponent(new Note { ... })`,
-the addition takes effect at the end of that tick. A second command can run in order and still
-find no note with `TryGetComponent`. For an immediate purchase, calculate the remaining balance
+it can use the note at once, but the rest of the match has it from the end of that tick. A second
+command can run in order and still find no note with `TryGetComponent`. For an immediate purchase, calculate the remaining balance
 before adding the note. For a separate purchase, wait until the note exists and check it again
 in the purchase handler.
 
