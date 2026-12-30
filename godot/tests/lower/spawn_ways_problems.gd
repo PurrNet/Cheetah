@@ -57,20 +57,19 @@ func _left_out(_delta: float) -> void:
 #@simulate
 func _tree(_delta: float) -> void:
 	var one := SCENE.instantiate() as SpawnWaysProblems
-	get_tree().root.add_child(one)
+	get_tree().root.add_sibling(one)
 	var two := SCENE.instantiate() as SpawnWaysProblems
-	get_tree().current_scene.add_child(two)
+	owner.add_sibling(two)
 	var three := SCENE.instantiate() as SpawnWaysProblems
-	owner.add_child(three)
+	hp.owner.add_child(three)
 
 
 #@simulate
 func _later(_delta: float) -> void:
+	add_child.call_deferred(target)
 	var one := SCENE.instantiate() as SpawnWaysProblems
-	add_child.call_deferred(one)
-	var two := SCENE.instantiate() as SpawnWaysProblems
-	target.call_deferred("add_sibling", two)
-	target = two
+	add_child(one)
+	target.call_deferred("add_sibling", one)
 
 
 #@simulate

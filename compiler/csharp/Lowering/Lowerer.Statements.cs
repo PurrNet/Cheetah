@@ -317,7 +317,7 @@ namespace PurrNet.Cheetah.CSharp
             switch (s)
             {
                 case ExpressionStatementSyntax e when KeptLine(e.Expression) is string kept: // (Identity.Statics)
-                    return kept;
+                    return KeptParts(e.Expression) is string parts ? "{ " + kept + " " + parts + " }" : kept;
                 case ExpressionStatementSyntax e when IsCollectionStatement(e.Expression) || IsCapacitySet(e.Expression) || Strip(e.Expression) is InvocationExpressionSyntax whole && IsWholeArrayCall(model.GetSymbolInfo(whole).Symbol as IMethodSymbol):
                     return null;
                 case ReturnStatementSyntax r when IsLoopReturn(r):

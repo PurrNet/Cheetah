@@ -240,6 +240,18 @@ made under another as the game runs), the Output shows the same words as an erro
 Moving a node under any other node means what it did before.
 :::
 
+:::godot
+A new node is kept from the start where you add it to the root: `get_tree().root.add_child(made)`. One that a kept node adds with
+`add_child` or `add_sibling` stays too. To have it go with the scene the match has now, write
+`get_tree().current_scene.add_child(made)`.
+:::
+
+:::godot-csharp
+A new node is kept from the start where you add it to the root: `GetTree().Root.AddChild(made)`. One that a kept node adds with
+`AddChild` or `AddSibling` stays too. To have it go with the scene the match has now, write
+`GetTree().CurrentScene.AddChild(made)`.
+:::
+
 :::unreal
 `Match::Keep(this)` keeps an Actor when another level is opened. Unreal has no call of its own for this. The Actor leaves its level,
 and the plugin spawns it in each level after. The copy the next level brings destroys itself:
@@ -538,16 +550,17 @@ stops the build.
 
 :::godot
 A scene is named by its path (`"res://level_2.tscn"`) or given as a `PackedScene` (an `@export var` set in the
-Inspector, or `preload("res://level_2.tscn")`). A path written in the code that isn't a scene of the project stops the
-build. A path worked out as the game runs is one of the project's scenes with a simulated node in it (not one whose
+Inspector, or `preload("res://level_2.tscn")`). Each node changes to the scene in its own field, so two portals can lead to
+two levels. A path written in the code that isn't a scene of the project stops the build. A path worked out as the game runs is one of the project's scenes with a simulated node in it (not one whose
 root is a simulated node, which is a scene code instantiates); one that names no such scene prints an error and
 changes nothing. `reload_current_scene()` loads the scene the match last changed to, at first the main scene.
 :::
 
 :::godot-csharp
 A scene is named by its path (`"res://level_2.tscn"`) or given as a `PackedScene` (an `[Export]` field set in the
-Inspector, or `GD.Load<PackedScene>("res://level_2.tscn")`). A path written in the code that isn't a scene of the
-project stops the build. A path worked out as the game runs is one of the project's scenes with a simulated node in it
+Inspector, or `GD.Load<PackedScene>("res://level_2.tscn")`). Each node changes to the scene in its own field, so two portals
+can lead to two levels, and it's a value like any other: `ChangeSceneToPacked(Levels[i])`, `ChangeSceneToPacked(won ? Next : Shop)`.
+A path written in the code that isn't a scene of the project stops the build. A path worked out as the game runs is one of the project's scenes with a simulated node in it
 (not one whose root is a simulated node, which is a scene code instantiates); one that names no such scene prints an
 error and changes nothing. `ReloadCurrentScene()` loads the scene the match last changed to, at first the main scene.
 :::
@@ -643,8 +656,8 @@ func _spawning(_delta: float) -> void:
 	wave = 1 + int(Match.time_since_level_load / 30.0)   # a wave each 30 seconds of this level
 ```
 
-The scene's nodes as this machine holds them, `current_scene` itself, its children and its other members, are an
-error in simulated code that says what to write: find a scene's nodes with `Simulated.find_all(Type)`.
+Add a node to the scene with `get_tree().current_scene.add_child(made)`, and find its nodes with `Simulated.find_all(Type)`. The
+scene's children as this machine holds them, and its other members, are an error in simulated code that says what to write.
 :::
 
 :::godot-csharp
@@ -670,8 +683,8 @@ public partial class Waves : SimulatedIdentity
 }
 ```
 
-The scene's nodes as this machine holds them, `CurrentScene` itself, its children and its other members, are an
-error in simulated code that says what to write: find a scene's nodes with `FindAll<T>()`.
+Add a node to the scene with `GetTree().CurrentScene.AddChild(made)`, and find its nodes with `FindAll<T>()`. The scene's children
+as this machine holds them, and its other members, are an error in simulated code that says what to write.
 :::
 
 :::godot godot-csharp

@@ -3,13 +3,13 @@
 34:2 `made` is in the scene already, so `add_child(made)` can't add it. To put it under another node, use `made.reparent(parent, false)`.
 44:2 `made` may be in the scene here or not: a line above adds it at times, and `add_child(made)` adds it at others. Set it up above the first line that adds it, or below the last.
 52:11 `made` isn't in the match before it's added. Move this line after `add_child(made)`.
-60:18 `get_tree().root` is this machine's node, which simulated code doesn't hold. Use `add_sibling(one)` to add `one` beside this node, or `add_child(one)` to add it under this one.
-62:27 `get_tree().current_scene` is this machine's node, which simulated code doesn't hold. Use `add_sibling(two)` to add `two` beside this node, or `add_child(two)` to add it under this one.
-64:8 `owner` is this machine's node, which simulated code doesn't hold. Use `add_sibling(three)` to add `three` beside this node, or `add_child(three)` to add it under this one.
-70:12 `add_child.call_deferred(one)` waits for this machine's frame. Write `add_child(one)`: the match adds the node as the tick ends.
-72:9 `target.call_deferred("add_sibling", two)` waits for this machine's frame. Write `target.add_sibling(two)`: the match adds the node as the tick ends.
-78:17 Keep the node that `instantiate()` makes in a `var` of its own: `var made := scene.instantiate() as Enemy`, then `add_child(made)`. From there on it is a node as any other (`target = made`).
-79:2 `add_child(target)` takes a node that this function instantiates: `var made := scene.instantiate() as Enemy`, then `add_child(made)`. To put a node of the match under another, use `target.reparent(parent, false)`.
-80:2 Type the scene root, e.g. `add_child(scene.instantiate() as Enemy)`.
-81:6 Type the scene root, e.g. `var made := scene.instantiate() as Enemy`.
-83:9 `target.add_child(target)` takes a node that this function instantiates: `var made := scene.instantiate() as Enemy`, then `add_child(made)`. To put a node of the match under another, use `target.reparent(parent, false)`.
+60:18 Nothing can be beside `get_tree().root`. Use `get_tree().root.add_child(one)`.
+62:8 `owner` is the root of a scene, and what's beside that isn't part of it. Use `owner.add_child(two)`, or `get_tree().root.add_child(two)` to keep `two` when the scene changes.
+64:2 `hp` isn't a node of the match, so it has no `owner` here.
+69:12 `add_child.call_deferred(target)` takes a node that this function instantiates: `var made := scene.instantiate() as Enemy`, then `add_child(made)`. To put a node of the match under another, use `target.reparent(parent, false)`.
+72:9 `one` is in the scene already, so `target.call_deferred("add_sibling", one)` can't add it. To put it under another node, use `one.reparent(parent, false)`.
+77:17 Keep the node that `instantiate()` makes in a `var` of its own: `var made := scene.instantiate() as Enemy`, then `add_child(made)`. From there on it is a node as any other (`target = made`).
+78:2 `add_child(target)` takes a node that this function instantiates: `var made := scene.instantiate() as Enemy`, then `add_child(made)`. To put a node of the match under another, use `target.reparent(parent, false)`.
+79:2 Type the scene root, e.g. `add_child(scene.instantiate() as Enemy)`.
+80:6 Type the scene root, e.g. `var made := scene.instantiate() as Enemy`.
+82:9 `target.add_child(target)` takes a node that this function instantiates: `var made := scene.instantiate() as Enemy`, then `add_child(made)`. To put a node of the match under another, use `target.reparent(parent, false)`.

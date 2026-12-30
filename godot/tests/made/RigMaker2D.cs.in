@@ -79,7 +79,7 @@ public partial class RigMaker2D : SimulatedIdentity2D
         // Off the wall's layers, and on them as its scene has it
         var f = Crate.Instantiate<RigCrate2D>();
         f.Position = new Vector2(0, 180);
-        AddSibling(f);
+        GetTree().Root.AddChild(f);
         f.Kind = 6;
         f.CollisionLayer = 8;
         f.SetCollisionMaskValue(2, false);
@@ -88,13 +88,13 @@ public partial class RigMaker2D : SimulatedIdentity2D
         f.LinearVelocity = new Vector2(40, 0);
         var g = Crate.Instantiate<RigCrate2D>();
         g.Position = new Vector2(0, 210);
-        AddSibling(g);
+        Owner.AddChild(g);
         g.Kind = 7;
         g.LinearVelocity = new Vector2(40, 0);
         // A character, going on from there
         var h = Hero.Instantiate<RigHero2D>();
         h.Position = new Vector2(0, 420);
-        AddSibling(h);
+        GetTree().CurrentScene.AddChild(h);
         h.Kind = 10;
         h.Velocity = new Vector2(10, 0);
         h.Velocity += new Vector2(10, 0);
@@ -105,7 +105,7 @@ public partial class RigMaker2D : SimulatedIdentity2D
         k.Kind = Layer + 3;
         Layer++;
         k.Launch(new Vector2(10, 0));
-        AddSibling(k);
+        CallDeferred(MethodName.AddSibling, k);
         Launched = k.Launch(new Vector2(10, 0));
         // A few, put once they're added
         for (int i = 0; i < 3; i++)

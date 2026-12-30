@@ -69,7 +69,7 @@ namespace PurrNet.Cheetah.CSharp
             var receiver = ReceiverOf(call);
             bool self = SelfEntity(receiver, code);
             var type = self ? (ITypeSymbol)code.Identity : model.GetTypeInfo(receiver).Type;
-            if (IsGodotBodyNode(made) || type == null || IsGodotBodyNode(type) || method.Name == "AddSibling" && IsGodotComponent(type) || !(self ? IsIdentity(type) : IsGodotEntityValue(receiver)))
+            if (IsGodotBodyNode(made) || type == null || IsGodotBodyNode(type) || GodotAddsBy(call, method) == "AddSibling" && IsGodotComponent(type) || !(self ? IsIdentity(type) : IsGodotEntityValue(receiver)))
                 return null;
             return GodotHierarchyEntity(call, receiver, false);
         }
@@ -78,24 +78,34 @@ namespace PurrNet.Cheetah.CSharp
         // asked of the World); another's is asked of the World.
         void GodotLearnHierarchy(Facts f, InvocationExpressionSyntax call, IMethodSymbol method, bool self)
         {
+            string adds = GodotAddsBy(call, method);
             if (GodotAddedNode(call, method) is ExpressionSyntax node)   // (GodotAddedTo)
             {
+                if (GodotTreeOf(ReceiverOf(call), f.Model, out var owned) is var tree && tree != GodotTree.None)   // (GodotAboveTree)
+                {
+                    if (tree == GodotTree.Owner)
+                    {
+                        f.World = Access.Write;
+                        f.Entity |= SelfEntity(owned, f);
+                    }
+                    return;
+                }
                 var made = GodotInstantiates(node, f.Model, out var its) ? its : f.Model.GetTypeInfo(node).Type;
                 var of = self ? f.Identity : f.Model.GetTypeInfo(ReceiverOf(call)).Type;
-                bool under = !IsGodotBodyNode(made) && !IsGodotBodyNode(of) && !(method.Name == "AddSibling" && IsGodotComponent(of));
+                bool under = !IsGodotBodyNode(made) && !IsGodotBodyNode(of) && !(adds == "AddSibling" && IsGodotComponent(of));
                 if (under && GodotIsMade(node, f.Model) != GodotMade.Never)   // (Godot.PutUnder, Godot.PutBeside)
                 {
                     f.World = Access.Write;
                     f.Entity |= self;
                 }
-                else if (method.Name == "AddSibling")
+                else if (adds == "AddSibling")
                     return;
             }
-            if (method.Name is "Reparent" or "AddChild")
+            if (method.Name == "Reparent" || adds == "AddChild")
             {
                 if (self)
                     f.Entity = true;
-                if (method.Name == "AddChild" && GodotAddedNode(call, method) is ExpressionSyntax added && SelfEntity(added, f))
+                if (adds == "AddChild" && GodotAddedNode(call, method) is ExpressionSyntax added && SelfEntity(added, f))
                     f.Entity = true;
                 return;
             }
@@ -141,6 +151,8 @@ namespace PurrNet.Cheetah.CSharp
             if (code == null || !IsGodotHierarchyCall(method))
                 return null;
             var receiver = ReceiverOf(call);
+            if (method.Name == "AddChild" && GodotTreeOf(receiver, model, out _) != GodotTree.None) // (what a scene is made into goes there: Godot.Tree)
+                return GodotUnfinishedSpawn(call, method.Name);
             bool self = SelfEntity(receiver, code);
             if (!self && !IsGodotEntityValue(receiver))
                 return null;
