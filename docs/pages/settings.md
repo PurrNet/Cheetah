@@ -218,6 +218,7 @@ export default defineConfig({
 | `hostMigration` | Host migration. It works in Player Hosted rooms | `false` |
 | `propagateOwnership` | Propagate ownership | `true` |
 | `authenticator` | Who may join: the module of your `MatchAuthenticator`, like `"./src/auth.ts"`. A dedicated server built with `purr-server` uses the same one | anyone can join |
+| `telemetry` | Sends PurrNet anonymous usage data ([Telemetry](telemetry.md)) | `true` |
 | `title` | The game's name | the name in `package.json` |
 :::
 

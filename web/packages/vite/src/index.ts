@@ -26,6 +26,7 @@ import { PROFILED, PROFILER, PROFILER_PAGE, PROFILER_PLACES, profilerPage, profi
 import { SCHEDULE, schedulePage, scheduleRefused, threadHints } from "./schedule.js";
 import { isRange, LATE_JOINERS, PREDICTIONS, settingOrigins, simulationSettings } from "./settings.js";
 import { prepareShared, sharedFile, type Shared } from "./shared.js";
+import { Telemetry } from "./telemetry.js";
 import { findPurr, webCommandError } from "./toolchain.js";
 
 export {
@@ -93,10 +94,15 @@ export interface PurrOptions {
      * Without it, anyone can join. Dedicated servers built with purr-server use the same one.
      */
     readonly authenticator?: string;
+    /**
+     * Sends PurrNet anonymous usage data, such as Cheetah's version and how many players a match has. Never names, room
+     * codes or anything a player types. The built game sends it too. Default: true.
+     */
+    readonly telemetry?: boolean;
 }
 
 const MODES = ["debug", "release", "distribution"] as const;
-const OPTIONS = ["out", "mode", "purr", "title", "tickRate", "maxPlayers", "timeout", "lateJoiners", "lateJoinLimit", "maxRewind", "prediction", "predictionRange", "earlyInputs", "hostMigration", "propagateOwnership", "authenticator"];
+const OPTIONS = ["out", "mode", "purr", "title", "tickRate", "maxPlayers", "timeout", "lateJoiners", "lateJoinLimit", "maxRewind", "prediction", "predictionRange", "earlyInputs", "hostMigration", "propagateOwnership", "authenticator", "telemetry"];
 
 // The dev server's page hears its game's program fail (@purrnet/cheetah's `purr:failure` event, PWB0005) and says
 // so to the server, which puts it in the terminal and that page's overlay (a build's error is in every page's); and
@@ -143,6 +149,7 @@ const VITE_DENIES = [".env", ".env.*", "*.{crt,pem,key,p12,pfx,cer,der}", ".npmr
 
 export default function purr(options: PurrOptions = {}): Plugin {
     check(options);
+    const telemetry = new Telemetry(options.telemetry !== false);
     let config: ResolvedConfig;
     const modeFor = (command: "build" | "serve") => options.mode ?? (command === "build" ? "distribution" : "debug");
     let out = "";
@@ -581,7 +588,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
             const output = resolve(user.root ?? process.cwd(), options.out ?? "src/game");
             const deny = [...(user.server?.fs?.deny ? [] : VITE_DENIES), PUBLISHED_GAME]; // Vite adds these to the project's own
             return {
-                define: { __PURR_CONSOLE__: modeFor(env.command) === "debug" },
+                define: { __PURR_CONSOLE__: modeFor(env.command) === "debug", __PURR_TELEMETRY__: telemetry.page(env.command) },
                 // What purr writes is the plugin's to tell the page of, once (notifyReload). Vite watching it would put the
                 // same build in a second time, and load the page again for the last build's program, gone from the folder.
                 server: { fs: { deny }, ...(user.server?.watch === null ? {} : { watch: { ignored: [(path: string) => inside(resolve(path), output)] } }) },
@@ -676,6 +683,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
 
         configureServer(dev) {
             server = dev;
+            sayStarted(telemetry, dev.config.logger);
             if (modeFor("serve") === "debug") {
                 edits = new Edits(dirname(generated), text => logger.warn(prefixed(text), { timestamp: true }));
                 edits.serve(dev, notifyReload);
@@ -781,6 +789,14 @@ export default function purr(options: PurrOptions = {}): Plugin {
     };
 }
 
+// Once a process: a change of the Vite config starts its server again
+let saidStarted = false;
+function sayStarted(telemetry: Telemetry, logger: Logger | undefined): void {
+    if (saidStarted) return;
+    saidStarted = true;
+    void telemetry.started(text => logger?.info(text));
+}
+
 function check(options: PurrOptions): void {
     if (!options || typeof options !== "object") {
         throw new Error(prefixed(`purr() needs an options object, like purr({ title: "My game" }), not ${String(options)}`));
@@ -829,6 +845,9 @@ function check(options: PurrOptions): void {
     }
     if (options.propagateOwnership !== undefined && typeof options.propagateOwnership !== "boolean") {
         throw new Error(prefixed(`purr({ propagateOwnership }) must be true or false, not ${JSON.stringify(options.propagateOwnership)}`));
+    }
+    if (options.telemetry !== undefined && typeof options.telemetry !== "boolean") {
+        throw new Error(prefixed(`purr({ telemetry }) must be true or false, not ${JSON.stringify(options.telemetry)}`));
     }
     if (options.title !== undefined && (typeof options.title !== "string" || !options.title.trim())) {
         throw new Error(prefixed(`purr({ title }) must be a non-empty string, not ${JSON.stringify(options.title)}`));
