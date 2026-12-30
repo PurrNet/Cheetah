@@ -68,6 +68,8 @@ add_test(NAME purrc_sparse_masks_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_sparse_masks/game.c"
         "-DSCENE_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_sparse_rows/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/sparse_masks_codegen.cmake")
+purr_e2e_test(sparse_search) # A search for each entity of a system that keeps which of them pass its filter
+purr_test_parallel_work(purrc_e2e_sparse_search 1u)
 purr_e2e_test(sparse_cache) # Cached sparse selections invalidate after deferred structural changes and world restores
 set(PURR_SPARSE_CACHE_DIR "${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_sparse_cache")
 # The private tests include generated game.c in their one test translation
@@ -3802,6 +3804,11 @@ if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS AND CMAKE_GENERATOR MATCHE
         COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DE2E=${CMAKE_CURRENT_SOURCE_DIR}/e2e"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purrc_quick_forms" -P "${CMAKE_CURRENT_SOURCE_DIR}/quick_forms_codegen.cmake")
     set_tests_properties(purrc_quick_forms_codegen PROPERTIES TIMEOUT 120)
+    # A system whose sparse filter few entities pass has its short task, which can search (sparse_search_codegen.cmake)
+    add_test(NAME purrc_sparse_search_codegen
+        COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DE2E=${CMAKE_CURRENT_SOURCE_DIR}/e2e"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purrc_sparse_search" -P "${CMAKE_CURRENT_SOURCE_DIR}/sparse_search_codegen.cmake")
+    set_tests_properties(purrc_sparse_search_codegen PROPERTIES TIMEOUT 120)
     # A system that queues changes goes through its tables, its queue sorted after (rows_queue_codegen.cmake)
     add_test(NAME purrc_rows_queue_codegen
         COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purrc_rows_queue"
