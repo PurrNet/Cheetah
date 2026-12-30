@@ -14928,12 +14928,15 @@ static const char *blend_worlds(const decl *d, const bool verified)
     return !blend_reads_heap(d) ? "" : verified ? ", purr_vprev, purr_verified" : ", purr_prev, purr_w";
 }
 
+static int comp_stored_count(const gen *g, int c);
+
 // Whether a view draws component `d` of a far entity (predictionRange, Prediction.Owned) from the confirmed worlds
 // (gen_far_drawn): every component with a value. The predicted world has it as an older confirmed tick had it, up to
 // FAR_STALE_SECONDS older (purr_game.near_same).
 static bool far_drawn(const gen *g, const decl *d)
 {
-    return predicts_near(g) && !d->is_local && d->fields.count > 0 && comp_lanes(d) > 0;
+    return predicts_near(g) && !d->is_local && d->fields.count > 0 && comp_lanes(d) > 0
+        && comp_stored_count(g, g->prog->predict_far->index); // (Only what has a position can be far)
 }
 
 static void gen_confirmed_copy(sb *o, const decl *d, const char *value, const char *pad);
@@ -15202,8 +15205,6 @@ static void gen_correction_leaves(gen *g, const decl *d, const char *path, const
         }
     }
 }
-
-static int comp_stored_count(const gen *g, int c);
 
 // What purr_local_correct passes over without reading a value: rows nothing has written, whose pages the four worlds
 // share (purr/page.h). The worlds of the ticks before count only where the views are drawn between two ticks.

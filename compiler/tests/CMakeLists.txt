@@ -160,6 +160,24 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_world_rows_held PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_world_rows_held PRIVATE PURR_ROWS_HELD_THREADS=1)
 endif()
+# Edits, systems, handlers, queries, views and a prefab of components that no entity ever has. Also as an engine's build has it
+foreach(name unstored unstored_embed)
+    set(embed)
+    if(name STREQUAL "unstored_embed")
+        set(embed EMBED)
+    endif()
+    purr_add_game(purrc_e2e_${name} ${embed} SOURCES e2e/unstored.purr NAME game
+        WARNINGS "system 'Steps' never runs: no entity matches its parameters"
+            "system 'Hands' never runs: no entity matches its parameters"
+            "system 'Packs' never runs: no entity matches its parameters"
+            "view 'Draw' never runs: no entity matches its parameters"
+            "view 'Confirms' never runs: no entity matches its parameters"
+            "event handler 'WhenPoked' never runs: no entity matches its parameters"
+            "event handler 'Slowly' never runs: no entity matches its parameters"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/unstored_test.c")
+    target_include_directories(purrc_e2e_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_${name} COMMAND purrc_e2e_${name})
+endforeach()
 purr_e2e_test(world_edit) # world.Edit<T>(e, name) { ... }: in place, put back however the block is left; Get/Set's results
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_world_edit PRIVATE purr_platform)
