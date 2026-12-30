@@ -1,0 +1,177 @@
+Lines every game with lists of structs has: found and added to, moved from one list to another, drawn, counted down and removed, a name for one cell, a sorted copy, a list handed on
+
+### StackAdd
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Item = 0; UPROPERTY() int32 Count = 0; };
+// class
+UPROPERTY() TArray<FSlot> Bag;
+void Give(int32 Item, int32 By)
+{
+	FSlot* Found = Bag.FindByPredicate([Item](const FSlot& S) { return S.Item == Item; });
+	if (Found) Found->Count += By;
+	else { FSlot New; New.Item = Item; New.Count = By; Bag.Add(New); }
+}
+// run
+Give(1, 2);
+Give(2, 5);
+Give(1, 3);
+Say(Bag.Num());
+Say(Bag[0].Count);
+
+### MoveToChest
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Item = 0; UPROPERTY() int32 Count = 0; };
+// class
+UPROPERTY() TArray<FSlot> Bag;
+UPROPERTY() TArray<FSlot> Chest;
+// run
+FSlot One; One.Item = 1; One.Count = 2; Bag.Add(One); One.Item = 2; Bag.Add(One);
+FSlot S = Bag[0];
+Bag.RemoveAt(0);
+Chest.Add(S);
+Chest[0].Count += 1;
+S.Count = 9;
+Say(Bag.Num());
+Say(Chest[0].Count);
+Say(Bag[0].Item);
+
+### DrawCard
+// file
+USTRUCT()
+struct FCard { GENERATED_BODY() UPROPERTY() int32 Id = 0; UPROPERTY() int32 Cost = 0; };
+// class
+UPROPERTY() TArray<FCard> Deck;
+UPROPERTY() TArray<FCard> Hand;
+// run
+for (int32 I = 0; I < 4; I++) { FCard New; New.Id = I; New.Cost = I * 2; Deck.Add(New); }
+Hand.Add(Deck.Pop());
+Hand[0].Cost += 1;
+Say(Deck.Num());
+Say(Hand[0].Cost);
+
+### BuffsTick
+// file
+USTRUCT()
+struct FBuff { GENERATED_BODY() UPROPERTY() int32 Id = 0; UPROPERTY() int32 Left = 0; };
+// class
+UPROPERTY() TArray<FBuff> Buffs;
+// run
+for (int32 I = 0; I < 4; I++) { FBuff New; New.Id = I; New.Left = I; Buffs.Add(New); }
+for (FBuff& B : Buffs) B.Left -= 1;
+Buffs = Buffs.FilterByPredicate([](const FBuff& B) { return B.Left > 0; });
+Say(Buffs.Num());
+Say(Buffs[0].Id);
+Buffs[0].Left = 7;
+Say(Buffs[0].Left);
+
+### BuffsRemoved
+// file
+USTRUCT()
+struct FBuff { GENERATED_BODY() UPROPERTY() int32 Id = 0; UPROPERTY() int32 Left = 0; };
+// class
+UPROPERTY() TArray<FBuff> Buffs;
+// run
+for (int32 I = 0; I < 4; I++) { FBuff New; New.Id = I; New.Left = I; Buffs.Add(New); }
+for (FBuff& B : Buffs) B.Left -= 1;
+Buffs.RemoveAll([](const FBuff& B) { return B.Left <= 0; });
+Say(Buffs.Num());
+Say(Buffs[0].Id);
+
+### GridCells
+// file
+USTRUCT()
+struct FCell { GENERATED_BODY() UPROPERTY() bool bWall = false; UPROPERTY() int32 Kind = 0; };
+// class
+UPROPERTY() TArray<FCell> Cells;
+// run
+for (int32 I = 0; I < 9; I++) Cells.Add(FCell());
+FCell& C = Cells[4];
+C.bWall = true;
+C.Kind = 7;
+Say(Cells[4].Kind);
+Say(Cells[4].bWall);
+Say(Cells[5].bWall);
+
+### Leaderboard
+// class
+UPROPERTY() TArray<int32> Scores;
+// run
+Scores.Add(3); Scores.Add(9); Scores.Add(5);
+TArray<int32> Top = Scores;
+Top.Sort([](int32 A, int32 B) { return A > B; });
+Say(Top[0]);
+Say(Scores[0]);
+Scores[0] = 20;
+Say(Top[0]);
+
+### LastHand
+// class
+UPROPERTY() TArray<int32> Hand;
+UPROPERTY() TArray<int32> Last;
+// run
+Hand.Add(1); Hand.Add(2);
+Last = Hand;
+Hand.Empty();
+Hand.Add(5);
+Say(Last.Num());
+Say(Hand.Num());
+Say(Last[0]);
+
+### EquipFromBag
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Item = 0; UPROPERTY() int32 Count = 0; };
+// class
+UPROPERTY() TArray<FSlot> Bag;
+UPROPERTY() FSlot Equipped;
+// run
+FSlot One; One.Item = 1; One.Count = 2; Bag.Add(One);
+Equipped = Bag[0];
+Equipped.Count = 9;
+Say(Bag[0].Count);
+Say(Equipped.Count);
+
+### ActiveQuests
+// file
+USTRUCT()
+struct FQuest { GENERATED_BODY() UPROPERTY() int32 Id = 0; UPROPERTY() int32 Have = 0; UPROPERTY() bool bDone = false; };
+// class
+UPROPERTY() TArray<FQuest> Quests;
+UPROPERTY() TArray<FQuest> Active;
+// run
+for (int32 I = 0; I < 3; I++) { FQuest New; New.Id = I; New.bDone = I == 1; Quests.Add(New); }
+Active = Quests.FilterByPredicate([](const FQuest& Q) { return !Q.bDone; });
+Active[1].Have = 4;
+Say(Active.Num());
+Say(Quests[2].Have);
+
+### TurnOrder
+// file
+USTRUCT()
+struct FUnit { GENERATED_BODY() UPROPERTY() int32 Speed = 0; UPROPERTY() int32 Hp = 10; };
+// class
+UPROPERTY() TArray<FUnit> Units;
+UPROPERTY() TArray<FUnit> Order;
+// run
+for (int32 I = 0; I < 3; I++) { FUnit New; New.Speed = I * 2; Units.Add(New); }
+Order = Units;
+Order.Sort([](const FUnit& A, const FUnit& B) { return A.Speed > B.Speed; });
+Order[0].Hp -= 3;
+Say(Order[0].Hp);
+Say(Units[2].Hp);
+
+### RefAfterTheListChanged
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Item = 0; UPROPERTY() int32 Count = 0; };
+// class
+UPROPERTY() TArray<FSlot> Bag;
+UPROPERTY() TArray<FSlot> Chest;
+// run
+FSlot One; One.Item = 1; One.Count = 2; Bag.Add(One); One.Item = 2; Bag.Add(One);
+FSlot& S = Bag[0];
+Bag.RemoveAt(0);
+Chest.Add(S);
+Say(Chest[0].Item);

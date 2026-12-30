@@ -1091,20 +1091,13 @@ namespace PurrNet.Cheetah.CSharp
                 string each = Strip(value) is ConditionalExpressionSyntax two && IsPlace(Strip(two.WhenTrue)) && IsPlace(Strip(two.WhenFalse))
                     ? $"if ({two.Condition}) Fill({Strip(two.WhenTrue)}); else Fill({Strip(two.WhenFalse)});"
                     : "if (...) Fill(a); else Fill(b);";
-                RefuseAt(at, "PCS0403", $"`{name}` is a copy of {which}, so this change is lost.{(fix.Length > 0 ? fix : $" Pass the original to a method that changes it: `{each}`")}");
+                RefuseAt(at, "PCS0403", $"`{name}` is a copy of {which}, so this change is lost.{(fix.Length > 0 ? fix : PutThereFirst(value, name) is string there ? " " + there : $" Pass the original to a method that changes it: `{each}`")}");
                 return true;
             }
             // A place it may be, changed while the local is still read after
             foreach (var place in places)
             {
-                var symbol = model.GetSymbolInfo(place).Symbol;
-                if (symbol == null)
-                    continue;
-                var change = CollectionChanges(scope, symbol).FirstOrDefault(c => c.SpanStart >= at.Span.End);
-                if (change == null)
-                    continue;
-                var read = scope.Under<IdentifierNameSyntax>().FirstOrDefault(id => id.SpanStart > change.Span.End && Same(model.GetSymbolInfo(id).Symbol, local));
-                if (read == null)
+                if (ChangedIn(scope, at, KeptAt(place), scope.Under<IdentifierNameSyntax>().Where(id => id.SpanStart > at.Span.End && Same(model.GetSymbolInfo(id).Symbol, local)).ToList()) == null)
                     continue;
                 RefuseAt(at, "PCS0403", $"`{name}` is a copy of {which}, so it misses the change to `{place}`. Assign `{name}` after that change.");
                 return true;
@@ -1271,6 +1264,9 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 var call = (InvocationExpressionSyntax)argument.Parent.Parent;
                 var handed = Strip(argument.Expression);
+                // (`var tags = slots[0].tags; Fill(tags);`: the place it names)
+                while (handed is IdentifierNameSyntax && model.GetSymbolInfo(handed).Symbol is ILocalSymbol by && !Reassigned(by) && NamesPlace(by) is ExpressionSyntax under)
+                    handed = under;
                 var type = model.GetTypeInfo(argument.Expression).Type;
                 // The list picked for the call holds copies, which the method would change
                 if (!IsPlace(handed) && !IsMade(handed) && handed is InvocationExpressionSyntax && !MakesNew(handed) && HandedChanges(argument.Expression).FirstOrDefault() is INamedTypeSymbol lost)
@@ -1300,6 +1296,14 @@ namespace PurrNet.Cheetah.CSharp
             var handed = arguments.Where(a => a.RefKindKeyword.IsKind(SyntaxKind.None) && !CollectionArgumentChanged(a)).Select(a => a.Expression).ToList();
             if (method.ReducedFrom is IMethodSymbol extended && call.Expression is MemberAccessExpressionSyntax on && !CollectionParameterChanged(extended.Parameters[0]))
                 handed.Insert(0, on.Expression);
+            // (...and copies of the game's objects, one of which what is worked out after them changes)
+            foreach (var copies in handed)
+                if (PickedOf(model.GetTypeInfo(copies).Type) is INamedTypeSymbol data && (!IsMade(copies) || CopiesList(Strip(copies)))
+                    && arguments.FirstOrDefault(a => a.SpanStart > copies.SpanStart && DataEvents(a).Any(e => MayChange(e, data))) is ArgumentSyntax changing)
+                {
+                    RefuseAt(changing, "PCS0528", $"`{Short(changing.Expression)}` can change the `{data.Name}` objects in `{Short(copies)}`, and `{NameSaid(method)}` would get them from before that. Put it on its own line first: `var kept = {Short(changing.Expression)};`, and pass `kept`.");
+                    return;
+                }
             foreach (var place in handed)
             {
                 if (!IsShared(model.GetTypeInfo(place).Type) || !IsPlace(Strip(place)) || !(model.GetSymbolInfo(Strip(place)).Symbol is ISymbol named))
@@ -1354,7 +1358,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (InElement(place) != null)
                     return true;
-                if (!(model.GetSymbolInfo(Chain(place).Last()).Symbol is ILocalSymbol local) || !IsDataClass(local.Type))
+                if (!(model.GetSymbolInfo(Chain(place).Last()).Symbol is ILocalSymbol local) || !IsDataClass(local.Type) && !IsShared(local.Type))
                     return false;
                 if (local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is ForEachStatementSyntax || FoundList(local, model) != null)
                     return true;

@@ -48,6 +48,7 @@
 #include <string.h>
 
 #include "purr/checkpoint.h"
+#include "purr/debug.h"
 #include "purr/net.h"
 #include "purr/page.h"
 #include "purr/platform.h"
@@ -798,10 +799,11 @@ int purr_script_ran(const uint32_t frame)
         if (e->kind != EVENT_GET) continue;
         purr_writer said = {.grows = true};
         if (get(frame, e->text, &said)) {
-            fwrite(said.data, 1, said.size, stdout);
-            fflush(stdout);
+            purr_debug_answer((const char *)said.data, said.size);
         } else { // A script that asks for what isn't there is wrong, and its run ends saying so
-            fprintf(stderr, "purr: frame %u: get: %.*s\n", (unsigned)frame, (int)said.size, (const char *)said.data);
+            char whose[32] = "";
+            if (purr_platform_players() > 1u) snprintf(whose, sizeof whose, "player %u: ", (unsigned)purr_platform_player());
+            purr_debug_print("purr: %sframe %u: get: %.*s\n", whose, (unsigned)frame, (int)said.size, (const char *)said.data);
             refused = !interactive;
         }
         free(said.data);
