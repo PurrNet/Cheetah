@@ -14,6 +14,7 @@ Leaf_Tick (per entity): across threads
 Pup_Eat (per entity): across threads
 Pup_Rate (per entity): across threads
 Pup_Wake (per entity): across threads
+RedAnt_Tick (per entity): across threads
 Scale_All (per entity): across threads
 Scale_AsHigh (per entity): across threads
 Scale_Asked (per entity): across threads
@@ -23,6 +24,7 @@ Scale_One (per entity): across threads
 Scale_Passing (per entity): across threads
 Scale_Through (per entity): across threads
 Scale_Worths (per entity): across threads
+Snail_Hide (per entity): on one thread: it changes Snail and reads other entities' through its World or a query
 Worm_Tick (per entity): across threads
 Zoo_Cat_Eat (per entity): across threads
 Zoo_Cat_Rate (per entity): across threads

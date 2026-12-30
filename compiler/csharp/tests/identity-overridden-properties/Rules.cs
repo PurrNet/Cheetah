@@ -28,5 +28,11 @@ public static class Rules
         Spawn(new Eel());
         Spawn(new Leaf());
         Spawn(new Feather());
+        Spawn(new Snail(), new Shell());
+        Spawn(new Snail());
+        Spawn(new Shell());
+        Spawn(new Ant());
+        Spawn(new RedAnt(), new Crumb());
+        Spawn(new QueenAnt(), new Crumb());
     }
 }

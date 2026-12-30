@@ -120,5 +120,14 @@ PURR_TEST(identity_overridden_properties_read_of_their_class)
         if (purr_has_Leaf(&world, e)) moved += same(purr_has_Feather(&world, e) ? "the feather" : "the leaf", "the way it fell", purr_get_Leaf(&world, e).fallen, purr_has_Feather(&world, e) ? 1 : 4);
     }
     PURR_CHECK(moved == 5);
+
+    // Those with what a property or a command's method reads beside them, and those without, which nothing asks it of
+    int alone = 0;
+    for (uint32_t i = 0; i < world.entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&world.entities, i);
+        if (purr_has_Snail(&world, e)) alone += same("the snail", "its guard", (float)purr_get_Snail(&world, e).guard, purr_has_Shell(&world, e) ? 2 + 5 : 1);
+        if (purr_has_Ant(&world, e)) alone += same("the ant", "what it carried", (float)purr_get_Ant(&world, e).carried, purr_has_QueenAnt(&world, e) ? 5 * 2 * 10 : purr_has_RedAnt(&world, e) ? 5 * 2 * 3 : 0);
+    }
+    PURR_CHECK(alone == 5);
     purr_world_free(&world);
 }
