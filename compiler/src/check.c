@@ -135,6 +135,7 @@ typedef struct checker {
     struct checker *root;    // ...the checker of the whole program, which what it makes goes back to
     const decl *signing; // The function whose parameters and result are being read
     bool on_entry;       // The type being read is of a worker's or a command's own local, of what it's given (objects_on_entry)
+    bool keeps_constant; // The type being read is what the match has of a constant (constants_kept)
     bool goes_out;       // The value being checked is a call's of a worker or of C, or a command's: a copy, whoever has the objects in it
 } checker;
 
@@ -13462,6 +13463,7 @@ static type check_sort(checker *c, expr *e, const type list)
 
 #include "list_blocks.inc"
 #include "objects_values.inc"
+#include "objects_constants.inc"
 #include "names_check.inc"
 #include "outs_check.inc"
 
@@ -18148,6 +18150,7 @@ static bool constant_alias_call(const checker *c, const expr *e)
 // names assets (c->assets_constant): the pack's, the same on every machine.
 static bool is_constant(const checker *c, const expr *e)
 {
+    if (e->prechecked && (e->bind == BIND_CONST || e->bind == BIND_ASSET || e->data_field)) return true; // (constants_kept)
     if (e->prefab_reference || e->prefab_value) return true;
     if (e->authored_unit && c->unit != e->authored_unit) {
         checker scoped = *c;
@@ -18362,7 +18365,7 @@ static type constant_type(const checker *c, const decl *k, const bool built)
         diag_note("use an array, 'const int[3] SIZES = [1, 2, 4];', or a list, 'const List<int> SIZES = [1, 2, 4];'");
         return T_ERR;
     }
-    const type t = resolve_type(c, r, PLACE_CONST, at);
+    const type t = valued(c, resolve_type(c, r, PLACE_CONST, at), at);
     if (takes_types && t.kind != TY_ERROR) { // Pair<int, int>, Task<int>; an unknown name has said it's one
         diag_error(at, "a constant can't be %s yet", type_name(t));
         diag_note("use an array, 'const int[3] SIZES = [1, 2, 4];', or a list, 'const List<int> SIZES = [1, 2, 4];'");
@@ -19057,6 +19060,8 @@ static type use_tweak(checker *c, expr *e, decl *k)
     return k->return_type;
 }
 
+static type kept_constant(const checker *c, expr *e, const decl *k);
+
 static type use_constant(checker *c, expr *e, decl *k)
 {
     e->bind = BIND_CONST;
@@ -19083,7 +19088,7 @@ static type use_constant(checker *c, expr *e, decl *k)
         }
         e->bind = BIND_ASSET;
     }
-    return k->return_type;
+    return kept_constant(c, e, k);
 }
 
 // An asset read as a value: its type's, from the file it names. One whose
@@ -28583,6 +28588,7 @@ bool check(program *prog)
     c.declaring = NULL;
     data_resolve_shapes(&c);
     outside_fields(&c);
+    constants_kept(&c);
     check_changed(&c); // Changed<Health.value>'s events, with the fields' types
     // Field references can instantiate a model before a later contract's
     // fields resolve. Build their checked catalogs once all field types exist.
@@ -28611,6 +28617,7 @@ bool check(program *prog)
     for (int i = 0; i < prog->decls.count; i++) {
         if (prog->decls.items[i]->kind == DECL_CONST) check_constant(&c, prog->decls.items[i]);
     }
+    constants_settle(&c);
     // From here, one count for the rest of the compilation (compile_progress_whole): each asset imported, then each
     // packed (build_pack)
     int asset_decls = 0;
@@ -28759,6 +28766,7 @@ bool check(program *prog)
         check_local_part(&c, prog->local_parts.items[i]);
     }
     data_check_rows(&c);
+    constants_settle_rows(&c);
     data_check_cycles(&c);
     write_givens(&c); // Before any signature: what each function is given of its caller, as the parameters it is
     diag_memory("before prefab checking");

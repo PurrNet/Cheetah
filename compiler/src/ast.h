@@ -414,6 +414,7 @@ typedef struct field {
     int last_of, last_part;
     bool plain_left; // It can come to hold the object it's in, so an inspector's value has none of it (plain.h)
     bool heard; // An object's: a local handler's code may read it, so an event's record has it (heard_heap_codegen.inc)
+    int kept_as; // A data type's, whose rows' objects the match has: which field of its constants' one has them, from 1 (objects_constants.inc)
 } field;
 
 typedef enum param_mode {
@@ -1322,6 +1323,7 @@ typedef struct decl {
     // and the array type of as many (`int[3]`; TY_ERROR for an empty list), which they index it as.
     struct expr *list_literal;
     type list_array;
+    int kept_as; // A constant that the match has an object of: which field of its constants' one it is, from 1 (objects_constants.inc)
     // Purity (compiler/src/purity.c): a function or method with code is pure when
     // its result comes from its arguments alone and running it leaves nothing changed. Worked out once every
     // body is checked (infer_purity); `impure_why` says the first thing that keeps it from being pure
@@ -2523,6 +2525,7 @@ typedef struct program {
     const struct object_marks *objects_found; // ...those, or NULL where the game is right with values alone (objects_flow.h)
     decl *object_box;          // ...PurrKept<T>, the box a collection is one in
     decl *object_remake;       // ...PurrRemade<From, To>, between a value whose places keep objects and a plain one (objects_values.inc)
+    decl *object_constants;    // ...PurrConstantObjects, what the match has of constants, or NULL when that's nothing (objects_constants.inc)
     VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
     const char *plain_values;  // The structs that are values in their language too, by name with commas between them
     const struct sharing_options *sharing; // purrc --sharing: which places keep objects nobody else keeps (sharing.h), or NULL

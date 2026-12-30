@@ -1,0 +1,16 @@
+// expect: this List<int> is an object the match has in another place too, and one constant can't have another's yet
+const List<int> STEPS = [1, 2];
+data Item { List<int> drops = [7]; }
+data Item Sword { drops = STEPS }
+singleton Bag { List<int> drops; int n; }
+
+[Tick]
+system Fill(mut Bag bag, Time time)
+{
+    if (time.tick == 1) bag.drops = Item.Sword.drops;
+    bag.drops.Add(1);
+    bag.n = STEPS.count;
+}
+
+scene Main;
+// plain values:

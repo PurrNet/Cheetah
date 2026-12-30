@@ -1162,6 +1162,10 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     for (uint32_t k = 0; ok && k < store_count; k++) {
         const int32_t type = tw->attached[k].type;
         c.stores[k].type = &to_layout->types[type];
+        if (strcmp(to_layout->types[type].name, "PurrConstantObjects") == 0) { // The constants are the new code's
+            c.store_count = k + 1u;
+            continue;
+        }
         for (uint32_t t = 0; t < old.store_count; t++) {
             if (c.types[type] >= 0 && old.stores[t].type == &from_layout->types[c.types[type]]) c.stores[k].was = &old.stores[t];
         }

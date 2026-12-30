@@ -827,6 +827,19 @@ static void gen_rebuild_refs_type(sb *o, const type t, const char *val, const ch
     if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) gen_rebuild_refs_fields(o, t.decl, val, pad, depth + 1);
 }
 
+// What the match has of the game's constants (objects_constants.inc): made as it starts, and as a world comes that has none, from
+// before the game's code had such a constant
+static void gen_constant_objects(gen *g)
+{
+    const decl *d = g->prog->object_constants;
+    if (!d) return;
+    sb *o = &g->c;
+    const char *name = type_cname(d);
+    sb_printf(o, "static void purr_constants_start(purr_world *purr_w)\n{\n    const uint64_t purr_mark = purr_scratch_mark();\n    %s purr_made = ", name);
+    gen_value(g, o, d, NULL, 0);
+    sb_printf(o, ";\n    purr_own_%s(&purr_made, PURR_IN_MATCH);\n    purr_scratch_reset(purr_mark);\n}\n\n", name);
+}
+
 static void gen_shared_rebuild_refs(gen *g)
 {
     const program *prog = g->prog;
@@ -846,6 +859,12 @@ static void gen_shared_rebuild_refs(gen *g)
     for (int s = 0; s < prog->shared_structs.count; s++) {
         sb_printf(o, "    purr_store_reset_refs(&w->purr_stores[%du], &purr_store_desc_%s);\n",
                   s, type_cname(prog->shared_structs.items[s]));
+    }
+    const decl *const fixed = prog->object_constants;
+    if (fixed) {
+        sb_printf(o, "    const bool purr_fixed = purr_store_is_alive(&w->purr_stores[%du], &purr_store_desc_%s, 1u);\n"
+                     "    if (purr_fixed && !purr_store_add_ref_checked(&w->purr_stores[%du], &purr_store_desc_%s, 1u)) return false;\n",
+                  fixed->shared_index, type_cname(fixed), fixed->shared_index, type_cname(fixed));
     }
     // Singletons
     for (int i = 0; i < prog->singletons.count; i++) {
@@ -958,6 +977,7 @@ static void gen_shared_rebuild_refs(gen *g)
         }
         sb_put(o, "      }\n    }\n");
     }
+    if (fixed) sb_put(o, "    if (!purr_fixed) purr_constants_start(w);\n");
     sb_put(o, "    return true;\n}\n\n");
     // Another world can be the one in use: what a scene is prepared in, whose copies are unpacked beside it as it goes
     sb_put(o, "static bool purr_rebuild_store_refs(purr_world *w)\n{\n    purr_store *const stores = purr_active_stores;\n");

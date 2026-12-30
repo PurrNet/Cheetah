@@ -319,13 +319,12 @@ static void data_check_cycles(checker *c)
 // item.maxStack: the field of the row `item` names (expr.data_field), constant.
 static type check_data_read(checker *c, expr *e, const type obj)
 {
-    (void)c;
     const decl *shape = obj.decl->data_shape;
     for (int i = 0; i < shape->fields.count; i++) {
         const field *f = &shape->fields.items[i];
         if (!str_eq(f->name, e->member)) continue;
         e->data_field = f;
-        return f->type;
+        return kept_row(c, e, f);
     }
     diag_error(e->at, "%s has no field '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
     bool row = false;

@@ -948,6 +948,7 @@ static void gen_shared_gather_replay_fn(gen *g, const decl *sys);
 static void gen_shared_alloc_gather_types(gen *g, const decl *sys);
 static void gen_shared_alloc_replay_fn(gen *g, const decl *sys);
 static void gen_shared_store_helpers(gen *g);
+static void gen_constant_objects(gen *g);
 static void gen_shared_store_accessors(gen *g);
 static void gen_shared_rebuild_refs(gen *g);
 static void gen_shared_intake_walk(gen *g);
@@ -6762,6 +6763,10 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         }
         break;
     case E_MEMBER: {
+        if (g->layout_objects && g->prog->object_constants && e->object->type.decl == g->prog->object_constants) {
+            gen_value_of(g, o, e->field->default_value, e->field->type); // There's no match to have it
+            break;
+        }
         if (stored_field(e)) {
             if (is_optional_field(e) && e != g->raw_place) gen_optional_read(g, o, e);
             else gen_stored_read(g, o, e);
@@ -34553,11 +34558,13 @@ static void gen_api(gen *g)
                   "    purr_world_start_seeded(w, dt, start, 0u);\n}\n\n");
     }
     if (prog->command_types.count) sb_put(o, "static void purr_game_open_commands(purr_world *w, const purr_start *start);\n\n");
+    gen_constant_objects(g);
     sb_printf(o, "void %s(purr_world *w, float dt, const purr_start *start%s)\n{\n    purr_world_free(w);\n%s%s"
                  "    w->purr_identity_clock = 1u;\n    w->Time.dt = dt;\n"
                  "    w->Time.tickRate = dt >= 1e-9f ? (int32_t)(1.0f / dt + 0.5f) : 0;\n",
               prog->uses_seed ? "purr_world_start_seeded" : "purr_world_start", prog->uses_seed ? ", uint32_t seed" : "", use_match,
               prog->uses_shared ? "    purr_stores_use(w->purr_stores);\n    purr_world *const purr_w = w;\n    (void)purr_w;\n" : "");
+    if (prog->object_constants) sb_put(o, "    purr_constants_start(w);\n");
     if (prog->uses_rewind_limit) sb_printf(o, "    w->Time.maxRewind = %.9ef;\n", (double)prog->max_rewind);
     // From 0 to 2147483647, like Math.Hash's, so % of it never goes negative
     if (prog->uses_seed) sb_put(o, "    w->Time.seed = (int32_t)(seed & 0x7FFFFFFFu);\n");

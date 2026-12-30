@@ -2736,6 +2736,7 @@ purr_e2e_test(tasks_local)
 purr_e2e_test(tasks_local_fields) # Local tasks that read and write their entity's local fields, after a worker
 purr_e2e_test(local_workers)
 purr_e2e_test(objects_workers) # A worker's objects are in stores of its own, and what goes in and out has plain values
+purr_e2e_test(objects_constants) # A constant and a row of data that a component has too: the match has an object of each
 purr_e2e_test(objects_local)   # ...as has what this machine's own code makes and keeps
 purr_e2e_test(task_handles LAYOUT)
 # What tasks cost a tick, printed: handles kept in a list, and a system whose rows may start a task (e2e/task_costs_test.c);

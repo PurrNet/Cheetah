@@ -115,6 +115,10 @@ static void objects_begin(program *prog)
         if (d->kind == DECL_GENERIC && d->unit && d->unit->src && strcmp(d->unit->src->path, OBJECTS_PRELUDE_PATH) == 0) prog->object_remake = d;
         if (d->kind != DECL_STRUCT && d->kind != DECL_GENERIC_STRUCT) continue;
         if (d->unit && d->unit->src && strcmp(d->unit->src->path, OBJECTS_PRELUDE_PATH) == 0) {
+            if (d->kind == DECL_STRUCT) {
+                prog->object_constants = d;
+                continue;
+            }
             d->is_object = d->is_box = true;
             prog->object_box = d;
         } else if (object_class(prog, d)) {
@@ -229,11 +233,12 @@ static bool outside_match(const checker *c)
 static bool keeps_objects(const checker *c, const type_place place)
 {
     if (!c->prog->object_box || (c->prog->objects == OBJECTS_STORED && !objects_unit(c->prog, c->unit))) return false;
+    if (c->keeps_constant) return true;
     if (place == PLACE_CONST || place == PLACE_ASSET || place == PLACE_ALIAS || place == ARG_KEY || place == ARG_CELL) return false;
     if (c->on_entry) return true;
     if (outside_match(c)) return false;
     const decl *d = c->declaring;
-    if (d && (d->kind == DECL_INPUT || d->data_shape || d->part_of || (d->is_local && (d->kind != DECL_FUNCTION || d->is_async)))) return false;
+    if (d && (d->kind == DECL_INPUT || d->part_of || (d->is_local && (d->kind != DECL_FUNCTION || d->is_async)))) return false;
     const decl *m = object_code(c); // (An operator works on values and gives one)
     if (m && (m->is_operator || str_eq_c(m->name, "Interpolate") || native_code(m))) return false;
     return !local_code(c) && !local_task(c) && !c->in_input;
@@ -244,7 +249,7 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
 {
     const decl *d = c->declaring;
     const decl *m = object_code(c);
-    const char *what = d && d->kind == DECL_INPUT ? "an input" : d && d->data_shape ? "a data row" : place == PLACE_CONST ? "a constant" : place == PLACE_ASSET ? "an asset" : place == ARG_KEY ? "a map's key"
+    const char *what = d && d->kind == DECL_INPUT ? "an input" : place == PLACE_ASSET ? "an asset" : place == ARG_KEY ? "a map's key"
         : place == ARG_CELL ? "a grid"
         : m && m->is_operator ? "an operator" : native_code(m) ? "[Native] code" : local_code(c) || local_task(c) || (d && (d->is_local || d->part_of)) ? "local code" : "this";
     diag_error(at, "this %s is an object the match has in another place too, and %s can't hold one of those yet", type_name(t), what);
@@ -255,6 +260,7 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
 static type kept_part(const checker *c, const type t, const type_place place, const loc written, const int part, const loc at)
 {
     if (!is_value_of_object(t) || (outside_match(c) && !c->on_entry)) return t;
+    if (place == PLACE_CONST && !c->keeps_constant) return t; // What the build has of it (objects_constants.inc)
     if ((c->prog->objects == OBJECTS_MARKED && !marked_kept(c, written, part, t)) || object_plain_list(c->prog, t)) return t;
     if (keeps_objects(c, place)) return kept_type(c, t, at);
     int kind;

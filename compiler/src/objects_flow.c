@@ -760,6 +760,31 @@ static void keep_code(flow *f, const decl *d, const stmt *body)
     }
 }
 
+// What a constant and a row of data are made of: `const List<int> SAME = STEPS;` is one list
+static void flow_constants(flow *f)
+{
+    const program *const prog = f->prog;
+    ctx c = {f, NULL};
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        if (d->kind == DECL_CONST && !d->is_tweak && !d->build_fn && d->value) unite(f, constant_shape(f, d), flow_expr(&c, d->value));
+    }
+    for (int i = 0; i < prog->data_types.count; i++) {
+        const decl *d = prog->data_types.items[i];
+        for (int k = 0; k < d->data_shape->fields.count; k++) {
+            const field *x = &d->data_shape->fields.items[k];
+            if (x->default_value) unite(f, field_shape(f, d, x, NULL), flow_expr(&c, x->default_value));
+        }
+        for (int r = 0; r < d->data_rows.count; r++) {
+            const expr *row = d->data_rows.items[r]->value;
+            for (int k = 0; k < row->inits.count; k++) {
+                const field_init *one = &row->inits.items[k];
+                if (one->field) unite(f, field_shape(f, d, one->field, NULL), flow_expr(&c, one->value));
+            }
+        }
+    }
+}
+
 object_marks *objects_flow(program *prog)
 {
     flow all = {.prog = prog}, *const f = &all;
@@ -780,6 +805,7 @@ object_marks *objects_flow(program *prog)
                 if (x->default_value) unite(f, field_shape(f, d, x, NULL), flow_expr(&c, x->default_value));
             }
         }
+        flow_constants(f);
         each_code(f, flow_code);
         for (int i = 0; i < f->links.count; i++) {
             const pair *const p = &f->links.items[i];
