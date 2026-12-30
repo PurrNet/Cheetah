@@ -4,6 +4,16 @@ scene Main { }
 component GodotSource { int node; } // Which node of the main scene an entity stands for
 component GodotScene { int scene; } // Which scene an entity code instantiated stands for
 
+component Rocket
+{
+}
+
+[Tick]
+system Rocket__integrate_forces(with Rocket, mut Box3D.Body body, Time time)
+{
+    body.impulse += (float3(0, 1, 0) * 20.0) * time.dt;
+}
+
 component Ship
 {
     float fuel = 3.0;
