@@ -369,8 +369,8 @@ typedef struct gen {
     VEC(const char *) lv_names;
     VEC(bool) lv_writes;
     int lv_flat_count;
-    uint64_t lv_equal_mask; // Flat views proven to share lv_equal_rep's count in the current loop branch
-    int lv_equal_rep;
+    uint8_t lv_eq_rep[64]; // 0 = ungrouped; r+1 = proven equal count to view r in the current flat branch
+    bool lv_native_equal;  // Native entry with pre-flat buffer parameters eligible for equal-length versioning
     VEC(const char *) lc_keys; // ...the lists, by what names them (cache_key): each has a slot of its own
     size_t lc_patch;       // ...and where the array's size goes in `lc_sb`, once the body says how many (close_list_caches)
     sb *lc_sb;
@@ -3157,7 +3157,7 @@ static int loop_view_index(const gen *g, const expr *e)
 
 static const char *lv_count_name(const gen *g, const int i)
 {
-    if (i < 64 && (g->lv_equal_mask & (UINT64_C(1) << i))) return g->lv_names.items[g->lv_equal_rep];
+    if (i < 64 && g->lv_eq_rep[i] > 0) return g->lv_names.items[g->lv_eq_rep[i] - 1];
     return g->lv_names.items[i];
 }
 
@@ -3569,18 +3569,154 @@ static void lv_flat_condition(const gen *g, sb *cond, const int from, const int 
     }
 }
 
-static int lv_equal_condition(const gen *g, sb *cond, const uint64_t mask)
+// Equal-length grouping for flat loop views: lists indexed by the same simple local variable (or bounding a loop on
+// that variable) are placed in an equivalence class. Checking `rep_c == other_c` once before the loop lets clang
+// share one count register across the group and drop redundant bounds checks, without forcing unrelated lists (like
+// a spatial grid of size Side*Side) to match.
+typedef struct lv_eq_scan {
+    const gen *g;
+    int to;
+    const stmt *vars[32];
+    uint64_t masks[32];
+    int count;
+    int bound_lvi;
+} lv_eq_scan;
+
+static void lv_eq_note(lv_eq_scan *sc, const stmt *local, const int lvi)
 {
-    int rep = -1;
-    for (int i = 0; i < g->lv_flat_count && i < 64; i++) {
-        if (!(mask & (UINT64_C(1) << i))) continue;
-        if (rep < 0) {
-            rep = i;
-            continue;
-        }
-        sb_printf(cond, "%s%s_c == %s_c", cond->len ? " && " : "", g->lv_names.items[rep], g->lv_names.items[i]);
+    if (!local || lvi < 0 || lvi >= sc->to || lvi >= 64) return;
+    for (int i = 0; i < sc->count; i++) {
+        if (sc->vars[i] == local) { sc->masks[i] |= UINT64_C(1) << lvi; return; }
     }
-    return rep;
+    if (sc->count < 32) {
+        sc->vars[sc->count] = local;
+        sc->masks[sc->count++] = UINT64_C(1) << lvi;
+    }
+}
+
+static void lv_eq_stmt(lv_eq_scan *sc, const stmt *s);
+
+static void lv_eq_expr(lv_eq_scan *sc, const expr *e)
+{
+    if (!e) return;
+    if (e->kind == E_INDEX && e->object && e->object->type.kind == TY_LIST
+        && e->lhs && e->lhs->kind == E_NAME && e->lhs->bind == BIND_LOCAL && e->lhs->local) {
+        lv_eq_note(sc, e->lhs->local, loop_view_index(sc->g, e->object));
+    }
+    if (e->kind == E_BINARY && (e->op == T_LT || e->op == T_LE || e->op == T_NE)) {
+        const expr *var = NULL, *mem = NULL;
+        if (e->lhs && e->lhs->kind == E_NAME && e->lhs->bind == BIND_LOCAL && e->lhs->local
+            && e->rhs && e->rhs->kind == E_MEMBER && e->rhs->object && e->rhs->object->type.kind == TY_LIST
+            && str_eq_c(e->rhs->member, "count")) { var = e->lhs; mem = e->rhs; }
+        else if (e->rhs && e->rhs->kind == E_NAME && e->rhs->bind == BIND_LOCAL && e->rhs->local
+            && e->lhs && e->lhs->kind == E_MEMBER && e->lhs->object && e->lhs->object->type.kind == TY_LIST
+            && str_eq_c(e->lhs->member, "count")) { var = e->rhs; mem = e->lhs; }
+        if (var && mem) lv_eq_note(sc, var->local, loop_view_index(sc->g, mem->object));
+    }
+    lv_eq_expr(sc, e->object);
+    lv_eq_expr(sc, e->lhs);
+    lv_eq_expr(sc, e->rhs);
+    lv_eq_expr(sc, e->cond);
+    for (int i = 0; i < e->args.count; i++) lv_eq_expr(sc, e->args.items[i]);
+    for (int i = 0; i < e->inits.count; i++) lv_eq_expr(sc, e->inits.items[i].value);
+    if (e->block) lv_eq_stmt(sc, e->block);
+}
+
+static void lv_eq_stmt(lv_eq_scan *sc, const stmt *s)
+{
+    if (!s) return;
+    switch (s->kind) {
+    case S_BLOCK:
+        for (int i = 0; i < s->stmts.count; i++) lv_eq_stmt(sc, s->stmts.items[i]);
+        break;
+    case S_IF:
+        lv_eq_expr(sc, s->cond);
+        lv_eq_stmt(sc, s->then_stmt);
+        lv_eq_stmt(sc, s->else_stmt);
+        break;
+    case S_SWITCH:
+        lv_eq_expr(sc, s->cond);
+        for (int i = 0; i < s->cases.count; i++) {
+            const switch_case *c = &s->cases.items[i];
+            for (int k = 0; k < c->labels.count; k++) lv_eq_expr(sc, c->labels.items[k]);
+            for (int k = 0; k < c->body.count; k++) lv_eq_stmt(sc, c->body.items[k]);
+        }
+        break;
+    case S_WHILE: case S_FOR:
+        lv_eq_stmt(sc, s->init);
+        lv_eq_expr(sc, s->cond);
+        lv_eq_stmt(sc, s->step);
+        lv_eq_stmt(sc, s->then_stmt);
+        break;
+    case S_FOREACH:
+        lv_eq_expr(sc, s->value);
+        lv_eq_stmt(sc, s->then_stmt);
+        break;
+    case S_VAR: case S_EXPR: case S_RETURN: case S_FAIL:
+        lv_eq_expr(sc, s->value);
+        break;
+    case S_ASSIGN:
+        lv_eq_expr(sc, s->target);
+        lv_eq_expr(sc, s->value);
+        break;
+    default:
+        break;
+    }
+}
+
+static int lv_uf_find(int parent[64], int x)
+{
+    while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+    return x;
+}
+
+// Compute equal-length groups over flat views [0..to-1] active in `loop` (matching `active_mask`), and append
+// `rep_c == other_c` checks to `cond`. Returns true if any group of size >= 2 was formed.
+static bool lv_build_equal_groups(const gen *g, const stmt *loop, const int to, const uint64_t active_mask,
+                                  uint8_t eq_out[64], sb *cond)
+{
+    const int n = to < 64 ? to : 64;
+    lv_eq_scan sc = {.g = g, .to = n, .bound_lvi = -1};
+    if (loop->cond && loop->cond->kind == E_BINARY && loop->cond->op == T_LT
+        && loop->cond->rhs && loop->cond->rhs->kind == E_MEMBER && loop->cond->rhs->object
+        && loop->cond->rhs->object->type.kind == TY_LIST && str_eq_c(loop->cond->rhs->member, "count")) {
+        sc.bound_lvi = loop_view_index(g, loop->cond->rhs->object);
+    }
+    lv_eq_expr(&sc, loop->cond);
+    lv_eq_stmt(&sc, loop->step);
+    lv_eq_stmt(&sc, loop->then_stmt);
+    int parent[64];
+    for (int i = 0; i < n; i++) parent[i] = i;
+    for (int s = 0; s < sc.count; s++) {
+        uint64_t m = sc.masks[s] & active_mask;
+        if (!m || !(m & (m - 1))) continue;
+        int first = -1;
+        for (int i = 0; i < n; i++) {
+            if (!(m & (UINT64_C(1) << i))) continue;
+            if (first < 0) { first = i; continue; }
+            int ra = lv_uf_find(parent, first), rb = lv_uf_find(parent, i);
+            if (ra != rb) {
+                if (rb == sc.bound_lvi || (ra != sc.bound_lvi && rb < ra)) { int t = ra; ra = rb; rb = t; }
+                parent[rb] = ra;
+            }
+        }
+    }
+    int size[64] = {0};
+    for (int i = 0; i < n; i++) {
+        if (active_mask & (UINT64_C(1) << i)) size[lv_uf_find(parent, i)]++;
+    }
+    bool any = false;
+    for (int i = 0; i < n; i++) {
+        if (!(active_mask & (UINT64_C(1) << i))) continue;
+        const int r = lv_uf_find(parent, i);
+        if (size[r] < 2) continue;
+        eq_out[i] = (uint8_t)(r + 1);
+        if (i != r) {
+            sb_printf(cond, "%s%s_c == %s_c", cond->len ? " && " : "", g->lv_names.items[r], g->lv_names.items[i]);
+            any = true;
+        }
+    }
+    return any;
 }
 
 static bool qmut_unconditional_in(const stmt *s, const str qvar, const str qent, const decl *comp)
@@ -11165,13 +11301,14 @@ static void gen_stmt_now(gen *g, const stmt *s)
         }
         const int views_before = g->lv_keys.count;
         const int saved_flat = g->lv_flat_count;
-        const uint64_t saved_equal_mask = g->lv_equal_mask;
-        const int saved_equal_rep = g->lv_equal_rep;
+        uint8_t saved_eq_rep[64];
+        memcpy(saved_eq_rep, g->lv_eq_rep, sizeof saved_eq_rep);
+        const bool saved_native_equal = g->lv_native_equal;
         // A direct native body already has flat views. Reuse the loop scan to find which it indexes.
         // Version only the outer eligible loop, including on the unequal-length fallback.
         uint64_t equal_mask = 0;
         uint64_t other_mask = 0; // ...and which of those of the loops around it aren't known to be flat here
-        const bool native_buffers = saved_flat >= 2 && g->lv_equal_rep < 0;
+        const bool native_buffers = saved_flat >= 2 && g->lv_native_equal;
         const bool viewed = open_loop_views(g, s, !own_block, native_buffers ? &equal_mask : NULL, &other_mask);
         const bool new_views = g->lv_keys.count > views_before && saved_flat == 0 && other_mask != UINT64_MAX;
         const bool multiple = equal_mask && (equal_mask & (equal_mask - 1));
@@ -11182,33 +11319,62 @@ static void gen_stmt_now(gen *g, const stmt *s)
             && lv_can_version_stmt(s->step, &vbudget, false)
             && lv_can_version_stmt(s->then_stmt, &vbudget, false);
         const bool version_flat = new_views && can_version;
-        const bool version_equal = multiple && can_version;
+        const bool version_equal = !version_flat && multiple && can_version;
         const bool version_loop = version_flat || version_equal;
         sb flat_cond = {0};
-        int equal_rep = -1;
-        if (version_flat) lv_flat_condition(g, &flat_cond, views_before, g->lv_keys.count, other_mask);
-        else if (version_equal) equal_rep = lv_equal_condition(g, &flat_cond, equal_mask);
-        for (int vpass = 0; vpass < (version_loop ? 2 : 1); vpass++) {
+        sb eq_cond = {0};
+        uint8_t new_eq_rep[64];
+        memcpy(new_eq_rep, g->lv_eq_rep, sizeof new_eq_rep);
+        if (version_flat) {
+            lv_flat_condition(g, &flat_cond, views_before, g->lv_keys.count, other_mask);
+            uint64_t active_mask = other_mask;
+            for (int i = views_before; i < g->lv_keys.count && i < 64; i++) active_mask |= UINT64_C(1) << i;
+            (void)lv_build_equal_groups(g, s, g->lv_keys.count, active_mask, new_eq_rep, &eq_cond);
+        } else if (version_equal) {
+            if (!lv_build_equal_groups(g, s, saved_flat, equal_mask, new_eq_rep, &flat_cond)) {
+                int rep = -1;
+                for (int i = 0; i < saved_flat && i < 64; i++) {
+                    if (!(equal_mask & (UINT64_C(1) << i))) continue;
+                    if (rep < 0) { rep = i; new_eq_rep[i] = (uint8_t)(rep + 1); continue; }
+                    new_eq_rep[i] = (uint8_t)(rep + 1);
+                    sb_printf(&flat_cond, "%s%s_c == %s_c", flat_cond.len ? " && " : "", g->lv_names.items[rep], g->lv_names.items[i]);
+                }
+            }
+        }
+        // Keep the equal-length check inside the flat branch so flat lists of different lengths stay flat
+        // rather than falling back to the chunked loop.
+        const bool has_flat_eq = version_flat && eq_cond.len > 0;
+        const int vpasses = !version_loop ? 1 : (has_flat_eq ? 3 : 2);
+        for (int vpass = 0; vpass < vpasses; vpass++) {
             if (version_loop) {
                 if (vpass == 0) {
                     line(g, o, "if (__builtin_expect(%s, 1)) {", flat_cond.data);
-                    if (version_flat) g->lv_flat_count = g->lv_keys.count;
-                    if (version_equal) {
-                        g->lv_equal_mask = equal_mask;
-                        g->lv_equal_rep = equal_rep;
+                    g->indent++;
+                    if (has_flat_eq) {
+                        line(g, o, "if (__builtin_expect(%s, 1)) {", eq_cond.data);
+                        g->indent++;
                     }
+                    if (version_flat) g->lv_flat_count = g->lv_keys.count;
+                    memcpy(g->lv_eq_rep, new_eq_rep, sizeof g->lv_eq_rep);
+                    if (version_equal) g->lv_native_equal = false;
+                } else if (has_flat_eq && vpass == 1) {
+                    line(g, o, "} else {");
+                    g->indent++;
+                    g->lv_flat_count = g->lv_keys.count;
+                    memcpy(g->lv_eq_rep, saved_eq_rep, sizeof g->lv_eq_rep);
                 } else {
                     line(g, o, "} else {");
+                    g->indent++;
                     g->lv_flat_count = saved_flat;
-                    g->lv_equal_mask = saved_equal_mask;
-                    // Keep the representative set so nested loops are not cloned again.
+                    memcpy(g->lv_eq_rep, saved_eq_rep, sizeof g->lv_eq_rep);
+                    if (version_equal) g->lv_native_equal = false;
                 }
-                g->indent++;
             }
             const int round_mark = task_mark(g);
             bool known;
             const bool constant_condition = s->cond && fold_bool(s->cond, &known);
-            const bool strip_mine = version_flat && vpass == 0 && !constant_condition && can_strip_mine_for(g, s);
+            const bool is_flat_pass = version_flat && (vpass == 0 || (has_flat_eq && vpass == 1));
+            const bool strip_mine = is_flat_pass && !constant_condition && can_strip_mine_for(g, s);
             const char *strip_idx = NULL, *strip_end = NULL;
             if (strip_mine) {
                 strip_idx = local_cname(g, s->cond->lhs->name);
@@ -11264,12 +11430,18 @@ static void gen_stmt_now(gen *g, const stmt *s)
                 line(g, o, "}");
             }
             if (done.end_used) line(g, o, "%s:;", done.end);
-            if (version_loop) g->indent--;
+            if (version_loop) {
+                g->indent--;
+                if (has_flat_eq && vpass == 1) {
+                    line(g, o, "}");
+                    g->indent--;
+                }
+            }
         }
         if (version_loop) line(g, o, "}");
         g->lv_flat_count = saved_flat;
-        g->lv_equal_mask = saved_equal_mask;
-        g->lv_equal_rep = saved_equal_rep;
+        memcpy(g->lv_eq_rep, saved_eq_rep, sizeof g->lv_eq_rep);
+        g->lv_native_equal = saved_native_equal;
         g->lv_keys.count = g->lv_names.count = g->lv_writes.count = views_before;
         if (viewed && !own_block) {
             g->indent--;

@@ -98,6 +98,10 @@ purr_e2e_test(inplace_elem) # mut var a = list[i]; ... list[i] = a; updates flat
 add_test(NAME purrc_inplace_elem_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_inplace_elem/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/inplace_elem_codegen.cmake")
+purr_e2e_test(flat_equal_groups) # Flat loop views share one length check for lists indexed by the same variable
+add_test(NAME purrc_flat_equal_groups_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_flat_equal_groups/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/flat_equal_groups_codegen.cmake")
 purr_e2e_test(tag_search) # Loops over queries that bind nothing, over many archetypes
 add_test(NAME purrc_tag_search_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_tag_search/game.c"
