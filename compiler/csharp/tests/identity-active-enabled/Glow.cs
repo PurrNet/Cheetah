@@ -16,6 +16,7 @@ public class Glow : SimulatedIdentity
         awakes += 1;
         awakeAt = stamps.next++;
         if (mark == 6) enabled = false; // The sixth turns itself off as it wakes
+        if (mark == 7) enabled = true;  // ...and the seventh, saved off, on
     }
 
     [On<Events.Enabled>]

@@ -20,7 +20,7 @@ void b2t_forget(void);
 void b2t_keep(bool on);
 
 // The ticks layers_snapshot_replay hashes, from the 4th
-#define LAYERS_HASH UINT64_C(0x78cc78cac6f6e7d7)
+#define LAYERS_HASH UINT64_C(0x91cd88adfa07048c)
 
 static void start(purr_world *w)
 {

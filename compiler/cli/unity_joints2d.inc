@@ -32,6 +32,7 @@ typedef struct joint2d_plan {
     double world[2];        // A joint to the world at its Connected Anchor: where it is
     double anchor_a[2], anchor_b[2], angle_a, angle_b;
     bool collide;           // Enable Collision
+    bool off;               // Turned off in the Inspector: the joint is there and holds nothing until code turns it on
     text breakable;         // Its Box2D.Breakable's values, where it breaks (Break Force or Break Torque); empty where not
 } joint2d_plan;
 
@@ -257,8 +258,9 @@ static void joint2d_plan_of(const node *n, const owned *o, const physics_kind ki
     puts_(&plan->settings, "");
     puts_(&plan->unsaid, "");
     puts_(&plan->breakable, "");
-    // A joint that's off joins nothing, in Unity as here
-    if (physics_number(o, "m_Enabled", 1) == 0 || !joint2d_connected(n, o, plan)) return;
+    // One that's off is there too, as in Unity: it joins nothing until code sets its `enabled`
+    plan->off = physics_number(o, "m_Enabled", 1) == 0;
+    if (!joint2d_connected(n, o, plan)) return;
     // Its anchor on its own body, in the world as the game starts, and where the other end is: at the anchor (Auto
     // Configure Connected Anchor, or a HingeJoint2D's Use Connected Anchor off), or at the Connected Anchor, in the
     // connected body's space or the world's
@@ -454,6 +456,7 @@ static void physics2d_joints_write(emitter *e, node *n, const int depth)
         joint2d_put_vector(&joint, "anchorB", plan.anchor_b);
         if (plan.angle_a != 0) joint_put(&joint, "angleA", plan.angle_a);
         if (plan.angle_b != 0) joint_put(&joint, "angleB", plan.angle_b);
+        if (plan.off) puts_(&joint, ", enabled = false");
         if (plan.collide) joint_put_true(&joint, "collideConnected");
         indent(&e->out, depth + 1);
         putf(&e->out, "Box2D.Joint { %s };\n", joint.s);

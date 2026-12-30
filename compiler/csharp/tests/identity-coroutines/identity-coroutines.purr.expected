@@ -190,6 +190,7 @@ namespace Arena
         Reloader_Chain();
     }
 
+    [Coroutine]
     async void Reloader_Chain() given (mut Reloader reloader)
     {
         reloader.reload = Reloader_Reload(1);

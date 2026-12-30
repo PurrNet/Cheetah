@@ -403,6 +403,10 @@ static partial class Program
                         testArgs.AddRange(new[] { "--reference", line.Substring(0, line.IndexOf('=') + 1) + Path.Combine(dir, line.Substring(line.IndexOf('=') + 1)) });
                 if (args.Contains("--apply-forms"))
                     testArgs.AddRange(new[] { "--apply-forms", "--update" });
+                // project.txt: lowered as an assembly of a Unity project is, whose build declares what every assembly
+                // shares and bakes the scenes: the test's purr.txt names a file of what it would
+                if (File.Exists(Path.Combine(dir, "project.txt")))
+                    testArgs.AddRange(new[] { "--project", dir });
                 if (expected != null)
                 {
                     testArgs.AddRange(new[] { "--expect", expected });

@@ -27,5 +27,8 @@ namespace Identities
 
         [Command]
         public void Go(string scene, [Sender] PlayerID sender = default) => SceneManager.LoadScene(scene);
+
+        [Command]
+        public void Restart([Sender] PlayerID sender = default) => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 }

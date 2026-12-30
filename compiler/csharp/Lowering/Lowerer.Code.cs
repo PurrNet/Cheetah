@@ -247,6 +247,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     if (code != null && code.Each)
                         Line(0, "[Each]");
+                    CoroutineMark(syntax, method);
                     Line(0, head + " " + TurningName(ViewName(method)) + "(" + string.Join(", ", list) + ")");
                     Body(syntax, 0);
                 }
@@ -563,6 +564,7 @@ namespace PurrNet.Cheetah.CSharp
                     Report(syntax.Identifier, "PCS0499", $"[Native] method '{method.Name}' needs simulation state. Pass the values it reads as arguments.");
                 Line(0, "[Native]");
             }
+            CoroutineMark(syntax, method);
             Line(0, Signature(method, syntax));
             Body(syntax, 0);
             SampledCopy(method, () =>

@@ -517,7 +517,7 @@ float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, Transform
     {
         return to.localPosition + Math.Rotate(to.localRotation, Math.Rotate(Math.Inverse(floor.rotation), arm)) - met.point;
     }
-    return (floor.velocity + Math.Cross(floor.angularVelocity, arm)) * dt;
+    return (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * dt;
 }
 
 float UnrealCapsuleHalfHeight(World world, Entity e)

@@ -1,0 +1,62 @@
+using Box3D;
+
+// A car on four wheels, things at rest on the ground and things joined, for numbers_test.c to write a number that isn't
+// one into, in every place code can write one
+scene Main { }
+component Car { }
+component Wheel { }
+component Crate { }
+component Ball { }
+component Lift { }
+component Lamp { }
+singleton Objects { Entity car; Entity wheel; Entity crate; Entity ball; Entity lift; Entity lamp; Entity spawned; }
+singleton Request { bool spawn; } // Whether to spawn a crate beside the ball as the next tick ends
+
+// The suspension goes along the car's up, and the wheel turns about its side
+Entity OnWheel(Entity car, float x, float z)
+{
+    var wheel = Spawn(Body { position = float3(x, 0.5, z) }, Sphere { radius = 0.4 }, Wheel);
+    var up = quaternion.AxisAngle(float3(0, 0, 1), 1.5707964);
+    Spawn(Joint { a = car, b = wheel, anchorA = float3(x, -0.5, z), rotationA = up, rotationB = up }, WheelJoint { suspensionHertz = 4 });
+    return wheel;
+}
+
+event(EarlySpawned) Setup(with Main, mut Objects objects)
+{
+    Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, 0) }, Box { size = float3(400, 1, 400) });
+    objects.car = Spawn(Body { position = float3(0, 1, 0) }, Box { size = float3(2, 0.5, 1) }, Car);
+    objects.wheel = OnWheel(objects.car, -0.8, -0.8);
+    OnWheel(objects.car, 0.8, -0.8);
+    OnWheel(objects.car, -0.8, 0.8);
+    OnWheel(objects.car, 0.8, 0.8);
+    // Two that touch, on the ground
+    objects.crate = Spawn(Body { position = float3(20, 0.5, 0) }, Box, Crate, Target, BodySettings);
+    objects.ball = Spawn(Body { position = float3(20, 1.5, 0) }, Sphere { radius = 0.5 }, Ball);
+    objects.lift = Spawn(Body { type = BodyType.Kinematic, position = float3(30, 1, 0), velocity = float3(0.5, 0, 0) },
+        Box { size = float3(3, 0.5, 3) }, Lift, Target);
+    var post = Spawn(Body { type = BodyType.Static, position = float3(40, 6, 0) }, Sphere { radius = 0.1 });
+    objects.lamp = Spawn(Body { position = float3(40, 4, 0) }, Sphere { radius = 0.3 }, Lamp);
+    Spawn(Body { type = BodyType.Static, position = float3(100, 1, 100) }, HeightFieldCollider { heights = [0, 0, 0, 0, 0, 0, 0, 0, 0], columns = 3, rows = 3 });
+    Spawn(Joint { a = post, b = objects.lamp, anchorB = float3(0, 2, 0) }, SphericalJoint);
+}
+
+// ...after the step, so numbers_test.c writes into it before its first
+[After(PhysicsStages.Step)]
+system SpawnAsked(mut Request request, mut Objects objects, World world)
+{
+    if (!request.spawn) return;
+    objects.spawned = Spawn(Body { position = world.Get<Body>(objects.ball).position + float3(0.75, 0, 0) }, Box, Crate);
+    request.spawn = false;
+}
+
+// What to ask after the next step, and what was found
+singleton Ask { bool on; float radius; int cast; int over; }
+
+// A ball as wide as it's asked to be, over the ground of 3 by 3 points
+[After(PhysicsStages.Step)]
+system AskAbout(mut Ask ask, Physics physics)
+{
+    if (!ask.on) return;
+    ask.cast = physics.Cast(Sphere { radius = ask.radius }, float3(101, 3 + ask.radius, 101), quaternion.identity, float3(101, ask.radius, 101), out _) ? 1 : 0;
+    ask.over = physics.Overlap(Sphere { radius = ask.radius }, float3(101, 0.9 + ask.radius, 101), quaternion.identity, out var found) ? found.count : 0;
+}
