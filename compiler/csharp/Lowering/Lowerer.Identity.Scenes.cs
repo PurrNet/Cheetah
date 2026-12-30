@@ -59,8 +59,8 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             if (symbol is IPropertySymbol { IsStatic: true } clock && IsPurr(clock.ContainingType, "Match") && clock.Name == (IsGodotHost ? "TimeSinceLevelLoad" : "timeSinceLevelLoad"))
                 return true;
-            if (IsGodotHost) // `GetTree().CurrentScene`'s path or name (Godot.Scenes)
-                return IsGodotCurrentScene(symbol);
+            if (IsGodotHost) // `GetTree().CurrentScene`'s path or name (Godot.Scenes), or a node added to it (Godot.Tree)
+                return GodotAsksScene(node is SimpleNameSyntax name ? WithReceiver(name) : node, symbol, m);
             if (IsSceneManager(symbol.ContainingType))
             {
                 switch (symbol.Name)

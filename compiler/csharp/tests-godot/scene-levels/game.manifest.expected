@@ -1,0 +1,46 @@
+{
+  "host": "godot-csharp",
+  "physics": "none",
+  "prefabFields": [
+    { "class": "Portal", "field": "NextLevel", "of": "", "shape": "one", "needed": true, "level": "only", "made": "GetTree().ChangeSceneToPacked(NextLevel)", "file": "Portal.cs", "line": 28 },
+    { "class": "Portal", "field": "Levels", "of": "", "shape": "list", "level": "only", "made": "GetTree().ChangeSceneToPacked(Levels[i])", "file": "Portal.cs", "line": 34 },
+    { "class": "Portal", "field": "More", "of": "", "shape": "list", "level": "only", "made": "GetTree().ChangeSceneToPacked(level)", "file": "Portal.cs", "line": 68 },
+    { "class": "Portal", "field": "Both", "of": "", "shape": "one", "needed": true, "level": "too", "made": "Both.Instantiate<Node3D>()", "file": "Portal.cs", "line": 48 },
+    { "class": "Portal", "field": "Spare", "of": "", "shape": "one", "level": "only", "made": "GetTree().ChangeSceneToPacked(Spare)", "file": "Portal.cs", "line": 41 },
+    { "class": "Portal", "field": "Queued", "of": "", "shape": "one", "set": true, "level": "only", "made": "GetTree().ChangeSceneToPacked(level)", "file": "Portal.cs", "line": 68 }
+  ],
+  "loaded": ["res://arena.tscn"],
+  "levels": ["res://arena.tscn", "res://bonus.tscn", "res://home.tscn", "res://queued.tscn"],
+  "loadedAs": [],
+  "identities": { "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Portal", "class": "Portal", "file": "Portal.cs", "line": 12, "transform": false,
+      "fields": [
+        { "name": "NextLevel", "key": "NextLevel", "kind": "prefab", "serialized": true, "spawned": { "file": "Portal.cs", "line": 28 }, "shape": 0 },
+        { "name": "Levels", "key": "Levels", "kind": "prefab", "serialized": true, "spawned": { "file": "Portal.cs", "line": 34 }, "shape": 1 },
+        { "name": "More", "key": "More", "kind": "prefab", "serialized": true, "spawned": { "file": "Portal.cs", "line": 56 }, "shape": 1 },
+        { "name": "Both", "key": "Both", "kind": "prefab", "serialized": true, "spawned": { "file": "Portal.cs", "line": 48 }, "shape": 0 },
+        { "name": "Spare", "key": "Spare", "kind": "prefab", "serialized": true, "spawned": { "file": "Portal.cs", "line": 41 }, "shape": 0 },
+        { "name": "Other", "key": "Other", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "Queued", "key": "Queued", "kind": "prefab", "serialized": true, "spawned": { "file": "Portal.cs", "line": 45 }, "shape": 0 },
+        { "name": "Index", "key": "Index", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "Won", "key": "Won", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Portal_Tick", "method": "Tick", "kind": "simulate", "line": 38 }, { "purr": "Portal_Follow", "method": "Follow", "kind": "simulate", "line": 61 }, { "purr": "Portal_Setup", "method": "Setup", "kind": "on", "line": 72 }],
+      "commands": [{ "purr": "Portal_Go", "method": "Go", "payload": [], "line": 28 }, { "purr": "Portal_Pick", "method": "Pick", "payload": [3], "line": 31 }] }
+  ],
+  "shapes": [
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "list", "type": "List<Prefab>", "element": 0 },
+    { "form": "entity", "type": "Entity", "of": "Portal" },
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "changes": [
+    { "class": "Portal", "method": "Go", "file": "Portal.cs", "line": 28, "sent": true },
+    { "class": "Portal", "method": "Pick", "file": "Portal.cs", "line": 31, "sent": true }
+  ] }
+
+}

@@ -8,7 +8,7 @@ func _ready() -> void:
 
 
 func _step(_delta: float) -> void:
-	var scene := get_tree().current_scene
+	print(get_tree().current_scene)
 	var under := get_tree().current_scene.get_child_count()
 	get_tree().current_scene.scene_file_path = "res://level_2.tscn"
 	print(get_tree().current_scene.position)

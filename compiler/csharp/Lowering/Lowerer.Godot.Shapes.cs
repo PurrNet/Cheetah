@@ -211,7 +211,7 @@ namespace PurrNet.Cheetah.CSharp
                 case IdentifierNameSyntax name when m.GetSymbolInfo(name).Symbol is ILocalSymbol local:
                     var made = local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
                     if (made is VariableDeclaratorSyntax { Initializer: { } first })
-                        return GodotHeldShape(first.Value, m) != null ? e : null;
+                        return made.Span.End <= e.SpanStart && GodotHeldShape(first.Value, m) != null ? e : null;
                     return made is SingleVariableDesignationSyntax && made.Ancestors().OfType<IsPatternExpressionSyntax>().FirstOrDefault() is IsPatternExpressionSyntax test
                         && GodotHeldShape(test.Expression, m) != null ? e : null;
             }

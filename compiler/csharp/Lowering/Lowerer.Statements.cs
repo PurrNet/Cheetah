@@ -317,7 +317,7 @@ namespace PurrNet.Cheetah.CSharp
             switch (s)
             {
                 case ExpressionStatementSyntax e when KeptLine(e.Expression) is string kept: // (Identity.Statics)
-                    return kept;
+                    return KeptParts(e.Expression) is string parts ? "{ " + kept + " " + parts + " }" : kept;
                 case ExpressionStatementSyntax e when IsCollectionStatement(e.Expression) || IsCapacitySet(e.Expression) || Strip(e.Expression) is InvocationExpressionSyntax whole && IsWholeArrayCall(model.GetSymbolInfo(whole).Symbol as IMethodSymbol):
                     return null;
                 case ReturnStatementSyntax r when IsLoopReturn(r):
@@ -485,6 +485,8 @@ namespace PurrNet.Cheetah.CSharp
             // `sb.Append(a).AppendLine(b);`: text that grows (Lowerer.Text.cs)
             if (BuilderLine(e) is string grown)
                 return grown;
+            if (BuilderCut(e) is string cut)
+                return cut;
             if (e is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax access && model.GetSymbolInfo(call).Symbol is IMethodSymbol m)
             {
                 // A failable call as a statement: `try F();` or `F()!;`.

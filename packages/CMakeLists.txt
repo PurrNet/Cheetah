@@ -1197,6 +1197,15 @@ target_include_directories(purr_godot_slopes PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_godot_slopes PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_slopes COMMAND purr_godot_slopes)
 set_tests_properties(purr_godot_slopes PROPERTIES TIMEOUT 120)
+
+# ...and pressed against walls, into corners and into each other
+purr_add_game(purr_godot_steady SOURCES box2d/bridge.c box3d/bridge.c godot/test/steady.purr NAME steady
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/steady_test.c)
+target_include_directories(purr_godot_steady PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_steady PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_steady COMMAND purr_godot_steady)
+set_tests_properties(purr_godot_steady PROPERTIES TIMEOUT 120)
 # ...and off a lift, by each Platform On Leave
 purr_add_game(purr_godot_leaving SOURCES box2d/bridge.c box3d/bridge.c godot/test/leaving.purr NAME leaving
     PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
@@ -1212,6 +1221,14 @@ purr_add_game(purr_godot_scene_bodies SOURCES box2d/bridge.c box3d/bridge.c godo
 target_include_directories(purr_godot_scene_bodies PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_godot_scene_bodies PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_scene_bodies COMMAND purr_godot_scene_bodies)
+
+# What code adds to the tree's root, to the scene the match has and to an `owner`, over a scene change
+purr_add_game(purr_godot_scene_kept SOURCES box3d/bridge.c godot/test/kept.purr godot/test/kept.tprefab NAME kept
+    PACKAGES Box3D box3d/box3d.purr Godot godot/scenes.purr godot/process.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/kept_test.c)
+target_include_directories(purr_godot_scene_kept PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_scene_kept PRIVATE purr_box3d)
+add_test(NAME purr_godot_scene_kept COMMAND purr_godot_scene_kept)
 
 # A NavigationObstacle3D by each of its settings, on a node and from code, and a NavigationRegion3D that's switched
 purr_add_game(purr_godot_obstacles SOURCES navigation/test/rooms.purrbake godot/test/obstacles.purr NAME obstacles
@@ -1258,6 +1275,13 @@ purr_add_game(purr_box3d_tight SOURCES box3d/bridge.c box3d/test/tight.purr NAME
 target_include_directories(purr_box3d_tight PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box3d_tight PRIVATE purr_box3d)
 add_test(NAME purr_box3d_tight COMMAND purr_box3d_tight)
+
+# Characters and curbs: one over the step offset stops them, also where their round bottom would slide up its edge
+purr_add_game(purr_box3d_curbs SOURCES box3d/bridge.c box3d/test/curbs.purr NAME curbs PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/curbs_test.c)
+target_include_directories(purr_box3d_curbs PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_curbs PRIVATE purr_box3d)
+add_test(NAME purr_box3d_curbs COMMAND purr_box3d_curbs)
 
 # Characters with no CollisionFilter, off and letting bodies through, and on again (box3d/test/characters_test.c)
 purr_add_game(purr_box3d_characters SOURCES box3d/bridge.c box3d/test/characters.purr NAME characters PACKAGES Box3D box3d/box3d.purr

@@ -2523,6 +2523,22 @@ event(Destroyed) Remove(Body body, mut Physics physics)
     if (physics.sensors.count > 0) physics.sensors.Remove(this);
 }
 
+#if PACKAGE_NAMED_KeepShapes || PACKAGE_NAMED_KeepParts || PACKAGE_NAMED_KeepMade
+// Keeps the parts of each body that is kept when the scene changes (Scene.Keep), said once it is: a part is an entity of the scene
+// its body was spawned in
+event ShapesKept { }
+
+void KeepShapes() { Send(ShapesKept { }); }
+
+event(ShapesKept) KeepsShapes(query (Part part) parts, World world)
+{
+    foreach (var each in parts)
+    {
+        if (Scene.Of(each.entity) != default && world.Exists(each.part.of) && Scene.Of(each.part.of) == default) Scene.Keep(each.entity);
+    }
+}
+#endif
+
 // Stored shape handles also hide despawned parts from queries before the step.
 event(Destroyed) Shed(with Part, mut Physics physics)
 {
