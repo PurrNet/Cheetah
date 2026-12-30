@@ -93,6 +93,7 @@ typedef struct sb {
 void sb_put(sb *b, const char *s);
 void sb_putn(sb *b, const char *s, size_t n);
 void sb_printf(sb *b, const char *fmt, ...);
+void sb_vprintf(sb *b, const char *fmt, va_list args);
 
 // ---------------------------------------------------------------------------
 // Diagnostics.

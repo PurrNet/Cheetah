@@ -291,28 +291,36 @@ static bool sb_printf_plain(sb *b, const char *fmt, va_list args)
     }
 }
 
-void sb_printf(sb *b, const char *fmt, ...)
+void sb_vprintf(sb *b, const char *fmt, va_list args)
 {
     char stack[1024];
-    va_list args;
-    va_start(args, fmt);
-    const bool plain = sb_printf_plain(b, fmt, args);
-    va_end(args);
+    va_list again;
+    va_copy(again, args);
+    const bool plain = sb_printf_plain(b, fmt, again);
+    va_end(again);
     if (plain) return;
-    va_start(args, fmt);
-    const int n = vsnprintf(stack, sizeof stack, fmt, args);
-    va_end(args);
+    va_copy(again, args);
+    const int n = vsnprintf(stack, sizeof stack, fmt, again);
+    va_end(again);
     if (n < 0) return;
     if ((size_t)n < sizeof stack) {
         sb_putn(b, stack, (size_t)n);
         return;
     }
     char *heap = malloc((size_t)n + 1);
-    va_start(args, fmt);
-    vsnprintf(heap, (size_t)n + 1, fmt, args);
-    va_end(args);
+    va_copy(again, args);
+    vsnprintf(heap, (size_t)n + 1, fmt, again);
+    va_end(again);
     sb_putn(b, heap, (size_t)n);
     free(heap);
+}
+
+void sb_printf(sb *b, const char *fmt, ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    sb_vprintf(b, fmt, args);
+    va_end(args);
 }
 
 // ---------------------------------------------------------------------------

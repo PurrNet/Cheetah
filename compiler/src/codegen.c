@@ -2706,12 +2706,10 @@ static const char *prev_input_name(const gen *g, const str name)
 static void line(const gen *g, sb *o, const char *fmt, ...)
 {
     for (int i = 0; i < g->indent; i++) sb_put(o, "    ");
-    char buf[2048];
     va_list args;
     va_start(args, fmt);
-    vsnprintf(buf, sizeof buf, fmt, args);
+    sb_vprintf(o, fmt, args); // As long as it is: a value written in place can be of any length
     va_end(args);
-    sb_put(o, buf);
     sb_put(o, "\n");
 }
 
