@@ -11,6 +11,7 @@ import { Thinker, thoughts } from "./thinker.js";
 import { Doze, Flight, type Dream } from "./dreams.js";
 import { Dreamer, dreamt } from "./dreamer.js";
 import { Locker, lockerSeen, type Thing } from "./locker.js";
+import { Blade, Forge, forged } from "./forge.js";
 import { Cat, Dog, Pet, petSeen, Puppy } from "./pets.js";
 
 declare const __TEST_DEV__: boolean;
@@ -155,6 +156,15 @@ try {
     void Promise.all([Locker.half(), Locker.half(8), Locker.third(null), Locker.third(4), Locker.third(4, 5)]).then(all => { worked = all; }, e => { worked = [e]; });
     await frames("workers with values left out", () => worked !== null);
     check("a @worker takes and gives none too", same(worked!, [undefined, 4, null, 12, 20]), shown(worked!));
+    // What a constructor made: the match ran it
+    const forge = sim.entities(Forge)[0]!;
+    forge.make(4);
+    await frames("a command that makes a new one", () => !!forge.blade && forged.views.length > 0);
+    const blade = forge.blade!;
+    check("the page has the object the constructor made", blade instanceof Blade && sim.entities(Blade).length === 1 && blade.edge === 7 && blade.keen === 6 && blade.by === 4 && blade.reach() === 3
+        && blade.swings === 5, `${blade.edge} ${blade.keen} ${blade.by} ${blade.reach()} ${blade.swings}`);
+    check("a View in the constructor runs once on the page", forged.views.join() === "7 4 5", forged.views.join());
+    refused("new Blade(4) on the page", "PWB0015", () => new Blade(4), "new Blade(...) or Blade.spawn({ ... })");
     function press(code: string, extra: KeyboardEventInit = {}) {
         window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code, bubbles: true, ...extra }));
     }

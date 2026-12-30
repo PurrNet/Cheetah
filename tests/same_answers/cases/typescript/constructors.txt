@@ -1,0 +1,194 @@
+Constructors of simulated classes: what `new` and `spawn` run, in which order, and fields that start at what is worked out.
+
+### MadeWith
+class ItUnit extends Simulated {
+    hp: i32 = 3; speed: f32; name = "none";
+    constructor(speed: f32, name: string) { super(); this.speed = speed * 2; this.name = `${name} ${this.hp}`; this.hp += 1; }
+    tell(): string { return `${this.hp} ${this.speed} ${this.name}`; }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const a = new ItUnit(1.5, "a");
+        const b = new ItUnit(this.out.length + 2, "b");
+        this.out.push(a.tell(), b.tell());
+        a.hp = 50;
+        this.out.push(a.tell(), b.tell(), `${new ItUnit(4, "c").speed}`);
+    }
+}
+
+### MadeOrder
+class ItLog extends Simulated { static said: string[] = []; static say(text: string): i32 { ItLog.said.push(text); return ItLog.said.length; } }
+class ItBase extends Simulated {
+    first: i32 = ItLog.say("base first");
+    second: i32 = ItLog.say(`base second ${this.first}`);
+    constructor(at: i32) { super(); ItLog.say(`base body ${at} ${this.first} ${this.second}`); this.grow(); }
+    grow() { ItLog.say("base grow"); }
+}
+class ItMid extends ItBase {
+    third: i32 = ItLog.say(`mid third ${this.second}`);
+    size: i32 = 7;
+    constructor(at: i32, private by: i32 = ItLog.say("by")) { super(ItLog.say(`mid passes ${at}`)); ItLog.say(`mid body ${this.third} ${this.size} ${this.by}`); }
+}
+class ItLast extends ItMid {
+    fourth: i32 = 9;
+    kept: i32 = 1;
+    grow() { ItLog.say("last grow"); this.kept = 40; }
+    tell(): string { return `${this.fourth} ${this.kept} ${this.size}`; }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const a = new ItLast(ItLog.say("args"));
+        ItLog.say("made");
+        this.out.push(a.tell());
+        const b = new ItLast(5, 6);
+        this.out.push(b.tell());
+        for (const said of ItLog.said) this.out.push(said);
+    }
+}
+
+### MadeBySpawn
+class ItText extends Simulated { static of(list: i32[]): string { let text = ""; for (const n of list) text += `${n},`; return text; } }
+class ItUnit extends Simulated {
+    hp: i32 = 3; most: i32 = this.hp * 2; seen: i32[] = []; best?: i32;
+    constructor(from: i32 = 10) { super(); this.hp = from; this.seen.push(this.hp, this.most); }
+    tell(): string { return `${this.hp} ${this.most} ${ItText.of(this.seen)} ${this.best ?? -1}`; }
+}
+class ItElite extends ItUnit { rank: i32 = this.hp + 1; }
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        this.out.push(ItUnit.spawn().tell(), ItUnit.spawn({ hp: 5 }).tell(), ItUnit.spawn({ best: 4, hp: this.out.length + 1 }).tell());
+        const elite = ItElite.spawn({ hp: 8 });
+        this.out.push(elite.tell(), `${elite.rank}`, `${ItElite.spawn({ rank: 2 }).rank}`, `${new ItElite().rank}`, `${new ItElite(20).rank}`);
+        ItUnit.spawn({ most: 1 });
+        new ItUnit(3);
+    }
+}
+
+### MadeStarts
+class ItText extends Simulated { static of(list: i32[]): string { let text = ""; for (const n of list) text += `${n},`; return text; } }
+type ItSpot = { x: i32; of: i32[] };
+class ItUnit extends Simulated {
+    a: i32 = 2; b: i32 = this.a + 1; c = this.b * 2.5; list: i32[] = [this.a, this.b]; again: i32[] = this.list.map(n => n * 2);
+    spot: ItSpot = { x: this.b, of: [...this.list] }; text = `${this.a}-${this.b}`; big = this.b > 2; byId: Map<i32, string> = new Map(); late: i32 = 6; other: ItUnit | null = null;
+    at: Vec3 = new Vec3(this.a, this.b, 0); sum: i32 = this.total(); maybe?: i32; also: i32 | null = this.big ? 4 : null;
+    total(): i32 { let sum: i32 = 0; for (const n of this.again) sum += n; return sum; }
+    tell(): string { return `${this.a} ${this.b} ${this.c} ${ItText.of(this.list)} ${ItText.of(this.again)} ${this.spot.x} ${this.spot.of.length} ${this.text} ${this.big} ${this.byId.size} ${this.late} ${this.other === null} ${this.at.y} ${this.sum} ${this.maybe ?? -1} ${this.also}`; }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const one = new ItUnit(), two = ItUnit.spawn({ a: 9, late: 1 });
+        this.out.push(one.tell(), two.tell());
+        one.list.push(8); one.spot.of.push(1);
+        this.out.push(one.tell(), two.tell());
+    }
+}
+
+### MadeKept
+class ItText extends Simulated { static of(list: i32[]): string { let text = ""; for (const n of list) text += `${n},`; return text; } }
+enum ItKind { Small, Large }
+class ItUnit extends Simulated {
+    twice: i32;
+    constructor(public hp: i32, private readonly kind: ItKind = ItKind.Large, protected path: i32[] = [1, 2], public near?: ItUnit) { super(); this.twice = this.hp * 2; this.path.push(hp); }
+    tell(): string { return `${this.hp} ${this.kind === ItKind.Large} ${ItText.of(this.path)} ${this.twice} ${this.near ? this.near.hp : -1}`; }
+}
+class ItElite extends ItUnit {
+    constructor(hp: i32, public rank: i32) { super(hp + 1, ItKind.Small, [rank]); this.hp += this.rank; }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const path: i32[] = [7];
+        const a = new ItUnit(3), b = new ItUnit(4, ItKind.Small, [...path], a), c = new ItElite(5, 2);
+        a.hp = 11;
+        this.out.push(a.tell(), b.tell(), c.tell(), `${c.rank} ${path.length}`);
+    }
+}
+
+### MadeVirtual
+abstract class ItShape extends Simulated {
+    area: i32; name: string; count: i32 = 0;
+    constructor(size: i32) { super(); this.area = this.sized(size); this.name = this.called(); }
+    abstract sized(size: i32): i32;
+    called(): string { this.count += 1; return "shape"; }
+    tell(): string { return `${this.name} ${this.area} ${this.count}`; }
+}
+class ItSquare extends ItShape { sized(size: i32): i32 { return size * size; } }
+class ItLine extends ItShape {
+    constructor(size: i32) { super(size + 1); this.count += 5; }
+    sized(size: i32): i32 { return size; }
+    called(): string { return super.called() + " line"; }
+}
+class ItThin extends ItLine { called(): string { return "thin"; } }
+export class It extends Simulated {
+    out: string[] = []; shapes: ItShape[] = [];
+    @on(Events.Spawned) run() {
+        this.shapes.push(new ItSquare(3), new ItLine(4), new ItThin(9));
+        for (const shape of this.shapes) this.out.push(shape.tell());
+    }
+}
+
+### MadeEarly
+class ItUnit extends Simulated {
+    size: i32 = 4; path: i32[] = [];
+    constructor(size?: i32) {
+        super();
+        if (size === undefined) return;
+        this.size = size;
+        for (let i = 0; i < size; i++) { if (i === 3) break; this.path.push(i); }
+    }
+}
+class ItNest extends Simulated {
+    units: ItUnit[] = []; lead: ItUnit = new ItUnit(1); from: It;
+    constructor(from: It, many: i32) { super(); this.from = from; for (let i = 0; i < many; i++) this.units.push(new ItUnit(i)); from.nests.push(this); from.made += many; }
+}
+export class It extends Simulated {
+    out: string[] = []; nests: ItNest[] = []; made: i32 = 0;
+    @on(Events.Spawned) run() {
+        const nest = new ItNest(this, 5);
+        let text = "";
+        for (const u of nest.units) text += `${u.size}:${u.path.length} `;
+        this.out.push(text, `${nest.lead.size} ${this.made} ${this.nests.length} ${nest.from === this}`, `${new ItUnit().size}`);
+        nest.lead.size = 30;
+        this.out.push(`${this.nests[0]!.lead.size}`);
+    }
+}
+
+### MadeLater
+class ItText extends Simulated { static of(list: i32[]): string { let text = ""; for (const n of list) text += `${n},`; return text; } }
+class ItUnit extends Simulated {
+    hp: i32 = 5; begun: i32 = Match.tick >= 0 ? 1 : 0; items: i32[] = [];
+    constructor(public by: i32) { super(); this.items.push(by); }
+    async grow() { await Match.nextTick(); this.items.push(this.by * 2); this.hp += this.items.length; }
+}
+export class It extends Simulated {
+    out: string[] = []; unit: ItUnit | null = null;
+    @on(Events.Spawned) async run() {
+        this.unit = new ItUnit(2);
+        this.out.push(`${this.unit.hp} ${ItText.of(this.unit.items)}`);
+        await this.unit.grow();
+        this.out.push(`${this.unit.hp} ${ItText.of(this.unit.items)}`);
+    }
+}
+
+### MadeDefaultCalls
+class ItUnit extends Simulated {
+    power: i32 = 1;
+    base(): i32 { return this.power; }
+    hit(by: i32 = this.base()): i32 { return by * 10; }
+}
+class ItElite extends ItUnit { base(): i32 { return this.power + 4; } }
+class ItMade extends Simulated {
+    n: i32;
+    constructor(of: ItUnit, n: i32 = of.hit(), twice: i32 = n * 2) { super(); this.n = n + twice; }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const unit = ItUnit.spawn(), elite = ItElite.spawn({ power: 2 });
+        this.out.push(`${unit.hit()} ${elite.hit()} ${elite.hit(3)} ${(elite as ItUnit).hit()}`, `${new ItMade(unit).n} ${new ItMade(elite, 1).n} ${new ItMade(elite, 1, 0).n}`);
+    }
+}

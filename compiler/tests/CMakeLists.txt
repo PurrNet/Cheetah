@@ -1075,6 +1075,11 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_made_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_made_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_web_made_run PRIVATE purr_box3d)
+    # ...what the constructors of its classes do as it's made (web/tests/lower/constructors)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/constructors/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_constructors_run/game.purr" COPYONLY)
+    purr_e2e_test(web_constructors_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_constructors_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_constructors_run PRIVATE purr_box3d)
     # ...and a class whose objects have a body, all or some of them (web/tests/lower/body-under-base, body-on-some)
     configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/body-under-base/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_body_under_base_run/game.purr" COPYONLY)
     purr_e2e_test(web_body_under_base_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_body_under_base_run/game.purr"
