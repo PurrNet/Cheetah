@@ -827,12 +827,13 @@ namespace PurrNet.Cheetah.CSharp
                     return IsPrefabValue(arguments[i].Expression, model)
                         ? RefuseAt(call, "PCS0523", $"A prefab goes first in a Spawn: `Spawn({arguments[i].Expression}, new Body {{ ... }})`.")
                         : NoPrefab(call, arguments[i].Expression, null);
-                foreach (var need in NeedsOf(identity, out var uses))
+                foreach (var need in NeedsOf(identity, out _, types.OfType<INamedTypeSymbol>().ToList()))
                 {
                     if (types.Any(t => Same(t, need.Type) || StandsFor(t, need.Type) || Gives(t, need.Type)))
                         continue;
                     var where = need.At.GetLocation().GetLineSpan();
-                    Report(arguments[i], "PCS0505", $"This Spawn makes a `{identity.Name}` with no `{need.Type.Name}`, which `{identity.Name}.{NameSaid(need.By)}` needs ({System.IO.Path.GetFileName(where.Path)} line {where.StartLinePosition.Line + 1}). Add `new {SpawnedAs(need.Type)}()` to this Spawn, or test for it there with `TryGetComponent(out {WrittenAs(need.Type)} {char.ToLowerInvariant(need.Type.Name[0]) + need.Type.Name.Substring(1)})`.");
+                    var by = IsUnder(identity, need.By.ContainingType) ? identity : need.By.ContainingType;
+                    Report(arguments[i], "PCS0505", $"This Spawn makes a `{identity.Name}` with no `{need.Type.Name}`, which `{by.Name}.{NameSaid(need.By)}` needs ({System.IO.Path.GetFileName(where.Path)} line {where.StartLinePosition.Line + 1}). Add `new {SpawnedAs(need.Type)}()` to this Spawn, or test for it there with `TryGetComponent(out {WrittenAs(need.Type)} {char.ToLowerInvariant(need.Type.Name[0]) + need.Type.Name.Substring(1)})`.");
                 }
                 transform |= NeedsTransform(identity);
             }
@@ -1697,7 +1698,7 @@ namespace PurrNet.Cheetah.CSharp
                 shape.Type = IsPrefabComponent(type) ? "Prefab<" + ComponentName(type) + ">" : "Prefab";
                 shape.Of = type.Name;
             }
-            else if (IsUnityJoint(type) || IsJoint2D(type))
+            else if (IsAnyJoint(type))
             {
                 // A joint the code keeps: the entity of the joint, which the code gives it (Unity.Physics.Joints.Code)
                 shape.Form = "entity";

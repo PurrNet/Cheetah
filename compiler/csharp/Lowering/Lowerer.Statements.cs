@@ -151,6 +151,9 @@ namespace PurrNet.Cheetah.CSharp
                 // loop and a collection's, which go over copies
                 case ForEachStatementSyntax fe when AnyData() && DataLoop(fe, depth):
                     break;
+                // One whose body puts another list in the place it goes over (Lowerer.Collections.cs)
+                case ForEachStatementSyntax fe when LoopOverOld(fe, depth):
+                    break;
                 // A loop over a chain is the chain's own loop (Lowerer.Linq.cs)
                 case ForEachStatementSyntax fe when ChainOf(fe.Expression, model) is LinqChain chain && ChainLooped(chain):
                     ChainForeach(fe, chain, depth);
@@ -627,6 +630,9 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             // A list of the game's data that code changes has no copy that means the same: PCS0534 says so
             if (AnyData() && HoldsChanged(type))
+                return;
+            // `last = hand; hand = new List<int>();`: the one list goes from one place to the other (Lowerer.Data.Moved.cs)
+            if (HandedOver(assignment.Right))
                 return;
             // A local taken from a place and pointed at another is reported where it's declared (PCS0400).
             if (assignment.Left is IdentifierNameSyntax left && model.GetSymbolInfo(left).Symbol is ILocalSymbol local

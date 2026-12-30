@@ -14,13 +14,14 @@ component Shield
     int half { get { return left / 2; } }
 }
 component Quiet { int left; }
+component Bag { int left; List<int> all; }
 singleton Said { List<int> all; }
 
 event(EarlySpawned) Setup(with Main)
 {
-    Spawn(Unit { index = 0 }, Shield, Quiet);
+    Spawn(Unit { index = 0 }, Shield, Quiet, Bag { left = 50 });
     var target = Spawn(Shield);
-    Spawn(Unit { index = 1, other = Entity<Shield>(target) }, Shield);
+    Spawn(Unit { index = 1, other = Entity<Shield>(target) }, Shield, Bag { left = 50 });
 }
 
 void Say(int what) given (mut Said purrSaid) { purrSaid.all.Add(what); }
@@ -165,4 +166,19 @@ int TakenAfter(mut Shield to) given (Shield purrShield) { int had = purrShield.l
     world.Edit<Shield>(unit.other, held) { Say(TakenOther(held)); }
     world.Edit<Shield>(unit.other, held) { Say(TakenAfter(held)); }
     Say(shield.left);
+}
+
+// ...and where what it's handed to change is a part of its entity's own
+int Put(mut List<int> into) given (Bag purrBag) { into.Add(1); return into.count * 10 + purrBag.all.count; }
+int PutOn(mut List<int> into) { return Put(into); }
+int Drained(mut int from) given (Bag purrBag) { from -= 5; return purrBag.left; }
+
+[Tick, After(TakesOther)] system Lends(with Unit, mut Bag bag)
+{
+    if (Ticks() != 19) return;
+    mut List<int> mine = [];
+    Say(Put(bag.all));
+    Say(PutOn(bag.all));
+    Say(Drained(bag.left));
+    Say(Put(mine));
 }

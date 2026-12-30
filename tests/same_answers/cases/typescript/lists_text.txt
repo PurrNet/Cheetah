@@ -143,7 +143,14 @@ export class It extends Simulated {
 type ItCell = { hp: i32 };
 export class It extends Simulated {
     out: string[] = []; cells: ItCell[] = [{ hp: 3 }]; one: ItCell = { hp: 5 };
-    @on(Events.Spawned) run() { this.cells = [...this.cells, this.one]; this.out.push(`${this.cells.length}`); }
+    @on(Events.Spawned) run() { this.cells = [...this.cells, this.one]; this.one.hp = 7; this.out.push(`${this.cells[1]!.hp}`); }
+}
+
+### ListJoinedUnchanged
+type ItCell = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItCell[] = [{ hp: 3 }]; one: ItCell = { hp: 5 };
+    @on(Events.Spawned) run() { this.cells = [...this.cells, this.one]; this.out.push(`${this.cells.length} ${this.cells[1]!.hp}`); }
 }
 
 ### ListJoinedAfterWait: refused PTS0002

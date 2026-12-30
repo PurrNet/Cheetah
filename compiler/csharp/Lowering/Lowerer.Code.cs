@@ -63,7 +63,9 @@ namespace PurrNet.Cheetah.CSharp
             // A property's `get` that is a function is handed what it reaches, as a method is
             else if (GetterAt(node) is IMethodSymbol getter && IsFunctionProperty((IPropertySymbol)getter.AssociatedSymbol))
             {
+                Unview();
                 code = Known(getter);
+                Viewed(code);
                 lowered.Add(getter.OriginalDefinition);
             }
             // ...and so is a constructor that makes a value (Lowerer.Small.cs)
@@ -313,7 +315,7 @@ namespace PurrNet.Cheetah.CSharp
                 return touch;
             if (own && IsEntityObject(type))
                 return $"Remove `{type.Name} {p.Name}`. Use `{(type.Name == "Transform" ? "transform" : "gameObject")}` inside the method.";
-            if (own && (IsUnityJoint(type) || IsJoint2D(type) || IsAnyCollider(type) || IsEffector2D(type)))
+            if (own && (IsAnyJoint(type) || IsAnyCollider(type) || IsEffector2D(type)))
                 return $"Replace parameter `{p.Name}` with `var {p.Name} = GetComponent<{type.Name}>();` inside the method. Check for null.";
             if (type is INamedTypeSymbol u && IsUnity(u) && compilation.GetTypeByMetadataName("PurrNet.Cheetah.Builtins." + u.MetadataName) != null)
                 return $"Replace `UnityEngine.{u.Name}` with `PurrNet.Cheetah.Builtins.{u.Name}`.";
@@ -703,7 +705,8 @@ namespace PurrNet.Cheetah.CSharp
             copiedParameters = new List<IParameterSymbol>();
             foreach (var p in copied)
             {
-                string local = ChainName(p.Name, syntax);
+                // (a `set`'s `value` is its own word there, which no local has)
+                string local = ChainName(p.IsImplicitlyDeclared ? "given" : p.Name, syntax);
                 Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + p.Name + ";");
                 renamed[p] = local;
             }
@@ -729,12 +732,12 @@ namespace PurrNet.Cheetah.CSharp
                         Line(depth + 1, count);
                     Statements(method.Body.Statements, depth + 1);
                     break;
-                // A property's `get`, as a function: its `=>`, or its accessor
+                // A property's `get` or `set`: its `=>`, or its accessor
                 case ArrowExpressionClauseSyntax arrow:
                     ExpressionBody(arrow.Expression, true, depth + 1);
                     break;
                 case AccessorDeclarationSyntax accessor when accessor.ExpressionBody != null:
-                    ExpressionBody(accessor.ExpressionBody.Expression, true, depth + 1);
+                    ExpressionBody(accessor.ExpressionBody.Expression, accessor.IsKind(SyntaxKind.GetAccessorDeclaration), depth + 1);
                     break;
                 case AccessorDeclarationSyntax accessor when accessor.Body != null:
                     Statements(accessor.Body.Statements, depth + 1);
@@ -806,10 +809,12 @@ namespace PurrNet.Cheetah.CSharp
             DataBody(body);
             // A list handed, made where it is handed, to a method that changes it (Lowerer.Collections.Methods.cs)
             CollectionArguments(body);
+            WorkedOutAfter(body); // (Lowerer.Data.Order.cs)
             NamedRefused(body);
             // One list with two names, and what is changed of a copy (Lowerer.Collections.Shared.cs)
             SharedStores(body);
             ChangedCopies(body);
+            CopiedRows(body);
             foreach (var target in Writes(body))
             {
                 // A field of an identity is the entity's, wherever the reference to it is kept: the name it is

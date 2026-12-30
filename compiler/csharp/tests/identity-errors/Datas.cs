@@ -173,8 +173,8 @@ public class Datas : SimulatedIdentity
         // A list of them, kept again
         spare = crates; // expect: PCS0534
         spare.AddRange(crates); // expect: PCS0534
-        var copy = new List<Crate>(crates); // expect: PCS0534
-        count += copy.Count;
+        spare = new List<Crate>(crates); // expect: PCS0534
+        spare.InsertRange(0, crates); // expect: PCS0534
         // One of a class that only holds a changed one
         shelf = shelves[0]; // expect: PCS0534
         // One made here, used after it is stored

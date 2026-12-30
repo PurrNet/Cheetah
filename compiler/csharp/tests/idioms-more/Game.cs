@@ -13,5 +13,6 @@ public static class Game
         Spawn(new More());
         Spawn(new Tables());
         Spawn(new Made());
+        Spawn(new Purse());
     }
 }

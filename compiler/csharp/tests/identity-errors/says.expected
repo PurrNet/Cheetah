@@ -160,7 +160,7 @@ PCS0300 `HashSet<Label>` isn't supported in simulated code. A `Label` can't be a
 PCS0300 `Wired` can't be simulation data because its field `done` is a `UnityAction`. Use an `Action` instead.
 # A field of a class the simulation can't keep as a value is plain C#'s own, and a line that reaches it is refused
 # under the shown lines' id with why that class is no value and what to write, never "make it a struct"
-PCS0547 `chained` is a `Chained`, a plain C# class >> Keep its data in fields of `Datas` >> its field `next` is a `Chained`, and a value can't hold itself >> `public int next;`
+PCS0547 `chained` is a `Chained`, a plain C# class >> Keep its data in fields of `Datas` >> its field `next` is a `Chained`, and a value can't hold itself >> Keep them all in one list and store its index in it here >> `public int next = -1;`
 PCS0547 `square` is a `Square`, a plain C# class >> `Figure.Corners` is a virtual property >> `int GetCorners()`
 PCS0547 `named` is a `Named`, a plain C# class >> `INamed.Title` is a virtual property >> `string GetTitle()`
 PCS0547 `boxed` is a `Boxed<int>`, a plain C# class >> it has type parameters
@@ -179,7 +179,7 @@ PCS0534 `named` already refers to `crates[0]` and can't be reassigned. Use a new
 PCS0534 `fresh` can't be reassigned to another `Crate`. Use a new local: `var next = new Crate();`
 PCS0534 Initialize `late` where you declare it: `Crate late = crates[0];`. Or store the index and use `list[index]`.
 PCS0536 Initialize `late` where you declare it: `Crate late = list[i];`. Or store the index and use `list[index]`.
-PCS0536 `either` would be a copy, so changes to it would be lost. Initialize it from one place: `Crate either = list[i];`
+PCS0536 `either` would be a copy: a change to it, or to the one it's of, wouldn't show in the other. Initialize it from one place: `Crate either = list[i];`
 PCS0536 Store the key in a local first: `var key = "a" + Pick();`
 PCS0536 Test what `TryGetValue` returns instead of `missing`: `if (byName.TryGetValue("b", out var missing))`.
 PCS0536 Ask for it by its key: `if (byName.TryGetValue("c", out var found))`, and change `found`.
@@ -265,6 +265,7 @@ PCS0517 `Either` is a property that builds an `IReadOnlyList<int>`, which would 
 PCS0517 Return one of the class's fields (`=> items;`), or use the field directly
 PCS0505 which `Properties.Kept` needs
 PCS0505 This Spawn makes a `Properties` with no `Shield`, which `Properties.Kept` needs (Properties.cs line 50). Add `new Shield()` to this Spawn, or test for it there with `TryGetComponent(out Shield shield)`.
+PCS0505 This Spawn makes a `Digger` with no `Shield`, which `Spade.Edge` needs (Spade.cs line 5). Add `new Shield()` to this Spawn
 
 # Cancelling and stopping by a name: what the name must be, and whose
 PCS0508 `CancelInvoke("Quiet")` has nothing to cancel, because `Stops` never calls `Invoke(nameof(Quiet), seconds)` >> It invokes `Bang`

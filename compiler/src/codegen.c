@@ -37321,6 +37321,7 @@ static void gen_game_api(gen *g)
     if (prog->host_migration) sb_put(o, "    .host_migration = true,\n");
     if (prog->delay_prediction) sb_put(o, "    .prediction = PURR_PREDICTION_DELAY,\n");
     if (prog->owned_prediction) sb_put(o, "    .prediction = PURR_PREDICTION_OWNED,\n");
+    if (!prog->late_inputs) sb_put(o, "    .early_inputs = true,\n");
     if (prog->stats) sb_put(o, "    .stats = true,\n");
     if (prog->debug_views) sb_put(o, "    .debug_views = true,\n");
     if (prog->ticks_alongside) sb_put(o, "    .ticks_alongside = true,\n");

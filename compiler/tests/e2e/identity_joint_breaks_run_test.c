@@ -4,7 +4,8 @@
 // package's gravity) once the step's start has settled, and the lamp's `[On<Events.JointBroke>] void OnJointBroke(Events.JointBroke j)` hears it
 // once, keeping the force the weld held, its length what Unity hands OnJointBreak (`currentForce`'s); the other lamp's
 // weld of 100 holds, and it hears nothing. A sign hears its own, which reads nothing of it, and a chime its
-// [On<T>, Local] OnJointBreak, Unity's name, at this machine's frames.
+// [On<T>, Local] OnJointBreak, Unity's name, at this machine's frames. A fifth box, a hook, keeps the FixedJoint it
+// gives itself in a field, which is null from the tick it breaks in.
 
 #include <math.h>
 #include <stdio.h>
@@ -56,7 +57,7 @@ PURR_TEST(identity_joint_breaks_run_heard_once)
     for (int i = 0; i < 5; i++) purr_world_tick(&world);
     PURR_CHECK(same("lamps", lamps(l), 2));
     PURR_CHECK(same("the lamp's breaks after 5 ticks", l[0].broken, 0));
-    PURR_CHECK(same("welds after 5 ticks", welds(), 4));
+    PURR_CHECK(same("welds after 5 ticks", welds(), 5));
     for (int i = 0; i < 45; i++) purr_world_tick(&world);
     PURR_CHECK(same("lamps", lamps(l), 2));
     PURR_CHECK(same("the lamp's breaks", l[0].broken, 1));
@@ -70,6 +71,30 @@ PURR_TEST(identity_joint_breaks_run_heard_once)
         if (purr_has_Sign(&world, e)) fallen = purr_get_Sign(&world, e).fallen;
     }
     PURR_CHECK(fallen);
+    purr_world_free(&world);
+}
+
+// A joint kept in a field, asked in each way C# has whether it is there: every one says so until it breaks, and none
+// after. Six ways count the ticks it is there and six the ticks it isn't
+PURR_TEST(identity_joint_breaks_run_kept)
+{
+    purr_world_init(&world, 1.0f / 50.0f);
+    int held = 0, hooks = 0;
+    for (int t = 1; t <= 50; t++) {
+        purr_world_tick(&world);
+        for (uint32_t i = 0; i < world.entities.next_unused; i++) {
+            const purr_entity e = purr_entity_in_slot(&world.entities, i);
+            if (!purr_has_Hook(&world, e)) continue;
+            const Hook h = purr_get_Hook(&world, e);
+            hooks++;
+            if (h.gone == 0) held = t;
+            PURR_CHECK(same("the ways that say it's there", h.there, 6 * held));
+            PURR_CHECK(same("the ways that say it's gone", h.gone, 6 * (t - held)));
+        }
+    }
+    printf("    the hook's joint was there for %d ticks\n", held);
+    PURR_CHECK(held >= 5 && held <= 10);
+    PURR_CHECK(same("the ticks a hook was seen in", hooks, 50));
     purr_world_free(&world);
 }
 
