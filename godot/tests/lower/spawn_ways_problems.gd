@@ -59,7 +59,7 @@ func _tree(_delta: float) -> void:
 	var one := SCENE.instantiate() as SpawnWaysProblems
 	get_tree().root.add_sibling(one)
 	var two := SCENE.instantiate() as SpawnWaysProblems
-	owner.add_sibling(two)
+	hp.owner.add_sibling(two)
 	var three := SCENE.instantiate() as SpawnWaysProblems
 	hp.owner.add_child(three)
 

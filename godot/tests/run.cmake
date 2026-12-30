@@ -78,6 +78,8 @@ function(godot what limit)
     # Godot's .NET editor starts its own timer for assemblies that changed, at times before it is in the tree
     # (GodotTools.HotReloadAssemblyWatcher, 4.7.2): that one is Godot's
     string(REGEX REPLACE "ERROR: Unable to start the timer because it's not inside the scene tree[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*GodotTools\\.HotReloadAssemblyWatcher" "" said "${out}${err}")
+    # Its 4.5.2 at times reads a setting once it let go of them all, as it ends an import: only Godot's C++ calls _EDITOR_GET
+    string(REGEX REPLACE "ERROR: Condition \"!EditorSettings::get_singleton\\(\\) [^\n]*\n[^\n]*_EDITOR_GET" "" said "${said}")
     # The changes that ask.gd and ask_csharp.gd make to see them refused, and read what was said themselves
     string(REGEX REPLACE "ERROR: Purr: this machine's code can't [^\n]* on Asked's PurrAnimator" "" said "${said}")
     if(what STREQUAL "C# build" AND said MATCHES "(ERROR|WARNING): |leaked at exit|still in use at exit")

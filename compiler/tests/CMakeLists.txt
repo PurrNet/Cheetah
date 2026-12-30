@@ -4263,6 +4263,17 @@ if(PURR_DOTNET AND NOT PURR_WEB)
     endif()
 endif()
 
+# The games here whose C takes the sanitize preset's compiler half a minute or more (cmake/Purr.cmake)
+purr_long_test_games(
+    UNOPTIMIZED
+        purrc_e2e_godot_character3d purrc_e2e_identity_agent_run purrc_e2e_identity_obstacle_run
+        purrc_e2e_identity_wheels_run purrc_e2e_math purrc_e2e_players_ceiling purrc_e2e_prefabs
+        purrc_e2e_repeated_reads_random purrc_e2e_repeated_reads_random_plain purrc_e2e_row_get
+        purrc_e2e_row_get_debug purrc_e2e_view_lookup_size purrc_e2e_visibility_inputs_hides
+        purrc_e2e_visibility_inputs_shuts purrc_e2e_visibility_inputs_watched
+    NO_POINTER_OVERFLOW
+        purrc_e2e_indexed_loops purrc_e2e_row_changes)
+
 # Every test here whose program links the platform layer runs on its pool: the label `threads` (cmake/ThreadTests.cmake)
 purr_threads_tests_linking_platform()
 
