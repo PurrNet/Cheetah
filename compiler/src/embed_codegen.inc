@@ -590,15 +590,30 @@ static void gen_embed_transform_rows(gen *g, const decl *d)
     const char *name = type_cname(d);
     sb_printf(o, "__attribute__((noinline)) static uint32_t purr_embed_transform_rows(const purr_entity *entities, uint32_t from, uint32_t n,\n"
                  "        const uint8_t *const *now, const uint8_t *const *was, float alpha, uint32_t place, uint32_t *rows, uint8_t *values)\n{\n"
-                 "    uint32_t k = 0;\n"
-                 "    for (uint32_t r = from; r < n; r++) {\n"
-                 "        if (entities && purr_row_gone(&entities[r])) continue;\n"
-                 "        %s value = purr_lanes_%s(now, r);\n"
-                 "        const %s prior = purr_lanes_%s(was, r);\n"
-                 "        %s *v = &value; const %s *before = &prior; const float t = alpha;\n",
+                 "    if (!entities) {\n"
+                 "        for (uint32_t r = from; r < n; r++) {\n"
+                 "            const uint32_t k = r - from;\n"
+                 "            %s value = purr_lanes_%s(now, r);\n"
+                 "            const %s prior = purr_lanes_%s(was, r);\n"
+                 "            %s *v = &value; const %s *before = &prior; const float t = alpha;\n",
               name, name, name, name, name, name);
     // Keep the math in this loop even when the splitter puts purr_blend_Transform in another object.
     const int indent = g->indent;
+    g->indent = 3;
+    if (d->snapped) sb_put(o, "            if (before->purr_snaps == v->purr_snaps) {\n");
+    gen_blend_fields(g, d);
+    if (d->snapped) sb_put(o, "            }\n");
+    sb_put(o,
+                 "            rows[k] = place + k;\n"
+                 "            memcpy(values + (size_t)k * sizeof value, &value, sizeof value);\n"
+                 "        }\n        return n - from;\n    }\n"
+                 "    uint32_t k = 0;\n"
+                 "    for (uint32_t r = from; r < n; r++) {\n"
+                 "        if (purr_row_gone(&entities[r])) continue;\n");
+    sb_printf(o, "        %s value = purr_lanes_%s(now, r);\n"
+                 "        const %s prior = purr_lanes_%s(was, r);\n"
+                 "        %s *v = &value; const %s *before = &prior; const float t = alpha;\n",
+              name, name, name, name, name, name);
     g->indent = 2;
     if (d->snapped) sb_put(o, "        if (before->purr_snaps == v->purr_snaps) {\n");
     gen_blend_fields(g, d);
@@ -718,6 +733,16 @@ static void gen_embed_rows(gen *g, const int c, const char *body, const int from
                          "                const uint32_t written = purr_embed_transform_rows(purr_whole_chunk ? NULL : purr_ent, purr_r0, purr_r1, purr_lane, purr_was, alpha,\n"
                          "                    purr_place, rows + k, values + (size_t)k * sizeof(%s));\n"
                          "                k += written;\n                purr_place += written;\n                continue;\n            }\n", type_cname(d));
+        }
+        const bool gather4 = fills && !sparse && !blends && !far && kept == EMBED_KEEPS
+                             && !d->is_local && !embed_has_fix(d)
+                             && comp_width(d) == 4 && lanes >= 4 && lanes * 4 == decl_layout(d).size;
+        if (gather4) {
+            sb_printf(o, "            if (purr_whole_chunk%s) {\n"
+                         "                const uint32_t purr_cnt = purr_r1 - purr_r0;\n"
+                         "                purr_packet_gather_rows4(purr_lane, purr_r0, purr_cnt, %du, purr_place, rows + k, values + (size_t)k * sizeof(%s));\n"
+                         "                k += purr_cnt;\n                purr_place += purr_cnt;\n                continue;\n            }\n",
+                      g->prog->visibility_state ? " && !purr_any_hidden" : "", (unsigned)lanes, type_cname(d));
         }
         sb_put(o, "        for (uint32_t purr_r = purr_r0; purr_r < purr_r1; purr_r++) {\n");
         if (sparse) { // Where every row is an entity of the packet, straight to the next that has one
