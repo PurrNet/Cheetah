@@ -229,6 +229,7 @@ static int play(const bool host, const char *code)
         if (!purr_platform_room_join(code, &network, &server)) return printf("FAIL: no room to join\n"), 1;
         purr_session_join(session, network, server, 0.0);
     }
+    const double busy = getenv("PURR_TEST_NAP") ? atof(getenv("PURR_TEST_NAP")) : 0.0; // How many ms its frames take, at least
     bool said_code = false, done = false;
     for (;;) {
         const double now = clock_seconds() - begin;
@@ -266,6 +267,7 @@ static int play(const bool host, const char *code)
         say_when_told(session);
         fflush(stdout);
         nap();
+        for (const double from = clock_seconds(); (clock_seconds() - from) * 1000.0 < busy;) nap();
     }
 }
 

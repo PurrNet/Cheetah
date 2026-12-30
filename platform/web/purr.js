@@ -2381,7 +2381,7 @@
     function startFetch(url, init, timeout) {
         do { nextFetch = (nextFetch + 1) >>> 0; } while (!nextFetch || nextFetch >= 0xFFFFFFFE || fetchTickets.has(nextFetch));
         const ticket = nextFetch, control = new AbortController();
-        const entry = { done: false, error: 0, status: 0, bytes: null, control, late: false, timer: 0 };
+        const entry = { done: false, error: 0, status: 0, bytes: null, control, late: false, timer: 0, url, began: performance.now(), took: 0 };
         fetchTickets.set(ticket, entry);
         if (timeout > 0) {
             entry.timer = setTimeout(() => {
@@ -2395,6 +2395,7 @@
             try {
                 const response = await fetch(url, { ...(init || {}), signal: control.signal });
                 entry.status = response.status;
+                entry.took = performance.now() - entry.began;
                 if (!init && response.status === 404) { entry.error = ioError.notFound; return; }
                 if (!init && !response.ok) { entry.error = ioError.failed; return; }
                 if (Number(response.headers.get('content-length')) > fetchLimit) {
@@ -2769,6 +2770,14 @@
         io_request_status(ticket) {
             const entry = fetchTickets.get(ticket);
             return entry && entry.done ? entry.status : 0;
+        },
+        // The browser's own record, which a page too busy to hear the answer doesn't lengthen; it keeps the first 250 of a page
+        io_request_took(ticket) {
+            const entry = fetchTickets.get(ticket);
+            if (!entry) return 0;
+            const record = performance.getEntriesByName(new URL(entry.url, document.baseURI).href, 'resource')
+                .find(r => r.startTime >= entry.began - 1);
+            return (record && record.duration > 0 ? Math.min(record.duration, entry.took) : entry.took) / 1000;
         },
         io_fetch_poll(ticket, size) {
             const entry = fetchTickets.get(ticket);
