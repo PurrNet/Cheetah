@@ -29,6 +29,24 @@ its own place. So two fast bodies that both asked for it went through each other
 What it must keep: all of it is in the step's stack, so no image changes. An update from upstream carries the skip
 (`Skip bullets`) back in.
 
+### Damping once a step (2026-12-30)
+
+Box3D damps in each substep, `v = dv + v / (1 + h * c)`. PhysX does it once a
+step, `v = (v + dt * a) * (1 - dt * c)`, and a Unity game's Linear Damping is a
+number for that: with a damping of 20, a body that's pushed is a third faster in
+Box3D, and one that's thrown goes half as far again.
+
+- **`b3SetDampOnce( flag )`** (`constants.h`, `core.c`, off by default) is the
+  whole program's, as `b3SetLengthUnitsPerMeter` is: none of a world's state,
+  and no image has it.
+- **`b3IntegrateVelocitiesTask`** (`solver.c`) then damps what a body had for
+  the whole step in the first substep, and by the same what forces and gravity
+  add in each. Kinematic bodies aren't damped, as PhysX's aren't.
+- `b3StepContext.dampOnce` and `subStep` carry it to the solver's tasks.
+
+What it must keep: with the flag off no result changes (every pinned test passed
+untouched). `purr_box3d_damping` holds it to what Unity did.
+
 ### Joints measured over a step (2026-12-06)
 
 Unity's Break Force and Break Torque are tested against PhysX's measure of a

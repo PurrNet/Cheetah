@@ -1972,6 +1972,7 @@ typedef struct tuning {
     float bounce_speed;
     float hit_speed;
     bool sleeping;
+    bool damp_once;
 } tuning;
 
 // The bodies far from this client's player in a predicted tick (`with Far`,
@@ -2026,6 +2027,12 @@ void b3t_length_units(const float units)
     b3SetLengthUnitsPerMeter(units);
 }
 
+// DampOnce: bodies damped once a step, in every world of the program. Set only where it isn't yet, as the length units
+void b3t_damp_once(void)
+{
+    if (!b3GetDampOnce()) b3SetDampOnce(true);
+}
+
 // A projected world starts between steps. Find the visitors already inside
 // without advancing time or forwarding their synthetic begin events.
 void b3t_project(physics *p)
@@ -2078,6 +2085,7 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t substeps, c
     tuned.bounce_speed = bounce_speed;
     tuned.hit_speed = hit_speed;
     tuned.sleeping = sleeping;
+    tuned.damp_once = b3GetDampOnce();
     note('s', &dt, sizeof dt);
     note('s', &substeps, sizeof substeps);
     note('s', &gravity, sizeof gravity);

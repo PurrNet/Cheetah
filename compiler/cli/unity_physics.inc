@@ -2229,7 +2229,8 @@ static char *layer_declarations(project *p, char *before)
 static void physics2d_settings(const project *p, text *t);
 
 // The source of what the project's settings say of the match (UNITY_PROJECT_PATH), NULL for nothing: with Box3D in the
-// build, Physics' gravity and Bounce Threshold as the match starts; and with Box2D, Physics 2D's (physics2d_settings).
+// build, Physics' gravity and Bounce Threshold as the match starts, and bodies damped as Unity damps them; and with Box2D,
+// Physics 2D's (physics2d_settings).
 // A setting the project has no file of is Unity's default, which its editor writes as it opens the project. Fixed
 // Timestep is Unity's own physics': the match's rate is given as the game starts.
 static char *physics_project_source(const project *p)
@@ -2260,7 +2261,8 @@ static char *physics_project_source(const project *p)
         put_vector(&t, "float3", 3, g);
         puts_(&t, ";\n        physics.bounceSpeed = ");
         number(&t, bounce);
-        puts_(&t, ";\n    }\n}\n");
+        puts_(&t, ";\n    }\n\n    // Linear and Angular Damping slow a body once a step in Unity\n"
+                  "    [Before(Box3D.PhysicsStages.Step)]\n    system ProjectDamping()\n    {\n        Box3D.DampOnce();\n    }\n}\n");
     }
     physics2d_settings(p, &t);
     return t.s;
