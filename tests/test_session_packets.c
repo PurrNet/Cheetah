@@ -727,7 +727,7 @@ static void frames_read(packet_peer *p, frames_seen *seen)
         const uint8_t pcode = (uint8_t)((sflags >> 3) & 3u);
         const uint8_t pieces = pcode == 3u ? purr_read_u8(&r) : pcode;
         for (uint32_t i = 0; i < pieces; i++) {
-            const uint32_t back = purr_read_varint(&r);
+            const uint32_t back = purr_read_varint(&r) >> 1u; // (Its lowest bit: without what came early)
             const uint32_t total = purr_read_varint(&r);
             PURR_REQUIRE(!r.failed && back > 0 && back <= seen->tick && total > 0 && total <= 1000u);
             PURR_REQUIRE(purr_read_bytes(&r, total) != NULL);
@@ -1371,4 +1371,74 @@ PURR_TEST(session_a_match_left_for_another_says_no_disconnected)
     PURR_CHECK(purr_session_status_of(s).disconnects == 2u);
     purr_session_destroy(s);
     purr_loopback_destroy(net);
+}
+
+static void packet_write_bits(const void *input, const void *previous, purr_bits *b)
+{
+    const uint8_t now = *(const uint8_t *)input;
+    purr_bits_put_bool(b, now != *(const uint8_t *)previous);
+    if (now != *(const uint8_t *)previous) purr_bits_put(b, now, 8);
+}
+
+static void packet_read_bits(purr_bits *b, const void *previous, void *input)
+{
+    const bool changed = purr_bits_get_bool(b);
+    *(uint8_t *)input = changed ? (uint8_t)purr_bits_get(b, 8) : *(const uint8_t *)previous;
+}
+
+static void packet_still(void *user, uint32_t tick, void *input) { (void)user, (void)tick; *(uint8_t *)input = 0; }
+static bool packet_sure(void *self, const purr_address to) { (void)self, (void)to; return true; }
+
+// The others were told a player's input before its tick, and it sends another for that same tick: the tick has the last one,
+// so the others have to be sent it, and nobody's world can be made another than the server's this way. On a connection that
+// brings everything, where a tick goes without all that was told of it.
+PURR_TEST(session_packets_an_input_sent_again_as_another_splits_no_world)
+{
+    purr_game game = packet_game;
+    game.max_players = 2;
+    game.max_input_bytes = 2;
+    game.early_inputs = true;
+    game.write_input_delta_bits = packet_write_bits;
+    game.read_input_delta_bits = packet_read_bits;
+    packet_peer p = {.nonce = 123u, .net = purr_loopback_create(1234)};
+    p.server_transport = purr_loopback_endpoint(p.net, 1);
+    p.server_transport.reliable = packet_sure;
+    p.server = purr_server_create(&(purr_server_desc){.game = &game, .wait_for_first = true, .transports = {p.server_transport}}, 0);
+    p.transport = purr_loopback_endpoint(p.net, 2);
+    purr_writer w = packet_hello(&p, 123u, 0);
+    packet_send(&p, &w);
+    p.cookie = purr_server_cookie(p.server, (purr_player_id){1});
+    purr_transport other = purr_loopback_endpoint(p.net, 3);
+    other.reliable = packet_sure;
+    p.client = purr_client_create(&(purr_client_desc){.game = &game, .transport = other, .server = purr_loopback_address(1),
+        .sample = packet_still, .lead = 2}, 0);
+    PURR_REQUIRE(p.server && p.cookie && p.client);
+    uint32_t told = 0, ran = 0;
+    for (uint32_t step = 0; step < 1200; step++) {
+        p.now += 1.0 / 240.0;
+        purr_loopback_set_time(p.net, p.now);
+        const uint32_t tick = purr_server_tick(p.server);
+        if (step % 4u == 2u) { // Two ticks' inputs, each a tick after it went first: every eighth is another by then
+            w = packet_client(&p, tick, 2, 2);
+            packet_input(&w, (uint8_t)((tick + 2u) % 8u ? (tick + 2u) % 100u : 100u + tick % 100u));
+            packet_input(&w, (uint8_t)((tick + 3u) % 100u));
+            packet_send(&p, &w);
+        }
+        purr_address from;
+        while (p.transport.receive(p.transport.self, &from, p.data, sizeof p.data)) {}
+        purr_server_update(p.server, p.now);
+        purr_client_update(p.client, p.now);
+        const packet_world *server = purr_server_world(p.server), *shown = purr_client_world(p.client);
+        const purr_client_status status = purr_client_status_of(p.client);
+        if (step < 400 || !server || !shown || status.state != PURR_SESSION_CONNECTED) continue;
+        ran += server->input >= 100u;
+        const uint32_t of = shown->ticks - 1u; // Whose input it shows
+        told += of % 8u == 0 && shown->ticks > server->ticks && shown->input == of % 100u;
+    }
+    const purr_client_status status = purr_client_status_of(p.client);
+    PURR_CHECK(status.state == PURR_SESSION_CONNECTED);
+    PURR_CHECK(purr_server_tick(p.server) - status.verified_tick < 10u);
+    PURR_CHECK(status.resyncs == 0 && status.world_resends == 0);
+    PURR_CHECK(ran > 40 && told > 40); // The second ones went in, and the first ones were told
+    packet_finish(&p);
 }

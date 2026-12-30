@@ -561,13 +561,25 @@ static void visibility_early_input(void *world, purr_player_id player, const voi
     const visibility_world *w = world;
     const uint32_t p = (uint32_t)purr_player_index(player);
     if (w->partial && p != w->recipient) {
-        // (The tick that shows them has them already)
-        visibility_early_private += !w->reveal && w->tick != 149 && *(const uint32_t *)input != 0;
+        // (Shown from the tick that runs at 149 on: told then, it can come before what shows them here)
+        visibility_early_private += !w->reveal && (w->tick < 149 || w->tick >= visibility_revealed_to) && *(const uint32_t *)input != 0;
     }
     visibility_input(world, player, input);
 }
 
-static uint32_t visibility_early_case(const bool early)
+// Whose input each may have, as visibility_filter says it, for all of them at once
+static void visibility_masks(const void *world, const purr_player_id *players, uint32_t count, uint8_t *allowed, void *none)
+{
+    const visibility_world *w = world;
+    *(uint32_t *)none = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        for (uint32_t slot = 0; slot < 3; slot++) {
+            allowed[i * 3u + slot] = slot < 2 && (w->reveal || slot == (uint32_t)purr_player_index(players[i]));
+        }
+    }
+}
+
+static uint32_t visibility_early_case(const bool early, const bool bits)
 {
     visibility_loads = visibility_starts = visibility_private_inputs = 0;
     visibility_early_private = 0;
@@ -576,6 +588,8 @@ static uint32_t visibility_early_case(const bool early)
     purr_game game = visibility_game;
     game.early_inputs = early;
     game.set_input = visibility_early_input;
+    game.client_input_masks = visibility_masks;
+    if (bits) game.write_input_delta_bits = visibility_pack_input, game.read_input_delta_bits = visibility_unpack_input;
     purr_loopback *net = purr_loopback_create(541254);
     PURR_CHECK(net);
     purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.03, .jitter = 0.02, .loss = 0.02});
@@ -587,7 +601,8 @@ static uint32_t visibility_early_case(const bool early)
         .transport = purr_loopback_endpoint(net, p + 2u), .server = purr_loopback_address(1),
         .sample = visibility_early_sample, .user = &sampled[p], .lead = 2}, 0);
     PURR_CHECK(server && clients[0] && clients[1]);
-    uint32_t known = 0;
+    static uint32_t seen[2800][3]; // The other, a tick, and their input as shown: what it was is only known later
+    uint32_t known = 0, frames = 0;
     for (uint32_t step = 1; step <= 1400; step++) {
         const double now = (double)step / 120.0;
         purr_loopback_set_time(net, now);
@@ -595,12 +610,17 @@ static uint32_t visibility_early_case(const bool early)
             sampled[p] = 1u + p * 100u + step / 30u % 50u;
             purr_client_update(clients[p], now);
             const visibility_world *shown = purr_client_world(clients[p]);
-            if (shown && shown->reveal && shown->partial && shown->tick < 600)
-                known += visibility_early_truth[1u - shown->recipient][shown->tick - 1u] == shown->inputs[1u - shown->recipient];
+            if (!shown || !shown->reveal || !shown->partial || shown->tick >= 600) continue;
+            PURR_CHECK(frames < sizeof seen / sizeof *seen); // (Two an update)
+            seen[frames][0] = 1u - shown->recipient;
+            seen[frames][1] = shown->tick - 1u;
+            seen[frames++][2] = shown->inputs[1u - shown->recipient];
         }
         purr_server_update(server, now);
     }
     PURR_CHECK(visibility_early_private == 0 && visibility_private_inputs == 0);
+    for (uint32_t p = 0; p < 2; p++) PURR_CHECK(purr_client_status_of(clients[p]).resyncs == 0);
+    for (uint32_t i = 0; i < frames; i++) known += visibility_early_truth[seen[i][0]][seen[i][1]] == seen[i][2];
     visibility_revealed_to = 210;
     for (uint32_t p = 0; p < 2; p++) purr_client_destroy(clients[p]);
     purr_server_destroy(server);
@@ -610,9 +630,11 @@ static uint32_t visibility_early_case(const bool early)
 
 PURR_TEST(visibility_early_inputs_go_only_to_who_may_have_them)
 {
-    const uint32_t without = visibility_early_case(false), with = visibility_early_case(true);
-    printf("    the other's input right in %u frames, %u with none told early\n", with, without);
-    PURR_CHECK(with > without);
+    for (uint32_t bits = 0; bits < 2; bits++) {
+        const uint32_t without = visibility_early_case(false, bits), with = visibility_early_case(true, bits);
+        printf("    %s: the other's input right in %u frames, %u with none told early\n", bits ? "in bits" : "whole", with, without);
+        PURR_CHECK(with > without);
+    }
 }
 
 PURR_TEST(visibility_repairs_survive_packet_loss_and_reordering)

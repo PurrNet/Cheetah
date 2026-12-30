@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,7 +9,7 @@
 
 // The others' inputs before a server runs their ticks (engine/src/session_early_host.h), over a network that is as far, as
 // uneven and as lossy as it's told to be. Whatever comes early, late, twice or never, every machine's confirmed ticks are
-// the server's, and no world is sent again.
+// the server's, and no world is sent again: also where a tick only came without what was told before (early_shorten).
 
 enum { HOSTED_TICKS = 800, HOSTED_MOST = HOSTED_TICKS + 256, HOSTED_BOX = 512, HOSTED_SEEN = 4096 };
 
@@ -22,6 +23,10 @@ typedef struct hosted_way {
     bool early;
     double trip, uneven;  // Seconds one way, and the most on top of it
     uint32_t lost, twice; // Out of 100 datagrams
+    uint32_t misses;      // One in this many datagrams of the server's to each player is lost, never two in a row: 0 for none
+    bool sure;            // Every connection brings everything, in order (purr_transport.reliable)...
+    bool stalls;          // ...but stands still for a while at times
+    bool busy;            // Every player has another input every tick
     double frame;         // Seconds between the server's updates: 0 for four a tick
     bool deltas, bits, spends, sanitizes, predicts;
     bool plays;           // The server's machine has a player of its own
@@ -54,6 +59,7 @@ typedef struct hosted_machine {
     uint32_t frames;
     uint32_t build;
     uint64_t bytes, packets; // To it
+    double newest; // When the last datagram to it comes, where they come in order
 } hosted_machine;
 
 static struct {
@@ -82,11 +88,14 @@ static void hosted_send(void *self, purr_address to, const void *data, uint32_t 
     hosted_machine *other = &hosted.machines[target];
     other->bytes += size, other->packets++;
     if (!other->open || hosted_throw(&hosted.dice, 100) < hosted.way.lost) return;
+    if (hosted.way.misses && target && other->packets % hosted.way.misses == 0) return;
     for (uint32_t copies = hosted_throw(&hosted.dice, 100) < hosted.way.twice ? 2 : 1; copies; copies--) {
         PURR_REQUIRE(other->boxed < HOSTED_BOX);
         hosted_datagram *d = &other->box[other->boxed++];
         *d = (hosted_datagram){.at = hosted.now + hosted.way.trip + hosted.way.uneven * hosted_throw(&hosted.dice, 1000) / 1000.0,
                                .from = me->number, .size = size, .data = malloc(size)};
+        if (hosted.way.sure && d->at <= other->newest) d->at = other->newest + 1e-7;
+        other->newest = d->at;
         PURR_REQUIRE(d->data);
         memcpy(d->data, data, size);
     }
@@ -95,6 +104,7 @@ static void hosted_send(void *self, purr_address to, const void *data, uint32_t 
 static uint32_t hosted_receive(void *self, purr_address *from, void *data, uint32_t capacity)
 {
     hosted_machine *me = self;
+    if (hosted.way.stalls && hosted.now > 2.0 && fmod(hosted.now + me->number * 0.31, 1.7) < 0.35) return 0;
     uint32_t first = UINT32_MAX;
     for (uint32_t i = 0; i < me->boxed; i++) {
         if (me->box[i].at <= hosted.now && (first == UINT32_MAX || me->box[i].at < me->box[first].at)) first = i;
@@ -119,18 +129,21 @@ static void hosted_close(void *self)
 
 static double hosted_clock(void *self) { (void)self; return hosted.now; }
 static double hosted_arrived(void *self) { return ((hosted_machine *)self)->arrived; }
+static bool hosted_reliable(void *self, purr_address to) { (void)self, (void)to; return true; }
 
 static purr_transport hosted_network(hosted_machine *m)
 {
     m->open = true;
     return (purr_transport){.self = m, .send = hosted_send, .receive = hosted_receive, .close = hosted_close,
-                            .clock = hosted_clock, .arrived = hosted_arrived};
+                            .clock = hosted_clock, .arrived = hosted_arrived,
+                            .reliable = hosted.way.sure ? hosted_reliable : NULL};
 }
 
 static void hosted_sample(void *user, uint32_t tick, void *input)
 {
     hosted_machine *m = user;
     if (!hosted_throw(&m->dice, 9)) m->now[hosted_throw(&m->dice, 2)] = (uint8_t)hosted_throw(&m->dice, 3);
+    if (hosted.way.busy) m->now[1] = (uint8_t)(m->now[1] + 1u + hosted_throw(&m->dice, 200));
     m->now[2] = hosted.way.spends ? (uint8_t)(tick / 16u % 2u * hosted_throw(&m->dice, 3)) : 0;
     memcpy(input, m->now, HEARD_INPUT);
     const purr_player_id me = purr_session_status_of(m->s).client.player;
@@ -166,6 +179,7 @@ static void hosted_reload(hosted_machine *m, const uint32_t tick)
 typedef struct hosted_played {
     double known; // How much of what the others did was right in the newest predicted tick
     double again, bytes, packets; // Ticks run again, and what a player is sent, a tick
+    double behind; // Ticks from the server's to the last one confirmed
     uint32_t wrong;
 } hosted_played;
 
@@ -183,7 +197,10 @@ static hosted_played hosted_match(const uint32_t dice, const hosted_way way)
         g->read_input_delta = heard_read_changes;
         g->max_input_bytes = HEARD_INPUT + 1;
     }
-    if (way.bits) g->write_input_delta_bits = heard_write_bits, g->read_input_delta_bits = heard_read_bits;
+    if (way.bits) {
+        g->write_input_delta_bits = heard_write_bits, g->read_input_delta_bits = heard_read_bits;
+        g->max_input_bytes = HEARD_INPUT + 1;
+    }
     if (way.predicts) g->predict_inputs = heard_predict;
     if (way.spends) g->spend_input = heard_spend, g->owe_input = heard_owe, g->tick = heard_tick_moving;
     if (way.sanitizes) g->set_input = heard_set_moving, g->sanitize_input = heard_sanitize_moving;
@@ -247,6 +264,7 @@ static hosted_played hosted_match(const uint32_t dice, const hosted_way way)
             if (verified && verified->tick < HOSTED_MOST && hosted.hashes[verified->tick]) {
                 confirmed++;
                 played.wrong += hosted.hashes[verified->tick] != verified->mix;
+                played.behind += (double)server->tick - verified->tick;
             }
             if (!shown || shown->tick < 200 || shown->tick > HOSTED_TICKS || m->frames == HOSTED_SEEN) continue;
             hosted_seen *seen = &m->seen[m->frames++];
@@ -275,6 +293,7 @@ static hosted_played hosted_match(const uint32_t dice, const hosted_way way)
         }
     }
     PURR_CHECK(confirmed > HOSTED_TICKS);
+    played.behind /= confirmed ? confirmed : 1u;
     played.known = asked ? (double)known / (double)asked : 0.0;
     for (uint32_t i = 0; i <= HEARD_PLAYERS; i++) {
         hosted_machine *m = &hosted.machines[i];
@@ -285,12 +304,12 @@ static hosted_played hosted_match(const uint32_t dice, const hosted_way way)
 
 PURR_TEST(early_host_never_changes_a_confirmed_tick)
 {
-    for (uint32_t i = 0; i < 64; i++) {
+    for (uint32_t i = 0; i < 96; i++) {
         const hosted_way way = {
             .early = i % 8 != 7, .trip = 0.005 + i % 5 * 0.012, .uneven = i % 3 * 0.012, .lost = i % 4 * 3, .twice = i % 6,
-            .frame = i % 3 == 2 ? 1.0 / 60.0 : 0.0, .deltas = i % 2, .bits = i % 4 == 2, .spends = i / 4 % 2,
+            .frame = i % 3 == 2 ? 1.0 / 60.0 : 0.0, .deltas = i % 2, .bits = i % 5 < 3, .spends = i / 4 % 2,
             .sanitizes = i / 4 % 2 && i / 8 % 2, .predicts = i / 16 % 2, .plays = i / 2 % 2, .leaves = i / 32 % 2,
-            .alters = i % 7 < 3,
+            .alters = i % 7 < 3, .busy = i % 3 == 1,
         };
         const hosted_played played = hosted_match(i * 7919u + 1u, way);
         PURR_CHECK(played.wrong == 0);
@@ -307,6 +326,7 @@ PURR_TEST(early_host_goes_on_as_the_code_changes)
         const hosted_way way = {
             .early = i % 6 < 4, .trip = 0.005 + i % 5 * 0.012, .uneven = i % 3 * 0.012, .lost = i % 4 * 2,
             .deltas = i % 2, .spends = i / 4 % 2, .plays = i / 2 % 2, .predicts = i / 8 % 2, .reloads = 1u + i % 3,
+            .bits = i / 3 % 2, .busy = i / 6 % 2,
         };
         const hosted_played played = hosted_match(i * 6271u + 3u, way);
         if (played.wrong) printf("    match %u: %u wrong, early %d, reloads %u\n", i, played.wrong, way.early, way.reloads);
@@ -336,5 +356,43 @@ PURR_TEST(early_host_shows_what_others_do_sooner)
         PURR_CHECK(with.known > alone.known);
         printf("    %-20s known %.3f -> %.3f, again %.2f -> %.2f, bytes a tick %.1f -> %.1f, packets %.2f -> %.2f\n", links[i].name,
                alone.known, with.known, alone.again, with.again, alone.bytes, with.bytes, alone.packets, with.packets);
+    }
+}
+
+// The last datagram a tick goes in has it without what was told before, and does as well as the whole of it: what's lost
+// has no tick confirmed later than where nobody is told a thing
+PURR_TEST(early_host_a_lost_datagram_costs_no_tick)
+{
+    static const uint32_t misses[] = {5, 6, 7, 8, 9, 10, 440, 470, 500, 530};
+    for (uint32_t i = 0; i < sizeof misses / sizeof *misses; i++) {
+        hosted_way way = {.trip = 0.020, .uneven = 0.004, .frame = i % 2 && i < 6 ? 1.0 / 60.0 : 0.0, .bits = true, .busy = true,
+                          .misses = misses[i], .spends = i / 2 == 1, .sanitizes = i / 2 == 1};
+        const hosted_played alone = hosted_match(11u + i, way);
+        way.early = true;
+        const hosted_played with = hosted_match(11u + i, way);
+        PURR_CHECK(!alone.wrong && !with.wrong);
+        PURR_CHECK(with.behind < alone.behind + 0.0005);
+        PURR_CHECK(way.frame > 0.0 ? with.known >= alone.known : with.known > alone.known);
+        PURR_CHECK(with.bytes < alone.bytes * 1.12);
+        printf("    one in %u lost: %.4f ticks behind -> %.4f, known %.3f -> %.3f, bytes a tick %.1f -> %.1f\n", way.misses,
+               alone.behind, with.behind, alone.known, with.known, alone.bytes, with.bytes);
+    }
+}
+
+// Over a connection that brings everything each tick goes once, and so does each input: early where it can, or with its tick
+PURR_TEST(early_host_tells_each_input_once_where_nothing_is_lost)
+{
+    for (uint32_t i = 0; i < 4; i++) {
+        hosted_way way = {.trip = 0.020, .uneven = 0.006, .bits = true, .busy = true, .sure = true, .stalls = i % 2,
+                          .plays = i / 2};
+        const hosted_played alone = hosted_match(23u + i, way);
+        way.early = true;
+        const hosted_played with = hosted_match(23u + i, way);
+        PURR_CHECK(!alone.wrong && !with.wrong);
+        PURR_CHECK(with.behind < alone.behind + 0.05);
+        PURR_CHECK(with.known > alone.known);
+        PURR_CHECK(with.bytes < alone.bytes * 1.15);
+        printf("    %s: %.3f ticks behind -> %.3f, known %.3f -> %.3f, bytes a tick %.1f -> %.1f\n", way.stalls ? "at times still" : "sure",
+               alone.behind, with.behind, alone.known, with.known, alone.bytes, with.bytes);
     }
 }
