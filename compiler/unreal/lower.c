@@ -1959,7 +1959,7 @@ static value mesh_call(lowering *l, const expr *call, str n, const char *e, decl
 static bool filter_call(lowering *l, const expr *call, str n, const char *e, decl *of, value *v); // filters.inc
 static bool says_filter(lowering *l, str n);
 #include "forces.inc"
-static value body_call(lowering *l, const expr *call, const str n, const char *e, const decl *of)
+static value body_call(lowering *l, const expr *call, const str n, const char *e, const bool simple, const decl *of)
 {
     static const struct {
         const char *name, *field, *after;
@@ -1987,6 +1987,9 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
     };
     l->physics = true;
     decl *const whose = (decl *)(uintptr_t)(e ? of : l->m->owner);
+    // Whose body it is, asked once where what follows needs it again: Next()->Body->SetEnableGravity(true)
+    if (e && (str_eq_c(n, "SetMesh") || str_eq_c(n, "SetEnableGravity") || (l->attaches && str_eq_c(n, "SetSimulatePhysics"))))
+        e = named_once(l, (value){.s = (char *)(uintptr_t)e, .simple = simple}, call->at);
     if (str_eq_c(n, "SetMesh") || str_eq_c(n, "ClearMesh")) return mesh_call(l, call, n, e, whose);
     value filtered;
     if (filter_call(l, call, n, e, whose, &filtered) || force_call(l, call, n, e, whose, &filtered)) return filtered;
@@ -3805,7 +3808,7 @@ static bool entity_call(lowering *l, const expr *call, const str n, const decl *
     }
     if (d->component || !(str_eq_c(n, "FindComponentByClass") || str_eq_c(n, "TryGetComponent")) || !call->type) return false;
     if (str_eq_c(call->type->name, "UPurrBodyComponent")) {
-        *v = (value){.s = e ? str_to_cstr(str_from(e)) : "", .entity = e ? str_to_cstr(str_from(e)) : NULL, .type = &t_body, .simple = simple};
+        *v = (value){.s = e ? str_to_cstr(str_from(e)) : "", .entity = e ? str_to_cstr(str_from(e)) : NULL, .type = &t_body, .of = d, .simple = simple};
         return true;
     }
     if (str_eq_c(call->type->name, "UPurrAnimatorComponent")) {
@@ -4041,7 +4044,7 @@ static value lower_call(lowering *l, const expr *e)
                 "and the static Slerp, FastLerp, FindBetween, FindBetweenVectors, FindBetweenNormals, MakeFromEuler and MakeFromRotationVector");
             return lost(l);
         }
-        if (t->kind == K_BODY) return body_call(l, e, n, on.entity, on.of);
+        if (t->kind == K_BODY) return body_call(l, e, n, on.entity, on.simple, on.of);
         if (t->kind == K_ANIMATOR) return animator_call(l, e, n, on.entity, on.of);
         if (t->kind == K_STRUCT && str_eq_c(t->of->name, "FPurrTimeline") && str_eq_c(n, "Snap")) { // It's shown where it is, and not on its way there
             put(l, e->at, "%s.Snap();", on.s);

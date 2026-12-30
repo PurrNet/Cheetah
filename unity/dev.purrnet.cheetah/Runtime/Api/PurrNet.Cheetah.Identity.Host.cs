@@ -284,6 +284,9 @@ namespace PurrNet.Cheetah
         // to show one: who owns each, and whether it still shows one, is asked of each (Players, SimulatedPlayerIdentity.cs)
         internal virtual SimulatedIdentity[] ShownOf(Type type) => Array.Empty<SimulatedIdentity>();
 
+        // Another number once those, what they show or who owns one can be others; 0 where nothing says (Players)
+        internal virtual int ShownAt => 0;
+
         // ...the place of `entity`'s owner, shown through a GameObject or not (0 for none, or an entity the frame hasn't)
         internal virtual uint OwnerPlace(Entity entity) => 0;
 

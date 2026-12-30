@@ -75,6 +75,7 @@ singleton Board
     int total;          // Over the loose ones
     int called;         // By functions called at it
     int squeezed;       // ...through the fields its prefab fills
+    int held;           // ...and of a hand kept in a local: from a Get, a TryGet and what a function gives
     Entity glove;
 }
 
@@ -302,6 +303,17 @@ int Squeeze(int by) given (mut Hand hand, mut World world)
     return world.Get<Hot>(hand.thumb).hp * 1000 + world.Get<Hot>(hand.fingers[1]).hp;
 }
 
+Hand HandOf(World world, Entity<Hand> of) { return world.Get<Hand>(of); }
+
+int Counted(World world, Entity<Hand> glove, bool given)
+{
+    var hand = world.Get<Hand>(glove);
+    if (!world.TryGet<Hand>(glove, out var again)) return -1;
+    mut var third = HandOf(world, glove);
+    if (given) third = hand;
+    return world.Get<Hot>(hand.thumb).hp + world.Get<Hot>(again.fingers[1]).hp * 100 + world.Get<Hot>(third.thumb).hp * 10000;
+}
+
 async void Hold(mut Hand hand, int by)
 {
     hand.held += by;
@@ -310,10 +322,11 @@ async void Hold(mut Hand hand, int by)
 }
 
 [Tick]
-system Grip(mut Board board, with Main)
+system Grip(mut Board board, with Main, World world)
 {
     if (board.squeezed != 0) return;
     board.glove = Spawn(Glove);
+    board.held = Counted(world, Entity<Hand>(board.glove), false);
     board.squeezed = Squeeze(5) at board.glove;
 }
 

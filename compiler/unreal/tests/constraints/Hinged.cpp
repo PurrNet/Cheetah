@@ -220,26 +220,32 @@ void AGazer::Look()
 
 void ASash::Slide()
 {
+	const int32 Opened = bOpens ? 30 : 0;
 	Ticks++;
-	const float Is = GetActorLocation().Y - 4000;
-	Farthest = FMath::Max(Farthest, Is);
 	if (Ticks == 1)
 	{
-		Rail->SetConstrainedComponents(Box, NAME_None, Frame->Box, NAME_None);
+		From = GetActorLocation().Y;
+		if (bOpens) Body->SetSimulatePhysics(false);
+		if (bOpens) Rail->SetConstrainedComponents(Frame->Box, NAME_None, Box, NAME_None);
+		else Rail->SetConstrainedComponents(Box, NAME_None, Frame->Box, NAME_None);
 		Rail->SetLinearYLimit(LCM_Limited, 200);
 		Rail->SetLinearPositionDrive(false, true, false);
 		Rail->SetLinearVelocityDrive(false, true, false);
 		Rail->SetLinearDriveParams(400, 40, 0);
-		Rail->SetLinearPositionTarget(FVector(0, 100, 0));
+		Rail->SetLinearPositionTarget(FVector(0, bOpens ? -100 : 100, 0));
 	}
-	if (Ticks == 16) UE_LOG(LogTemp, Display, TEXT("sash: a quarter second on it's at %.0f"), Is);
-	if (Ticks == 90) UE_LOG(LogTemp, Display, TEXT("sash: it stands at %.0f, and was no farther than %.0f"), Is, Farthest);
+	if (Ticks == Opened) Body->SetSimulatePhysics(true);
+	const float Is = GetActorLocation().Y - From;
+	Farthest = FMath::Max(Farthest, Is);
+	const TCHAR* const Says = bOpens ? TEXT("door held still") : TEXT("sash");
+	if (Ticks == Opened + 16) UE_LOG(LogTemp, Display, TEXT("%s: a quarter second on it's at %.0f"), Says, Is);
+	if (Ticks == Opened + 90) UE_LOG(LogTemp, Display, TEXT("%s: it stands at %.0f, and was no farther than %.0f"), Says, Is, Farthest);
 }
 
 void ARope::Hang()
 {
 	Ticks++;
-	if (Ticks == 1) Hold->SetConstrainedComponents(Crate->Box, NAME_None, Hook->Box, NAME_None);
+	if (Ticks == 1 || (Ticks == 60 && bAgain)) Tie();
 	if (Ticks == 60) Destroy();
 }
 

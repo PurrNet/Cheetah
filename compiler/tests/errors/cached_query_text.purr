@@ -1,0 +1,11 @@
+// expect: 'Named' is cached, but it isn't pure: it reads 'Tag', which holds text or lists
+scene Main { }
+component Tag { string name; }
+singleton Board { int named; }
+cached int Named(query (Tag tag) tags)
+{
+    mut var n = 0;
+    foreach (var row in tags) if (row.tag.name.length > 0) n += 1;
+    return n;
+}
+system Ask(mut Board board, query (Tag tag) tags) { board.named = Named(tags); }

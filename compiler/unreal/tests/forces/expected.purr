@@ -21,6 +21,13 @@ component ABlast
     int Ticks = 0;
 }
 
+component ATaker
+{
+    List<Entity> All;
+    int Ticks = 0;
+    int Asked = 0;
+}
+
 [Tick]
 system AShoved_Pushed(mut AShoved self, Transform purrPlace, mut Box3D.Body purrBody, Time purrTime, Box3D.Physics purrPhysics, mut World purrWorld)
 {
@@ -241,6 +248,39 @@ void ABlast_Blows(Entity At) given (ABlast self, Transform purrPlace, Time purrT
     {
         Debug.Log($"{purrWorld.Get<AShoved>(At).Which}, stopped and let go of, falls at {double(Math.Length((AShoved_Goes() at At))):F0}");
     }
+}
+
+Entity ATaker_Next() given (mut ATaker self)
+{
+    int purrWas1 = self.Asked;
+    self.Asked++;
+    return self.All[purrWas1 % self.All.count];
+}
+
+[Tick]
+system ATaker_Take(mut ATaker self, Box3D.Physics purrPhysics, mut World purrWorld, query (with AShoved) everyAShoved)
+{
+    self.Ticks++;
+    if (self.Ticks == 5)
+    {
+        Entity purrAt1 = ATaker_Next();
+        purrWorld.Edit<Box3D.Body>(purrAt1, purrOther) { purrOther.gravityScale = (self.Ticks > 0) ? UnrealGravityOf(purrWorld, purrAt1) : 0; }
+        Entity purrAt2 = Spawn(Class_AShoved, Transform { localPosition = float3(0, 20000, 0) });
+        purrWorld.Edit<Box3D.Body>(purrAt2, purrOther) { purrOther.gravityScale = (self.Ticks > 0) ? UnrealGravityOf(purrWorld, purrAt2) : 0; }
+        Entity purrAt3 = self.All[1];
+        purrWorld.Edit<Box3D.Body>(purrAt3, purrOther) { purrOther.gravityScale = UnrealGravityOf(purrWorld, purrAt3); }
+        purrWorld.Edit<UnrealCentered>(self.All[1], purrOther) { purrOther.by = float3(0, 0, -20); purrOther.set = false; }
+    }
+    if (self.Ticks != 7)
+    {
+        return;
+    }
+    mut int There = 0;
+    foreach (var purrRow4 in everyAShoved)
+    {
+        There++;
+    }
+    Debug.Log($"asked for {self.Asked}, and {There} are there. 17 weighs {double(purrWorld.LocalToWorld(self.All[1]).c3.xyz.z - purrPhysics.CenterOf(purrWorld.Get<Box3D.Body>(self.All[1])).z):F0} under its middle");
 }
 
 event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)

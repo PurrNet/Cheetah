@@ -556,7 +556,7 @@ namespace PurrNet.Cheetah.Editor
         static void RegisterConsensus(string project, string folder, BuildTarget target, bool development, string without, string otherwise)
         {
             var editor = PurrConsensusRegistration.CapturePlayer(project, out var why);
-            var word = "purr"; // Until it says otherwise
+            string word = null;
             if (editor != null)
             {
                 var replay = editor.canUpload ? " --replay Assets --assets Assets" + (development ? " --dev" : "") : " --no-replay";
@@ -575,9 +575,8 @@ namespace PurrNet.Cheetah.Editor
                     if (!Application.isBatchMode) EditorUtility.ClearProgressBar();
                 }
             }
-            if (why == null) return;
-            if (word is null or "replay") Debug.LogWarning("Purr: " + why); // Its rooms open
-            else Debug.LogWarning($"Purr: this build isn't registered for Consensus, so {without}. {why}{otherwise}");
+            if (word == "replay") Debug.LogWarning("Purr: " + why); // Its rooms open
+            else if (why != null) Debug.LogWarning($"Purr: this build isn't registered for Consensus, so {without}. {why}{otherwise}");
         }
 
         // A WebGL player's page gets Purr's program (purr-game.js: purr.js, the game's WebAssembly and its pack),

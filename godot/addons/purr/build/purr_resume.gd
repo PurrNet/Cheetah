@@ -62,10 +62,7 @@ static func _placed() -> String:
 	var game := FileAccess.get_file_as_string(PurrBuild.SOURCE.path_join("game.purr"))
 	var text := PackedStringArray()
 	var scenes := PurrBuild.SOURCE.path_join("scene.purr")
-	if FileAccess.file_exists(scenes):   # C#'s: what the scenes place is a file of its own, and the scenes code spawns are lines of the game's
-		for line in game.split("\n"):
-			if line.contains(PurrBuildCSharp.SCENE_MARK):
-				text.append(line)
+	if FileAccess.file_exists(scenes):   # C#'s: what the scenes hold is a file of its own
 		game = FileAccess.get_file_as_string(scenes)
 	for block in game.split("\n}"):
 		if block.contains("GodotSource { node = ") or block.contains("GodotScene { scene = "):

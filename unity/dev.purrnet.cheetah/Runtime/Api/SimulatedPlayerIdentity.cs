@@ -51,12 +51,13 @@ namespace PurrNet.Cheetah
 
         static T OwnedBy<T>(IdentityHost host, uint place) where T : SimulatedIdentity
         {
-            SimulatedIdentity found = null;
-            if (place != 0)
-                foreach (var one in host.ShownOf(typeof(T)))
-                    if (OwnerPlaceOf(host, one) == place && (found is null || Older(one, found)))
-                        found = one;
-            return (T)found;
+            if (place == 0) return null;
+            Find<T>(host);
+            if (!Players<T>.Of.TryGetValue(place, out var found)) return null;
+            if (found != null) return found;
+            Players<T>.At = 0; // Destroyed by something else since: the oldest of the ones left
+            Find<T>(host);
+            return Players<T>.Of.TryGetValue(place, out found) ? found : null;
         }
 
         static uint OwnerPlaceOf(IdentityHost host, SimulatedIdentity one) => one != null && one.view != null && !one.lost ? host.OwnerPlace(one.view) : 0;
@@ -65,36 +66,54 @@ namespace PurrNet.Cheetah
         static bool Older(SimulatedIdentity a, SimulatedIdentity b) =>
             a.shown.birth != b.shown.birth ? a.shown.birth < b.shown.birth : a.shown.lineage < b.shown.lineage;
 
-        // The array last given for each class: given again while it holds the same, so asking each frame makes nothing
+        // Each player's object of a class, found once and good until the objects or their owners can be others (ShownAt),
+        // so that every object of a scene can ask in one frame. The array is given again while it holds the same.
         static class Players<T>
         {
+            internal static int At; // ShownAt when they were found, 0 for not at all
+            internal static int Listed; // ...and when `Kept` was made of them
+            internal static readonly Dictionary<uint, T> Of = new Dictionary<uint, T>(); // By the owner's place
             internal static T[] Kept = Array.Empty<T>();
             internal static readonly List<T> Found = new List<T>();
+            internal static readonly Comparison<T> OldestFirst = (a, b) => ReferenceEquals(a, b) ? 0 : Older((SimulatedIdentity)(object)a, (SimulatedIdentity)(object)b) ? -1 : 1;
+        }
+
+        static void Find<T>(IdentityHost host) where T : SimulatedIdentity
+        {
+            var at = host.ShownAt;
+            if (at != 0 && Players<T>.At == at) return;
+            var of = Players<T>.Of;
+            of.Clear();
+            foreach (var shown in host.ShownOf(typeof(T)))
+            {
+                var place = OwnerPlaceOf(host, shown);
+                if (place != 0 && (!of.TryGetValue(place, out var had) || Older(shown, had))) of[place] = (T)shown;
+            }
+            Players<T>.At = at;
         }
 
         internal static T[] AllPlayers<T>() where T : SimulatedIdentity
         {
+            var kept = Players<T>.Kept;
+            if (!(Current is IdentityHost host)) return kept.Length == 0 ? kept : Players<T>.Kept = Array.Empty<T>();
+            var at = host.ShownAt;
+            if (at != 0 && Players<T>.At == at && Players<T>.Listed == at)
+            {
+                var whole = true;
+                for (var i = 0; whole && i < kept.Length; i++) whole = kept[i] != null;
+                if (whole) return kept;
+                Players<T>.At = 0; // One was destroyed by something else since
+            }
+            Find<T>(host);
             var found = Players<T>.Found;
             found.Clear();
-            if (Current is IdentityHost host)
-                foreach (var shown in host.ShownOf(typeof(T)))
-                {
-                    var place = OwnerPlaceOf(host, shown);
-                    if (place == 0) continue;
-                    var one = (T)shown;
-                    var beside = found.Count - 1;
-                    while (beside >= 0 && OwnerPlaceOf(host, found[beside]) != place) beside--;
-                    if (beside >= 0 && !Older(one, found[beside])) continue;
-                    if (beside >= 0) found.RemoveAt(beside);
-                    var at = found.Count;
-                    while (at > 0 && Older(one, found[at - 1])) at--;
-                    found.Insert(at, one);
-                }
-            var kept = Players<T>.Kept;
+            foreach (var one in Players<T>.Of.Values) found.Add(one);
+            found.Sort(Players<T>.OldestFirst);
             var same = kept.Length == found.Count;
             for (var i = 0; same && i < kept.Length; i++) same = ReferenceEquals(kept[i], found[i]);
             if (!same) Players<T>.Kept = kept = found.ToArray();
             found.Clear();
+            Players<T>.Listed = Players<T>.At;
             return kept;
         }
     }

@@ -95,9 +95,9 @@ system Keeper__guard(mut Keeper keeper, Box3D.Body body, Godot.Character3D chara
 
 event(Navigation.WaypointReached told) Keeper__drop(mut Keeper keeper, mut World world)
 {
-    Crate made = Godot.Scenes.Crate(0, out mut var made__position, out var made__rotation);
+    Crate made = GodotScenes.Crate(0, out mut var made__position, out var made__rotation);
     made__position = told.position;
-    mut Entity<Crate> made__ent = Entity<Crate>(Godot.Scenes.SpawnCrate(0, made__position, made__rotation, made, false, default));
+    mut Entity<Crate> made__ent = Entity<Crate>(GodotScenes.SpawnCrate(0, made__position, made__rotation, made, false, default));
     mut Godot.Obstacle shape = Godot.Obstacle { };
     shape.radius = 0.5;
     shape.velocity = float3(1, 0, 0);
@@ -140,7 +140,7 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
-namespace Godot.Scenes
+namespace GodotScenes
 {
     Crate Crate(int scene, out float3 position, out quaternion rotation)
     {
@@ -158,7 +158,7 @@ namespace Godot.Scenes
     {
         if (scene == 0)
         {
-            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 0 });
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Owner { player = owner });
             return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
         }
         Debug.Log($"Purr: no scene with a Crate at its root is number {scene}: set the PackedScene in the Inspector");

@@ -585,3 +585,11 @@ linear constraints do. Upstream's switch omitted these valid joint types and
 asserted when the package read their reaction loads. The package's complete
 fixture steps all nine joint types, reads each load and replays snapshots on
 native and WASI. No solver equations or snapshot representation changed.
+
+## A point in a polygon (2026-12-30)
+
+`geometry.c`, `b2PointInPolygon`: this function checks the edges first. A point on the inner side of every edge is in the
+polygon. Upstream (3fb7f9d too) uses `b2ShapeDistance` only, and for a box the distance must be exactly 0. The centre of
+a box is on a diagonal. Rounding puts the point about 2e-8 from the diagonal, and `b2SolveSimplex3` can then round the
+side of the diagonal to 0. The simplex keeps two vertices, so the result is the distance to the diagonal and not 0. The
+physics step and the snapshots do not change. The test is `purr_box2d_box_centre`.
