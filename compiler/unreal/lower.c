@@ -194,7 +194,7 @@ typedef struct lowering {
     int uses_square; // A bit a kind of number
     bool finds_rows, table_names; // tables.inc
     bool runs_own; // What's written is a system, a handler or a command, whose `this` the Actor is, and no function
-    bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale; // places.inc
+    bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale, relinks; // places.inc
     bool uses_answer, uses_become; // filters.inc
     bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves, uses_simulate, uses_gravity; // forces.inc
     const stmt *block; // The lines the one being written is among
@@ -1110,15 +1110,17 @@ static const char *placed(const lowering *l, const char *line); // places.inc
 // `&` first: a line only of a match where something is attached, `|`: only of one where nothing is. `+` and `-` the same
 // of one whose capsules push, `^` of one whose code turns collision components off and on, `%` of one whose code
 // sizes one, `~` of one with animators, `@` of one that gives an Actor or a component another scale, `!` of one that doesn't,
-// `#` of one with bodies, and `*` of one where something cuts the NavMeshes
+// `#` of one with bodies, `*` of one where something cuts the NavMeshes, and `$` of one whose code changes what an Actor is
+// attached to and keeps its place on it
 static void put_lines(lowering *l, const char *const *lines, const size_t count)
 {
     for (size_t i = 0; i < count; i++) {
         const char *line = lines[i];
         bool has = true;
-        for (; *line && strchr("&|+-^~%@!#*", *line); line++) {
+        for (; *line && strchr("&|+-^~%@!#*$", *line); line++) {
             switch (*line) {
             case '&': has &= l->attaches; break;
+            case '$': has &= l->relinks; break;
             case '|': has &= !l->attaches; break;
             case '+': has &= l->uses_shoves; break;
             case '-': has &= !l->uses_shoves; break;
@@ -6730,6 +6732,13 @@ static void put_types(lowering *l)
             const char *its = said_class(d);
             if (!str_eq_c(d->name, its)) sb_printf(&l->names, "name\t" STR_FMT "\t%s\t%s\t%d\t%d\n", STR_ARG(d->name), its, diag_source(d->at.file)->path, d->at.line, d->at.col);
             put(l, d->at, "component " STR_FMT, STR_ARG(d->name));
+            if (l->relinks && str_eq_c(d->name, "ASimulatedActor")) {
+                put(l, (loc){0}, "{");
+                put(l, (loc){0}, "    int Relinked = -1; // The tick in which code last changed what it's attached to and kept its place on it (UnrealRelink)");
+                put(l, (loc){0}, "}");
+                put(l, (loc){0}, "");
+                continue;
+            }
             put_fields(l, d);
         }
     }
@@ -6833,9 +6842,10 @@ static void put_physics(lowering *l)
         "// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one",
         "~[After(Animator.AnimatorStages.Step)] // Root motion moved it too",
         "[FixedStep, Before(Box3D.PhysicsStages.Step)]",
-        "system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at$W)",
+        "system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at$W$T)",
         "{",
         "&    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));",
+        "$    if ((at.$P != body.position || turn.value != body.rotation.value) && world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
         "    if (at.$P != body.position)",
         "    {",
         "        target.position = at.$P;",
@@ -6852,8 +6862,10 @@ static void put_physics(lowering *l)
         "",
         "// The step's last system: every method after the step finds its Actor there",
         "[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]",
-        "system UnrealFromBody(Box3D.Body body, mut Transform at$W)",
+        "system UnrealFromBody(Box3D.Body body, mut Transform at$W$T)",
         "{",
+        "$    // Its place is on what it's attached to from the tick's end on already",
+        "$    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
         "&    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick",
         "&    {",
         "&        if (body.type != Box3D.BodyType.Dynamic) return;",

@@ -125,12 +125,16 @@ public:
 		if (Step == 8) Say(Bale);
 		if (Step == 8) Bale->DetachFromActor(FDetachmentTransformRules::KeepRelativeTransform);
 		if (Step == 9) Say(Bale);
+		if (Step == 9) Feel(Bale);
 		if (Step == 9) Bale->AttachToActor(Truck, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
 		if (Step == 10) Say(Bale);
+		if (Step == 10) Feel(Bale);
 		if (Step == 10) Bale->AttachToActor(Truck, FAttachmentTransformRules(EAttachmentRule::KeepWorld, EAttachmentRule::SnapToTarget, EAttachmentRule::KeepRelative, false));
 		if (Step == 11) Say(Bale);
+		if (Step == 11) Feel(Bale);
 		if (Step == 11) Bale->DetachFromActor(FDetachmentTransformRules(EDetachmentRule::KeepWorld, EDetachmentRule::KeepRelative, EDetachmentRule::KeepWorld, false));
 		if (Step == 12) Say(Bale);
+		if (Step == 12) Feel(Bale);
 		if (Step == 12) Say(Loose); // In the crate's way from where it was to the truck, which it jumped
 		if (Step == 12) Bale->Load(Truck);
 		if (Step == 13) Bale->Throw(FVector(600, 0, 0));
@@ -154,6 +158,8 @@ public:
 		if (Step == 23) Say(Made);
 		if (Step == 27) Bale->Drop(Loose);
 		if (Step == 28) UE_LOG(LogTemp, Display, TEXT("dropped on the loose one: %s, high up: %s"), Bale->IsAttachedTo(Loose) ? TEXT("yes") : TEXT("no"), Bale->IsHigh() ? TEXT("yes") : TEXT("no"));
+		if (Step == 28) Say(Bale);
+		if (Step == 28) Say(Loose);
 		if (Step == 28) Bale->Hop(20);
 		if (Step == 29) UE_LOG(LogTemp, Display, TEXT("its top is at %.0f"), Bale->Top());
 		if (Step == 23) SetActorTransform(FTransform(FRotator(0, 30, 0), FVector(1, 2, 3), FVector(2)));
