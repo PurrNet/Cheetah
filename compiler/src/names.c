@@ -55,13 +55,63 @@ static int slot_named(const walk *w, const expr *e)
     return -1;
 }
 
-// Whether the local a place starts from is declared by where `l` is, or the game compiled again can say its type there
-static bool root_known(const walk *w, const name_local *l, const expr *root)
+typedef struct change_of {
+    const walk *w;
+    int slot;
+    bool is;
+} change_of;
+
+static void changes(change_of *f, const expr *place)
 {
-    if (root->kind != E_NAME || root->bind != BIND_LOCAL) return true;
-    const loc at = root->local->at;
-    if (l->param < 0 && (at.line < l->at.line || (at.line == l->at.line && at.col < l->at.col))) return true;
-    return name_type_again(w->prog, root->local->type).kind != TY_ERROR;
+    while (place && (place->kind == E_MEMBER || place->kind == E_INDEX)) place = place->object;
+    f->is |= place && slot_named(f->w, place) == f->slot;
+}
+
+// Whether a list's, a map's or a set's own method leaves it as it was
+static bool only_reads(const expr *e)
+{
+    static const char *const reads[] = {"Has", "Contains", "IndexOf", "Get", "TryGet"};
+    for (size_t i = 0; i < sizeof reads / sizeof *reads; i++) if (str_eq_c(e->name, reads[i])) return true;
+    return false;
+}
+
+static void change_expr(const expr *e, void *with)
+{
+    change_of *const f = with;
+    if (e->kind == E_STEP) changes(f, e->lhs);
+    if ((e->call == CALL_LIST || e->call == CALL_MAP) && !only_reads(e)) changes(f, e->object);
+    if (!e->method || (e->kind != E_METHOD && e->kind != E_CALL)) return;
+    if (e->method->is_mut_method && e->kind == E_METHOD) changes(f, e->object);
+    for (int i = 0; i < e->args.count && i < e->method->params.count; i++) if (e->method->params.items[i].mode == PARAM_MUT) changes(f, e->args.items[i]);
+}
+
+static void change_stmt(const stmt *s, void *with)
+{
+    if (s->kind == S_ASSIGN && (s->target->kind == E_MEMBER || s->target->kind == E_INDEX)) changes(with, s->target);
+}
+
+// Whether something in the code is changed through the local
+static bool changed_through(const walk *w, const int slot)
+{
+    change_of f = {w, slot, false};
+    const stmt *const bodies[] = {w->code->body, w->code->kind == DECL_INPUT ? w->code->sanitize : NULL, w->code->kind == DECL_INPUT ? w->code->extrapolate : NULL};
+    for (int i = 0; i < 3; i++) if (bodies[i]) each_in_stmt(bodies[i], &(each_in){change_expr, change_stmt, &f});
+    return f.is;
+}
+
+// Whether the game compiled again can write the local as places that start at `root`: that's there by where the local is
+// declared, or it can say its type there, and what's changed through the local can be changed through it
+static bool root_serves(const walk *w, const int slot, const expr *root)
+{
+    const name_local *l = &w->out->locals.items[slot];
+    const bool local = root->kind == E_NAME && root->bind == BIND_LOCAL;
+    const loc at = local ? root->local->at : (loc){0};
+    const bool before = !local || (l->param < 0 && (at.line < l->at.line || (at.line == l->at.line && at.col < l->at.col)));
+    if (!before && name_type_again(w->prog, root->local->type).kind == TY_ERROR) return false;
+    const bool writes = local ? root->local->is_mut || root->local->kind == S_VAR // (A `var` that's a root is `mut` then: names_line)
+                      : root->kind == E_NAME && root->bind == BIND_PARAM ? root->param->mode == PARAM_MUT
+                      : !w->code->owner || w->code->is_mut_method;
+    return writes || !changed_through(w, slot);
 }
 
 static void refuse(walk *w, const int local, const char *why)
@@ -270,7 +320,7 @@ static void binds(walk *w, const int slot, const loc at, const expr *from)
     case SHARING_NAME: {
         name_path path;
         if (!w->line || w->inside) refuse(w, slot, "named where no line can go before");
-        else if (!path_of(w, from, &path) || !root_known(w, l, path.root)) refuse(w, slot, "a name for a place its line doesn't say");
+        else if (!path_of(w, from, &path) || !root_serves(w, slot, path.root)) refuse(w, slot, "a name for a place its line doesn't say");
         else {
             const int k = path_number(w, slot, &path);
             act(w, NAME_BINDS, slot, k, -1, -1, (loc){0});
@@ -301,7 +351,7 @@ static void binds_found(walk *w, const expr *e, const int slot, const loc at, co
     name_path path;
     type key;
     const bool sure = !w->maybe;
-    if (e->call != CALL_MAP || !index_type(w, e->object->type, &key) || !path_of(w, e->object, &path) || !root_known(w, l, path.root)) refuse(w, slot, "a name for a place its line doesn't say");
+    if (e->call != CALL_MAP || !index_type(w, e->object->type, &key) || !path_of(w, e->object, &path) || !root_serves(w, slot, path.root)) refuse(w, slot, "a name for a place its line doesn't say");
     else if (!w->line || w->inside || stirred || !can_go_before(e->object, sure) || !can_go_before(e->args.items[0], sure)) refuse(w, slot, "named where no line can go before");
     else {
         path_index(w, &path, key);
@@ -349,7 +399,7 @@ static void turns(walk *w, const loc at, const expr *value, const name_path *hom
         case SHARING_PUTS: {
             if (is >= NAME_PATHS) break; // A name by now
             const bool alone = said && !from.steps.count && slot_named(w, from.root) == slot;
-            if (!w->line || w->inside || !home || !root_known(w, l, home->root) || !alone || is == NAME_MIXED) refuse(w, slot, "put where its line doesn't say");
+            if (!w->line || w->inside || !home || !root_serves(w, slot, home->root) || !alone || is == NAME_MIXED) refuse(w, slot, "put where its line doesn't say");
             else {
                 into = path_number(w, slot, home);
                 act(w, NAME_PUTS, slot, into, -1, -1, (loc){0});
@@ -366,7 +416,7 @@ static void turns(walk *w, const loc at, const expr *value, const name_path *hom
             }
             name_path was;
             path_copy(&was, &l->paths.items[is - NAME_PATHS]);
-            if (!w->line || w->inside || !home || !root_known(w, l, home->root)) refuse(w, slot, "moved where its line doesn't say");
+            if (!w->line || w->inside || !home || !root_serves(w, slot, home->root)) refuse(w, slot, "moved where its line doesn't say");
             else if (put >= 0 && slot_named(w, was.root) == put) {
                 name_path now_at;
                 path_copy(&now_at, &w->out->locals.items[put].paths.items[into]);
@@ -442,8 +492,7 @@ static void go_call(walk *w, const expr *e)
         if (there) path_index(w, &home, (type){TY_INT, NULL});
         turns(w, e->at, grows && line ? e->args.items[e->args.count - 1] : NULL, there ? &home : NULL);
     }
-    const bool reads = list && (str_eq_c(e->name, "Has") || str_eq_c(e->name, "Contains") || str_eq_c(e->name, "IndexOf") || str_eq_c(e->name, "Get") || str_eq_c(e->name, "TryGet"));
-    if (!reads && e->call != CALL_CONSTRUCT && e->call != CALL_BUILTIN) w->stirred = true;
+    if (!(list && only_reads(e)) && e->call != CALL_CONSTRUCT && e->call != CALL_BUILTIN) w->stirred = true;
     if (e->block) rounds(w, e->block);
 }
 

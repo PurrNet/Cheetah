@@ -437,6 +437,12 @@ static void names_line(checker *c, stmts_of *list, const int i)
     s->named = true;
     const names_code *n = names_here(c);
     if (!n) return;
+    for (int i = 0; s->kind == S_VAR && !s->is_mut && i < n->locals.count; i++) { // What a name changes is in it
+        for (int k = 0; k < n->locals.items[i].paths.count; k++) {
+            const expr *root = n->locals.items[i].paths.items[k].root;
+            if (root->kind == E_NAME && root->bind == BIND_LOCAL && nm_same(root->local->at, s->at) && str_eq(root->local->name, s->name)) s->is_mut = true;
+        }
+    }
     if (s->kind == S_IF || s->kind == S_WHILE || s->kind == S_FOR || s->kind == S_FOREACH || s->kind == S_PARALLEL) {
         s->then_stmt = nm_block(s->then_stmt);
         s->else_stmt = nm_block(s->else_stmt);

@@ -5867,7 +5867,8 @@ static bool arg_fits(const expr *arg, const param *p)
         return out_untyped(arg) || arg->type.kind == TY_ERROR || p->type.kind == TY_ERROR || same_type(p->type, arg->type)
             || (p->type.kind != TY_OPTIONAL && same_but_kept(p->type, arg->type));
     }
-    const type inner = p->type.kind == TY_OPTIONAL ? wrapped_value(p->type) : p->type;
+    type inner = p->type.kind == TY_OPTIONAL ? wrapped_value(p->type) : p->type;
+    if (is_box(inner)) inner = unkept(inner); // [1, 2] is made as an object there
     if (arg->enum_shorthand) return p->mode != PARAM_MUT && inner.kind == TY_ENUM;
     if (arg->kind == E_DEFAULT) return p->mode != PARAM_MUT;
     if (arg->kind == E_NULL) return p->mode != PARAM_MUT && p->type.kind == TY_OPTIONAL;
@@ -22726,6 +22727,7 @@ static bool call_acts(const expr *e)
         if (!m) return false;
         if (m->is_extern || m->calls_c || m->view_context || m->rolls || m->is_async || m->is_worker || m->is_mut_method || m->takes_action) return true;
         if (m->acts[0] || m->acts[1] || m->starts_tasks) return true; // It sends, spawns, changes entities or starts tasks, as its caller would
+        if (mask_any(m->shared_writes)) return true; // It changes an object the match has in two places
         for (int i = 0; i < m->params.count; i++) {
             if (m->params.items[i].mode == PARAM_MUT) return true; // It changes the caller's variable
             for (int k = 0; k < m->params.items[i].query.count; k++)
