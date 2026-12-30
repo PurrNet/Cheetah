@@ -135,7 +135,8 @@ For a headless build, set `cheetah/max_players` in `project.godot` before buildi
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
 `cheetah/late_joiners` (`0` Checked, `1` Always Checked, `2` Never Checked), `cheetah/late_join_limit` (seconds),
 `cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned), `cheetah/early_inputs`,
-`cheetah/correction_smoothing`, `cheetah/separate_thread`, `cheetah/authenticator`, `cheetah/debug/desync_check` and `cheetah/debug/resume_match`.
+`cheetah/correction_smoothing`, `cheetah/separate_thread`, `cheetah/authenticator`, `cheetah/debug/desync_check`, `cheetah/debug/console_key`
+(a number of Godot's `Key` enum: `4194341` is F10, `0` is no key) and `cheetah/debug/resume_match`.
 :::
 
 :::godot
@@ -156,8 +157,9 @@ players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/time
 | **Separate Thread** | Runs the simulation on its own thread ([Run the simulation on its own thread](#run-the-simulation-on-its-own-thread)). Each machine's own | off |
 | **Authenticator** | Who may join: the script of your `MatchAuthenticator` | anyone can join |
 | **Debug > Desync Check** | Runs each tick again to find what doesn't agree ([the desync check](testing.md#find-what-doesnt-agree-the-desync-check)) | off |
-| **Privacy > Send Telemetry** | Sends PurrNet anonymous usage data ([Telemetry](telemetry.md)) | on |
+| **Debug > Console Key** | The key that opens the [dev console](dev.md#open-it-with-another-key), in Play and debug exports | Backquote |
 | **Debug > Resume Match** | The next Play goes on from where you stopped the last one ([go on where you stopped](testing.md#go-on-where-you-stopped)). The editor's Play only | off |
+| **Privacy > Send Telemetry** | Sends PurrNet anonymous usage data ([Telemetry](telemetry.md)) | on |
 
 The tick rate is Godot's own, **Physics > Common > Physics Ticks per Second**, and a tick's `delta` is one tick. The
 `Purr` runner's `tick_rate`, in its Inspector, runs the game at another rate (0 keeps the game's). The game's title is

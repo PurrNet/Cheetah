@@ -37,6 +37,7 @@
 
 #define ASK_SECONDS 10.0f  // A balancer's answer
 #define PING_SECONDS 5.0   // How long the regions have to answer, before the first listed is taken
+#define STOOD_SECONDS 1.0  // ...of which a frame counts for this much at the most
 #define EARLY_SECONDS 3.0  // How old a connection opened before its ticket may be: the relay hangs up on a silent one at 5
 #define KNOWN_SECONDS 600.0 // How long the order the regions answered in is kept for the next room
 #define ENTER_SECONDS 30.0 // From asking until the relay's welcome
@@ -84,7 +85,8 @@ typedef struct lay_region {
     char name[64], host[256]; // `host` and `port`: its relay's WebSocket, "" for unsaid
     double port;
     uint32_t ping;     // 0 once answered or let go
-    uint32_t answered; // Which one it was to answer, from 1: 0 for not yet, or never
+    bool answered;     // Its ping was
+    double took;       // ...in so many seconds, however late this program read it
     bool asked;        // It was asked for this room
 } lay_region;
 
@@ -119,7 +121,7 @@ typedef struct lay_room {
     uint32_t region_count, region; // `region`: the one asked for the room
     uint32_t answers;              // How many of them have answered
     bool pinging, known;           // `known`: their order is from an earlier room
-    double pinged;
+    double pinged, waited; // When they were last looked at, and how long they were waited for
     lay_socket *early; // To the relay of the region asked, opened while its ticket is on the way
     char early_url[320];
     double early_at;
@@ -452,12 +454,13 @@ static void read_servers(lay_room *r, const char *text)
             size_t length = strlen(api);
             while (length && api[length - 1u] == '/') api[--length] = '\0';
             snprintf(url, sizeof url, "%s/ping", api);
-            g->ping = lay_get(url, "", (float)PING_SECONDS);
+            g->ping = lay_get(url, "", 0.0f); // hear_pings has its limit
             if (g->ping) r->pinging = true;
         }
         r->region_count++;
     }
     r->pinged = lay_now();
+    r->waited = 0.0;
     if (r->region_count) go(r, REGIONS);
     else if (any) refused(r, 503);
     else fail(r, "PurrLay has no free relay right now. Try again in a minute.");
@@ -469,21 +472,29 @@ static void hear_pings(lay_room *r)
 {
     if (!r->pinging) return;
     r->pinging = false;
+    // A game that stands still, loading its level, doesn't look: that is no time the regions had
+    const double now = lay_now(), since = now - r->pinged;
+    r->waited += since < STOOD_SECONDS ? since : STOOD_SECONDS;
+    r->pinged = now;
     const uint32_t before = r->answers;
     for (uint32_t i = 0; i < r->region_count; i++) {
         lay_region *g = &r->regions[i];
         int32_t status = 0;
         char *text = NULL;
         if (!g->ping) continue;
+        const double took = lay_took(g->ping);
         if (!lay_got(g->ping, &status, &text)) {
             r->pinging = true;
             continue;
         }
         free(text);
         g->ping = 0;
-        if (status == 200) g->answered = ++r->answers;
+        if (status != 200) continue;
+        g->answered = true;
+        g->took = took;
+        r->answers++;
     }
-    if (r->pinging && lay_now() - r->pinged > PING_SECONDS) forget_pings(r);
+    if (r->pinging && r->waited > PING_SECONDS) forget_pings(r);
     if (r->answers == before) return;
     known.count = r->region_count;
     memcpy(known.regions, r->regions, sizeof known.regions);
@@ -491,7 +502,7 @@ static void hear_pings(lay_room *r)
     known.until = lay_now() + KNOWN_SECONDS;
 }
 
-// Asks the next region for the room: the first to have answered, and those that never did as listed, once no other may
+// Asks the next region for the room: the quickest of those that answered, and those that never did as listed, once no other may
 // still. False when every one was asked.
 static bool ask_region(lay_room *r)
 {
@@ -499,7 +510,7 @@ static bool ask_region(lay_room *r)
     for (uint32_t i = 0; i < r->region_count; i++) {
         const lay_region *g = &r->regions[i];
         if (g->asked || !g->answered) continue;
-        if (!next || g->answered < next->answered) next = g;
+        if (!next || g->took < next->took) next = g;
     }
     if (!next && r->pinging) {
         if (r->stage != REGIONS) go(r, REGIONS);
@@ -1382,6 +1393,11 @@ uint32_t lay_get(const char *url, const char *headers, const float seconds)
     return purr_web_socket_get(url, headers, seconds);
 }
 
+double lay_took(const uint32_t ticket)
+{
+    return purr_web_io_request_took(ticket);
+}
+
 bool lay_got(const uint32_t ticket, int32_t *status, char **text)
 {
     uint32_t size = 0;
@@ -1494,6 +1510,11 @@ struct lay_socket {
 uint32_t lay_get(const char *url, const char *headers, const float seconds)
 {
     return purr_request_direct_begin(url, headers, seconds);
+}
+
+double lay_took(const uint32_t ticket)
+{
+    return purr_request_took(ticket);
 }
 
 bool lay_got(const uint32_t ticket, int32_t *status, char **text)

@@ -502,6 +502,18 @@ PURR_TEST(avoid_by_numbers_that_are_none)
     }
 }
 
+// Two points in one place: the tick ends, and both get where they go
+PURR_TEST(avoid_two_with_no_radius_in_one_place)
+{
+    for (int volume = 0; volume < 2; volume++) {
+        start(Play_Points, HIGH, 0);
+        w.Setup.volume = volume;
+        run(3 * 60, 0);
+        for (int i = 0; i < 2; i++) PURR_CHECK(across(of(i)->at, purr_f3(3, 0, 0)) < 0.2f);
+        purr_world_free(&w);
+    }
+}
+
 // ---------------------------------------------------------------- the same everywhere
 
 static void crowd(purr_world *of_it)

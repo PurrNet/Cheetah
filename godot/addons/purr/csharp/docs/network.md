@@ -237,6 +237,9 @@ Link it at the top of the **Cheetah** panel, at the bottom of the editor.
 With a port, the room also listens on that UDP port: a machine on the same network, or a player on this one, joins it
 directly at the host's address (`"127.0.0.1"` on this one), with no relay between them.
 
+- **If another program has the port you give**, players can still join by the room's code. The answer to the call and a
+  warning say so.
+
 ### Choose the code
 
 A room gets a random code. Give one of your own to open the room players already know about, for example a tournament's:

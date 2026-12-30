@@ -1,0 +1,10 @@
+// expect: 'Move(Unit)' is two systems, so this doesn't say which
+// expect: rename one of them
+scene Main { }
+component Unit { int hp; }
+component Aura { int a; }
+event(EarlySpawned) Start(with Main) { Spawn(Unit, Aura); }
+void Glow() given (mut Aura aura) { aura.a += 1; }
+[Tick] system Move(mut Unit unit) { unit.hp += 1; }
+[Tick] system Move(mut Unit unit) { unit.hp *= 2; Glow(); }
+[Tick, Before(Move(Unit))] system See(Unit unit) { Debug.Log($"{unit.hp}"); }

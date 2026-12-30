@@ -135,6 +135,11 @@ func _enter_tree() -> void:
 		ProjectSettings.set_setting(PurrRunner.DESYNC_CHECK_SETTING, false)
 	ProjectSettings.set_initial_value(PurrRunner.DESYNC_CHECK_SETTING, false)
 	ProjectSettings.add_property_info({"name": PurrRunner.DESYNC_CHECK_SETTING, "type": TYPE_BOOL})
+	if not ProjectSettings.has_setting(PurrRunner.CONSOLE_KEY_SETTING):
+		ProjectSettings.set_setting(PurrRunner.CONSOLE_KEY_SETTING, PurrRunner.CONSOLE_KEY_DEFAULT)
+	ProjectSettings.set_initial_value(PurrRunner.CONSOLE_KEY_SETTING, PurrRunner.CONSOLE_KEY_DEFAULT)
+	ProjectSettings.set_as_basic(PurrRunner.CONSOLE_KEY_SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrRunner.CONSOLE_KEY_SETTING, "type": TYPE_INT, "hint": PROPERTY_HINT_ENUM, "hint_string": _console_keys()})
 	if not ProjectSettings.has_setting(Resume.SETTING):
 		ProjectSettings.set_setting(Resume.SETTING, false)
 	ProjectSettings.set_initial_value(Resume.SETTING, false)
@@ -553,6 +558,18 @@ func _scene_saved(_path: String) -> void:
 # Late Join Limit is Checked's: with another it does nothing, and isn't shown
 func _show_late_join_limit() -> void:
 	ProjectSettings.set_as_internal(PurrBuild.LATE_JOIN_LIMIT, int(ProjectSettings.get_setting(PurrBuild.LATE_JOINERS, 0)) != 0)
+
+
+# What Console Key can be: each key the match's devices have, under the name they have for it
+static func _console_keys() -> String:
+	var out := PackedStringArray(["None:0"])
+	var keys: Dictionary = PurrLowerInputs.table().key
+	for key: int in keys:
+		var name: String = keys[key][0]
+		if keys[key].size() == 2:   # One of two, which are one key to Godot
+			name = name.trim_prefix("left")
+		out.append("%s:%d" % [name.capitalize().replace("F ", "F"), key])   # (Godot's capitalize makes "F 10" of f10)
+	return ",".join(out)
 
 
 func _settings_changed() -> void:

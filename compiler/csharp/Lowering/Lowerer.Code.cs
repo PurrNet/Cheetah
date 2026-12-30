@@ -770,7 +770,7 @@ namespace PurrNet.Cheetah.CSharp
                     Line(depth, read);
                 Line(depth, returned);
             }
-            else if (!ShownStatement(expression, depth) && !RaiseStatement(expression, depth) && !(code != null && registries.Count > 0 && IsRegistryKeeping(expression))
+            else if (!GodotSpawnBody(expression, depth) && !ShownStatement(expression, depth) && !RaiseStatement(expression, depth) && !(code != null && registries.Count > 0 && IsRegistryKeeping(expression))
                 && !(expression.Parent?.Parent is MethodDeclarationSyntax && KeepsAcrossScenes(expression, depth))
                 && !LastSiblingBody(expression, depth)) // `=> transform.SetAsLastSibling()`, as the statements it is (Identity.Names)
                 ExpressionStatement(expression, depth);
@@ -815,6 +815,8 @@ namespace PurrNet.Cheetah.CSharp
             SharedStores(body);
             ChangedCopies(body);
             CopiedRows(body);
+            HandedStructs(body);
+            HandedToWaiting(body); // (Lowerer.Collections.Waiting.cs)
             foreach (var target in Writes(body))
             {
                 // A field of an identity is the entity's, wherever the reference to it is kept: the name it is

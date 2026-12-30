@@ -1,0 +1,13 @@
+// expect: 'Best' is cached and goes through a query's rows, so it returns a plain value or a list of them
+// expect: return entities or numbers, such as List<Entity>, or remove 'cached'
+scene Main { }
+component Unit { int hp; }
+struct Score { int hp; Entity of; }
+singleton Board { int best; }
+cached Score Best(query (Unit unit) units)
+{
+    mut var best = Score { };
+    foreach (var row in units) if (row.unit.hp > best.hp) best = Score { hp = row.unit.hp, of = row.entity };
+    return best;
+}
+system Ask(mut Board board, query (Unit unit) units) { board.best = Best(units).hp; }

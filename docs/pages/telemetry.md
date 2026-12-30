@@ -36,7 +36,7 @@ Each also says whether it came from the editor or a packaged game, and has two r
 - **Project**: a hash of your project's **Project ID**. It can't be turned back into a name.
 :::
 
-Telemetry never has names, room codes, file names, code or anything a player types. Our server doesn't store IP addresses with it.
+We never send names, room codes, file names, code or anything a player types. Our server doesn't store IP addresses with it.
 
 Builds of your game send the second row too, from your players' machines. Mention it in your game's privacy policy, or turn it off.
 
@@ -64,4 +64,4 @@ the project, so it's off for everyone who works on it.
 - By a game or editor with no window, which includes dedicated servers
 - Where the `CI` environment variable is `true`
 - In web builds
-- For a match you play alone
+- For a match you play alone, unless you open a room for it

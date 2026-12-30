@@ -103,6 +103,10 @@ function(godot what limit)
         list(GET erred 0 first)
         message(FATAL_ERROR "${what}: a script erred as it ran (${first}), though the step itself passed")
     endif()
+    # ...but no test breaks one of the addon's, without which the editor plugin isn't there
+    if("${out}${err}" MATCHES "SCRIPT ERROR: (Parse Error: [^\n]*)\n[^\n]*(res://addons/purr/[^\n)]*)")
+        message(FATAL_ERROR "${what}: ${CMAKE_MATCH_2} doesn't compile: ${CMAKE_MATCH_1}")
+    endif()
     # ...and so may a test's script that said what is wrong, where its last frame ended before its exit code was set
     if("\n${out}${err}" MATCHES "\nFAIL[: ][^\n]*")
         message(FATAL_ERROR "${what}: it said ${CMAKE_MATCH_0}\nthough its exit code says it passed")
@@ -528,9 +532,6 @@ if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents)(
         set(rig "rig2d")
     endif()
     file(REMOVE ${other})
-    if(MODE MATCHES "2d|_csharp$")
-        file(REMOVE_RECURSE "${project}/tests/${rigs}/gdscript")   # what only GDScript's 3D rig has
-    endif()
     if(MODE MATCHES "_csharp$")
         file(GLOB scripts RELATIVE "${project}/tests/${rigs}" "${project}/tests/${rigs}/*.gd")
         list(REMOVE_ITEM scripts play_${rigs}.gd)
@@ -568,7 +569,7 @@ if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents)(
                 endforeach()
             endif()
             foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Crib Tall Step Muzzle Tip Spots Spot Zone Rail Ledge Turret Down Others Ground Area Sight Drone
-                    Counter Hero Above Mover Saved Dozer Door Ball Eye Watch Guard Sleeper Pooled From To Ferry Island ${walked})   # as C# spells them
+                    Counter Hero Above Mover Saved Dozer Door Ball Eye Watch Guard Sleeper Pooled From To Ferry Island Gauge Wide ${walked})   # as C# spells them
                 string(TOLOWER "${field}" name)
                 if(NOT field MATCHES "Crate|Hero|Cart|Crib|Tall|Turret|Drone|Guard|Sleeper|Pooled|Island|Crew")   # (a scene, not a node's path)
                     string(REGEX REPLACE "(node_paths=[^\n]*)\"${name}\"" "\\1\"${field}\"" scene "${scene}")
@@ -1182,15 +1183,15 @@ script = ExtResource(\"guard\")
 ")
     godot("build with two hashes the same" 300 --script res://tests/build_game.gd)
     godot("ids" 60 --script res://tests/ids_unique.gd)
-    # Two nodes' GuardScene fields with different scenes: the line `GuardScene.Instantiate()` can make only one, and
-    # the build says which, rather than taking the last it read
+    # Another node's GuardScene, with a scene whose root isn't the Guard that `GuardScene.Instantiate<Guard>()` asks for: the
+    # build says whose field and which scene
     file(WRITE "${project}/tests/linked/rig.tscn" "${rig}
 [node name=\"Maker2\" type=\"Node3D\" parent=\".\"]
 script = ExtResource(\"maker\")
 GuardScene = ExtResource(\"kits\")
 ")
-    set(ENV{EXPECT} "GuardScene|guard.tscn|kit.tscn")
-    godot("two scenes in fields of one name" 300 --script res://tests/build_refused.gd)
+    set(ENV{EXPECT} "GuardScene on Maker2|kit.tscn|isn't a Guard")
+    godot("a scene of another class" 300 --script res://tests/build_refused.gd)
     unset(ENV{EXPECT})
     file(WRITE "${project}/tests/linked/rig.tscn" "${rig}")
     # A plain node's script that has its place, on a physics body, where the place is the body's: refused at its line

@@ -15,6 +15,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync,
 import { availableParallelism } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { typesOf } from "../../../tools/unreal_names.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -156,11 +157,11 @@ async function lower(name) {
             return fail(name, "  its start calls native code, so a Consensus room refuses it");
         const said = played.said.split("\n").filter((line) => !line.startsWith("purr: ")); // The rest is the game's
         // A tick goes to as many threads as it's quickest on, and a line is said by its Actor's. Whose of a class comes first
-        // is by how busy the machine is, so walks, paths, avoids, timers, lifespans and made, whose lines begin with their Actor's number, are held to each one's in order
+        // is by how busy the machine is, so walks, paths, avoids, timers, lifespans, made and forces, whose lines begin with their Actor's number, are held to each one's in order
         // (a crate says its walker's, and is another)
         const crate = (line) => / has a crate /.test(line);
         const whose = (line) => (/^\d/.test(line) ? parseInt(line) : Infinity); // What the engine says is nobody's
-        if (["walks", "planes", "paths", "avoids", "timers", "lifespans", "made"].includes(name)) said.sort((a, b) => (!a - !b) || whose(a) - whose(b) || crate(a) - crate(b) || (whose(a) === Infinity ? a.localeCompare(b, "en") : 0));
+        if (["walks", "planes", "paths", "avoids", "timers", "lifespans", "made", "forces"].includes(name)) said.sort((a, b) => (!a - !b) || whose(a) - whose(b) || crate(a) - crate(b) || (whose(a) === Infinity ? a.localeCompare(b, "en") : 0));
         // ...and channels, collision-enabled, collision-sizes, joints, constraints, rescale, resize and tick-order by the name or the place each says first
         const of = { channels: /^\w+/, "collision-enabled": /^\w+/, "collision-sizes": /^\w+/, joints: /^\w+/, constraints: /^\w+/, rescale: /^.*/, resize: /^.*/, "tick-order": /^(the dancer)?/ }[name];
         if (of) said.sort((a, b) => (!a - !b) || (of.exec(a) ?? [""])[0].localeCompare((of.exec(b) ?? [""])[0], "en"));
@@ -282,23 +283,43 @@ if (!only || only.includes("headers")) {
     put("Source/Assets/Private/Boxes/Box.purr", "component Spin { Crates.Box box; Entity<Crates.Lid> lid; }\n");
     put("Source/Assets/Private/Boxes/Crates.purr", "namespace Crates;\nstruct Box { int size; }\ncomponent Lid { bool shut; }\nvoid Shut(mut Lid lid, Lid other) { lid.shut = !other.shut; }\n");
     share(0);
-    has("Source/Assets/Private/Boxes/Spin.purr.h", '#include "Crates.purr.h"', '#include "Spin.purr.generated.h"', "class ASSETS_API UPurrSpin : public USimulatedComponent", 'DisplayName = "Spin"', 'Purr = "Spin"', "FCratesBox box;");
+    has("Source/Assets/Private/Boxes/Spin.purr.h", '#include "Crates.purr.h"', '#include "Spin.purr.generated.h"', "class ASSETS_API USpin : public USimulatedComponent", 'DisplayName = "Spin"', 'Purr = "Spin"', "FCratesBox box;");
     has("Source/Assets/Private/Boxes/Crates.purr.h", "class ASSETS_API UCratesLid : public USimulatedComponent", "void Shut(UCratesLid* lid, const UCratesLid* other)");
     put("Source/Assets/Private/Boxes/Box.purr", "component Crates { int size; }\n");
     share(0);
-    has("Source/Assets/Private/Boxes/Crates.purr.h", "// UPurrCrates: Crates of Box.purr, line 1, isn't in C++: C++ can't have it beside the namespace Crates.");
+    has("Source/Assets/Private/Boxes/Crates.purr.h", "// UCrates: Crates of Box.purr, line 1, isn't in C++: C++ can't have it beside the namespace Crates.");
     if (existsSync(join(source, "Assets", "Private", "Boxes", "Spin.purr.h"))) fail("headers", "  it left the header of a component that's gone");
     // What runs on what only a level makes, or hears what only C++ sends, is nothing to say here
     put("Source/Assets/Private/Boxes/Box.purr", "component Spin { int turns; }\nevent Struck { int by; }\ncomponent Hit { Entity<Spin> on; int seen; }\n[Tick]\nsystem Look(mut Hit hit, World world) { if (world.Has<Hit>(hit.on)) hit.seen++; }\nevent(Struck struck) Hear(mut Hit hit) { hit.seen += struck.by; }\n");
     share(0);
-    // No component takes the name of a class the plugin has
+    // Each keeps its name, with Purr in front where Unreal has a type called that, or the plugin
+    rmSync(join(source, "Assets", "Private", "Boxes", "Crates.purr"));
+    put("Source/Assets/Private/Boxes/Box.purr", "component Player { int size; }\ncomponent character { int size; }\ncomponent AnimInstance { int size; }\n");
+    put("Source/Assets/Private/Boxes/Crates.purr", "namespace Player { struct State { int size; } }\nnamespace Collision { enum Channel { A, B } struct Shape2 { Channel in; } }\n");
+    share(0);
+    has("Source/Assets/Private/Boxes/Player.purr.h", "// UPurrPlayer: Player of Box.purr, line 1, isn't in C++: C++ can't have it beside the namespace Player.", "struct ASSETS_API FPurrPlayerState", 'Purr = "Player.State"');
+    has("Source/Assets/Private/Boxes/character.purr.h", "class ASSETS_API UPurrcharacter : public USimulatedComponent", 'DisplayName = "Character"', 'Purr = "character"');
+    has("Source/Assets/Private/Boxes/AnimInstance.purr.h", "class ASSETS_API UPurrPurrAnimInstance :"); // The plugin has a UPurrAnimInstance
+    has("Source/Assets/Private/Boxes/Collision.purr.h", "enum class EPurrCollisionChannel : uint8", "struct ASSETS_API FCollisionShape2", "EPurrCollisionChannel in");
+    put("Source/Assets/Private/Boxes/Crates.purr", "namespace Duel;\ncomponent Shot { int size; }\nstruct Score { int size; }\nint One() { return 1; }\n");
+    put("Source/Assets/Private/Boxes/Box.purr", "component DuelShot { int size; }\n");
+    share(1, "Duel.Shot: C++'s name of it, UDuelShot, is DuelShot's too");
+    put("Source/Assets/Private/Boxes/Box.purr", "component DuelScore { int size; }\n");
+    share(1, "Duel.Score: Unreal takes C++'s name of it, FDuelScore, for that of DuelScore, UDuelScore");
+    put("Source/Assets/Private/Boxes/Box.purr", "component DuelFunctions { int size; }\n");
+    share(0);
+    has("Source/Assets/Private/Boxes/DuelFunctions.purr.h", "C++ calls the Blueprint nodes of the namespace Duel UDuelFunctions, as it would this. Rename it.");
     rmSync(join(source, "Assets", "Private", "Boxes", "Crates.purr"));
     const plugin = join(here, "..", "..", "..", "unreal", "Purr", "Source");
-    const classes = new Set(readdirSync(plugin, { recursive: true }).filter((file) => /\.(h|cpp)$/.test(file)).flatMap((file) => [...readFileSync(join(plugin, file), "utf8").matchAll(/^class (?:\w+_API )?UPurr(\w+)[^;]*$/gm)].map((one) => one[1])));
-    if (classes.size < 10) fail("headers", `  the plugin has only ${classes.size} classes named UPurr...`);
-    put("Source/Assets/Private/Boxes/Box.purr", [...classes].map((name) => `component ${name} { int size; }\n`).join(""));
+    const types = new Set(readdirSync(plugin, { recursive: true }).filter((file) => file.endsWith(".h")).flatMap((file) => typesOf(readFileSync(join(plugin, file), "utf8"))));
+    for (const purrs of ["PlayerID", "Audience", "VisibilityGroup"]) types.delete(purrs); // Purr has those, so no game's type is called so
+    if (types.size < 60) fail("headers", `  the plugin has only ${types.size} types of its own`);
+    put("Source/Assets/Private/Boxes/Box.purr", [...types].map((name) => `component ${name} { int size; }\n`).join(""));
     share(0);
-    for (const name of classes) has(`Source/Assets/Private/Boxes/${name}.purr.h`, `the plugin has a 'UPurr${name}' of its own. Rename it, or put it in a namespace.`);
+    for (const name of types) {
+        const made = readFileSync(join(source, "Assets", "Private", "Boxes", `${name}.purr.h`), "utf8");
+        if (!made.includes(`class ASSETS_API UPurr${name} : public USimulatedComponent`)) fail("headers", `  a component could be called as the plugin's own ${name}: add "${name}" to cpp_plugin in compiler/src/shared_api.c`);
+    }
     rmSync(join(source, "Assets"), { recursive: true });
     put("Source/Other.purr", "namespace Other;\nint One() { return 1; }\n");
     share(1, "Source/Other.purr is in no C++ module", "Source/<your game>/Other.purr");

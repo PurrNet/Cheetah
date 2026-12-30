@@ -36,6 +36,7 @@
 
 #include "indexing.h"
 #include "lexer.h"
+#include "looked.h"
 #include "skinned_language.h"
 #include "types.h"
 #include "wait_values.h"
@@ -402,6 +403,7 @@ typedef struct gen {
     // Whether the forms of functions handed a query are kept apart by whether a system that runs once a tick
     // hands it (query_codegen.inc, borrow_once)
     bool rows_split;
+    bool kept_split; // ...and by what the systems that hand it its query write of it (same_borrow_writes)
     // The statements being written in order, and which of them is: what comes after a local is where it's read
     // (local_borrows)
     struct stmt *const *run;
@@ -1070,11 +1072,15 @@ static void gen_seeding(const gen *g, sb *o, const char *indent_text, const decl
     }
 }
 
+static bool array_unwritten(const decl *a);
+
 // Whether a value of type `t` has a list in it: taking it out of a place copies it.
 static bool type_has_list(const type t)
 {
     if (t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET) return true;
-    if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_SINGLETON && t.kind != TY_EVENT) return false;
+    if (t.kind == TY_ARRAY && array_unwritten(t.decl)) return false; // No code names it: its lists are empty
+    if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_SINGLETON && t.kind != TY_EVENT && t.kind != TY_ARRAY
+        && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (type_has_list(t.decl->fields.items[i].type)) return true;
     }
@@ -1885,8 +1891,6 @@ static bool program_corrects(const program *prog)
     return false;
 }
 
-static bool array_unwritten(const decl *a);
-
 // The built-in structs that are in generated C only for a game that names them (as the enum WorkerPriority is)
 static bool builtin_struct_unnamed(const program *prog, const decl *d)
 {
@@ -2661,6 +2665,12 @@ static void gen_long_literal(sb *o, int64_t v);
 static void gen_value_of(gen *g, sb *o, expr *e, type want);
 static bool cached_routine(const gen *g, const decl *m);
 static bool cached_any(const gen *g);
+static bool kept_any(const gen *g);
+static bool kept_variant(const gen *g, const borrow_variant *v);
+static const char *kept_name(const borrow_variant *v, const char *what);
+static void gen_routine_signature(gen *g, sb *o, const decl *m);
+static void gen_kept_types(gen *g);
+static void gen_kept_wrapper(gen *g, const decl *m);
 static bool local_prefab_roots(const gen *g); // prefab_codegen.inc
 static void gen_data_rows(gen *g);              // data_codegen.inc
 static bool places_many(const gen *g, stmt *const *run, int count); // spawn_codegen.inc
@@ -2706,12 +2716,10 @@ static const char *prev_input_name(const gen *g, const str name)
 static void line(const gen *g, sb *o, const char *fmt, ...)
 {
     for (int i = 0; i < g->indent; i++) sb_put(o, "    ");
-    char buf[2048];
     va_list args;
     va_start(args, fmt);
-    vsnprintf(buf, sizeof buf, fmt, args);
+    sb_vprintf(o, fmt, args); // As long as it is: a value written in place can be of any length
     va_end(args);
-    sb_put(o, buf);
     sb_put(o, "\n");
 }
 
@@ -4149,6 +4157,14 @@ static bool takes_where(const param *p)
 static bool is_fresh(const expr *e)
 {
     if (e->kept) return true; // Read before its statement, into a copy of its own
+    if (e->type.kind == TY_OPTIONAL || e->type.kind == TY_FAILABLE) {
+        // Nothing changes a list in a T?, or in what a call that can fail gave, so a local's, which has lists of its own,
+        // is taken as it is. (One that isn't `mut` can have a place's: local_borrows)
+        if (e->kind == E_NULL || (e->kind == E_NAME && e->bind == BIND_LOCAL && e->local && e->local->is_mut)) return true;
+        if (is_optional_field(e)) return true; // Copied as it's read (gen_optional_read)
+        if (e->kind == E_AWAIT) return true; // Taken out of the task's frame, or made for it
+        if (e->kind == E_BLOCK) return is_fresh(e->lhs);
+    }
     // defaultPose and Skeleton.RestPose() construct the same independent pose;
     // the former is spelled as a member, rather than a method call.
     if (e->skin_operation == SKIN_OP_REST_POSE) return true;
@@ -4291,7 +4307,8 @@ static void gen_slot(gen *g, sb *o, const expr *e)
 
 // The copy a value of type `t` with a list in it is taken out of a place as,
 // opened: "purr_list3_copy(", "purr_copy_Bag(", or nothing for a value that
-// has none (see gen_value_of). A foreach's element is one.
+// has none (see gen_value_of). A foreach's element is one. A T?'s is
+// purr_copy_purr_result2 (gen_result_copies).
 static const char *element_copy_open(const type t)
 {
     if (!type_has_list(t)) return "";
@@ -4299,6 +4316,7 @@ static const char *element_copy_open(const type t)
     if (t.kind == TY_LIST) sb_printf(&b, "purr_list%d_copy(", t.decl->index);
     else if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(&b, "purr_map%d_copy(", t.decl->index);
     else if (t.kind == TY_ARRAY) sb_printf(&b, "purr_array%d_copy(", t.decl->index);
+    else if (t.kind == TY_OPTIONAL || t.kind == TY_FAILABLE) sb_printf(&b, "purr_copy_%s(", result_cname(t.decl));
     else sb_printf(&b, "purr_copy_%s(", type_cname(t.decl));
     return b.data;
 }
@@ -4497,9 +4515,7 @@ static void gen_value_of(gen *g, sb *o, expr *e, const type want)
         && want.decl->skin_kind == SKIN_SKELETON && e->type.decl->skin_kind == SKIN_SKELETON;
     if (skeleton_convert) sb_printf(o, "((%s){.data = (", type_cname(want.decl));
     if (skin_convert) sb_printf(o, "purr_skin_%s_from(purr_skin_%s_to(", type_cname(want.decl), type_cname(e->type.decl));
-    if (e->type.kind == TY_LIST) sb_printf(o, "purr_list%d_copy(", e->type.decl->index);
-    else if (e->type.kind == TY_MAP || e->type.kind == TY_SET) sb_printf(o, "purr_map%d_copy(", e->type.decl->index);
-    else sb_printf(o, "purr_copy_%s(", type_cname(e->type.decl));
+    sb_put(o, element_copy_open(e->type));
     gen_expr(g, o, e);
     sb_put(o, ")");
     if (skin_convert) sb_put(o, "))");
@@ -5696,6 +5712,9 @@ static bool bindings_here(const gen *g)
 static bool world_sets_component(const decl *code, const decl *component);
 static bool world_reads_held(const decl *code, const decl *component);
 
+// Whether what a TryGet finds has the world's own lists in the local it makes
+static bool try_borrows(const gen *g, const expr *e);
+
 // Whether a World read looks for a copy the code holds: not in a system or a handler that holds none, nor where it
 // can't have changed one yet (held_reads.inc)
 static bool read_looks(const gen *g, const expr *e)
@@ -5714,9 +5733,10 @@ static bool read_looks(const gen *g, const expr *e)
 // them where they are.
 // `given`: the read-only value's expression in the call, in `code`; or NULL to go by types alone. `receiver`: the value
 // is the call's receiver, `given` NULL for `code`'s own (receiver_apart).
-static bool call_changes_lists_of(const decl *m, const expr *e, const type t, const expr *given, const decl *code,
+static bool call_changes_lists_of(const decl *m, const expr *e, const type of, const expr *given, const decl *code,
                                   const bool receiver)
 {
+    const type t = of.kind == TY_OPTIONAL ? of.decl->fields.items[0].type : of; // A T?'s are those of the value in it
     // Set can change a bound component without an explicit mut argument: the components `m` and what it
     // calls can Set (their world_uses reach it, check.c), which is all a Set through the world changes.
     // What runs in its place (an override), or later (a task), may Set others: any, as it always was.
@@ -6178,6 +6198,16 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         gen_text_literal(o, e->text, false);
         break;
     case E_DEFAULT:
+        if (e->type.kind == TY_FAILABLE && e->given && e->given->fine) { // A call at an entity, which wasn't run
+            const type value = e->type.decl->fields.items[0].type;
+            sb_printf(o, "((%s){.ok = true", c_type(e->type));
+            if (value.kind != TY_VOID) {
+                sb_put(o, ", .value = ");
+                gen_default(g, o, value);
+            }
+            sb_put(o, "})");
+            break;
+        }
         gen_default(g, o, e->type);
         break;
     case E_INTERP:
@@ -6277,7 +6307,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             for (int i = 0; i < e->args.count; i++) {
                 if (i) sb_put(o, ", ");
                 if (element.kind == TY_STRING) sb_put(o, "purr_text_temp(");
-                gen_as(g, o, e->args.items[i], element);
+                gen_value_of(g, o, e->args.items[i], element);
                 if (element.kind == TY_STRING) sb_put(o, ")");
             }
             sb_put(o, "}})");
@@ -6294,7 +6324,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                 sb_printf(o, "(%s[]){", elem_vtype(of));
                 for (int i = part; i < e->args.count; i += 2) {
                     if (i > 1) sb_put(o, ", ");
-                    gen_as(g, o, e->args.items[i], of);
+                    gen_value_of(g, o, e->args.items[i], of);
                 }
                 sb_put(o, "}, ");
             }
@@ -6334,7 +6364,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                 gen_expr(g, o, e->args.items[i]);
                 sb_put(o, ")");
             } else {
-                gen_as(g, o, e->args.items[i], element);
+                gen_value_of(g, o, e->args.items[i], element);
             }
         }
         sb_printf(o, "}, %d, sizeof(%s))", e->args.count, elem_ctype(element));
@@ -6868,7 +6898,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                 return;
             }
             if (str_eq_c(e->name, "Has")) sb_printf(o, "purr_previous_%s(%s, ", type_cname(e->type_decl), world);
-            else sb_printf(o, "purr_previous_%s_%s(%s, ", try_get ? "tryget" : "get", type_cname(e->type_decl), world);
+            else sb_printf(o, "purr_previous_%s_%s(%s, ", !try_get ? "get" : try_borrows(g, e) ? "trylook" : "tryget", type_cname(e->type_decl), world);
             gen_entity_through(g, o, e->args.items[0], e->through);
             if (str_eq_c(e->name, "Has")) sb_put(o, ", NULL");
             if (try_get) {
@@ -6882,7 +6912,8 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             // world.TryGet<Health>(e, out health): whether it has one, and into the variable, it or the default
             const expr *value = e->args.items[1];
             const bool viewed = !e->type_decl->is_local && view_reads(g);
-            sb_printf(o, "purr_%stryget_%s(%s, ", viewed ? "view_" : "", type_cname(e->type_decl), e->type_decl->is_local ? "purr_l" : "purr_w");
+            sb_printf(o, "purr_%s%s_%s(%s, ", viewed ? "view_" : "", try_borrows(g, e) ? "trylook" : "tryget", type_cname(e->type_decl),
+                      e->type_decl->is_local ? "purr_l" : "purr_w");
             if (e->type_decl->world_held && !viewed) sb_put(o, read_looks(g, e) ? "purr_bindings, " : "NULL, ");
             gen_entity_through(g, o, e->args.items[0], through_tested(g, e));
             sb_put(o, ", &(");
@@ -7531,6 +7562,10 @@ static void gen_spill(gen *g, const char *slot, const char *value, const type t,
     case TY_LIST: line(g, o, "purr_list%d_assign(&%s, %s, %s);", t.decl->index, slot, value, where); return;
     case TY_MAP:
     case TY_SET: line(g, o, "purr_map%d_assign(&%s, %s, %s);", t.decl->index, slot, value, where); return;
+    case TY_ARRAY:
+        if (!array_holds_heap(t.decl)) break;
+        line(g, o, "purr_array%d_assign(&%s, %s, %s);", t.decl->index, slot, value, where);
+        return;
     case TY_OPTIONAL:
     case TY_FAILABLE: {
         const decl *r = t.decl;
@@ -7575,9 +7610,6 @@ static void gen_reload(gen *g, const char *local, const char *slot, const type t
     }
     switch (t.kind) {
     case TY_STRING: line(g, o, "%s = purr_text_view(%s);", local, slot); return;
-    case TY_LIST: line(g, o, "%s = purr_list%d_copy(%s);", local, t.decl->index, slot); return;
-    case TY_MAP:
-    case TY_SET: line(g, o, "%s = purr_map%d_copy(%s);", local, t.decl->index, slot); return;
     case TY_OPTIONAL:
     case TY_FAILABLE: {
         const decl *r = t.decl;
@@ -7595,19 +7627,11 @@ static void gen_reload(gen *g, const char *local, const char *slot, const type t
         line(g, o, "%s.ok = %s_ok;", local, slot);
         return;
     }
-    case TY_STRUCT:
-    case TY_COMPONENT:
-    case TY_SINGLETON:
-    case TY_EVENT:
-        if (type_has_list(t)) {
-            line(g, o, "%s = purr_copy_%s(%s);", local, type_cname(t.decl), slot);
-            return;
-        }
-        break;
     default:
         break;
     }
-    line(g, o, "%s = %s;", local, slot);
+    const char *copy = element_copy_open(t);
+    line(g, o, "%s = %s%s%s;", local, copy, slot, copy[0] ? ")" : "");
 }
 
 // A C local the task's code declared, in scope until task_pop: one of the code's own (`local`), or one the generated
@@ -8588,6 +8612,19 @@ static bool is_got_place(const expr *e)
     return gets_component(e);
 }
 
+// The World look `e` is what's found by, or is a part of, `world.Get<Pile>(other)` of `world.Get<Pile>(other).cards`: its
+// lists are the world's own as they're read. NULL for anything else, and in a build with every read as it's written,
+// where what's read is copied.
+static const expr *looked_at(const gen *g, const expr *e)
+{
+    if (g->task || g->prog->calls_as_written) return NULL; // (A wait lets anything change the world)
+    for (; e->kind == E_MEMBER || e->kind == E_INDEX; e = e->object) {
+        if (e->hoisted || (e->kind == E_MEMBER && (!e->field || e->property || e->local_field || e->data_field))) return NULL;
+        if (e->kind == E_INDEX && e->object->type.kind != TY_LIST && e->object->type.kind != TY_MAP && e->object->type.kind != TY_ARRAY) return NULL;
+    }
+    return !e->hoisted && e->kind == E_METHOD && e->call == CALL_WORLD && e->type.kind == TY_COMPONENT && str_eq_c(e->name, "Get") ? e : NULL;
+}
+
 // A variable an expression reads by value: when it runs, and so is a part of
 // another entity's component. Anything else it's given there is a value worked
 // out in its turn.
@@ -9418,7 +9455,8 @@ static void declare_bindings(gen *g, const expr *cond)
 static bool has_outs(const expr *e)
 {
     if (!e) return false;
-    if (e->out_local) return true;
+    if (e->out_local) return !e->out_local->given_outside;
+    if (e->kind == E_BLOCK && e->block->given_outs.count) return true;
     if (has_outs(e->object) || has_outs(e->lhs) || has_outs(e->rhs) || has_outs(e->cond)) return true;
     for (int i = 0; i < e->args.count; i++) {
         if (has_outs(e->args.items[i])) return true;
@@ -9432,20 +9470,52 @@ static bool has_outs(const expr *e)
 // The locals `out` arguments declare in an expression, and the places `out _`
 // makes, declared before its statement with their type's default: the call
 // that makes each gets its address, as it gets a `mut` argument's.
+static void declare_out(gen *g, const stmt *l)
+{
+    const char *name = local_cname(g, l->name);
+    indent(g, &g->c);
+    sb_printf(&g->c, "%s %s = ", c_type(l->type), name);
+    gen_default(g, &g->c, l->type);
+    sb_put(&g->c, ";\n");
+    line(g, &g->c, "(void)%s;", name);
+    task_declare_local(g, name, l->type, l);
+}
+
+// ...and those of the block a call at an entity became, before it: they're of the code around it
+static void declare_given_outs(gen *g, const stmt *block)
+{
+    for (int i = 0; i < block->given_outs.count; i++) declare_out(g, block->given_outs.items[i]);
+}
+
+// A loop's condition is worked out again each round: where the call isn't run then, what those of its `out`s hold is their
+// type's default, not what the round before made
+static void default_given_outs(gen *g, const expr *e)
+{
+    if (!e) return;
+    for (int i = 0; e->kind == E_BLOCK && i < e->block->given_outs.count; i++) {
+        const stmt *l = e->block->given_outs.items[i];
+        indent(g, &g->c);
+        sb_printf(&g->c, "%s = ", local_cname(g, l->name));
+        gen_default(g, &g->c, l->type);
+        sb_put(&g->c, ";\n");
+    }
+    default_given_outs(g, e->object);
+    if (e->kind == E_SWITCH) return; // Each arm declares its own
+    default_given_outs(g, e->cond);
+    default_given_outs(g, e->lhs);
+    default_given_outs(g, e->rhs);
+    for (int i = 0; i < e->args.count; i++) default_given_outs(g, e->args.items[i]);
+    for (int i = 0; i < e->inits.count; i++) default_given_outs(g, e->inits.items[i].value);
+}
+
 static void declare_outs(gen *g, const expr *e)
 {
     if (!e) return;
     if (e->out_local) {
-        const stmt *l = e->out_local;
-        const char *name = local_cname(g, l->name);
-        indent(g, &g->c);
-        sb_printf(&g->c, "%s %s = ", c_type(l->type), name);
-        gen_default(g, &g->c, l->type);
-        sb_put(&g->c, ";\n");
-        line(g, &g->c, "(void)%s;", name);
-        task_declare_local(g, name, l->type, l);
+        if (!e->out_local->given_outside) declare_out(g, e->out_local);
         return;
     }
+    if (e->kind == E_BLOCK) declare_given_outs(g, e->block);
     declare_outs(g, e->object);
     if (e->kind == E_SWITCH) return; // Each arm owns the locals its out arguments declare.
     declare_outs(g, e->cond);
@@ -9502,8 +9572,17 @@ static const expr *foreach_place(gen *g, const expr *e)
     return path;
 }
 
-static const char *foreach_value(gen *g, expr *e)
+// Whether a foreach goes through a part of another entity's component, `world.Get<Pile>(other).cards`, that nothing in
+// its body changes: it's gone through where the world has it, and what each round holds is borrowed too.
+static bool foreach_looks(const gen *g, const stmt *s)
 {
+    const expr *look = looked_at(g, s->value);
+    return look && looked_unchanged(look, s);
+}
+
+static const char *foreach_value(gen *g, const stmt *s)
+{
+    expr *e = s->value;
     if (is_place(e) && !e->kept) return expr_text(g, foreach_place(g, e));
     // A task's loop over an asset reads it where it is each round, as nothing but a pack loaded again changes one: a
     // copy kept in the frame as the task waits would copy each of its grids there (purr_list%d_carry), and go on
@@ -9513,7 +9592,8 @@ static const char *foreach_value(gen *g, expr *e)
     const char *value = made_up(g, "container");
     indent(g, &g->c);
     sb_printf(&g->c, "%s = ", const_decl(e->type, value));
-    gen_value_of(g, &g->c, e, e->type);
+    if (foreach_looks(g, s)) gen_as(g, &g->c, e, e->type);
+    else gen_value_of(g, &g->c, e, e->type);
     sb_put(&g->c, ";\n");
     task_declare(g, value, e->type);
     return value;
@@ -9696,6 +9776,7 @@ static bool borrow_followed(const gen *g, const expr *src)
 static bool foreach_borrows(const gen *g, const stmt *s, const type held)
 {
     if (!type_has_list(held) || g->task) return false;
+    if (foreach_looks(g, s)) return true;
     // A place's list is read where it is (foreach_value); any other is the loop's own copy
     const expr *src = is_place(s->value) && !s->value->kept ? s->value : NULL;
     if (src && !borrow_followed(g, src)) return false;
@@ -9703,18 +9784,36 @@ static bool foreach_borrows(const gen *g, const stmt *s, const type held)
 }
 
 // Whether a read-only local made from a place (`var piece = pieces.all[i];`) can have the place's lists as they
-// are, as a foreach's element does: nothing after it in its block, which is all that can read it, changes them.
+// are, as a foreach's element does: nothing after it in its block, which is all that can read it, changes them. One made
+// of what a World look finds (`var pile = world.Get<Pile>(other);`), as two such reads made one are (repeats.h), has them
+// as long as it reads no list after a change of the component (looked.h).
 static bool local_borrows(const gen *g, const stmt *s)
 {
     if (s->is_mut || s->loop_var || s->delayed || g->task || !type_has_list(s->type)) return false;
     const expr *src = s->value;
-    if (!src || !is_place(src) || src->kept || src->type.kind != s->type.kind || src->type.decl != s->type.decl) return false;
-    if (!borrow_followed(g, src)) return false;
+    if (!src || src->kept || src->type.kind != s->type.kind || src->type.decl != s->type.decl) return false;
     if (g->run_at >= g->run_count || g->run[g->run_at] != s) return false; // Written some other way: its block isn't known
+    const expr *look = looked_at(g, src);
+    if (look) return looked_lists_stay(look, s, g->run + g->run_at + 1, g->run_count - g->run_at - 1);
+    if (!is_place(src) || !borrow_followed(g, src)) return false;
     for (int i = g->run_at + 1; i < g->run_count; i++) {
         if (borrow_disturbed_stmt(g->run[i], src)) return false;
     }
     return true;
+}
+
+static bool is_expr(const expr *e, const void *with)
+{
+    return e == with;
+}
+
+// ...and the local a World's TryGet makes, `world.TryGet<Pile>(other, out var pile)`, by the same rule
+static bool try_borrows(const gen *g, const expr *e)
+{
+    const stmt *local = e->args.items[1]->out_local;
+    if (!local || local->is_mut || g->task || g->prog->calls_as_written || !type_has_list((type){TY_COMPONENT, e->type_decl})) return false;
+    if (g->run_at >= g->run_count || !find_in_stmt(g->run[g->run_at], is_expr, e)) return false;
+    return looked_lists_stay(e, local, g->run + g->run_at, g->run_count - g->run_at);
 }
 
 // Session.Start(Arena { ... }), Join, Connect, Leave and End, Session.Open and
@@ -10520,6 +10619,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
 
     switch (s->kind) {
     case S_BLOCK: {
+        declare_given_outs(g, s);
         line(g, o, "{");
         g->indent++;
         const int mark = task_mark(g);
@@ -10686,6 +10786,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
                 // What runs in order goes before the condition, each round.
                 line(g, o, "while (true) {");
                 g->indent++;
+                if (g->prog->out_args) default_given_outs(g, s->cond);
                 declare_bindings(g, s->cond);
                 hoist_spawns(g, s->cond);
                 line(g, o, "if (!(%s)) break;", condition_text(g, s->cond));
@@ -10760,10 +10861,11 @@ static void gen_stmt_now(gen *g, const stmt *s)
             const char *index = made_up(g, "i");
             line(g, o, "{");
             g->indent++;
-            // The array as the loop found it: its lists copied too, unless the body can't change them (foreach_borrows)
+            // The array as the loop found it: its lists copied too, unless the body can't change them (foreach_borrows,
+            // which takes what's no place for the loop's own copy: a World look's is only that where nothing changes it)
             // (an array nothing writes has no copy, nor needs one)
             const bool deep = s->value->type.kind == TY_ARRAY && type_has_list(s->type) && !array_unwritten(array)
-                && !is_fresh(s->value) && !foreach_borrows(g, s, s->type);
+                && !is_fresh(s->value) && !(is_got_place(s->value) ? foreach_looks(g, s) : foreach_borrows(g, s, s->type));
             if (deep) line(g, o, "%s %s = purr_array%d_copy(%s);", c_type(s->value->type), all, array->index, expr_text(g, s->value));
             else line(g, o, "%s %s = %s;", c_type(s->value->type), all, expr_text(g, s->value));
             task_declare(g, all, s->value->type);
@@ -10842,7 +10944,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         const char *index = made_up(g, "i");
         line(g, o, "{");
         g->indent++;
-        const char *list = foreach_value(g, s->value);
+        const char *list = foreach_value(g, s);
         line(g, o, "int32_t %s = 0;", index);
         task_declare_place(g, index, (type){TY_INT, NULL});
         line(g, o, "for (; %s < purr_list_count(%s); %s++) {", index, list, index);
@@ -11119,7 +11221,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             sb_put(o, ", ");
             gen_expr(g, o, target->lhs);
             sb_put(o, ", ");
-            if (s->op == T_ASSIGN) gen_as(g, o, s->value, target->type);
+            if (s->op == T_ASSIGN) gen_value_of(g, o, s->value, target->type);
             else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, s->operator_decl);
             if (heap) sb_printf(o, ", %s", place_where(g, target->object));
             sb_put(o, ");\n");
@@ -11130,7 +11232,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             sb_printf(o, "purr_array%d_assign(&(", target->type.decl->index);
             gen_raw_place(g, o, target);
             sb_put(o, "), ");
-            gen_as(g, o, s->value, target->type);
+            gen_value_of(g, o, s->value, target->type);
             sb_printf(o, ", %s);\n", place_where(g, target));
             break;
         }
@@ -11154,9 +11256,8 @@ static void gen_stmt_now(gen *g, const stmt *s)
             sb_put(o, ", ");
             gen_expr(g, o, target->lhs);
             sb_put(o, ", ");
-            // An element with a list in it goes in as a copy of its own, as a value anywhere does (gen_value_of)
-            if (s->op == T_ASSIGN && type_has_list(target->type)) gen_value_of(g, o, s->value, target->type);
-            else if (s->op == T_ASSIGN) gen_as(g, o, s->value, target->type);
+            // An element with a list in it goes in as a copy of its own, as a value anywhere does
+            if (s->op == T_ASSIGN) gen_value_of(g, o, s->value, target->type);
             else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, s->operator_decl);
             sb_printf(o, ", %s);\n", place_where(g, target->object));
             break;
@@ -11237,7 +11338,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             // (-Wself-assign), which generated C's warnings as errors would refuse. Written as a read of it.
             sb to = {0}, from = {0};
             gen_expr(g, &to, target);
-            gen_as(g, &from, s->value, target->type);
+            gen_value_of(g, &from, s->value, target->type); // (A T?'s lists are its own)
             const char *place = to.data ? to.data : "", *value = from.data ? from.data : "";
             const bool direct_lval = g->direct_lanes && target->kind == E_MEMBER && target->field && target->object
                 && target->object->kind == E_NAME && target->object->bind == BIND_PARAM && target->object->param
@@ -11931,7 +12032,6 @@ static void gen_task_tables(gen *g, const bool local)
         sb_put(o, "    purr_waits purr_waiting; // Where to find the ones to end or go on with: made from the tables, in no hash and no bytes (purr/tasks.h)\n");
 }
 
-static bool array_unwritten(const decl *a);
 static const decl *asset_vertex(type t);
 static const char *mesh_layout(gen *g, const decl *vertex);
 
@@ -13760,6 +13860,21 @@ static void gen_array_helpers(gen *g)
     }
 }
 
+// A copy of a T?, or of what a call that can fail gave, with a list in its value (element_copy_open): the value's lists
+// the copy's own
+static void gen_result_copies(gen *g, const bool bodies)
+{
+    sb *o = &g->c;
+    for (int i = 0; i < g->prog->results.count; i++) {
+        const decl *d = g->prog->results.items[i];
+        const type value = d->fields.items[0].type;
+        if (!type_has_list(value)) continue;
+        const char *name = result_cname(d);
+        sb_printf(o, "PURR_HELPER %s purr_copy_%s(%s v)%s", name, name, name, bodies ? "\n{\n" : ";\n");
+        if (bodies) sb_printf(o, "    if (v.ok) v.value = %sv.value);\n    return v;\n}\n\n", element_copy_open(value));
+    }
+}
+
 // Whether array `a` holds text, lists, maps or sets, which its helpers own and release
 static bool array_holds_heap(const decl *a)
 {
@@ -13831,11 +13946,7 @@ static void gen_array_heap_helpers(gen *g, const bool bodies)
         if (lists) {
             sb_printf(o, "PURR_HELPER %s purr_array%d_copy(%s v)\n{\n    for (int32_t i = 0; i < %d; i++) ", name, k, name,
                       a->array_length);
-            if (e.kind == TY_LIST) sb_printf(o, "v.at[i] = purr_list%d_copy(v.at[i]);", e.decl->index);
-            else if (e.kind == TY_MAP || e.kind == TY_SET) sb_printf(o, "v.at[i] = purr_map%d_copy(v.at[i]);", e.decl->index);
-            else if (e.kind == TY_ARRAY) sb_printf(o, "v.at[i] = purr_array%d_copy(v.at[i]);", e.decl->index);
-            else sb_printf(o, "v.at[i] = purr_copy_%s(v.at[i]);", type_cname(e.decl));
-            sb_put(o, "\n    return v;\n}\n\n");
+            sb_printf(o, "v.at[i] = %sv.at[i]);\n    return v;\n}\n\n", element_copy_open(e));
         }
     }
 }
@@ -13903,6 +14014,7 @@ static void gen_text_helpers(gen *g)
     gen_map_helpers(g, false);
     gen_grid_helpers(g);
     gen_array_heap_helpers(g, false);
+    gen_result_copies(g, false);
     if (prog->animation) {
         sb_put(o, "PURR_HELPER void purr_skin_animation_assign(purr_list *to, purr_list value, uint32_t where)\n{\n"
                   "    const purr_block *from = purr_block_at(value.at), *kept = purr_block_at(to->at);\n"
@@ -14027,6 +14139,7 @@ static void gen_text_helpers(gen *g)
     gen_list_helpers(g, true);
     gen_map_helpers(g, true);
     gen_array_heap_helpers(g, true);
+    gen_result_copies(g, true);
     gen_grid_container_carries(g);
     // A spawn's values, as they go into the command queue or are dropped.
     for (int a = 0; a < prog->archetypes.count; a++) {
@@ -17091,6 +17204,17 @@ static void gen_stored(gen *g)
     sb_put(o, "    purr_scratch_reset(mark);\n    return sent;\n}\n\n");
 }
 
+// Whether a prefab spawned with an Owner has an entity under nothing (`loose entity`), which a walk down from its root
+// doesn't come by: a command of its own gives it the Owner, before any of the prefab hears that it's there
+static bool prefabs_own_loose(const program *prog)
+{
+    for (int s = 0; s < prog->prefab_sites.count; s++) {
+        const prefab_instance *p = prog->prefab_sites.items[s]->prefab;
+        for (int i = 1; p->owns_below && i < p->entities.count; i++) if (p->entities.items[i].parent < 0) return true;
+    }
+    return false;
+}
+
 // purr_command_fits: whether a queued change is as big as what it says it is
 // needs. One unpacked from bytes another machine sent could say it's a spawn
 // and be a few bytes long, and applying it would read past it.
@@ -17128,6 +17252,7 @@ static void gen_command_fits(gen *g)
     if (prog->joins_again) sb_put(o, "    case PURR_CMD_JOIN_AGAIN: break;\n");
     if (prog->keeps_scene) sb_put(o, "    case PURR_CMD_KEEP: break;\n");
     if (prog->moves_scene) sb_put(o, "    case PURR_CMD_MOVE_SCENE: need = PURR_COMMAND_SIZE(parent); break;\n");
+    if (prefabs_own_loose(prog)) sb_put(o, "    case PURR_CMD_OWN_LOOSE: need = PURR_COMMAND_SIZE(parent); break;\n");
     if (prog->hierarchy[0] || prog->hierarchy[1]) sb_put(o, "    case PURR_CMD_PARENT: need = PURR_COMMAND_SIZE(parent); break;\n");
     sb_put(o, "    default: return false;\n    }\n    return c->size >= need;\n}\n\n");
 }
@@ -17206,6 +17331,7 @@ static void gen_command_recorders(gen *g)
     if (prog->joins_again) sb_put(o, ", PURR_CMD_JOIN_AGAIN");
     if (prog->keeps_scene) sb_put(o, ", PURR_CMD_KEEP");
     if (prog->moves_scene) sb_put(o, ", PURR_CMD_MOVE_SCENE");
+    if (prefabs_own_loose(prog)) sb_put(o, ", PURR_CMD_OWN_LOOSE");
     sb_put(o, " };\n\n");
     gen_sent_runs(g);
     if (prog->preparing) sb_put(o, "typedef struct purr_preparation_birth { uint32_t size, pad; purr_entity entity; } purr_preparation_birth;\n"
@@ -17828,6 +17954,14 @@ static void gen_owned_below(gen *g)
                      "        Owner has;\n"
                      "        if (purr_load_Owner_at(w, loc, &has) && purr_player_is_null(has.%s)) (void)purr_store_Owner(w, at, &is);\n"
                      "    }\n}\n\n", walk, player);
+        if (prefabs_own_loose(prog))
+            sb_printf(o, "// ...and to one of the prefab's under nothing, `root`, and those below it, that of the prefab's own root, `from`\n"
+                         "static __attribute__((noinline)) void purr_spawn_loose(purr_world *w, const purr_entity from, const purr_entity root)\n{\n"
+                         "    Owner is, own;\n    if (!purr_load_Owner(w, from, &is)) return;\n"
+                         "    if (purr_load_Owner(w, root, &own) && purr_player_is_null(own.%s)) (void)purr_store_Owner(w, root, &is);\n%s"
+                         "        Owner has;\n"
+                         "        if (purr_load_Owner_at(w, loc, &has) && purr_player_is_null(has.%s)) (void)purr_store_Owner(w, at, &is);\n"
+                         "    }\n}\n\n", player, walk, player);
     }
 }
 
@@ -18459,6 +18593,7 @@ static void gen_apply(gen *g, const bool local)
             sb_put(&parent_case, "                break;\n");
         }
         sb_put(&parent_case, "            default: break;\n            }\n            break;\n");
+        if (!local && prefabs_own_loose(prog)) sb_put(&parent_case, "        case PURR_CMD_OWN_LOOSE: purr_spawn_loose(w, c->data.parent.parent, c->entity); break;\n");
     }
     if (runs) sb_put(&parent_case, "        case PURR_CMD_EVENTS: purr_apply_events(w, c); break;\n");
     if (!local && prog->uses_finish)
@@ -21741,7 +21876,7 @@ static void gen_map_foreach(gen *g, const stmt *s)
         task_declare_place(g, order, (type){TY_LONG, NULL});
         task_declare_place(g, next, (type){TY_INT, NULL});
     }
-    const char *map = foreach_value(g, s->value);
+    const char *map = foreach_value(g, s);
     line(g, o, "for (;;) {");
     g->indent++;
     line(g, o, "const int32_t %s = purr_map_next(%s, &purr_map%d_kind, &%s, &%s);", index, map, m->index, order, next);
@@ -22351,6 +22486,7 @@ static bool query_asks_rows(const gen *g, const param *q, const int c)
 static void gen_query_walk(gen *g, const stmt *s, const char *gather);
 
 #include "index_codegen.inc"
+#include "kept_codegen.inc"
 
 static void gen_query_foreach(gen *g, const stmt *s)
 {
@@ -25355,7 +25491,7 @@ static void callees_first(const decl **items, const int count)
 // The name in C of the form of `m` being written (gen.borrow, cached_run, root_form, put_off)
 static const char *routine_form_cname(const gen *g, const decl *m)
 {
-    return m->borrows_queries ? borrow_cname(g->borrow) : g->cached_run ? cached_name(m, "run")
+    return m->borrows_queries && g->cached_run ? kept_name(g->borrow, "run") : m->borrows_queries ? borrow_cname(g->borrow) : g->cached_run ? cached_name(m, "run")
          : g->root_form ? root_cname(m, g->put_off) : g->put_off ? put_off_cname(m) : routine_cname(m);
 }
 
@@ -25522,7 +25658,7 @@ static void gen_routine(gen *g, const decl *m)
     sb_put(o, g->put_off ? ", as a system's rows call it where its World writes are put off until the rows are done\n" : "\n");
     code_start(g, m->at);
     // A cached function's code has a name of its own: its wrapper, which has the function's, comes after it
-    const bool cached = !g->borrow && cached_routine(g, m);
+    const bool kept = g->borrow && kept_variant(g, g->borrow), cached = kept || (!g->borrow && cached_routine(g, m));
     g->typing_params = true;
     g->cached_run = cached;
     // Its code is the form handed its caches; its wrapper, after it, has its name (declare_list_caches)
@@ -25613,7 +25749,8 @@ static void gen_routine(gen *g, const decl *m)
         g->typing_params = false;
         if (g->opts->split_code && m->inline_code) line_reset(g);
     }
-    if (cached) gen_cached_wrapper(g, m);
+    if (kept) gen_kept_wrapper(g, m);
+    else if (cached) gen_cached_wrapper(g, m);
     gen_sort_functions(g, NULL, m);
     if (m->is_worker || rows) {
         if (rows) { // Its rows' tasks spawn into the scene its own code does
@@ -25851,6 +25988,7 @@ static void gen_frame_release(gen *g, const decl *frame)
         } else if (t.kind == TY_STRING) sb_printf(o, "    purr_text_release(&v->%s, where);\n", fc);
         else if (t.kind == TY_LIST) sb_printf(o, "    purr_list%d_release(&v->%s, where);\n", t.decl->index, fc);
         else if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(o, "    purr_map%d_release(&v->%s, where);\n", t.decl->index, fc);
+        else if (t.kind == TY_ARRAY && array_holds_heap(t.decl)) sb_printf(o, "    purr_array%d_release(&v->%s, where);\n", t.decl->index, fc);
         else if (t.kind == TY_GRID) sb_printf(o, "    purr_grid_release(&v->%s, &%s, where);\n", fc, grid_shape_name(t.decl));
         else if (t.kind == TY_STRUCT && is_frame(g, t.decl)) sb_printf(o, "    purr_release_%s(&v->%s, where);\n", type_cname(t.decl), fc);
         else if ((t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT)
@@ -26899,6 +27037,58 @@ static void gen_routine_prototypes(gen *g)
     if (any) sb_put(o, "\n");
 }
 
+// The end of a World's TryGet helper: what was `found`, or the component's default, into the caller's variable. A
+// `looks` one's lists stay the world's own, for a local that reads none of them once they may have changed (try_borrows)
+static void gen_tried(gen *g, sb *o, const decl *d, const char *found, const bool looks)
+{
+    const char *name = type_cname(d);
+    const type t = {TY_COMPONENT, (decl *)d};
+    sb_printf(o, "    const %s found = has ? ", name);
+    if (type_has_list(t) && !looks) sb_printf(o, "purr_copy_%s(%s)", name, found); // Its lists the copy's own
+    else sb_put(o, found);
+    sb_put(o, " : ");
+    gen_default(g, o, t);
+    sb_put(o, ";\n");
+    if (decl_has_text(d) && !looks) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
+    else sb_put(o, "    *value = found;\n");
+    sb_put(o, "    return has;\n}\n\n");
+}
+
+static void gen_try_helpers(gen *g, sb *o, const decl *d, const bool looks)
+{
+    const char *name = type_cname(d), *tries = looks ? "trylook" : "tryget";
+    sb found = {0};
+    if (d->is_local) {
+        sb_printf(o, "PURR_HELPER bool purr_%s_%s(const %s *w, %sconst purr_entity e, %s *value, const uint32_t where)\n{\n"
+                     "    (void)where;\n    const bool has = purr_has_%s(w, e);\n", tries, name, world_type(d->is_local),
+                  d->world_held ? "const purr_component_binding *bindings, " : "", name, name);
+        sb_printf(&found, "purr_%s_%s(%s, e)", d->world_held ? "world_get" : "get", name, d->world_held ? "w, bindings" : "w");
+        gen_tried(g, o, d, found.data, looks);
+    } else {
+        // The match's: one look for the entity, which says whether it has one and loads the one it has
+        // (purr_has_<Component> and then purr_get_<Component> were two, each a look of its own)
+        sb_printf(o, "PURR_HELPER bool purr_%s_%s(const %s *w, %sconst purr_entity e, %s *value, const uint32_t where)\n{\n"
+                     "    (void)where;\n    %s stored;\n    memset(&stored, 0, sizeof stored);\n    const bool has = ",
+                  tries, name, world_type(d->is_local), d->world_held ? "const purr_component_binding *bindings, " : "", name, name);
+        if (d->world_held) sb_printf(o, "purr_bound_load_%s(bindings, w, e, &stored) || ", name);
+        sb_printf(o, "purr_load_%s(w, e, &stored);\n", name);
+        gen_tried(g, o, d, "stored", looks);
+    }
+    if (d->tried_previous) { // world.TryGetPrevious: the same of the entity as the tick started
+        sb_printf(o, "PURR_HELPER bool purr_previous_%s_%s(const purr_world *w, const purr_entity e, %s *value, const uint32_t where)\n{\n"
+                     "    (void)where;\n    %s was;\n    memset(&was, 0, sizeof was);\n    const bool has = purr_previous_%s(w, e, &was);\n",
+                  tries, name, name, name, name);
+        gen_tried(g, o, d, "was", looks);
+    }
+    if (!g->prog->shard_state || d->is_local) return;
+    // A view's, from the world drawn that owns the entity (purr_view_world_of)
+    sb_printf(o, "PURR_SHARD_FN bool purr_view_%s_%s(const purr_world *w, const purr_entity e, %s *value, const uint32_t where)\n{\n"
+                 "    (void)where;\n    const bool has = purr_view_has_%s(w, e);\n", tries, name, name, name);
+    sb seen = {0};
+    sb_printf(&seen, "purr_view_get_%s(w, e)", name);
+    gen_tried(g, o, d, seen.data, looks);
+}
+
 // Every method and function, after the helpers its body uses.
 // Extern functions are only declared: their code is in C, which the game's C
 // files or libraries define. The declaration comes from the extern alone, so
@@ -26915,61 +27105,8 @@ static void gen_routines(gen *g)
     for (int i = 0; i < g->prog->components.count; i++) {
         const decl *d = g->prog->components.items[i];
         if (!d->tried) continue;
-        const char *name = type_cname(d);
-        const type t = {TY_COMPONENT, (decl *)d};
-        if (d->is_local) {
-            sb_printf(o, "PURR_HELPER bool purr_tryget_%s(const %s *w, %sconst purr_entity e, %s *value, const uint32_t where)\n{\n"
-                         "    (void)where;\n    const bool has = purr_has_%s(w, e);\n", name, world_type(d->is_local),
-                      d->world_held ? "const purr_component_binding *bindings, " : "", name, name);
-            const char *get = d->world_held ? "world_get" : "get", *from = d->world_held ? "w, bindings" : "w";
-            sb_printf(o, "    const %s found = has ? ", name);
-            if (type_has_list(t)) sb_printf(o, "purr_copy_%s(purr_%s_%s(%s, e))", name, get, name, from); // Its lists the copy's own
-            else sb_printf(o, "purr_%s_%s(%s, e)", get, name, from);
-        } else {
-            // The match's: one look for the entity, which says whether it has one and loads the one it has
-            // (purr_has_<Component> and then purr_get_<Component> were two, each a look of its own)
-            sb_printf(o, "PURR_HELPER bool purr_tryget_%s(const %s *w, %sconst purr_entity e, %s *value, const uint32_t where)\n{\n"
-                         "    (void)where;\n    %s stored;\n    memset(&stored, 0, sizeof stored);\n    const bool has = ",
-                      name, world_type(d->is_local), d->world_held ? "const purr_component_binding *bindings, " : "", name, name);
-            if (d->world_held) sb_printf(o, "purr_bound_load_%s(bindings, w, e, &stored) || ", name);
-            sb_printf(o, "purr_load_%s(w, e, &stored);\n", name);
-            sb_printf(o, "    const %s found = has ? ", name);
-            if (type_has_list(t)) sb_printf(o, "purr_copy_%s(stored)", name); // Its lists the copy's own
-            else sb_put(o, "stored");
-        }
-        sb_put(o, " : ");
-        gen_default(g, o, t);
-        sb_put(o, ";\n");
-        if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
-        else sb_put(o, "    *value = found;\n");
-        sb_put(o, "    return has;\n}\n\n");
-        if (d->tried_previous) { // world.TryGetPrevious: the same of the entity as the tick started
-            sb_printf(o, "PURR_HELPER bool purr_previous_tryget_%s(const purr_world *w, const purr_entity e, %s *value, const uint32_t where)\n{\n"
-                         "    (void)where;\n    %s was;\n    memset(&was, 0, sizeof was);\n    const bool has = purr_previous_%s(w, e, &was);\n",
-                      name, name, name, name);
-            sb_printf(o, "    const %s found = has ? ", name);
-            if (type_has_list(t)) sb_printf(o, "purr_copy_%s(was)", name);
-            else sb_put(o, "was");
-            sb_put(o, " : ");
-            gen_default(g, o, t);
-            sb_put(o, ";\n");
-            if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
-            else sb_put(o, "    *value = found;\n");
-            sb_put(o, "    return has;\n}\n\n");
-        }
-        if (!g->prog->shard_state || d->is_local) continue;
-        // A view's, from the world drawn that owns the entity (purr_view_world_of)
-        sb_printf(o, "PURR_SHARD_FN bool purr_view_tryget_%s(const purr_world *w, const purr_entity e, %s *value, const uint32_t where)\n{\n"
-                     "    (void)where;\n    const bool has = purr_view_has_%s(w, e);\n", name, name, name);
-        sb_printf(o, "    const %s found = has ? ", name);
-        if (type_has_list(t)) sb_printf(o, "purr_copy_%s(purr_view_get_%s(w, e))", name, name);
-        else sb_printf(o, "purr_view_get_%s(w, e)", name);
-        sb_put(o, " : ");
-        gen_default(g, o, t);
-        sb_put(o, ";\n");
-        if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
-        else sb_put(o, "    *value = found;\n");
-        sb_put(o, "    return has;\n}\n\n");
+        gen_try_helpers(g, o, d, false);
+        if (type_has_list((type){TY_COMPONENT, (decl *)d}) && !g->prog->calls_as_written) gen_try_helpers(g, o, d, true);
     }
     bool externs = false;
     for (int i = 0; i < g->prog->decls.count; i++) {
@@ -33225,44 +33362,15 @@ static void want_levels(gen *g)
     mesh_lod_make_wanted();
 }
 
-static void note_path(char ***paths, int *count, const char *path)
-{
-    *paths = realloc(*paths, sizeof(char *) * (size_t)(*count + 1));
-    if (!*paths) abort();
-    char *copy = malloc(strlen(path) + 1);
-    if (!copy) abort();
-    strcpy(copy, path);
-    (*paths)[(*count)++] = copy;
-}
-
 static void note_watched(void *user, const char *path)
 {
     game_info *info = user;
-    note_path(&info->asset_paths, &info->asset_count, path);
-}
-
-// The files the game is made of besides its code (game_info.read_files): of every asset it declares, before a server's or a
-// release's pack leaves any out, as its Purr doesn't compile without them.
-static void note_read(const program *prog, game_info *info)
-{
-    for (int i = 0; i < prog->assets.count; i++) {
-        const decl *d = prog->assets.items[i];
-        for (int k = 0; d->asset && k < d->asset->count; k++) {
-            const asset_match *m = &d->asset->items[k];
-            if (m->built || !m->abs || !d->unit) continue; // What build code made is of the assets it reads
-            const bool fetched = asset_path_is_url(m->key, strlen(m->key));
-            note_path(&info->read_files, &info->read_count, fetched ? "" : d->unit->src->path);
-            note_path(&info->read_files, &info->read_count, m->abs);
-            for (int s = 0; s < m->side_count; s++) {
-                note_path(&info->read_files, &info->read_count, d->unit->src->path);
-                note_path(&info->read_files, &info->read_count, m->sides[s]);
-            }
-        }
-    }
-    for (int i = 0; i < prog->tweak_files.count; i++) {
-        note_path(&info->read_files, &info->read_count, "");
-        note_path(&info->read_files, &info->read_count, prog->tweak_files.items[i]);
-    }
+    info->asset_paths = realloc(info->asset_paths, sizeof(char *) * (size_t)(info->asset_count + 1));
+    if (!info->asset_paths) abort();
+    char *copy = malloc(strlen(path) + 1);
+    if (!copy) abort();
+    strcpy(copy, path);
+    info->asset_paths[info->asset_count++] = copy;
 }
 
 // The pack of the game's assets, as the files `opts` asks for: the file the
@@ -37345,6 +37453,7 @@ static void gen_game_api(gen *g)
                   "    .apply_client_changes = purr_game_apply_client_changes,\n"
                   "    .client_changes_sums = purr_game_client_changes_sums,\n"
                   "    .client_changes_back = purr_game_client_changes_back,\n");
+        if (match_waits_own_only(g)) sb_put(o, "    .client_doubt_waits = purr_game_client_doubt_waits,\n");
         if (prog->input) sb_put(o, "    .filter_client_input = purr_game_filter_client_input,\n"
                                   "    .filter_client_inputs = purr_game_filter_client_inputs,\n"
                                   "    .client_input_masks = purr_game_client_input_masks,\n");
@@ -38351,7 +38460,6 @@ bool codegen(program *prog, const codegen_options *opts)
     const int declared_assets = prog->assets.count;
     decl **declared = reported ? arena_alloc(sizeof *declared * (size_t)(declared_assets ? declared_assets : 1)) : NULL;
     if (declared && declared_assets) memcpy(declared, prog->assets.items, sizeof *declared * (size_t)declared_assets);
-    if (opts->info && opts->list_read) note_read(prog, opts->info);
     if (opts->strip_unused_assets) program_strip_unused_assets(prog);
     order_arrays(prog);
     if (opts->info) {
@@ -38551,13 +38659,6 @@ bool codegen(program *prog, const codegen_options *opts)
     char simulation[65];
     for (int i = 0; i < 32; i++) snprintf(simulation + i * 2, 3, "%02x", g.simulation[i]);
     if (opts->info) memcpy(opts->info->simulation, simulation, sizeof simulation);
-    if (opts->simulation) { // Built again: the match it was
-        for (int i = 0; i < 32; i++) {
-            const char pair[3] = {opts->simulation[2 * i], opts->simulation[2 * i + 1], '\0'};
-            g.simulation[i] = (uint8_t)strtoul(pair, NULL, 16);
-        }
-        snprintf(simulation, sizeof simulation, "%s", opts->simulation);
-    }
 
     // Compatibility describes the complete client program. A server changes
     // only what is loaded, after the identity and public types are fixed.

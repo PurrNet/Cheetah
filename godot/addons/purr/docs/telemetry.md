@@ -14,7 +14,7 @@ Cheetah sends us anonymous usage data, so we know which engine versions to suppo
 Each also says whether it came from the editor or an exported game, and has a random ID made for your project on each machine. Nothing
 in it says which project it is.
 
-Telemetry never has names, room codes, file names, code or anything a player types. Our server doesn't store IP addresses with it.
+We never send names, room codes, file names, code or anything a player types. Our server doesn't store IP addresses with it.
 
 Builds of your game send the second row too, from your players' machines. Mention it in your game's privacy policy, or turn it off.
 
@@ -28,4 +28,4 @@ so it's off for everyone who works on it.
 - By a game or editor with no window, which includes dedicated servers
 - Where the `CI` environment variable is `true`
 - In web builds
-- For a match you play alone
+- For a match you play alone, unless you open a room for it

@@ -175,6 +175,12 @@ they share.
 |---|---|
 | [Testing your game](testing.md) | Tests that start a match and press keys, the desync check, checkpoints, replays |
 
+:::unity godot godot-csharp unreal
+| Page | What it answers |
+|---|---|
+| [Sharing a Windows build](windows-build.md) | The error `0xc0e90002`, and signing a game so Windows runs it |
+:::
+
 :::unity
 | Page | What it answers |
 |---|---|

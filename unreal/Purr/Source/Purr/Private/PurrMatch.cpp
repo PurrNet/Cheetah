@@ -3,6 +3,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/Console.h"
 #include "Engine/Engine.h"
+#include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerInput.h"
 #include "InputCoreTypes.h"
 #include "HAL/IConsoleManager.h"
@@ -531,6 +532,10 @@ void UPurrMatch::RegisterConsole()
 		Native().console(Match, TCHAR_TO_UTF8(*Saved), 10);
 		IndexShortcuts(UTF8_TO_TCHAR(Native().console(Match, "", 9)));
 	}
+	// A shortcut can't be on a key that opens Unreal's console (Project Settings > Engine > Input > Console Keys)
+	FString Openers;
+	for (const FKey& Key : GetDefault<UInputSettings>()->ConsoleKeys) Openers += Key.ToString() + TEXT(" ");
+	Native().console(Match, TCHAR_TO_UTF8(*Openers), 14);
 	Lines.Insert(TEXT(""), 0);
 	// Use Unreal's history, input focus and completion. Register each short name as well as the free-form command.
 	for (const FString& Line : Lines)
@@ -544,7 +549,16 @@ void UPurrMatch::RegisterConsole()
 		{
 			if (!Match) return;
 			FString Request = Verb;
-			for (const FString& Arg : Args)
+			TArray<FString> Words = Args;
+			// Before 5.8 Unreal ends an argument at every space, one between quotes too, and leaves the quotes on
+			if (Args.ContainsByPredicate([](const FString& Arg) { return Arg.StartsWith(TEXT("\"")); }))
+			{
+				Words.Reset();
+				const FString Typed = FString::Join(Args, TEXT(" "));
+				const TCHAR* At = *Typed;
+				for (FString Word; FParse::Token(At, Word, false);) Words.Add(Word);
+			}
+			for (const FString& Arg : Words)
 			{
 				if (!Request.IsEmpty()) Request += TEXT(" ");
 				if (Arg.IsEmpty() || Arg.Contains(TEXT(" ")) || Arg.Contains(TEXT("\"")) || Arg.Contains(TEXT("\\")))

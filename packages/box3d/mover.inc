@@ -10,7 +10,8 @@
 //   stops it or turns it is Sides. With no sideways motion it's only pushed out of what it's in.
 // - Down: the motion's fall and the step taken, as one sweep, that slides down nothing. What stops it is Below, where
 //   the motion doesn't rise. A step that left it standing on something higher than the step offset above its feet,
-//   or on a face too steep, is undone: the move again without it.
+//   or on a face too steep, is undone: the move again without it. So is one that lifted its head into something it
+//   goes farther under without, as a door.
 // - Where that gets it nowhere, it goes sideways without the skin, so long as that takes it on past what stopped it: a
 //   corridor or a door it fits in with less than two skins to spare lets it by, as PhysX's does. Ahead it keeps the skin.
 //
@@ -57,6 +58,7 @@ typedef struct mover {
     b3Vec3 across;   // The normal of the upright plane it's held to, or zero
     float walkable;  // The cosine of the slope limit: ground whose normal is less up than this is too steep
     bool pushed;     // What moves and isn't dynamic pushed it on its sides
+    bool under;      // Something over it was in its way on its sides
     bool body;       // What stopped it on its sides, or turned it, is a dynamic body
     mover_plane planes[MOVER_PLANES];
     int32_t count;
@@ -226,6 +228,7 @@ static bool mover_slide(mover *m, b3Vec3 *p, const b3Vec3 motion)
             m->pushed |= m->solving[i].push > 0 && !m->planes[i].still && !m->planes[i].dynamic;
             if (!(m->solving[i].push > 0 && b3Dot(m->solving[i].plane.normal, motion) < 0)) continue;
             met = true;
+            m->under |= up_of(m, m->planes[i].plane.normal) < -1.0e-3f;
             m->body |= m->planes[i].dynamic;
         }
         const float fraction = mover_cast(m, *p, solved.delta);
@@ -276,7 +279,7 @@ static int32_t mover_passes(mover *m, b3Vec3 *p, const b3Vec3 motion, const floa
     const float risen = up_of(m, *p) - from;
     *stepped = risen > up ? (risen - up < step ? risen - up : step) : 0; // What of the rise was the step's
     const bool sideways = side.x != 0 || side.y != 0 || side.z != 0;
-    m->body = false;
+    m->body = m->under = false;
     const float skin = bare ? m->skin : 0;
     m->shape.radius -= skin;
     if (mover_slide(m, p, side) && sideways) flags |= m->body && m->z_up ? MOVER_SIDES | MOVER_BODY : MOVER_SIDES;
@@ -287,15 +290,30 @@ static int32_t mover_passes(mover *m, b3Vec3 *p, const b3Vec3 motion, const floa
 }
 
 // The passes from `p`, and again without the step where that put it where it can't stand, which it would climb a step at a
-// time
+// time, or where something met it at the step's height and it gets farther without: the head of a door it fits in as it is
 static int32_t mover_steps(mover *m, b3Vec3 *p, const b3Vec3 motion, const float step, const bool bare)
 {
     const b3Vec3 start = *p;
     float stepped = 0;
     bool landed = false;
-    const int32_t flags = mover_passes(m, p, motion, step, bare, &stepped, &landed);
+    int32_t flags = mover_passes(m, p, motion, step, bare, &stepped, &landed);
     const float feet = up_of(m, start) + up_of(m, m->shape.center1) - (m->shape.radius - m->skin - B3_LINEAR_SLOP);
-    if (!(stepped > 0 && landed && mover_unfit(m, *p, feet + step + 1.0e-4f * b3GetLengthUnitsPerMeter()))) return flags;
+    if (!(stepped > 0 && landed && mover_unfit(m, *p, feet + step + 1.0e-4f * b3GetLengthUnitsPerMeter()))) {
+        if (stepped == 0 || !m->under) return flags;
+        const b3Vec3 side = level(m, motion);
+        const float went = b3Dot(b3Sub(*p, start), side);
+        if (went >= b3LengthSquared(side)) return flags;
+        b3Vec3 q = start;
+        const bool body = m->body;
+        const int32_t low = mover_passes(m, &q, motion, 0, bare, &stepped, &landed);
+        if (b3Dot(b3Sub(q, start), side) > went + B3_LINEAR_SLOP * b3Length(side)) {
+            *p = q;
+            flags = low;
+        } else {
+            m->body = body;
+        }
+        return flags;
+    }
     *p = start;
     return mover_passes(m, p, motion, 0, bare, &stepped, &landed);
 }

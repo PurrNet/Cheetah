@@ -1,5 +1,5 @@
 ## Deterministic unit tests for data-only entity presentation skipping in PurrRunner and PurrWebSimulation.
-## Covers pure data-only crowds, mixed scenes, unshown GodotPart (node = -1), level markers (node <= -2),
+## Covers pure data-only crowds, mixed scenes, unshown Godot.ScenePart (node = -1), level markers (node <= -2),
 ## row shifts, late binding, presentation rebinding, presentation removal, and rollback disappearance/reappearance.
 extends SceneTree
 
@@ -128,6 +128,7 @@ func _run() -> void:
 	_test_child_poses()
 	_test_runner_csharp_batch()
 	_test_web_data_only_and_lifecycle()
+	_test_web_data_only_and_lifecycle("GodotPart")
 	if _failures.is_empty():
 		print("passed: data-only presentation skipping, mixed scenes, late binding, rebind, removal, row shifts, rollback")
 		quit(0)
@@ -357,11 +358,12 @@ func _test_runner_csharp_batch() -> void:
 	scene.free()
 
 
-func _make_schema() -> String:
+# `part`: what says which node of a made scene an entity is (GodotPart in a match's code from before Godot.ScenePart)
+func _make_schema(part := "Godot.ScenePart") -> String:
 	# Type IDs:
 	# 0: GodotSource { int node } (4 bytes)
 	# 1: GodotScene { int scene } (4 bytes)
-	# 2: GodotPart { Entity root @0, int node @16 } (24 bytes)
+	# 2: Godot.ScenePart { Entity root @0, int node @16 } (24 bytes)
 	# 3: Transform { float3 localPosition @0, quaternion localRotation @12, float3 localScale @28 } (40 bytes)
 	# 4: Owner { PlayerID player @0 } (4 bytes)
 	# 5: Shot { int kind @0, float3 position @4 } (16 bytes)
@@ -375,7 +377,7 @@ func _make_schema() -> String:
 		{"name": "GodotScene", "kind": "component", "size": 4, "fields": [
 			{"name": "scene", "type": "int", "kind": "int", "dim": 1, "offset": 0, "size": 4, "shape": 0},
 		]},
-		{"name": "GodotPart", "kind": "component", "size": 24, "fields": [
+		{"name": part, "kind": "component", "size": 24, "fields": [
 			{"name": "root", "type": "Entity", "kind": "entity", "dim": 1, "offset": 0, "size": 16, "shape": 1},
 			{"name": "node", "type": "int", "kind": "int", "dim": 1, "offset": 16, "size": 4, "shape": 0},
 		]},
@@ -418,8 +420,8 @@ func _follow_slots(slots: Dictionary, step: Array) -> void:
 			slots["%d:%d" % [spawned[i + 1], spawned[i + 2]]] = spawned[i]
 
 
-func _test_web_data_only_and_lifecycle() -> void:
-	var sim := MockWebSim.new(_make_schema())
+func _test_web_data_only_and_lifecycle(part := "Godot.ScenePart") -> void:
+	var sim := MockWebSim.new(_make_schema(part))
 	sim._watched_names = PackedStringArray(["Shot"])
 	var slots := {}
 
@@ -454,7 +456,7 @@ func _test_web_data_only_and_lifecycle() -> void:
 		"world event must arrive while data-only targeted Destroyed is skipped")
 
 	# 2. Mixed scene: 10 data-only entities BEFORE shown entities, 1 level marker (node = -2),
-	#    1 GodotSource (node = 0), 1 GodotScene (scene = 0), 1 GodotPart (node = 0), 1 unshown GodotPart (node = -1),
+	#    1 GodotSource (node = 0), 1 GodotScene (scene = 0), 1 Godot.ScenePart (node = 0), 1 unshown Godot.ScenePart (node = -1),
 	#    plus 10 more data-only entities AFTER.
 	ents = []
 	var src_rows := []
@@ -478,10 +480,10 @@ func _test_web_data_only_and_lifecycle() -> void:
 	ents.append({"birth": 3002, "lineage": 1, "parent": PurrPacket.NONE})
 	scn_rows.append([12, _pack_i32(0)])
 	own_rows.append([12, _pack_i32(2)])
-	# Row 13: GodotPart (root = 3002:1, node = 0)
+	# Row 13: Godot.ScenePart (root = 3002:1, node = 0)
 	ents.append({"birth": 3003, "lineage": 1, "parent": 12})
 	part_rows.append([13, _pack_part(3002, 1, 0)])
-	# Row 14: Unshown GodotPart (root = 3002:1, node = -1)
+	# Row 14: Unshown Godot.ScenePart (root = 3002:1, node = -1)
 	ents.append({"birth": 3004, "lineage": 1, "parent": 12})
 	part_rows.append([14, _pack_part(3002, 1, -1)])
 	# Rows 15..24: 10 trailing data-only entities (row 15 will later late-bind!)
@@ -505,10 +507,10 @@ func _test_web_data_only_and_lifecycle() -> void:
 	_check(slots.size() == 3, "mixed scene must allocate exactly 3 shown slots, got %d" % slots.size())
 	_check(step[9] != null and step[9].size() == 32, "expected 4 spawn records (level marker + 3 shown), got %s" % str(step[9]))
 	if step[9] != null and step[9].size() == 32:
-		# Level marker has slot -1, source_node -2; GodotPart (last pass) has part_root_slot == scene slot.
+		# Level marker has slot -1, source_node -2; Godot.ScenePart (last pass) has part_root_slot == scene slot.
 		_check(step[9][0] == -1 and step[9][3] == -2, "level marker must emit slot -1 and source_node -2")
 		var scene_slot := int(slots["3002:1"])
-		_check(step[9][24 + 5] == 0 and step[9][24 + 6] == scene_slot, "GodotPart must resolve part_root_slot on same frame")
+		_check(step[9][24 + 5] == 0 and step[9][24 + 6] == scene_slot, "Godot.ScenePart must resolve part_root_slot on same frame")
 	_check(step[17] == null, "data-only Shot rows must not emit watched field changes")
 
 	# 3. Row shift: remove the 10 leading data-only entities (rows 0..9), shifting all shown rows by -10.

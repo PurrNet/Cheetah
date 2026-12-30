@@ -69,6 +69,8 @@ PURR_TEST(overloads_a_call_picks_by_its_arguments)
     PURR_CHECK(world.Log.twice == 6.0f);   // From another of the type's methods
     PURR_CHECK(world.Log.byte_or_float == 1); // A byte goes to an int rather than a float or a long
     PURR_CHECK(world.Log.exact == 123);
+    PURR_CHECK(world.Log.worth == 3151); // Worth<int>(int, int) passes on to Worth(int, int, int), or is 1
+    PURR_CHECK(world.Log.reach == 130.0f); // The same for a method: 2 * (1 + 4 + 10), and its own 100
 }
 
 // A block isn't an argument: Repeat's defaults and names are those before it,

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using PurrNet.Cheetah.Unity;
@@ -230,7 +231,7 @@ namespace PurrNet.Cheetah.Editor
         [SettingsProvider]
         static SettingsProvider Create()
         {
-            return new PurrSettingsProvider { keywords = new[] { "Purr", "PurrNet", "simulation", "purr command", "netcode", "Consensus", "hosting", "region", "desync", "telemetry", "privacy",
+            return new PurrSettingsProvider { keywords = new[] { "Purr", "PurrNet", "simulation", "purr command", "netcode", "Consensus", "hosting", "region", "desync", "console key", "telemetry", "privacy",
                 "match", "max players", "timeout", "late joiners", "late join limit", "host migration", "propagate ownership", "max rewind", "prediction", "prediction range", "authenticator" } };
         }
 
@@ -357,6 +358,7 @@ namespace PurrNet.Cheetah.Editor
                 settings.Save();
                 PurrNet.Cheetah.Unity.PurrRunner.current?.SetDesyncCheck(settings.desyncCheck);
             }
+            ConsoleKey();
             EditorGUI.BeginChangeCheck(); // What the simulation takes of an object, which builds nothing (PurrObjectHintsGUI)
             settings.hintInInspector = EditorGUILayout.Toggle(new GUIContent("Hint in the Inspector", "A blue S marks simulated components. A gray S marks components left out."), settings.hintInInspector);
             settings.hintInHierarchy = EditorGUILayout.Toggle(new GUIContent("Mark in the Hierarchy", "Mark objects that become entities in the Hierarchy. Amber means something on the object isn't supported. The tooltip says what."), settings.hintInHierarchy);
@@ -365,6 +367,23 @@ namespace PurrNet.Cheetah.Editor
                 settings.Save();
                 PurrObjectHintsGUI.Changed();
             }
+        }
+
+        static GUIContent[] consoleKeys;
+
+        // The project's own, as Online's: in development builds too
+        static void ConsoleKey()
+        {
+#if !UNITY_7000_0_OR_NEWER || PURR_UI_CONTROLS // Without the module there's no console (PurrRunner.Console.cs)
+            consoleKeys ??= PurrInputReader.KeyCodes.Select(key => new GUIContent(ObjectNames.NicifyVariableName(key.ToString()))).Prepend(new GUIContent("None")).ToArray();
+            var project = PurrProjectSettings.instance;
+            var now = Array.IndexOf(PurrInputReader.KeyCodes, project.consoleKey) + 1;
+            EditorGUI.BeginChangeCheck();
+            var picked = EditorGUILayout.Popup(new GUIContent("Console key", "The key that opens the dev console in Play and in development builds, by its place on a US keyboard. For everyone who works on the project."), now, consoleKeys);
+            if (!EditorGUI.EndChangeCheck()) return;
+            project.consoleKey = picked == 0 ? KeyCode.None : PurrInputReader.KeyCodes[picked - 1];
+            project.Save();
+#endif
         }
 
         // The project's own, as Online's

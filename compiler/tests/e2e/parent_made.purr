@@ -1,0 +1,29 @@
+// An object that was there already, put under one the same code has just spawned: the parent it then has is read and
+// changed as the spawned one is by its own handle. parent_made_test.c runs it, a tick at a time.
+component Kid { int n; }
+component Box { int n; }
+singleton Seen { int same; int direct; int has; int through; int called; int next; int step; }
+scene Main;
+event(EarlySpawned) Init(with Main) { Spawn(Kid, Transform); }
+
+Entity AboveOf(World world, Entity e) { return world.Parent(e); }
+
+[Tick]
+system Run(with Kid, mut Seen s, mut World world)
+{
+    s.step++;
+    if (s.step > 1)
+    {
+        s.next = world.Get<Box>(world.Parent(this)).n;
+        return;
+    }
+    var top = Spawn(Box { n = 42 }, Transform);
+    this.SetParent(top, false);
+    var above = world.Parent(this);
+    s.same = above == top ? 1 : 0;
+    s.direct = world.Get<Box>(top).n;
+    s.has = world.Has<Box>(above) ? 1 : 0;
+    s.through = world.Get<Box>(above).n;
+    world.Edit<Box>(above, box) { box.n += 8; }
+    s.called = world.Get<Box>(AboveOf(world, this)).n;
+}

@@ -192,21 +192,21 @@ namespace PurrNet.Cheetah.CSharp
             return Search.None;
         }
 
-        static bool SameQuery(FoundQuery a, FoundQuery b) => (a.Tag == null ? b.Tag == null && Same(a.Type, b.Type) : a.Tag == b.Tag && a.Named == b.Named) && a.Inactive == b.Inactive;
+        static bool SameQuery(FoundQuery a, FoundQuery b) => (a.Tag == null ? b.Tag == null && Same(a.Type, b.Type) : a.Tag == b.Tag && a.Named == b.Named) && a.Inactive == b.Inactive && a.Owned == b.Owned;
 
         // The query of a method for the entities that have an identity, or a tag's component: the one it has, or a new one.
         // (`inactive`: it finds the objects that are off too, Identity.Active; `named`: `tag` is a name's, Identity.Names)
-        static FoundQuery QueryOf(Facts f, INamedTypeSymbol type, string tag, bool inactive = false, bool named = false)
+        static FoundQuery QueryOf(Facts f, INamedTypeSymbol type, string tag, bool inactive = false, bool named = false, bool owned = false)
         {
-            var query = f.Queries.FirstOrDefault(q => (tag == null ? q.Tag == null && Same(q.Type, type) : q.Tag == tag && q.Named == named) && q.Inactive == inactive);
+            var query = f.Queries.FirstOrDefault(q => (tag == null ? q.Tag == null && Same(q.Type, type) : q.Tag == tag && q.Named == named) && q.Inactive == inactive && q.Owned == owned);
             if (query == null)
-                f.Queries.Add(query = new FoundQuery { Type = type, Tag = tag, Inactive = inactive, Named = named });
+                f.Queries.Add(query = new FoundQuery { Type = type, Tag = tag, Inactive = inactive, Named = named, Owned = owned });
             return query;
         }
 
         string QueryComponent(FoundQuery query) => query.Tag != null ? (query.Named ? NameComponent(query.Tag) : TagComponent(query.Tag)) : ComponentName(query.Type);
 
-        static string QueryLabel(FoundQuery query) => (query.Tag != null ? (query.Named ? "Named" : "Tagged") + TagIdentifier(query.Tag) : PhysicsName(query.Type)) + InactiveLabel(query);
+        static string QueryLabel(FoundQuery query) => (query.Tag != null ? (query.Named ? "Named" : "Tagged") + TagIdentifier(query.Tag) : (query.Owned ? "Owned" : "") + PhysicsName(query.Type)) + InactiveLabel(query);
 
         // The query a search goes through, where it names an identity or a tag known when the code is compiled.
         FoundQuery SearchQuery(Facts f, InvocationExpressionSyntax call, IMethodSymbol method)
@@ -256,7 +256,8 @@ namespace PurrNet.Cheetah.CSharp
                         Asks(f, Access.Read);
                         break;
                     case AssignmentExpressionSyntax a when IsTagProperty(f.Model.GetSymbolInfo(Strip(a.Left)).Symbol):
-                        f.Entity = true;
+                        f.Entity |= HasOwn(f);
+                        f.Alters = true;
                         break;
                 }
             }
@@ -412,7 +413,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 string count = "CountOf" + QueryHelper(query);
                 helpers[count] = "// How many entities have " + what + "\n" +
-                    $"int {count}(query (with {HelperComponent(query)}) rows)\n" +
+                    $"cached int {count}(query (with {HelperComponent(query)}) rows)\n" +
                     "{\n" +
                     "    mut var count = 0;\n" +
                     "    foreach (var row in rows)\n" +
@@ -439,8 +440,8 @@ namespace PurrNet.Cheetah.CSharp
                     "    }\n" +
                     "    return found;\n" +
                     "}\n"
-                : "// Every entity that has " + what + ", in the order the simulation keeps its entities: a list made where it is asked for\n" +
-                    $"List<{entity}> {name}(query (with {HelperComponent(query)}) rows)\n" +
+                : "// Every entity that has " + what + ", in the order the simulation keeps its entities: one list, kept until they change\n" +
+                    $"cached List<{entity}> {name}(query (with {HelperComponent(query)}) rows)\n" +
                     "{\n" +
                     $"    mut List<{entity}> found = [];\n" +
                     "    foreach (var row in rows)\n" +
