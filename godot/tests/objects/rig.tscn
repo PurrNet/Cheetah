@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/objects/RigOgre.cs" id="ogre"]
+[ext_resource type="Script" path="res://tests/objects/RigHud.cs" id="hud"]
+
+[node name="Rig" type="Node3D"]
+
+[node name="Ogre" type="Node3D" parent="."]
+script = ExtResource("ogre")
+
+[node name="Hud" type="Node" parent="." node_paths=PackedStringArray("Ogre")]
+script = ExtResource("hud")
+Ogre = NodePath("../Ogre")

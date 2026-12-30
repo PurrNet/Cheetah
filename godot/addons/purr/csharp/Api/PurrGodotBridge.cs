@@ -905,36 +905,17 @@ namespace PurrNet.Cheetah
                     catch (NotSupportedException) { }
                 }
             }
+            bool holds = Holds(type) && (field != null || prop.CanRead); // What it has now is filled again
             return (node, value, presentation) =>
             {
-                object converted = FromVariant(value, type, presentation);
+                object had = !holds ? null : field != null ? field.GetValue(node) : prop.GetValue(node);
+                object converted = FromVariant(value, type, presentation, had);
                 if (converted == null ? type.IsValueType : !type.IsInstanceOfType(converted)) return;
+                if (had != null && ReferenceEquals(had, converted)) return;
                 if (field != null) field.SetValue(node, converted);
                 else prop.SetValue(node, converted);
             };
         }
-
-        // What there is no way to make of the match's value yet: one of a family of classes (a state, whose class the match's
-        // value names by a number), a queue, a stack, a grid, and a collection of them. Such a field keeps what it was made
-        // with, as Unity's does, and the build says so where plain code reads it (PCS0601:
-        // compiler/csharp/Lowering/Lowerer.Identity.Unshown.cs).
-        static bool Unmade(Type type)
-        {
-            if (type.IsArray) return type.GetArrayRank() > 1 || Unmade(type.GetElementType());
-            if (type.IsValueType || type == typeof(string) || type.Assembly == typeof(GodotObject).Assembly || typeof(GodotObject).IsAssignableFrom(type)) return false;
-            var generic = type.IsGenericType ? type.GetGenericTypeDefinition() : null;
-            if (generic == typeof(List<>) || generic == typeof(HashSet<>) || generic == typeof(Dictionary<,>)) return Array.Exists(type.GetGenericArguments(), Unmade);
-            if (!UnmadeClasses.TryGetValue(type, out bool unmade))
-                UnmadeClasses[type] = unmade = type.Assembly == typeof(object).Assembly || typeof(System.Collections.IEnumerable).IsAssignableFrom(type) || IsOfFamily(type);
-            return unmade;
-        }
-
-        static readonly Dictionary<Type, bool> UnmadeClasses = new Dictionary<Type, bool>();
-
-        // Whether a class of the game's shares a base class or an interface of the game's with others, or could
-        static bool IsOfFamily(Type type) =>
-            type.IsAbstract || type.BaseType != typeof(object) || Array.Exists(type.GetInterfaces(), i => i.Assembly == type.Assembly)
-            || Array.Exists(type.Assembly.GetTypes(), other => other.BaseType == type);
 
         static void SetField(NodeDispatchInfo info, Node node, string name, Variant value, Presentation presentation)
         {
@@ -1697,12 +1678,9 @@ namespace PurrNet.Cheetah
             return info;
         }
 
-        static object HydrateStruct(Type structType, Godot.Collections.Dictionary fields, Presentation presentation = null)
+        static object HydrateStruct(Type structType, Godot.Collections.Dictionary fields, Presentation presentation = null, object had = null)
         {
-            // (a class whose constructor takes something is made without it: every field is set from the match)
-            var inst = structType.IsValueType || structType.GetConstructor(Type.EmptyTypes) != null
-                ? Activator.CreateInstance(structType)
-                : System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(structType);
+            var inst = Activator.CreateInstance(structType);
             if (fields == null) return inst;
             var sinfo = StructInfoFor(structType);
             for (int i = 0; i < sinfo.Fields.Length; i++)
@@ -1710,7 +1688,7 @@ namespace PurrNet.Cheetah
                 var (f, camel) = sinfo.Fields[i];
                 if (!fields.TryGetValue(f.Name, out var v) && !fields.TryGetValue(camel, out v))
                     continue;
-                object val = FromVariant(v, f.FieldType, presentation);
+                object val = FromVariant(v, f.FieldType, presentation, had != null && Holds(f.FieldType) ? f.GetValue(had) : null);
                 if (val == null ? !f.FieldType.IsValueType : f.FieldType.IsInstanceOfType(val))
                     f.SetValue(inst, val);
             }
@@ -1719,7 +1697,7 @@ namespace PurrNet.Cheetah
                 var (p, camel) = sinfo.Props[i];
                 if (!fields.TryGetValue(p.Name, out var v) && !fields.TryGetValue(camel, out v))
                     continue;
-                object val = FromVariant(v, p.PropertyType, presentation);
+                object val = FromVariant(v, p.PropertyType, presentation, had != null && p.CanRead && Holds(p.PropertyType) ? p.GetValue(had) : null);
                 if (val == null ? !p.PropertyType.IsValueType : p.PropertyType.IsInstanceOfType(val))
                     p.SetValue(inst, val);
             }
@@ -1843,7 +1821,9 @@ namespace PurrNet.Cheetah
             }
         }
 
-        internal static object FromVariant(Variant v, Type target, Presentation presentation = null)
+        // The match's value as a `target`. `had`: what the field it is for has now, whose objects are filled again where
+        // they are (Objects.cs); null to make each
+        internal static object FromVariant(Variant v, Type target, Presentation presentation = null, object had = null)
         {
             // A `T?`: nothing, the value, or as the game keeps one (a worker's result): its value and whether it's there
             var maybe = Nullable.GetUnderlyingType(target);
@@ -1902,12 +1882,15 @@ namespace PurrNet.Cheetah
             if (target.IsEnum) return Enum.ToObject(target, v.AsInt32());
             if (Unmade(target)) return null;
             if (v.VariantType >= Variant.Type.PackedByteArray && v.VariantType < Variant.Type.Max) return FromPacked((Array)v.Obj, target, presentation);
+            if (had != null && !Holds(target)) had = null;
+            if (IsGrid(target)) return v.Obj is Godot.Collections.Dictionary srcGrid ? FromGrid(srcGrid, target, presentation, had) : null;
             if (target.IsArray && v.Obj is Godot.Collections.Array srcArr)
             {
                 var elemType = target.GetElementType();
                 var arr = Array.CreateInstance(elemType, srcArr.Count);
+                var hadArr = had as Array;
                 for (int i = 0; i < srcArr.Count; i++)
-                    arr.SetValue(FromVariant(srcArr[i], elemType, presentation), i);
+                    arr.SetValue(FromVariant(srcArr[i], elemType, presentation, i < hadArr?.Length ? hadArr.GetValue(i) : null), i);
                 return arr;
             }
             if (target.IsGenericType)
@@ -1917,8 +1900,9 @@ namespace PurrNet.Cheetah
                 {
                     var elemType = target.GetGenericArguments()[0];
                     var list = (System.Collections.IList)Activator.CreateInstance(target);
+                    var hadList = had as System.Collections.IList;
                     for (int i = 0; i < srcList.Count; i++)
-                        list.Add(FromVariant(srcList[i], elemType, presentation));
+                        list.Add(FromVariant(srcList[i], elemType, presentation, i < hadList?.Count ? hadList[i] : null));
                     return list;
                 }
                 if (gen == typeof(HashSet<>) && v.Obj is Godot.Collections.Array srcSet)
@@ -1934,10 +1918,15 @@ namespace PurrNet.Cheetah
                 {
                     var args = target.GetGenericArguments();
                     var dict = (System.Collections.IDictionary)Activator.CreateInstance(target);
+                    var hadDict = had as System.Collections.IDictionary;
                     foreach (var kv in srcDict)
-                        dict[FromVariant(kv.Key, args[0], presentation)] = FromVariant(kv.Value, args[1], presentation);
+                    {
+                        object key = FromVariant(kv.Key, args[0], presentation);
+                        dict[key] = FromVariant(kv.Value, args[1], presentation, hadDict?[key]);
+                    }
                     return dict;
                 }
+                if (IsLine(target)) return v.Obj is Godot.Collections.Dictionary srcLine ? FromLine(srcLine, target, presentation, had) : null;
             }
             if (typeof(GodotObject).IsAssignableFrom(target))
             {
@@ -1952,12 +1941,12 @@ namespace PurrNet.Cheetah
             {
                 if (v.Obj != null && target.IsInstanceOfType(v.Obj)) return v.Obj;
                 if (v.Obj is Godot.Collections.Dictionary srcStruct)
-                    return HydrateStruct(target, srcStruct, presentation);
+                    return HydrateStruct(target, srcStruct, presentation, had);
                 return Activator.CreateInstance(target);
             }
             // A plain class of the game's, which comes field by field as a struct does
             if (v.Obj is Godot.Collections.Dictionary srcObject && !target.IsInstanceOfType(v.Obj))
-                return HydrateStruct(target, srcObject, presentation);
+                return FromObject(srcObject, target, presentation, had);
             return target.IsInstanceOfType(v.Obj) ? v.Obj : null;
         }
 

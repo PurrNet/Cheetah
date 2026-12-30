@@ -32,6 +32,7 @@ component Hero
     Bag Unread = Bag { };
     Queue<int> Line = Queue<int> { };
     Queue<int> Shelf = Queue<int> { };
+    Pack Spare;
 
     int Coins
     {
@@ -48,6 +49,14 @@ component Hero
             return Line.Count();
         }
     }
+
+    bool Opens
+    {
+        get
+        {
+            return (Spare.Opened.which != 0);
+        }
+    }
 }
 
 [Tick]
@@ -61,11 +70,13 @@ system Hero_Tick(mut Hero hero)
     hero.Pile.Push(Bag { });
     hero.Map.items[Array2At(hero.Map.length1, 1, 2)] += 1;
     hero.Pack.Count += 1;
-    hero.Mood = Mood { kind = 2, Heat = 1 };
+    hero.Pack.Opened = PurrHeard { who = this, which = 1 };
+    hero.Spare.Opened = PurrHeard { who = this, which = 1 };
+    hero.Mood = Mood { kind = 2, Heat = 1, Vent = PurrHeard { who = this, which = 1 } };
     hero.Kind = MoodKind.Angry;
     hero.Purse.Gold += 1;
     hero.Chest.Gold += hero.Coins;
-    hero.Spent = Hero_Rich() + Hero_Waiting();
+    hero.Spent = Hero_Rich() + Hero_Waiting() + (hero.Opens ? 1 : 0);
     hero.Scores.Add(1);
     {
         hero.Rows[0].Clear();
@@ -83,6 +94,7 @@ struct Pack
 {
     int Count;
     Queue<int> Next;
+    PurrHeard Opened;
 }
 
 struct Mood
@@ -90,6 +102,7 @@ struct Mood
     [Kind("Calm", "Angry")] int kind;
     float Since;
     int Heat;
+    PurrHeard Vent;
 }
 
 enum MoodKind
@@ -201,3 +214,10 @@ local event(Changed<Hero.Bag> heard) PurrEmbed_Changed_Hero_Bag__Hero(with Hero)
 // What purrc --embed hears for the C# that hears `Changed<Hero.Mood>` on this machine ([On<T>, Local])
 [Embed]
 local event(Changed<Hero.Mood> heard) PurrEmbed_Changed_Hero_Mood__Hero(with Hero) { }
+
+// A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
+struct PurrHeard
+{
+    Entity who;
+    int which;
+}
