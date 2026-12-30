@@ -27,6 +27,7 @@ public class Wrong : SimulatedIdentity
     public Bag bag;
     public Pair pair;
     public Count count;
+    public int[] row = new int[4];
     public List<int> items = new List<int>(), other;
     public List<Point> points = new List<Point>();
     public List<List<int>> rows = new List<List<int>>();
@@ -40,7 +41,8 @@ public class Wrong : SimulatedIdentity
     [Simulate]
     void Arguments()
     {
-        string part = "abcdef".Substring(length: Next(), startIndex: Next()); // expect: PCS0200
+        string part = "abcdef";
+        if (int.TryParse(result: out row[Next()], s: part + Next())) hp = 0; // expect: PCS0200
         hp += part.Length;
     }
 

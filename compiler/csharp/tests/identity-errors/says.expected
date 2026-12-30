@@ -399,7 +399,6 @@ PCS0525 `FindAll<Shield>()` can't be stored. Loop over it (`foreach (var found i
 # The package's PurrRigidbody in the simulation's code: what isn't carried, with why and what to write (Asks.cs)
 PCS0510 `ArticulationBody` is a Unity component and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 PCS0533 `PurrRigidbody.GetAccumulatedForce` isn't supported in simulated physics. Store the forces you add in a field.
-PCS0533 `AddExplosionForce` can't use argument names in simulated code. Pass them in order.
 PCS0528 `pushed.Previous()` is the body from the start of the tick, which can't be changed. Call `pushed.MovePosition(...)`.
 PCS0533 Write the ForceMode directly in the call, like `ForceMode.Impulse`.
 PCS0533 Set `rb.useGravity` in its own statement: `rb.useGravity = ...;`

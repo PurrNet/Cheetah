@@ -10736,10 +10736,11 @@ static uint32_t rollback_afforded(const purr_client *c)
 // rising to 2 (30 Hz at 60 Hz) where one rollback costs half the budget, and 3
 // (20 Hz) where it costs all of it, while keeping 0 ms local input delay: what
 // others do is shown late where a machine can't afford better, and only there. Discrete commands, events, and
-// local late inputs flush immediately regardless of pace.
+// local late inputs flush immediately regardless of pace, and so does a repair, of which one comes a round trip at most.
+// The same rule for every game: one that hides state, or predicts only what's near its player, waits as any other.
 static uint32_t rollback_pace(const purr_client *c)
 {
-    if (!c->desc.now_ns || !c->predicts || c->catching_up || c->game->predict_far || c->game->client_state) return 1u;
+    if (!c->desc.now_ns || !c->predicts || c->catching_up) return 1u;
     return c->miss_streak < 2u || c->ahead <= c->verified + 2u ? 1u : rollback_afforded(c);
 }
 
@@ -11900,6 +11901,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
             if (c->game->client_state) {
                 c->repair_tick = tick + 1u;
                 keep_own_run(c, world_at(c, tick + 1u), tick + 1u);
+                urgent = true; // The repair is asked for against its predicted ticks too (settle_own_run)
             } else {
                 drop_frame(f);
                 c->need_snapshot = WORLD_DIFFERS;

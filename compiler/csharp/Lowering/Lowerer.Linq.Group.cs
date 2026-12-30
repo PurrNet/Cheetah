@@ -389,12 +389,12 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // `list.AddRange(...GroupBy(...)...)`: the groups made, then their loop with the add, and no list between.
-        bool GroupEach(LinqChain chain, string on, string verb, ExpressionSyntax other, int depth)
+        List<string> GroupEach(LinqChain chain, string on, string verb, ExpressionSyntax other)
         {
             var (saved, made) = (groupLines, groupMade);
             try
             {
-                var lines = Named(() => Handing(chain, null, () => GroupWrite(chain, other, false, tail =>
+                return Named(() => Handing(chain, null, () => GroupWrite(chain, other, false, tail =>
                 {
                     var written = new List<string>();
                     if (tail.Steps.Any(step => IsOrder(StepName(step, model))))
@@ -407,9 +407,9 @@ namespace PurrNet.Cheetah.CSharp
                         sorted.Add("foreach (var " + each + " in " + list + ") " + on + "." + verb + "(" + each + ");");
                         return sorted;
                     }
-                    adding = true;
+                    grows = on;
                     var element = ChainOpen(tail, written, null, other);
-                    adding = false;
+                    grows = null;
                     if (element == null)
                         return null;
                     var loop = opened;
@@ -417,14 +417,11 @@ namespace PurrNet.Cheetah.CSharp
                     written.Add("}");
                     return Finished(written, loop, other);
                 })));
-                foreach (var line in lines ?? new List<string>())
-                    Line(depth, line);
             }
             finally
             {
                 (groupLines, groupMade) = (saved, made);
             }
-            return true;
         }
 
         // ---- Join ----

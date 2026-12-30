@@ -79,6 +79,40 @@ system Turret__owned(Turret turret, Transform transform, mut World world)
 }
 
 [Tick]
+system Turret__beside(Turret turret, mut World world)
+{
+    Turret one = GodotScenes.Turret(0, out mut var one__position, out var one__rotation);
+    one__position = Godot.PlaceUnder(world, Godot.AboveOwner(world, this), float3(0, 3, 0));
+    var one__ent = GodotScenes.SpawnTurret(0, one__position, one__rotation, one, false, default);
+    Godot.PutBesideOwner(world, one__ent, this);
+    Godot.KeepBesideOwner(world, one__ent, this);
+    Turret two = GodotScenes.Turret(0, out var two__position, out var two__rotation);
+    var two__ent = GodotScenes.SpawnTurret(0, two__position, two__rotation, two, false, default);
+    Godot.PutBesideOwner(world, two__ent, turret.other);
+    Godot.KeepBesideOwner(world, two__ent, turret.other);
+    mut Shell shell = GodotScenes.Shell(1, out var shell__position, out var shell__rotation);
+    shell.speed = 5.0;
+    var shell__ent = GodotScenes.SpawnShell(1, shell__position, shell__rotation, shell, false, default);
+    Godot.KeepBesideOwner(world, shell__ent, this);
+    Turret three = GodotScenes.Turret(0, out var three__position, out var three__rotation);
+    var three__above = Turret_near();
+    var three__ent = GodotScenes.SpawnTurret(0, three__position, three__rotation, three, false, default);
+    Godot.PutBesideOwner(world, three__ent, three__above);
+    Godot.KeepBesideOwner(world, three__ent, three__above);
+    Shell four = GodotScenes.Shell(1, out var four__position, out var four__rotation);
+    var four__above = Turret_near();
+    var four__ent = GodotScenes.SpawnShell(1, four__position, four__rotation, four, false, default);
+    Godot.KeepBesideOwner(world, four__ent, four__above);
+    Turret five = GodotScenes.Turret(0, out var five__position, out var five__rotation);
+    var five__ent = GodotScenes.SpawnTurret(0, five__position, five__rotation, five, false, default);
+    Godot.PutUnder(world, five__ent, this);
+    Turret made__new = GodotScenes.Turret(0, out var made__new__position, out var made__new__rotation);
+    var made__new__ent = GodotScenes.SpawnTurret(0, made__new__position, made__new__rotation, made__new, false, default);
+    Godot.PutBesideOwner(world, made__new__ent, this);
+    Godot.KeepBesideOwner(world, made__new__ent, this);
+}
+
+[Tick]
 system Turret__named(mut Turret turret, SceneLoads.Scenes sceneLoads)
 {
     Turret one = GodotScenes.Turret(0, out var one__position, out var one__rotation);
@@ -101,8 +135,14 @@ system Turret__named(mut Turret turret, SceneLoads.Scenes sceneLoads)
 
 event(EarlySpawned) Turret__stay(with Turret)
 {
-    Scene.Keep(this, "Turret (res://spawn_tree/turret.gd:69) keeps itself with `reparent(get_tree().root)`, but it isn't at the top of its scene: it is under another node. Only a node at the top of its scene is kept when the scene changes, so this one stays in its scene. Keep the node at the top that it's under instead, or make this one a child of the scene's root.");
+    Scene.Keep(this, "Turret (res://spawn_tree/turret.gd:94) keeps itself with `reparent(get_tree().root)`, but it isn't at the top of its scene: it is under another node. Only a node at the top of its scene is kept when the scene changes, so this one stays in its scene. Keep the node at the top that it's under instead, or make this one a child of the scene's root.");
     Godot.KeepParts(this);
+}
+
+Entity Turret_near() given (mut Turret turret)
+{
+    turret.heat += 1.0;
+    return turret.other;
 }
 
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)

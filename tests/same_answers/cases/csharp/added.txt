@@ -49,12 +49,31 @@ public class It
     }
 }
 
-### AddedBothWays: refused PCS0550
+### AddedBothWays
 public class It
 {
-    public List<int> l = new List<int> { 2 };
-    public List<int> a = new List<int> { 1, 1, 2, 3, 3 };
-    void Run() { l.AddRange(a.Where(x => !l.Contains(x)).Reverse().Where(x => l.Count < 3)); Say($"{l.Count}"); }
+    public List<int> l = new List<int>();
+    public List<int> a = new List<int> { 1, 1, 2, 3, 3 }, b = new List<int> { 3, 4, 4, 1 };
+    static string Of(List<int> xs) { string t = ""; foreach (var x in xs) t += x + ","; return t; }
+    bool Has(int x) => l.Contains(x);
+    void Run()
+    {
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x)).Reverse().Where(x => l.Count < 3)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x)).Reverse().Where(x => !Has(x))); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x)).OrderBy(x => l.Count - x).Where(x => !l.Contains(x))); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Concat(b).Where(x => !l.Contains(x)).OrderBy(x => l.Count - x).Where(x => !l.Contains(x))); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.OrderBy(x => -x).Concat(b).Where(x => !l.Contains(x))); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x)).Reverse().Where(x => !l.Contains(x)).OrderBy(x => l.Count * x).Where(x => l.Count < 3)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x)).SelectMany(x => b, (x, y) => x * 10 + y).OrderBy(x => -x).Where(x => l.Count < 4)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Concat(b.Where(y => !l.Contains(y)).ToList()).Where(x => !l.Contains(x))); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Union(b.Where(y => y > l.Count).ToList()).Where(x => l.Count < 4)); Say($"{Of(l)}");
+        l = new List<int> { 2, 5 }; l.AddRange(l.Concat(l.ToList()).Where(x => l.Count > 7).Take(3)); Say($"{Of(l)}");
+        l = new List<int> { 2, 5 }; l.AddRange(l.ToList().Select(x => x + l.Count)); Say($"{Of(l)}");
+        l = new List<int> { 2, 5 }; l.AddRange(a.Zip(l.ToList(), (x, y) => x * y + l.Count)); Say($"{Of(l)}");
+        l = new List<int> { 2, 5 }; l.AddRange(a.SelectMany(x => b, (x, y) => x * y + l.Count).Where(x => l.Count < 9)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.GroupBy(x => x + l.Count).Select(g => g.Key + l.Count).GroupBy(x => x).OrderBy(g => -g.Key).Select(g => g.Key + l.Count)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !Has(x)).GroupBy(x => x).OrderBy(g => l.Count - g.Key).Select(g => g.Key * 10 + l.Count)); Say($"{Of(l)}");
+    }
 }
 
 ### AddedCounted

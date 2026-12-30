@@ -285,7 +285,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             string text = Expression(e);
             if (e is LiteralExpressionSyntax || Strip(e) is PrefixUnaryExpressionSyntax minus && minus.Operand is LiteralExpressionSyntax
-                || !bodied && Simple(text) && !(adding && text.EndsWith(".count", StringComparison.Ordinal)))
+                || !bodied && Simple(text) && !Grows(text))
                 return text;
             string name = ChainName(wanted, at);
             // (a new array written there has no type of its own in Purr)
@@ -503,7 +503,14 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 var header = new List<string>();
                 var again = new OpenLoop();
-                ChainHeader(new LinqChain { Source = other }, other, header, RangeOf(other) != null ? null : Expression(other), loop.Name, false, null, again);
+                string source = RangeOf(other) != null ? null : Expression(other);
+                if (source != null && Grows(source))
+                {
+                    string kept = ChainName("others", other);
+                    joined.Insert(0, "List<" + TypeName(ElementOf(model.GetTypeInfo(other).Type), other) + "> " + kept + " = " + Copied(source) + ";");
+                    source = kept;
+                }
+                ChainHeader(new LinqChain { Source = other }, other, header, source, loop.Name, false, null, again);
                 joined.AddRange(header.Take(again.At));
                 var loopAgain = header.Skip(again.At).Concat(i == others.Count - 1 ? body : told).ToList();
                 if (ended == null)

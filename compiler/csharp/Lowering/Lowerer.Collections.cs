@@ -286,29 +286,12 @@ namespace PurrNet.Cheetah.CSharp
             bool first = OfListed(made?.End) && HandedTo(made).Prepend(made.Source).Any(e => !Calm(e) && Reads(e));
             if (!first && made is LinqChain read && ChainLooped(read) && read.Steps.Append(read.End).Any(Asks))
             {
-                int held = read.Steps.FindLastIndex(step => StepName(step, model) is var name && (IsOrder(name) || IsThen(name) || name == "Reverse"));
+                int held = read.Steps.FindLastIndex(step => StepName(step, model) is var name && (IsOrder(name) || IsThen(name) || name is "Reverse" or "GroupBy"));
                 bool late = read.Steps.Skip(held + 1).Any(Asks), early = read.Steps.Take(held + 1).Any(Asks);
                 first = read.End != null || early && !late;
-                var (head, tail) = !first && late && held >= 0 ? Staged(read, true) : default;
-                if (head != null)
-                {
-                    string sorted = ChainName("sorted", call);
-                    var lines = ChainLinesFirst(head, sorted, other, list: true);
-                    foreach (var line in lines ?? new List<string>())
-                        Line(depth, line);
-                    tail.Made = sorted;
-                    if (lines != null)
-                        AddEach(tail, on, verb, other, depth);
+                // ...so one that is read on both sides of its sort is a list up to there, and a loop over that
+                if (!first && AddRest(read, held, early, on, verb, other, depth))
                     return;
-                }
-                bool sorts = held >= 0 && StepName(read.Steps[held], model) != "Reverse", joins = read.Steps.Any(step => StepName(step, model) is "Concat" or "Union");
-                var list = model.GetSymbolInfo(receiver).Symbol;
-                if (!first && late && (sorts || early || joins && !SpreadInPlace(read, on)) && list != null
-                    && read.Steps.Skip(held + 1).SelectMany(EachTime).Any(e => MayRead(e, (named, m) => Same(m.GetSymbolInfo(named).Symbol, list), model)))
-                {
-                    RefuseAt(other, "PCS0550", $"`{Short(other)}` checks `{receiver}` again after each item is added. Add `.ToList()` to check it once, before the first is added, or check it in the body of a `foreach`.");
-                    return;
-                }
             }
             // A chain's rows go in as its loop finds them, with no list between (Lowerer.Linq.Many.cs)
             if (!first && ChainEach(on, verb, other, depth))
