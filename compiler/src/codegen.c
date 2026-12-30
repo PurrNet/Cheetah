@@ -278,6 +278,11 @@ typedef struct held_loop {
     const struct held_copy *direct;
 } held_loop;
 
+typedef struct inplace_var {
+    const struct stmt *var;
+    int lvi;
+} inplace_var;
+
 typedef struct gen {
     program *prog;
     const codegen_options *opts;
@@ -498,6 +503,8 @@ typedef struct gen {
     int qrow_mut_count;
     unsigned qrow_blocks_live; // Which qrow_muts may still hold rows not yet in their lanes on this path
     unsigned qrow_blocks_done; // Which qrow_muts already ran their Edit on the current row purr_qi
+    VEC(inplace_var) inplace_vars;         // Struct locals promoted to in-place pointers into flat writable list views
+    VEC(const struct stmt *) inplace_skips; // Their `list[idx] = var` write-back statements, now no-ops
     const struct loop_layouts *qrow_layouts; // Which body the row is in: its archetype's, or one many share
     const char *shape_table; // What the game's purr_shapes is, once gen_shapes wrote its rows
 } gen;
@@ -520,6 +527,9 @@ typedef struct qmut_entry {
 
 static bool stmt_writes_component(const stmt *s, const decl *comp);
 static void flush_qrow_blocks_before(gen *g, const stmt *s);
+static int inplace_var_lvi(const gen *g, const stmt *local);
+static bool is_inplace_skip(const gen *g, const stmt *s);
+static void try_inplace_elem(gen *g, stmt *const *run, int count, int at);
 static bool edit_alone(const stmt *block, const decl *comp);
 static void edit_lane_analysis(const stmt *block, const param *binding, const decl *d, uint64_t *read_mask, uint64_t *write_mask);
 static int direct_lane_field_kind(const decl *comp, const field *f, int *lane_out, int *width_out);
@@ -3151,6 +3161,335 @@ static const char *lv_count_name(const gen *g, const int i)
     return g->lv_names.items[i];
 }
 
+// In-place struct element update (`mut var a = list[idx]; ... list[idx] = a;`) inside a flat writable loop view.
+// Promotes `a` to a pointer into `lv_m[idx]` (or a zeroed scratch element if out of bounds) only when a forward
+// dataflow over `a`'s block proves: `idx` is never modified, no other access to any list of the same element type
+// occurs during `a`'s lifetime, and every exit path (continue, break, return, fail, or block end) either never
+// mutated `a` or wrote `a` back / overwrote `list[idx]`.
+typedef enum ip_state { IP_CLEAN, IP_DIRTY, IP_OVERWRITTEN } ip_state;
+enum { IP_NEST_LOOP = 1, IP_NEST_SWITCH = 2 };
+
+typedef struct ip_ctx {
+    const stmt *var;
+    const stmt *idx_local;
+    const char *list_key;
+    const decl *elem_decl;
+    const decl *list_decl;
+    type list_type;
+    uint8_t nest[16];
+    int nest_depth;
+    int loop_depth;
+    const stmt *skips[8];
+    int skip_count;
+} ip_ctx;
+
+static bool ip_is_var(const ip_ctx *c, const expr *e)
+{
+    return e && e->kind == E_NAME && e->bind == BIND_LOCAL && e->local == c->var;
+}
+
+static bool ip_in_var(const ip_ctx *c, const expr *e)
+{
+    return ip_is_var(c, e) || (e && e->kind == E_MEMBER && ip_in_var(c, e->object));
+}
+
+static bool ip_is_idx(const ip_ctx *c, const expr *e)
+{
+    return e && e->kind == E_NAME && e->bind == BIND_LOCAL && e->local == c->idx_local;
+}
+
+static bool ip_is_target_elem(const ip_ctx *c, const expr *e)
+{
+    if (!e || e->kind != E_INDEX || e->kept || e->hoisted || !e->object || e->object->type.kind != TY_LIST
+        || e->object->type.decl != c->list_decl || !place_path(e->object) || !ip_is_idx(c, e->lhs)) return false;
+    sb key = {0};
+    cache_key(e->object, &key);
+    return strcmp(key.data, c->list_key) == 0;
+}
+
+static bool ip_join(const ip_state a, const ip_state b, ip_state *out)
+{
+    if (a == b) { *out = a; return true; }
+    if ((a == IP_OVERWRITTEN && b == IP_DIRTY) || (b == IP_OVERWRITTEN && a == IP_DIRTY)) return false;
+    if (a == IP_OVERWRITTEN || b == IP_OVERWRITTEN) { *out = IP_OVERWRITTEN; return true; }
+    *out = IP_DIRTY;
+    return true;
+}
+
+static bool ip_expr(ip_ctx *c, const expr *e, const bool mutating, ip_state *st)
+{
+    if (!e) return true;
+    if (e->lambda || e->block || e->kind == E_TRY || e->kind == E_AWAIT) return false;
+    if (ip_is_idx(c, e)) return !mutating;
+    if (ip_is_var(c, e)) {
+        if (*st == IP_OVERWRITTEN) return false;
+        if (mutating) *st = IP_DIRTY;
+        return true;
+    }
+    if (e->type.kind == TY_LIST && list_elem(e->type.decl).kind == TY_STRUCT && list_elem(e->type.decl).decl == c->elem_decl) {
+        return false; // No reading/passing/mutating any list of this element type during `var`'s lifetime
+    }
+    switch (e->kind) {
+    case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_NULL: case E_DEFAULT: case E_HAS: case E_THIS:
+    case E_NAME:
+        return true;
+    case E_MEMBER:
+        if (e->property) return false;
+        if (ip_in_var(c, e->object)) {
+            if (*st == IP_OVERWRITTEN) return false;
+            if (mutating) *st = IP_DIRTY;
+            return true;
+        }
+        return ip_expr(c, e->object, mutating, st);
+    case E_INDEX:
+        if (e->object && e->object->type.kind == TY_LIST
+            && list_elem(e->object->type.decl).kind == TY_STRUCT && list_elem(e->object->type.decl).decl == c->elem_decl) {
+            return false;
+        }
+        return ip_expr(c, e->object, mutating, st) && ip_expr(c, e->lhs, false, st);
+    case E_UNARY:
+        return ip_expr(c, e->lhs, mutating, st);
+    case E_STEP:
+        return ip_expr(c, e->lhs, true, st);
+    case E_BINARY:
+        return ip_expr(c, e->lhs, false, st) && ip_expr(c, e->rhs, false, st);
+    case E_CONDITIONAL: {
+        if (!ip_expr(c, e->cond, false, st)) return false;
+        ip_state sl = *st, sr = *st;
+        if (!ip_expr(c, e->lhs, false, &sl) || !ip_expr(c, e->rhs, false, &sr)) return false;
+        return ip_join(sl, sr, st);
+    }
+    case E_LITERAL:
+        for (int i = 0; i < e->inits.count; i++) {
+            if (!ip_expr(c, e->inits.items[i].value, false, st)) return false;
+        }
+        return true;
+    case E_LIST: case E_INTERP:
+        for (int i = 0; i < e->args.count; i++) {
+            if (!ip_expr(c, e->args.items[i], false, st)) return false;
+        }
+        return true;
+    case E_CALL:
+    case E_METHOD:
+        if (e->call == CALL_FUNCTION || e->call == CALL_METHOD) {
+            const decl *m = e->method;
+            if (!m || m->is_extern || m->calls_c || m->world_uses.count > 0 || e->args.count > m->params.count) return false;
+            for (int k = 0; k < m->params.count; k++) {
+                const type pt = m->params.items[k].type;
+                if (pt.kind == TY_WORLD || pt.kind == TY_QUERY || value_contains_type(pt, c->list_type, 0)) return false;
+            }
+            if (e->object && !ip_expr(c, e->object, m->is_mut_method, st)) return false;
+            for (int k = 0; k < e->args.count; k++) {
+                const bool arg_mut = m->params.items[k].mode == PARAM_MUT;
+                if (!ip_expr(c, e->args.items[k], arg_mut, st)) return false;
+            }
+            return true;
+        }
+        if (e->call == CALL_BUILTIN || e->call == CALL_CONSTRUCT || e->call == CALL_ENUM_COUNT) {
+            if (e->object && !ip_expr(c, e->object, false, st)) return false;
+            for (int k = 0; k < e->args.count; k++) {
+                if (!ip_expr(c, e->args.items[k], false, st)) return false;
+            }
+            return true;
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+
+static bool ip_stmt(ip_ctx *c, const stmt *s, ip_state *st, bool *exited, ip_state *sw_break, bool *sw_broke)
+{
+    if (!s || *exited) return true;
+    switch (s->kind) {
+    case S_BLOCK:
+        for (int i = 0; i < s->stmts.count && !*exited; i++) {
+            if (!ip_stmt(c, s->stmts.items[i], st, exited, sw_break, sw_broke)) return false;
+        }
+        return true;
+    case S_VAR: {
+        const ip_state before = *st;
+        if (!ip_expr(c, s->value, false, st)) return false;
+        if (c->loop_depth > 0 && *st != before) return false;
+        return true;
+    }
+    case S_EXPR: {
+        const ip_state before = *st;
+        if (!ip_expr(c, s->value, false, st)) return false;
+        if (c->loop_depth > 0 && *st != before) return false;
+        return true;
+    }
+    case S_ASSIGN:
+        if (s->property_set || (s->operator_decl && !s->operator_decl->pure)) return false;
+        if (c->loop_depth == 0 && s->op == T_ASSIGN && ip_is_target_elem(c, s->target) && ip_is_var(c, s->value)
+            && !s->value->kept && !s->value->hoisted) {
+            if (*st == IP_OVERWRITTEN || c->skip_count >= 8) return false;
+            *st = IP_CLEAN;
+            c->skips[c->skip_count++] = s;
+            return true;
+        }
+        if (c->loop_depth == 0 && s->op == T_ASSIGN && ip_is_target_elem(c, s->target)) {
+            ip_state ov = IP_OVERWRITTEN; // Value must not touch `var` or any list of `elem_decl`
+            if (!ip_expr(c, s->value, false, &ov)) return false;
+            *st = IP_OVERWRITTEN;
+            return true;
+        }
+        if (ip_is_var(c, s->target)) return false; // Refuse whole reassignment `a = other`
+        if (c->loop_depth > 0 && ip_in_var(c, s->target)) return false;
+        {
+            const ip_state before = *st;
+            if (!ip_expr(c, s->value, false, st)) return false;
+            if (!ip_expr(c, s->target, true, st)) return false;
+            if (c->loop_depth > 0 && *st != before) return false;
+        }
+        return true;
+    case S_IF: {
+        const ip_state before = *st;
+        if (!ip_expr(c, s->cond, false, st)) return false;
+        if (c->loop_depth > 0 && *st != before) return false;
+        ip_state ts = *st, es = *st;
+        bool te = false, ee = false;
+        if (!ip_stmt(c, s->then_stmt, &ts, &te, sw_break, sw_broke)) return false;
+        if (!ip_stmt(c, s->else_stmt, &es, &ee, sw_break, sw_broke)) return false;
+        if (te && ee) { *exited = true; return true; }
+        if (te) { *st = es; return true; }
+        if (ee) { *st = ts; return true; }
+        return ip_join(ts, es, st);
+    }
+    case S_SWITCH: {
+        if (c->nest_depth >= 16) return false;
+        const ip_state before = *st;
+        if (!ip_expr(c, s->cond, false, st)) return false;
+        if (c->loop_depth > 0 && *st != before) return false;
+        c->nest[c->nest_depth++] = IP_NEST_SWITCH;
+        ip_state joined = *st;
+        bool any_join = false, has_default = false;
+        for (int i = 0; i < s->cases.count; i++) {
+            const switch_case *sc = &s->cases.items[i];
+            for (int l = 0; l < sc->labels.count; l++) {
+                if (!sc->labels.items[l]) has_default = true;
+                else if (!ip_expr(c, sc->labels.items[l], false, st)) { c->nest_depth--; return false; }
+            }
+            ip_state cs = *st, brk = *st;
+            bool ce = false, broke = false;
+            for (int b = 0; b < sc->body.count && !ce; b++) {
+                if (!ip_stmt(c, sc->body.items[b], &cs, &ce, &brk, &broke)) { c->nest_depth--; return false; }
+            }
+            if (!ce) {
+                if (!any_join) { joined = cs; any_join = true; }
+                else if (!ip_join(joined, cs, &joined)) { c->nest_depth--; return false; }
+            }
+            if (broke) {
+                if (!any_join) { joined = brk; any_join = true; }
+                else if (!ip_join(joined, brk, &joined)) { c->nest_depth--; return false; }
+            }
+        }
+        c->nest_depth--;
+        if (!has_default) {
+            if (!any_join) { joined = *st; any_join = true; }
+            else if (!ip_join(joined, *st, &joined)) return false;
+        }
+        if (!any_join) *exited = true;
+        else *st = joined;
+        return true;
+    }
+    case S_FOR:
+    case S_WHILE: {
+        if (c->nest_depth >= 16) return false;
+        const ip_state before = *st;
+        c->nest[c->nest_depth++] = IP_NEST_LOOP;
+        c->loop_depth++;
+        ip_state ls = *st;
+        bool le = false;
+        const bool ok = ip_stmt(c, s->init, &ls, &le, NULL, NULL)
+            && ip_expr(c, s->cond, false, &ls)
+            && ip_stmt(c, s->then_stmt, &ls, &le, NULL, NULL)
+            && ip_stmt(c, s->step, &ls, &le, NULL, NULL)
+            && ls == before;
+        c->loop_depth--;
+        c->nest_depth--;
+        return ok;
+    }
+    case S_BREAK:
+        if (c->nest_depth > 0 && c->nest[c->nest_depth - 1] == IP_NEST_SWITCH) {
+            if (!sw_broke) return false;
+            if (!*sw_broke) { *sw_break = *st; *sw_broke = true; }
+            else if (!ip_join(*sw_break, *st, sw_break)) return false;
+            *exited = true;
+            return true;
+        }
+        if (c->nest_depth > 0 && c->nest[c->nest_depth - 1] == IP_NEST_LOOP) {
+            *exited = true;
+            return true;
+        }
+        if (*st == IP_DIRTY) return false;
+        *exited = true;
+        return true;
+    case S_CONTINUE:
+        if (c->loop_depth > 0) { *exited = true; return true; }
+        if (*st == IP_DIRTY) return false;
+        *exited = true;
+        return true;
+    case S_RETURN:
+    case S_FAIL:
+        if (s->value && !ip_expr(c, s->value, false, st)) return false;
+        if (*st == IP_DIRTY) return false;
+        *exited = true;
+        return true;
+    default:
+        return false;
+    }
+}
+
+static int inplace_var_lvi(const gen *g, const stmt *local)
+{
+    for (int i = g->inplace_vars.count - 1; i >= 0; i--) {
+        if (g->inplace_vars.items[i].var == local) return g->inplace_vars.items[i].lvi;
+    }
+    return -1;
+}
+
+static bool is_inplace_skip(const gen *g, const stmt *s)
+{
+    for (int i = 0; i < g->inplace_skips.count; i++) {
+        if (g->inplace_skips.items[i] == s) return true;
+    }
+    return false;
+}
+
+static void try_inplace_elem(gen *g, stmt *const *run, const int count, const int at)
+{
+    const stmt *v = run[at];
+    if (!v || v->kind != S_VAR || v->delayed || v->out_decl || v->loop_var || v->query || !v->value) return;
+    if (v->type.kind != TY_STRUCT || !v->type.decl || decl_layout(v->type.decl).size < 16) return;
+    if (type_has_text(v->type) || type_has_list(v->type) || !loop_viewed(v->type)) return;
+    const expr *init = v->value;
+    if (init->kind != E_INDEX || init->kept || init->hoisted || !init->object || init->object->type.kind != TY_LIST) return;
+    const type et = list_elem(init->object->type.decl);
+    if (et.kind != TY_STRUCT || et.decl != v->type.decl) return;
+    const int lvi = loop_view_index(g, init->object);
+    if (lvi < 0 || lvi >= g->lv_flat_count || !g->lv_writes.items[lvi]) return;
+    if (!init->lhs || init->lhs->kind != E_NAME || init->lhs->bind != BIND_LOCAL || !init->lhs->local
+        || init->lhs->type.kind != TY_INT) return;
+    ip_ctx ctx = {
+        .var = v,
+        .idx_local = init->lhs->local,
+        .list_key = g->lv_keys.items[lvi],
+        .elem_decl = v->type.decl,
+        .list_decl = init->object->type.decl,
+        .list_type = init->object->type,
+    };
+    ip_state st = IP_CLEAN;
+    bool exited = false;
+    for (int i = at + 1; i < count && !exited; i++) {
+        if (!ip_stmt(&ctx, run[i], &st, &exited, NULL, NULL)) return;
+    }
+    if ((!exited && st == IP_DIRTY) || ctx.skip_count == 0) return;
+    const inplace_var iv = {v, lvi};
+    vec_push(g->inplace_vars, iv);
+    for (int i = 0; i < ctx.skip_count; i++) vec_push(g->inplace_skips, ctx.skips[i]);
+}
+
 static bool lv_can_version_stmt(const stmt *s, int *budget, bool allow_edit);
 
 static bool lv_can_version_expr(const expr *e, int *budget, const bool allow_edit)
@@ -3720,6 +4059,8 @@ static const char *object_access(gen *g, const expr *obj)
         sb_printf(&b, "%s->", sent_whole_of(obj->object->type.decl, local_cname(g, obj->object->name)));
     } else if (obj->kind == E_NAME && obj->bind == BIND_PARAM && is_pointer_param(obj->param)) {
         sb_printf(&b, "%s->", local_cname(g, obj->name));
+    } else if (obj->kind == E_NAME && obj->bind == BIND_LOCAL && inplace_var_lvi(g, obj->local) >= 0) {
+        sb_printf(&b, "%s->", local_cname(g, obj->name));
     } else if (obj->kind == E_INDEX && !obj->kept && pointerable(obj)
                && (obj->object->type.kind == TY_LIST || obj->object->type.kind == TY_MAP || obj->object->type.kind == TY_ARRAY)) {
         gen_ptr(g, &b, obj); // rows[i].x: through a pointer at the element, not a copy of it
@@ -4232,7 +4573,8 @@ static void gen_ptr(gen *g, sb *o, const expr *e)
         const int lvi = loop_view_index(g, e->object);
         if (lvi >= 0) {
             const char *lv = g->lv_names.items[lvi];
-            if (lvi < g->lv_flat_count) sb_printf(o, "purr_list%d_flat(%s_f, %s_c, ", e->object->type.decl->index, lv, lv_count_name(g, lvi));
+            if (lvi < g->lv_flat_count) sb_printf(o, "purr_list%d_flat(%s_%s, %s_c, ", e->object->type.decl->index, lv,
+                                                  g->lv_writes.items[lvi] ? "m" : "f", lv_count_name(g, lvi));
             else sb_printf(o, "purr_list%d_lat(&%s, %s_f, %s_c, ", e->object->type.decl->index, lv, lv, lv);
         }
         else if (g->list_caches) sb_printf(o, "purr_list%d_cat(&purr_lc[%d], ", e->object->type.decl->index, cache_slot(g, e->object, e->lhs));
@@ -6301,7 +6643,8 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         const int lvi = loop_view_index(g, e->object);
         if (lvi >= 0) {
             const char *lv = g->lv_names.items[lvi];
-            if (lvi < g->lv_flat_count) sb_printf(o, "purr_list%d_flget(%s_f, %s_c, ", e->object->type.decl->index, lv, lv_count_name(g, lvi));
+            if (lvi < g->lv_flat_count) sb_printf(o, "purr_list%d_flget(%s_%s, %s_c, ", e->object->type.decl->index, lv,
+                                                  g->lv_writes.items[lvi] ? "m" : "f", lv_count_name(g, lvi));
             else sb_printf(o, "purr_list%d_lget(&%s, %s_f, %s_c, ", e->object->type.decl->index, lv, lv, lv);
         } else if (g->list_caches) {
             sb_printf(o, "purr_list%d_cget(&purr_lc[%d], ", e->object->type.decl->index, cache_slot(g, e->object, e->lhs));
@@ -6417,7 +6760,8 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             const bool by_address = g->routine && (g->routine->is_mut_method || g->routine->c_self_indirect);
             sb_printf(o, "purr_self%s%s", by_address ? "->" : ".", field_cname(e->field));
         } else if (e->bind == BIND_LOCAL) {
-            sb_printf(o, "%s%s", local_cname(g, e->name), typed_list_local(g, e->local) ? ".list" : "");
+            if (inplace_var_lvi(g, e->local) >= 0) sb_printf(o, "(*%s)", local_cname(g, e->name));
+            else sb_printf(o, "%s%s", local_cname(g, e->name), typed_list_local(g, e->local) ? ".list" : "");
         } else if (e->bind == BIND_DEVICES) {
             // This machine's devices: Sample's, or this frame's in views and the functions they call.
             sb_put(o, g->in_input ? "(*purr_dev)" : "purr_vs->devices");
@@ -10617,8 +10961,17 @@ static void gen_run(gen *g, stmt *const *run, const int count)
 {
     stmt *const *outer = g->run;
     const int outer_count = g->run_count, outer_at = g->run_at;
+    const int ip_vars_before = g->inplace_vars.count;
+    const int ip_skips_before = g->inplace_skips.count;
     const bool places = !g->qrow_blocks_live && places_many(g, run, count);
-    for (int i = 0; i < count;) i += gen_run_at(g, run, count, i, places);
+    for (int i = 0; i < count;) {
+        if (run[i]->kind == S_VAR && g->lv_flat_count > 0 && !g->task && !g->frame && !g->comparing && !g->gather) {
+            try_inplace_elem(g, run, count, i);
+        }
+        i += gen_run_at(g, run, count, i, places);
+    }
+    g->inplace_vars.count = ip_vars_before;
+    g->inplace_skips.count = ip_skips_before;
     g->run = outer;
     g->run_count = outer_count;
     g->run_at = outer_at;
@@ -10690,7 +11043,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         if (!task_start(s->value)) hoist_spawns(g, s->value);
         break;
     case S_ASSIGN:
-        if (!bare) hoist_assign(g, s);
+        if (!bare && !is_inplace_skip(g, s)) hoist_assign(g, s);
         break;
     case S_IF: {
         // A known condition's executed path is pure; only a skipped part can
@@ -11169,6 +11522,21 @@ static void gen_stmt_now(gen *g, const stmt *s)
 
     case S_VAR: {
         const char *name = local_cname(g, s->name);
+        const int ip_lvi = inplace_var_lvi(g, s);
+        if (ip_lvi >= 0) {
+            const char *lv = g->lv_names.items[ip_lvi];
+            const char *oob = made_up(g, "oob");
+            const char *tc = c_type(s->type);
+            line(g, o, "%s %s;", tc, oob);
+            indent(g, o);
+            sb_printf(o, "%s *const %s = __builtin_expect((uint32_t)(", tc, name);
+            gen_expr(g, o, s->value->lhs);
+            sb_printf(o, ") < %s_c, 1) ? &%s_m[(uint32_t)(", lv_count_name(g, ip_lvi), lv);
+            gen_expr(g, o, s->value->lhs);
+            sb_printf(o, ")] : ((%s = (%s){0}), &%s);\n", oob, tc, oob);
+            line(g, o, "(void)%s;", name);
+            break;
+        }
         const bool typed = typed_list_local(g, s); // A struct of its own, for debuggers: its list is .list
         indent(g, o);
         if (typed) {
@@ -11189,6 +11557,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
     }
 
     case S_ASSIGN: {
+        if (is_inplace_skip(g, s)) break;
         expr *target = s->target;
         // A value that holds a match task's handle written over (task_trace_codegen.inc), after the calls hoisted
         // out of the statement, where the assignment runs

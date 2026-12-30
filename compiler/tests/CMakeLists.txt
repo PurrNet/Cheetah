@@ -94,6 +94,10 @@ purr_e2e_test(row_blocks_cond) # Loops with a conditional observation or break s
 add_test(NAME purrc_row_blocks_cond_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_row_blocks_cond/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/row_blocks_cond_codegen.cmake")
+purr_e2e_test(inplace_elem) # mut var a = list[i]; ... list[i] = a; updates flat list elements in place when sound
+add_test(NAME purrc_inplace_elem_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_inplace_elem/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/inplace_elem_codegen.cmake")
 purr_e2e_test(tag_search) # Loops over queries that bind nothing, over many archetypes
 add_test(NAME purrc_tag_search_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_tag_search/game.c"
