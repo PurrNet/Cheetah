@@ -663,7 +663,10 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
             character.onFloor = true;
             character.floorNormal = n;
             character.floor = hit.entity;
-            if (character.stopOnSlope && Math.Dot(rest, character.up) < 0.0) rest -= character.up * Math.Dot(rest, character.up);
+            // What pulls it straight down doesn't slide it down a floor. Where it goes across too, that's part of its way, as in Godot
+            float3 walks = character.velocity - character.up * Math.Dot(character.velocity, character.up);
+            if (character.stopOnSlope && Math.Dot(rest, character.up) < 0.0 && Math.LengthSq(walks) <= Math.LengthSq(character.velocity) * 0.0001)
+                rest -= character.up * Math.Dot(rest, character.up);
         }
         else if (-upDot >= floorCos)
         {
