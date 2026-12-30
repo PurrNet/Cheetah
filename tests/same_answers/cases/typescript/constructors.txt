@@ -192,3 +192,45 @@ export class It extends Simulated {
         this.out.push(`${unit.hit()} ${elite.hit()} ${elite.hit(3)} ${(elite as ItUnit).hit()}`, `${new ItMade(unit).n} ${new ItMade(elite, 1).n} ${new ItMade(elite, 1, 0).n}`);
     }
 }
+
+### MadeFamilies
+class ItState { n: i32; constructor(n: i32) { this.n = n; this.begin(); } begin() { } said(): string { return `state ${this.n}`; } }
+class ItIdle extends ItState {
+    left?: i32; right: i32 | null = null; most: i32 = 3; seen: i32[] = []; by?: It;
+    constructor(readonly power: i32) { super(power + 1); this.seen.push(this.most); }
+    begin() { this.left = 7; this.right = 8; this.most = 9; this.seen = [1, 2]; }
+    said(): string { return `idle ${this.n} ${this.power} ${this.left === undefined} ${this.right === null} ${this.most} ${this.seen.length} ${this.by === undefined}`; }
+}
+class ItHunt extends ItState {
+    left?: i32 = 4;
+    begin() { this.left = 5; }
+    said(): string { return `hunt ${this.n} ${this.left ?? -1}`; }
+}
+export class It extends Simulated {
+    out: string[] = []; state: ItState = new ItState(1);
+    @on(Events.Spawned) run() {
+        this.out.push(this.state.said());
+        this.state = new ItIdle(2);
+        this.out.push(this.state.said());
+        this.state = new ItHunt(6);
+        this.out.push(this.state.said());
+        const idle = new ItIdle(0);
+        idle.begin();
+        this.out.push(idle.said());
+    }
+}
+
+### MadeUnkept
+class ItLog { n: i32 = 0; constructor(of: It) { of.count++; } }
+class ItBase { n: i32 = 0; constructor(of: It, n: i32) { this.n = n; this.tell(of); } tell(of: It) { of.out.push(`base ${this.n}`); } }
+class ItKid extends ItBase { extra: i32 = 5; constructor(of: It) { super(of, 4); of.hit(this.extra); } tell(of: It) { of.out.push(`kid ${this.n}`); } }
+export class It extends Simulated {
+    count: i32 = 0; out: string[] = [];
+    hit(by: i32) { this.count += by; }
+    @on(Events.Spawned) run() {
+        new ItLog(this);
+        new ItBase(this, 2);
+        new ItKid(this);
+        this.out.push(`${this.count}`);
+    }
+}

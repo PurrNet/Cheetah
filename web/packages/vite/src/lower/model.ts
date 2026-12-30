@@ -301,6 +301,11 @@ export function sameType(a: PType, b: PType): boolean {
     return true;
 }
 
+/** Whether two fields of these are the same in all that a class sees of them: a value that may be null is no other's that may be undefined. */
+export function sameKept(a: PType, b: PType): boolean {
+    return sameType(a, b) && (a.k !== "maybe" || b.k !== "maybe" || a.none === b.none);
+}
+
 /**
  * A struct declared in TypeScript: `type Cell = { x: i32; y: i32 }`, or an interface of that
  * shape. Its name and its fields' are Purr's too, since the page reads its values by them.

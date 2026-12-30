@@ -1890,7 +1890,7 @@ export class Code {
             this.superConstruct(e, indent);
             return;
         }
-        if (ts.isNewExpression(e) && this.classes.classOf(this.checker.getSymbolAtLocation(e.expression))?.kind === "simulated") {
+        if (ts.isNewExpression(e) && (this.classes.classOf(this.checker.getSymbolAtLocation(e.expression))?.kind === "simulated" || this.ctx.helpers.doesMore(e))) {
             this.out.line(indent, `${this.construct(e).code};`, node);
             return;
         }

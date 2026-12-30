@@ -526,6 +526,25 @@ export class Helpers {
         return null;
     }
 
+    /** Whether making a plain class's object by `made` does more than fill it: its constructor changes what it's handed, or something of the match. */
+    doesMore(made: ts.NewExpression): boolean {
+        const seen = new Set<ts.Node>(), next = [...this.plainCalled(made)];
+        const more = (n: ts.Node): boolean => {
+            let place: ts.Node | null = this.classes.changed(n, name => CHANGES.has(name));
+            if (place && ts.isIdentifier(place) && !ts.isCallExpression(n)) place = null; // i++: a variable of its own
+            while (place && (ts.isPropertyAccessExpression(place) || ts.isElementAccessExpression(place) || ts.isNonNullExpression(place) || ts.isParenthesizedExpression(place))) place = place.expression;
+            return !!place && place.kind !== ts.SyntaxKind.ThisKeyword && place.kind !== ts.SyntaxKind.SuperKeyword || !!ts.forEachChild(n, more);
+        };
+        for (let at = next.pop(); at; at = next.pop()) {
+            if (seen.has(at)) continue;
+            seen.add(at);
+            const own = this.byNode.get(at);
+            if ((own ? this.body(own) : this.plainBody(at)).changes || !own && more(at)) return true;
+            next.push(...this.calledBy(at));
+        }
+        return false;
+    }
+
     /** Whether `n` fills a field of its own object as that spawns, before any method of it could wait: `@on(Events.Spawned) fill() { this.items.push(1); }`. */
     private setsUp(n: ts.Node): boolean {
         let around: ts.Node = n;

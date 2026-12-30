@@ -5,6 +5,8 @@ import { Simulated, simulate, type f32, type i32 } from "@purrnet/cheetah";
 export abstract class Mood { abstract go(): void; }
 export class Calm extends Mood { depth: i32 = 1; go(): void {} }
 export class Angry extends Mood { depth: f32 = 0.5; go(): void {} } // expect: PTS0001 includes: Angry.depth is a number and Calm.depth is an i32
+export class Hopeful extends Mood { left?: i32; go(): void {} }
+export class Sad extends Mood { left: i32 | null = null; go(): void {} } // expect: PTS0001 includes: Sad.left is an i32 or null and Hopeful.left is an i32 or undefined
 
 /** One that no class is of. */
 export abstract class Never { size: i32 = 0; abstract go(): void; } // expect: PTS0001 includes: Write one: class Idle extends Never { ... }

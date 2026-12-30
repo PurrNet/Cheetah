@@ -325,13 +325,13 @@ export class Constants {
         }
     }
 
-    /** The starts of a plain class's own fields as lines that set them. */
+    /** The starts of a plain class's own fields as lines that set them, one without any too (`left?: i32`) where JavaScript sets it. */
     startLines(plain: SimPlain): { code: string; at: ts.Node }[] {
-        const lines: { code: string; at: ts.Node }[] = [];
-        for (const [name, start] of plain.starts) {
-            const field = plain.struct.fields.find(f => f.name === name);
-            if (field) lines.push({ code: `purrMe.${purrWord(name)} = ${this.constant(start, field.type) ?? zeroOf(field.type)};`, at: start });
-        }
-        return lines;
+        return plain.cls.node.members.flatMap(member => {
+            if (!ts.isPropertyDeclaration(member) || ts.getCombinedModifierFlags(member) & (ts.ModifierFlags.Static | ts.ModifierFlags.Abstract | ts.ModifierFlags.Ambient)) return [];
+            const name = member.name.getText(), start = plain.starts.get(name), field = plain.has.has(name) ? plain.struct.fields.find(f => f.name === name) : undefined;
+            if (!field || !start && !this.classes.defines) return [];
+            return [{ code: `purrMe.${purrWord(name)} = ${start && this.constant(start, field.type) || zeroOf(field.type)};`, at: start ?? member }];
+        });
     }
 }

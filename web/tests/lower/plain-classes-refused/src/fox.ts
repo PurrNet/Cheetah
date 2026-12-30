@@ -19,6 +19,7 @@ export class Fox extends Simulated {
 
     @simulate tick() {
         this.busy = new Busy(4);
+        new Busy(4); // expect: PTS0002 includes: This line has no effect
         this.mind.twice();
         this.mind.say();
     }
