@@ -137,7 +137,6 @@ game/root/with_body: differs: a body walks faster by root motion, by the frictio
 3d/walks/first_tick: differs: a character's first Move meets nothing. The page says so
 3d/walks/step_offset_0: differs: a character with a Step Offset of 0 climbs a step of 10 cm
 3d/walks/slope_80: differs: isGrounded stays yes as a character comes against a slope of 80 degrees, and is no for 8 ticks in Unity
-3d/walks/slope_limit_30: differs: a character goes 6 cm back and forth each tick before a slope just too steep for its Slope Limit
 3d/walks/simple_move: differs: a character walks off a ledge 3 ticks later, as its first SimpleMove meets nothing either
 3d/walks/teleported_plain: differs: transform.position alone puts a character elsewhere, and Unity's controller puts it back. The page says so
 3d/walks/pushes: refused: PCS0506

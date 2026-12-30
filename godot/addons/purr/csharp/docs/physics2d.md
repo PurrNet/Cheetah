@@ -35,7 +35,7 @@ public partial class Jumper : SimulatedRigidBody2D
 | In Godot | In the match |
 |---|---|
 | A script that extends `SimulatedRigidBody2D`, `SimulatedAnimatableBody2D`, `SimulatedCharacterBody2D`, `SimulatedArea2D` | A dynamic body, a kinematic one, a character (A character, below), a trigger |
-| `RigidBody2D`, `AnimatableBody2D`, `StaticBody2D` with no script; a frozen `RigidBody2D` | Dynamic, kinematic, static; static or kinematic by its **Freeze Mode**: moved by its place, a kinematic one goes there over the step and pushes what is in its way. One that moves is shown by its node |
+| `RigidBody2D`, `AnimatableBody2D`, `StaticBody2D`, `CharacterBody2D` with no script or a plain one; a frozen `RigidBody2D` | Dynamic, kinematic, static, a character nothing moves; static or kinematic by its **Freeze Mode**: moved by its place, a kinematic one goes there over the step and pushes what is in its way. One that moves is shown by its node |
 | `RectangleShape2D`, `CircleShape2D`, `CapsuleShape2D` | A box, a circle, a capsule |
 | `ConvexPolygonShape2D`, `CollisionPolygon2D` in Solids mode | A polygon: a concave outline cut into convex pieces, each over 8 points a fan of polygons |
 | `ConcavePolygonShape2D`, `SegmentShape2D`, `CollisionPolygon2D` in Segments mode | A segment each, the last back to the first for a polygon's outline |
@@ -71,7 +71,8 @@ and an `Area2D`'s **Gravity** or **Damp Space Override**: keep what enters and l
 each from its tick. A `PinJoint2D`'s **Softness**: a pin is stiff in the match, so use a `DampedSpringJoint2D` for a soft one.
 A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does those, set its Gravity
 Scale to 0 and both its Damp Modes to Replace. A body an `AnimationPlayer` moves stays where the scene has it: move it from
-its own script's tick.
+its own script's tick. A plain script, its own or that of a node it's under, doesn't move it either: make that script
+simulated.
 
 To drive a platform that has no script, declare `[Export] public AnimatableBody2D Deck;` on the
 simulated controller and assign the platform in the Inspector. In a simulated method, use
