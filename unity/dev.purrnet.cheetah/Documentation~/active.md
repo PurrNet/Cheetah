@@ -287,9 +287,9 @@ same. A turn and a move in one tick apply in the order your code ran them, as Un
 An object you saved off in a scene or a prefab is in the match, off, with every value the Inspector gave it, and comes
 on when your code turns it on.
 
-In a game whose code never turns objects off or asks whether they are, an object saved off is left out of the match,
-unless a simulated field (or a `UnityEvent` listener the simulation calls) is set to it. Then it is in the match, off,
-with what is on under it: other objects read its fields and its place, and call its methods.
+In a game whose code never turns objects off, moves one under another or asks whether one is off, an object saved off is
+left out of the match, unless a simulated field (or a `UnityEvent` listener the simulation calls) is set to it. Then it
+is in the match, off, with what is on under it: other objects read its fields and its place, and call its methods.
 
 ```csharp
 public class Barracks : SimulatedIdentity

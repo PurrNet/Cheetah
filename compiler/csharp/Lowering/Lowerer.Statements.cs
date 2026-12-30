@@ -494,7 +494,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsCollection(m.ContainingType, "Dictionary") && m.Name == "Add" && call.ArgumentList.Arguments.Count == 2 && Hinted(call, m))
                     return Expression(access.Expression) + "[" + Expression(call.ArgumentList.Arguments[0].Expression) + "] = " + Expression(call.ArgumentList.Arguments[1].Expression) + ";";
             }
-            return Expression(e) + ";";
+            string said = Expression(e);
+            return e is ConditionalAccessExpressionSyntax && said.EndsWith("}", StringComparison.Ordinal) ? said : said + ";"; // (`b?.transform.SetParent(p);`, two lines of its own: ChainedCall)
         }
 
         string Return(ExpressionSyntax value)

@@ -24986,15 +24986,16 @@ static void warn_unmatched_csharp(const program *prog, const decl *sys)
                          "scene has none until then");
 }
 
-// Whether an entity of a prefab that nothing makes would have what `sys` runs for, once code had added what it adds:
-// what's missing is a use of the prefab, which its author may be about to give it, and not a component
+// Whether an entity of a prefab that nothing makes would have what `sys` runs for, once code had added what it adds and
+// taken what it takes (an object saved off, turned on later): what's missing is a use of the prefab, which its author
+// may be about to give it, and not a component
 static bool runs_for_idle_prefab(const program *prog, const decl *sys)
 {
     if (sys->entity_local) return false;
     comp_mask given = prog->owner ? mask_or(prog->added_mask, bit(prog->owner)) : prog->added_mask;
     for (int i = 0; i < prog->idle_prefabs.count; i++) {
         const comp_mask has = prog->idle_prefabs.items[i];
-        if (mask_subset(sys->need_mask, mask_or(has, given)) && !mask_intersects(has, sys->without_mask)) return true;
+        if (mask_subset(sys->need_mask, mask_or(has, given)) && !mask_intersects(mask_andnot(has, prog->removed_mask), sys->without_mask)) return true;
     }
     return false;
 }

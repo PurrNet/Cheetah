@@ -840,6 +840,15 @@ foreach(file identity-active-children.purr.expected objects.tprefab)
 endforeach()
 purr_e2e_test(identity_active_children SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_active_children/game.purr"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_active_children/objects.tprefab" e2e/identity_active_children_scene.purr)
+# ...and turned by nothing but a change of parent: rounds taken out from under a holder saved off and put back, in a game
+# with no SetActive (compiler/csharp/tests/identity-active-moved), with what Unity's build declares in bake.purr
+foreach(file identity-active-moved.purr.expected bake.purr objects.tprefab)
+    string(REPLACE "identity-active-moved.purr.expected" "game.purr" to "${file}")
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-active-moved/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/${to}" COPYONLY)
+endforeach()
+purr_e2e_test(identity_active_moved SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/game.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/bake.purr" "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/objects.tprefab"
+    e2e/identity_active_moved_scene.purr)
 # A game's ScriptableObjects as the build's data: what
 # compiler/csharp/tests/identity-assets lowers to, with its rows.tprefab for what Unity's bake writes of the assets
 foreach(file identity-assets.purr.expected rows.tprefab objects.tprefab)

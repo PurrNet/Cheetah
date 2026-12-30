@@ -8,9 +8,9 @@
 // `without UnityEngine.Inactive`, runs for the objects that are on and costs nothing a row for those that are off:
 // the archetype decides, as for any filter. The first is [Sparse], a mark in the entity's row, as it filters nothing.
 //
-// The turns are written only where the assembly's simulated code turns an object off or asks whether one is. Where it
-// does, the facts file says `"active": true`, and the bake keeps an object saved off in the match, off
-// (compiler/cli/unity_active.inc). What leaves an object that is off out is written in every assembly of a Unity
+// The turns are written only where the assembly's simulated code turns an object off, moves one under another or asks
+// whether one is off. Where it does, the facts file says `"active": true`, and the bake keeps an object saved off in the
+// match, off (compiler/cli/unity_active.inc). What leaves an object that is off out is written in every assembly of a Unity
 // project (`LeavesOff`), as another assembly can turn one off, and the bake keeps one saved off that a simulated field
 // is set to: a filter by a component no entity has costs nothing (the C is the same). A folder's C# that turns nothing
 // off has none.
@@ -41,7 +41,8 @@ namespace PurrNet.Cheetah.CSharp
         // What a turn sends the entity, just before the change that turns it: so its handlers see it as it was
         const string EnablingEvent = "UnityEngine.Enabling", DisablingEvent = "UnityEngine.Disabling";
 
-        // Whether the assembly's simulated code turns an object off or asks whether one is (`Actives`)
+        // Whether the assembly's simulated code turns an object off, by a SetActive or a change of parent, or asks whether
+        // one is (`Actives`)
         bool switchable;
 
         // Whether an object can be off where this code runs, so that it leaves them out: `switchable`, or one assembly of
@@ -54,7 +55,7 @@ namespace PurrNet.Cheetah.CSharp
         // ...and what its messages leave out there; empty for a folder's C#
         string DormantFilter => HearsNoTurns ? ", without " + DormantComponent : "";
 
-        // ...and what it turns them: on (`SetActive(true)`), off (`SetActive(false)`), or either (a value)
+        // ...and what it turns them: on (`SetActive(true)`), off (`SetActive(false)`), or either (a value, a new parent)
         bool turnsOn, turnsOff;
 
         static bool IsActiveMember(ISymbol member) =>
@@ -100,6 +101,7 @@ namespace PurrNet.Cheetah.CSharp
                     turnsOff |= !constant || !(bool)known.Value;
                 }
             }
+            ParentTurns(reached); // ...and what a change of parent turns (Identity.Active.Children)
             if (LeavesOff)
                 InactiveUnknown(reached);
             if (!switchable)
