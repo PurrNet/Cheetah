@@ -2373,15 +2373,16 @@ if(PURR_NODE)
             set(plain NO_CALL_MERGING)
         endif()
         purr_add_game(purrc_e2e_${build} ${plain} SOURCES "${random_reads}" NAME game
-            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/repeated_reads_random_test.c")
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${PROJECT_SOURCE_DIR}/tests/memory_limit.c"
+                "${CMAKE_CURRENT_SOURCE_DIR}/e2e/repeated_reads_random_test.c")
         target_include_directories(purrc_e2e_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
         add_dependencies(purrc_e2e_${build} purrc_random_reads_game)
     endforeach()
     add_test(NAME purrc_repeated_reads_random_same
-        COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_repeated_reads_random>"
-            "-DPLAIN=$<TARGET_FILE:purrc_e2e_repeated_reads_random_plain>" "-DEMULATOR=${PURR_IX_EMULATOR}"
-            -DWORD=randomreads -DLEAST=8 -P "${CMAKE_CURRENT_SOURCE_DIR}/indexed_loops_same.cmake")
-    set_tests_properties(purrc_repeated_reads_random_same PROPERTIES TIMEOUT 600)
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/repeated_reads_random.mjs" run "${PURR_DIFFERENTIAL_SEED}"
+            "$<TARGET_FILE:purrc_e2e_repeated_reads_random>" "$<TARGET_FILE:purrc_e2e_repeated_reads_random_plain>"
+            ${CMAKE_CROSSCOMPILING_EMULATOR})
+    set_tests_properties(purrc_repeated_reads_random_same PROPERTIES TIMEOUT 120)
     add_test(NAME purrc_split_code_stable
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/split_code_test.mjs" "${PURRC_PATH}")
     # Every type in every place a game can keep it, with nothing else that uses it: C with no warning, or a refusal

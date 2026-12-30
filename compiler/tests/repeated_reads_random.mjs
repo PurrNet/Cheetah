@@ -7,8 +7,43 @@
 // told (looked.h); the build as it's written copies each.
 //
 // node repeated_reads_random.mjs <game.purr> <seed> [systems] [entities]
+//
+// Then it runs what purrc and a C compiler made of the seed's game, one build after the other, and compares their worlds.
+// Nobody has read such a game, so each gets 20 seconds here and 1 GB of memory (repeated_reads_random_test.c), and one
+// that goes over is a failure like any other:
+//
+// node repeated_reads_random.mjs run <seed> <program> <the program as it's written> [what this platform runs one with]
 
+import {spawnSync} from "node:child_process";
 import {writeFileSync} from "node:fs";
+
+const LONGEST_RUN = 20; // Seconds: a run takes under one
+if (process.argv[2] === "run") {
+    const [seed, merged, plain, ...runner] = process.argv.slice(3);
+    if (!seed || !merged || !plain) {
+        console.error("usage: node repeated_reads_random.mjs run <seed> <program> <the program as it's written> [what this platform runs one with]");
+        process.exit(2);
+    }
+    const fail = why => {
+        console.error(`seed ${seed}: ${why}\n'node repeated_reads_random.mjs game.purr ${seed}' writes its game`);
+        process.exit(1);
+    };
+    const [ours, theirs] = [merged, plain].map(program => {
+        const [command, ...args] = [...runner, program];
+        const ran = spawnSync(command, args, {encoding: "utf8", timeout: LONGEST_RUN * 1000, killSignal: "SIGKILL"});
+        const said = `:\n${ran.stdout ?? ""}\n${ran.stderr ?? ""}`;
+        if (ran.error?.code === "ETIMEDOUT") fail(`${program} was stopped, as it went on for over ${LONGEST_RUN} seconds${said}`);
+        if (ran.error) fail(`${program} didn't run: ${ran.error.message}`);
+        if (ran.status !== 0) fail(`${program} failed (${ran.signal ?? ran.status})${said}`);
+        const ticks = ran.stdout.match(/^randomreads .*$/gm) ?? [];
+        if (ticks.length < 8) fail(`${program} printed ${ticks.length} ticks${said}`);
+        return ticks.map(tick => tick.trim());
+    });
+    const at = ours.findIndex((tick, i) => tick !== theirs[i]);
+    if (at >= 0 || ours.length !== theirs.length) fail(`the worlds differ:\n  made one:        ${ours[at]}\n  as it's written: ${theirs[at]}`);
+    console.log(`seed ${seed}: ${ours.length} ticks the same`);
+    process.exit(0);
+}
 
 const [out, seedText, systemsText = "60", entitiesText = "1200"] = process.argv.slice(2);
 if (!out || !seedText) {
