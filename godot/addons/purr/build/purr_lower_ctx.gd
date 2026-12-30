@@ -870,13 +870,37 @@ func _in_turn(parts: Array, how := Callable(), places := {}) -> Array:
 	return said
 
 
-# Whether `e` names an array or a dictionary that `after`, which runs next, doesn't set to another: Godot hands over the one
-# both have, so what's done to it meanwhile is seen in it
+# Whether `e` names an array or a dictionary that is there still when `after` has run: Godot hands over the one both have, so
+# what's done to it meanwhile is seen in it
 func _shared(e: Dictionary, type: String, after: Array) -> bool:
-	if not PurrLower.by_reference(type):
-		return false
-	e = PurrLowerLists.written(e)
-	return e.k == "name" and locals.has(e.id) or PurrLowerAliases._still(self, e, lower.order.changed_by(after, fname))
+	return PurrLower.by_reference(type) and _found_again(e, lower.order.changed_by(after, fname, aliases))
+
+
+# Whether `e` is the same place after `changes`: nothing on the way to it is set to another, no list there has other elements,
+# and what an index or an `if else` in it reads is as it was
+func _found_again(e: Dictionary, changes: Dictionary) -> bool:
+	var same := func(on: Dictionary) -> bool: return _found_again(on, changes)
+	var is_set := func(name: String) -> bool: return changes.get(name, 0) & PurrLowerOrder.SET != 0
+	var as_it_was := func(read: Dictionary) -> bool:
+		return not _calls(read) and not PurrLowerOrder.names_in(read).keys().any(func(name: String) -> bool:
+			return (changes.has(name) or aliases.has(name)) and not _own_local(name))
+	match e.k:
+		"name":
+			if locals.get(e.id, "") == "Alias" and not e.has("own"):
+				return _found_again(aliases[e.id], changes)
+			return not is_set.call(e.id) or locals.has(e.id) and not e.has("own")
+		"attr":
+			return not is_set.call(e.name) and same.call(e.obj)
+		"index", "data_get":
+			return not PurrLowerOrder.moved_in(e.obj, changes, aliases) and as_it_was.call(e.index) and same.call(e.obj)
+		"ternary":
+			return as_it_was.call(e.cond) and same.call(e.a) and same.call(e.b)
+		"call":   # (`hand()`, which only gives back the field `_hand`)
+			var fields = lower.order.only_gives(PurrLowerOrder.called(e))
+			return fields != null and not fields.any(is_set) and e.args.all(same) and (e.callee.k == "name" or same.call(e.callee.obj))
+		"paren", "data_some":
+			return same.call(e.e)
+	return false
 
 
 # A dictionary's keys and values, in that order: [[key, value], ...]
@@ -6960,7 +6984,7 @@ func _has_const(cls: String, id: String) -> bool:
 # script of their own, where what's made of it has a type only so. "" where `cls` has no such constant
 func _shown_by(id: String, cls: String) -> String:
 	var of: Dictionary = lower._classes.get(lower.declaring(cls, "consts", id), lower._systems.get(cls, {}))
-	if of.is_empty() or not of.consts.has(id):
+	if of.is_empty() or not of.consts.has(id) or not lower.shown_const(of.consts[id], of.name):
 		return ""
 	return of.name if of.named else "preload(\"%s\")" % of.file
 

@@ -22,6 +22,8 @@ component ListsInPlace
     ListsInPlace_Mood mood = ListsInPlace_Mood.CHASE;
     List<int> tags = [5, 6];
     ListsInPlace_Hand hand = ListsInPlace_Hand { };
+    List<ListsInPlace_Hand> hands;
+    Map<int, ListsInPlace_Hand> seats;
 }
 
 [Tick]
@@ -362,6 +364,7 @@ void ListsInPlace_handed() given (mut ListsInPlace listsInPlace)
     mut List<int> handed__220_44 = list.Where(one__220_44) { return one__220_44 + ListsInPlace_dealt().count > 1; };
     listsInPlace.said.Add(ListsInPlace_sizes(before__220_25, ListsInPlace_sorted(handed__220_44)));
     listsInPlace.said.Add(listsInPlace.hand.cards.count);
+    ListsInPlace_inside();
 }
 
 int ListsInPlace_sizes(List<int> a, List<int> b)
@@ -384,6 +387,92 @@ List<int> ListsInPlace_dealt() given (mut ListsInPlace listsInPlace)
 {
     listsInPlace.hand.cards = [4, 6, 5, 7];
     return [8];
+}
+
+void ListsInPlace_inside() given (mut ListsInPlace listsInPlace, Entity me)
+{
+    listsInPlace.hands = [ListsInPlace_Hand { }, ListsInPlace_Hand { }];
+    listsInPlace.hands[0].cards.Add(4);
+    mut List<int> out__252_58_0 = listsInPlace.hands[0].cards;
+    mut List<int> gave__252_43 = ListsInPlace_drawn(out__252_58_0);
+    listsInPlace.hands[0].cards = out__252_58_0;
+    mut List<int> handed__252_43 = gave__252_43;
+    listsInPlace.said.Add(ListsInPlace_sizes(listsInPlace.hands[0].cards, ListsInPlace_sorted(handed__252_43)));
+    mut List<int> out__253_78_0 = listsInPlace.hands[1].cards;
+    mut List<int> gave__253_63 = ListsInPlace_drawn(out__253_78_0);
+    listsInPlace.hands[1].cards = out__253_78_0;
+    mut List<int> handed__253_63 = gave__253_63;
+    listsInPlace.said.Add(ListsInPlace_sizes((listsInPlace.hp > 0 ? listsInPlace.hands[1].cards : listsInPlace.tags), ListsInPlace_sorted(handed__253_63)));
+    List<int> before__254_29 = listsInPlace.hands[0].cards;
+    mut List<int> handed__254_43 = ListsInPlace_turned(listsInPlace.hands);
+    listsInPlace.said.Add(ListsInPlace_sizes(before__254_29, ListsInPlace_sorted(handed__254_43)));
+    List<int> before__255_29 = listsInPlace.hands[0].cards;
+    mut List<int> handed__255_43 = ListsInPlace_renewed();
+    listsInPlace.said.Add(ListsInPlace_sizes(before__255_29, ListsInPlace_sorted(handed__255_43)));
+    for (mut int one__at256 = 0; one__at256 < listsInPlace.hands.count; one__at256++)
+    {
+        mut List<int> out__257_49_0 = listsInPlace.hands[one__at256].cards;
+        mut List<int> gave__257_39 = ListsInPlace_drawn(out__257_49_0);
+        listsInPlace.hands[one__at256].cards = out__257_49_0;
+        mut List<int> handed__257_39 = gave__257_39;
+        listsInPlace.said.Add(ListsInPlace_sizes(listsInPlace.hands[one__at256].cards, ListsInPlace_sorted(handed__257_39)));
+    }
+    mut List<int> handed__258_35 = ListsInPlace_drawn(listsInPlace.hand.cards);
+    listsInPlace.said.Add(ListsInPlace_sizes(ListsInPlace_held(), ListsInPlace_sorted(handed__258_35)));
+    mut Map<int, ListsInPlace_Hand> entries__259_10 = [];
+    entries__259_10[1] = ListsInPlace_Hand { };
+    entries__259_10[2] = ListsInPlace_Hand { };
+    listsInPlace.seats = entries__259_10;
+    mut List<int> out__260_58_0 = listsInPlace.seats[1].cards;
+    mut List<int> gave__260_43 = ListsInPlace_drawn(out__260_58_0);
+    listsInPlace.seats[1].cards = out__260_58_0;
+    mut List<int> handed__260_43 = gave__260_43;
+    listsInPlace.said.Add(ListsInPlace_sizes(listsInPlace.seats[1].cards, ListsInPlace_sorted(handed__260_43)));
+    List<int> before__261_29 = listsInPlace.seats[2].cards;
+    mut List<int> handed__261_43 = ListsInPlace_unseated();
+    listsInPlace.said.Add(ListsInPlace_sizes(before__261_29, ListsInPlace_sorted(handed__261_43)));
+    listsInPlace.said.Add(listsInPlace.seats.count);
+    mut Map<int, Entity> near = [];
+    mut Map<int, Entity> entries__264_13 = [];
+    entries__264_13[1] = me;
+    Godot.Merge_int_Entity(near, entries__264_13, false);
+    mut Map<int, Entity> one__265_32 = default;
+    if (listsInPlace.hp > 0)
+    {
+        mut Map<int, Entity> entries__265_13 = [];
+        entries__265_13[2] = me;
+        entries__265_13[3] = me;
+        one__265_32 = entries__265_13;
+    }
+    else
+    {
+        one__265_32 = [];
+    }
+    Godot.Merge_int_Entity(near, one__265_32, false);
+    listsInPlace.said.Add(near.count);
+}
+
+List<int> ListsInPlace_held() given (ListsInPlace listsInPlace)
+{
+    return listsInPlace.hand.cards;
+}
+
+List<int> ListsInPlace_turned(mut List<ListsInPlace_Hand> list)
+{
+    Godot.Reverse_ListsInPlace_Hand(list);
+    return [1];
+}
+
+List<int> ListsInPlace_renewed() given (mut ListsInPlace listsInPlace)
+{
+    listsInPlace.hands[0] = ListsInPlace_Hand { };
+    return [1];
+}
+
+List<int> ListsInPlace_unseated() given (mut ListsInPlace listsInPlace)
+{
+    listsInPlace.seats.Remove(2);
+    return [1];
 }
 
 event(EarlySpawned) FillMain(with Main)
@@ -450,5 +539,22 @@ namespace Godot
         int last = list[list.count - 1];
         list.RemoveAt(list.count - 1);
         return last;
+    }
+    void Merge_int_Entity(mut Map<int, Entity> map, Map<int, Entity> more, bool overwrite)
+    {
+        foreach (var entry in more) if (overwrite || !map.Has(entry.key)) map[entry.key] = entry.value;
+    }
+    void Reverse_ListsInPlace_Hand(mut List<ListsInPlace_Hand> list)
+    {
+        mut int lo = 0;
+        mut int hi = list.count - 1;
+        while (lo < hi)
+        {
+            ListsInPlace_Hand tmp = list[lo];
+            list[lo] = list[hi];
+            list[hi] = tmp;
+            lo += 1;
+            hi -= 1;
+        }
     }
 }

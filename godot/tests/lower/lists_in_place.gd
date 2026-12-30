@@ -219,6 +219,7 @@ func handed() -> void:
 	hand.cards = [1, 2, 3]
 	said.append(sizes(hand.cards, sorted(list.filter(func(card: int) -> bool: return card + dealt().size() > 1))))
 	said.append(hand.cards.size())
+	inside()
 
 
 func sizes(a: Array[int], b: Array[int]) -> int:
@@ -237,3 +238,49 @@ func drawn(list: Array[int]) -> Array[int]:
 func dealt() -> Array[int]:
 	hand.cards = [4, 6, 5, 7]
 	return [8]
+
+
+var hands: Array[Hand] = []
+var seats: Dictionary[int, Hand] = {}
+
+
+# The same of a list in another's element, one an `if else` picks and one a function gives back. Where the call moves the
+# elements or puts another there, the one handed is still the one that was there before
+func inside() -> void:
+	hands = [Hand.new(), Hand.new()]
+	hands[0].cards.append(4)
+	said.append(sizes(hands[0].cards, sorted(drawn(hands[0].cards))))
+	said.append(sizes(hands[1].cards if hp > 0 else tags, sorted(drawn(hands[1].cards))))
+	said.append(sizes(hands[0].cards, sorted(turned(hands))))
+	said.append(sizes(hands[0].cards, sorted(renewed())))
+	for one in hands:
+		said.append(sizes(one.cards, sorted(drawn(one.cards))))
+	said.append(sizes(held(), sorted(drawn(hand.cards))))
+	seats = {1: Hand.new(), 2: Hand.new()}
+	said.append(sizes(seats[1].cards, sorted(drawn(seats[1].cards))))
+	said.append(sizes(seats[2].cards, sorted(unseated())))
+	said.append(seats.size())
+	var near: Dictionary[int, Node] = {}
+	near.merge({1: self})
+	near.merge({2: self, 3: self} if hp > 0 else {})
+	said.append(near.size())
+
+
+func held() -> Array[int]:
+	return hand.cards
+
+
+func turned(list: Array[Hand]) -> Array[int]:
+	list.reverse()
+	return [1]
+
+
+func renewed() -> Array[int]:
+	var all := hands
+	all[0] = Hand.new()
+	return [1]
+
+
+func unseated() -> Array[int]:
+	seats.erase(2)
+	return [1]
