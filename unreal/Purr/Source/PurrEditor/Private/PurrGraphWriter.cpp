@@ -233,6 +233,13 @@ void FPurrGraphWriter::RunBody(const UEdGraphNode* Node, const UEdGraphPin* Body
 	}
 	Depth--;
 	Put(Node, TEXT("}"));
+	for (const UEdGraphPin* Pin : Node->Pins) // Its own locals are over with it
+	{
+		if (const FString* Had = Kept.Find(Pin); Had && !Held.Contains(*Had))
+		{
+			Kept.Remove(Pin);
+		}
+	}
 }
 
 const UEdGraphPin* FPurrGraphWriter::RunChoice(const UEdGraphNode* Node, const FString& Test, const UEdGraphPin* Then, const UEdGraphPin* Else, const FStops& Stops)
@@ -282,9 +289,14 @@ const UEdGraphPin* FPurrGraphWriter::RunMacro(const UEdGraphNode* Node, const FS
 		{
 			Fail(Node, EachTime);
 		}
-		Put(Node, FString::Printf(TEXT("for (int32 %s = %s; %s <= %s; %s++)"), *Count, *Low, *Count, *High, *Count));
-		Kept.Add(FindOut(Node, TEXT("Index")), Count);
-		Methods[Current].Own.Add(Count);
+		const UEdGraphPin* Index = FindOut(Node, TEXT("Index"));
+		const bool bAfter = ReadAfter(Body, { Index }); // Then it's where it broke, or one past the last
+		KeepRound(Index, Count, bAfter);
+		if (bAfter)
+		{
+			Put(Node, FString::Printf(TEXT("%s = %s;"), *Count, *Low));
+		}
+		Put(Node, FString::Printf(TEXT("for (%s; %s <= %s; %s++)"), bAfter ? TEXT("") : *FString::Printf(TEXT("int32 %s = %s"), *Count, *Low), *Count, *High, *Count));
 	}
 	else if (Macro == TEXT("WhileLoop"))
 	{
@@ -299,14 +311,11 @@ const UEdGraphPin* FPurrGraphWriter::RunMacro(const UEdGraphNode* Node, const FS
 	else if (Macro == TEXT("ForEachLoop") || Macro == TEXT("ForEachLoopWithBreak") || Macro == TEXT("ReverseForEachLoop"))
 	{
 		const bool bBack = Macro == TEXT("ReverseForEachLoop");
-		const UEdGraphPin* Array = Node->FindPin(TEXT("Array"), EGPD_Input);
-		const UEdGraphPin* Item = FindOut(Node, bBack ? TEXT("ArrayElement") : TEXT("Array Element"));
-		const UEdGraphPin* Index = FindOut(Node, bBack ? TEXT("ArrayIndex") : TEXT("Array Index"));
+		const UEdGraphPin *Array, *Item, *Index;
+		GoesThrough(Node, Array, Item, Index);
 		const UEdGraphPin* From = Past(Array);
 		const UK2Node_CallFunction* All = From ? Cast<UK2Node_CallFunction>(From->GetOwningNode()) : nullptr;
-		Kept.Add(Item, One);
-		Kept.Add(Index, Count);
-		Methods[Current].Own.Append({ One, Count });
+		const bool bAfter = ReadAfter(Body, { Item, Index }); // Then it's the last it came to, 0 for none
 		if (All && All->FunctionReference.GetMemberName() == TEXT("MatchFindAll"))
 		{
 			const UEdGraphPin* Chosen = All->FindPin(TEXT("Class"));
@@ -316,15 +325,28 @@ const UEdGraphPin* FPurrGraphWriter::RunMacro(const UEdGraphNode* Node, const FS
 				Fail(Class ? Node : All, bBack && Class ? TEXT("What Match Find All finds is gone through one way. Use For Each Loop.") : Class ? TEXT("What Match Find All finds has no Array Index. Count in a variable.") : TEXT("Match Find All's Class is chosen on the node itself, with no wire to it."));
 				return nullptr;
 			}
-			const FString Name = NameOf(Class);
-			Put(Node, FString::Printf(TEXT("for (%s* %s : Match::FindAll<%s>())"), *Name, *One, *Name));
+			const FString Name = NameOf(Class), Each = bAfter ? FString::Printf(TEXT("Each%d"), Made) : One;
+			KeepRound(Item, One, bAfter);
+			if (bAfter)
+			{
+				Put(Node, One + TEXT(" = nullptr;"));
+				First = One + TEXT(" = ") + Each + TEXT(";");
+			}
+			Put(Node, FString::Printf(TEXT("for (%s* %s : Match::FindAll<%s>())"), *Name, *Each, *Name));
 		}
 		else
 		{
-			const FString Is = Looped(Array);
-			Put(Node, bBack ? FString::Printf(TEXT("for (int32 %s = (%s).Num() - 1; %s >= 0; %s--)"), *Count, *Is, *Count, *Count)
-				: FString::Printf(TEXT("for (int32 %s = 0; %s < (%s).Num(); %s++)"), *Count, *Count, *Is, *Count));
-			First = Item->LinkedTo.Num() ? FString::Printf(TEXT("const %s %s = %s[%s];"), *TypeName(Item->PinType), *One, *Is, *Count) : FString();
+			const FString Each = bAfter ? FString::Printf(TEXT("Each%d"), Made) : Count, Is = Looped(Array);
+			KeepRound(Item, One, false);
+			KeepRound(Index, Count, bAfter);
+			if (bAfter)
+			{
+				Put(Node, Count + TEXT(" = 0;"));
+				First = Count + TEXT(" = ") + Each + TEXT("; ");
+			}
+			Put(Node, bBack ? FString::Printf(TEXT("for (int32 %s = (%s).Num() - 1; %s >= 0; %s--)"), *Each, *Is, *Each, *Each)
+				: FString::Printf(TEXT("for (int32 %s = 0; %s < (%s).Num(); %s++)"), *Each, *Each, *Is, *Each));
+			First += Item->LinkedTo.Num() ? FString::Printf(TEXT("const %s %s = %s[%s];"), *TypeName(Item->PinType), *One, *Is, *Each) : FString();
 		}
 	}
 	else
@@ -921,7 +943,8 @@ TArray<FPurrGraphWriter::FLine> FPurrGraphWriter::Whole(const UEdGraphNode* From
 	{
 		Begin(Asks->GetCommand());
 	}
-	Run(From->FindPin(S::PN_Then, EGPD_Output), {});
+	Root = From->FindPin(S::PN_Then, EGPD_Output);
+	Run(Root, {});
 	const TArray<FLine> After = Finish();
 	TArray<FString> Takes = More;
 	if (const FString Given = Params(From); !Given.IsEmpty())

@@ -122,6 +122,9 @@ void CheckTimelines(class UPurrMatch* Match, class UWorld* World);
 /** Macros, collapsed graphs, MultiGate and function libraries in a simulated graph. */
 void CheckMacros(class UPurrMatch* Match, class UWorld* World);
 
+/** What a graph reads of a loop once it's over (PurrSearchTest.cpp). */
+void CheckSearches(class UPurrMatch* Match, class UWorld* World);
+
 /** A loop of a graph that never ends: the match is over, and its node says why. */
 void CheckEndless(class UPurrMatch* Match, class UWorld* World);
 

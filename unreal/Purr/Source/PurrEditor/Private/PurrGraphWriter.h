@@ -46,7 +46,7 @@ struct FPurrGraphWriter
 	static const UTimelineTemplate* TimelineOf(const UK2Node_Timeline* Node);
 	static const UEdGraphNode* RunsAgain(const UTimelineTemplate* Its, const UEdGraphPin* From, TSet<const UEdGraphNode*>& Been);
 	static const UTimelineTemplate* TimelineGiven(const UEdGraphPin* Target, const UClass*& Class, const UK2Node_VariableGet*& Get);
-	static void Walk(const UEdGraphPin* Exec, TSet<const UEdGraphNode*>& Runs, TSet<const UEdGraphPin*>& Reads); // (PurrGraphReads.cpp)
+	static void Walk(const UEdGraphPin* Exec, TSet<const UEdGraphNode*>& Runs, TSet<const UEdGraphPin*>& Reads, const UEdGraphPin* Body = nullptr); // (PurrGraphReads.cpp)
 
 	/** A type as C++ has it, empty for one simulated code can't hold. */
 	static FString TypeName(const FEdGraphPinType& Type);
@@ -121,6 +121,11 @@ private:
 	const UEdGraphPin* RunEach(const UEdGraphNode* Node); // Maps and sets (PurrGraphContainers.cpp)
 	const UEdGraphPin* RunEntries(const class UK2Node_ForEachElementInEnum* Node); // An enum's
 	static const TCHAR* const EachTime; // Why a loop can't read what it's wired to
+	static bool IsLoop(const UEdGraphNode* Node);
+	static bool GoesThrough(const UEdGraphNode* Node, const UEdGraphPin*& Array, const UEdGraphPin*& Item, const UEdGraphPin*& Index); // An array, one way or the other
+	bool ReadAfter(const UEdGraphPin* Body, TConstArrayView<const UEdGraphPin*> Any) const; // Whether what isn't in this loop's body reads one of these
+	void KeepRound(const UEdGraphPin* Gives, const FString& Name, bool bAfter); // Name: a local of the loop's own, or bAfter, one there after it too
+	FString Looped(const UEdGraphNode* Node, const UEdGraphPin* Gives);      // What a loop gave, once its body is over
 	FString Looped(const UEdGraphPin* Pin);
 	void RunMapOrSet(const UK2Node_CallFunction* Node);
 	void RunArray(const UK2Node_CallFunction* Node);
@@ -225,6 +230,7 @@ private:
 	TArray<FString> Held; // The names of locals that hold what nodes gave
 	TMap<FString, FString> Types; // ...and their types, and those of what the event gives
 	TMap<const UEdGraphPin*, FString> Kept;
+	const UEdGraphPin* Root = nullptr;   // Where what's written begins
 	TArray<const UEdGraphNode*> Running; // To tell a graph that goes back to itself
 	TSet<const UEdGraphNode*> Ran;       // Every node this writer has run
 	TMap<const UEdGraphNode*, FString> Breaks; // Of the loops whose Break is wired: the local that says one was broken
