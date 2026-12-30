@@ -21679,9 +21679,13 @@ static void gen_parallel_call_at(gen *g, const stmt *s)
         if (s->offset) gen_expr(g, o, s->offset);
         else sb_put(o, "0");
         sb_put(o, ";\n");
+        stored_places places = {0};
+        sb taken = {0};
+        if (stored_place(g, &taken, s->value, &places)) line(g, o, "%s", taken.data);
         indent(g, o);
         sb_put(o, "purr_par_list_begin(&purr_pl, &(");
         gen_expr(g, o, s->value);
+        stored_place_done(&places);
         sb_printf(o, "), sizeof(%s), %d, purr_o, %lluu);\n", elem_ctype(list_elem(grid)), s->block[0],
                   (unsigned long long)(cost < 1000000u ? cost : 1000000u));
         const bool flat = flat_list_loop(s);

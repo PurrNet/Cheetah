@@ -14347,6 +14347,13 @@ static bool check_step_write(checker *c, const expr *target, const param *arg_of
             if (c->locals.items[i] == root->local) return true;
         }
     }
+    for (const expr *part = target; part->kind == E_MEMBER || part->kind == E_INDEX; part = part->object) {
+        if (!is_kept(part->object->type) || is_box(part->object->type)) continue;
+        diag_error(target->at, "this %s is an object the match has in another place too, and a parallel loop can't change one of those yet",
+                   type_name(part->object->type));
+        diag_note("do it in a 'for' loop, which runs in order");
+        return false;
+    }
     if (root && root->bind == BIND_LOCAL && root->local == loop && loop->query) {
         diag_error(target->at, "query row '" STR_FMT "' is read-only in a parallel loop", STR_ARG(root->name));
         diag_note("copy a component into a 'mut var', or send an event to the row's entity. In a view, a 'mut' binding "
@@ -16583,8 +16590,9 @@ static void check_parallel_query(checker *c, stmt *s, const type query)
 static void check_parallel(checker *c, stmt *s)
 {
     c->query_value = s->value->kind == E_NAME ? s->value : NULL;
-    const type grid = check_expr(c, s->value);
+    type grid = check_expr(c, s->value);
     c->query_value = NULL;
+    if (is_box(grid)) grid = open_box(c, s->value);
     if (grid.kind == TY_QUERY) {
         check_parallel_query(c, s, grid);
         return;
