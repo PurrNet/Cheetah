@@ -518,6 +518,8 @@ foreach(host IN ITEMS csharp godot web)
 endforeach()
 # A list's methods that take a block
 purr_e2e_test(list_blocks)
+# Loops in loops over long lists, which are in pieces, and short ones, which aren't
+purr_e2e_test(loops_in_loops)
 # The `machine` and `tree` statements those are lowered to
 purr_e2e_test(machines_and_trees
     PACKAGES BehaviorTrees "${PROJECT_SOURCE_DIR}/packages/behaviortrees/behaviortrees.purr"
