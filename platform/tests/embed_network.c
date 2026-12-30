@@ -2253,6 +2253,25 @@ PURR_TEST(embed_network_proves_who_its_player_is)
         PURR_CHECK(status().state == PURR_SESSION_OFFLINE && said(ends[i]));
         PURR_CHECK(bench.state.ask == PURR_EMBED_NETWORK_IDLE);
     }
+    // Left before the program has its proof: that comes late, and goes nowhere
+    purr_embed_authenticates(bench.e, PURR_EMBED_WHO_CHECKED);
+    for (uint32_t failed = 0; failed < 2; failed++) {
+        said_nothing_yet();
+        PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_JOIN, "over-there", 0u));
+        run(0.05);
+        PURR_CHECK(purr_embed_network_peer(bench.e, bench.state.serial, 0u, true));
+        bool wanted = false;
+        for (const double until = carrier.now + 5.0; !wanted && carrier.now < until; wanted = purr_embed_proof_wanted(bench.e)) {
+            purr_gate_update(gate, carrier.now);
+            step();
+        }
+        PURR_REQUIRE(wanted && purr_embed_request(bench.e, PURR_REQUEST_LEAVE, NULL, 0u));
+        run(0.1);
+        if (failed) purr_embed_prove_failed(bench.e, "Steam isn't running.");
+        else purr_embed_prove(bench.e, (const uint8_t *)"ticket 0", 8u);
+        run(0.1);
+        PURR_CHECK(status().state == PURR_SESSION_OFFLINE && status().reason == PURR_DISCONNECT_LEFT && !said("gone Denied"));
+    }
     bench_end();
     purr_gate_destroy(gate);
 }

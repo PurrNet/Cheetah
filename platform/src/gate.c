@@ -135,6 +135,9 @@ static bool keys(const uint8_t mine[32], const uint8_t their_public[65], const u
     return true;
 }
 
+// Its transport was closed, as the match was left: it asks nothing more, and an answer that comes now is too late
+static bool over(const purr_gate *g) { return !g || !g->carried; }
+
 // --- The host's side
 
 static void token_of(const purr_gate *g, const purr_address a, const uint64_t epoch, uint8_t token[TOKEN_BYTES])
@@ -316,7 +319,7 @@ static uint32_t host_takes(purr_gate *g, const purr_address from, const uint8_t 
 
 bool purr_gate_next(purr_gate *g, purr_gate_check *out)
 {
-    for (uint32_t i = 0; g && i < g->count; i++) {
+    for (uint32_t i = 0; !over(g) && i < g->count; i++) {
         gate_peer *p = &g->peers[i];
         if (p->state != PEER_READY) continue;
         p->state = PEER_CHECKING;
@@ -328,7 +331,7 @@ bool purr_gate_next(purr_gate *g, purr_gate_check *out)
 
 bool purr_gate_answer(purr_gate *g, const uint64_t id, const void *account, const uint32_t size, const char *message)
 {
-    for (uint32_t i = 0; g && id && i < g->count; i++) {
+    for (uint32_t i = 0; !over(g) && id && i < g->count; i++) {
         gate_peer *p = &g->peers[i];
         if (p->id != id) continue;
         if (p->state != PEER_CHECKING) return false;
@@ -478,14 +481,14 @@ static void joiner_takes(purr_gate *g, const uint8_t *data, const uint32_t size)
 
 bool purr_gate_asked(purr_gate *g)
 {
-    const bool asked = g && g->asked;
+    const bool asked = !over(g) && g->asked;
     if (asked) g->asked = false;
     return asked;
 }
 
 bool purr_gate_prove(purr_gate *g, const uint8_t *proof, const uint32_t size)
 {
-    if (!g || g->state != JOIN_MAKING) return false;
+    if (over(g) || g->state != JOIN_MAKING) return false;
     if (size > PURR_PROOF_BYTES || (size && !proof)) {
         join_out(g, "The login data is over 4,096 bytes. Send a shorter token instead.");
         return false;
@@ -506,7 +509,7 @@ bool purr_gate_prove(purr_gate *g, const uint8_t *proof, const uint32_t size)
 
 void purr_gate_fail(purr_gate *g, const char *message)
 {
-    if (g && g->state == JOIN_MAKING) join_out(g, message);
+    if (!over(g) && g->state == JOIN_MAKING) join_out(g, message);
 }
 
 const char *purr_gate_denied(const purr_gate *g) { return g && g->state == JOIN_OUT ? g->message : NULL; }

@@ -507,6 +507,39 @@ PURR_TEST(gate_a_host_of_matches_starts_none_for_a_player_it_denies)
     finish();
 }
 
+// A player who leaves while its program still makes the proof, and a host who does while its own checks one: what comes
+// of it is late, and goes nowhere
+PURR_TEST(gate_an_answer_that_comes_after_the_match_was_left_goes_nowhere)
+{
+    begin((purr_net_conditions){.latency = 0.02});
+    serve();
+    joiner *a = arrive(0, "ok:anna"), *b = arrive(1, "ok:bert");
+    a->silent = b->silent = true;
+    join(a, 0);
+    join(b, 0);
+    run(0.3);
+    PURR_REQUIRE(a->asked == 1 && b->asked == 1);
+    purr_client_destroy(a->client); // The session is gone, the gate is the program's still
+    purr_client_destroy(b->client);
+    a->client = b->client = NULL;
+    PURR_CHECK(!purr_gate_prove(a->gate, a->proof, a->size));
+    purr_gate_fail(b->gate, "Steam isn't running.");
+    run(0.3);
+    PURR_CHECK(!purr_gate_denied(a->gate) && !purr_gate_denied(b->gate) && checks == 0);
+
+    deaf = true;
+    join(arrive(2, "ok:carol"), 0);
+    join(arrive(3, "ok:dan"), 0);
+    run(0.5);
+    purr_gate_check check;
+    PURR_REQUIRE(purr_gate_next(door, &check));
+    purr_server_destroy(server);
+    server = NULL;
+    PURR_CHECK(!purr_gate_answer(door, check.id, "carol", 5, NULL));
+    PURR_CHECK(!purr_gate_next(door, &check)); // The other's proof was whole too
+    finish();
+}
+
 PURR_TEST(gate_another_build_is_told_before_anyone_is_asked)
 {
     begin((purr_net_conditions){.latency = 0.02});
