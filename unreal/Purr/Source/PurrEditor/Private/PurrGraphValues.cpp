@@ -39,6 +39,7 @@
 #include "K2Node_VariableGet.h"
 #include "K2Node_VariableSet.h"
 #include "Kismet/DataTableFunctionLibrary.h"
+#include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetArrayLibrary.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/KismetStringLibrary.h"
@@ -66,6 +67,38 @@ namespace
 	{
 		const FString Out = Said.IsEmpty() ? FString(TEXT("0")) : Said;
 		return Out.Contains(TEXT(".")) || Out.Contains(TEXT("e")) ? Out : Out + TEXT(".0");
+	}
+
+	// The match's own node for one of Unreal's, by the names both have in the graph: Match Line Trace By Channel for Line Trace
+	// By Channel. Nothing where it has none
+	FString OwnNode(const UFunction* Function)
+	{
+		auto Called = [](const UFunction* One)
+		{
+			const FString Its = One->GetMetaData(FBlueprintMetadata::MD_DisplayName);
+			return Its.IsEmpty() ? FName::NameToDisplayString(One->GetName(), false) : Its;
+		};
+		const FString Own = TEXT("Match ") + Called(Function);
+		for (const UClass* Nodes : { UPurrMatchNodes::StaticClass(), UPurrInputNodes::StaticClass() })
+		{
+			for (TFieldIterator<UFunction> It(Nodes, EFieldIteratorFlags::ExcludeSuper); It; ++It)
+			{
+				if (Called(*It) == Own)
+				{
+					return Own;
+				}
+			}
+		}
+		return FString();
+	}
+
+	// ...and for one that gives a time
+	const TCHAR* OwnTime(const FString& Name)
+	{
+		return Name == TEXT("GetWorldDeltaSeconds") ? TEXT("Match Delta Time")
+			: Name == TEXT("GetFrameCount") ? TEXT("Match Tick")
+			: Name == TEXT("GetRealTimeSeconds") ? TEXT("Match Unscaled Time")
+			: Name == TEXT("GetGameTimeInSeconds") || Name == TEXT("GetTimeSeconds") || Name == TEXT("GetUnpausedTimeSeconds") ? TEXT("Match Time") : nullptr;
 	}
 }
 
@@ -1034,7 +1067,8 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 				Whole = Whole.IsEmpty() ? One : FString::Printf(TEXT("(%s %s %s)"), *Whole, Sign, *One);
 			}
 		}
-		return Whole;
+		// What two Bytes add up to is a Byte in a graph, and an int32 in C++
+		return CastField<FByteProperty>(Function->GetReturnProperty()) ? TEXT("static_cast<uint8>(") + Whole + TEXT(")") : Whole;
 	}
 	if (!Form && IsMapOrSet(Of))
 	{
@@ -1043,8 +1077,20 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 	if (!Form && !bOwn && !bBody && !bShared)
 	{
 		const FString Said = Name.ToString();
+		const bool bSystem = Of == UKismetSystemLibrary::StaticClass(); // (a Widget has a Set Visibility too, which isn't the match's)
+		if (const FString Own = bSystem || Of == APlayerController::StaticClass() ? OwnNode(Function) : FString(); !Own.IsEmpty())
+		{
+			return Fail(Node, FString::Printf(TEXT("It asks this machine alone. Use %s, which asks the match."), *Own));
+		}
+		if (const TCHAR* Own = bSystem || Of == UGameplayStatics::StaticClass() ? OwnTime(Said) : nullptr)
+		{
+			return Fail(Node, FString::Printf(TEXT("It's this machine's time. Use %s, which is the same on every machine."), Own));
+		}
 		return Fail(Node, Of == UPurrInputNodes::StaticClass() ? TEXT("This machine sets its player's input: put Set Input in Event Tick, or after an input event. A simulated graph reads it from the Simulated Tick node that has the struct's name.")
 			: Said.Contains(TEXT("SpawnActor")) ? TEXT("Spawn with Match Spawn, so every machine has it.")
+			: Said == TEXT("PrintText") ? TEXT("The match has no Text. Use Print String.")
+			: bSystem && (Said.Contains(TEXT("TraceSingle")) || Said.Contains(TEXT("TraceMulti")) || Said.Contains(TEXT("Overlap")))
+				? TEXT("It asks this machine alone. The match has Match Line Trace By Channel and its like, and Match Sphere, Box and Capsule Overlap Actors.")
 			: Said.Contains(TEXT("TimeDilation")) || Said == TEXT("SetGamePaused") ? TEXT("That's this machine's alone. Use Match Set Time Scale, which slows the match down on every machine: 0 pauses it and 1 is its normal speed.")
 			: Said == TEXT("HasAuthority") || Said == TEXT("IsServer") || Said == TEXT("IsDedicatedServer") || Said == TEXT("IsStandalone")
 				? TEXT("Every machine runs this graph, and the server's is what counts. Draw what happens, with no branch for the server.")
@@ -1086,7 +1132,7 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 			{
 				Sets.Add(TEXT("{") + It->GetName() + TEXT("}"), Keep(Pin));
 			}
-			else if (Pin && Pin->LinkedTo.Num() && Pin != Given(Node))
+			else if (Pin && Pin->LinkedTo.Num() && Pin != Given(Node) && Name != TEXT("Map_Find")) // (Out reads its Value by itself)
 			{
 				return Fail(Node, FString::Printf(TEXT("A simulated graph can't have its '%s'."), *Pin->GetDisplayName().ToString()));
 			}

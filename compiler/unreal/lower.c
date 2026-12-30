@@ -3416,10 +3416,10 @@ static value vector_call(lowering *l, const expr *call, const value v, const str
     if (str_eq_c(n, "SizeSquared") || str_eq_c(n, "SquaredLength") || str_eq_c(n, "SizeSquared2D")) return made(text("Math.LengthSq(%s)", s), &t_float);
     if (str_eq_c(n, "GetSafeNormal") || flat) {
         if (!takes(l, call, 0, 1)) return lost(l);
-        const bool two = flat || v.type->kind == K_VEC2;
-        char *const its = text("UnrealSafeNormal%s(%s, %s)", two ? "2D" : "", s, call->args.count ? arg(l, call, 0, &t_float) : SHORTEST);
+        char *const its = text(flat ? "UnrealSafeNormal(float3(%s, 0), %s)" : v.type->kind == K_VEC2 ? "UnrealSafeNormal2D(%s, %s)" : "UnrealSafeNormal(%s, %s)", s,
+            call->args.count ? arg(l, call, 0, &t_float) : SHORTEST);
         unreal_sum_need(its, &l->sums);
-        return flat ? made(text("float3(%s, 0)", its), &t_vec3) : made(its, v.type);
+        return made(its, v.type);
     }
     if (str_eq_c(n, "IsZero")) return made(text("(%s == default)", wrap(v)), &t_bool);
     SAY(l, call->at, "PUE0002: simulated code can't call " STR_FMT "::" STR_FMT, STR_ARG(v.type->name), STR_ARG(n));
@@ -3428,12 +3428,20 @@ static value vector_call(lowering *l, const expr *call, const value v, const str
     return lost(l);
 }
 
-// Way.Normalize(): a vector's of length 1, a rotation's angles within half a turn. A vector too short to have a way stays as it is
+// An FQuat of length 1. One that's too short to be is no turn
+static char *unit_quat(lowering *l, const expr *call, const value on)
+{
+    char *const its = text("UnrealSafeTurn(%s, %s)", on.s, call->args.count ? arg(l, call, 0, &t_float) : SHORTEST);
+    unreal_sum_need(its, &l->sums);
+    return its;
+}
+
+// Way.Normalize(): a vector's of length 1, a rotation's angles within half a turn. Too short to have a way, an FVector stays as it is and an FVector2D is 0
 static value normalize_call(lowering *l, const expr *call, const value on)
 {
     const bool turn = on.type->kind == K_TURN, way = !turn && on.type->kind != K_QUAT;
     if (!takes(l, call, 0, turn ? 0 : 1) || !can_change(l, call->a->a, on)) return lost(l);
-    char *const to = text(turn ? "UnrealNormalized(%s)" : "Math.Normalize(%s)", on.s);
+    char *const to = on.type->kind == K_QUAT ? unit_quat(l, call, on) : text(turn ? "UnrealNormalized(%s)" : "Math.Normalize(%s)", on.s);
     unreal_sum_need(to, &l->sums);
     const char *does = way ? text("Math.LengthSq(%s) > %s", on.s, call->args.count ? arg(l, call, 0, &t_float) : SHORTEST) : NULL;
     if (way && l->line != call) {
@@ -3442,7 +3450,7 @@ static value normalize_call(lowering *l, const expr *call, const value on)
         does = name;
     }
     write_to(l, on);
-    put_change(l, call->at, on, "", way ? text(" = %s ? %s : %s", does, to, on.s) : text(" = %s", to));
+    put_change(l, call->at, on, "", way ? text(" = %s ? %s : %s", does, to, on.type->kind == K_VEC2 ? "float2(0)" : on.s) : text(" = %s", to));
     return !way || l->line == call ? made("", &t_void) : (value){.s = (char *)(uintptr_t)does, .type = &t_bool, .simple = true};
 }
 
@@ -3958,7 +3966,7 @@ static value lower_call(lowering *l, const expr *e)
             const unreal_sum *sum = unreal_sum_of(str_from("FQuat."), n);
             if (sum) return sum_call(l, e, sum, on.s);
             if (str_eq_c(n, "Rotator") && takes(l, e, 0, 0)) return turn_made(l, on.s);
-            if (str_eq_c(n, "GetNormalized") && takes(l, e, 0, 0)) return made(text("Math.Normalize(%s)", on.s), &t_quat);
+            if (str_eq_c(n, "GetNormalized") && takes(l, e, 0, 1)) return made(unit_quat(l, e, on), &t_quat);
             if (str_eq_c(n, "RotateVector") && takes(l, e, 1, 1)) return made(text("Math.Rotate(%s, %s)", on.s, arg(l, e, 0, &t_vec3)), &t_vec3);
             if (str_eq_c(n, "Inverse") || str_eq_c(n, "GetInverse")) return made(text("Math.Inverse(%s)", on.s), &t_quat);
             if (str_eq_c(n, "Vector") || str_eq_c(n, "GetForwardVector")) return made(text("Math.Rotate(%s, float3(1, 0, 0))", on.s), &t_vec3);
