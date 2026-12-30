@@ -18,6 +18,7 @@ static void asks(lowering *l, const field *f)
 {
     asks_collider(l, f);
     asks_scene(l, f);
+    if (!l->avoids && of_avoidance(l, f)) l->avoids = l->grew = true;
     if (!holds_plain(f->type)) return;
     l->grew |= !f->asked || !l->plains;
     ((field *)(uintptr_t)f)->asked = l->plains = true;

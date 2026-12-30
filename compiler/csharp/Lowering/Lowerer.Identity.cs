@@ -617,15 +617,16 @@ namespace PurrNet.Cheetah.CSharp
             }
             // Only a handler waits: a system and a view run to their end each tick or frame, and a command in the
             // tick it arrives in
-            if (kinds[0] != "On" && kinds[0] != "OnChanged" && IsEnumerator(m.ReturnType))
+            bool velocity = HearsVelocity(m); // (a tick of its own: Unity.Agents)
+            if ((kinds[0] != "On" && kinds[0] != "OnChanged" || velocity) && IsEnumerator(m.ReturnType))
             {
-                Report(method.ReturnType, "PCS0508", $"`{m.Name}` is a coroutine, and a [{kinds[0]}] method can't wait. " + (kinds[0] == "View"
+                Report(method.ReturnType, "PCS0508", $"`{m.Name}` is a coroutine, and {(velocity ? "an [On<Events.VelocityComputed>]" : $"a [{kinds[0]}]")} method can't wait. " + (kinds[0] == "View"
                     ? "Remove [View] and start it from plain C#."
                     : "Make it `void` and start a coroutine in it: `StartCoroutine(M());`."));
                 return;
             }
             // (A [View] that waits isn't run again until it is done: Identity.Views, native-views.md)
-            bool mayWait = kinds[0] == "On" || kinds[0] == "OnChanged" || kinds[0] == "View";
+            bool mayWait = kinds[0] == "On" && !velocity || kinds[0] == "OnChanged" || kinds[0] == "View";
             if (!m.ReturnsVoid && !(mayWait && IsTask(m.ReturnType, out var value) && value == null))
             {
                 Report(method.ReturnType, "PCS0012", mayWait
@@ -645,7 +646,7 @@ namespace PurrNet.Cheetah.CSharp
                     Command(method, m);
                     break;
                 default:
-                    Entry(method, m, kinds[0] == "Simulate" ? "system" : (kinds[0] == "On" || kinds[0] == "OnChanged") ? "event" : "view");
+                    Entry(method, m, kinds[0] == "Simulate" || velocity ? "system" : (kinds[0] == "On" || kinds[0] == "OnChanged") ? "event" : "view");
                     break;
             }
         }

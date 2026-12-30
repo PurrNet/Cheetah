@@ -497,6 +497,7 @@ var _views_script: GDScript
 var _shown_unplayed := {}
 ## Extra event names from godot.json (e.g. C# [On<T>, Local] events) that view_want should deliver
 var _extra_events: Array = []
+var _csharp_safe := false   # ...and whether some C# hears how an agent's node is to go (_hear_safe)
 ## What the simulation's code asks of the player's camera and screen (godot.json's `screen`):
 ## the sampler worked out each frame, the local singleton it fills, its numbers, and whether the missing camera was said
 var _screen_script: GDScript
@@ -1124,6 +1125,9 @@ func want_event(event_name: String) -> void:
 # An event some class hears, by the match's own name for it: C# says Events.Hit2D by its type's
 func _hear_also(event_name: String) -> void:
 	var heard := event_name
+	if event_name in [AGENT_SAFE, "PurrNet.Cheetah.Events+VelocityComputed"]:
+		_csharp_safe = true
+		return
 	if event_name.begins_with("PurrNet.Cheetah.Events+"):
 		for names: Dictionary in [CSHARP_CONTACTS, CSHARP_AGENT]:
 			var its = names.find_key(event_name.trim_prefix("PurrNet.Cheetah.Events+"))
@@ -3000,6 +3004,8 @@ const AGENT_SIGNALS := {"Navigation.PathChanged": "path_changed", "Navigation.Wa
 	"Navigation.TargetReached": "target_reached", "Navigation.PathFinished": "navigation_finished"}
 const CSHARP_AGENT := {"Navigation.PathChanged": "PathChanged", "Navigation.WaypointReached": "WaypointReached",
 	"Navigation.TargetReached": "TargetReached", "Navigation.PathFinished": "NavigationFinished"}
+# ...and the one of its signals that is no event: what hears it in the match runs as a tick does (_hear_safe)
+const AGENT_SAFE := "Navigation.VelocityComputed"
 const WORLD_SIGNALS := {"PlayerJoined": "player_joined", "PlayerLeft": "player_left"}   # Simulated's
 const ENTITY_SIGNALS := {"Spawned": "spawned", "Destroyed": "destroyed", "Shown": "shown", "Hidden": "hidden"}   # the simulated bases'
 
@@ -3385,6 +3391,27 @@ func _call_systems(handlers: Array, args: Array, predicted: bool, verified: bool
 		if (verified if handler[1] else predicted):
 			var count := int(handler[2])
 			handler[0].callv(args if count == args.size() else args.slice(args.size() - count) if changed else args.slice(0, count))
+
+
+# How each agent's node is to go, told every frame to what hears it here: a plain script, a `@local` function, a static one
+func _hear_safe() -> void:
+	var by_node: Dictionary = _system_signals.get("PurrNavigationAgent3D.velocity_computed", {})
+	for agent: Node in get_tree().get_nodes_in_group(&"_purr_agents"):
+		var sig := &"velocity_computed" if agent.has_signal(&"velocity_computed") else &"VelocityComputed"
+		var node := agent.get_parent()
+		if not _csharp_safe and not agent.has_connections(sig) and not by_node.has(node):
+			continue
+		var safe = _agents.safe(agent)
+		if safe == null:
+			continue
+		if by_node.has(node):
+			_call_systems(by_node[node], [safe], true, false, false)
+		agent.emit_signal(sig, safe)
+		if _csharp_safe:
+			var comps = _slot_comp_nodes[_slot_of[node.get_instance_id()]]
+			for heard: Variant in [node] + (comps if comps != null else []):
+				if is_instance_valid(heard) and heard.has_method(&"_PurrDispatchEvent"):
+					heard.call(&"_PurrDispatchEvent", "VelocityComputed", {"SafeVelocity": safe}, true, false)
 
 
 func _emit_heard(on: Object, sig: String, args: Array, predicted: bool, verified: bool) -> void:
@@ -4017,6 +4044,7 @@ func _frame_after(delta: float, poll_us: int) -> void:
 				request(one[0], one[1], one[2])
 	if step[23]:
 		_hear_session()
+	_hear_safe()
 	for slot in _frame_views:
 		for view in _frame_views[slot]:
 			if view[1]:

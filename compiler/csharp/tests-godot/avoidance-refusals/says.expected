@@ -1,0 +1,4 @@
+PCS0106 because it runs by itself once the agent's `Velocity` is set, with `AvoidanceEnabled` off too >> Set `Velocity` in place of this call
+PCS0533 because only an agent creates it
+PCS0519 must be on an instance method of the agent's node >> Move it to the node's class
+PCS0519 there is nothing confirmed to wait for >> Remove [Verified]

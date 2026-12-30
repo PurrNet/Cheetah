@@ -2386,9 +2386,7 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 # What a function of this node handles in the match, as the script names it: [what, the signal to emit or
 # ""], [] for a function that handles nothing
 func _handled_by(fn: String) -> Array:
-	if info.is_empty():
-		return []
-	for b in info.get("bindings", []):
+	for b in (info if not info.is_empty() else lower._systems.get(fclass, {})).get("bindings", []):
 		if b.get("fn", "") != fn:
 			continue
 		var sig: String = b.get("sig_name", "")
@@ -5257,6 +5255,9 @@ func _called(e: Dictionary) -> Array:
 			err(e, "PGD0020", "`%s` isn't in the match. %s" % [name, NOT_THERE[name]])
 			return ["", ""]
 		var heard := _handled_by(name)
+		if not heard.is_empty() and heard[0] == "`%s.%s`" % [PurrLowerAgent.TYPE, PurrLowerAgent.SAFE]:
+			err(e, "PGD0021", "`%s` handles %s, so the match calls it, not code. Set the agent's `velocity` whether it avoids others or not: `%s` runs either way, and with that one as it is where it doesn't." % [name, heard[0], name])
+			return ["", ""]
 		if not heard.is_empty():
 			var helper_name := name.trim_prefix("_")
 			err(e, "PGD0021", "`%s` handles %s, so the match calls it, not code. %sove what it does into a helper function both call (`func %s() -> void:`)." % [
@@ -5934,6 +5935,14 @@ func _own_call(e: Dictionary, name: String) -> Array:
 			continue
 		var ci: Dictionary = lower._classes[cls]
 		var copy: Dictionary = ci.copies.get(name, {})
+		if lower.hears_velocity(cls, name):
+			var its: Dictionary = copy if not copy.is_empty() else lower._nearest([cls], name)
+			if its.is_empty():
+				continue
+			called[name] = true
+			if not planning:
+				lower._want_super(cls, its)
+			return _helper_call(e, its, cls, "%s_%s_Super" % [cls, name])
 		if not copy.is_empty() and not ci.cmd_names.has(name) and not name.begins_with("_") and not ci.bound_sim.has(name):
 			called[name] = true
 			return _helper_call(e, copy, cls)

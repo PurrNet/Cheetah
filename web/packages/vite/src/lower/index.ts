@@ -13,7 +13,7 @@ import {
     Code, floatText, intText, madeOf, maker, purrText, SUPPORT, textOf, zeroOf, type Compile, type Context,
 } from "./code.js";
 import {
-    heardByEach, problemAt, purrLocal, purrType, purrTypeName, purrWord, sameType, schemaName, viewCallEvent, viewCallRoot,
+    heardByEach, OWN_ENUMS, ownEnumNames, problemAt, purrLocal, purrType, purrTypeName, purrWord, sameType, schemaName, viewCallEvent, viewCallRoot,
     type Problem, type PType, type Shown, type SimClass, type SimEntity, type SimField, type SimMethod, type SimParam,
     type SimPlain, type SimStruct, type SimTreeNode,
 } from "./model.js";
@@ -1120,19 +1120,10 @@ class Writer {
             if (text === "VisibilityGroup.none") return null;
             return refuse("VisibilityGroup.none");
         }
-        case "navPathStatus": {
-            const text = node.getText().replace(/\s+/g, "");
-            if (text === "PathStatus.Complete" || text === "Navigation.PathStatus.Complete") return null;
-            if (text === "PathStatus.Partial" || text === "Navigation.PathStatus.Partial") return "Navigation.PathStatus.Partial";
-            if (text === "PathStatus.Invalid" || text === "Navigation.PathStatus.Invalid") return "Navigation.PathStatus.Invalid";
-            return refuse("PathStatus.Complete, PathStatus.Partial or PathStatus.Invalid");
-        }
-        case "behaviorStatus": {
-            const text = node.getText().replace(/\s+/g, "");
-            if (text === "BehaviorStatus.Running") return null;
-            if (text === "BehaviorStatus.Success") return "BehaviorTrees.Status.Success";
-            if (text === "BehaviorStatus.Failure") return "BehaviorTrees.Status.Failure";
-            return refuse("BehaviorStatus.Running, BehaviorStatus.Success or BehaviorStatus.Failure");
+        case "navPathStatus": case "navAvoidance": case "behaviorStatus": {
+            const own = OWN_ENUMS[type.k], [on, name = ""] = node.getText().replace(/\s+/g, "").replace(/^Navigation\./, "").split(".");
+            if (on !== own.said || !Object.hasOwn(own.names, name)) return refuse(`${own.said}.${ownEnumNames(own)}`);
+            return name === Object.keys(own.names)[0] ? null : `${own.purr}.${own.names[name]}`;
         }
         default:
             return refuse("a literal value");

@@ -279,6 +279,9 @@ namespace PurrNet.Cheetah.CSharp
                 // `ball.radius++;` (Unity.Physics.Sizes)
                 case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && ColliderStep(one) is string grown:
                     return grown;
+                // `agent.avoidancePriority++;` (Unity.Agents)
+                case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && AgentStep(one) is string stepped:
+                    return stepped;
                 case PrefixUnaryExpressionSyntax u when u.IsKind(SyntaxKind.BitwiseNotExpression) && FlagsOf(u.Operand) is INamedTypeSymbol flags && !TakesBits(flags):
                     return FlagsRefused(u, "~", flags);
                 // `-2147483648` is an int in C#, and a long written so in the simulation's code: the lowest int, as
@@ -867,6 +870,8 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     Report(call, "PCS0106", Has(method, "View")
                         ? $"`{method.Name}` is a [View] method, which runs every frame by itself. Remove this call." // (a helper would be simulated code, which PCS0548 sends back to a [View])
+                        : HearsVelocity(method)
+                        ? $"`{method.Name}` can't be called directly, because it runs by itself once the agent's `Velocity` is set, with `AvoidanceEnabled` off too. Set `Velocity` in place of this call."
                         : $"`{method.Name}` can't be called directly, because the simulation runs [Simulate], [On<T>], [OnChanged], [View] and [Command] methods. Move the shared code to a helper method.");
                     return "default";
                 }

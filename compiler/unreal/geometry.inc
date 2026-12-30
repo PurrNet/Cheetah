@@ -411,6 +411,7 @@ static value own_call(lowering *l, const expr *call, const method *m, const valu
         return lost(l);
     }
     if (on && !m->constant && !can_change(l, call->a->a, *on)) return lost(l);
+    if (on && !m->constant) sets_avoids(l, call->a->a, *on, ""); // Movement->GroupsToAvoid.SetGroup(1)
     if (!m->owner->shared) own_need(l, m->purr);
     if (m->returns->kind == K_STRUCT) use(l, m->returns->of);
     words given = {0};

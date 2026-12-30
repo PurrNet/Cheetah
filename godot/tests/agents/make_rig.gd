@@ -1,5 +1,5 @@
 ## How rig.tscn and crew.tscn were made: ground baked round walls, a pool of mud, a ledge no one can get to, who walks it, and a
-## raft whose ground code makes, with a rider in the scene and one that code makes. Run again in a project with the addon and this folder at res://tests/agents, and commit what it writes:
+## raft whose ground code makes, with a rider in the scene and one that code makes. And who meets whom off the ground. Run again in a project with the addon and this folder at res://tests/agents, and commit what it writes:
 ##   godot --headless --path <project> --script res://tests/agents/make_rig.gd
 ## (without the unique_id that a newer Godot gives each node)
 extends SceneTree
@@ -56,12 +56,32 @@ func _initialize() -> void:
 	rider.position = Vector3(98, 5.5, 38)
 	rider.raft = raft
 	_agent(rider, {"target_desired_distance": 0.2, "path_desired_distance": 0.2})
+	# Two of each at each other, where only they are near enough to see each other
+	for i in 2:
+		var way := Vector3(12 - 24 * i, 0, 0)
+		var aside := Vector3(0, 0, 0.1 * i)
+		var wide := {"avoidance_enabled": true, "radius": 0.75, "neighbor_distance": 10.0, "max_neighbors": 3, "time_horizon_agents": 2.0}
+		_passer("Meets%d" % i, Vector3(200, 0, 0) + aside, way, wide)
+		_passer("Through%d" % i, Vector3(300, 0, 0), way, {})
+		_passer("Yields" if i else "Keeps", Vector3(400, 0, 0) + aside, way, {"avoidance_enabled": true, "avoidance_priority": 1.0 - 0.5 * i})
+		_passer("Unseen%d" % i, Vector3(500, 0, 0), way, {"avoidance_enabled": true, "avoidance_layers": 2, "avoidance_mask": 4})
+		var flyer := _add(Node3D.new(), "Flyer%d" % i, _root) as Node3D
+		flyer.set_script(load(HERE + "flyer.gd"))
+		flyer.position = Vector3(600, 10 + 0.1 * i, 0) - way / 2
+		flyer.to = Vector3(600, 10, 0) + way / 2
+		_agent(flyer, {"avoidance_enabled": true, "use_3d_avoidance": true, "keep_y_velocity": false})
+	var stroller := _add(CharacterBody3D.new(), "Stroller", _root) as CharacterBody3D
+	stroller.set_script(load(HERE + "stroller.gd"))
+	stroller.position = Vector3(700, 0, 0)
+	_add(CollisionShape3D.new(), "Shape", stroller).set("shape", CapsuleShape3D.new())
+	_agent(stroller, {"avoidance_enabled": true})
 	var watch := Node.new()
 	watch.name = "Watch"
 	_root.add_child(watch)
 	watch.owner = _root
 	watch.set_script(load(HERE + "watch.gd"))
 	watch.walker = _root.get_node("Fine")
+	watch.meets = _root.get_node("Meets0")
 	var packed := PackedScene.new()
 	packed.pack(_root)
 	ResourceSaver.save(packed, HERE + "rig.tscn")
@@ -107,6 +127,14 @@ func _walker(name: String, at: Vector3, goals: Array, settings: Dictionary) -> N
 	walker.goals = PackedVector3Array(goals)
 	_agent(walker, settings)
 	return walker
+
+
+func _passer(name: String, about: Vector3, way: Vector3, settings: Dictionary) -> void:
+	var passer := _add(Node3D.new(), name, _root) as Node3D
+	passer.set_script(load(HERE + "passer.gd"))
+	passer.position = about - way / 2
+	passer.to = about + way / 2
+	_agent(passer, settings)
 
 
 func _box(into: NavigationMeshSourceGeometryData3D, at: Vector3, size: Vector3) -> void:
