@@ -1651,6 +1651,7 @@ typedef struct connection {
     uint32_t hear_count;
     double hears_until;    // ...which it says again and again
     purr_packet_credit packets; // What the server passes on of its own
+    uint64_t packet_had; // The last packet that named it, of the server's packets_named
     share_stream share; // The tools' messages with it (purr_session_share)
 
     // The world it's being sent
@@ -2327,6 +2328,7 @@ struct purr_server {
     purr_player_set admitted; // Players of a sharded world it takes though closed (purr_server_admit)
     bool carries;             // Its players' packets are for other servers' too (purr_server_carry_packets)...
     purr_writer carried;      // ...and these, each its size, its sender and what they sent, wait to be taken to them
+    uint64_t packets_named;   // How many packets have named whom they're for
     // Its players on transports[0] (`local`) are its session's own, whose
     // worlds are its own (purr_client.mirror): nothing is sent or worked out
     // for them that only a world of their own would need (mirrors)
@@ -4501,7 +4503,7 @@ static bool packet_whole(const purr_server *s, purr_reader *r)
     return !all.failed && all.size - all.at <= PURR_PACKET_BYTES;
 }
 
-// ...to those of this server's players who hear it
+// ...to those of this server's players who hear it, once to each however often it names them
 static void pass_packet(purr_server *s, const uint32_t from, purr_reader *r)
 {
     const uint32_t type = purr_read_u32(r), count = purr_read_varint(r);
@@ -4510,7 +4512,13 @@ static void pass_packet(purr_server *s, const uint32_t from, purr_reader *r)
     const uint8_t *bytes = r->data + r->at;
     const uint32_t size = r->size - r->at;
     if (!count) for (uint32_t i = 0; i < s->players; i++) pass_to(s, from, i, type, bytes, size);
-    for (uint32_t i = 0; i < count; i++) pass_to(s, from, purr_read_varint(&named), type, bytes, size);
+    if (count) s->packets_named++;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t player = purr_read_varint(&named);
+        if (s->connections[player].packet_had == s->packets_named) continue;
+        s->connections[player].packet_had = s->packets_named;
+        pass_to(s, from, player, type, bytes, size);
+    }
 }
 
 static void on_packet(purr_server *s, connection *c, purr_reader *r)
