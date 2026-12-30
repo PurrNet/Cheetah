@@ -202,6 +202,35 @@ namespace PurrNet.Cheetah.CSharp
             return Refused(m, $"`Godot.{type}.{name}` isn't supported in simulated code. Use `PurrNet.Cheetah.Math`, or move this to `[View]` or `View(() => ...)`.");
         }
 
+        // What GD's prints log: what Godot has before the values and between them (the addon's PRINTS for GDScript). null for any other
+        string GodotPrinted(InvocationExpressionSyntax call, string name)
+        {
+            var (before, between) = name switch
+            {
+                "Print" or "PrintRich" => ("", ""),
+                "PrintS" => ("", " "),
+                "PrintT" => ("", "\\t"),
+                "PrintErr" or "PushError" => ("Error: ", ""),
+                "PushWarning" => ("Warning: ", ""),
+                _ => (null, null),
+            };
+            if (before == null)
+                return null;
+            var parts = new List<string>();
+            if (before.Length > 0)
+                parts.Add("\"" + before + "\"");
+            var values = call.ArgumentList.Arguments.Select(a => Strip(a.Expression)).ToList();
+            foreach (var value in values)
+            {
+                if (between.Length > 0 && value != values[0])
+                    parts.Add("\"" + between + "\"");
+                string text = Expression(value);
+                bool isText = model.GetTypeInfo(value).Type?.SpecialType == SpecialType.System_String;
+                parts.Add(!isText ? Logged(value, text) : values.Count == 1 && before.Length == 0 || value is InterpolatedStringExpressionSyntax ? text : Operand(value, text));
+            }
+            return "Debug.Log(" + (parts.Count == 0 ? "\"\"" : string.Join(" + ", parts)) + ")";
+        }
+
         string GodotCall(InvocationExpressionSyntax call, IMethodSymbol method)
         {
             string type = method.ContainingType.Name;
@@ -211,11 +240,11 @@ namespace PurrNet.Cheetah.CSharp
 
             if (type == "GD")
             {
+                if (GodotPrinted(call, name) is string line)
+                    return line;
                 var args = call.ArgumentList.Arguments.Select(a => Expression(a.Expression)).ToList();
                 switch (name)
                 {
-                    case "Print":
-                        return "Debug.Log(" + string.Join(" + ", args) + ")";
                     case "Randf":
                         return "Random.NextFloat()";
                     case "Randi":

@@ -286,6 +286,10 @@ namespace Godot
     public static class GD
     {
         public static void Print(params object[] what) { }
+        public static void PrintS(params object[] what) { }
+        public static void PrintT(params object[] what) { }
+        public static void PrintRich(params object[] what) { }
+        public static void PrintErr(params object[] what) { }
         // The errors pushed, which a test of the bridge reads (GodotBridgeTest): Godot's own GD keeps no such list
         public static readonly System.Collections.Generic.List<string> PushedErrors = new System.Collections.Generic.List<string>();
         public static void PushError(params object[] what) { PushedErrors.Add(string.Concat(what)); }
