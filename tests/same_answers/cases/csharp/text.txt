@@ -34,7 +34,7 @@ public class It
         string a = string.Format("{0} or {1}, {0}", price, other), b = string.Concat(price, " and ", other), c = string.Join(", ", price, other, 3); Say($"{a}|{b}|{c}");
         var text = new System.Text.StringBuilder(); text.Append(price).Append('/').Append(other); text.AppendFormat(" {0}", price); Say($"{text.ToString()}");
         var all = new List<ItPrice> { price, other }; var row = new ItPrice[2]; row[1] = price;
-        string d = string.Join(" ", all), e = string.Join("+", all.Where(p => p.coins > 5)), f = string.Join(";", row); Say($"{d}|{e}|{f}");
+        string d = string.Join(" ", all), e = string.Join("+", all.Where(p => p.coins > 5)), f = string.Join(";", row), g = string.Join("/", new[] { price, other }), h = string.Join("", new[] { 1, price.coins }); Say($"{d}|{e}|{f}|{g}|{h}");
     }
 }
 
