@@ -68,10 +68,8 @@ Welding joins only vertices whose normals, uvs and tangents are equal as well as
 by one (each with uvs from 0 to 1) never weld. A navigation mesh needs no weld: it joins triangles where their corners
 meet ([A grid with blocked cells](navigation.md#a-grid-with-blocked-cells)).
 
-A triangle's front is the side from which its corners go counterclockwise.
-
-The engine draws the clockwise side as the front: to draw the mesh on this machine, read each triangle's indices
-backwards. Don't turn the mesh over for this: that turns its normals too, and it's lit from the wrong side.
+A triangle's front is the side from which its corners go counterclockwise. Godot draws the clockwise side as the front:
+to draw the mesh on this machine, read each triangle's indices backwards, and keep its normals as they are.
 
 ## The mesh as a collider
 
