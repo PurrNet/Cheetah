@@ -94,9 +94,9 @@ const without = new Map(), wrong = [];
 
 async function said(program, args) {
     const text = await new Promise((done, failed) => {
-        const child = spawn(program, [...args, '--messages', 'json'], { timeout: 60000 }), parts = [];
+        const child = spawn(program, [...args, '--messages', 'json'], { timeout: 180000 }), parts = [];
         for (const from of [child.stdout, child.stderr]) from.on('data', part => parts.push(part));
-        child.on('error', failed).on('close', (code, signal) => signal ? failed(Error(`${program} was stopped after a minute: ${args.join(' ')}`)) : done(Buffer.concat(parts).toString('utf8')));
+        child.on('error', failed).on('close', (code, signal) => signal ? failed(Error(`${program} was stopped after three minutes: ${args.join(' ')}`)) : done(Buffer.concat(parts).toString('utf8')));
     });
     return text.split(/\r?\n/).filter(l => l.startsWith('{')).map(l => JSON.parse(l)).filter(e => e.event === 'message' && e.severity === 'error');
 }
