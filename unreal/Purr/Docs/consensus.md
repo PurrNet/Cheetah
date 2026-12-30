@@ -6,6 +6,19 @@ In a Consensus room, **every player is a client**. The relay runs the clock and 
 same set of inputs for everyone. Each machine predicts its own actions, then corrects its simulation if
 the agreed inputs differ. The person who created the room can leave and everyone else can keep playing.
 
+## Show the room's region
+
+Everyone in a room can read where it is, whether they opened it or joined it by its code:
+
+```cpp
+Label->SetText(FText::FromString(Match->GetRegion()));    // "france"
+```
+
+In Blueprint it's **Get Region**, on the **Purr Match** subsystem.
+
+- **After a join it can come a moment later** than the room's code, so read it each frame.
+- **It's empty in any other match**: your own while no room is open, a Player Hosted one, a dedicated server's and a replay.
+
 ## Late joiners
 
 Someone who joins a match under way has to get its state from somewhere. If another player simply sent theirs, a cheater

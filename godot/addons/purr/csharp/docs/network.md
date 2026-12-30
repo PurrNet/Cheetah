@@ -169,6 +169,7 @@ public partial class PlayerList : Label
 - **In simulated code**, use the match's own events: [Events](events.md).
 
 A guest can read the joined code in `Session.room` (C# `Session.Room`) once connected. Use it for the room label.
+In a Consensus room, `Session.region` (C# `Session.Region`) is [where the room is](consensus.md#show-the-rooms-region).
 A solo match can have an empty code. `Session.join` returns `true` once the join is asked for, not once it worked: await
 `Session.join_async` (C# `Session.JoinAsync`) for that.
 

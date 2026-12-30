@@ -65,6 +65,7 @@ namespace PurrNet.Cheetah.Unity
         public void KeepTicks() { }
         public bool running => false;
         public string room => "";
+        public string roomRegion => "";
         public int ping => 0;
         public string message => "";
 

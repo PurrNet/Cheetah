@@ -39,6 +39,7 @@ uint32_t lay_socket_receive(lay_socket *s, void *out, uint32_t capacity);
 // Closes it behind what was sent: true once the relay heard all of it, or with `now` whatever it heard, and it's freed
 bool lay_socket_finish(lay_socket *s, bool now);
 double lay_now(void); // Seconds
+extern double lay_leave_seconds; // How long the goodbye of a room left has to reach the relay: longer in tests, whose machine can be busy
 // Why this program can make no secure connection at all, whatever it asks, in words, and NULL where it can
 const char *lay_insecure(void);
 // The balancer's address and the project's public key, "" for none (rooms.c's, or the page's)

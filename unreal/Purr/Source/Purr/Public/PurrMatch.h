@@ -362,6 +362,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Session")
 	FString GetRoom() const;
 
+	/**
+	 * Where this match's Consensus room is, like "france", for everyone in it. Empty in any other match, and in none. After a
+	 * join it can take a moment to be known.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Cheetah|Session")
+	FString GetRegion() const;
+
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Session")
 	EPurrSessionState GetState() const;
 

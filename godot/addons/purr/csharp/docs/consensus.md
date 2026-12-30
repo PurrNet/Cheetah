@@ -42,6 +42,17 @@ Session.Leave();
 - **Exporting on a build machine**: set `PURR_CONSENSUS_PUBLISHER_TOKEN` to the token on your project's Relay page.
 - **Another build**: everyone in a room runs the same one. Export again after you change the simulation.
 
+## Show the room's region
+
+Everyone in a room can read where it is, whether they opened it or joined it by its code:
+
+```csharp
+label.Text = Session.Region;                 // "france"
+```
+
+- **After a join it can come a moment later** than the room's code, so read it each frame.
+- **It's empty in any other match**: your own while no room is open, a Player Hosted one, a dedicated server's and a replay.
+
 ## Late joiners
 
 Someone who joins a match under way has to get its state from somewhere. If another player simply sent theirs, a cheater

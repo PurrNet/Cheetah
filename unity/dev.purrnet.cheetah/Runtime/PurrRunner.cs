@@ -282,6 +282,18 @@ namespace PurrNet.Cheetah.Unity
             }
         }
 
+        /// <summary>
+        /// Where the match's Consensus room is, like "france", for everyone in it. "" in any other match, and in none. After
+        /// a join it can take a moment to be known. <see cref="region"/> is the setting for where new rooms open.
+        /// </summary>
+        public string roomRegion
+        {
+            get
+            {
+                fixed (byte* region = statusNow.region) return regionText.Of(region, 64);
+            }
+        }
+
         // The status's text as strings, made again only as the bytes change
         internal struct StatusText
         {
@@ -306,7 +318,7 @@ namespace PurrNet.Cheetah.Unity
             }
         }
 
-        StatusText roomText, messageText;
+        StatusText roomText, regionText, messageText;
 
         // The game asked to quit (Application.Quit). Without a handler, play mode ends in the editor and the
         // player quits (UnityEngine.Application.Quit); with one, the handler decides, and the game runs on until
@@ -3181,7 +3193,7 @@ namespace PurrNet.Cheetah.Unity
             var read = PurrValue<T>.Read(schema, bytes, stride, packet, this, had);
             var local = PurrValue<T>.LocalIndex(schema);
             if (local >= 0) read = PurrValue<T>.ReadLocal(packet.Singleton((uint)local, out var localStride, true), localStride, packet, this, read);
-            return read;
+            return PurrTold<T>.Tell == null ? read : PurrTold<T>.Tell(this, read);
         }
 
         readonly Dictionary<Type, object> dataSingletons = new Dictionary<Type, object>(); // Of PurrKept<T>

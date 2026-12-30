@@ -12375,23 +12375,23 @@ static type check_member(checker *c, expr *e)
         return T_ERR;
     }
 
-    // session.room: the code of the room the match is in, session.invite: what
+    // session.room: the code of the room the match is in, session.region: where that is, session.invite: what
     // others open to join it (a link on the web, the code elsewhere), and
     // gone.message: a kick's message, for Disconnected. The host keeps them
-    // beside the local state (purr_local's purr_room, purr_invite and
+    // beside the local state (purr_local's purr_room, purr_region, purr_invite and
     // purr_message), so they need no heap.
     const bool session = has_fields(obj) && obj.decl == c->prog->session;
     const bool disconnected = has_fields(obj) && obj.decl == c->prog->disconnected;
-    const bool invite = session && str_eq_c(e->member, "invite");
-    if ((session && (str_eq_c(e->member, "room") || invite)) || (disconnected && str_eq_c(e->member, "message"))) {
+    const bool invite = session && str_eq_c(e->member, "invite"), region = session && str_eq_c(e->member, "region");
+    if ((session && (str_eq_c(e->member, "room") || invite || region)) || (disconnected && str_eq_c(e->member, "message"))) {
         if (session && in_routine(c)) {
-            diag_error(e->at, "functions and methods can't read Session.%s, which belongs to the local world",
-                       invite ? "invite" : "room");
-            diag_note(invite ? "pass the invite in as a string from the view or local handler"
-                             : "pass the room in as a string from the view or local handler");
+            const char *what = invite ? "invite" : region ? "region" : "room";
+            diag_error(e->at, "functions and methods can't read Session.%s, which belongs to the local world", what);
+            diag_note("pass the %s in as a string from the view or local handler", what);
             return T_ERR;
         }
         e->c_constant = invite ? "purr_str_from_cstr(purr_l->purr_invite)"
+                      : region ? "purr_str_from_cstr(purr_l->purr_region)"
                       : session ? "purr_str_from_cstr(purr_l->purr_room)" : "purr_str_from_cstr(purr_l->purr_message)";
         return (type){TY_STRING, NULL};
     }
@@ -12488,6 +12488,7 @@ static type check_member(checker *c, expr *e)
         if (session) {
             suggest_consider_c(&s, "room");
             suggest_consider_c(&s, "invite");
+            suggest_consider_c(&s, "region");
         }
         if (disconnected) suggest_consider_c(&s, "message");
         suggest_note(&s);

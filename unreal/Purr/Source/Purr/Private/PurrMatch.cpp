@@ -1910,6 +1910,11 @@ FString UPurrMatch::GetRoom() const
 	return UTF8_TO_TCHAR(StatusNow().room);
 }
 
+FString UPurrMatch::GetRegion() const
+{
+	return UTF8_TO_TCHAR(StatusNow().region);
+}
+
 TArray<FPlayerID> UPurrMatch::GetPlayers() const
 {
 	TArray<FPlayerID> Players;

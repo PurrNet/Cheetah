@@ -118,12 +118,16 @@ namespace PurrNet.Cheetah
 
         internal static float T() => UnscaledTime();
 
-        internal static string SessionRoom()
+        internal static string SessionRoom() => StatusText("room");
+
+        internal static string SessionRegion() => StatusText("region");
+
+        static string StatusText(string name)
         {
             var runner = Runner();
             if (runner == null) return "";
             var status = runner.Get("status").AsGodotDictionary();
-            return status != null && status.TryGetValue("room", out var v) ? v.AsString() : "";
+            return status != null && status.TryGetValue(name, out var v) ? v.AsString() : "";
         }
 
         // Why there's no runner, and what to do: GDScript's Simulated says it for both languages (the plugin off, or no
