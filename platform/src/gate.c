@@ -73,7 +73,6 @@ struct purr_gate {
     uint8_t secret[32]; // Tokens'
     gate_peer *peers;
     uint32_t count, room, keys;
-    uint64_t next_id;
     purr_address sealed_from; // Whose sealed hello the session is reading now
     bool sealed_now;
     // The joiner's
@@ -135,6 +134,9 @@ static bool keys(const uint8_t mine[32], const uint8_t their_public[65], const u
     return true;
 }
 
+// Its transport was closed, as the match was left: it asks nothing more, and an answer that comes now is too late
+static bool over(const purr_gate *g) { return !g || !g->carried; }
+
 // --- The host's side
 
 static void token_of(const purr_gate *g, const purr_address a, const uint64_t epoch, uint8_t token[TOKEN_BYTES])
@@ -151,6 +153,8 @@ static void token_of(const purr_gate *g, const purr_address a, const uint64_t ep
     rtc_hmac256_end(&h, all);
     memcpy(token, all, TOKEN_BYTES);
 }
+
+static uint64_t checks; // Those of every gate, so an answer that comes after its match was left names none of the next one's
 
 static uint64_t epoch(const purr_gate *g) { return (uint64_t)(g->now / TOKEN_SECONDS) + 1u; }
 
@@ -247,7 +251,7 @@ static void on_key(purr_gate *g, const purr_address from, purr_reader *r)
     }
     forget_proof(p); // The machine starts again: whoever it was before is asked anew
     made.proof = calloc(1, PURR_PROOF_BYTES);
-    made.id = ++g->next_id;
+    made.id = ++checks;
     *p = made;
     if (!p->proof) decide(p, false, "The server is too busy to check this player. Try again.");
     say(g, p);
@@ -316,7 +320,7 @@ static uint32_t host_takes(purr_gate *g, const purr_address from, const uint8_t 
 
 bool purr_gate_next(purr_gate *g, purr_gate_check *out)
 {
-    for (uint32_t i = 0; g && i < g->count; i++) {
+    for (uint32_t i = 0; !over(g) && i < g->count; i++) {
         gate_peer *p = &g->peers[i];
         if (p->state != PEER_READY) continue;
         p->state = PEER_CHECKING;
@@ -328,7 +332,7 @@ bool purr_gate_next(purr_gate *g, purr_gate_check *out)
 
 bool purr_gate_answer(purr_gate *g, const uint64_t id, const void *account, const uint32_t size, const char *message)
 {
-    for (uint32_t i = 0; g && id && i < g->count; i++) {
+    for (uint32_t i = 0; !over(g) && id && i < g->count; i++) {
         gate_peer *p = &g->peers[i];
         if (p->id != id) continue;
         if (p->state != PEER_CHECKING) return false;
@@ -478,14 +482,14 @@ static void joiner_takes(purr_gate *g, const uint8_t *data, const uint32_t size)
 
 bool purr_gate_asked(purr_gate *g)
 {
-    const bool asked = g && g->asked;
+    const bool asked = !over(g) && g->asked;
     if (asked) g->asked = false;
     return asked;
 }
 
 bool purr_gate_prove(purr_gate *g, const uint8_t *proof, const uint32_t size)
 {
-    if (!g || g->state != JOIN_MAKING) return false;
+    if (over(g) || g->state != JOIN_MAKING) return false;
     if (size > PURR_PROOF_BYTES || (size && !proof)) {
         join_out(g, "The login data is over 4,096 bytes. Send a shorter token instead.");
         return false;
@@ -506,10 +510,10 @@ bool purr_gate_prove(purr_gate *g, const uint8_t *proof, const uint32_t size)
 
 void purr_gate_fail(purr_gate *g, const char *message)
 {
-    if (g && g->state == JOIN_MAKING) join_out(g, message);
+    if (!over(g) && g->state == JOIN_MAKING) join_out(g, message);
 }
 
-const char *purr_gate_denied(const purr_gate *g) { return g && g->state == JOIN_OUT ? g->message : NULL; }
+const char *purr_gate_denied(const purr_gate *g) { return !over(g) && g->state == JOIN_OUT ? g->message : NULL; }
 
 // --- The transport
 
