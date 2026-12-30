@@ -61,15 +61,15 @@ step, `v = (v + dt * a) * (1 - dt * c)`, and a Unity game's Linear Damping is a
 number for that: with a damping of 20, a body that's pushed is a third faster in
 Box3D, and one that's thrown goes half as far again.
 
-- **`b3SetDampOnce( flag )`** (`constants.h`, `core.c`, off by default) is the
-  whole program's, as `b3SetLengthUnitsPerMeter` is: none of a world's state,
-  and no image has it.
+- **`b3World_DampOnce( worldId )`** (`box3d.h`, `physics_world.c`) says it of a
+  world's next step, and of no other: none of the world's state, as
+  `b3World_MeasureJoints` isn't, and no image has it.
 - **`b3IntegrateVelocitiesTask`** (`solver.c`) then damps what a body had for
   the whole step in the first substep, and by the same what forces and gravity
   add in each. Kinematic bodies aren't damped, as PhysX's aren't.
 - `b3StepContext.dampOnce` and `subStep` carry it to the solver's tasks.
 
-What it must keep: with the flag off no result changes (every pinned test passed
+What it must keep: a step that isn't told gives the same results (every pinned test passed
 untouched). `purr_box3d_damping` holds it to what Unity did.
 
 ### Joints measured over a step (2026-12-06)

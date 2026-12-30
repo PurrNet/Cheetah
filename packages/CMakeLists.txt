@@ -1306,7 +1306,7 @@ endif()
 add_test(NAME purr_box3d_off COMMAND purr_box3d_off)
 set_tests_properties(purr_box3d_off PROPERTIES TIMEOUT 120)
 
-# Bodies damped once a step, beside what Unity did with the same (DampOnce)
+# Bodies damped once a step, beside what Unity did with the same (Physics.dampOnce)
 purr_add_game(purr_box3d_damping SOURCES box3d/bridge.c box3d/test/damping.purr NAME damping PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/damping_test.c)
 target_include_directories(purr_box3d_damping PRIVATE "${PROJECT_SOURCE_DIR}/tests")
