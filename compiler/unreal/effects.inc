@@ -38,7 +38,7 @@ static bool of_the_game(lowering *l, const str name)
     if (!l->game_names.count) {
         vec_push(l->game_names, "");
         for (int i = 0; i < l->prog.decls.count; i++)
-            for (int k = 0; k < l->prog.decls.items[i]->methods.count; k++) vec_push(l->game_names, str_to_cstr(l->prog.decls.items[i]->methods.items[k]->name));
+            for (int k = 0; !l->prog.decls.items[i]->unreals && k < l->prog.decls.items[i]->methods.count; k++) vec_push(l->game_names, str_to_cstr(l->prog.decls.items[i]->methods.items[k]->name));
         qsort(l->game_names.items, (size_t)l->game_names.count, sizeof *l->game_names.items, compare_names);
     }
     const char *const is = str_to_cstr(name);

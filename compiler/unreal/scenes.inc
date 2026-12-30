@@ -169,7 +169,7 @@ static value owner_of(lowering *l, const expr *call, const value on)
 {
     const value owner = made(text("%s.Parent(%s)", world(l, false), on.s), pointer_to(cpp_find(&l->prog, str_from("ASimulatedActor"))));
     if (!call->type || !call->type->of || !call->type->of->simulated) return owner;
-    return seen_as(l, by_name(l, call->at, owner), call->type->of);
+    return seen_as(l, by_name(l, call->at, owner), call->type->of, call->at);
 }
 
 // What one shows or plays, which only this machine has. The rest the match has another way, or it's a slip of the pen

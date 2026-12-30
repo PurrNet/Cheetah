@@ -806,13 +806,18 @@ static str said_name(const type *t)
 
 static char *implements(lowering *l, decl *face, const char *e, int who, bool gives); // interfaces.inc
 
+static void put(lowering *l, loc at, const char *fmt, ...);
+
 static char *exists(lowering *l, const value v)
 {
     if (v.asked) return text("%s != default", wrap(v));
     if (v.type->of && v.type->of->face && !v.fresh) return implements(l, v.type->of, v.s, 0, false);
     if (v.type->kind == K_BODY || v.type->kind == K_ANIMATOR) // This Actor's own: its method runs for those that have one
         return v.entity ? text("%s.Has<%s>(%s)", world(l, false), v.type->kind == K_BODY ? "Box3D.Body" : "Animator.Animated", v.entity) : "true";
-    if (v.fresh && !v.chosen) return "true";
+    if (v.fresh && !v.chosen) {
+        if (!v.simple) put(l, l->reading, "%s;", v.s); // if (Match::Spawn<ACoin>(At) != nullptr): it's there, once it's spawned
+        return "true";
+    }
     if (v.fresh || v.type->kind == K_CLASS || v.type->kind == K_ASSET) return text("%s != default", wrap(v));
     if (v.type->of) use(l, v.type->of);
     if (holds_constraint(v.type)) use_constraints(l);
@@ -1839,6 +1844,15 @@ static const char *named_once(lowering *l, const value v, const loc at)
     return name;
 }
 
+// `s`, a `t` that what's written has more than once: a call in it that does something is made here, and once
+static const char *asked_again(lowering *l, const char *s, const type *t, const loc at)
+{
+    if (!strchr(s, *MARK)) return s;
+    const char *const name = text("purrAt%d", ++l->made);
+    put(l, at, "%s %s = %s;", type_name(l, t, at), name, s);
+    return name;
+}
+
 // The value of `key` in the map `v`, or a TArray's item. `key_in`: as another entity's path writes it
 static value item_at(const value v, const char *key, const char *key_in)
 {
@@ -2139,8 +2153,9 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
         if (str_eq_c(n, "SetEnableRewind") && !has_past(l, call->at, "SetEnableRewind keeps no past")) return lost(l);
         l->sets_rewind |= str_eq_c(n, "SetEnableRewind");
         // What Unreal calls bVelChange or bAccelChange of a push, and bAddToCurrent of a speed
-        const char *const also = vector ? flag_of(l, call, 1) : "false", *const field = writes[i].field;
-        const char *v = writes[i].takes ? text(writes[i].value, arg(l, call, 0, writes[i].takes)) : text("%s", writes[i].value);
+        const char *const also = vector ? flag_of(l, call, 1) : "false", *const field = writes[i].field, *given = writes[i].takes ? arg(l, call, 0, writes[i].takes) : "";
+        if (strcmp(also, "false") != 0 && strcmp(also, "true") != 0) given = asked_again(l, given, writes[i].takes, call->at); // It's written either way
+        const char *v = writes[i].takes ? text(writes[i].value, given) : text("%s", writes[i].value);
         if (strstr(v, "purrTime")) reach(l, N_TIME);
         const char *const b = e ? "purrOther" : body(l, true);
         const bool simulates = str_eq_c(n, "SetSimulatePhysics");
@@ -2322,7 +2337,7 @@ static void say_wheel_member(lowering *l, const loc at, const str n)
 
 static const char collider_named[] = "name the component itself in a UPROPERTY of the class that has it, UPROPERTY() UBoxComponent* Shield;, and write Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);";
 static const type *pointer_to(decl *of);
-static value seen_as(lowering *l, const char *e, decl *d);
+static value seen_as(lowering *l, const char *e, decl *d, loc at);
 
 // Whether wheels are looked for as what the match knows them as, which no class of the project's own is
 static bool apart_own(lowering *l, const loc at, const str name, const decl *d)
@@ -2422,7 +2437,7 @@ static value wheel_call(lowering *l, const expr *call, const str n, const value 
     if (str_eq_c(n, "GetOwner") && takes(l, call, 0, 0)) {
         const value owner = {.s = text("%s.Get<Box3D.Part>(%s).of", world(l, false), on.s), .type = pointer_to(cpp_find(&l->prog, str_from("ASimulatedActor"))), .simple = on.simple};
         if (!call->type || !call->type->of || !call->type->of->simulated) return owner;
-        return seen_as(l, wheel_once(l, call, owner), call->type->of);
+        return seen_as(l, wheel_once(l, call, owner), call->type->of, call->at);
     }
     const bool one = str_eq_c(n, "SetCollisionResponseToChannel"), blocks = str_eq_c(n, "BlocksChannel");
     if (one || blocks || str_eq_c(n, "SetCollisionResponseToAllChannels")) {
@@ -2749,6 +2764,14 @@ static const type *sum_type(const char letter)
         : letter == 'p' ? &t_int2 : letter == 'k' ? &t_int3 : letter == 'x' ? &t_vec4 : letter == 's' ? &t_string : &t_float;
 }
 
+// Whether `form` has its part `which` more than once
+static bool again(const char *form, const char which)
+{
+    int times = 0;
+    for (const char *at = form; (at = strchr(at, '$')) != NULL; at++) times += at[1] == which;
+    return times > 1;
+}
+
 // Unreal's own math (sums.h), called on `on` or on nothing
 static value sum_call(lowering *l, const expr *call, const unreal_sum *sum, const char *on)
 {
@@ -2767,15 +2790,17 @@ static value sum_call(lowering *l, const expr *call, const unreal_sum *sum, cons
     const bool told = call->type && number(call->type); // FMath::Max3<float>(1, 2, 3)
     if (told) widest = call->type;
     const char *const form = wide ? form_of_double(sum) : sum->form;
+    const char *said[5];
+    for (int i = 0; i < call->args.count; i++) {
+        const char letter = sum->takes[i + ((size_t)i >= needed)];
+        const type *const t = letter == 'n' ? widest : letter == 't' ? first : wide && letter == 'e' ? &t_double : sum_type(letter);
+        said[i] = told && letter == 'n' ? widened(l, given[i], widest, call->args.items[i]->at).s : as(l, given[i], t, call->args.items[i]->at);
+        if (again(form, (char)('0' + i))) said[i] = asked_again(l, said[i], t, call->args.items[i]->at);
+    }
     sb out = {0};
     for (const char *at = form; *at; at++) {
         if (*at != '$') sb_printf(&out, "%c", *at);
-        else if (*++at == 's') sb_put(&out, on);
-        else {
-            const int i = *at - '0';
-            const char letter = sum->takes[i + ((size_t)i >= needed)];
-            sb_put(&out, i >= call->args.count ? sum->unsaid : told && letter == 'n' ? widened(l, given[i], widest, call->args.items[i]->at).s : as(l, given[i], letter == 'n' ? widest : letter == 't' ? first : wide && letter == 'e' ? &t_double : sum_type(letter), call->args.items[i]->at));
-        }
+        else sb_put(&out, *++at == 's' ? on : *at - '0' < call->args.count ? said[*at - '0'] : sum->unsaid);
     }
     unreal_sum_need(form, &l->sums);
     const char gives = sum->gives == 'j' && !wide ? 'i' : sum->gives;
@@ -3902,9 +3927,10 @@ static value static_call(lowering *l, const expr *call, const expr *f)
 }
 
 // An entity as one of a class, or none where it isn't
-static value seen_as(lowering *l, const char *e, decl *d)
+static value seen_as(lowering *l, const char *e, decl *d, const loc at)
 {
     use(l, d);
+    e = asked_again(l, e, pointer_to(d), at);
     value v = made(text("(%s.Has<%s>(%s) ? %s : default)", world(l, false), part_name(d), e, e), pointer_to(d));
     v.asked = true;
     return v;
@@ -3933,7 +3959,7 @@ static bool entity_call(lowering *l, const expr *call, const str n, const decl *
     if (call->args.count) return false;
     if (d->component && str_eq_c(n, "GetOwner")) {
         *v = (value){.s = e ? str_to_cstr(str_from(e)) : (char *)(uintptr_t)me(l), .type = pointer_to(cpp_find(&l->prog, str_from("ASimulatedActor"))), .simple = simple, .own = !e};
-        if (call->type && call->type->of && call->type->of->simulated) *v = seen_as(l, e ? e : me(l), call->type->of);
+        if (call->type && call->type->of && call->type->of->simulated) *v = seen_as(l, e ? e : me(l), call->type->of, call->at);
         return true;
     }
     if (d->component || !(str_eq_c(n, "FindComponentByClass") || str_eq_c(n, "TryGetComponent")) || !call->type) return false;
@@ -3961,7 +3987,7 @@ static bool entity_call(lowering *l, const expr *call, const str n, const decl *
         *v = lost(l);
         return true;
     }
-    *v = seen_as(l, e ? e : me(l), call->type->of);
+    *v = seen_as(l, e ? e : me(l), call->type->of, call->at);
     return true;
 }
 
@@ -4078,7 +4104,57 @@ static bool of_the_machines_match(lowering *l, const expr *e, const str n)
     return true;
 }
 
+// What a call is asked of, and what was put when that had been worked out
+typedef struct receiver {
+    value on;
+    since had;
+} receiver;
+
+// `s` with each `what` in it as `name`, and how many there were
+static char *renamed(const char *s, const char *what, const char *name, int *times)
+{
+    sb out = {0};
+    sb_put(&out, "");
+    for (const char *hit; (hit = strstr(s, what)) != NULL; s = hit + strlen(what), ++*times) sb_printf(&out, "%.*s%s", (int)(hit - s), s, name);
+    sb_put(&out, s);
+    return out.data;
+}
+
+// C++ works out what a call is asked of once, and before what it's given: Pick(Next())->Raise(Items.Remove(3)). Where that does
+// something, and `v`, the call's Purr, has it more than once or past lines what it's given put, it's kept on a line before them
+static value asked_first(lowering *l, const expr *e, value v, const receiver *of)
+{
+    const char *const on = of->on.entity ? of->on.entity : of->on.s;
+    if (!on || !strchr(on, *MARK) || v.type->kind == K_BAD || v.found || v.in || v.row || v.over) return v;
+    const taken after = take_back(l, of->had);
+    char *const name = text("purrAsked%d", l->made + 1);
+    int lines = 0, times = 0;
+    const char *const first = strstr(after.out, on);
+    taken its = after;
+    its.out = renamed(after.out, on, name, &lines);
+    char *const s = v.s ? renamed(v.s, on, name, &times) : NULL;
+    if (lines + times > 1 || (times && *after.out) || (lines && memchr(after.out, '\n', (size_t)(first - after.out)))) {
+        l->made++;
+        put(l, e->at, "%s %s = %s;", of->on.entity ? "Entity" : type_name(l, of->on.type, e->at), name, on);
+        put_back(l, its);
+        v.s = s;
+        if (v.entity) v.entity = renamed(v.entity, on, name, &times);
+        if (v.path) v.path = renamed(v.path, on, name, &times);
+        if (v.turn) v.turn = renamed(v.turn, on, name, &times);
+    } else put_back(l, after);
+    return v;
+}
+
+static value read_call(lowering *l, const expr *e, receiver *of);
+
 static value lower_call(lowering *l, const expr *e)
+{
+    receiver of = {0};
+    const value v = read_call(l, e, &of);
+    return asked_first(l, e, v, &of);
+}
+
+static value read_call(lowering *l, const expr *e, receiver *of)
 {
     const expr *f = e->a;
     if (f->kind == E_MEMBER && (f->a->kind == E_NAME || f->a->kind == E_SCOPE || f->a->kind == E_MEMBER)) {
@@ -4130,6 +4206,7 @@ static value lower_call(lowering *l, const expr *e)
         l->captures |= writes_twice(n) || (l->line != e && str_eq_c(n, "Add")) || may_refer(l, n) || (found_by_more(f->a) && moves_on(l, e)); // It writes where its map is more than once
         value on = is_find_all(f->a) ? every_one(l, f->a) : lower_expr(l, f->a);
         l->captures = had;
+        *of = (receiver){on, put_so_far(l)};
         if (on.over) return walk_call(l, e, on, n);
         if (on.type->kind == K_FOUND) on = found_at(on);
         if (on.row) on = *on.row;
@@ -4332,7 +4409,7 @@ static value lower_call(lowering *l, const expr *e)
             SAY(l, e->at, "PUE0005: Cast here is to a simulated class, or an interface one implements, and " STR_FMT " isn't one", STR_ARG(e->type->name));
             return lost(l);
         }
-        value as_one = v.type->plain && e->type->of == every_actor(l) && !e->type->plain ? simulated_one(l, v) : seen_as(l, v.s, e->type->of);
+        value as_one = v.type->plain && e->type->of == every_actor(l) && !e->type->plain ? simulated_one(l, v, e->at) : seen_as(l, v.s, e->type->of, e->at);
         as_one.fresh = v.fresh;
         as_one.chosen = true; // Whether it's one is asked
         return as_one;
@@ -5408,6 +5485,14 @@ static void lower_wait(lowering *l, const expr *e)
     }
 }
 
+// Whether `e`, a call of Unreal's, does something by what it's given alone
+static bool gives_only(lowering *l, const expr *e)
+{
+    bool acts = e->a->kind == E_MEMBER && moves_on(l, e->a->a);
+    for (int i = 0; i < e->args.count; i++) acts |= moves_on(l, e->args.items[i]);
+    return acts;
+}
+
 static void lower_expr_stmt(lowering *l, const expr *e)
 {
     if (e->kind == E_UNARY && op(e, "co_await")) {
@@ -5436,7 +5521,9 @@ static void lower_expr_stmt(lowering *l, const expr *e)
         SAY(l, e->at, "PUE0005: this does nothing");
         return;
     }
-    put(l, e->at, "%s;", v.s);
+    // FMath::Max(Next(), 3); what it's given does something, and nothing takes what it gives
+    const bool leaves = v.type->kind != K_VOID && !v.fresh && !of_the_game(l, e->a->name) && gives_only(l, e);
+    put(l, e->at, leaves ? "_ = %s;" : "%s;", v.s);
 }
 
 static void lower_local(lowering *l, const stmt *s)

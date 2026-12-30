@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Simulated.h"
+#include "PurrBody.h"
 #include "Gate.generated.h"
 
 // A call that changes something, wherever it's written: it runs once, in C++'s order
@@ -25,6 +26,12 @@ public:
 	UPROPERTY()
 	TObjectPtr<AGate> Other;
 
+	UPROPERTY()
+	TObjectPtr<UBoxComponent> Box;
+
+	UPROPERTY()
+	TObjectPtr<UPurrBodyComponent> Body;
+
 	SIMULATE() void Tick();
 
 	SIMULATE() void Empty();
@@ -33,6 +40,10 @@ public:
 
 	SIMULATE() void Asks();
 
+	SIMULATE() void Members();
+
+	SIMULATE() void Leaves();
+
 	int32 Bump(int32 By);
 
 	void Fire(int32 By);
@@ -40,4 +51,8 @@ public:
 	void FireAgain(int32 By);
 
 	AGate* Pick(int32 By);
+
+	FVector Place(int32 By);
+
+	ASimulatedActor* GetOwnerOf(int32 By);
 };

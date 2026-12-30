@@ -38,6 +38,39 @@ void AGate::Asks()
 	for (int32 I = Bump(1); I < Bump(9); I += Bump(2)) Fire(I);
 }
 
+// What a member of Unreal's is asked of, and what it's given, whose Purr has them more than once
+void AGate::Members()
+{
+	Pick(1)->SetActorTransform(FTransform(Place(2)));
+	Pick(1)->SetActorLocation(Place(2), false, nullptr, ETeleportType::TeleportPhysics);
+	Pick(1)->Body->SetPhysicsLinearVelocity(Place(2), Bump(3) > 2);
+	Pick(1)->Fire(Items.Remove(Bump(2)));
+	Pick(1)->AttachToActor(Pick(2), FAttachmentTransformRules::KeepWorldTransform);
+	const FVector Far = Place(1).MirrorByVector(Place(2)).BoundToCube(Bump(3));
+	const AGate* Seen = Cast<AGate>(GetOwnerOf(Bump(1)));
+	if (Seen && FMath::PointDistToSegment(Place(1), Place(2), Place(3)) > Far.X) Age++;
+}
+
+// What nothing takes the value of, and what's given that is nothing to the match
+void AGate::Leaves()
+{
+	FMath::Max(Bump(1), Bump(2));
+	Place(3).GetSafeNormal();
+	Pick(4)->GetAttachParentActor();
+	Box->SetBoxExtent(Place(5), Bump(6) > 0);
+	if (Match::Spawn<AGate>(Place(7)) != nullptr) Age++;
+}
+
+ASimulatedActor* AGate::GetOwnerOf(int32 By)
+{
+	return Pick(By);
+}
+
+FVector AGate::Place(int32 By)
+{
+	return FVector(Bump(By));
+}
+
 int32 AGate::Bump(int32 By)
 {
 	Shots = Shots * 10 + By;

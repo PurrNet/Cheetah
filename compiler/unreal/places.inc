@@ -297,7 +297,7 @@ static value attach_call(lowering *l, const expr *call, const value on, const de
     }
     // One that snaps right after the line that spawns it was spawned there (spawn_snapped)
     const bool moves = !all_of(rules, RULE_WORLD) && !all_of(rules, RULE_RELATIVE) && l->snapped != call;
-    const char *in = by_name(l, call->at, to), *who = by_name(l, call->at, on);
+    const char *const who = by_name(l, call->at, on), *const in = by_name(l, call->at, to);
     const bool sure = to.own || (to.fresh && !to.chosen);
     if (!sure) { // To nothing, or to one that's gone, it isn't attached, and stays on what it was, as in Unreal
         put(l, call->at, "if (%s)", moves ? text("%s.Has<%s>(%s)", world(l, false), part_name(to.type->of), in) : text("%s != default", in));

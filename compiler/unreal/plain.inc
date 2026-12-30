@@ -32,10 +32,11 @@ static bool unasked(const field *f)
 }
 
 // Cast<ASimulatedActor>(Spot), nullptr where its class isn't simulated
-static value simulated_one(lowering *l, const value v)
+static value simulated_one(lowering *l, const value v, const loc at)
 {
-    if (!l->plains) return seen_as(l, v.s, every_actor(l));
-    value one = made(text("(%s.Has<ASimulatedActor>(%s) && !%s.Has<PurrPlainActor>(%s) ? %s : default)", world(l, false), v.s, world(l, false), v.s, v.s), pointer_to(every_actor(l)));
+    if (!l->plains) return seen_as(l, v.s, every_actor(l), at);
+    const char *const e = asked_again(l, v.s, v.type, at);
+    value one = made(text("(%s.Has<ASimulatedActor>(%s) && !%s.Has<PurrPlainActor>(%s) ? %s : default)", world(l, false), e, world(l, false), e, e), pointer_to(every_actor(l)));
     one.asked = true;
     return one;
 }
