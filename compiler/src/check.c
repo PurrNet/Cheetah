@@ -8613,6 +8613,7 @@ static type check_task_owner_call(checker *c, expr *e)
     c->prog->asks_tasks = true;
     e->args.count = 1; // The name after the entity is task_fns now: no value for anything to work out
     e->call = CALL_TASKS;
+    for (int i = 0; !count && i < e->task_fns.count; i++) e->task_fns.items[i]->ended_by_name = true;
     return count ? T_INT_ : T_VOID_;
 }
 
@@ -13741,6 +13742,12 @@ static type check_await(checker *c, expr *e)
         return T_ERR;
     }
     if (task_waits_in_query(c, e)) return T_ERR;
+    if (t.kind != TY_VOID && t.kind != TY_ERROR && attribute_named(in_routine(c) ? c->method : c->system, "Coroutine")
+        && !(t.kind == TY_STRUCT && t.decl->task_handle && t.decl->task_value.kind == TY_VOID)) {
+        diag_error(e->at, "an 'await' in a [Coroutine] gives no value");
+        diag_note("await it in an async function without [Coroutine]");
+        return T_ERR;
+    }
     c->awaits++;
     if (c->grid_loops > 0) {
         diag_error(e->at, "a task can't wait inside a foreach over a grid");
@@ -24982,15 +24989,16 @@ static void warn_unmatched_csharp(const program *prog, const decl *sys)
                          "scene has none until then");
 }
 
-// Whether an entity of a prefab that nothing makes would have what `sys` runs for, once code had added what it adds:
-// what's missing is a use of the prefab, which its author may be about to give it, and not a component
+// Whether an entity of a prefab that nothing makes would have what `sys` runs for, once code had added what it adds and
+// taken what it takes (an object saved off, turned on later): what's missing is a use of the prefab, which its author
+// may be about to give it, and not a component
 static bool runs_for_idle_prefab(const program *prog, const decl *sys)
 {
     if (sys->entity_local) return false;
     comp_mask given = prog->owner ? mask_or(prog->added_mask, bit(prog->owner)) : prog->added_mask;
     for (int i = 0; i < prog->idle_prefabs.count; i++) {
         const comp_mask has = prog->idle_prefabs.items[i];
-        if (mask_subset(sys->need_mask, mask_or(has, given)) && !mask_intersects(has, sys->without_mask)) return true;
+        if (mask_subset(sys->need_mask, mask_or(has, given)) && !mask_intersects(mask_andnot(has, prog->removed_mask), sys->without_mask)) return true;
     }
     return false;
 }
@@ -25809,6 +25817,13 @@ static void check_attributes(checker *c)
                 continue;
             }
             if (str_eq_c(attr->name, "Made")) continue; // Read before the calls merge
+            // On an async function a front end wrote of an engine's coroutine: each `await` in it takes a tick at least
+            // (gen_wait_a_tick), where one of Purr's own goes on at once past what is done
+            if (str_eq_c(attr->name, "Coroutine")) {
+                if (attr->values.count || attr->args.count) diag_error(attr->at, "Coroutine takes no arguments: '[Coroutine]'");
+                if (!d->is_async || (d->kind != DECL_FUNCTION && !d->is_handler)) diag_error(attr->at, "put [Coroutine] on an async function or handler");
+                continue;
+            }
             if (str_eq_c(attr->name, "SceneContainer")) {
                 if (attr->values.count || attr->args.count)
                     diag_error(attr->at, "'" STR_FMT "' takes no arguments", STR_ARG(attr->name));
@@ -28515,15 +28530,6 @@ bool check(program *prog)
     for (int i = 0; i < prog->asset_refs.count; i++) order_struct(prog, prog->asset_refs.items[i]);
     check_sends(&c);
     check_task_registry_calls(&c);
-    for (bool changed = true; changed;) {
-        changed = false;
-        for (int i = 0; i < c.calls.count; i++) {
-            const call_site *site = &c.calls.items[i];
-            if (!(site->from->is_async || site->from->task_cpu) || site->to->is_extern
-                || site->to->is_async || site->to->is_worker || site->to->task_cpu) continue;
-            site->to->task_cpu = changed = true;
-        }
-    }
     settle_heap_passes(&c);
     settle_task_local_fields(&c); // A task's world, from what it does with its components' local fields
     check_acts(&c);
@@ -28624,6 +28630,10 @@ bool check(program *prog)
         }
     }
     check_task_registry_calls(&c);
+    for (int i = 0; i < prog->decls.count; i++) {
+        decl *d = prog->decls.items[i];
+        d->waits_each = d->is_async && attribute_named(d, "Coroutine"); // Said of where it can't be: check_attributes
+    }
     if (prog->shards && prog->task_slots[0]) {
         loc at = {1, 1, 0};
         for (int i = 0; i < prog->decls.count; i++) {

@@ -207,7 +207,21 @@ PURR_TEST(identity_active_children_turns_go_down)
     PURR_CHECK(d.a22Self && !d.a22Here);
     PURR_CHECK(!off(4) && !off(5) && !off(6));
     PURR_CHECK(of(5).updates == 0);
-    purr_world_tick(&world);
-    PURR_CHECK(of(5).updates == 1);
+
+    // 16: a Sleeper (22, saved off) with a Dream (23) under it, made and turned on at once: both wake, are enabled, and
+    // start once, though what the engine sends each as it's made comes after the turn, when they are on
+    from = to_tick(16);
+    HEARD(16, from, 221, 222, 231, 232, 224, 234);
+    PURR_CHECK(of(5).updates == 1 && !off(22) && !off(23));
+
+    // 17: ...and another made under the root
+    from = to_tick(17);
+    HEARD(17, from, 221, 222, 231, 232, 224, 234);
+
+    // 18: a Crate made, off and on again at once: enabled twice, started once
+    from = to_tick(18);
+    HEARD(18, from, 201, 202, 211, 212, 213, 203, 202, 212, 204, 214);
+    from = to_tick(19);
+    HEARD_NOTHING(19, from);
     purr_world_free(&world);
 }

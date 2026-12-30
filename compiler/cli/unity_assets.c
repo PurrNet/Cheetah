@@ -364,8 +364,8 @@ typedef struct map_row {
 // The types the build's own declarations have in UnityEngine, which hide the game's of their name from an asset's text
 // (written_name). Sorted. The tests hold every declaration to being here (unity_own_name)
 static const char *const unity_own[] = {
-    "Disabling", "Dormant", "Effect", "Enabling", "Inactive", "InactiveSelf", "Layer", "Physics2DStatics", "PhysicsStep2D",
-    "PhysicsStep3D", "SceneContainer", "SceneRequest", "SceneTop", "Settle", "Source", "Tag", "Unawoken", "Unstarted",
+    "Disabling", "Dormant", "Effect", "Enabling", "Grouped", "Inactive", "InactiveSelf", "Layer", "Physics2DStatics",
+    "PhysicsStep2D", "PhysicsStep3D", "SceneContainer", "SceneRequest", "SceneTop", "Settle", "Source", "Tag", "Unawoken", "Unstarted",
 };
 
 static int compare_own(const void *name, const void *own)

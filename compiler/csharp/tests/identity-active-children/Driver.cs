@@ -6,7 +6,7 @@ using UnityEngine;
 public class Driver : SimulatedIdentity
 {
     public Transform a, a1, a2, a22, b, c, d, d1, e, e1, f, f1, g, g1, h;
-    public GameObject crate, made;
+    public GameObject crate, sleeper, made;
     public int ticks;
     public bool a1Here, a1Self, a22Here, a22Self, cHere;
 
@@ -65,5 +65,19 @@ public class Driver : SimulatedIdentity
         // A22 on by itself under A2, which is off: still off, and not woken until A2 is on
         if (ticks == 14) a22.gameObject.SetActive(true); // expect: PCS0938
         if (ticks == 15) a2.gameObject.SetActive(true); // expect: PCS0938
+        // Made from a prefab saved off and turned on at once, alone and under this object: each starts once
+        if (ticks == 16)
+        {
+            var woken = Instantiate(sleeper);
+            woken.SetActive(true);
+        }
+        if (ticks == 17) Instantiate(sleeper, transform).SetActive(true);
+        // ...and one saved on, off and on again
+        if (ticks == 18)
+        {
+            var box = Instantiate(crate);
+            box.SetActive(false);
+            box.SetActive(true);
+        }
     }
 }
