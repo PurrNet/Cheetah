@@ -2881,7 +2881,7 @@ func _expr(e: Dictionary, target := false) -> Array:
 			var a := expr(e.a)
 			var second := _ahead.size()
 			var b := expr(e.b)
-			if a[1] == "Null":   # `null if x else y`: what the other side gives
+			if a[1] == "Null" and b[1].begins_with("Entity"):   # `null if x else y`: a node, or none
 				a[1] = b[1]
 			if e.has("data"):   # an object, or null: a local given the one or the other
 				a[1] = e.data
@@ -3425,16 +3425,11 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		holder = holder.e
 	var id := "node"
 	var o := []
-	if holder.k == "binary" and holder.op == "as":   # `(body as Player).score += 1`
-		o = expr(holder)
-		if o[0] == "":
-			return true
-		if _runs_code(holder):
-			o = [_kept_ahead(holder, o[0], o[1], "node"), o[1]]
-	elif holder.k in ["attr", "index", "call"]:
-		if not _sets_of(_quietly(holder)[1], t.name):
-			return false
-		id = _gd_text(holder)
+	if holder.k == "binary" and holder.op == "as" or holder.k in ["attr", "index", "call"]:   # `(body as Player).score += 1`
+		if holder.k != "binary":
+			if not _sets_of(_quietly(holder)[1], t.name):
+				return false
+			id = _gd_text(holder)
 		o = expr(holder)
 		if o[0] == "":
 			return true
@@ -3715,9 +3710,14 @@ func _as_one(e: Dictionary, l: Array, cls: String) -> String:
 	var of: String = l[1].substr(7)
 	if e.get("asked", false) or of == cls or lower._classes.has(of) and cls in lower._classes[of].chain:
 		return l[0]
+	var world: int = needs.world
 	var is_one := _is_one(e, "e", cls)
 	if is_one in ["", _exists("e")]:   # `x as Node3D`: any node of the match is one
+		needs.world = world
 		return l[0]
+	if lower._classes.has(cls):   # (outside the namespace Godot, which has a RigidBody or a Character3D of its own)
+		lower._as_helpers[cls] = "Entity %s_as(World world, Entity e)\n{\n    return %s ? e : default;\n}" % [cls, is_one]
+		return "%s_as(world, %s)" % [cls, l[0]]
 	lower._extra_helpers["As" + cls] = "    Entity As%s(World world, Entity e)\n    {\n        return %s ? e : default;\n    }" % [cls, is_one]
 	return "Godot.As%s(world, %s)" % [cls, l[0]]
 

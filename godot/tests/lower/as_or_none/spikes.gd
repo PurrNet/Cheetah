@@ -56,6 +56,14 @@ func _exited(body: Node3D) -> void:
 	watched = body as Node3D
 	(body as Enemy).hp -= 1
 	(body as Enemy).hurt((body as Boss).rage)
+	var who := body as Character3D
+	if who:
+		who.stamina -= 1
+
+
+# (no world is asked for)
+func keep(node: Node3D) -> void:
+	near.append(node as Node3D)
 
 
 func nearest() -> Node3D:
