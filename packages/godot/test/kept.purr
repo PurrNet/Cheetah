@@ -1,0 +1,117 @@
+// Nodes that code makes and adds to the tree's own (packages/godot/scenes.purr): to its root, which keeps them when the scene
+// changes, to the scene the match has, and to the root of the scene a node was placed in
+settings { startScene = Main; propagateOwnership = true; }
+
+scene Main { }
+[SceneNumber(1)] scene Second { }
+
+component Marked { int mark; }
+component Maker { }   // Kept when the scene changes: it is in no scene
+component Placed { }  // ...and one that isn't, under a room
+component Room { }
+
+singleton Seen
+{
+    int step;
+    Entity<Marked> kept; Entity<Marked> joined; Entity<Marked> plain; Entity<Marked> under; Entity<Marked> part; Entity<Marked> alone; Entity<Marked> later;
+    Entity room;
+    bool joinedTop; bool underRoom; bool partUnder; bool aloneTop; float3 underAt;
+    int marks; int turrets;
+}
+
+event(EarlySpawned) Fill(with Main, mut Seen seen)
+{
+    Spawn(Maker);
+    if (seen.step > 0) return;
+    var room = Spawn(Room, Transform { localPosition = float3(100, 0, 0) });
+    seen.room = room;
+    var placed = Spawn(Placed, Transform { }, Godot.SceneOwner { root = room, parts = true });
+    placed.SetParent(room);
+}
+
+event(EarlySpawned) Stay(with Maker, SceneLoads.Scenes scenes)
+{
+    if (scenes.loaded.count > 1 || scenes.loadedAt > 0) { this.Destroy(); return; }
+    Scene.Keep(this);
+}
+
+system Make(with Maker, mut Seen seen, SceneLoads.Scenes scenes, World world, query (Marked marked) all)
+{
+    seen.step += 1;
+    if (seen.step == 1)
+    {
+        var kept = Entity<Marked>(Spawn(Camp));
+        Godot.KeepMade(kept);
+        seen.kept = kept;
+        var joined = Entity<Marked>(Spawn(Camp));
+        Godot.Levels.Join(joined, scenes);
+        seen.joined = joined;
+    }
+    if (seen.step == 2)
+    {
+        seen.joinedTop = world.Parent(seen.joined) == default;
+    }
+    if (seen.step == 3) SceneLoads.To(1);
+    if (seen.step == 5)
+    {
+        var later = Entity<Marked>(Spawn(Camp));
+        Godot.Levels.Join(later, scenes);
+        seen.later = later;
+    }
+    if (seen.step == 7) SceneLoads.To(0);
+    seen.marks = 0;
+    seen.turrets = 0;
+    foreach (var each in all)
+    {
+        seen.marks += 1;
+        if (each.marked.mark == 2) seen.turrets += 1;
+    }
+}
+
+system Own(with Placed, mut Seen seen, mut World world)
+{
+    if (seen.step == 1)
+    {
+        var plain = Entity<Marked>(Spawn(Camp));
+        Godot.KeepMade(plain); // By a node of the scene, which the one it makes isn't in
+        seen.plain = plain;
+        var under = Entity<Marked>(Spawn(Camp));
+        Godot.PutOwned(world, under, this);
+        seen.under = under;
+        seen.underAt = world.LocalToWorld(under).c3.xyz;
+        var part = Entity<Marked>(Spawn(Camp));
+        Godot.PutOwned(world, part, this, true);
+        seen.part = part;
+        var alone = Entity<Marked>(Spawn(Camp)); // The match has nothing of what the room is in
+        Godot.PutOwned(world, alone, seen.room);
+        seen.alone = alone;
+    }
+    if (seen.step == 2)
+    {
+        seen.underRoom = world.Parent(seen.under) == seen.room;
+        seen.partUnder = world.Parent(seen.part) == this;
+        seen.aloneTop = world.Parent(seen.alone) == default && world.Has<Marked>(seen.alone);
+    }
+}
+
+event(Destroyed) PartsGo(with Marked, query (Godot.ScenePart part) parts)
+{
+    foreach (var p in parts)
+    {
+        if (p.part.holder == this) p.entity.Destroy();
+    }
+}
+
+namespace Godot.Levels
+{
+    // get_tree().current_scene.add_child(node): the node is that scene's, and goes with it, though what makes it was kept from
+    // another and is in none
+    void Join(Entity node, SceneLoads.Scenes scenes)
+    {
+        if (!scenes.loaded.Has(scenes.current)) return;
+        Scene.Move(node, scenes.loaded[scenes.current]);
+        node.SetParent(default);
+    }
+
+    event(EarlySpawned) Begun(with Main, mut SceneLoads.Scenes scenes) { if (!scenes.loaded.Has(0)) scenes.loaded[0] = this; }
+}

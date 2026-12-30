@@ -54,7 +54,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // `other?.AddChild(node);` of a node by this name, which adds nothing where `other` is null, in a line or anywhere in one.
         // null for none
-        static ConditionalAccessExpressionSyntax GodotMayAdd(SyntaxNode line, ISymbol name, CachedModel m) =>
+        ConditionalAccessExpressionSyntax GodotMayAdd(SyntaxNode line, ISymbol name, CachedModel m) =>
             line.DescendantNodesAndSelf().OfType<ConditionalAccessExpressionSyntax>().FirstOrDefault(maybe => maybe.WhenNotNull is InvocationExpressionSyntax call
                 && !GodotSure(call, m) && m.GetSymbolInfo(call).Symbol is IMethodSymbol method && GodotAddedNode(call, method) is ExpressionSyntax node && Same(Definition(m.GetSymbolInfo(Uncast(node)).Symbol), Definition(name)));
 
@@ -415,6 +415,8 @@ namespace PurrNet.Cheetah.CSharp
                     return lowerer.GodotWaits(node) ? Lost(at, at) : at;
                 switch (node)
                 {
+                    case InvocationExpressionSyntax deferred when GodotLater(deferred) is InvocationExpressionSyntax adds:
+                        return Value(adds, at);
                     case AnonymousFunctionExpressionSyntax later: // (runs whenever)
                         return later.DescendantNodes().Any(inside => Use(inside, out _) is ExpressionSyntax used && used == inside && lowerer.GodotGoesOn(used, m)) ? GodotAt.Gone : at;
                     case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.LogicalAndExpression) || b.IsKind(SyntaxKind.LogicalOrExpression):
@@ -429,7 +431,7 @@ namespace PurrNet.Cheetah.CSharp
                         return Value(either.WhenTrue, yes) | Value(either.WhenFalse, no);
                     case ConditionalAccessExpressionSyntax maybe:
                     {
-                        bool always = Use(Uncast(maybe.Expression), out _) != null || maybe.WhenNotNull is InvocationExpressionSyntax asks && GodotSure(asks, m);
+                        bool always = Use(Uncast(maybe.Expression), out _) != null || maybe.WhenNotNull is InvocationExpressionSyntax asks && lowerer.GodotSure(asks, m);
                         at = Value(maybe.Expression, at);
                         return Value(maybe.WhenNotNull, at) | (always ? GodotAt.Nowhere : at);
                     }
@@ -529,9 +531,10 @@ namespace PurrNet.Cheetah.CSharp
                 var receiver = ReceiverOf(call);
                 var above = receiver == null || receiver is ThisExpressionSyntax ? m.GetDeclaredSymbol(call.FirstAncestorOrSelf<TypeDeclarationSyntax>()) as ITypeSymbol : m.GetTypeInfo(receiver).Type;
                 // (as GodotAddedTo has it)
-                bool under = method.Name == "AddChild" && above != null && !IsGodotBodyNode(above) && !IsGodotBodyNode(m.GetTypeInfo(node).Type) && !(receiver != null && IsGodotGetParent(receiver, m))
+                var tree = lowerer.GodotTreeOf(receiver, m, out _);
+                bool under = tree == GodotTree.None && GodotAddsBy(call, method) == "AddChild" && above != null && !IsGodotBodyNode(above) && !IsGodotBodyNode(m.GetTypeInfo(node).Type) && !(receiver != null && IsGodotGetParent(receiver, m))
                     && (IsIdentity(above) || IsGodotComponent(above) || IsGodotEntityNode(above));
-                return at & GodotAt.Gone | (under ? GodotAt.Under : GodotAt.Top);
+                return at & GodotAt.Gone | (tree == GodotTree.Owner && !IsGodotBodyNode(m.GetTypeInfo(node).Type) ? GodotAt.Under | GodotAt.Top : under ? GodotAt.Under : GodotAt.Top);
             }
 
             // Once a method that is called on it has run

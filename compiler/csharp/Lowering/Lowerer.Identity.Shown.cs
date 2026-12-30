@@ -409,7 +409,7 @@ namespace PurrNet.Cheetah.CSharp
             // Godot's `GetTree().CurrentScene` and what is read of it: the match's scene (its path, its name) or refused
             // there in words of its own (its nodes, GodotSceneRead)
             if (IsGodotHost && (IsGodotCurrentScene(symbol)
-                    || e is MemberAccessExpressionSyntax sceneRead && IsGodotCurrentScene(m.GetSymbolInfo(Strip(sceneRead.Expression)).Symbol)
+                    || e is MemberAccessExpressionSyntax sceneRead && GodotTreeOf(sceneRead.Expression, m, out _) == GodotTree.Scene
                     || e is InvocationExpressionSyntax && e.Parent is MemberAccessExpressionSyntax sceneUp && sceneUp.Expression == e && IsGodotCurrentScene(m.GetSymbolInfo(sceneUp).Symbol)))
                 return Wants.Nothing;
             // ...and so is the load an AsyncOperation is kept for (`var op = ...`), and what it is read or set for
@@ -434,9 +434,13 @@ namespace PurrNet.Cheetah.CSharp
             // The Input System's devices and their controls are the player's devices, which the lowering reads (Identity.Input)
             if (IsDeviceRead(e, m))
                 return Wants.Nothing;
+            // One of the tree's own nodes, where a node is added to it (Godot.Tree), and `MethodName.AddChild` for a CallDeferred that adds
+            if (IsGodotHost && (GodotTreeUsed(e, m) || GodotAroundLater(e) || symbol?.ContainingType is { Name: "MethodName" } && WithCasts(e).Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax late } }
+                    && m.GetSymbolInfo(late).Symbol is IMethodSymbol { Name: "CallDeferred" } deferred && GodotAddsBy(late, deferred) != null))
+                return Wants.Nothing;
             // SceneTree.Root is a Window. Only the keep operation consumes it in the match.
-            if (IsGodotHost && e is MemberAccessExpressionSyntax root && root.Name.Identifier.ValueText == "Root"
-                && root.FirstAncestorOrSelf<ArgumentSyntax>() is ArgumentSyntax arg && Strip(arg.Expression) == root
+            if (IsGodotHost && GodotTreeOf(e, m, out _) == GodotTree.Root
+                && e.FirstAncestorOrSelf<ArgumentSyntax>() is ArgumentSyntax arg && Uncast(arg.Expression) == Uncast(e)
                 && arg.Parent?.Parent is InvocationExpressionSyntax keep && keep.ArgumentList.Arguments[0] == arg
                 && KeepsAcrossScenes(keep, m))
                 return Wants.Nothing;

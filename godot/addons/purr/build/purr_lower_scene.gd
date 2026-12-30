@@ -50,6 +50,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 			for path: String in says.fields.call(n):
 				linked[n.path] = true
 				linked[path] = true
+			if lower.asks_owner:
+				linked[n.get("owner", "")] = true
 	# In a game that disables nodes, what each is under for that (PurrLowerOff): each it takes a line to say of has a name
 	var turned: Dictionary = PurrLowerOff.placed(nodes, false) if lower.turns else {}
 	for n: Dictionary in nodes:
@@ -309,6 +311,7 @@ static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: D
 	for said: String in [_walked(lower, n), lower.navigation.agent(n)]:
 		if said != "":
 			parts.append(said)
+	parts.append_array(owner(lower, n, names))
 	if n.has("spawner"):
 		parts.append(PurrLowerSpawner.component(lower, n.spawner))
 	if n.has("ray"):
@@ -324,6 +327,19 @@ static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: D
 		parts.append("Animator.Posed { animated = %s, above = %s, %s }" % [names[n.posed.animator], names[n.posed.above], n.posed.on])
 		if n.posed.kept != "":
 			parts.append("Animator.Kept { %s }" % n.posed.kept)
+
+
+## The root of the scene each node was placed in (Godot's `owner`), in a game that adds nodes to one: what has none here is added at
+## the top of its scene
+static func owner(lower: RefCounted, n: Dictionary, names: Dictionary) -> Array:
+	if not lower.asks_owner or n.get("class", "") == "" and n.get("components", []).is_empty():
+		return []
+	var its := PackedStringArray()
+	if names.has(n.get("owner", "")):
+		its.append("root = " + names[n.owner])
+	if n.get("owns", false) and not n.get("components", []).is_empty():
+		its.append("parts = true")
+	return [] if its.is_empty() else ["Godot.SceneOwner { %s }" % ", ".join(its)]
 
 
 # The NavMesh of a node, "" for none
