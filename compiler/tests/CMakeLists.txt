@@ -2180,6 +2180,20 @@ add_test(NAME purrc_repeated_reads_codegen
     COMMAND "${CMAKE_COMMAND}" "-DMERGED_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_repeated_reads/game.c"
         "-DPLAIN_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_repeated_reads_plain/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/repeated_reads_codegen.cmake")
+# What a look keeps, a local, a foreach or two looks made one: the world's own lists where nothing changes them before
+# they're read (looked.h), and a copy where something may. The same game with each copied gives the same worlds
+purr_e2e_test(looked_lists NO_TEST)
+purr_add_game(purrc_e2e_looked_lists_plain NO_CALL_MERGING SOURCES e2e/looked_lists.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/looked_lists_test.c")
+target_include_directories(purrc_e2e_looked_lists_plain PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_looked_lists_same
+    COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_looked_lists>"
+        "-DPLAIN=$<TARGET_FILE:purrc_e2e_looked_lists_plain>" "-DEMULATOR=${PURR_IX_EMULATOR}"
+        -DWORD=lookedlists -DLEAST=8 -P "${CMAKE_CURRENT_SOURCE_DIR}/indexed_loops_same.cmake")
+add_test(NAME purrc_looked_lists_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DMERGED_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_looked_lists/game.c"
+        "-DPLAIN_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_looked_lists_plain/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/looked_lists_codegen.cmake")
 purr_e2e_test(world_local) # ...in views and local handlers
 purr_e2e_test(debug)
 # Expected(entity, "message"): a use the C# lowering found untested says its message once where it misses

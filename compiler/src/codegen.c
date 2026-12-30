@@ -36,6 +36,7 @@
 
 #include "indexing.h"
 #include "lexer.h"
+#include "looked.h"
 #include "skinned_language.h"
 #include "types.h"
 #include "wait_values.h"
@@ -5682,6 +5683,9 @@ static bool bindings_here(const gen *g)
 static bool world_sets_component(const decl *code, const decl *component);
 static bool world_reads_held(const decl *code, const decl *component);
 
+// Whether what a TryGet finds has the world's own lists in the local it makes
+static bool try_borrows(const gen *g, const expr *e);
+
 // Whether a World read looks for a copy the code holds: not in a system or a handler that holds none, nor where it
 // can't have changed one yet (held_reads.inc)
 static bool read_looks(const gen *g, const expr *e)
@@ -6854,7 +6858,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                 return;
             }
             if (str_eq_c(e->name, "Has")) sb_printf(o, "purr_previous_%s(%s, ", type_cname(e->type_decl), world);
-            else sb_printf(o, "purr_previous_%s_%s(%s, ", try_get ? "tryget" : "get", type_cname(e->type_decl), world);
+            else sb_printf(o, "purr_previous_%s_%s(%s, ", !try_get ? "get" : try_borrows(g, e) ? "trylook" : "tryget", type_cname(e->type_decl), world);
             gen_entity_through(g, o, e->args.items[0], e->through);
             if (str_eq_c(e->name, "Has")) sb_put(o, ", NULL");
             if (try_get) {
@@ -6868,7 +6872,8 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             // world.TryGet<Health>(e, out health): whether it has one, and into the variable, it or the default
             const expr *value = e->args.items[1];
             const bool viewed = !e->type_decl->is_local && view_reads(g);
-            sb_printf(o, "purr_%stryget_%s(%s, ", viewed ? "view_" : "", type_cname(e->type_decl), e->type_decl->is_local ? "purr_l" : "purr_w");
+            sb_printf(o, "purr_%s%s_%s(%s, ", viewed ? "view_" : "", try_borrows(g, e) ? "trylook" : "tryget", type_cname(e->type_decl),
+                      e->type_decl->is_local ? "purr_l" : "purr_w");
             if (e->type_decl->world_held && !viewed) sb_put(o, read_looks(g, e) ? "purr_bindings, " : "NULL, ");
             gen_entity_through(g, o, e->args.items[0], through_tested(g, e));
             sb_put(o, ", &(");
@@ -8572,6 +8577,19 @@ static bool is_got_place(const expr *e)
     return gets_component(e);
 }
 
+// The World look `e` is what's found by, or is a part of, `world.Get<Pile>(other)` of `world.Get<Pile>(other).cards`: its
+// lists are the world's own as they're read. NULL for anything else, and in a build with every read as it's written,
+// where what's read is copied.
+static const expr *looked_at(const gen *g, const expr *e)
+{
+    if (g->task || g->prog->calls_as_written) return NULL; // (A wait lets anything change the world)
+    for (; e->kind == E_MEMBER || e->kind == E_INDEX; e = e->object) {
+        if (e->hoisted || (e->kind == E_MEMBER && (!e->field || e->property || e->local_field || e->data_field))) return NULL;
+        if (e->kind == E_INDEX && e->object->type.kind != TY_LIST && e->object->type.kind != TY_MAP && e->object->type.kind != TY_ARRAY) return NULL;
+    }
+    return !e->hoisted && e->kind == E_METHOD && e->call == CALL_WORLD && e->type.kind == TY_COMPONENT && str_eq_c(e->name, "Get") ? e : NULL;
+}
+
 // A variable an expression reads by value: when it runs, and so is a part of
 // another entity's component. Anything else it's given there is a value worked
 // out in its turn.
@@ -9486,8 +9504,17 @@ static const expr *foreach_place(gen *g, const expr *e)
     return path;
 }
 
-static const char *foreach_value(gen *g, expr *e)
+// Whether a foreach goes through a part of another entity's component, `world.Get<Pile>(other).cards`, that nothing in
+// its body changes: it's gone through where the world has it, and what each round holds is borrowed too.
+static bool foreach_looks(const gen *g, const stmt *s)
 {
+    const expr *look = looked_at(g, s->value);
+    return look && looked_unchanged(look, s);
+}
+
+static const char *foreach_value(gen *g, const stmt *s)
+{
+    expr *e = s->value;
     if (is_place(e) && !e->kept) return expr_text(g, foreach_place(g, e));
     // A task's loop over an asset reads it where it is each round, as nothing but a pack loaded again changes one: a
     // copy kept in the frame as the task waits would copy each of its grids there (purr_list%d_carry), and go on
@@ -9497,7 +9524,8 @@ static const char *foreach_value(gen *g, expr *e)
     const char *value = made_up(g, "container");
     indent(g, &g->c);
     sb_printf(&g->c, "%s = ", const_decl(e->type, value));
-    gen_value_of(g, &g->c, e, e->type);
+    if (foreach_looks(g, s)) gen_as(g, &g->c, e, e->type);
+    else gen_value_of(g, &g->c, e, e->type);
     sb_put(&g->c, ";\n");
     task_declare(g, value, e->type);
     return value;
@@ -9680,6 +9708,7 @@ static bool borrow_followed(const gen *g, const expr *src)
 static bool foreach_borrows(const gen *g, const stmt *s, const type held)
 {
     if (!type_has_list(held) || g->task) return false;
+    if (foreach_looks(g, s)) return true;
     // A place's list is read where it is (foreach_value); any other is the loop's own copy
     const expr *src = is_place(s->value) && !s->value->kept ? s->value : NULL;
     if (src && !borrow_followed(g, src)) return false;
@@ -9687,18 +9716,36 @@ static bool foreach_borrows(const gen *g, const stmt *s, const type held)
 }
 
 // Whether a read-only local made from a place (`var piece = pieces.all[i];`) can have the place's lists as they
-// are, as a foreach's element does: nothing after it in its block, which is all that can read it, changes them.
+// are, as a foreach's element does: nothing after it in its block, which is all that can read it, changes them. One made
+// of what a World look finds (`var pile = world.Get<Pile>(other);`), as two such reads made one are (repeats.h), has them
+// as long as it reads no list after a change of the component (looked.h).
 static bool local_borrows(const gen *g, const stmt *s)
 {
     if (s->is_mut || s->loop_var || s->delayed || g->task || !type_has_list(s->type)) return false;
     const expr *src = s->value;
-    if (!src || !is_place(src) || src->kept || src->type.kind != s->type.kind || src->type.decl != s->type.decl) return false;
-    if (!borrow_followed(g, src)) return false;
+    if (!src || src->kept || src->type.kind != s->type.kind || src->type.decl != s->type.decl) return false;
     if (g->run_at >= g->run_count || g->run[g->run_at] != s) return false; // Written some other way: its block isn't known
+    const expr *look = looked_at(g, src);
+    if (look) return looked_lists_stay(look, s, g->run + g->run_at + 1, g->run_count - g->run_at - 1);
+    if (!is_place(src) || !borrow_followed(g, src)) return false;
     for (int i = g->run_at + 1; i < g->run_count; i++) {
         if (borrow_disturbed_stmt(g->run[i], src)) return false;
     }
     return true;
+}
+
+static bool is_expr(const expr *e, const void *with)
+{
+    return e == with;
+}
+
+// ...and the local a World's TryGet makes, `world.TryGet<Pile>(other, out var pile)`, by the same rule
+static bool try_borrows(const gen *g, const expr *e)
+{
+    const stmt *local = e->args.items[1]->out_local;
+    if (!local || local->is_mut || g->task || g->prog->calls_as_written || !type_has_list((type){TY_COMPONENT, e->type_decl})) return false;
+    if (g->run_at >= g->run_count || !find_in_stmt(g->run[g->run_at], is_expr, e)) return false;
+    return looked_lists_stay(e, local, g->run + g->run_at, g->run_count - g->run_at);
 }
 
 // Session.Start(Arena { ... }), Join, Connect, Leave and End, Session.Open and
@@ -10720,10 +10767,11 @@ static void gen_stmt_now(gen *g, const stmt *s)
             const char *index = made_up(g, "i");
             line(g, o, "{");
             g->indent++;
-            // The array as the loop found it: its lists copied too, unless the body can't change them (foreach_borrows)
+            // The array as the loop found it: its lists copied too, unless the body can't change them (foreach_borrows,
+            // which takes what's no place for the loop's own copy: a World look's is only that where nothing changes it)
             // (an array nothing writes has no copy, nor needs one)
             const bool deep = s->value->type.kind == TY_ARRAY && type_has_list(s->type) && !array_unwritten(array)
-                && !is_fresh(s->value) && !foreach_borrows(g, s, s->type);
+                && !is_fresh(s->value) && !(is_got_place(s->value) ? foreach_looks(g, s) : foreach_borrows(g, s, s->type));
             if (deep) line(g, o, "%s %s = purr_array%d_copy(%s);", c_type(s->value->type), all, array->index, expr_text(g, s->value));
             else line(g, o, "%s %s = %s;", c_type(s->value->type), all, expr_text(g, s->value));
             task_declare(g, all, s->value->type);
@@ -10802,7 +10850,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         const char *index = made_up(g, "i");
         line(g, o, "{");
         g->indent++;
-        const char *list = foreach_value(g, s->value);
+        const char *list = foreach_value(g, s);
         line(g, o, "int32_t %s = 0;", index);
         task_declare_place(g, index, (type){TY_INT, NULL});
         line(g, o, "for (; %s < purr_list_count(%s); %s++) {", index, list, index);
@@ -21671,7 +21719,7 @@ static void gen_map_foreach(gen *g, const stmt *s)
         task_declare_place(g, order, (type){TY_LONG, NULL});
         task_declare_place(g, next, (type){TY_INT, NULL});
     }
-    const char *map = foreach_value(g, s->value);
+    const char *map = foreach_value(g, s);
     line(g, o, "for (;;) {");
     g->indent++;
     line(g, o, "const int32_t %s = purr_map_next(%s, &purr_map%d_kind, &%s, &%s);", index, map, m->index, order, next);
@@ -26740,6 +26788,58 @@ static void gen_routine_prototypes(gen *g)
     if (any) sb_put(o, "\n");
 }
 
+// The end of a World's TryGet helper: what was `found`, or the component's default, into the caller's variable. A
+// `looks` one's lists stay the world's own, for a local that reads none of them once they may have changed (try_borrows)
+static void gen_tried(gen *g, sb *o, const decl *d, const char *found, const bool looks)
+{
+    const char *name = type_cname(d);
+    const type t = {TY_COMPONENT, (decl *)d};
+    sb_printf(o, "    const %s found = has ? ", name);
+    if (type_has_list(t) && !looks) sb_printf(o, "purr_copy_%s(%s)", name, found); // Its lists the copy's own
+    else sb_put(o, found);
+    sb_put(o, " : ");
+    gen_default(g, o, t);
+    sb_put(o, ";\n");
+    if (decl_has_text(d) && !looks) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
+    else sb_put(o, "    *value = found;\n");
+    sb_put(o, "    return has;\n}\n\n");
+}
+
+static void gen_try_helpers(gen *g, sb *o, const decl *d, const bool looks)
+{
+    const char *name = type_cname(d), *tries = looks ? "trylook" : "tryget";
+    sb found = {0};
+    if (d->is_local) {
+        sb_printf(o, "PURR_HELPER bool purr_%s_%s(const %s *w, %sconst purr_entity e, %s *value, const uint32_t where)\n{\n"
+                     "    (void)where;\n    const bool has = purr_has_%s(w, e);\n", tries, name, world_type(d->is_local),
+                  d->world_held ? "const purr_component_binding *bindings, " : "", name, name);
+        sb_printf(&found, "purr_%s_%s(%s, e)", d->world_held ? "world_get" : "get", name, d->world_held ? "w, bindings" : "w");
+        gen_tried(g, o, d, found.data, looks);
+    } else {
+        // The match's: one look for the entity, which says whether it has one and loads the one it has
+        // (purr_has_<Component> and then purr_get_<Component> were two, each a look of its own)
+        sb_printf(o, "PURR_HELPER bool purr_%s_%s(const %s *w, %sconst purr_entity e, %s *value, const uint32_t where)\n{\n"
+                     "    (void)where;\n    %s stored;\n    memset(&stored, 0, sizeof stored);\n    const bool has = ",
+                  tries, name, world_type(d->is_local), d->world_held ? "const purr_component_binding *bindings, " : "", name, name);
+        if (d->world_held) sb_printf(o, "purr_bound_load_%s(bindings, w, e, &stored) || ", name);
+        sb_printf(o, "purr_load_%s(w, e, &stored);\n", name);
+        gen_tried(g, o, d, "stored", looks);
+    }
+    if (d->tried_previous) { // world.TryGetPrevious: the same of the entity as the tick started
+        sb_printf(o, "PURR_HELPER bool purr_previous_%s_%s(const purr_world *w, const purr_entity e, %s *value, const uint32_t where)\n{\n"
+                     "    (void)where;\n    %s was;\n    memset(&was, 0, sizeof was);\n    const bool has = purr_previous_%s(w, e, &was);\n",
+                  tries, name, name, name, name);
+        gen_tried(g, o, d, "was", looks);
+    }
+    if (!g->prog->shard_state || d->is_local) return;
+    // A view's, from the world drawn that owns the entity (purr_view_world_of)
+    sb_printf(o, "PURR_SHARD_FN bool purr_view_%s_%s(const purr_world *w, const purr_entity e, %s *value, const uint32_t where)\n{\n"
+                 "    (void)where;\n    const bool has = purr_view_has_%s(w, e);\n", tries, name, name, name);
+    sb seen = {0};
+    sb_printf(&seen, "purr_view_get_%s(w, e)", name);
+    gen_tried(g, o, d, seen.data, looks);
+}
+
 // Every method and function, after the helpers its body uses.
 // Extern functions are only declared: their code is in C, which the game's C
 // files or libraries define. The declaration comes from the extern alone, so
@@ -26756,61 +26856,8 @@ static void gen_routines(gen *g)
     for (int i = 0; i < g->prog->components.count; i++) {
         const decl *d = g->prog->components.items[i];
         if (!d->tried) continue;
-        const char *name = type_cname(d);
-        const type t = {TY_COMPONENT, (decl *)d};
-        if (d->is_local) {
-            sb_printf(o, "PURR_HELPER bool purr_tryget_%s(const %s *w, %sconst purr_entity e, %s *value, const uint32_t where)\n{\n"
-                         "    (void)where;\n    const bool has = purr_has_%s(w, e);\n", name, world_type(d->is_local),
-                      d->world_held ? "const purr_component_binding *bindings, " : "", name, name);
-            const char *get = d->world_held ? "world_get" : "get", *from = d->world_held ? "w, bindings" : "w";
-            sb_printf(o, "    const %s found = has ? ", name);
-            if (type_has_list(t)) sb_printf(o, "purr_copy_%s(purr_%s_%s(%s, e))", name, get, name, from); // Its lists the copy's own
-            else sb_printf(o, "purr_%s_%s(%s, e)", get, name, from);
-        } else {
-            // The match's: one look for the entity, which says whether it has one and loads the one it has
-            // (purr_has_<Component> and then purr_get_<Component> were two, each a look of its own)
-            sb_printf(o, "PURR_HELPER bool purr_tryget_%s(const %s *w, %sconst purr_entity e, %s *value, const uint32_t where)\n{\n"
-                         "    (void)where;\n    %s stored;\n    memset(&stored, 0, sizeof stored);\n    const bool has = ",
-                      name, world_type(d->is_local), d->world_held ? "const purr_component_binding *bindings, " : "", name, name);
-            if (d->world_held) sb_printf(o, "purr_bound_load_%s(bindings, w, e, &stored) || ", name);
-            sb_printf(o, "purr_load_%s(w, e, &stored);\n", name);
-            sb_printf(o, "    const %s found = has ? ", name);
-            if (type_has_list(t)) sb_printf(o, "purr_copy_%s(stored)", name); // Its lists the copy's own
-            else sb_put(o, "stored");
-        }
-        sb_put(o, " : ");
-        gen_default(g, o, t);
-        sb_put(o, ";\n");
-        if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
-        else sb_put(o, "    *value = found;\n");
-        sb_put(o, "    return has;\n}\n\n");
-        if (d->tried_previous) { // world.TryGetPrevious: the same of the entity as the tick started
-            sb_printf(o, "PURR_HELPER bool purr_previous_tryget_%s(const purr_world *w, const purr_entity e, %s *value, const uint32_t where)\n{\n"
-                         "    (void)where;\n    %s was;\n    memset(&was, 0, sizeof was);\n    const bool has = purr_previous_%s(w, e, &was);\n",
-                      name, name, name, name);
-            sb_printf(o, "    const %s found = has ? ", name);
-            if (type_has_list(t)) sb_printf(o, "purr_copy_%s(was)", name);
-            else sb_put(o, "was");
-            sb_put(o, " : ");
-            gen_default(g, o, t);
-            sb_put(o, ";\n");
-            if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
-            else sb_put(o, "    *value = found;\n");
-            sb_put(o, "    return has;\n}\n\n");
-        }
-        if (!g->prog->shard_state || d->is_local) continue;
-        // A view's, from the world drawn that owns the entity (purr_view_world_of)
-        sb_printf(o, "PURR_SHARD_FN bool purr_view_tryget_%s(const purr_world *w, const purr_entity e, %s *value, const uint32_t where)\n{\n"
-                     "    (void)where;\n    const bool has = purr_view_has_%s(w, e);\n", name, name, name);
-        sb_printf(o, "    const %s found = has ? ", name);
-        if (type_has_list(t)) sb_printf(o, "purr_copy_%s(purr_view_get_%s(w, e))", name, name);
-        else sb_printf(o, "purr_view_get_%s(w, e)", name);
-        sb_put(o, " : ");
-        gen_default(g, o, t);
-        sb_put(o, ";\n");
-        if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
-        else sb_put(o, "    *value = found;\n");
-        sb_put(o, "    return has;\n}\n\n");
+        gen_try_helpers(g, o, d, false);
+        if (type_has_list((type){TY_COMPONENT, (decl *)d}) && !g->prog->calls_as_written) gen_try_helpers(g, o, d, true);
     }
     bool externs = false;
     for (int i = 0; i < g->prog->decls.count; i++) {
