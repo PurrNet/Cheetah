@@ -310,6 +310,40 @@ static int32_t made_count;
 static int32_t made_room;
 static int32_t made_taken;
 
+// The impulses code gave bodies Box3D had (sync_body), in the order Enter came to them. PushBodies gives each right
+// before its wheels are looked at, after everything the tick does that changes what a body weighs: its type,
+// its shapes coming, going or changing, and its own mass (Weigh). Unity's divides a push by the mass the body has when
+// it's pushed, which the code's own mass set comes before
+typedef struct nudge {
+    int64_t body;
+    purr_float3 impulse;
+    purr_float3 angular_impulse;
+} nudge;
+static nudge *nudges;
+static int32_t nudge_count;
+static int32_t nudge_room;
+
+// The bodies Enter found pushed while they're out of the world (off.inc). Each keeps its push until it's known whether it's back in
+// this tick's step (give_pushes): one is back a tick after its entity's Off was taken away, which is often the tick it's
+// pushed in too, as a pool turns a bullet on and fires it
+typedef struct waiter {
+    int64_t body;
+    bool off; // Its entity is off this tick
+} waiter;
+static waiter *waiters;
+static int32_t waiter_count;
+static int32_t waiter_room;
+
+static void push_waits(const int64_t on)
+{
+    if (waiter_count == waiter_room) {
+        const int32_t room = waiter_room ? waiter_room * 2 : 64;
+        waiters = purr_realloc(waiters, (size_t)waiter_room * sizeof *waiters, (size_t)room * sizeof *waiters);
+        waiter_room = room;
+    }
+    waiters[waiter_count++] = (waiter){on, false};
+}
+
 // The bodies code put to sleep this tick (sync_body), in the order Enter came
 // to them. The step puts each to sleep right before it steps (put_to_sleep),
 // after everything else the tick wrote has gone to Box3D: a body's own move
@@ -780,6 +814,8 @@ bool b3t_open(purr_resident *state)
     }
     made_count = made_taken = 0;
     sleep_count = 0;
+    nudge_count = 0;
+    waiter_count = 0;
     synced_count = 0;
     parted_count = 0;
     touch_count = 0;
@@ -930,6 +966,8 @@ void b3t_forget(void)
     active = NULL;
     made_count = made_taken = 0;
     sleep_count = 0;
+    nudge_count = 0;
+    waiter_count = 0;
     slept = false;
     synced_count = 0;
     parted_count = 0;
@@ -1162,6 +1200,16 @@ static void wake_moved(const b3BodyId id)
     }
 }
 
+static void push_later(const body *b)
+{
+    if (nudge_count == nudge_room) {
+        const int32_t room = nudge_room ? nudge_room * 2 : 64;
+        nudges = purr_realloc(nudges, (size_t)nudge_room * sizeof *nudges, (size_t)room * sizeof *nudges);
+        nudge_room = room;
+    }
+    nudges[nudge_count++] = (nudge){b->id, b->impulse, b->angular_impulse};
+}
+
 // A body's component into Box3D: made, if it's new, or else what code wrote
 // into it since the last step. Whether it was made.
 static bool sync_body(body *b)
@@ -1283,17 +1331,19 @@ static bool sync_body(body *b)
     b->step_angular_damping = b->angular_damping;
     b->step_bullet = b->bullet;
     // A body that was just made has no shape yet, so no weight, and an impulse would do nothing to it: the
-    // ones it was spawned with wait for the step, which gives them once its shapes are on it (push_new).
-    // Either way they're given once, and noted here
+    // ones it was spawned with wait for the step, which gives them once its shapes are on it (push_new). Those
+    // of one that's there wait for what the tick does to its weight (PushBodies). Either way they're
+    // given once, and noted here. One that's out of the world keeps its own for now (give_pushes)
     const bool is_new = did & 1u;
-    if (!is_new && !(none(b->impulse) && none(b->angular_impulse))) start_ahead(b->id, id);
-    if (!none(b->impulse)) {
-        if (!is_new) b3Body_ApplyLinearImpulseToCenter(id, vec(b->impulse), true);
+    const bool pushed = !(none(b->impulse) && none(b->angular_impulse));
+    const bool out = pushed && !is_new && !b3Body_IsEnabled(id);
+    if (out) push_waits(b->id);
+    else if (pushed && !is_new) push_later(b);
+    if (!out && !none(b->impulse)) {
         b->impulse = (purr_float3){0, 0, 0};
         did |= 16u;
     }
-    if (!none(b->angular_impulse)) {
-        if (!is_new) b3Body_ApplyAngularImpulse(id, vec(b->angular_impulse), true);
+    if (!out && !none(b->angular_impulse)) {
         b->angular_impulse = (purr_float3){0, 0, 0};
         did |= 32u;
     }
@@ -1927,11 +1977,29 @@ static void note_left(const world *w, const b3BodyEvents events)
     synced_count = 0;
 }
 
+// The impulses code gave the bodies that were there (nudges), given now that
+// the tick has done what it does to what they weigh. Noted with them
+// (sync_body, give_pushes), so nothing is noted here. They're calls the
+// snapshot tracking follows, as the ones Enter makes are.
+void b3t_push_bodies(purr_resident *state)
+{
+    (void)state;
+    const world *w = active;
+    for (int32_t i = 0; i < nudge_count; i++) {
+        const nudge *n = &nudges[i];
+        const b3BodyId id = body_of(w, n->body);
+        if (!b3Body_IsValid(id)) continue;
+        start_ahead(n->body, id);
+        if (!none(n->impulse)) b3Body_ApplyLinearImpulseToCenter(id, vec(n->impulse), true);
+        if (!none(n->angular_impulse)) b3Body_ApplyAngularImpulse(id, vec(n->angular_impulse), true);
+    }
+    nudge_count = 0;
+}
+
 // The impulses the bodies made this tick were spawned with, given now that
-// their shapes are on them and they weigh something: as an impulse written
-// into a body that's there is, a tick sooner. In the order the bodies were
-// made, and noted with them (sync_body), so nothing is noted here. They're
-// calls the snapshot tracking follows, as the ones Enter makes are.
+// their shapes are on them and they weigh something, as those of a body that's
+// there are (PushBodies), after them. In the order the bodies were made, and
+// noted with them (sync_body), so nothing is noted here.
 static void push_new(const world *w)
 {
     for (int32_t i = 0; i < made_count; i++) {
