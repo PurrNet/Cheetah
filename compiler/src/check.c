@@ -6468,6 +6468,18 @@ static void check_fields(checker *c, const decl *d);
 static void check_method_decls(checker *c, decl *d);
 static void check_generic_decl(const checker *c, decl *g);
 
+// What the operators of the struct `d` take and give: a constant's value and a field's default can use one, and those are
+// checked before any other signature
+static void sign_operators(checker *c, const decl *d)
+{
+    for (int i = 0; i < d->methods.count; i++) {
+        decl *m = d->methods.items[i];
+        if (!m->is_operator || m->signed_first) continue;
+        m->signed_first = true;
+        check_signature(c, m);
+    }
+}
+
 // Takes a generic struct's instantiation as far as every struct is (program.instance_step): one made later is
 // taken as far at once, so it's checked as the structs declared are.
 static bool struct_instance_of(const decl *d);
@@ -6490,7 +6502,10 @@ static void take_step(checker *c, decl *d, const int step)
     case INSTANCE_ORDERED:
         if (!d->generic_probe) order_struct(c->prog, d);
         break;
-    case INSTANCE_CHECKED: check_fields(&nested, d); break;
+    case INSTANCE_CHECKED:
+        sign_operators(&nested, d);
+        check_fields(&nested, d);
+        break;
     case INSTANCE_SIGNED: check_method_decls(&nested, d); break;
     default: {
         nested.declaring = NULL;
@@ -20855,7 +20870,7 @@ static bool same_params(const decl *a, const decl *b)
 static void check_operator_decl(checker *c, const decl *d, decl *m, const int index)
 {
     if (d->kind != DECL_STRUCT) diag_error(m->at, "operators must be declared in a struct");
-    check_signature(c, m);
+    if (!m->signed_first) check_signature(c, m);
     const bool one = m->op == T_NOT || m->op == T_TILDE;
     const int n = m->params.count;
     if (one && n != 1) {
@@ -28500,6 +28515,14 @@ bool check(program *prog)
     for (int i = 0; i < prog->decls.count; i++) asset_decls += prog->decls.items[i]->kind == DECL_ASSET;
     diag_step(NULL);
     // The images the assets' paths name, decoded ahead on several threads, where they'd be decoded as each is
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        if (d->kind != DECL_STRUCT) continue;
+        c.unit = d->unit;
+        c.declaring = d;
+        sign_operators(&c, d);
+    }
+    c.declaring = NULL;
     // checked (asset_files_decode_ahead): taken from the paths as written, so a path that isn't one only costs time
     if (!prog->asset_metadata_only && asset_decls) {
         VEC(const char *) declaring = {0};

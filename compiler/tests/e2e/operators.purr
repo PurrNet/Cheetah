@@ -22,9 +22,15 @@ struct Length
     Length operator *(Length l, float k) { return Length { meters = l.meters * k }; }
 }
 
+// Values worked out before any code runs, by whichever of a type's operators fits
+const Money FEE = Money { cents = 3 } * 4;
+
 singleton Wallet
 {
     Money price = Money { cents = 250 };
+    Money twice = Money { cents = 250 } * 2;
+    Money other = 3 * Money { cents = 7 };
+    Money fee = FEE + Money { cents = 1 };
     Money total;
     Money negated;
     bool equal;
