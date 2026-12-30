@@ -299,19 +299,17 @@ void PutUnder(mut World world, Entity node, Entity above)
 }
 
 #if PACKAGE_NAMED_PutBeside
-// ...beside another (`add_sibling`): one at the top of the scene has none above it to be under, but may be under a node the
-// match has nothing of
+// ...beside another (`add_sibling`): one at the top of the scene has none above it to be under, and there may be a node above
+// both that the match has nothing of
 void PutBeside(mut World world, Entity node, Entity beside)
 {
     Expected(beside);
     var above = world.Parent(beside);
     if (above != default) PutUnder(world, node, above);
 #if PROCESS_ASKED
-    else if (world.TryGet<ProcessBetween>(beside, out var between))
-    {
-        node.Add(between);
-        node.Send(ProcessChanged { of = node });
-    }
+    if (!world.TryGet<ProcessBetween>(beside, out var between)) return;
+    node.Add(between);
+    node.Send(ProcessChanged { of = node });
 #endif
 }
 #endif

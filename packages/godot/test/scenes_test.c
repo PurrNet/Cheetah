@@ -70,6 +70,7 @@ PURR_TEST(godot_scenes_bodies_are_where_the_root_is)
     PURR_CHECK(is_at("the turret's last step", s->stepAt, 20, 5, 1));
     PURR_CHECK(s->apart);
     PURR_CHECK(s->besides);
+    PURR_CHECK(s->foldedOff);
     PURR_CHECK(s->owners == 2); // The tank and its light: a body that is only a body takes none
     purr_world_free(&w);
 }

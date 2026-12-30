@@ -16,7 +16,7 @@ singleton Seen
     float3 flag; float3 pushed; float3 pushedTurret; float3 turretAfter; float3 lightAfter; float3 plateAfter; float3 campAfter; float3 underAfter; float3 sailAfter; float3 lonelyAfter; float2 flatAfter;
     float3 stepAt;
     int owners;
-    bool apart; bool besides;
+    bool apart; bool besides; Entity<Unit> folded; bool foldedOff;
     Entity<Unit> wide; float3 wideTurret; float3 wideSail; float3 wideLight; float3 wideMoved; float3 wideAfter; float3 wideSailAfter;
     Entity<Unit> large; float3 largeTurret; float3 largeAfter;
     Entity<Unit> pushedWide; float3 pushedWideTurret; float3 pushedWideFlag; float3 pushedWideAfter;
@@ -65,6 +65,12 @@ system Run(mut Seen seen, mut World world, query (with Owner) owners, query (Box
         Godot.PutBeside(world, seen.beside, under);
         seen.atTop = Spawn(Camp);
         Godot.PutBeside(world, seen.atTop, camp);
+        // ...beside one in a folder that's Disabled, which the match has nothing of
+        var folder = Spawn(Above, Transform { });
+        var inside = Spawn(Transform { }, Godot.ProcessBetween { mode = 4 });
+        inside.SetParent(folder);
+        seen.folded = Spawn(Camp);
+        Godot.PutBeside(world, seen.folded, inside);
 
         var pushed = Spawn(Tank, ifPresent: Box3D.Body { position = float3(0, 0, 5) }); // A body put under a node is where that has it
         Godot.PutUnder(world, pushed, above);
@@ -122,6 +128,7 @@ system Run(mut Seen seen, mut World world, query (with Owner) owners, query (Box
         foreach (var one in joints) if (one.joint.a == world.Get<Unit>(seen.wide).turret) seen.anchor = one.joint.anchorB;
         seen.stepAt = world.Get<Box3D.Body>(unit.turret).stepPosition;
         seen.apart = world.Parent(unit.turret) == default && world.Parent(unit.light) == unit.turret && world.Parent(unit.plate) == unit.turret;
+        seen.foldedOff = world.Has<Godot.ProcessOff>(seen.folded) && world.Parent(seen.folded) != default && !world.Has<Godot.ProcessOff>(seen.beside);
         seen.besides = world.Parent(seen.beside) == world.Parent(seen.under) && world.Parent(seen.beside) != default && world.Parent(seen.atTop) == default;
         foreach (var one in owners) seen.owners += 1;
     }
