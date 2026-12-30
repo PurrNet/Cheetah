@@ -19,7 +19,14 @@ const VALUES: Array[String] = ["bool", "int", "float", "String", "Vector2", "Vec
 const WRITTEN := {
 	"AppendAll": """    void AppendAll_{N}(mut List<{T}> list, List<{T}> more)
     {
-        foreach (var one in more) list.Add(one);
+        int count = more.count;
+        for (mut int i = 0; i < count; i++) list.Add(more[i]);
+    }""",
+	"Assign": """    void Assign_{N}(mut List<{T}> list, List<{T}> from)
+    {
+        while (list.count > from.count) list.RemoveAt(list.count - 1);
+        for (mut int i = 0; i < list.count; i++) list[i] = from[i];
+        while (list.count < from.count) list.Add(from[list.count]);
     }""",
 	"Resize": """    void Resize_{N}(mut List<{T}> list, int count)
     {
@@ -146,9 +153,15 @@ const WRITTEN_MAPS := {
     {
         foreach (var entry in more) if (overwrite || !map.Has(entry.key)) map[entry.key] = entry.value;
     }""",
+	"Refill": """    void Refill_{N}(mut Map<{K}, {V}> map, Map<{K}, {V}> from)
+    {
+        Map<{K}, {V}> all = from.Copy();
+        map.Clear();
+        foreach (var entry in all) map[entry.key] = entry.value;
+    }""",
 	"Merged": """    Map<{K}, {V}> Merged_{N}(Map<{K}, {V}> map, Map<{K}, {V}> more, bool overwrite)
     {
-        mut Map<{K}, {V}> both = map;
+        mut Map<{K}, {V}> both = map.Copy();
         foreach (var entry in more) if (overwrite || !both.Has(entry.key)) both[entry.key] = entry.value;
         return both;
     }""",
@@ -203,8 +216,8 @@ static func method(ctx: PurrLowerCtx, e: Dictionary, list: String, type: String,
 	match name:
 		"append_array":
 			return ["%s(%s, %s)" % [_need(ctx, "AppendAll", purr), list, texts[0]], "void"]
-		"assign":   # (in brackets, a `filter`'s block doesn't end the line)
-			return ["%s = %s" % [list, "(%s)" % texts[0] if texts[0].ends_with("}") else texts[0]], "void"]
+		"assign":
+			return ["%s(%s, %s)" % [_need(ctx, "Assign", purr), list, texts[0]], "void"]
 		"pop_front":
 			return ["%s(%s)" % [_need(ctx, "PopFront", own), list], elem]
 		"pop_at":
@@ -255,7 +268,7 @@ static func map_method(ctx: PurrLowerCtx, e: Dictionary, map: String, type: Stri
 			return ["%s(%s, %s, %s)" % [_need_map(ctx, "GetOrAdd", k, v), map, key.call(0), value.call(1)], g[2]]
 		"has_all":
 			return ["%s(%s, %s)" % [_need_map(ctx, "HasAll", k, v), map, texts[0]], "bool"]
-	return ["%s = %s" % [map, texts[0]], "void"]
+	return ["%s(%s, %s)" % [_need_map(ctx, "Refill", k, v), map, texts[0]], "void"]
 
 
 ## `list.filter(fn)` and the others that take a function: Purr's own method of the list, the function's value in its block,

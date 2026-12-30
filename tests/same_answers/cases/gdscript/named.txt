@@ -20,7 +20,7 @@ func go() -> void:
 	scores[0].points += 9
 	print("top_sorted ", scores[0].points)
 
-### top_after: refused PGD0125
+### top_after
 class Score:
 	var who := 1
 	var points := 3
@@ -31,7 +31,7 @@ func go() -> void:
 	scores[0].points += 9
 	print("top_after ", top[1].points)
 
-### top_index: refused PGD0125
+### top_index
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -42,7 +42,7 @@ func go() -> void:
 	scores[1].points += 9
 	print("top_index ", best.points)
 
-### top_changed: refused PGD0124
+### top_changed
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -61,7 +61,7 @@ func go() -> void:
 	var last: Score = top.pop_back()
 	print("top_popped ", last.points, " ", top.size(), " ", scores.size())
 
-### top_popped_changed: refused PGD0124
+### top_popped_changed
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -71,7 +71,7 @@ func go() -> void:
 	last.points = 9
 	print("top_popped_changed ", scores[1].points)
 
-### top_popped_kept: refused PGD0124
+### top_popped_kept
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -82,7 +82,7 @@ func go() -> void:
 	out[0].points = 9
 	print("top_popped_kept ", scores[1].points)
 
-### top_loop: refused PGD0125
+### top_loop
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -92,7 +92,7 @@ func go() -> void:
 		print("top_loop ", t.points)
 		scores[1].points += 1
 
-### filter_loop: refused PGD0125
+### filter_loop
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -112,7 +112,7 @@ func go() -> void:
 		print("top_in_loop ", top[0].points)
 		scores[i % 2].points += i
 
-### top_before_loop: refused PGD0125
+### top_before_loop
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -122,7 +122,7 @@ func go() -> void:
 		print("top_before_loop ", top[0].points)
 		scores[0].points += i
 
-### top_branch: refused PGD0125
+### top_branch
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -132,7 +132,7 @@ func go() -> void:
 		scores[0].points = 8
 	print("top_branch ", top[0].points)
 
-### top_call: refused PGD0125
+### top_call
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -157,7 +157,7 @@ func go() -> void:
 	print("top_given ", total(top))
 	scores[0].points = 1
 
-### top_given_stale: refused PGD0125
+### top_given_stale
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -170,7 +170,7 @@ func total(of: Array[Score]) -> int:
 func go() -> void:
 	print("top_given_stale ", total(scores.filter(func(s): return s.points > 2)))
 
-### top_given_kept: refused PGD0124
+### top_given_kept
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -214,7 +214,7 @@ func go() -> void:
 	buffs[1].left += 5
 	print("filter_self_named ", buffs.size(), " ", buffs[1].left)
 
-### filter_self_named_after: refused PGD0125
+### filter_self_named_after
 class Buff:
 	var left := 2
 var buffs: Array[Buff] = [Buff.new(), Buff.new(), Buff.new()]
@@ -224,7 +224,7 @@ func go() -> void:
 	buffs[1].left += 5
 	print("filter_self_named_after ", kept[1].left)
 
-### filter_self_changed_between: refused PGD0125
+### filter_self_changed_between
 class Buff:
 	var left := 2
 var buffs: Array[Buff] = [Buff.new(), Buff.new(), Buff.new()]
@@ -234,7 +234,7 @@ func go() -> void:
 	buffs = kept
 	print("filter_self_changed_between ", buffs[0].left)
 
-### filter_self_name_kept: refused PGD0125
+### filter_self_name_kept
 class Buff:
 	var left := 2
 var buffs: Array[Buff] = [Buff.new(), Buff.new(), Buff.new()]
@@ -262,7 +262,7 @@ func go() -> void:
 	units[1].buffs[0].left = 6
 	print("filter_nested ", units[0].buffs.size(), " ", units[0].buffs[0].left, " ", units[1].buffs[0].left)
 
-### filter_nested_other: refused PGD0124
+### filter_nested_other
 class Buff:
 	var left := 2
 class Unit:
@@ -276,7 +276,7 @@ func go() -> void:
 	units[1].buffs[0].left = 6
 	print("filter_nested_other ", units[0].buffs[0].left)
 
-### filter_index_moved: refused PGD0124
+### filter_index_moved
 class Buff:
 	var left := 2
 class Unit:
@@ -291,7 +291,7 @@ func go() -> void:
 	units[1].buffs[0].left = 6
 	print("filter_index_moved ", units[0].buffs[0].left)
 
-### filter_more: refused PGD0124
+### filter_more
 class Buff:
 	var left := 2
 var buffs: Array[Buff] = [Buff.new(), Buff.new()]
@@ -301,7 +301,7 @@ func go() -> void:
 	other[0].left = 9
 	print("filter_more ", buffs[2].left)
 
-### filter_twice: refused PGD0124
+### filter_twice
 class Buff:
 	var left := 2
 var buffs: Array[Buff] = [Buff.new(), Buff.new()]
@@ -310,7 +310,7 @@ func go() -> void:
 	buffs[0].left = 9
 	print("filter_twice ", buffs[2].left)
 
-### plus_new: refused PGD0124
+### plus_new
 class Buff:
 	var left := 2
 var buffs: Array[Buff] = [Buff.new(), Buff.new()]
@@ -344,7 +344,7 @@ func go() -> void:
 	chest[0].count += 1
 	print("take_out ", bag.size(), " ", bag[0].item, " ", chest[0].item, " ", chest[0].count)
 
-### take_out_later: refused PGD0125
+### take_out_later
 class Slot:
 	var item := 1
 	var count := 2
@@ -359,7 +359,7 @@ func go() -> void:
 	chest.append(s)
 	print("take_out_later ", bag.size(), " ", chest[0].count)
 
-### take_out_other: refused PGD0125
+### take_out_other
 class Slot:
 	var item := 1
 	var count := 2
@@ -371,7 +371,7 @@ func go() -> void:
 	s.count += 1
 	print("take_out_other ", bag[0].item, " ", bag[0].count)
 
-### take_out_shifted: refused PGD0125
+### take_out_shifted
 class Slot:
 	var item := 1
 	var count := 2
@@ -402,7 +402,7 @@ func go() -> void:
 	chest[0].count += 1
 	print("take_out_index ", bag.size(), " ", chest[0].item, " ", chest[0].count)
 
-### take_out_index_moved: refused PGD0125
+### take_out_index_moved
 class Slot:
 	var item := 1
 	var count := 2
@@ -416,7 +416,7 @@ func go() -> void:
 	s.count += 1
 	print("take_out_index_moved ", bag[0].count)
 
-### take_out_branch: refused PGD0125
+### take_out_branch
 class Slot:
 	var item := 1
 	var count := 2
@@ -444,7 +444,7 @@ func go() -> void:
 		chest.append(s)
 	print("take_out_loop ", bag.size(), " ", chest[0].item, chest[1].item, " ", chest[0].count, chest[1].count)
 
-### take_out_loop_outside: refused PGD0125
+### take_out_loop_outside
 class Slot:
 	var item := 1
 	var count := 2
@@ -456,7 +456,7 @@ func go() -> void:
 		bag.remove_at(0)
 	print("take_out_loop_outside ", bag.size(), " ", bag[0].count, " ", s.count)
 
-### take_out_two_names: refused PGD0125
+### take_out_two_names
 class Slot:
 	var item := 1
 	var count := 2
@@ -468,7 +468,7 @@ func go() -> void:
 	a.count = 9
 	print("take_out_two_names ", b.count)
 
-### take_out_twice: refused PGD0124
+### take_out_twice
 class Slot:
 	var item := 1
 	var count := 2
@@ -482,7 +482,7 @@ func go() -> void:
 	chest[0].count = 9
 	print("take_out_twice ", chest[1].count)
 
-### take_out_given_back: refused PGD0125
+### take_out_given_back
 class Slot:
 	var item := 1
 	var count := 2
@@ -562,7 +562,7 @@ func go() -> void:
 	chest[0].count += 1
 	print("moved_straight ", bag.size(), " ", chest[0].item, " ", chest[0].count)
 
-### moved_other: refused PGD0124
+### moved_other
 class Slot:
 	var item := 1
 	var count := 2
@@ -574,7 +574,7 @@ func go() -> void:
 	chest[0].count += 1
 	print("moved_other ", bag[0].count)
 
-### moved_front: refused PGD0124
+### moved_front
 class Slot:
 	var item := 1
 	var count := 2
@@ -598,7 +598,7 @@ func go() -> void:
 	last[0].cost = 4
 	print("last_hand_objects ", last.size(), " ", hand.size(), " ", last[0].cost, hand[0].cost)
 
-### last_hand_cleared: refused PGD0124
+### last_hand_cleared
 class Card:
 	var cost := 1
 var hand: Array[Card] = [Card.new(), Card.new()]
@@ -608,7 +608,7 @@ func go() -> void:
 	hand.clear()
 	print("last_hand_cleared ", last.size())
 
-### last_hand_kept: refused PGD0124
+### last_hand_kept
 class Card:
 	var cost := 1
 var hand: Array[Card] = [Card.new(), Card.new()]
@@ -619,7 +619,7 @@ func go() -> void:
 	hand = []
 	print("last_hand_kept ", last[0].cost)
 
-### last_hand_ints_later: refused PGD0124
+### last_hand_ints_later
 var hand: Array[int] = [1, 2]
 var last: Array[int] = []
 func go() -> void:
@@ -676,7 +676,7 @@ func go() -> void:
 	print("picked_read ", s.count)
 	b.count = 1
 
-### picked_changed: refused PGD0124
+### picked_changed
 class Slot:
 	var count := 2
 var a: Slot = Slot.new()
@@ -687,7 +687,7 @@ func go() -> void:
 	s.count = 1
 	print("picked_changed ", b.count)
 
-### top_taken: refused PGD0125
+### top_taken
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -698,7 +698,7 @@ func go() -> void:
 	s.points = 9
 	print("top_taken ", top[0].points)
 
-### top_popped_away: refused PGD0125
+### top_popped_away
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -709,7 +709,7 @@ func go() -> void:
 	out[0].points = 9
 	print("top_popped_away ", top[0].points)
 
-### top_removed: refused PGD0124
+### top_removed
 class Score:
 	var points := 3
 var scores: Array[Score] = [Score.new(), Score.new()]
@@ -746,7 +746,7 @@ func go() -> void:
 	chest[1].count += 1
 	print("moved_break ", chest.size(), " ", chest[1].count, " ", bag.size())
 
-### moved_return: refused PGD0124
+### moved_return
 class Slot:
 	var item := 1
 	var count := 2
@@ -763,7 +763,7 @@ func go() -> void:
 	chest[0].count += 1
 	print("moved_return ", bag[0].count)
 
-### moved_twice: refused PGD0124
+### moved_twice
 class Slot:
 	var item := 1
 	var count := 2
@@ -777,7 +777,7 @@ func go() -> void:
 	chest[0].count += 1
 	print("moved_twice ", chest[1].count)
 
-### moved_seen: refused PGD0124
+### moved_seen
 class Slot:
 	var item := 1
 	var count := 2
@@ -790,7 +790,7 @@ func go() -> void:
 		print("moved_seen ", bag[0].count)
 	bag.clear()
 
-### picked_change: refused PGD0124
+### picked_change
 class Slot:
 	var item := 1
 	var count := 2
@@ -799,7 +799,7 @@ func go() -> void:
 	bag.pick_random().count = 9
 	print("picked_change ", bag[0].count)
 
-### last_filtered: refused PGD0124
+### last_filtered
 class Slot:
 	var item := 1
 	var count := 2
@@ -811,7 +811,7 @@ func go() -> void:
 	bag[0].count = 9
 	print("last_filtered ", last[0].count)
 
-### moved_end: refused PGD0124
+### moved_end
 class Slot:
 	var item := 1
 	var count := 2
@@ -850,7 +850,7 @@ func go() -> void:
 	chest[0].count = 9
 	print("take_function ", bag.size(), " ", chest[0].item, " ", chest[0].count)
 
-### replaced_by_call: refused PGD0125
+### replaced_by_call
 class Slot:
 	var item := 1
 	var count := 2
@@ -882,7 +882,7 @@ func go() -> void:
 	chest.append(old)
 	print("replaced_by_new ", chest[0].count, " ", held.count)
 
-### take_last: refused PGD0125
+### take_last
 class Slot:
 	var item := 1
 	var count := 2
@@ -898,7 +898,7 @@ func go() -> void:
 	chest.append(s)
 	print("take_last ", bag.size(), " ", chest[0].item, " ", chest[0].count)
 
-### take_last_grown: refused PGD0125
+### take_last_grown
 class Slot:
 	var item := 1
 	var count := 2
@@ -924,7 +924,7 @@ func go() -> void:
 		chest.append(s)
 	print("take_while ", chest.size(), " ", chest[0].count, chest[1].count)
 
-### handed_both: refused PGD0125
+### handed_both
 class Slot:
 	var item := 1
 	var count := 2
@@ -935,7 +935,7 @@ func hit(one: Slot, all: Array[Slot]) -> int:
 func go() -> void:
 	print("handed_both ", hit(bag[0], bag.duplicate()))
 
-### handed_on: refused PGD0125
+### handed_on
 class Slot:
 	var item := 1
 	var count := 2
@@ -948,7 +948,7 @@ func outer(all: Array[Slot]) -> int:
 func go() -> void:
 	print("handed_on ", outer(bag.duplicate()))
 
-### handed_order: refused PGD0125
+### handed_order
 class Slot:
 	var item := 1
 	var count := 2
@@ -975,7 +975,7 @@ func pay(all: Array[Slot]) -> int:
 func go() -> void:
 	print("handed_read_first ", pay(bag.filter(func(s): return s.count > 1)))
 
-### handed_loop: refused PGD0125
+### handed_loop
 class Slot:
 	var item := 1
 	var count := 2
@@ -1024,7 +1024,7 @@ func go() -> void:
 	print("gem ", many.size())
 	bag[1].gem.count = 4
 
-### gem_stale: refused PGD0125
+### gem_stale
 class Gem:
 	var item := 1
 	var count := 2

@@ -153,3 +153,120 @@ func arr() -> Array[int]:
 	return a
 func go() -> void:
 	print("neg_once ", arr()[-1], " ", n)
+
+### called_last
+class Slot:
+	var id := 0
+	var count := 0
+	var kids: Array[Slot] = []
+	func _init(i := 0) -> void:
+		id = i
+	func hit(by: int) -> int:
+		count += by
+		return id
+	func two(a: int, b: int) -> int:
+		return id * 100 + a * 10 + b
+var bag: Array[Slot] = []
+var held := Slot.new(9)
+var at := 0
+var said := ""
+func note(s: String, v: int) -> int:
+	said += s
+	return v
+func slot(i: int) -> Slot:
+	said += "s"
+	return bag[i]
+func drop() -> int:
+	bag.remove_at(0)
+	return 1
+func turn() -> int:
+	at = 1
+	return 1
+func other() -> int:
+	held = Slot.new(8)
+	return 1
+func fill() -> void:
+	bag = [Slot.new(0), Slot.new(1), Slot.new(2)]
+	at = 0
+	held = Slot.new(9)
+	said = ""
+	for b in bag:
+		b.kids = [Slot.new(b.id * 10), Slot.new(b.id * 10 + 1)]
+func go() -> void:
+	fill()
+	print("called_last ", slot(1).hit(note("a", 5)), said)
+	print("called_last ", slot(note("i", 1)).hit(note("a", 5)), said)
+	print("called_last ", bag[0].hit(drop()))
+	print("called_last ", bag[at].hit(turn()))
+	fill()
+	print("called_last ", held.hit(other()), bag[0].kids[1].hit(drop()))
+	fill()
+	print("called_last ", bag[at].two(bag[at].id, turn()))
+	fill()
+	print("called_last ", bag[at].hit(1) + bag[at].hit(turn()))
+	fill()
+	var s := bag[2]
+	print("called_last ", s.kids[at].hit(turn()), s.two(at, turn()))
+	fill()
+	slot(0).kids.append(Slot.new(note("v", 7)))
+	print("called_last ", bag[0].kids.size(), said)
+	fill()
+	bag[at].kids.append(Slot.new(turn()))
+	print("called_last ", bag[0].kids.size(), bag[1].kids.size())
+
+### put_into_first
+class Slot:
+	var id := 0
+	var count := 0
+	var nums: Array[int] = [1, 2, 3]
+	func _init(i := 0) -> void:
+		id = i
+var bag: Array[Slot] = []
+var held := Slot.new(9)
+var grid: Array[int] = [5, 6, 7]
+var at := 0
+var said := ""
+func note(s: String, v: int) -> int:
+	said += s
+	return v
+func slot(i: int) -> Slot:
+	said += "s"
+	return bag[i]
+func drop() -> int:
+	bag.remove_at(0)
+	return 1
+func turn() -> int:
+	at = 1
+	return 1
+func other() -> int:
+	held = Slot.new(8)
+	return 1
+func fill() -> void:
+	bag = [Slot.new(0), Slot.new(1), Slot.new(2)]
+	at = 0
+	held = Slot.new(9)
+	said = ""
+func go() -> void:
+	fill()
+	var a := bag[0]
+	bag[at].count = turn()
+	print("put_into_first ", bag[0].count, bag[1].count)
+	bag[at].count += turn()
+	bag[0].count = drop() + 4
+	print("put_into_first ", a.count, bag[0].count, bag[1].count)
+	a = held
+	held.count = other()
+	print("put_into_first ", a.count, held.count)
+	fill()
+	slot(1).count = note("v", 5)
+	slot(note("i", 1)).count += note("v", 5)
+	print("put_into_first ", bag[1].count, said)
+	fill()
+	bag[at].nums[at] = turn() + 40
+	print("put_into_first ", bag[0].nums[0], " ", bag[0].nums[1], " ", bag[1].nums[0], " ", bag[1].nums[1])
+	fill()
+	grid[at] = turn() + 70
+	print("put_into_first ", grid)
+	fill()
+	bag[at].nums[at + 1] += turn() + 40
+	print("put_into_first ", bag[0].nums, bag[1].nums)

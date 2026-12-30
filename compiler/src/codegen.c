@@ -21631,6 +21631,10 @@ static void gen_sort_functions(gen *g, const decl *code, const decl *routine)
                           c->name, c->name, c->name);
             }
             g->indent = 1;
+            if (g->prog->uses_shared && ((own_routine(g) && !g->task) || !has_world(g))) { // As in the function it's in (gen_store_ptr)
+                line(g, o, "purr_store *const purr_stores = purr_active_stores;");
+                line(g, o, "(void)purr_stores;");
+            }
             gen_grid_caches(g);
             for (int k = 0; k < (keyed ? 1 : 2); k++) {
                 const char *var = local_cname(g, sort->compare[k]->name);
