@@ -64,6 +64,10 @@ B2_API b2ContactEvents b2World_GetContactEvents( b2WorldId worldId );
 /// Get the joint events for the current time step. The event data is transient. Do not store a reference to this data.
 B2_API b2JointEvents b2World_GetJointEvents( b2WorldId worldId );
 
+/// Purr: how many bodies the last step left with a velocity or a motion that isn't a number, and the first of them. Each
+/// stays where that step found it, at rest, and what holds or touches it starts from no impulse (see CHANGES.md).
+B2_API int b2World_GetUnstableBody( b2WorldId worldId, b2BodyId* first );
+
 /// Overlap test for all shapes that *potentially* overlap the provided AABB.
 /// The AABB is relative to the origin, which keeps the test precise far from the world origin
 /// in large world mode. Near the origin pass b2Pos_zero and a world AABB.

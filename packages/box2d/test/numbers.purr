@@ -1,0 +1,51 @@
+using Box2D;
+
+// A car on two wheels, things at rest on the ground and things joined, for numbers_test.c to write a number that isn't
+// one into, in every place code can write one
+scene Main { }
+component Car { }
+component Wheel { }
+component Crate { }
+component Ball { }
+component Lift { }
+component Lamp { }
+singleton Objects { Entity car; Entity back; Entity front; Entity crate; Entity ball; Entity lift; Entity lamp; Entity spawned; }
+singleton Request { bool spawn; } // Whether to spawn a crate beside the ball as the next tick ends
+
+event(EarlySpawned) Setup(with Main, mut Objects objects)
+{
+    Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(400, 1) });
+    objects.car = Spawn(Body { position = float2(0, 1) }, Box { size = float2(2, 0.5) }, Car);
+    objects.back = Spawn(Body { position = float2(-0.8, 0.5) }, Circle { radius = 0.4 }, Wheel);
+    objects.front = Spawn(Body { position = float2(0.8, 0.5) }, Circle { radius = 0.4 }, Wheel);
+    Spawn(Joint { a = objects.car, b = objects.back, anchorA = float2(-0.8, -0.5), angleA = 1.5707964 }, WheelJoint { hertz = 4 });
+    Spawn(Joint { a = objects.car, b = objects.front, anchorA = float2(0.8, -0.5), angleA = 1.5707964 }, WheelJoint { hertz = 4 });
+    // Two that touch, on the ground
+    objects.crate = Spawn(Body { position = float2(20, 0.5) }, Box, Crate, Weight, Target);
+    objects.ball = Spawn(Body { position = float2(20, 1.5) }, Circle { radius = 0.5 }, Ball);
+    objects.lift = Spawn(Body { type = BodyType.Kinematic, position = float2(30, 1), velocity = float2(0.5, 0) }, Box { size = float2(3, 0.5) }, Lift, Target);
+    var post = Spawn(Body { type = BodyType.Static, position = float2(40, 6) }, Circle { radius = 0.1 });
+    objects.lamp = Spawn(Body { position = float2(40, 4) }, Circle { radius = 0.3 }, Lamp);
+    Spawn(Joint { a = post, b = objects.lamp, anchorB = float2(0, 2) }, RevoluteJoint);
+}
+
+// ...after the step, so numbers_test.c writes into it before its first
+[After(PhysicsStages.Step)]
+system SpawnAsked(mut Request request, mut Objects objects, World world)
+{
+    if (!request.spawn) return;
+    objects.spawned = Spawn(Body { position = world.Get<Body>(objects.ball).position + float2(0.75, 0) }, Box, Crate);
+    request.spawn = false;
+}
+
+// What to ask after the next step, and what was found
+singleton Ask { bool on; float radius; int cast; int over; }
+
+// A capsule as wide as it's tall, which is a circle, cast from inside the ground
+[After(PhysicsStages.Step)]
+system AskAbout(mut Ask ask, Physics physics)
+{
+    if (!ask.on) return;
+    ask.cast = physics.CastAll(Capsule { a = float2(0, 0), b = float2(0, 0), radius = ask.radius }, float2(100, -0.2), 0, float2(110, -0.2), out var hits) ? hits.count : 0;
+    ask.over = physics.Overlap(Circle { radius = ask.radius }, float2(100, -0.2), 0, out var found) ? found.count : 0;
+}

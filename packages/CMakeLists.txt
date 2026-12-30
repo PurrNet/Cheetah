@@ -186,6 +186,8 @@ add_library(purr_box2d STATIC ${box2d_sources})
 # without them, clang fuses a multiply and an add on ARM, and Box2D steps
 # otherwise there
 target_link_libraries(purr_box2d PRIVATE purr_flags)
+# The tests' own games end at an assertion of its that fails, where a game says it and goes on (numbers.inc)
+target_compile_definitions(purr_box2d INTERFACE PURR_PHYSICS_FAULTS_STOP)
 target_compile_options(purr_box2d PRIVATE -w)
 # Optimized in debug builds too: their steps are most of what the physics tests take. Results are the
 # same either way (the pins agree in debug and release). Asserts stay on.
@@ -258,6 +260,14 @@ target_include_directories(purr_box2d_complete PRIVATE "${PROJECT_SOURCE_DIR}/te
 target_link_libraries(purr_box2d_complete PRIVATE purr_box2d)
 add_test(NAME purr_box2d_complete COMMAND purr_box2d_complete)
 set_tests_properties(purr_box2d_complete PROPERTIES TIMEOUT 120)
+
+# What code leaves in a body, a target, a shape or the world's settings, a number that isn't one, doesn't end the program
+purr_add_game(purr_box2d_numbers SOURCES box2d/bridge.c box2d/test/numbers.purr NAME numbers PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/numbers_test.c)
+target_include_directories(purr_box2d_numbers PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_numbers PRIVATE purr_box2d)
+add_test(NAME purr_box2d_numbers COMMAND purr_box2d_numbers)
+set_tests_properties(purr_box2d_numbers PROPERTIES TIMEOUT 120)
 
 # What Box2D can't make, a shape or a joint, is said once with its entity's name; limits given the other way around are held
 purr_add_game(purr_box2d_refused SOURCES box2d/bridge.c box2d/test/refused.purr NAME refused PACKAGES Box2D box2d/box2d.purr
@@ -640,6 +650,8 @@ add_test(NAME purr_box2d_shards COMMAND purr_box2d_shards)
 file(GLOB box3d_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/box3d/box3d/src/*.c")
 add_library(purr_box3d STATIC ${box3d_sources})
 target_link_libraries(purr_box3d PRIVATE purr_flags)
+# The tests' own games end at an assertion of its that fails, where a game says it and goes on (numbers.inc)
+target_compile_definitions(purr_box3d INTERFACE PURR_PHYSICS_FAULTS_STOP)
 target_compile_options(purr_box3d PRIVATE -w)
 target_compile_options(purr_box3d PRIVATE $<$<CONFIG:Debug>:-O2>)
 if(PURR_SANITIZE)
@@ -890,6 +902,14 @@ target_include_directories(purr_box3d_joints PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_box3d_joints PRIVATE purr_box3d)
 add_test(NAME purr_box3d_joints COMMAND purr_box3d_joints)
 set_tests_properties(purr_box3d_joints PROPERTIES TIMEOUT 120)
+
+# What code leaves in a body, a target, a shape or the world's settings, a number that isn't one, doesn't end the program
+purr_add_game(purr_box3d_numbers SOURCES box3d/bridge.c box3d/test/numbers.purr NAME numbers PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/numbers_test.c)
+target_include_directories(purr_box3d_numbers PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_numbers PRIVATE purr_box3d)
+add_test(NAME purr_box3d_numbers COMMAND purr_box3d_numbers)
+set_tests_properties(purr_box3d_numbers PROPERTIES TIMEOUT 120)
 
 # What Box3D can't make, a shape or a joint, is said once with its entity's name; a cone past 90 degrees and limits given
 # the other way around are held

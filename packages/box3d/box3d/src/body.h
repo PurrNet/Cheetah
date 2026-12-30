@@ -64,6 +64,10 @@ enum b3BodyFlags
 	// data still hasn't been set.
 	b3_dirtyMass = 0x00008000,
 
+	// Purr: this step left the body with a velocity or a motion that isn't a number (see ../CHANGES.md). Only on
+	// b3BodySim, and only until b3ClearUnstableBodies has seen it, so no image has it.
+	b3_isUnstable = 0x00010000,
+
 	// All lock flags
 	b3_allLocks = b3_lockLinearX | b3_lockLinearY | b3_lockLinearZ | b3_lockAngularX | b3_lockAngularY | b3_lockAngularZ,
 

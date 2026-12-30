@@ -2862,13 +2862,13 @@ float3 SpeedAtTouch(World world, Entity entity)
 // once Enter has it where its component says: after the step it's put there and stilled (targets.inc). Last of this
 // offset's, so that a body made able to move this tick moves. What's far is held, and goes nowhere.
 [NativeName("b3t_move_to")]
-extern void MoveTo(long body, float3 position, quaternion rotation, float dt, mut Resident state);
+extern void MoveTo(Entity entity, long body, float3 position, quaternion rotation, float dt, mut Resident state);
 
 [Stage(PhysicsStages.Step, 19)]
 system MoveTargets(Body body, Target target, Time time, mut Physics physics, without Far, without Off)
 {
     if (body.type != BodyType.Kinematic || body.id == 0 || !(target.moves || target.turns)) return;
-    MoveTo(body.id, target.moves ? target.position : body.position, target.turns ? target.rotation : body.rotation, time.dt,
+    MoveTo(this, body.id, target.moves ? target.position : body.position, target.turns ? target.rotation : body.rotation, time.dt,
            physics.state);
 }
 

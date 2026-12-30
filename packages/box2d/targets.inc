@@ -57,6 +57,7 @@ void b2t_move_targets(purr_rows *rows, physics *p)
     if (!active) return;
     const uint32_t count = purr_rows_count(rows);
     const body_fields f = fields_of(rows);
+    const purr_entity *entities = purr_rows_entities(rows);
     const uint32_t *set = (const uint32_t *)purr_rows_ints(rows, 1, offsetof(target, moves));
     for (uint32_t i = 0; i < count; i++) {
         if (!(set[i] & 0x0000ffffu)) continue; // Neither flag, as nearly every body in nearly every tick
@@ -64,8 +65,13 @@ void b2t_move_targets(purr_rows *rows, physics *p)
         if (on == 0 || type_of(f.type[i]) == b2_staticBody) continue;
         target t;
         purr_rows_get(rows, 1, i, &t);
-        if (t.moves && !(b2IsValidFloat(t.position.x) && b2IsValidFloat(t.position.y))) continue;
-        if (t.turns && !b2IsValidFloat(t.angle)) continue;
+        const bool placed = !t.moves || (number_good(t.position.x) && number_good(t.position.y));
+        if (!placed || (t.turns && !number_good(t.angle))) {
+            const purr_float2 at = {f.x[i], f.y[i]};
+            if (!placed) number_refused(&entities[i], at, number_wrong(t.position), "place to move to", "so it isn't moved");
+            else number_refused(&entities[i], at, t.angle, "angle to turn to", "so it isn't turned");
+            continue;
+        }
         const uint8_t sent = (uint8_t)((t.moves ? 1u : 0u) | (t.turns ? 2u : 0u));
         note('M', &on, sizeof on);
         note('M', &sent, sizeof sent);

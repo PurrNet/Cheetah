@@ -1074,6 +1074,66 @@ void b2Joint_WakeBodies( b2JointId jointId )
 	b2WakeBody( world, bodyB );
 }
 
+void b2ClearJointImpulses( b2JointSim* sim )
+{
+	switch ( sim->type )
+	{
+		case b2_distanceJoint:
+			sim->distanceJoint.impulse = 0.0f;
+			sim->distanceJoint.lowerImpulse = 0.0f;
+			sim->distanceJoint.upperImpulse = 0.0f;
+			sim->distanceJoint.motorImpulse = 0.0f;
+			break;
+
+		case b2_motorJoint:
+			sim->motorJoint.linearVelocityImpulse = b2Vec2_zero;
+			sim->motorJoint.angularVelocityImpulse = 0.0f;
+			sim->motorJoint.linearSpringImpulse = b2Vec2_zero;
+			sim->motorJoint.angularSpringImpulse = 0.0f;
+			break;
+
+		case b2_moverJoint:
+			sim->moverJoint.linearVelocityImpulse = b2Vec2_zero;
+			break;
+
+		case b2_pogoJoint:
+			sim->pogoJoint.impulse = 0.0f;
+			break;
+
+		case b2_prismaticJoint:
+			sim->prismaticJoint.impulse = b2Vec2_zero;
+			sim->prismaticJoint.springImpulse = 0.0f;
+			sim->prismaticJoint.motorImpulse = 0.0f;
+			sim->prismaticJoint.lowerImpulse = 0.0f;
+			sim->prismaticJoint.upperImpulse = 0.0f;
+			break;
+
+		case b2_revoluteJoint:
+			sim->revoluteJoint.linearImpulse = b2Vec2_zero;
+			sim->revoluteJoint.springImpulse = 0.0f;
+			sim->revoluteJoint.motorImpulse = 0.0f;
+			sim->revoluteJoint.lowerImpulse = 0.0f;
+			sim->revoluteJoint.upperImpulse = 0.0f;
+			break;
+
+		case b2_weldJoint:
+			sim->weldJoint.linearImpulse = b2Vec2_zero;
+			sim->weldJoint.angularImpulse = 0.0f;
+			break;
+
+		case b2_wheelJoint:
+			sim->wheelJoint.perpImpulse = 0.0f;
+			sim->wheelJoint.motorImpulse = 0.0f;
+			sim->wheelJoint.springImpulse = 0.0f;
+			sim->wheelJoint.lowerImpulse = 0.0f;
+			sim->wheelJoint.upperImpulse = 0.0f;
+			break;
+
+		default:
+			break;
+	}
+}
+
 void b2GetJointReaction( b2JointSim* sim, float invTimeStep, float* force, float* torque )
 {
 	float linearImpulse = 0.0f;
