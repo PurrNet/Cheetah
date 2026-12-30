@@ -43,8 +43,9 @@ namespace EngineAgainstMatch
                 if (one.item != null || Ticks > 0 && !one.of.made) continue;
                 one.item = one.of.made ? GameObject.Find(one.of.path) : At(one.of.path);
                 if (one.item == null || string.IsNullOrEmpty(one.of.script)) continue;
-                one.script = one.item.GetComponent(one.of.script);
                 one.read = Type(one.of.script + "Read")?.GetMethod("Of");
+                // (by its type: by name, Car can be the component of that name that the package has too)
+                if (one.read != null) one.script = one.item.GetComponent(one.read.GetParameters()[0].ParameterType);
             }
         }
 
