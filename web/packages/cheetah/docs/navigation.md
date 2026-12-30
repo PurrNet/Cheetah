@@ -38,13 +38,10 @@ export const ChaserEntity = defineEntity({
   unless you set it, from 0 to 99: `agent.avoidancePriority = this.enraged ? 0 : 50;`. How well one does it is its
   `obstacleAvoidanceType`: `ObstacleAvoidanceType.HighQualityObstacleAvoidance` unless you set a lower one.
 
+- **It crosses [links](#jumps-and-ladders)**: a jump, a ladder or a drop between two pieces of ground.
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
   [command](commands.md).
-
-What agents don't do yet:
-
 - **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
-- **They don't cross links**: a jump, a ladder or a drop between two pieces of ground.
 
 ### Doors and crates
 
@@ -75,6 +72,39 @@ export const DoorEntity = defineEntity({
   `Navigation.removeObstacle(this);` takes it away.
 - **An agent that stops to block the way** has both, with one on at a time: spawn it with the obstacle's `enabled: false`, and
   when it stands, `agent.enabled = false; obstacle.enabled = true;`.
+
+### Jumps and ladders
+
+A `PurrNavMeshLink` leads from one piece of ground to another: a ladder, a jump, a drop, a plank. Paths go over it, and agents
+cross it by themselves, at their own `speed`. A bridge that breaks:
+
+```ts
+import { command, defineEntity, PurrNavMeshLink, Simulated, simulate, Vec3, type Sender } from "@purrnet/cheetah";
+
+export class Bridge extends Simulated {
+    broken = false;
+
+    @command cut(sender: Sender) { this.broken = true; }
+    @simulate check(link: PurrNavMeshLink) { link.activated = !this.broken; }
+}
+
+export const BridgeEntity = defineEntity({
+    bridge: Bridge,
+    link: new PurrNavMeshLink({ startPoint: new Vec3(0, 0, -3), endPoint: new Vec3(0, 0, 3), width: 2 }),
+});
+```
+
+- **Its two ends are in its entity's own space** and move with it. Put both on the ground: the console says where one isn't.
+  `startTransform` and `endTransform` take the place of another entity instead, like a raft's.
+- **`bidirectional: false`** makes it a drop, which nobody comes back up.
+- **Switched off**, nobody goes into it. Who's on it goes on, and the others take another way, or wait where theirs ends.
+- **Any number cross at once**, side by side over one with a `width`. `link.occupied` says whether anyone is on it.
+- **For a leap of your own**, give the agent `autoTraverseOffMeshLink: false`. While `agent.isOnOffMeshLink`, move it to
+  `agent.currentOffMeshLinkData.endPos`, and there call `agent.completeOffMeshLink()`.
+- **To keep some off it**, give it an `area`, and leave that out of their `areaMask`. A `costModifier` of 3 makes a meter of it
+  cost as much as 3 on the ground.
+- **Your code can give anything a list of them**: `Navigation.setLinks(this, [{ endPoint: new Vec3(0, 3, 1) }]);`. A new list
+  takes the place of the last one, and an empty one takes them away.
 
 ## Ground your code gives
 

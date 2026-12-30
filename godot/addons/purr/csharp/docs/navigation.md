@@ -85,16 +85,13 @@ public partial class Chaser : SimulatedCharacterBody3D
 
 - **The path is there in the tick you set the target.** `NavigationLayers` are the regions it walks.
 - **Its signals** are events: `Events.TargetReached`, `Events.NavigationFinished`, `Events.PathChanged`,
-  `Events.WaypointReached`, with its `Position`, and `Events.VelocityComputed`, by which agents
-  [go around each other](#going-around-each-other).
+  `Events.WaypointReached` and `Events.LinkReached` ([a leap](#jumps-and-ladders)), and `Events.VelocityComputed`, by which
+  agents [go around each other](#going-around-each-other).
 
+- **It crosses [links](#jumps-and-ladders)**: a jump, a ladder or a drop between two pieces of ground.
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
   [command](commands.md).
-
-What agents don't do yet:
-
 - **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
-- **They don't cross links**: a jump, a ladder or a drop between two pieces of ground.
 
 ### Going around each other
 
@@ -169,6 +166,57 @@ public partial class Door : SimulatedIdentity
 - **A bridge or a gate can be a region of its own**: `Gate.Enabled = false;` on its NavigationRegion3D shuts it.
 - **An obstacle on an agent's own node** is only for the others, while Godot's own agents are pushed by theirs. Leave its Affect
   Navigation Mesh off, as the hole would be under the agent too.
+
+### Jumps and ladders
+
+A **NavigationLink3D** leads from one piece of ground to another: a ladder, a jump, a drop, a plank. Put one in the scene as
+for Godot's own agents, both ends on the ground. Paths go over it, and an agent that walks to each next corner crosses it
+like any other stretch. To have it leap instead:
+
+```csharp
+public partial class Jumper : SimulatedCharacterBody3D
+{
+    [Export] public Vector3 Goal = new Vector3(8f, 0f, 8f);
+    [Export] public float Speed = 4f;
+
+    public bool Leaping;
+
+    PurrNavigationAgent3D agent;
+
+    public override void _Ready() => agent = GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
+
+    [Simulate]
+    void Run()
+    {
+        agent.TargetPosition = Goal;
+        if (Leaping) Velocity += GetGravity() * Match.DeltaTime;
+        else if (agent.IsNavigationFinished()) return;
+        else Velocity = Position.DirectionTo(agent.GetNextPathPosition()) * Speed;
+        MoveAndSlide();
+        Leaping = Leaping && !IsOnFloor();
+    }
+
+    [On<Events.LinkReached>]
+    void Leap(Events.LinkReached e)
+    {
+        Velocity = (e.LinkExitPosition - Position) / 0.8f - GetGravity() * 0.4f;     // there in 0.8 seconds
+        Leaping = true;
+    }
+}
+```
+
+- **`LinkReached` comes once**, where the agent gets to the link, and the leap starts in the next tick.
+- **`e.Owner`** is the NavigationLink3D. Compare it to tell a ladder from a jump:
+  `e.Owner == GetNode<NavigationLink3D>("../Ladder")`, or by its `NavigationLayers`.
+- **Bidirectional off** makes it a drop, which nobody comes back up.
+- **`Bridge.Enabled = false;`** shuts one. Who's on it goes on, and the others take another way, or wait where theirs ends.
+- **Each end joins the nearest ground** within a meter, the project's **Default Link Connection Radius**. The Output panel says
+  where one joins none.
+- **To keep some off it**, give it Navigation Layers of its own. A **Travel Cost** of 3 makes a meter of it cost as much as 3 on
+  the ground.
+- **Your code can give anything a list of them**, with the same settings:
+  `Navigation.SetLinks(this, new List<Navigation.Link> { new() { EndPosition = new Vector3(0, 3, 1) } });`. A new list takes the
+  place of the last one, and an empty one takes them away.
 
 ## Ground your code gives
 
