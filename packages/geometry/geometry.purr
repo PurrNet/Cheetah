@@ -5,7 +5,7 @@ namespace Geometry;
 // is the same everywhere; its `vertices` and `indices` are what Box3D's MeshCollider takes.
 //
 // Triangles are index triples, counterclockwise seen from their front, as Box3D's are. A host whose front is
-// clockwise (Unity, Godot) draws them after `FlipWinding()`, or reads each triple backwards.
+// clockwise (Unity, Godot) draws them with each triple read backwards: `FlipWinding()` would turn the normals over too.
 
 // An axis-aligned box: its least and greatest corner. `empty` when no point was in it.
 struct Bounds

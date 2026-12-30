@@ -263,7 +263,7 @@ A triangle's front is the side from which its corners go counterclockwise.
 
 :::unity godot godot-csharp
 The engine draws the clockwise side as the front: to draw the mesh on this machine, read each triangle's indices
-backwards, or call `FlipWinding()` on a copy.
+backwards. Don't turn the mesh over for this: that turns its normals too, and it's lit from the wrong side.
 :::
 
 :::unreal
