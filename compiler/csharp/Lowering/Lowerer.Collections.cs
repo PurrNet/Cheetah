@@ -21,7 +21,8 @@ namespace PurrNet.Cheetah.CSharp
 
         const string QueueCode =
             "// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What\n" +
-            "// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.\n" +
+            "// was taken is cleared, and its place dropped once those are half of the list (and 16 at least): each element is\n" +
+            "// moved once at most.\n" +
             "// An empty queue gives the type's zero where .NET throws.\n" +
             "[InPlace]\n" +
             "struct Queue<T>\n" +
@@ -38,9 +39,10 @@ namespace PurrNet.Cheetah.CSharp
             "    }\n" +
             "    mut T Dequeue()\n" +
             "    {\n" +
-            "        mut T item = default;\n" +
-            "        if (head >= items.count) return item;\n" +
-            "        item = items[head];\n" +
+            "        T none = default;\n" +
+            "        if (head >= items.count) return none;\n" +
+            "        T item = items[head];\n" +
+            "        items[head] = none;\n" +
             "        head += 1;\n" +
             "        if (head == items.count)\n" +
             "        {\n" +
