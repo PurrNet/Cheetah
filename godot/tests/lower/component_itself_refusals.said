@@ -1,0 +1,5 @@
+burning.gd:9:10 `get_child_count` asks for what is under Burning, a SimulatedComponent, and the match has no nodes there. For what is under the node it's on, write `get_parent().get_child_count()`.
+burning.gd:11:5 write `get_parent().get_child(0)`.
+burning.gd:13:2 Burning is a SimulatedComponent, which stays on its node in the match. To move that node, write `get_parent().reparent(...)`.
+ogre.gd:10:18 write `burning.get_parent().get_child_count()`.
+ogre.gd:11:10 write `burning.get_parent().reparent(...)`.

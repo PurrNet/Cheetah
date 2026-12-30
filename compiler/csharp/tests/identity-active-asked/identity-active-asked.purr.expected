@@ -1,0 +1,36 @@
+settings
+{
+    title = "Asked";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Pup);
+}
+
+component Pup
+{
+    int ticks;
+    int under;
+}
+
+[Tick]
+system Pup_Tick(mut Pup pup, World world, without UnityEngine.Inactive)
+{
+    if (!world.Has<UnityEngine.InactiveSelf>(this)) pup.ticks++;
+    pup.under = world.ChildCount(this);
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse, TickEnd] component InactiveSelf { }
+    [TickEnd] component Inactive { }
+    [Sparse] component Unawoken { }
+}

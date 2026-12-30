@@ -30,8 +30,8 @@ inline UAnimSequence* Known(const TCHAR* Name)
 	return LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s%s.%s"), Character, Name, Name));
 }
 
-// A sequence that turns some bones away from their rest and back, by so many degrees at its middle
-inline UAnimSequence* Turning(const TCHAR* Name, USkeletalMesh* On, int32 Frames, TArrayView<const TPair<const TCHAR*, FRotator>> Bones)
+// A sequence that turns some bones away from their rest and back so many times, by so many degrees in the middle of each
+inline UAnimSequence* Turning(const TCHAR* Name, USkeletalMesh* On, int32 Frames, TArrayView<const TPair<const TCHAR*, FRotator>> Bones, int32 Times = 1)
 {
 	UAnimSequence* Made = NewObject<UAnimSequence>(CreatePackage(*(FString(TEXT("/Temp/")) + Name)), Name, RF_Public | RF_Standalone);
 	Made->SetSkeleton(On->GetSkeleton());
@@ -50,7 +50,7 @@ inline UAnimSequence* Turning(const TCHAR* Name, USkeletalMesh* On, int32 Frames
 		{
 			Places.Add(FVector3f(Rest.GetLocation()));
 			Scales.Add(FVector3f::OneVector);
-			Turns.Add(FQuat4f(Rest.GetRotation() * (One.Value * FMath::Sin(UE_PI * i / Frames)).Quaternion()));
+			Turns.Add(FQuat4f(Rest.GetRotation() * (One.Value * FMath::Abs(FMath::Sin(UE_PI * Times * i / Frames))).Quaternion()));
 		}
 		To.AddBoneCurve(One.Key, false);
 		To.SetBoneTrackKeys(One.Key, Places, Turns, Scales, false);

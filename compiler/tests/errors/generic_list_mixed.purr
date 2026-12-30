@@ -1,0 +1,5 @@
+// expect: this list holds int, not string
+scene Main { }
+int Count<T>(List<T> list) { return list.count; }
+singleton S { int x; }
+system Run(mut S s) { s.x = Count([1, "a"]); }

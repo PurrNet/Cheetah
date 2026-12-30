@@ -583,6 +583,7 @@ FString FPurrGraphWriter::Out(const UEdGraphPin* Pin)
 	if (Cast<UK2Node_VariableSet>(Node) || (Cast<UK2Node_VariableGet>(Node) && !Node->FindPin(S::PN_Then))) return Variable(Node);
 	if (const UK2Node_Timeline* Is = Cast<UK2Node_Timeline>(Node)) return TimelineOut(Is, Pin);
 	if (!Ran.Contains(Node) && IsRun(Node)) return Before(Pin);
+	if (IsLoop(Node)) return Looped(Node, Pin); // Its body is over
 	if (const UK2Node_MatchEvent* Is = Cast<UK2Node_MatchEvent>(Node); Is && Is->Hears == EMatchHeard::Input && Current != 0)
 	{
 		return Fail(Node, TEXT("What's after a Delay runs in a later tick, which has an input of its own. Set a variable to the part of Input you need before the Delay, and read the variable after it."));

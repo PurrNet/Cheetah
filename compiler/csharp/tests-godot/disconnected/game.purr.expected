@@ -1,0 +1,39 @@
+settings
+{
+    title = "Disconnected";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Lobby { }
+
+[Tick]
+system Lobby_Tick(mut LobbyStatics lobbyStatics)
+{
+    lobbyStatics.Score++;
+}
+
+local event(Disconnected gone) Lobby_Gone(mut LobbyStatics lobbyStatics)
+{
+    lobbyStatics.Reason = gone.reason;
+    Lobby_Keep(gone.message);
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Lobby);
+}
+
+void Lobby_Keep(string message) given (mut LobbyStatics lobbyStatics)
+{
+    lobbyStatics.Why = message;
+}
+
+// The statics of `Lobby` that the simulation's code reads or writes: one value each for the match
+singleton LobbyStatics
+{
+    int Score;
+    local DisconnectReason Reason;
+    local string Why = "";
+}

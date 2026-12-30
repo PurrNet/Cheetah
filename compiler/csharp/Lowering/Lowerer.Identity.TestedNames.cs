@@ -41,7 +41,7 @@ namespace PurrNet.Cheetah.CSharp
             bool set = IsSetIn(at, named);
             // (a chain's guard is lowered twice: the same local)
             if (!testedKept.TryGetValue(named, out var name))
-                name = IsLanguages(named.Name) ? Fresh(named.Name) : named.Name;
+                name = IsLanguages(named.Name) ? Fresh(named.Name) : RowName(named);
             code.Taken.Add(name);
             testedKept[named] = borrows[named] = name;
             if (ahead != null && ComesFirst(at, aheadIn))
