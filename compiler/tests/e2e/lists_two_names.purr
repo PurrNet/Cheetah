@@ -1,0 +1,26 @@
+// A function handed one thing by two `mut` names passes a list of it on, to be read by the one and changed by the other: what's
+// only read is what it was
+
+struct Bag { int n; List<int> mods; }
+
+singleton Saw { Bag bag; List<int> mods; int whole; int inside; int back; int apart; }
+
+int Read(List<int> mods, mut Bag bag) { bag.mods.Add(1); return mods.count; }
+int First(List<int> mods, mut List<int> other) { other[0] = 9; return mods[0]; }
+int Whole(mut Bag a, mut Bag b) { return Read(a.mods, b); }
+int Inside(mut List<int> a, mut Bag b) { return Read(a, b); }
+int Back(mut Bag a, mut List<int> b) { return First(a.mods, b); }
+
+[Tick]
+system Handed(mut Saw saw, Time time)
+{
+    if (time.tick != 0) return;
+    saw.bag.mods = [1];
+    saw.whole = Whole(saw.bag, saw.bag);         // 1, and 2 there now
+    saw.inside = Inside(saw.bag.mods, saw.bag);  // 2, and 3
+    saw.back = Back(saw.bag, saw.bag.mods) * 10 + saw.bag.mods[0];
+    saw.mods = [4, 5];
+    saw.apart = Inside(saw.mods, saw.bag) * 10 + saw.bag.mods.count;
+}
+
+scene Main { }

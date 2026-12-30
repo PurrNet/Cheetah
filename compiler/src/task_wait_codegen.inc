@@ -45,33 +45,73 @@ static bool match_asks(const gen *g)
     return g->prog->asks_tasks && match_waits(g);
 }
 
-// A task of kind `kind` is about to run a step, for `owner`, from row `row` (PURR_WAIT_NONE: it is being started):
-// it is the innermost of the ones running until gen_task_going_leave. Nothing in a program that asks nothing of an
-// entity's tasks.
-static void gen_task_going_enter(gen *g, const int kind, const char *owner, const char *row, const char *pad)
+// A task of kind `kind` is about to run a step, for `owner`, from row `row` (PURR_WAIT_NONE: it is being started), with
+// its frame `frame`: it is the innermost of the ones running until gen_task_going_leave. Nothing in a program that asks
+// nothing of an entity's tasks.
+static void gen_task_going_enter(gen *g, const int kind, const char *owner, const char *row, const char *frame, const char *pad)
 {
     if (!match_asks(g)) return;
-    sb_printf(&g->c, "%spurr_task_going purr_go = {purr_tasks_going, %s, %du, %s, false};\n%spurr_tasks_going = &purr_go;\n",
-              pad, owner, kind, row, pad);
+    sb own = {0};
+    sb_put(&own, frame);
+    task_own(g, &g->tasks.items[kind], &own);
+    sb_printf(&g->c, "%spurr_task_going purr_go = {purr_tasks_going, %s, %du, %s, &%s, 0u};\n%spurr_tasks_going = &purr_go;\n",
+              pad, owner, kind, row, own.data, pad);
 }
 
 // ...and its step is done, with `purr_r` what it gave: one told to end meanwhile (Task.CancelAll of its own entity's)
-// ends here, as one whose handle was cancelled does
-static void gen_task_going_leave(gen *g, const char *pad)
+// ends here, as one whose handle was cancelled does. A [Coroutine] first goes on to the end of what it awaits
+// (task_told_to_end), unless that was named too
+static void gen_task_going_leave(gen *g, const task_info *ti, const char *frame, const char *pad)
 {
     if (!match_asks(g)) return;
-    sb_printf(&g->c, "%spurr_tasks_going = purr_go.outer;\n%sif (purr_go.stopped && purr_r >= 0) purr_r = PURR_TASK_GONE;\n", pad, pad);
+    const char *waits = task_ends_where_it_waits(g, ti, frame);
+    sb_printf(&g->c, "%spurr_tasks_going = purr_go.outer;\n", pad);
+    if (!waits[0]) sb_printf(&g->c, "%sif ((purr_go.stopped & (PURR_ENDS_ITSELF | PURR_ENDS_ALL)) && purr_r >= 0) purr_r = PURR_TASK_GONE;\n", pad);
+    else sb_printf(&g->c, "%sif (purr_go.stopped >= PURR_ENDS_ITSELF + PURR_ENDS_AWAITED || (%s(purr_go.stopped & PURR_ENDS_ITSELF))) {\n"
+                          "%s    if (purr_r >= 0) purr_r = PURR_TASK_GONE;\n%s}\n", pad, waits, pad, pad);
+}
+
+// Whether a task of `fn` can be awaiting `awaited` in its frame, at any depth
+static bool task_awaits(const decl *fn, const decl *awaited)
+{
+    for (int i = 0; i < fn->awaits.count; i++) {
+        if (fn->awaits.items[i] == awaited || task_awaits(fn->awaits.items[i], awaited)) return true;
+    }
+    return false;
+}
+
+// ...a [Coroutine]'s task of kind `task`, where Task.CancelAll names its function: naming both ends it where the awaited
+// one waits (gen_task_going_leave)
+static bool coroutine_awaits(const gen *g, const int task, const int awaited)
+{
+    const task_info *ti = &g->tasks.items[task];
+    if (!task_waits(ti->fn) || !ti->fn->ended_by_name) return false;
+    const decl *own = task_own(g, ti, NULL)->fn;
+    return own->waits_each && task_awaits(own, g->tasks.items[awaited].fn);
+}
+
+// ...any of them (`awaited` -1: whether there's such a pair at all)
+static bool any_coroutine_awaits(const gen *g, const int awaited)
+{
+    for (int i = 0; i < g->tasks.count; i++) {
+        for (int k = awaited < 0 ? 0 : awaited; k < (awaited < 0 ? g->tasks.count : awaited + 1); k++) {
+            if (coroutine_awaits(g, i, k)) return true;
+        }
+    }
+    return false;
 }
 
 // Task.Count(entity[, Burn]) and Task.CancelAll(entity[, Burn]): the entity, then the kinds the name stands for
-// (none written: every kind). A name none of whose tasks wait in the match counts none and ends none.
+// (none written: every kind). A name none of whose tasks wait in the match counts none and ends none, but is still said
+// where a [Coroutine] can be awaiting it.
 static void gen_tasks_call(gen *g, sb *o, const expr *e)
 {
     sb kinds = {0};
     int count = 0;
     for (int i = 0; i < e->task_fns.count; i++) {
         for (int k = 0; k < g->tasks.count; k++) {
-            if (g->tasks.items[k].fn != e->task_fns.items[i] || !task_waits(g->tasks.items[k].fn)) continue;
+            if (g->tasks.items[k].fn != e->task_fns.items[i]) continue;
+            if (!task_waits(g->tasks.items[k].fn) && !(e->tasks_call == 2 && any_coroutine_awaits(g, k))) continue;
             sb_printf(&kinds, "%s%du", count++ ? ", " : "", k);
         }
     }
@@ -139,8 +179,9 @@ static void gen_task_asks(gen *g)
               "        n += owned;\n"
               "        for (const purr_task_going *go = purr_tasks_going; go; go = go->outer) {\n"
               "            if (!purr_entity_equal(go->owner, owner) || (kind != PURR_TASK_ANY && go->kind != kind)) continue;\n"
-              "            if (go->row == PURR_WAIT_NONE) n += !go->stopped;\n"
-              "            else if (go->stopped) { // Told to end, and in its row until its step is done\n"
+              "            const bool stopped = go->stopped & (PURR_ENDS_ITSELF | PURR_ENDS_ALL);\n"
+              "            if (go->row == PURR_WAIT_NONE) n += !stopped;\n"
+              "            else if (stopped) { // Told to end, and in its row until its step is done\n"
               "                for (uint32_t i = 0; i < owned; i++) {\n"
               "                    if (at[i].kind == go->kind && at[i].row == go->row) { n--; break; }\n"
               "                }\n"
@@ -148,6 +189,33 @@ static void gen_task_asks(gen *g)
               "        }\n"
               "    }\n"
               "    return n > (uint32_t)INT32_MAX ? INT32_MAX : (int32_t)n;\n}\n\n");
+    sb_put(o, "// Whether a [Coroutine]'s task of kind `task` can be awaiting a function of kind `kind` in its frame\n"
+              "PURR_HELPER bool purr_task_awaits(const uint32_t task, const uint32_t kind)\n{\n    (void)kind;\n    switch (task) {\n");
+    for (int i = 0; i < g->tasks.count; i++) {
+        int count = 0;
+        for (int k = 0; k < g->tasks.count; k++) {
+            if (!coroutine_awaits(g, i, k)) continue;
+            if (!count) sb_printf(o, "    case %du: return ", i);
+            sb_printf(o, "%skind == %du", count++ ? " || " : "", k);
+        }
+        if (count) sb_put(o, ";\n");
+    }
+    sb_put(o, "    default: return false;\n    }\n}\n\n");
+    const bool ends_after = any_coroutine_awaits(g, -1);
+    if (ends_after) {
+        sb_put(o, "// ...and whether one was told to end already and waits for the one it awaits to: naming it again does nothing, and\n"
+                  "// naming what it awaits ends it now\n"
+                  "PURR_HELPER bool purr_task_ends_after(const purr_world *w, const uint32_t task, const uint32_t row)\n{\n    switch (task) {\n");
+        for (int i = 0; i < g->tasks.count; i++) {
+            const task_info *ti = &g->tasks.items[i];
+            sb own = {0};
+            if (!task_waits(ti->fn) || !ti->fn->ended_by_name || !task_own(g, ti, &own)->fn->waits_each) continue;
+            const char *id = task_id(ti->fn);
+            sb_printf(o, "    case %du: return ((const purr_task_%s *)purr_table_get(&w->purr_tasks_%s, &purr_columns_tasks_%s, row, 0))->frame%s.purr_state < 0;\n",
+                      i, id, id, id, own.data ? own.data : "");
+        }
+        sb_put(o, "    default: return false;\n    }\n}\n\n");
+    }
     sb_put(o, "// Task.CancelAll: they end now, by kind and row, and go on no more. One that is running now (the task that\n"
               "// asks, or one it is inside) is told, and ends where it next waits.\n"
               "PURR_HELPER void purr_tasks_cancel(purr_world *w, const purr_entity owner, const uint32_t *kinds, const uint32_t count)\n{\n"
@@ -155,16 +223,25 @@ static void gen_task_asks(gen *g)
               "    for (uint32_t k = 0; k < (kinds ? count : 1u); k++) {\n"
               "        const uint32_t kind = kinds ? kinds[k] : PURR_TASK_ANY;\n"
               "        for (purr_task_going *go = purr_tasks_going; go; go = go->outer) {\n"
-              "            if (purr_entity_equal(go->owner, owner) && (kind == PURR_TASK_ANY || go->kind == kind)) go->stopped = true;\n"
+              "            if (!purr_entity_equal(go->owner, owner)) continue;\n"
+              "            if (kind == PURR_TASK_ANY) go->stopped |= PURR_ENDS_ALL;\n"
+              "            else if (go->kind == kind) go->stopped |= PURR_ENDS_ITSELF;\n"
+              "            else if (purr_task_awaits(go->kind, kind)) go->stopped |= PURR_ENDS_AWAITED;\n"
               "        }\n"
-              "        const purr_task_at *at;\n"
-              "        const uint32_t owned = purr_waits_owned(w, &purr_match_tasks, owner, kind, w->Time.tick, &at);\n"
-              "        for (uint32_t i = 0; i < owned; i++) {\n"
+              "        const purr_task_at *at;\n");
+    sb_printf(o, "        const uint32_t owned = purr_waits_owned(w, &purr_match_tasks, owner, %s, w->Time.tick, &at);\n"
+              "        for (uint32_t i = 0; i < owned; i++) {\n%s"
               "            bool going = false;\n"
               "            for (const purr_task_going *go = purr_tasks_going; go && !going; go = go->outer) going = go->kind == at[i].kind && go->row == at[i].row;\n"
               "            if (!going) purr_task_end(w, at[i].kind, at[i].row);\n"
               "        }\n"
-              "    }\n}\n\n");
+              "    }\n}\n\n",
+              ends_after ? "PURR_TASK_ANY" : "kind",
+              !ends_after ? "" : "            if (kind != PURR_TASK_ANY) {\n"
+                                 "                const bool named = at[i].kind == kind;\n"
+                                 "                if (!named && !purr_task_awaits(at[i].kind, kind)) continue;\n"
+                                 "                if (named == purr_task_ends_after(w, at[i].kind, at[i].row)) continue;\n"
+                                 "            }\n");
 }
 
 // purr_match_tasks: where the match keeps each kind's table, and how to ask whether a task was cancelled. After the
@@ -193,8 +270,8 @@ static void gen_task_wait_tables(gen *g)
             const char *id = task_id(fn);
             sb_printf(o, "    case %du: {\n"
                          "        const purr_task_%s *t = purr_table_get(&w->purr_tasks_%s, &purr_columns_tasks_%s, row, 0);\n"
-                         "        return t->frame.purr_handle_id && purr_task_match_status(w, t->frame.purr_handle_id, t->frame.purr_handle_slot) == 3;\n"
-                         "    }\n", i, id, id, id);
+                         "        return t->frame.purr_handle_id && %spurr_task_match_status(w, t->frame.purr_handle_id, t->frame.purr_handle_slot) == 3;\n"
+                         "    }\n", i, id, id, id, task_ends_where_it_waits(g, &g->tasks.items[i], "t->frame"));
         }
         sb_put(o, "    default: return false;\n    }\n}\n\n");
     }
@@ -205,11 +282,13 @@ static void gen_task_wait_tables(gen *g)
     // What Task.Count and Task.CancelAll are told of the tasks that are running a step now, which are in no list a
     // look from their owner finds as they will be: the one being started has no row yet, and one told to end is in
     // its row until its step is done
-    sb_put(o, "typedef struct purr_task_going {\n"
+    sb_put(o, "enum { PURR_ENDS_ITSELF = 1, PURR_ENDS_AWAITED = 2, PURR_ENDS_ALL = 4 };\n"
+              "typedef struct purr_task_going {\n"
               "    struct purr_task_going *outer; // The task whose step started this one, or that the pass went on with\n"
               "    purr_entity owner;\n"
               "    uint32_t kind, row; // row: PURR_WAIT_NONE while it is being started\n"
-              "    bool stopped; // Task.CancelAll named it: it ends where it next waits\n"
+              "    const void *frame; // Its own, which none of a function it awaits is\n"
+              "    uint32_t stopped; // What Task.CancelAll named: its function, one it awaits, or every task (it ends where it next waits)\n"
               "} purr_task_going;\n"
               "static _Thread_local purr_task_going *purr_tasks_going;\n"
               "PURR_HELPER int32_t purr_tasks_count(purr_world *w, purr_entity owner, const uint32_t *kinds, uint32_t count);\n"
@@ -355,22 +434,23 @@ static void gen_task_wait_pass(gen *g)
 
         // A step of a task whose frame holds handles can let one go: a local out of scope, its end (task_trace_codegen.inc)
         if (holds_match_task(g, (type){TY_STRUCT, ti->frame})) sb_put(o, "            purr_task_touch();\n");
-        gen_task_running_enter(g, ti->fn, false, "purr_f", "            ");
-        gen_task_going_enter(g, i, "purr_task_v.owner", "purr_due_v.row", "            ");
+        gen_task_running_enter(g, ti, false, "purr_f", "            ");
+        gen_task_going_enter(g, i, "purr_task_v.owner", "purr_due_v.row", "purr_f", "            ");
         // Its handle is asked before it goes on only if this thread cancelled a handle since the pass began (a task
         // some earlier one of this pass cancelled ends here), and after its step only if it cancelled one meanwhile
         // (purr_task_cancels): nothing else makes a handle that was good say otherwise while its task waits or runs
         if (ti->fn->handles_tasks)
             sb_printf(o, "            const uint32_t purr_cancels = purr_task_cancels;\n"
-                         "            int32_t purr_r = purr_pass_cancels != purr_cancels && purr_f.purr_handle_id && purr_task_match_status(purr_w, purr_f.purr_handle_id, purr_f.purr_handle_slot) == 3 ? PURR_TASK_GONE :\n"
+                         "            int32_t purr_r = purr_pass_cancels != purr_cancels && purr_f.purr_handle_id && %spurr_task_match_status(purr_w, purr_f.purr_handle_id, purr_f.purr_handle_slot) == 3 ? PURR_TASK_GONE :\n"
                          "                %s(purr_w, &purr_f, purr_task_v.owner, purr_task_v.owner_local != 0, purr_task_v.scene%s);\n",
-                      task_resume_name(ti->fn, false), bindings);
+                      task_ends_where_it_waits(g, ti, "purr_f"), task_resume_name(ti->fn, false), bindings);
         else sb_printf(o, "            int32_t purr_r = %s(purr_w, &purr_f, purr_task_v.owner, purr_task_v.owner_local != 0, purr_task_v.scene%s);\n",
                        task_resume_name(ti->fn, false), bindings);
         gen_task_running_leave(g, "            ");
-        gen_task_going_leave(g, "            ");
+        gen_task_going_leave(g, ti, "purr_f", "            ");
         if (ti->fn->handles_tasks) {
-            sb_put(o, "            if (purr_cancels != purr_task_cancels && purr_f.purr_handle_id && purr_task_match_status(purr_w, purr_f.purr_handle_id, purr_f.purr_handle_slot) == 3) purr_r = PURR_TASK_GONE;\n");
+            sb_printf(o, "            if (purr_cancels != purr_task_cancels && purr_f.purr_handle_id && %spurr_task_match_status(purr_w, purr_f.purr_handle_id, purr_f.purr_handle_slot) == 3) purr_r = PURR_TASK_GONE;\n",
+                      task_ends_where_it_waits(g, ti, "purr_f"));
             sb_printf(o, "            if (purr_r < 0) purr_task_match_complete_%s(purr_w, &purr_f, purr_r%s);\n", id,
                       handles_by_start(g, false) ? ", purr_task_v.owner" : "");
         }

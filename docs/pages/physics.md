@@ -412,8 +412,9 @@ the rest; [a blast](#a-blast) has those that push at a point. In a Blueprint the
 Unreal's: centimeters, kilograms, Z up. `Tick` can't ask a body its speed: keep it in a `UPROPERTY` from simulated code.
 
 `SetActorLocation` puts a dynamic body there. A kinematic one goes there over the physics step and pushes what is in its
-way, so a lift is a kinematic body whose method calls `AddActorWorldOffset`. `SetActorEnableCollision(false)` takes a
-body out of the match until it's true again: nothing meets it and no trace finds it.
+way, so a lift is a kinematic body whose method calls `AddActorWorldOffset`. Let go with `SetSimulatePhysics(true)`, it
+flies on at the speed it was moved at. `SetActorEnableCollision(false)` takes a body out of the match until it's true
+again: nothing meets it and no trace finds it.
 :::
 
 :::unity
@@ -578,7 +579,11 @@ public class Platform : SimulatedIdentity
 ```
 
 - **A kinematic body goes there over the tick's step**, as fast as that takes, so what rides it goes with it and what
-  is in its way is pushed. After the step it is exactly where it was sent, with no velocity, as Unity leaves one.
+  is in its way is pushed. After the step it is exactly where it was sent.
+- **Its `linearVelocity` and `angularVelocity` say how fast it went there**, as Unity's do, so a player on a platform can
+  add the platform's. After a tick that sends it nowhere they are 0.
+- **Let go (`isKinematic = false`), it flies on at that speed**, as Unity's does: what a hand carries is thrown as fast as
+  the hand moved.
 - **A dynamic body is put there as the step starts**, as Unity puts one, keeping its velocity.
 - A `MovePosition` and a `MoveRotation` in one tick are one move; the last of each wins.
 - The method runs before the step, as `FixedUpdate` runs before PhysX's, so the body is there after this tick.

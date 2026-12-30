@@ -13,7 +13,9 @@ namespace Yard2D.Editor
     // floor whose top is at y = 0; a SwitchWall 2 up with a box a meter across and, 3 meters along, a PolygonCollider2D in
     // the shape of a U, which is several convex pieces; its child SwitchKnob 6 along, a box; a SwitchTiles 9 along, a
     // Tilemap of three tiles whose TilemapCollider2D is off; a SwitchLedge 14 along, a one-way platform of two boxes 3
-    // meters apart; and a crate dropped over each, SwitchCrate0 to 5 (the last two the platform's). Only the code's object
+    // meters apart; a crate dropped over each, SwitchCrate0 to 5 (the last two the platform's); and a SwitchRope 20 along,
+    // a ball half a meter under where a DistanceJoint2D of 2 that is off would hold it, which its own class turns on
+    // (Catcher2D, UnityCatcher2D). But for that one, only the code's object
     // has a simulated class: it changes the others by the fields the Inspector fills. Setup.Make makes it, after the
     // Tilemap2D scene, whose tile it uses: `run.mjs --setup`, then copy Assets/Scenes/Switches2D.unity and its .meta
     // back. Not in Build Settings: its test opens it by its path.
@@ -69,6 +71,18 @@ namespace Yard2D.Editor
                     crate.AddComponent<BoxCollider2D>().size = new Vector2(0.5f, 0.5f);
                     crate.AddComponent<Rigidbody2D>();
                 }
+                var hung = Made("SwitchRope", null, new Vector3(x + 20, 6, 0));
+                hung.AddComponent<CircleCollider2D>().radius = 0.25f;
+                hung.AddComponent<Rigidbody2D>();
+                var rope = hung.AddComponent<DistanceJoint2D>();
+                rope.autoConfigureConnectedAnchor = false;
+                rope.connectedAnchor = new Vector2(x + 20, 6.5f);
+                rope.autoConfigureDistance = false;
+                rope.distance = 2;
+                rope.maxDistanceOnly = true;
+                rope.enabled = false;
+                if (prefix == "") hung.AddComponent<Catcher2D>();
+                else hung.AddComponent<UnityCatcher2D>();
                 var code = Made("Shutter", null, new Vector3(x, 0, 0));
                 if (prefix == "")
                 {

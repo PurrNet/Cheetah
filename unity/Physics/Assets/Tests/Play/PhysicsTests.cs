@@ -677,6 +677,7 @@ namespace Yard.Tests
             Assert.AreEqual(1.5f, lift.transform.position.y, 1e-3f, "the lift is a meter up, where its code sent it");
             Assert.AreEqual(-7f, lift.transform.position.z, 1e-3f, "the lift rose straight up");
             Assert.Less(Quaternion.Angle(lift.transform.rotation, Quaternion.Euler(0, 90, 0)), 0.05f, "the lift is turned a quarter about y, as its code turned it");
+            Assert.Less(Vector3.Distance(new Vector3(0, 0.025f, 0), code.rising), 1e-5f, "the lift says how fast it's sent up while it is, as its code reads it");
             Assert.AreEqual(Vector3.zero, code.speed, "the lift is still after it was sent, as its code reads it");
             Assert.AreEqual(1.85f, liftCrate.transform.position.y, 0.05f, "the crate went up with the lift, on it");
         }

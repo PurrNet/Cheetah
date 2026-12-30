@@ -639,6 +639,19 @@ void b2UpdateBodyMassData( b2World* world, b2Body* body )
 		localCenter = b2MulSV( bodySim->invMass, localCenter );
 	}
 
+	// Purr: too light or too heavy for what's worked out of it to be numbers (one over it, its center): it weighs nothing,
+	// as a body whose shapes' densities are 0
+	if ( ( body->mass != 0.0f && !( body->mass >= 1e-30f && body->mass <= 1e30f ) ) || b2IsValidVec2( localCenter ) == false )
+	{
+		body->mass = 0.0f;
+		bodySim->invMass = 0.0f;
+		localCenter = b2Vec2_zero;
+		for ( int i = 0; i < shapeCount; ++i )
+		{
+			masses[i] = (b2MassData){ 0 };
+		}
+	}
+
 	// Second loop to accumulate the rotational inertia about the center of mass
 	for ( shapeIndex = 0; shapeIndex < shapeCount; ++shapeIndex )
 	{
@@ -666,7 +679,8 @@ void b2UpdateBodyMassData( b2World* world, b2Body* body )
 
 	B2_ASSERT( body->inertia >= 0.0f );
 
-	if ( body->inertia > 0.0f && ( body->flags & b2_fixedRotation ) == 0 )
+	// Purr: nor one whose inverse isn't a number
+	if ( body->inertia > 0.0f && ( body->flags & b2_fixedRotation ) == 0 && b2IsValidFloat( 1.0f / body->inertia ) )
 	{
 		bodySim->invInertia = 1.0f / body->inertia;
 	}

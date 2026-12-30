@@ -8,9 +8,9 @@
 // `without UnityEngine.Inactive`, runs for the objects that are on and costs nothing a row for those that are off:
 // the archetype decides, as for any filter. The first is [Sparse], a mark in the entity's row, as it filters nothing.
 //
-// The turns are written only where the assembly's simulated code turns an object off or asks whether one is. Where it
-// does, the facts file says `"active": true`, and the bake keeps an object saved off in the match, off
-// (compiler/cli/unity_active.inc). What leaves an object that is off out is written in every assembly of a Unity
+// The turns are written only where the assembly's simulated code turns an object off, moves one under another or asks
+// whether one is off. Where it does, the facts file says `"active": true`, and the bake keeps an object saved off in the
+// match, off (compiler/cli/unity_active.inc). What leaves an object that is off out is written in every assembly of a Unity
 // project (`LeavesOff`), as another assembly can turn one off, and the bake keeps one saved off that a simulated field
 // is set to: a filter by a component no entity has costs nothing (the C is the same). A folder's C# that turns nothing
 // off has none.
@@ -41,7 +41,8 @@ namespace PurrNet.Cheetah.CSharp
         // What a turn sends the entity, just before the change that turns it: so its handlers see it as it was
         const string EnablingEvent = "UnityEngine.Enabling", DisablingEvent = "UnityEngine.Disabling";
 
-        // Whether the assembly's simulated code turns an object off or asks whether one is (`Actives`)
+        // Whether the assembly's simulated code turns an object off, by a SetActive or a change of parent, or asks whether
+        // one is (`Actives`)
         bool switchable;
 
         // Whether an object can be off where this code runs, so that it leaves them out: `switchable`, or one assembly of
@@ -54,7 +55,7 @@ namespace PurrNet.Cheetah.CSharp
         // ...and what its messages leave out there; empty for a folder's C#
         string DormantFilter => HearsNoTurns ? ", without " + DormantComponent : "";
 
-        // ...and what it turns them: on (`SetActive(true)`), off (`SetActive(false)`), or either (a value)
+        // ...and what it turns them: on (`SetActive(true)`), off (`SetActive(false)`), or either (a value, a new parent)
         bool turnsOn, turnsOff;
 
         static bool IsActiveMember(ISymbol member) =>
@@ -100,6 +101,7 @@ namespace PurrNet.Cheetah.CSharp
                     turnsOff |= !constant || !(bool)known.Value;
                 }
             }
+            ParentTurns(reached); // ...and what a change of parent turns (Identity.Active.Children)
             if (LeavesOff)
                 InactiveUnknown(reached);
             if (!switchable)
@@ -348,7 +350,7 @@ namespace PurrNet.Cheetah.CSharp
                 yield return filter;
             if (kind == "event" && (turning == Turning.AwakeOn || turning == Turning.EnableOn || turning == Turning.ScriptOn) && code.World == Access.None)
                 yield return "World " + code.WorldName;
-            if (StartHeldWorld(kind)) // ...and a Start that asks whether it is off (Identity.Active.Children)
+            if (StartHeldWorld(kind) || ScriptStartWorld(kind)) // ...and a Start that asks whether it is off (Identity.Active.Children, Identity.Enabled)
                 yield return "World " + code.WorldName;
         }
 
@@ -469,6 +471,7 @@ namespace PurrNet.Cheetah.CSharp
         void ActivePrelude(SyntaxNode syntax, int depth)
         {
             StartHeldPrelude(syntax, depth); // A Start of an object off as it would start (Identity.Active.Children)
+            ScriptStartPrelude(syntax, depth); // ...and of a script that is (Identity.Enabled)
             if (!turningPrelude)
                 return;
             turningPrelude = false;
@@ -485,16 +488,20 @@ namespace PurrNet.Cheetah.CSharp
         // it has its class's Unstarted, which an object turned on gives one off that was never woken. Where a `Start`
         // held back asks in its first line whether the object is off (Identity.Active.Children, StartHeld), it asks
         // that in place of the filter: a turn of an object above it can come between its making and its `Spawned`, and
-        // one the filter left out would have nothing to say it never started.
+        // one the filter left out would have nothing to say it never started. And not for one a turn started before its
+        // `Spawned` came: saved off, and turned on as it was made.
         IEnumerable<string> StartsFilters(INamedTypeSymbol type)
         {
+            if (StartTurns(type))
+                yield return "without " + StartSentMark(type);
             if (switchable && !(ChildrenHoldStarts && HoldsStarts))
                 yield return "without " + InactiveComponent;
             if (HearsNoTurns)
                 yield return "without " + DormantComponent;
             if (HoldsStarts)
                 yield return "without " + UnstartedComponent;
-            if (SwitchedRoot(type) is INamedTypeSymbol root)
+            // (one that can be enabled again asks in its first lines: Identity.Enabled, ScriptStartPrelude)
+            if (SwitchedRoot(type) is INamedTypeSymbol root && !scriptsOn.Contains(root))
                 yield return "without " + ScriptWord(root, "Disabled");
         }
 
@@ -504,6 +511,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             const string world = "world";
             var root = SwitchedRoot(type);
+            string mark = "this.Add(" + StartSentMark(type) + ");", send = "this.Send(" + started + " { });";
             if (switchable && EnablingHeard)
             {
                 string name = sender + "_TurnedOn";
@@ -513,7 +521,13 @@ namespace PurrNet.Cheetah.CSharp
                 Line(0, "event(" + EnablingEvent + ") " + name + "(with " + ComponentName(type) + filters + ", World " + world + ")");
                 Line(0, "{");
                 if (root == null)
-                    Line(1, "if (" + NeverStarted(world) + ") this.Send(" + started + " { });");
+                {
+                    Line(1, "if (" + NeverStarted(world) + ")");
+                    Line(1, "{");
+                    Line(2, mark);
+                    Line(2, send);
+                    Line(1, "}");
+                }
                 else
                 {
                     string disabled = ScriptWord(root, "Disabled"), unstarted = ScriptWord(root, "Unstarted");
@@ -524,7 +538,8 @@ namespace PurrNet.Cheetah.CSharp
                     Line(1, "else if (" + NeverStarted(world) + " || " + world + ".Has<" + unstarted + ">(this))");
                     Line(1, "{");
                     Line(2, "this.Remove(" + unstarted + ");");
-                    Line(2, "this.Send(" + started + " { });");
+                    Line(2, mark);
+                    Line(2, send);
                     Line(1, "}");
                 }
                 Line(0, "}");
@@ -542,7 +557,8 @@ namespace PurrNet.Cheetah.CSharp
                 Line(1, "if (" + world + ".Has<" + unstarted + ">(this))");
                 Line(1, "{");
                 Line(2, "this.Remove(" + unstarted + ");");
-                Line(2, "this.Send(" + started + " { });");
+                Line(2, mark);
+                Line(2, send);
                 Line(1, "}");
                 Line(0, "}");
                 output.Append('\n');

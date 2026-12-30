@@ -1,0 +1,39 @@
+given_names: 6 systems each tick, 5 stages deep; 6 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Move(Unit)  (per entity)
+         reads Aura
+         writes Unit
+         alongside Grow(with Aura)
+stage 1  Grow(with Aura)  (per entity)
+         alongside Move(Unit), Between, Move(Unit, with Aura), Grow(with Aura), Sends
+
+stage 2  Between  (per entity)
+         reads Unit
+         after Move(Unit): it writes Unit, which this reads
+         alongside Grow(with Aura)
+
+stage 3  Move(Unit, with Aura)  (per entity)
+         reads Aura
+         writes Unit
+         after Move(Unit): both write Unit (and through Between)
+         after Between: it reads Unit, which this writes
+         alongside Grow(with Aura)
+
+stage 4  Grow(with Aura)  (per entity)
+         writes Aura
+         after Move(Unit): it reads Aura, which this writes (and through Move(Unit, with Aura))
+         after Move(Unit, with Aura): it reads Aura, which this writes
+         alongside Grow(with Aura)
+
+stage 5  Sends  (per entity)
+         reads Aura
+         reads any entity's Unit, through World
+         after Move(Unit): it writes Unit, which this reads (and through Move(Unit, with Aura))
+         after Move(Unit, with Aura): it writes Unit, which this reads (and through Grow(with Aura))
+         after Grow(with Aura): it writes Aura, which this reads
+         alongside Grow(with Aura)
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Start
+         Hurt: Move(Aura)

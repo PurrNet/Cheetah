@@ -1,0 +1,98 @@
+// A function that `fails` is called at an entity for its value, or for its error alone, as any function is. Where the entity
+// lacks what it changes nothing runs, and nothing fails: its value is the type's default
+
+settings { title = "given fails"; }
+scene Main { }
+component Unit { int hp; List<int> hits; }
+component Purse { int gold; }
+component Links { Entity<Unit> unit; Entity bare; Entity none; int n; }
+enum Why { None, Low, Dead }
+struct Refused { int short; string words; }
+singleton Said { List<int> all; int runs; }
+
+void Say(int what) given (mut Said said) { said.all.Add(what); }
+
+int Hurt(int by) given (mut Unit unit) fails Why
+{
+    if (unit.hp <= 0) fail .Dead;
+    unit.hits.Add(by);
+    if (by > unit.hp) fail .Low;
+    unit.hp -= by;
+    return unit.hp;
+}
+int Left(int by) given (Unit unit) fails Why { if (by > unit.hp) fail .Low; return unit.hp - by; }
+void Pay(int by) given (mut Purse purse) fails Refused
+{
+    if (purse.gold < by) fail Refused { short = by - purse.gold, words = "no gold" };
+    purse.gold -= by;
+}
+// One of a name that fails, and one that doesn't
+int Get(int by) given (mut Purse purse) { purse.gold += by; return purse.gold; }
+int Get(float2 by) given (mut Unit unit) fails Why { if (by.x > 5) fail .Low; unit.hp += int(by.x); return unit.hp; }
+List<int> Hits(int more) given (mut Unit unit) fails Why { if (more < 0) fail .Low; unit.hits.Add(more); return unit.hits; }
+int Found(int by, out int had) given (mut Unit unit) fails Why { had = unit.hp; if (by > unit.hp) fail .Low; unit.hp -= by; return by; }
+// It fails as those it calls at others do
+int Both(int by, Links links) fails Why
+{
+    try Hurt(by) at links.unit;
+    return try Hurt(by) at links.unit;
+}
+int After(int by, Links links) fails Why { var left = try Hurt(by) at links.unit; return left * 10 + (try Left(1) at links.unit); }
+void Charge(int by, Links links) fails Refused { try Pay(by) at links.bare; }
+int Next() given (mut Links links) { links.n += 1; return links.n; }
+
+event(EarlySpawned) Start(with Main)
+{
+    var unit = Spawn(Unit { hp = 20 });
+    var bare = Spawn(Purse { gold = 5 });
+    Spawn(Links { unit = unit, bare = bare });
+}
+
+[Tick] system Values(mut Links links, World world, Time time)
+{
+    if (time.tick != 1) return;
+    Say(Hurt(2) at links.unit ?? -1); // 18
+    Say(Hurt(30) at links.unit ?? -1); // -1
+    Say((Hurt(1) at links.bare ?? -1) + (Hurt(1) at links.none ?? -1)); // 0: it has no Unit
+    Say(Left(8) at links.unit ?? -1); // 10
+    Say(Left(80) at links.unit ?? -1); // -1
+    if (Hurt(Next()) at links.unit is int left) Say(left); // 17
+    if (Hurt(90) at links.unit is Why why) Say(int(why)); // 1
+    Say((Hurt(1) at links.unit)!); // 16
+    Say(Get(3) at links.bare); // 8
+    Say(Get(float2(4, 0)) at links.unit ?? -1); // 20
+    Say(Get(float2(6, 0)) at links.unit ?? -1); // -1
+    Say(world.Get<Unit>(links.unit).hits.count); // 5: 2, 30, 1, 90 and 1
+    var hits = Hits(7) at links.unit ?? [];
+    Say(hits.count + hits[5]); // 13
+    Say((Hits(-7) at links.unit ?? []).count); // 0
+}
+
+[Tick] system Errors(Links links, World world, Time time)
+{
+    if (time.tick != 2) return;
+    if (Pay(9) at links.bare is Refused refused) Say(refused.short * 10 + refused.words.length); // 17
+    if (Pay(3) at links.bare is Refused again) Say(again.short); else Say(world.Get<Purse>(links.bare).gold); // 5
+    (Pay(1) at links.bare)!;
+    Say(world.Get<Purse>(links.bare).gold); // 4
+    if (Pay(9) at links.none is Refused never) Say(never.short); else Say(0); // 0
+    Say(Both(4, links) ?? -1); // 12
+    Say(Both(7, links) ?? -1); // -1: 5 are left
+    Say(After(1, links) ?? -1); // 43
+    if (Charge(5, links) is Refused charged) Say(charged.short); // 1
+    mut var got = Found(3, out var had) at links.unit;
+    Say((got ?? -1) * 10 + had); // 34
+    got = Found(3, out var last) at links.unit;
+    Say((got ?? -1) * 10 + last); // -9
+}
+
+// At a Maybe, and as it was when the tick began
+[Tick] system Marked(mut Links links, Time time)
+{
+    if (time.tick != 3) return;
+    Say(Hurt(1) at Maybe(links.none) ?? -1); // 0
+    Say(Hurt(1) at Maybe(links.unit) ?? -1); // 0: the last
+    if (Hurt(1) at Maybe(links.unit) is Why why) Say(int(why)); // 2
+    Say(Left(Next()) at Previous(links.unit) ?? -1); // -1: 1 was left, and 2 is more
+    Say(Left(1) at Previous(links.unit) ?? -1); // 0
+}

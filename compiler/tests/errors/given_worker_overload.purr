@@ -1,0 +1,6 @@
+// expect: purr:6:47: error: 'Far' runs on a worker, which has only what it's passed, and this needs the Bank
+scene Main { }
+singleton Bank { int gold; }
+int Cut(int a) { return a; }
+int Cut(float a) given (Bank bank) { return bank.gold; }
+local worker int Far(int a) { return Cut(a) + Cut(1.5); }

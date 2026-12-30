@@ -199,8 +199,9 @@ catch (System.IO.IOException error) { Debug.LogError(error.Message); }
 catch (System.UnauthorizedAccessException error) { Debug.LogError(error.Message); }
 ```
 
-On the next launch, wait for `runner.running`, then load once from the menu. Loading starts a match from the checkpoint. In
-a match of this machine's own already, it replaces that one and clears its time travel history. A launch set up to join another machine
+On the next launch, wait for `runner.running`, then load once from the menu. Loading starts a match from the checkpoint, and
+its level takes the menu's place, as when you join. If it fails, the player is still in the menu. In a match of this
+machine's own already, it replaces that one and clears its time travel history. A launch set up to join another machine
 cannot load a checkpoint. Only the host can save, so keep the file on the machine that will resume play.
 
 A successful `LoadCheckpoint` doesn't mean Unity has displayed the restored objects yet. You can

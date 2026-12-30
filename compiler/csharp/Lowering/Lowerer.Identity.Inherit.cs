@@ -1091,6 +1091,7 @@ namespace PurrNet.Cheetah.CSharp
             Declare(method, syntax, syntax.Identifier);
             identityNames.Add(viewedName);
             Line(0, $"// `{method.ContainingType.Name}.{method.Name}` as a function, for `base.{method.Name}(...)` in an override");
+            CoroutineMark(syntax, method);
             Line(0, (IsWaiting(method) ? "async " : "") + "void " + viewedName + "(" + Parameters(method.Parameters, syntax) + ")" + Given(given));
             bool heard = f.Heard;
             f.Heard = true; // Its entity is `self`: there's no `this` in a function

@@ -58,7 +58,7 @@ static void keep_starts(const world *w)
     if (!starts_kept) return;
     for (int32_t i = 0; i < synced_count; i++) {
         const b3BodyId id = body_of(w, synced[i]);
-        if (b3Body_IsValid(id)) put_start(synced[i], id);
+        if (b3Body_IsValid(id) && b3Body_IsEnabled(id)) put_start(synced[i], id); // Box3D has no speed of one that's out
     }
 }
 
