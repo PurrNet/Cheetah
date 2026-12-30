@@ -1143,10 +1143,8 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 	_unplayed_top_level(root, node, d)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
-	var path := str(root.get_path_to(node))
+	var path := _named(root, node)
 	var dim := "2D" if node is Node2D else "3D"
-	if path == ".":
-		path = str(node.name)
 	if (node is RigidBody3D or node is RigidBody2D) and node.custom_integrator and d.get("body", {}).get("type", "") == "Dynamic":
 		_warn(root, "%s has Custom Integrator on, which does nothing in the match: gravity and damping move it all the same. Turn it off, and if its script does those, set its Gravity Scale to 0 and its Damp Modes to Replace." % path)
 	if node is StaticBody3D and (node.constant_linear_velocity != Vector3.ZERO or node.constant_angular_velocity != Vector3.ZERO) \
@@ -1174,42 +1172,60 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 				return
 			if at == node or not (at is CollisionObject3D or at is CollisionObject2D):   # (what goes with a body that's said needs no word of its own)
 				_warn(root, "%s is moved by the animations of %s%s, which the match doesn't play: in the match it stays where the scene has it. Move it from the tick of a script that extends Simulated%s%s." % [
-					path, moved[at], "" if at == node else " with %s" % root.get_path_to(at), "Area" if node is Area3D or node is Area2D else "AnimatableBody", dim])
+					path, moved[at], "" if at == node else " with %s" % _named(root, at), "Area" if node is Area3D or node is Area2D else "AnimatableBody", dim])
 			return
 		if at == root or at.get("top_level"):
 			return
 		at = at.get_parent()
 
 
+# A node as the player knows it: the root by its name, any other by its path
+static func _named(root: Node, node: Node) -> String:
+	return str(node.name) if node == root else str(root.get_path_to(node))
+
+
 # Top Level, on a node or on one that it's under, which in Godot leaves it where its own place says. In the match that's so of
-# the bodies of a scene it opens. Any other node goes along with the one it's under there, and in a scene that code makes a
-# body begins from where the root is put
+# the main scene's and a level's bodies. Any other node goes along with the one it's under there, as what's on a bone does,
+# and in a scene that code makes a body begins from where the root is put
 func _unplayed_top_level(root: Node, node: Node, d: Dictionary) -> void:
 	if d.is_empty() or d.has("joint") or d.has("wheel"):
 		return
 	var made := root.has_meta(MADE_BY_CODE)
-	var body: bool = d.get("body", {}).get("type", "") != ""
+	var body: String = d.get("body", {}).get("type", "")
 	var top := node
 	while top != root and not top.get("top_level"):
 		top = top.get_parent()
-	if not top.get("top_level") or top == root and (node != root or body or not made):
+	if not top.get("top_level") or top == root and (node != root or body != "" or not made):
 		return
-	var said := "%s has Top Level on, which" % (root.name if top == root else str(root.get_path_to(top)))
+	var said := "%s has Top Level on, which" % _named(root, top)
 	if top == root:
-		_warn(root, said + " the match does for bodies only: there it goes along with the simulated node that code adds it to. Turn Top Level off, and add it to a node that isn't simulated.")
+		_warn(root, said + " the match does for bodies only: there it goes along with any simulated node that code adds it to. Turn Top Level off, and add it to a node that isn't simulated.")
 		return
 	var it := "it" if top == node else "%s, which is under it," % root.get_path_to(node)
 	var short := "it" if top == node else str(node.name)
-	if body:
-		if made and d.get("carried", "") == "":
-			_warn(root, said + " does nothing in the match in a scene that code makes: there %s begins from where %s is put, not where its own place says. Turn Top Level off, and place %s in code." % [it, root.name, short])
+	var its := "its" if top == node else "%s's" % node.name
+	var on: Dictionary = d.get("bone", d.get("posed", {}))
+	if not on.is_empty():
+		var animated := root.get_node(NodePath(on.animator))
+		if animated.is_ancestor_of(top):
+			_warn(root, said + " the match doesn't do for what's on a bone: there %s goes along with %s. Turn Top Level off." % [it, _named(root, animated)])
+		return
+	if body != "":
+		var from := "begins from where %s is put, not where its own place says" % root.name
+		if not made or d.get("carried", "") != "":
+			return
+		if body in ["Static", "Kinematic", "Area"]:   # (which would go along with what they're under)
+			_warn(root, said + " in a scene that code makes only keeps %s from going along with %s: in the match it %s. Keep Top Level on, and set %s `global_position` in code." % [it, root.name, from, its])
+		else:
+			_warn(root, said + " does nothing in the match in a scene that code makes: there %s %s. Turn Top Level off, and place %s in code." % [it, from, short])
 		return
 	var above: Node = root.get_node(NodePath(d.parent)) if d.get("parent", "") != "" else root if made else null
 	if above == null or not above.is_ancestor_of(top):   # (or both go with it)
 		return
-	var out := "move %s out from under %s" % [short, root.get_path_to(above)] if above != root \
-		else "make %s a scene of its own, which code adds beside %s" % [short, root.name] if made else "give the scene a plain root, with both under that"
-	_warn(root, said + " the match does for bodies only: there %s goes along with %s. Turn Top Level off, and %s." % [it, root.name if above == root else str(root.get_path_to(above)), out])
+	var out := "move %s out from under %s" % [short, root.get_path_to(above)] if above != root else "give the scene a plain root, with both under that"
+	if made:   # (code can only add a scene whose root has a simulated script)
+		out = "set %s `global_position` each tick" % its if d["class"] == "" else "make %s a scene of its own, which code adds beside %s" % [short, root.name]
+	_warn(root, said + " the match does for bodies only: there %s goes along with %s. Turn Top Level off, and %s." % [it, _named(root, above), out])
 
 
 # A character's settings that aren't Godot's defaults and that the match moves it without. In Floating only Axis Lock counts

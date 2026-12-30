@@ -105,9 +105,9 @@ These stay out of it:
 - **A `RigidBody3D` or a `CharacterBody3D` goes its own way**, wherever it is in the scene.
 - **Top Level** on the body, or a plain `Node` between the two, keeps it where the scene has it, as in Godot.
 
-That's for the bodies of a scene the match opens. A simulated node that isn't a body still goes along with the simulated one
+That's for the main scene's and a level's bodies. A simulated node that isn't a body still goes along with the simulated one
 above it, and in a scene your code makes a body with Top Level on starts from where that scene's root is put. The build
-warns of Top Level there (PGD0092): turn it off, and move the node out from under that one.
+warns of both (PGD0092), and says what to do instead.
 
 A platform's own script moves it as what it's under takes it along. It moves it in the world: `position` of a physics
 body is its `global_position`.
