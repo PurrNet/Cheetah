@@ -143,6 +143,39 @@ MyVehicleBody3D: 14 members, 135 cases
   RotationDegrees left out: PCS0510: `Node3D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node3D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `Node3D.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+NavigationObstacle3D: 14 members, 126 cases
+  AffectNavigationMesh: 10
+  AvoidanceEnabled: 10
+  AvoidanceLayers: 4
+  CarveNavigationMesh: 10
+  GlobalPosition: 12
+  GlobalRotation: 12
+  Height: 7
+  Position: 12
+  ProcessMode: 4
+  Quaternion: 4
+  Radius: 7
+  Rotation: 12
+  Use3DAvoidance: 10
+  Velocity: 12
+  RotationDegrees left out: PCS0510: `Node3D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  Scale left out: PCS0510: `Node3D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  Visible left out: PCS0510: `Node3D.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+NavigationRegion3D: 8 members, 56 cases
+  Enabled: 4
+  GlobalPosition: 10
+  GlobalRotation: 10
+  NavigationLayers: 4
+  Position: 10
+  ProcessMode: 4
+  Quaternion: 4
+  Rotation: 10
+  EnterCost left out: PGC0097: `EnterCost` of a NavigationRegion3D isn't part of the match. The match has the region as it was baked in the editor, and code can set its `Enabled` and `NavigationLayers`.
+  RotationDegrees left out: PCS0510: `Node3D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  Scale left out: PCS0510: `Node3D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  TravelCost left out: PGC0097: `TravelCost` of a NavigationRegion3D isn't part of the match. The match has the region as it was baked in the editor, and code can set its `Enabled` and `NavigationLayers`.
+  UseEdgeConnections left out: PGC0097: `UseEdgeConnections` of a NavigationRegion3D isn't part of the match. The match has the region as it was baked in the editor, and code can set its `Enabled` and `NavigationLayers`.
+  Visible left out: PCS0510: `Node3D.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 PurrAnimator: 2 members, 9 cases
   applyRootMotion: 4
   speed: 5
@@ -168,24 +201,25 @@ PurrMeshCollider: 0 members, 0 cases
   RotationDegrees left out: PCS0510: `Node3D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node3D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `Node3D.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
-PurrNavigationAgent3D: 19 members, 294 cases
+PurrNavigationAgent3D: 20 members, 339 cases
   AvoidanceEnabled: 8
   AvoidanceLayers: 8
   AvoidanceMask: 8
-  AvoidancePriority: 23
-  Height: 23
+  AvoidancePriority: 25
+  Height: 25
   KeepYVelocity: 8
   MaxNeighbors: 4
-  MaxSpeed: 23
+  MaxSpeed: 25
   NavigationLayers: 8
-  NeighborDistance: 23
-  PathDesiredDistance: 23
-  PathHeightOffset: 23
-  PathMaxDistance: 23
-  Radius: 23
-  TargetDesiredDistance: 23
+  NeighborDistance: 25
+  PathDesiredDistance: 25
+  PathHeightOffset: 25
+  PathMaxDistance: 25
+  Radius: 25
+  TargetDesiredDistance: 25
   TargetPosition: 6
-  TimeHorizonAgents: 23
+  TimeHorizonAgents: 25
+  TimeHorizonObstacles: 25
   Use3DAvoidance: 8
   Velocity: 6
   ProcessMode left out: PGC0014: Set `a.ProcessMode` whole, on a line of its own: `a.ProcessMode = Node.ProcessModeEnum.Disabled;`.
