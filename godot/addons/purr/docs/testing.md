@@ -363,8 +363,7 @@ godot --headless --path . --script res://tests/host.gd
 - A float read from a node can still be blending when a collision count changes. For an exact impact
   check, record the result in simulation as an integer in the units the test needs, such as rounded
   pixels per second. Assert that value after the collision. See [views](views.md) for interpolation.
-- Use physical key events for tests. An `InputEventAction` alone may leave the simulated input unchanged.
-  Give the guest its own log with `--log-file` when launching it from the host.
+- Give the guest its own log with `--log-file` when launching it from the host.
 - On two computers, leave `bind_address` as it is and join the host's address on the network:
   `Session.join("192.168.1.20:47123")`.
 - **Over PurrNet's relay** instead, the host's `Session.open()` gives `Session.room` a moment later, and the joiner
