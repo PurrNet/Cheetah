@@ -388,6 +388,10 @@ void purr_platform_consensus_finish(void); // ...and waits for the relay to hear
 // alone: UDP on 127.0.0.1, and a room only on a relay it was given ($PURR_RELAY,
 // purr_platform_set_relay), never on the public one.
 bool purr_platform_host_open(const char *code, uint16_t port, purr_transport *out);
+// Whether the last match opened so is on its port: false where another program had it, and on the web.
+bool purr_platform_host_on_port(void);
+// ...and whether this machine couldn't take that port, so players have the room alone: false on the web, which has none.
+bool purr_platform_host_port_taken(void);
 
 // A run of several players (purr_headless_desc.players): how
 // many it has, 0 for any other run, and which of them this process is, from 1.

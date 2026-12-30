@@ -1,38 +1,41 @@
-10 falls 0
-9 falls 0
-6 weighs 40
-7 weighs 40 under its middle
-8's far side goes at X=100.000 Y=100.000 Z=0.000
-6 weighs 1000 by its shapes
-14 at 75
-14 at 75
 1 goes at 200 0 0, turning 0 172 0
 2 goes at 0 100 0, turning 0 0 0
 3 goes at 0 100 0, turning 0 0 0
 4 goes at 0 0 0, turning 0 0 90
 5 goes at 0 0 0, turning 0 0 124
+6 weighs 40
+6 weighs 1000 by its shapes
 6 goes at 0 0 0, turning 0 0 0
+7 weighs 40 under its middle
 7 goes at 100 0 0, turning 0 70 0
+8's far side goes at X=100.000 Y=100.000 Z=0.000
 8 goes at 100 0 0, turning 0 0 115
+9 falls 0
+9 goes at 0 0 -49, turning 0 0 0
+10 falls 0
+10 goes at 0 0 -490, turning 0 0 0
 11 goes at 75 0 0, turning 0 0 0
+11 is blown at 75
+11 at 100, whatever it weighs
+11 is drawn out at 50
+11 is drawn out at 75
+11, stopped and let go of, falls at 16
 12 goes at 0 -13 0, turning 0 0 0
+12 is blown at 13
+12 at 100, whatever it weighs
+12 is drawn out at 50
+12 is drawn out at 63
+12, stopped and let go of, falls at 212
 13 goes at 0 0 0, turning 0 0 0
+13 is blown at 0
+13 at 100, whatever it weighs
+13 is drawn out at 50
+13 is drawn out at 75
+13, stopped and let go of, falls at 16
+14 at 75
+14 at 75
 14 goes at 0 0 0, turning 0 0 0
 15 goes at 0 0 60, turning 0 0 0
-9 goes at 0 0 -49, turning 0 0 0
-10 goes at 0 0 -490, turning 0 0 0
-11 is blown at 75
-12 is blown at 13
-13 is blown at 0
-11 at 100, whatever it weighs
-12 at 100, whatever it weighs
-13 at 100, whatever it weighs
-11 is drawn out at 50
-12 is drawn out at 50
-13 is drawn out at 50
-11 is drawn out at 75
-12 is drawn out at 63
-13 is drawn out at 75
-11, stopped and let go of, falls at 16
-12, stopped and let go of, falls at 212
-13, stopped and let go of, falls at 16
+16 goes at 0 0 -572, turning 0 0 0
+17 goes at 0 0 -572, turning 0 0 0
+asked for 1, and 18 are there. 17 weighs 20 under its middle
