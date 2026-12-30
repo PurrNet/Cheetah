@@ -21,12 +21,6 @@ namespace Godot
     public enum PropertyHint : long { None = 0, Range = 1, Layers3DNavigation = 14, LayersAvoidance = 37 }
 
     [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-    public sealed class ExportGroupAttribute : Attribute
-    {
-        public ExportGroupAttribute(string name, string prefix = "") { }
-    }
-
-    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
     public sealed class ExportSubgroupAttribute : Attribute
     {
         public ExportSubgroupAttribute(string name, string prefix = "") { }
