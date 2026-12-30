@@ -397,18 +397,18 @@ static func before(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> v
 
 
 ## The line that adds it. Its Spawn comes after the lines right below that say what it's made with (after), and puts it under what
-## it's added to; one the match has by then is put there now. What this line works out runs here, once, and in Godot's order
+## it's added to; one the match has by then is put there now. What this line works out runs here, once, and in Godot's order: what
+## else it's given (`force_readable_name`, which is the editor's), then what it's called on
 static func add(ctx: RefCounted, sp: Dictionary, e: Dictionary, how: String, pad: String, out: Array) -> void:
 	var name: String = e.args[0].id
+	ctx._done_only(e.args.slice(1), e.line)
 	var to: Array = ctx._added_under(e, how, sp.cls)
 	var above: String = to[0]
 	var began := out.size()
 	var says := func(text: String) -> void: out.append({"text": pad + text, "line": e.line})
-	if e.callee.k == "attr" and ctx._runs_code(e.callee.obj) and to[1] != "" and (above == "" or not sp.made or ctx._runs_code(e.args.slice(1))):
+	if e.callee.k == "attr" and ctx._runs_code(e.callee.obj) and to[1] != "" and (above == "" or not sp.made):
 		says.call("%s = %s;" % ["_" if above == "" else "var %s__above" % name, to[1]])
 		above = above.replace(to[1], name + "__above")
-	for arg: Dictionary in e.args.slice(1).filter(ctx._runs_code):
-		says.call("_ = %s;" % ctx.expr(arg)[0])
 	if sp.maybe.any(func(one: Dictionary) -> bool: return is_same(one, e)):
 		says.call("if (%s == default)" % sp.ent)
 		says.call("{")

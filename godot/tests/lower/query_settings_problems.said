@@ -1,0 +1,2 @@
+13:7 The build chooses the cast by the query's `exclude`, so it has to be the same each time `intersect_ray(ray)` runs. Set it where the query is made, or make a query for each.
+23:9 The build chooses the cast by the query's `collision_mask`, so it has to be the same each time `intersect_shape(query)` runs. Set it where the query is made, or make a query for each.

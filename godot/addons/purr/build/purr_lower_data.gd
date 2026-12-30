@@ -2171,7 +2171,7 @@ func _given(e: Dictionary, callee: Dictionary, found: Array, on: Array, args: Ar
 					_twice.turn = 0
 				else:
 					_effect(kind, here)
-	var r := _r(e.merged({"callee": callee, "args": nodes}, true), f.get("of", f.ret), "fresh")
+	var r := _r(e.merged({"callee": callee, "args": nodes, "on": on.size()}, true), f.get("of", f.ret), "fresh")
 	if not _changes(r.t):
 		r.cat = "copy" if not _held(r.t).is_empty() else ""
 	r.none = types.has(r.t) and _facts.has("null:" + key)

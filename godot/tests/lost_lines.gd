@@ -21,6 +21,8 @@ const BREAKS := {
 	# ...inside a line
 	"gives_up": ["func _expr(e: Dictionary, target := false) -> Array:\n",
 		"func _expr(e: Dictionary, target := false) -> Array:\n\tif e.k == \"call\" and e.callee.k == \"name\" and e.callee.id == \"int\":\n\t\treturn [\"\", \"\"]\n"],
+	# A side of an `and` that is worked out and then left out of the line, with a call in it that does something
+	"one_side": ["\t\tr = _truth(expr(e.r), true)\n", "\t\tr = _truth(expr(e.r), true)\n\t\tif op == \"&&\":\n\t\t\treturn l\n"],
 	# A scene that is made and added, whose Spawn isn't written
 	"unspawned": ["\t\tPurrLowerMade.after(self, s, pad, out)\n", "\t\tpass\n"],
 	# Purr that doesn't compile
@@ -49,8 +51,8 @@ func _initialize() -> void:
 			failed += 1
 			printerr("FAIL %s: the lowering doesn't compile with that edit" % name)
 			continue
-		var said := _said(game, args[1].path_join(name), args[2], args[3])
 		var want := _wanted(game, name)
+		var said := _said(game, args[1].path_join(name), args[2], args[3], want)
 		if said == want and want.is_empty() == edit.is_empty():
 			print("ok   %s: %s" % [name, "no error" if want.is_empty() else ", ".join(want)])
 		else:
@@ -59,20 +61,21 @@ func _initialize() -> void:
 	quit(1 if failed else 0)
 
 
-# What the game's comments say of `name`: `PUR0001 gate.gd:12`
+# What the game's comments say of `name`: `PUR0001 gate.gd:12`, or `gate.gd:12:9` where one says a column (`one_side:9`)
 func _wanted(game: String, name: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	var lines := game.split("\n")
 	for i in lines.size():
 		for of in [["# lost: ", "PUR0001"], ["# wrong: ", "PUR0002"]]:
-			if of[0] in lines[i] and name in lines[i].get_slice(of[0], 1).split(", "):
-				out.append("%s gate.gd:%d" % [of[1], i + 1])
+			for said in (lines[i].get_slice(of[0], 1).split(", ") if of[0] in lines[i] else PackedStringArray()):
+				if said.get_slice(":", 0) == name:
+					out.append("%s gate.gd:%d%s" % [of[1], i + 1, said.trim_prefix(name)])
 	out.sort()
 	return out
 
 
-# ...and what purrc says of the game as it's lowered now
-func _said(game: String, folder: String, purrc: String, packages: String) -> PackedStringArray:
+# ...and what purrc says of the game as it's lowered now, with the column where `want` has the place with one
+func _said(game: String, folder: String, purrc: String, packages: String, want: PackedStringArray) -> PackedStringArray:
 	var out := PackedStringArray()
 	var lower := PurrLower.new()
 	lower.scene_reader = func(_path: String) -> Dictionary: return {"class": "Gate", "scale": Vector3.ONE}
@@ -90,7 +93,9 @@ func _said(game: String, folder: String, purrc: String, packages: String) -> Pac
 			continue
 		var event: Dictionary = JSON.parse_string(line)
 		if event.event == "message" and event.severity == "error":
-			out.append("%s %s:%d" % [event.get("code", "no code"), str(event.get("file", "")).get_file(), event.get("line", 0)])
+			var place := "%s %s:%d" % [event.get("code", "no code"), str(event.get("file", "")).get_file(), event.get("line", 0)]
+			var exact := "%s:%d" % [place, event.get("column", 0)]
+			out.append(exact if exact in want else place)
 	out.sort()
 	return out
 

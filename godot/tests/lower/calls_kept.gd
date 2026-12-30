@@ -1,0 +1,70 @@
+class_name Gate
+extends SimulatedRigidBody3D
+# A call that changes something, wherever it's written: it runs once, in GDScript's order
+
+const GATE := preload("res://gate.tscn")
+
+var age := 0
+var shots := 0
+var marks: Array[int] = [6, 5, 4]
+var other: Gate
+
+
+func bump(n: int) -> int:
+	shots = shots * 10 + n
+	return n
+
+
+func pick(n: int) -> Gate:
+	bump(n)
+	return self
+
+
+#@simulate
+func make(_delta: float) -> void:
+	var first := GATE.instantiate() as Gate
+	first.age = shots
+	add_child(first, bump(1) > 0)
+	first.age += bump(2)
+	var next := GATE.instantiate() as Gate
+	add_sibling(next, bump(3) > 0)
+	var last := GATE.instantiate() as Gate
+	pick(5).add_child(last, bump(4) > 0)
+
+
+#@simulate
+func look(_delta: float) -> void:
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = bump(1)
+	query.shape = ball
+	query.motion = Vector3.RIGHT * bump(2)
+	var near := space.intersect_shape(query, bump(4))
+	age = near.size()
+	if age > 2:
+		query.motion = Vector3.UP
+	var above := space.intersect_shape(query)
+	age += above.size()
+
+
+# The arguments are worked out before what they're given to, and a place after the value that goes in it
+#@simulate
+func turns(_delta: float) -> void:
+	pick(1).bump(bump(2))
+	marks[bump(3) % 3] = bump(4)
+	pick(5).marks[bump(6) % 3] += bump(7)
+	pick(8).marks.append(bump(9))
+	bump(1) + bump(2)
+	for i in range(bump(1), bump(20), bump(3)):
+		age += i
+
+
+# What comes to nothing in the match is done all the same
+#@simulate
+func unused(_delta: float) -> void:
+	var seen: Dictionary[int, int] = {}
+	age = seen.get(bump(1), bump(2))
+	if other != null and other.bump(bump(3)) > 2 or bump(4) > 3 and bump(5) > 4:
+		age = 0
+	age = bump(6) if bump(7) > 6 else bump(8)

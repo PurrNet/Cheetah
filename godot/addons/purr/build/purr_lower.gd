@@ -860,10 +860,10 @@ static func gd_words(message: String) -> String:
 	return message
 
 
-func _emit(s: String, file: String, line: int) -> void:
+func _emit(s: String, file: String, line: int, col := 1) -> void:
 	for part in s.split("\n"):
 		_out.append(part)
-		_from.append({"file": file, "line": line})
+		_from.append({"file": file, "line": line, "col": col})
 
 
 static func _escape(s: String) -> String:
@@ -3391,7 +3391,7 @@ func _emit_body(ctx: RefCounted, f: Dictionary, file: String, head: String, pre:
 	for p in pre:
 		_emit("    " + p, file, f.line)
 	for l in ctx.code:
-		_emit(l.text, file, l.line)
+		_emit(l.text, file, l.line, l.get("col", 1))
 	_emit("}", file, f.line)
 
 

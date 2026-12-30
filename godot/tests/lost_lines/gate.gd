@@ -20,6 +20,8 @@ func play(_delta: float) -> void:
 	fire(2) # lost: refused
 	shots = int(speed) # lost: gives_up
 	speed = absf(speed) # wrong: misnames
+	if open > 3 and bump(1) or open > 4 and bump(2): # lost: one_side:18, one_side:42
+		shots = 0
 	var other := preload("res://gate.tscn").instantiate() as Gate
 	other.open = shots
 	add_child(other) # lost: unspawned
@@ -27,3 +29,8 @@ func play(_delta: float) -> void:
 
 func fire(by: int) -> void:
 	shots += by
+
+
+func bump(by: int) -> bool:
+	open += by
+	return open > 5

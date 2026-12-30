@@ -116,6 +116,7 @@ var _nested := 0           # how many of the lines of the statement being lowere
 var _reason := ""          # why it gives no line of its own
 var _valueless := false    # an expression of it came to nothing, with no error that says why
 var _now := {}             # the statement itself
+var effects := PurrLowerEffects.new()   # ...and what is said of each call in a line
 
 
 # Why the statement being lowered gives no line of its own
@@ -137,8 +138,12 @@ func _end_stmt(s: Dictionary, out: Array, began: int, pad: String) -> void:
 		return
 	if _reason != "":
 		lower.nothing.append({"file": lower._file, "line": s.get("line", 0), "col": s.get("col", 1), "why": _reason})
+		effects.came_with(s, true)
 	elif _valueless or out.size() - began <= _nested:
 		out.append({"text": pad + LOST, "line": s.get("line", 0)})
+		effects.let_be(s)
+	else:
+		effects.came_with(s)
 
 
 # No value comes to `stmts`, nor to what is in them, for the reason `why`
@@ -147,6 +152,7 @@ func _never_run(stmts: Array, why: String) -> void:
 		_done["%d:%d" % [s.get("line", 0), s.get("col", 0)]] = true
 		if not planning:
 			lower.nothing.append({"file": lower._file, "line": s.get("line", 0), "col": s.get("col", 1), "why": why})
+			effects.let_be(s)
 		_never_run([s], why)
 
 
@@ -247,10 +253,18 @@ func _site(e: Dictionary, key: String) -> void:
 func run(stmts: Array) -> void:
 	_waits = _stmts_have_await(stmts)
 	assigned.merge(lower.handed_written(stmts))
+	effects.on = not planning
 	code = block(stmts, 1)
+	effects.on = false
 	if not planning:
+		for l: Dictionary in code:
+			l.text = effects.out(l.text)
 		for s: Dictionary in _never_done(stmts):
 			code.append({"text": "    " + LOST, "line": s.get("line", 0)})
+			effects.let_be(s)
+		if lower.errors.is_empty():
+			for e: Dictionary in effects.lost(lower, stmts):
+				code.append({"text": "    " + LOST, "line": e.line, "col": e.col})
 	if worker:
 		_worker_reach({})
 	# A hit only tested (`if hit:`) isn't kept: Purr says a local nothing reads
@@ -273,7 +287,9 @@ func me() -> String:
 # error): the build says so (PurrLower._stopped)
 func block(stmts: Array, depth: int) -> Array:
 	var done := _blocks_done
+	var asked := _queries_now()
 	var out := _block(stmts, depth)
+	_queries_after(asked, not stmts.is_empty() and stmts[-1].k == "return")
 	if _blocks_done <= done:
 		lower._stopped(lower.doing, "a statement wasn't finished")
 	return out
@@ -540,6 +556,8 @@ func _block(stmts: Array, depth: int) -> Array:
 				if s.e.k == "str":
 					because("it's text on its own, which Godot has for a comment")
 					continue
+				if s.e.k == "call":
+					s = s.merged({"e": _args_first(s.e)}, true)
 				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out) or PurrLowerObstacle.stated(self, s, pad, out) or _part_edited(s, pad, depth, out):
 					continue
 				_unread = s.e.k == "call"
@@ -548,6 +566,10 @@ func _block(stmts: Array, depth: int) -> Array:
 				if r[0] != "":
 					var stated: String = _at_call if r[0] == "(%s)" % _at_call else r[0]
 					var semi := "" if stated.ends_with("}") else ";"
+					var its := PurrLowerLists.written(s.e)   # `bump() + 1`: what it's made of does something, and nothing takes its value
+					if not (its.k == "call" and PurrLowerEffects.acts(lower, its)) and PurrLowerEffects.act_in(lower, its):
+						# (a list's type is that of what it's kept in)
+						stated = "_ = " + (_kept_ahead(its, stated, r[1], "made") if its.k == "array" and lower.purr_of_ctx(r[1]) != "" else stated)
 					var put := stated.rfind(".SetParent(") if s.e.k == "call" else -1
 					out.append({"text": "%s%s%s%s" % [pad, stated, semi, PurrLowerOff.moved(stated.substr(0, put)) if put > 0 else ""], "line": s.line})
 			"await":
@@ -615,6 +637,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				else:
 					out.append({"text": "%swhile (%s)" % [pad, c[0]], "line": s.line})
 					out.append({"text": pad + "{", "line": s.line})
+				_queries_looped(s.body)
 				out.append_array(block(s.body, depth + 1))
 				out.append({"text": pad + "}", "line": s.line})
 			"for":
@@ -624,6 +647,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				var it := PurrLowerLists.written(s.iter)
 				_from_zero.erase(s.name)
 				_nobody_as.erase(s.name)
+				_queries_looped(s.body)
 				# `for r in space.intersect_shape(query):`: the hits in a local of their own, which the loop goes through
 				if it.k == "call" and it.callee.k == "attr" and it.callee.name == "intersect_shape":
 					var hits := "%s__%d_%d" % [s.name, it.line, it.col]
@@ -758,15 +782,18 @@ func _said_of_made(s: Dictionary, frame: Dictionary, pad: String, out: Array) ->
 		PurrLowerMade.after(self, s, pad, out)
 
 
-# An assignment in Godot's order: its value first, then what finds the place, then the place read and set. So a value
-# with a call that changes what the place is found by, or that comes after a call in the place, is worked out ahead. {}
-# where that was refused
+# An assignment in Godot's order: what the place is in first (`pick()` of `pick().marks[at()] = 3`), then its value, then
+# the place's own index, then the place read and set. So a value with a call that changes what the place is found by, or
+# that comes before a call in the place, is worked out ahead. {} where that was refused
 func _in_place(s: Dictionary) -> Dictionary:
 	var target: Dictionary = s.target
 	var plain: bool = target.k == "name" or PurrLowerOrder.own_name(target) != ""
+	if not plain and target.k in ["attr", "index"] and s.value.k != "await" and _runs_code(s.value) \
+			and (_runs_code(target.obj) or _changed_by(target.obj, s.value)):
+		target = target.merged({"obj": _settled_place(target.obj)}, true)
+		s = s.merged({"target": target}, true)
 	if (s.op != "=" or not plain) and s.value.k != "await" and _runs_code(s.value):
-		var changes := lower.order.changed_by(s.value, fname)
-		if _runs_code(target) or PurrLowerOrder.names_in(target).keys().any(func(n: String) -> bool: return changes.has(n) and not _own_local(n)):
+		if _runs_code(target) or _changed_by(target, s.value):
 			var v := expr(s.value)
 			if v[0] == "":
 				return {}
@@ -775,6 +802,44 @@ func _in_place(s: Dictionary) -> Dictionary:
 	if target.k in ["attr", "index"] and _runs_code(target) and (s.op != "=" or _runs_code(target.obj)):
 		s = s.merged({"target": _settled_place(target)}, true)
 	return s
+
+
+# Whether a call in `by` may change what `e` reads
+func _changed_by(e: Dictionary, by: Dictionary) -> bool:
+	var changes := lower.order.changed_by(by, fname)
+	return PurrLowerOrder.names_in(e).keys().any(func(n: String) -> bool: return changes.has(n) and not _own_local(n))
+
+
+# The call `e` in Godot's order, which works out what a call is given before whose it is: `pick(1).raise(bump(2))` bumps
+# first. So what does something there, or reads what finding whose it is may change, is worked out ahead. (Whose a data
+# class's function is, is the first it's given: PurrLowerData._given)
+func _args_first(e: Dictionary) -> Dictionary:
+	var on: int = e.get("on", 0)
+	if on == 0 and e.callee.k != "attr":
+		return e
+	var whose: Dictionary = e.args[0] if on > 0 else e.callee.obj
+	if not _runs_code(whose):
+		return e
+	var ahead: Array = range(e.args.size()).map(func(i: int) -> bool:
+		var a: Dictionary = e.args[i]
+		return i >= on and a.k != "lambda" and not _stays(a) and _late(a) == "" and (_runs_code(a) or _changed_by(a, whose)))
+	if not ahead.has(true):
+		return e
+	var args := []
+	var said := _in_turn(e.args, func(i: int) -> Array: return expr(e.args[i]) if ahead[i] else ["", ""])
+	for i in e.args.size():
+		var known: bool = said[i][0] != "" and lower.purr_of_ctx(said[i][1]) != ""
+		args.append(_raw(e.args[i], _kept_ahead(e.args[i], said[i][0], said[i][1], "first"), said[i][1]) if known else e.args[i])
+	_put += 1
+	return e.merged({"args": args}, true)
+
+
+# What a call is given that says nothing in the match: only what it's worked out with is done, ahead of the line
+func _done_only(args: Array, line: int) -> void:
+	for a: Dictionary in args:
+		var r := expr(a) if a.k == "data_raw" or PurrLowerEffects.act_in(lower, a) else ["", ""]
+		if r[0] != "":
+			_ahead.append({"text": "_ = %s;" % r[0], "line": line})
 
 
 # A local of value type, which no call changes
@@ -895,9 +960,13 @@ func _taken_out(e: Dictionary, type: String) -> Array:
 	return [name, type]
 
 
-# A place whose index is worked out once
+# A place whose index is worked out once, and the node a call gives that it is of
 func _settled_place(e: Dictionary) -> Dictionary:
 	match e.k:
+		"call", "paren", "ternary":
+			var type: String = _quietly(e)[1]
+			if type.begins_with("Entity") and _runs_code(e):
+				return _raw(e, _kept_ahead(e, expr(e)[0], type, "node"), type)
 		"attr":
 			return e.merged({"obj": _settled_place(e.obj)}, true)
 		"data_some":
@@ -1076,16 +1145,20 @@ func _close_chain(pad: String, nest: int, line: int, out: Array) -> void:
 func _counted_loop(s: Dictionary, args: Array, counted: Array, pad: String, out: Array) -> bool:
 	var given := [counted] if not counted.is_empty() else []
 	if counted.is_empty():
-		for a in args:
-			var r := expr(a)
+		given = _in_turn(args)
+		for i in args.size():
+			var r: Array = given[i]
 			if r[0] == "":
 				return false
 			if r[1] == "PlayerID":
-				_player_arith_err(a, "range")
+				_player_arith_err(args[i], "range")
 				return false
 			if r[1] == "float":
 				r = ["int(%s)" % r[0], "int"]
-			given.append(_number(r))
+			given[i] = _number(r)
+		if args.size() > 1 and not _stays(args[0]) and _late(args[0]) == "" and _runs_code(args):   # (the ends are worked out in order)
+			out.append({"text": "%sint %s__from_%d = %s;" % [pad, s.name, s.line, given[0][0]], "line": s.line})
+			given[0][0] = "%s__from_%d" % [s.name, s.line]
 	var end_at := 0 if given.size() == 1 else 1
 	var from: String = given[0][0] if end_at == 1 else "0"
 	var to: String = given[end_at][0]
@@ -1257,7 +1330,7 @@ func _ray_var(s: Dictionary, pad: String, out: Array) -> bool:
 		var q := _query(v)
 		if not q.is_empty():
 			locals[s.name] = "RayQuery"
-			_queries[s.name] = {"exclude": q[2], "areas": false, "mask": q[3], "inside": false}
+			_queries[s.name] = {"exclude": q[2], "areas": false, "mask": q[3], "inside": false, "either": {}, "at_line": {}}
 			var vec := "float2" if lower.flat else "float3"
 			out.append({"text": "%s%s %s_from = %s;" % [pad, vec, s.name, q[0]], "line": s.line})
 			out.append({"text": "%s%s %s_to = %s;" % [pad, vec, s.name, q[1]], "line": s.line})
@@ -1307,6 +1380,8 @@ func _ray_var(s: Dictionary, pad: String, out: Array) -> bool:
 		tail = ", body"
 	var line := {}
 	locals[s.name] = "Ray"
+	if a.k == "name" and _changes_between(_queries[a.id], v, "PGD0078"):
+		return true
 	if lower.flat and not inside:
 		# Box2D's ray meets what it starts in, there, with no normal: that's hit_from_inside, and Godot.RayPast passes it by
 		tail = (tail if tail != "" else ", default") + (", true" if areas else ", false") + PurrLowerLayers.ray(mask)
@@ -1421,12 +1496,56 @@ func _exclude(e: Dictionary) -> int:
 	return -1
 
 
+# What the build writes a cast by: what a query is asked to do where the cast is, by the name it has in the script
+const ASKED := {"exclude": "exclude", "areas": "collide_with_areas", "mask": "collision_mask", "inside": "hit_from_inside", "shape": "shape"}
+
+
+func _queries_now() -> Dictionary:
+	var now := {}
+	for all: Dictionary in [_queries, _shape_queries]:
+		for name in all:
+			now[name] = all[name].duplicate()
+	return now
+
+
+# A block is over that began with the queries asked so (`was`): what it asked of one otherwise is asked or isn't after it, by
+# whether it ran. `left`: nothing comes after it
+func _queries_after(was: Dictionary, left: bool) -> void:
+	for all: Dictionary in [_queries, _shape_queries]:
+		for name in was:
+			if not all.has(name):
+				continue
+			for what in ASKED:
+				if all[name].get(what) != was[name].get(what):
+					if not left:
+						all[name].either[what] = all[name].at_line[what]
+					all[name][what] = was[name][what]
+
+
+# A loop's body begins: what it asks of a query is so from the second time on
+func _queries_looped(body: Array) -> void:
+	for all: Dictionary in [_queries, _shape_queries]:
+		for name: String in all:
+			for what in ASKED:
+				var set_there = _set_attr_in(body, name, ASKED[what])
+				if set_there != null:
+					all[name].either[what] = set_there
+
+
+# Whether what the query `q` is asked depends on which lines ran before the cast `v`, said where it's asked
+func _changes_between(q: Dictionary, v: Dictionary, code_: String) -> bool:
+	for what in q.either:
+		err(q.either[what], code_, "The build chooses the cast by the query's `%s`, so it has to be the same each time `%s(%s)` runs. Set it where the query is made, or make a query for each." % [ASKED[what], v.callee.name, v.args[0].id])
+	return not q.either.is_empty()
+
+
 # `query.exclude = [self]`, `query.collide_with_areas = true`
 func _query_assign(s: Dictionary) -> bool:
 	var t: Dictionary = s.target
 	if t.k != "attr" or t.obj.k != "name" or not _queries.has(t.obj.id):
 		return false
 	var q: Dictionary = _queries[t.obj.id]
+	_asked_at = t
 	match t.name:
 		"exclude":
 			var r := _exclude(s.value)
@@ -1463,7 +1582,27 @@ func _query_assign(s: Dictionary) -> bool:
 # A query's setting, which is written where it's cast
 func _asked(q: Dictionary, setting: String, value: Variant) -> void:
 	q[setting] = value
+	q.at_line[setting] = _asked_at
+	q.either.erase(setting)
 	because(IN_THE_CAST)
+
+
+# ...and one that is a value, as it is at this line: a cast after it reads what it's kept in
+func _asked_value(q: Dictionary, name: String, setting: String, value: String, s: Dictionary, pad: String, out: Array) -> void:
+	if q.kept.has(setting):
+		out.append({"text": "%s%s = %s;" % [pad, q.kept[setting], value], "line": s.line})
+		return
+	if RegEx.create_from_string("^(?:float[23]\\b|quaternion\\.identity|[-+*/(), 0-9.])*$").search(value) == null:   # (what's a number written there is the same)
+		var kept := _named_once("%s__%s" % [name, setting])
+		out.append({"text": "%s%s %s = %s;" % [pad, lower.purr_of_ctx(_kind_asked(setting)), kept, value], "line": s.line})
+		value = kept
+	else:
+		because(IN_THE_CAST)
+	q[setting] = value
+
+
+func _kind_asked(setting: String) -> String:
+	return "float" if setting == "rot" and lower.flat else "Quaternion" if setting == "rot" else _vec()
 
 
 # `hit.position`, `hit["position"]`: what the ray found
@@ -1495,24 +1634,40 @@ const SHAPE_FIELDS := {"Sphere": {"radius": ["0.5", "float"]}, "Box": {"size": [
 	# 2D's, Godot's defaults: CircleShape2D, RectangleShape2D, CapsuleShape2D
 	"Circle": {"radius": ["10.0", "float"]}, "Rectangle": {"size": ["float2(20.0, 20.0)", "Vector2"]},
 	"Capsule2D": {"radius": ["10.0", "float"], "height": ["30.0", "float"]}}
-var _shape_queries := {}   # a PhysicsShapeQueryParameters3D local: {shape, at, rot, motion, mask, exclude, areas}
+# A PhysicsShapeQueryParameters3D local: {shape, at, rot, motion, mask, exclude, areas, kept (a value's local, where a block
+# in this one sets it), either (what is asked by some of the lines before, and where), at_line (where each is asked)}
+var _shape_queries := {}
+var _asked_at := {}
 
 
 # Whether `name.<attr>` is set anywhere in these statements (or what's under them)
 static func _sets_attr(node, name: String, attr: String) -> bool:
+	return _set_attr_in(node, name, attr) != null
+
+
+# ...by a line in a block inside these
+static func _sets_inside(stmts: Array, name: String, attr: String) -> bool:
+	return stmts.any(func(s: Dictionary) -> bool: return s.k != "assign" and _sets_attr(s, name, attr))
+
+
+# The place set, or null
+static func _set_attr_in(node, name: String, attr: String) -> Variant:
 	if node is Array:
 		for n in node:
-			if _sets_attr(n, name, attr):
-				return true
+			var there = _set_attr_in(n, name, attr)
+			if there != null:
+				return there
 	elif node is Dictionary:
 		var t = node.get("target")
 		if node.get("k", "") == "assign" and t is Dictionary and t.get("k", "") == "attr" and t.name == attr \
 				and t.obj.get("k", "") == "name" and t.obj.id == name:
-			return true
+			return t
 		for v in node.values():
-			if (v is Array or v is Dictionary) and _sets_attr(v, name, attr):
-				return true
-	return false
+			if v is Array or v is Dictionary:
+				var there = _set_attr_in(v, name, attr)
+				if there != null:
+					return there
+	return null
 
 
 # `SphereShape3D.new()`, `BoxShape3D.new()`, `CapsuleShape3D.new()`: the kind, or ""
@@ -1571,8 +1726,19 @@ func _shape_var(s: Dictionary, pad: String, out: Array, rest: Array) -> bool:
 	if v.k == "call" and v.callee.k == "attr" and v.callee.name == "new" and v.callee.obj.k == "name" and v.callee.obj.id == _shape_params():
 		locals[s.name] = "ShapeQuery"
 		_shape_queries[s.name] = {"shape": "", "at": "float2(0.0, 0.0)" if lower.flat else "float3(0.0, 0.0, 0.0)",
-			"rot": "0.0" if lower.flat else "quaternion.identity", "motion": "", "mask": ALL_LAYERS, "exclude": false, "areas": false}
+			"rot": "0.0" if lower.flat else "quaternion.identity", "motion": "", "mask": ALL_LAYERS, "exclude": false, "areas": false,
+			"either": {}, "at_line": {}, "kept": {}}
 		because(IN_THE_CAST)
+		var nowhere: String = _shape_queries[s.name].at
+		for setting: String in ["at", "rot", "motion"]:
+			if _sets_inside(rest, s.name, "motion" if setting == "motion" else "transform"):
+				var q_new: Dictionary = _shape_queries[s.name]
+				var kept := _named_once("%s__%s" % [s.name, setting])
+				var first: String = q_new[setting] if q_new[setting] != "" else nowhere
+				out.append({"text": "%smut %s %s = %s;" % [pad, lower.purr_of_ctx(_kind_asked(setting)), kept, first], "line": s.line})
+				q_new[setting] = kept
+				q_new.kept[setting] = kept
+				_reason = ""
 		return true
 	if not (v.k == "call" and v.callee.k == "attr" and v.callee.name in ["intersect_shape", "cast_motion"]):
 		return false
@@ -1589,6 +1755,10 @@ func _shape_var(s: Dictionary, pad: String, out: Array, rest: Array) -> bool:
 		err(v, "PGD0089", "Set the shape of `%s` in this function first, e.g. `%s.shape = %s.new()` (%s)." % [v.args[0].id, v.args[0].id,
 			"CircleShape2D" if lower.flat else "SphereShape3D", "a rectangle, circle or capsule" if lower.flat else "a box, sphere or capsule"])
 		return true
+	if _changes_between(q, v, "PGD0089"):
+		locals[s.name] = "ShapeHits" if v.callee.name == "intersect_shape" else "Motion"
+		return true
+	_done_only(v.args.slice(1), v.line)   # (`max_results`: every body is there)
 	var receiver: String = space.id if rewound else "physics"
 	if not rewound:
 		needs.physics = true
@@ -1637,6 +1807,7 @@ func _shape_assign(s: Dictionary, pad: String, out: Array) -> bool:
 	if not _shape_queries.has(t.obj.id):
 		return false
 	var q: Dictionary = _shape_queries[t.obj.id]
+	_asked_at = t
 	match t.name:
 		"shape":
 			var kind := _shape_kind(s.value)
@@ -1653,14 +1824,14 @@ func _shape_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		"transform":
 			var parts := _transform_parts(s.value, "Place the shape query with")
 			if parts[0] != "" and parts[1] != "":
-				_asked(q, "at", parts[0])
-				q.rot = parts[1]
+				_asked_value(q, t.obj.id, "at", parts[0], s, pad, out)
+				_asked_value(q, t.obj.id, "rot", parts[1], s, pad, out)
 		"motion":
 			var m := expr(s.value)
 			if m[1] != _vec():
 				err(s.value, "PGD0089", "A shape query's motion must be a %s." % _vec())
 			else:
-				_asked(q, "motion", m[0])
+				_asked_value(q, t.obj.id, "motion", m[0], s, pad, out)
 		"collision_mask":
 			var m := _mask(s.value)
 			if m >= 0:
@@ -3614,7 +3785,7 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 	var id := "node"
 	var o := []
 	var found := ""
-	if holder.k == "binary" and holder.op == "as" or holder.k in ["attr", "index", "call"]:   # `(body as Player).score += 1`
+	if holder.k == "binary" and holder.op == "as" or holder.k in ["attr", "index", "call", "data_raw"]:   # `(body as Player).score += 1`
 		if holder.k != "binary":
 			if not _sets_of(_quietly(holder)[1], t.name):
 				return false
@@ -4979,8 +5150,15 @@ func _scene_change(e: Dictionary, change: String) -> Array:
 func _call(e: Dictionary) -> Array:
 	var unread := _unread
 	_unread = false
+	e = _args_first(e)
 	_put_backs.append([])
+	var around := effects.wrote
+	var from := _ahead.size()
+	effects.wrote = 0
 	var r := _called(e)
+	if effects.on:
+		r = effects.marked(self, e, r, _ahead.size() - from > effects.wrote)
+	effects.wrote = around + maxi(_ahead.size() - from, 0)
 	var backs: Array = _put_backs.pop_back()
 	if backs.is_empty():
 		return r
@@ -7851,6 +8029,11 @@ func _dict_method(e: Dictionary, recv: String, dict_type: String, name: String, 
 				var kc: String = key_arg.call(0)
 				var vc: String = val_arg.call(1)
 				var rt: String = args[1][1] if v_ctx == "?" else v_ctx
+				if _runs_code(e.args[1]):   # (worked out whether it's used or not)
+					if _runs_code(e.args[0]):
+						kc = _kept_ahead(e.args[0], kc, k_ctx, "key")
+					vc = _kept_ahead(e.args[1], vc, rt, "other")
+					_put += 1
 				return ["(%s.Get(%s) ?? %s)" % [recv, kc, vc], rt]
 			if args.size() == 1:
 				return ["(%s.Get(%s)!)" % [recv, key_arg.call(0)], v_ctx]
