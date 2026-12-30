@@ -313,12 +313,22 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
     {
         float3 Next = UPurrCharacterMovement_NextVelocity(Flat, Acceleration * self.AirControl, MaxSpeed, self.FallingLateralFriction, self.BrakingDecelerationFalling);
         float Fall = Math.Max(self.Velocity.z + purrPhysics.gravity.z * self.GravityScale * Delta, -4000.0);
-        FCapsuleMove purrMoved3 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, (self.Velocity.z + Fall) * 0.5 * Delta), 0, self.WalkableFloorAngle, purrTime.delta, Across);
+        float Falls = (self.Velocity.z + Fall) * 0.5;
+        FCapsuleMove purrMoved3 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, Falls * Delta), 0, self.WalkableFloorAngle, purrTime.delta, Across);
         FCapsuleMove Met = purrMoved3;
         float3 Went = (purrPlace.position - From) / Delta;
         UPurrCharacterMovement_Push(Met.bSimulatingPhysics, Next);
-        self.Velocity = Met.bSide ? float3(Went.x, Went.y, Fall) : float3(Next.x, Next.y, Fall);
-        if (Met.bCeiling && (Fall > 0))
+        float3 Off = Went - float3(Next.x, Next.y, Falls);
+        bool bSlides = Met.bSide && !Met.bFloor && ((Fall < 0) ? Off.z > 1 : Off.z < -1);
+        if (bSlides)
+        {
+            self.Velocity = UnrealPlaneProject(float3(Next.x, Next.y, Fall), UnrealSafeNormal(Off, 0.00000001));
+        }
+        else
+        {
+            self.Velocity = Met.bSide ? float3(Went.x, Went.y, Fall) : float3(Next.x, Next.y, Fall);
+        }
+        if (Met.bCeiling && !bSlides && (Fall > 0))
         {
             self.Velocity.z = 0;
         }

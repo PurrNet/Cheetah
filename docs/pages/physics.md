@@ -2910,7 +2910,8 @@ Add > Purr Character Movement, and its nodes.
 
 For a movement of your own, derive from it and override `NextVelocity` or `Move`, or call what it walks by:
 `Match::MoveCapsule(Motion, 45, 45)` takes the Actor's capsule as far along `Motion` as it can go, up steps of 45 cm and
-slopes of 45 degrees, and says what it met (`bFloor`, `bCeiling`, `bSide`).
+slopes of 45 degrees, and says what it met (`bFloor`, `bCeiling`, `bSide`). Steeper ground is a side and no floor: it
+slides down it, as `ACharacter` does.
 
 It pushes the bodies it walks into and presses down on the one it stands on, as `ACharacter` does and by its settings
 (**Physics Interaction** in its Details: Push Force Factor, Initial Push Force Factor, Push Force Scaled To Mass, Mass,

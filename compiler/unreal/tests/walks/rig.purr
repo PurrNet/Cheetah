@@ -41,6 +41,17 @@ event(EarlySpawned) Rig(with Main)
     Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(-1200, -1650, 25) }, Box3D.Box { size = float3(10, 150, 50) });
     Crates(APushedCrate { Lane = 19 }, float3(-1205, -1650, 56), float3(400, 100, 10), 40);
     Walks(AWalker { Lane = 19 }, float3(-1050, -1650, 160));
+    // Ground at 60 degrees that rises from x -1200: one falls on it, and slides down to the floor, and one jumps at it
+    for (int i = 0; i < 2; i++)
+        Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(-1200 + 250 + 43.3, 1000 + 400 * i, 433 - 25),
+                           rotation = quaternion.AxisAngle(float3(0, 1, 0), Math.Radians(-60)) }, Box3D.Box { size = float3(1000, 150, 100) });
+    Walks(AWalker { Lane = 22 }, float3(-1050, 1000, 600));
+    Walks(AWalker { Lane = 23, Way = float3(1, 0, 0), JumpAt = 40, JumpAgainAt = 100 }, float3(-1350, 1400, 91));
+    // A ditch between two such, which one stands in, and jumps from
+    for (int side = -1; side <= 1; side += 2)
+        Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(1000 + side * 293.3, 1750, 383), rotation = quaternion.AxisAngle(float3(0, 1, 0), Math.Radians(side * -60)) },
+              Box3D.Box { size = float3(1000, 150, 100) });
+    Walks(AWalker { Lane = 21, JumpAt = 90 }, float3(980, 1750, 300));
 }
 
 void Crates(APushedCrate crate, float3 at, float3 size, float mass)

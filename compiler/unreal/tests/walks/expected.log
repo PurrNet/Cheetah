@@ -147,3 +147,24 @@
 20 has a crate at -1750 -700 51, tilted 0
 20 has a crate at -1495 -700 50, tilted 0
 20 has a crate at -887 -699 50, tilted 0
+21: 980 1750 300.0, 0 a second, 0
+21: 980 1750 177.5, 0 a second, 0
+21 lands at 19, at tick 40
+21: 1000 1750 100.9, 0 a second, 1
+21: 1000 1750 100.9, 0 a second, 1
+21: 1000 1750 188.4, 0 a second, 0
+22: -1050 1000 600.0, 0 a second, 0
+22: -1050 1000 477.5, 0 a second, 0
+22: -1169 1000 178.9, 424 a second, 0
+22 lands at 825, at tick 66
+22: -1233 1000 90.0, 0 a second, 1
+22: -1233 1000 90.0, 0 a second, 1
+23: -1350 1400 91.0, 0 a second, 0
+23 lands at 33, at tick 1
+23: -1233 1400 90.0, 600 a second, 1
+23: -1215 1400 175.6, 34 a second, 0
+23: -1208 1400 113.0, 150 a second, 0
+23 lands at 323, at tick 94
+23 went up to 180.0, and may jump again: 1
+23 has jumped 1 times
+23: -1190 1400 175.6, 111 a second, 0
