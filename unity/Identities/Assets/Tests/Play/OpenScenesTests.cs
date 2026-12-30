@@ -356,6 +356,101 @@ namespace Identities.Tests
             Assert.AreEqual(2, loaded.FindAll(path => path == Scene).Count, "the Bells once for each of its matches");
         }
 
+        // Leaves the match for a menu, as a game's menu scene: one plain object in it, and one kept across scenes
+        IEnumerator BackToAMenu()
+        {
+            var level = bell.gameObject.scene;
+            Session.Leave();
+            yield return Until(() => runner.state == PurrSessionState.Offline, 10, "the match to end");
+            SceneManager.SetActiveScene(SceneManager.CreateScene("Menu " + Time.frameCount));
+            menu = new GameObject("Title");
+            music = new GameObject("Music");
+            Object.DontDestroyOnLoad(music);
+            yield return SceneManager.UnloadSceneAsync(level);
+            for (var i = 0; i < 10; i++) yield return null;
+            Assert.AreEqual(PurrSessionState.Offline, runner.state, "no match in the menu");
+            loaded.Clear();
+        }
+
+        GameObject menu, music;
+
+        // The saved Bell, alone in the scene it was saved in, which is the active one
+        IEnumerator TheBellsAlone(int savedAt)
+        {
+            yield return Until(() => (bell = Object.FindAnyObjectByType<Bell>()) != null && Shown(bell.gameObject) && bell.ticks > savedAt, 30, "the saved match to show its level");
+            yield return Until(() => SceneManager.sceneCount == 1, 30, "the level alone");
+            Assert.AreEqual(Scene, SceneManager.GetActiveScene().path, "...the active scene");
+            CollectionAssert.AreEqual(new[] { Scene }, loaded, "...loaded once");
+            var ticks = bell.ticks;
+            yield return Until(() => bell.ticks >= ticks + 30, 30, "the match to go on");
+            Assert.AreEqual(1, SceneObjects.All<Bell>(inactive: true).Length);
+        }
+
+        // A menu's Continue button: the saved match's level takes the menu's place, as it does for one who joins
+        // (Session.JoinAsync(code, scene: "Race")). Bytes that are no match leave the menu as it was
+        [UnityTest]
+        public IEnumerator ASavedMatchLoadedInAMenuTakesTheMenusPlace([Values(false, true)] bool loadsTheLevelToo)
+        {
+            yield return OpenTheBellsFromAMenu();
+            yield return Until(() => bell.ticks >= 60, 30, "a match to save");
+            var savedAt = bell.ticks;
+            var bytes = runner.SaveCheckpoint(out var reason);
+            Assert.IsNotNull(bytes, reason);
+            yield return BackToAMenu();
+
+            Assert.IsFalse(runner.LoadCheckpoint(new byte[] { 1 }, out reason));
+            for (var i = 0; i < 10; i++) yield return null;
+            Assert.IsTrue(menu != null && SceneManager.sceneCount == 1, "a match that didn't load leaves the menu");
+
+            Assert.IsTrue(runner.LoadCheckpoint(bytes, out reason), reason);
+            Assert.IsTrue(menu != null, "the menu is there until the level is");
+            // The level loaded by hand on the next line is the match's, as after a Session.Join
+            if (loadsTheLevelToo) EditorSceneManager.LoadSceneInPlayMode(Scene, new LoadSceneParameters(LoadSceneMode.Single));
+            yield return TheBellsAlone(savedAt);
+            Assert.IsTrue(menu == null, "the menu's objects went with it");
+            Assert.IsTrue(music != null, "what is kept across scenes stays");
+            Object.Destroy(music);
+        }
+
+        // The level open, in no match, isn't the saved one's: it goes, as one goes that a joined match hasn't
+        [UnityTest]
+        public IEnumerator ASavedMatchTakesThePlaceOfAnotherLevel()
+        {
+            yield return OpenTheBellsFromAMenu();
+            yield return Until(() => bell.ticks >= 60, 30, "a match to save");
+            var savedAt = bell.ticks;
+            var bytes = runner.SaveCheckpoint(out var reason);
+            Assert.IsNotNull(bytes, reason);
+            Session.Leave();
+            yield return SceneManager.LoadSceneAsync(First, LoadSceneMode.Single);
+            for (var i = 0; i < 10; i++) yield return null;
+            Assert.AreEqual(PurrSessionState.Offline, runner.state, "a level loaded starts no match");
+            loaded.Clear();
+            Assert.IsTrue(runner.LoadCheckpoint(bytes, out reason), reason);
+            yield return TheBellsAlone(savedAt);
+        }
+
+        // A plain scene of this machine's beside the match (a HUD's) is no menu: a save loaded in the match leaves it
+        [UnityTest]
+        public IEnumerator ASceneBesideTheMatchStaysAsASaveIsLoaded()
+        {
+            yield return OpenTheBellsFromAMenu();
+            yield return Until(() => bell.ticks >= 60, 30, "a match to save");
+            var savedAt = bell.ticks;
+            var bytes = runner.SaveCheckpoint(out var reason);
+            Assert.IsNotNull(bytes, reason);
+            var hud = SceneManager.CreateScene("Hud " + Time.frameCount);
+            menu = new GameObject("Health");
+            SceneManager.MoveGameObjectToScene(menu, hud);
+            yield return Until(() => bell.ticks >= savedAt + 60, 30, "the match to go on after the save");
+            loaded.Clear();
+            Assert.IsTrue(runner.LoadCheckpoint(bytes, out reason), reason);
+            yield return Until(() => Shown(bell.gameObject) && bell.ticks < savedAt + 60, 30, "the saved match");
+            for (var i = 0; i < 10; i++) yield return null;
+            Assert.IsTrue(menu != null && hud.isLoaded, "the scene beside the match stays");
+            CollectionAssert.IsEmpty(loaded, "the match's own is kept");
+        }
+
         // In a match, one loaded by hand is this machine's alone as before, and said
         [UnityTest]
         public IEnumerator ALevelLoadedByHandInAMatchStartsNoOther()

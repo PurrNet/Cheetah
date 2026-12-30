@@ -1982,7 +1982,7 @@ namespace PurrNet.Cheetah.Unity
             PurrEmbedCheckpoint made = default;
             byte done;
             fixed (byte* p = bytes) done = library.CheckpointLoadBytes(embed, p, (uint)(bytes?.Length ?? 0), &made);
-            if (done != 0) restoringCheckpoint = true;
+            if (done != 0) SavedLoaded();
             said = made.said;
             return done != 0;
         }
@@ -2000,11 +2000,12 @@ namespace PurrNet.Cheetah.Unity
         internal bool GoOnFrom(string folder, string name, out PurrEmbedCheckpoint made)
         {
             if (!Checkpoint(true, folder, name, out made)) return false;
-            restoringCheckpoint = true;
+            SavedLoaded();
             return true; // (With the scenes it was saved with: the start the editor's opened with went with it)
         }
 
         bool restoringCheckpoint;
+        bool savedShows; // This frame is the first that shows the saved match
 
         // A native program's: a page keeps no files of its own
         bool Checkpoint(bool go, string folder, string name, out PurrEmbedCheckpoint made)
@@ -2306,10 +2307,12 @@ namespace PurrNet.Cheetah.Unity
             var count = read ? packet.EntityCount : 0;
             // A checkpoint starts a fresh local session. Its loopback can show no match before the saved
             // world arrives. Look up by identity through that first world, including views with no previous row.
+            savedShows = false;
             if (restoringCheckpoint)
             {
                 settled = false;
                 restoringCheckpoint = statusNow.server != 0 && (!read || !packet.InMatch);
+                savedShows = !restoringCheckpoint;
             }
             // The last frame's entities, each shown by the object that showed it: none is looked up again
             var carry = false;
@@ -4169,7 +4172,7 @@ namespace PurrNet.Cheetah.Unity
                     if (LoadScene(path) != null) sceneLoads.Add((pair.Key, path));
                 }
             }
-            if (ended && match >= 0 && statusNow.server == 0 && loads == null)
+            if ((ended && statusNow.server == 0 || savedShows) && match >= 0 && loads == null)
                 LeavingOnJoin(map, scenesStarted, sceneOf.Values, scenesLeft, scenesGoing);
             if (scenesTold.Count > 0) TellScenes();
             if (scenesOut.Count > 0 && match >= 0) AgeOut();
@@ -4197,7 +4200,7 @@ namespace PurrNet.Cheetah.Unity
             }
         }
 
-        // A join before the first solo frame never claimed the startup scene. After the incoming roots have
+        // A join before the first solo frame, or a saved match loaded in no match, never claimed the startup scene. After the incoming roots have
         // claimed theirs, treat the remaining simulated scenes just like the ones a solo match left. Keep them
         // available through MakeView and KeepStaying. A plain menu and a network's own scenes stay out of this.
         internal static void LeavingOnJoin(PurrUnityMap map, HashSet<UnityEngine.SceneManagement.Scene> started,
@@ -4398,9 +4401,9 @@ namespace PurrNet.Cheetah.Unity
             if (state == PurrSessionState.Offline || map == null || networkNow is IPurrNetworkScenes || scenesStarted.Contains(scene)) return;
             var asset = AssetOfScene(scene.path);
             if (!HasSceneObjects(map, asset)) return;
-            if (scenesMatch < 0 && statusNow.server == 0)
+            if (scenesMatch < 0 && (statusNow.server == 0 || restoringCheckpoint))
             {
-                scenesStarted.Add(scene); // As a match is joined (Session.Join, then LoadScene): for its root to take (Unclaimed)
+                scenesStarted.Add(scene); // As a match is joined (Session.Join, then LoadScene) or loaded: for its root to take (Unclaimed)
                 return;
             }
             if (state != PurrSessionState.Connected) return;
