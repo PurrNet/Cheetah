@@ -352,8 +352,13 @@ namespace PurrNet.Cheetah.CSharp
             code?.Self != null && !Same(owner, code.Self.Type) && code.Find(owner) is Bound bound && bound.Name != null ? bound.Name : code?.Self?.Name;
 
         // A component the code holds of its own entity, or that entity's of the class above it a member is of.
-        Bound OnOwner(Facts f, Bound bound, INamedTypeSymbol owner, SyntaxNode at) =>
-            bound != null && Inherits && IsAbove(owner, bound.Type) ? f.Bind(owner, true, at, f.Method) : bound;
+        Bound OnOwner(Facts f, Bound bound, INamedTypeSymbol owner, SyntaxNode at)
+        {
+            if (bound == null || !Inherits || !IsAbove(owner, bound.Type))
+                return bound;
+            bound.OfAbove |= HandedComponent(f, bound); // (its entity may be another than the code's own)
+            return f.Bind(owner, true, at, f.Method);
+        }
 
         // `body.hp = 5;` where `body` is a component of the code's own entity and `hp` a field of a class above it.
         bool OwnerWritten(Facts f, MemberAccessExpressionSyntax access, ISymbol symbol)
@@ -361,7 +366,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!Inherits || !(symbol is IFieldSymbol || symbol is IPropertySymbol) || symbol.IsStatic || !(BoundOf(access.Expression, f) is Bound bound)
                 || !IsAbove(symbol.ContainingType, bound.Type))
                 return false;
-            f.Bind(symbol.ContainingType, true, access, f.Method).Use = Access.Write;
+            OnOwner(f, bound, symbol.ContainingType, access).Use = Access.Write;
             return true;
         }
 

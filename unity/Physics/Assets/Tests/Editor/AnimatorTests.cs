@@ -436,10 +436,12 @@ namespace Yard.EditorTests
                 var animator = o.AddComponent<Animator>();
                 animator.runtimeAnimatorController = controller;
                 animator.applyRootMotion = true;
+                animator.enabled = false;
                 var made = PurrAnimatorMenu.MakeSimulated(animator, false) as PurrAnimator;
                 Assert.IsNotNull(made);
                 Assert.AreSame(controller, made.runtimeAnimatorController);
                 Assert.IsTrue(made.applyRootMotion);
+                Assert.IsFalse(made.enabled, "one that was off is off");
                 Assert.IsNull(made.avatar);
                 Assert.IsFalse(o.TryGetComponent<Animator>(out _), "Unity's Animator is removed");
                 // Outside a match it reads as Unity's does before it plays

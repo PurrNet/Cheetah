@@ -1,6 +1,7 @@
 ## Client process for net_csharp.gd (live 2-process Godot 4 .NET multiplayer on DemoCSharp).
 extends SceneTree
 
+const Kit := preload("res://tests/test_kit.gd")
 const RESULT := "user://net_cs_client.json"
 const READY := "user://net_cs_client_ready"
 const LIMIT_MS := 45000
@@ -74,7 +75,7 @@ func _process(_delta: float) -> bool:
 		var room := str(helper.call("JoinedRoom"))
 		if room != joined_address:
 			return _write(["guest joined '%s' but read room '%s'" % [joined_address, room]], runner)
-		runner.simulation.input_key(KEY_D, 0, true)
+		Kit.press(KEY_D, true)
 		holding_since = Time.get_ticks_msec()
 		confirmed_at_hold = verified
 		talk.call("HearAsClient")

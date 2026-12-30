@@ -488,6 +488,9 @@ namespace PurrNet.Cheetah.CSharp
                 var run = at.Parent is ArgumentSyntax && at.FirstAncestorOrSelf<InvocationExpressionSyntax>(call => call != at) is InvocationExpressionSyntax starts ? starts : at;
                 return $"{cause}, so simulated code can't wait for it. Start it with `View(() => {Brief(run)});`, and wait a fixed time in simulated code.";
             }
+            // This machine's own code sends nothing to the match, so no [ViewCall] either (PCS0546)
+            if (inStatic && code != null && code.Local && !code.Match)
+                return $"{cause}, so simulated code can't call it. Keep what it needs in a [Local] static field, and call `{name}` in a [View] method or a plain script that reads it.";
             if (inStatic)
                 return $"{cause}, so simulated code can't call it. " + (mark != null ? Capitalize(mark) + "." : "Call it from a [View] or [On<T>, Local] method.");
             string wrapped = node is ExpressionStatementSyntax statement ? $"View(() => {Brief(statement.Expression)});"

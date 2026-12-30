@@ -655,13 +655,13 @@ namespace PurrNet.Cheetah.CSharp
         // Whether a `foreach` over a chain with a loop inside its own is those loops with the body in the inner one: where
         // nothing else in it is more than one loop, and the body has no `break` of its own (which would end the inner
         // loop alone).
-        bool Nested(LinqChain chain, ForEachStatementSyntax fe) =>
+        bool Nested(LinqChain chain, CommonForEachStatementSyntax fe) =>
             chain.Steps.Any(step => Nests(StepName(step, model))) && chain.Steps.All(step => !Spread(StepName(step, model)) || Nests(StepName(step, model)))
             && !BreaksOut(fe);
 
-        static bool BreaksOut(ForEachStatementSyntax fe) =>
+        static bool BreaksOut(CommonForEachStatementSyntax fe) =>
             fe.Statement.DescendantNodesAndSelf(n => !(n is AnonymousFunctionExpressionSyntax || n is LocalFunctionStatementSyntax)).OfType<BreakStatementSyntax>()
-                .Any(b => b.Ancestors().FirstOrDefault(a => a is ForEachStatementSyntax || a is ForStatementSyntax || a is WhileStatementSyntax || a is DoStatementSyntax
+                .Any(b => b.Ancestors().FirstOrDefault(a => a is CommonForEachStatementSyntax || a is ForStatementSyntax || a is WhileStatementSyntax || a is DoStatementSyntax
                     || a is SwitchStatementSyntax) == fe);
 
         // `list.AddRange(chain)` where the chain is more than one loop (a loop inside it, a value run once more, a

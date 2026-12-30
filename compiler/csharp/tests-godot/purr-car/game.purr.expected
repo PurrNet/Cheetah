@@ -12,12 +12,12 @@ event(EarlySpawned) Truck_Setup(with Main)
 }
 
 [Tick]
-system Truck_Drive(mut Truck truck, mut PurrNet.Cheetah.PurrCar car, Devices devices)
+system Truck_Drive(mut Truck truck, mut PurrNet.Cheetah.PurrCar car, GodotInput playerInput)
 {
-    car.Throttle = (Godot.Actions.ui_up.Strength(devices) - Godot.Actions.ui_down.Strength(devices));
-    car.Steer = (Godot.Actions.ui_left.Strength(devices) - Godot.Actions.ui_right.Strength(devices));
-    car.Brake = Godot.Actions.ui_accept.Held(devices) ? 1.0 : 0.0;
-    car.Handbrake = Godot.Actions.ui_cancel.Held(devices);
+    car.Throttle = playerInput.action0;
+    car.Steer = playerInput.action1;
+    car.Brake = playerInput.action2 ? 1.0 : 0.0;
+    car.Handbrake = playerInput.action3;
     truck.Fastest = Math.Max(truck.Fastest, car.Speed);
 }
 
@@ -69,62 +69,34 @@ namespace PurrNet.Cheetah
     }
 }
 
-// The project's InputMap action "ui_accept", as Godot's Input reads it
-namespace Godot.Actions.ui_accept
+// The Input Map's actions the simulation's code reads, as Godot's Input has them on the player's machine each frame (the
+// runner asks it, godot.json's `actions`) and sent as the player's input. A [Gather] field keeps a press between two ticks
+// for the next one.
+local singleton GodotActions
 {
-    bool Held(Devices devices) { return devices.keyboard.enter.pressed || devices.keyboard.numpadEnter.pressed || devices.keyboard.space.pressed || devices.gamepad.buttonSouth.pressed; }
-    bool Down(Devices devices) { return devices.keyboard.enter.down || devices.keyboard.numpadEnter.down || devices.keyboard.space.down || devices.gamepad.buttonSouth.down; }
-    bool Up(Devices devices) { return devices.keyboard.enter.up || devices.keyboard.numpadEnter.up || devices.keyboard.space.up || devices.gamepad.buttonSouth.up; }
-    float Strength(Devices devices) { return Held(devices) ? 1.0 : 0.0; }
-    float Raw(Devices devices) { return devices.keyboard.enter.pressed || devices.keyboard.numpadEnter.pressed || devices.keyboard.space.pressed || devices.gamepad.buttonSouth.pressed ? 1.0 : 0.0; }
+    // Input.GetAxis("ui_down", "ui_up") (Truck.cs line 21)
+    float action0;
+    // Input.GetAxis("ui_right", "ui_left") (Truck.cs line 22)
+    float action1;
+    // Input.IsActionPressed("ui_accept") (Truck.cs line 23)
+    [Gather] bool action2;
+    // Input.IsActionPressed("ui_cancel") (Truck.cs line 24)
+    [Gather] bool action3;
 }
 
-// The project's InputMap action "ui_cancel", as Godot's Input reads it
-namespace Godot.Actions.ui_cancel
+// The player's input, made for what the code reads of the Input Map's actions.
+input GodotInput
 {
-    bool Held(Devices devices) { return devices.keyboard.escape.pressed || devices.gamepad.buttonEast.pressed; }
-    bool Down(Devices devices) { return devices.keyboard.escape.down || devices.gamepad.buttonEast.down; }
-    bool Up(Devices devices) { return devices.keyboard.escape.up || devices.gamepad.buttonEast.up; }
-    float Strength(Devices devices) { return Held(devices) ? 1.0 : 0.0; }
-    float Raw(Devices devices) { return devices.keyboard.escape.pressed || devices.gamepad.buttonEast.pressed ? 1.0 : 0.0; }
-}
+    [Reads("Input.GetAxis(\"ui_down\", \"ui_up\")")] [Clamp(-1.0, 1.0)] float action0;
+    [Reads("Input.GetAxis(\"ui_right\", \"ui_left\")")] [Clamp(-1.0, 1.0)] float action1;
+    [Reads("Input.IsActionPressed(\"ui_accept\")")] bool action2;
+    [Reads("Input.IsActionPressed(\"ui_cancel\")")] bool action3;
 
-// The project's InputMap action "ui_down", as Godot's Input reads it
-namespace Godot.Actions.ui_down
-{
-    bool Held(Devices devices) { return devices.keyboard.downArrow.pressed || devices.gamepad.dpad.down.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.y, 0.5); }
-    bool Down(Devices devices) { return devices.keyboard.downArrow.down || devices.gamepad.dpad.down.down; }
-    bool Up(Devices devices) { return devices.keyboard.downArrow.up || devices.gamepad.dpad.down.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.downArrow.pressed || devices.gamepad.dpad.down.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.y, 0.5)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.downArrow.pressed || devices.gamepad.dpad.down.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.y, 0.0, 1.0)); }
-}
-
-// The project's InputMap action "ui_left", as Godot's Input reads it
-namespace Godot.Actions.ui_left
-{
-    bool Held(Devices devices) { return devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.x, 0.5); }
-    bool Down(Devices devices) { return devices.keyboard.leftArrow.down || devices.gamepad.dpad.left.down; }
-    bool Up(Devices devices) { return devices.keyboard.leftArrow.up || devices.gamepad.dpad.left.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.x, 0.5)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.x, 0.0, 1.0)); }
-}
-
-// The project's InputMap action "ui_right", as Godot's Input reads it
-namespace Godot.Actions.ui_right
-{
-    bool Held(Devices devices) { return devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed || Godot.AxisHeld(devices.gamepad.leftStick.x, 0.5); }
-    bool Down(Devices devices) { return devices.keyboard.rightArrow.down || devices.gamepad.dpad.right.down; }
-    bool Up(Devices devices) { return devices.keyboard.rightArrow.up || devices.gamepad.dpad.right.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.x, 0.5)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.x, 0.0, 1.0)); }
-}
-
-// The project's InputMap action "ui_up", as Godot's Input reads it
-namespace Godot.Actions.ui_up
-{
-    bool Held(Devices devices) { return devices.keyboard.upArrow.pressed || devices.gamepad.dpad.up.pressed || Godot.AxisHeld(devices.gamepad.leftStick.y, 0.5); }
-    bool Down(Devices devices) { return devices.keyboard.upArrow.down || devices.gamepad.dpad.up.down; }
-    bool Up(Devices devices) { return devices.keyboard.upArrow.up || devices.gamepad.dpad.up.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.upArrow.pressed || devices.gamepad.dpad.up.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.y, 0.5)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.upArrow.pressed || devices.gamepad.dpad.up.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.y, 0.0, 1.0)); }
+    Sample(GodotActions actions)
+    {
+        action0 = actions.action0;
+        action1 = actions.action1;
+        action2 = actions.action2;
+        action3 = actions.action3;
+    }
 }

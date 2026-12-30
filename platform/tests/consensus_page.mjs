@@ -27,7 +27,7 @@ const frames = `<!doctype html>
 </script>`;
 
 // PurrLay's WebRTC gateway, as another page of the same browser: it answers a player's offer, and carries what comes on
-// PurrNet's reliable, ordered channel (purr-2) to the relay's WebSocket and back
+// PurrNet's reliable, ordered channel (purr-2) to the relay's WebSocket and back, and on its unreliable one (purr-4) as text
 const gateway = `<!doctype html>
 <meta charset="utf-8">
 <title>Gateway</title>
@@ -35,15 +35,23 @@ const gateway = `<!doctype html>
   new EventSource('offers').onmessage = async ({ data }) => {
     const { id, sdp, relay } = JSON.parse(data);
     const pc = new RTCPeerConnection();
-    const channels = [];
+    const channels = {};
+    let ws;
     pc.ondatachannel = ({ channel }) => {
-      channels.push(channel);
-      if (channel.label !== 'purr-2' || !channel.ordered) return;
+      channels[channel.label] = channel;
       channel.binaryType = 'arraybuffer';
-      const ws = new WebSocket(relay), early = [];
+      if (channel.label === 'purr-4' && !channel.ordered && channel.maxRetransmits === 0) {
+        channel.onmessage = m => { if (ws?.readyState === 1) ws.send(String.fromCharCode(...new Uint8Array(m.data))); };
+      }
+      if (channel.label !== 'purr-2' || !channel.ordered) return;
+      const early = [];
+      ws = new WebSocket(relay);
       ws.binaryType = 'arraybuffer';
       ws.onopen = () => early.splice(0).forEach(m => ws.send(m));
-      ws.onmessage = m => { if (channel.readyState === 'open') channel.send(m.data); };
+      ws.onmessage = m => {
+        const text = typeof m.data === 'string', to = text ? channels['purr-4'] : channel;
+        if (to.readyState === 'open') to.send(text ? Uint8Array.from(m.data, c => c.charCodeAt(0)) : m.data);
+      };
       ws.onclose = () => { channel.close(); setTimeout(() => pc.close(), 500); };
       channel.onmessage = m => ws.readyState ? ws.send(m.data) : early.push(m.data);
       channel.onclose = () => ws.close();

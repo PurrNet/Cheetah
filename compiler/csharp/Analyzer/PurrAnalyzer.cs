@@ -71,7 +71,7 @@ namespace PurrNet.Cheetah.CSharp
             var id = "PCS" + number.ToString("D4");
             // Code that lowers and won't do what it reads as: a warning, which Unity's Console shows
             if (LoweringDiagnostic.IsWarningId(id))
-                return new DiagnosticDescriptor(id, number == 944 ? "This changes this machine only" : "The match's text isn't C#'s", "{0}", Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+                return new DiagnosticDescriptor(id, number == 601 ? "Plain C# can't see this value of the match" : number == 946 ? "The match's text isn't C#'s" : "This changes this machine only", "{0}", Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
             // A hint is said of code that lowers: no error, and no warning for Unity's Console to fill with
             // (PCS0920 to PCS0929 say what a shown line is and when it runs, which for one kept true costs the simulation nothing)
             if (LoweringDiagnostic.IsHintId(id))

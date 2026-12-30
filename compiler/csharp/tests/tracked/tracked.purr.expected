@@ -44,6 +44,11 @@ system Avatar_Follow(mut Transform transform, mut Avatar avatar, Rig rig, Time t
     else if (rig.move.y > 0) avatar.kept = TrackedTransform { position = hand.position, rotation = hand.rotation };
 }
 
+command(TrackedTransform at) Avatar_PutDown(mut Avatar avatar, with ownership)
+{
+    avatar.kept = at;
+}
+
 struct Hands
 {
     TrackedTransform left;

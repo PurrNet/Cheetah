@@ -1,0 +1,4 @@
+// expect: text always has a value, which is empty ("") where it's given none
+scene Main { }
+singleton S { string name; }
+system Run(mut S s) { s.name = null; }

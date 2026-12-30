@@ -54,7 +54,9 @@ namespace PurrNet.Cheetah.CSharp
         {
             // A property's `get` that is a function has the property's name, as a method would
             var named = symbol is IMethodSymbol get && get.MethodKind == MethodKind.PropertyGet && get.AssociatedSymbol != null && BesideItsClass(symbol) ? get.AssociatedSymbol : symbol;
-            return BesideItsClass(symbol) ? ClassInNames(symbol.ContainingType) + "_" + named.Name : symbol.Name;
+            // ...and one that takes what another of its name does there has its parameters' types in its name too (Lowerer.Overloads.cs)
+            string mark = symbol is IMethodSymbol method ? OverloadMark(method) : "";
+            return (BesideItsClass(symbol) ? ClassInNames(symbol.ContainingType) + "_" + named.Name : symbol.Name) + mark;
         }
 
         static bool BesideItsClass(ISymbol symbol)
@@ -941,6 +943,7 @@ namespace PurrNet.Cheetah.CSharp
             // Most files name none of what these ask about
             var (calledWords, none) = (WordNumbers(run.Concat(writers)), new HashSet<string>());
             BindNames(PlainStaticNames());
+            var shared = new List<PlainBody>(); // What simulated code runs and plain C# may call too
             var names = GameTrees().ToDictionary(tree => tree, tree => MayBeState(tree, state));
             BindNames(names);
             // (and the code that may write what is spelled as state)
@@ -956,6 +959,8 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     var declared = m.GetDeclaredSymbol(body);
                     var method = declared as IMethodSymbol ?? (declared as IPropertySymbol)?.GetMethod;
+                    if (IsGodotHost && !porting && method != null && lowered.Contains(method) && !Entries.Any(k => Has(method, k)))
+                        shared.Add(new PlainBody { Body = body, Model = m, Method = method });
                     // What Purr runs is said of where it's lowered, or where it's refused, and what purr wrote is its own
                     if (method == null || NodeOf(method.ContainingType) != null || lowered.Contains(method) || asked.Contains(method) || method.ContainingType == null || Entries.Any(k => Has(method, k)) && !MovedToPlain(method) || RefusedOverridable(method)
                         || interfaceRefused.Contains(method) || madeCalls.Contains(method) || HeardRefused(method) || HeardRaisedPlain(method))
@@ -976,8 +981,12 @@ namespace PurrNet.Cheetah.CSharp
                         PlainChecked(body, m, method, name, checks);
                 }
             }
-            if (!porting)
-                PlainSides(); // (Identity.Helpers)
+            if (porting)
+                return;
+            PlainSides(); // (Identity.Helpers)
+            UnshownHeard(); // (Identity.Unshown)
+            if (IsGodotHost)
+                GodotUnshown(shared);
         }
 
         // What plain C# can't do, in one method of it
@@ -1637,7 +1646,7 @@ namespace PurrNet.Cheetah.CSharp
                 return true;
             if (IsMarked(p.Type))
                 return false;
-            return !(p.Type is INamedTypeSymbol t && IsPurrApi(t) && t.IsValueType && !IsPurr(t, "PlayerID"));
+            return !(p.Type is INamedTypeSymbol t && IsPurrApi(t) && t.IsValueType && !IsPurr(t, "PlayerID") && !IsPurr(t, "TrackedTransform"));
         }
 
         // A value's shape, as components.json has it: its form, its Purr type, and what it is made of. `cs` is the C#

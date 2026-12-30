@@ -112,3 +112,19 @@ public class It
     int Add(ref int to) { row[0] = 9; to += row[0]; return to; }
     void Run() { int n = Add(ref row[0]); Say($"{n}"); }
 }
+
+### NewArrayInQuery
+public class It
+{
+    int[] code = { 1, 2, 3, 4 };
+    List<string> names = new List<string> { "a", "b" };
+    void Run()
+    {
+        Say($"{(code.SequenceEqual(new[] { 1, 2, 3, 4 }) ? 1 : 0)} {(code.SequenceEqual(new int[] { 1, 2 }) ? 1 : 0)}");
+        if (names.SequenceEqual(new List<string> { "a", "b" }))
+            Say($"same names");
+        Say($"{code.Zip(new[] { 4, 5 }, (x, y) => x * y).Sum()} {code.Zip(new[] { 0.5f, 2f }, (x, y) => x * y).Max():F1}");
+        foreach (var pair in code.Zip(new[] { "x", "y" }, (n, s) => s + n))
+            Say($"{pair}");
+    }
+}

@@ -62,18 +62,21 @@ namespace PurrNet.Cheetah.Unity
             {
                 var kept = filledStatics[i];
                 var statics = kept.Of;
-                // Asked for, and not in the packet in hand: the next one has it. Null outside a match,
-                // but for the singleton with its result, which is read until the next
+                // Asked for, and not in the packet in hand: the next one has it
                 if (!runner.InPacket(statics.Schema)) continue;
+                // Null outside a match, but for the singleton with its result, which is read until the next. The
+                // [Local] ones are this machine's, there with no match as with one: what a handler of
+                // Disconnected kept of why the last one ended
                 var value = runner.packet.Singleton((uint)statics.Schema, out var stride);
-                if (value == null || stride != (uint)statics.Size) continue;
+                if (value != null && stride != (uint)statics.Size) continue;
                 byte* local = null;
                 if (statics.FillsLocal)
                 {
                     local = runner.packet.Singleton((uint)statics.Local, out var localStride, true);
                     if (local != null && localStride != (uint)statics.LocalSize) local = null;
                 }
-                var alike = Kept(ref kept.Seen, ref kept.SeenSize, value, stride);
+                if (value == null && local == null) continue;
+                var alike = Kept(ref kept.Seen, ref kept.SeenSize, value, value == null ? 0 : statics.Size);
                 if (statics.FillsLocal) alike &= Kept(ref kept.SeenLocal, ref kept.SeenLocalSize, local, local == null ? 0 : statics.LocalSize);
                 if (statics.FillsOthers)
                 {

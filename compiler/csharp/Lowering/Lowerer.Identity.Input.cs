@@ -111,13 +111,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (code == null)
             {
-                // A local function is a method's, and handed none (as a lambda that isn't written into its lines)
-                if (at.FirstAncestorOrSelf<LocalFunctionStatementSyntax>() != null && at.FirstAncestorOrSelf<MethodDeclarationSyntax>() is MethodDeclarationSyntax outer)
-                {
-                    RefuseAt(at, "PCS0510", $"`{what}` can't be read in a lambda or a local function. Read it in `{outer.Identifier.ValueText}`'s own lines and keep the value in a local.");
-                    return null;
-                }
-                RefuseAt(at, "PCS0521", $"`{what}` can only be read in a method, not in a property, an operator or a constant.");
+                ReadOutside(at, what);
                 return null;
             }
             if (NoDevices(code) is string why)
@@ -132,6 +126,13 @@ namespace PurrNet.Cheetah.CSharp
             }
             return code.DevicesName;
         }
+
+        // Player input read where no method's own lines are. A local function is a method's, and handed none (as a lambda
+        // that isn't written into its lines)
+        string ReadOutside(SyntaxNode at, string what) =>
+            at.FirstAncestorOrSelf<LocalFunctionStatementSyntax>() != null && at.FirstAncestorOrSelf<MethodDeclarationSyntax>() is MethodDeclarationSyntax outer
+                ? RefuseAt(at, "PCS0510", $"`{what}` can't be read in a lambda or a local function. Read it in `{outer.Identifier.ValueText}`'s own lines and keep the value in a local.")
+                : RefuseAt(at, "PCS0521", $"`{what}` can only be read in a method, not in a property, an operator or a constant.");
 
         // A call of a method that reads the devices, by code that is handed none: said at the call.
         string DevicesPassed(Facts callee, SyntaxNode at)
@@ -160,7 +161,7 @@ namespace PurrNet.Cheetah.CSharp
             string read = f.ReadsDevices && f.DevicesAt != null ? Brief(f.DevicesAt.Parent is InvocationExpressionSyntax call ? call : f.DevicesAt) : null;
             string reads = read != null ? $"reads player input (`{read}`)"
                 : f.ReadsScreen && f.ScreenAt != null && ScreenActs(f) ? $"reads player input (`{Brief(f.ScreenAt)}`)"
-                : f.ReadsScreen && f.ScreenAt != null ? $"uses the player's camera and screen (`{Brief(f.ScreenAt)}`)"
+                : f.ReadsScreen && f.ScreenAt != null ? (ScreenActs(f) ? "reads player input" : "uses the player's camera and screen") + $" (`{Brief(f.ScreenAt)}`)"
                 : "reads player input (in a method it calls)";
             Report(at, "PCS0935", $"`{method.Name}` {reads} but runs for no object, so it gets the host's input on every machine. For each player's input, read it in a method of the player's own object.");
         }
