@@ -33,13 +33,15 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 	var ties := {}     # the paths of nodes a joint goes with
 	var ours := {}     # the paths of all a joint may go with
 	for n: Dictionary in nodes:
-		if not n.has("joint") and not n.has("wheel"):
+		# None in a sharded match: the joint would be on the server that has the node, and its bodies may be on another
+		if not lower.sharded and not n.has("joint") and not n.has("wheel"):
 			ours[n.path] = true
 	for n: Dictionary in nodes:
 		if n.has("joint"):
 			joined[n.joint.a] = true
 			joined[n.joint.b] = true
-			ties[_goes_with(n, ours)] = true
+			if n.joint.a != "" or n.joint.b != "":   # (one that joins nothing has no lines)
+				ties[_goes_with(n, ours)] = true
 			continue
 		if n.has("wheel"):
 			joined[n.wheel.car] = true
