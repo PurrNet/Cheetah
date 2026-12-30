@@ -144,6 +144,7 @@ characters/crouches/and_stands: differs: it crouches about its middle's height: 
 characters/rides/is_run_into: differs: Unreal's own: a platform that runs into it throws it ahead in leaps
 characters/rides/four_walk_off_it_fast: differs: #291
 characters/pushes/a_crate_of_10: differs: it shoves a crate of 10 or of 500 kg about twice as fast as in Unreal
+characters/pushes/a_crate_of_500: differs: it shoves a crate of 10 or of 500 kg about twice as fast as in Unreal
 characters/pushes/lands_on_another: differs: it stands on another's head, which Unreal throws it off
 
 # Collisions
