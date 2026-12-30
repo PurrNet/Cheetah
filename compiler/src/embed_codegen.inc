@@ -521,7 +521,8 @@ static void gen_embed_worlds_begin(gen *g)
                   "        const purr_world *w = purr_v->current;\n        const purr_world *previous = purr_v->previous;\n"
                   "        const float alpha = purr_k < 0 ? home_alpha : purr_v->alpha;\n"
                   "        (void)previous;\n        (void)alpha;\n");
-    if (g->prog->plains.count) sb_put(&g->c, "        purr_stores_use((purr_store *)(uintptr_t)w->purr_stores);\n");
+    if (g->prog->objects_glide) sb_put(&g->c, "        purr_stores_use(purr_between_stores(w, previous, alpha));\n");
+    else if (g->prog->plains.count) sb_put(&g->c, "        purr_stores_use((purr_store *)(uintptr_t)w->purr_stores);\n");
     if (predicts_near(g)) {
         sb_put(&g->c, "        purr_far_verified = purr_v->verified;\n        purr_far_vprev = purr_v->verified ? purr_v->verified_previous : NULL;\n"
                       "        purr_far_valpha = purr_v->verified ? purr_v->verified_alpha : 1.0f;\n");
@@ -1374,6 +1375,12 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
         if (confirms_objects(g)) sb_put(o, "    purr_stores_use_confirmed(purr_far_verified ? purr_far_verified->purr_stores : w->purr_stores);\n");
     }
     sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
+    if (prog->objects_glide) { // As a frame's views see them (gen_frame_between)
+        sb_put(o, "    purr_stores_use(purr_between_stores(w, previous, alpha));\n");
+        if (predicts_near(g) && confirms_objects(g)) {
+            sb_put(o, "    purr_stores_use_confirmed(purr_far_verified ? purr_between_stores(purr_far_verified, purr_far_vprev, purr_far_valpha) : purr_active_stores);\n");
+        }
+    }
     if (sharded(g)) { // Every world the frame drew: the host gave the others again (purr_frame_shards)
         sb_put(o, "    const float home_alpha = alpha;\n"
                   "    purr_view_home = (purr_view_worlds){.current = w, .previous = previous, .alpha = alpha,\n"
@@ -1500,6 +1507,10 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
     // The other worlds were for this packet alone, as for a frame
     if (sharded(g)) sb_put(o, "    purr_view_more_count = 0u;\n    purr_view_home = (purr_view_worlds){0};\n    purr_view_drop_grids();\n");
     if (predicts_near(g)) sb_put(o, "    purr_far_verified = purr_far_vprev = NULL;\n");
+    if (prog->objects_glide) {
+        sb_put(o, "    purr_stores_use((purr_store *)(uintptr_t)w->purr_stores);\n");
+        if (confirms_objects(g)) sb_put(o, "    purr_stores_use_confirmed(w->purr_stores);\n");
+    }
     sb_printf(o, "    purr_scratch_reset(mark);\n"
                  "    purr_packet_end(out, 0x%016llXull, true, (uint32_t)w->Time.tick, verified_tick, alpha, n);\n}\n\n",
               (unsigned long long)g->game_hash);

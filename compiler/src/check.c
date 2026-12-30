@@ -11135,6 +11135,15 @@ static bool field_smoothed(const field *f)
     return false;
 }
 
+// Whether a frame shows a place of type `t` between two ticks: its own value, or the object it has (purr_between_<Type>)
+static bool shown_between(const type t)
+{
+    if (t.kind != TY_STRUCT || !t.decl || !t.decl->is_shared) return type_blends(t);
+    if (t.decl->value_of) return type_blends((type){TY_STRUCT, t.decl->value_of});
+    for (int i = 0; i < t.decl->fields.count; i++) if (type_blends(t.decl->fields.items[i].type)) return true;
+    return false;
+}
+
 // field.Snap(): this field jumped this tick (a timer started over, a stance
 // that changed), so views see it as it is at the newer tick for that
 // interval, while the rest of its component or singleton blends. Each field
@@ -11173,7 +11182,7 @@ static type check_field_snap(checker *c, expr *e)
         diag_note("remove [Snap] to blend it on every tick it doesn't snap");
         return T_ERR;
     }
-    if (!type_blends(f->type)) {
+    if (!shown_between(f->type)) {
         diag_error(e->at, "views never blend %s, so '" STR_FMT "' doesn't need to snap", type_name(f->type),
                    STR_ARG(name));
         return T_ERR;
@@ -11192,7 +11201,7 @@ static type check_field_snap(checker *c, expr *e)
         return T_ERR;
     }
     if (!check_writable(c, place, NULL, NULL)) return T_ERR;
-    if (builds(c->prog)) f->snap_counted = true;
+    if (builds(c->prog) && type_blends(f->type)) f->snap_counted = true; // (An object says so itself: purr_store_mark)
     e->call = CALL_SNAP;
     e->type_decl = (decl *)owner;
     e->snapped_field = f;
@@ -13401,6 +13410,7 @@ static type check_sort(checker *c, expr *e, const type list)
 
 #include "list_blocks.inc"
 #include "names_check.inc"
+#include "outs_check.inc"
 
 // items.Add(x), items.Contains(x), ...: a list's methods. Those that change it
 // need it to be a variable or field that can be changed.
@@ -13410,7 +13420,6 @@ static type check_list_method(checker *c, expr *e, const type list)
     const int form = list_form_of(e->name);
     if (form >= 0) return check_list_block(c, e, list, form);
     static const struct {
-#include "outs_check.inc"
         const char *name;
         const char *form;
         int argc;
@@ -14018,6 +14027,7 @@ static type check_expr(checker *c, expr *e)
 // An expression of any type, failable calls' and T? values too: what `??`,
 // `is`, `!`, `try` and `var` take.
 static type check_expr_any_raw(checker *c, expr *e);
+static type keep_outs(checker *c, expr *e);
 static type check_expr_any(checker *c, expr *e)
 {
     if (e->prefab_reference) return e->type;
@@ -14028,7 +14038,6 @@ static type check_expr_any(checker *c, expr *e)
     if (e->keeps_outs) result = keep_outs(c, e);
     c->unit = saved;
     return result;
-static type keep_outs(checker *c, expr *e);
 }
 
 static type check_expr_any_raw(checker *c, expr *e)
@@ -28517,6 +28526,14 @@ bool check(program *prog)
         }
     }
     for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        if (d->kind != DECL_STRUCT) continue;
+        c.unit = d->unit;
+        c.declaring = d;
+        sign_operators(&c, d);
+    }
+    c.declaring = NULL;
+    for (int i = 0; i < prog->decls.count; i++) {
         if (prog->decls.items[i]->kind == DECL_CONST) check_constant(&c, prog->decls.items[i]);
     }
     // From here, one count for the rest of the compilation (compile_progress_whole): each asset imported, then each
@@ -28525,14 +28542,6 @@ bool check(program *prog)
     for (int i = 0; i < prog->decls.count; i++) asset_decls += prog->decls.items[i]->kind == DECL_ASSET;
     diag_step(NULL);
     // The images the assets' paths name, decoded ahead on several threads, where they'd be decoded as each is
-    for (int i = 0; i < prog->decls.count; i++) {
-        const decl *d = prog->decls.items[i];
-        if (d->kind != DECL_STRUCT) continue;
-        c.unit = d->unit;
-        c.declaring = d;
-        sign_operators(&c, d);
-    }
-    c.declaring = NULL;
     // checked (asset_files_decode_ahead): taken from the paths as written, so a path that isn't one only costs time
     if (!prog->asset_metadata_only && asset_decls) {
         VEC(const char *) declaring = {0};

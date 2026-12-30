@@ -119,7 +119,9 @@ static bool native_value(const type t, const int depth)
 // Whether a new `t` with nothing said of it has an object made for it: a class's instance, or a field that holds one
 static bool makes_objects(const type t, const int depth)
 {
-    if (!t.decl || depth > 32 || (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON)) return false;
+    if (!t.decl || depth > 32) return false;
+    if (t.kind == TY_ARRAY) return makes_objects(t.decl->fields.items[0].type, depth + 1);
+    if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON) return false;
     if (t.decl->is_object) return true;
     if (t.decl->optional_of) return false;
     for (int i = 0; i < t.decl->fields.count; i++) if (makes_objects(t.decl->fields.items[i].type, depth + 1)) return true;
@@ -213,7 +215,11 @@ static void walk_expr(pctx *c, const expr *e)
         walk_expr(c, e->lhs);
         walk_expr(c, e->rhs);
         return;
-    case E_COALESCE: case E_TRY: case E_DEFAULTED: case E_IS:
+    case E_DEFAULTED:
+        if (makes_objects(e->type, 0)) impure(c, e->at, "creates an object where there's no value");
+        walk_expr(c, e->lhs);
+        return;
+    case E_COALESCE: case E_TRY: case E_IS:
         walk_expr(c, e->lhs);
         walk_expr(c, e->rhs);
         return;
@@ -231,6 +237,7 @@ static void walk_expr(pctx *c, const expr *e)
         return;
     case E_INTERP:
     case E_LIST:
+        if (e->sized && makes_objects(e->type.decl->fields.items[0].type, 0)) impure(c, e->at, "creates an object");
         for (int i = 0; i < e->args.count; i++) walk_expr(c, e->args.items[i]);
         return;
     case E_LITERAL:

@@ -15,9 +15,9 @@ static bool path_keeps(const heap_path *p)
 }
 
 // Every field of the objects in a value of type `t`, and of those in them, is read
-static void heard_whole(const type t, const int depth)
+static void heard_whole_of(const type t, type_walk *been)
 {
-    if (!t.decl || depth > 32 || !type_has_shared(t)) return;
+    if (!t.decl || !type_walk_new(been, t.decl) || !type_has_shared(t)) return;
     if (t.kind == TY_STRUCT && t.decl->is_shared) {
         bool had = true;
         for (int i = 0; i < t.decl->fields.count; i++) {
@@ -26,7 +26,13 @@ static void heard_whole(const type t, const int depth)
         }
         if (had) return;
     }
-    for (int i = 0; i < t.decl->fields.count; i++) heard_whole(t.decl->fields.items[i].type, depth + 1);
+    for (int i = 0; i < t.decl->fields.count; i++) heard_whole_of(t.decl->fields.items[i].type, been);
+}
+
+static void heard_whole(const type t)
+{
+    type_walk been = {0};
+    heard_whole_of(t, &been);
 }
 
 // Which fields of the match's objects local handlers read (field.heard): theirs and those of the code they call. An
@@ -41,12 +47,12 @@ static void collect_heard_objects(gen *g)
         for (int k = 0; k < prog->events.items[i]->listeners.count; k++) {
             const decl *h = prog->events.items[i]->listeners.items[k];
             if (!h->embed_tap) vec_push(code, h);
-            else if (g->opts->embed) for (int n = 0; n < prog->events.items[i]->fields.count; n++) heard_whole(prog->events.items[i]->fields.items[n].type, 0);
+            else if (g->opts->embed) for (int n = 0; n < prog->events.items[i]->fields.count; n++) heard_whole(prog->events.items[i]->fields.items[n].type);
         }
     }
     for (int i = 0; i < code.count; i++) {
         const decl *d = code.items[i];
-        for (int k = 0; k < prog->shared_structs.count && d->shared_unknown; k++) heard_whole((type){TY_STRUCT, prog->shared_structs.items[k]}, 0);
+        for (int k = 0; k < prog->shared_structs.count && d->shared_unknown; k++) heard_whole((type){TY_STRUCT, prog->shared_structs.items[k]});
         for (int k = 0; k < d->shared_fields.count; k++) {
             const shared_read one = d->shared_fields.items[k];
             for (int n = 0; n < one.of->fields.count; n++) {

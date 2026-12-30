@@ -390,6 +390,7 @@ typedef struct field {
     // entity is copied or arrives; a singleton's is each shard's own (shard_codegen.inc)
     bool native;
     bool gather;         // [Gather], on a local singleton's: what another program writes between two samples is kept for the next one
+    bool glides; // An object's: a frame shows it between the match's last two ticks (objects_glide)
     // `since.Snap()` somewhere: it counts its own snaps in a hidden int after the fields, purr_snaps_<name>,
     // and views see it as it is between two ticks whose counts differ
     bool snap_counted;
@@ -857,6 +858,8 @@ typedef struct decl {
     int shared_index; // Index in prog->shared_structs, or -1
     bool can_cycle;   // `shared struct` can reach itself in the shared-reference graph
     int cycle_scc;    // Strongly connected component ID among `shared_structs` (-1 if !can_cycle)
+    bool glides;      // A frame shows its objects between the match's last two ticks: some field of theirs that blends
+    bool leads_to_gliding; // ...or those of a type its own can come to
     comp_mask shared_reads;  // Systems/functions: shared stores whose fields are read
     comp_mask shared_writes; // Systems/functions: shared stores whose fields are written
     comp_mask shared_allocs; // Systems/functions: shared stores allocated into (Slot { ... })
@@ -1104,10 +1107,10 @@ typedef struct decl {
     bool is_mut_method;       // `mut void Damage(...)`: it may change the fields
     property *accessor;       // A property's ordinary, inlineable getter or setter.
     bool is_operator;         // `Money operator +(Money a, Money b)`: in a struct, with no value of its own
+    bool signed_first;        // An operator whose types are resolved, before the constants and defaults that use it are checked
     bool is_interpolate;      // `Angle Interpolate(Angle from, Angle to, float t)`: how views blend its type, no value of its own
     bool uses_this;           // A component's method that reads `this`, itself or through its other methods: it's given the entity
     struct param *owner_world; // Contextual `world` inside an attached component method.
-    bool signed_first;        // An operator whose types are resolved, before the constants and defaults that use it are checked
     bool uses_owner_world; // Reads the receiver's world, directly or through implicit method calls.
     bool borrows_owner_world; // A caller needs world access through component bindings.
     loc this_at;              // ...where it first does
@@ -1771,11 +1774,11 @@ struct expr {
     bool shared_place; // A property compound operation reuses this receiver path.
     bool pure_seen;    // merge_repeats has been here: a node two places hold is gone through once
     bool of_value;     // E_LITERAL of a class's twin: its one value is a whole plain one, whose fields a new object takes
+    bool keeps_outs;   // One of its `out` variables is made as another type first (out_other)
+    type out_other;    // An `out` argument's: its parameter's type, which is its own but for what's kept as an object (keep_outs)
     bool taken;        // Out of what nobody else has a name for, once: an object for a place that keeps them (made_again)
     bool around;       // What a call changes, in an element it may move: it's handed a copy, which is put back (call_around)
     bool copied;       // Written `a.Copy()`: the language makes a copy here, which for Purr's own values is `a` (sharing.h)
-    bool keeps_outs;   // One of its `out` variables is made as another type first (out_other)
-    type out_other;    // An `out` argument's: its parameter's type, which is its own but for what's kept as an object (keep_outs)
     prefab_instance *prefab;
     // A prefab as a value. A prefab's name where a Prefab or a Prefab<T> is
     // asked: the prefab it names. And Spawn(value, ...): a Spawn of each prefab the value can name, checked as the
@@ -2506,10 +2509,10 @@ typedef struct program {
     bool calls_as_written;    // ...or is to leave it as written (purrc --no-call-merging), for comparisons
     int objects;               // Whether the lists, maps and classes of the game's languages are objects in stores (objects_check.inc)
     const struct object_marks *marks; // ...and which places keep them (objects.h)
+    const struct object_marks *shared_marks; // Every object is in a store: those that have to be, for the errors where one can't
     bool objects_proved;       // Which are kept twice is to be found (sharing.h), and which places have to keep objects for that:
     const struct sharing_found *proof; // What the proof found when the game was compiled the first time, for the second
     bool of_objects;           // Some of its files are of a language with objects (objects_unit): what's written there changes one where it is
-    const struct object_marks *shared_marks; // Every object is in a store: those that have to be, for the errors where one can't
     bool objects_said;         // ...which those files say themselves (objects_said)
     bool goes_around;          // A call changes an element by a copy put back, so the game is to be compiled again (names_check.inc)
     const struct names *names; // Which locals are names for places, compiled as those (names.h): what the first compile found
@@ -2548,6 +2551,7 @@ typedef struct program {
     bool uses_shared; // True iff shared_structs.count > 0.
     VEC(decl *) plains; // Every decl.plain, each after those it holds (plain.h)
     bool uses_cycles; // True iff at least one `shared struct` has `can_cycle == true`.
+    bool objects_glide; // True iff at least one `glides`
     VEC(pending_rule) pending_rules; // `where` rules a struct's operators meet or not, said once every signature is known
     int instance_step; // How far the checker has taken every struct: a generic struct's instantiation made later is taken as far (check.c, INSTANCE_)
     int ready_step;    // ...and the step an instantiation is being taken now (check.c, take_step), 0 for none

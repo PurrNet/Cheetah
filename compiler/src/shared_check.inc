@@ -2,43 +2,38 @@
 // and records which shared stores each system, handler, function, or method
 // reads, writes fields of, allocates in, or retains/releases references to.
 
-static comp_mask shared_type_mask_in(const type t, const int depth)
+static comp_mask shared_type_mask_of(const type t, type_walk *been)
 {
-    if (depth > 32) return mask_none();
-    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) {
-        return t.decl->shared_index >= 0 ? mask_bit(t.decl->shared_index) : mask_none();
+    if (!t.decl) return mask_none();
+    if (t.kind == TY_STRUCT && t.decl->is_shared) return t.decl->shared_index >= 0 ? mask_bit(t.decl->shared_index) : mask_none();
+    switch (t.kind) {
+    case TY_LIST: case TY_ARRAY: case TY_SET: case TY_OPTIONAL: case TY_MAP: case TY_FAILABLE:
+    case TY_STRUCT: case TY_COMPONENT: case TY_SINGLETON: case TY_EVENT: break;
+    default: return mask_none();
     }
-    if (t.kind == TY_LIST || t.kind == TY_ARRAY || t.kind == TY_SET || t.kind == TY_OPTIONAL) {
-        return t.decl && t.decl->fields.count > 0 ? shared_type_mask_in(t.decl->fields.items[0].type, depth + 1) : mask_none();
-    }
-    if (t.kind == TY_MAP && t.decl && t.decl->fields.count >= 2) {
-        return mask_or(shared_type_mask_in(t.decl->fields.items[0].type, depth + 1),
-                       shared_type_mask_in(t.decl->fields.items[1].type, depth + 1));
-    }
-    if (t.kind == TY_FAILABLE && t.decl) {
-        comp_mask m = mask_none();
-        for (int i = 0; i < t.decl->fields.count; i++) {
-            m = mask_or(m, shared_type_mask_in(t.decl->fields.items[i].type, depth + 1));
-        }
-        return m;
-    }
-    if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) {
-        comp_mask m = mask_none();
-        if (!t.decl) return m;
-        for (int i = 0; i < t.decl->fields.count; i++) {
-            m = mask_or(m, shared_type_mask_in(t.decl->fields.items[i].type, depth + 1));
-        }
-        return m;
-    }
-    return mask_none();
+    comp_mask m = mask_none();
+    if (!type_walk_new(been, t.decl)) return m;
+    const int count = t.kind == TY_LIST || t.kind == TY_ARRAY || t.kind == TY_SET || t.kind == TY_OPTIONAL ? 1 : t.kind == TY_MAP ? 2 : INT_MAX;
+    for (int i = 0; i < t.decl->fields.count && i < count; i++) m = mask_or(m, shared_type_mask_of(t.decl->fields.items[i].type, been));
+    return m;
 }
+
+static comp_mask shared_type_mask(const type t)
+{
+    type_walk been = {0};
+    return shared_type_mask_of(t, &been);
+}
+
+// The program analyzed, and every store it has
+static const program *shared_prog;
+static comp_mask shared_every;
 
 static comp_mask shared_decl_fields_mask(const decl *d)
 {
     comp_mask m = mask_none();
     if (!d) return m;
     for (int i = 0; i < d->fields.count; i++) {
-        m = mask_or(m, shared_type_mask_in(d->fields.items[i].type, 0));
+        m = mask_or(m, shared_type_mask(d->fields.items[i].type));
     }
     return m;
 }
@@ -103,16 +98,35 @@ static void shared_note_reads(decl *fn, const decl *d, const field *f)
 }
 
 // `fn` reads a value of type `t` through, as its text does: every object in it, with those in them
-static void shared_note_whole(decl *fn, const type t, const int depth)
+static void shared_note_whole_of(decl *fn, const type t, type_walk *been)
 {
-    if (!t.decl || depth > 32 || !mask_any(shared_type_mask_in(t, 0))) return;
+    if (!t.decl || !type_walk_new(been, t.decl) || !mask_any(shared_type_mask(t))) return;
     if (t.kind == TY_STRUCT && t.decl->is_shared) {
         for (int i = 0; i < fn->shared_fields.count; i++) {
             if (fn->shared_fields.items[i].of == t.decl && !fn->shared_fields.items[i].field) return; // Been through
         }
         shared_note_reads(fn, t.decl, NULL);
     }
-    for (int i = 0; i < t.decl->fields.count; i++) shared_note_whole(fn, t.decl->fields.items[i].type, depth + 1);
+    for (int i = 0; i < t.decl->fields.count; i++) shared_note_whole_of(fn, t.decl->fields.items[i].type, been);
+}
+
+static void shared_note_whole(decl *fn, const type t)
+{
+    type_walk been = {0};
+    shared_note_whole_of(fn, t, &been);
+}
+
+// The stores of `m`, and of every object theirs can come to
+static comp_mask shared_mask_from(comp_mask m)
+{
+    for (bool changed = true; changed;) {
+        const comp_mask had = m;
+        for (int i = 0; i < shared_prog->shared_structs.count; i++) {
+            if (mask_has(m, i)) m = mask_or(m, shared_decl_fields_mask(shared_prog->shared_structs.items[i]));
+        }
+        changed = !mask_eq(had, m);
+    }
+    return m;
 }
 
 // `fn` hands a place to code that changes it: where that is an object's text or list, the match's heap is written
@@ -120,12 +134,8 @@ static void shared_hands_out(decl *fn, const expr *place)
 {
     if (place->kind == E_THIS || !is_world_stored_place(place)) return;
     if (type_in_heap(place->type, 0) && shared_member_owner(fn, place)) shared_add_match_heap(fn);
-    fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask_in(place->type, 0));
+    fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask(place->type));
 }
-
-// The program analyzed, and every store it has
-static const program *shared_prog;
-static comp_mask shared_every;
 
 // `fn` runs code that isn't followed: it may do anything to any object
 static void shared_note_unknown(decl *fn)
@@ -155,7 +165,9 @@ static void shared_note_object(decl *fn, const decl *d)
 // `fn` makes a value of type `t` with nothing said of it, so with what its fields start as
 static void shared_note_default(decl *fn, const type t, const int depth)
 {
-    if (!t.decl || depth > 32 || (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON)) return;
+    if (!t.decl || depth > 32) return;
+    if (t.kind == TY_ARRAY) shared_note_default(fn, t.decl->fields.items[0].type, depth + 1);
+    if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON) return;
     if (t.decl->optional_of || (t.decl->is_shared && !t.decl->is_object)) return;
     if (t.decl->is_shared) shared_note_object(fn, t.decl);
     for (int i = 0; i < t.decl->fields.count; i++) {
@@ -204,14 +216,15 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
     if (e->kind == E_INDEX) {
         shared_walk_expr(fn, e->object, write_target, compound);
         shared_walk_expr(fn, e->lhs, false, false);
+        if (write_target && e->object->type.kind == TY_MAP) shared_note_default(fn, e->type, 0); // A new entry's, for a key it hasn't
         return;
     }
     if (e->lambda) shared_note_unknown(fn);
     if (e->type.kind == TY_STRING) { // The text of what's in it, however it is asked for
-        for (int i = 0; !e->method && i < e->args.count; i++) shared_note_whole(fn, e->args.items[i]->type, 0);
-        if (e->object && !e->method) shared_note_whole(fn, e->object->type, 0);
-        if (e->kind == E_BINARY && e->lhs) shared_note_whole(fn, e->lhs->type, 0);
-        if (e->kind == E_BINARY && e->rhs) shared_note_whole(fn, e->rhs->type, 0);
+        for (int i = 0; !e->method && i < e->args.count; i++) shared_note_whole(fn, e->args.items[i]->type);
+        if (e->object && !e->method) shared_note_whole(fn, e->object->type);
+        if (e->kind == E_BINARY && e->lhs) shared_note_whole(fn, e->lhs->type);
+        if (e->kind == E_BINARY && e->rhs) shared_note_whole(fn, e->rhs->type);
     }
     if (e->method) shared_note_call(fn, e->method);
     if (e->kind == E_LITERAL) {
@@ -227,8 +240,10 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
             if (f->default_value) shared_walk_expr(fn, f->default_value, false, false);
             else shared_note_default(fn, f->type, 0);
         }
-    } else if (e->kind == E_DEFAULT) {
+    } else if (e->kind == E_DEFAULT || (e->kind == E_DEFAULTED && !fn->is_view && !fn->is_local)) { // (hoist_unwrap)
         shared_note_default(fn, e->type, 0);
+    } else if (e->kind == E_LIST && e->sized) {
+        shared_note_default(fn, e->type.decl->fields.items[0].type, 0);
     } else if (e->kind == E_STEP) {
         shared_walk_expr(fn, e->lhs, true, true);
         shared_walk_stmt(fn, e->step);
@@ -248,12 +263,15 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
         if (e->call == CALL_SPAWN || e->call == CALL_ADD) {
             for (int i = 0; i < e->args.count; i++) {
                 const expr *arg = e->args.items[i];
-                fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask_in(arg->type, 0));
+                fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask(arg->type));
                 shared_note_put(fn, arg->type_decl);
                 if (arg->type_decl && arg->kind != E_LITERAL) shared_note_default(fn, (type){TY_COMPONENT, arg->type_decl}, 0);
             }
         }
         if (e->call == CALL_SEND || e->call == CALL_WORLD) shared_note_put(fn, e->type_decl);
+        if (e->call == CALL_SNAP && e->type_decl) { // It marks the objects that jump with it
+            fn->shared_writes = mask_or(fn->shared_writes, shared_mask_from(shared_type_mask(e->object->type)));
+        }
         const type_kind held = e->kind == E_METHOD && e->object && !e->method ? e->object->type.kind : TY_ERROR;
         const bool changes = e->method ? e->method->is_mut_method
                            : e->call == CALL_RANDOM || e->call == CALL_SKINNED || e->call == CALL_VISIBILITY
@@ -261,6 +279,7 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
         if (e->kind == E_METHOD && e->object) {
             if (changes) shared_hands_out(fn, e->object);
             shared_walk_expr(fn, e->object, changes, changes);
+            if (held == TY_LIST && str_eq_c(e->name, "Resize")) shared_note_default(fn, e->object->type.decl->fields.items[0].type, 0);
         }
         for (int i = 0; i < e->args.count; i++) {
             const param *p = e->method && i < e->method->params.count ? &e->method->params.items[i] : NULL;
@@ -286,7 +305,7 @@ static void shared_walk_stmt(decl *fn, const stmt *s)
 {
     if (!s) return;
     if ((s->kind == S_VAR || s->kind == S_FOREACH || s->kind == S_PARALLEL) && s->type.kind != TY_VOID) {
-        fn->shared_locals = mask_or(fn->shared_locals, shared_type_mask_in(s->type, 0));
+        fn->shared_locals = mask_or(fn->shared_locals, shared_type_mask(s->type));
     }
     if (s->operator_decl) shared_note_call(fn, s->operator_decl);
     if (s->kind == S_ASSIGN) {
@@ -901,7 +920,7 @@ static bool shared_alloc_expr_clean(const expr *e, const bool allow_list_read)
         if (e->kind == E_METHOD && e->object && !e->method
             && (e->object->type.kind == TY_LIST || e->object->type.kind == TY_MAP || e->object->type.kind == TY_SET)
             && !shared_leaves(e)) {
-            if (mask_any(shared_type_mask_in(e->object->type, 0)) || !allow_list_read) return false;
+            if (mask_any(shared_type_mask(e->object->type)) || !allow_list_read) return false;
         }
         if (e->call == CALL_SPAWN || e->call == CALL_ADD || e->call == CALL_SEND || e->call == CALL_WORLD) return false;
     }
@@ -961,7 +980,7 @@ static bool shared_alloc_walk_stmt(const stmt *s, bool *saw_alloc_into, const bo
                 && shared_alloc_expr_clean(s->value, !*saw_alloc_into);
         }
         // Any other world-stored place holding a shared struct is not deferred-logged.
-        if (is_world_stored_place(t) && mask_any(shared_type_mask_in(t->type, 0))) return false;
+        if (is_world_stored_place(t) && mask_any(shared_type_mask(t->type))) return false;
         return shared_alloc_expr_clean(t, !*saw_alloc_into)
             && shared_alloc_expr_clean(s->value, !*saw_alloc_into);
     }
@@ -1076,7 +1095,7 @@ static comp_mask shared_types_met(const expr *e)
 {
     if (!e) return mask_none();
     if (e->block || e->lambda || e->step) return shared_every;
-    comp_mask m = shared_type_mask_in(e->type, 0);
+    comp_mask m = shared_type_mask(e->type);
     m = mask_or(m, shared_types_met(e->object));
     m = mask_or(m, shared_types_met(e->lhs));
     m = mask_or(m, shared_types_met(e->rhs));
@@ -1090,7 +1109,7 @@ static comp_mask shared_types_met(const expr *e)
 static void shared_live_add_var(shared_live_ctx *ctx, const void *key, const type t)
 {
     if (ctx->overflow || !key) return;
-    const comp_mask m = shared_type_mask_in(t, 0);
+    const comp_mask m = shared_type_mask(t);
     if (!mask_any(m)) return;
     for (int i = 0; i < ctx->count; i++) {
         if (ctx->vars[i].key == key) return;
@@ -1518,10 +1537,51 @@ static bool rows_change_objects(const decl *code, const stmt *loop)
     return changes_any_object(&steps);
 }
 
+// A frame shows objects of `d` by their field `f` (or by all of them, NULL): between the match's last two ticks where that
+// blends, as a component's does. One with its own Interpolate blends by all it has.
+static void shared_glides(decl *d, const field *f)
+{
+    const decl *own = d->value_of && d->value_of->interpolate ? d->value_of->interpolate : NULL;
+    if (own && !d->glides) {
+        for (int i = 0; i < d->fields.count; i++) {
+            const field *in = &d->fields.items[i];
+            if (!mask_any(shared_type_mask(in->type))) continue;
+            diag_error(own->at, "'" STR_FMT "' has its own Interpolate, and its '" STR_FMT "' is an object the match has in another place "
+                       "too, which that can't be given yet", STR_ARG(d->value_of->name), STR_ARG(in->name));
+            diag_note("blend what's in '" STR_FMT "' with an Interpolate of its own type, or give each its own with '.Copy()'", STR_ARG(in->name));
+            break;
+        }
+    }
+    for (int i = 0; i < d->fields.count; i++) {
+        field *in = &d->fields.items[i];
+        if (in->hidden || in->glides || (f && !own && !str_eq(f->name, in->name))) continue;
+        bool snaps = false;
+        for (int k = 0; k < in->attributes.count; k++) snaps |= str_eq_c(in->attributes.items[k].name, "Snap");
+        if (own || (!snaps && type_blends(in->type))) in->glides = d->glides = true;
+    }
+}
+
+typedef VEC(const decl *) shared_walked;
+
+// What `code`, which a frame runs, reads of objects, with the functions it calls
+static void shared_shows(const decl *code, shared_walked *walked)
+{
+    for (int i = 0; i < walked->count; i++) if (walked->items[i] == code) return;
+    vec_push(*walked, code);
+    for (int i = 0; code->shared_unknown && i < shared_prog->shared_structs.count; i++) shared_glides(shared_prog->shared_structs.items[i], NULL);
+    for (int i = 0; i < code->shared_fields.count; i++) shared_glides((decl *)code->shared_fields.items[i].of, code->shared_fields.items[i].field);
+    for (int i = 0; i < code->shared_calls.count; i++) shared_shows(code->shared_calls.items[i], walked);
+}
+
 static void analyze_shared_structs(program *prog)
 {
     shared_effects(prog);
     if (!prog->uses_shared) return;
+
+    // What frames show between two ticks: what the views read, and all another program is given (purrc --embed)
+    shared_walked walked = {0};
+    for (int i = 0; i < prog->views.count; i++) shared_shows(prog->views.items[i], &walked);
+    for (int i = 0; prog->embedding && i < prog->shared_structs.count; i++) shared_glides(prog->shared_structs.items[i], NULL);
 
     // Static cycle-capability analysis:
     // Build directed reference graph A -> B (any field of A holds B at any depth)
@@ -1548,6 +1608,9 @@ static void analyze_shared_structs(program *prog)
     }
     for (int a = 0; a < n; a++) {
         decl *da = prog->shared_structs.items[a];
+        prog->objects_glide |= da->glides;
+        da->leads_to_gliding = da->glides;
+        for (int b = 0; b < n; b++) da->leads_to_gliding |= mask_has(reach[a], b) && prog->shared_structs.items[b]->glides;
         if (mask_has(reach[a], a)) {
             da->can_cycle = true;
             prog->uses_cycles = true;
@@ -1567,20 +1630,20 @@ static void analyze_shared_structs(program *prog)
         for (int p = 0; p < d->params.count; p++) {
             const param *pa = &d->params.items[p];
             if (pa->type.kind != TY_COMPONENT && pa->type.kind != TY_SINGLETON) {
-                d->shared_locals = mask_or(d->shared_locals, shared_type_mask_in(pa->type, 0));
+                d->shared_locals = mask_or(d->shared_locals, shared_type_mask(pa->type));
             }
         }
         if (d->is_async && (d->is_local || d->task_side == TASK_LOCAL)
-            && (mask_any(d->shared_locals) || mask_any(shared_type_mask_in(d->return_type, 0)))) {
+            && (mask_any(d->shared_locals) || mask_any(shared_type_mask(d->return_type)))) {
             diag_error(d->at, "a local async task can't hold a shared struct");
         }
         for (int m = 0; m < d->methods.count; m++) {
             decl *md = d->methods.items[m];
             for (int p = 0; p < md->params.count; p++) {
-                md->shared_locals = mask_or(md->shared_locals, shared_type_mask_in(md->params.items[p].type, 0));
+                md->shared_locals = mask_or(md->shared_locals, shared_type_mask(md->params.items[p].type));
             }
             if (md->is_async && (md->is_local || md->task_side == TASK_LOCAL)
-                && (mask_any(md->shared_locals) || mask_any(shared_type_mask_in(md->return_type, 0)))) {
+                && (mask_any(md->shared_locals) || mask_any(shared_type_mask(md->return_type)))) {
                 diag_error(md->at, "a local async task can't hold a shared struct");
             }
         }

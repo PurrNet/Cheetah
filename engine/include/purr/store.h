@@ -22,6 +22,9 @@
 //   data_cols          : alive bitmap (1 bit/slot, 64-bit words; hashed, packed, delta'd, COW)
 //   data_cols + 1      : refcounts (uint32_t/slot; COW-shared on snapshot copy, NOT hashed/packed/delta'd,
 //                        rebuilt deterministically on unpack from all live references)
+//   data_cols + 2, + 3 : in a `marked` store, when each object was made or last jumped, and the object it took the place of
+//                        (uint32_t/slot; as the refcounts, never hashed/packed/delta'd: only what a frame shows goes by
+//                        them, purr_store_rows_between)
 //
 // Free-slot allocation always takes the lowest free slot (from `alive` via
 // per-chunk word masks and a chunk bitmap), so slot placement is 100%
@@ -40,7 +43,8 @@
 typedef struct purr_store_desc {
     uint32_t data_cols;
     const uint32_t *col_sizes;
-    uint32_t total_cols; // data_cols + 2 (alive bitmap, refcounts)
+    uint32_t total_cols; // data_cols + 2 (alive bitmap, refcounts), + 2 in a marked one
+    bool marked;         // Frames show its objects between the match's last two ticks
 } purr_store_desc;
 
 typedef struct purr_store {
@@ -61,6 +65,7 @@ typedef struct purr_store {
     uint32_t zct_count;
     uint32_t zct_room;
     uint32_t collect_at;       // Live objects past which rings are looked for again (store.c). Hashed, packed, delta'd
+    uint32_t stamp;            // The mark of what's made now: counted up as a tick starts and as it ends
 } purr_store;
 
 // Thread-local active world's stores array, for generated own/release/list helpers that don't take `purr_world *`.
@@ -206,6 +211,35 @@ static inline uint8_t *purr_store_write_at(purr_store *st, const purr_store_desc
     return base + (size_t)(idx & PURR_STORE_MASK) * size;
 }
 
+// Marks object `id` of a marked store as made now (`from` 0), or as having jumped (`from` PURR_STORE_JUMPED): a frame doesn't
+// show it between where it was and where it is (purr_store_rows_between).
+#define PURR_STORE_JUMPED UINT32_MAX
+
+static inline void purr_store_mark(purr_store *st, const purr_store_desc *desc, const uint32_t id, const uint32_t from)
+{
+    const uint32_t col = desc->data_cols + 2u;
+    uint32_t *const at = (uint32_t *)(void *)purr_store_write_at(st, desc, col, 4u, id);
+    if (__builtin_expect(at == NULL, 0)) return;
+    *at = st->stamp;
+    *(uint32_t *)(void *)purr_store_write_at(st, desc, col + 1u, 4u, id) = from;
+}
+
+// Object `id`, of a marked store, takes the place that `was` has: one made this tick is shown on its way from there, as the
+// place's value is where nothing is shared. Whether it is, so what the two hold in the same fields is too.
+static inline bool purr_store_follow(purr_store *st, const purr_store_desc *desc, const uint32_t id, const uint32_t was)
+{
+    const uint32_t col = desc->data_cols + 2u;
+    if (id == was) return false;
+    const uint32_t *const made = (const uint32_t *)(const void *)purr_store_read_at(st, col, 4u, id);
+    const uint32_t *const had = (const uint32_t *)(const void *)purr_store_read_at(st, col, 4u, was);
+    if (!made || !had || *made != st->stamp) return false;
+    if (*(const uint32_t *)(const void *)purr_store_read_at(st, col + 1u, 4u, id)) return false; // It has one, or jumped
+    const uint32_t from = *had == st->stamp ? *(const uint32_t *)(const void *)purr_store_read_at(st, col + 1u, 4u, was) : was;
+    if (!from) return false;
+    *(uint32_t *)(void *)purr_store_write_at(st, desc, col + 1u, 4u, id) = from;
+    return true;
+}
+
 // Fast inline refcount retain/release/assign.
 static inline void purr_store_retain(purr_store *st, const purr_store_desc *desc, const uint32_t id)
 {
@@ -337,6 +371,7 @@ static inline uint32_t purr_store_alloc_raw(purr_store *st, const purr_store_des
             if (slot >= st->count) st->count = slot + 1u;
             st->live_count++;
             if (push_zct) purr_store_zct_push(st, slot);
+            if (desc->marked) purr_store_mark(st, desc, slot + 1u, 0u);
             return slot + 1u;
         }
     }
@@ -399,6 +434,39 @@ void purr_store_need_pages(const purr_store *base, const purr_store_desc *desc, 
 // validates that a referenced `id` is alive while incrementing its refcount.
 void purr_store_reset_refs(purr_store *st, const purr_store_desc *desc);
 bool purr_store_add_ref_checked(purr_store *st, const purr_store_desc *desc, uint32_t id);
+
+// What a frame reads objects in while it shows the match between its last two ticks: a store that is `now`'s, but for the
+// columns of a chunk that changed since `before` and that blend, which are the frame's own, in the scratch area. It's a
+// copy of `now`'s struct, and code purrc writes for the type sets the values (purr_between_<Type>).
+//
+// The rows of a chunk to blend, a bit each: those that are one object in both, which didn't jump, and those that took the
+// place of one there was (`others`, which `from` has the ids of, by row).
+typedef struct purr_store_rows {
+    uint64_t at[PURR_STORE_BITMAP_WORDS], others[PURR_STORE_BITMAP_WORDS];
+    const uint32_t *from; // NULL where there are no others
+} purr_store_rows;
+
+// ...of chunk `c`; false when there's none.
+bool purr_store_rows_between(purr_store_rows *rows, const purr_store *before, const purr_store *now, const purr_store_desc *desc,
+                             uint32_t c);
+// What column `col` had before for each of `rows`, by the row it has now.
+const uint8_t *purr_store_before_col(const purr_store_rows *rows, const purr_store *before, const purr_store *now,
+                                     const purr_store_desc *desc, uint32_t col, uint32_t c);
+// Column `col` of chunk `c` of `to` as the frame's own, with what `now` has there.
+uint8_t *purr_store_between_col(purr_store *to, const purr_store *now, const purr_store_desc *desc, uint32_t col, uint32_t c);
+
+// Whether column `col` of chunk `c` may have other values in it than before.
+static inline bool purr_store_col_changed(const purr_store *before, const purr_store *now, const uint32_t col, const uint32_t c)
+{
+    return c >= before->chunks || before->rcols[col][c] != now->rcols[col][c];
+}
+
+// Goes through `rows`: `i` is each one's.
+#define PURR_STORE_EACH_ROW(rows, i)                                                                    \
+    for (uint32_t purr_word = 0u; purr_word < PURR_STORE_BITMAP_WORDS; purr_word++)                     \
+        for (uint64_t purr_bits = (rows).at[purr_word]; purr_bits; purr_bits &= purr_bits - 1u)         \
+            for (uint32_t i = purr_word << 6 | (uint32_t)__builtin_ctzll(purr_bits), purr_once = 1u;    \
+                 purr_once; purr_once = 0u)
 
 // Frees the rings of the `can_cycle` stores: objects held only by each other (store.c says how and when).
 #define PURR_STORE_COLLECT_FIRST 256u // Live objects no game with fewer is ever looked through for

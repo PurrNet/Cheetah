@@ -406,6 +406,7 @@ void purr_store_copy(purr_store *to, const purr_store *from, const purr_store_de
     to->last_room = from->last_room;
     to->live_count = from->live_count;
     to->collect_at = from->collect_at;
+    to->stamp = from->stamp;
     to->first_free_chunk = from->first_free_chunk;
     if (from->zct_count) {
         if (to->zct_room < from->zct_count) {
@@ -598,12 +599,13 @@ bool purr_store_unpack_delta(purr_store *st, const purr_store *base, const purr_
             st->rcols[k][c] = (uint8_t *)purr_page_data(p);
             st->wcols[k][c] = NULL;
         }
-        // Allocate fresh zeroed refs page (rebuilt from references right after unpack).
-        const uint32_t rc_col = desc->data_cols + 1u;
-        purr_page *rp = purr_page_new(col_page_bytes(desc, rc_col, cap));
-        st->pages[(size_t)c * tc + rc_col] = rp;
-        st->rcols[rc_col][c] = (uint8_t *)purr_page_data(rp);
-        st->wcols[rc_col][c] = (uint8_t *)purr_page_data(rp);
+        // Allocate fresh zeroed refs page (rebuilt from references right after unpack), and marks, which start over.
+        for (uint32_t k = hashed_cols; k < tc; k++) {
+            purr_page *rp = purr_page_new(col_page_bytes(desc, k, cap));
+            st->pages[(size_t)c * tc + k] = rp;
+            st->rcols[k][c] = (uint8_t *)purr_page_data(rp);
+            st->wcols[k][c] = (uint8_t *)purr_page_data(rp);
+        }
         st->chunks = c + 1u;
     }
     if (!purr_delta_closed(d)) return false;
@@ -638,6 +640,74 @@ void purr_store_need_pages(const purr_store *base, const purr_store_desc *desc, 
         const uint32_t used = have ? col_used_bytes(desc, k, purr_store_chunk_rows(base, c)) : 0u;
         purr_needs_put(n, have, have ? purr_page_hash(base->pages[(size_t)c * tc + k], used) : 0u);
     }
+}
+
+bool purr_store_rows_between(purr_store_rows *rows, const purr_store *before, const purr_store *now, const purr_store_desc *desc,
+                             const uint32_t c)
+{
+    memset(rows, 0, sizeof *rows);
+    const uint32_t alive = desc->data_cols, marks = desc->data_cols + 2u;
+    const uint32_t are = purr_store_chunk_rows(now, c), were = c < before->chunks ? purr_store_chunk_rows(before, c) : 0u;
+    const uint64_t *had = were ? (const uint64_t *)(const void *)before->rcols[alive][c] : NULL;
+    const uint64_t *has = (const uint64_t *)(const void *)now->rcols[alive][c];
+    const uint32_t *was = were ? (const uint32_t *)(const void *)before->rcols[marks][c] : NULL;
+    const uint32_t *is = (const uint32_t *)(const void *)now->rcols[marks][c];
+    const uint32_t *from = (const uint32_t *)(const void *)now->rcols[marks + 1u][c];
+    const uint32_t next = before->stamp + 1u; // The mark of what's made in the tick after it
+    uint64_t any = 0u;
+    for (uint32_t w = 0; w < (are + 63u) >> 6; w++) {
+        const uint64_t both = w < (were + 63u) >> 6 ? had[w] & has[w] : 0u;
+        uint64_t same = both;
+        for (uint64_t left = was == is ? both ^ has[w] : has[w]; left; left &= left - 1u) {
+            const uint32_t bit = (uint32_t)__builtin_ctzll(left), row = w << 6 | bit;
+            if (both >> bit & 1u && was[row] == is[row]) continue;
+            same &= ~(UINT64_C(1) << bit);
+            if (is[row] != next || !from[row] || from[row] == PURR_STORE_JUMPED || !purr_store_is_alive(before, desc, from[row])) continue;
+            rows->others[w] |= UINT64_C(1) << bit;
+            rows->from = from;
+        }
+        rows->at[w] = same | rows->others[w];
+        any |= rows->at[w];
+    }
+    return any != 0u;
+}
+
+const uint8_t *purr_store_before_col(const purr_store_rows *rows, const purr_store *before, const purr_store *now,
+                                     const purr_store_desc *desc, const uint32_t col, const uint32_t c)
+{
+    if (!rows->from) return before->rcols[col][c];
+    const uint32_t size = desc->col_sizes[col], bytes = col_used_bytes(desc, col, purr_store_chunk_rows(now, c));
+    const uint32_t had = c < before->chunks ? col_used_bytes(desc, col, purr_store_chunk_rows(before, c)) : 0u;
+    uint8_t *was = purr_scratch_memory(bytes);
+    memset(was, 0, bytes);
+    if (had) memcpy(was, before->rcols[col][c], had < bytes ? had : bytes);
+    for (uint32_t w = 0; w < PURR_STORE_BITMAP_WORDS; w++) {
+        for (uint64_t left = rows->others[w]; left; left &= left - 1u) {
+            const uint32_t row = w << 6 | (uint32_t)__builtin_ctzll(left);
+            memcpy(was + (size_t)row * size, purr_store_read_at(before, col, size, rows->from[row]), size);
+        }
+    }
+    return was;
+}
+
+uint8_t *purr_store_between_col(purr_store *to, const purr_store *now, const purr_store_desc *desc, const uint32_t col,
+                                const uint32_t c)
+{
+    if (to->rcols == now->rcols) {
+        uint8_t ***cols = purr_scratch_memory(desc->total_cols * sizeof *cols);
+        memcpy(cols, now->rcols, desc->total_cols * sizeof *cols);
+        to->rcols = cols;
+    }
+    if (to->rcols[col] == now->rcols[col]) {
+        uint8_t **chunks = purr_scratch_memory(now->chunks * sizeof *chunks);
+        memcpy(chunks, now->rcols[col], now->chunks * sizeof *chunks);
+        to->rcols[col] = chunks;
+    }
+    const uint32_t bytes = col_used_bytes(desc, col, purr_store_chunk_rows(now, c));
+    uint8_t *own = purr_scratch_memory(bytes);
+    memcpy(own, now->rcols[col][c], bytes);
+    to->rcols[col][c] = own;
+    return own;
 }
 
 void purr_store_reset_refs(purr_store *st, const purr_store_desc *desc)

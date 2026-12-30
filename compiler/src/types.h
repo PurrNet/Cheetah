@@ -135,6 +135,25 @@ type type_inside(type outer, type inner);
 // Whether `t` is an Entity or a LocalEntity, plain or of a component
 bool type_is_entity(type t);
 
+// The types a walk through what a value holds has been in: one that holds others of itself in a list, as a tree's nodes do, is
+// gone through once
+typedef struct type_walk {
+    const decl *first[24];
+    VEC(const decl *) more;
+    int count;
+} type_walk;
+
+// Whether the walk comes to `d` for the first time
+static inline bool type_walk_new(type_walk *w, const decl *d)
+{
+    for (int i = 0; i < w->count && i < 24; i++) if (w->first[i] == d) return false;
+    for (int i = 0; i < w->more.count; i++) if (w->more.items[i] == d) return false;
+    if (w->count < 24) w->first[w->count] = d;
+    else vec_push(w->more, d);
+    w->count++;
+    return true;
+}
+
 // Suffix of the purr/math.h functions for a type: f3, i2, q, f4x4, ...
 const char *type_suffix(type t);
 

@@ -17,7 +17,7 @@
 #endif
 
 static const uint32_t slot_sizes[3] = {4u, 4u, 4u};
-static const purr_store_desc slot_desc = {3u, slot_sizes, 5u};
+static const purr_store_desc slot_desc = {3u, slot_sizes, 5u, false};
 
 static void slot_set(purr_store *st, const uint32_t id, const int32_t item, const int32_t count, const float wear)
 {
@@ -345,7 +345,7 @@ PURR_TEST(store_parallel_sharded_gather_matches_serial)
 // Cycle collection tests: 2-node ring, 50,000-node ring (stack safety), cross-type ring A <-> B,
 // ring holding a non-cyclic child, and live ring with external ref kept alive.
 static const uint32_t node_sizes[2] = {4u, 4u}; // [0]=next_id (same or partner store), [1]=child_id (non-cyclic store)
-static const purr_store_desc node_desc = {2u, node_sizes, 4u};
+static const purr_store_desc node_desc = {2u, node_sizes, 4u, false};
 
 typedef struct cycle_ctx {
     purr_store stores[3]; // 0: NodeA (can_cycle, scc=0), 1: NodeB (can_cycle, scc=0), 2: Leaf (acyclic, scc=-1)
@@ -583,5 +583,58 @@ PURR_TEST(store_objects_of_a_value_are_numbered_once)
     purr_object_refs read = {0};
     for (uint32_t i = 0; i < 100u; i++) purr_object_refs_add(&read, i & 1u, i + 1u);
     PURR_CHECK(read.count == 100u && read.items[99].store == 1u && read.items[99].id == 100u);
+    purr_scratch_reset(mark);
+}
+
+PURR_TEST(store_objects_a_frame_shows_between_two_ticks)
+{
+    static const purr_store_desc desc = {3u, slot_sizes, 7u, true};
+    const uint64_t mark = purr_scratch_mark();
+    purr_store before = {0}, now = {0};
+    now.stamp = 7u;
+    const uint32_t stays = purr_store_alloc_owned(&now, &desc), left = purr_store_alloc_owned(&now, &desc);
+    const uint32_t jumps = purr_store_alloc_owned(&now, &desc);
+    slot_set(&now, stays, 1, 10, 0.f);
+    slot_set(&now, left, 1, 20, 0.f);
+    slot_set(&now, jumps, 1, 30, 0.f);
+    now.stamp++; // The tick ends, and the next one starts
+    purr_store_copy(&before, &now, &desc);
+    const uint64_t hash = purr_store_hash(1u, &now, &desc);
+    now.stamp++;
+    PURR_CHECK(purr_store_hash(1u, &now, &desc) == hash);
+
+    slot_set(&now, stays, 1, 11, 0.f);
+    const uint32_t next = purr_store_alloc_owned(&now, &desc), made = purr_store_alloc_owned(&now, &desc);
+    const uint32_t last = purr_store_alloc_owned(&now, &desc);
+    slot_set(&now, next, 1, 21, 0.f);
+    slot_set(&now, made, 1, 40, 0.f);
+    slot_set(&now, last, 1, 22, 0.f);
+    PURR_CHECK(purr_store_follow(&now, &desc, next, left));
+    PURR_CHECK(!purr_store_follow(&now, &desc, next, stays)); // It took a place already
+    PURR_CHECK(purr_store_follow(&now, &desc, last, next));   // What `next` took the place of is what was there before
+    PURR_CHECK(!purr_store_follow(&now, &desc, stays, left)); // It's no new one
+    PURR_CHECK(!purr_store_follow(&now, &desc, made, made) && !purr_store_follow(&now, &desc, made, 0u));
+    purr_store_mark(&now, &desc, jumps, PURR_STORE_JUMPED);
+
+    purr_store_rows rows;
+    PURR_CHECK(purr_store_rows_between(&rows, &before, &now, &desc, 0u));
+    PURR_CHECK(rows.at[0] == (1u << (stays - 1u) | 1u << (left - 1u) | 1u << (next - 1u) | 1u << (last - 1u)));
+    PURR_CHECK(rows.others[0] == (1u << (next - 1u) | 1u << (last - 1u)));
+    const int32_t *was = (const int32_t *)(const void *)purr_store_before_col(&rows, &before, &now, &desc, 1u, 0u);
+    PURR_CHECK(was[stays - 1u] == 10 && was[left - 1u] == 20 && was[next - 1u] == 20 && was[last - 1u] == 20);
+    PURR_CHECK(purr_store_col_changed(&before, &now, 1u, 0u));
+
+    purr_store shown = now;
+    int32_t *own = (int32_t *)(void *)purr_store_between_col(&shown, &now, &desc, 1u, 0u);
+    uint32_t seen = 0u;
+    PURR_STORE_EACH_ROW(rows, i) {
+        own[i] = (own[i] + was[i]) * 10 / 2;
+        seen++;
+    }
+    PURR_CHECK(seen == 4u && slot_count_of(&shown, stays) == 105 && slot_count_of(&shown, next) == 205);
+    PURR_CHECK(slot_count_of(&shown, made) == 40 && slot_count_of(&shown, jumps) == 30);
+    PURR_CHECK(slot_count_of(&now, stays) == 11 && slot_count_of(&now, next) == 21); // The match has its own values
+    purr_store_free(&now, &desc);
+    purr_store_free(&before, &desc);
     purr_scratch_reset(mark);
 }
