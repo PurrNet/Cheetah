@@ -187,7 +187,8 @@ export class Sharing {
             const named = given.filter(s => !s.path.length);
             return [...named.length ? [] : [own], ...given, ...named.some(lone) ? [own] : [], ...this.putBefore(name, e)];
         };
-        if (ts.isForOfStatement(loop)) return all(inner(this.shared(loop.expression), "[]", undefined, e).map(s => ofTurn(s, name, e)));
+        if (ts.isForOfStatement(loop)) return all(inner(this.shared(loop.expression), "[]", undefined, e).map(s => ofTurn(s, name, e)).filter(s => s.path.length || !this.helpers.naming.takenBefore(at, e))
+            .map(s => !s.path.length && this.helpers.naming.there(at, e) ? { ...s, at: e } : s));
         const given: Shared[] = at.initializer ? this.shared(at.initializer) : [];
         const visit = (n: ts.Node): void => {
             if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(n.left)
@@ -197,8 +198,10 @@ export class Sharing {
         if (at.parent.flags & ts.NodeFlags.Let) visit(blockOf(at));
         given.push(...this.putInto(name, e));
         // const copy = { ...this.bag }; copy.items = [...copy.items];
-        const still = this.helpers.naming.still(at, e); // `slot.count += 1; low.push(slot);`: two have it from the push on
-        return all(given.map(s => ({ ...s, via: name, ...(s.path.length ? {} : { made: [...s.made ?? [], at], spot: e, ...(still ? { at: e } : {}) }) })).filter(s => {
+        // `slot.count += 1; low.push(slot);`: two have it from the push on. (What a `find` looks for may find another by then)
+        const still = this.helpers.naming.still(at, e), there = still || this.helpers.naming.there(at, e);
+        const now = (s: Shared) => still ? { at: e } : there ? { at: e, from: { name: s.from.name, path: s.from.path, texts: s.from.texts.filter(t => t !== s.from.exact) } } : {};
+        return all(given.map(s => ({ ...s, via: name, ...(s.path.length ? {} : { made: [...s.made ?? [], at], spot: e, ...now(s) }) })).filter(s => {
             if (!s.path.length) return !this.helpers.naming.takenBefore(at, e, true);
             const part = s.path.reduce((p, name) => step(p, name), own.from), taken = this.takenOut(part, s, part) ?? this.takenOut(s.from, { ...s, via: name }, part);
             return !taken || taken.end > e.pos;
@@ -648,7 +651,7 @@ export class Sharing {
     private givenUp(place: Place, s: Shared, to: Place): ts.Node | null {
         const { from } = s;
         const changes = (n: ts.Node) => holdsWait(n) || [from, to].some(p => [...this.helpers.changesIn(n, p.name, p.path.length + 1, p.path), ...this.changedOut(p, n, s.spot ?? s.said)].some(c => !this.beforePut(c, s, to)));
-        const given = this.nextGiven(place, s.at, changes, true);
+        const given = this.nextGiven(place, s.at, changes, true, place === from && !s.path.length ? s.turn?.valueDeclaration ?? s.made?.[0] : undefined);
         if (given?.value && changes(given.value)) return null; // this.held = this.next(), which changes the one there first
         const still = given?.value && this.shared(given.value).some(v => [from, to].some(p => p.name === v.from.name && (begins(p.path, v.from.path) || begins(v.from.path, p.path)))
             && !this.apart(v, s, linesTo(given.by, [s.at])) && !this.otherOne(v, s, given.by));
@@ -672,8 +675,11 @@ export class Sharing {
             && !(ts.isCallExpression(n) && this.helpers.callees(n).some(m => [s.from, to].some(p => this.helpers.changesIn(m, p.name, p.path.length + 1, p.path).length)));
     }
 
-    /** The next statement sure to run after `from` that gives one of `texts` another whole, where none before it, nor `from`'s own (`itself`), is one that `stops`. */
-    private nextGiven(place: Place, from: ts.Node, stops: (n: ts.Node) => boolean, itself: boolean): { readonly by: ts.Node; readonly value: ts.Expression | null } | null {
+    /**
+     * The next statement sure to run after `from` that gives one of `texts` another whole, where none before it, nor `from`'s own (`itself`), is one that `stops`.
+     * `made`: the variable that names what is there, by which a line may look it up.
+     */
+    private nextGiven(place: Place, from: ts.Node, stops: (n: ts.Node) => boolean, itself: boolean, made?: ts.Node): { readonly by: ts.Node; readonly value: ts.Expression | null } | null {
         const counts = (n: ts.Node, text: string) => this.helpers.doing(n, c => counted(c, text), []).length > 0;
         let at = from, texts = place.texts;
         while (at.parent && !ts.isBlock(at.parent) && !ts.isCaseOrDefaultClause(at.parent)) {
@@ -689,17 +695,20 @@ export class Sharing {
             if (at === past) past = null;
             if (ts.isBlock(up) || ts.isCaseOrDefaultClause(up)) {
                 for (const next of up.statements.slice(up.statements.indexOf(at as ts.Statement) + 1)) {
+                    const out = past ? null : this.helpers.naming.takesOut(next), line = out && out.made === made ? out.line : past ? null : this.helpers.naming.takesOutOf(next, texts);
+                    if (line) return { by: line, value: null };
                     const given = past ? null : givenBy(next, texts, place.exact);
                     if (given) return whereOf(next).every(e => this.helpers.steady(e)) ? given : null;
-                    const out = jumpsTo(next);
-                    if (!out || stops(next)) return null;
-                    for (const of of out) if (!past || inside(past, of)) past = of;
+                    const to = jumpsTo(next);
+                    if (!to || stops(next)) return null;
+                    for (const of of to) if (!past || inside(past, of)) past = of;
                     const moved = this.moves(next, place); // this.bag[0] is another from here on
                     texts = texts.filter(text => !counted(next, text) && !counts(next, text) && !(moved && /[[(]/.test(text)));
                 }
             } else if (ts.isIterationStatement(up, false)) {
                 if (stops(up) || ends(up)) return null;
                 texts = texts.filter(text => !/[[(]/.test(text)); // Another turn's this.cells[i] is another
+                made = undefined;
             }
         }
         return null;

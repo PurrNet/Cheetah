@@ -38,10 +38,10 @@ export class Havings {
         const line = ts.isExpressionStatement(by) ? bare(by.expression) : by, length = ts.isBinaryExpression(line) && ts.isPropertyAccessExpression(line.left) && line.left.name.text === "length";
         const on = ts.isCallExpression(line) ? (line.expression as ts.PropertyAccessExpression).expression : !ts.isBinaryExpression(line) ? null : length ? (line.left as ts.PropertyAccessExpression).expression : line.left;
         const places = on ? this.helpers.naming.holders({ of: on, each: false }) : [];
-        const found: Had[] = [];
+        const found: Had[] = [], through = on ? this.through(on) : [];
         this.known ??= this.find();
         for (const place of new Set([kept, ...places.map(p => p.kept)])) for (const v of this.known.get(place) ?? []) {
-            if (v.name === but || this.sees(v, places, length || ts.isCallExpression(line))) continue;
+            if (v.name === but || through.includes(v.name) || this.sees(v, places, length || ts.isCallExpression(line))) continue;
             const root = rootOf(v.made), uses = this.uses(v.name, root), runs = this.helpers.doing(root, n => n.getSourceFile() === by.getSourceFile() && n.pos >= by.pos && n.end <= by.end, []);
             const waits = (n: ts.Node): void => {
                 if (ts.isAwaitExpression(n)) runs.push(n);
@@ -89,6 +89,22 @@ export class Havings {
     private sees(v: Having, places: readonly Holder[], within: boolean): boolean {
         const named = ts.isParameter(v.made) ? null : this.classes.named(v.made.name), of = named && !named.each ? this.helpers.naming.holders(named)[0] : undefined;
         return !!of && places.some(p => p.kept === of.kept && of.path.every((step, i) => p.path[i] === step) && (within || p.path.length > of.path.length));
+    }
+
+    /** The variables that `place` is found by: `row`, of `row.slots` in `for (const row of this.rows)`. */
+    private through(place: ts.Expression): ts.Symbol[] {
+        const found: ts.Symbol[] = [];
+        for (let at: ts.Expression | undefined = place; at;) {
+            at = bare(at);
+            if (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at)) at = at.expression;
+            else {
+                const name = ts.isIdentifier(at) ? this.symbolOf(at) : undefined;
+                if (!name || found.includes(name)) break;
+                found.push(name);
+                at = this.classes.named(at)?.of;
+            }
+        }
+        return found;
     }
 
     /** Whether the variable `name` is given what `n` is in. */

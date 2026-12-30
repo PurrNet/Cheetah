@@ -229,7 +229,7 @@ with that said.
 
 **A list of your own class** works as you'd write it: an element you loop over, index, sort out or look for is the one
 in the list, and changing it changes the list's. An object is in one place at a time: to move it to another list, take it
-out of the first and add it, in either order: `chest.Add(bag[0]); bag.RemoveAt(0);`.
+out of the first and add it, in either order: `chest.Add(bag[0]); bag.RemoveAt(0);`, or `bag.Remove(item);` by its variable.
 
 ```csharp unity file=Threats.cs allow=PCS0916
 using System;
@@ -317,7 +317,8 @@ So do `All.Find(...)?.Anger ?? 0`, `if (All.Find(...) is { } threat)`, and a met
 objects or `null`.
 
 A list you pick from another like `top` holds the same objects, as in C#. Finish with it before you remove from or sort
-the one it came from. `buffs = buffs.Where(b => b.left > 0).ToList();` keeps those that are left.
+the one it came from. `buffs = buffs.Where(b => b.left > 0).ToList();` keeps those that are left, and
+`foreach (var buff in new List<Buff>(buffs))` can take out the one it is at: `buffs.Remove(buff);`.
 
 A method of yours may keep what it's handed (`void Take(Item item) { items.Add(item); }`, `bag.Take(new Item())`), where the
 caller made it or takes it out of the list it was in.
@@ -368,8 +369,9 @@ the object's own array. To get one from a dictionary or make it, put the new one
 `Backpack.Slot`. `_process` and views read the same objects off the node, each with its fields and functions. A field can
 keep a player, as a script's own does: `var player := 0` in a `class Row:` of a scoreboard.
 
-An object the match changes is in one place at a time. To put it in a second, take it out of the first, on the line before or the
-line after (`chest.append(slots[0])`, `slots.remove_at(0)`), or make another with `Slot.new()`. One that nothing changes after `new()`, like a price, can be in many.
+An object the match changes is in one place at a time. To put it in a second, take it out of the first before anything changes it
+(`chest.append(slots[0])`, `slots.remove_at(0)`, or `slots.erase(slot)` by its variable), or make another with `Slot.new()`. One that
+nothing changes after `new()`, like a price, can be in many. `for slot in slots.duplicate():` can take out the one it is at.
 :::
 
 :::godot
@@ -441,9 +443,9 @@ The methods that take a function take it written there, `items.filter(x => x > 3
 
 **A list, a map, a set or an object is in one place at a time.** A variable names the one that is there, as in TypeScript:
 `const hand = this.hand; hand.push(card);`, `const slot = this.bag[0]!; slot.count += 1;`. Give a second place a new one (`[]`,
-`new Map<K, V>()`), a copy (`[...this.items]`, `new Map(m)`, `{ ...slot }`), or the one that the first gives up on the next line:
-`this.chest.push(slot); this.bag.splice(0, 1);`. One that nothing changes, like a price, can be in many. One handed to a method
-is read there, never changed.
+`new Map<K, V>()`), a copy (`[...this.items]`, `new Map(m)`, `{ ...slot }`), or the one that the first gives up before anything
+changes it: `this.chest.push(slot); this.bag.splice(this.bag.indexOf(slot), 1);`. `for (const slot of [...this.bag])` can take out
+the one it is at. One that nothing changes, like a price, can be in many. One handed to a method is read there, never changed.
 
 To get one from a map or make it, put the new one there before anything else looks:
 `let row = this.rows.get(id); if (!row) { row = []; this.rows.set(id, row); } row.push(1);`.
@@ -596,7 +598,7 @@ match's is, so `Sort` and `StableSort` are the same there.
 | `equipped = slots[0]`, `other.append(slots[0])` of a data class the match changes, while it stays there (`PGD0124`) | the object would be in two places | its index or its id, `equipped_at = 0`, then `slots[equipped_at]`; or move it: `other.append(slots.pop_front())` |
 | `low = slots.filter(...)`, `all = slots + more` of one the match changes (`PGD0124`) | both arrays would hold the same objects | `slots = slots.filter(...)`, a local you only read, or their indexes in the second array |
 | `slot.count += 1` after `slots.remove_at(0)` or a sort, where `var slot := slots[1]` (`PGD0125`) | another object may be there by then | change it before that line, or name `slots[i]` again |
-| `a == b`, `slots.has(slot)` of data classes (`PGD0126`) | it would ask whether they are one object | compare a field that tells them apart: `a.item == b.item` |
+| `a == b`, `other.has(slot)` of data classes, where `slot` names none of `other` (`PGD0126`) | it would ask whether they are one object | compare a field that tells them apart: `a.item == b.item` |
 | a data class that `extends` another, or has a `signal` or a `static` (`PGD0123`) | it holds values | a field of the other class, and the rest in the script around it |
 | a command parameter that is an `Array[String]`, a `PackedStringArray`, a `Dictionary` or a nested `Array` (`PGD0055`) | a command carries plain values, `String`, nodes and `Array`s of plain values | send each text in a command of its own, or a number that stands for it |
 :::

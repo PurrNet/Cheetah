@@ -363,6 +363,11 @@ namespace PurrNet.Cheetah.CSharp
         // with, which the simulation keeps in a local. False for any other loop. (One that changes its elements is DataLoop's)
         bool LoopOverOld(ForEachStatementSyntax fe, int depth)
         {
+            if (LoopCopied(fe) is ExpressionSyntax copied)
+            {
+                HeldLoop(fe, copied, ((MemberAccessExpressionSyntax)((InvocationExpressionSyntax)copied).Expression).Expression, depth);
+                return true;
+            }
             var place = LoopStart(fe);
             if (dataTaken.ContainsKey(place) || GivenOther(fe, place) is not SyntaxNode given)
                 return false;
@@ -372,14 +377,34 @@ namespace PurrNet.Cheetah.CSharp
                 RefuseAt(given, HoldsChanged(each.Type) ? "PCS0536" : "PCS0403", $"`{Brief(given)}` gives `{place}` another {(IsCollection(model.GetTypeInfo(place).Type, "Dictionary") ? "dictionary" : "list")} while `foreach` is looping over it and changing what is in it. Do that after the loop.");
                 return true;
             }
+            HeldLoop(fe, place, place, depth);
+            return true;
+        }
+
+        // The loop, over what `place`, which is as `of` is, has as it begins
+        void HeldLoop(ForEachStatementSyntax fe, ExpressionSyntax place, ExpressionSyntax of, int depth)
+        {
             string local = LoopLocal(fe);
             Line(depth, "{");
-            Line(depth + 1, TypeName(model.GetTypeInfo(place).Type, place) + " " + local + " = " + Expression(place) + ";");
+            Line(depth + 1, TypeName(model.GetTypeInfo(of).Type, of) + " " + local + " = " + Expression(place) + ";");
             dataTaken[place] = local;
             Statement(fe, depth + 1);
             dataTaken.Remove(place);
             Line(depth, "}");
-            return true;
+        }
+
+        // `costs.ToArray()` and `(int[])costs.Clone()` that a loop goes over: written as `costs` (ArrayCall), which they are a
+        // copy of only where they are kept. Null where the loop's lines set no list and no element, and call nothing
+        ExpressionSyntax LoopCopied(ForEachStatementSyntax fe)
+        {
+            var copied = Strip(fe.Expression);
+            while (copied is CastExpressionSyntax cast)
+                copied = Strip(cast.Expression);
+            if (dataTaken.ContainsKey(copied) || !(copied is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "ToArray" or "Clone" } } } on, ArgumentList: { Arguments: { Count: 0 } } })
+                || !IsPlace(Strip(on.Expression)) || !IsShared(model.GetTypeInfo(on.Expression).Type))
+                return null;
+            return fe.Statement.DescendantNodesAndSelf().Any(n => n is InvocationExpressionSyntax)
+                || Writes(fe.Statement).Any(target => target.DescendantNodesAndSelf().Any(n => n is ElementAccessExpressionSyntax) || IsShared(model.GetTypeInfo(target).Type)) ? copied : null;
         }
 
         // The list or dictionary a loop goes over, or a chain on: `foes` of `foes.Where(...)`, `byId` of `byId.Values`.

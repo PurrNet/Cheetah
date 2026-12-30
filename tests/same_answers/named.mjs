@@ -99,7 +99,7 @@ function program(pick) {
         const from = one(LISTS), other = from === "bag" ? "chest" : "bag", than = 3 + pick(4), e = name("e"), l = name("l"), rest = name("l"), i = name("i");
         const self = { k: "local", name: e }, at = i => ({ k: "at", list: from, i }), push = (list, of) => ({ k: "push", list, of });
         const maybe = (percent, ...s) => (chance(percent) ? s : []), changed = of => maybe(40, { k: chance(70) ? "change" : "tag", of, by: 1 + pick(9) });
-        const empty = () => ({ k: "clear", list: from, whole: chance(50) });
+        const empty = () => ({ k: "clear", list: from, whole: chance(50) }), take = of => ({ k: "take", list: from, of, i: name("i"), asks: chance(30) });
         const apart = (yes, no) => (chance(30) ? [{ k: "if", of: self, than, body: [push(yes, self), { k: "next" }], other: null }, push(no, self)]
             : [{ k: "if", of: self, than, body: [push(yes, self)], other: chance(85) ? [push(no, self)] : null }]);
         const only = (list, not = false) => ({ k: "if", of: self, than, not, body: [push(list, self)], other: null }), each = (...body) => ({ k: "each", v: e, list: from, body });
@@ -122,6 +122,10 @@ function program(pick) {
                 ...chance(50) ? [{ k: "each", v: e, list: l, body: [...changed(self), push(chance(80) ? other : from, self)] }] : maybe(70, { k: "give", to: other, from: l, how: "whole" })],
             () => [{ k: "give", to: other, from, how: "filter", than }, { k: "keep", list: from, than, not: true }],
             () => [{ k: "give", to: other, from, how: "filter", than }, { k: "list", v: l, from, how: "filter", than, not: true }, empty(), { k: "give", to: from, from: l, how: "whole" }],
+            () => { const it = { k: "local", name: l }; return [{ k: "name", v: l, of: at(pick(2)) }, ...changed(it), take(it), ...changed(it), push(other, it)]; },
+            () => { const it = { k: "local", name: l }; return [{ k: "name", v: l, of: at(pick(2)) }, ...changed(it), { k: "if", of: it, than, body: [take(it), ...changed(it), push(other, it)], other: chance(40) ? changed(it) : null }]; },
+            () => [{ k: "each", v: e, list: from, copy: true, body: [...changed(self), { k: "if", of: self, than, not: chance(50), body: [take(self), ...changed(self), ...maybe(60, push(other, self))], other: chance(20) ? changed(self) : null }] }],
+            () => [{ k: "each", v: e, list: from, body: [...changed(self), { k: "if", of: self, than, not: chance(50), body: [...chance(50) ? [take(self), ...changed(self), push(other, self)] : [push(other, self), take(self)], { k: "stop" }], other: null }] }],
             () => [{ k: "list", v: l, from, how: "copy" }, empty(), ...changed({ k: "at", list: l, i: 0 }), { k: "give", to: other, from: l, how: "whole" }],
         ])();
         if (chance(30)) out.splice(1 + pick(out.length), 0, one([{ k: "n", value: pick(2) }, { k: "say", of: { k: "held" } }, { k: "tag", of: { k: "held" }, by: 2 }]));
@@ -131,7 +135,7 @@ function program(pick) {
             const loop = out.find(s => s.body), into = loop && chance(50) ? loop.body : out, at = pick(into.length), which = pick(4);
             if (which === 0 && (!into[at].v || into[at].body)) into.splice(at, 1);
             else if (which === 1 && (!into[at].v || into[at].body)) into.splice(at, 0, into[at]);
-            else into.splice(at + 1, 0, ...some(into !== out ? [e] : []));
+            else into.splice(at + 1, 0, ...some(into !== out && loop.k === "each" ? [e] : []));
         }
         return out;
     }
@@ -148,7 +152,7 @@ function program(pick) {
 }
 
 /** The programs with one statement less, or with a block's own in its place. */
-export function smaller(body, fixed = false) {
+export function smaller(body, loops = "live") {
     const less = list => list.flatMap((s, i) => {
         const instead = (...by) => [...list.slice(0, i), ...by, ...list.slice(i + 1)];
         return [instead(), ...(s.body ? [instead(...s.body), ...less(s.body).map(b => instead({ ...s, body: b }))] : []),
@@ -156,23 +160,27 @@ export function smaller(body, fixed = false) {
     });
     return [...less(body.go).map(go => ({ ...body, go })),
         ...body.methods.flatMap((m, i) => less(m.body).map(b => ({ ...body, methods: body.methods.map((o, k) => (k === i ? { ...m, body: b } : o)) }))),
-        ...body.methods.map((_, i) => ({ ...body, methods: body.methods.filter((o, k) => k !== i) }))].filter(b => runs(b, fixed));
+        ...body.methods.map((_, i) => ({ ...body, methods: body.methods.filter((o, k) => k !== i) }))].filter(b => runs(b, loops));
 }
 
 /** `without`: statements, places and ways to make a list (`k`, `how`) that a language has none of. */
-export function named(seed, count, { without = [], fixed = false } = {}) {
+export function named(seed, count, { without = [], loops = "live" } = {}) {
     const made = [], has = body => without.some(what => JSON.stringify(body).includes(`":"${what}"`));
     for (let i = 0; made.length < count; i++) {
         const at = (Math.imul(seed, 0x9E3779B1) ^ Math.imul(i + 1, 0x85EBCA6B)) >>> 0, body = program(randomOf(at));
-        if (!has(body) && runs(body, fixed)) made.push({ name: "N" + made.length, seed: at, body });
+        if (!has(body) && runs(body, loops)) made.push({ name: "N" + made.length, seed: at, body });
     }
     return made;
 }
 
-/** Whether it runs to its end with nothing missing on the way. `fixed`: nor a loop over a list or a Map that changes which are in it, which C# stops at. */
-function runs(body, fixed) {
+/**
+ * Whether it runs to its end with nothing missing on the way. `loops`: "live", over what a list or a Map has by then; "fixed", which
+ * stop where that changes, as C#'s do; "listed", over the list of what a Map had at first, and as many times as a list was long
+ * then, as GDScript's do.
+ */
+function runs(body, loops) {
     try {
-        new Function("fixed", typescript(body, true) + "\nnew It().run();")(fixed);
+        new Function("loops", typescript(body, true) + "\nnew It().run();")(loops);
         return true;
     } catch (e) {
         if (e instanceof SyntaxError && !/already been declared/.test(e.message)) throw e;
@@ -187,10 +195,10 @@ const need = e => { if (e === undefined) throw Error(); return e; }, turn = () =
 const touches = new Map(), touch = of => touches.set(of, (touches.get(of) ?? 0) + 1);
 function* over(of, all = of) {
     const had = [...of], before = touches.get(of);
-    for (const one of all) {
+    for (const one of loops === "listed" && all !== of ? [...all] : all) {
         yield one;
         const has = [...of];
-        if (fixed && (touches.get(of) !== before || has.length !== had.length || has.some((e, i) => Array.isArray(e) ? e[0] !== had[i][0] : e !== had[i]))) throw Error();
+        if (loops === "fixed" && (touches.get(of) !== before || has.length !== had.length || has.some((e, i) => Array.isArray(e) ? e[0] !== had[i][0] : e !== had[i]))) throw Error();
     }
 }
 `;
@@ -216,7 +224,7 @@ export function typescript({ cls, methods, go }, plain = false) {
         const block = (head, body, tail = "}") => [`${pad}${head} {${plain ? " turn();" : ""}`, ...lines(body, pad + "    "), pad + tail];
         const from = s.from && on(s.from), at = s.list && on(s.list);
         // (.NET counts each line that writes a list, one that puts back what was there too)
-        const touched = plain && ["push", "remove", "insert", "set", "swap", "pop"].includes(s.k) ? [`${pad}touch(${at});`] : [];
+        const touched = plain && ["push", "remove", "take", "insert", "set", "swap", "pop"].includes(s.k) ? [`${pad}touch(${at});`] : [];
         const all = how => ({ whole: from, name: from, copy: `[...${from}]`, filter: `${from}.filter(x => x.count ${s.not ? "<=" : ">"} ${s.than})`, sorted: `[...${from}].sort((a, b) => a.id - b.id)` })[how];
         switch (s.k) {
         case "name": return [`${pad}const ${s.v} = ${place(s.of)};`];
@@ -234,10 +242,16 @@ export function typescript({ cls, methods, go }, plain = false) {
         case "set": return [...touched, ...(plain ? [`${pad}need(${at}[${s.i}]);`] : []), `${pad}${at}[${s.i}] = ${place(s.of)};`];
         case "swap": return [...touched, `${pad}const ${s.v} = ${sure(`${at}[${s.i}]`)};`, `${pad}${at}[${s.i}] = ${sure(`${at}[${s.j}]`)};`, `${pad}${at}[${s.j}] = ${s.v};`];
         case "clear": return [s.whole ? `${pad}${at} = [];` : `${pad}${at}.length = 0;`];
-        case "keep": return [`${pad}${at} = ${at}.filter(x => x.count ${s.not ? "<=" : ">"} ${s.than});`];
+        case "keep": return [...(plain ? [`${pad}if (${at}.some(x => x.count ${s.not ? ">" : "<="} ${s.than})) touch(${at});`] : []), `${pad}${at} = ${at}.filter(x => x.count ${s.not ? "<=" : ">"} ${s.than});`];
         case "make": return [`${pad}${s.v ? `const ${s.v}` : at} = [${s.of.map(place).join(", ")}];`];
         case "fresh": return [`${pad}const ${s.v}${t("ItSlot[]")} = [];`];
         case "next": return [`${pad}continue;`];
+        case "stop": return [`${pad}break;`];
+        case "take": {
+            const of = place(s.of);
+            return [...touched, ...(plain ? [`${pad}need(${at}.find(x => x === ${of}));`] : []),
+                ...(s.asks ? [`${pad}const ${s.i} = ${at}.indexOf(${of});`, `${pad}if (${s.i} >= 0) ${at}.splice(${s.i}, 1);`] : [`${pad}${at}.splice(${at}.indexOf(${of}), 1);`])];
+        }
         case "hold": return [`${pad}this.held = ${place(s.of)};`];
         case "put": return [`${pad}this.byId.set(${s.key}, ${place(s.of)});`];
         case "drop": return [...(plain ? [`${pad}need(this.byId.get(${s.key}));`] : []), `${pad}this.byId.delete(${s.key});`];
@@ -246,14 +260,17 @@ export function typescript({ cls, methods, go }, plain = false) {
         case "pop": return [...touched, `${pad}const ${s.v} = ${sure(`${at}.${s.first ? "shift" : "pop"}()`)};`];
         case "list": return [`${pad}const ${s.v} = ${all(s.how)};`];
         case "call": return [`${pad}this.${s.name}(${s.given ? place(s.given) : ""});`];
-        case "each": return block(`for (const ${s.v} of ${plain ? `over(${at})` : at})`, s.body);
+        case "each": return block(`for (const ${s.v} of ${s.copy ? `[...${at}]` : plain ? `over(${at})` : at})`, s.body);
         case "values": return block(`for (const ${s.v} of ${plain ? "over(this.byId, this.byId.values())" : "this.byId.values()"})`, s.body);
         case "seek": return [`${pad}const ${s.v} = ${at}.find(x => x.id === ${s.id});`, ...block(`if (${s.v})`, s.body)];
         case "if": {
             const head = `if (${place(s.of)}.count ${s.not ? "<=" : ">"} ${s.than})`;
             return s.other ? [...block(head, s.body, "} else {"), ...lines(s.other, pad + "    "), pad + "}"] : block(head, s.body);
         }
-        case "count": return block(`for (let ${s.i}${t("i32")} = 0; ${s.i} < ${s.over ? `${on(s.over)}.length` : s.turns}; ${s.i}++)`, s.body);
+        case "count": {
+            const turns = s.over ? `${on(s.over)}.length` : s.turns;
+            return block(plain ? `for (let ${s.i} = 0, end = ${turns}; ${s.i} < (loops === "listed" ? end : ${turns}); ${s.i}++)` : `for (let ${s.i}: i32 = 0; ${s.i} < ${turns}; ${s.i}++)`, s.body);
+        }
         }
         throw Error(s.k);
     });
@@ -312,6 +329,8 @@ export function csharp({ methods, go }) {
         case "say": return [`${pad}Say($"{${place(s.of)}.id} {${place(s.of)}.count}");`];
         case "push": return [`${pad}${at}.Add(${place(s.of)});`];
         case "remove": return [`${pad}${at}.RemoveAt(${s.i});`];
+        case "stop": return [`${pad}break;`];
+        case "take": return [`${pad}${s.asks ? `if (${at}.Contains(${place(s.of)})) ` : ""}${at}.Remove(${place(s.of)});`];
         case "insert": return [`${pad}${at}.Insert(${s.i}, ${place(s.of)});`];
         case "set": return [`${pad}${at}[${s.i}] = ${place(s.of)};`];
         case "swap": return [`${pad}var ${s.v} = ${at}[${s.i}];`, `${pad}${at}[${s.i}] = ${at}[${s.j}];`, `${pad}${at}[${s.j}] = ${s.v};`];
@@ -328,7 +347,7 @@ export function csharp({ methods, go }) {
         case "pop": return [`${pad}var ${s.v} = ${at}[${s.first ? "0" : `${at}.Count - 1`}];`, `${pad}${at}.RemoveAt(${s.first ? "0" : `${at}.Count - 1`});`];
         case "list": return [`${pad}var ${s.v} = ${all(s.how)};`];
         case "call": return [`${pad}${s.name}(${s.given ? place(s.given) : ""});`];
-        case "each": return block(`foreach (var ${s.v} in ${at})`, s.body);
+        case "each": return block(`foreach (var ${s.v} in ${s.copy ? `new List<ItSlot>(${at})` : at})`, s.body);
         case "values": return block(`foreach (var ${s.v} in byId.Values)`, s.body);
         case "seek": return [`${pad}var ${s.v} = ${at}.Find(x => x.id == ${s.id});`, ...block(`if (${s.v} != null)`, s.body)];
         case "if": return [...block(`if (${place(s.of)}.count ${s.not ? "<=" : ">"} ${s.than})`, s.body), ...(s.other ? block("else", s.other) : [])];
@@ -392,6 +411,8 @@ export function gdscript({ methods, go }) {
         case "say": return [`${pad}print(${place(s.of)}.id, " ", ${place(s.of)}.count)`];
         case "push": return [`${pad}${at}.append(${place(s.of)})`];
         case "remove": return [`${pad}${at}.remove_at(${s.i})`];
+        case "stop": return [`${pad}break`];
+        case "take": return s.asks ? [`${pad}if ${at}.has(${place(s.of)}):`, `${pad}\t${at}.erase(${place(s.of)})`] : [`${pad}${at}.erase(${place(s.of)})`];
         case "insert": return [`${pad}${at}.insert(${s.i}, ${place(s.of)})`];
         case "set": return [`${pad}${at}[${s.i}] = ${place(s.of)}`];
         case "swap": return [`${pad}var ${s.v}: Slot = ${at}[${s.i}]`, `${pad}${at}[${s.i}] = ${at}[${s.j}]`, `${pad}${at}[${s.j}] = ${s.v}`];
@@ -408,7 +429,7 @@ export function gdscript({ methods, go }) {
         case "pop": return [`${pad}var ${s.v}: Slot = ${at}.${s.first ? "pop_front" : "pop_back"}()`];
         case "list": return [`${pad}var ${s.v}: Array[Slot] = ${all(s.how)}`];
         case "call": return [`${pad}${s.name}(${s.given ? place(s.given) : ""})`];
-        case "each": return block(`for ${s.v}: Slot in ${at}:`, s.body);
+        case "each": return block(`for ${s.v}: Slot in ${at}${s.copy ? ".duplicate()" : ""}:`, s.body);
         case "values": return block(`for ${s.v}: Slot in by_id.values():`, s.body);
         case "if": return [...block(`if ${place(s.of)}.count ${s.not ? "<=" : ">"} ${s.than}:`, s.body), ...(s.other ? block("else:", s.other) : [])];
         case "count": return block(`for ${s.i} in ${s.over ? `${s.over}.size()` : s.turns}:`, s.body);

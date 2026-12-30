@@ -28,6 +28,7 @@ var _again := {}        # "<Class>.<function>": the names it sets again
 var _more := false     # this round found something new
 var _saying := false    # the last round, which says what is wrong and keeps what it wrote
 var _mute := 0          # a loop's first time round
+var _failed := false    # something was wrong, said or not
 var _said := {}
 
 var _cls := ""          # the script whose function is being read
@@ -46,6 +47,8 @@ var _rest: Array = []   # those after the one being read, in its block
 var _whole := {}        # what that one does, where it is a call alone: `slots.remove_at(0)`
 var _at_line := 0       # ...and which it is, counted
 var _erasing := false   # ...it only takes some out
+var _taking := 0        # ...or the element this local names
+var _after: Array = []  # what is written after the statement being read
 var _into := {}         # what is being put somewhere goes there: {op, list, to}, the list's place and its own
 var _twice: PurrLowerTwice   # what is in two places
 var _skip := {}         # a line that is done already: `by[id] = slot`, where `slot` was put there as it was made
@@ -414,6 +417,7 @@ func _fact(what: String) -> void:
 
 
 func _err(at: Dictionary, code: String, message: String) -> void:
+	_failed = true
 	if not _saying or _mute > 0:
 		return
 	var once := "%s:%d:%d:%s" % [lower._file, at.get("line", 0), at.get("col", 1), code]
@@ -599,7 +603,7 @@ func _changed(path: String, line: int) -> void:
 				_lose(b, line, "changed")
 			if b.kind == "alias" and _meets(path, b.path):
 				b.touched = _at_line
-			if b.get("adding", "") != "" and _covers(b.adding, path) and b.adding.count("/") == deep and not _erasing:
+			if b.get("adding", "") != "" and _covers(b.adding, path) and b.adding.count("/") == deep and not (_taking == b.one if b.has("one") else _erasing):
 				b.added = true
 			if b.has("reads"):
 				b.loose = b.loose or b.reads.any(func(read): return _meets(path, read)) or b.ending and path.ends_with("[]") and _covers(path, b.path)
@@ -643,12 +647,19 @@ func _block(stmts: Array) -> Array:
 	_scopes.append({})
 	_twice.rests.push_back({"depth": _scopes.size() - 1, "lines": []})
 	var asked: int = _twice.asking.size()
-	for i in stmts.size():
+	var i := 0
+	while i < stmts.size():
 		_rest = stmts.slice(i + 1)
+		var lines := _always_runs(stmts[i], _rest)
+		if not lines.is_empty():
+			stmts = lines + _rest
+			i = 0
+			continue
 		_twice.rests.back().lines = _rest
 		_statement(stmts[i])
 		if not _done:
 			_twice.settle()
+		i += 1
 	_twice.rests.pop_back()
 	_twice.asking.resize(asked)
 	_scopes.pop_back()
@@ -680,7 +691,7 @@ func _statement(s: Dictionary) -> void:
 			_unseen(func(_to): return true)
 			for scope in _scopes:   # whatever ran meanwhile may have moved anything
 				for b in scope.values():
-					if b.kind == "alias" and not b.path.begins_with("@"):
+					if b.kind == "alias" and not b.path.begins_with("@") and not (b.name == "@in" and not b.path.contains("/[")):
 						_gone[b.id] = {"line": s.line, "why": "moved"}
 					elif b.has("names") and not b.names.path.begins_with("@"):
 						_gone[-b.id] = {"line": s.line, "why": "moved"}
@@ -704,27 +715,34 @@ func _statement(s: Dictionary) -> void:
 			_return(s)
 		"break", "continue":
 			if not _loops.is_empty():
-				_loops.back().append(_gone.duplicate())
+				_loops.back().ends.append(_gone.duplicate())
+				if s.k == "break":
+					_loops.back().ends.back().erase(_loops.back().over)
 			_done = true
 			_out.append(s)
 		_:
 			_out.append(s)
+	_out.append_array(_after)
+	_after = []
 
 
 func _if(s: Dictionary) -> void:
 	var ends := []
 	var branches := []
+	var over := false   # (none of the branches after one that always runs does)
 	var asked: int = _twice.asking.size()
 	var left := asked   # (those before that left: `if s.count < 3: continue`, whose answer was no for all that comes after)
 	for br in s.branches:
 		var c := _truth(br[0])
+		var known := _known(br[0], c)
 		var otherwise := _gone.duplicate()
 		_twice.ask(br[0], false)
 		branches.append([c, _block(br[1])])
-		if not _done:
+		if not _done and not over and known >= 0:
 			ends.append(_gone)
 		elif ends.is_empty():
 			left += 1
+		over = over or known > 0
 		_done = false
 		_gone = otherwise
 		_twice.asking.pop_back()
@@ -732,11 +750,49 @@ func _if(s: Dictionary) -> void:
 	var other = null
 	if s.else_body != null:
 		other = _block(s.else_body)
-	if not _done:
+	if not _done and not over:
 		ends.append(_gone)
 	_twice.asking.resize(left)
 	_out.append(s.merged({"branches": branches, "else_body": other}, true))
 	_join(ends)
+
+
+# What `if slots.has(s):` does where it always does: the lines are then as good as those around it, whose locals they
+# share. `rest`: the ones after it. [] for any other line
+func _always_runs(s: Dictionary, rest: Array) -> Array:
+	if s.k != "if" or _known(s.branches[0][0]) <= 0:
+		return []
+	var lines: Array = s.branches[0][1]
+	var clash := func(line): return line.k in ["return", "break", "continue"] or line.has("name") and _names(rest, line.name)
+	return [] if lines.any(clash) else lines
+
+
+static func _names(lines: Array, name: String) -> bool:
+	return lines.any(func(line): return line.get("name", "") == name or PurrLowerOrder.names_in(line).has(name))
+
+
+# Whether a test, written as `c`, is always (1) or never (-1) true: `slots.has(s)`, where `s` names one of them, and
+# `at >= 0`, where `at` is `slots.find(s)`
+func _known(e: Dictionary, c := {}) -> int:
+	c = _bare(c) if not c.is_empty() else {"k": ""}
+	if c.k == "bool":
+		return 1 if c.value else -1
+	e = _bare(e)
+	if e.k == "unary" and e.op in ["not", "!"]:
+		return -_known(e.e, c.get("e", {}))
+	if e.k == "call" and e.callee.k == "attr" and e.callee.name == "has" and e.args.size() == 1 and e.args[0].k == "name" and _look(e.args[0].id).get("kind", "") == "alias":
+		return 0 if _element_named(e.args[0], _quiet(e.callee.obj).n).is_empty() else 1
+	if e.k != "binary" or not e.op in [">=", "!=", ">", "<", "=="]:
+		return 0
+	var l := _bare(e.l)
+	if l.k != "name" or _look(l.id).get("which", 0) == 0:
+		return 0
+	match e.op + _number(e.r, {}):
+		">=0", "!=end-1", ">end-1":
+			return 1
+		"<0", "==end-1":
+			return -1
+	return 0
 
 
 func _match(s: Dictionary) -> void:
@@ -780,17 +836,18 @@ func _join(ends: Array) -> void:
 	_twice.keep(PurrLowerTwice.joined(ends))
 
 
-# A loop's body read twice, the second time with what the first lost. `turn`: which loop it is, where each turn has another element
-func _loop(body: Callable, turn := 0) -> void:
+# A loop's body read twice, the second time with what the first lost. `turn`: which loop it is, where each turn has another
+# element. `over`: the local that stands for what it goes over, which a turn after `break` never asks for
+func _loop(body: Callable, turn := 0, over := 0) -> void:
 	var began := _gone.duplicate()
 	var writing := _out
 	for again in 2:
-		_loops.append([])
+		_loops.append({"ends": [], "over": over})
 		_mute += 1 - again
 		_out = []
 		body.call()
 		_mute -= 1 - again
-		var ends: Array = _loops.pop_back()
+		var ends: Array = _loops.pop_back().ends
 		ends.append(began.duplicate())
 		if not _done:
 			ends.append(_gone)
@@ -825,7 +882,7 @@ func _var(s: Dictionary) -> void:
 		b["which"] = r.get("which", 0)
 		_out.append(s if s.value == null else s.merged({"value": r.n}, true))
 		return
-	if not _changes(t) or r.cat in ["fresh", "null", "shared", "picked"]:
+	if not (_changes(t) or types.has(t) and r.cat in ["place", "own"] and r.path.contains("/") and _sought(_rest, s.name)) or r.cat in ["fresh", "null", "shared", "picked"]:
 		var none: bool = r.cat == "null" and types.has(t)
 		if none or r.none:
 			_fact("null:" + slot)
@@ -964,6 +1021,59 @@ func _sets_on(body: Array, names: Dictionary) -> bool:
 		elif _sets(s, names) and not body.back().k in ["break", "return"]:
 			return true
 	return false
+
+
+# Whether lines take something out of the dictionary `root`, themselves or by what they call. `but`: other than by a key
+# that comes from one of these names (`by_id.erase(s.id)`). `ends`: what ends the loop they are in, after which it looks no more
+func _empties(node: Variant, root: String, but := {}, ends := ["break", "return"], seen := {}) -> bool:
+	if node is Array:
+		return not (not node.is_empty() and node.back() is Dictionary and node.back().get("k", "") in ends) and node.any(func(one): return _empties(one, root, but, ends, seen))
+	if not node is Dictionary:
+		return false
+	var from := func(e: Variant) -> bool: return PurrLowerOrder.names_in(e).keys().any(func(name): return but.has(name))
+	match node.get("k", ""):
+		"var":
+			if node.value != null and from.call(node.value):
+				but[node.name] = true
+		"for", "while":
+			ends = ends.filter(func(k): return k != "break")
+		"call":
+			if node.callee.k == "attr" and node.callee.name in ["erase", "clear"] and _root(node.callee.obj) == root:
+				return node.callee.name == "clear" or not from.call(node.args)
+			var handed: Array = node.args.map(from)
+			if _in_calls(node, seen, func(body): return _empties(body, root, _params_of(body, handed), [], seen)):
+				return true
+	return node.values().any(func(one): return (one is Array or one is Dictionary) and _empties(one, root, but, ends, seen))
+
+
+# The parameters of the function of these lines that are `handed` one of those asked for
+func _params_of(body: Array, handed: Array) -> Dictionary:
+	var out := {}
+	for c in _scripts.values():
+		for f in c.funcs:
+			if is_same(f.body, body):
+				for i in mini(f.params.size(), handed.size()):
+					if handed[i]:
+						out[f.params[i].name] = true
+	return out
+
+
+# Whether nothing would be wrong with what `line` reads, which is then as if it was never read
+func _would(line: Callable) -> bool:
+	var failed := _failed
+	var kept := [_gone.duplicate(), _out, _trail.size(), _done]
+	_failed = false
+	_out = []
+	_mute += 1
+	line.call()
+	_mute -= 1
+	var fine := not _failed
+	_failed = failed
+	_gone = kept[0]
+	_out = kept[1]
+	_trail.resize(kept[2])
+	_done = kept[3]
+	return fine
 
 
 # Whether `asked` is so of the body of a function `node` calls, each once: its script's own of the name, or any script's
@@ -1168,13 +1278,19 @@ func _assign_local(s: Dictionary, b: Dictionary, v: Dictionary) -> void:
 	_out.append(s.merged({"target": on, "value": value}, true))
 
 
-func _for(s: Dictionary) -> void:
+# `how`: `copy`, over a copy of what it is over, whose elements the loop only reads; `each`, over `slots` for
+# `slots.duplicate()`, whose lines take out none but the one they are at: the next one is then where that was
+func _for(s: Dictionary, how := "") -> void:
 	var iter: Dictionary = s.iter
 	var values := {}
-	if iter.k == "call" and iter.callee.k == "attr" and iter.callee.name == "values" and iter.args.is_empty():
+	var made: String = iter.callee.name if iter.k == "call" and iter.callee.k == "attr" and iter.args.is_empty() else ""
+	if how != "copy" and made in ["values", "duplicate"]:
 		values = _rw(iter.callee.obj)
-		if not (values.t.begins_with("Dictionary[") and _changes(values.t) and values.cat in ["place", "own"]):
+		if not values.cat in ["place", "own"] or not values.t.begins_with("Dictionary[" if made == "values" else "Array[") or not _changes(values.t) and (made == "values" or _held(values.t).is_empty() or not _sought(s.body, s.name)):
 			values = {}
+		elif made == "duplicate" and how == "":
+			_for(s, "each" if _would(func(): _for(s, "each")) else "copy")
+			return
 	var r: Dictionary = values if not values.is_empty() else _rw(iter)
 	var g := PurrLower.parse_generic(r.t)
 	var elem: String = "" if g.is_empty() else (g[1] if g.size() == 2 or values.is_empty() else g[2])
@@ -1183,8 +1299,18 @@ func _for(s: Dictionary) -> void:
 		elem = type
 	var slot := "%s:%d:%s" % [_key, s.line, s.name]
 	# (One whose lines put another array there goes on over the one it began with: a copy, which PurrLowerCtx._looped_over keeps)
-	var by_place: bool = _changes(elem) and r.cat in ["place", "own"] and not (r.n.k in ["name", "attr"] and _sets_on(s.body, {_root(r.n): true}))
+	var by_place: bool = how != "copy" and r.cat in ["place", "own"] and (_changes(elem) or not _held(elem).is_empty() and _sought(s.body, s.name)) \
+			and (how == "each" or not (r.n.k in ["name", "attr"] and _sets_on(s.body, {_root(r.n): true})))
+	# (`values()` is an array of its own, which still has what the loop takes out of the dictionary)
+	if by_place and made == "values" and not values.is_empty() and _empties(s.body, _root(r.n)):
+		if _would(func(): _for(s, "copy")):
+			_for(s, "copy")
+			return
+		var other := _empties(s.body, _root(r.n), {s.name: true})
+		if other:
+			_err(s, "PGD0125", "This loop changes what it goes over and may take another out of `%s` than `%s`, which Godot still gets to and the match no longer has. Take it out after the loop." % [PurrLowerOrder.text(iter.callee.obj), s.name])
 	var at := "%s__at%d" % [s.name.trim_prefix("@"), s.line]
+	var before := [_gone.duplicate(), _out.size(), _trail.size()]
 	var list: Dictionary = _steady(r.n, s, [100]) if by_place else r.n
 	var written := {}
 	if by_place:
@@ -1192,14 +1318,22 @@ func _for(s: Dictionary) -> void:
 	_scopes.append({})
 	var all := _bind("@all", "shared", "", "")   # what is looped over, where it is a copy: a turn of the loop may change it
 	all.path = ""
-	all.also = _copied(r)
+	all.also = [r.path + "/[]"] if not by_place and _changes(elem) and r.cat in ["place", "own"] else _copied(r)
+	var over := _bind("@in", "alias", "", "")   # ...and where it is, which one may move
+	over.path = r.path if r.cat in ["place", "own"] else ""
+	over["loose"] = true
+	over["touched"] = 0
+	var on := [true]   # (whether every turn of it finds it there)
 	_ids += 1
 	var turn := _ids
 	_twice.rests.push_back({"depth": _scopes.size() - 2, "lines": s.body})
 	all["adding"] = r.path + "/[]" if by_place and not values.is_empty() else ""
 	all["added"] = false
+	if how == "each":
+		all["one"] = -1
 	_loop(func():
 		_scopes.append({})
+		on[0] = on[0] and not _gone.has(over.id)
 		if by_place:
 			var b := _bind(s.name, "alias", elem, slot)
 			var key := {"k": "name", "id": at, "line": s.line, "col": s.col}
@@ -1210,6 +1344,9 @@ func _for(s: Dictionary) -> void:
 			b.loose = true
 			b["list"] = list
 			b["turn"] = turn
+			if how == "each":
+				b["back"] = key
+				all.one = b.id
 			if _gone.has(all.id):
 				_gone[b.id] = _gone[all.id]
 			var body := [{"k": "data_alias", "name": s.name, "node": b.node, "line": s.line, "col": s.col}] + _block(s.body)
@@ -1230,9 +1367,22 @@ func _for(s: Dictionary) -> void:
 			elif kind == "plain" and (r.t == "int" or iter.k == "call" and iter.callee.k == "name" and iter.callee.id == "range"):
 				b["turn"] = turn   # (a number, another each turn)
 			written["s"] = s.merged({"iter": r.n, "type": type, "body": _block(s.body)}, true)
-		_scopes.pop_back(), turn)
+		_scopes.pop_back(), turn, over.id)
 	_twice.rests.pop_back()
 	_scopes.pop_back()
+	if how == "each" and (all.added or not on[0]):
+		_err(s, "PGD0125", "What this loop does may put another array where `%s` is, or change which are in it." % PurrLowerOrder.text(iter.callee.obj))
+	elif by_place and not on[0]:
+		# `for s in rows[0].items:`, whose lines take that row out: Godot goes on over the array it began with
+		_gone = before[0]
+		_out.resize(before[1])
+		_trail.resize(before[2])
+		if _would(func(): _for(s, "copy")):
+			_for(s, "copy")
+			return
+		_err(s, "PGD0125", "This loop changes the `%s`s of `%s`, and its lines may put another there, which the match would go on with. Do that after the loop." % [_shown(elem), PurrLowerOrder.text(iter)])
+	elif not on[0]:
+		written.s["keeps"] = PurrLowerOrder.text(iter)
 	_out.append(written.s)
 
 
@@ -1254,6 +1404,17 @@ func _return(s: Dictionary) -> void:
 		_out.append(s)
 		return
 	_out.append(s.merged({"value": _stored(r, s.value, _facts.has("null:" + _key))}, true))
+
+
+# Whether lines look for this very object: `slots.erase(s)`, `slots.find(s)`
+static func _sought(node: Variant, name: String) -> bool:
+	if node is Array:
+		return node.any(func(one): return _sought(one, name))
+	if not node is Dictionary:
+		return false
+	if node.get("k", "") == "call" and node.callee.k == "attr" and node.callee.name in ["erase", "find", "has"] and node.args.size() == 1 and node.args[0].k == "name" and node.args[0].id == name:
+		return true
+	return node.values().any(func(one): return (one is Array or one is Dictionary) and _sought(one, name))
 
 
 # ---------------------------------------------------------------------------
@@ -2124,8 +2285,12 @@ func _of_list(e: Dictionary, o: Dictionary) -> Dictionary:
 		_twice.shifted(o.path)
 	if name in PurrLower.MUTATING_METHODS and not (name == "assign" and o.via.is_empty() and data) and not mine:
 		_erasing = name in ["erase", "clear"]
+		if which.has("back") and e == _whole:   # (the loop goes on with the one that comes in its place)
+			_taking = which.id
+			_after = [{"k": "assign", "op": "-=", "target": which.back, "value": {"k": "num", "text": "1", "is_float": false, "line": e.line, "col": e.col}, "line": e.line, "col": e.col}]
 		_written(o, e, true)
 		_erasing = false
+		_taking = 0
 	if not data:
 		var plain := []
 		for a in e.args:

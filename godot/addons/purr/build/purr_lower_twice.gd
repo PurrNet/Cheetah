@@ -131,8 +131,8 @@ func put(r: Dictionary, at: Dictionary, message: String) -> bool:
 
 # Whether it may be one that is in two places already
 func _clashes(d: Dictionary) -> bool:
-	if d.to != "" and not d.place.contains("[]") and PurrLowerData._covers(d.place, d.to):
-		return true   # in itself
+	if d.to.count("/") > d.place.count("/") and not d.place.contains("[]") and PurrLowerData._covers(d.place, d.to):
+		return true   # in itself (`slots.append(slots[0])` is beside it)
 	return all().values().any(func(other): return other.to != "" and PurrLowerData._meets(other.to, d.place) or PurrLowerData._meets(other.place, d.place) and not _apart(other, d))
 
 

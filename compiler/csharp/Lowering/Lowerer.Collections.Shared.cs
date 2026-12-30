@@ -409,7 +409,10 @@ namespace PurrNet.Cheetah.CSharp
             var from = KeptAt(place);
             // `var all = hand; last = all;`: the place's own list, by a name
             bool named = list && place is IdentifierNameSyntax by && model.GetSymbolInfo(by).Symbol is ILocalSymbol of && !Reassigned(of) && NamesPlace(of) is ExpressionSyntax kept
-                && GivenAnother(kept, DataEvents(body.FirstAncestorOrSelf<MemberDeclarationSyntax>())).Count == 0;
+                && of.DeclaringSyntaxReferences[0].GetSyntax() is SyntaxNode made && !GivenAnother(kept, DataEvents(body.FirstAncestorOrSelf<MemberDeclarationSyntax>())).Any(e => NamesOf(of, made).Any(use => MayComeBefore(e.Node, made, use)));
+            // (`var all = hand; last = all; hand = new List<int>();`)
+            if (named && HandedOver(value))
+                return false;
             if (named)
                 from = KeptAt(NamesPlace((ILocalSymbol)model.GetSymbolInfo(place).Symbol));
             var root = model.GetSymbolInfo(ChainThrough(place).Last()).Symbol;
@@ -469,7 +472,7 @@ namespace PurrNet.Cheetah.CSharp
         SyntaxNode ToldApart(SyntaxNode body, SyntaxNode store, (ISymbol Of, int Level) from, ISymbol root, (ISymbol Of, int Level) at)
         {
             var declared = (root as ILocalSymbol)?.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
-            if (GivenNext(store, from.Of))
+            if (GivenNext(store, from.Of, root))
                 return null;
             var changes = ChangedPlaces(body).Where(change => !store.Span.Contains(change.Node.Span) || !change.Node.Span.Contains(store.Span)).ToList();
             foreach (var (node, place, set) in changes)
@@ -507,17 +510,29 @@ namespace PurrNet.Cheetah.CSharp
             return false;
         }
 
-        // `rows.Add(row); row = new List<int>();`: the local is another list before anything else reads it.
-        bool GivenNext(SyntaxNode store, ISymbol local)
+        // Whether `use`, a later line, runs after `node` for no one value of the local that `declared` makes: it is in another
+        // branch, or `node` is in one that ends the turn the local is of (`if (it.count == 0) { items.Remove(it); continue; }`).
+        static bool NeverAfter(SyntaxNode use, SyntaxNode node, SyntaxNode declared)
         {
+            if (node.Ancestors().Any(loop => IsLoop(loop) && loop.Span.Contains(use.Span) && !loop.Span.Contains(declared.Span)))
+                return false;
+            return Apart(use, node) || node.Ancestors().OfType<BlockSyntax>().TakeWhile(b => !b.Span.Contains(use.Span)).Any(b => b.Statements.LastOrDefault() is ContinueStatementSyntax or BreakStatementSyntax
+                && b.Ancestors().FirstOrDefault(of => IsLoop(of) || of is SwitchStatementSyntax && b.Statements.Last() is BreakStatementSyntax) is SyntaxNode left && IsLoop(left) && left.Span.Contains(declared.Span));
+        }
+
+        // `rows.Add(row); row = new List<int>();`: the local, or the field, is another list before anything else reads it,
+        // itself, by `name`, another one it is stored by, or in a method that is called.
+        bool GivenNext(SyntaxNode store, ISymbol local, ISymbol name)
+        {
+            bool reads(IdentifierNameSyntax id) => model.GetSymbolInfo(id).Symbol is ISymbol read && (Same(read, local) || Same(read, name) || IsKeptOutside(local) && read is IMethodSymbol { DeclaringSyntaxReferences: { Length: > 0 } });
             if (!(store.FirstAncestorOrSelf<StatementSyntax>() is StatementSyntax line) || !(line.Parent is BlockSyntax block))
                 return false;
             foreach (var next in block.Statements.Skip(block.Statements.IndexOf(line) + 1))
             {
                 if (next is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax set } && set.IsKind(SyntaxKind.SimpleAssignmentExpression) && Strip(set.Left) is IdentifierNameSyntax id
                     && Same(model.GetSymbolInfo(id).Symbol, local))
-                    return !set.Right.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(read => Same(model.GetSymbolInfo(read).Symbol, local));
-                if (next.Under<IdentifierNameSyntax>().Any(read => Same(model.GetSymbolInfo(read).Symbol, local)))
+                    return !set.Right.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(reads);
+                if (next.Under<IdentifierNameSyntax>().Any(reads))
                     return false;
             }
             return false;

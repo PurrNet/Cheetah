@@ -51,10 +51,11 @@ function isGames(node: ts.Node): boolean {
     return !file.isDeclarationFile && !OWN_FILE.test(file.fileName) && !/[\\/]node_modules[\\/]/.test(file.fileName);
 }
 
-/** What a variable names (Classes.named). `each`: one of those in `of`, which a loop goes over. */
+/** What a variable names (Classes.named). `each`: one of those in `of`, which a loop goes over, or a copy of that: `for (const slot of [...this.bag])`. */
 export interface NamedPlace {
     readonly of: ts.Expression;
     readonly each: boolean;
+    readonly copied?: boolean;
 }
 
 /** The name @purrnet/cheetah exports `symbol` as, or undefined for a symbol of anything else. */
@@ -778,9 +779,18 @@ export class Classes {
         const whole = ts.isBindingElement(made) ? made.parent.parent : made;
         if (!ts.isVariableDeclaration(whole)) return null;
         const loop = whole.parent.parent;
-        if (ts.isForOfStatement(loop)) return { of: loop.expression, each: true };
+        if (ts.isForOfStatement(loop)) {
+            const copied = this.copiedList(loop.expression);
+            return copied ? { of: copied, each: true, copied: true } : { of: loop.expression, each: true };
+        }
         const of = whole === made && made.initializer ? this.heldAt(made.initializer) : null;
         return of && { of, each: false };
+    }
+
+    /** The list that `[...this.bag]` or `this.bag.slice()` copies, where a place keeps it. */
+    private copiedList(e: ts.Expression): ts.Expression | null {
+        const of = copyOf(e);
+        return of && this.checker.isArrayType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(of))) && this.heldAt(of) ? of : null;
     }
 
     /** The place that keeps the object `e` gives: a variable, a field, an element, a list's `find(...)` or a Map's `get(...)`. Null for a new object, and one of several places'. */
@@ -3170,6 +3180,14 @@ export const CONTAINER_CHANGES = new Set(["push", "pop", "shift", "splice", "sor
     "addBox", "addGrid", "addSphere", "addCylinder", "append", "weld", "recalculateNormals", "recalculateTangents", "transform", "flipWinding"]);
 
 /** The page has a struct as an object, which has these two names itself. */
+/** What `[...this.bag]` or `this.bag.slice()` copies. */
+export function copyOf(e: ts.Expression): ts.Expression | null {
+    while (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = e.expression;
+    const [first, more] = ts.isArrayLiteralExpression(e) ? e.elements : [];
+    if (first) return !more && ts.isSpreadElement(first) ? first.expression : null;
+    return ts.isCallExpression(e) && !e.arguments.length && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "slice" ? e.expression.expression : null;
+}
+
 function keptByJavaScript(name: string, field: string): string {
     return `Rename ${name}.${field}: a JavaScript object keeps the name ${field}. Use another, like ${field === "constructor" ? "maker" : "proto"}.`;
 }

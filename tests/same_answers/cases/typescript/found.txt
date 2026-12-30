@@ -602,13 +602,13 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.byRow.get(1)!; r.push(1); this.rows(); this.byRow.delete(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
 }
 
-### OwnCallObj: refused PTS0002
+### OwnCallObj
 class ItGem { v: i32 = 1; }
 class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
 export class It extends Simulated {
     out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
     at: i32 = 9;
-    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const s = this.by.get(4)!; s.count += 1; this.out.push(`${this.by.get(4)!.count}`); this.by.delete(4); s.count += 1; this.out.push(`${s.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const s = this.by.get(4)!; s.count += 1; this.out.push(`${this.by.get(4)!.count}`); this.by.delete(4); s.count += 1; this.out.push(`${s.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.size} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
 }
 
 ### PutCall: refused PTS0002

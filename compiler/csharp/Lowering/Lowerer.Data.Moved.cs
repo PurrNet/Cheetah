@@ -245,6 +245,13 @@ namespace PurrNet.Cheetah.CSharp
             var local = Strip(value) is IdentifierNameSyntax id ? model.GetSymbolInfo(id).Symbol as ILocalSymbol : null;
             if (GivenUp(value, place, local) is not StatementSyntax next || Shifts(line, place))
                 return false;
+            // (`last = hand; hand.Add(9); hand = new List<int>();`: the 9 is in both)
+            if (!copied && IsShared(model.GetTypeInfo(place).Type))
+            {
+                var (scope, uses) = (line.Ancestors().OfType<MemberDeclarationSyntax>().First(), next.Under<IdentifierNameSyntax>().Take(1).ToList());
+                if (ChangedIn(scope, line, KeptAt(place), uses) != null || local != null && NamesPlace(local) is ExpressionSyntax named && ChangedIn(scope, line, KeptAt(named), uses) != null)
+                    return false;
+            }
             // (`spare = items; items = items.Where(...).ToList();`: those kept are in both)
             if (next is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax given } && model.GetTypeInfo(place).Type is ITypeSymbol list && IsShared(list) && (HoldsChanged(list) || Shares(Within(list, 1)))
                 && model.GetSymbolInfo(place).Symbol is ISymbol of0 && given.Right.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(name => Same(model.GetSymbolInfo(name).Symbol, of0)))

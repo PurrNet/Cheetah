@@ -25,23 +25,29 @@ namespace PurrNet.Cheetah.CSharp
     public sealed partial class Lowerer
     {
         static SentMessages TakenOutOfLists(Reading reading) =>
-            DataPass(reading, n => n is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Remove" or "RemoveAt" or "RemoveAll" or "Find" or "First" or "FirstOrDefault" } } }, (planner, member, change) => planner.TakenOut(member, change), changed: false);
+            DataPass(reading, n => n is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Remove" or "RemoveAt" or "RemoveAll" or "Find" or "First" or "FirstOrDefault" } } }
+                || n is AssignmentExpressionSyntax { Left: ElementAccessExpressionSyntax, Right: BaseObjectCreationExpressionSyntax }, (planner, member, change) => planner.TakenOut(member, change), changed: false);
 
         void TakenOut(MethodDeclarationSyntax member, Action<Rewrite> change)
         {
             var done = new HashSet<SyntaxNode>();
             foreach (var loop in member.Under<ForEachStatementSyntax>())
-                if (CopyLoop(loop, change) is SyntaxNode removed)
-                    done.Add(removed);
+                done.UnionWith(CopyLoop(loop, change));
             foreach (var s in member.Under<ExpressionStatementSyntax>())
                 if (!done.Contains(s))
                     TakenAt(member, s, change);
         }
 
-        // `items.Remove(it);`, `items.RemoveAt(i);`: the list, where it is one of a data class.
+        // `items.Remove(it);`, `items.RemoveAt(i);`, `items[i] = other;`: the list, where it is one of a data class.
         ExpressionSyntax RemovedFrom(ExpressionStatementSyntax s, out ExpressionSyntax argument)
         {
             argument = null;
+            if (s.Expression is AssignmentExpressionSyntax set && set.IsKind(SyntaxKind.SimpleAssignmentExpression) && Strip(set.Left) is ElementAccessExpressionSyntax put && put.ArgumentList.Arguments.Count == 1
+                && IsCollection(model.GetTypeInfo(put.Expression).Type, "List") && IsDataClass(model.GetTypeInfo(put).Type) && Strip(set.Right) is BaseObjectCreationExpressionSyntax)
+            {
+                argument = Strip(put.ArgumentList.Arguments[0].Expression);
+                return Strip(put.Expression);
+            }
             if (!(s.Expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Remove" or "RemoveAt" } } } on } call) || call.ArgumentList.Arguments.Count != 1
                 || !IsCollection(model.GetTypeInfo(on.Expression).Type, "List") || !IsDataClass(((INamedTypeSymbol)model.GetTypeInfo(on.Expression).Type).TypeArguments[0]))
                 return null;
@@ -59,7 +65,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (named == null)
                     return;
             }
-            else if (argument is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && IsDataClass(local.Type))
+            else if (argument is IdentifierNameSyntax id && !(s.Expression is AssignmentExpressionSyntax) && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && IsDataClass(local.Type))
             {
                 named = local;
                 if (BoundTo(local) is ElementAccessExpressionSyntax place && !Reassigned(local) && FoundList(local, model) == null)
@@ -74,7 +80,7 @@ namespace PurrNet.Cheetah.CSharp
                     return;
                 }
             }
-            else if (s.Expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "RemoveAt" } } } })
+            else if (s.Expression is AssignmentExpressionSyntax || s.Expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "RemoveAt" } } } })
             {
                 // The local that names the element at that number
                 named = member.Under<VariableDeclaratorSyntax>().Where(v => v.SpanStart < s.SpanStart).Select(v => model.GetDeclaredSymbol(v) as ILocalSymbol).LastOrDefault(l => l != null && IsDataClass(l.Type) && !Reassigned(l)
@@ -125,7 +131,7 @@ namespace PurrNet.Cheetah.CSharp
         bool TakenAfter(ILocalSymbol named, ExpressionStatementSyntax s, string says, string number, List<Rewrite> changes)
         {
             var declared = named.DeclaringSyntaxReferences[0].GetSyntax();
-            var after = NamesOf(named, declared).Where(use => use.SpanStart > s.Span.End).ToList();
+            var after = NamesOf(named, declared).Where(use => use.SpanStart > s.Span.End && !NeverAfter(use, s, declared)).ToList();
             string before = "";
             // (Taken out as it is named, `var it = items[0]; items.RemoveAt(0);`: its own already)
             bool own = number == null && IsTakenOut(named) && NextLine(declared) == s;
@@ -152,11 +158,12 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // `foreach (var i in items.ToList())`, or over a local made so on the line before, that removes the one it is at: a
-        // loop by number that goes back one where it does. The removal, where it is read so.
-        SyntaxNode CopyLoop(ForEachStatementSyntax loop, Action<Rewrite> change)
+        // loop by number that goes back one where it does. The removals, of which one runs, where it is read so.
+        IEnumerable<SyntaxNode> CopyLoop(ForEachStatementSyntax loop, Action<Rewrite> change)
         {
+            var none = Enumerable.Empty<SyntaxNode>();
             if (!(model.GetDeclaredSymbol(loop) is ILocalSymbol each) || !IsDataClass(each.Type))
-                return null;
+                return none;
             var over = Strip(loop.Expression);
             StatementSyntax made = null;
             if (over is IdentifierNameSyntax copy && model.GetSymbolInfo(copy).Symbol is ILocalSymbol kept && BoundTo(kept) is ExpressionSyntax bound && kept.DeclaringSyntaxReferences[0].GetSyntax() is var declared
@@ -189,28 +196,27 @@ namespace PurrNet.Cheetah.CSharp
                 copied = true;
             }
             if (!copied || !IsPlace(over) || !Calm(over) || !IsPlainIndex(over) || !IsCollection(model.GetTypeInfo(over).Type, "List"))
-                return null;
+                return none;
             var removals = loop.Statement.DescendantNodesAndSelf().OfType<ExpressionStatementSyntax>().Where(s => RemovedFrom(s, out var what) is ExpressionSyntax list && SamePlace(list, over) && what is IdentifierNameSyntax id && Same(model.GetSymbolInfo(id).Symbol, each)).ToList();
-            if (removals.Count != 1 || removals[0].Ancestors().TakeWhile(a => a != loop).Any(a => IsLoop(a) || a is AnonymousFunctionExpressionSyntax))
-                return null;
+            if (removals.Count == 0 || removals.Any(r => r.Ancestors().TakeWhile(a => a != loop).Any(a => IsLoop(a) || a is AnonymousFunctionExpressionSyntax)) || removals.Where((r, i) => removals.Take(i).Any(before => !NeverAfter(r, before, loop))).Any())
+                return none;
             // Nothing else in the loop moves the list, or changes what a test reads
             var holders = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             ArgumentSyntax worked = null;
             PlaceSymbols(over, holders, holders, ref worked);
             StudyData();
             var data = ((INamedTypeSymbol)each.Type).OriginalDefinition;
-            var events = DataEvents(loop.Statement).Where(e => e.Node != removals[0].Expression).ToList();
+            var events = DataEvents(loop.Statement).Where(e => !removals.Any(r => e.Node == r.Expression)).ToList();
             if (worked != null || events.Any(e => MayMove(e, holders, holders, holders, true)))
-                return null;
+                return none;
             var read = new HashSet<ISymbol>(tests.SelectMany(t => t.ExpressionBody.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().Where(n => !(Chain(n.Parent is MemberAccessExpressionSyntax m && m.Name == n ? m : n).Last() is IdentifierNameSyntax first && Same(model.GetSymbolInfo(first).Symbol, ParameterOf(t, model)))).Select(n => model.GetSymbolInfo(n).Symbol)).Where(s => s != null), SymbolEqualityComparer.Default);
             if (tests.Count > 0 && (tests.Any(t => !Calm(t.ExpressionBody) && !ChainQuiet(t.ExpressionBody, lambdas: true)) || events.Any(e => e.Of.Any(o => WithinData(data, o)) && !e.Through.Contains(each, SymbolEqualityComparer.Default))
                 || Writes(loop.Statement).Any(w => Chain(w).Any(part => read.Contains(model.GetSymbolInfo(part).Symbol)))))
-                return null;
+                return none;
             string number = FoundName(loop, each.Name + "At"), list = over.ToString();
             var changes = new List<Rewrite>();
-            var none = TakenAfter(each, removals[0], list + ".RemoveAt(" + number + ");", number, changes);
-            if (!none)
-                return null;
+            if (!removals.All(r => TakenAfter(each, r, list + ".RemoveAt(" + number + ");", number, changes)))
+                return none;
             if (made != null)
                 changes.Add(new Rewrite(made.Span));
             changes.Add(new Rewrite(TextSpan.FromBounds(loop.ForEachKeyword.SpanStart, loop.CloseParenToken.Span.End)).Write("for (int " + number + " = 0; " + number + " < " + list + ".Count; " + number + "++)", TextSpan.FromBounds(loop.ForEachKeyword.SpanStart, loop.CloseParenToken.Span.End)));
@@ -218,7 +224,7 @@ namespace PurrNet.Cheetah.CSharp
             NameEach(loop, "var " + each.Name + " = " + list + "[" + number + "];" + asked, changes);
             foreach (var r in changes)
                 change(r);
-            return removals[0];
+            return removals;
         }
 
         // A test's text, of the element by another name.

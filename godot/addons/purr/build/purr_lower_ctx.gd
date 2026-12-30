@@ -1036,15 +1036,26 @@ func _counted_loop(s: Dictionary, args: Array, counted: Array, pad: String, out:
 # What `for tag in tags:` goes through. Godot goes on through the array it began with where the body, or a function it
 # calls, sets `tags` to another, so that is kept
 func _looped_over(it: Dictionary, r: Array, s: Dictionary, pad: String, out: Array) -> Array:
-	if not PurrLower.by_reference(r[1]) or not it.k in ["name", "attr"]:
+	if it.k == "call" and it.callee.k == "attr" and it.callee.name == "duplicate" and PurrLower.by_reference(r[1]):
+		# (written as the array itself, which it is a copy of only where it is kept. A local may be another name for any)
+		var changed: Dictionary = lower.order.changed_in(s.body, fname)
+		var moves := func(name: String) -> bool: return changed.has(name) or locals.has(name) and not changed.is_empty()
+		return _kept_for(s, r, pad, out) if PurrLowerOrder.names_in(it.callee.obj).keys().any(moves) else r
+	var keeps: String = s.get("keeps", "")   # `rows[0].items`, where the lines take that row out
+	if not PurrLower.by_reference(r[1]) or keeps == "" and not it.k in ["name", "attr"]:
 		return r
 	var name := PurrLowerAliases._last(it)
 	var changes: int = lower.order.changed_in(s.body, fname).get(name, 0)
-	if changes & PurrLowerOrder.SET == 0:
+	if changes & PurrLowerOrder.SET == 0 and keeps == "":
 		return r
 	if changes & PurrLowerOrder.EDITED != 0:
-		err(s, "PGD0125", "The loop goes through `%s`, and what it does both sets `%s` to another and changes it. Loop over a copy: `for %s in %s.duplicate():`." % [_gd_text(it), name, s.name, _gd_text(it)])
+		err(s, "PGD0125", "The loop goes through `%s`, and what it does both %s and changes it. Loop over a copy: `for %s in %s.duplicate():`." % ([_gd_text(it), "sets `%s` to another" % name, s.name, _gd_text(it)] \
+				if keeps == "" else [keeps, "puts another there", s.name, keeps]))
 		return ["", ""]
+	return _kept_for(s, r, pad, out)
+
+
+func _kept_for(s: Dictionary, r: Array, pad: String, out: Array) -> Array:
 	var kept := _named_once("%s__in_%d" % [s.name, s.line])
 	out.append({"text": "%s%s %s = %s;" % [pad, lower.purr_of_ctx(r[1]), kept, r[0]], "line": s.line})
 	return [kept, r[1]]

@@ -730,7 +730,7 @@ func go() -> void:
 	scores.append(Score.new())
 	print("top_after_removal ", top[0].points, " ", top.size())
 
-### moved_break: refused PGD0124
+### moved_break
 class Slot:
 	var item := 1
 	var count := 2

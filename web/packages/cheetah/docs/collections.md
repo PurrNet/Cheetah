@@ -52,9 +52,9 @@ The methods that take a function take it written there, `items.filter(x => x > 3
 
 **A list, a map, a set or an object is in one place at a time.** A variable names the one that is there, as in TypeScript:
 `const hand = this.hand; hand.push(card);`, `const slot = this.bag[0]!; slot.count += 1;`. Give a second place a new one (`[]`,
-`new Map<K, V>()`), a copy (`[...this.items]`, `new Map(m)`, `{ ...slot }`), or the one that the first gives up on the next line:
-`this.chest.push(slot); this.bag.splice(0, 1);`. One that nothing changes, like a price, can be in many. One handed to a method
-is read there, never changed.
+`new Map<K, V>()`), a copy (`[...this.items]`, `new Map(m)`, `{ ...slot }`), or the one that the first gives up before anything
+changes it: `this.chest.push(slot); this.bag.splice(this.bag.indexOf(slot), 1);`. `for (const slot of [...this.bag])` can take out
+the one it is at. One that nothing changes, like a price, can be in many. One handed to a method is read there, never changed.
 
 To get one from a map or make it, put the new one there before anything else looks:
 `let row = this.rows.get(id); if (!row) { row = []; this.rows.set(id, row); } row.push(1);`.

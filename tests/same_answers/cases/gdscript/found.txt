@@ -256,6 +256,7 @@ var bag: Array[Slot] = []
 var by: Dictionary[int, Slot] = {}
 var nums: Array[int] = []
 var more: Array[int] = []
+var at := 1
 func go() -> void:
 	for i in 3:
 		var s := Slot.new()
@@ -713,7 +714,7 @@ func go() -> void:
 	bag[2].tags = t
 	print("t_self_other ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### n_self_after
+### n_self_after: refused PGD0124
 class Gem:
 	var v := 1
 class Slot:
@@ -824,7 +825,7 @@ func go() -> void:
 	print("p_fill_by ", s.count)
 	print("p_fill_by ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### set
+### set_back
 class Gem:
 	var v := 1
 class Slot:
@@ -847,7 +848,7 @@ func go() -> void:
 	var s := by[4]
 	s.count += 1
 	by[4] = s
-	print("set ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
+	print("set_back ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
 ### set_key_new: refused PGD0124
 class Gem:
@@ -1597,6 +1598,7 @@ var bag: Array[Slot] = []
 var by: Dictionary[int, Slot] = {}
 var nums: Array[int] = []
 var more: Array[int] = []
+var at := 1
 func go() -> void:
 	for i in 3:
 		var s := Slot.new()

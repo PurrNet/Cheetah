@@ -221,7 +221,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { this.fill(); for (const b of [...this.bag]) { if (b.count < 4) this.bag.splice(this.bag.findIndex(x => x.id === b.id), 1); } this.out.push(`${this.bag.length}`); }
 }
 
-### LoopSpreadChanged: refused PTS0002
+### LoopSpreadChanged
 class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
 export class It extends Simulated {
     out: string[] = [];
@@ -232,7 +232,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { this.fill(); for (const b of [...this.bag]) { b.count += 1; } this.out.push(`${this.bag[0]!.count}`); this.out.push(`${this.bag[2]!.count}`); }
 }
 
-### LoopSpreadLater: refused PTS0002
+### LoopSpreadLater
 class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
 export class It extends Simulated {
     out: string[] = [];

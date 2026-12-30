@@ -81,7 +81,7 @@ with that said.
 
 **A list of your own class** works as you'd write it: an element you loop over, index, sort out or look for is the one
 in the list, and changing it changes the list's. An object is in one place at a time: to move it to another list, take it
-out of the first and add it, in either order: `chest.Add(bag[0]); bag.RemoveAt(0);`.
+out of the first and add it, in either order: `chest.Add(bag[0]); bag.RemoveAt(0);`, or `bag.Remove(item);` by its variable.
 
 ```csharp
 using System.Collections.Generic;
@@ -129,7 +129,8 @@ So do `All.Find(...)?.Anger ?? 0`, `if (All.Find(...) is { } threat)`, and a met
 objects or `null`.
 
 A list you pick from another like `top` holds the same objects, as in C#. Finish with it before you remove from or sort
-the one it came from. `buffs = buffs.Where(b => b.left > 0).ToList();` keeps those that are left.
+the one it came from. `buffs = buffs.Where(b => b.left > 0).ToList();` keeps those that are left, and
+`foreach (var buff in new List<Buff>(buffs))` can take out the one it is at: `buffs.Remove(buff);`.
 
 A method of yours may keep what it's handed (`void Take(Item item) { items.Add(item); }`, `bag.Take(new Item())`), where the
 caller made it or takes it out of the list it was in.

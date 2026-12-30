@@ -45,7 +45,8 @@ export class Fox extends Simulated {
     }
     @simulate loop() {
         for (const mind of this.minds) {
-            if (mind.go(1)) this.minds.pop(); // expect: PTS0002
+            if (mind.go(1)) this.minds.pop();
+            mind.go(2); // expect: PTS0002
         }
     }
     @simulate lose() {

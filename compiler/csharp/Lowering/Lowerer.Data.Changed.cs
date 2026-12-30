@@ -313,7 +313,7 @@ namespace PurrNet.Cheetah.CSharp
             if (node.Ancestors().Any(loop => IsLoop(loop) && loop.Span.Contains(use.Span) && (from == null || !loop.Span.Contains(from.Span))))
                 return true;
             if (node.SpanStart >= (from?.Span.End ?? 0) && node.SpanStart < use.SpanStart)
-                return true;
+                return from == null || !NeverAfter(use, node, from);
             return Unit(use).Span.Contains(node.Span) && (from == null || node.SpanStart >= from.Span.End);
         }
 
