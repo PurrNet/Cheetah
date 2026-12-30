@@ -48,7 +48,6 @@
 #define KNOWN_SECONDS 600.0 // How long the order the regions answered in is kept for the next room
 #define ENTER_SECONDS 30.0 // From asking until the relay's welcome
 #define REGISTER_SECONDS 30.0 // How long the program has to register the build
-#define LEAVE_SECONDS 2.0  // A room left: how long its goodbye has to reach the relay
 #define CODE_TRIES 5
 #define MEET_SECONDS 0.5 // Between two tries at a room the game asked for by its code (`meets`)
 #define CHANGE_SECONDS 1.0 // ...and at one whose players just changed the game's code
@@ -206,6 +205,7 @@ static struct {
     char name[NAME_MOST + 1u], balancer[256], project[128];
     double until;
 } departed;
+double lay_leave_seconds = 2.0;
 static lay_socket *leaving; // The last room's, until its goodbye is out
 static double leaving_since;
 static lay_room *unseated; // ...whose player left before the relay said which seat they have (hear_late), or NULL
@@ -939,7 +939,7 @@ static void hear_margin(lay_room *r, const uint8_t *m, const uint32_t size)
 
 static void step_leaving(const bool now)
 {
-    if (!leaving || !lay_socket_finish(leaving, now || lay_now() - leaving_since > LEAVE_SECONDS)) return;
+    if (!leaving || !lay_socket_finish(leaving, now || lay_now() - leaving_since > lay_leave_seconds)) return;
     leaving = NULL;
     free(unseated);
     unseated = NULL;
@@ -1704,7 +1704,7 @@ const char *lay_insecure(void)
 #endif
 
 // The program or its game ends: a room left just before is told so, or it would wait two minutes for a player who left
-// on purpose. LEAVE_SECONDS at most, and a few milliseconds where the relay answers.
+// on purpose. lay_leave_seconds at most, and a few milliseconds where the relay answers.
 void purr_platform_consensus_finish(void)
 {
     close_room();

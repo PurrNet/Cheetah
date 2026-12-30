@@ -65,7 +65,7 @@ const test = (name, { alone, ...options }, run) => (!only || name.includes(only)
         }), seconds, `${who}: ${pattern}`);
         p.done = async () => {
             await p.line(/^done$/);
-            check(await within(p.exited, 10, who + ' ending') === 0, who + ' failed');
+            check(await within(p.exited, 40, who + ' ending') === 0, who + ' failed'); // (A busy Windows takes over ten seconds to end one)
         };
         players.push(p);
         return p;
@@ -794,10 +794,17 @@ test('a named room of a relay on this machine that says it the older way', { old
 // Leaving before the relay has answered: the seat it kept for this player is on its way, and joining again takes it. A
 // page hears nothing once it closes
 for (const udp of web ? [] : [null, {}]) test(`a player who left before their seat came has it (${udp ? 'UDP' : 'WebSocket'})`, { udp, late: 1 }, async (lay, player) => {
-    const a = player('host', network, [to(lay), 'makes:slow', 'wait:1000', 'leave', 'enters:slow', 'in', 'leave']);
-    const [, seat] = await a.line(/^room slow player (\d)/);
-    check(seat === '1', `it's player ${seat}: its first seat is nobody's for two minutes`);
-    await a.done();
+    const folder = mkdtempSync(join(tmpdir(), 'consensus-rooms-')), heard = join(folder, 'heard');
+    try {
+        const a = player('host', network, [to(lay), 'makes:slow', 'until:' + heard, 'leave', 'enters:slow', 'in', 'leave']);
+        await within((async () => { while (!lay.hellos.length) await new Promise(next => setTimeout(next, 2)); })(), 20, 'its hello');
+        writeFileSync(heard, '');
+        const [, seat] = await a.line(/^room slow player (\d)/);
+        check(seat === '1', `it's player ${seat}: its first seat is nobody's for two minutes`);
+        await a.done();
+    } finally {
+        rmSync(folder, { recursive: true });
+    }
 });
 // Where no project is linked: Unity's page on purrgames.dev was given no room, and an editor its own
 if (web) test('a NetworkManager\'s room on a temporary game\'s page needs no project', { registered: [] }, async (lay, player) => {

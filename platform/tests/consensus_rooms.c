@@ -24,6 +24,7 @@
 #include "purr/embed.h"
 #include "embed_told.h"
 #include "purr/platform.h"
+#include "consensus.h"
 #include "purr/session.h"
 #include "purr/time.h"
 
@@ -499,6 +500,7 @@ int main(int argc, char **argv)
     while (own < argc && strcmp(argv[own], "--") != 0) own++;
     steps = argv + own + 1;
     step_count = argc - own - 1;
+    lay_leave_seconds = 20.0; // As any step has: a relay on a busy machine can take over 2 seconds to hear a goodbye
     argv[own++] = (char *)"--start"; // In the place of the "--": a run with no --host or --join is in a match of its own
 #if defined(__wasm__)
     purr_platform_open_headless(&(purr_headless_desc){.width = 64, .height = 64});
