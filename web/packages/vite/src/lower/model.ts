@@ -35,6 +35,10 @@ export type PType =
     | { readonly k: "navGround" }
     /** What `Navigation.setObstacle` is given: a whole Navigation.Obstacle, which nothing the match keeps can hold. */
     | { readonly k: "obstacleSettings" }
+    /** One of what `Navigation.setLinks` is given: a Navigation.LinkInfo. */
+    | { readonly k: "linkSettings" }
+    /** The link an agent is on, or the next on its way: PurrLinkData (links.ts). */
+    | { readonly k: "linkData" }
     | { readonly k: "chunk" }
     | { readonly k: "audience" }
     | { readonly k: "visibilityGroup" }
@@ -71,13 +75,13 @@ export type PType =
     | { readonly k: "physicsComp"; readonly dim: 2 | 3; readonly name: string; readonly purr: string }
     /** A Physics3D.WheelCollider: a part of its car, an entity of its own, so a value of it is a reference (wheels.ts). */
     | { readonly k: "wheel" }
-    /** A PurrNavMeshAgent or a PurrNavMeshObstacle: a reference to the entity it's on (agents.ts, obstacles.ts). */
+    /** A PurrNavMeshAgent, a PurrNavMeshObstacle or a PurrNavMeshLink: a reference to the entity it's on (agents.ts, obstacles.ts, links.ts). */
     | { readonly k: NavKind }
     /** A handle to an entity of a `defineEntity` bundle. */
     | { readonly k: "defined"; readonly of: SimEntity };
 
-/** What an entity has one of on the match's ground: a PurrNavMeshAgent, a PurrNavMeshObstacle. */
-export type NavKind = "agent" | "obstacle";
+/** What an entity has one of on the match's ground: a PurrNavMeshAgent, a PurrNavMeshObstacle, a PurrNavMeshLink. */
+export type NavKind = "agent" | "obstacle" | "link";
 
 /** An enum of @purrnet/cheetah's that is a package's: each of its names in the package's words, the package's zero first. */
 export interface OwnEnum {
@@ -147,6 +151,8 @@ export const NAV_HIT: PType = { k: "navHit" };
 export const NAV_NEAREST: PType = { k: "navNearest" };
 export const NAV_GROUND: PType = { k: "navGround" };
 export const OBSTACLE_SETTINGS: PType = { k: "obstacleSettings" };
+export const LINK_SETTINGS: PType = { k: "linkSettings" };
+export const LINK_DATA: PType = { k: "linkData" };
 export const CHUNK: PType = { k: "chunk" };
 export const AUDIENCE: PType = { k: "audience" };
 export const VISIBILITY_GROUP: PType = { k: "visibilityGroup" };
@@ -156,11 +162,15 @@ export const ANIM_STATE_INFO: PType = { k: "animStateInfo" };
 export const ANIM_TRANSITION_INFO: PType = { k: "animTransitionInfo" };
 export const PLAYER_CAMERA: PType = { k: "playerCamera" };
 export const WHEEL: PType = { k: "wheel" };
-export const NAV: Readonly<Record<NavKind, PType>> = { agent: { k: "agent" }, obstacle: { k: "obstacle" } };
+export const NAV: Readonly<Record<NavKind, PType>> = { agent: { k: "agent" }, obstacle: { k: "obstacle" }, link: { k: "link" } };
 
-/** Whether a value of `type` is an agent or an obstacle. */
+/** Whether a value of `type` is an agent, an obstacle or a link. */
 export function isNav(type: PType): type is PType & { readonly k: NavKind } {
-    return type.k === "agent" || type.k === "obstacle";
+    return isNavKind(type.k);
+}
+
+export function isNavKind(kind: string | undefined): kind is NavKind {
+    return kind !== undefined && Object.hasOwn(NAV, kind);
 }
 
 /** A Map or Set key type as Purr writes it (entities are plain `Entity`, not `Entity<T>`). */
@@ -192,6 +202,8 @@ export function purrType(type: PType): string {
     case "navNearest": return "PurrNavNearest";
     case "navGround": return "PurrNavGround";
     case "obstacleSettings": return "Navigation.Obstacle";
+    case "linkSettings": return "Navigation.LinkInfo";
+    case "linkData": return "PurrLinkData";
     case "chunk": return "Chunks.Chunk";
     case "audience": return "Audience";
     case "visibilityGroup": return "VisibilityGroup";
@@ -216,6 +228,7 @@ export function purrType(type: PType): string {
     case "wheel": return "Entity<Box3D.Wheel>";
     case "agent": return "Entity<Navigation.Agent>";
     case "obstacle": return "Entity<Navigation.Obstacle>";
+    case "link": return "Entity<Navigation.Link>";
     case "defined": return `Entity<${type.of.name}>`;
     }
 }
@@ -244,6 +257,8 @@ export function spoken(type: PType): string {
     case "navNearest": return "a Navigation.NearestPoint";
     case "navGround": return "a Navigation.GroundPoint";
     case "obstacleSettings": return "an obstacle's settings";
+    case "linkSettings": return "a link's settings";
+    case "linkData": return "an OffMeshLinkData";
     case "chunk": return "a Chunk";
     case "audience": return "an Audience";
     case "visibilityGroup": return "a VisibilityGroup";
@@ -251,7 +266,7 @@ export function spoken(type: PType): string {
     case "animStateInfo": return "an AnimatorStateInfo";
     case "animTransitionInfo": return "an AnimatorTransitionInfo";
     case "text": return "a string";
-    case "list": return `a list of ${spoken(type.of).replace(/^an? /, "")}s`;
+    case "list": return `a list of ${type.of.k === "linkSettings" ? "links' settings" : `${spoken(type.of).replace(/^an? /, "")}s`}`;
     case "map": return "a Map";
     case "set": return "a Set";
     case "entity": return type.of ? `a ${type.of.name}` : "an entity";
@@ -269,6 +284,7 @@ export function spoken(type: PType): string {
     case "wheel": return "a Physics3D.WheelCollider";
     case "agent": return "a PurrNavMeshAgent";
     case "obstacle": return "a PurrNavMeshObstacle";
+    case "link": return "a PurrNavMeshLink";
     case "defined": return `a ${type.of.name}`;
     }
 }
@@ -355,10 +371,10 @@ export interface SimStructField {
     readonly doc: string;
 }
 
-/** Whether a wheel, an agent or an obstacle is anywhere in `type`, and which: what the match can't keep, since a method asks for its own and has another's from its entity. */
+/** Whether a wheel, an agent, an obstacle or a link is anywhere in `type`, and which: what the match can't keep, since a method asks for its own and has another's from its entity. */
 export function holdsPart(type: PType): "wheel" | NavKind | null {
     switch (type.k) {
-    case "wheel": case "agent": case "obstacle": return type.k;
+    case "wheel": case "agent": case "obstacle": case "link": return type.k;
     case "list": case "set": return holdsPart(type.of);
     case "map": return holdsPart(type.key) ?? holdsPart(type.value);
     default: return null;
@@ -371,7 +387,7 @@ export function holdsPart(type: PType): "wheel" | NavKind | null {
  */
 export function holdsText(type: PType, shared: ReadonlyMap<string, PType>): boolean {
     switch (type.k) {
-    case "text": case "list": case "map": case "set": case "geoMesh": case "navMesh": case "navPath": return true;
+    case "text": case "list": case "map": case "set": case "geoMesh": case "navMesh": case "navPath": case "linkSettings": return true;
     case "struct": return type.of.fields.some(f => holdsText(f.type, shared));
     case "shared": {
         for (const [field, of] of shared) if (field.startsWith(type.name + ".") && holdsText(of, shared)) return true;
@@ -541,7 +557,7 @@ export type SimEntitySlot =
     }
     | NavSlot;
 
-/** An agent or an obstacle in a defineEntity: a type for each kind, so one's kind tells it from the other slots. */
+/** An agent, an obstacle or a link in a defineEntity: a type for each kind, so one's kind tells it from the other slots. */
 export type NavSlot = { [K in NavKind]: {
     readonly key: string;
     readonly kind: K;
@@ -549,7 +565,11 @@ export type NavSlot = { [K in NavKind]: {
     readonly node: ts.Node;
 } }[NavKind];
 
-/** The entity's agent or its obstacle, as defineEntity has it. */
+/** The entity's agent, its obstacle or its link, as defineEntity has it. */
+export function isNavSlot(slot: SimEntitySlot): slot is NavSlot {
+    return isNavKind(slot.kind);
+}
+
 export function navSlot(slots: readonly SimEntitySlot[], kind: NavKind): NavSlot | undefined {
     return slots.find((s): s is NavSlot => s.kind === kind);
 }
