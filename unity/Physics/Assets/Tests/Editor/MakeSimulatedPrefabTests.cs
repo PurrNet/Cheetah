@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using PurrNet.Cheetah;
@@ -17,7 +18,9 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using Directory = System.IO.Directory;
 using File = System.IO.File;
+using Match = System.Text.RegularExpressions.Match;
 using Object = UnityEngine.Object;
 
 namespace Yard.EditorTests
@@ -402,20 +405,105 @@ namespace Yard.EditorTests
             Assert.AreSame(Root("Lorry", level).GetComponent<Rigidbody>(), Root("Chain", level).GetComponent<SpringJoint>().connectedBody);
         }
 
-        // A file nothing can write: what it changed is lost, and that's said
+        // A file nothing can write: what it changed is lost, and that's said. It's as it was, and nothing is left beside it
         [Test]
         public void AFileThatCantBeWrittenIsSaid()
         {
             Trucks();
-            using (File.Open(At("Closed.unity"), FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                LogAssert.Expect(LogType.Warning, new Regex(@"^Purr: Assets/MakeSimulatedPrefabs/Closed\.unity can't be changed: .+[^.]\. What it changed on (?=.*Truck's Rigidbody)(?=.*BigTruck's Rigidbody)(?=.*Door's HingeJoint)[^.]+ isn't on the new ones\. To keep it, undo, fix that and convert again\.$"));
-                MakeSimulated("Truck", Way.PrefabMode);
-            }
+            File.SetAttributes(At("Closed.unity"), FileAttributes.ReadOnly);
+            try { IsSaid("it's read-only"); }
+            finally { File.SetAttributes(At("Closed.unity"), FileAttributes.Normal); }
+        }
+
+        // (elsewhere a file another program has open can be written)
+        [Test, UnityPlatform(RuntimePlatform.WindowsEditor)]
+        public void AFileThatIsLockedIsSaid()
+        {
+            Trucks();
+            using (File.Open(At("Closed.unity"), FileMode.Open, FileAccess.Read, FileShare.Read)) IsSaid(".+[^.]");
+        }
+
+        static void IsSaid(string why)
+        {
+            var before = File.ReadAllBytes(At("Closed.unity"));
+            LogAssert.Expect(LogType.Warning, new Regex($@"^Purr: Assets/MakeSimulatedPrefabs/Closed\.unity can't be changed: {why}\. What it changed on (?=.*Truck's Rigidbody)(?=.*BigTruck's Rigidbody)(?=.*Door's HingeJoint)[^.]+ isn't on the new ones\. To keep it, undo, fix that and convert again\.$"));
+            MakeSimulated("Truck", Way.PrefabMode);
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(At("Closed.unity")));
+            Assert.IsEmpty(Directory.GetFiles(Folder, "*.tmp"));
             Assert.AreEqual(50, Mass(Prefab("BigTruck")), "the others have theirs");
             StageUtility.GoToMainStage();
             InScene("the open scene", SceneManager.GetActiveScene());
         }
+
+        // A file is replaced by one that is whole, not written over, which an editor that ends in the middle would cut short:
+        // who has the old one open still reads all of it
+        [Test]
+        public void AFileIsReplacedAsAWhole()
+        {
+            Trucks();
+            string[] files = { At("BigTruck.prefab"), At("Closed.unity") };
+            var before = files.Select(File.ReadAllBytes).ToArray();
+            var open = files.Select(file => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)).ToArray();
+            try
+            {
+                MakeSimulated("Truck", Way.PrefabMode);
+                for (var i = 0; i < files.Length; i++)
+                {
+                    CollectionAssert.AreNotEqual(before[i], File.ReadAllBytes(files[i]), files[i]);
+                    using var read = new MemoryStream();
+                    open[i].CopyTo(read);
+                    CollectionAssert.AreEqual(before[i], read.ToArray(), files[i]);
+                }
+            }
+            finally
+            {
+                foreach (var one in open) one.Dispose();
+            }
+            Assert.IsEmpty(Directory.GetFiles(Folder, "*.tmp"));
+        }
+
+        // Line endings of both kinds, a mark of the encoding and letters of any language stay as they are in a file: its lines
+        // are all there to the byte, and after the Undo it is what it was
+        [Test]
+        public void WhatElseIsInAFileStaysToTheByte([Values(Way.PrefabMode, Way.Asset)] Way way)
+        {
+            Trucks();
+            var ours = Placed(Prefab("Truck"), "Ours");
+            ours.AddComponent<PurrRigidbody>();
+            Saved(ours);
+            string[] files = { At("BigTruck.prefab"), At("Convoy.prefab"), At("Ours.prefab"), At("Closed.unity") };
+            foreach (var file in files)
+            {
+                var text = File.ReadAllText(file).Replace("\r\n", "\n").Replace("m_Name: Towed\n", "m_Name: Towed\n    # \u00e9 \u732b\n");
+                var parts = text.Split('\n');
+                var mixed = string.Concat(parts.Select((part, i) => i == parts.Length - 1 ? part : part + (i % 3 == 0 ? "\n" : "\r\n")));
+                File.WriteAllText(file, mixed, new UTF8Encoding(true));
+                AssetDatabase.ImportAsset(file);
+            }
+            var before = files.Select(File.ReadAllBytes).ToArray();
+            MakeSimulated("Truck", way);
+            for (var i = 0; i < files.Length; i++)
+            {
+                var now = File.ReadAllBytes(files[i]);
+                CollectionAssert.AreNotEqual(before[i], now, files[i]);
+                CollectionAssert.AreEqual(new byte[] { 0xEF, 0xBB, 0xBF }, now.Take(3), files[i]);
+                var lines = Lines(now);
+                var at = 0;
+                foreach (var line in Lines(before[i]))
+                {
+                    if (line.StartsWith("    m_RemovedComponents: []")) continue; // (it has one now)
+                    at = lines.IndexOf(line, at) + 1;
+                    Assert.Greater(at, 0, $"{files[i]} has its line, ending and all: {line}");
+                }
+            }
+            Assert.AreEqual((50f, 70f), (Mass(Prefab("BigTruck")), Mass(Prefab("Convoy"), "First")));
+            Undo.PerformUndo();
+            if (way == Way.PrefabMode) Save(PrefabStageUtility.GetCurrentPrefabStage());
+            for (var i = 0; i < files.Length; i++) CollectionAssert.AreEqual(before[i], File.ReadAllBytes(files[i]), files[i]);
+        }
+
+        // With their endings
+        static List<string> Lines(byte[] file) => Regex.Matches(new UTF8Encoding(false, true).GetString(file), "[^\n]*\n|[^\n]+$").Cast<Match>().Select(line => line.Value).ToList();
 
         // Every value of a component's another, as a person would change it
         static void Change(Component c)

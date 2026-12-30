@@ -376,6 +376,15 @@ namespace PurrNet.Cheetah.Editor
 
             public void Edit(int at, int length, string with) => edits.Add((at, length, with));
 
+            // (a file edited by hand can end in the middle of a line)
+            public void Append(string with)
+            {
+                Edit(text.Length, 0, (appended || text.EndsWith("\n", StringComparison.Ordinal) ? "" : line) + with);
+                appended = true;
+            }
+
+            bool appended;
+
             public bool Changed => edits.Count > 0;
 
             public string Result()
@@ -572,13 +581,21 @@ namespace PurrNet.Cheetah.Editor
                 return its.TryGetValue(number, out var found) && found != null ? found : null;
             }
 
+            // The file's bytes as they are: a mark of the encoding stays the first character, and bytes that are none of the
+            // encoding's are an error, not another character
+            static readonly Encoding exact = new UTF8Encoding(false, true);
+
             Written Read(string path)
             {
                 try
                 {
-                    var text = File.ReadAllText(FileUtil.GetPhysicalPath(path));
-                    if (text.StartsWith("%YAML", StringComparison.Ordinal)) return new Written(path, text);
+                    var bytes = File.ReadAllBytes(FileUtil.GetPhysicalPath(path));
+                    if (Encoding.ASCII.GetString(bytes, 0, Math.Min(bytes.Length, 8)).Contains("%YAML")) return new Written(path, exact.GetString(bytes)); // (after a mark of the encoding, if it has one)
                     if (!back) Lost(path, "it isn't saved as text (Project Settings > Editor > Asset Serialization)");
+                }
+                catch (DecoderFallbackException)
+                {
+                    if (!back) Lost(path, "it has characters that aren't UTF-8");
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
@@ -595,7 +612,7 @@ namespace PurrNet.Cheetah.Editor
                         && !(UnityEditor.PackageManager.PackageInfo.FindForAssetPath(file.path)?.source is UnityEditor.PackageManager.PackageSource.Embedded or UnityEditor.PackageManager.PackageSource.Local))
                         throw new UnauthorizedAccessException("it's in a package Unity downloaded");
                     if (!AssetDatabase.MakeEditable(file.path)) throw new UnauthorizedAccessException("version control didn't check it out");
-                    File.WriteAllText(FileUtil.GetPhysicalPath(file.path), file.Result(), new UTF8Encoding(false));
+                    Put(FileUtil.GetPhysicalPath(file.path), exact.GetBytes(file.Result()));
                     kept.Add(file.path);
                     return true;
                 }
@@ -603,6 +620,32 @@ namespace PurrNet.Cheetah.Editor
                 {
                     if (!back) Lost(file.path, e.Message, file.changed);
                     return false;
+                }
+            }
+
+            // The file is what it was or all that is written, also where the editor ends in the middle: it's written beside it,
+            // where Unity takes no .tmp for an asset, and takes its place once the disk has it
+            static void Put(string path, byte[] bytes)
+            {
+                if (new FileInfo(path).IsReadOnly) throw new UnauthorizedAccessException("it's read-only"); // (not every system asks that of a file that is replaced)
+                var beside = path + ".purr.tmp";
+                try
+                {
+                    using (var stream = new FileStream(beside, FileMode.Create, FileAccess.Write))
+                    {
+                        stream.Write(bytes, 0, bytes.Length);
+                        stream.Flush(true);
+                    }
+                    File.Replace(beside, path, null);
+                }
+                catch (IOException) when (!File.Exists(path) && File.Exists(beside))
+                {
+                    File.Move(beside, path); // (Windows can fail with the old one gone already: this one is whole)
+                }
+                catch
+                {
+                    File.Delete(beside);
+                    throw;
                 }
             }
 
@@ -634,7 +677,7 @@ namespace PurrNet.Cheetah.Editor
                     var path = change.Groups["path"].Value;
                     if (back)
                     {
-                        file.Edit(change.Index, change.Length, one.swap.Moves(path) ? Change(file, change, one.old, path, change.Groups["object"].Value) : "");
+                        file.Edit(change.Index, change.Length, one.swap.Moves(path) ? Change(change, one.old, path, change.Groups["object"].Value) : "");
                         continue;
                     }
                     SayTensor(one, path, change.Groups["value"].Value.Trim(), file.path);
@@ -643,7 +686,7 @@ namespace PurrNet.Cheetah.Editor
                     file.changed.Add($"{NameOf(file, instance, one)}'s {one.swap.type}");
                     var named = change.Groups["object"].Value;
                     if (!change.Groups["other"].Success) named = Named(file, instance, one, long.Parse(change.Groups["named"].Value, CultureInfo.InvariantCulture));
-                    var with = Change(file, change, one.now, now, named);
+                    var with = Change(change, one.now, now, named);
                     if (one.swap.Moves(path)) file.Edit(change.Index, change.Length, with);
                     else file.Edit(change.Index + change.Length, 0, with);
                 }
@@ -652,20 +695,27 @@ namespace PurrNet.Cheetah.Editor
                 var last = file.text.IndexOf("\n    m_", end + 1, instance.end - end - 1, StringComparison.Ordinal);
                 if (last < 0) last = instance.end - 1;
                 var off = new List<Number>();
+                bool left = false, taken = false; // Others' removals, and those written for the new ones, taken out again
                 for (var removal = removals.Match(file.text, end, last + 1 - end); removal.Success; removal = removal.NextMatch())
                 {
-                    if (removal.Groups[2].Value != instance.source || !old.TryGetValue(long.Parse(removal.Groups[1].Value, CultureInfo.InvariantCulture), out var one)) continue;
-                    if (back) file.Edit(removal.Index, removal.Length, "");
-                    else off.Add(one);
+                    var known = removal.Groups[2].Value == instance.source && old.TryGetValue(long.Parse(removal.Groups[1].Value, CultureInfo.InvariantCulture), out var one) ? one : null;
+                    left |= known == null;
+                    taken |= known != null && back;
+                    if (known != null && back) file.Edit(removal.Index, removal.Length, "");
+                    else if (known != null) off.Add(known);
                 }
+                var head = end + "\n    m_RemovedComponents:".Length;
                 if (!back)
                 {
                     off.AddRange(its.Where(one => !off.Contains(one) && HasItsOwn(file, instance, one)));
-                    var lines = string.Concat(off.Select(one => $"{file.line}    - {{fileID: {one.now.ToString(CultureInfo.InvariantCulture)}, guid: {instance.source}, type: 3}}"));
-                    var head = end + "\n    m_RemovedComponents:".Length;
-                    if (off.Count > 0) file.Edit(head, string.CompareOrdinal(file.text, head, " []", 0, 3) == 0 ? 3 : 0, lines);
+                    if (off.Count == 0) return;
+                    if (string.CompareOrdinal(file.text, head, " []", 0, 3) == 0) file.Edit(head, 3, "");
+                    var below = file.text.IndexOf('\n', head) + 1;
+                    var ending = file.text[below - 2] == '\r' ? "\r\n" : "\n";
+                    file.Edit(below, 0, string.Concat(off.Select(one => $"    - {{fileID: {one.now.ToString(CultureInfo.InvariantCulture)}, guid: {instance.source}, type: 3}}{ending}")));
                     return;
                 }
+                if (taken && !left) file.Edit(head, 0, " []"); // (as Unity writes none)
                 foreach (var one in numbers[file.path])
                 {
                     if (one.instance == instance.number && file.parts.TryGetValue(one.now, out var part) && part.stripped) file.Edit(part.at, part.end - part.at, "");
@@ -685,9 +735,17 @@ namespace PurrNet.Cheetah.Editor
 
             static bool IsAlone(Component c) => Attribute.IsDefined(c.GetType(), typeof(DisallowMultipleComponent), true);
 
-            static string Change(Written file, Match change, long number, string path, string named) =>
-                $"    - target: {{fileID: {number.ToString(CultureInfo.InvariantCulture)}, guid: {change.Groups["guid"].Value}, type: {change.Groups["type"].Value}}}{file.line}" +
-                $"      propertyPath: {path}{file.line}      value:{change.Groups["value"].Value}{file.line}      objectReference: {named}{file.line}";
+            // A change as it's written, of another component and field: its line endings and all else stay
+            static string Change(Match change, long number, string path, string named)
+            {
+                var text = new StringBuilder(change.Value);
+                foreach (var (group, with) in new[] { ("object", named), ("path", path), ("number", number.ToString(CultureInfo.InvariantCulture)) }) // (the last first)
+                {
+                    var its = change.Groups[group];
+                    text.Remove(its.Index - change.Index, its.Length).Insert(its.Index - change.Index, with);
+                }
+                return text.ToString();
+            }
 
             readonly HashSet<(string, long)> named = new HashSet<(string, long)>(); // The new ones a file names, written in it
 
@@ -707,7 +765,7 @@ namespace PurrNet.Cheetah.Editor
                 if (!file.parts.ContainsKey(one.now) && named.Add((file.path, one.now)))
                 {
                     AssetDatabase.TryGetGUIDAndLocalFileIdentifier(MonoScript.FromMonoBehaviour(made), out string script, out long its);
-                    file.Edit(file.text.Length, 0, string.Join(file.line,
+                    file.Append(string.Join(file.line,
                         $"--- !u!114 &{one.now.ToString(CultureInfo.InvariantCulture)} stripped", "MonoBehaviour:",
                         $"  m_CorrespondingSourceObject: {{fileID: {one.sourceNow.ToString(CultureInfo.InvariantCulture)}, guid: {one.guid}, type: 3}}",
                         $"  m_PrefabInstance: {{fileID: {one.instance.ToString(CultureInfo.InvariantCulture)}}}", "  m_PrefabAsset: {fileID: 0}", "  m_GameObject: {fileID: 0}",
