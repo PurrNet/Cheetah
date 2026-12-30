@@ -11,6 +11,7 @@
 #include "Kismet/BlueprintMapLibrary.h"
 #include "Kismet/BlueprintSetLibrary.h"
 #include "Kismet/KismetMathLibrary.h"
+#include "PurrGraphForms.h"
 #include "PurrNames.h"
 #include "Simulated.h"
 
@@ -124,10 +125,11 @@ const UEdGraphPin* FPurrGraphWriter::RunEntries(const UK2Node_ForEachElementInEn
 	return Next(Node->FindPin(S::PN_Then));
 }
 
-// Length, Contains and the others that change nothing have no Exec pins here, though a graph can show them
+// Length, Contains and the others that change nothing have no Exec pins here, though a graph can show them. Not each one that
+// does is in the match: Random Array Item isn't
 static bool OnlyReads(const UK2Node_CallFunction* Node)
 {
-	return Node->GetTargetFunction()->HasAnyFunctionFlags(FUNC_BlueprintPure);
+	return Purr::LibraryForm(Node->GetTargetFunction()->GetFName()) != nullptr;
 }
 static const TCHAR* const HidePins = TEXT("It only reads, and a simulated graph has it with no Exec pins. Right-click it and choose Hide Exec pins.");
 

@@ -1199,6 +1199,13 @@ target_include_directories(purr_box3d_rocks PRIVATE "${PROJECT_SOURCE_DIR}/tests
 target_link_libraries(purr_box3d_rocks PRIVATE purr_box3d)
 add_test(NAME purr_box3d_rocks COMMAND purr_box3d_rocks)
 
+# Characters in corridors and doors hardly wider or higher than they are: what they fit through they go through
+purr_add_game(purr_box3d_tight SOURCES box3d/bridge.c box3d/test/tight.purr NAME tight PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/tight_test.c)
+target_include_directories(purr_box3d_tight PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_tight PRIVATE purr_box3d)
+add_test(NAME purr_box3d_tight COMMAND purr_box3d_tight)
+
 # Characters with no CollisionFilter, off and letting bodies through, and on again (box3d/test/characters_test.c)
 purr_add_game(purr_box3d_characters SOURCES box3d/bridge.c box3d/test/characters.purr NAME characters PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/characters_test.c)
