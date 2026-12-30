@@ -289,6 +289,7 @@ void Body_Hurt(int by, mut Body from) given (mut Body body)
     from.asked += 100;
 }
 
+[Coroutine]
 async void Watcher_Waiting() given (mut Watcher watcher, mut World world)
 {
     await (Body_Burn_any() at watcher.first);

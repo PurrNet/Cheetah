@@ -108,6 +108,9 @@ namespace PurrNet.Cheetah.CSharp
             return name;
         }
 
+        // ...and the mark of an entity a turn has sent it
+        static string StartSentMark(INamedTypeSymbol type) => MessageName(type, "StartSent");
+
         // The handlers that send a class's entities their start as a turn starts them, as the identities file names them
         static string StartSender(IMethodSymbol start)
         {
@@ -123,7 +126,9 @@ namespace PurrNet.Cheetah.CSharp
 
         // Before a class's `Start`, where its objects can start by a turn: the event the turn sends the entity, after
         // the turn's `Awake` and `OnEnable`, and the handlers that send it. The `Start` itself hears `Spawned`, which the
-        // engine sends an entity as it is made, and its copy hears this event (Identity.Active, ActiveCopies).
+        // engine sends an entity as it is made, and its copy hears this event (Identity.Active, ActiveCopies). An object
+        // saved off and turned on as it is made gets both, as `Spawned` comes once what the tick asked for is done, and
+        // finds it on: the mark the turn leaves is what the `Start` of `Spawned` leaves out (StartsFilters).
         void Starts(IMethodSymbol method)
         {
             var type = method.ContainingType;
@@ -131,7 +136,9 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             string started = StartEvent(type);
             identityNames.Add(started);
+            identityNames.Add(StartSentMark(type));
             Line(0, "event " + started + " { }");
+            Line(0, "[Sparse, TickEnd] component " + StartSentMark(type) + " { }");
             output.Append('\n');
             // A class under this one with a `Start` of its own sends its entities its own event
             string below = string.Concat(OwnBelow(method).Select(c => ", without " + ComponentName(c)));

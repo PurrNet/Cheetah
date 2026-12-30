@@ -71,7 +71,8 @@
 #   purr_godot_aim: simulated code's camera rays (aim/): two machines with no window, each pointing at a pixel of its
 #     own, each player's Aimer holding its owner's camera ray on both
 #   purr_godot_scenes: simulated code's scene changes (scenes/): two machines with no window, the level again and then
-#     the next level, each player's body made again in each fresh copy, the client's hashes the host's
+#     the next level, each player's body made again in each fresh copy, the client's hashes the host's.
+#     Then one machine: a level's old nodes are gone before the next one's wake, and a saved match takes a menu's place
 #   purr_godot_physics2d: a rig of Godot's 2D physics nodes (physics2d/) in the match, held to the same scene on
 #     Godot's own 2D physics (twin2d.gd): rest on a floor and a TileMapLayer, a pin's swing, a character's run
 #   purr_godot_shapes, purr_godot_shapes2d, purr_godot_csharp_shapes, purr_godot_csharp_shapes2d: collision shapes simulated code turns off and on (shapes/): what stood on one

@@ -44,8 +44,9 @@ If only this machine should see something go, use `visible` in a view and leave 
 ## Physics
 
 A body that is off, or under a node that is off, leaves the physics: nothing touches it and it doesn't fall. On again, it
-is where it was. A 3D body goes on at the speed it had, and a 2D body starts still. To keep a body solid while its node is
-off, set its **Disable Mode** in the Inspector to anything but Remove.
+is where it was. A 3D body goes on at the speed it had, and a 2D body starts still, unless your code pushes it or sets its
+velocity in the tick that turns it on. To keep a body solid while its node is off, set its **Disable Mode** in the Inspector
+to anything but Remove.
 
 A `RayCast3D` or `RayCast2D` that is off stops looking and keeps what it last met.
 

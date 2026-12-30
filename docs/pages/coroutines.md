@@ -142,7 +142,8 @@ calls.
 
 - `co_await Match::Wait(Seconds)` waits in the match's time;
 - `co_await Match::NextTick()` waits one tick;
-- `co_await Match::WaitUntil([this] { return bReady; })` waits until that is so, asked once a tick, and `WaitWhile` while it is;
+- `co_await Match::WaitUntil([this] { return bReady; })` waits until that is so, asked once a tick, and `WaitWhile` while it is. Where it is
+  so already, it goes on a tick later;
 - `co_await Reload(4)` runs another such method and goes on when it ends.
 
 Called without `co_await`, one runs on by itself while the caller goes on. A `SIMULATE` or `COMMAND` method can't wait: have
@@ -269,9 +270,9 @@ As in Unity, `StartCoroutine` runs the coroutine until its first `yield` inside 
 what it did; the rest runs after the tick's `[Simulate]` methods, as Unity's coroutines run after its
 `Update`s. A coroutine ends with its object.
 
-**The waits:** `yield return null` waits a tick, and `new WaitForFixedUpdate()` for the next physics step;
-`new WaitForSeconds(seconds)` waits in the match's time (whole ticks, and at least one, as Unity waits a frame at least); `new WaitUntil(() => ready)` and
-`new WaitWhile(() => busy)` test once a tick; `yield return Other();` runs another coroutine in this one and goes on
+**The waits**, each at least a tick, as Unity's take at least a frame: `yield return null` waits a tick, and `new WaitForFixedUpdate()` for the next physics step;
+`new WaitForSeconds(seconds)` waits in the match's time, in whole ticks; `new WaitUntil(() => ready)` and
+`new WaitWhile(() => busy)` test once a tick, and go on a tick later where that is so already; `yield return Other();` runs another coroutine in this one and goes on
 when it ends; `yield return routine;` waits for one started before (what `StartCoroutine` returned); `yield break`
 ends it. A `WaitForSeconds` can be kept: in a local, or in a field made with a constant
 (`readonly WaitForSeconds beat = new WaitForSeconds(0.5f);`). `new WaitForSecondsRealtime(seconds)` waits the ticks' own
@@ -307,7 +308,8 @@ refuses the stop, with what to write: keep what `StartCoroutine` returned and st
 
 A coroutine stopped while it waits for another in its frame (`yield return Inner();`) ends with that one; one started
 with a `StartCoroutine` of its own goes on when the coroutine that started it is stopped; and a coroutine that waits
-for one that is stopped waits for ever. All three are Unity's.
+for one that is stopped waits for ever. A coroutine that stops itself goes on to its next `yield` and ends there; and
+one run in another's frame that stops the other goes on to its own end. All of this is Unity's.
 
 **Refused, each with what to write:** a start by a name on another object, `other.StartCoroutine(nameof(Flash))` (keep
 what `other.StartCoroutine(other.Flash())` returns, or have the other class start it in a method of its own); a start

@@ -2,7 +2,7 @@ prefab Tree
 {
     offered Transform { localPosition = float3(0, 0, 0) };
     Node { n = 1 };
-    Driver { a = A, a1 = A.A1, a2 = A.A2, a22 = A.A2.A22, b = B, c = C, d = D, d1 = D.D1, e = E, e1 = E.E1, f = F, f1 = F.F1, g = G, g1 = G.G1, h = H, crate = Crate };
+    Driver { a = A, a1 = A.A1, a2 = A.A2, a22 = A.A2.A22, b = B, c = C, d = D, d1 = D.D1, e = E, e1 = E.E1, f = F, f1 = F.F1, g = G, g1 = G.G1, h = H, crate = Crate, sleeper = Sleeper };
     entity A
     {
         offered Transform { localPosition = float3(0, 0, 0) };
@@ -40,6 +40,15 @@ prefab Crate
     offered Transform { localPosition = float3(0, 0, 0) };
     Node { n = 20 };
     entity Lid { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 21 }; }
+}
+prefab Sleeper
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Node { n = 22 };
+    UnityEngine.InactiveSelf;
+    UnityEngine.Inactive;
+    UnityEngine.Unawoken;
+    entity Dream { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 23 }; UnityEngine.Inactive; UnityEngine.Unawoken; }
 }
 prefab Start
 {

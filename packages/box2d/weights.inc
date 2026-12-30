@@ -58,6 +58,12 @@ static b2MassData shapes_weight(const b2BodyId id, bool *solid)
     }
     *solid = weighs == 3 && sum.mass > 0.0f;
     if (sum.mass > 0.0f) center = b2MulSV(1.0f / sum.mass, center);
+    if ((sum.mass != 0.0f && !(sum.mass >= 1e-30f && sum.mass <= 1e30f)) || !b2IsValidVec2(center)) { // As Box2D has it
+        sum.mass = 0.0f;
+        center = b2Vec2_zero;
+        *solid = false;
+        for (int i = 0; i < had; i++) masses[i] = (b2MassData){0};
+    }
     for (int i = 0; i < had; i++) {
         if (masses[i].mass == 0.0f) continue;
         const b2Vec2 offset = b2Sub(center, masses[i].center);

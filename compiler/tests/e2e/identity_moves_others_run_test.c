@@ -54,11 +54,11 @@ PURR_TEST(identity_moves_others_run_a_lift_raised_through_a_kept_reference)
         tick_to(tick);
         const Box3D_Body slab = body(find_Slab());
         PURR_REQUIRE(slab.position.x == -4.0f && slab.position.y == y);
-        PURR_REQUIRE(slab.velocity.y == 0 && !purr_get_Box3D_Target(&world, find_Slab()).moves);
+        PURR_REQUIRE(fabsf(slab.velocity.y - 2.5f) <= 1e-4f && !purr_get_Box3D_Target(&world, find_Slab()).moves);
     }
     const float y = body(find_Slab()).position.y;
     tick_to(60);
-    PURR_CHECK(body(find_Slab()).position.y == y && near1(y, 1.5f));
+    PURR_CHECK(body(find_Slab()).position.y == y && near1(y, 1.5f) && body(find_Slab()).velocity.y == 0);
     purr_world_free(&world);
 }
 

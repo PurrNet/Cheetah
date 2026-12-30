@@ -22,7 +22,7 @@
         { "name": "pulses", "key": "pulses", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Glow_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 14 }, { "purr": "Glow_OnEarlySpawned_TurnedOn", "method": "OnEarlySpawned", "kind": "on", "line": 14 }, { "purr": "Glow_OnEnabled", "method": "OnEnabled", "kind": "on", "line": 22 }, { "purr": "Glow_OnEnabled_TurnedOn", "method": "OnEnabled", "kind": "on", "line": 22 }, { "purr": "Glow_OnEnabled_Enabled", "method": "OnEnabled", "kind": "on", "line": 22 }, { "purr": "Glow_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 29 }, { "purr": "Glow_OnSpawned_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 29 }, { "purr": "Glow_Starts_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 29 }, { "purr": "Glow_Starts_Enabled", "method": "OnSpawned", "kind": "on", "line": 29 }, { "purr": "Glow_OnDisabled", "method": "OnDisabled", "kind": "on", "line": 37 }, { "purr": "Glow_OnDisabled_Disabled", "method": "OnDisabled", "kind": "on", "line": 37 }, { "purr": "Glow_OnDestroyed", "method": "OnDestroyed", "kind": "on", "line": 45 }, { "purr": "Glow_OnTick", "method": "OnTick", "kind": "simulate", "line": 48 }],
+      "methods": [{ "purr": "Glow_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 14 }, { "purr": "Glow_OnEarlySpawned_TurnedOn", "method": "OnEarlySpawned", "kind": "on", "line": 14 }, { "purr": "Glow_OnEnabled", "method": "OnEnabled", "kind": "on", "line": 23 }, { "purr": "Glow_OnEnabled_TurnedOn", "method": "OnEnabled", "kind": "on", "line": 23 }, { "purr": "Glow_OnEnabled_Enabled", "method": "OnEnabled", "kind": "on", "line": 23 }, { "purr": "Glow_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 30 }, { "purr": "Glow_OnSpawned_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 30 }, { "purr": "Glow_Starts_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 30 }, { "purr": "Glow_Starts_Enabled", "method": "OnSpawned", "kind": "on", "line": 30 }, { "purr": "Glow_OnDisabled", "method": "OnDisabled", "kind": "on", "line": 38 }, { "purr": "Glow_OnDisabled_Disabled", "method": "OnDisabled", "kind": "on", "line": 38 }, { "purr": "Glow_OnDestroyed", "method": "OnDestroyed", "kind": "on", "line": 46 }, { "purr": "Glow_OnTick", "method": "OnTick", "kind": "simulate", "line": 49 }],
       "commands": [],
       "disabled": ["Glow_Disabled", "Glow_Unstarted"] },
     { "name": "Toggler", "class": "Toggler", "file": "Toggler.cs", "line": 7, "transform": false,
@@ -47,7 +47,7 @@
   "active": true,
   "enabling": true,
   "changes": [
-    { "class": "Glow", "method": "Pulse", "file": "Glow.cs", "line": 54 }
+    { "class": "Glow", "method": "Pulse", "file": "Glow.cs", "line": 55 }
   ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 21, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 24 }], "commands": [] }

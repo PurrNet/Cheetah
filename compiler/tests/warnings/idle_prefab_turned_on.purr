@@ -1,0 +1,25 @@
+// warnings: 1
+// expect: event handler 'Dreams' never runs: no entity matches its parameters
+// Prefabs of a value the game has (Maker.makes), in a game that makes no Maker yet, as one whose scene is built apart. An
+// entity of one has what code takes away later (one saved off, turned on): what runs once it's gone has what it needs, and
+// isn't warned about. What runs without a component that nothing takes away still is.
+scene Main { }
+component Maker { Prefab makes; }
+component Lamp { int hours; }
+component Dream { int depth; }
+component Off { }
+component Asleep { }
+
+prefab Yard { Maker { makes = Street }; }
+prefab Street
+{
+    Lamp { };
+    Off;
+    entity Bed { Dream { }; Asleep; }
+}
+
+event(EarlySpawned) Make(Maker maker) { Spawn(maker.makes); }
+event(PlayerJoined) TurnOn(query (with Off) dark) { foreach (var row in dark) row.entity.Remove(Off); }
+
+[Tick] system Burn(mut Lamp lamp, without Off) { lamp.hours++; }
+event(Destroyed) Dreams(mut Dream dream, without Asleep) { dream.depth++; }

@@ -1,7 +1,7 @@
 using Box3D;
 
 // Bodies sent to a place over a step (targets_test.c): a Target says where a body is to be after the next step, which
-// takes a kinematic one there as fast as that takes, pushing what's in its way, and leaves it there with no speed;
+// takes a kinematic one there as fast as that takes, pushing what's in its way, and leaves it there;
 // any other is put there as the step starts. Everything the game changes it changes at ticks of its own, so a match
 // played again from a snapshot does the same.
 scene Main { }
