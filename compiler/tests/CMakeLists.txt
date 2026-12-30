@@ -68,6 +68,8 @@ add_test(NAME purrc_sparse_masks_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_sparse_masks/game.c"
         "-DSCENE_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_sparse_rows/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/sparse_masks_codegen.cmake")
+purr_e2e_test(sparse_search) # A search for each entity of a system that keeps which of them pass its filter
+purr_test_parallel_work(purrc_e2e_sparse_search 1u)
 purr_e2e_test(sparse_cache) # Cached sparse selections invalidate after deferred structural changes and world restores
 set(PURR_SPARSE_CACHE_DIR "${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_sparse_cache")
 # The private tests include generated game.c in their one test translation
