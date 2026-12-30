@@ -891,8 +891,8 @@ The field is mutable match state.
   own are refused (PCS0154): write a method for each, `Fixed.FromInt(3)`.
 - `Action` and `Func` (see [Events](events.md)).
 
-These are types the simulation can use. Plain C# sees only an array field's starting value.
-For a HUD that needs live elements, see [Reading a collection from a HUD](collections.md#reading-a-collection-from-a-hud).
+A HUD, or any other plain C#, reads them as the match has them now. The one thing it can't see is which method an
+`Action` in a struct or a class holds: see [Reading a collection from a HUD](collections.md#reading-a-collection-from-a-hud).
 :::
 
 :::godot
