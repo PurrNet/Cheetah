@@ -34,7 +34,7 @@ export function expected(sources, name) {
 
 /** What purrc (or purr, which has one) says of a game whose map is beside it: each error's code and place, and its text. */
 export function said(program, given) {
-    const { stderr, error } = spawnSync(program, [...given, '--messages', 'json'], { encoding: 'utf8', timeout: 60000 });
+    const { stderr, error } = spawnSync(program, [...given, '--messages', 'json'], { encoding: 'utf8', timeout: 60000, maxBuffer: 1 << 28 });
     if (error) throw error;
     const events = stderr.split(/\r?\n/).filter(l => l.startsWith('{')).map(l => JSON.parse(l)).filter(e => e.event === 'message' && e.severity === 'error');
     return { places: events.map(e => `${e.code ?? 'no code'} ${basename(e.file ?? '')}:${e.line}:${e.column}`).sort(), stderr };

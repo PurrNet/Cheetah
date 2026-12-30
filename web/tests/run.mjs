@@ -124,6 +124,9 @@ run('simulated TypeScript, lowered and built (tests/lower.mjs)', process.execPat
 run('no line lost without a word (tests/lost_lines.mjs)', process.execPath, [
     join(web, 'tests', 'lost_lines.mjs'), '--purr', resolve(purr),
 ]);
+run('a call in every place a member takes a value (tests/effects_coverage.mjs)', process.execPath, [
+    join(web, 'tests', 'effects_coverage.mjs'), '--purr', resolve(purr),
+]);
 run('shared Purr library (tests/shared.mjs)', process.execPath, [
     join(web, 'tests', 'shared.mjs'), '--purr', resolve(purr),
 ]);
