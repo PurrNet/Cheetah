@@ -2129,10 +2129,12 @@
     // and the calls it came through. `ended`: the exit code of a program that wasn't stopped by an `error`.
     function why(error, ended) {
         const stack = String(error && error.stack || error);
-        // The runtime's own words are its last line, "purr: ...", with the lines indented under it
+        // The runtime's own words are its last line, "purr: ...", with the lines indented under it. Where the browser is
+        // what stopped it, that line is of something else before: a warning, and no reason
+        const browsers = !ended && error && (error.name === 'RangeError' || error.name === 'InternalError' || error.name === 'RuntimeError' && !/unreachable/i.test(error.message));
         let from = printed.length, reason;
         while (from > 0 && /^\s/.test(printed[from - 1])) from--;
-        if (from > 0 && printed[from - 1].startsWith('purr: ')) {
+        if (!browsers && from > 0 && printed[from - 1].startsWith('purr: ')) {
             from--;
             reason = [printed[from].slice(6), ...printed.slice(from + 1)].join('\n');
         } else {
