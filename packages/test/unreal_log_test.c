@@ -10,10 +10,15 @@
 #include UNREAL_GAME
 #include "purr_test.h"
 
-enum { TICKS = 130, LINE = 512, LINES = 512 };
+// Of expected.log (packages/CMakeLists.txt)
+static const char *const wanted[] = {
+#include UNREAL_LOG
+};
 
-static char said[LINES][LINE], wanted[LINES][LINE];
-static int said_count, wanted_count;
+enum { TICKS = 130, LINE = 512, LINES = 512, WANTED = sizeof wanted / sizeof *wanted };
+
+static char said[LINES][LINE];
+static int said_count;
 
 static void heard(const int kind, const char *text, const char *file, const int line)
 {
@@ -38,13 +43,6 @@ static void by_actor(void)
 
 PURR_TEST(unreal_scene_says_what_its_log_does)
 {
-    FILE *log = fopen(UNREAL_LOG, "rb");
-    PURR_REQUIRE(log);
-    while (wanted_count < LINES && fgets(wanted[wanted_count], LINE, log)) {
-        wanted[wanted_count][strcspn(wanted[wanted_count], "\r\n")] = 0;
-        wanted_count++;
-    }
-    fclose(log);
     purr_debug_log_to(heard);
     static purr_world w;
     purr_world_init(&w, 1.0f / 60.0f);
@@ -53,8 +51,8 @@ PURR_TEST(unreal_scene_says_what_its_log_does)
     purr_world_free(&w);
     PURR_REQUIRE(said_count <= LINES);
     if (UNREAL_BY_ACTOR) by_actor();
-    for (int i = 0; i < said_count || i < wanted_count; i++) {
-        const char *want = i < wanted_count ? wanted[i] : "(nothing)", *got = i < said_count ? said[i] : "(nothing)";
+    for (int i = 0; i < said_count || i < WANTED; i++) {
+        const char *want = i < WANTED ? wanted[i] : "(nothing)", *got = i < said_count ? said[i] : "(nothing)";
         if (strcmp(want, got) == 0) continue;
         printf("  line %d\n  expected: %s\n  got:      %s\n", i + 1, want, got);
         PURR_REQUIRE(false);
