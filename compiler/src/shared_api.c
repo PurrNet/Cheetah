@@ -178,10 +178,10 @@ static const char *const cpp_plugin[] = {"AnimatorStateInfo", "AnimatorTransitio
     "MatchAuthenticator", "MatchChunk", "MatchEvent", "MatchInput", "MatchMesh", "MatchNavAgent", "MatchNavMesh", "MatchNavObstacle", "MatchPacket",
     "MatchResult", "MatchRewind", "MatchTask", "MoveCompleted", "Parted", "PlayerCamera", "PlayerID", "PurrActorTemplate", "PurrAnimatorComponent",
     "PurrAnimInstance", "PurrAnimInstanceProxy", "PurrAuthenticatorCommandlet", "PurrBodyComponent", "PurrCarComponent", "PurrCharacterMovement",
-    "PurrChunkViewerComponent", "PurrClassTemplate", "PurrComponentTemplate", "PurrEditorSettings", "PurrEntity", "PurrInputNodes", "PurrJoinMatch",
-    "PurrMatch", "PurrMatchNodes", "PurrOpenMatch", "PurrPacketHandler", "PurrPacketHandlers", "PurrPacketNodes", "PurrPathFollowing", "PurrPlayerSpawner",
+    "PurrChunkViewerComponent", "PurrClassTemplate", "PurrComponentTemplate", "PurrEditorSettings", "PurrEntity", "PurrInputNodes", "PurrJoinMatch", "PurrLeg",
+    "PurrMatch", "PurrMatchNodes", "PurrOpenMatch", "PurrOver", "PurrPacketHandler", "PurrPacketHandlers", "PurrPacketNodes", "PurrPathFollowing", "PurrPlayerSpawner",
     "PurrRoute", "PurrServerCommandlet", "PurrSessionNode", "PurrSettings", "PurrTimeline", "PurrWay", "PurrWheelComponent", "PurrWheelFriction",
-    "SimulatedActor", "SimulatedComponent", "Touched", "TrackedTransform", "VisibilityGroup", "None", NULL};
+    "SimulatedActor", "SimulatedComponent", "SmartLinkReached", "Touched", "TrackedTransform", "VisibilityGroup", "None", NULL};
 #include "unreal_names.inc"
 // ...and the namespaces Simulated.h has
 static const char *const cpp_spaces[] = {"Match", "Input", "Visibility", "Chunks", "Purr", "Stages", "Super", NULL};

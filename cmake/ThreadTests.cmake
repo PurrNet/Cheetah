@@ -16,12 +16,16 @@ function(purr_threads_test test)
     set_property(GLOBAL APPEND PROPERTY PURR_THREADS_PROGRAMS ${programs})
 endfunction()
 
-# purr_threads_tests_linking_platform(): every test of the calling folder whose program, the target of its name,
+# purr_threads_tests_linking_platform([EXCEPT <test>...]): every test of the calling folder whose program, the target of its name,
 # links the platform layer, whose pool runs a game's ticks on real threads (a game's test asks for it so, with a
 # define of its own: PURR_GATHER_THREADS and the like). Called at the folder's end, after its links. A test added
-# there later is labelled with nothing to edit.
+# there later is labelled with nothing to edit. EXCEPT: long ones, whose cases that start threads are tests of their own.
 function(purr_threads_tests_linking_platform)
+    cmake_parse_arguments(PARSE_ARGV 0 arg "" "" "EXCEPT")
     get_property(tests DIRECTORY PROPERTY TESTS)
+    if(arg_EXCEPT)
+        list(REMOVE_ITEM tests ${arg_EXCEPT})
+    endif()
     foreach(test IN LISTS tests)
         if(TARGET ${test})
             get_target_property(libraries ${test} LINK_LIBRARIES)
