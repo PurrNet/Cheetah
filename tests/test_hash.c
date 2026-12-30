@@ -285,3 +285,104 @@ PURR_TEST(hash_inline_words_match_hash_more_and_end)
         }
     }
 }
+
+PURR_TEST(hash_lanes_match_inline_seeded)
+{
+    enum { MAX_LANES = 17, ROWS = 5 };
+    static const uint32_t special32[] = {
+        0u, 1u, 0x3F800000u, 0x80000000u, 0x7FC00000u, 0xFFC00000u, 0x7FF80000u, 0xFFF80000u, 0x7FC00001u, 0x7FFFFFFFu,
+    };
+    uint32_t storage4[MAX_LANES][ROWS];
+    const uint8_t *lanes4[MAX_LANES];
+    for (uint32_t k = 0; k < MAX_LANES; k++) {
+        lanes4[k] = (const uint8_t *)storage4[k];
+        for (uint32_t r = 0; r < ROWS; r++) {
+            storage4[k][r] = special32[(k * 3u + r * 5u) % (sizeof special32 / sizeof special32[0])] ^ (r == 4 ? 0x13579BDFu * k : 0u);
+        }
+    }
+    for (uint32_t count = 1; count <= MAX_LANES; count++) {
+        const uint64_t seed = PURR_HASH_START ^ (0x9E3779B97F4A7C15ull * count);
+        for (uint32_t r = 0; r < ROWS; r++) {
+            uint32_t flat[MAX_LANES];
+            for (uint32_t k = 0; k < count; k++) flat[k] = storage4[k][r];
+            for (int nan = 0; nan < 2; nan++) {
+                const uint64_t got = purr_hash_lanes4(seed, lanes4, r, count, nan != 0);
+                const uint64_t want = purr_hash_inline_seeded(seed, flat, (size_t)count * 4u, nan != 0);
+                PURR_CHECK(got == want);
+            }
+        }
+    }
+
+    uint64_t storage8[MAX_LANES][ROWS];
+    const uint8_t *lanes8[MAX_LANES];
+    for (uint32_t k = 0; k < MAX_LANES; k++) {
+        lanes8[k] = (const uint8_t *)storage8[k];
+        for (uint32_t r = 0; r < ROWS; r++) {
+            const uint32_t lo = special32[(k + r) % (sizeof special32 / sizeof special32[0])];
+            const uint32_t hi = special32[(k * 2u + r * 3u + 1u) % (sizeof special32 / sizeof special32[0])];
+            storage8[k][r] = (uint64_t)lo | ((uint64_t)hi << 32);
+        }
+    }
+    for (uint32_t count = 1; count <= MAX_LANES; count++) {
+        const uint64_t seed = PURR_HASH_START ^ (0xBF58476D1CE4E5B9ull * count);
+        for (uint32_t r = 0; r < ROWS; r++) {
+            uint64_t flat[MAX_LANES];
+            for (uint32_t k = 0; k < count; k++) flat[k] = storage8[k][r];
+            for (int nan = 0; nan < 2; nan++) {
+                const uint64_t got = purr_hash_lanes8(seed, lanes8, r, count, nan != 0);
+                const uint64_t want = purr_hash_inline_seeded(seed, flat, (size_t)count * 8u, nan != 0);
+                PURR_CHECK(got == want);
+            }
+        }
+    }
+}
+
+PURR_TEST(diff_copy_u32_matches_scalar_and_baseline)
+{
+    uint32_t now_buf[65], was_a[65], was_b[65], init_buf[65];
+    uint32_t seed = 0x12345678u;
+    for (uint32_t had = 0; had <= 64u; had++) {
+        const uint32_t rows_cases[3] = {had, had < 64u ? had + 1u : 64u, 64u};
+        for (uint32_t rc = 0; rc < 3u; rc++) {
+            const uint32_t rows = rows_cases[rc];
+            for (uint32_t mode = 0; mode < 4u; mode++) {
+                for (uint32_t i = 0; i < 65u; i++) {
+                    seed = seed * 1664525u + 1013904223u;
+                    init_buf[i] = seed;
+                    now_buf[i] = seed;
+                }
+                uint64_t expected = 0;
+                if (mode == 1u && had > 0u) {
+                    const uint32_t idx = seed % had;
+                    now_buf[idx] ^= 1u << (seed & 31u);
+                    expected |= UINT64_C(1) << idx;
+                } else if (mode == 2u) {
+                    for (uint32_t i = 0; i < had; i++) {
+                        seed = seed * 1664525u + 1013904223u;
+                        if (seed & 1u) {
+                            now_buf[i] ^= 0x80000001u;
+                            expected |= UINT64_C(1) << i;
+                        }
+                    }
+                } else if (mode == 3u) {
+                    for (uint32_t i = 0; i < had; i++) {
+                        now_buf[i] ^= 0xFFFFFFFFu;
+                        expected |= UINT64_C(1) << i;
+                    }
+                }
+                for (uint32_t i = had; i < rows; i++) now_buf[i] ^= 0x5A5A5A5Au;
+                memcpy(was_a, init_buf, sizeof was_a);
+                memcpy(was_b, init_buf, sizeof was_b);
+                const uint64_t got = purr_diff_copy_u32((const uint8_t *)now_buf, (uint8_t *)was_a, had, rows);
+                const uint64_t base = purr_diff_copy_u32_baseline((const uint8_t *)now_buf, (uint8_t *)was_b, had, rows);
+                PURR_REQUIRE(got == expected);
+                PURR_REQUIRE(base == expected);
+                PURR_REQUIRE(memcmp(was_a, now_buf, (size_t)rows * 4u) == 0);
+                PURR_REQUIRE(memcmp(was_b, now_buf, (size_t)rows * 4u) == 0);
+                // Sentinel past `rows` must stay untouched.
+                PURR_REQUIRE(was_a[rows] == init_buf[rows]);
+                PURR_REQUIRE(was_b[rows] == init_buf[rows]);
+            }
+        }
+    }
+}

@@ -691,10 +691,7 @@ void b3SolvePrismaticJoint( b3JointSim* base, b3StepContext* context, bool useBi
 		wB = b3Add( wB, b3MulMV( iB, b3Blend2( deltaImpulse.x, sBy, deltaImpulse.y, sBz ) ) );
 	}
 
-	B3_ASSERT( b3IsValidVec3( vA ) );
-	B3_ASSERT( b3IsValidVec3( wA ) );
-	B3_ASSERT( b3IsValidVec3( vB ) );
-	B3_ASSERT( b3IsValidVec3( wB ) );
+	// Purr: what isn't a number here is caught once the step has run, by body (b3ClearUnstableBodies)
 
 	if ( stateA->flags & b3_dynamicFlag )
 	{

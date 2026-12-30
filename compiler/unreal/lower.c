@@ -5204,7 +5204,8 @@ static void lower_change(lowering *l, const expr *e)
 }
 
 // co_await e;
-// co_await Match::WaitUntil([this] { return bReady; }): asked at once, and then once a tick
+// co_await Match::WaitUntil([this] { return bReady; }): asked at once, and then once a tick. Where it's so already, it goes
+// on a tick later without being asked again: every wait takes a tick at least, so a loop around one always ends its tick
 static void wait_until(lowering *l, const expr *e, const expr *asks, const bool until)
 {
     int there;
@@ -5218,15 +5219,25 @@ static void wait_until(lowering *l, const expr *e, const expr *asks, const bool 
     const taken its = take_back(l, had);
     l->depth--;
     if (v.type->kind == K_BAD) return;
-    const char *test = until ? text("!%s", wrap(v)) : v.s;
+    const char *so = until ? v.s : text("!%s", wrap(v));
     if (!*its.out) {
-        put(l, e->at, "while (%s) await Wait.Ticks(1);", test);
+        put(l, e->at, "if (%s) await Wait.Ticks(1);", so);
+        put(l, (loc){0}, "else while (true)");
+        put(l, (loc){0}, "{");
+        put(l, e->at, "    await Wait.Ticks(1);");
+        put(l, e->at, "    if (%s) break;", so);
+        put(l, (loc){0}, "}");
         return;
     }
-    put(l, e->at, "while (true)");
+    const char *first = text("purrFirst%d", ++l->made);
+    put(l, e->at, "for (mut bool %s = true; ; %s = false)", first, first);
     put(l, (loc){0}, "{");
     put_back(l, its);
-    put(l, e->at, until ? "    if (%s) break;" : "    if (!%s) break;", wrap(v));
+    put(l, e->at, "    if (%s)", so);
+    put(l, (loc){0}, "    {");
+    put(l, e->at, "        if (%s) await Wait.Ticks(1);", first);
+    put(l, e->at, "        break;");
+    put(l, (loc){0}, "    }");
     put(l, e->at, "    await Wait.Ticks(1);");
     put(l, (loc){0}, "}");
 }
@@ -6884,7 +6895,7 @@ static void put_physics(lowering *l)
         "&        quaternion turn = UnrealTurnOf(world, met.entity, there);",
         "&        if (to != floor.position || turn.value != floor.rotation.value) return to + Math.Rotate(turn, Math.Rotate(Math.Inverse(floor.rotation), arm)) - met.point;",
         "&    }",
-        "    return (floor.velocity + Math.Cross(floor.angularVelocity, arm)) * dt;",
+        "    return (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * dt;",
         "}",
         "",
         "float UnrealCapsuleHalfHeight(World world, Entity e)",

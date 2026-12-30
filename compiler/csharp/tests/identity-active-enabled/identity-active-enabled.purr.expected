@@ -71,6 +71,11 @@ event(EarlySpawned) Glow_OnEarlySpawned(mut Glow glow, mut Stamps stamps, withou
         this.Send(Glow_Disabling { });
         this.Add(Glow_Disabled);
     }
+    if (glow.mark == 7)
+    {
+        this.Send(Glow_Enabling { });
+        this.Remove(Glow_Disabled);
+    }
 }
 
 event(UnityEngine.Enabling) Glow_OnEarlySpawned_TurnedOn(mut Glow glow, mut Stamps stamps, World world)
@@ -82,6 +87,11 @@ event(UnityEngine.Enabling) Glow_OnEarlySpawned_TurnedOn(mut Glow glow, mut Stam
     {
         this.Send(Glow_Disabling { });
         this.Add(Glow_Disabled);
+    }
+    if (glow.mark == 7)
+    {
+        this.Send(Glow_Enabling { });
+        this.Remove(Glow_Disabled);
     }
 }
 
@@ -108,6 +118,7 @@ event(Glow_Enabling) Glow_OnEnabled_Enabled(mut Glow glow, mut Stamps stamps, wi
 }
 
 event Glow_Started { }
+[Sparse, TickEnd] component Glow_StartSent { }
 
 [After(Glow_OnEarlySpawned_TurnedOn, Glow_OnEnabled_TurnedOn)]
 event(UnityEngine.Enabling) Glow_Starts_TurnedOn(with Glow, World world)
@@ -119,6 +130,7 @@ event(UnityEngine.Enabling) Glow_Starts_TurnedOn(with Glow, World world)
     else if (world.Has<UnityEngine.Unawoken>(this) || world.Has<Glow_Unstarted>(this))
     {
         this.Remove(Glow_Unstarted);
+        this.Add(Glow_StartSent);
         this.Send(Glow_Started { });
     }
 }
@@ -129,19 +141,35 @@ event(Glow_Enabling) Glow_Starts_Enabled(with Glow, without UnityEngine.Inactive
     if (world.Has<Glow_Unstarted>(this))
     {
         this.Remove(Glow_Unstarted);
+        this.Add(Glow_StartSent);
         this.Send(Glow_Started { });
     }
 }
 
-event(Spawned) Glow_OnSpawned(mut Glow glow, mut Stamps stamps, without UnityEngine.Inactive, without Glow_Disabled)
+event(Spawned) Glow_OnSpawned(mut Glow glow, mut Stamps stamps, without Glow_StartSent, without UnityEngine.Inactive, World world)
 {
+    if (world.Has<Glow_Disabled>(this))
+    {
+        if (!world.Has<Glow_Unstarted>(this))
+        {
+            this.Add(Glow_Unstarted);
+            this.Send(Glow_Started { });
+        }
+        return;
+    }
     glow.starts += 1;
     glow.startedAt = stamps.next++;
     Glow_Pulse();
 }
 
-event(Glow_Started) Glow_OnSpawned_TurnedOn(mut Glow glow, mut Stamps stamps)
+event(Glow_Started) Glow_OnSpawned_TurnedOn(mut Glow glow, mut Stamps stamps, World world)
 {
+    if (world.Has<Glow_Disabled>(this))
+    {
+        this.Add(Glow_Unstarted);
+        return;
+    }
+    this.Remove(Glow_Unstarted);
     glow.starts += 1;
     glow.startedAt = stamps.next++;
     Glow_Pulse();
@@ -227,7 +255,7 @@ system Toggler_OnTick(mut Toggler toggler, query (Glow glowOnOrOff) everyGlowOnO
     toggler.seenOff += !world.Has<Glow_Disabled>(Entity<Glow_Disabled>(toggler.a)) ? 0 : 1;
     if (world.Has<Glow_Disabled>(Entity<Glow_Disabled>(toggler.b))) toggler.bOff += 1;
     if ((!world.Has<UnityEngine.Inactive>(Entity<UnityEngine.Inactive>(toggler.a)) && !world.Has<Glow_Disabled>(Entity<Glow_Disabled>(toggler.a)))) toggler.bothOn += 1;
-    if (toggler.age != 5 && toggler.age != 7 && toggler.age != 9) return;
+    if (toggler.age != 5 && toggler.age != 7 && toggler.age != 9 && toggler.age != 16) return;
     foreach (var saved in everyGlowOnOrOff)
     {
         if (toggler.age == 5 && saved.glowOnOrOff.mark == 4)
@@ -241,6 +269,11 @@ system Toggler_OnTick(mut Toggler toggler, query (Glow glowOnOrOff) everyGlowOnO
             saved.entity.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
         }
         if (toggler.age == 9 && saved.glowOnOrOff.mark == 5)
+        {
+            saved.entity.Send(Glow_Enabling { });
+            saved.entity.Remove(Glow_Disabled);
+        }
+        if (toggler.age == 16 && saved.glowOnOrOff.mark == 6)
         {
             saved.entity.Send(Glow_Enabling { });
             saved.entity.Remove(Glow_Disabled);

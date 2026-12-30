@@ -204,11 +204,17 @@ namespace PurrNet.Cheetah.CSharp
                             Report(arguments[0], "PCS0508", $"Write `{type.Name}`'s test as a lambda of one expression: `yield return new {type.Name}(() => {(type.Name == "WaitUntil" ? "ready" : "busy")});`");
                             return null;
                         }
-                        // Unity tests at once and then every frame: so does the loop
+                        // Unity asks at once: where it's so already, the coroutine goes on a frame later and isn't asked
+                        // again. Else it asks every frame, and goes on in the one that says so
                         string condition = Condition(test);
-                        if (type.Name == "WaitUntil")
+                        if (type.Name == "WaitWhile")
                             condition = Strip(test) is IdentifierNameSyntax || Strip(test) is MemberAccessExpressionSyntax || Strip(test) is InvocationExpressionSyntax ? "!" + condition : "!(" + condition + ")";
-                        return new List<string> { "while (" + condition + ") " + OneTick };
+                        var asked = new List<string> { "if (" + condition + ") " + OneTick, "else while (true)", "{", "    " + OneTick };
+                        if (StoppedCheck() is string stopped)
+                            asked.Add("    " + stopped);
+                        asked.Add("    if (" + condition + ") break;");
+                        asked.Add("}");
+                        return asked;
                     }
                     case "WaitForSecondsRealtime" when arguments.Count == 1: // The ticks' own time, whatever the match's scale (Identity.TimeScale)
                         return new List<string> { "await Wait.UnscaledSeconds(" + Expression(arguments[0]) + ");" };
@@ -223,7 +229,11 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // Another coroutine, run to its end here: awaited, in this task's own frame
                 if (IsEnumerator(called.ReturnType) && called.DeclaringSyntaxReferences.Length > 0)
-                    return new List<string> { "await " + Expression(call) + ";" };
+                {
+                    // (One that has stopped itself ends here, and the other never begins)
+                    string other = "await " + Expression(call) + ";";
+                    return StoppedCheck() is string over ? new List<string> { over, other } : new List<string> { other };
+                }
                 if (IsUnity(called.ContainingType) && called.Name == "StartCoroutine")
                 {
                     string started = Started(call, awaited: true);
@@ -295,22 +305,20 @@ namespace PurrNet.Cheetah.CSharp
             // In a coroutine a name stops (Identity.Stops), each wait is followed by the test that ends it
             string stopped = y.IsKind(SyntaxKind.YieldBreakStatement) ? null : StoppedCheck();
             foreach (var line in lines)
-            {
-                // ...and a loop that tests each tick ends inside
-                if (stopped != null && line.StartsWith("while (", StringComparison.Ordinal) && line.EndsWith(") " + OneTick, StringComparison.Ordinal))
-                {
-                    Line(depth, line.Substring(0, line.Length - OneTick.Length - 1));
-                    Line(depth, "{");
-                    Line(depth + 1, OneTick);
-                    Line(depth + 1, stopped);
-                    Line(depth, "}");
-                    stopped = null;
-                    continue;
-                }
                 Line(depth, line);
-            }
             if (stopped != null)
                 Line(depth, stopped);
+        }
+
+        // Unity's `yield return` takes a frame at least, whatever it's given: another coroutine that ends at once, one that
+        // has ended already. Purr's `await` goes on at once there, so a coroutine that waits for another says that each of
+        // its waits takes a tick. (Any other wait is one of a tick at least already.) What it waits for also goes on to its
+        // end where it stops the one waiting, as in Unity.
+        void CoroutineMark(MethodDeclarationSyntax syntax, IMethodSymbol method)
+        {
+            if (IsEnumerator(method.ReturnType) && Yields(syntax).Any(y => y.Expression != null
+                    && model.GetTypeInfo(Strip(y.Expression)).Type is ITypeSymbol type && (IsEnumerator(type) || IsCoroutineHandle(type))))
+                Line(0, "[Coroutine]");
         }
 
         // ---- StartCoroutine, StopCoroutine ----

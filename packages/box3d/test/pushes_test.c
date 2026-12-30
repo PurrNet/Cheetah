@@ -1,6 +1,7 @@
 // A push given in the tick that changes what a body is (pushes.purr): by the mass the body has once the tick's changes are made, and
 // once it's in the world again, as Unity divides one by the mass the line before it set. One that's pushed while it's off and stays
-// off has nothing of it. Set back to a snapshot, it plays the same.
+// off has nothing of it. What code reads of a body's weight in that tick is what the push counts by. Set back to a snapshot, it plays
+// the same.
 
 #include <math.h>
 #include <stdbool.h>
@@ -14,7 +15,7 @@ void b3t_check(bool on, bool whenever);
 void b3t_forget(void);
 void b3t_keep(bool on);
 
-static const char *const names[] = {"plain", "let go", "freed", "heavier", "back on", "enabled", "left off", "left out", "pushed often", "asleep"};
+static const char *const names[] = {"plain", "let go", "freed", "heavier", "back on", "enabled", "left off", "left out", "pushed often", "asleep", "aside"};
 enum { BODIES = sizeof names / sizeof *names, TICKS = 10 };
 
 static void start(purr_world *w)
@@ -42,6 +43,12 @@ PURR_TEST(box3d_a_push_is_by_the_mass_and_place_a_tick_leaves_a_body_with)
         PURR_CHECK(right);
     }
     PURR_CHECK(turn > 1);
+    const float weighs[3] = {20, 200, 20};
+    for (int i = 0; i < 3; i++) {
+        if (fabsf(w.Pushes.masses.at[i] - weighs[i]) > 1e-4f) printf("    it weighs %g as it's pushed, not %g\n", (double)w.Pushes.masses.at[i], (double)weighs[i]);
+        PURR_CHECK(fabsf(w.Pushes.masses.at[i] - weighs[i]) <= 1e-4f);
+    }
+    PURR_CHECK(fabsf(w.Pushes.center.x - 1) < 1e-5f && w.Pushes.center.y == 0 && w.Pushes.center.z == 0);
     purr_world_free(&w);
 }
 

@@ -1,0 +1,200 @@
+settings
+{
+    title = "Top";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Crate
+{
+    int n;
+    Entity<Crate> other;
+    bool alone;
+    bool held;
+    bool own;
+    bool together;
+    bool siblings;
+    bool over;
+    int beside;
+    int carrier;
+    float height;
+    Entity home;
+}
+
+[Tick]
+system Crate_OnTick(mut Crate ownCrate, World world, without UnityEngine.Inactive)
+{
+    if (!world.Has<Crate>(ownCrate.other)) return;
+    ownCrate.alone = UnityParentOf(world, world.Parent(this), this) == default;
+    ownCrate.held = (UnityParentOf(world, world.Parent(this), this) != default);
+    ownCrate.own = UnityRootOf(world, this) == this;
+    ownCrate.together = UnityRootOf(world, this) == UnityRootOf(world, ownCrate.other);
+    ownCrate.siblings = UnityParentOf(world, world.Parent(this), this) == UnityParentOf(world, world.Parent(ownCrate.other), ownCrate.other);
+    ownCrate.over = UnityIsChildOf(world, ownCrate.other, UnityRootOf(world, this));
+    ownCrate.home = UnityParentOf(world, world.Parent(this), this);
+    ownCrate.beside = UnityParentOf(world, world.Parent(this), this) != default ? world.ChildCount(UnityParentOf(world, world.Parent(this), this)) : 0;
+    ownCrate.height = UnityParentOf(world, world.Parent(this), this) != default ? world.LocalToWorld(world.Parent(this)).c3.xyz.y : 0.0;
+    var above = UnityParentOf(world, world.Parent(this), this);
+    ownCrate.carrier = above != default && UnityKept(Entity<Crate>(above), out var crate) && world.Has<Crate>(crate) ? world.Get<Crate>(crate).n : 0;
+}
+
+component Drifter
+{
+    float speed;
+}
+
+[Tick]
+system Drifter_OnTick(mut Transform transform, Drifter drifter, World world, without UnityEngine.Inactive)
+{
+    if (UnityParentOf(world, world.Parent(this), this) == default) transform.localPosition += float3(drifter.speed, 0.0, 0.0);
+}
+
+scene Main { }
+
+component Hand
+{
+    Entity<Crate> a;
+    Entity<Crate> b;
+    Entity<Crate> c;
+    Entity<Crate> filed;
+    Prefab loose;
+    int ticks;
+    int tops;
+    Queue<Entity<Crate>> line = Queue<Entity<Crate>> { };
+}
+
+[Tick]
+system Hand_OnTick(mut Hand hand, mut World world, without UnityEngine.Inactive)
+{
+    hand.ticks++;
+    if (hand.ticks == 1) Spawn(hand.loose);
+    if (hand.ticks == 1)
+    {
+        hand.line.Enqueue(hand.a);
+        hand.line.Enqueue(hand.b);
+        hand.line.Enqueue(hand.c);
+    }
+    if (hand.line.Count() > 0 && UnityParentOfOne(world, hand.line.Dequeue()) == default) hand.tops++;
+    if (hand.ticks == 2)
+    {
+        hand.b.SetParent(hand.a);
+        hand.b.Send(UnityEngine.Settle { of = hand.b });
+    }
+    if (hand.ticks == 4)
+    {
+        hand.b.SetParent(Maybe(UnityParentOf(world, world.Parent(hand.c), hand.c)));
+        hand.b.Send(UnityEngine.Settle { of = hand.b });
+    }
+    if (hand.ticks == 6)
+    {
+        hand.b.SetParent(Maybe(UnityParentOf(world, world.Parent(hand.a), hand.a)));
+        hand.b.Send(UnityEngine.Settle { of = hand.b });
+    }
+    if (hand.ticks == 6)
+    {
+        hand.filed.SetParent(hand.a);
+        hand.filed.Send(UnityEngine.Settle { of = hand.filed });
+    }
+    if (hand.ticks == 8)
+    {
+        hand.filed.SetParent(default);
+        hand.filed.Send(UnityEngine.Settle { of = hand.filed });
+    }
+    if (hand.ticks == 8)
+    {
+        world.Edit<Crate>(UnityParentOf(world, world.Parent(hand.c), hand.c), crate)
+        {
+            crate.n = 30;
+        }
+    }
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// Unity's transform.IsChildOf(parent): whether `parent` is the entity or is above it, at any depth.
+bool UnityIsChildOf(World world, Entity child, Entity parent)
+{
+    mut var at = child;
+    while (at != default)
+    {
+        if (at == parent)
+            return true;
+        at = world.Parent(at);
+    }
+    return false;
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}
+
+// Unity's transform.parent: `above`, what `of` is under; none where that is its scene's own entity, which is no
+// object, but for one in a plain GameObject there, which has something above it.
+Entity UnityParentOf(World world, Entity above, Entity of)
+{
+    return world.Has<UnityEngine.SceneTop>(above) && !world.Has<UnityEngine.Grouped>(of) ? default : above;
+}
+
+// Unity's transform.parent of an entity worked out once
+Entity UnityParentOfOne(World world, Entity of)
+{
+    return UnityParentOf(world, world.Parent(of), of);
+}
+
+// Unity's transform.root: the entity at the top of what `from` is under; itself where it has no parent.
+// A scene's own entity is no object: what is at the top of the scene is its own root, and what is in a plain
+// GameObject there isn't.
+Entity UnityRootOf(World world, Entity from)
+{
+    mut var at = from;
+    mut var above = world.Parent(at);
+    while (above != default && (!world.Has<UnityEngine.SceneTop>(above) || world.Has<UnityEngine.Grouped>(at)))
+    {
+        at = above;
+        above = world.Parent(at);
+    }
+    return at;
+}

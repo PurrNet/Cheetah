@@ -387,6 +387,44 @@ static inline uint64_t purr_hash_inline(const void *data, const size_t size)
     return purr_hash_inline_seeded(PURR_HASH_START, data, size, true);
 }
 
+// Inline equivalent of purr_hash_inline_seeded over `count` 4-byte or 8-byte SoA lanes of `row`,
+// hashing directly in registers without gathering into a stack struct first.
+static inline uint64_t purr_hash_lanes4(const uint64_t seed, const uint8_t *const *lanes, const uint32_t row,
+                                        const uint32_t count, const bool check_nan)
+{
+    uint64_t h = purr_hash_add_word(seed, (uint64_t)count * 4u);
+    const size_t off = (size_t)row * 4u;
+    uint32_t k = 0;
+    for (; k + 2u <= count; k += 2u) {
+        uint32_t pair[2];
+        memcpy(&pair[0], lanes[k] + off, 4u);
+        memcpy(&pair[1], lanes[k + 1u] + off, 4u);
+        uint64_t word;
+        memcpy(&word, pair, 8u);
+        h = purr_hash_add_word(h, check_nan ? purr_hash_one_nan(word) : word);
+    }
+    if (k < count) {
+        uint32_t last;
+        memcpy(&last, lanes[k] + off, 4u);
+        uint64_t tail = (uint64_t)last;
+        h = purr_hash_add_word(h, check_nan ? purr_hash_one_nan(tail) : tail);
+    }
+    return purr_hash_finish(h);
+}
+
+static inline uint64_t purr_hash_lanes8(const uint64_t seed, const uint8_t *const *lanes, const uint32_t row,
+                                        const uint32_t count, const bool check_nan)
+{
+    uint64_t h = purr_hash_add_word(seed, (uint64_t)count * 8u);
+    const size_t off = (size_t)row * 8u;
+    for (uint32_t k = 0; k < count; k++) {
+        uint64_t word;
+        memcpy(&word, lanes[k] + off, 8u);
+        h = purr_hash_add_word(h, check_nan ? purr_hash_one_nan(word) : word);
+    }
+    return purr_hash_finish(h);
+}
+
 // A hash for a run that's long, like a page of a world: another number than
 // purr_hash's of the same bytes, and the same on every platform too. It's
 // XXH3's accumulation, 64 bytes a stripe into eight sums of 32 by 32-bit
@@ -398,3 +436,9 @@ uint64_t purr_hash_wide(const void *data, size_t size);
 // WebAssembly's SIMD), where purr_hash_wide takes AVX2's where it finds them:
 // for tests that check both ways.
 uint64_t purr_hash_wide_baseline(const void *data, size_t size);
+
+// Compares `had` 4-byte rows (at most 64) of `now` against `was`, returning a
+// bit for each row that differed, and updates `was` to match all `rows` rows
+// of `now` when any differed or `rows > had`.
+uint64_t purr_diff_copy_u32(const uint8_t *now, uint8_t *was, uint32_t had, uint32_t rows);
+uint64_t purr_diff_copy_u32_baseline(const uint8_t *now, uint8_t *was, uint32_t had, uint32_t rows);

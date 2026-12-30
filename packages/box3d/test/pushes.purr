@@ -15,7 +15,8 @@ enum Kind
     Left,      // Pushed while it's off, and on at tick 6: nothing's left of it
     LeftOut,   // The same by its BodySettings
     Often,     // Pushed at ticks 3, 4 and 5 while it's off, and on at 5: the last counts
-    Asleep     // At rest and asleep until then
+    Asleep,    // At rest and asleep until then
+    Aside      // Kinematic until it's pushed, its box a meter to one side of it and what says its 20
 }
 
 component Pushed { Kind kind; }
@@ -24,16 +25,18 @@ singleton Pushes
 {
     List<Entity> bodies;
     int tick;
+    float[3] masses; // What Let, Heavier and Aside weigh as they're pushed, by what code reads...
+    float3 center;   // ...and where Aside's weight is
 }
 
 event(EarlySpawned) Setup(with Main, mut Pushes p)
 {
-    for (var i = 0; i < 10; i++)
+    for (var i = 0; i < 11; i++)
     {
         var kind = Kind(i);
-        var type = kind == Kind.Let ? BodyType.Kinematic : kind == Kind.Freed ? BodyType.Static : BodyType.Dynamic;
-        var e = Spawn(Body { type = type, position = float3(0, 0, float(i) * 10), gravityScale = 0, mass = 20, asleep = kind == Kind.Asleep },
-            Box { density = 1000 }, Pushed { kind = kind });
+        var type = kind == Kind.Let || kind == Kind.Aside ? BodyType.Kinematic : kind == Kind.Freed ? BodyType.Static : BodyType.Dynamic;
+        var e = Spawn(Body { type = type, position = float3(0, 0, float(i) * 10), gravityScale = 0, mass = kind == Kind.Aside ? 0.0 : 20.0, asleep = kind == Kind.Asleep },
+            Box { density = kind == Kind.Aside ? 20 : 1000, offset = float3(kind == Kind.Aside ? 1.0 : 0.0, 0, 0) }, Pushed { kind = kind });
         p.bodies.Add(e);
     }
 }
@@ -42,7 +45,7 @@ event(EarlySpawned) Setup(with Main, mut Pushes p)
 system Count(mut Pushes p) { p.tick += 1; }
 
 [Before(PhysicsStages.Step)]
-system Push(Pushes p, mut Body body, Pushed pushed)
+system Push(mut Pushes p, Physics physics, mut Body body, Pushed pushed)
 {
     var kind = pushed.kind;
     if (p.tick == 1)
@@ -55,8 +58,15 @@ system Push(Pushes p, mut Body body, Pushed pushed)
         float by = kind == Kind.Heavier ? 10 : 1;
         body.impulse += float3(60, 0, 0) * by;
         body.angularImpulse += float3(0, 10, 0) * by;
-        if (kind == Kind.Let || kind == Kind.Freed) body.type = BodyType.Dynamic;
+        if (kind == Kind.Let || kind == Kind.Freed || kind == Kind.Aside) body.type = BodyType.Dynamic;
         if (kind == Kind.Heavier) body.mass = 200;
+        if (kind == Kind.Let) p.masses[0] = physics.MassOf(body);
+        if (kind == Kind.Heavier) p.masses[1] = physics.MassOf(body);
+        if (kind == Kind.Aside)
+        {
+            p.masses[2] = physics.MassOf(body);
+            p.center = physics.LocalCenterOf(body);
+        }
         if (kind == Kind.Back) this.Remove(Off);
     }
     if (kind == Kind.Often && p.tick == 5) this.Remove(Off);

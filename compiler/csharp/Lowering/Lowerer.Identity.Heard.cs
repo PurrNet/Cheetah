@@ -192,6 +192,7 @@ namespace PurrNet.Cheetah.CSharp
             names[space + "/" + one] = method;
             if (!method.IsStatic)
                 Line(0, $"// What `{method.ContainingType.Name}.{method.Name}` does for one entity: `{name}`, below, {(waits ? "starts" : "runs")} it for each that has a {method.ContainingType.Name}{(waits ? ", and not again until it is done" : native ? ", at once" : "")}");
+            CoroutineMark(syntax, method);
             int headAt = output.Length;
             string declared = (waits ? "async void " : "void ") + one + "(" + string.Join(", ", taken) + ")";
             Line(0, declared + Given(given));

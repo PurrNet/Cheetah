@@ -905,16 +905,14 @@ namespace PurrNet.Cheetah.CSharp
 
         // `Reparent(GetTree().Root)` (or `this.`'s, and `GetTree()` as `this.GetTree()`), with keepGlobalTransform or not:
         // the node's own entity leaves its scene, as Unity's DontDestroyOnLoad
-        static bool KeepsGodotNode(InvocationExpressionSyntax call, CachedModel m)
+        bool KeepsGodotNode(InvocationExpressionSyntax call, CachedModel m)
         {
             var args = call.ArgumentList.Arguments;
             if (args.Count < 1 || args.Count > 2 || !(m.GetSymbolInfo(call).Symbol is IMethodSymbol method) || !IsGodot(method.ContainingType))
                 return false;
             if (call.Expression is MemberAccessExpressionSyntax own && !(own.Expression is ThisExpressionSyntax))
                 return false;
-            return Strip(args[0].Expression) is MemberAccessExpressionSyntax root && root.Name.Identifier.ValueText == "Root"
-                && Strip(root.Expression) is InvocationExpressionSyntax tree && m.GetSymbolInfo(tree).Symbol is IMethodSymbol get
-                && get.Name == "GetTree" && IsGodot(get.ContainingType);
+            return GodotTreeOf(args[0].Expression, m, out _) == GodotTree.Root;
         }
 
         // What the match says, once, of an object kept that is under another (Scene.Keep's words): the class, where its
@@ -955,6 +953,8 @@ namespace PurrNet.Cheetah.CSharp
             if (!(KeptLine(line) is string kept))
                 return false;
             Line(depth, kept);
+            if (KeptParts(line) is string parts)
+                Line(depth, parts);
             return true;
         }
 
@@ -966,6 +966,9 @@ namespace PurrNet.Cheetah.CSharp
             sceneChanges = true;
             return "Scene.Keep(" + OwnEntity(line) + ", " + Quote(KeepWords(line)) + ");";
         }
+
+        // ...then what goes with a node of Godot's and is under nothing in the match: its scene's bodies. null where none can
+        string KeptParts(ExpressionSyntax line) => IsGodotHost && GodotChangesScene ? "Godot.KeepParts(" + OwnEntity(line) + ");" : null;
 
         // An [On<T>] method that does nothing but keep a registry (`[On<Events.Destroyed>] void Gone() { All.Remove(this); }`):
         // nothing is left of it, so no handler is written for it to run each time.

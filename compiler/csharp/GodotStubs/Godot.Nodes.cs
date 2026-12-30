@@ -372,6 +372,14 @@ namespace Godot
         public ProcessModeEnum ProcessMode { get; set; }
         public bool CanProcess() => true;
         public Node Owner { get; set; }
+        public Node GetOwner() => Owner;
+        public T GetOwner<T>() where T : class => Owner as T;
+        public T GetOwnerOrNull<T>() where T : class => Owner as T;
+        public class MethodName
+        {
+            public static readonly StringName AddChild = "add_child";
+            public static readonly StringName AddSibling = "add_sibling";
+        }
 
         public virtual void _Ready() { }
         public virtual void _Process(double delta) { }

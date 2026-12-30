@@ -1880,7 +1880,7 @@ func _match_branches(s: Dictionary, test: Callable, pad: String, depth: int, out
 				_ahead_block("if (%s)" % takes, lines, "%s = %s;" % [takes, g[0]], b.line)
 				cond = takes
 			else:
-				cond = "%s && %s" % [cond, g[0]]
+				cond = "%s && %s" % [cond, _under(g[0], _HOLDS["&&"])]
 		# What a pattern names is a local of its branch: its value as the branch began
 		var names := []
 		for n in binds:
@@ -2281,7 +2281,7 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	var flat := PurrLower.put_flat(lower._classes[cls].base)
 	var sp := {"cls": cls, "scene": scene, "position": "%s__position" % s.name, "rotation": "%s__rotation" % s.name,
 		"owner": "", "fields": false,
-		"viewer": "", "needs_ent": false, "ent": "%s__ent" % s.name, "parent": "",
+		"viewer": "", "needs_ent": false, "ent": "%s__ent" % s.name, "parent": "", "goes": "",
 		"line": s.line, "col": s.col, "done": false, "made": false, "flat": flat, "spawns": [], "outer": false, "asked": [], "gives": false}
 	PurrLowerMade.once(self, sp, rest, s.name)
 	PurrLowerMade.plan(self, sp, rest, s.name)
@@ -2357,8 +2357,47 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 
 # The node a spawned node of class `cls` is added under, `add_child(x)`, `other.add_child(x)` or `add_sibling(x)`: [an
 # entity with a Transform, as the match names it, or "" for the world (a physics body is in the world, under nothing), what
-# the script calls it on]. The Godot node is where the script added it, as spawning.md says.
+# the script calls it on, the line that says which scene it's in, "%s" for the node, where it isn't this node's]. The Godot
+# node is where the script added it, as spawning.md says.
 func _added_under(e: Dictionary, how: String, cls: String) -> Array:
+	var to: String = PurrLowerMade.tree_of(e.callee.obj) if e.callee.k == "attr" else ""
+	if to != "" and not (to == "owner" and locals.has("owner") and e.callee.obj.get("id", "") == "owner"):
+		return _added_in_tree(e, how, cls, to)
+	return _added_to(e, how, cls) + [""]
+
+
+# ...where it's added to one of the tree's own nodes: `get_tree().root`, which no scene change frees, the scene the match has,
+# or the `owner` of a node, the root of the scene that was placed in
+func _added_in_tree(e: Dictionary, how: String, cls: String, to: String) -> Array:
+	var node := PurrLowerMade.text(e.args[0])
+	if how == "add_sibling" and to != "current_scene":
+		err(e, "PGD0061", "Nothing can be beside `%s`. Use `%s.add_child(%s)`." % [PurrLowerMade.text(e.callee.obj), PurrLowerMade.text(e.callee.obj), node] if to == "root" else
+			"`%s` is the root of a scene, and what's beside that isn't part of it. Use `%s.add_child(%s)`, or `get_tree().root.add_child(%s)` to keep `%s` when the scene changes." % [
+				PurrLowerMade.text(e.callee.obj), PurrLowerMade.text(e.callee.obj), node, node, node])
+		return ["", "", ""]
+	if to == "owner":
+		var of: Dictionary = PurrLowerMade.owned_by(e.callee.obj)
+		var its: Array = [me(), "Entity:" + info.get("name", "")] if of.is_empty() else expr(of)
+		if its[0] == "" or PurrLower.BASES.get(lower._classes[cls].base, "") != "":
+			return ["", its[0], ""]
+		if not its[1].begins_with("Entity"):
+			err(of, "PGD0061", "`%s` isn't a node of the match, so it has no `owner` here." % PurrLowerMade.text(of))
+			return ["", "", ""]
+		lower.asks_owner = true
+		needs.world = maxi(needs.world, 1)
+		return ["Godot.OwnerOf(world, %s%s)" % [its[0], ", true" if lower._classes.get(its[1].trim_prefix("Entity:"), {}).get("base", "") == "SimulatedComponent" else ""], its[0], ""]
+	if not lower.levels_change:   # (one scene all through)
+		return ["", "", ""]
+	if to == "root" or how == "add_sibling":
+		return ["", "", "Godot.KeepMade(%s);"]
+	if not lower.keeps_any:
+		return ["", "", ""]
+	lower.levels_joined = true
+	needs.statics[PurrLower.SCENES] = maxi(needs.statics.get(PurrLower.SCENES, 0), 1)
+	return ["", "", "Godot.Levels.Join(%s, sceneLoads);"]
+
+
+func _added_to(e: Dictionary, how: String, cls: String) -> Array:
 	var body: bool = PurrLower.BASES.get(lower._classes[cls].base, "") != ""
 	if e.callee.k == "name" or (e.callee.k == "attr" and e.callee.obj.k == "name" and e.callee.obj.id == "self"):
 		if body or info.is_empty() or not lower._classes.has(info.get("name", "")) or not info.get("base", "") in ["SimulatedIdentity", "SimulatedIdentity2D"]:
@@ -2454,9 +2493,6 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 	if e.k != "call" or (e.callee.k != "attr" and e.callee.k != "name"):
 		return false
 	var name: String = e.callee.name if e.callee.k == "attr" else e.callee.id
-	for made: String in _spawns:
-		if PurrLowerMade.elsewhere(self, e, made):
-			return true
 	if e.callee.k == "attr" and e.callee.obj.k == "name" and _spawns.has(e.callee.obj.id) and not _spawns[e.callee.obj.id].made:
 		var sp: Dictionary = _spawns[e.callee.obj.id]
 		if name == "set_multiplayer_authority":
@@ -4559,7 +4595,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 	if obj.k == "attr" and obj.name == "current_scene" and is_get_tree(obj.obj):
 		return _scene_read(e, name, target)
 	if name == "current_scene" and is_get_tree(obj):
-		err(e, "PGD0112", "`get_tree().current_scene` is this machine's node of the scene, which simulated code doesn't hold. Read which scene the match has with `get_tree().current_scene.scene_file_path` or `.name`, and find its nodes with `Simulated.find_all(Type)`.")
+		err(e, "PGD0112", "`get_tree().current_scene` is this machine's node of the scene, which simulated code doesn't hold. Read which scene the match has with `get_tree().current_scene.scene_file_path` or `.name`, find its nodes with `Simulated.find_all(Type)`, and add one to it with `add_child`.")
 		return ["", ""]
 	if name in ["x", "y", "z"]:
 		# A basis's columns: the node's own axes, scaled where it isn't a body
@@ -6390,15 +6426,12 @@ func _scene_read(e: Dictionary, name: String, target: bool) -> Array:
 
 ## `get_tree()` (or `self.get_tree()`)
 static func is_get_tree(e: Dictionary) -> bool:
-	if e.get("k", "") != "call" or not e.args.is_empty():
-		return false
-	var c: Dictionary = e.callee
-	return (c.k == "name" and c.id == "get_tree") or (c.k == "attr" and c.name == "get_tree" and c.obj.k == "name" and c.obj.id == "self")
+	return PurrLowerMade.is_get_tree(e)
 
 
 ## `get_tree().root`, the tree's root window, which a scene change doesn't free
 static func is_tree_root(e: Dictionary) -> bool:
-	return e.get("k", "") == "attr" and e.name == "root" and is_get_tree(e.obj)
+	return PurrLowerMade.tree_of(e) == "root"
 
 
 # `reparent(get_tree().root)`: Godot's way to keep a node when the scene changes, which in simulated code is the match's:
@@ -6425,7 +6458,11 @@ func _keep_call(e: Dictionary, target_expr: String, target_type: String, is_self
 	var named := cls if cls != "" else "A node"
 	var who := ("%s (%s:%d) keeps itself" if is_self else "%s kept at %s:%d is kept") % [named, lower._file, e.get("line", 0)]
 	var words := "%s with `reparent(get_tree().root)`, but it isn't at the top of its scene: it is under another node. Only a node at the top of its scene is kept when the scene changes, so this one stays in its scene. Keep the node at the top that it's under instead, or make this one a child of the scene's root." % who
-	return ["Scene.Keep(%s, \"%s\")" % [target_expr, PurrLower._escape_str(words)], "void"]
+	var keep := "Scene.Keep(%s, \"%s\")" % [target_expr, PurrLower._escape_str(words)]
+	if not lower.levels_change:
+		return [keep, "void"]
+	_ahead.append({"text": keep + ";", "line": e.line})   # ...and then what goes with it and is under nothing
+	return ["Godot.KeepParts(%s)" % target_expr, "void"]
 
 
 func _hierarchy_call(e: Dictionary, target_expr: String, name: String, pre_args = null) -> Array:

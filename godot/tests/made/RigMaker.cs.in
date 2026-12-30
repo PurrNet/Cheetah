@@ -82,7 +82,7 @@ public partial class RigMaker : SimulatedIdentity
         // Off the wall's layers, and on them as its scene has it
         var f = Crate.Instantiate<RigCrate>();
         f.Position = new Vector3(0, 18, 0);
-        AddSibling(f);
+        GetTree().Root.AddChild(f);
         f.Kind = 6;
         f.CollisionLayer = 8;
         f.SetCollisionMaskValue(2, false);
@@ -91,13 +91,13 @@ public partial class RigMaker : SimulatedIdentity
         f.LinearVelocity = new Vector3(4, 0, 0);
         var g = Crate.Instantiate<RigCrate>();
         g.Position = new Vector3(0, 21, 0);
-        AddSibling(g);
+        Owner.AddChild(g);
         g.Kind = 7;
         g.LinearVelocity = new Vector3(4, 0, 0);
         // A character, going on from there
         var h = Hero.Instantiate<RigHero>();
         h.Position = new Vector3(0, 42, 0);
-        AddSibling(h);
+        GetTree().CurrentScene.AddChild(h);
         h.Kind = 10;
         h.Velocity = new Vector3(1, 0, 0);
         h.Velocity += new Vector3(1, 0, 0);
@@ -108,7 +108,7 @@ public partial class RigMaker : SimulatedIdentity
         k.Kind = Layer + 3;
         Layer++;
         k.Launch(new Vector3(1, 0, 0));
-        AddSibling(k);
+        CallDeferred(MethodName.AddSibling, k);
         Launched = k.Launch(new Vector3(1, 0, 0));
         // By a node under it, in a field its scene sets
         var p = GD.Load<PackedScene>("res://tests/made/post.tscn").Instantiate<RigPost>();

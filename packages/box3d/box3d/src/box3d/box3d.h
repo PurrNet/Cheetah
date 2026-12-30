@@ -71,6 +71,10 @@ B3_API b3ContactEvents b3World_GetContactEvents( b3WorldId worldId );
 /// Get the joint events for the current time step. The event data is transient. Do not store a reference to this data.
 B3_API b3JointEvents b3World_GetJointEvents( b3WorldId worldId );
 
+/// Purr: how many bodies the last step left with a velocity or a motion that isn't a number, and the first of them. Each
+/// stays where that step found it, at rest, and what holds or touches it starts from no impulse (see CHANGES.md).
+B3_API int b3World_GetUnstableBody( b3WorldId worldId, b3BodyId* first );
+
 /// Overlap test for all shapes that *potentially* overlap the provided AABB
 B3_API b3TreeStats b3World_OverlapAABB( b3WorldId worldId, b3AABB aabb, b3QueryFilter filter, b3OverlapResultFcn* fcn,
 										void* context );

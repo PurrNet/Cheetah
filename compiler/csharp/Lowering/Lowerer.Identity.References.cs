@@ -456,7 +456,8 @@ namespace PurrNet.Cheetah.CSharp
                             f.World = Max(f.World, Access.Read);
                         break;
                     // (...and what a `?.` gives that is a reference too, where it is tested: NamedAfter)
-                    case ConditionalAccessExpressionSyntax conditional:
+                    // One of Godot's tree is there (Godot.Tree)
+                    case ConditionalAccessExpressionSyntax conditional when GodotTreeOf(conditional.Expression, m, out _) == GodotTree.None:
                         if (HeldOf(conditional.Expression, f)?.Kind == Hold.Reference || HeldOf(conditional, f) != null)
                             f.World = Max(f.World, Access.Read);
                         break;

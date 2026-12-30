@@ -588,6 +588,8 @@ namespace PurrNet.Cheetah.CSharp
                     return there.Read;
                 if (there.There != null)
                     tests.Add(there.There);
+                if (at == last && childrenTurn && !localCode && IsParentSet(method)) // It turns what it moves (Identity.Active.Children)
+                    asked = "{ " + asked + "; " + SettleLine(AboveOf(call, ReceiverOf(call))) + " }";
                 if (at == last)
                     return tests.Count == 0 ? asked : "if (" + string.Join(" && ", tests) + ") " + asked;
             }
