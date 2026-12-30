@@ -1,0 +1,7 @@
+# What a message advises, where the advice is the point (../held-errors/says.expected). Turret.cs raises each.
+
+PCS0402 `Volley` gets a copy of `targets` when it starts, so it misses later changes to it. >> Use `targets` in `Volley` instead, or hand over a copy: `new List<int>(targets)`.
+PCS0402 `Volley` gets a copy of `other` when it starts, so it misses the change on line >> (`other.Add(3)`). Keep the list in a field and use that in `Volley`, or hand over a copy: `new List<int>(other)`.
+PCS0402 `Empty` gets a copy of `path` when it starts, so its change to `all` is lost. >> Use `path` in `Empty` instead.
+PCS0402 `Empty` gets a copy of `mine` when it starts, so its change to `all` is lost. >> Keep the list in a field and use that in `Empty`.
+PCS0401 `Waved` gets a copy of `wave` when it starts >> Use `wave` in `Waved` instead

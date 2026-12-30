@@ -538,6 +538,89 @@ namespace PurrNet.Cheetah.CSharp
             return false;
         }
 
+        // ---- A struct handed to a method ----
+
+        // `static void Polish(Bag bag) { bag.gems[0] = 9; }`: C# hands over a copy of the struct with the caller's own list in
+        // it, and the simulation one with a list of its own, so the change is lost (PCS0401). Not where the method gives the
+        // struct a list of its own first, nor where it hands the struct back: then the call says whether it is lost.
+        void HandedStructs(SyntaxNode body)
+        {
+            foreach (var parameter in (model.GetDeclaredSymbol(body) as IMethodSymbol)?.Parameters.AsEnumerable() ?? Enumerable.Empty<IParameterSymbol>())
+                if (CopiedParameter(parameter, body) && !IsWaiting((IMethodSymbol)parameter.ContainingSymbol) && HandedChange(parameter) is ExpressionSyntax list && !HandsBackWhole(parameter))
+                    RefuseAt(Writing(list), "PCS0401", $"`{parameter.Name}` is a copy, so this change to `{list}` is lost. {TakeByRef(parameter, list)}");
+            foreach (var call in body.Under<InvocationExpressionSyntax>())
+            {
+                if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol method) || method.DeclaringSyntaxReferences.Length == 0 || method.ReturnsVoid || IsWaiting(method))
+                    continue;
+                foreach (var parameter in (method.ReducedFrom ?? method).OriginalDefinition.Parameters)
+                    if (parameter.Type.TypeKind == TypeKind.Struct && HandedChange(parameter) is ExpressionSyntax list && HandsBackWhole(parameter) && HandedTo(call, method, parameter) is ExpressionSyntax handed && IsPlace(handed) && !GoesBack(body, call, handed))
+                        RefuseAt(handed, "PCS0401", $"`{method.Name}` gets a copy of `{handed}`, so its change to `{list}` is lost here. Store what it returns: `{handed} = {Short(call)};`, or {TakeByRef(parameter, list, false)}");
+            }
+        }
+
+        static string TakeByRef(IParameterSymbol parameter, ExpressionSyntax list, bool starts = true) =>
+            $"{(starts ? "Take" : "take")} it as `ref {parameter.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} {parameter.Name}` to change the caller's.";
+
+        readonly Dictionary<ISymbol, ExpressionSyntax> handedChanges = new Dictionary<ISymbol, ExpressionSyntax>(SymbolEqualityComparer.Default);
+
+        // The first list a method is handed, or one in a struct it is handed, that the method changes, as the method names it:
+        // null for none.
+        ExpressionSyntax HandedChange(IParameterSymbol parameter)
+        {
+            parameter = parameter.OriginalDefinition;
+            if (parameter.RefKind != RefKind.None || !Shares(parameter.Type))
+                return null;
+            if (handedChanges.TryGetValue(parameter, out var known))
+                return known;
+            handedChanges[parameter] = null;
+            if (!(parameter.ContainingSymbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is BaseMethodDeclarationSyntax syntax))
+                return null;
+            var saved = model;
+            model = ModelOf(syntax);
+            try
+            {
+                return handedChanges[parameter] = ChangedPlaces(syntax).Where(change => ReachOf(change.Place, change.Set, parameter) >= 0 && !GivenItsOwn(syntax, change.Place, parameter)).Select(change => change.Place).FirstOrDefault();
+            }
+            finally
+            {
+                model = saved;
+            }
+        }
+
+        // `bag.gems = new List<int>(bag.gems); bag.gems.Add(5);`: the list, or the struct, was made anew before the change.
+        bool GivenItsOwn(SyntaxNode syntax, ExpressionSyntax changed, IParameterSymbol parameter)
+        {
+            var parts = ChainThrough(changed).ToList();
+            var line = changed.FirstAncestorOrSelf<StatementSyntax>();
+            return syntax.Under<AssignmentExpressionSyntax>().Any(set => set.IsKind(SyntaxKind.SimpleAssignmentExpression) && set.SpanStart < changed.SpanStart && !IsPlace(set.Right)
+                && set.Parent is ExpressionStatementSyntax { Parent: BlockSyntax block } && block.Span.Contains(line.Span)
+                && Same(model.GetSymbolInfo(Root(set.Left)).Symbol, parameter) && parts.Any(part => SamePlace(part, set.Left)));
+        }
+
+        // Whether a method hands back the struct it is handed (`return bag;`)
+        bool HandsBackWhole(IParameterSymbol parameter)
+        {
+            parameter = parameter.OriginalDefinition;
+            if (!(parameter.ContainingSymbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is BaseMethodDeclarationSyntax syntax))
+                return false;
+            var of = ModelOf(syntax);
+            return syntax.Under<ReturnStatementSyntax>().Any(given => given.Expression != null && Either(given.Expression).Any(e => Same(of.GetSymbolInfo(e).Symbol, parameter)));
+        }
+
+        // `bag = With(bag, gem);`, by any number of such calls (`bag = With(With(bag, 1), 2);`), or a local nothing reads after
+        bool GoesBack(SyntaxNode body, InvocationExpressionSyntax call, ExpressionSyntax handed)
+        {
+            ExpressionSyntax whole = call;
+            while (whole.Parent is ParenthesizedExpressionSyntax || whole.Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax } } || whole.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax })
+                whole = whole.Parent as ExpressionSyntax ?? (ExpressionSyntax)whole.Parent.Parent.Parent;
+            if (whole.Parent is AssignmentExpressionSyntax set && set.IsKind(SyntaxKind.SimpleAssignmentExpression) && set.Right == whole && SamePlace(set.Left, handed))
+                return true;
+            if (!(model.GetSymbolInfo(ChainThrough(handed).Last()).Symbol is ILocalSymbol local))
+                return false;
+            var declared = local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
+            return !body.Under<IdentifierNameSyntax>().Any(id => !call.Span.Contains(id.Span) && Same(model.GetSymbolInfo(id).Symbol, local) && RunsAfter(id, call, declared));
+        }
+
         // ---- A change of a copy ----
 
         // What a method of the game's hands back that is kept somewhere: the field, or the parameter. Null for a value of

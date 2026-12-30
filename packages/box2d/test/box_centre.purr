@@ -1,0 +1,45 @@
+// The match for box_centre_test.c. A ship flies and turns. Each tick asks for the centre of each of its boxes.
+
+using Box2D;
+
+scene Main { }
+
+component Ship { } // 15 boxes of 1 x 1 as parts, with their centres at x -1 to 1 and y 1 to 5
+component Block { float2 cell; }
+
+singleton Seen
+{
+    int tick;
+    int asked;
+    int bodyMissed; // Centres that the ship's body said it does not have
+    int blockMissed; // ...that the box's own entity said it does not have
+    int worldMissed; // ...where the world's OverlapPoint found nothing
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    var ship = Spawn(Body { position = float2(-7, 3), angle = 0.3, velocity = float2(3, -2), spin = 1.7, gravityScale = 0 }, Ship);
+    for (int x = -1; x <= 1; x++)
+        for (int y = 1; y <= 5; y++)
+            Spawn(Part { of = ship }, Box { offset = float2(x, y) }, Block { cell = float2(x, y) });
+}
+
+[After(PhysicsStages.Step)]
+system AskShip(mut Seen s, Physics physics, query (Body body, with Ship) ships, query (Block block) blocks)
+{
+    s.tick += 1;
+    foreach (var ship in ships)
+    {
+        float turned = ship.body.angle;
+        foreach (var row in blocks)
+        {
+            float2 cell = row.block.cell;
+            float2 centre = ship.body.position + float2(cell.x * Math.Cos(turned) - cell.y * Math.Sin(turned),
+                                                        cell.x * Math.Sin(turned) + cell.y * Math.Cos(turned));
+            s.asked += 1;
+            if (!physics.Contains(ship.body, centre)) s.bodyMissed += 1;
+            if (!physics.Contains(row.entity, centre)) s.blockMissed += 1;
+            if (!physics.OverlapPoint(centre, out var _)) s.worldMissed += 1;
+        }
+    }
+}

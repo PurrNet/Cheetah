@@ -725,7 +725,7 @@ namespace PurrNet.Cheetah.CSharp
                 // The class adding and removing itself asks for nothing: the entity is in the query while it has the class
                 bool keeping = at?.Parent is MemberAccessExpressionSyntax through && through.Expression == at && through.Parent is InvocationExpressionSyntax
                     && (through.Name.Identifier.ValueText == "Add" || through.Name.Identifier.ValueText == "Remove");
-                if (!keeping && !f.Queries.Any(q => Same(q.Type, registry.Of) && !q.Inactive))
+                if (!keeping && !f.Queries.Any(q => Same(q.Type, registry.Of) && !q.Inactive && !q.Owned))
                     f.Queries.Add(new FoundQuery { Type = registry.Of });
                 return true;
             }
@@ -764,7 +764,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!(Counted(loop, f.Model, out var index) is ISymbol list) || !registries.TryGetValue(list, out var registry))
                 return;
-            var query = f.Queries.FirstOrDefault(q => Same(q.Type, registry.Of) && !q.Inactive);
+            var query = f.Queries.FirstOrDefault(q => Same(q.Type, registry.Of) && !q.Inactive && !q.Owned);
             if (query == null)
                 f.Queries.Add(query = new FoundQuery { Type = registry.Of });
             var declaration = RowAlias(loop, list, index, f.Model, out var alias);
@@ -792,7 +792,7 @@ namespace PurrNet.Cheetah.CSharp
             f.Statics.Keys.OrderBy(Qualified, StringComparer.Ordinal).Select(owner => (f.Statics[owner] == Access.Write ? "mut " : "") + StaticsType(owner) + " " + f.StaticsNames[owner]);
 
         string QueryParameter(FoundQuery query) =>
-            "query (" + (query.Read ? (query.Changed ? "mut " : "") + QueryComponent(query) + " " + query.Binding : "with " + QueryComponent(query))
+            "query (" + (query.Owned ? "Owner owner, " : "") + (query.Read ? (query.Changed ? "mut " : "") + QueryComponent(query) + " " + query.Binding : "with " + QueryComponent(query))
             + (IsRigidbody(query.Type) ? ", without Box3D.CharacterController" : "") // (a character's own body is no PurrRigidbody: Unity.Physics.OwnBody)
             + InactiveQueryFilter(query) + ") " + query.Name;
 
@@ -857,12 +857,12 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (code == null || m.Name.Identifier.ValueText != "Count" || !(RegistryOf(m.Expression, model) is Registry registry))
                 return null;
-            var query = code.Queries.FirstOrDefault(q => Same(q.Type, registry.Of) && !q.Inactive);
+            var query = code.Queries.FirstOrDefault(q => Same(q.Type, registry.Of) && !q.Inactive && !q.Owned);
             if (query == null)
                 return null;
             string type = registry.Of.Name, name = "CountOf" + Qualified(registry.Of).Replace(".", "");
             helpers[name] = "// How many entities have a " + type + ": what counting a list every " + type + " adds itself to gives\n" +
-                $"int {name}(query (with {Qualified(registry.Of)}) rows)\n" +
+                $"cached int {name}(query (with {Qualified(registry.Of)}) rows)\n" +
                 "{\n" +
                 "    mut var count = 0;\n" +
                 "    foreach (var row in rows)\n" +

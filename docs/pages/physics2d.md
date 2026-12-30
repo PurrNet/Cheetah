@@ -192,7 +192,7 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | **Constraints**: Freeze Rotation | The body doesn't turn |
 | **Use Auto Mass** on, and each collider's **Density** | The same densities: the body weighs what Unity weighs it, and turns as its colliders make it |
 | **Mass** (Use Auto Mass off) | The same mass, spread over the colliders by their densities as Unity spreads it, so the body turns as in Unity |
-| `BoxCollider2D` | A box, with its **Offset** and **Size**, sized by the object's scale; turned against its body, or with an **Edge Radius**, a four-cornered polygon, rounded by the radius |
+| `BoxCollider2D` | A box, with its **Offset** and **Size**, sized by the object's scale; turned against its body, or with an **Edge Radius**, a four-cornered polygon, rounded by the radius. With **Auto Tiling** on, as large as its Sliced or Tiled sprite is drawn |
 | `CircleCollider2D` | A circle, its **Radius** by the larger of the object's x and y scale |
 | `CapsuleCollider2D` (Vertical or Horizontal) | A capsule, its **Size** by the object's scale; one no longer than it's wide is a circle, as in Unity |
 | `PolygonCollider2D` | Its paths, with its **Offset** and the object's scale and turn, cut into convex pieces of up to eight corners, as Unity cuts them: a path inside another is a hole, a path inside a hole an island. Each piece is one more part of the body |
@@ -239,6 +239,8 @@ and plays):
 | A `SurfaceEffector2D`, `AreaEffector2D`, `BuoyancyEffector2D` or `PointEffector2D` | It does nothing to the bodies it touches. In its place, give the object a class that adds `other.gameObject` to a `List<GameObject>` in `OnTriggerEnter2D` (a surface: `collision.gameObject` in `OnCollisionEnter2D`), removes it in the Exit message, and in a `[Simulate]` method pushes each one's `PurrRigidbody2D` (`var rb = go.GetComponent<PurrRigidbody2D>();` then `rb.AddForce(...)`; a surface sets its `linearVelocity` along it) |
 | A Physics Material 2D whose **Friction Combine** isn't Mean, or whose **Bounce Combine** isn't Maximum | The pair mixes as Mean and Maximum. Set them so for what the simulation does |
 | A Physics Material 2D that isn't in the project (a package's) | The collider is as one with none |
+| A `BoxCollider2D` with **Auto Tiling** whose **Size** covers only part of its sprite | One box around all the tiles, where Unity has gaps between them. Set its Size to the whole sprite's, or turn Auto Tiling off and set its Size and Offset yourself |
+| A `PolygonCollider2D` with **Auto Tiling** | Its own path alone, not tiled or stretched with its sprite. Turn Auto Tiling off and draw its path around the whole sprite |
 | A `PolygonCollider2D` whose path crosses itself or another | It's cut into convex pieces as far as can be, and some of what it fills may be left out. Make each path one that crosses no path |
 | A `PolygonCollider2D` no wider anywhere than a centimeter | Box2D makes nothing of it: it's left out. Give it a path around some room |
 | An `EdgeCollider2D`'s **Use Adjacent Start Point** or **End Point** | Not read: a body sliding off an end can catch on its corner. Turn them off |
@@ -511,8 +513,9 @@ public class Croucher2D : SimulatedIdentity
 
 What it touches follows from the next step, at the object's scale. The body keeps its mass, unless it has **Use Auto
 Mass**. Unity's own collider follows it with the runner's **Physics Mirror** on. A box thinner than about
-1 cm meets nothing. Resize your object's own collider where you can: code that resizes one a field or a query names
-keeps every collider of the game ready for it, at a small cost each tick.
+1 cm meets nothing, and the `size` of one with **Auto Tiling** is the whole box's, not its one sprite's. Resize your
+object's own collider where you can: code that resizes one a field or a query names keeps every collider of the game
+ready for it, at a small cost each tick.
 
 A `PolygonCollider2D`'s or an `EdgeCollider2D`'s points are the Inspector's (PCS0510): give the object two colliders and turn one off.
 
@@ -1018,6 +1021,7 @@ public class Reacher : SimulatedIdentity
 ```
 
 - **`OverlapPoint`** has no skin: a point on the edge is in, one 5 mm out isn't.
+- **A disabled collider** is skipped, as in Unity.
 - **`ClosestPoint`** gives the point of the collider (or of the body's colliders, the nearest) nearest the point, or
   the point itself where it's inside. **`Distance`** gives a `ColliderDistance2D`: `distance` between the nearest
   points, less than nothing by how deep they overlap (`isOverlapped`), `pointA` on the first and `pointB` on the

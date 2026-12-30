@@ -11710,7 +11710,8 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
         if (is_scalar_number(l) && is_scalar_number(r)) return T_BOOL_;
         // Two values of one enum, by their numbers: Phase.Warmup < Phase.Playing as 0 < 5
         if (l.kind == TY_ENUM && same_type(l, r)) return T_BOOL_;
-        // Two entities, by age: the older is the lesser
+        // Two entities, by the tick they were made in: the older is the lesser. Those of one tick have an order that is
+        // the same on every machine and never changes, but is their age only among those one line made for one cause
         if (l.kind == TY_ENTITY && r.kind == TY_ENTITY) return T_BOOL_;
         break;
     case T_EQ:
@@ -24835,7 +24836,7 @@ static void settle_position_walks(checker *c)
         sys->row_walk = sys->row_keeps = false;
         if (sys->kind != DECL_SYSTEM || !sys->per_entity || sys->is_view || sys->is_handler || sys->is_local || sys->entity_local
             || sys->extern_system || sys->preparation_reads || !sys->body || sys->is_async || sys->starts_tasks
-            || sys->position_settled) continue;
+            || sys->position_settled || sys->made_over_own) continue;
         const world_use *u = NULL;
         for (int k = 0; k < sys->world_uses.count && !u; k++) {
             if (sys->world_uses.items[k].component == prog->transform) u = &sys->world_uses.items[k];
