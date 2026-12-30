@@ -158,14 +158,22 @@ void UPurrCharacterMovement::Move()
 		if (bSlides) Velocity = FVector::VectorPlaneProject(FVector(Next.X, Next.Y, Fall), Off.GetSafeNormal());
 		else Velocity = Met.bSide ? FVector(Went.X, Went.Y, Fall) : FVector(Next.X, Next.Y, Fall);
 		if (Met.bCeiling && !bSlides && Fall > 0) Velocity.Z = 0;
-		if (Met.bFloor && Fall <= 0 && Purr::StepsNow()) // When the floor's own speed is known
+		bool bLands = Met.bFloor && Fall <= 0;
+		if (Fall > 0 && Met.bSide) // It stands on a ledge's edge as soon as its round feet are over it, still going up
+		{
+			const FVector At = GetOwner()->GetActorLocation();
+			bLands = Match::MoveCapsule(FVector(0, 0, -1), 0, WalkableFloorAngle, Across).bFloor;
+			if (bLands) Velocity = Next;
+			else GetOwner()->SetActorLocation(At);
+		}
+		if (bLands && Purr::StepsNow()) // When the floor's own speed is known
 		{
 			bOnGround = true;
 			JumpCurrentCount = 0;
 			JumpHoldTime = -1;
 			FloorVelocity = FVector::VectorPlaneProject(Match::FloorMotion(), Across) / Match::FixedDeltaTime();
 			Velocity = FVector(Velocity.X - FloorVelocity.X, Velocity.Y - FloorVelocity.Y, 0);
-			GetOwner()->Send(FLanded{.Speed = -Fall});
+			GetOwner()->Send(FLanded{.Speed = FMath::Max(-Fall, 0.0f)});
 		}
 	}
 

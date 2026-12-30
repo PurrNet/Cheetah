@@ -18,7 +18,8 @@ public struct Pack { public int Count; public Queue<int> Next; }
 
 public struct Paid : IEvent { public int Count; public Bag Bag; public Pack Pack; }
 
-// What the match keeps and Godot's plain code can't be shown: classes of the game's own, queues, stacks and grids
+// What the match keeps and Godot's plain code can't be shown: one of a family of classes, queues, stacks and grids. A class
+// alone is, and so are lists and maps of one
 public partial class Hero : SimulatedIdentity
 {
     public Bag Bag = new();
@@ -36,10 +37,14 @@ public partial class Hero : SimulatedIdentity
     public List<int> Scores = new();
     public int[][] Rows = new int[2][];
     public Bag Unread = new();
+    public Queue<int> Line = new();
+    public Queue<int> Shelf = new();
 
     // Simulated code runs these, and a HUD may ask them too
     public int Coins => Purse.Gold;
     public int Rich() => Chest.Gold + Coins;
+    public int Waits => Line.Count;
+    public int Waiting() => Shelf.Count + Waits;
 
     [Simulate]
     void Tick()
@@ -56,7 +61,7 @@ public partial class Hero : SimulatedIdentity
         Kind = MoodKind.Angry;
         Purse.Gold += 1;
         Chest.Gold += Coins;
-        Spent = Rich();
+        Spent = Rich() + Waiting();
         Scores.Add(1);
         Rows[0] = new int[2];
         this.Send(new Paid { Count = 1, Bag = new Bag { Gold = 1 } });
@@ -71,7 +76,7 @@ public partial class Hero : SimulatedIdentity
     void Turned(Mood was, Mood now) => Sign.Text = now?.Since.ToString(); // expect: PCS0601
 
     [OnChanged(nameof(Bag)), Local]
-    void Counted(Bag now) => Sign.Text = now?.Gold.ToString(); // expect: PCS0601
+    void Counted(Bag now) => Sign.Text = now?.Gold.ToString();
 
     // Told only that it changed, which works
     [OnChanged(nameof(Mood)), Local]
@@ -81,7 +86,7 @@ public partial class Hero : SimulatedIdentity
     void Hear(Paid paid)
     {
         Sign.Text = paid.Count.ToString();
-        Sign.Text += paid.Bag?.Gold; // expect: PCS0601
+        Sign.Text += paid.Bag?.Gold;
         Sign.Text += paid.Pack.Count;
         Sign.Text += paid.Pack.Next?.Count; // expect: PCS0601
     }

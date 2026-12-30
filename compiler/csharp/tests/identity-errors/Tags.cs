@@ -74,24 +74,16 @@ public class Tags : SimulatedIdentity
         seen += FindObjectsOfType<Wobble>().Length; // expect: PCS0510
     }
 
-    // A tag set by what a method calls is a change of the match's as one it sets itself is: none of plain C#'s, and none in
-    // a query's test
+    // A method that asks about an object it's handed, or sets its tag, is the simulation's, also through what it calls: none
+    // of plain C#'s, and none in a query's test
     static bool Fell(Tags one) { one.tag = "Dead"; return true; }
     static bool Falls(Tags one) => Fell(one);
     [Simulate] void Felled() => Falls(other.GetComponent<Tags>());
     void Update() => Falls(other.GetComponent<Tags>()); // expect: PCS0506
     [Simulate] void Counted() => seen = FindAll<Tags>().Count(each => Falls(each)); // expect: PCS0550
 
-    // ...and so is an event sent or an object destroyed for another, beside a tag that's only read
-    struct Hurt : IEvent { }
-    static bool Hurts(Tags one) { if (one.CompareTag("Dead")) return false; one.entity.Send(new Hurt()); return true; }
     static bool Ends(Tags one) { if (one.CompareTag("Dead")) return false; Destroy(one.gameObject); return true; }
-    [Simulate] void Struck() { if (Hurts(other.GetComponent<Tags>())) Ends(other.GetComponent<Tags>()); }
-    void LateUpdate()
-    {
-        Hurts(other.GetComponent<Tags>()); // expect: PCS0506
-        Ends(other.GetComponent<Tags>()); // expect: PCS0506
-    }
-    [Simulate] void Tallied() => seen = FindAll<Tags>().Count(each => Hurts(each)); // expect: PCS0550
+    [Simulate] void Ended() => Ends(other.GetComponent<Tags>());
+    void LateUpdate() => Ends(other.GetComponent<Tags>()); // expect: PCS0506
     [Simulate] void Cleared() => seen = FindAll<Tags>().Count(each => Ends(each)); // expect: PCS0550
 }

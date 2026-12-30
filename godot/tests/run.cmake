@@ -819,6 +819,7 @@ if(MODE STREQUAL "lower")
     godot("plain scripts on bodies" 120 --script res://tests/plain_scripts_cases.gd)
     # Linking a free PurrNet project, its key kept for PurrRunner, against a purrnet.dev of the test's own
     godot("project link" 120 --script res://tests/project_link.gd)
+    godot("telemetry" 60 --script res://tests/telemetry.gd)
     # C# .tscn scene-tree baking ([Export] overrides + transforms/bodies) and off-thread PurrBuild.invoke_purr
     godot("csharp bake & async build" 120 --script res://tests/csharp_bake.gd)
     # The components of a project's .purr files as nodes, whose classes Godot knows once it has opened the project with them

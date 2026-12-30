@@ -1,8 +1,9 @@
 // What plain C# can't see of the match yet (PCS0601). The match's values reach a script's fields each frame, and an
 // [OnChanged(...), Local] handler's parameters, as the engine's side makes them: Unity's weaver (IdentityWeaver.Lay),
-// Godot's bridge (PurrGodotBridge.FromVariant). Neither makes an object of a class of the game's own, which the match
-// keeps as a struct: a state, an item. Godot's makes no queue, stack or grid either. Such a field keeps what it was made
-// with, and such a handler gets null, so the line that asks says so.
+// Godot's bridge (PurrGodotBridge.FromVariant). Unity's makes no object of a class of the game's own, which the match
+// keeps as a struct: a state, an item. Godot's makes one of a class alone, and none of a family (a state's classes), nor a
+// queue, a stack or a grid. Such a field keeps what it was made with, and such a handler gets null, so the line that asks
+// says so.
 //
 // Unity's weaver says it of the fields plain C# reads, by the code compiled. Here it is said of Godot's fields, and of
 // both engines' handlers.
@@ -21,7 +22,7 @@ namespace PurrNet.Cheetah.CSharp
         internal const string UnshownId = "PCS0601";
 
         // What of `type` the engine's side can't make: itself, or what it holds. Null where it makes all of it.
-        static ITypeSymbol Unmade(ITypeSymbol type, int depth = 0)
+        ITypeSymbol Unmade(ITypeSymbol type, int depth = 0)
         {
             if (depth > 8)
                 return null;
@@ -29,13 +30,17 @@ namespace PurrNet.Cheetah.CSharp
                 return array.Rank > 1 ? array : Unmade(array.ElementType, depth + 1);
             if (!(type is INamedTypeSymbol named))
                 return null;
-            if (IsQueue(named) || IsStack(named) || IsDataClass(named))
+            if (IsQueue(named) || IsStack(named) || IsDataClass(named) && !MadeByField(named))
                 return named;
             IEnumerable<ITypeSymbol> held = named.TypeArguments;
-            if (named.TypeKind == TypeKind.Struct && named.DeclaringSyntaxReferences.Length > 0)
+            if (MadeByField(named) && named.DeclaringSyntaxReferences.Length > 0)
                 held = held.Concat(named.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst).Select(f => f.Type));
             return held.Select(part => Unmade(part, depth + 1)).FirstOrDefault(part => part != null);
         }
+
+        // Whether the engine's side makes one of `type` from the values of its fields: a struct, and in Godot a class of the
+        // game's that is of no family (PurrGodotBridge.Unmade)
+        bool MadeByField(ITypeSymbol type) => type.TypeKind == TypeKind.Struct || IsGodotHost && IsDataClass(type) && KeptFamily(type) == null;
 
         // Each simulated field Godot's plain code reads and never gets, said where it is first read, as Unity's weaver does.
         // A method or a property that simulated code runs too (`shared`) is right there and wrong in plain code: it is said
@@ -69,7 +74,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // ...each in one method: where, the field, what of it can't be made, what it is read through, and where in the field
-        static IEnumerable<(ExpressionSyntax At, ISymbol Field, ITypeSymbol Part, ISymbol By, string Inside)> UnshownReads(PlainBody body, HashSet<ISymbol> fields, HashSet<string> names,
+        IEnumerable<(ExpressionSyntax At, ISymbol Field, ITypeSymbol Part, ISymbol By, string Inside)> UnshownReads(PlainBody body, HashSet<ISymbol> fields, HashSet<string> names,
             Dictionary<ISymbol, ISymbol> through)
         {
             foreach (var id in body.Body.Under<IdentifierNameSyntax>())
@@ -88,10 +93,10 @@ namespace PurrNet.Cheetah.CSharp
 
         // What can't be made of what a line reads at `at`, of a value of `type`. `Pack.Count`, of a struct that holds a queue
         // beside it, arrives; `at` becomes the whole of what is read
-        static ITypeSymbol UnmadeAt(ref ExpressionSyntax at, ITypeSymbol type, CachedModel m, out string inside)
+        ITypeSymbol UnmadeAt(ref ExpressionSyntax at, ITypeSymbol type, CachedModel m, out string inside)
         {
             inside = "";
-            while (type.TypeKind == TypeKind.Struct && at.Parent is MemberAccessExpressionSyntax into && into.Expression == at
+            while (MadeByField(type) && at.Parent is MemberAccessExpressionSyntax into && into.Expression == at
                 && m.GetSymbolInfo(into).Symbol is IFieldSymbol { IsStatic: false } part)
                 (at, type, inside) = (into, part.Type, inside + "." + part.Name);
             return Unmade(type);
@@ -118,7 +123,7 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        static bool BringsUnmade(IParameterSymbol parameter) =>
+        bool BringsUnmade(IParameterSymbol parameter) =>
             parameter.Type.TypeKind == TypeKind.Struct && (IsEvent(parameter.Type) || Attribute(parameter.ContainingSymbol, "OnChanged") != null) && Unmade(parameter.Type) != null;
 
         static ITypeSymbol TypeOf(ISymbol member) => member is IFieldSymbol field ? field.Type : ((IPropertySymbol)member).Type;
@@ -131,7 +136,7 @@ namespace PurrNet.Cheetah.CSharp
 
         static string UnmadeWords(ITypeSymbol part) => IsQueue(part) ? "queues" : IsStack(part) ? "stacks" : $"`{Describe(part)}` {(part is IArrayTypeSymbol ? "arrays" : "objects")}";
 
-        static string UnmadeFix(ITypeSymbol part, string own = "Keep what plain C# needs in simulated fields of its own")
+        string UnmadeFix(ITypeSymbol part, string own = "Keep what plain C# needs in simulated fields of its own")
         {
             var element = part is IArrayTypeSymbol array ? array.ElementType : IsQueue(part) || IsStack(part) ? ((INamedTypeSymbol)part).TypeArguments[0] : null;
             if (element == null)
@@ -143,7 +148,7 @@ namespace PurrNet.Cheetah.CSharp
         // never reaches it is said where it is read: UnshownHeard)
         void UnshownChange(IMethodSymbol method, ISymbol field, ITypeSymbol type, List<IParameterSymbol> values, SyntaxNode at)
         {
-            if (values.Count == 0 || !IsDataClass(type))
+            if (values.Count == 0 || !IsDataClass(type) || MadeByField(type))
                 return;
             Report(at, UnshownId, $"{string.Join(" and ", values.Select(value => $"`{value.Name}`"))} {(values.Count == 1 ? "is" : "are")} always null here: `{method.Name}` is plain C#, which can't see the match's {UnmadeWords(type)} yet. "
                 + (KeptFamily(type) != null ? $"Keep an enum beside `{field.Name}` that simulated code sets, and watch that."

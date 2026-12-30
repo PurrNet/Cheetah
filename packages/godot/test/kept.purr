@@ -9,14 +9,16 @@ component Marked { int mark; }
 component Maker { }   // Kept when the scene changes: it is in no scene
 component Placed { }  // ...and one that isn't, under a room
 component Room { }
+component Rock { }    // Of the scene, and kept
+component Extra { }   // What is loose beside one: a further shape, a body under it
 
 singleton Seen
 {
     int step;
     Entity<Marked> kept; Entity<Marked> joined; Entity<Marked> plain; Entity<Marked> under; Entity<Marked> part; Entity<Marked> alone; Entity<Marked> later;
-    Entity room;
+    Entity room; Entity freed;
     bool joinedTop; bool underRoom; bool partUnder; bool aloneTop; float3 underAt;
-    int marks; int turrets;
+    int marks; int turrets; int extras;
 }
 
 event(EarlySpawned) Fill(with Main, mut Seen seen)
@@ -27,6 +29,24 @@ event(EarlySpawned) Fill(with Main, mut Seen seen)
     seen.room = room;
     var placed = Spawn(Placed, Transform { }, Godot.SceneOwner { root = room, parts = true });
     placed.SetParent(room);
+    var rock = Spawn(Box3D.Body { gravityScale = 0 }, Box3D.Sphere { radius = 0.5 }, Rock);
+    Spawn(Box3D.Part { of = rock }, Box3D.Sphere { radius = 0.5, offset = float3(2, 0, 0) }, Extra);
+    var post = Spawn(Transform { }, Rock);
+    var under = Spawn(Box3D.Body { gravityScale = 0, position = float3(9, 0, 0) }, Box3D.Sphere { radius = 0.5 }, Godot.GoesWith { node = post }, Extra);
+    Spawn(Box3D.Part { of = under }, Box3D.Sphere { radius = 0.5, offset = float3(2, 0, 0) }, Extra);
+    Spawn(Box3D.Body { gravityScale = 0, position = float3(19, 0, 0) }, Box3D.Sphere { radius = 0.5 }, Godot.GoesWith { node = under }, Extra);
+    var goes = Spawn(Box3D.Body { gravityScale = 0, position = float3(29, 0, 0) }, Box3D.Sphere { radius = 0.5 }, Godot.GoesWith { node = room }, Extra);
+    Spawn(Box3D.Part { of = goes }, Box3D.Sphere { radius = 0.5, offset = float3(2, 0, 0) }, Extra);
+    var freed = Spawn(Transform { }, Godot.TakesAlong); // ...with one of the two under it, as the other is kept before
+    seen.freed = freed;
+    Spawn(Box3D.Body { gravityScale = 0, position = float3(39, 0, 0) }, Box3D.Sphere { radius = 0.5 }, Godot.GoesWith { node = freed }, Extra);
+    Spawn(Box3D.Body { gravityScale = 0, position = float3(49, 0, 0) }, Box3D.Sphere { radius = 0.5 }, Godot.GoesWith { node = freed }, Extra, Rock);
+}
+
+event(EarlySpawned) StayPut(with Rock)
+{
+    Scene.Keep(this);
+    Godot.KeepParts(this);
 }
 
 event(EarlySpawned) Stay(with Maker, SceneLoads.Scenes scenes)
@@ -35,11 +55,12 @@ event(EarlySpawned) Stay(with Maker, SceneLoads.Scenes scenes)
     Scene.Keep(this);
 }
 
-system Make(with Maker, mut Seen seen, SceneLoads.Scenes scenes, World world, query (Marked marked) all)
+system Make(with Maker, mut Seen seen, SceneLoads.Scenes scenes, World world, query (Marked marked) all, query (with Extra) extras)
 {
     seen.step += 1;
     if (seen.step == 1)
     {
+        seen.freed.Destroy();
         var kept = Entity<Marked>(Spawn(Camp));
         Godot.KeepMade(kept);
         seen.kept = kept;
@@ -61,6 +82,8 @@ system Make(with Maker, mut Seen seen, SceneLoads.Scenes scenes, World world, qu
     if (seen.step == 7) SceneLoads.To(0);
     seen.marks = 0;
     seen.turrets = 0;
+    seen.extras = 0;
+    foreach (var each in extras) seen.extras += 1;
     foreach (var each in all)
     {
         seen.marks += 1;

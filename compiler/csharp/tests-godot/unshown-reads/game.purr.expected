@@ -30,12 +30,22 @@ component Hero
     List<int> Scores = [];
     List<List<int>> Rows = [default, default];
     Bag Unread = Bag { };
+    Queue<int> Line = Queue<int> { };
+    Queue<int> Shelf = Queue<int> { };
 
     int Coins
     {
         get
         {
             return Purse.Gold;
+        }
+    }
+
+    int Waits
+    {
+        get
+        {
+            return Line.Count();
         }
     }
 }
@@ -55,7 +65,7 @@ system Hero_Tick(mut Hero hero)
     hero.Kind = MoodKind.Angry;
     hero.Purse.Gold += 1;
     hero.Chest.Gold += hero.Coins;
-    hero.Spent = Hero_Rich();
+    hero.Spent = Hero_Rich() + Hero_Waiting();
     hero.Scores.Add(1);
     {
         hero.Rows[0].Clear();
@@ -91,6 +101,11 @@ enum MoodKind
 int Hero_Rich() given (Hero hero)
 {
     return hero.Chest.Gold + hero.Coins;
+}
+
+int Hero_Waiting() given (Hero hero)
+{
+    return hero.Shelf.Count() + hero.Waits;
 }
 
 // .NET's T[,]: every element in one list, row by row, with the two lengths beside it.

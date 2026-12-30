@@ -738,6 +738,8 @@ private:
 	FPurrSessionDone TakeAwaited(uint32 Request);
 	void TellAwaited(const TCHAR* Why);
 	void HearSession(const purr_unreal_api& Api);
+	void CountMatch();
+	bool bCounted = false; // The match this machine is in was
 	// Start, Open, Join or ConnectTo asked for before the level whose match it is of: the last of them, for that match's start
 	TOptional<FAsked> Early;
 	bool ForgetEarly();

@@ -5490,7 +5490,7 @@ func _height_fields(n: Dictionary, takes := false, called := "") -> PackedString
 		if s.has("linked"):
 			fields.append([s, its])
 		else:
-			out.append("%sSpawn(%s); // %s's height map" % ["var %s_%d = " % [called, out.size()] if takes else "", its, n.path])
+			out.append("%sSpawn(%s); // %s's height map" % ["var %s_%d = " % [called, out.size()] if called != "" else "", its, n.path])
 	n["linked_fields"] = fields
 	return out
 

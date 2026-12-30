@@ -2090,6 +2090,7 @@ purr_add_game(purrc_e2e_visibility_commands_split SPLIT_PLUMBING SPLIT_CODE
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/visibility_commands_test.c)
 target_include_directories(purrc_e2e_visibility_commands_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_visibility_commands_split COMMAND purrc_e2e_visibility_commands_split)
+purr_e2e_test(visibility_tells) # Two matches that differ only in how much is hidden send a player datagrams of the same lengths
 # What a match that can hide state sends its players, beside the same match with no visibility in it: everyone shown
 # everything (seen), each shown what is near (part), and the plain match (open)
 foreach(variant open seen part)
@@ -4098,7 +4099,7 @@ function(purr_e2e_graph_test name)
 endfunction()
 foreach(name IN ITEMS conditional structs methods overloads operators events commands enums switch_values loops strings
         lists maps generics generic_structs tasks actions sort defaults properties queries
-        local_events increments crossplatform random world_functions)
+        local_events increments crossplatform random world_functions given given_overloads)
     purr_e2e_graph_test(${name})
 endforeach()
 

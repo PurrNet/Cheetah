@@ -433,14 +433,29 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
         {
             self.Velocity.z = 0;
         }
-        if (Met.bFloor && (Fall <= 0) && purrTime.stepping)
+        mut bool bLands = Met.bFloor && (Fall <= 0);
+        if ((Fall > 0) && Met.bSide)
+        {
+            float3 At = purrPlace.position;
+            FCapsuleMove purrMoved4 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(0, 0, -1), 0, self.WalkableFloorAngle, purrTime.delta, Across);
+            bLands = purrMoved4.bFloor;
+            if (bLands)
+            {
+                self.Velocity = Next;
+            }
+            else
+            {
+                purrPlace.position = At;
+            }
+        }
+        if (bLands && purrTime.stepping)
         {
             self.bOnGround = true;
             self.JumpCurrentCount = 0;
             self.JumpHoldTime = -1;
             self.FloorVelocity = UnrealPlaneProject(UnrealFloorMotion(purrPhysics, purrWorld, purrMe, purrPlace, purrTime.stepping ? purrTime.dt : 0), Across) / purrTime.dt;
             self.Velocity = float3(self.Velocity.x - self.FloorVelocity.x, self.Velocity.y - self.FloorVelocity.y, 0);
-            purrMe.Send(FLanded { Speed = -Fall });
+            purrMe.Send(FLanded { Speed = Math.Max(-Fall, 0.0) });
         }
     }
     if (self.bOrientRotationToMovement && (Length > 0))

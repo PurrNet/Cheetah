@@ -278,7 +278,7 @@ namespace PurrNet.Cheetah.CSharp
             var symbol = m.GetSymbolInfo(e).Symbol;
             if (symbol is ILocalSymbol local)
                 return local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax v && v.Initializer != null && v.SyntaxTree == e.SyntaxTree
-                    && IsSimulated(v.Initializer.Value, m);
+                    && v.Span.End <= e.SpanStart && IsSimulated(v.Initializer.Value, m); // (`Transform t = t;` is a line half typed)
             if (symbol is IPropertySymbol p && (p.Name == "transform" || p.Name == "gameObject") && IsUnity(p.ContainingType))
                 return OnSelf(ReceiverOf(e), m);
             return false;
