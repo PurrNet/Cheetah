@@ -1200,11 +1200,13 @@ func _unplayed_script(root: Node, node: Node, d: Dictionary, simulated: Dictiona
 	if kind == "":
 		return
 	if _moves_itself(node, simulated) and _first_with(root, node):
-		var to := node.get_class().replace("StaticBody", "AnimatableBody")   # (a StaticBody never moves in the match)
-		while to != "" and not PurrLower.BASES.has("Simulated" + to):   # (a PhysicalBone2D is a RigidBody2D)
+		var to := node.get_class()
+		while to != "" and not to.begins_with("StaticBody") and not PurrLower.BASES.has("Simulated" + to):   # (a PhysicalBone2D is a RigidBody2D)
 			to = ClassDB.get_parent_class(to)
+		var still := to.begins_with("StaticBody")   # (which never moves in the match)
+		to = to.replace("StaticBody", "AnimatableBody")
 		_warn(root, "%s's script can't move it: the match has the body, and the script isn't simulated. %s from the tick of a script that extends Simulated%s." % [
-			_named(root, node), "Change the node to an %s, and move it" % to if node.get_class().begins_with("StaticBody") else "Move it", to])
+			_named(root, node), "Change the node to an %s, and move it" % to if still else "Move it", to])
 	# What it goes along with, by PurrLowerCarried's rule: a rigid body and a character go their own way, with what's under them
 	if not kind in PurrLowerCarried.KINDS or node is RigidBody3D or node is RigidBody2D or d.has("bone"):
 		return
@@ -1214,8 +1216,9 @@ func _unplayed_script(root: Node, node: Node, d: Dictionary, simulated: Dictiona
 		if not (at is Node2D if node is Node2D else at is Node3D) or at is RigidBody3D or at is RigidBody2D or at is CharacterBody3D or at is CharacterBody2D:
 			return
 		if not (at is CollisionObject3D or at is CollisionObject2D) and _moves_itself(at, simulated) and _first_with(root, at):   # (one of those is said by itself)
-			_warn(root, "%s's script isn't simulated, so in the match the bodies under %s don't go along with it. Move it from the tick of a script that extends SimulatedIdentity%s." % [
-				_named(root, at), at.name, "2D" if at is Node2D else ""])
+			_warn(root, "%s's script isn't simulated, so in the match the bodies under %s don't go along with it. Move it from the tick of a script that extends SimulatedIdentity%s%s." % [
+				_named(root, at), at.name, "2D" if at is Node2D else "",
+				", by its position: the match has no path to follow" if at is PathFollow3D or at is PathFollow2D else ""])
 
 
 var _said_with := {}   # [a script, the class of a node that has it, its scene]: the first such node, the one it's said of
@@ -1238,10 +1241,10 @@ const MOVED_BY_CALLING := ["move_and_slide", "move_and_collide", "apply_force", 
 const DOES_NOTHING := r"(\"\w[\w:]*\"|'\w[\w:]*')|\"\"\"[\s\S]*?\"\"\"|'''[\s\S]*?'''|@\$?\"(?:[^\"]|\"\")*+\"|\"(?:\\[\s\S]|[^\"\\])*+\"|'(?:\\[\s\S]|[^'\\])*+'|(?:#|//)[^\n]*|/\*[\s\S]*?\*/"
 # ...and what sets nothing of the node's: a dictionary's `{position = position}`, and C#'s `new Label3D { Position = ... }`
 const OF_ANOTHER := r"(\{(?:[^{}]++|(?1))*+\})"
-const OF_ANOTHER_CS := r"\b(?:new\s*[\w.]*(?:<[^;(){}]*>)?\s*(?:\[[^\]]*\]\s*)*(?<args>\((?:[^()]++|(?&args))*+\))?|with|enum\s+\w+(?:\s*:\s*\w+)?)\s*(?<block>\{(?:[^{}]++|(?&block))*+\})"
+const OF_ANOTHER_CS := r"\b(?:new\s*[\w.:]*(?:<[^;(){}]{0,200}>[\w.]*)?\s*(?:\[[^\]]*\]\s*)*(?<args>\((?:[^()]++|(?&args))*+\))?|with|enum\s+\w+(?:\s*:\s*\w+)?)\s*(?<block>\{(?:[^{}]++|(?&block))*+\})"
 # Where a script gives one of the names (%s) to something of its own: a variable, a parameter, a method, a field of another class in it
-const NAMED_OWN := r"\b(?:var|const|for|func)\s+(%s)\b"
-const NAMED_OWN_CS := r"(?<![\w.])(?!(?:return|else|in|is|as|await|new|throw|case|do|out|ref|and|or|not|when|yield|goto)\b)[\w.]+(?:<[^;(){}]*>)?(?:\[[,\s]*\])*\??\s+(%s)\s*(?=[=;,(){]|in\b)"
+const NAMED_OWN := r"\b(?:var|const|for|func|signal)\s+(%s)\b"
+const NAMED_OWN_CS := r"(?<![\w.])(?!(?:return|else|in|is|as|await|new|throw|case|do|out|ref|and|or|not|when|yield|goto)\b)[\w.]+(?:<[^;(){}]{0,200}>)?(?:\[[,\s]*\])*\??\s+(%s)\s*(?=[=;,(){]|in\b)"
 
 var _movers := {}   # [a script, the class of a node that has it]: whether it moves the node
 

@@ -356,6 +356,9 @@ func put(it: Node%s, global_position := Vector%s.ZERO) -> void:
 	_lower(_root([_node(Node2D.new(), "Sign", _script("extends Node2D\n\nfunc _process(delta: float) -> void:\n\tposition.x += delta\n"), [
 		_node(StaticBody3D.new(), "Deck", {}, [_shape("Shape", BoxShape3D.new())])])]), [])
 	_says("...and not of a 3D body under a 2D node that moves", [])
+	_lower(_root([_node(PathFollow3D.new(), "Cart", _script("extends PathFollow3D\n\nfunc _process(delta: float) -> void:\n\tprogress += delta\n"), [
+		_node(AnimatableBody3D.new(), "Deck", {}, [_shape("Shape", BoxShape3D.new())])])]), [])
+	_says("a script that follows a path with a body under it", ["PGD0092 Cart's script isn't simulated, so in the match the bodies under Cart don't go along with it. Move it from the tick of a script that extends SimulatedIdentity, by its position: the match has no path to follow."])
 	for one: Array in [["VehicleBody3D", "VehicleBody3D", "func _process(delta: float) -> void:\n\tengine_force = 100.0"],
 			["PhysicalBone2D", "RigidBody2D", "func _process(delta: float) -> void:\n\tapply_central_force(Vector2.UP)"]]:
 		var of_2d: bool = one[0].ends_with("2D")
@@ -368,7 +371,7 @@ func put(it: Node%s, global_position := Vector%s.ZERO) -> void:
 			["public new void Go() { foreach (var a in new List<int>()) { base.ApplyCentralForce(Up); } }", true], ["void Go() => SetDeferred(\"position\", Up);", true],
 			["void Go() { Rotate(2.0); Go(Up); } void Rotate(double by) { Other.Position = Up; }", false], ["struct Shot { public Vector3 Position; public Shot(Vector3 at) { Position = at; } }", false],
 			["public override void _IntegrateForces(PhysicsDirectBodyState3D state) => state.LinearVelocity *= 0.5f;", true], ["void Go() => CreateTween().TweenProperty(this, \"position:y\", 2f, 1f);", true],
-			["void Go() { AddChild(new Label3D { Text = \"Hi\", Position = Up, Mesh = new Mesh { Rotation = Up } }); }", false], ["void Go() { Other.Position = Position; /* Position = Up; */ }", false],
+			["void Go() { AddChild(new Label3D { Text = \"Hi\", Position = Up, Mesh = new global::Godot.Mesh { Rotation = Up } }); }", false], ["Pool<Spot>.Entry spot = new Pool<Spot>.Entry { Position = Up };", false], ["void Go() { Other.Position = Position; /* Position = Up; */ }", false],
 			["enum Part { Position = 1, Rotation }", false], ["string At = @$\"C:\\\"; bool Is() { return Name == \"at;\\nPosition = 2\"; }", false], ["void Go() { if (Position == Up) GD.Print($\"at; Position = {Position}\"); } // ; Position = Up", false], ["new Vector3 Rotation => Up;", false]]:
 		var script := GDScript.new()
 		script.source_code = "public partial class Enemy : RigidBody3D\n{\n    %s\n}\n" % one[0]
