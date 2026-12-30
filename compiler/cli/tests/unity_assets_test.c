@@ -2935,7 +2935,7 @@ PURR_TEST(unity_tag_fields_set_in_the_inspector)
     PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
     const char *alone = text_of(&s, UNITY_SOURCE_PATH);
     PURR_CHECK(alone && strlen(alone) > sizeof declared && strcmp(alone + strlen(alone) - (sizeof declared - 1), declared) == 0);
-    PURR_CHECK(has(alone, "    [Sparse] component Alert { }\n    component Boss { }\n    [Sparse] component Dead { }\n    component Enemy { }\n"));
+    PURR_CHECK(has(alone, "    [Sparse, TickEnd] component Alert { }\n    component Boss { }\n    [Sparse, TickEnd] component Dead { }\n    component Enemy { }\n"));
     unity_sources_free(&s);
     // A prefab whose root asks for "Boss" and sounds "Alert", and whose child asks for none (the empty text) and sounds
     // "Boss", which every object's tag can be set to from now on; a scene whose instance of it asks for "Enemy"
@@ -2963,7 +2963,7 @@ PURR_TEST(unity_tag_fields_set_in_the_inspector)
     const char *all = text_of(&s, UNITY_SOURCE_PATH);
     PURR_CHECK(has(all, "    component Source\n"));
     PURR_CHECK(all && strlen(all) > sizeof baked && strcmp(all + strlen(all) - (sizeof baked - 1), baked) == 0);
-    PURR_CHECK(has(all, "    [Sparse] component Alert { }\n    [Sparse] component Boss { }\n"));
+    PURR_CHECK(has(all, "    [Sparse, TickEnd] component Alert { }\n    [Sparse, TickEnd] component Boss { }\n"));
     PURR_CHECK(has(all, "    void Boss(Entity entity)\n    {\n"));
     // Each object has its text as Unity saved it
     const char *post = text_of(&s, "Assets/Post.prefab");

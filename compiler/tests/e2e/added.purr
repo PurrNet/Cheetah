@@ -71,6 +71,12 @@ void Check(mut Board board, int number, bool held)
     if (!held) board.failed.Add(number);
 }
 
+PlayerID OwnerOf(World world, Entity entity)
+{
+    if (world.TryGet<Owner>(entity, out var owner)) return owner.player;
+    return default;
+}
+
 int PowerOf(World world, Entity entity) { return world.TryGet<Shield>(entity, out var shield) ? shield.power : -1; }
 
 void Boost(int by) given (mut Shield self) { self.power += by; self.boosts++; }
@@ -238,6 +244,11 @@ system Play(mut Board board, mut World world, with Main)
     if (board.step == 5)
     {
         Check(board, 800, WhereIs(world, board.made).x == 104 && WhereIs(world, board.made).y == 5);
+        // Its owner, as a front end gives it and asks for it
+        board.a.Add(Owner { player = PlayerID(1) });
+        Check(board, 801, world.Get<Owner>(board.a).player == PlayerID(1) && OwnerOf(world, board.a) == PlayerID(1));
+        board.a.Remove(Owner);
+        Check(board, 802, !world.Has<Owner>(board.a) && OwnerOf(world, board.a) == default);
         board.made.Destroy();
         board.a.Destroy();
         board.b.Destroy();
