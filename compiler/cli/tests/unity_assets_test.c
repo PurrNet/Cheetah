@@ -2524,7 +2524,9 @@ PURR_TEST(unity_inactive_objects_fields_are_set_to_are_in_the_match_off)
 // another top object; Lone's Muzzle, under no finder). A prefab's own top object is named as `Instantiate` names what
 // it makes, "Gun(Clone)". The scene's own entity, which is no object, has SceneTop while a path is rooted, and the
 // prefab's top object, an object, never. Without the class's `finds` nothing is found under it; with `findsOfAny` it is
-// found under any entity; with no rooted path, no SceneTop; with no name found, none of it is in the bake.
+// found under any entity; with no rooted path, no SceneTop; with no name found, none of it is in the bake. Where code asks
+// what is above an object (`"sceneTop": true`), the scene's own entity has SceneTop with no name found, and an object in a
+// plain GameObject of the scene has Grouped: one at its top hasn't, nor has one under an entity, nor any of a prefab.
 static int times(const char *in, const char *what)
 {
     int count = 0;
@@ -2554,8 +2556,9 @@ PURR_TEST(unity_names_found_in_code)
         "// The names the game's C# finds Unity's objects by: an entity has a name's component where its object has the name\n"
         "namespace UnityEngine.Names\n{\n    component Base { }\n    component Body { }\n    component DropOff { }\n"
         "    component Gun_0028Clone_0029 { }\n    component Muzzle { }\n    component Pad { }\n    component Turret { }\n}\n"
-        "\n// A scene's own entity, which is no object: the objects under it are at the top of the scene\n"
-        "namespace UnityEngine\n{\n    component SceneTop { }\n}\n";
+        "\n// A scene's own entity, which is no object: the objects under it are at the top of the scene, but for those in a\n"
+        "// GameObject the match has nothing of (Grouped)\n"
+        "namespace UnityEngine\n{\n    component SceneTop { }\n    [Sparse] component Grouped { }\n}\n";
     sys_remove_tree(PURR_UNITY_SCRATCH);
     sys_mkdirs(PURR_UNITY_SCRATCH "/Assets/Scripts");
     sys_mkdirs(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER);
@@ -2659,6 +2662,28 @@ PURR_TEST(unity_names_found_in_code)
     yard = text_of(&s, "Assets/Yard.unity");
     PURR_CHECK(yard && !strstr(yard, "Names") && !strstr(yard, "DropOff") && !strstr(yard, "Base") && !strstr(yard, "Muzzle"));
     PURR_CHECK(yard && !strstr(yard, "SceneTop"));
+    unity_sources_free(&s);
+    // ...and none, but code that asks an object's parent or root
+    sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
+                   NAMES_FACTS("", ",\n  \"sceneTop\": true"));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_UNIT(6, "Tower", "", "\n  - {fileID: 701}", "0")
+        A_PLAIN(7, "Floor", "", "\n  - {fileID: 801}", "601")
+        A_UNIT(8, "Lamp", "", " []", "701")
+        A_PLAIN(9, "Props", "", "\n  - {fileID: 1001}", "0")
+        A_PLAIN(10, "Shelf", "", "\n  - {fileID: 1101}", "901")
+        A_UNIT(11, "Vase", "", " []", "1001")
+        "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 601}\n  - {fileID: 901}\n");
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+    all = text_of(&s, UNITY_SOURCE_PATH);
+    PURR_CHECK(times(all, "component SceneTop { }") == 1 && times(all, "component Grouped { }") == 1 && !strstr(all, "Names\n{\n    component"));
+    gun = text_of(&s, "Assets/Gun.prefab");
+    PURR_CHECK(gun && !strstr(gun, "SceneTop") && !strstr(gun, "Grouped"));
+    yard = text_of(&s, "Assets/Yard.unity");
+    PURR_CHECK(has(yard, "prefab Yard\n{\n    UnityEngine.Source { asset = 1, node = 0 };\n    UnityEngine.SceneTop;\n"));
+    PURR_CHECK(has(yard, "    entity Vase // Vase\n    {\n        UnityEngine.Source { asset = 1, node = 3 };\n        UnityEngine.Grouped;\n"));
+    PURR_CHECK(times(yard, "SceneTop") == 1 && times(yard, "Grouped") == 1);
     unity_sources_free(&s);
     sys_remove_tree(PURR_UNITY_SCRATCH);
 #undef PATHS

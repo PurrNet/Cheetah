@@ -608,6 +608,13 @@ int b3GetHeightFieldMaterial( const b3HeightFieldData* heightField, int triangle
 	return b3GetHeightFieldMaterialIndices( heightField )[cellIndex];
 }
 
+// Purr: the row or column at `place`, in cells: -1 before the field's first and `count` - 1 past its last, which the
+// loops below pass over, however far off a shape reaches. They went over every cell to there, for as long as that takes.
+static int b3HeightFieldCell( float place, int count )
+{
+	return place >= 0.0f ? ( place < (float)( count - 1 ) ? (int)place : count - 1 ) : -1;
+}
+
 b3AABB b3ComputeHeightFieldAABB( const b3HeightFieldData* shape, b3Transform transform )
 {
 	return b3AABB_Transform( transform, shape->aabb );
@@ -689,13 +696,23 @@ b3CastOutput b3ShapeCastHeightField( const b3HeightFieldData* heightField, const
 	// Shift the end as well
 	clampedEnd = b3Add( clampedStart, clampedDelta );
 
+	b3Vec3 absClampedDelta = b3Abs( clampedDelta );
+
+	// Purr: a shape many times the field's size has a walk to match, all but a few of its steps outside the field: it
+	// looks at every cell of the field once instead, which finds the same
+	float walk = ( absClampedDelta.x + 2.0f * shapeExtents.x ) / scale.x + ( absClampedDelta.z + 2.0f * shapeExtents.z ) / scale.z;
+	bool whole = !( walk < 64.0f + 8.0f * (float)( heightField->columnCount + heightField->rowCount ) );
+	if ( whole )
+	{
+		clampedStart = b3Vec3_zero;
+		clampedEnd = b3Vec3_zero;
+	}
+
 	// Row and column range for the shape cast
 	int columnStart = (int)floorf( clampedStart.x / scale.x );
 	int columnEnd = (int)floorf( clampedEnd.x / scale.x );
 	int rowStart = (int)floorf( clampedStart.z / scale.z );
 	int rowEnd = (int)floorf( clampedEnd.z / scale.z );
-
-	b3Vec3 absClampedDelta = b3Abs( clampedDelta );
 
 	// Precompute increments for row and column traversal.
 	// The ray can be slightly tilted yet remain within a single row or column
@@ -764,8 +781,8 @@ b3CastOutput b3ShapeCastHeightField( const b3HeightFieldData* heightField, const
 	int boxColumnHead = columnStart;
 	int boxRowHead = rowStart;
 
-	int boxColumnTail = (int)floorf( ( clampedStart.x - 2.0f * signX * shapeExtents.x ) / scale.x );
-	int boxRowTail = (int)floorf( ( clampedStart.z - 2.0f * signZ * shapeExtents.z ) / scale.z );
+	int boxColumnTail = whole ? heightField->columnCount - 2 : (int)floorf( ( clampedStart.x - 2.0f * signX * shapeExtents.x ) / scale.x );
+	int boxRowTail = whole ? heightField->rowCount - 2 : (int)floorf( ( clampedStart.z - 2.0f * signZ * shapeExtents.z ) / scale.z );
 
 	float bestFraction = input->maxFraction;
 
@@ -982,6 +999,11 @@ b3CastOutput b3ShapeCastHeightField( const b3HeightFieldData* heightField, const
 			}
 		}
 
+		if ( whole )
+		{
+			break;
+		}
+
 		// These fractions always increase to guarantee the loop eventually exits.
 		// Map them from clamped-sweep space into input-translation space before
 		// comparing against bestFraction.
@@ -1061,10 +1083,10 @@ bool b3OverlapHeightField( const b3HeightFieldData* shape, b3Transform shapeTran
 	b3AABB aabb = b3ComputeProxyAABB( &localProxy );
 
 	b3Vec3 scale = shape->scale;
-	int minRow = (int)floorf( aabb.lowerBound.z / scale.z );
-	int maxRow = (int)floorf( aabb.upperBound.z / scale.z );
-	int minCol = (int)floorf( aabb.lowerBound.x / scale.x );
-	int maxCol = (int)floorf( aabb.upperBound.x / scale.x );
+	int minRow = b3HeightFieldCell( aabb.lowerBound.z / scale.z, shape->rowCount );
+	int maxRow = b3HeightFieldCell( aabb.upperBound.z / scale.z, shape->rowCount );
+	int minCol = b3HeightFieldCell( aabb.lowerBound.x / scale.x, shape->columnCount );
+	int maxCol = b3HeightFieldCell( aabb.upperBound.x / scale.x, shape->columnCount );
 
 	b3V32 boundsMin = b3LoadV( &aabb.lowerBound.x );
 	b3V32 boundsMax = b3LoadV( &aabb.upperBound.x );
@@ -1160,10 +1182,10 @@ void b3QueryHeightField( const b3HeightFieldData* heightField, b3AABB bounds, b3
 {
 	b3Vec3 scale = heightField->scale;
 
-	int minRow = (int)floorf( bounds.lowerBound.z / scale.z );
-	int maxRow = (int)floorf( bounds.upperBound.z / scale.z );
-	int minCol = (int)floorf( bounds.lowerBound.x / scale.x );
-	int maxCol = (int)floorf( bounds.upperBound.x / scale.x );
+	int minRow = b3HeightFieldCell( bounds.lowerBound.z / scale.z, heightField->rowCount );
+	int maxRow = b3HeightFieldCell( bounds.upperBound.z / scale.z, heightField->rowCount );
+	int minCol = b3HeightFieldCell( bounds.lowerBound.x / scale.x, heightField->columnCount );
+	int maxCol = b3HeightFieldCell( bounds.upperBound.x / scale.x, heightField->columnCount );
 
 	// Outer loop on rows and inner loop on columns so that triangle indices
 	// increase monotonically.
@@ -1247,10 +1269,10 @@ int b3CollideMoverAndHeightField( b3PlaneResult* planes, int capacity, const b3H
 	float localMaxZ = b3GetZV( boundsMax );
 
 	b3Vec3 scale = shape->scale;
-	int minRow = (int)floorf( localMinZ / scale.z );
-	int maxRow = (int)floorf( localMaxZ / scale.z );
-	int minCol = (int)floorf( localMinX / scale.x );
-	int maxCol = (int)floorf( localMaxX / scale.x );
+	int minRow = b3HeightFieldCell( localMinZ / scale.z, shape->rowCount );
+	int maxRow = b3HeightFieldCell( localMaxZ / scale.z, shape->rowCount );
+	int minCol = b3HeightFieldCell( localMinX / scale.x, shape->columnCount );
+	int maxCol = b3HeightFieldCell( localMaxX / scale.x, shape->columnCount );
 
 	bool clockWise = shape->clockwise;
 

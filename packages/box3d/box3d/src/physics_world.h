@@ -116,6 +116,12 @@ typedef struct b3TaskContext
 	int lineCount;
 
 	int manifoldCounts[B3_CONTACT_MANIFOLD_COUNT_BUCKETS];
+
+	// Purr: how many bodies this step left without a number for their motion, by worker, and after the step in the
+	// first worker's the count of them all, with the first of them (b3World_GetUnstableBody)
+	int unstableCount;
+	int unstableBodyId;
+
 	// Prevent false sharing
 	char cacheLine[64];
 } b3TaskContext;

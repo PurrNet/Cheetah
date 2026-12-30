@@ -7,6 +7,7 @@ public class Gun : SimulatedIdentity
 {
     public GameObject shotPrefab; // Pellet, every object made from which is asked for its Shot
     public GameObject flashPrefab; // Flash: nothing asks what its object is, so any prefab
+    public GameObject sleeperPrefab; // Sleeper, a Shot saved off
     public List<GameObject> pool = new List<GameObject>(); // The objects made
     public List<Shot> shots = new List<Shot>();            // ...and their Shots
     public int ticks, returned, seenOn, paired, matched;
@@ -60,6 +61,12 @@ public class Gun : SimulatedIdentity
         if (ticks == 13) paired = pool.Zip(shots, (o, s) => o.activeSelf && s != null).Count(both => both);
         if (ticks == 13) matched = pool.Join(pool, a => a.activeSelf, b => b.activeSelf, (a, b) => a).Count();
         if (ticks == 14) pool.ForEach(o => o.SetActive(false)); // expect: PCS0938
+        // One made from a prefab saved off, and turned on at once: its Start is sent once
+        if (ticks == 15)
+        {
+            var woken = Instantiate(sleeperPrefab);
+            woken.SetActive(true);
+        }
         if (ticks != 5) return;
         foreach (var shot in shots)
         {

@@ -1,0 +1,92 @@
+using Box3D;
+
+// How fast a kinematic body that's sent to a place says it goes, and what becomes of that (sent_test.c). Each is a box of
+// 1 m that weighs 20 kg, alone in its lane with no gravity, sent 5 cm along +x a tick at 60 a second (3 m/s) from tick 4
+// to 9. What becomes of it comes in tick 10 (of Waits in tick 11). Everything the game changes it changes at ticks of its
+// own, so a match played again from a snapshot does the same.
+scene Main { }
+
+enum Way
+{
+    Stops,     // Sent no more
+    LetGo,     // Made dynamic
+    Thrown,    // ...and pushed by 60 kg m/s
+    Waits,     // Made dynamic a tick later than that
+    Turns,     // Turned a tenth a tick about y too, its box a meter to one side of it, and made dynamic
+    Put,       // Put 5 m further on
+    TurnedOff, // Off from tick 10 on, and on again from tick 14
+    Disabled,  // The same by its settings
+    Goes,      // Given a speed of its own along z
+    Heavy,     // Its mass its own, 40 kg, made dynamic and pushed
+    Rests,     // Made dynamic and told to stand still
+    Slow,      // Sent half a millimeter a tick (3 cm/s), all along
+}
+
+component Lane
+{
+    Way way;
+}
+
+singleton Sent
+{
+    Entity[12] bodies;
+    float3[12] own; // How fast each would go on by itself, as the tick starts
+    int tick;
+}
+
+event(EarlySpawned) Setup(with Main, mut Sent sent, mut Physics physics)
+{
+    physics.gravity = float3(0, 0, 0);
+    for (int i = 0; i < 12; i++)
+    {
+        Way way = Way(i);
+        Entity e = Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0, 10 * i), mass = way == Way.Heavy ? 40.0 : 0.0 },
+                         Box { density = 20, offset = float3(way == Way.Turns ? 1.0 : 0.0, 0, 0) }, Target, Lane { way = way });
+        if (way == Way.Disabled) e.Add(BodySettings);
+        sent.bodies[i] = e;
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Sent sent, World world)
+{
+    sent.tick += 1;
+    for (int i = 0; i < 12; i++) sent.own[i] = OwnVelocity(world.Get<Body>(sent.bodies[i]));
+}
+
+[Before(PhysicsStages.Step), After(Count)]
+system Disable(Sent sent, mut BodySettings settings)
+{
+    settings.enabled = sent.tick < 10 || sent.tick >= 14;
+}
+
+[Before(PhysicsStages.Step), After(Count)]
+system SendBodies(Sent sent, Lane lane, mut Body body, mut Target target)
+{
+    int tick = sent.tick;
+    if (lane.way == Way.Slow)
+    {
+        target.position = body.position + float3(0.0005, 0, 0);
+        target.moves = true;
+        return;
+    }
+    if (tick >= 4 && tick < 10)
+    {
+        target.position = body.position + float3(0.05, 0, 0);
+        target.moves = true;
+        if (lane.way == Way.Turns)
+        {
+            target.rotation = quaternion.AxisAngle(float3(0, 1, 0), 0.1 * (tick - 3));
+            target.turns = true;
+        }
+    }
+    if (lane.way == Way.TurnedOff && tick == 9) this.Add(Off); // At the tick's end
+    if (lane.way == Way.TurnedOff && tick == 13) this.Remove(Off);
+    if (lane.way == Way.Waits && tick == 11) body.type = BodyType.Dynamic;
+    if (tick != 10) return;
+    if (lane.way == Way.LetGo || lane.way == Way.Thrown || lane.way == Way.Turns || lane.way == Way.Heavy || lane.way == Way.Rests) body.type = BodyType.Dynamic;
+    if (lane.way == Way.Thrown || lane.way == Way.Heavy) body.impulse = float3(60, 0, 0);
+    if (lane.way == Way.Put) body.position += float3(5, 0, 0);
+    if (lane.way == Way.Goes) body.velocity = float3(0, 0, 6);
+    if (lane.way == Way.Rests) body.velocity = float3(0, 0, 0);
+}

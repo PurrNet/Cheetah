@@ -223,13 +223,7 @@ namespace PurrNet.Cheetah.Unity
             var refused = "";
             if (inMenu)
             {
-                menuScenes.Clear();
-                for (var i = 0; i < SceneManager.sceneCount; i++)
-                {
-                    var scene = SceneManager.GetSceneAt(i);
-                    if (scene.isLoaded) menuScenes.Add(scene);
-                }
-                menuLevel = one.scene;
+                MenuGives(one.scene);
                 menuWaits = true;
                 startScenes = new List<string> { one.scene }; // For a match this machine starts, here or by a pass
                 if (one.kind == PurrRequest.Open)
@@ -252,6 +246,39 @@ namespace PurrNet.Cheetah.Unity
             }
             if (inMenu) MenuAsked(false, PurrDisconnect.Failed);
             one.done?.Invoke(false, PurrDisconnect.Failed, refused, "");
+        }
+
+        // The scenes open now give way to the match's as its first is there (SettleMenu): to `level`, where one was named
+        void MenuGives(string level)
+        {
+            menuScenes.Clear();
+            for (var i = 0; i < SceneManager.sceneCount; i++)
+            {
+                var scene = SceneManager.GetSceneAt(i);
+                if (scene.isLoaded) menuScenes.Add(scene);
+            }
+            menuLevel = level;
+        }
+
+        // A saved match was loaded. In a menu, its level takes the menu's place as one joined from there does
+        void SavedLoaded()
+        {
+            restoringCheckpoint = true;
+            if (!InMenu()) return;
+            MenuGives(null); // (The saved match says which level)
+            MenuAsked(true, default); // One asked for there meanwhile is over
+        }
+
+        // Whether no scene open is a match's: shown by the one running, or with simulated objects to be the next's
+        bool InMenu()
+        {
+            if (map == null) return false;
+            for (var i = 0; i < SceneManager.sceneCount; i++)
+            {
+                var scene = SceneManager.GetSceneAt(i);
+                if (scene.isLoaded && (sceneOf.ContainsValue(scene) || HasSceneObjects(map, AssetOfScene(scene.path)))) return false;
+            }
+            return true;
         }
 
         void MenuAsked(bool ok, PurrDisconnect reason)
@@ -279,7 +306,10 @@ namespace PurrNet.Cheetah.Unity
         // Once a scene of the match is loaded, the menu's go, and what the match put in them meanwhile is moved
         void SettleMenu()
         {
-            if (menuWaits || scenesMatch < 0) return;
+            if (menuWaits || restoringCheckpoint || scenesMatch < 0) return;
+            var none = menuLevel == null; // A saved match with no scene: nothing takes the menu's place
+            foreach (var root in sceneRoots.Keys) none &= root.local;
+            if (none) menuScenes.Clear();
             Scene level = default;
             foreach (var pair in sceneOf)
             {

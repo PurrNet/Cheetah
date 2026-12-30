@@ -1,0 +1,12 @@
+// expect: a call here is given this entity's Aura to change
+// expect: note: ask for it, 'mut Aura aura', and change that
+scene Main { }
+component Unit { int hp; }
+component Aura { int a; }
+int Peek(float2 a) { return 0; }
+int Peek(int a) given (mut Aura aura) { aura.a += a; return aura.a; }
+system Tick(mut Unit unit, mut World world)
+{
+    unit.hp = Peek(1);
+    world.Edit<Aura>(this, mine) { mine.a += 100; }
+}

@@ -196,11 +196,14 @@ async void Alarm_Blink(int times) given (mut Alarm alarm)
         await Wait.Seconds(0.2);
         if (alarm.blinkStops != stops) return;
     }
-    while (!alarm.ready)
+    if (alarm.ready) await Wait.Ticks(1);
+    else while (true)
     {
         await Wait.Ticks(1);
         if (alarm.blinkStops != stops) return;
+        if (alarm.ready) break;
     }
+    if (alarm.blinkStops != stops) return;
     if (alarm.ready)
     {
         await Wait.Ticks(1);

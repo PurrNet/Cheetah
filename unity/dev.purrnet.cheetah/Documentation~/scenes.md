@@ -226,4 +226,6 @@ public class Hand : SimulatedIdentity
 - Writing `localPosition` or `localRotation` after `SetParent(parent)` is an error (PCS0589) at the `SetParent`.
 - **Put back under the parent it had in the scene or the prefab**, the object is back where it was in Unity's
   hierarchy, under the same plain GameObjects and among the same siblings. So is one the match lets go of.
+- **At the top of its scene, `transform.parent` is `null` and `transform.root` is the object itself.** One in a plain
+  GameObject has a parent there too, but the match has nothing of that GameObject: not its place, nor which one it is.
 - **Destroying a parent destroys what is under it.** Call `SetParent(null)` first for what should stay.

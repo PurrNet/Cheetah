@@ -133,7 +133,7 @@ int SpawnLater_grown(int by) given (mut SpawnLater spawnLater)
     return spawnLater.hp;
 }
 
-void SpawnLater_heal_one(Entity other) given (mut World world, Entity me)
+void SpawnLater_heal_one(Entity other) given (mut World world)
 {
     world.Edit<SpawnLater>(other, edited) { edited.hp += 1; }
 }
