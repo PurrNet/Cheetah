@@ -534,7 +534,8 @@ func _check(ok: bool, what: String) -> void:
   `kind == PurrRunner.Log.GAME`. Two events can print identical text, so keep both signal calls.
 - **Press keys** with an `InputEventKey` that has `physical_keycode`, `keycode` and `pressed` set, given to
   `Input.parse_input_event(event)`. It reaches the match and Godot's `Input` alike, so an action bound in the Input Map
-  reads it too, as the input of this machine's player. Release what you press.
+  reads it too, as the input of this machine's player. `Input.action_press("jump")` holds an action with no key. Release
+  what you press.
   With buffered input, `Input.is_physical_key_pressed(key)` can still return the old state in the
   frame that calls `Input.parse_input_event(event)`. Wait until you observe the press before
   scheduling its release, and give the test a timeout if the key never changes.

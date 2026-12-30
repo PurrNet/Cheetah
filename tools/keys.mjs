@@ -108,14 +108,6 @@ const PAD = [
     ["dpad.right", "dpad.right", -1, 14, "DPAD_RIGHT", 15, "Gamepad_DPad_Right"],
 ].map(([purr, unity, joystick, godot, constant, web, unreal]) => ({ purr, unity, joystick, godot, constant, web, unreal }));
 
-// Godot's axes of a pad, by their numbers: the constant, and what purr has past 0 and below it. Godot's stick's y is down
-// and purr's up, and a trigger is pulled one way
-const GODOT_AXES = [
-    ["LEFT_X", "leftStick.x", "-leftStick.x"], ["LEFT_Y", "-leftStick.y", "leftStick.y"],
-    ["RIGHT_X", "rightStick.x", "-rightStick.x"], ["RIGHT_Y", "-rightStick.y", "rightStick.y"],
-    ["TRIGGER_LEFT", "leftTrigger"], ["TRIGGER_RIGHT", "rightTrigger"],
-];
-
 // `text`, purr/devices.h, against the table: its names in its order, or what to do about it
 export function check(text) {
     const list = (name) => {
@@ -199,8 +191,6 @@ export const parts = {
             return `key ${constant(k.purr)} ${code} ${k.purr}${which ? ` ${KEYS[KEYS.indexOf(k) + 1].purr}` : ""}`;
         }),
         ...MOUSE.map((b) => `mouse MOUSE_BUTTON_${b.constant} ${b.godot} ${b.purr}`),
-        ...[...PAD].sort((a, b) => a.godot - b.godot).map((b) => `button JOY_BUTTON_${b.constant} ${b.godot} ${b.purr}`),
-        ...GODOT_AXES.map(([name, ...ways], i) => `axis JOY_AXIS_${name} ${i} ${ways.join(" ")}`),
     ].join("\n"),
 
     // The web: KeyboardEvent.code by purr's place, purr's mouse button by the DOM's number, the standard pad's by purr's

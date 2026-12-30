@@ -1,10 +1,8 @@
-# What the simulation's devices (purr/devices.h) have of Godot's keys, mouse buttons, gamepad buttons and gamepad axes: the
-# one table the GDScript lowering (purr_lower_inputs.gd) and the C# lowering (Lowerer.Godot.InputMap.cs, which has this
-# file inside it) read an Input Map's events by, and Input.is_key_pressed's key and its like. A row is what it is,
-# Godot's name and number of it, and what it is there: a key there are two of has the left one and then the right one; an
-# axis has what it is past 0 and then below 0 (Godot's stick's y is down and the devices' up), and a trigger is pulled one
-# way only. What isn't here the simulation doesn't have, and code that reads it is refused. The rows are written from
-# every engine's one table (tools/keys.mjs).
+# What the simulation's devices (purr/devices.h) have of Godot's keys and mouse buttons: the one table the GDScript lowering
+# (purr_lower_inputs.gd) and the C# lowering (Lowerer.Godot.InputMap.cs, which has this file inside it) read
+# Input.is_key_pressed's key and its like by. A row is what it is, Godot's name and number of it, and what it is there: a
+# key there are two of has the left one and then the right one. What isn't here the simulation doesn't have, and code that
+# reads it is refused. The rows are written from every engine's one table (tools/keys.mjs).
 # <embed_api godotLower>
 key KEY_A 65 a
 key KEY_B 66 b
@@ -105,24 +103,4 @@ mouse MOUSE_BUTTON_RIGHT 2 right
 mouse MOUSE_BUTTON_MIDDLE 3 middle
 mouse MOUSE_BUTTON_XBUTTON1 8 back
 mouse MOUSE_BUTTON_XBUTTON2 9 forward
-button JOY_BUTTON_A 0 buttonSouth
-button JOY_BUTTON_B 1 buttonEast
-button JOY_BUTTON_X 2 buttonWest
-button JOY_BUTTON_Y 3 buttonNorth
-button JOY_BUTTON_BACK 4 select
-button JOY_BUTTON_START 6 start
-button JOY_BUTTON_LEFT_STICK 7 leftStickButton
-button JOY_BUTTON_RIGHT_STICK 8 rightStickButton
-button JOY_BUTTON_LEFT_SHOULDER 9 leftShoulder
-button JOY_BUTTON_RIGHT_SHOULDER 10 rightShoulder
-button JOY_BUTTON_DPAD_UP 11 dpad.up
-button JOY_BUTTON_DPAD_DOWN 12 dpad.down
-button JOY_BUTTON_DPAD_LEFT 13 dpad.left
-button JOY_BUTTON_DPAD_RIGHT 14 dpad.right
-axis JOY_AXIS_LEFT_X 0 leftStick.x -leftStick.x
-axis JOY_AXIS_LEFT_Y 1 -leftStick.y leftStick.y
-axis JOY_AXIS_RIGHT_X 2 rightStick.x -rightStick.x
-axis JOY_AXIS_RIGHT_Y 3 -rightStick.y rightStick.y
-axis JOY_AXIS_TRIGGER_LEFT 4 leftTrigger
-axis JOY_AXIS_TRIGGER_RIGHT 5 rightTrigger
 # </embed_api>

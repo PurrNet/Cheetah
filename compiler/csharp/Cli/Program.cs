@@ -745,7 +745,8 @@ static partial class Program
             string scenesJson = "[" + string.Join(", ", result.GodotScenes.Select(s => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"")) + "]";
             string manifest = "{\n  \"host\": \"godot-csharp\",\n  \"physics\": \"" + phys + "\",\n  \"scenes\": " + scenesJson
                 + (identities != null ? ",\n  \"identities\": " + identities : "")
-                + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "") + "\n}\n";
+                + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "")
+                + (result.GodotActions != null ? ",\n  \"actions\": " + result.GodotActions : "") + "\n}\n";
             File.WriteAllText(godotManifestOut, manifest);
         }
         if (lineMapOut != null)

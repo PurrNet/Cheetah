@@ -478,6 +478,9 @@ namespace PurrNet.Cheetah.CSharp
 
             if (IsGodotInput(owner))
             {
+                // (an action is the player's input's, which LearnScreen has: Godot.InputMap)
+                if (ActionReadOf(call, f.Model) is ActionRead read && ActionRefused(read, f.Model) == null)
+                    return;
                 f.ReadsDevices = true;
                 f.DevicesAt ??= call;
                 return;

@@ -5,6 +5,7 @@
 ## "reloaded") and go on from the tick it was at: the body faster, the Zone gone, the Zone2 counting the body run through.
 extends SceneTree
 
+const Kit := preload("res://tests/test_kit.gd")
 const PLAYER := "res://player.gd"
 const ZONE2_X := 1000.0
 var phase := 0
@@ -36,7 +37,7 @@ func _process(_delta: float) -> bool:
 			# D held from tick 20 to 50: the speed it runs at, from tick 30 to 45
 			if tick >= 20 and not base.has("pressed"):
 				base.pressed = true
-				runner.simulation.input_key(KEY_D, 0, true)
+				Kit.press(KEY_D, true)
 			if tick >= 30 and not base.has("t0"):
 				base.t0 = tick
 				base.x0 = body.global_position.x
@@ -45,7 +46,7 @@ func _process(_delta: float) -> bool:
 				base.x1 = body.global_position.x
 			if tick < 50:
 				return false
-			runner.simulation.input_key(KEY_D, 0, false)
+			Kit.press(KEY_D, false)
 			runner.logged.connect(func(kind: int, _text: String) -> void:
 				if kind == PurrRunner.Log.RELOADED and reloaded < 0:
 					reloaded = runner.packet.tick if runner.packet else 0)
@@ -86,7 +87,7 @@ func _process(_delta: float) -> bool:
 		1:
 			if reloaded < 0 or tick < reloaded + 5:
 				return false
-			runner.simulation.input_key(KEY_D, 0, true)
+			Kit.press(KEY_D, true)
 			after = {"pressed": tick}
 			phase = 2
 		2:
@@ -98,7 +99,7 @@ func _process(_delta: float) -> bool:
 				after.x1 = body.global_position.x
 			if not after.has("t1") or (body.global_position.x < ZONE2_X + 100.0 and tick < after.pressed + 150):
 				return false
-			runner.simulation.input_key(KEY_D, 0, false)
+			Kit.press(KEY_D, false)
 			var speed_before: float = (base.x1 - base.x0) / (base.t1 - base.t0)
 			var speed_after: float = (after.x1 - after.x0) / (after.t1 - after.t0)
 			if speed_before < 1.0:

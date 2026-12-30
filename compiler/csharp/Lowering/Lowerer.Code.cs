@@ -54,7 +54,8 @@ namespace PurrNet.Cheetah.CSharp
                 lowered.Add(symbol.OriginalDefinition);
                 // Code nothing Purr runs was seen to call (a function named as a value) is taken as the simulation's
                 // (A worker is this machine's: Identity.Workers)
-                if (code != null && !code.Match && !code.Local)
+                // (...and what an input's `Sample` reads of Godot's actions is its own: Godot.InputMap)
+                if (code != null && !code.Match && !code.Local && !code.SampledReads)
                 {
                     Mark(code, !IsWorker(symbol), IsWorker(symbol));
                     Settle();
@@ -564,6 +565,12 @@ namespace PurrNet.Cheetah.CSharp
             }
             Line(0, Signature(method, syntax));
             Body(syntax, 0);
+            SampledCopy(method, () =>
+            {
+                Begin(syntax, "function");
+                Line(0, Signature(method, syntax));
+                Body(syntax, 0);
+            });
         }
 
         // `[async ]Type Name<T>(parameters)[ given (needs)][ fails E][ where ...]`
@@ -585,7 +592,7 @@ namespace PurrNet.Cheetah.CSharp
                 fails = TypeName(error, at);
                 returns = value;
             }
-            text.Append(returns == null ? "void" : TypeOf(method, returns, at)).Append(' ').Append(Word(ViewName(method))).Append(TypeParameters(method.TypeParameters, at));
+            text.Append(returns == null ? "void" : TypeOf(method, returns, at)).Append(' ').Append(Word(ViewName(method) + SampledSuffix(method))).Append(TypeParameters(method.TypeParameters, at));
             // What its code needs with no parameter written: said after its own, where its callers pass nothing for it, and
             // before them in a struct's method, which is passed it (Identity.Given)
             var needs = HiddenParameters(facts.TryGetValue(method.OriginalDefinition, out var known) ? known : null);

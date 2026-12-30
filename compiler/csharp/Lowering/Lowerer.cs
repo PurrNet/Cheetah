@@ -68,9 +68,10 @@ namespace PurrNet.Cheetah.CSharp
         public LoweringResult(string purr, IReadOnlyList<LoweringDiagnostic> diagnostics, IReadOnlyDictionary<int, Location> sources,
             IReadOnlyCollection<string> identityNames = null, Func<Func<string, string>, string> identities = null, bool hasCSharpError = false,
             IReadOnlyDictionary<string, string> classNames = null, IReadOnlyDictionary<string, string> saidNames = null,
-            bool godotUsesPhysics = false, bool godotIs2D = false, IReadOnlyList<string> godotScenes = null, string godotScreen = null)
+            bool godotUsesPhysics = false, bool godotIs2D = false, IReadOnlyList<string> godotScenes = null, string godotScreen = null, string godotActions = null)
         {
             GodotScreen = godotScreen;
+            GodotActions = godotActions;
             Purr = purr;
             Diagnostics = diagnostics;
             Sources = sources;
@@ -91,6 +92,10 @@ namespace PurrNet.Cheetah.CSharp
         // godot.json's "screen", as JSON: what the runner works out of the player's camera and pointer each frame for
         // the simulated code that reads them (Lowerer.Identity.Screen.Godot); null where it reads none
         public string GodotScreen { get; }
+
+        // ...and its "actions": what the runner asks Godot's Input each frame for the code that reads the Input Map's
+        // (Lowerer.Godot.InputMap); null where it reads none
+        public string GodotActions { get; }
 
         readonly Func<Func<string, string>, string> identities;
 
@@ -239,7 +244,8 @@ namespace PurrNet.Cheetah.CSharp
                 godotUsesPhysics: lowerer.godotHas3D || lowerer.godotHas2D || lowerer.usesPurrMeshCollider,
                 godotIs2D: lowerer.godotHas2D,
                 godotScenes: lowerer.godotScenes,
-                godotScreen: lowerer.IsGodotHost && !failed ? lowerer.GodotScreenSampler() : null);
+                godotScreen: lowerer.IsGodotHost && !failed ? lowerer.GodotScreenSampler() : null,
+                godotActions: lowerer.IsGodotHost && !failed ? lowerer.GodotActionReads() : null);
         }
 
         // Told of each step as it ends: where the time goes (purr-cs --lowering-times)

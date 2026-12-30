@@ -55,7 +55,6 @@ namespace PurrNet.Cheetah.CSharp
         bool godotHasLayers, godotQueriesPick, godotAddsUnder;
         readonly List<string> godotScenes = new List<string>();
         readonly Dictionary<string, int> godotSceneIds = new Dictionary<string, int>(StringComparer.Ordinal);
-        readonly SortedSet<string> godotActions = new SortedSet<string>(StringComparer.Ordinal);
 
         public static SimulationHost DetectHost(Compilation compilation)
         {
@@ -387,10 +386,6 @@ namespace PurrNet.Cheetah.CSharp
             if (godotQueriesPick) // The bake reads the line (purr_build_csharp.gd, _layers_in_code)
                 helpers["godot layers"] = "// A query's mask may leave layer 1 out, so every body has its layer\n// @layers masks\n";
             GodotEmitGround();
-            foreach (var action in godotActions)
-            {
-                EmitGodotActionHelper(action);
-            }
         }
     }
 }

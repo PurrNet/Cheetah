@@ -565,7 +565,7 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(call, "PCS0508", why);
             // What runs later is a task, which is handed no player's devices (Identity.Input)
             if (Known(target) is Facts invoked && (invoked.Devices && invoked.DevicesParameter == null || invoked.Screen && invoked.InputParameter == null))
-                return RefuseAt(call, "PCS0510", $"`{target.Name}` {(invoked.Devices ? "reads player input" : "uses the player's camera and screen")}, so `{unity.Name}` can't run it later. Read it in a [Simulate] method and store it in a field.");
+                return RefuseAt(call, "PCS0510", $"`{target.Name}` {(invoked.Devices || invoked.ReadsActions ? "reads player input" : "uses the player's camera and screen")}, so `{unity.Name}` can't run it later. Read it in a [Simulate] method and store it in a field.");
             if (Known(target) is Facts invokedRewind && invokedRewind.ViewTime && invokedRewind.ViewTimeParameter == null)
                 return RefuseAt(call, "PCS0510", $"`{target.Name}` uses the owning player's view time, so `{unity.Name}` can't run it later. Rewind in a [Simulate] method.");
             var later = laterCalls.FirstOrDefault(l => Same(l.Method, target) && l.Repeats == repeats);

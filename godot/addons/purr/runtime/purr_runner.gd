@@ -511,6 +511,15 @@ var _screen_script: GDScript
 var _screen_singleton := ""
 var _screen_numbers := PackedFloat32Array()
 var _screen_said := 0
+## What the simulation's code reads of the Input Map's actions (godot.json's `actions`): each [an _Asks, the place of its
+## answer, the actions, whether they match exactly or their deadzone], the local singleton the answers go to, the answers in
+## its fields' order, whether those hold a frame no step was given, and the actions said to be missing
+enum _Asks { HELD, PRESSED, RELEASED, STRENGTH, RAW, AXIS, VECTOR }
+var _action_reads: Array = []
+var _action_singleton := ""
+var _action_numbers := PackedFloat32Array()
+var _actions_kept := false
+var _actions_missing := {}
 ## Whether the game's inputs carry the player's camera, and the schema that was looked up in
 var _camera_schema: PurrSchema
 var _camera_sent := false
@@ -708,6 +717,7 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_removed = PackedStringArray(data.get("removed", []))
 	_pixels = float(data.get("pixels", 0))
 	_load_screen(data.get("screen", {}))
+	_load_actions(data.get("actions", {}))
 	_collect_watched_classes()
 
 
@@ -1003,6 +1013,85 @@ func _load_screen(screen: Dictionary) -> void:
 	_screen_script = gd
 	_screen_singleton = str(screen.get("singleton", ""))
 	_screen_numbers.resize(int(screen.get("numbers", 0)))
+
+
+func _load_actions(actions: Dictionary) -> void:
+	_action_reads = []
+	_action_singleton = str(actions.get("singleton", ""))
+	_actions_kept = false
+	var numbers := 0
+	for read: Array in actions.get("reads", []):
+		var asks: int = _Asks[str(read[0]).to_upper()]
+		var many: int = {_Asks.AXIS: 2, _Asks.VECTOR: 4}.get(asks, 1)
+		var names := read.slice(1, 1 + many).map(func(name: String) -> StringName: return StringName(name))
+		_action_reads.append([asks, numbers, names, read[1 + many] if read.size() > 1 + many else (-1.0 if asks == _Asks.VECTOR else false)])
+		numbers += 2 if asks == _Asks.VECTOR else 1
+	_action_numbers.resize(numbers)
+	_action_numbers.fill(0.0)
+
+
+# Each frame, on every machine with a player: the actions the match's code reads, as Godot's Input has them here, whatever
+# keys this machine gives them and whoever presses them (`Input.action_press`). `closed`: the developer console has the
+# keys. Whether one was let go and pressed again within the frame, which the match is told of in turn
+func _sample_actions(closed: bool) -> bool:
+	var again := false
+	for read: Array in _action_reads:
+		var at: int = read[1]
+		var names: Array = read[2]
+		if closed or not _has_actions(names):
+			_action_numbers[at] = 0.0
+			if read[0] == _Asks.VECTOR:
+				_action_numbers[at + 1] = 0.0
+			continue
+		var name: StringName = names[0]
+		match read[0]:
+			_Asks.HELD:   # one pressed and let go within the frame was held in it
+				var held := Input.is_action_pressed(name, read[3])
+				again = again or held and Input.is_action_just_released(name, read[3])
+				if held or Input.is_action_just_pressed(name, read[3]):
+					_action_numbers[at] = 1.0
+				elif not _actions_kept:
+					_action_numbers[at] = 0.0
+			_Asks.PRESSED, _Asks.RELEASED:
+				var happened := Input.is_action_just_pressed(name, read[3]) if read[0] == _Asks.PRESSED else Input.is_action_just_released(name, read[3])
+				_action_numbers[at] = (_action_numbers[at] if _actions_kept else 0.0) + float(happened)
+			_Asks.STRENGTH:
+				_action_numbers[at] = Input.get_action_strength(name, read[3])
+			_Asks.RAW:
+				_action_numbers[at] = Input.get_action_raw_strength(name, read[3])
+			_Asks.AXIS:
+				_action_numbers[at] = Input.get_axis(name, names[1])
+			_Asks.VECTOR:
+				var way := Input.get_vector(name, names[1], names[2], names[3], read[3])
+				_action_numbers[at] = way.x
+				_action_numbers[at + 1] = way.y
+	return again
+
+
+func _has_actions(names: Array) -> bool:
+	var all := true
+	for name: StringName in names:
+		if InputMap.has_action(name):
+			_actions_missing.erase(name)
+			continue
+		all = false
+		if not _actions_missing.has(name):
+			_actions_missing[name] = true
+			push_error("Purr: simulated code reads the action \"%s\", which the Input Map doesn't have now, so nobody can press it here. Add it with `InputMap.add_action(\"%s\")` or in Project Settings > Input Map." % [name, name])
+	return all
+
+
+func _give_actions(closed: bool) -> void:
+	if _sample_actions(closed):   # held before this frame and after it, and let go in between
+		var let_go := _action_numbers.duplicate()
+		for read: Array in _action_reads:
+			if read[0] == _Asks.HELD and Input.is_action_just_released(read[2][0], read[3]):
+				let_go[read[1]] = 0.0
+			elif read[0] in [_Asks.PRESSED, _Asks.RELEASED]:
+				let_go[read[1]] = 0.0   # (told once, below)
+		simulation.local_singleton(_action_singleton, let_go)
+	simulation.local_singleton(_action_singleton, _action_numbers)
+	_actions_kept = false
 
 
 # Each frame before the match's: this machine's current Camera3D, which every input carries, as
@@ -4073,7 +4162,11 @@ func _process_beside(delta: float) -> void:
 
 
 func _begin_step() -> void:
-	if not separate_thread or _stepping or simulation == null or not simulation.is_running():
+	if not separate_thread or simulation == null or not simulation.is_running():
+		return
+	if _stepping:   # What happens in this frame is the next step's
+		_sample_actions(_console and _console.opened)
+		_actions_kept = true
 		return
 	var sampled := _frame_before(_step_owed)
 	_step_owed = 0.0
@@ -4117,6 +4210,8 @@ func _frame_before(delta: float) -> Array:
 	var size := viewport.get_visible_rect().size
 	var mouse := viewport.get_mouse_position()
 	_sample_camera(viewport, size)
+	if not _action_reads.is_empty():
+		_give_actions(_console and _console.opened)
 	if _console and _console.opened:
 		simulation.input_mouse(0, 0, 0, false)
 		simulation.input_gamepad(false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)

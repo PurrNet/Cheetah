@@ -464,49 +464,43 @@ func _said(path: String, file: String, errors: Array, folder: bool) -> int:
 	return failed
 
 
-# An Input Map's events as the devices have them: a modifier either side's unless its event says one, and what the match
-# can't read of an action refused where it's read (PurrLowerInputs, as Lowerer.Godot.InputMap.cs in C#)
+# Input's calls: a key is the devices', and an action what the runner asks Godot's Input for on the player's machine,
+# whatever it's bound to there (PurrLower.action_field, as Lowerer.Godot.InputMap.cs in C#). `asks`, what godot.json has it ask
 func _inputs() -> int:
-	var key := func(code: int, side := KEY_LOCATION_UNSPECIFIED) -> InputEventKey:
-		var event := InputEventKey.new()
-		event.physical_keycode = code
-		event.location = side
-		return event
-	var pull := InputEventJoypadMotion.new()
-	pull.axis = JOY_AXIS_TRIGGER_RIGHT
-	pull.axis_value = 1.0
-	var wheel := InputEventMouseButton.new()
-	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
-	var map := {"sprint": {"deadzone": 0.5, "events": [key.call(KEY_SHIFT)]}, "aim": {"deadzone": 0.5, "events": [key.call(KEY_CTRL, KEY_LOCATION_RIGHT)]},
-		"pull": {"deadzone": 0.3, "events": [pull]}, "scroll": {"deadzone": 0.5, "events": [wheel]}, "free": {"deadzone": 0.5, "events": []}}
-	var lowered := func(line: String) -> PurrLower:
+	var map := {"sprint": {"deadzone": 0.5, "events": []}, "pull": {"deadzone": 0.3, "events": []}, "zap \"wide\"": {"deadzone": 0.5, "events": []}}
+	var lowered := func(line: String, added: bool) -> PurrLower:
 		var lower := PurrLower.new()
+		lower.actions_added = added
 		lower.lower([{"path": "res://hero.gd", "text": "class_name Hero\nextends SimulatedIdentity\nvar held := false\n#@simulate\n"
 			+ "func _step(_delta: float) -> void:\n\theld = %s\n" % line}], [], map, "Test")
 		return lower
 	var failed := 0
 	for case: Array in [
-			["Input.is_key_pressed(KEY_ALT)", "(devices.keyboard.leftAlt.pressed || devices.keyboard.rightAlt.pressed)"],
-			["Input.is_physical_key_pressed(KEY_PAGEUP)", "devices.keyboard.pageUp.pressed"],
-			["Input.is_action_pressed(\"sprint\")", "bool Held(Devices devices) { return devices.keyboard.leftShift.pressed || devices.keyboard.rightShift.pressed; }"],
-			["Input.is_action_just_pressed(\"aim\")", "bool Down(Devices devices) { return devices.keyboard.rightCtrl.down; }"],
-			["Input.is_action_pressed(\"pull\")", "bool Held(Devices devices) { return Godot.AxisHeld(devices.gamepad.rightTrigger, 0.3); }"],
-			["Input.get_action_raw_strength(\"pull\") > 0.1", "Godot.Actions.pull.Raw(devices) > 0.1"],
-			["Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON1)", "devices.mouse.back.pressed"],
-			["Input.is_mouse_button_pressed(MOUSE_BUTTON_WHEEL_UP)", "PGD0024 `Input.is_mouse_button_pressed` needs a button's constant"],
-			["Input.is_action_pressed(\"free\")", "bool Held(Devices devices) { return false; }"],
-			["Input.is_action_just_pressed(\"pull\")", "PGD0027 `Input.is_action_just_pressed` needs a button"],
-			["Input.is_action_just_released(\"pull\")", "PGD0027 `Input.is_action_just_released` needs a button"],
-			["Input.is_action_pressed(\"scroll\")", "PGD0027 \"scroll\" isn't bound to an input the match can read"],
-			["Input.is_action_pressed(\"dsh\")", "PGD0027 The Input Map has no action \"dsh\""]]:
-		var lower: PurrLower = lowered.call(case[0])
+			["Input.is_key_pressed(KEY_ALT)", "(devices.keyboard.leftAlt.pressed || devices.keyboard.rightAlt.pressed)", []],
+			["Input.is_physical_key_pressed(KEY_PAGEUP)", "devices.keyboard.pageUp.pressed", []],
+			["Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON1)", "devices.mouse.back.pressed", []],
+			["Input.is_mouse_button_pressed(MOUSE_BUTTON_WHEEL_UP)", "PGD0024 `Input.is_mouse_button_pressed` needs a button's constant", []],
+			["Input.is_action_pressed(\"sprint\")", "hero.held = playerInput.action0;", [["held", "sprint"]]],
+			["Input.is_action_pressed(&\"zap \\\"wide\\\"\", true)", "[Reads(\"Input.is_action_pressed(", [["held", "zap \"wide\"", true]]],
+			["Input.is_action_just_pressed(\"sprint\", false) or Input.is_action_just_released(\"sprint\")", "playerInput.action0.down || playerInput.action0.up", [["held", "sprint"]]],
+			["Input.get_action_strength(\"pull\") > Input.get_action_raw_strength(\"pull\")", "playerInput.action0 > playerInput.action1", [["strength", "pull"], ["raw", "pull"]]],
+			["Input.get_axis(\"pull\", \"sprint\") > 0.5", "[Clamp(-1.0, 1.0)] float action0;", [["axis", "pull", "sprint"]]],
+			["Input.get_vector(\"pull\", \"sprint\", \"pull\", \"sprint\").x > 0.5", "Godot.Vector(playerInput.action0, 0.0).x > 0.5", [["vector", "pull", "sprint", "pull", "sprint"]]],
+			["Input.get_vector(\"pull\", \"sprint\", \"pull\", \"sprint\", 0.2).x > 0.5", "[Clamp(-1.0, 1.0)] float2 action0;", [["vector", "pull", "sprint", "pull", "sprint", 0.2]]],
+			["Input.is_action_pressed(\"sprint\", held)", "PGD0025 `exact_match` of `Input.is_action_pressed` must be `true` or `false`", []],
+			["Input.is_action_pressed(\"dsh\")", "PGD0027 The Input Map has no action \"dsh\"", []],
+			["Input.is_action_pressed(\"dsh\")", "hero.held = playerInput.action0;", [["held", "dsh"]], true]]:
+		var lower: PurrLower = lowered.call(case[0], case.size() > 3)
 		var said := "; ".join(lower.errors.map(func(e: Dictionary) -> String: return "%s %s" % [e.code, e.message]))
 		var refused: bool = case[1].begins_with("PGD")
 		if refused != not lower.errors.is_empty() or not (said if refused else lower.text).contains(case[1]):
 			failed = 1
 			printerr("FAIL %s should be %s: %s" % [case[0], case[1], said if said != "" else lower.text])
+		elif not refused and lower.actions_read().get("reads", []) != case[2]:
+			failed = 1
+			printerr("FAIL %s should have the runner ask %s: %s" % [case[0], case[2], lower.actions_read()])
 	if failed == 0:
-		print("ok   an Input Map's events")
+		print("ok   Input's calls")
 	return failed
 
 
