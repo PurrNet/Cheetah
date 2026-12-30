@@ -528,7 +528,7 @@ static void gen_held_row_own(gen *g, const stmt *s, const char *name, unsigned w
 static void gen_held_row_direct_copy(gen *g, const stmt *s, const char *name, int i, const field *value,
                                      const struct held_copy *hc, const uint64_t *reads);
 static void gen_held_rows_changed(gen *g, const stmt *s);
-static const char *held_put_name(const decl *code, const param *p);
+static const char *held_put_bound(const gen *g, const decl *code, const param *p);
 static bool any_held_rows(const program *prog);
 
 struct gather_plan;
@@ -10166,7 +10166,7 @@ static void gen_world_edit(gen *g, const expr *e)
     line(g, o, "if (%s) {", value);
     g->indent++;
     const param held = {.type = {TY_COMPONENT, (decl *)(uintptr_t)d}};
-    const char *put = d->rows_held && !d->is_local && comp_lanes(d) > 0 ? held_put_name(NULL, &held) : any_held_rows(g->prog) ? "NULL" : NULL;
+    const char *put = d->rows_held && !d->is_local && comp_lanes(d) > 0 ? held_put_bound(g, NULL, &held) : any_held_rows(g->prog) ? "NULL" : NULL;
     line(g, o, "const purr_component_binding %s = {purr_bindings, %s, %s, %s, %du%s%s%s};", link, world, entity, value, d->index,
          put ? ", " : "", put ? put : "", put ? ", NULL, 0u" : "");
     line(g, o, "const purr_component_binding *const purr_bindings = &%s;", link);
@@ -21825,7 +21825,7 @@ static void gen_world_bindings(gen *g, const decl *code, const char *from)
         sb previous = {0};
         if (last < 0) sb_put(&previous, from);
         else sb_printf(&previous, "&purr_binding%d", last);
-        const char *put = p->rows_put && !(g->task && g->task->local) ? held_put_name(code, p) : any_held_rows(g->prog) ? "NULL" : NULL;
+        const char *put = p->rows_put && !(g->task && g->task->local) ? held_put_bound(g, code, p) : any_held_rows(g->prog) ? "NULL" : NULL;
         sb tail = {0};
         if (put) {
             if (!g->task && held_put_direct(code, p)) sb_printf(&tail, ", %s, purr_put_lanes_%d, purr_put_row", put, i);

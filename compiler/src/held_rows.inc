@@ -372,6 +372,12 @@ static const char *held_put_name(const decl *code, const param *p)
     return b.data;
 }
 
+// ...as the code that holds the copy names it: NULL for a component no entity ever has, which has none (gen_held_puts)
+static const char *held_put_bound(const gen *g, const decl *code, const param *p)
+{
+    return comp_stored_count(g, p->type.decl->index) ? held_put_name(code, p) : "NULL";
+}
+
 // Whether a system's row loop has pre-owned chunk column pointers (`purr_col_<Comp>`) and row index (`purr_i`)
 // that stay valid while the row runs, so `rows_put` scatters straight into them without looking up the entity
 static bool held_put_direct(const decl *sys, const param *p)
