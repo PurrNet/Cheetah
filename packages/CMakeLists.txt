@@ -1229,6 +1229,13 @@ target_include_directories(purr_box3d_tight PRIVATE "${PROJECT_SOURCE_DIR}/tests
 target_link_libraries(purr_box3d_tight PRIVATE purr_box3d)
 add_test(NAME purr_box3d_tight COMMAND purr_box3d_tight)
 
+# Characters and curbs: one over the step offset stops them, also where their round bottom would slide up its edge
+purr_add_game(purr_box3d_curbs SOURCES box3d/bridge.c box3d/test/curbs.purr NAME curbs PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/curbs_test.c)
+target_include_directories(purr_box3d_curbs PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_curbs PRIVATE purr_box3d)
+add_test(NAME purr_box3d_curbs COMMAND purr_box3d_curbs)
+
 # Characters with no CollisionFilter, off and letting bodies through, and on again (box3d/test/characters_test.c)
 purr_add_game(purr_box3d_characters SOURCES box3d/bridge.c box3d/test/characters.purr NAME characters PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/characters_test.c)

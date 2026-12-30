@@ -11,7 +11,8 @@
 // - Down: the motion's fall and the step taken, as one sweep, that slides down nothing. What stops it is Below, where
 //   the motion doesn't rise. A step that left it standing on something higher than the step offset above its feet,
 //   or on a face too steep, is undone: the move again without it. So is one that lifted its head into something it
-//   goes farther under without, as a door.
+//   goes farther under without, as a door. Where that way, with no step, its round bottom slid up an edge higher than the
+//   step offset (any, with none), it's made a last time with whatever is under it a wall.
 // - Where that gets it nowhere, it goes sideways without the skin, so long as that takes it on past what stopped it: a
 //   corridor or a door it fits in with less than two skins to spare lets it by, as PhysX's does. Ahead it keeps the skin.
 //
@@ -53,10 +54,12 @@ typedef struct mover {
     b3QueryFilter filter;
     b3Capsule shape; // Around its place, grown by the skin
     float skin;      // How much of its radius is that
+    float step;      // The step offset, no more than it's tall
     b3Vec3 start;    // Where the move began
     bool z_up;       // Up is +z, and +y where not
     b3Vec3 across;   // The normal of the upright plane it's held to, or zero
     float walkable;  // The cosine of the slope limit: ground whose normal is less up than this is too steep
+    bool flat;       // On its sides, whatever is under it is a wall
     bool pushed;     // What moves and isn't dynamic pushed it on its sides
     bool under;      // Something over it was in its way on its sides
     bool body;       // What stopped it on its sides, or turned it, is a dynamic body
@@ -198,7 +201,7 @@ static bool mover_slide(mover *m, b3Vec3 *p, const b3Vec3 motion)
             b3Plane plane = m->planes[i].plane;
             const b3Vec3 n = level(m, plane.normal);
             const float up = up_of(m, plane.normal);
-            if (up > 0 && up < m->walkable) {
+            if (up > 0 && (m->flat || up < m->walkable)) {
                 const float across = sqrtf(n.x * n.x + (m->z_up ? n.y * n.y : n.z * n.z));
                 if (across > 1.0e-6f) {
                     plane.normal = m->z_up ? (b3Vec3){n.x / across, n.y / across, 0} : (b3Vec3){n.x / across, 0, n.z / across};
@@ -239,6 +242,12 @@ static bool mover_slide(mover *m, b3Vec3 *p, const b3Vec3 motion)
         if (b3LengthSquared(delta) < tolerance * tolerance) break;
     }
     return met;
+}
+
+// How high its feet are at `p`: its capsule's, with no skin
+static float mover_feet(const mover *m, const b3Vec3 p)
+{
+    return up_of(m, p) + up_of(m, m->shape.center1) - (m->shape.radius - m->skin - B3_LINEAR_SLOP);
 }
 
 // Whether what it stands on at `p`, after a step, is no place to stand: something higher than `highest` (the feet it
@@ -289,23 +298,67 @@ static int32_t mover_passes(mover *m, b3Vec3 *p, const b3Vec3 motion, const floa
     return flags;
 }
 
-// The passes from `p`, and again without the step where that put it where it can't stand, which it would climb a step at a
-// time, or where something met it at the step's height and it gets farther without: the head of a door it fits in as it is
-static int32_t mover_steps(mover *m, b3Vec3 *p, const b3Vec3 motion, const float step, const bool bare)
+// Whether what it stands on at `p` is an edge above `highest` (the feet it started with and the step), which its round
+// bottom slid up: just before it, on the side it leans to, there's no ground as near below as a step or a slope it walks
+// up has it. A ray along the touch tells a face from an edge, as in mover_unfit.
+static bool mover_edge(mover *m, const b3Vec3 p, const float highest)
+{
+    const float aside = 4 * B3_LINEAR_SLOP;
+    const float steepest = m->walkable > 0.1f ? sqrtf(1 - m->walkable * m->walkable) / m->walkable : 10;
+    mover_collide(m, p);
+    for (int32_t i = 0; i < m->count; i++) {
+        const b3Vec3 n = m->planes[i].plane.normal;
+        const b3Vec3 back = level(m, n);
+        const float across = b3Length(back);
+        if (up_of(m, n) < m->walkable || across < 1.0e-3f) continue;
+        const b3Vec3 touch = b3Add(p, m->planes[i].point);
+        if (up_of(m, touch) <= highest) continue;
+        asked a = m->a;
+        a.ray = true;
+        a.hit = false;
+        const b3Vec3 before = b3Add(b3MulAdd(touch, aside / across, back), upward(m, aside));
+        b3World_CastRay(m->w->id, b3ToPos(before), upward(m, -(aside + m->step + aside * steepest + B3_LINEAR_SLOP)), m->filter, nearest, &a);
+        if (a.hit) continue;
+        b3World_CastRay(m->w->id, b3ToPos(b3MulAdd(touch, m->shape.radius, n)), b3MulSV(-2 * m->shape.radius, n), m->filter, nearest, &a);
+        if (!a.hit || b3Dot(a.normal, n) < 0.999f) return true;
+    }
+    return false;
+}
+
+// The passes without the step, which go up no edge that's higher than it
+static int32_t mover_low(mover *m, b3Vec3 *p, const b3Vec3 motion, const bool bare)
 {
     const b3Vec3 start = *p;
     float stepped = 0;
     bool landed = false;
+    const int32_t flags = mover_passes(m, p, motion, 0, bare, &stepped, &landed);
+    if (!landed || up_of(m, *p) < up_of(m, start) + 0.5f * B3_LINEAR_SLOP) return flags;
+    if (!mover_edge(m, *p, mover_feet(m, start) + m->step + 1.0e-4f * b3GetLengthUnitsPerMeter())) return flags;
+    *p = start;
+    if (bare) return flags; // It gets nowhere without its skin
+    m->flat = true;
+    const int32_t stopped = mover_passes(m, p, motion, 0, bare, &stepped, &landed);
+    m->flat = false;
+    return stopped;
+}
+
+// The passes from `p`, and again without the step where that put it where it can't stand, which it would climb a step at a
+// time, or where something met it at the step's height and it gets farther without: the head of a door it fits in as it is
+static int32_t mover_steps(mover *m, b3Vec3 *p, const b3Vec3 motion, const float step, const bool bare)
+{
+    if (step == 0) return mover_low(m, p, motion, bare);
+    const b3Vec3 start = *p;
+    float stepped = 0;
+    bool landed = false;
     int32_t flags = mover_passes(m, p, motion, step, bare, &stepped, &landed);
-    const float feet = up_of(m, start) + up_of(m, m->shape.center1) - (m->shape.radius - m->skin - B3_LINEAR_SLOP);
-    if (!(stepped > 0 && landed && mover_unfit(m, *p, feet + step + 1.0e-4f * b3GetLengthUnitsPerMeter()))) {
+    if (!(stepped > 0 && landed && mover_unfit(m, *p, mover_feet(m, start) + step + 1.0e-4f * b3GetLengthUnitsPerMeter()))) {
         if (stepped == 0 || !m->under) return flags;
         const b3Vec3 side = level(m, motion);
         const float went = b3Dot(b3Sub(*p, start), side);
         if (went >= b3LengthSquared(side)) return flags;
         b3Vec3 q = start;
         const bool body = m->body;
-        const int32_t low = mover_passes(m, &q, motion, 0, bare, &stepped, &landed);
+        const int32_t low = mover_low(m, &q, motion, bare);
         if (b3Dot(b3Sub(q, start), side) > went + B3_LINEAR_SLOP * b3Length(side)) {
             *p = q;
             flags = low;
@@ -315,7 +368,7 @@ static int32_t mover_steps(mover *m, b3Vec3 *p, const b3Vec3 motion, const float
         return flags;
     }
     *p = start;
-    return mover_passes(m, p, motion, 0, bare, &stepped, &landed);
+    return mover_low(m, p, motion, bare);
 }
 
 // Where the skin alone stopped it: the move without it, sideways. Only where that takes it farther than the skin it
@@ -400,6 +453,7 @@ moved b3t_move_character(const int64_t stamp, const capsule *s, const purr_float
                .z_up = z_up,
                .across = across,
                .skin = mover_size(skin),
+               .step = step,
                .start = vec(from),
                .walkable = walkable == walkable ? walkable : 1};
     m.shape = (b3Capsule){b3Sub(vec(s->offset), upward(&m, reach)), b3Add(vec(s->offset), upward(&m, reach)), radius + m.skin + B3_LINEAR_SLOP};
