@@ -1058,13 +1058,100 @@ static void plan_shared_alloc_gather(const program *prog, decl *sys)
     }
 }
 
+// A task of this machine's has an object of the match's over ticks, which may let go of it meanwhile
+static void shared_holder(const stmt *s, void *with)
+{
+    const stmt **found = with;
+    if (!*found && (s->kind == S_VAR || s->kind == S_FOREACH) && mask_any(shared_type_mask(s->type))) *found = s;
+}
+
+static void shared_no_expr(const expr *e, void *with)
+{
+    (void)e;
+    (void)with;
+}
+
+static void shared_task_error(const decl *d)
+{
+    loc at = d->at;
+    type t = d->return_type;
+    const stmt *held = NULL;
+    for (int i = 0; i < d->params.count && !mask_any(shared_type_mask(t)); i++) {
+        const param *p = &d->params.items[i];
+        if (p->type.kind == TY_COMPONENT || p->type.kind == TY_SINGLETON) continue;
+        t = p->type;
+        at = p->name_at;
+    }
+    if (!mask_any(shared_type_mask(t)) && d->body) {
+        each_in_stmt(d->body, &(each_in){.expr = shared_no_expr, .stmt = shared_holder, .with = &held});
+        if (held) t = held->type, at = held->at;
+    }
+    const program *const prog = shared_prog;
+    if (!prog->objects || !mask_any(shared_type_mask(t))) {
+        diag_error(at, "a local async task can't hold a shared struct");
+        return;
+    }
+    diag_error(at, "this %s is an object the match has in another place too, and a task of this machine's can't keep one while it waits", type_name(t));
+    diag_note("read it again after each 'await', or give the task one of its own with '.Copy()'");
+}
+
+// What `d`'s code makes or changes objects with: the first line that does, and the smallest part of it
+typedef struct shared_touch {
+    const decl *code;
+    const expr *at;
+    comp_mask what;
+} shared_touch;
+
+static comp_mask shared_touched_by(const decl *code, const expr *e, const bool written)
+{
+    decl one = {.kind = code->kind, .owner = code->owner, .is_view = code->is_view, .is_local = code->is_local};
+    shared_walk_expr(&one, e, written, false);
+    if (written && is_world_stored_place(e)) shared_hands_out(&one, e);
+    shared_take_calls(&one);
+    return mask_or(one.shared_writes, mask_or(one.shared_allocs, one.shared_rcs));
+}
+
+static bool shared_is_expr(const expr *e, const void *with) { return e == with; }
+
+static void shared_touch_expr(const expr *e, void *with)
+{
+    shared_touch *const t = with;
+    if (t->at && !find_in_expr(t->at, shared_is_expr, e)) return;
+    const comp_mask what = shared_touched_by(t->code, e, false);
+    if (!mask_any(what)) return;
+    t->at = e;
+    t->what = what;
+}
+
+static void shared_touch_stmt(const stmt *s, void *with)
+{
+    shared_touch *const t = with;
+    if (t->at || s->kind != S_ASSIGN) return;
+    const comp_mask what = shared_touched_by(t->code, s->target, true);
+    if (!mask_any(what)) return;
+    t->at = s->target;
+    t->what = what;
+}
+
 static void shared_check_local_access(const decl *d)
 {
-    if (!d || d->is_worker) return; // (A worker's are in stores of its own: gen_workers)
-    if ((d->is_local || d->is_view)
-        && (mask_any(d->shared_writes) || mask_any(d->shared_allocs) || mask_any(d->shared_rcs))) {
-        diag_error(d->at, "local code or a view can't create or change a shared struct");
+    if (!d || d->is_worker || (!d->is_local && !d->is_view)) return; // (A worker's are in stores of its own: gen_workers)
+    const comp_mask all = mask_or(d->shared_writes, mask_or(d->shared_allocs, d->shared_rcs));
+    if (!mask_any(all)) return;
+    shared_touch t = {.code = d};
+    if (d->body) each_in_stmt(d->body, &(each_in){.expr = shared_touch_expr, .stmt = shared_touch_stmt, .with = &t});
+    if (!t.at) t.what = all;
+    int which = 0;
+    while (which < shared_prog->shared_structs.count - 1 && !mask_has(t.what, which)) which++;
+    const decl *of = shared_prog->shared_structs.items[which];
+    const loc at = t.at ? t.at->at : d->at;
+    if (!of->is_object) {
+        diag_error(at, "local code or a view can't create or change a shared struct");
+        return;
     }
+    diag_error(at, "%s can't make or change the %s here: it's an object the match has in more than one place, which only its own code changes",
+               d->is_view ? "a view" : "local code", type_name((type){TY_STRUCT, (decl *)of}));
+    diag_note("do it in a system, or where a command arrives. What only this machine has needs a component or a struct of its own");
 }
 
 // ---------------------------------------------------------------------------
@@ -1649,7 +1736,7 @@ static void analyze_shared_structs(program *prog)
         }
         if (d->is_async && (d->is_local || d->task_side == TASK_LOCAL)
             && (mask_any(d->shared_locals) || mask_any(shared_type_mask(d->return_type)))) {
-            diag_error(d->at, "a local async task can't hold a shared struct");
+            shared_task_error(d);
         }
         for (int m = 0; m < d->methods.count; m++) {
             decl *md = d->methods.items[m];
@@ -1658,7 +1745,7 @@ static void analyze_shared_structs(program *prog)
             }
             if (md->is_async && (md->is_local || md->task_side == TASK_LOCAL)
                 && (mask_any(md->shared_locals) || mask_any(shared_type_mask(md->return_type)))) {
-                diag_error(md->at, "a local async task can't hold a shared struct");
+                shared_task_error(md);
             }
         }
     }

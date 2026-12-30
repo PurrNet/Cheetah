@@ -4147,7 +4147,14 @@ static decl *component_placement(program *prog, decl *d, const bool local, const
         return d;
     }
     for (int i = 0; i < d->fields.count; i++) {
-        if (holds_shared(d->fields.items[i].type)) {
+        const field *f = &d->fields.items[i];
+        if (prog->objects && holds_shared(f->type)) {
+            diag_error(at, "'" STR_FMT "' can't be placed on this machine alone yet: its '" STR_FMT "' is %s that the match has in another place too",
+                       STR_ARG(d->name), STR_ARG(f->name), type_name(f->type));
+            diag_note("give what only this machine shows a component of its own, or give that place one of its own with '.Copy()'");
+            return d;
+        }
+        if (holds_shared(f->type)) {
             diag_error(at, "'" STR_FMT "' holds a shared struct, so it can't be placed in local storage",
                        STR_ARG(d->name));
             return d;

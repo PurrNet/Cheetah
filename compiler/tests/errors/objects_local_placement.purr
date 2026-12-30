@@ -1,0 +1,27 @@
+// expect: 'Enemy' can't be placed on this machine alone yet: its 'marks' is List<int> that the match has in another place too
+// expect: give what only this machine shows a component of its own, or give that place one of its own with '.Copy()'
+struct Row { int count; }
+component Enemy { List<int> marks; Row? best; int n; }
+prefab Foe { Enemy { }; }
+singleton Bag { List<int> steps; Row? row; int n; }
+
+[Tick]
+system Fill(mut Bag bag, mut Enemy enemy, Time time)
+{
+    if (time.tick == 1) { bag.steps = enemy.marks; bag.row = Row { }; enemy.best = bag.row; }
+    bag.steps.Add(1);
+    mut var row = bag.row!;
+    row.count += 1;
+}
+
+view Show(Bag bag)
+{
+    if (bag.n == 2)
+    {
+        local Spawn(Foe);
+    }
+}
+
+event(EarlySpawned) Setup(with Main) { Spawn(Foe); }
+scene Main { }
+// plain values:

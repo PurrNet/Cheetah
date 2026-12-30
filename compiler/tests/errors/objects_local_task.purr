@@ -1,0 +1,22 @@
+// expect: this List<int> is an object the match has in another place too, and a task of this machine's can't keep one while it waits
+// expect: read it again after each 'await', or give the task one of its own with '.Copy()'
+component C { List<int> a; List<int> b; }
+
+[Tick]
+system Grow(mut C c, Time time)
+{
+    if (time.tick == 1) c.b = c.a;
+    c.a.Add(1);
+}
+
+async void Read(List<int> t)
+{
+    await Wait.Frames(1);
+    Debug.Log($"{t.count}");
+}
+
+view See(C c) { Read(c.a); }
+
+event(EarlySpawned) Setup(with Main) { Spawn(C); }
+scene Main { }
+// plain values:
