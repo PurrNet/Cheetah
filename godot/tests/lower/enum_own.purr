@@ -32,8 +32,7 @@ system EnumOwn__tick(mut EnumOwn enumOwn)
     }
     enumOwn.said = $"{(int(enumOwn.way))} {(int(enumOwn.last))} {(float(int(enumOwn.way)) * 0.5)}";
     mut List<string> names__27_70 = ["COMPLETE", "PARTIAL", "INVALID"];
-    mut List<string> list__27_76 = names__27_70;
-    enumOwn.said += $"{enumOwn.way}".ToUpper() + list__27_76[int(enumOwn.last)];
+    enumOwn.said += $"{enumOwn.way}".ToUpper() + names__27_70[int(enumOwn.last)];
 }
 
 BehaviorTrees.Status EnumOwn_look() given (EnumOwn enumOwn)

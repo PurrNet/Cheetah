@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/placed/bullet.gd" id="bullet"]
+[ext_resource type="Script" path="res://purr.generated/Duel.Shield.gd" id="shield"]
+
+[node name="Bullet" type="Node3D" node_paths=PackedStringArray("shield")]
+script = ExtResource("bullet")
+shield = NodePath("Shield")
+
+[node name="Shield" type="Node" parent="."]
+script = ExtResource("shield")
+left = 900.0

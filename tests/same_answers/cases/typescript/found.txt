@@ -1,0 +1,657 @@
+A list or an object that is picked, given back by a method, kept in a Map, or made there when it is missing: named, changed through
+its name, and read after something else has changed it. Each is TypeScript's own answer or is refused.
+
+### TernRead
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.nums.length > 0 ? this.more : this.nums; this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### TernStale: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.nums.length > 0 ? this.more : this.nums; this.nums.push(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### TernCall: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    add() { this.nums.push(6); }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.nums.length > 0 ? this.more : this.nums; this.add(); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### TernTags: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.nums.length > 0 ? this.bag[0]!.tags : this.bag[1]!.tags; this.bag[1]!.tags.push(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### TernTagsRead
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.nums.length > 0 ? this.bag[0]!.tags : this.bag[1]!.tags; this.bag[1]!.count += 1; this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### TernTagsPush: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.nums.length > 0 ? this.bag[0]!.tags : this.bag[1]!.tags; r.push(4); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### TernRow: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.nums.length > 0 ? this.byRow.get(1)! : this.byRow.get(2)!; this.byRow.get(2)!.push(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### TernSet: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.nums.length > 0 ? this.seen : this.ids; this.ids.add(1); this.out.push(`${r.size}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### TernObj: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const s = this.nums.length > 0 ? this.bag[1]! : this.bag[0]!; this.bag[0]!.count += 3; this.out.push(`${s.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### TernObjAdd: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const s = this.nums.length > 0 ? this.bag[1]! : this.bag[0]!; s.count += 1; this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### TernObjMapCall: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    four() { this.by.get(4)!.count += 1; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const s = this.nums.length > 0 ? this.bag[0]! : this.by.get(4)!; this.four(); this.out.push(`${s.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### TernLine: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); (this.nums.length > 0 ? this.more : this.nums).push(2); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### NullishRow: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.byRow.get(3) ?? this.nums; this.nums.push(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### NullishFreshStale: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.byRow.get(2) ?? []; this.byRow.get(2)!.push(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### NullishFreshPush: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.byRow.get(2) ?? []; r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### NullishObj: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const s = this.by.get(9) ?? this.bag[0]!; this.bag[0]!.count += 1; this.out.push(`${s.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickRead: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    pick(): i32[] { return this.nums; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.pick(); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickPush: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    pick(): i32[] { return this.nums; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.pick(); r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickStale: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    pick(): i32[] { return this.nums; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.pick(); this.nums.push(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickCall: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    add() { this.nums.push(6); }
+    pick(): i32[] { return this.nums; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.pick(); this.add(); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickLine: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    pick(): i32[] { return this.nums; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); this.pick().push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickLoop: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    pick(): i32[] { return this.nums; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); this.nums.push(1); this.nums.push(2); for (const n of this.pick()) this.out.push(`${n}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickOneStale: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    pickOne(c: boolean): i32[] { return c ? this.nums : this.more; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.pickOne(false); this.more.push(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickTags: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    tagsOf(i: i32): i32[] { return this.bag[i]!.tags; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.tagsOf(1); this.bag[1]!.tags.push(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickTagsPush: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    tagsOf(i: i32): i32[] { return this.bag[i]!.tags; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.tagsOf(1); r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickRow: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    row(i: i32): i32[] { return this.byRow.get(i)!; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.row(2); this.byRow.get(2)!.push(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickSet: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    set(): Set<i32> { return this.ids; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.set(); this.ids.add(1); this.out.push(`${r.size}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickFirst: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    first(): ItSlot { return this.bag[0]!; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const s = this.first(); this.bag[0]!.count += 1; this.out.push(`${s.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickFirstAdd: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    first(): ItSlot { return this.bag[0]!; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const s = this.first(); s.count += 1; this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### LetGiven
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.nums.length > 0 ? this.more : this.nums; r = [1]; r.push(2); this.nums.push(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### LetGivenLate: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.nums.length > 0 ? this.more : this.nums; r.push(2); r = [1]; this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### LetGivenMaybe: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.nums.length > 0 ? this.more : this.nums; if (this.bag.length > 5) r = []; r.push(2); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PutPlain
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.nums.length > 0 ? this.nums : this.nums; r.push(2); this.nums = r; this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickRowPut: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    row(i: i32): i32[] { return this.byRow.get(i)!; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.row(2); r.push(1); this.byRow.set(2, r); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PickRowCall
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    row(i: i32): i32[] { return this.byRow.get(i)!; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.row(2); this.byRow.get(2)!.push(4); const q = this.row(2); this.out.push(`${q.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### MapKey
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); for (const [k, r] of this.byRow) { if (r.length > 0) this.byRow.set(k, [k, k]); } this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### MapKeyNew
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); for (const [k, r] of this.byRow) { this.byRow.set(k, r.filter(x => x > 5)); } this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### ValBreak
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); for (const [k, r] of this.byRow) { if (r.length > 0) { r.push(k); break; } } this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### ValNested
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); for (const [k, r] of this.byRow) for (const [j, q] of this.byRow) { if (j !== k) q.push(k); r.push(j); } this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMake
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(3); if (!r) { r = []; this.byRow.set(3, r); } r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakeFound
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(2); if (!r) { r = []; this.byRow.set(2, r); } r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakePushed
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(3); if (!r) { r = []; r.push(4); this.byRow.set(3, r); } r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakeRows: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    rows() { const q = this.byRow.get(1); const w = this.by.get(9); this.out.push(`${this.byRow.size} ${q ? q.length : -1} ${w ? w.count : -1}`); } at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(3); if (!r) { r = []; this.rows(); this.byRow.set(3, r); } r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakeSize: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(3); if (!r) { r = []; this.out.push(`${this.byRow.size}`); this.byRow.set(3, r); } r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakeOther: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(3); if (!r) { r = []; this.byRow.set(5, r); } r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakeNot: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(3); if (!r) { r = []; } r.push(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakeKeyNew: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let kk: i32 = 3; let r = this.byRow.get(kk); if (!r) { r = []; kk = 4; this.byRow.set(kk, r); } r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakeFieldNext: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9; next() { this.at += 1; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(this.at); if (!r) { r = []; this.next(); this.byRow.set(this.at, r); } r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakeTook: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(3); if (!r) { r = this.nums; this.byRow.set(3, r); } r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakeLoop
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); for (let i: i32 = 0; i < 4; i++) { let r = this.byRow.get(i); if (!r) { r = []; this.byRow.set(i, r); } r.push(i); } this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakeThenDelete: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(3); if (!r) { r = []; this.byRow.set(3, r); } this.byRow.delete(3); r.push(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakeAgain: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(3); if (!r) { r = []; this.byRow.set(3, r); } r.push(1); r = this.byRow.get(1)!; r.push(4); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakeReturn: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(3); if (!r) { r = []; if (this.bag.length === 3) return; this.byRow.set(3, r); } r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### SlotMake
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let s = this.by.get(9); if (!s) { s = new ItSlot(9, 0); this.by.set(9, s); } s.count += 1; s.count += 1; this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### SlotMakeSet
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let s = this.by.get(9); if (!s) { s = new ItSlot(9, 0); s.count = 7; s.tags.push(3); this.by.set(9, s); } s.count += 1; this.out.push(`${this.by.get(9)!.count} ${this.by.get(9)!.tags.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### SlotMakeSetSize: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let s = this.by.get(9); if (!s) { s = new ItSlot(9, 0); s.count = this.by.size; this.by.set(9, s); } s.count += 1; this.out.push(`${this.by.get(9)!.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### SlotMakeStale
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let s = this.by.get(9); if (!s) { s = new ItSlot(9, 0); this.by.set(9, s); } this.by.get(9)!.count = 5; this.out.push(`${s.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### SlotMakeBoth: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let s = this.by.get(9); if (!s) { s = new ItSlot(9, 0); this.by.set(9, s); this.bag.push(s); } s.count += 1; this.out.push(`${this.bag[3]!.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### SlotMakeOld
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let s = this.by.get(4)!; s.count += 1; s = new ItSlot(4, 0); this.by.set(4, s); s.count += 1; this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### SlotMakeOldName: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const u = this.by.get(4)!; let s = this.by.get(4)!; s = new ItSlot(4, 0); u.count = 8; this.by.set(4, s); s.count += 1; this.out.push(`${u.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### SlotMakeList
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let s = this.bag[1]!; if (s.count > 2) { s = new ItSlot(7, 1); this.bag[1] = s; } s.count += 1; this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### SlotMakeListOther: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let s = this.bag[1]!; if (s.count > 2) { s = new ItSlot(7, 1); this.bag[2] = s; } s.count += 1; this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### SlotFieldLater
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    four() { this.by.get(4)!.count += 1; }
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let s = this.by.get(9); if (!s) { s = new ItSlot(9, 0); this.by.set(9, s); } this.four(); s.count += 1; this.out.push(`${this.by.size}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### SlotMakeShared: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let s = this.by.get(9); if (!s) { s = new ItSlot(9, 0); s.gem = this.bag[0]!.gem; this.by.set(9, s); } s.gem.v += 1; this.out.push(`${this.bag[0]!.gem.v}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowMakeElse
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(3); if (r) { r.push(1); } else { r = [1]; this.byRow.set(3, r); } r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### RowSelfSpread
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let r = this.byRow.get(2)!; r = [...r, 7]; this.byRow.set(2, r); r.push(1); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### CtorSize
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let s = this.by.get(9); if (!s) { s = new ItSlot(this.by.size, this.by.has(9) ? 1 : 2); this.by.set(9, s); } s.count += 1; const w = this.by.get(9)!; this.out.push(`${w.id} ${w.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### CtorMoves: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); let s = this.by.get(9); if (!s) { s = new ItSlot(this.by.delete(4) ? 1 : 0, 2); this.by.set(9, s); } s.count += 1; this.out.push(`${this.by.size}`); this.by.set(4, new ItSlot(4, 1)); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### OwnCall: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    rows() { const q = this.byRow.get(1); const w = this.by.get(9); this.out.push(`${this.byRow.size} ${q ? q.length : -1} ${w ? w.count : -1}`); } at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.byRow.get(1)!; r.push(1); this.rows(); this.byRow.delete(1); this.out.push(`${r.length}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### OwnCallObj
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const s = this.by.get(4)!; s.count += 1; this.out.push(`${this.by.get(4)!.count}`); this.by.delete(4); s.count += 1; this.out.push(`${s.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.size} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PutCall: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    rows() { const q = this.byRow.get(1); const w = this.by.get(9); this.out.push(`${this.byRow.size} ${q ? q.length : -1} ${w ? w.count : -1}`); } at: i32 = 9;
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.byRow.get(1) ?? []; r.push(1); this.rows(); this.byRow.set(1, r); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PutCallNo
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9; next() { this.at += 1; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.byRow.get(1) ?? []; r.push(1); this.next(); this.byRow.set(1, r); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### PutNextKey: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9; next() { this.at += 1; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); const r = this.byRow.get(this.at) ?? []; r.push(1); this.next(); this.byRow.set(this.at, r); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### TakeNext: refused PTS0002
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9; next() { this.at += 1; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); this.at = 0; const s = this.bag[this.at]!; this.next(); this.bag.splice(this.at, 1); s.count += 1; this.out.push(`${this.bag[0]!.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}
+
+### NextRead
+class ItGem { v: i32 = 1; }
+class ItSlot { gem = new ItGem(); id: i32 = 0; count: i32 = 0; tags: i32[] = []; gems: ItGem[] = [new ItGem()]; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; by = new Map<i32, ItSlot>(); byRow = new Map<i32, i32[]>(); nums: i32[] = []; more: i32[] = []; ids = new Set<i32>(); seen = new Set<i32>();
+    at: i32 = 9; next() { this.at += 1; }
+    @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); this.at = 0; const s = this.bag[this.at]!; this.next(); s.count += 1; this.out.push(`${this.bag[0]!.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
+}

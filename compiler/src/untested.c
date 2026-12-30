@@ -25,6 +25,9 @@
 // SPAWNED: made by a Spawn of this tick. Where the Spawn is, the code is sure of it too (a front end refuses there what
 // can't be yet); what a function of the developer's gives it to has an entity that is in the match once the tick ends
 #define SPAWNED ((const decl *)4)
+// ADDED: said to be of a class the code just gave it (`other.Add(Shield)`, then `Entity<Shield>(other)`), which it finds
+// from there on (made.h)
+#define ADDED ((const decl *)5)
 
 typedef struct fact {
     int id;
@@ -100,11 +103,16 @@ typedef struct code_info {
     // parameters, or any
     given_kind gives;
     char *gives_place;
+    bool gives_added;  // ...or one it has just given the class it says it has
+    bool gives_unsure; // ...or one that may not have it
     bool gives_loose; // ...or a list of entities some of which may be gone
     bool gives_none;  // ...or, of a front end's helper, an entity that may be none though those it was handed are there
     // What is so where it gives true (`bool Alive(Enemy e) => e != null && e.hp > 0`), each by a name from its parameters
     need *says;
     int say_count, say_room;
+    // What every way out of it leaves the entities its callers named with, as it adds it (`void Arm(Enemy e)`)
+    need *leaves;
+    int leave_count, leave_room;
 } code_info;
 
 // A bool field that keeps a test (`has_target = is_instance_valid(target)`): what is so, of the fields beside it, wherever
@@ -159,6 +167,7 @@ typedef struct said {
     const char *place;
     const decl *of;
 } said;
+typedef VEC(said) saids;
 
 typedef struct flow {
     untested *u;
@@ -182,8 +191,10 @@ typedef struct flow {
     enum { PART_NONE, PART_UNHINTED, PART_CLASS, PART_QUIET } part;
     int part_of;
     const decl *part_class;
-    VEC(said) says; // What each return that gives true said, where `gave_true`
+    saids says; // What each return that gives true said, where `gave_true`
     bool gave_true;
+    saids leaves; // ...and what each way out leaves, where it `left` by one
+    bool left;
     const stmt *keeping; // The line of a RemoveAll's loop that keeps an element, and what is known of one there
     VEC(const decl *) keeps;
     int copying;  // How many copies of copies `settled` is in
@@ -459,9 +470,15 @@ static int facts_from(const state *st, const int id)
 static bool anything_known(const state *st, const int id)
 {
     for (int i = facts_from(st, id); i < st->facts.count && st->facts.items[i].id == id; i++) {
-        if (st->facts.items[i].of != LIKELY && st->facts.items[i].of != SPAWNED) return true;
+        if (st->facts.items[i].of != LIKELY && st->facts.items[i].of != SPAWNED && st->facts.items[i].of != ADDED) return true;
     }
     return false;
+}
+
+// Whether a fact is that the entity has a component, and none of the words above
+static bool is_class(const decl *of)
+{
+    return (uintptr_t)of > (uintptr_t)ADDED;
 }
 
 static bool likely(const state *st, const int id)
@@ -500,6 +517,12 @@ static void learn_both(state *into, const int to, const state *sa, const int a, 
     // Each has something, and not the same: it is there
     if (anything_known(sa, a) && anything_known(sb, b)) vec_push(both, NULL);
     else if (likely(sa, a) && likely(sb, b)) vec_push(both, LIKELY);
+    // (`other.GetComponent<Shield>() ?? other.gameObject.AddComponent<Shield>()`: it has one, whichever it is)
+    if (fact_is(sa, a, ADDED) || fact_is(sb, b, ADDED)) {
+        bool has = false;
+        for (int i = 0; i < both.count; i++) has |= is_class(both.items[i]);
+        if (has) vec_push(both, ADDED);
+    }
     for (int i = 0; i < both.count; i++) learn(into, to, both.items[i]);
 }
 
@@ -514,6 +537,22 @@ static void learn_same(state *st, const int from, const int to)
 static state nowhere(void)
 {
     return (state){.dead = true};
+}
+
+// What the code gave an entity on the way of `a`, and it had on the way of `b` (`if (!e.Has<Shield>()) e.Add(Shield);`): it
+// has it where they come together
+static void join_added(const flow *f, state *out, const state *a, const state *b)
+{
+    for (int i = 0; i < a->facts.count; i++) {
+        const fact one = a->facts.items[i];
+        if (!is_class(one.of) || !fact_is(a, one.id, ADDED)) continue;
+        for (int k = 0; k < b->facts.count; k++) {
+            if (b->facts.items[k].of != one.of || base_of(f, b->facts.items[k].id) != base_of(f, one.id)) continue;
+            learn(out, one.id, one.of);
+            learn(out, one.id, ADDED);
+            break;
+        }
+    }
 }
 
 // Two paths come together in `into`. Whether it knows less than it did.
@@ -571,6 +610,8 @@ static bool join(flow *f, state *into, const state *other)
         }
         vec_push(out.held, ((held){place, id}));
     }
+    join_added(f, &out, into, other);
+    join_added(f, &out, other, into);
     *into = out;
     return less;
 }
@@ -661,7 +702,7 @@ static bool met_without(const program *prog, const loc at, const decl *of)
 // there with or without a component. `named`: the class the reference itself is of.
 static bool tells(const program *prog, const loc at, const decl *has, const decl *of, const decl *named)
 {
-    if (has == LIKELY || has == SPAWNED) return false;
+    if (has == LIKELY || has == SPAWNED || has == ADDED) return false;
     if (has == MET) return !of || of == prog->owner || (engines(of) && !met_without(prog, at, of));
     if (has == SURE || !of || has == of || is_transform(prog, of) || of == prog->owner || (!has && of == named)) return true;
     // (what an engine's one component is baked as, a Rigidbody's Body, BodySettings and Weight, is there together)
@@ -679,12 +720,23 @@ static bool of_any(const flow *f, const int id, const decl *of)
     return f->numbers.items[id].base && (!of || is_transform(f->u->prog, of));
 }
 
+// Whether the code gave entity `id` its `of` on the way here
+static bool added(const flow *f, const state *st, const int id, const decl *of)
+{
+    for (int i = 0; of && id > 0 && i < st->facts.count; i++) {
+        const fact one = st->facts.items[i];
+        if (one.of == of && f->numbers.items[one.id].base && base_of(f, one.id) == base_of(f, id) && fact_is(st, one.id, ADDED)) return true;
+    }
+    return false;
+}
+
 static bool tested(const flow *f, const state *st, const int id, const decl *of, const decl *named, const loc at)
 {
     if (id == 0) return true;
     for (int i = 0; id > 0 && i < st->facts.count; i++) {
         if (st->facts.items[i].id == id && tells(f->u->prog, at, st->facts.items[i].of, of, named)) return true;
     }
+    if (added(f, st, id, of)) return true;
     return id > 0 && of_any(f, id, of) && tested(f, st, f->numbers.items[id].base, of, named, at);
 }
 
@@ -1193,9 +1245,22 @@ static int cast_of(flow *f, state *st, const int id, const decl *from, const dec
     f->numbers.items[as].base = id;
     for (int i = facts_from(st, id); i < st->facts.count && st->facts.items[i].id == id; i++) { // (`as` sorts after them)
         const fact one = st->facts.items[i];
-        if (one.of && one.of != LIKELY && one.of != SPAWNED && (one.of != MET || engines(to))) learn(st, as, one.of);
+        if (one.of && one.of != LIKELY && one.of != SPAWNED && one.of != ADDED && (one.of != MET || engines(to))) learn(st, as, one.of);
     }
     return as;
+}
+
+// What an Add gives entity `id`, and a Remove takes from it again
+static void given(flow *f, state *st, const expr *e, const int id)
+{
+    for (int i = 0; i < e->args.count; i++) {
+        const decl *of = e->args.items[i] ? e->args.items[i]->type_decl : NULL;
+        if (!of || of->kind != DECL_COMPONENT || of->tick_end) continue;
+        const int as = cast_of(f, st, id, e->object->type.of, of);
+        if (as == id) continue; // (its own class, or the code's own entity)
+        if (e->call == CALL_ADD) learn(st, as, of), learn(st, as, ADDED);
+        else if (fact_is(st, as, ADDED)) forget_facts(st, as);
+    }
 }
 
 // ...so a test of it is one of the entity
@@ -1271,6 +1336,15 @@ static int from_inside(flow *f, const state *st, const passed *with, const char 
     return value_at(f, st, base);
 }
 
+// What a function leaves the entities it was handed with, of what it added
+static void given_by(flow *f, state *st, const code_info *info, const passed *with)
+{
+    for (int i = 0; i < info->leave_count; i++) {
+        const int id = from_inside(f, st, with, info->leaves[i].place), as = cast_of(f, st, id, NULL, info->leaves[i].of);
+        if (as > 0) learn(st, as, info->leaves[i].of), learn(st, as, ADDED);
+    }
+}
+
 // `code` calls `callee`
 static void call_found(untested *u, code_info *callee, const code_info *code)
 {
@@ -1314,7 +1388,7 @@ static const decl *class_of(flow *f, state *st, const expr *call, const expr *en
     if (names_class(m, uncast(entity)->type.of)) return uncast(entity)->type.of;
     for (int i = facts_from(st, base_of(f, id)); i < st->facts.count && st->facts.items[i].id == base_of(f, id); i++) {
         const decl *of = st->facts.items[i].of;
-        if (of && of != SURE && of != LIKELY && of != MET && of != SPAWNED && names_class(m, of)) return of;
+        if (of && of != SURE && of != LIKELY && of != MET && of != SPAWNED && of != ADDED && names_class(m, of)) return of;
     }
     return NULL;
 }
@@ -1429,7 +1503,14 @@ static int call_of(flow *f, state *st, expr *e)
         statement(f, &inside, e->block);
         join(f, st, &inside);
     }
+    if (info) given_by(f, st, info, &with);
     if (type_is_entity(e->type) && info) {
+        if (info->gives_added && !info->gives_unsure) {
+            const int id = number(f);
+            learn(st, id, SURE);
+            learn(st, id, ADDED);
+            return id;
+        }
         if (info->gives == GIVES_SURE || info->gives == GIVES_NEVER) {
             const int id = number(f);
             learn(st, id, SURE);
@@ -1867,8 +1948,10 @@ static int value(flow *f, state *st, expr *e)
             return id;
         }
         if (e->call == CALL_LIST && e->object) return list_call(f, st, e);
+        int to = -1; // The entity it adds something to, or takes it from
         if (e->kind == E_METHOD && e->object && e->object->bind != BIND_NAMESPACE && e->object->bind != BIND_TYPE) {
             const int on = value(f, st, e->object);
+            if (e->call == CALL_ADD || e->call == CALL_REMOVE) to = on;
             if (e->call == CALL_DESTROY || e->call == CALL_ADD || e->call == CALL_REMOVE || e->call == CALL_PARENT) {
                 use_of(f, st, e->object, e->object, on, NULL, e, NULL, e->at);
             }
@@ -1894,6 +1977,7 @@ static int value(flow *f, state *st, expr *e)
         const int id = number(f);
         if (e->call == CALL_SPAWN || e->call == CALL_LOAD || e->call == CALL_SCENE_OF) learn(st, id, SURE);
         if (e->call == CALL_SPAWN) learn(st, id, SPAWNED);
+        if (to >= 0) given(f, st, e, to);
         hit_says(f, st, e, id);
         return id;
     }
@@ -1934,6 +2018,10 @@ static int value(flow *f, state *st, expr *e)
         if (yes.dead) learn_same(st, b, id);
         else if (no.dead) learn_same(st, a, id);
         else learn_both(st, id, &yes, a, &no, b);
+        // (`e.Has<Shield>() ? Entity<Shield>(e) : default`: where that is one, `e` has it)
+        for (int i = facts_from(&yes, a); a > 0 && e->rhs->kind == E_DEFAULT && i < yes.facts.count && yes.facts.items[i].id == a; i++) {
+            if (is_class(yes.facts.items[i].of)) vec_push(f->truths, ((truth){id, true, yes.facts.items[i]}));
+        }
         return id;
     }
     case E_SWITCH: {
@@ -1993,6 +2081,15 @@ static int value(flow *f, state *st, expr *e)
     }
 }
 
+// ...and what the value or the entity `id` says, where it is true, or there, in `yes`, and where it isn't in `no`
+static void learn_truths(const flow *f, const int id, state *yes, state *no)
+{
+    for (int i = 0; i < f->truths.count; i++) {
+        const truth one = f->truths.items[i];
+        if (one.id == id) learn_found(f, one.when ? yes : no, one.says.id, one.says.of);
+    }
+}
+
 // `st` as it is where `e` is true, and where it is false
 static void cond(flow *f, state *st, expr *e, state *yes, state *no)
 {
@@ -2031,6 +2128,7 @@ static void cond(flow *f, state *st, expr *e, state *yes, state *no)
         *yes = copy_of(st);
         *no = copy_of(st);
         learn_found(f, yes, id, of);
+        learn_truths(f, id, yes, no);
         learn_read_from(f, yes, ungiven(e->args.items[0]));
         return;
     }
@@ -2043,6 +2141,7 @@ static void cond(flow *f, state *st, expr *e, state *yes, state *no)
         if (none_a || none_b) {
             // (a page's `x !== null` is as true of an object that was destroyed: a use after it says so as the game runs)
             learn(other, none_a ? b : a, diag_host_of(e->at) == DIAG_HOST_WEB ? LIKELY : NULL);
+            learn_truths(f, none_a ? b : a, other, same);
             learn_read_from(f, other, none_a ? e->rhs : e->lhs);
         } else {
             learn_same(same, a, b);
@@ -2055,9 +2154,7 @@ static void cond(flow *f, state *st, expr *e, state *yes, state *no)
     const int id = value(f, st, e);
     *yes = copy_of(st);
     *no = copy_of(st);
-    for (int i = 0; i < f->truths.count; i++) {
-        if (f->truths.items[i].id == id) learn_found(f, f->truths.items[i].when ? yes : no, f->truths.items[i].says.id, f->truths.items[i].says.of);
-    }
+    learn_truths(f, id, yes, no);
 }
 
 // A loop's body, from `head`: what it leaves where it ends (`out`), going through it until what its start knows stays
@@ -2118,7 +2215,7 @@ static void says_true(flow *f, const state *yes)
     VEC(said) now = {0};
     for (int i = 0; i < yes->facts.count && !yes->waited; i++) {
         const fact one = yes->facts.items[i];
-        if (one.id == 0 || one.of == SPAWNED || (one.of == LIKELY && !web)) continue;
+        if (one.id == 0 || one.of == SPAWNED || one.of == ADDED || (one.of == LIKELY && !web)) continue;
         const int place = f->numbers.items[base_of(f, one.id)].place;
         const int put = place >= 0 ? held_id(yes, settled(f, yes, place)) : -1;
         const char *name = put < 0 || put == one.id ? place_outside(f, place) : NULL;
@@ -2128,7 +2225,7 @@ static void says_true(flow *f, const state *yes)
         const int id = yes->held.items[i].id;
         const char *name = (web ? likely : anything_known)(yes, id) ? place_outside(f, yes->held.items[i].place) : NULL;
         for (int k = facts_from(yes, id); name && k < yes->facts.count && yes->facts.items[k].id == id; k++) {
-            if (yes->facts.items[k].of != SPAWNED && (yes->facts.items[k].of != LIKELY || web)) vec_push(now, ((said){name, yes->facts.items[k].of}));
+            if (yes->facts.items[k].of != SPAWNED && yes->facts.items[k].of != ADDED && (yes->facts.items[k].of != LIKELY || web)) vec_push(now, ((said){name, yes->facts.items[k].of}));
         }
     }
     // An engine's hit that met something met it whole: its body as its collider
@@ -2164,22 +2261,43 @@ static void says_true(flow *f, const state *yes)
     f->says.count = left;
 }
 
-// ...kept once the function was gone through, and what calls it gone through again where that is other than it was
-static void keep_says(flow *f)
+// What a way out of a function leaves the entities its callers named with, of what it added
+static void leaves(flow *f, const state *st)
 {
-    code_info *info = f->info;
-    bool same = info->say_count == f->says.count;
-    for (int i = 0; i < f->says.count && same; i++) {
-        same = info->says[i].of == f->says.items[i].of && strcmp(info->says[i].place, f->says.items[i].place) == 0;
+    if (f->info->runs || f->quiet || st->dead) return;
+    saids now = {0};
+    for (int i = 0; i < st->facts.count && !st->waited; i++) {
+        const fact one = st->facts.items[i];
+        const char *name = is_class(one.of) && fact_is(st, one.id, ADDED) ? outside_of(f, one.id) : NULL;
+        if (name) vec_push(now, ((said){name, one.of}));
     }
+    if (!f->left) {
+        f->left = true;
+        f->leaves = now;
+        return;
+    }
+    int left = 0;
+    for (int i = 0; i < f->leaves.count; i++) {
+        bool too = false;
+        for (int k = 0; k < now.count && !too; k++) too = now.items[k].of == f->leaves.items[i].of && strcmp(now.items[k].place, f->leaves.items[i].place) == 0;
+        if (too) f->leaves.items[left++] = f->leaves.items[i];
+    }
+    f->leaves.count = left;
+}
+
+// ...each kept once the function was gone through, and what calls it gone through again where that is other than it was
+static void keep(const flow *f, const saids *now, need **list, int *count, int *room)
+{
+    bool same = *count == now->count;
+    for (int i = 0; i < now->count && same; i++) same = (*list)[i].of == now->items[i].of && strcmp((*list)[i].place, now->items[i].place) == 0;
     if (same) return;
-    for (int i = 0; i < info->say_count; i++) free(info->says[i].place);
-    info->say_count = 0;
-    for (int i = 0; i < f->says.count; i++) {
-        info->says = grown(info->says, info->say_count, &info->say_room, sizeof *info->says);
-        info->says[info->say_count++] = (need){.place = kept(f->says.items[i].place), .of = f->says.items[i].of};
+    for (int i = 0; i < *count; i++) free((*list)[i].place);
+    *count = 0;
+    for (int i = 0; i < now->count; i++) {
+        *list = grown(*list, *count, room, sizeof **list);
+        (*list)[(*count)++] = (need){.place = kept(now->items[i].place), .of = now->items[i].of};
     }
-    callers_again(f->u, info);
+    callers_again(f->u, f->info);
 }
 
 static void returns(flow *f, state *st, const expr *e, const int id)
@@ -2194,6 +2312,11 @@ static void returns(flow *f, state *st, const expr *e, const int id)
         return;
     }
     if (!is_entity(e)) return;
+    // (`if (other.Has<Shield>()) return other's; return other.Add<Shield>();`: it has one, whichever it is)
+    if (fact_is(st, id, ADDED) ? !info->gives_added : !info->gives_unsure && !tested(f, st, id, e->type.of, e->type.of, e->at)) {
+        *(fact_is(st, id, ADDED) ? &info->gives_added : &info->gives_unsure) = true;
+        callers_again(f->u, info);
+    }
     if (info->own && !info->gives_none && !likely(st, id)) {
         info->gives_none = true;
         callers_again(f->u, info);
@@ -2349,6 +2472,7 @@ static void statement(flow *f, state *st, stmt *s)
         } else if (s->value) {
             returns(f, st, s->value, value(f, st, s->value));
         }
+        leaves(f, st);
         *st = nowhere();
         break;
     case S_FAIL:
@@ -2382,7 +2506,9 @@ static void go_through(untested *u, code_info *info)
         if (type_is_entity(info->code->params.items[i].type)) learn(&st, value_at(&f, &st, at_place(&f, ST_PARAM, -1, i, 0)), LIKELY);
     }
     statement(&f, &st, info->code->body);
-    if (info->code->result.kind == TY_BOOL && !info->runs) keep_says(&f);
+    leaves(&f, &st);
+    if (info->code->result.kind == TY_BOOL && !info->runs) keep(&f, &f.says, &info->says, &info->say_count, &info->say_room);
+    if (!info->runs) keep(&f, &f.leaves, &info->leaves, &info->leave_count, &info->leave_room);
     arena_rewind(start);
 }
 
@@ -2496,6 +2622,8 @@ void mark_untested(program *prog, const bool release)
     for (int i = 0; i < u.info_count; i++) {
         for (int k = 0; k < u.infos[i].say_count; k++) free(u.infos[i].says[k].place);
         free(u.infos[i].says);
+        for (int k = 0; k < u.infos[i].leave_count; k++) free(u.infos[i].leaves[k].place);
+        free(u.infos[i].leaves);
         for (int k = 0; k < u.infos[i].need_count; k++) free(u.infos[i].needs[k].place);
         free(u.infos[i].needs);
         free(u.infos[i].gives_place);

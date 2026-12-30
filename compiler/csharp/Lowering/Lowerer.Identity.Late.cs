@@ -25,8 +25,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             method = method.OriginalDefinition;
             var runs = new List<IMethodSymbol> { method };
-            if (Inherits && Overridable(method) && IsIdentity(method.ContainingType))
-                runs.AddRange(Overriders(method, method.ContainingType).Select(c => Declared(c, Slot(method))));
+            runs.AddRange(OverridesOf(method));
             var names = new List<string>();
             foreach (var m in runs)
             {
@@ -88,7 +87,10 @@ namespace PurrNet.Cheetah.CSharp
         {
             string here = SpaceOf(method);
             bool lateUpdate = kind == "system" && !method.IsStatic && method.Name == "LateUpdate" && IsIdentity(method.ContainingType);
-            if (kind == "system")
+            bool velocity = kind == "system" && HearsVelocity(method); // (its place in the tick is its own: Unity.Agents)
+            if (velocity)
+                VelocityOrder();
+            else if (kind == "system")
                 TickLine(syntax, method);
 
             foreach (var dir in new[] { "Before", "After" })
@@ -123,10 +125,10 @@ namespace PurrNet.Cheetah.CSharp
                     // `[Before(Stages.Tick)]`, `[After(Stages.Physics)]`, `[After(Stages.Animation)]`...
                     if (a.AttributeClass.Arity == 0 && a.ConstructorArguments.Length == 1 && IsPurr(a.ConstructorArguments[0].Type, "Stages") && a.ConstructorArguments[0].Value is int stage)
                     {
-                        if (kind != "system")
+                        if (kind != "system" || velocity)
                         {
                             string stageName = stage == 0 ? "Stages.Tick" : stage == 1 ? "Stages.Physics" : "Stages.Animation";
-                            Report(syntax.Identifier, "PCS0519", $"`[{dir}({stageName})]` only works on [Simulate] methods, and `{method.Name}` is {Attributed(kind)}. Remove it.");
+                            Report(syntax.Identifier, "PCS0519", $"`[{dir}({stageName})]` only works on [Simulate] methods, and `{method.Name}` is {Attributed(velocity ? "event" : kind)}. Remove it.");
                             continue;
                         }
                         if (stage == 1 && PhysicsStageTargets() is string physics) // (Stages.Tick is [Tick]'s, TickLine)

@@ -6,14 +6,6 @@ component ASimulatedActor
 {
 }
 
-struct FLinearColor
-{
-    float R = 0;
-    float G = 0;
-    float B = 0;
-    float A = 0;
-}
-
 enum EPurrCurveHow { Linear, Constant, Cubic, Weighted }
 struct FPurrCurveKey
 {
@@ -70,52 +62,52 @@ component ARamp
     UCurveBase Now;
     List<float> Values;
     List<float3> Places;
-    List<FLinearColor> Colors;
+    List<Color> Colors;
     float Sent = 0;
 }
 
-FLinearColor FLinearColor_LinearRGBToHSV(FLinearColor self)
+Color FLinearColor_LinearRGBToHSV(Color self)
 {
-    float Least = Math.Min(Math.Min(self.R, self.G), self.B);
-    float Most = Math.Max(Math.Max(self.R, self.G), self.B);
+    float Least = Math.Min(Math.Min(self.r, self.g), self.b);
+    float Most = Math.Max(Math.Max(self.r, self.g), self.b);
     float Range = Most - Least;
     if (Most <= 0)
     {
-        return FLinearColor { R = float(0), G = float(0), B = float(0), A = self.A };
+        return Color(float(0), float(0), float(0), self.a);
     }
-    float Hue = (Most == Least) ? 0.0 : (Most == self.R) ? UnrealFmod((self.G - self.B) / Range * 60.0 + 360.0, 360.0) : (Most == self.G) ? (self.B - self.R) / Range * 60.0 + 120.0 : (self.R - self.G) / Range * 60.0 + 240.0;
+    float Hue = (Most == Least) ? 0.0 : (Most == self.r) ? UnrealFmod((self.g - self.b) / Range * 60.0 + 360.0, 360.0) : (Most == self.g) ? (self.b - self.r) / Range * 60.0 + 120.0 : (self.r - self.g) / Range * 60.0 + 240.0;
     float purrGiven1 = Range / Most;
-    return FLinearColor { R = Hue, G = purrGiven1, B = Most, A = self.A };
+    return Color(Hue, purrGiven1, Most, self.a);
 }
 
-FLinearColor FLinearColor_HSVToLinearRGB(FLinearColor self)
+Color FLinearColor_HSVToLinearRGB(Color self)
 {
-    mut float Hue = UnrealFmod(self.R, 360.0);
+    mut float Hue = UnrealFmod(self.r, 360.0);
     if (Hue < 0)
     {
         Hue += 360.0;
     }
-    float Saturation = Math.Clamp(self.G, 0.0, 1.0);
+    float Saturation = Math.Clamp(self.g, 0.0, 1.0);
     float Sixth = Hue / 60.0;
     int Which = int(Sixth);
     float Past = Sixth - float(Which);
-    float Low = self.B * (1.0 - Saturation);
-    float Falls = self.B * (1.0 - Past * Saturation);
-    float Rises = self.B * (1.0 - (1.0 - Past) * Saturation);
+    float Low = self.b * (1.0 - Saturation);
+    float Falls = self.b * (1.0 - Past * Saturation);
+    float Rises = self.b * (1.0 - (1.0 - Past) * Saturation);
     switch (Which % 6)
     {
         case 0:
-            return FLinearColor { R = self.B, G = Rises, B = Low, A = self.A };
+            return Color(self.b, Rises, Low, self.a);
         case 1:
-            return FLinearColor { R = Falls, G = self.B, B = Low, A = self.A };
+            return Color(Falls, self.b, Low, self.a);
         case 2:
-            return FLinearColor { R = Low, G = self.B, B = Rises, A = self.A };
+            return Color(Low, self.b, Rises, self.a);
         case 3:
-            return FLinearColor { R = Low, G = Falls, B = self.B, A = self.A };
+            return Color(Low, Falls, self.b, self.a);
         case 4:
-            return FLinearColor { R = Rises, G = Low, B = self.B, A = self.A };
+            return Color(Rises, Low, self.b, self.a);
         default:
-            return FLinearColor { R = self.B, G = Low, B = Falls, A = self.A };
+            return Color(self.b, Low, Falls, self.a);
     }
 }
 
@@ -284,40 +276,40 @@ void UCurveBase_GetTimeRange(UCurveBase self, mut float MinTime, mut float MaxTi
     }
 }
 
-FLinearColor UCurveBase_PurrDrawn(UCurveBase self, float InTime)
+Color UCurveBase_PurrDrawn(UCurveBase self, float InTime)
 {
     float purrGiven1 = UCurveBase_PurrAt(self, 0, InTime, 0);
     float purrGiven2 = UCurveBase_PurrAt(self, 1, InTime, 0);
     float purrGiven3 = UCurveBase_PurrAt(self, 2, InTime, 0);
     float purrGiven4 = (self.PurrCurves[3].Num != 0) ? UCurveBase_PurrAt(self, 3, InTime, 0) : 1.0;
-    return FLinearColor { R = purrGiven1, G = purrGiven2, B = purrGiven3, A = purrGiven4 };
+    return Color(purrGiven1, purrGiven2, purrGiven3, purrGiven4);
 }
 
-FLinearColor UCurveBase_PurrColor(UCurveBase self, float InTime, bool bClamps)
+Color UCurveBase_PurrColor(UCurveBase self, float InTime, bool bClamps)
 {
-    FLinearColor Is = UCurveBase_PurrDrawn(self, InTime);
+    Color Is = UCurveBase_PurrDrawn(self, InTime);
     if (self.PurrAdjusts.count == 0)
     {
         return Is;
     }
-    mut FLinearColor Hsv = FLinearColor_LinearRGBToHSV(Is);
-    Hsv.B *= self.PurrAdjusts[2];
+    mut Color Hsv = FLinearColor_LinearRGBToHSV(Is);
+    Hsv.b *= self.PurrAdjusts[2];
     if (!UnrealIsNearlyEqual(self.PurrAdjusts[3], 1.0, 1.0e-4) && (self.PurrAdjusts[3] != 0))
     {
-        Hsv.B = Math.Pow(Hsv.B, self.PurrAdjusts[3]);
+        Hsv.b = Math.Pow(Hsv.b, self.PurrAdjusts[3]);
     }
     if (!(Math.Abs(self.PurrAdjusts[4]) <= 1.0e-4))
     {
-        Hsv.G += Math.Clamp(self.PurrAdjusts[4], 0.0, 1.0) * 0.5 * Math.Pow(1.0 - Hsv.G, 5.0);
+        Hsv.g += Math.Clamp(self.PurrAdjusts[4], 0.0, 1.0) * 0.5 * Math.Pow(1.0 - Hsv.g, 5.0);
     }
-    Hsv.G *= self.PurrAdjusts[1];
-    Hsv.R += self.PurrAdjusts[0];
-    if (bClamps || (Math.Max(Math.Max(Is.R, Is.G), Is.B) < 1.0 + 1.0e-4))
+    Hsv.g *= self.PurrAdjusts[1];
+    Hsv.r += self.PurrAdjusts[0];
+    if (bClamps || (Math.Max(Math.Max(Is.r, Is.g), Is.b) < 1.0 + 1.0e-4))
     {
-        Hsv.B = Math.Clamp(Hsv.B, 0.0, 1.0);
+        Hsv.b = Math.Clamp(Hsv.b, 0.0, 1.0);
     }
-    mut FLinearColor Out = FLinearColor_HSVToLinearRGB(Hsv);
-    Out.A = Math.Lerp(self.PurrAdjusts[5], self.PurrAdjusts[6], Is.A);
+    mut Color Out = FLinearColor_HSVToLinearRGB(Hsv);
+    Out.a = Math.Lerp(self.PurrAdjusts[5], self.PurrAdjusts[6], Is.a);
     return Out;
 }
 
@@ -361,22 +353,22 @@ float3 UCurveVector_GetVectorValue(UCurveBase self, float InTime)
     return float3(UCurveBase_PurrAt(self, 0, InTime, 0), UCurveBase_PurrAt(self, 1, InTime, 0), UCurveBase_PurrAt(self, 2, InTime, 0));
 }
 
-FLinearColor FRuntimeCurveLinearColor_GetLinearColorValue(UCurveBase self, float InTime)
+Color FRuntimeCurveLinearColor_GetLinearColorValue(UCurveBase self, float InTime)
 {
     return UCurveBase_PurrColor(self, InTime, false);
 }
 
-FLinearColor UCurveLinearColor_GetLinearColorValue(UCurveBase self, float InTime)
+Color UCurveLinearColor_GetLinearColorValue(UCurveBase self, float InTime)
 {
     return UCurveBase_PurrColor(self, InTime, false);
 }
 
-FLinearColor UCurveLinearColor_GetClampedLinearColorValue(UCurveBase self, float InTime)
+Color UCurveLinearColor_GetClampedLinearColorValue(UCurveBase self, float InTime)
 {
     return UCurveBase_PurrColor(self, InTime, true);
 }
 
-FLinearColor UCurveLinearColor_GetUnadjustedLinearColorValue(UCurveBase self, float InTime)
+Color UCurveLinearColor_GetUnadjustedLinearColorValue(UCurveBase self, float InTime)
 {
     return UCurveBase_PurrDrawn(self, InTime);
 }
@@ -404,7 +396,7 @@ system ARamp_Think(mut ARamp self, Time purrTime)
     }
     foreach (var Color_ in self.Colors)
     {
-        Debug.Log($"{double(Color_.R):F4} {double(Color_.G):F4} {double(Color_.B):F4} {double(Color_.A):F4}");
+        Debug.Log($"{double(Color_.r):F4} {double(Color_.g):F4} {double(Color_.b):F4} {double(Color_.a):F4}");
     }
 }
 

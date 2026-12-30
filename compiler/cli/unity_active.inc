@@ -122,7 +122,7 @@ static void settle_text(text *t, const project *p)
     char bodies[64] = "";
     if (unity_rules_of(&p->mappings, "Box3D.Body")) strcat(bodies, ", Box3D.Off");
     if (unity_rules_of(&p->mappings, "Box2D.Body")) strcat(bodies, ", Box2D.Off");
-    if (navmeshes_asked) strcat(bodies, ", Navigation.Off"); // ...and the NavMeshes on it (unity_navmeshes.inc)
+    if (obstacles_asked) strcat(bodies, ", Navigation.Off"); // ...and the NavMeshes and what's in the way on it (unity_navmeshes.inc)
     puts_(t, "\n"
              "    // Where objects are under others, a turn and a change of parent send the object Settle: its place in the scene,\n"
              "    // and that of every object under it, is worked out again as its turn in the tick's queue comes\n"
@@ -215,6 +215,7 @@ static char *active_declarations(const project *p, char *before)
 {
     if (!active_kept && !active_left && !held_ever) return before;
     text t = {0};
+    // ([TickEnd]: a turn on is the component taken away, which all code sees at the tick's end, so a turn off is as late)
     puts_(&t, before ? before : "");
     if (before) puts_(&t, "\n");
     free(before);
@@ -222,19 +223,19 @@ static char *active_declarations(const project *p, char *before)
         puts_(&t, "// Unity's objects that are off, which this game's code never turns on: an entity whose object is off has\n"
                   "// Inactive and Dormant, and InactiveSelf where its own flag is what is off\n"
                   "namespace UnityEngine\n{\n");
-        if (held_ever) puts_(&t, "    [Sparse] component InactiveSelf { }\n"); // Unity's side looks at each frame's, where there is one
-        puts_(&t, "    component Inactive { }\n    [Sparse] component Dormant { }\n}\n");
+        if (held_ever) puts_(&t, "    [Sparse, TickEnd] component InactiveSelf { }\n"); // Unity's side looks at each frame's, where there is one
+        puts_(&t, "    [TickEnd] component Inactive { }\n    [Sparse] component Dormant { }\n}\n");
         return t.s;
     }
     puts_(&t, "// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while\n"
               "// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no\n"
               "// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them\n"
               "namespace UnityEngine\n{\n"
-              "    [Sparse] component InactiveSelf { }\n"
-              "    component Inactive { }\n"
+              "    [Sparse, TickEnd] component InactiveSelf { }\n"
+              "    [TickEnd] component Inactive { }\n"
               "    [Sparse] component Unawoken { }\n");
     if (active_left) puts_(&t, "    [Sparse] component Dormant { }\n"); // An assembly that turns nothing off names it; no entity has it here
-    if (active_sent & 4) puts_(&t, "    [Sparse] component Unstarted { }\n");
+    if (active_sent & 4) puts_(&t, "    [Sparse, TickEnd] component Unstarted { }\n");
     if (active_sent & 1) puts_(&t, "    event Enabling { }\n");
     if (active_sent & 2) puts_(&t, "    event Disabling { }\n");
     if (active_sent & 8) settle_text(&t, p); // ...and what works out what is under an object, where objects are under others

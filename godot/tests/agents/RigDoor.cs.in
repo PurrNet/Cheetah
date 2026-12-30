@@ -1,0 +1,21 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// door.gd in C#: a door that shuts and opens again, by a hole its obstacle cuts in the ground
+public partial class RigDoor : SimulatedIdentity
+{
+    [Export] public int Shuts = 100;
+    [Export] public int Opens = 700;
+    public int Ticks;
+
+    NavigationObstacle3D block;
+
+    public override void _Ready() => block = GetNode<NavigationObstacle3D>("Block");
+
+    [Simulate]
+    void Swing()
+    {
+        Ticks++;
+        block.AffectNavigationMesh = Ticks >= Shuts && Ticks < Opens;
+    }
+}

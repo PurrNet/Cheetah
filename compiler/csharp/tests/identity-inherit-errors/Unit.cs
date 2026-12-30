@@ -7,18 +7,12 @@ public class Unit : SimulatedIdentity
     public Unit target;
     public int seen;
 
-    public virtual int MaxHealth => 100;
-
-    // Reads a property a class under overrides: the component's property is its own class's
-    public int Doubled => MaxHealth * 2;
-
     // A virtual property with a `set`, whose override would set another class's fields
     public virtual int Speed { get => speed; set => speed = value; }
 
     [Simulate]
     protected virtual void Tick()
     {
-        seen += Doubled; // expect: PCS0517
         seen += Speed; // expect: PCS0517
         Rest();
         // What class its own entity is: a virtual method each class overrides says it

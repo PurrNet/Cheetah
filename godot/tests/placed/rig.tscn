@@ -1,0 +1,54 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://purr.generated/Duel.Player.gd" id="player"]
+[ext_resource type="Script" path="res://purr.generated/Spin.gd" id="spin"]
+[ext_resource type="Script" path="res://tests/placed/knight.gd" id="knight"]
+[ext_resource type="Script" path="res://tests/placed/tank.gd" id="tank"]
+[ext_resource type="Script" path="res://tests/placed/hud.gd" id="hud"]
+[ext_resource type="PackedScene" path="res://tests/placed/bullet.tscn" id="bullet"]
+
+[node name="World" type="Node3D"]
+
+[node name="Knight" type="Node3D" parent="." node_paths=PackedStringArray("foe", "mate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+script = ExtResource("knight")
+foe = NodePath("../Post/Player")
+mate = NodePath("Body")
+bullet = ExtResource("bullet")
+
+[node name="Body" type="Node" parent="Knight" node_paths=PackedStringArray("target")]
+script = ExtResource("player")
+health = 400
+stats__armor = 3.5
+stats__inner__small = 8
+target = NodePath("../../Post")
+
+[node name="Arm" type="Node3D" parent="Knight"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+
+[node name="Spin" type="Node" parent="Knight/Arm"]
+script = ExtResource("spin")
+
+[node name="Post" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+
+[node name="Player" type="Node" parent="Post" node_paths=PackedStringArray("target")]
+script = ExtResource("player")
+health = 1000
+target = NodePath("../../Knight")
+
+[node name="Spin" type="Node" parent="Post"]
+script = ExtResource("spin")
+speed = 0.25
+
+[node name="Yard" type="Node3D" parent="."]
+
+[node name="Tank" type="Node" parent="Yard"]
+script = ExtResource("tank")
+health = 600
+fuel = 3000
+stats__armor = 7.0
+
+[node name="Hud" type="Label" parent="." node_paths=PackedStringArray("target")]
+script = ExtResource("hud")
+target = NodePath("../Post/Player")

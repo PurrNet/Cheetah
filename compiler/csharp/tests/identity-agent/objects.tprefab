@@ -3,6 +3,11 @@ prefab Wolf
     offered Transform { localPosition = float3(0, 0, 0) };
     Navigation.Agent { speed = 6 };
 }
+prefab Crossing
+{
+    offered Transform { localPosition = float3(0, 0, 40) };
+    Meeting { walkerPrefab = Wolf };
+}
 prefab Lair
 {
     offered Transform { localPosition = float3(1, 0, 1) };

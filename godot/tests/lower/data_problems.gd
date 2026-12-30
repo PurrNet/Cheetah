@@ -30,7 +30,7 @@ func _step(_delta: float) -> void:
 	for i in 3:
 		boxes.append(same)
 	var first := boxes[0]
-	boxes.remove_at(0)
+	boxes.reverse()
 	first.count += 1
 	var second := boxes[0]
 	shuffle_all()

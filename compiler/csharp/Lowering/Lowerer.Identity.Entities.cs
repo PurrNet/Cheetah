@@ -25,9 +25,10 @@ namespace PurrNet.Cheetah.CSharp
                 return IsNull(e)
                     ? RefuseAt(e, "PCS0528", $"`{parameter.ContainingSymbol.Name}` needs a `{parameter.Type.Name}`, and this passes null. Test first: `if (x != null) {parameter.ContainingSymbol.Name}(x);`")
                     : Expression(e);
-            // The code's own, of a class under the one asked: the entity's component of that class (Identity.Inherit)
+            // One of a class under the one asked: the entity's component of that class (Identity.Inherit)
+            held = HandedAs(held, parameter.Type, e, code);
             if (held.Kind != Hold.Reference)
-                return ComponentText(parameter.Type is INamedTypeSymbol asked ? Rebase(held, asked, code) ?? held : held, e);
+                return ComponentText(held, e);
             var edit = EditingOf(held);
             if (edit != null)
                 return edit.Name;
@@ -58,6 +59,39 @@ namespace PurrNet.Cheetah.CSharp
             return "if (" + TheWorld(call) + ".Has<Transform>(" + entity + ")) " + entity + ".Add(" + value + "); else " + entity + ".Add(" + value + ", Transform)";
         }
 
+        // `AddComponent<Shield>()`: the component added with the values its class gives it. As a value it is the entity,
+        // said to have it, as GetComponent's is (a struct's is a copy), and the code goes on with it: what a line reads
+        // and changes of a component the lines before it added is purrc's to find (compiler/src/made.h). The Add is a line
+        // of its own before the one the call is in,
+        //
+        //     this.Add(Shield);
+        //     var shield = Entity<Shield>(this);
+        //
+        // or, where that would have it before something the line does first, a function's, called where the call stands.
+        string AddedNew(InvocationExpressionSyntax call, ExpressionSyntax receiver, INamedTypeSymbol type)
+        {
+            string name = ComponentName(type), with = name + AddedAbove(type);
+            bool placed = code != null && GivesTransform(code, call, type), once = receiver == null || SelfEntity(receiver, code) || Calm(receiver);
+            if (IsStatementCall(call) && (once || !placed))
+                return Added(call, receiver, type, with);
+            string line = Added(call, receiver, type, with);
+            if (line == "default")
+                return line; // (said)
+            string entity = On(receiver);
+            if (once && ahead != null && ComesFirst(call, aheadIn))
+            {
+                ahead.Add(line + ";");
+                return type.TypeKind == TypeKind.Struct ? TheWorld(call) + ".Get<" + name + ">(" + entity + ")" : "Entity<" + name + ">(" + entity + ")";
+            }
+            bool copied = type.TypeKind == TypeKind.Struct, asks = placed || copied;
+            string function = "UnityAdded" + (placed ? "Placed" : "") + name.Replace('.', '_'), given = copied ? name : "Entity<" + name + ">";
+            Use(function, "// AddComponent<" + type.Name + ">() inside a line: added there, and the entity as one that has it\n" +
+                given + " " + function + "(" + (asks ? "World world, " : "") + "Entity entity)\n{\n" +
+                (placed ? "    if (world.Has<Transform>(entity)) entity.Add(" + with + ");\n    else entity.Add(" + with + ", Transform);\n" : "    entity.Add(" + with + ");\n") +
+                "    return " + (copied ? "world.Get<" + name + ">(entity)" : given + "(entity)") + ";\n}\n", "AddComponent<" + type.Name + ">()");
+            return function + "(" + (asks ? TheWorld(call) + ", " : "") + entity + ")";
+        }
+
         // The entity AddComponent and RemoveComponent are for: the code's own, or the one their receiver names.
         string On(ExpressionSyntax receiver) =>
             receiver == null || SelfEntity(receiver, code) ? OwnEntity(receiver) : EntityText(receiver);
@@ -80,7 +114,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!IsComponentType(type))
                 return NotAComponent(call, type, method.Name);
             bool previous = PreviousOf(receiver, code);
-            string name = ComponentName(type), entity = EntityText(receiver), world = TheWorld(call);
+            string name = ComponentName(type), entity = On(receiver), world = TheWorld(call);
             // Another object's Rigidbody: the entity, where it has a body that moves (Unity.Physics.Kept)
             if (IsMovedBody(type))
             {
@@ -100,12 +134,12 @@ namespace PurrNet.Cheetah.CSharp
                     if (GivesNothing(given))
                         return has;
                     if (!(given.Expression is DeclarationExpressionSyntax))
-                        return RefuseAt(call, "PCS0504", $"Declare the component in the call: `TryGetComponent(out {type.Name} {char.ToLowerInvariant(type.Name[0]) + type.Name.Substring(1)})`");
+                        return IsIdentity(type) && !previous ? TriedInto(call, given, (INamedTypeSymbol)type, entity) : RefuseAt(call, "PCS0504", $"Declare the component in the call: `TryGetComponent(out {type.Name} {char.ToLowerInvariant(type.Name[0]) + type.Name.Substring(1)})`");
                     // An identity's is a reference from here on (its fields are read and changed where they are); a
                     // struct's is a copy, in C# too
                     if (IsIdentity(type) || IsPurrChunkViewer(type) || IsPurrMeshCollider(type) || IsKeptAlone(type))
                     {
-                        var kept = Tried(call, receiver, given, SaidToBe(call, (INamedTypeSymbol)type, entity));
+                        var kept = Tried(call, receiver, given, AsItIs(call, (INamedTypeSymbol)type, entity) ?? SaidToBe(call, (INamedTypeSymbol)type, entity));
                         return kept == null ? has : KeptTest(kept, world + (previous ? ".HasPrevious<" : ".Has<") + name + ">(" + kept.Value.Name + ")", false, call);
                     }
                     return world + (previous ? ".TryGetPrevious<" : ".TryGet<") + name + ">(" + entity + ", " + Argument(given) + ")";
@@ -115,6 +149,52 @@ namespace PurrNet.Cheetah.CSharp
             return IsIdentity(type) || IsPurrChunkViewer(type) || IsPurrMeshCollider(type) || IsKeptAlone(type)
                 ? SaidToBe(call, (INamedTypeSymbol)type, entity)
                 : world + (previous ? ".GetPrevious<" : ".Get<") + name + ">(" + entity + ")";
+        }
+
+        // `TryGetComponent(out shield)`, a local or a field declared before: given the one that is there, or none, and tested
+        string TriedInto(InvocationExpressionSyntax call, ArgumentSyntax given, INamedTypeSymbol type, string entity)
+        {
+            string into = Argument(given), place = into.StartsWith("out ", StringComparison.Ordinal) ? into.Substring(4) : into;
+            string value = HeldNow(call, type, type, entity), has = TheWorld(call) + ".Has<" + ComponentName(type) + ">(" + place + ")";
+            if (ahead == null || !ComesFirst(call, aheadIn))
+                return Keeps() + "(" + value + ", out " + place + ") && " + has;
+            ahead.Add(place + " = " + value + ";");
+            return has;
+        }
+
+        // A component kept in a local or a field before the code may add one: the one that is there now, or none. The entity
+        // alone, said to have it, would name the one added after too:
+        //
+        //     var shield = other.GetComponent<Shield>();                  // none
+        //     if (shield == null) other.gameObject.AddComponent<Shield>();
+        //     if (shield != null) shield.power++;                         // still none
+        // Null for any other expression: SaidToBe says its class.
+        string AsItIs(ExpressionSyntax e, INamedTypeSymbol said, string entity)
+        {
+            if (code == null || entity == "default" || !(Strip(e) is InvocationExpressionSyntax call) || !(model.GetSymbolInfo(call).Symbol is IMethodSymbol method)
+                || ApiOf(method) != Api.GetComponent && ApiOf(method) != Api.TryGetComponent || !(method.TypeArguments[0] is INamedTypeSymbol type) || !IsIdentity(type))
+                return null;
+            var receiver = ReceiverOf(call);
+            SyntaxNode at = call;
+            while (at.Parent is ParenthesizedExpressionSyntax)
+                at = at.Parent;
+            bool named = call.ArgumentList.Arguments.Count > 0 || at.Parent is EqualsValueClauseSyntax || at.Parent is AssignmentExpressionSyntax set && set.Right == at;
+            if (!named || PreviousOf(receiver, code) || !AddedAfter(call, type))
+                return null;
+            return HeldNow(call, type, said, entity);
+        }
+
+        // The entity said to be `said`, where it has a `type`, and none where it hasn't
+        string HeldNow(InvocationExpressionSyntax call, INamedTypeSymbol type, INamedTypeSymbol said, string entity)
+        {
+            var receiver = ReceiverOf(call);
+            string name = ComponentName(type), given = "Entity<" + ComponentName(said) + ">", world = TheWorld(call);
+            if (receiver == null || SelfEntity(receiver, code) || Calm(receiver))
+                return world + ".Has<" + name + ">(" + entity + ") ? " + given + "(" + entity + ") : default";
+            string function = "UnityFound" + name.Replace('.', '_') + (Same(said, type) ? "" : "As" + ComponentName(said).Replace('.', '_'));
+            Use(function, "// GetComponent<" + type.Name + ">() kept: the one the entity has now, or none\n" + given + " " + function + "(World world, Entity entity) { return world.Has<" + name + ">(entity) ? " + given + "(entity) : default; }\n",
+                "GetComponent<" + type.Name + ">()");
+            return function + "(" + world + ", " + entity + ")";
         }
 
         // A method of an identity called for another entity (`target.Hit(2)`, a row's): a call `at` that entity, whose
@@ -354,6 +434,10 @@ namespace PurrNet.Cheetah.CSharp
         // The facts': a call for another entity (a reference, a row) reaches what its body reaches beyond its class's
         // fields, of that entity, through the World. Its class's entities need what the body needs (NeedsOf).
         readonly HashSet<IMethodSymbol> calledForAnother = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+
+        // ...and those called on a component the code is handed. A component one names of its entity is no need of its class:
+        // what's read there is refused at the call (HandedRefused), and the rest is kept, compared or tested for null
+        readonly HashSet<IMethodSymbol> calledOnHanded = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
 
         bool ReachBeyond(Facts f, Held through, Facts callee)
         {
@@ -1001,9 +1085,9 @@ namespace PurrNet.Cheetah.CSharp
                     found.Add(new SetLater { Component = component, Symbol = field, Field = field.Name, Value = set.Right, At = line });
                 }
                 // ...or a value of its body's or its agent's, over what the prefab's has (Unity.Physics.Made)
-                else if (IsSetAsMade(field.ContainingType))
+                else if (PartOfMade(target, field) is INamedTypeSymbol partType)
                 {
-                    if (!(componentOf(on) is INamedTypeSymbol part) || !IsSetAsMade(part) || !(PartSetOfMade(field, set.Right, line, found) is SetLater ofPart))
+                    if (!(componentOf(on) is INamedTypeSymbol part) || !IsSetAsMade(part) || !(PartSetOfMade(partType, field, set.Right, line, found) is SetLater ofPart))
                         return false;
                     found.Add(ofPart);
                 }
@@ -1316,12 +1400,12 @@ namespace PurrNet.Cheetah.CSharp
                 return true;
             }
             // `Instantiate(puckPrefab).GetComponent<PurrRigidbody>().isKinematic = true;`, or of a prefab held as its body
-            if (IsSetAsMade(field.ContainingType))
+            if (PartOfMade(target, field) is INamedTypeSymbol partType)
             {
                 if (!(MakingCall(on, out var part) is InvocationExpressionSyntax thrown) || !IsSetAsMade(part ?? model.GetTypeInfo(on).Type)
                     || !TakesPrefab(thrown, (IMethodSymbol)model.GetSymbolInfo(thrown).Symbol) || CallsCode(value) || Writes(value).Any())
                     return false;
-                set = PartSetOfMade(field, value, at, new List<SetLater>());
+                set = PartSetOfMade(partType, field, value, at, new List<SetLater>());
                 if (set != null)
                     spawn = thrown;
                 return set != null;
@@ -1462,6 +1546,19 @@ namespace PurrNet.Cheetah.CSharp
         bool NamesMade(ExpressionSyntax e, SyntaxNode at) =>
             e != null && ((Uncast(e) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && made.Contains(local) ? local : MadeThrough(e, at, 0)) is ILocalSymbol spawned
                 ? !WaitedSince(spawned, at) : MakingCall(e, out _) != null);
+
+        // Whether `e` is what an AddComponent gave, by the call or by the name that was given it last
+        bool NamesAdded(ExpressionSyntax e, SyntaxNode at)
+        {
+            for (int depth = 0; e != null && depth < 4; depth++)
+            {
+                e = Uncast(e);
+                if (e is InvocationExpressionSyntax call)
+                    return ApiOf(model.GetSymbolInfo(call).Symbol as IMethodSymbol) == Api.AddComponent;
+                e = model.GetSymbolInfo(e).Symbol is ISymbol named && (named is ILocalSymbol || named is IFieldSymbol) ? LastGiven(named, at) : null;
+            }
+            return false;
+        }
 
         // `((Crate)made)` and `(made as Crate)` name what `made` does
         static ExpressionSyntax Uncast(ExpressionSyntax e)

@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_one_of_two()
 	_inherits()
 	_broken()
+	_apart()
 	_their_own_way()
 	_under_a_body()
 	_freed()
@@ -66,6 +67,26 @@ func _broken() -> void:
 	apart.top_level = true
 	_case("Top Level, or a plain Node between them, and it has its own place", _lower(_root([_node(Node3D.new(), "Pivot", s,
 		[apart, _node(Node.new(), "Folder", {}, [_wall()])])]), [s]), [], [], ["GodotCarried"])
+
+
+func _apart() -> void:
+	var s := _script(MOVES)
+	var wall := _wall()
+	var pivot := _node(Node3D.new(), "Pivot", s, [wall])
+	pivot.position = Vector3(100, 0, 0)
+	wall.position = Vector3(1, 2, 0)
+	wall.top_level = true
+	_case("Top Level under a node that's elsewhere: it starts where its own place says", _lower(_root([pivot]), [s]), ["position = float3(1.0, 2.0, 0.0)"])
+	s = _script(MOVES.replace("SimulatedIdentity", "SimulatedIdentity2D"))
+	var shape := _shape2d("Shape", RectangleShape2D.new())
+	var post := _node(StaticBody2D.new(), "Post", {}, [shape])
+	pivot = _node(Node2D.new(), "Pivot", s, [post])
+	pivot.position = Vector2(100, 0)
+	post.position = Vector2(1, 2)
+	shape.position = Vector2(5, 0)
+	for one: Node2D in [post, shape]:   # (a shape's place is from its body either way)
+		one.top_level = true
+	_case("...and in 2D", _lower(_root([pivot], true), [s]), ["position = float2(1.0, 2.0)", "offset = float2(5.0, 0.0)"])
 
 
 func _their_own_way() -> void:

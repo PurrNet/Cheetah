@@ -30,6 +30,9 @@ namespace PurrNet.Cheetah
         [SerializeField] bool m_AutoBraking = true;
         [SerializeField] float m_Radius = 0.5f;
         [SerializeField] float m_Height = 2f;
+        [SerializeField] int m_ObstacleAvoidanceType = 4; // Unity's ObstacleAvoidanceType, which a project without its AI module doesn't have
+        [SerializeField, Range(0, 99)] int m_AvoidancePriority = 50;
+        [SerializeField] bool m_AutoRepath = true;
         [SerializeField] int m_WalkableMask = -1;
         [SerializeField] bool m_UpdatePosition = true;
         [SerializeField] bool m_UpdateRotation = true;
@@ -47,6 +50,8 @@ namespace PurrNet.Cheetah
             m_StoppingDistance = Mathf.Max(0f, m_StoppingDistance);
             m_Radius = Mathf.Max(0.01f, m_Radius);
             m_Height = Mathf.Max(0.01f, m_Height);
+            m_ObstacleAvoidanceType = Mathf.Clamp(m_ObstacleAvoidanceType, 0, 4);
+            m_AvoidancePriority = Mathf.Clamp(m_AvoidancePriority, 0, 99);
         }
 
         // The match's agent of this object, where the object shows an entity of the running game that has one
@@ -79,10 +84,34 @@ namespace PurrNet.Cheetah
         public bool autoBraking { get => Shown(out var a) ? a.AutoBraking : m_AutoBraking; set => Set(ref m_AutoBraking, value, "autoBraking"); }
         /// <summary>How far above the ground the object's own place is.</summary>
         public float baseOffset { get => Shown(out var a) ? a.BaseOffset : m_BaseOffset; set => Set(ref m_BaseOffset, value, "baseOffset"); }
-        /// <summary>How near a corner of its path it comes before it turns to the next.</summary>
+        /// <summary>How wide it is to other agents, from its middle, and how near a corner of its path it comes before it turns to the next.</summary>
         public float radius { get => Shown(out var a) ? a.Radius : m_Radius; set => Set(ref m_Radius, value, "radius"); }
-        /// <summary>How tall it is. It's put on ground up to four times as far off as this, and 8 meters at least.</summary>
+        /// <summary>
+        /// How tall it is: agents one above the other don't go around each other. It's put on ground up to four times as far off
+        /// as this, and 8 meters at least.
+        /// </summary>
         public float height { get => Shown(out var a) ? a.Height : m_Height; set => Set(ref m_Height, value, "height"); }
+#if PURR_UNITY_AI
+        /// <summary>
+        /// How well it goes around other agents and obstacles. A lower quality minds fewer of those near it. With
+        /// NoObstacleAvoidance it goes straight on, and is only kept from standing in them.
+        /// </summary>
+        public UnityEngine.AI.ObstacleAvoidanceType obstacleAvoidanceType
+        {
+            get => (UnityEngine.AI.ObstacleAvoidanceType)(Shown(out var a) ? a.Avoidance : m_ObstacleAvoidanceType);
+            set => Set(ref m_ObstacleAvoidanceType, (int)value, "obstacleAvoidanceType");
+        }
+#endif
+        /// <summary>
+        /// Who goes around whom, from 0, who matters most, to 99: it doesn't go around agents with a higher number, and they go
+        /// all the way around it.
+        /// </summary>
+        public int avoidancePriority { get => Shown(out var a) ? a.Priority : m_AvoidancePriority; set => Set(ref m_AvoidancePriority, Mathf.Clamp(value, 0, 99), "avoidancePriority"); }
+        /// <summary>
+        /// Whether it finds a new path when the ground its path leads over changes, as when a carving obstacle shuts the way. Off,
+        /// it walks the path it has: see <see cref="isPathStale"/>.
+        /// </summary>
+        public bool autoRepath { get => Shown(out var a) ? a.AutoRepath : m_AutoRepath; set => Set(ref m_AutoRepath, value, "autoRepath"); }
         /// <summary>The areas it walks, a bit each: <c>1 &lt;&lt; 3</c> is the fourth of the Navigation window's.</summary>
         public int areaMask { get => Shown(out var a) ? a.AreaMask : m_WalkableMask; set => Set(ref m_WalkableMask, value, "areaMask"); }
         /// <summary>
@@ -109,6 +138,11 @@ namespace PurrNet.Cheetah
         public bool hasPath => Shown(out var a) && a.HasPath;
         /// <summary>Always false: a path is found in the tick that asks for it.</summary>
         public bool pathPending => false;
+        /// <summary>
+        /// Whether what's cut in the ground has changed since its path was found, so that something is on the path, or there may
+        /// be a way where there was none. With <see cref="autoRepath"/> a new one is found by itself, most often in the same tick.
+        /// </summary>
+        public bool isPathStale => Shown(out var a) && a.PathStale;
         /// <summary>Whether its path leads all the way, as near as can be walked, or nowhere.</summary>
         public Navigation.PathStatus pathStatus => Shown(out var a) ? a.Status : Navigation.PathStatus.Complete;
         /// <summary>What's left of its path: where it stands, then each corner up to the end. Without a path, only where it stands.</summary>
@@ -119,7 +153,7 @@ namespace PurrNet.Cheetah
         public bool isOnNavMesh => Shown(out var a) && a.OnNavMesh;
         /// <summary>How fast it walks and where to.</summary>
         public Vector3 velocity { get => Shown(out var a) ? a.Velocity : default; set => Kept("velocity", false); }
-        /// <summary>How fast it would walk if it could gain speed at once.</summary>
+        /// <summary>How it would walk if it could gain speed at once: along its path, and around other agents.</summary>
         public Vector3 desiredVelocity => Shown(out var a) ? a.DesiredVelocity : default;
         /// <summary>The corner of its path it walks to now.</summary>
         public Vector3 steeringTarget => Shown(out var a) ? a.SteeringTarget : transform.position;
@@ -142,14 +176,9 @@ namespace PurrNet.Cheetah
 
         // ---- What Unity's has and the match's doesn't, each with what to write ----
 
-        const string Apart = "Agents walk through each other in the match. Remove this line.";
-        const string Links = "Agents don't cross NavMesh links in the match. Remove this line.";
+        const string Links = "Agents don't cross NavMesh links in the match. To take one over a gap, call `Warp` with a point on the other side.";
 
-        [Obsolete(Apart, true), EditorBrowsable(EditorBrowsableState.Never)]
-        public int avoidancePriority { get => 50; set { } }
-        [Obsolete(Apart, true), EditorBrowsable(EditorBrowsableState.Never)]
-        public object obstacleAvoidanceType { get => null; set { } }
-        [Obsolete(Links, true), EditorBrowsable(EditorBrowsableState.Never)]
+        [Obsolete("Agents don't cross NavMesh links in the match. Remove this line. To take one over a gap, call `Warp` with a point on the other side.", true), EditorBrowsable(EditorBrowsableState.Never)]
         public bool autoTraverseOffMeshLink { get => false; set { } }
         [Obsolete(Links, true), EditorBrowsable(EditorBrowsableState.Never)]
         public bool isOnOffMeshLink => false;
@@ -161,10 +190,6 @@ namespace PurrNet.Cheetah
         public void CompleteOffMeshLink() { }
         [Obsolete(Links, true), EditorBrowsable(EditorBrowsableState.Never)]
         public void ActivateCurrentOffMeshLink(bool activated) { }
-        [Obsolete("Its path is always found again when the ground changes. Remove this line.", true), EditorBrowsable(EditorBrowsableState.Never)]
-        public bool autoRepath { get => true; set { } }
-        [Obsolete("Its path is always found again when the ground changes, so it's never stale. Remove this line.", true), EditorBrowsable(EditorBrowsableState.Never)]
-        public bool isPathStale => false;
         [Obsolete("Its object always stands upright. Remove this line.", true), EditorBrowsable(EditorBrowsableState.Never)]
         public bool updateUpAxis { get => false; set { } }
         [Obsolete("Use isOnNavMesh for whether it stands on a NavMesh.", true), EditorBrowsable(EditorBrowsableState.Never)]
@@ -219,9 +244,9 @@ namespace PurrNet.Cheetah
     // frame has it, its places in the world
     internal struct IdentityAgent
     {
-        internal bool Enabled, AutoBraking, UpdatePosition, UpdateRotation, HasPath, Stopped, OnNavMesh;
+        internal bool Enabled, AutoBraking, UpdatePosition, UpdateRotation, HasPath, Stopped, OnNavMesh, AutoRepath, PathStale;
         internal float Speed, AngularSpeed, Acceleration, StoppingDistance, BaseOffset, Radius, Height, Remaining;
-        internal int AreaMask;
+        internal int AreaMask, Avoidance, Priority;
         internal Navigation.PathStatus Status;
         internal Vector3 Velocity, DesiredVelocity, Destination, SteeringTarget, Position, PathEnd;
     }
@@ -247,5 +272,13 @@ namespace PurrNet.Cheetah
         /// for the methods of the tick that change the agent, and it can't be changed.
         /// </summary>
         public static PurrNavMeshAgent Previous(this PurrNavMeshAgent agent) => throw PlainCSharp.Simulated("PurrNavMeshAgent.Previous");
+
+#if PURR_UNITY_AI
+        /// <summary>
+        /// This obstacle as it was at the start of the tick: <c>shut = gate.Previous().enabled;</c>. Reading it doesn't wait for
+        /// the methods of the tick that change it, and it can't be changed.
+        /// </summary>
+        public static UnityEngine.AI.NavMeshObstacle Previous(this UnityEngine.AI.NavMeshObstacle obstacle) => throw PlainCSharp.Simulated("NavMeshObstacle.Previous");
+#endif
     }
 }

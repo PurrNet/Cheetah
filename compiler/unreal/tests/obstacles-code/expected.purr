@@ -1,0 +1,209 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "obstacles-code"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+enum EMatchNavShape { Box, Sphere, Capsule }
+struct FMatchNavObstacle
+{
+    EMatchNavShape Shape = EMatchNavShape.Box;
+    float3 BoxExtent = float3(32);
+    float SphereRadius = 32;
+    float CapsuleRadius = 22;
+    float CapsuleHalfHeight = 44;
+    float3 Center = float3(0);
+    int AreaClass = FMatchNavObstacle_AreaClass_Default;
+    bool bIncludeAgentHeight = true;
+}
+
+const int FMatchNavObstacle_AreaClass_Default = UnrealNavClass_UNavArea_Null;
+
+component AParcel
+{
+    FMatchNavObstacle Shape;
+    int Wet = AParcel_Wet_Default;
+    Entity Next;
+    int Steps = 0;
+    Navigation.NavMesh Lid;
+}
+
+const int AParcel_Wet_Default = UnrealNavClass_UNavArea_Null;
+
+event(Spawned) AParcel_Lie(mut AParcel self, World purrWorld)
+{
+    Entity purrMe = this;
+    if (purrWorld.Has<AParcel>(self.Next))
+    {
+        mut Geometry.Mesh Top = Geometry.Mesh { };
+        UnrealAddBox(Top, float3(0), float3(400, 400, 20));
+        self.Lid = UnrealNavMesh(Top);
+        UnrealSetGround(purrMe, self.Lid, 50);
+        UnrealSetGround(self.Next, self.Lid, 20);
+    }
+}
+
+[Tick]
+system AParcel_Work(mut AParcel self, World purrWorld)
+{
+    Entity purrMe = this;
+    if (purrWorld.Has<AParcel>(self.Next))
+    {
+        return;
+    }
+    int purrWas1 = self.Steps;
+    self.Steps++;
+    switch (purrWas1)
+    {
+        case 2:
+            AParcel_Ask("nothing yet");
+            UnrealSetObstacle(purrMe, FMatchNavObstacle { });
+            break;
+        case 5:
+            AParcel_Ask("a crate");
+            self.Shape.BoxExtent = float3(20, 150, 100);
+            UnrealSetObstacle(purrMe, self.Shape);
+            break;
+        case 8:
+            AParcel_Ask("a wall");
+            self.Wet = UnrealNavClass_UNavArea_Obstacle;
+            self.Shape.AreaClass = self.Wet;
+            UnrealSetObstacle(purrMe, self.Shape);
+            break;
+        case 11:
+            AParcel_Ask("a dear wall");
+            self.Shape.AreaClass = 0;
+            UnrealSetObstacle(purrMe, self.Shape);
+            break;
+        case 14:
+            AParcel_Ask("no area");
+            self.Shape.Shape = EMatchNavShape.Sphere;
+            self.Shape.SphereRadius = 130;
+            self.Shape.AreaClass = UnrealNavClass_UNavArea_Null;
+            UnrealSetObstacle(purrMe, self.Shape);
+            break;
+        case 17:
+            AParcel_Ask("a ball");
+            self.Shape.Shape = EMatchNavShape.Capsule;
+            self.Shape.CapsuleRadius = 80;
+            self.Shape.CapsuleHalfHeight = 90;
+            self.Shape.Center = float3(0, 40, 0);
+            UnrealSetObstacle(purrMe, self.Shape);
+            break;
+        case 20:
+            AParcel_Ask("a pillar");
+            purrMe.Remove(Navigation.Obstacle);
+            break;
+        case 23:
+            AParcel_Ask("taken away");
+            if (self.Shape.AreaClass == 0 || (self.Shape.AreaClass == self.Wet) || (self.Shape.AreaClass == 0))
+            {
+                Debug.Log($"which is wrong");
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+void AParcel_Ask(string What) given (AParcel self)
+{
+    mut List<float3> Corners = default;
+    Navigation.PathStatus Way = UnrealBakedPath(default, float3(100, 500, 0), float3(700, 500, 0), Corners, -1);
+    mut float Length = 0;
+    for (mut int i = 1; i < Corners.count; i++)
+    {
+        Length += Math.Distance(Corners[i - 1], Corners[i]);
+    }
+    int Dry = ~UnrealNavMask(self.Wet);
+    Navigation.PathStatus Kept = UnrealBakedPath(default, float3(100, 500, 0), float3(700, 500, 0), Corners, Dry);
+    Debug.Log($"{What}: {((Way == Navigation.PathStatus.Complete) ? "there" : "no way")} over {int(UnrealRound(Length))} cm, dry {((Kept == Navigation.PathStatus.Complete) ? "too" : "not")}");
+}
+
+const int UnrealNavClass_UNavArea_Null = -1; // The rest are the editor's to number
+
+int UnrealNavMask(int area) { return area > 0 ? 1 << (area - 1) : 0; } // An area's bit of an AreaMask, by its class
+
+// One that code gives an Actor, as FMatchNavObstacle says it: in the match's centimeters, with z up
+void UnrealSetObstacle(Entity on, FMatchNavObstacle its)
+{
+    // It's cut again each 10 centimeters it goes, and where it is once it stands still
+    mut var obstacle = Navigation.Obstacle { zUp = true, avoided = false, carves = true, onlyStationary = false, moveThreshold = 0.1, timeToStationary = 0.2 };
+    obstacle.enabled = its.AreaClass != 0;
+    obstacle.area = its.AreaClass > 0 ? its.AreaClass - 1 : -1;
+    obstacle.under = its.bIncludeAgentHeight;
+    obstacle.center = its.Center.xzy / 100;
+    obstacle.size = its.BoxExtent.xzy / 50;
+    obstacle.radius = (its.Shape == EMatchNavShape.Sphere ? its.SphereRadius : its.CapsuleRadius) / 100;
+    obstacle.height = its.CapsuleHalfHeight / 50;
+    obstacle.shape = its.Shape == EMatchNavShape.Box ? Navigation.ObstacleShape.Box : its.Shape == EMatchNavShape.Sphere ? Navigation.ObstacleShape.Ball : Navigation.ObstacleShape.Round;
+    Navigation.SetObstacle(on, obstacle);
+}
+
+// Ground made in code, on which an obstacle's area costs what it does on the level's. Those it has areas of its own for, it says
+void UnrealSetGround(Entity on, Navigation.NavMesh mesh, float radius)
+{
+    mut var ground = mesh;
+    var costs = UnrealNavCosts();
+    var entering = UnrealNavEntering();
+    mut int own = 1;
+    foreach (var area in mesh.areas) own = Math.Max(own, area + 1);
+    for (var i = ground.costs.count; i < costs.count; i++) ground.costs.Add(i < own ? 1 : costs[i]);
+    for (var i = ground.entering.count; i < entering.count; i++) ground.entering.Add(i < own ? 0 : entering[i]);
+    Navigation.SetGround(on, ground, true, radius / 100);
+}
+
+float UnrealRound(float x) { return Math.Floor(x + 0.5); } // A half up: Math.Round takes it to the even one
+void UnrealTurnUp(mut Geometry.Mesh mesh, int vertex, int index)
+{
+    for (var i = vertex; i < mesh.vertices.count; i++)
+    {
+        mesh.vertices[i] = mesh.vertices[i].xzy;
+        mesh.normals[i] = mesh.normals[i].xzy;
+    }
+    for (var i = index; i + 2 < mesh.indices.count; i += 3)
+    {
+        int second = mesh.indices[i + 1];
+        mesh.indices[i + 1] = mesh.indices[i + 2];
+        mesh.indices[i + 2] = second;
+    }
+}
+bool UnrealAddBox(mut Geometry.Mesh mesh, float3 center, float3 size)
+{
+    int vertex = mesh.vertices.count;
+    int index = mesh.indices.count;
+    if (!mesh.AddBox(center.xzy, size.xzy)) return false;
+    UnrealTurnUp(mesh, vertex, index);
+    return true;
+}
+Navigation.NavMesh UnrealNavMesh(Geometry.Mesh mesh)
+{
+    mut Navigation.NavMesh nav = default;
+    if (!mesh.Valid()) return nav; // Whose paths are Invalid
+    nav.vertices.Resize(mesh.vertices.count);
+    for (var i = 0; i < mesh.vertices.count; i++) nav.vertices[i] = mesh.vertices[i].xzy / 100;
+    for (var i = 0; i + 2 < mesh.indices.count; i += 3)
+    {
+        float3 a = mesh.vertices[mesh.indices[i]];
+        float3 up = Math.Cross(mesh.vertices[mesh.indices[i + 1]] - a, mesh.vertices[mesh.indices[i + 2]] - a);
+        if (!(up.z > 0) || up.z * up.z < Math.Dot(up, up) * 0.000001) continue; // A wall or a ceiling
+        nav.indices.Add(mesh.indices[i]);
+        nav.indices.Add(mesh.indices[i + 2]);
+        nav.indices.Add(mesh.indices[i + 1]);
+    }
+    nav.Build();
+    return nav;
+}
+string UnrealAgentNamed(Navigation.AgentType agent)
+{
+    string name = agent.name.ToLower();
+    return name == "none" ? "" : name;
+}
+Navigation.PathStatus UnrealBakedPath(Navigation.AgentType agent, float3 from, float3 to, mut List<float3> corners, int mask)
+{
+    Navigation.PathStatus status = Navigation.BakedPath(UnrealAgentNamed(agent), from.xzy / 100, to.xzy / 100, mask, corners);
+    for (var i = 0; i < corners.count; i++) corners[i] = corners[i].xzy * 100;
+    return status;
+}

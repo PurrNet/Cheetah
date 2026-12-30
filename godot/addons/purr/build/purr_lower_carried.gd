@@ -30,7 +30,7 @@ static func holder(root: Node, node: Node, simulated: Dictionary, pointed: Dicti
 		var fixed := not scenery and (at is StaticBody3D or at is StaticBody2D) and not (at is AnimatableBody3D or at is AnimatableBody2D)
 		if (at is PhysicsBody3D or at is PhysicsBody2D) and not fixed or pointed.has(at) or _simulated(at, simulated, true):
 			return str(root.get_path_to(at))
-		if at is Node3D and _has_component(at, simulated):
+		if _has_component(at, simulated):
 			return str(root.get_path_to(at))
 	return ""
 
@@ -63,10 +63,10 @@ static func scaled_how(base: String) -> String:
 ## What a game's own code moves or takes away, read from the Purr it became: {names: the words of every signature that
 ## changes a place or ends its own (its class's among them), others: whether any changes another node's, gives:
 ## whether any puts a node there is under another, ends: whether any frees another, under: whether any puts a node under
-## another, scales: whether any scales a node}. One the same code has just made is no other: it's where it begins that is
+## another, scales: whether any scales a node, itself: those of `names` that surely change their own}. One the same code has just made is no other: it's where it begins that is
 ## changed
 static func moves(code: String) -> Dictionary:
-	var out := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false}
+	var out := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false, "itself": {}}
 	var word := RegEx.create_from_string("[A-Za-z_][\\w.]*")
 	var given := RegEx.create_from_string("\\b(\\w+) = (Spawn\\()?|\\bvar (\\w+)")
 	var placed := RegEx.create_from_string("world\\.Edit<(?:Transform|Box[23]D\\.Body)>\\(([^,]*),|Godot\\.Set\\w*(?:Position|Rotation|Angle)Of\\w*\\(world, ([^,]*),|(\\S*)\\.SetParent\\(")
@@ -87,6 +87,8 @@ static func moves(code: String) -> Dictionary:
 		if line.contains("mut Transform ") or line.contains("mut Box3D.Body ") or line.contains("mut Box2D.Body ") or ends:
 			for m in word.search_all(of if ends else line):
 				out.names[m.get_string()] = true
+				if not ends or line.contains("this.Destroy("):
+					out.itself[m.get_string()] = true
 		if line.contains("Godot.Scenes.Spawn") and line.contains("Under("):
 			out.under = true
 		if line.contains(".SetParent("):

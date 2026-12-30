@@ -217,11 +217,16 @@ namespace PurrNet.Cheetah.CSharp
                     return IsOwnerRefused(binding);
                 if (IsIdentity(owner) && (symbol is IFieldSymbol || symbol is IPropertySymbol) && !symbol.IsStatic)
                 {
+                    // A property a class under overrides is the entity's class's (Identity.Inherit), and a field of a class
+                    // above is that class's component's
+                    if (InheritedProperty(binding, symbol, on, held) is string picked)
+                        return picked;
+                    var of = Rebase(held, owner, code) ?? NotOnRow(binding, held, owner);
                     // The read is behind the `?.`: where it is, is the binding
-                    string component = held.Kind == Hold.Reference ? ReferenceComponent(held, binding)
+                    string component = held.Kind == Hold.Reference ? ReferenceComponent(of, binding)
                         // The code's own entity's, asked for where it's written: read through the World
-                        : held.Kind == Hold.Own && held.Bound == null ? code.WorldName + ".Get<" + ComponentName(held.Type) + ">(" + OwnEntity(binding) + ")"
-                        : ComponentText(held, on);
+                        : held.Kind == Hold.Own && held.Bound == null ? code.WorldName + ".Get<" + ComponentName(of.Type) + ">(" + OwnEntity(binding) + ")"
+                        : ComponentText(of, on);
                     return IdentityField(binding, symbol, component);
                 }
                 if (IsUnityObject(owner))
@@ -350,7 +355,7 @@ namespace PurrNet.Cheetah.CSharp
             if (named.Read != null)
                 return named.Read;
             string entity = ObjectEntity(left) ?? EntityText(left);
-            return named.There == null ? entity : "(" + named.There + " ? " + entity + " : " + Arm(b.Right, ObjectEntity(b.Right)) + ")";
+            return named.There == null ? entity : "(" + named.There + " ? " + Arm(left, entity) + " : " + Arm(b.Right, ObjectEntity(b.Right)) + ")";
         }
 
         // `target ??= other;`: set where the reference names nothing (a `T?`: where it has none). A statement in
@@ -692,7 +697,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var side in new[] { c.WhenTrue, c.WhenFalse })
             {
                 var at = Strip(side);
-                if (NamesNone(at) || at is DefaultExpressionSyntax || !(at is ConditionalAccessExpressionSyntax) && !IsNullable(model.GetTypeInfo(at).Type)
+                if (NamesNone(at) || !(at is ConditionalAccessExpressionSyntax) && !IsNullable(model.GetTypeInfo(at).Type)
                     || at is ConditionalAccessExpressionSyntax && !IsNullable(ConvertedTo(model.GetTypeInfo(at)) ?? model.GetTypeInfo(at).Type))
                     continue;
                 Report(at, "PCS0132", $"`{at}` may have no value, which `? :` can't give in simulated code. Use `if` and `else` with an assignment in each, or read a value that is there: `best.Value` after `best.HasValue`, or `best ?? 0`.");

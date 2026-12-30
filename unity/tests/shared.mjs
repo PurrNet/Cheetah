@@ -25,6 +25,10 @@ for (let i = 0; i < 128; i++) {
     writeFileSync(join(work, "combat", "Rule" + i + ".purr"),
         "namespace Combat;\nint Rule" + i + "(int value) { return value + " + i + "; }\n");
 }
+// What C# can't have of a library is in Unity's C# too, each a declaration that no script can use, and Unity compiles them
+writeFileSync(join(work, "combat", "Without.purr"), "namespace Combat;\n"
+    + "struct Grid { int[2][3] cells; int kept; bool Full() { return kept > 0; } T Of<T>(T a) { return a; } }\n"
+    + "struct Pair<T> { T a; T b; }\nT Same<T>(T a) { return a; }\nint At(Time t) { return 1; }\n");
 const env = { PURR_COMMAND: purr, PURR_HIDDEN: "1", PURR_EXTERNAL_DIRS: "" };
 // On a clean checkout the generated C# has to exist before the first Unity compile.
 const initial = spawnSync(purr, ["unity", "Assets", "-o", "Library/Purr", "--assets", "Assets"],

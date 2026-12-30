@@ -1,0 +1,2 @@
+ship.gd:8:1 PGD0092 `_integrate_forces` is never called: the match moves this body, not Godot. Put its forces in a function that runs every tick, `func _push(delta: float) -> void:` with `#@simulate` above it, and call `apply_central_force()` there.
+tug.gd:5:1 PGD0092 `_integrate_forces` is never called: the match moves this body, not Godot. Put its forces in a function that runs every tick, `func _push(delta: float) -> void:` with `#@simulate` above it, and call `apply_central_force()` there.

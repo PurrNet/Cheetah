@@ -37,7 +37,7 @@ namespace PurrNet.Cheetah.CSharp
             public ExpressionSyntax Entity;     // Reference: the C# that names the entity. Row: `row.field`
             public bool Previous;               // As the tick started: `.Previous()`
             public string Beside;               // Reference: what is changed is a Godot node's body or the like, by a method of `Type`: its Purr type
-            public bool OfOwn;                  // Reference: of the code's own entity, a component beside one it looked up (WeightHeld2D)
+            public bool OfOwn;                  // Reference: of the code's own entity, a component beside one it looked up (WeightHeld2D), or one it may have added
         }
 
         // The query a loop over FindAll<T>() goes through: one for each identity a method loops over. One with a Tag
@@ -110,6 +110,9 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case ThisExpressionSyntax _:
                     return f?.Self == null ? null : new Held { Kind = Hold.Own, Type = type, Bound = f.Self };
+                // (`base.size` is the same entity's: the class the member is of says which component)
+                case BaseExpressionSyntax _:
+                    return f?.Self == null ? null : new Held { Kind = Hold.Own, Type = f.Self.Type, Bound = f.Self };
                 case InvocationExpressionSyntax call:
                 {
                     var api = ApiOf(m.GetSymbolInfo(call).Symbol as IMethodSymbol);
@@ -118,6 +121,8 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         if (f != null && f.Inline.TryGetValue(call, out var inline))
                             return new Held { Kind = Hold.Own, Type = type, Bound = inline };
+                        if (f != null && f.Asked.Contains(call))
+                            return new Held { Kind = Hold.Reference, Type = type, Entity = receiver, OfOwn = true };
                         if (f != null && SelfEntity(receiver, f))
                             return new Held { Kind = Hold.Own, Type = type, Bound = f.Find(type) };
                         // Another object's Rigidbody is named by the call, which is none where that object has none
@@ -243,8 +248,9 @@ namespace PurrNet.Cheetah.CSharp
             // A Rigidbody's member is its Body's (Unity.Physics.Kept); a PurrChunkViewer's is its Chunks.Viewer's
             if (IsKeptBody(symbol.ContainingType) || IsPurrChunkViewer(symbol.ContainingType) || IsPurrMeshCollider(symbol.ContainingType))
                 return HeldOf(on, f);
-            // ...and a CharacterController's `enabled`, which Unity's is its Collider's (Unity.Controller)
-            if (IsControllerEnabled(symbol, on, ModelFor(f)))
+            // ...and a CharacterController's `enabled`, which Unity's is its Collider's (Unity.Controller), and an obstacle's, its
+            // Behaviour's (Unity.Agents)
+            if (IsControllerEnabled(symbol, on, ModelFor(f)) || AgentTypeOf(access, symbol, ModelFor(f)) != null)
                 return HeldOf(on, f);
             return null;
         }
@@ -284,6 +290,8 @@ namespace PurrNet.Cheetah.CSharp
             // ...and a method of an interface hands each class's the entity, which each reads as it does (Identity.Interfaces)
             if (p.ContainingSymbol is IMethodSymbol of && IsSimulatedInterface(of.ContainingType))
                 return true;
+            if (p.ContainingSymbol is IMethodSymbol function && TakesNode(function)) // (Lowerer.Godot.Components.cs)
+                return false;
             if (referenceParameters.TryGetValue(p, out var known))
                 return known;
             // While it's worked out: a method that hands the parameter to itself asks nothing new of it
@@ -431,8 +439,8 @@ namespace PurrNet.Cheetah.CSharp
                         && (IsSelfTransform(same.Left, f) || IsSelfTransform(same.Right, f) || IsSelfGameObject(same.Left, f) || IsSelfGameObject(same.Right, f)):
                         f.Entity = true;
                         break;
-                    case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && IsNull(b.Left) != IsNull(b.Right):
-                        if (HeldOf(IsNull(b.Right) ? b.Left : b.Right, f)?.Kind == Hold.Reference)
+                    case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && NamesNone(b.Left) != NamesNone(b.Right):
+                        if (HeldOf(NamesNone(b.Right) ? b.Left : b.Right, f)?.Kind == Hold.Reference)
                             f.World = Max(f.World, Access.Read);
                         break;
                     // ...and `target is Harvester h` of any entity's, which the World is asked (Identity.Inherit)
@@ -457,6 +465,8 @@ namespace PurrNet.Cheetah.CSharp
                         // `muzzle?.position`: another entity's Transform, through the World
                         if (m.GetSymbolInfo(binding).Symbol is IPropertySymbol placed && IsUnity(placed.ContainingType) && placed.ContainingType.Name == "Transform"
                             && TransformOf(ReceiverOf(binding), f) != null)
+                            f.World = Max(f.World, Access.Read);
+                        if (OpenPropertyRead(binding, f))
                             f.World = Max(f.World, Access.Read);
                         break;
                     // `target ?? other`, `target ??= other;`: whether the reference names an entity is asked of the World
@@ -522,7 +532,7 @@ namespace PurrNet.Cheetah.CSharp
                 // `Hero Me => this;` gives the entity; `void Look() => GetComponent<Hero>();` gives nothing
                 case ArrowExpressionClauseSyntax arrow:
                     return arrow.Parent is PropertyDeclarationSyntax || !(m.GetDeclaredSymbol(arrow.Parent) is IMethodSymbol { ReturnsVoid: true });
-                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (IsNull(b.Left) || IsNull(b.Right)):
+                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (NamesNone(b.Left) || NamesNone(b.Right)):
                     return false;
                 case EqualsValueClauseSyntax value when value.Parent is VariableDeclaratorSyntax declarator && m.GetDeclaredSymbol(declarator) is ILocalSymbol local
                     && (f.Aliases.ContainsKey(local) || f.Candidates.ContainsKey(local) || f.Lookups.ContainsKey(local)):
@@ -534,7 +544,7 @@ namespace PurrNet.Cheetah.CSharp
                     var original = (target.ReducedFrom ?? target).OriginalDefinition;
                     var parameter = ParameterOf(argument, target);
                     var declared = parameter == null ? null : original.Parameters.FirstOrDefault(q => q.Name == parameter.Name);
-                    if (declared != null && original.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(original) && IsIdentity(declared.Type))
+                    if (declared != null && IsWritten(original) && IsIdentity(declared.Type))
                         return IsReferenceParameter(declared);
                     return true;
                 }
@@ -898,6 +908,8 @@ namespace PurrNet.Cheetah.CSharp
             var held = HeldOf(e, code);
             if (held == null)
                 return false;
+            if (held.OfOwn)
+                return OwnSays(type);
             // The expression itself, as it lowers: its C# type is what its Purr type says, but for what a loop reads
             // out of a set or a map's keys, which keep the plain Entity (Lowerer.Types, KeyName)
             if (held.Kind == Hold.Reference && held.Variable == null && held.Entity == e)
@@ -1132,7 +1144,7 @@ namespace PurrNet.Cheetah.CSharp
                 if ((DataArgumentChanged(argument) || CollectionArgumentChanged(argument)) && Target(argument.Expression) is Held data)
                     yield return (data, false);
             var original = (method.ReducedFrom ?? method).OriginalDefinition;
-            if (original.DeclaringSyntaxReferences.Length == 0 || IsGenerated(original))
+            if (!IsWritten(original))
                 yield break;
             // On an open call on this entity (`ApplyEffect(player)` in a base class lowered for a concrete view),
             // check the resolved override; on a dispatched call (`pk.ApplyTo(p)`), check every concrete case.
@@ -1162,7 +1174,8 @@ namespace PurrNet.Cheetah.CSharp
                     return declared != null && IsIdentity(declared.Type) && Known(t) is Facts callee
                         && callee.Aliases.TryGetValue(declared, out var handed) && handed.Use == Access.Write;
                 });
-                if (writtenByAny && HeldOf(argument.Expression, code) is Held passed && passed.Kind == Hold.Reference && !passed.Previous)
+                if (writtenByAny && HeldOf(argument.Expression, code) is Held given && HandedAs(given, parameter.Type, argument.Expression, code) is Held passed
+                    && passed.Kind == Hold.Reference && !passed.Previous)
                     yield return (passed, true);
             }
         }
@@ -1354,7 +1367,7 @@ namespace PurrNet.Cheetah.CSharp
         // time), and a helper may be called by one: the hints below are about those.
         // A coroutine's code, and any task's (a method that starts a coroutine is one), runs for one entity at a time
         // as well: nothing there is on threads.
-        bool Threaded => !IsWaiting(code.Method) && (code.Entry ? Has(code.Method, "Simulate") && PerEntity(code.Method) : !StartsTasks(code.Method));
+        bool Threaded => !IsWaiting(code.Method) && (code.Entry ? RunsAsTick(code.Method) && PerEntity(code.Method) : !StartsTasks(code.Method));
 
         // A [Simulate] method runs for each entity that has what it is handed: an identity's own entity, or a static
         // method's components, its entity, its filters. A static one handed none of them runs once a tick, with no
@@ -1386,6 +1399,16 @@ namespace PurrNet.Cheetah.CSharp
                     ReportThread(at, held.Transform ? "PCS0903" : "PCS0906", held.Transform && !IsGodotHost
                         ? $"Changing the `transform` of an object this code has just spawned keeps `{method}` on one thread. If that's too slow, spawn it in its place: `Instantiate(prefab, position, rotation)`."
                         : $"Setting this on an object the code has just spawned keeps `{method}` on one thread. If that's too slow, work out the value before the spawn and set it on the lines right after the one that spawns it.");
+                return;
+            }
+            // ...and so does a component it has just added (one of its own entity's, asked for again, only where purrc finds
+            // that the code can come by the line that adds it)
+            if (held.Variable == null && IsIdentity(held.Type) && !held.Transform && (held.OfOwn || NamesAdded(held.Entity, at)))
+            {
+                if (costsSaid.Add((code.Method, held.Type, held.OfOwn ? "own" : "added")))
+                    ReportThread(at, "PCS0906", $"Changing a `{held.Type.Name}` this code {(held.OfOwn ? "may have" : "has")} just added keeps `{method}` on one thread. If that's too slow, "
+                        + (held.OfOwn ? $"change it in a [Simulate] method of `{held.Type.Name}`'s own." : $"give it its values as it is added: `AddComponent(new {held.Type.Name} {{ ... }})`."),
+                        held.OfOwn ? AddedKeeps(held) : null);
                 return;
             }
             if (held.Transform)

@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using PurrNet.Cheetah;
 using UnityEngine;
+using UnityEngine.AI;
 
 public class Chaser : SimulatedIdentity
 {
@@ -17,8 +18,11 @@ public class Chaser : SimulatedIdentity
     public bool way, here, waits;
     public int turns;
     public Navigation.PathStatus how;
+    public int rank, minds;
+    public ObstacleAvoidanceType quality;
     [Local] public float shown, left;
-    [Local] public int drawn;
+    [Local] public int drawn, order;
+    [Local] public ObstacleAvoidanceType avoids;
 
     void Awake() => agent = GetComponent<PurrNavMeshAgent>();
 
@@ -49,6 +53,14 @@ public class Chaser : SimulatedIdentity
         turns = agent.corners.Length;
         foreach (var corner in agent.corners)
             end = corner;
+        rank = agent.avoidancePriority;
+        quality = agent.obstacleAvoidanceType;
+        switch (agent.obstacleAvoidanceType)
+        {
+            case ObstacleAvoidanceType.NoObstacleAvoidance: minds = 0; break;
+            case ObstacleAvoidanceType.LowQualityObstacleAvoidance: minds = 1; break;
+            default: minds = 2; break;
+        }
         waits = agent.isStopped || !agent.enabled || agent.remainingDistance == Mathf.Infinity;
     }
 
@@ -71,7 +83,14 @@ public class Chaser : SimulatedIdentity
         agent.updateRotation = agent.updatePosition;
         agent.areaMask |= 1 << 3;
         agent.areaMask &= ~(1 << 4);
+        agent.areaMask &= NavMesh.AllAreas;
         agent.agentType = "";
+        agent.avoidancePriority = agent.isStopped ? 0 : 60;
+        agent.avoidancePriority += turns;
+        agent.avoidancePriority--;
+        agent.obstacleAvoidanceType = quality;
+        if (agent.obstacleAvoidanceType != ObstacleAvoidanceType.NoObstacleAvoidance)
+            agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
         goes = agent.destination = agent.nextPosition;
         agent.isStopped = false;
         agent.velocity = Vector3.zero;
@@ -84,5 +103,7 @@ public class Chaser : SimulatedIdentity
         shown = agent.velocity.magnitude;
         left = agent.remainingDistance;
         drawn = agent.corners.Length;
+        order = agent.avoidancePriority;
+        avoids = agent.obstacleAvoidanceType;
     }
 }

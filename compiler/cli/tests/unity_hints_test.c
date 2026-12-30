@@ -33,6 +33,9 @@ static bool truth(const json *answer, const char *key)
     return v && v->kind == JSON_TRUE;
 }
 
+// What walks the NavMeshes, and what's in its way, which no UnityOnlyPhysics keeps Unity's
+static bool navigation(const char *kind) { return strcmp(kind, "PurrNavMeshAgent") == 0 || strcmp(kind, "NavMeshObstacle") == 0; }
+
 // Every kind the bake reads has an answer that says what it does with one: simulated, with what it becomes, or left
 // out, with why; and the package's UnityOnlyPhysics keeps what is under it Unity's. Seen failing with a kind left out of
 // hints_becomes ("unknown").
@@ -53,7 +56,7 @@ PURR_TEST(unity_kinds_answer_every_kind_the_bake_reads)
                             : (strcmp(word, "simulated") == 0 && field(a, "becomes")[0] && !field(a, "why")[0])
                                   || (strcmp(word, "left") == 0 && field(a, "why")[0] && !field(a, "becomes")[0]);
         // Physics, which a UnityOnlyPhysics keeps Unity's, is every kind of physics_kind_of's but the package's own
-        const bool physics = !keeps && strcmp(names[i], "PurrEntity") != 0
+        const bool physics = !keeps && strcmp(names[i], "PurrEntity") != 0 && !navigation(names[i])
                              && strcmp(names[i], "Transform") != 0 && strcmp(names[i], "RectTransform") != 0;
         if (!ok || !truth(a, "read") || truth(a, "physics") != physics) printf("    %s: %s", names[i], text);
         PURR_CHECK(ok && truth(a, "read") && truth(a, "physics") == physics);
@@ -191,6 +194,9 @@ static const char *const kinds_scene[] = {
     OBJECT(46, "CompositeCollider2D") COMPONENT(46, 2, "Rigidbody2D", "  m_BodyType: 2\n  m_Simulated: 1\n")
     COMPONENT(46, 3, "CompositeCollider2D", "  m_GeometryType: 1\n"),
     OBJECT(47, "TilemapCollider2D") COMPONENT(47, 2, "TilemapCollider2D", "  m_CompositeOperation: 0\n"),
+    // What walks a NavMesh, which this game's code does (below), and what's in its way
+    OBJECT(48, "PurrNavMeshAgent") TWIN(48, 2, "MonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " PURR_NAVMESH_AGENT_GUID ", type: 3}\n", "  m_Speed: 2\n"),
+    OBJECT(49, "NavMeshObstacle") "--- !u!208 &4902\nNavMeshObstacle:\n  m_GameObject: {fileID: 4900}\n  m_Enabled: 1\n  m_Carve: 1\n",
     // Its physics Unity's, by the package's UnityOnlyPhysics above it
     "--- !u!1 &5000\nGameObject:\n  m_Component:\n  - component: {fileID: 5001}\n  m_Name: Kept\n  m_IsActive: 1\n"
     "--- !u!4 &5001\nTransform:\n  m_GameObject: {fileID: 5000}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
@@ -222,6 +228,7 @@ static const struct {
     {"PurrSpringJoint2D", "Box2D.DistanceJoint"}, {"PurrSliderJoint2D", "Box2D.PrismaticJoint"}, {"PurrWheelJoint2D", "Box2D.WheelJoint"},
     {"PurrFrictionJoint2D", "Box2D.MotorJoint"}, {"PlatformEffector2D", "Box2D.OneWay"},
     {"TilemapCollider2D", "Box2D.Polygon"}, {"CompositeCollider2D", "Box2D.Polygon"},
+    {"PurrNavMeshAgent", "Navigation.Agent"}, {"NavMeshObstacle", "Navigation.Obstacle"},
 };
 
 // The scene's text of the root entity `name`, up to its closing brace (malloc'd), or NULL
@@ -308,6 +315,10 @@ PURR_TEST(unity_kinds_and_the_record_hold_to_the_bake)
                    "PURRSHAPES2D 1\np 0 4 1 0 1 1 0 1 0 0\n");
     sys_write_text(KINDS_SCRATCH "/Library/Purr/meshes/4b1d5000000000000000000000000001_4702.shapes2d",
                    "PURRSHAPES2D 1\np 0 4 1 0 1 1 0 1 0 0\n");
+    // Its code sends agents, over ground it makes
+    sys_mkdirs(KINDS_SCRATCH "/" UNITY_CSHARP_FOLDER);
+    sys_write_text(KINDS_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
+                   "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [], \"navigation_agents\": true, \"navigation_ground\": [null]}\n");
     unity_sources s;
     PURR_REQUIRE(unity_assets_read(KINDS_SCRATCH "/Assets", packages, 2, &s));
     PURR_REQUIRE(s.objects != NULL);
@@ -342,7 +353,8 @@ PURR_TEST(unity_kinds_and_the_record_hold_to_the_bake)
         const json *a = answers && answers->count == 1 ? answers->items[0] : NULL;
         const json *object = object_at(objects, kind);
         if (!object) printf("    no object of the record is named %s, as a kind the bake reads (add it to the scene)\n", kind);
-        PURR_CHECK(a && object && listed(json_get(object, "kinds"), kind));
+        PURR_CHECK(a && object && (navigation(kind) ? listed(json_get(object, "why"), strcmp(kind, "NavMeshObstacle") == 0 ? "obstacle" : "agent")
+                                                    : listed(json_get(object, "kinds"), kind)));
         if (!a || !object) continue;
         if (strcmp(kind, "Rigidbody") == 0 || strcmp(kind, "Rigidbody2D") == 0) {
             // Unity's own body: Unity's, with its collider, and no entity of the match is made of the object

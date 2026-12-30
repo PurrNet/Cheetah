@@ -1,7 +1,7 @@
 import { Scene } from "three";
 import { Simulation } from "@purrnet/three";
-import { PathStatus, PurrError, PurrNavMeshAgent, Vec3 } from "@purrnet/cheetah";
-import { DogEntity, PupEntity, Shepherd } from "./game.js";
+import { ObstacleAvoidanceType, PathStatus, PurrError, PurrNavMeshAgent, Vec3 } from "@purrnet/cheetah";
+import { DogEntity, PupEntity, Shepherd, shown, WalkerEntity } from "./game.js";
 import { game } from "./game/game.js";
 
 const report = (route: string, value: string) => fetch("/" + route, { method: "POST", body: value });
@@ -41,7 +41,8 @@ try {
     await until("on its way", () => { fastest = Math.max(fastest, round.agent.velocity.length()); return round.dog.ticks > 40; });
     check("its speed is what was set from outside", round.agent.speed === 4 && fastest > 3.9 && fastest < 4.01, [round.agent.speed, fastest]);
     check("its settings", round.agent.radius === 0.25 && round.agent.angularSpeed === 120 && round.agent.areaMask === -1 && round.agent.autoBraking && round.agent.enabled
-        && round.agent.baseOffset === 0.5 && short.agent.baseOffset === 0, round.agent);
+        && round.agent.baseOffset === 0.5 && short.agent.baseOffset === 0 && round.agent.avoidancePriority === 50
+        && round.agent.obstacleAvoidanceType === ObstacleAvoidanceType.HighQualityObstacleAvoidance, round.agent);
 
     await until("both stopped", () => round.dog.ticks > 70 && short.dog.ticks > 70);
     check("sent, and stopped by a helper", round.dog.given && round.dog.halted && round.agent.isStopped, [round.dog.given, round.dog.halted]);
@@ -60,6 +61,28 @@ try {
     check("...and one sent on the line after its spawn had its path on the next", from.sent && Math.abs(from.far - 4) < 0.01 && last.agent.speed === 1 && near(last.agent.destination, Shepherd.out(1, 6)),
         [from.sent, from.far, last.agent.speed, last.agent.destination]);
 
+    // Two who walk at each other pass, and neither ever stands in the other: each is half a metre round
+    type Walk = One & { walker: { lane: number; rank: number; ticks: number; nearest: number; aside: number; manner: { quality: number; status: number }; promote(rank: number): void; demote(by: number): void } };
+    const lane = (n: number) => (sim.entities(WalkerEntity) as unknown as Walk[]).filter(w => w.walker.lane === n).sort((a, b) => a.walker.rank - b.walker.rank);
+    const told = (all: Walk[]) => all.map(w => [w.walker.nearest, w.walker.aside, w.position, w.agent.hasPath]);
+    await until("all who meet there", () => lane(1).length === 2 && lane(2).length === 2 && lane(3).length === 1);
+    const equals = lane(1), [major, minor] = lane(2) as [Walk, Walk], [alone] = lane(3) as [Walk];
+    check("spawned with its priority", major.agent.avoidancePriority === 0 && minor.agent.avoidancePriority === 50 && alone.agent.avoidancePriority === 10,
+        [major.agent.avoidancePriority, minor.agent.avoidancePriority, alone.agent.avoidancePriority]);
+    const across = (w: Walk) => w.walker.ticks > 60 && !w.agent.hasPath;
+    await until("all across", () => [...equals, major, minor].every(across));
+    check("two that matter the same both step aside, and pass", equals.every(w => w.walker.nearest > 0.95 && w.walker.nearest < 3 && w.walker.aside > 0.2), told(equals));
+    check("one that matters more goes straight on, and the other all the way round it",
+        major.walker.nearest > 0.95 && major.walker.aside < 0.01 && minor.walker.aside > 0.9, told([major, minor]));
+    const High = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
+    check("what a struct and a View have of it are its numbers", major.walker.manner.quality === High && shown.length >= 4 && shown.every(s => s.quality === High)
+        && shown.some(s => s.status === PathStatus.Complete), [major.walker.manner, shown]);
+
+    alone.walker.promote(-20);
+    await until("a priority below 0 is 0", () => alone.agent.avoidancePriority === 0);
+    alone.walker.demote(300);
+    await until("...and one above 99 is 99", () => alone.agent.avoidancePriority === 99 && alone.agent.obstacleAvoidanceType === ObstacleAvoidanceType.LowQualityObstacleAvoidance);
+
     const no = (run: () => void) => { try { run(); return ""; } catch (error) { return error instanceof PurrError ? error.message : String(error); } };
     const set = no(() => { round.agent.speed = 2; }), call = no(() => round.agent.setDestination(Vec3.zero));
     check("a change is refused with where to make it", /PWB0015.*agent\.speed.*@simulate or @command/.test(set) && /PWB0015.*setDestination/.test(call), [set, call]);
@@ -72,7 +95,7 @@ try {
     check("there, half a metre above the ground", near(round.position, round.dog.goal.add(new Vec3(0, 0.5, 0))) && round.agent.remainingDistance === 0 && round.agent.corners.length === 1,
         [round.position, round.dog.goal]);
     sim.close();
-    await report("log", "passed: a page reads its agents as simulated code does");
+    await report("log", "passed: a page reads its agents as simulated code does, and they go around each other");
     await report("result", "0");
 } catch (error) {
     await report("log", String(error instanceof Error ? error.stack : error));

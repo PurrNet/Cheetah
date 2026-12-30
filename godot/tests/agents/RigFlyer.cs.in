@@ -1,0 +1,18 @@
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+// flyer.gd in C#: what RigRiders' static methods fly
+public partial class RigFlyer : SimulatedIdentity
+{
+    [Export] public Vector3 To;
+    public int Flown;
+    public List<Vector3> Trail = new List<Vector3>();
+
+    public Godot.Collections.Array Listed(string name)
+    {
+        var all = new Godot.Collections.Array();
+        foreach (var one in Trail) all.Add(one);
+        return all;
+    }
+}

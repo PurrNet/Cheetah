@@ -2,6 +2,8 @@
 
 #include <stdbool.h>
 
+#include "shared_api.h"
+
 // `purrc --csharp-api <out.cs>`: every built-in of Purr's as C# declarations, which game code written in C# compiles
 // against. It's written from the compiler's own tables: the built-in
 // functions and constants (builtins.c), the settings, the built-in types (types.c), and the declarations the checker
@@ -26,10 +28,14 @@ bool purr_words_print(void);
 
 // `purrc --csharp-data`: what a checked program's files declare, as C# for game C# outside Unity (purr-cs --purr): a
 // data struct of each type and each enum as purr unity writes them (csharp_data.h), and each namespace's functions as
-// the statics of a class of its last name (`PurrNet.Cheetah.Game.Box3D.Box3D`). Into `out`.
+// the statics of a class of its last name (`PurrNet.Cheetah.Game.Box3D.Box3D`). Into `out`. With `nodes`, the components that
+// Godot has a node of (shared_find, for SHARED_CSHARP), a function that takes one takes its node too.
 typedef enum csharp_target {
     CSHARP_STANDALONE,
     CSHARP_UNITY_HELPERS, // Unity's schema writer emits the data structs itself.
     CSHARP_GODOT
 } csharp_target;
-void csharp_data_print(const struct program *prog, struct sb *out, csharp_target target);
+void csharp_data_print(const struct program *prog, struct sb *out, csharp_target target, const shared_api *nodes);
+
+// ...and the script of each: PurrNet.Cheetah.Game.Duel.DuelPlayer in purr.generated/Duel/DuelPlayer.cs, with the component's fields
+void csharp_node_texts(const shared_api *nodes, shared_texts *out);

@@ -7,3 +7,4 @@ func _ready() -> void:
 func _touch(body: Node3D) -> void:
 	if body is Cargo:
 		return
+	var cargo := body as Cargo

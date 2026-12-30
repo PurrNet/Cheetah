@@ -2,10 +2,10 @@ using PurrNet.Cheetah;
 using UnityEngine;
 
 // What of Unity's joints a simulated class's code is refused, each with what to write instead
-// (Lowerer.Unity.Physics.Joints.Code.cs): a joint the Inspector may name, TryGetComponent, the kind the code doesn't
-// make yet, a line that sets a joint made this tick after another line, the members the simulation has nothing for, a
-// joint set inside a larger expression (a PurrConfigurableJoint's drive's target too), a delayed Destroy and a joint
-// made as an object, and a part of a joint's value the simulation never acts on, set to what would act in Unity
+// (Lowerer.Unity.Physics.Joints.Code.cs): a joint the Inspector may name, TryGetComponent, every joint of an object or
+// of what's under it, the kind the code doesn't make yet, the members the simulation has nothing for, a joint set inside a
+// larger expression (a PurrConfigurableJoint's drive's target too), a delayed Destroy and a joint made as an object, and
+// a part of a joint's value the simulation never acts on, set to what would act in Unity
 public class Joins : SimulatedIdentity
 {
     public PurrHingeJoint shown; // expect: PCS0533
@@ -15,21 +15,14 @@ public class Joins : SimulatedIdentity
     void Finds()
     {
         if (TryGetComponent<PurrHingeJoint>(out var hinge)) speed = 1; // expect: PCS0504
+        foreach (var each in GetComponents<PurrHingeJoint>()) Destroy(each); // expect: PCS0504
+        speed = GetComponentsInChildren<PurrHingeJoint>().Length; // expect: PCS0510
     }
 
     [Simulate]
     void Kinds()
     {
         gameObject.AddComponent<PurrConfigurableJoint>(); // expect: PCS0533
-    }
-
-    [Simulate]
-    void Makes()
-    {
-        var joint = gameObject.AddComponent<PurrHingeJoint>();
-        joint.useMotor = true;
-        speed = 1;
-        joint.axis = Vector3.up; // expect: PCS0533
     }
 
     [Simulate]

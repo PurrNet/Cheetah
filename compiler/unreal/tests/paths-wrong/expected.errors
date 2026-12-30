@@ -12,10 +12,10 @@ Wrong.h:23:17: error: PUE0002: simulated code can't call MoveToActor here
    23 | 		AIController->MoveToActor(Foe);
       | 		              ^
       = note: the match walks an Actor by its UPurrPathFollowing, which has an AI Controller's names, beside its UPurrCharacterMovement: Path->MoveToActor(Target, 150)
-Wrong.h:24:3: error: PUE0005: it takes 2 values, not 1
+Wrong.h:24:3: error: PUE0005: it takes 2 to 3 values, not 1
    24 | 		FMatchNavigation::SetGround(this);
       | 		^
-      = note: SetGround(ASimulatedActor* Actor, FMatchNavMesh Ground)
+      = note: SetGround(ASimulatedActor* Actor, FMatchNavMesh Ground, float Radius (or none))
 Wrong.h:25:37: error: PUE0005: this is FMatchMesh, and FMatchNavMesh goes here
    25 | 		FMatchNavigation::SetGround(this, FMatchMesh());
       | 		                                  ^

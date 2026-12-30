@@ -1,0 +1,32 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// stroller.gd in C#: moves by itself where avoidance is off, and turns that off and on
+public partial class RigStroller : SimulatedCharacterBody3D
+{
+    public int Ticks, Moves;
+
+    PurrNavigationAgent3D agent;
+
+    public override void _Ready() => agent = GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
+
+    [Simulate]
+    void Stroll()
+    {
+        Ticks++;
+        if (Ticks % 40 == 0) agent.AvoidanceEnabled = !agent.AvoidanceEnabled;
+        var velocity = new Vector3(1, 0, 0);
+        if (agent.AvoidanceEnabled) agent.Velocity = velocity;
+        else Go(velocity);
+    }
+
+    [On<Events.VelocityComputed>]
+    void Safe(Events.VelocityComputed e) => Go(e.SafeVelocity);
+
+    void Go(Vector3 velocity)
+    {
+        Moves++;
+        Velocity = velocity;
+        MoveAndSlide();
+    }
+}

@@ -180,8 +180,16 @@ Navigation: Unity's AgentType For(String)
 Navigation.AgentType: only Unity's
 
 ## Whose ground it is, as each engine's reference to an object of the match
-Navigation: Unity's Void SetGround(Simulated, NavMesh)
-Navigation: Godot's Void SetGround(Node, NavMesh)
+Navigation: Unity's Void SetGround(Simulated, NavMesh, Single = 0.5)
+Navigation: Godot's Void SetGround(Node, NavMesh, Single = 0.5)
+
+## What's in the way, as each engine has it, with its members: Unity's NavMeshObstacle and Godot's NavigationObstacle3D
+Navigation: Unity's Void SetObstacle(Simulated, Obstacle)
+Navigation: Unity's Void RemoveObstacle(Simulated)
+Navigation.Obstacle: Unity's *
+Navigation: Godot's Void SetObstacle(Node, Obstacle)
+Navigation: Godot's Void RemoveObstacle(Node)
+Navigation.Obstacle: Godot's *
 
 ## Who walks it, by each engine's own names: Unity's NavMeshAgent moves its object, and Godot's NavigationAgent3D tells the
 ## way, with signals
@@ -191,6 +199,7 @@ Events.PathChanged: only Godot's
 Events.WaypointReached: only Godot's
 Events.TargetReached: only Godot's
 Events.NavigationFinished: only Godot's
+Events.VelocityComputed: only Godot's
 
 ## What each engine's component is set up by in its Inspector
 PurrAnimator: Unity's Avatar Avatar

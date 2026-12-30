@@ -75,6 +75,12 @@ namespace PurrNet.Cheetah.CSharp
                     foreach (var c in copies)
                         if (c.Length != c.ToLength && c.ToLength < 200 && SyntaxFacts.IsValidIdentifier(own.ToString(new TextSpan(c.At, c.Length))) && SyntaxFacts.GetKeywordKind(own.ToString(new TextSpan(c.At, c.Length))) == SyntaxKind.None)
                             names[written.ToString(new TextSpan(c.To, c.ToLength))] = own.ToString(new TextSpan(c.At, c.Length));
+                    // (`found`, what a search in a line was kept in, is the search: Lowerer.ReadAs.None.cs)
+                    var member = at.SourceTree.GetRoot().FindToken(at.SourceSpan.Start).Parent?.FirstAncestorOrSelf<MemberDeclarationSyntax>();
+                    foreach (var c in copies)
+                        if (member != null && member.Span.Contains(c.To) && c.ToLength < 12 && c.To < at.SourceSpan.End && written.ToString(new TextSpan(c.To, c.ToLength)) is var kept && kept.StartsWith("found", StringComparison.Ordinal) && kept.Skip(5).All(char.IsDigit)
+                            && !SyntaxFacts.IsValidIdentifier(own.ToString(new TextSpan(c.At, c.Length))))
+                            names[kept] = Short(own.ToString(new TextSpan(c.At, c.Length)));
                     // (`new List<int> { a, b }`, where the message is about it, is the `[a, b]` it was: Lowerer.ReadAs.Listed.cs)
                     foreach (var c in tree.Changes)
                         if (c.Length > 0 && own[c.At] == '[' && at.SourceSpan.IntersectsWith(new TextSpan(c.To, c.ToLength)))

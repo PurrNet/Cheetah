@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using PurrNet.Cheetah;
+using UnityEngine;
 
 public enum Mood { Wander, Chase = 3, Rest }
 
@@ -63,6 +64,23 @@ public class Made : SimulatedIdentity
         big = new long[] { 1, 2 }[ticks % 2] << 40;
     }
 
+    // `(this).hp` is the field where a parameter or a local has its name, as `this.hp` is
+    public struct Wave
+    {
+        public int hp;
+        public bool Over(int hp) => (this).hp > hp;
+        public int Sum() { int hp = (this).hp + 4; return hp * 100 + (this).hp; }
+    }
+
+    public int summed;
+
+    [Simulate]
+    void Waves()
+    {
+        var wave = new Wave { hp = ticks };
+        summed = wave.Sum() * 2 + (wave.Over(ticks - 1) ? 1 : 0);
+    }
+
     public int read;
     public int rounds;
 
@@ -81,5 +99,33 @@ public class Made : SimulatedIdentity
             at++;
             rounds++;
         }
+    }
+
+    // `new Vector3()` and its like are all zeros: a field's starting value, a local, an argument, in the middle of a sum
+    public Vector2 aim = new Vector2();
+    public Color tint = new();
+    public int zeros;
+    public float moved;
+
+    static float Sum(Vector3 of) => of.x + of.y + of.z;
+
+    [Simulate]
+    void Zeros()
+    {
+        Vector3 move = new Vector3();
+        if (ticks % 2 == 0) move.x = 1f;
+        Vector4 wider = new();
+        wider.w += ticks % 3;
+        moved = Sum(new Vector3() + move) + Sum(new()) + new Vector4().w + wider.w + aim.x + tint.r;
+        zeros = new int();
+        if (new Quaternion().w == 0f) zeros |= 1;
+        if (new Rect().width == 0f) zeros |= 2;
+        if (new Vector2Int() == Vector2Int.zero) zeros |= 4;
+        if ((move - new Vector3()).x == 0f) zeros |= 8;
+        if (new Mood() == Mood.Wander) zeros |= 16;
+        if (new Color().a == 0f) zeros |= 32;
+        if (new float() == half - half && new long() == big - big && !new bool()) zeros |= 64;
+        aim = new Vector2(ticks % 4, 1f);
+        if (ticks % 5 == 0) aim = new Vector2();
     }
 }

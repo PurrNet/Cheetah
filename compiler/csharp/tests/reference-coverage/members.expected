@@ -20,6 +20,19 @@ CapsuleCollider: 6 members, 34 cases
   hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   layerOverridePriority left out: PCS0533: `Collider.layerOverridePriority` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
   providesContacts left out: PCS0533: `Collider.providesContacts` isn't supported in simulated physics. Remove this line.
+NavMeshObstacle: 10 members, 84 cases
+  carveOnlyStationary: 8
+  carving: 8
+  carvingMoveThreshold: 11
+  carvingTimeToStationary: 11
+  center: 6
+  enabled: 8
+  height: 11
+  radius: 11
+  shape: 4
+  size: 6
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  velocity left out: PCS0533: `NavMeshObstacle.velocity` can't be set in simulated code. The match works it out from how the object moves, so remove this line.
 PurrAnimator: 2 members, 9 cases
   applyRootMotion: 4
   speed: 5
@@ -173,22 +186,25 @@ PurrJoint: 7 members, 50 cases
 PurrMeshCollider: 0 members, 0 cases
   enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
-PurrNavMeshAgent: 16 members, 207 cases
+PurrNavMeshAgent: 19 members, 243 cases
   acceleration: 17
   angularSpeed: 17
-  areaMask: 4
-  autoBraking: 12
+  areaMask: 6
+  autoBraking: 14
+  autoRepath: 14
+  avoidancePriority: 6
   baseOffset: 17
   destination: 8
-  enabled: 12
+  enabled: 14
   height: 17
-  isStopped: 12
+  isStopped: 14
   nextPosition: 8
+  obstacleAvoidanceType: 4
   radius: 17
   speed: 17
   stoppingDistance: 17
-  updatePosition: 12
-  updateRotation: 12
+  updatePosition: 14
+  updateRotation: 14
   velocity: 8
   hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 PurrRigidbody: 17 members, 193 cases

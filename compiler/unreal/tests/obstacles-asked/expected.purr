@@ -1,0 +1,219 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "obstacles-asked"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component AManhole
+{
+    Entity Hinge;
+    int Steps = 0;
+}
+
+// On an obstacle a component of an Actor's makes, which is an entity of its own and that Actor's child: the component whose
+// place and size it has, where on it at a scale of 1, and the one that says whether it cuts and as what. Form is 1 for a
+// box that a Nav Modifier has round the component, and 2 for the one it has where its Actor has no collision. Fits is off
+// once what it's of changed, which a tick does before the NavMeshes are cut
+[Before(Navigation.ObstacleStages.Cut)]
+component UnrealCut { Entity Of; float3 At; quaternion Turn = quaternion.identity; Entity By; int Form; bool Fits; }
+
+// ...and on one of what's solid, which cuts while it blocks a Pawn or a Vehicle: which of the two it does
+[Before(Navigation.ObstacleStages.Cut)]
+component UnrealSolid { long Blocks; }
+
+// One as its component is now. One that just spawned doesn't fit yet, as its Actor's first lines ran before it was there
+[Stage(Navigation.ObstacleStages.Cut, -1)]
+system UnrealFitCut(mut UnrealCut cut, Navigation.Obstacle obstacle, mut Transform place, World world)
+{
+    if (cut.Fits) return;
+    cut.Fits = true;
+    if (world.Has<USceneComponent>(cut.Of))
+    {
+        var spot = UnrealOnActor(world, cut.Of);
+        mut float3 scale = spot.scale;
+        if (obstacle.shape == Navigation.ObstacleShape.Ball) // As big as its shortest axis has it
+        {
+            float3 whole = UnrealStandsAt(world, world.Parent(this), UnrealStands { }).scale;
+            float3 by = Math.Abs(whole * scale);
+            scale = UnrealBy(float3(Math.Min(by.x, Math.Min(by.y, by.z))), whole);
+        }
+        place.localPosition = spot.at + Math.Rotate(spot.turn, spot.scale * cut.At);
+        place.localRotation = Math.Normalize(Math.Mul(spot.turn, cut.Turn));
+        place.localScale = scale;
+    }
+}
+
+// Each that an Actor has
+void UnrealFitCuts(mut World world, Entity on)
+{
+    for (var one = world.FirstChild(on); one != default; one = world.NextSibling(one))
+        if (world.Has<UnrealCut>(one)) world.Edit<UnrealCut>(one, its) { its.Fits = false; }
+}
+
+[Tick]
+system AManhole_Work(mut AManhole self, mut Transform purrPlace, mut World purrWorld)
+{
+    Entity purrMe = this;
+    int purrWas1 = self.Steps;
+    self.Steps++;
+    switch (purrWas1)
+    {
+        case 2:
+            AManhole_Ask("shut");
+            UnrealPutTurn(purrWorld, self.Hinge, UnrealRotator(float3(0, 90, 0)));
+            break;
+        case 5:
+            AManhole_Ask("swung open");
+            UnrealPutTurn(purrWorld, self.Hinge, UnrealRotator(float3(0)));
+            break;
+        case 8:
+            AManhole_Ask("shut again");
+            purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), UnrealRotator(float3(0, 90, 0)));
+            break;
+        case 11:
+            AManhole_Ask("the frame turned");
+            purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), UnrealRotator(float3(0)));
+            purrPlace.localScale = float3(1, 0.5, 1);
+            break;
+        case 14:
+            AManhole_Ask("half as wide");
+            purrMe.Destroy();
+            break;
+        default:
+            break;
+    }
+}
+
+void AManhole_Ask(string What)
+{
+    mut List<float3> Corners = default;
+    Navigation.PathStatus Way = UnrealBakedPath(default, float3(100, 500, 0), float3(700, 500, 0), Corners, -1);
+    Debug.Log($"{What}: {((Way == Navigation.PathStatus.Complete) ? "there" : "no way")}");
+}
+
+// A component of an Actor's the code names, on an entity of its own that is its Actor's child: `Which` of its Actor's it is, and
+// its place on the one it's attached to, none for its Actor's root. `Kept` says why its place isn't code's to set: 1 it's the
+// root itself, 2 it carries what stays where it is.
+component USceneComponent { long Which; Entity On; float3 At; quaternion Turn = quaternion.identity; float3 Scale = float3(1, 1, 1); int Kept; }
+
+struct UnrealSpot { float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); }
+
+// One's place on the Actor, whose own scale isn't in it
+UnrealSpot UnrealOnActor(World world, Entity e)
+{
+    var its = world.Get<USceneComponent>(e);
+    mut var on = UnrealSpot { at = its.At, turn = its.Turn, scale = its.Scale };
+    mut Entity up = its.On;
+    while (world.TryGet<USceneComponent>(up, out var above))
+    {
+        on.at = above.At + Math.Rotate(above.Turn, above.Scale * on.at);
+        on.turn = Math.Mul(above.Turn, on.turn);
+        on.scale = above.Scale * on.scale;
+        up = above.On;
+    }
+    return on;
+}
+
+// ...and in the level
+UnrealSpot UnrealSpotOf(World world, Entity e, UnrealStands self)
+{
+    _ = world.Get<USceneComponent>(Expected(e, "A component's place was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
+    var by = UnrealStandsAt(world, world.Parent(e), self);
+    var on = UnrealOnActor(world, e);
+    return UnrealSpot { at = by.at + Math.Rotate(by.turn, by.scale * on.at), turn = Math.Normalize(Math.Mul(by.turn, on.turn)), scale = by.scale * on.scale };
+}
+
+Entity UnrealPlaced(World world, Entity e) { return world.TryGet<USceneComponent>(e, out var its) && its.Kept == 1 ? default : e; }
+
+// ...and on what it's attached to
+UnrealSpot UnrealPlaceOf(World world, Entity e)
+{
+    var its = world.Get<USceneComponent>(Expected(UnrealPlaced(world, e), "Where a component is on what it's attached to was asked of one that has no such place in the match: a null one, or its Actor's root (GetActorLocation says where that is)."));
+    return UnrealSpot { at = its.At, turn = its.Turn, scale = its.Scale };
+}
+
+Entity UnrealMovable(World world, Entity e) { return world.TryGet<USceneComponent>(e, out var its) && its.Kept != 0 ? default : e; }
+
+bool UnrealIsPlace(float3 v) { return Math.Abs(v.x) < 1000000000 && Math.Abs(v.y) < 1000000000 && Math.Abs(v.z) < 1000000000; } // And no number is not
+
+void UnrealPutOn(mut World world, Entity e, UnrealSpot to)
+{
+    var was = world.Get<USceneComponent>(Expected(UnrealMovable(world, e), "A component was moved that the match can't move: a null one, its Actor's root (SetActorLocation and SetActorRotation move that), or one that is or carries a Skeletal Mesh that a Purr Animator plays or that has collision on its bones, a Purr Wheel or a Physics Constraint, which stay where they are on the Actor."));
+    if (!UnrealIsPlace(to.at) || !UnrealIsPlace(to.scale) || !UnrealIsPlace(to.turn.value.xyz) || !(Math.Abs(to.turn.value.w) < 1000000000)) return;
+    if (was.At == to.at && was.Turn.value == to.turn.value && was.Scale == to.scale) return;
+    world.Edit<USceneComponent>(e, now)
+    {
+        now.At = to.at;
+        now.Turn = to.turn;
+        now.Scale = to.scale;
+    }
+    UnrealFitCuts(world, world.Parent(e));
+}
+
+UnrealSpot UnrealWas(World world, Entity e)
+{
+    return world.TryGet<USceneComponent>(e, out var its) ? UnrealSpot { at = its.At, turn = its.Turn, scale = its.Scale } : UnrealSpot { };
+}
+
+// What it's attached to, in the level
+UnrealSpot UnrealAbove(World world, Entity e, UnrealStands self)
+{
+    if (world.TryGet<USceneComponent>(e, out var its) && its.On != default) return UnrealSpotOf(world, its.On, self);
+    var by = UnrealStandsAt(world, world.Parent(e), self);
+    return UnrealSpot { at = by.at, turn = by.turn, scale = by.scale };
+}
+
+float3 UnrealBy(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, b.y == 0 ? 0 : a.y / b.y, b.z == 0 ? 0 : a.z / b.z); }
+
+void UnrealPutAt(mut World world, Entity e, float3 at) { var was = UnrealWas(world, e); UnrealPutOn(world, e, UnrealSpot { at = at, turn = was.turn, scale = was.scale }); }
+void UnrealPutTurn(mut World world, Entity e, quaternion turn) { var was = UnrealWas(world, e); UnrealPutOn(world, e, UnrealSpot { at = was.at, turn = Math.Normalize(turn), scale = was.scale }); }
+void UnrealPutScale(mut World world, Entity e, float3 scale) { var was = UnrealWas(world, e); UnrealPutOn(world, e, UnrealSpot { at = was.at, turn = was.turn, scale = scale }); }
+void UnrealAddAt(mut World world, Entity e, float3 by) { UnrealPutAt(world, e, UnrealWas(world, e).at + by); }
+void UnrealAddTurn(mut World world, Entity e, quaternion by) { UnrealPutTurn(world, e, Math.Mul(by, UnrealWas(world, e).turn)); }
+void UnrealAddLocalAt(mut World world, Entity e, float3 by) { var was = UnrealWas(world, e); UnrealPutAt(world, e, was.at + Math.Rotate(was.turn, by)); }
+void UnrealAddLocalTurn(mut World world, Entity e, quaternion by) { UnrealPutTurn(world, e, Math.Mul(UnrealWas(world, e).turn, by)); }
+
+void UnrealPutWorldAt(mut World world, Entity e, UnrealStands self, float3 at)
+{
+    var above = UnrealAbove(world, e, self);
+    UnrealPutAt(world, e, UnrealBy(Math.Rotate(Math.Inverse(above.turn), at - above.at), above.scale));
+}
+
+void UnrealPutWorldTurn(mut World world, Entity e, UnrealStands self, quaternion turn) { UnrealPutTurn(world, e, Math.Mul(Math.Inverse(UnrealAbove(world, e, self).turn), turn)); }
+void UnrealPutWorldScale(mut World world, Entity e, UnrealStands self, float3 scale) { UnrealPutScale(world, e, UnrealBy(scale, UnrealAbove(world, e, self).scale)); }
+void UnrealAddWorldAt(mut World world, Entity e, UnrealStands self, float3 by) { UnrealPutWorldAt(world, e, self, UnrealSpotOf(world, e, self).at + by); }
+void UnrealAddWorldTurn(mut World world, Entity e, UnrealStands self, quaternion by) { UnrealPutWorldTurn(world, e, self, Math.Mul(by, UnrealSpotOf(world, e, self).turn)); }
+
+// Where an Actor stands: the one whose method asks, as that has left it so far
+struct UnrealStands { Entity who; float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); }
+
+UnrealStands UnrealStandsAt(World world, Entity e, UnrealStands self)
+{
+    if (e != default && e == self.who) return self;
+    if (!world.Has<Transform>(e)) return UnrealStands { };
+    float4x4 on = world.LocalToWorld(e);
+    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealRotationOf(on), scale = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz)) };
+}
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}
+string UnrealAgentNamed(Navigation.AgentType agent)
+{
+    string name = agent.name.ToLower();
+    return name == "none" ? "" : name;
+}
+Navigation.PathStatus UnrealBakedPath(Navigation.AgentType agent, float3 from, float3 to, mut List<float3> corners, int mask)
+{
+    Navigation.PathStatus status = Navigation.BakedPath(UnrealAgentNamed(agent), from.xzy / 100, to.xzy / 100, mask, corners);
+    for (var i = 0; i < corners.count; i++) corners[i] = corners[i].xzy * 100;
+    return status;
+}

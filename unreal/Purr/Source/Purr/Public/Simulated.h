@@ -2,10 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "AI/Navigation/NavAreaBase.h"
+#include "AI/Navigation/NavigationAvoidanceTypes.h"
 #include "CollisionQueryParams.h"
 #include "Engine/HitResult.h"
 #include "GameFramework/Actor.h"
 #include "InputCoreTypes.h"
+#include "NavAreas/NavArea_Null.h"
 #include <coroutine>
 #include <tuple>
 #include <utility>
@@ -390,6 +392,38 @@ struct FMatchNavAgent
 	bool Raycast(const FVector& From, const FVector& To, FVector& Hit, int32 AreaMask = -1) const { return Purr::Outside<bool>(TEXT("FMatchNavigation::Raycast")); }
 };
 
+/** What an FMatchNavObstacle is like. */
+UENUM(BlueprintType)
+enum class EMatchNavShape : uint8
+{
+	Box,
+	Sphere,
+	Capsule
+};
+
+/**
+ * What an Actor blocks of the ground from code, in the Actor's own space: FMatchNavObstacle Crate; Crate.BoxExtent = FVector(60, 60, 50);
+ * FMatchNavigation::SetObstacle(this, Crate). A component does the same with its Dynamic Obstacle setting or a Nav Modifier beside it.
+ */
+USTRUCT(BlueprintType)
+struct FMatchNavObstacle
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") EMatchNavShape Shape = EMatchNavShape::Box;
+	/** Half of a Box's size. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah", meta = (EditCondition = "Shape == EMatchNavShape::Box")) FVector BoxExtent = FVector(32);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah", meta = (EditCondition = "Shape == EMatchNavShape::Sphere")) float SphereRadius = 32;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah", meta = (EditCondition = "Shape == EMatchNavShape::Capsule")) float CapsuleRadius = 22;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah", meta = (EditCondition = "Shape == EMatchNavShape::Capsule")) float CapsuleHalfHeight = 44;
+	/** Its middle, from where the Actor is. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") FVector Center = FVector::ZeroVector;
+	/** What the ground is there: UNavArea_Null is a hole that every path goes round, UNavArea_Obstacle is crossed where there's no other way, and any other costs what that does. With none it blocks nothing. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") TSubclassOf<UNavArea> AreaClass = UNavArea_Null::StaticClass();
+	/** Whether the ground under it is blocked too, where those who walk there are too tall for it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") bool bIncludeAgentHeight = true;
+};
+
 /**
  * Paths over the ground that the level's Nav Mesh Bounds Volumes have made in the editor: FMatchNavigation::FindPath(From, To, Corners). There's nothing
  * to add to the level, and every machine gets the same path, to the bit. An AreaMask has a bit for each area it may walk, and -1 is every one.
@@ -409,8 +443,16 @@ struct FMatchNavigation
 	/**
 	 * Gives an Actor ground made in simulated code, in the Actor's own space, from the next tick on: FMatchNavigation::SetGround(this, FMatchNavMesh::FromMesh(Floor)).
 	 * It goes where the Actor does and with it, and a Purr Path Following and the calls above walk it as they do the level's. An empty one takes away what it had.
+	 * Radius is of those who walk it: what blocks the ground there is passed by that far.
 	 */
-	static void SetGround(ASimulatedActor* Actor, const FMatchNavMesh& Ground) { Purr::OnlySimulated(TEXT("FMatchNavigation::SetGround")); }
+	static void SetGround(ASimulatedActor* Actor, const FMatchNavMesh& Ground, float Radius = 50) { Purr::OnlySimulated(TEXT("FMatchNavigation::SetGround")); }
+	/**
+	 * Blocks the ground where an Actor is, as long as it's there: a crate set down, a wall just built. Every path goes round it, and it goes where the Actor does.
+	 * An Actor has one, and another takes its place. The level's NavMesh needs its Runtime Generation set to Dynamic Modifiers Only or Dynamic.
+	 */
+	static void SetObstacle(ASimulatedActor* Actor, const FMatchNavObstacle& Obstacle) { Purr::OnlySimulated(TEXT("FMatchNavigation::SetObstacle")); }
+	/** Takes away what SetObstacle gave it. */
+	static void RemoveObstacle(ASimulatedActor* Actor) { Purr::OnlySimulated(TEXT("FMatchNavigation::RemoveObstacle")); }
 };
 
 /** The path of an FPurrWay: in the space of the ground it's on, in meters and with Y up. */
@@ -438,6 +480,7 @@ struct FPurrWay
 	void WalksFor(FName Agent, float Radius, float Height) { Purr::OnlySimulated(TEXT("FPurrWay::WalksFor")); }
 	void WalksOver(int32 AreaMask) { Purr::OnlySimulated(TEXT("FPurrWay::WalksOver")); }
 	void Sends(const FVector& To) { Purr::OnlySimulated(TEXT("FPurrWay::Sends")); }
+	void SetsOff(bool bAnew) { Purr::OnlySimulated(TEXT("FPurrWay::SetsOff")); }
 	/** Takes it on from where its Actor's feet are: false where there's no ground under it, or no way. */
 	bool Heads(const FVector& Feet, float Height, float Near) { return Purr::Outside<bool>(TEXT("FPurrWay::Heads")); }
 	FVector NextPoint() const { return Purr::Outside<FVector>(TEXT("FPurrWay::NextPoint")); }
@@ -663,6 +706,7 @@ namespace Purr
 		else if constexpr (std::is_same_v<T, FQuat>) To.Add(FQuat4f(Value));
 		else if constexpr (std::is_same_v<T, FRotator>) To.Add(FVector3f(Value.Pitch, Value.Yaw, Value.Roll));
 		else if constexpr (std::is_same_v<T, FPlayerID>) To.Add(Value.Number);
+		else if constexpr (std::is_same_v<T, FNavAvoidanceMask>) To.Add(Value.Packed);
 		else if constexpr (std::is_same_v<T, FString> || std::is_same_v<T, FName>) PackText(To, Value);
 		else if constexpr (requires { typename T::InterfaceType; }) PackInterface(To, Value.GetObject());
 		else if constexpr (requires { typename std::remove_pointer_t<T>::UClassType; Value->_getUObject(); }) PackInterface(To, Value ? Value->_getUObject() : nullptr);
@@ -671,7 +715,7 @@ namespace Purr
 		{
 			static_assert(!std::is_same_v<FItem, FString> && !std::is_same_v<FItem, FName>, "A command can't take a TArray of FString or FName. Send one, or a command for each");
 			if constexpr (bUnreals<FItem>) PackStructs(To, *TBaseStructure<FItem>::Get(), Value.GetData(), Value.Num(), sizeof(FItem));
-			else if constexpr (!std::is_same_v<FItem, FPlayerID> && !bCurve<FItem> && requires { FItem::StaticStruct(); })
+			else if constexpr (!std::is_same_v<FItem, FPlayerID> && !std::is_same_v<FItem, FNavAvoidanceMask> && !bCurve<FItem> && requires { FItem::StaticStruct(); })
 			{
 				PackStructs(To, *FItem::StaticStruct(), Value.GetData(), Value.Num(), sizeof(FItem));
 			}
@@ -777,6 +821,15 @@ namespace Purr
 	inline FVector CapsuleOf(const AActor* Actor) { return Outside<FVector>(TEXT("Purr::CapsuleOf")); }
 	/** Says why a UPurrPathFollowing has no way: the match's ground, and how far off it stands. */
 	inline void SayNoWay(FName Agent, int32 AreaMask, const FVector& Feet, const FVector& To) { OnlySimulated(TEXT("Purr::SayNoWay")); }
+	/** What a character that goes at Velocity goes at to pass by the others: UPurrCharacterMovement's. Across: the normal of the plane it's held to, or zero. Weight: how much it leaves to the others, all of it with 1. */
+	inline FVector GoAround(const FVector& Velocity, const FVector& Across, float Weight) { return Outside<FVector>(TEXT("Purr::GoAround")); }
+	/** The avoidance groups of a UPurrCharacterMovement, a bit each. */
+	inline FNavAvoidanceMask Groups(int32 Packed)
+	{
+		FNavAvoidanceMask Its;
+		Its.Packed = Packed;
+		return Its;
+	}
 	/** Pushes the body this Actor's capsule is beside, that way: UPurrCharacterMovement's, whose push factors it takes. bGoes: it did the tick before. */
 	inline void PushBeside(const FVector& Way, bool bGoes, float Initial, float Force, bool bScaledToMass, bool bUsingZOffset, float PointZOffsetFactor) { OnlySimulated(TEXT("Purr::PushBeside")); }
 }
@@ -799,6 +852,8 @@ public:
 	/** In Play, what the match wouldn't take from Details is greyed there. */
 	virtual bool CanEditChange(const FProperty* InProperty) const override;
 	virtual bool CanEditChangeComponent(const UActorComponent* Component, const FProperty* InProperty) const override;
+	/** What the match blocks the ground with by itself isn't built into the level's NavMesh. */
+	virtual bool IsComponentRelevantForNavigation(UActorComponent* Component) const override;
 #endif
 
 	/** Whose it is. FPlayerID() for nobody's. */

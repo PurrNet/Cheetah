@@ -55,11 +55,18 @@ typedef struct given_handed {
     bool valued; // Some call passes one that is nobody's: a copy
 } given_handed;
 
+// A `mut` parameter that some call passes a place in the caller's own component: `Add(bag.slots)`
+typedef struct given_lent {
+    const decl *of;
+    int arg;
+} given_lent;
+
 struct given_code {
     decl *code;
     stmt **body;
     VEC(given_need) needs;
     VEC(given_handed) handed;
+    VEC(given_lent) lent;
     VEC(expr *) calls;          // Every call in its text of a function there's a given_code for
     VEC(given_code *) callers;
     VEC(given_code *) alike;     // The other functions of its name
@@ -2458,6 +2465,33 @@ static void given_hand_changes(given_codes *line, const given_code *code, given_
     if (more) given_queue(line, to);
 }
 
+// What a call passes `to` to change may be in the very component `to` is given to read, and it would read a copy, as it was
+// before the call: it's given the component itself. `to` hands it on in the same way
+static void given_lend(given_codes *line, const given_code *code, const expr *call, given_code *to)
+{
+    if (given_in(call)->entity || given_in(call)->held || to->code->is_async) return;
+    for (int i = 0; i < to->code->params.count; i++) {
+        const int at = to->code->params.items[i].mode == PARAM_MUT ? given_argument(call, to, i) : -1;
+        const expr *place = at < 0 ? NULL : call->args.items[at];
+        const decl *of = NULL;
+        const bool inside = place && (place->kind == E_MEMBER || place->kind == E_INDEX);
+        while (place && (place->kind == E_MEMBER || place->kind == E_INDEX)) place = place->object;
+        if (!place || place->kind != E_NAME) continue;
+        for (int k = 0; k < code->lent.count && !of; k++)
+            if (str_eq(code->code->params.items[code->lent.items[k].arg].name, place->name)) of = code->lent.items[k].of;
+        for (int k = 0; k < code->needs.count && inside && !of; k++) {
+            const given_need *need = &code->needs.items[k];
+            if (need->kind == GIVEN_COMPONENT && !need->fixed && str_eq(need->as.name, place->name)) of = need->of;
+        }
+        bool known = !of;
+        for (int k = 0; k < to->lent.count && !known; k++) known = to->lent.items[k].arg == i && to->lent.items[k].of == of;
+        if (known) continue;
+        const given_lent lent = {.of = of, .arg = i};
+        vec_push(to->lent, lent);
+        given_queue(line, to);
+    }
+}
+
 // Goes through the codes in `line`, and their callers while they come to need more. The first `all` are every one there
 // is, whose callers hear of what they needed to begin with
 static void given_settle(checker *c, given_codes *line, const int all)
@@ -2473,6 +2507,15 @@ static void given_settle(checker *c, given_codes *line, const int all)
         for (int k = 0; k < code->calls.count; k++) {
             given_code *to = given_in(code->calls.items[k])->callee;
             if (to) given_hand_changes(line, code, to);
+            if (to) given_lend(line, code, code->calls.items[k], to);
+        }
+        for (int k = 0; k < code->lent.count; k++) {
+            for (int n = 0; n < code->needs.count; n++) {
+                given_need *need = &code->needs.items[n];
+                if (need->kind != GIVEN_COMPONENT || need->fixed || need->of != code->lent.items[k].of || need->as.mode != PARAM_READ) continue;
+                need->as.mode = PARAM_MUT;
+                more = true;
+            }
         }
         for (int k = 0; k < code->overloads.count; k++) {
             given_code *other = code->overloads.items[k];

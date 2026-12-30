@@ -54,8 +54,8 @@ refused before Play, at its line, with what to write. This page is for what you 
 - **Physics isn't your engine's own.** The match steps Box3D, which gives every machine the same result. Weights, friction
   and stacking feel close to your engine's and aren't equal to them: tune by playing. [Physics](physics.md) has the
   differences.
-- **Agents don't steer round each other.** They [walk where they're sent](navigation.md#an-agent), through one another. The
-  ground is as it was baked, and links between pieces of it aren't walked.
+- **[Agents](navigation.md#an-agent) don't walk links** between pieces of ground. They do go around each other and around
+  [obstacles](navigation.md#doors-and-crates).
 - **The match can slow down and pause, and can't run faster** than real time.
 
 :::unity
@@ -63,6 +63,7 @@ refused before Play, at its line, with what to write. This page is for what you 
 
 - Unity's own `NavMeshAgent`, `Rigidbody` and joints move only this machine's copy of an object. For what the match moves, use
   the package's components, such as `PurrNavMeshAgent`, `PurrRigidbody` and its joints.
+- A `NavMeshObstacle` on a `Rigidbody` of Unity's own isn't in the match. Use a `PurrRigidbody` there.
 - A terrain's trees have no colliders in the match. Put colliders on objects of their own.
 - Tiles changed by code while the game runs don't change a tilemap's colliders in the match. Make each tile that can
   break or appear a prefab with a simulated class and a collider, and destroy or spawn it.
@@ -77,6 +78,9 @@ refused before Play, at its line, with what to write. This page is for what you 
   `PackedScene` and free it when done ([Scenes](scene-loads.md)).
 - `WorldBoundaryShape3D` and `SeparationRayShape3D` are refused. A wide flat box does a floor's work.
 - A concave or height map shape is for a `StaticBody3D`, not for a body that moves.
+- Agents do go around a [`NavigationObstacle3D`](navigation.md#doors-and-crates), and it can cut a hole in the ground. The rest of
+  a `NavigationRegion3D` is as it was baked in the editor. For a level made in code,
+  [your code gives the ground](navigation.md#ground-your-code-gives).
 :::
 
 :::web
@@ -100,6 +104,8 @@ refused before Play, at its line, with what to write. This page is for what you 
   maps works with it.
 - **Purr Character Movement walks, jumps and falls.** It doesn't swim or fly, and `ACharacter` itself isn't simulated: put
   its Mesh and Animation Blueprint on a simulated Actor.
+- **Characters go around each other by Use RVOAvoidance.** Detour Crowd (`UCrowdFollowingComponent`) isn't simulated: tick
+  [Use RVOAvoidance](navigation.md#going-around-each-other) instead.
 - A World Partition level is in the match whole. The match doesn't stream it by distance.
 - One local player a machine: no split screen.
 - Simulated C++ takes no pointers to values, `TOptional`, `TFunction`, or templates of your own.

@@ -1,0 +1,286 @@
+// Components added, taken away, set and edited in one run, as numbers drawn from Board.seed say, and all that the run sees
+// of them held against a model: a Board of plain lists that is told of each change too. Each tick changes five entities,
+// the last two of them made in the run, and the next tick looks at what came of it. added_random_test.c gives the seeds.
+component Alpha { int n; }
+[Sparse] component Beta { int n; }
+component Gamma { int n; string name; List<int> all; }
+component Still { int id; }
+singleton Board
+{
+    int seed;
+    int step;
+    int checks;
+    int bad;                        // The checks that didn't hold, and the first of them: the tick, and the place and its look
+    int firstBad;
+    int firstWhat;
+    List<Entity> on;
+    // By entity and component: what its row has as the run starts, what the run has added (state 1, 2 once it took that away
+    // again), and the last thing it asked for (1 an Add, 2 a Remove), which is what the row has after the tick
+    List<int> rowHas;
+    List<int> rowVal;
+    List<int> state;
+    List<int> val;
+    List<int> last;
+}
+scene Main { }
+int Next(mut Board board, int below)
+{
+    board.seed = (board.seed * 1103515245 + 12345) & 2147483647;
+    return (board.seed >> 8) % below;
+}
+void Check(mut Board board, bool held, int what)
+{
+    board.checks++;
+    if (held) return;
+    if (board.bad == 0) { board.firstBad = board.step; board.firstWhat = what; }
+    board.bad++;
+}
+Gamma GammaOf(int n)
+{
+    mut var g = Gamma { n = n, name = $"v{n}" };
+    for (var i = 0; i < n % 5; i++) g.all.Add(n + i);
+    return g;
+}
+Alpha AlphaOf(int n) { return Alpha { n = n }; }
+Beta BetaOf(int n) { return Beta { n = n }; }
+bool IsAlpha(Alpha a, int n) { return a.n == n; }
+bool IsBeta(Beta a, int n) { return a.n == n; }
+bool IsGamma(Gamma g, int n)
+{
+    if (g.n != n || g.name != $"v{n}" || g.all.count != n % 5) return false;
+    for (var i = 0; i < n % 5; i++) if (g.all[i] != n + i) return false;
+    return true;
+}
+// What the run sees of it: -1 for none
+int Seen(Board board, int at) { return board.state[at] == 1 ? board.val[at] : board.state[at] == 2 ? -1 : board.rowHas[at] == 1 ? board.rowVal[at] : -1; }
+int Ends(Board board, int at) { return board.last[at] == 1 ? board.val[at] : board.last[at] == 2 ? -1 : board.rowHas[at] == 1 ? board.rowVal[at] : -1; }
+void Changed(mut Board board, int at, int v)
+{
+    if (board.state[at] == 1) board.val[at] = v;
+    else if (board.state[at] == 0 && board.rowHas[at] == 1) board.rowVal[at] = v;
+}
+void Added(mut Board board, int at, int v) { board.state[at] = 1; board.val[at] = v; board.last[at] = 1; }
+void Removed(mut Board board, int at) { if (board.state[at] == 1) board.state[at] = 2; board.last[at] = 2; }
+
+
+void RaiseAlpha(int v) given (mut Alpha value) { value.n = v; }
+void ArmAlpha(Entity on, int v) { on.Add(AlphaOf(v)); }
+bool HasAlpha() given (World world, Entity self) { return world.Has<Alpha>(self); }
+int NAlpha() given (Alpha self) { return self.n; }
+void LookAlpha(mut Board board, World world, Entity on, int at)
+{
+    int want = Seen(board, at);
+    Check(board, world.Has<Alpha>(on) == (want >= 0), at * 100 + 1);
+    Check(board, world.TryGet<Alpha>(on, out var tried) == (want >= 0), at * 100 + 2);
+    if (want >= 0)
+    {
+        Check(board, IsAlpha(tried, want), at * 100 + 3);
+        Check(board, IsAlpha(world.Get<Alpha>(on), want), at * 100 + 4);
+        Check(board, NAlpha() at Entity<Alpha>(on) == want, at * 100 + 5);
+    }
+    else Check(board, !world.Exists(Entity<Alpha>(on)), at * 100 + 6);
+    Check(board, HasAlpha() at on == (want >= 0), at * 100 + 7);
+}
+void DoAlpha(mut Board board, mut World world, Entity on, int at, int op, int v)
+{
+    switch (op)
+    {
+        case 0: on.Add(AlphaOf(v)); Added(board, at, v); break;
+        case 1: ArmAlpha(on, v); Added(board, at, v); break;
+        case 2: on.Remove(Alpha); Removed(board, at); break;
+        case 3: world.Edit<Alpha>(on, value) { value.n = v; } Changed(board, at, v); break;
+        case 4: if (Seen(board, at) >= 0) { world.Set<Alpha>(on, AlphaOf(v)); Changed(board, at, v); } break;
+        case 5: RaiseAlpha(v) at Entity<Alpha>(on); Changed(board, at, v); break;
+        case 6: if (!world.Has<Alpha>(on)) { on.Add(AlphaOf(v)); Added(board, at, v); } break;
+        case 7: // Through an entity that must have it: nothing where it has none
+        {
+            Entity<Alpha> typed = Entity<Alpha>(on);
+            bool some = Seen(board, at) >= 0;
+            typed.Add(AlphaOf(v));
+            if (some) Added(board, at, v);
+            break;
+        }
+        case 8:
+        {
+            Entity<Alpha> typed = Entity<Alpha>(on);
+            bool some = Seen(board, at) >= 0;
+            typed.Remove(Alpha);
+            if (some) Removed(board, at);
+            break;
+        }
+        case 9: // Several at once, and one changed right away
+            for (var i = 0; i < 3; i++) { on.Add(AlphaOf(v + i)); world.Edit<Alpha>(on, value) { value.n += 0; } }
+            Added(board, at, v + 2);
+            break;
+        default: LookAlpha(board, world, on, at); break;
+    }
+}
+
+void RaiseBeta(int v) given (mut Beta value) { value.n = v; }
+void ArmBeta(Entity on, int v) { on.Add(BetaOf(v)); }
+bool HasBeta() given (World world, Entity self) { return world.Has<Beta>(self); }
+int NBeta() given (Beta self) { return self.n; }
+void LookBeta(mut Board board, World world, Entity on, int at)
+{
+    int want = Seen(board, at);
+    Check(board, world.Has<Beta>(on) == (want >= 0), at * 100 + 1);
+    Check(board, world.TryGet<Beta>(on, out var tried) == (want >= 0), at * 100 + 2);
+    if (want >= 0)
+    {
+        Check(board, IsBeta(tried, want), at * 100 + 3);
+        Check(board, IsBeta(world.Get<Beta>(on), want), at * 100 + 4);
+        Check(board, NBeta() at Entity<Beta>(on) == want, at * 100 + 5);
+    }
+    else Check(board, !world.Exists(Entity<Beta>(on)), at * 100 + 6);
+    Check(board, HasBeta() at on == (want >= 0), at * 100 + 7);
+}
+void DoBeta(mut Board board, mut World world, Entity on, int at, int op, int v)
+{
+    switch (op)
+    {
+        case 0: on.Add(BetaOf(v)); Added(board, at, v); break;
+        case 1: ArmBeta(on, v); Added(board, at, v); break;
+        case 2: on.Remove(Beta); Removed(board, at); break;
+        case 3: world.Edit<Beta>(on, value) { value.n = v; } Changed(board, at, v); break;
+        case 4: if (Seen(board, at) >= 0) { world.Set<Beta>(on, BetaOf(v)); Changed(board, at, v); } break;
+        case 5: RaiseBeta(v) at Entity<Beta>(on); Changed(board, at, v); break;
+        case 6: if (!world.Has<Beta>(on)) { on.Add(BetaOf(v)); Added(board, at, v); } break;
+        case 7: // Through an entity that must have it: nothing where it has none
+        {
+            Entity<Beta> typed = Entity<Beta>(on);
+            bool some = Seen(board, at) >= 0;
+            typed.Add(BetaOf(v));
+            if (some) Added(board, at, v);
+            break;
+        }
+        case 8:
+        {
+            Entity<Beta> typed = Entity<Beta>(on);
+            bool some = Seen(board, at) >= 0;
+            typed.Remove(Beta);
+            if (some) Removed(board, at);
+            break;
+        }
+        case 9: // Several at once, and one changed right away
+            for (var i = 0; i < 3; i++) { on.Add(BetaOf(v + i)); world.Edit<Beta>(on, value) { value.n += 0; } }
+            Added(board, at, v + 2);
+            break;
+        default: LookBeta(board, world, on, at); break;
+    }
+}
+
+void RaiseGamma(int v) given (mut Gamma value) { value.n = v; value.name = $"v{v}"; value.all.Clear(); for (var i = 0; i < v % 5; i++) value.all.Add(v + i); }
+void ArmGamma(Entity on, int v) { on.Add(GammaOf(v)); }
+bool HasGamma() given (World world, Entity self) { return world.Has<Gamma>(self); }
+int NGamma() given (Gamma self) { return self.n; }
+void LookGamma(mut Board board, World world, Entity on, int at)
+{
+    int want = Seen(board, at);
+    Check(board, world.Has<Gamma>(on) == (want >= 0), at * 100 + 1);
+    Check(board, world.TryGet<Gamma>(on, out var tried) == (want >= 0), at * 100 + 2);
+    if (want >= 0)
+    {
+        Check(board, IsGamma(tried, want), at * 100 + 3);
+        Check(board, IsGamma(world.Get<Gamma>(on), want), at * 100 + 4);
+        Check(board, NGamma() at Entity<Gamma>(on) == want, at * 100 + 5);
+    }
+    else Check(board, !world.Exists(Entity<Gamma>(on)), at * 100 + 6);
+    Check(board, HasGamma() at on == (want >= 0), at * 100 + 7);
+}
+void DoGamma(mut Board board, mut World world, Entity on, int at, int op, int v)
+{
+    switch (op)
+    {
+        case 0: on.Add(GammaOf(v)); Added(board, at, v); break;
+        case 1: ArmGamma(on, v); Added(board, at, v); break;
+        case 2: on.Remove(Gamma); Removed(board, at); break;
+        case 3: world.Edit<Gamma>(on, value) { value.n = v; value.name = $"v{v}"; value.all.Clear(); for (var i = 0; i < v % 5; i++) value.all.Add(v + i); } Changed(board, at, v); break;
+        case 4: if (Seen(board, at) >= 0) { world.Set<Gamma>(on, GammaOf(v)); Changed(board, at, v); } break;
+        case 5: RaiseGamma(v) at Entity<Gamma>(on); Changed(board, at, v); break;
+        case 6: if (!world.Has<Gamma>(on)) { on.Add(GammaOf(v)); Added(board, at, v); } break;
+        case 7: // Through an entity that must have it: nothing where it has none
+        {
+            Entity<Gamma> typed = Entity<Gamma>(on);
+            bool some = Seen(board, at) >= 0;
+            typed.Add(GammaOf(v));
+            if (some) Added(board, at, v);
+            break;
+        }
+        case 8:
+        {
+            Entity<Gamma> typed = Entity<Gamma>(on);
+            bool some = Seen(board, at) >= 0;
+            typed.Remove(Gamma);
+            if (some) Removed(board, at);
+            break;
+        }
+        case 9: // Several at once, and one changed right away
+            for (var i = 0; i < 3; i++) { on.Add(GammaOf(v + i)); world.Edit<Gamma>(on, value) { value.n += 0; } }
+            Added(board, at, v + 2);
+            break;
+        default: LookGamma(board, world, on, at); break;
+    }
+}
+
+void Do(mut Board board, mut World world, int e, int k, int op, int v)
+{
+    var on = board.on[e];
+    if (k == 0) DoAlpha(board, world, on, e * 3, op, v);
+    else if (k == 1) DoBeta(board, world, on, e * 3 + 1, op, v);
+    else DoGamma(board, world, on, e * 3 + 2, op, v);
+}
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    if (board.seed == 0) board.seed = 77;
+}
+void Row(mut Board board, int at, int v) { board.rowHas[at] = v >= 0 ? 1 : 0; board.rowVal[at] = v; }
+[Tick]
+system Play(mut Board board, mut World world, with Main)
+{
+    board.step++;
+    if (board.step == 1)
+    {
+        for (var i = 0; i < 15; i++) { board.rowHas.Add(0); board.rowVal.Add(-1); board.state.Add(0); board.val.Add(0); board.last.Add(0); }
+        board.on.Add(Spawn(Still { id = 0 }));
+        board.on.Add(Spawn(Still { id = 1 }, AlphaOf(3), GammaOf(8)));
+        board.on.Add(Spawn(Still { id = 2 }, AlphaOf(4), BetaOf(5), GammaOf(6)));
+        Row(board, 3, 3); Row(board, 5, 8); Row(board, 6, 4); Row(board, 7, 5); Row(board, 8, 6);
+    }
+    else
+    {
+        // What the rows have now is what the changes came to
+        for (var e = 0; e < 5; e++)
+        {
+            for (var k = 0; k < 3; k++)
+            {
+                var at = e * 3 + k;
+                Row(board, at, Ends(board, at));
+                board.state[at] = 0;
+                board.last[at] = 0;
+            }
+            LookAlpha(board, world, board.on[e], e * 3);
+            LookBeta(board, world, board.on[e], e * 3 + 1);
+            LookGamma(board, world, board.on[e], e * 3 + 2);
+        }
+        for (var e = 3; e < 5; e++) board.on[e].Destroy();
+        board.on.RemoveAt(4);
+        board.on.RemoveAt(3);
+    }
+    // Two the run makes
+    var a = Next(board, 40);
+    board.on.Add(Spawn(Still { id = 3 }, BetaOf(a)));
+    Row(board, 9, -1); Row(board, 10, a); Row(board, 11, -1);
+    board.on.Add(Spawn(AlphaOf(a + 1), GammaOf(a + 2)));
+    Row(board, 12, a + 1); Row(board, 13, -1); Row(board, 14, a + 2);
+    var ops = Next(board, 4) == 0 ? Next(board, 200) : Next(board, 14);
+    for (var i = 0; i < ops; i++)
+    {
+        var e = Next(board, 5);
+        var k = Next(board, 3);
+        var op = Next(board, 13);
+        var v = Next(board, 1000);
+        Do(board, world, e, k, op, v);
+        if (Next(board, 3) == 0) Do(board, world, Next(board, 5), k, 12, 0);
+    }
+    for (var e = 0; e < 5; e++) for (var k = 0; k < 3; k++) Do(board, world, e, k, 12, 0);
+}
