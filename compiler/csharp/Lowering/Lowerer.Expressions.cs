@@ -24,9 +24,15 @@ namespace PurrNet.Cheetah.CSharp
         // `^n` of `items[^n]` as the number it is: `items.count - n`
         string FromEnd(ElementAccessExpressionSyntax el)
         {
-            var back = Strip(((PrefixUnaryExpressionSyntax)Strip(el.ArgumentList.Arguments[0].Expression)).Operand);
             var type = model.GetTypeInfo(el.Expression).Type;
-            return Listed(el.Expression) + (IsText(type) || IsBuilder(type) ? ".length" : ".count") + " - " + (back is LiteralExpressionSyntax || back is IdentifierNameSyntax ? Expression(back) : "(" + Expression(back) + ")");
+            return CountedBack(Listed(el.Expression) + (IsText(type) || IsBuilder(type) ? ".length" : ".count"), ((PrefixUnaryExpressionSyntax)Strip(el.ArgumentList.Arguments[0].Expression)).Operand);
+        }
+
+        // `length - n`. C# works out n first, which may be a call that adds to the list: `-(n) + length`
+        string CountedBack(string length, ExpressionSyntax n)
+        {
+            string by = Strip(n) is LiteralExpressionSyntax || Strip(n) is IdentifierNameSyntax ? Expression(Strip(n)) : "(" + Expression(Strip(n)) + ")";
+            return Calm(n) ? length + " - " + by : "-" + by + " + " + length;
         }
 
         // An expression as its place's type

@@ -105,7 +105,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (steady(index))
                         return on + "[" + Expression(index) + "]";
                     string kept = FormLocal(index, name + "Index");
-                    string counted = index is PrefixUnaryExpressionSyntax back && back.IsKind(SyntaxKind.IndexExpression) ? on + ".count - " + Expression(back.Operand) : Expression(index);
+                    string counted = index is PrefixUnaryExpressionSyntax back && back.IsKind(SyntaxKind.IndexExpression) ? CountedBack(on + ".count", back.Operand) : Expression(index);
                     hoisted.Add("var " + kept + " = " + counted + ";");
                     return on + "[" + kept + "]";
                 case MemberAccessExpressionSyntax m when model.GetSymbolInfo(m).Symbol is IFieldSymbol { IsStatic: false } f && f.DeclaringSyntaxReferences.Length > 0 && !IsIdentity(f.ContainingType):

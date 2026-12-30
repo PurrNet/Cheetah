@@ -33,9 +33,9 @@ system Gate_Several(mut Gate gate, mut World world)
     {
         otherGate.age += gate.list[0];
     }
-    var at = Gate_Bump(1);
+    var at = -(Gate_Bump(1)) + gate.list.count;
     gate.last = Gate_Bump(2);
-    gate.list[gate.list.count - (at)] = gate.last;
+    gate.list[at] = gate.last;
     var at2 = gate.list[0] % 3;
     gate.last = Gate_Bump(2);
     gate.list[at2] = gate.last;
