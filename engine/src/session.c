@@ -10443,6 +10443,14 @@ static void keep_own_run(purr_client *c, const void *world, const uint32_t to)
     }
 }
 
+// What a CLIENT says of its own run before the groups' sums (OWN_FOLLOWS): how many entities it has, the header, how
+// many ticks and what each announced. The sums get what this leaves of the room there is (settle_own_run): counted
+// apart from what's written, they could come out a byte too long to ever be said, and no repair would come
+static uint32_t own_run_before_sums(const uint32_t ticks, const uint32_t jmask, const uint32_t jcount)
+{
+    return 2u + (ticks > 1u ? varint_size(ticks - 1u) : 0u) + (jmask ? varint_size(jmask) + JOURNAL_DIGEST * jcount : 0u);
+}
+
 // How far its own run goes, and what it came to, before it's first said. To the tick that came out otherwise, as a
 // rule. Soon after another repair, more is likely wrong in the ticks since that one, which this machine can't know
 // before their frames come, each then a repair of its own a round trip long: so it goes on to where the server will be
@@ -10480,8 +10488,7 @@ static bool settle_own_run(purr_client *c, const uint32_t room)
             jcount++;
         }
     }
-    const uint32_t before = 1u + (ticks > 1u ? varint_size(ticks - 1u) : 0u)
-        + (jmask ? varint_size(jmask) + JOURNAL_DIGEST * jcount : 0u);
+    const uint32_t before = own_run_before_sums(ticks, jmask, jcount);
     own->sums.count = room > before ? (room - before) / 2u : 0u;
     own->summed = g->client_changes_sums(own->world, world_at(c, own->from), purr_player_from_index(c->player), &own->sums);
     return own->summed;
@@ -10520,8 +10527,7 @@ static uint32_t say_own_run(purr_client *c, purr_writer *w, const uint32_t room)
     const uint32_t mask_bytes = (own->sums.count + 7u) / 8u;
     const bool sparse = mask_bytes + 2u * nz < 2u * own->sums.count;
     const uint32_t sums_bytes = sparse ? mask_bytes + 2u * nz : 2u * own->sums.count;
-    const uint32_t size = 2u + (ticks > 1u ? varint_size(ticks - 1u) : 0u)
-        + (jmask ? varint_size(jmask) + JOURNAL_DIGEST * jcount : 0u) + sums_bytes;
+    const uint32_t size = own_run_before_sums(ticks, jmask, jcount) + sums_bytes;
     if (size > room || (own->said >= 0.0 && (c->receiving || c->now - own->said < resend_after(c->rtt_ms, c->reliable)))) {
         purr_write_u8(w, OWN_SAID);
         return w->size - at;
