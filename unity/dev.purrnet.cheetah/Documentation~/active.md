@@ -316,6 +316,9 @@ move, the place forgotten. `FindObjectsOfType<PurrRigidbody>()` leaves it out, a
 Both hear the enter again as it comes back touching. An object saved off in a scene or prefab is out of the physics until
 your code turns it on.
 
+Turn an object on and push it in the same method (`shot.SetActive(true);`, then `AddForce` or a velocity on its body), and
+it comes back with that push. A push on an object that stays off does nothing.
+
 A child with a collider and no `PurrRigidbody` of its own is part of the body above it. Turned off, or under an object
 turned off, its collider is out of that body until it is on again, and the body goes on without it.
 

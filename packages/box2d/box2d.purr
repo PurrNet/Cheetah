@@ -155,8 +155,10 @@ component OwnBody { }
 // An entity that is off (Unity's object turned off, `SetActive(false)`): its body is out of the world while it has
 // this. Nothing meets it, no query finds it, nothing moves it, and what it touched stops touching it, which sends
 // Parted. When it's in again it's where its component says, awake and still, as Unity's 2D physics has it, and what it
-// touches starts touching it. While it's out its component says no speed, as Unity's reads none, and a speed written
-// into it then is gone at the step. A body that's `paused` stays out when its entity is on again, until it isn't. On a
+// touches starts touching it. While it's out its component says no speed, as Unity's reads none. It comes and goes at the
+// tick's end, so a body turned on in a tick is in the world from the next, with the speed that tick's code gave it, if it
+// did; a speed written while it stays off is gone a tick later, as a push is (GivePushes). A body that's `paused` stays
+// out when its entity is on again, until it isn't. On a
 // Part, its own shapes are out of its body, which goes on without them (TakePartsOff). An entity that's never off pays
 // nothing for it.
 [Sparse, TickEnd]
@@ -1285,14 +1287,15 @@ singleton Physics
 
     // Where Box2D centers a body's weight, in the body's own frame, as the last
     // step left it: where its shapes' densities and areas put it (Unity's
-    // Rigidbody2D.centerOfMass, read). A kinematic or static body's is its
+    // Rigidbody2D.centerOfMass, read), and of one that was let go since, where
+    // they'll have it. A kinematic or static body's is its
     // place, about which Box2D turns one; so is that of a body Box2D has no such
     // body of yet (its first tick), or whose entity was destroyed since the step.
     // Nothing is worked out for it until it's asked.
     float2 LocalCenterOf(Body body)
     {
         if (body.id == 0 || !Ask()) return float2(0, 0);
-        return BodyCenter(body.id);
+        return BodyCenter(body.id, body.type == BodyType.Dynamic);
     }
 
     // The mass and the inertia about its center Box2D has of a body, as the last step left them: its Weight's
@@ -1526,7 +1529,7 @@ extern void SweepBody(out List<Met> found, long body, float2 at, float angle, fl
 extern void RayPast(out List<Met> found, long body, List<long> shapes, int count, float2 from, float2 to, bool includeSensors);
 
 [NativeName("b2t_body_center")]
-extern float2 BodyCenter(long body);
+extern float2 BodyCenter(long body, bool freed);
 [NativeName("b2t_body_weight")]
 extern float2 BodyWeight(long body);
 [NativeName("b2t_body_shapes_weight")]

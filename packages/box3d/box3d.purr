@@ -495,13 +495,14 @@ singleton Physics
     }
 
     // Where a body's weight is centered, in its own frame: where code put it (`centerOfMass`, with
-    // `automaticCenterOfMass` false), or where Box3D worked it out of its shapes at the last step. The body's origin
-    // where Box3D has no such body yet (Unity's Rigidbody.centerOfMass, read)
+    // `automaticCenterOfMass` false), or where Box3D worked it out of its shapes at the last step, which for a body
+    // that was let go since is where they'll have it. The body's origin where Box3D has no such body yet, and of one
+    // no force moves (Unity's Rigidbody.centerOfMass, read)
     float3 LocalCenterOf(Body body)
     {
         if (!body.automaticCenterOfMass) return body.centerOfMass;
         if (body.id == 0 || !Ready()) return float3(0, 0, 0);
-        return BodyCenter(stamp, body.id);
+        return BodyCenter(stamp, body.id, FreedSince(body) || (body.weighed & 2) != 0);
     }
 
     // The same in the world, where the body's component has it now (Unity's Rigidbody.worldCenterOfMass)
@@ -510,13 +511,20 @@ singleton Physics
         return body.position + Math.Rotate(body.rotation, LocalCenterOf(body));
     }
 
-    // How heavy a body is, as Box3D worked it out of its shapes and `mass` at the last step: 0 for one no force moves
-    // (kinematic, static). Where Box3D has no such body yet, its `mass`, which is 0 where its shapes are to say
+    // Whether code made a body one forces move since the last step, which Box3D takes in at the next
+    bool FreedSince(Body body)
+    {
+        return body.type == BodyType.Dynamic && body.stepType != BodyType.Dynamic;
+    }
+
+    // How heavy a body is: its `mass` where it has one, or what its shapes weighed at the last step. 0 for one no
+    // force moves (kinematic, static), and where its shapes are to say and Box3D has no such body yet
     float MassOf(Body body)
     {
         if (body.type != BodyType.Dynamic) return 0;
-        if (body.id == 0 || !Ready()) return body.mass;
-        return BodyMass(stamp, body.id);
+        if (body.mass > 0) return Math.Clamp(body.mass, 0.0000001, 1000000000);
+        if (body.id == 0 || !Ready()) return 0;
+        return BodyMass(stamp, body.id, FreedSince(body) || (body.weighed & 1) != 0);
     }
 
     // The box along the world's axes around a body's shapes, its parts' too, where its component has it now: what
@@ -1128,10 +1136,10 @@ extern void CastSphereAll(out List<Found> hits, long stamp, in Sphere shape, flo
 extern void CastCapsuleAll(out List<Found> hits, long stamp, in Capsule shape, float3 from, quaternion rotation, float3 to, List<long> gone, int goneCount, List<long> goneShapes, int goneShapeCount, long ignore, bool includeSensors, long queryCategory, long queryMask);
 
 [NativeName("b3t_body_center")]
-extern float3 BodyCenter(long stamp, long body);
+extern float3 BodyCenter(long stamp, long body, bool shapes);
 
 [NativeName("b3t_body_mass")]
-extern float BodyMass(long stamp, long body);
+extern float BodyMass(long stamp, long body, bool shapes);
 
 [NativeName("b3t_body_extent")]
 extern Extent BodyExtent(long stamp, long body, float3 position, quaternion rotation, List<long> goneShapes, int goneShapeCount);
