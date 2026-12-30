@@ -2664,8 +2664,11 @@ func _kept_as(r: Array, type: String) -> String:
 		return r[0]
 	if type == "PackedScene" and r[1] == "Null":   # (0 is the first scene)
 		return "-1"
-	if type == "Array[PackedScene]" and r[1] == "Array[Null]":   # `[null, null]`
-		return r[0].replace("default", "-1")
+	if type == "Array[PackedScene]" and r[1] == "Array[Null]":   # `[null, null]`, or one such list or another
+		var scenes: String = r[0]
+		for list in RegEx.create_from_string("\\[default(, default)*\\]").search_all(r[0]):
+			scenes = scenes.replace(list.get_string(), list.get_string().replace("default", "-1"))
+		return scenes
 	if type in ["int", "float"]:
 		r = _count(r, type)
 		return "int(%s)" % r[0] if type == "int" and r[1] == "float" else r[0]
@@ -2940,6 +2943,9 @@ func _expr(e: Dictionary, target := false) -> Array:
 			elif a[1] != b[1] and (a[1].begins_with("Enum:") or b[1].begins_with("Enum:")):
 				a = _number(a)
 				b = _number(b)
+			elif "Array[Null]" in [a[1], b[1]] and "Array[PackedScene]" in [a[1], b[1]]:   # `scenes if c else [null]`
+				a = [_kept_as(a, "Array[PackedScene]"), "Array[PackedScene]"]
+				b = [_kept_as(b, "Array[PackedScene]"), "Array[PackedScene]"]
 			if (_ahead.size() > from or e.has("data")) and a[0] != "" and b[0] != "" and lower.purr_of_ctx(a[1]) != "":
 				# What a side needs ahead runs only where that side is the one taken
 				var lines_a := _ahead.slice(from, second)
@@ -6619,6 +6625,8 @@ func _handed_itself(a: Dictionary, p_ctx: String, f: Dictionary, given := []) ->
 	var r := expr(a) if given.is_empty() else given
 	if r[0] == "":
 		return r
+	if _runs_code(a):   # (what was read before it stays before it)
+		_put += 1
 	return [_kept_ahead(a, r[0], p_ctx, "handed"), r[1]]
 
 
@@ -6896,14 +6904,18 @@ const _VIEW_GLOBALS := ["str", "print", "prints", "printt", "printerr", "push_wa
 const _VIEW_ASSIGN_OPS := ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="]
 
 
+# Whether the match has the constant `id` of a class, which is not one of this machine's (`const _SPARKS := preload(...)`)
+func _has_const(cls: String, id: String) -> bool:
+	var of := lower.declaring(cls, "consts", id)
+	return of != "" and not lower.shown_const(lower._classes[of].consts[id], of)
+
+
 func _is_sim_member(id: String) -> bool:
 	if info.is_empty():
 		return false
 	if info.fields.has(id) or lower.declaring(info.name, "fields", id) != "":
 		return true
-	if lower.declaring(info.name, "statics", id) != "":
-		return true
-	if lower.declaring(info.name, "consts", id) != "":
+	if lower.declaring(info.name, "statics", id) != "" or _has_const(info.name, id):
 		return true
 	if id == "owner_id":
 		return true
@@ -7024,7 +7036,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 		# Case B: `<Class>.<static_or_const>`
 		if t.k == "ident" and lower._classes.has(t.text) and i + 2 < n and toks[i + 1].text == "." and toks[i + 2].k == "ident":
 			var mname: String = toks[i + 2].text
-			if lower.declaring(t.text, "statics", mname) != "" or lower.declaring(t.text, "consts", mname) != "":
+			if lower.declaring(t.text, "statics", mname) != "" or _has_const(t.text, mname):
 				if i + 3 < n and toks[i + 3].k == "op" and toks[i + 3].text in _VIEW_ASSIGN_OPS:
 					err(t, "PGD0099", "`Simulated.%s` can't change `%s.%s`. Make the change before the view." % [fn_label, t.text, mname])
 					return ["", ""]
@@ -7249,16 +7261,16 @@ func _add_view_capture(captures: Array, cap_by_key: Dictionary, key: String, r: 
 	if cap_by_key.has(key):
 		return cap_by_key[key]
 	var pt := lower.purr_of_ctx(r[1])
+	var named := key.get_slice(":", 1)   # `var:seeker`, `cls:Rules.seeker`, `sys:p.seeker`
 	if pt == "":
-		err(tok, "PGD0099", "`Simulated.view` can't capture `%s` (%s). Capture a value, String, Array, Dictionary or simulated node." % [tok.text, r[1]])
+		err(tok, "PGD0099", "`Simulated.view` can't capture `%s` (%s). Capture a value, String, Array, Dictionary or simulated node." % [named, r[1]])
 		return ""
 	# The lambda would get the number the match has for it, of which none is `null` and none can be instantiated
 	if r[1] == "PackedScene":
-		err(tok, "PGD0099", "`Simulated.view` can't capture `%s` (PackedScene), which the match has as a number. If only views use it, start its name with `_`. Otherwise capture a value that says which scene to show." % tok.text)
+		err(tok, "PGD0099", "`Simulated.view` can't capture `%s` (PackedScene), which the match has as a number. If only views use it, start its name with `_`. Otherwise capture a value that says which scene to show." % named)
 		return ""
 	var pname := "a%d" % captures.size()
 	cap_by_key[key] = pname
-	var named := key.get_slice(":", 1)   # `var:seeker`, `cls:Rules.seeker`, `sys:p.seeker`
 	var place := {"k": "name", "id": named.get_slice(".", 0)}
 	if named.contains("."):
 		place = {"k": "attr", "obj": place, "name": named.get_slice(".", 1)}

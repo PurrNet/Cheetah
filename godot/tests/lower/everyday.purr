@@ -401,12 +401,25 @@ void Everyday_deeper() given (mut Everyday everyday)
         int before__246_56 = Everyday_told(3) - (Everyday_grown(handed__246_35) > 1 && Everyday_get_living__value() ? 1 : 0) - Everyday_told(4);
         everyday.said.Add(before__246_56);
     }
+    everyday.hp = 3;
+    int before__248_17 = everyday.hp * 2;
+    mut List<int> handed__248_29 = [Everyday_healed()];
+    everyday.said.Add(before__248_17 + Everyday_grown(handed__248_29));
+    mut List<int> handed__249_25 = [1, Everyday_healed()];
+    mut int first__249_40 = Everyday_grown(handed__249_25) * everyday.hp;
+    everyday.said.Add(everyday.hp + first__249_40);
 }
 
 int Everyday_told(int n) given (mut Everyday everyday)
 {
     everyday.said.Add(n);
     return n;
+}
+
+int Everyday_healed() given (mut Everyday everyday)
+{
+    everyday.hp += 1;
+    return everyday.hp;
 }
 
 event(EarlySpawned) FillMain(with Main)

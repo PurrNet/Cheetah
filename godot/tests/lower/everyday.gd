@@ -244,8 +244,16 @@ func deeper() -> void:
 		hp = k
 		said.append(told(1) * 10 + (grown([told(2)]) if living else told(9)))
 		said.append(told(3) - int(grown([1]) > 1 and living) - told(4))
+	hp = 3
+	said.append(hp * 2 + grown([healed()]))
+	said.append(hp + grown([1, healed()]) * hp)
 
 
 func told(n: int) -> int:
 	said.append(n)
 	return n
+
+
+func healed() -> int:
+	hp += 1
+	return hp

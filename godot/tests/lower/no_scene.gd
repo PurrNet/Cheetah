@@ -59,3 +59,21 @@ func _lists(_delta: float) -> void:
 			seen += 1
 		_:
 			seen += 2
+
+
+# ...and in an `if else` beside another list of them, whatever its condition says
+var word := "default"
+
+
+#@simulate
+func _sides(_delta: float) -> void:
+	scenes = scenes if on else [null]
+	scenes = [null, null] if word == "[default]" else [big, null]
+	scenes += [null] if scenes.size() > 3 else scenes
+	seen += many([null] if word == "default" else [null, null])
+	for scene in (scenes if on else [null]):
+		keep(scene)
+
+
+func many(list: Array[PackedScene]) -> int:
+	return list.count(null)

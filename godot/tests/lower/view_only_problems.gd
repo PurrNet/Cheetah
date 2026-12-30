@@ -30,3 +30,4 @@ func _u(_delta: float) -> void:
 func _w(_delta: float) -> void:
 	Simulated.view(func(): add_child(burst.instantiate()))
 	Simulated.view(func(): print(bursts.size()))
+	Simulated.view(func(): add_child(self.burst.instantiate()))

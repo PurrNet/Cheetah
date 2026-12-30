@@ -12,6 +12,7 @@ component NoScene
     int seen = 0;
     List<int> scenes;
     Map<int, int> by;
+    string word = "default";
 }
 
 [Tick]
@@ -75,6 +76,20 @@ system NoScene__lists(mut NoScene noScene)
     }
 }
 
+[Tick]
+system NoScene__sides(mut NoScene noScene)
+{
+    noScene.scenes = (noScene.on ? noScene.scenes : [-1]);
+    noScene.scenes = (noScene.word == "[default]" ? [-1, -1] : [noScene.big, -1]);
+    List<int> more__72_2 = (noScene.scenes.count > 3 ? [-1] : noScene.scenes);
+    foreach (var part__72_2 in more__72_2) noScene.scenes.Add(part__72_2);
+    noScene.seen += NoScene_many((noScene.word == "default" ? [-1] : [-1, -1]));
+    foreach (var scene in (noScene.on ? noScene.scenes : [-1]))
+    {
+        NoScene_keep(scene);
+    }
+}
+
 int NoScene_picked() given (NoScene noScene)
 {
     return (noScene.on ? noScene.big : -1);
@@ -86,6 +101,11 @@ void NoScene_keep(int scene) given (mut NoScene noScene)
     {
         noScene.seen += 1;
     }
+}
+
+int NoScene_many(List<int> list)
+{
+    return Godot.CountOf_int(list, -1);
 }
 
 event(EarlySpawned) FillMain(with Main)

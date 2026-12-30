@@ -43,3 +43,11 @@ func _t(delta: float) -> void:
 func _process(_delta: float) -> void:
 	_lid_moved.emit()
 	add_child(_Popup.new())
+
+
+# A view shows what only this machine has
+#@simulate
+func _shown(_delta: float) -> void:
+	Simulated.view(func(): add_child(_SPARKS.instantiate()))
+	Simulated.view(func(): add_child(Chest._SPARKS.instantiate()))
+	Simulated.view(func(): add_child(self._SPARKS.instantiate()))
