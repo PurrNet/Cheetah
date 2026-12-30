@@ -1037,7 +1037,7 @@ func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {
 		_stray_component(root, node)
 	var d := describe(root, node, simulated, pointed)
 	var before := diagnostics.size()
-	_unplayed(root, node, d)
+	_unplayed(root, node, d, simulated)
 	if not d.is_empty():
 		var kind := PurrLowerRay.kind_of(d)
 		var maybe: bool = kind != "" and d[kind].has("asked")   # What's wrong with it is said if it stays (PurrLowerRay.settle)
@@ -1146,7 +1146,7 @@ func _animated(root: Node, node: Node, d: Dictionary, field: String) -> Dictiona
 
 # What Godot does of a body or an area that the match doesn't, and that a game would only find by playing it: said, as a
 # warning, since the rest of the node is as it should be
-func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
+func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> void:
 	if node is PurrRunner:
 		_warn(root, "%s does nothing: the `%s` autoload already runs the match. Delete the node from the scene." % [_named(root, node), AUTOLOAD])
 	for said in PurrBuildAnimator.never_taken(node):
@@ -1173,6 +1173,7 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 			_warn(root, "%s's %s nothing in the match. Set %s back to Godot's default, and change its velocity in its script instead.%s" % [path,
 				left_out[0] + " does" if one else ", ".join(left_out.slice(0, -1)) + " and " + left_out[-1] + " do", "it" if one else "each",
 				" To keep it in line, set that axis of its velocity to 0 and of its position back to the line, each tick before move_and_slide()." if "Axis Lock" in left_out else ""])
+	_unplayed_script(root, node, d, simulated)
 	if d.is_empty() or d.has("bone") or not d.get("body", {}).get("type", "") in ["Static", "Kinematic", "Area"]:
 		return
 	var moved := _animations_move(root)
@@ -1190,6 +1191,74 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 		if at == root or at.get("top_level"):
 			return
 		at = at.get_parent()
+
+
+# A body that a script moves which isn't simulated, its own or that of a node it goes along with: the match has the body, and
+# doesn't run the script
+func _unplayed_script(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> void:
+	var kind: String = d.get("body", {}).get("type", "")
+	if kind == "":
+		return
+	var flat := "2D" if node is Node2D else ""
+	if _moves_itself(node, simulated):
+		var cls := node.get_class()
+		var to := cls.replace("StaticBody", "AnimatableBody")   # (a StaticBody never moves in the match)
+		_warn(root, "%s's script can't move it: the match has the body, and the script isn't simulated. %s from the tick of a script that extends Simulated%s." % [
+			_named(root, node), "Move it" if to == cls else "Change the node to an %s, and move it" % to, to])
+	var at := node
+	while kind in ["Static", "Kinematic", "Area"] and not d.has("bone") and at != root and not at.get("top_level"):
+		at = at.get_parent()
+		if not (at is Node3D or at is Node2D):
+			return
+		if not (at is CollisionObject3D or at is CollisionObject2D) and _moves_itself(at, simulated):   # (one of those is said by itself)
+			_warn(root, "%s's script isn't simulated, so in the match the bodies under %s don't go along with it. Move it from the tick of a script that extends SimulatedIdentity%s." % [
+				_named(root, at), at.name, flat])
+
+
+# What moves the node a script is on, beside MOVED_BY_TRACK's: what the script sets of it, and what it calls
+const MOVED_BY_SETTING := ["velocity", "linear_velocity", "angular_velocity", "constant_force", "constant_torque"]
+const MOVED_BY_CALLING := ["move_and_slide", "move_and_collide", "apply_force", "apply_central_force", "apply_impulse", "apply_central_impulse",
+	"apply_torque", "apply_torque_impulse", "add_constant_force", "add_constant_central_force", "add_constant_torque", "set_axis_velocity",
+	"translate", "translate_object_local", "global_translate", "rotate", "rotate_x", "rotate_y", "rotate_z", "rotate_object_local", "global_rotate",
+	"look_at", "look_at_from_position", "move_local_x", "move_local_y"]
+# What of a script's text does nothing: its comments, and the strings that aren't one word (the first group)
+const DOES_NOTHING := r"(\"\w[\w:]*\")|\"\"\"[\s\S]*?\"\"\"|@\$?\"(?:[^\"]|\"\")*+\"|\"(?:\\[\s\S]|[^\"\\])*+\"|'(?:\\[\s\S]|[^'\\])*+'|(?:#|//)[^\n]*|/\*[\s\S]*?\*/"
+
+var _movers := {}   # [a script, the class of a node that has it]: whether it moves the node
+
+
+# Whether a node's script moves the node and isn't simulated. What another node's script does to it isn't looked for
+func _moves_itself(node: Node, simulated: Dictionary) -> bool:
+	var script := node.get_script() as Script
+	if script == null or simulated.has(script.resource_path):
+		return false
+	var key := [script, node.get_class()]
+	if not _movers.has(key):
+		_movers[key] = _has_moves(script, node.get_class())
+	return _movers[key]
+
+
+# ...read from its text, GDScript or C#: a line that sets the node's own place or speed, a call that moves it, or a tween of it
+static func _has_moves(script: Script, cls: String) -> bool:
+	var cs := script.resource_path.get_extension() == "cs"
+	var written := func(names: Array) -> String: return "|".join(names.map(func(n: String) -> String: return n.to_pascal_case() if cs else n))
+	var sets: Array = (MOVED_BY_TRACK + MOVED_BY_SETTING).filter(func(n: String) -> bool: return n != "scale" and ClassDB.class_has_method(cls, "set_" + n))
+	var calls: Array = MOVED_BY_CALLING.filter(func(n: String) -> bool: return ClassDB.class_has_method(cls, n)) + sets.map(func(n: String) -> String: return "set_" + n)
+	var own := r"(?:this\s*\.\s*)?" if cs else r"(?:self\s*\.\s*)?"
+	var moves := RegEx.create_from_string("|".join([
+		# (at a statement's beginning, so not `var position = ...`)
+		(r"(?:[;{}):>]|\belse)\s*" if cs else r"(?m)(?:^|[:;])[ \t]*") + own + r"(?:%s)(?:\s*\.\s*\w+)*\s*(?:\*\*|[-+*/])?=(?![=>])" % written.call(sets),
+		r"(?<![\w.])(?<!func )(?<!void )" + own + r"(?:%s)\s*\(" % written.call(calls),
+		r"\b_(?:integrate_forces|IntegrateForces)\s*\(",
+		r"\b(?:tween_property|TweenProperty)\s*\(\s*(?:self|this)\s*,\s*\^?\"(?:%s)\b" % "|".join(sets)]))
+	# A dictionary's `{position = position}` sets nothing of the node, nor does C#'s `new Label3D { Position = ... }`
+	var named := RegEx.create_from_string((r"\b(?:new|with|enum)\b[^;{}]*+" if cs else "") + r"(\{(?:[^{}]++|(?1))*+\})")
+	var nothing := RegEx.create_from_string(DOES_NOTHING)
+	while script != null:
+		if moves.search(named.sub(nothing.sub(script.source_code, "$1", true), "", true)) != null:
+			return true
+		script = script.get_base_script()
+	return false
 
 
 # A node as the player knows it: the root by its name, any other by its path
@@ -1347,7 +1416,7 @@ func _described_root(packed: PackedScene, path: String, simulated: Dictionary) -
 	if _is_component_node(root, simulated):
 		_stray_component(root, root)
 	var d := describe(root, root, simulated)
-	_unplayed(root, root, d)
+	_unplayed(root, root, d, simulated)
 	if not d.is_empty():
 		# Its nodes under the root the match has (bodies, simulated nodes, joints), each placed in the root's own frame,
 		# as code puts the root where it wants it
