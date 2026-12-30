@@ -1158,6 +1158,15 @@ target_include_directories(purr_godot_slopes PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_godot_slopes PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_slopes COMMAND purr_godot_slopes)
 set_tests_properties(purr_godot_slopes PROPERTIES TIMEOUT 120)
+
+# ...and pressed against walls, into corners and into each other
+purr_add_game(purr_godot_steady SOURCES box2d/bridge.c box3d/bridge.c godot/test/steady.purr NAME steady
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/steady_test.c)
+target_include_directories(purr_godot_steady PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_steady PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_steady COMMAND purr_godot_steady)
+set_tests_properties(purr_godot_steady PROPERTIES TIMEOUT 120)
 # ...and off a lift, by each Platform On Leave
 purr_add_game(purr_godot_leaving SOURCES box2d/bridge.c box3d/bridge.c godot/test/leaving.purr NAME leaving
     PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr

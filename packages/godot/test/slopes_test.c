@@ -45,7 +45,7 @@ PURR_TEST(godot_characters_climb_slopes_as_godots_do)
                 && abs(e->floors - want->floors) <= (down && flat ? 45 : 4) && fabsf(e->velocity.x - want->speed) < 0.01f;
             if (mode == 13 || mode == 14) good = e->x < 0.4f && e->y < 2.3f;
             // Along a slope that's a wall nothing holds it, and up a floor it keeps its heading, so it's slower both ways
-            if (!flat && mode >= 15 && mode <= 17) good = good && fabsf(e->z - (mode == 15 ? 3.27f : 4.0f)) < (mode == 15 ? 0.25f : 0.05f);
+            if (!flat && mode >= 15 && mode <= 17) good = good && fabsf(e->z - (mode == 15 ? 3.27f : 4.0f)) < (mode == 15 ? 0.1f : 0.05f);
             if (good) continue;
             wrong += 1;
             printf("    %s %-7s %-9s: x %.2f y %.2f z %.2f, %d ticks on the floor, %.2f m/s; Godot x %.2f y %.2f, %d ticks, %.2f m/s\n", flat ? "2D" : "3D",

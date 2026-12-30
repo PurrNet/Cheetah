@@ -58,6 +58,7 @@ component Character2D
 #endif
 #if PACKAGE_NAMED_MoveAndCollide
     float2 shifted; // How far MoveAndCollide has taken it since the last step, where MoveAndSlide goes on from
+    float2 against; // The normal of what MoveAndCollide met last
 #endif
 #if PACKAGE_NAMED_realVelocity
     float2 realVelocity; // get_real_velocity
@@ -151,6 +152,7 @@ const float Slop = 0.5; // How short of what it meets a cast stops, which is Box
 const float NoMoveSq = 0.000001; // A shorter move than this is none: its length squared, in pixels
 const float NoNormalSq = 0.5; // A normal is 1 long, or 0 where there is none: between the two, squared
 const float WayOutShare = 0.5; // Of the way out, in one tick: the other goes too where that's a character
+const float Beyond2D = 5.0; // How far past its move it looks, in pixels
 const float AlongIt = 0.0001; // A move less far than this into something goes along it, in pixels
 
 // What a CharacterBody2D's shape meets on its way from `from` by `motion`
@@ -194,7 +196,8 @@ float2 WayOutOf(Box2D.Physics physics, Box2D.Body body, Character2D character, f
     float2 n = apart.overlapped ? -apart.normal : apart.normal;
     // No step has had it yet, so nothing says which way is out
     if (!apart.valid || Math.LengthSq(n) < NoNormalSq) return character.up * Gap;
-    return n * ((Gap - apart.distance) * WayOutShare);
+    float rests = character.shape == 0 ? Gap : Gap - Slop * 2.0; // A cast takes a round side a slop in, and stops a flat one a slop off
+    return n * ((rests - apart.distance) * WayOutShare);
 }
 
 float2 NormalOf(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 at, Box2D.RayHit hit)
@@ -241,14 +244,83 @@ bool CastPast(Box2D.Physics physics, Box2D.Body body, Character2D character, flo
     return false;
 }
 
-// What the next piece of its move meets, once it's out of what it starts in
-bool Next(Box2D.Physics physics, Box2D.Body body, Character2D character, mut float2 at, float2 motion, mut bool freed, out Box2D.RayHit hit)
+// Whether `motion` leaves it nearer than `gap` to what it's `off` from
+bool TooNear(float2 n, float off, float2 motion, float gap)
 {
-    if (!Cast(physics, body, character, at, motion, out hit)) return false;
+    float into = -Math.Dot(n, motion);
+    return into > 0.0 && off - into < gap - 0.001;
+}
+
+// The first of what it meets on `way` that `motion` would leave it nearer to than `gap`, past what it starts in where it goes
+// out of it, and how far `off` that it is now
+bool FirstNear(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 from, float2 motion, float2 way, float gap, out Box2D.RayHit hit, out float off)
+{
+    CastAll(physics, body, character, from, way, out var hits);
+    foreach (var each in hits)
+    {
+        bool inside = StartsIn(each);
+        off = inside ? 0.0 : each.fraction * -Math.Dot(each.normal, way);
+        if (inside ? Math.Dot(NormalOf(physics, body, character, from, each), motion) > -AlongIt : !TooNear(each.normal, off, motion, gap)) continue;
+        hit = each;
+        return true;
+    }
+    hit = default;
+    off = 0.0;
+    return false;
+}
+
+// What `motion` from `from` would leave it nearer to than `gap`, and how far `off` that it is now. One that only looked for
+// what it goes into would end nearer than that in one tick, and be put back out in the next. So it looks on past the motion,
+// `way`, which `hit.fraction` is of. Along a wall no way is long enough to see it: what it was `against` it looks toward
+bool Near(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 from, float2 motion, float gap, float2 against,
+    out Box2D.RayHit hit, out float2 way, out float off)
+{
+    off = 0.0;
+    way = motion * (1.0 + Beyond2D / Math.Length(motion));
+    if (Math.Dot(against, motion) < 0.0) way -= against * (gap * 1.25);
+    if (!Cast(physics, body, character, from, way, out hit)) return false;
+    if (StartsIn(hit)) return true;
+    off = hit.fraction * -Math.Dot(hit.normal, way);
+    if (TooNear(hit.normal, off, motion, gap)) return true;
+    return FirstNear(physics, body, character, from, motion, way, gap, out hit, out off);
+}
+
+// As Near, but on past what it starts in where it goes out of it
+bool NearOut(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 from, float2 motion, float gap, float2 against,
+    out Box2D.RayHit hit, out float2 way, out float off)
+{
+    if (!Near(physics, body, character, from, motion, gap, against, out hit, out way, out off)) return false;
     if (!StartsIn(hit)) return true;
-    if (!freed) at += WayOut(physics, body, character, at, motion);
+    return FirstNear(physics, body, character, from, motion, way, gap, out hit, out off);
+}
+
+// What the next piece of its move comes too near to, once it's out of what it starts in
+bool Next(Box2D.Physics physics, Box2D.Body body, Character2D character, mut float2 at, float2 motion, float gap, mut float2 against, mut bool freed,
+    out Box2D.RayHit hit, out float2 way, out float off)
+{
+    if (!Near(physics, body, character, at, motion, gap, against, out hit, out way, out off)) return false;
+    if (!StartsIn(hit)) return true;
+    if (!freed)
+    {
+        float2 back = WayOut(physics, body, character, at, motion);
+        at += back;
+        if (Math.LengthSq(back) > NoMoveSq) against = Math.Normalize(back);
+    }
     freed = true;
-    return CastPast(physics, body, character, at, motion, default, out hit);
+    return NearOut(physics, body, character, at, motion, gap, against, out hit, out way, out off);
+}
+
+// How much of `motion` leaves it `gap` from what it's `off` from now
+float Until(float off, float2 n, float2 motion, float gap)
+{
+    return Math.Saturate((off - gap) / Math.Max(-Math.Dot(n, motion), 0.00001));
+}
+
+// Out to the gap from what it met, as far as nothing else is in the way
+float2 Back(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 at, float2 back, Entity from)
+{
+    if (Math.LengthSq(back) < NoMoveSq) return default;
+    return CastPast(physics, body, character, at, back, from, out var hit) ? back * hit.fraction : back;
 }
 
 #if PACKAGE_NAMED_MoveAndCollide || PACKAGE_NAMED_TestMove || PACKAGE_NAMED_TestAndCollide
@@ -257,12 +329,19 @@ Collision2D Meeting(Box2D.Physics physics, Box2D.Body body, Character2D characte
 {
     mut Collision2D met = default;
     if (Math.LengthSq(motion) < NoMoveSq) return met;
-    if (Cast(physics, body, character, from, motion, out var hit))
+#if PACKAGE_NAMED_MoveAndCollide
+    float2 against = character.against;
+#else
+    float2 against = default;
+#endif
+    if (NearOut(physics, body, character, from, motion, Slop, against, out var hit, out _, out var off))
     {
-        float2 n = StartsIn(hit) ? -Math.Normalize(motion) : hit.normal;
+        bool inside = StartsIn(hit);
+        float2 wayOut = inside ? WayOutOf(physics, body, character, from, hit.part) : hit.normal * (Math.Max(Slop - off, 0.0) * WayOutShare);
+        float2 n = inside ? Math.Normalize(wayOut) : hit.normal;
         if (Math.Dot(n, motion) < 0.0)
         {
-            float2 travel = motion * hit.fraction + n * Slop;
+            float2 travel = motion * Until(off, n, motion, Slop) + Back(physics, body, character, from, wayOut, hit.entity);
             met = Collision2D { there = true, entity = hit.entity, point = hit.point, normal = n, travel = travel, remainder = motion - travel };
         }
     }
@@ -295,6 +374,7 @@ Collision2D MoveAndCollide(Box2D.Physics physics, mut Box2D.Body body, mut Chara
     if (Math.LengthSq(motion) < NoMoveSq) return default;
     var met = Meeting(physics, body, character, body.position + body.velocity * dt, motion);
     float2 travel = met.there ? met.travel : motion;
+    if (met.there) character.against = met.normal;
     character.shifted += travel;
     body.velocity += travel / dt;
     return met;
@@ -305,6 +385,7 @@ Collision2D MoveAndCollide(Box2D.Physics physics, mut Box2D.Body body, mut Chara
 // MoveAndSlide in Floating motion mode: along what it meets with the length its move had left
 bool MoveFloating(Box2D.Physics physics, mut Box2D.Body body, mut Character2D character, float dt)
 {
+    mut float2 against = character.onWall ? character.wallNormal : default;
     character.onFloor = false;
     character.onWall = false;
     character.onCeiling = false;
@@ -313,27 +394,23 @@ bool MoveFloating(Box2D.Physics physics, mut Box2D.Body body, mut Character2D ch
     mut bool collided = false;
     mut float2 at = MoveStart(body, character);
     mut float2 motion = character.velocity * dt;
+    mut bool freed = false; // It's been moved out of what it started in
     Starts(character);
     for (mut int i = 0; i < character.slides; i++)
     {
         float length = Math.Length(motion);
         if (length < 0.00001) break;
-        if (!Cast(physics, body, character, at, motion, out var hit))
+        if (!Next(physics, body, character, at, motion, Slop, against, freed, out var hit, out _, out var off))
         {
             Moved(character, motion);
             at += motion;
             break;
         }
         collided = true;
-        // It starts touching something: back the way it came, as nothing says which way out is
-        bool touching = Math.LengthSq(hit.normal) < 0.5;
-        float2 n = touching ? motion / -length : hit.normal;
+        float2 n = NormalOf(physics, body, character, at, hit);
         // As far as leaves the gap it keeps, or out to it: what's left of the move is slid, so the gap costs no speed
-        float gap = Slop;
-        float facing = Math.Max(-Math.Dot(n, motion), 0.00001); // How much nearer the whole move takes it
-        float near = touching ? 0.0 : hit.fraction * facing;
-        float went = Math.Max(near - gap, 0.0) / facing;
-        float2 travel = motion * went + n * Math.Max(gap - near, 0.0);
+        float went = Until(off, n, motion, Slop);
+        float2 travel = motion * went + Back(physics, body, character, at, hit.normal * (Math.Max(Slop - off, 0.0) * WayOutShare), hit.entity);
         float2 rest = motion * (1.0 - went);
         at += travel;
         Slid(character, hit, n, travel, rest);
@@ -409,6 +486,8 @@ bool MoveAndSlide(Box2D.Physics physics, mut Box2D.Body body, mut Character2D ch
 #endif
     float floor = Math.Cos(character.floorMaxAngle) - 0.0001;
     bool was = character.onFloor;
+    float gap = Gap - Slop; // From where a cast stops
+    mut float2 against = character.onWall ? character.wallNormal : default;
     bool jumping = Math.Dot(character.velocity, character.up) > 0.0;
     character.onFloor = false;
     character.onWall = false;
@@ -423,7 +502,7 @@ bool MoveAndSlide(Box2D.Physics physics, mut Box2D.Body body, mut Character2D ch
     for (mut int i = 0; i < character.slides; i++)
     {
         if (Math.LengthSq(motion) < NoMoveSq) break;
-        if (!Next(physics, body, character, at, motion, freed, out var hit))
+        if (!Next(physics, body, character, at, motion, gap, against, freed, out var hit, out _, out var off))
         {
             Moved(character, motion);
             at += motion;
@@ -434,11 +513,14 @@ bool MoveAndSlide(Box2D.Physics physics, mut Box2D.Body body, mut Character2D ch
         float upDot = Math.Dot(n, character.up);
         float2 across = motion - character.up * Math.Dot(motion, character.up);
         // Standing still it goes straight up to the gap, or it would creep down the slope
-        float2 off = upDot >= floor && !StartsIn(hit) && character.stopOnSlope && Math.LengthSq(across) < NoMoveSq ? character.up / Math.Max(upDot, 0.1) : hit.normal;
+        float2 straight = upDot >= floor && !StartsIn(hit) && character.stopOnSlope && Math.LengthSq(across) < NoMoveSq ? character.up / Math.Max(upDot, 0.1) : hit.normal;
         bool walked = was && !jumping && Math.Abs(upDot) < floor && Math.Dot(across, hit.normal) < 0.0;
-        float2 travel = motion * hit.fraction + (walked ? Beside(character, hit.normal, Gap - Slop) : off * (Gap - Slop));
+        // Off a wall by half of what's missing: the other goes too where that's a character
+        float missing = Math.Max(gap - off, 0.0) * (upDot >= floor ? 1.0 : WayOutShare);
+        float went = Until(off, n, motion, gap);
+        float2 travel = motion * went + Back(physics, body, character, at, walked ? Beside(character, hit.normal, missing) : straight * missing, hit.entity);
         at += travel;
-        mut float2 rest = motion * (1.0 - hit.fraction);
+        mut float2 rest = motion * (1.0 - went);
         Slid(character, hit, n, travel, rest);
         if (upDot >= floor)
         {
@@ -470,12 +552,13 @@ bool MoveAndSlide(Box2D.Physics physics, mut Box2D.Body body, mut Character2D ch
     if (!character.onFloor && was && Math.Dot(character.velocity, character.up) <= 0.0)
     {
         float2 down = character.up * -(character.snap + Gap);
-        bool met = Next(physics, body, character, at, down, freed, out var under);
+        mut float2 none = default;
+        bool met = Next(physics, body, character, at, down, 0.0, none, freed, out var under, out var way, out _);
         float2 n = met ? NormalOf(physics, body, character, at, under) : float2(0.0, 0.0);
         if (met && Math.Dot(n, character.up) >= floor)
         {
             // Straight up to the gap: along the normal, each tick would leave it further down the slope
-            at += down * under.fraction + character.up * ((Gap - Slop) / Math.Max(Math.Dot(n, character.up), 0.1));
+            at += way * under.fraction + character.up * ((Gap - Slop) / Math.Max(Math.Dot(n, character.up), 0.1));
             character.onFloor = true;
             character.floorNormal = n;
             character.floor = under.entity;

@@ -1,0 +1,207 @@
+// Characters of packages/godot that press against walls, into corners and into each other, in both dimensions: how far each
+// swings from tick to tick once it's there, and how far from the wall it is (steady_test.c)
+
+scene Main { }
+
+enum Mode { Slide, Speeds, Corner, Bend, Pair, Leans, Floats, Collides }
+
+// It goes at `speed` for `angle` from along its wall. Lengths are meters, 100 pixels each in 2D
+component Presser { int lane; Mode mode; float angle; float speed; int step; float3 from; }
+
+// Where it is across the wall, after the first Settles steps
+struct Swing { int shape; Mode mode; float degrees; float speed; float low; float high; int ticks; int walls; }
+
+singleton Steady { List<Swing> flat; List<Swing> solid; int lanes; }
+
+const int Steps = 200;
+const int Settles = 120;
+
+// `shape`: 0 a box 0.6 m wide and 1.8 m high, 1 a ball as wide, 2 a capsule as big
+void Lane(mut Steady steady, int shape, Mode mode, float degrees, float speed)
+{
+    int lane = steady.lanes;
+    steady.lanes += 1;
+    var swing = Swing { shape = shape, mode = mode, degrees = degrees, speed = speed, low = 1000, high = -1000 };
+    steady.flat.Add(swing);
+    steady.solid.Add(swing);
+    var presser = Presser { lane = lane, mode = mode, angle = degrees * Math.PI / 180.0, speed = speed };
+    Solid(presser, shape);
+    Flat(presser, shape);
+}
+
+void Solid(Presser given, int shape)
+{
+    mut var presser = given;
+    presser.from = float3(presser.lane % 12 * 30.0, presser.lane / 12 * 20.0, 0.0);
+    Mode mode = presser.mode;
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = presser.from + float3(0, -0.1, 0) }, Box3D.Box { size = float3(20, 0.2, 40) });
+    mut var body = Box3D.Body { type = Box3D.BodyType.Kinematic, position = presser.from + float3(-0.35, (shape == 1 ? 0.3 : 0.9) + 0.02, mode == Mode.Corner ? -0.35 : 0.0) };
+    mut var character = Godot.Character3D { shape = shape, size = float3(0.6, 1.8, 0.6), radius = 0.3, height = 1.8 };
+    character.floating = mode == Mode.Floats;
+    if (mode == Mode.Pair)
+    {
+        Solid(presser, body, character);
+        presser.speed = -presser.speed;
+        body.position.x += 0.7;
+        Solid(presser, body, character);
+        return;
+    }
+    if (mode == Mode.Leans)
+    {
+        // Over a wall 60 degrees steep, whose foot is at 0
+        quaternion turn = quaternion.AxisAngle(float3(0, 0, 1), Math.PI / 3.0);
+        Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = presser.from + Math.Rotate(turn, float3(0, -1, 0)), rotation = turn }, Box3D.Box { size = float3(20, 2, 40) });
+    }
+    else Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = presser.from + float3(5, 0, 0) }, Box3D.Box { size = float3(10, 6, 40) });
+    if (mode == Mode.Corner) Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = presser.from + float3(0, 0, 5) }, Box3D.Box { size = float3(20, 6, 10) });
+    if (mode == Mode.Bend)
+    {
+        // The wall turns 30 degrees toward it, 3 m on
+        quaternion turn = quaternion.AxisAngle(float3(0, 1, 0), -Math.PI / 6.0);
+        Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = presser.from + float3(0, 0, 3) + Math.Rotate(turn, float3(5, 0, 0)), rotation = turn }, Box3D.Box { size = float3(10, 6, 40) });
+    }
+    Solid(presser, body, character);
+}
+
+void Solid(Presser presser, Box3D.Body body, Godot.Character3D character)
+{
+    if (character.shape == 0) Spawn(presser, body, character, Box3D.Box { size = character.size });
+    else if (character.shape == 1) Spawn(presser, body, character, Box3D.Sphere { radius = character.radius });
+    else Spawn(presser, body, character, Box3D.Capsule { radius = character.radius, height = character.height });
+}
+
+// Its walls are to the right of it, and down is toward its floor
+void Flat(Presser given, int shape)
+{
+    mut var presser = given;
+    presser.from = float3(presser.lane % 12 * 4000.0, presser.lane / 12 * 6000.0, 0.0);
+    Mode mode = presser.mode;
+    float2 from = presser.from.xy;
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = from + float2(0, 50) }, Box2D.Box { size = float2(3000, 100) });
+    mut var body = Box2D.Body { type = Box2D.BodyType.Kinematic, position = from + float2(-35, shape == 1 ? -32 : -92) };
+    mut var character = Godot.Character2D { shape = shape, size = float2(60, 180), a = float2(0, -60), b = float2(0, 60), radius = 30 };
+    character.floating = mode != Mode.Slide && mode != Mode.Pair && mode != Mode.Leans;
+    if (character.floating && mode != Mode.Corner) body.position.y -= 1500.0;
+    if (mode == Mode.Pair)
+    {
+        Flat(presser, body, character);
+        presser.speed = -presser.speed;
+        body.position.x += 70.0;
+        Flat(presser, body, character);
+        return;
+    }
+    if (mode == Mode.Leans)
+    {
+        float2 out = float2(-Math.Sin(Math.PI / 3.0), -Math.Cos(Math.PI / 3.0));
+        Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = from - out * 100.0, angle = -Math.PI / 3.0 }, Box2D.Box { size = float2(2000, 200) });
+    }
+    else Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = from + float2(500, -1500) }, Box2D.Box { size = float2(1000, 4000) });
+    Flat(presser, body, character);
+}
+
+void Flat(Presser presser, Box2D.Body body, Godot.Character2D character)
+{
+    if (character.shape == 0) Spawn(presser, body, character, Box2D.Box { size = character.size });
+    else if (character.shape == 1) Spawn(presser, body, character, Box2D.Circle { radius = character.radius });
+    else Spawn(presser, body, character, Box2D.Capsule { a = character.a, b = character.b, radius = character.radius });
+}
+
+event(EarlySpawned) SetUp(with Main, mut Steady steady)
+{
+    Box2D.UseLengthUnits(100.0);
+    List<float> angles = [0.5, 1.0, 2.0, 4.0, 5.0, 6.0, 6.5, 15.0, 45.0, 85.0];
+    for (int i = 0; i < 3; i++)
+    {
+        int shape = 2 - i;
+        foreach (float angle in angles) Lane(steady, shape, Mode.Slide, angle, 4.4);
+        Lane(steady, shape, Mode.Slide, 90.0, 0.384);
+        Lane(steady, shape, Mode.Slide, 90.0, 0.1);
+        Lane(steady, shape, Mode.Slide, 30.0, 0.5);
+        Lane(steady, shape, Mode.Speeds, 5.0, 4.4);
+        Lane(steady, shape, Mode.Speeds, 60.0, 4.4);
+        Lane(steady, shape, Mode.Corner, 30.0, 4.4);
+        Lane(steady, shape, Mode.Corner, 5.0, 4.4);
+        Lane(steady, shape, Mode.Bend, 60.0, 4.4);
+        Lane(steady, shape, Mode.Bend, 88.0, 4.4);
+        Lane(steady, shape, Mode.Pair, 90.0, 4.4);
+        Lane(steady, shape, Mode.Pair, 90.0, 0.3);
+        Lane(steady, shape, Mode.Leans, 90.0, 4.4);
+        Lane(steady, shape, Mode.Leans, 90.0, 0.3);
+        foreach (float angle in angles) Lane(steady, shape, Mode.Floats, angle, 4.4);
+        Lane(steady, shape, Mode.Floats, 90.0, 0.1);
+        foreach (float angle in angles) Lane(steady, shape, Mode.Collides, angle, 4.4);
+        Lane(steady, shape, Mode.Collides, 90.0, 0.1);
+    }
+}
+
+// Across its wall and along it, in meters a second
+float2 Wants(Presser presser, float2 had, float dt)
+{
+    float2 wants = float2(Math.Sin(presser.angle), Math.Cos(presser.angle)) * presser.speed;
+    if (presser.mode != Mode.Speeds && presser.mode != Mode.Corner && presser.mode != Mode.Bend && presser.mode != Mode.Pair) return wants;
+    float2 more = wants - had;
+    float most = 44.0 * dt;
+    return Math.Length(more) > most ? had + Math.Normalize(more) * most : wants;
+}
+
+// In a corner the other wall counts too, twice, so that neither hides the other
+Swing See(Swing had, float x, float other, bool wall)
+{
+    mut var swing = had;
+    float across = x + (swing.mode == Mode.Corner ? other * 2.0 : 0.0);
+    swing.low = Math.Min(swing.low, across);
+    swing.high = Math.Max(swing.high, across);
+    swing.ticks += 1;
+    if (wall) swing.walls += 1;
+    return swing;
+}
+
+[Before(Box3D.PhysicsStages.Step)]
+system Press3D(mut Presser presser, mut Box3D.Body body, mut Godot.Character3D c, Box3D.Physics physics, mut Steady steady, Time time)
+{
+    presser.step += 1;
+    if (presser.step <= 2 || presser.step > Steps + 2) return; // (No query finds a body before its first step)
+    float2 v = Wants(presser, c.velocity.xz, time.dt);
+    mut bool wall = false;
+    if (presser.mode == Mode.Collides)
+    {
+        float3 way = float3(v.x, 0, v.y) * time.dt;
+        var met = Godot.MoveAndCollide(physics, body, c, way, time.dt);
+        if (met.there) Godot.MoveAndCollide(physics, body, c, met.remainder - met.normal * Math.Dot(met.remainder, met.normal), time.dt);
+        wall = met.there;
+    }
+    else
+    {
+        c.velocity = float3(v.x, c.onFloor || c.floating ? 0.0 : c.velocity.y - 9.8 * time.dt, v.y);
+        Godot.MoveAndSlide(physics, body, c, time.dt);
+        wall = c.onWall;
+    }
+    if (presser.step <= Settles || presser.speed < 0.0) return;
+    float3 at = body.position + body.velocity * time.dt - presser.from;
+    steady.solid[presser.lane] = See(steady.solid[presser.lane], at.x, at.z, wall);
+}
+
+[Before(Box2D.PhysicsStages.Step)]
+system Press2D(mut Presser presser, mut Box2D.Body body, mut Godot.Character2D c, Box2D.Physics physics, mut Steady steady, Time time)
+{
+    presser.step += 1;
+    if (presser.step <= 2 || presser.step > Steps + 2) return;
+    float2 v = Wants(presser, c.velocity / 100.0, time.dt) * 100.0;
+    mut bool wall = false;
+    if (presser.mode == Mode.Collides)
+    {
+        float2 way = v * time.dt;
+        var met = Godot.MoveAndCollide(physics, body, c, way, time.dt);
+        if (met.there) Godot.MoveAndCollide(physics, body, c, met.remainder - met.normal * Math.Dot(met.remainder, met.normal), time.dt);
+        wall = met.there;
+    }
+    else
+    {
+        c.velocity = c.floating ? v : float2(v.x, c.onFloor ? 0.0 : c.velocity.y + 980.0 * time.dt);
+        Godot.MoveAndSlide(physics, body, c, time.dt);
+        wall = c.onWall;
+    }
+    if (presser.step <= Settles || presser.speed < 0.0) return;
+    float2 at = (body.position + body.velocity * time.dt - presser.from.xy) / 100.0;
+    steady.flat[presser.lane] = See(steady.flat[presser.lane], at.x, at.y, wall);
+}
