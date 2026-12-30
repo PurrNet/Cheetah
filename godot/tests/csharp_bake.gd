@@ -190,6 +190,19 @@ func _agents() -> void:
 	_check("one that's missing and one of GDScript's: each said, with what to do", said.size() == 2
 		and said[0].begins_with("error PGC0097 Lost has the class Sheep, whose code uses its PurrNavigationAgent3D, and none is right under it")
 		and said[1].begins_with("error PGC0097 Wrong/PurrNavigationAgent3D has the script res://addons/purr/runtime/purr_navigation_agent_3d.gd, which this game's C# can't use. Attach %s" % here), "\n".join(said))
+	# How a node goes, which its code says or hears: held to the classes on the node, base classes too
+	var on: Array = bake._navigation._on.values().filter(func(classes: Array) -> bool: return "Sheep" in classes)
+	_check("the classes on a node with an agent", on.size() == 3, str(bake._navigation._on))
+	var unheard := func(says: Array) -> Array:
+		bake._navigation.velocities = PurrBuildCSharp._velocities({"agent_velocities": says.map(func(one: Array) -> Dictionary:
+			return {"does": one[0], "classes": [one[1]], "name": one[2], "sure": true, "file": "Sheep.cs", "line": 12.0, "col": 9.0})})
+		return bake._navigation.problems(true).slice(2)
+	var wants: Array = unheard.call([["wants", "Sheep", ""]])
+	_check("how it wants to go, where nothing hears how it's to: said once, at the line", wants.size() == 1 and wants[0].severity == "error" and wants[0].code == "PGC0097"
+		and wants[0].file == "res://Sheep.cs" and wants[0].line == 12 and wants[0].message.contains("`[On<Events.VelocityComputed>] void Safe(Events.VelocityComputed e)`"), str(wants))
+	var hears: Array = unheard.call([["hears", "Sheep", "Safe"]])
+	_check("...and a method nothing runs", hears.size() == 1 and hears[0].severity == "warning" and hears[0].message.begins_with("Nothing runs `Safe`: no simulated code"), str(hears))
+	_check("...and neither, of both or of another class", unheard.call([["wants", "Sheep", ""], ["hears", "Sheep", "Safe"]]).is_empty() and unheard.call([["wants", "Dog", ""]]).is_empty(), "")
 	bake._navigation = PurrBuildNavigation.new()
 	root.free()
 	pup.free()

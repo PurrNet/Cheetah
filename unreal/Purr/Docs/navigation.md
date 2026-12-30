@@ -133,9 +133,51 @@ public:
 
 What agents don't do yet:
 
-- **They pass through each other.** None steers round another.
+- **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
 - **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
 - **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
+
+### Going around each other
+
+Tick **Use RVOAvoidance** on the Purr Character Movement of each, as on Unreal's own. It's off at first. Two that meet each
+make half the way, and one with an **Avoidance Weight** of 1 goes straight on while the others go around it: a player's.
+
+```cpp
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/CapsuleComponent.h"
+#include "PurrCharacterMovement.h"
+#include "Zombie.generated.h"
+
+UCLASS()
+class AZombie : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrCharacterMovement> Movement;
+	UPROPERTY() bool bCharges = false;
+
+	AZombie()
+	{
+		RootComponent = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Capsule"));
+		Movement = CreateDefaultSubobject<UPurrCharacterMovement>(TEXT("Movement"));
+		Movement->bUseRVOAvoidance = true;
+		Movement->AvoidanceConsiderationRadius = 250;
+	}
+
+	SIMULATE() void Walk()
+	{
+		Movement->SetAvoidanceEnabled(!bCharges);
+		Movement->AddMovementInput(GetActorForwardVector());
+	}
+};
+```
+
+- **It needs no Purr Path Following.** With one, they stay on the walkable ground as they go around.
+- **It steers on the ground alone**, and never one that stands still: the others go around it.
+- **Groups say who goes around whom**: Avoidance Group, Groups To Avoid and Groups To Ignore, under Advanced.
+- **In a Blueprint** the settings are variables of the component, and Set Avoidance Enabled is a node.
 
 ## Ground your code gives
 

@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_refused()
 	_agents()
 	_agents_elsewhere()
+	_agents_apart()
 	_ground_of_code()
 	print("%d of %d scenes of baked ground as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
@@ -334,6 +335,37 @@ func _agents_elsewhere() -> void:
 	var flat := _script(ASKS_WAY.replace("SimulatedIdentity", "SimulatedIdentity2D").replace("position = agent.get", "var _at := agent.get"))
 	_case("one of a 2D node", _lower(_root([_node(Node2D.new(), "Guard", flat, [_agent()])], true), [flat]), [],
 		["PGD0206 Guard/PurrNavigationAgent3D is a PurrNavigationAgent3D that isn't right under a simulated Node3D"])
+
+
+# Agents that go around each other: their settings, and code that says how a node wants to go where nobody hears, or the other
+# way round
+func _agents_apart() -> void:
+	var wants := "agent.velocity = agent.get_next_path_position() - position\n"
+	var hears := "\n\n#@on(agent.velocity_computed)\nfunc _safe(safe_velocity: Vector3) -> void:\n\tposition += safe_velocity\n"
+	var says := ASKS_WAY.replace("position = agent.get_next_path_position()\n", wants)
+	var guard := func(script: Dictionary, settings := {}) -> Node: return _root([_region("Ground"), _node(Node3D.new(), "Guard", script, [_agent(settings)])])
+	var s := _script(says + hears)
+	_case("an agent that goes around others", _lower(guard.call(s, {"avoidance_enabled": true, "radius": 0.75, "height": 2.0, "max_speed": 5.0, "avoidance_priority": 0.5,
+		"avoidance_layers": 0x80000001, "use_3d_avoidance": true, "keep_y_velocity": false}), [s]),
+		["Navigation.Follower { way = Navigation.Walker { mask = 1 }, avoids = true, maxSpeed = 5.0, radius = 0.75, height = 2.0, layers = -2147483647, priority = 0.5, volume = true, keepsHeight = false }"])
+	_case("...and who it goes around", _lower(guard.call(s, {"avoidance_enabled": true, "avoidance_mask": 6, "neighbor_distance": 8.0}), [s]),
+		["avoids = true, sight = Navigation.Sight { mask = 6, range = 8.0, most = 10, horizon = 1.0, edges = 0.0 } }"])
+	s = _script(says)
+	_case("how a node wants to go, where nobody hears how it's to", _lower(guard.call(s), [s]), [],
+		["PGD0206 This says how the agent's node wants to go, and nothing hears how it's to, so it never moves. Move it in a function for that: `#@on(agent.velocity_computed)` above"])
+	var base := _script(says)
+	var under := _script("extends \"%s\"" % base.path + hears)
+	_case("...heard by a class under it, on this node", _lower(guard.call(under), [base, under]), ["Navigation.Computed(pathAgent)"])
+	_case("...and on another one, by nobody", _lower(_root([_region("Ground"), _node(Node3D.new(), "Guard", under, [_agent()]), _node(Node3D.new(), "Other", base, [_agent()])]), [base, under]), [],
+		["PGD0206 This says how the agent's node wants to go, and nothing hears how it's to"])
+	s = _script(ASKS_WAY + hears)
+	_case("a function nothing runs", _lower(guard.call(s), [s]), [],
+		["PGD0206 Nothing runs `_safe`: no simulated code says how the agent's node wants to go. Set the agent's `velocity` in a function with #@simulate."])
+	s = _script(ASKS_WAY)
+	_case("avoidance on, for a node that says nothing of how it goes", _lower(guard.call(s, {"avoidance_enabled": true}), [s]), [],
+		["PGD0206 Guard/PurrNavigationAgent3D has Avoidance Enabled, and no simulated code says how it goes, so it goes around nobody"])
+	s = _script(ASKS_WAY + "\tagent.set_velocity_forced(Vector3.UP)\n")
+	_case("...and for one that other code moves", _lower(guard.call(s, {"avoidance_enabled": true}), [s]), ["Navigation.ForceVelocity(pathAgent, "])
 
 
 func _ground_of_code() -> void:

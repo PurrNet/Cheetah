@@ -78,6 +78,8 @@ typedef struct value {
     const struct value *row; // A whole row of a table's, read where it is: the pointer to it (tables.inc)
     const char *asset; // What a data asset has, which nothing changes: which asset (assets.inc). NULL for anything else
     const struct wanted *state; // An FAnimatorStateInfo's: the class whose animator was asked, and in which layer (animator.inc)
+    const struct value *mask; // An FNavAvoidanceMask's bGroup3: the mask it's a bit of, and which (avoidance.inc). NULL for anything else
+    int group;
 } value;
 
 // What a K_FOUND points at: the value of `key` in `map`
@@ -231,6 +233,7 @@ typedef struct lowering {
     unsigned long long own; // Which of geometry.inc's functions it calls
     bool animator; // It uses packages/animator
     bool navigates; // It asks the NavMeshes baked in the editor (navigation.inc)
+    bool avoids; // Characters may go around each other (avoidance.inc)
     unsigned chunks;  // What of chunks.inc it uses
     int timer_roots, timer_classes; // How many classes have a list of timers, and how many have methods timers call (timers.inc)
     bool any_timer; // A handle may name another Actor's timer, which the World is asked for
@@ -433,6 +436,13 @@ static bool holds_plain(const type *t); // plain.inc
 static void asks(lowering *l, const field *f);
 static bool unasked(const field *f);
 static void say_plain(lowering *l, loc at, const type *t, str n);
+static bool of_avoidance(const lowering *l, const field *f); // avoidance.inc
+static bool is_mask(const type *t);
+static value mask_member(lowering *l, value mask, loc at, str n);
+static value mask_made(lowering *l, const expr *e);
+static void calls_avoids(lowering *l, const expr *call, const method *m);
+static void sets_avoids(lowering *l, const expr *e, const value to, const char *is);
+static const char *avoids_instead(str n);
 
 static const field *field_of(const decl *const in, const str name, const decl **of)
 {
@@ -684,6 +694,7 @@ static char *type_name(lowering *l, const type *t, const loc at)
     else if (t->kind == K_TIMERS) NOTE(l, "call it where you need it, GetWorldTimerManager().SetTimer(...), or name it in the method: FTimerManager& Timers = GetWorldTimerManager();");
     else if (str_starts_with_c(t->name, "TSoftObjectPtr<U")) NOTE(l, "the match has what your data assets hold built in, so there's nothing to load: write TObjectPtr%.*s", t->name.len - 14, t->name.ptr + 14);
     else if (str_starts_with_c(t->name, "TSubclassOf")) NOTE(l, "the match spawns simulated Actors: write TSubclassOf of a class that derives from ASimulatedActor");
+    else if (avoids_instead(t->name)) NOTE(l, "%s", avoids_instead(t->name));
     else if (str_eq_c(t->name, "AActor")) NOTE(l, "write ASimulatedActor*, the class of every Actor of the match");
     else if (str_starts_with_c(t->name, "U") && strstr(str_to_cstr(t->name), "Component"))
         NOTE(l, "a component is this machine's own. What the Actor meets and how it moves is its Purr Body's: Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore), Body->AddImpulse(...). "
@@ -882,6 +893,7 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
     if (is_fname(to) && number(from)) NOTE(l, "write FName(*FString::Printf(TEXT(\"Team%%d\"), ...))");
     else if (to->kind == K_STRUCT && str_eq_c(to->name, "FColor") && str_eq_c(from->name, "FLinearColor")) NOTE(l, "write Color.ToFColor(true), or QuantizeRound() for one that isn't shown");
     else if (to->kind == K_STRING && from->kind == K_CHAR) NOTE(l, "write FString::Chr(...)");
+    else if (is_mask(to) && number(from)) NOTE(l, "set its Packed, a bit each group, or a group of it: AvoidanceGroup.bGroup1 = true");
     else if (to->kind == K_STRING && number(from)) NOTE(l, "%s", from->kind >= K_FLOAT ? "write FString::Printf(TEXT(\"%.2f\"), ...) or FString::SanitizeFloat(...)" : "write FString::Printf(TEXT(\"%d\"), ...) or FString::FromInt(...)");
     if (to->kind == K_CHAR && from->kind == K_STRING) NOTE(l, "write one character as TEXT('a'), or a text's first as Text[0]");
     if (from->kind == K_ENUM && number(to)) NOTE(l, "write static_cast<int32>(...)");
@@ -1329,7 +1341,7 @@ static const char *unreal_only(const str name)
     };
     for (size_t i = 0; i < sizeof known / sizeof *known; i++)
         if (str_eq_c(name, known[i].name)) return known[i].instead;
-    return NULL;
+    return avoids_instead(name);
 }
 
 static bool plain(const type *t);
@@ -1765,6 +1777,7 @@ static value lower_member(lowering *l, const expr *e)
             return v;
         }
     }
+    if (is_mask(t)) return mask_member(l, a, e->at, n);
     if (t->kind == K_STRUCT) {
         use(l, t->of);
         const field *f = field_of(t->of, n, NULL);
@@ -1850,6 +1863,8 @@ static value lower_member(lowering *l, const expr *e)
     SAY(l, e->at, "PUE0007: " STR_FMT " has no '" STR_FMT "' simulated code can read", STR_ARG(owner), STR_ARG(n));
     if (matrix_in(t)) {
         matrix_note(l);
+    } else if (t->of && avoids_instead(n)) {
+        NOTE(l, "%s", avoids_instead(n));
     } else if (t->of) {
         suggestion near = suggest_start(n);
         for (const decl *c = t->of; c; c = c->parent)
@@ -2700,9 +2715,12 @@ static void put_parts(sb *out, const decl *d, const spawn *s)
     put_parts_of(out, d, s);
 }
 
+static void tell_spawns(lowering *l, const decl *d);
+
 static char *spawn_text(lowering *l, const spawn *s)
 {
     sb out = {0};
+    if (!s->chosen) tell_spawns(l, s->of); // One that's chosen is named where it's set
     sb_printf(&out, "Spawn(%s", s->chosen ? s->chosen : prefab_of(l, s->of));
     put_parts(&out, s->of, s);
     for (int i = 0; i < s->sets.count; i++) { // Its components'
@@ -2825,6 +2843,7 @@ static void put_change(lowering *l, loc at, value to, const char *before, const 
 #include "geometry.inc"
 #include "chunks.inc"
 #include "cars.inc"
+#include "avoidance.inc"
 #include "animator.inc"
 #include "timers.inc"
 #include "lifespans.inc"
@@ -3330,6 +3349,7 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
 static value call_method(lowering *l, const expr *call, method *m, const value *on, const decl *seen)
 {
     value gives;
+    calls_avoids(l, call, m);
     if (m->refers && !(seen && overriders(l, m, seen).count) && read_method(l, call, m, on, &gives)) return gives;
     settle_params(m);
     lents lends = {0};
@@ -3508,7 +3528,7 @@ static void put_change(lowering *l, const loc at, const value to, const char *be
 // What C++ makes a `t` of nothing
 static char *default_of(lowering *l, const type *t, const loc at)
 {
-    return t->kind == K_STRUCT ? text("%s { }", type_name(l, t, at)) : t->kind == K_CHAR ? "'\\0'" : number(t) ? "0" : t->kind == K_BOOL ? "false" : t->kind == K_STRING ? "\"\"" : "default";
+    return is_mask(t) ? "0" : t->kind == K_STRUCT ? text("%s { }", type_name(l, t, at)) : t->kind == K_CHAR ? "'\\0'" : number(t) ? "0" : t->kind == K_BOOL ? "false" : t->kind == K_STRING ? "\"\"" : "default";
 }
 
 static void lower_stmt(lowering *l, const stmt *s);
@@ -3550,6 +3570,8 @@ static value static_call(lowering *l, const expr *call, const expr *f)
     if (str_eq_c(of, "Purr") && str_eq_c(n, "StepsNow")) return steps_now(l, call);
     if (str_eq_c(of, "Purr") && str_eq_c(n, "FloorMotion")) return floor_call(l, call, true);
     if (str_eq_c(of, "Purr") && str_eq_c(n, "PushBeside")) return push_call(l, call);
+    if (str_eq_c(of, "Purr") && str_eq_c(n, "GoAround")) return avoid_call(l, call);
+    if (str_eq_c(of, "Purr") && str_eq_c(n, "Groups")) return groups_call(l, call);
     if (str_eq_c(of, "Purr") && (str_eq_c(n, "CapsuleOf") || str_eq_c(n, "SayNoWay"))) return walker_call(l, call, str_eq_c(n, "SayNoWay"));
     if (str_eq_c(of, "UGameplayStatics") && str_eq_c(n, "OpenLevel")) return open_level(l, call);
     if (str_eq_c(of, "UGameplayStatics") && (str_eq_c(n, "LoadStreamLevel") || str_eq_c(n, "UnloadStreamLevel")))
@@ -3563,6 +3585,7 @@ static value static_call(lowering *l, const expr *call, const expr *f)
         if (d && d->simulated) {
             type *t = NEW(type);
             *t = (type){.kind = K_CLASS, .of = d, .name = str_from(text("TSubclassOf<" STR_FMT ">", STR_ARG(of)))};
+            tell_spawns(l, d);
             return (value){.s = prefab_of(l, d), .type = t, .simple = true, .is_constant = true};
         }
     }
@@ -4226,6 +4249,7 @@ static value lower_make(lowering *l, const expr *e)
         return made(text("float3(%s, %s, %s)", arg(l, e, 0, &t_float), arg(l, e, 1, &t_float), arg(l, e, 2, &t_float)), t);
     case K_STRUCT: {
         use(l, t->of);
+        if (is_mask(t)) return mask_made(l, e);
         value own;
         if (constructed(l, e, &own)) return own;
         if (args == 1 && !e->names.count && !e->braces) { // FStack(Other): a copy
@@ -4657,7 +4681,7 @@ static value lower_unary(lowering *l, const expr *e)
             if (all.items[i]->params.count) all.items[i] = all.items[--all.count];
         if (all.count) return function_call(l, &(expr){.kind = E_CALL, .at = e->at}, &all, &v);
     }
-    if (op(e, "!") && (v.type->kind == K_CLASS || v.type->kind == K_ASSET || (v.type->kind == K_OBJECT && v.fresh))) return is_there(l, v, false);
+    if (op(e, "!") && (v.type->kind == K_CLASS || v.type->kind == K_ASSET || (v.type->kind == K_OBJECT && (v.fresh || v.asked)))) return is_there(l, v, false);
     if (op(e, "!")) return made(text("!%s", wrap((value){.s = as(l, v, &t_bool, e->at), .compound = v.compound || number(v.type)})), &t_bool);
     if (v.type->kind == K_BAD) return lost(l);
     if (op(e, "+")) return number(v.type) && v.type->kind < K_INT ? made(v.s, &t_int) : v;
@@ -5002,6 +5026,10 @@ static void lower_change(lowering *l, const expr *e)
             return;
         }
     }
+    if (to.mask && e->kind != E_ASSIGN) {
+        SAY(l, e->at, "PUE0005: a group is in the mask or not: set it to true or false");
+        return;
+    }
     if (e->kind != E_ASSIGN) { // ++ and --
         if (can_change(l, e->a, to)) put_change(l, e->at, to, "", str_to_cstr(e->name));
         return;
@@ -5009,9 +5037,14 @@ static void lower_change(lowering *l, const expr *e)
     value v = lower_for(l, e->b, to.type);
     if (!can_change(l, e->a, to) || v.type->kind == K_BAD) return;
     if (v.type->kind != K_VOID && v.type->kind != K_NULL && v.type->kind != K_FOUND) v.s = settled(l, to, v.s, v.type, op(e, "="), e->at);
+    sets_avoids(l, e->a, to, v.s);
     if (op(e, "=")) {
         if (v.type->kind == K_VOID) {
             SAY(l, e->at, "PUE0005: it returns nothing to set");
+            return;
+        }
+        if (to.mask) {
+            put_group(l, e->at, to, as(l, v, &t_bool, e->b->at));
             return;
         }
         l->keeps_timer = to.type->kind == K_TIMER && names_own(l, to) && !to.entity && keeps_own(l, v, handle_class(l, to));
@@ -5027,6 +5060,10 @@ static void lower_change(lowering *l, const expr *e)
     by.compound = false;
     const value whole_thing = lower_operator(l, e, to, by, sign);
     if (whole_thing.type->kind == K_BAD) return;
+    if (to.mask) {
+        put_group(l, e->at, to, as(l, whole_thing, &t_bool, e->at));
+        return;
+    }
     // a op= b where b needs nothing made of it, and the whole spelled out where C++ makes it a's again
     if (same(whole_thing.type, to.type) && (number(v.type) || same(v.type, to.type)) && to.type->kind != K_QUAT && to.type->kind != K_BYTE)
         put_change(l, e->at, to, "", text(" %s %s", str_to_cstr(e->name), number(v.type) && narrows(v.type, number(to.type) ? to.type : axis_of(to.type)) ? as(l, v, number(to.type) ? to.type : axis_of(to.type), e->at) : v.s));
@@ -6315,7 +6352,7 @@ static void put_members(lowering *l, const decl *d)
     l->in = d;
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (f->constant || (d->kind == D_CLASS && (unheld(f->type) || is_part(f) || (f->type->kind == K_TIMER && !f->timed) || unasked(f))) || names_bone(l, d, f)) continue;
+        if (f->constant || (d->kind == D_CLASS && (unheld(f->type) || is_part(f) || (f->type->kind == K_TIMER && !f->timed) || unasked(f))) || names_bone(l, d, f) || (!l->avoids && of_avoidance(l, f))) continue;
         if (d->kind == D_STRUCT && holds_constraint(f->type)) {
             SAY(l, f->at, "PUE0004: " STR_FMT " can't keep " STR_FMT ": a Physics Constraint is named by the class that has it", STR_ARG(d->name), STR_ARG(f->name));
             NOTE(l, "write UPROPERTY() UPhysicsConstraintComponent* " STR_FMT "; in the ASimulatedActor, and keep that Actor here", STR_ARG(f->name));
@@ -7479,6 +7516,7 @@ static void pass(lowering *l, const unreal_game *game)
     put_scenes(l);
     put_physics(l);
     put_cars(l);
+    put_avoidance(l);
     put_chunks(l);
     put_animators(l);
     put_helpers(l);
@@ -8019,6 +8057,9 @@ static void check_shown(const lowering *l, method *m)
                 && (tok_is(name - 2, "Sort") || tok_is(name - 2, "SortBy") || tok_is(name - 2, "StableSort") || tok_is(name - 2, "StableSortBy") || tok_is(name - 2, "Reverse"));
             while (tok_is(next, ".") && next[1].kind == T_NAME) {
                 changed |= tok_is(next + 2, "(") && (is->kind == K_LIST || is->kind == K_MAP || is->kind == K_SET) && changes_container(next[1].s);
+                if (is->kind == K_STRUCT && is->of) cpp_parse_decl((program *)(uintptr_t)&l->prog, (decl *)(uintptr_t)is->of);
+                const method *const does = tok_is(next + 2, "(") && is->kind == K_STRUCT && is->of && is->of->purr ? cpp_method(is->of, next[1].s) : NULL; // Mask.SetGroup(1)
+                changed |= does && !does->constant && !does->is_static && !does->instead;
                 const field *part = is->kind == K_STRUCT && is->of ? field_of(is->of, next[1].s, NULL) : NULL;
                 is = part ? part->type : &bad;
                 next += 2;
@@ -8245,7 +8286,7 @@ static void say_marked_apart(const decl *d)
 bool unreal_lower(source *sources, const int count, const unreal_game *game, unreal_match *made)
 {
     lowering l = {.sources = sources, .source_count = count, .physics = game->physics, .animator = game->animator, .lives = game->life_spans, .uses_center = game->centered, .gravity = game->gravity, .objects = game->objects,
-        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached};
+        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .avoids = game->avoids};
     const int had = diag_error_count();
     // What every simulated class derives from is a component of each too, so a pointer to it is to any of them
     decl *root = NEW(decl);
@@ -8275,7 +8316,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         if (!i) l.scene = one;
     }
     l.collider->parent = l.scene; // A pointer to a component takes one
-    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s%s", mesh_types, baked_types, way_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
+    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s%s%s", mesh_types, baked_types, way_types, mask_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
     for (size_t i = 0; i < sizeof headers / sizeof *headers; i++) {
         l.prog.names_purr = i > 3; // The methods of a transform's, a curve's and a Timeline's are lowered, and what the others have is purr's
         source *own = NEW(source);

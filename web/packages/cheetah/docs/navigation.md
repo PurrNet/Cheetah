@@ -34,13 +34,16 @@ export const ChaserEntity = defineEntity({
 
 - **One you spawn can be sent as it comes**: `WolfEntity.spawn({ agent: { speed: 6, destination: this.den } })`. What that
   returns has its `agent` at once too: `wolf.agent.setDestination(this.den);`.
+- **They go around each other.** The one with the lower `avoidancePriority` goes first and the others step aside. It's 50
+  unless you set it, from 0 to 99: `agent.avoidancePriority = this.enraged ? 0 : 50;`. How well one does it is its
+  `obstacleAvoidanceType`: `ObstacleAvoidanceType.HighQualityObstacleAvoidance` unless you set a lower one.
 
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
   [command](commands.md).
 
 What agents don't do yet:
 
-- **They pass through each other.** None steers round another.
+- **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
 - **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
 
 ## Ground your code gives

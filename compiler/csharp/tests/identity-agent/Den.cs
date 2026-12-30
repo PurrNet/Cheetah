@@ -3,12 +3,14 @@
 
 using PurrNet.Cheetah;
 using UnityEngine;
+using UnityEngine.AI;
 
 public class Den : SimulatedIdentity
 {
     public GameObject wolfPrefab;
     public Vector3 prey;
     public bool opens, sends, asks;
+    public int rank = 150;
 
     public PurrNavMeshAgent wolf, sent, asked, put;
     public bool hunts, way, lands;
@@ -39,11 +41,14 @@ public class Den : SimulatedIdentity
         sent = made.GetComponent<PurrNavMeshAgent>();
         sent.speed = 8;
         sent.stoppingDistance = 1;
+        sent.avoidancePriority = 10;
+        sent.obstacleAvoidanceType = ObstacleAvoidanceType.GoodQualityObstacleAvoidance;
         sent.SetDestination(prey);
         // ...and with no name for it, at rest until it's told to go on
         var resting = Instantiate(wolfPrefab, transform.position, Quaternion.identity).GetComponent<PurrNavMeshAgent>();
         resting.destination = prey;
         resting.isStopped = true;
+        resting.avoidancePriority = rank;
     }
 
     // What the ground says of one is there right after the line that sends it, before its object is

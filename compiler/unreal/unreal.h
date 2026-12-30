@@ -26,6 +26,7 @@ typedef struct unreal_game {
     bool animator;       // ...and an animator, as one a Blueprint alone sets
     bool life_spans;     // Some have an InitialLifeSpan
     bool centered;       // Some have a body with a CenterOfMassOffset
+    bool avoids;         // ...and some a Purr Character Movement with Use RVOAvoidance
     bool constraints;    // One that code spawns is held by a Physics Constraint of its class's
     int tick_rate, max_players;
     int timeout;         // Seconds a silent player stays

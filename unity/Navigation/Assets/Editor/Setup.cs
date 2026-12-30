@@ -149,7 +149,8 @@ public static class Setup
     }
 
     // Two that walk by a PurrNavMeshAgent: one over a level like the first scene's, up its ramp, through the mud and round
-    // the walls, and one on a raft whose ground code makes
+    // the walls, and one on a raft whose ground code makes. And two pairs sent past each other, each on ground of their own: two
+    // that matter the same, and two of which one matters more
     static void MakeAgents()
     {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -160,14 +161,29 @@ public static class Setup
         Bake(level, 0, "Agents");
         Vector3 On(float x, float y, float z) => NavMesh.SamplePosition(level.transform.TransformPoint(new Vector3(x, y, z)), out var near, 5, NavMesh.AllAreas) ? near.position : throw new System.Exception($"no ground at {x}, {y}, {z}");
         Walk("Walker", On(-16, 0, -16), On(9, 2.3f, -0.7f), On(-6, 0, 4), On(16, 0, 16), On(-16, 0, 14));
-        var raft = new GameObject("Raft").AddComponent<Raft>();
-        raft.transform.position = new Vector3(200, 3, 0);
-        raft.rises = 0.5f;
+        Float("Raft", 200).rises = 0.5f;
         Walk("Rider", new Vector3(195, 3, 0), new Vector3(205, 3, 2), new Vector3(196, 3, -2));
+        Meet(300, "Left", "Right");
+        Meet(400, "First", "Second").avoidancePriority = 10;
         EditorSceneManager.SaveScene(scene, "Assets/Scenes/Agents.unity");
     }
 
-    static void Walk(string name, Vector3 at, params Vector3[] goals)
+    static Raft Float(string name, float x)
+    {
+        var raft = new GameObject(name).AddComponent<Raft>();
+        raft.transform.position = new Vector3(x, 3, 0);
+        return raft;
+    }
+
+    static PurrNavMeshAgent Meet(float x, string one, string other)
+    {
+        Float("Jetty of " + one, x);
+        Vector3 left = new Vector3(x - 5, 3, 0), right = new Vector3(x + 5, 3, 0);
+        Walk(other, right, left);
+        return Walk(one, left, right);
+    }
+
+    static PurrNavMeshAgent Walk(string name, Vector3 at, params Vector3[] goals)
     {
         var walker = GameObject.CreatePrimitive(PrimitiveType.Capsule);
         Object.DestroyImmediate(walker.GetComponent<Collider>());
@@ -177,6 +193,7 @@ public static class Setup
         agent.baseOffset = 1;
         agent.angularSpeed = 360;
         walker.AddComponent<Walker>().goals.AddRange(goals);
+        return agent;
     }
 
     // Its match starts as Play does

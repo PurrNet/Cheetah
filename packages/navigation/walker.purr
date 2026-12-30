@@ -38,6 +38,7 @@ struct Walker
     float3 position; // ...and in the world
     float3 groundPosition; // where that ground was when it last walked
     quaternion groundRotation = quaternion.identity;
+    int triangle; // of that ground, which it last stood on
 }
 
 // ---------------------------------------------------------------- the ground it stands on
@@ -92,6 +93,45 @@ bool Settle(mut Walker way, float3 feet, float reach) given (World purrWorld)
     way.at = Into(ground, ground.point);
     way.position = ground.point;
     return true;
+}
+
+// The ground it stands on by where that was when it last walked, which is where it is for all of one walk. Not found as Under's
+SurfaceNear GroundWalked(Walker way) given (World purrWorld)
+{
+    if (!way.placed || purrWorld.Has<Off>(way.on)) return default;
+    mut SurfaceNear on = SurfaceNear { found = true, entity = way.on, index = way.index, since = way.since, position = way.groundPosition, rotation = way.groundRotation, mask = way.mask };
+    on.turned = Math.LengthSq(on.rotation.value.xyz) > 1e-12;
+    if (way.index < 0) return purrWorld.Has<Ground>(way.on) && purrWorld.Get<Ground>(way.on).since == way.since ? on : default;
+    if (!purrWorld.Has<Surfaces>(way.on) || way.index >= purrWorld.Get<Surfaces>(way.on).all.count) return default;
+    on.baked = purrWorld.Get<Surfaces>(way.on).all[way.index].baked;
+    on.mask = AreasOf(on.baked.layers, way.mask);
+    return on;
+}
+
+// Takes it a short way toward `to` over its ground, sliding along what isn't walked (NavMesh.Slide)
+void Steps(mut Walker way, NavMesh mesh, float3 to, int mask)
+{
+    int start = Stands(mesh, way.triangle, way.at, mask, out _);
+    if (start < 0) return;
+    way.triangle = start;
+    float3 a = mesh.Corner(start, 0);
+    float3 b = mesh.Corner(start, 1);
+    float3 c = mesh.Corner(start, 2);
+    way.at = Holds(a, b, c, to) ? OnPlane(a, b, c, to.xz) : mesh.Slide(way.at, to, mask);
+}
+
+// The triangle one at `at` stands on, and where: mostly the one it stood on last, which needn't be looked for. -1 with no ground
+int Stands(NavMesh mesh, int last, float3 at, int mask, out float3 on)
+{
+    on = at;
+    if (last < mesh.TriangleCount() && mesh.Walkable(last, mask))
+    {
+        float3 a = mesh.Corner(last, 0);
+        float3 b = mesh.Corner(last, 1);
+        float3 c = mesh.Corner(last, 2);
+        if (Holds(a, b, c, at) && Math.Abs(OnPlane(a, b, c, at.xz).y - at.y) < 0.001) return last;
+    }
+    return mesh.Nearest(at, mask, out on);
 }
 
 // Takes it, and what's on its way, along with ground that moved, `by` being how that turned. True where its goal is on other
@@ -229,17 +269,17 @@ float Left(Route route, float3 at, float most)
 }
 
 // Goes on to its path's next corner where the step from `was` passed one, or came within `near` and the one after is seen;
-// searches again where the step took it to where neither is. True where it passed the last
-bool Follow(mut Walker way, SurfaceNear ground, NavMesh mesh, float3 was, float near)
+// searches again where the step took it further than `aside` off the straight way, to where neither is. True where it passed the last
+bool Follow(mut Walker way, SurfaceNear ground, NavMesh mesh, float3 was, float near, float aside = 0.02)
 {
     int last = way.route.corners.count - 1;
     float3 next = way.route.corners[way.route.next];
-    bool passed = Near(was, way.at, next.xz, way.route.next == last ? 0.002 : 0.01) && mesh.Level(mesh.Nearest(way.at, ground.mask, out _), next);
+    bool passed = Near(was, way.at, next.xz, way.route.next == last ? 0.002 : 0.01) && Across(was, next) <= Across(was, way.at) + 0.0001 && mesh.Level(mesh.Nearest(way.at, ground.mask, out _), next);
     if (way.route.next == last)
     {
         if (passed) return true;
     }
-    else if (passed || Across(way.at, next) <= Math.Max(near, Across(was, way.at) * 2) || Strays(way.route, way.at))
+    else if (passed || Across(way.at, next) <= Math.Max(near, Across(was, way.at) * 2) || Strays(way.route, way.at, aside))
     {
         mut bool on = false;
         while (Skips(way.route, mesh, way.at, ground.mask))
@@ -257,12 +297,12 @@ bool Follow(mut Walker way, SurfaceNear ground, NavMesh mesh, float3 was, float 
             return false;
         }
     }
-    if (Strays(way.route, way.at) && !Finds(way.route, mesh, way.at, ground.mask)) SearchAgain(way, ground, mesh);
+    if (Strays(way.route, way.at, aside) && !Finds(way.route, mesh, way.at, ground.mask)) SearchAgain(way, ground, mesh);
     return false;
 }
 
 // Whether it's off the straight way to its next corner, which is all that's known to be clear
-bool Strays(Route route, float3 at) { return !Near(route.leg, route.corners[route.next], at.xz, 0.02); }
+bool Strays(Route route, float3 at, float aside = 0.02) { return !Near(route.leg, route.corners[route.next], at.xz, aside); }
 
 // The straight way to its next corner from where it is now: false where something is in it
 bool Finds(mut Route route, NavMesh mesh, float3 at, int mask)

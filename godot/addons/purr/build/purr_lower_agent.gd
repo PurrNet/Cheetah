@@ -16,26 +16,50 @@ const OWN := "pathAgent"
 ## What code reads and sets of one: [the component's field, its type]
 const SETTINGS := {"path_desired_distance": ["pathDesired", "float"], "target_desired_distance": ["targetDesired", "float"],
 	"path_max_distance": ["maxDistance", "float"], "path_height_offset": ["heightOffset", "float"],
-	"navigation_layers": ["way.mask", "int"], "target_position": ["way.destination", "Vector3"]}
+	"navigation_layers": ["way.mask", "int"], "target_position": ["way.destination", "Vector3"],
+	"avoidance_enabled": ["avoids", "bool"], "velocity": ["velocity", "Vector3"], "max_speed": ["maxSpeed", "float"],
+	"radius": ["radius", "float"], "height": ["height", "float"], "neighbor_distance": ["sight.range", "float"],
+	"max_neighbors": ["sight.most", "int"], "time_horizon_agents": ["sight.horizon", "float"],
+	"avoidance_layers": ["layers", "int"], "avoidance_mask": ["sight.mask", "int"], "avoidance_priority": ["priority", "float"],
+	"use_3d_avoidance": ["volume", "bool"], "keep_y_velocity": ["keepsHeight", "bool"]}
+
+## ...those of them the package has a function for, as more changes than the field: what sets one, of the agent and the value
+const SET_BY := {"target_position": "Navigation.SetTarget({a}, {0})", "navigation_layers": "Navigation.SetMask({a}.way, {0})",
+	"velocity": "Navigation.SetVelocity({a}, {0})", "avoidance_enabled": "Navigation.SetAvoids({a}, {0})"}
 
 ## What it says as it's asked, which looks for the way first: [the package's, its type]
 const ASKS := {"get_next_path_position": ["NextPlace", "Vector3"], "is_navigation_finished": ["Finished", "bool"],
 	"is_target_reachable": ["Reachable", "bool"], "get_final_position": ["LastPlace", "Vector3"],
 	"get_current_navigation_path": ["PathOf", "Array[Vector3]"], "get_current_navigation_path_index": ["CornerOf", "int"]}
 
+## What it's called with: [the line it becomes, what it takes, what that is, what it says]. One that says nothing changes it
+const CALLS := {
+	"set_target_position": [SET_BY.target_position, ["Vector3"], "where it's to go", "void"],
+	"set_velocity": [SET_BY.velocity, ["Vector3"], "the velocity it wants", "void"],
+	"set_velocity_forced": ["Navigation.ForceVelocity({a}, {0})", ["Vector3"], "the velocity it has already", "void"],
+	"get_navigation_layer_value": ["Navigation.Walks({a}.way, {0})", ["int"], "a layer's number, from 1 to 32", "bool"],
+	"set_navigation_layer_value": ["Navigation.SetWalks({a}.way, {0}, {1})", ["int", "bool"], "a layer's number, from 1 to 32, and whether it walks there", "void"],
+	"get_avoidance_layer_value": ["Navigation.HasLayer({a}.layers, {0})", ["int"], "a layer's number, from 1 to 32", "bool"],
+	"set_avoidance_layer_value": ["{a}.layers = Navigation.WithLayer({a}.layers, {0}, {1})", ["int", "bool"], "a layer's number, from 1 to 32, and whether it's on it", "void"],
+	"get_avoidance_mask_value": ["Navigation.HasLayer({a}.sight.mask, {0})", ["int"], "a layer's number, from 1 to 32", "bool"],
+	"set_avoidance_mask_value": ["{a}.sight.mask = Navigation.WithLayer({a}.sight.mask, {0}, {1})", ["int", "bool"], "a layer's number, from 1 to 32, and whether it goes around those on it", "void"]}
+
+## The one of its signals no event is sent for: a function that hears it runs as a tick does, once the agents have gone
+## around each other (PurrLower._safe)
+const SAFE := "velocity_computed"
+
 ## Its signals: the match's event that each is, and what that carries, by GDScript's types
 const SIGNALS := {"path_changed": ["Navigation.PathChanged", {}], "waypoint_reached": ["Navigation.WaypointReached", {"position": "Vector3"}],
-	"target_reached": ["Navigation.TargetReached", {}], "navigation_finished": ["Navigation.PathFinished", {}]}
+	"target_reached": ["Navigation.TargetReached", {}], "navigation_finished": ["Navigation.PathFinished", {}],
+	SAFE: ["", {"safe_velocity": "Vector3"}]}
 
 const HAS := "Simulated code can set `target_position`, `path_desired_distance`, `target_desired_distance`, `path_max_distance`, " \
-	+ "`path_height_offset` and `navigation_layers`, and call `get_next_path_position()`, `is_navigation_finished()`, `is_target_reached()`, " \
-	+ "`is_target_reachable()`, `distance_to_target()`, `get_final_position()`, `get_current_navigation_path()` and `get_current_navigation_path_index()`."
+	+ "`path_height_offset`, `navigation_layers`, `velocity` and what's under Avoidance in the Inspector, and call `get_next_path_position()`, " \
+	+ "`is_navigation_finished()`, `is_target_reached()`, `is_target_reachable()`, `distance_to_target()`, `get_final_position()`, " \
+	+ "`get_current_navigation_path()` and `get_current_navigation_path_index()`."
 
-## Godot's of avoiding other agents, which the match's don't
-const AVOIDS: Array[String] = ["avoidance_enabled", "velocity", "max_speed", "radius", "height", "neighbor_distance", "max_neighbors",
-	"time_horizon_agents", "time_horizon_obstacles", "avoidance_layers", "avoidance_mask", "avoidance_priority", "use_3d_avoidance",
-	"keep_y_velocity", "set_velocity_forced", "set_velocity", "velocity_computed", "get_avoidance_layer_value", "set_avoidance_layer_value",
-	"get_avoidance_mask_value", "set_avoidance_mask_value"]
+## Godot's of going around obstacles, which the match has none of
+const OBSTACLES: Array[String] = ["time_horizon_obstacles"]
 
 
 ## What code is told that names one of Godot's own navigation classes, `written`: the match's words for it. "" for any other
@@ -80,13 +104,24 @@ static func _uses(ctx: RefCounted, a: String, changes: bool) -> void:
 		ctx.needs.agent = maxi(ctx.needs.agent, how)
 
 
+## What a line of code says of how the agent's node goes, or the function `name` hears, which the build holds the scenes' nodes
+## to (PurrBuildNavigation._unheard)
+static func says(ctx: RefCounted, does: String, line: int, col: int, name := "") -> void:
+	var params: Array = ctx.sys_params.values()
+	var one := {"does": does, "file": ctx.lower._file, "line": line, "col": col, "name": name,
+		"classes": [ctx.info.name] if not ctx.info.is_empty() else params.filter(func(p: Dictionary) -> bool: return p.kind == "comp").map(func(p: Dictionary) -> String: return p.cls),
+		"sure": not ctx.info.is_empty() or ctx.kind == "system" and params.all(func(p: Dictionary) -> bool: return p.kind in ["comp", "agent", "animator"])}
+	if not ctx.planning and not ctx.lower.navigation.velocities.has(one):
+		ctx.lower.navigation.velocities.append(one)
+
+
 static func _refused(ctx: RefCounted, e: Dictionary, name: String, called: bool) -> Array:
 	var bare := name.trim_prefix("set_").trim_prefix("get_")
 	var said := "`%s%s` of a PurrNavigationAgent3D" % [name, "()" if called else ""]
 	if SIGNALS.has(name):
 		ctx.err(e, CODE, "%s is a signal the match sends. Write `#@on(%s.%s)` above the function that hears it." % [said, "agent", name])
-	elif name in AVOIDS:
-		ctx.err(e, CODE, "%s isn't part of the match, whose agents walk through each other. Move the node by its own velocity, to `get_next_path_position()`." % said)
+	elif bare in OBSTACLES:
+		ctx.err(e, CODE, "%s isn't part of the match, whose agents go around each other and not around obstacles. Remove this line, and bake the NavigationRegion3D around what doesn't move." % said)
 	elif called and SETTINGS.has(bare):
 		ctx.err(e, CODE, "%s isn't part of the match. Write `agent.%s%s`." % [said, bare, " = ..." if name.begins_with("set_") else ""])
 	else:
@@ -102,60 +137,62 @@ static func read(ctx: RefCounted, e: Dictionary, a: String, name: String, target
 	return ["%s.%s" % [a, SETTINGS[name][0]], SETTINGS[name][1]]
 
 
-## `agent.target_position = goal`, `agent.target_position.y = 0.0`, `agent.navigation_layers |= 4`, which the package has a
-## function for: its line goes in `out`. False, with nothing said, for any other assignment
+## `agent.target_position = goal`, `agent.velocity.y = 0.0`, `agent.navigation_layers |= 4`, which the package has a function
+## for: its line goes in `out`. False, with nothing said, for any other assignment
 static func assign(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> bool:
 	var t: Dictionary = s.target
 	var axis := ""
-	if t.k == "attr" and t.obj.k == "attr" and t.obj.name == "target_position" and named(ctx, t.obj.obj):
+	if t.k == "attr" and t.obj.k == "attr" and SET_BY.has(t.obj.name) and SETTINGS[t.obj.name][1] == "Vector3" and named(ctx, t.obj.obj):
 		axis = t.name
 		t = t.obj
-	if t.k != "attr" or not t.name in ["target_position", "navigation_layers"] or not named(ctx, t.obj):
+	if t.k != "attr" or not SET_BY.has(t.name) or not named(ctx, t.obj):
 		return false
 	var a: String = ctx.expr(t.obj)[0]
 	var v: Array = ctx.expr(s.value)
 	if a == "" or v[0] == "":
 		return true
 	if axis != "" and not axis in ["x", "y", "z"]:
-		ctx.err(s.target, CODE, "`target_position` is a Vector3, which has no `%s`." % axis)
+		ctx.err(s.target, CODE, "`%s` is a Vector3, which has no `%s`." % [t.name, axis])
 		return true
 	var type: String = "float" if axis != "" else SETTINGS[t.name][1]
-	var takes: Array = {"float": ["int", "float"], "int": ["int"], "Vector3": ["Vector3"]}[type]
+	var takes: Array = ["int", "float"] if type == "float" else [type]
 	if type == "Vector3" and s.op in ["*=", "/="]:
 		takes = ["int", "float", "Vector3"]
 	if not v[1] in takes:
 		ctx.err(s.value, CODE, "`%s` is %s. This is %s." % [t.name + ("." + axis if axis != "" else ""), PurrLowerLists._a(type), PurrLowerLists._a(v[1])])
 		return true
 	_uses(ctx, a, true)
+	if t.name == "velocity":
+		says(ctx, PurrBuildNavigation.WANTS, s.line, t.col)
 	var now: String = "%s.%s" % [a, SETTINGS[t.name][0]]
 	var value: String = v[0]
 	if s.op != "=":
 		value = "%s%s %s (%s)" % [now, "." + axis if axis != "" else "", s.op.trim_suffix("="), v[0]]
 	if axis != "":
 		value = "float3(%s)" % ", ".join(["x", "y", "z"].map(func(of: String) -> String: return value if of == axis else "%s.%s" % [now, of]))
-	out.append({"text": pad + ("Navigation.SetMask(%s.way, %s);" if t.name == "navigation_layers" else "Navigation.SetTarget(%s, %s);") % [a, value], "line": s.line})
+	out.append({"text": pad + SET_BY[t.name].format({"a": a, "0": value}) + ";", "line": s.line})
 	return true
 
 
 ## A method of one called, `a` the agent
 static func call_on(ctx: RefCounted, e: Dictionary, a: String, name: String) -> Array:
-	var count: int = {"get_navigation_layer_value": 1, "set_navigation_layer_value": 2}.get(name, 0)
-	if count == 0 and not ASKS.has(name) and not name in ["is_target_reached", "distance_to_target"]:
-		return _refused(ctx, e, name, true)
-	if e.args.size() != count:
-		ctx.err(e, CODE, "`%s()` of a PurrNavigationAgent3D takes %s." % [name, ["no arguments", "a layer's number, from 1 to 32", "a layer's number, from 1 to 32, and whether it walks there"][count]])
-		return ["", ""]
-	if count > 0:
+	if CALLS.has(name):
+		var takes: Array = CALLS[name][1]
 		var of: Array = e.args.map(func(arg: Dictionary) -> Array: return ctx.expr(arg))
 		if of.any(func(one: Array) -> bool: return one[0] == ""):
 			return ["", ""]
-		if of[0][1] != "int" or (count == 2 and of[1][1] != "bool"):
-			ctx.err(e, CODE, "`%s()` of a PurrNavigationAgent3D takes %s." % [name, "a layer's number, from 1 to 32" + ("" if count == 1 else ", and whether it walks there")])
+		if of.map(func(one: Array) -> String: return one[1]) != takes:
+			ctx.err(e, CODE, "`%s()` of a PurrNavigationAgent3D takes %s." % [name, ("a Vector3, " if takes[0] == "Vector3" else "") + CALLS[name][2]])
 			return ["", ""]
-		_uses(ctx, a, count == 2)
-		if count == 1:
-			return ["Navigation.Walks(%s.way, %s)" % [a, of[0][0]], "bool"]
-		return ["Navigation.SetWalks(%s.way, %s, %s)" % [a, of[0][0], of[1][0]], "void"]
+		_uses(ctx, a, CALLS[name][3] == "void")
+		if name in ["set_velocity", "set_velocity_forced"]:
+			says(ctx, PurrBuildNavigation.WANTS if name == "set_velocity" else PurrBuildNavigation.GOES, e.line, e.col)
+		return [CALLS[name][0].format({"a": a, "0": of[0][0], "1": of.back()[0]}), CALLS[name][3]]
+	if not ASKS.has(name) and not name in ["is_target_reached", "distance_to_target"]:
+		return _refused(ctx, e, name, true)
+	if not e.args.is_empty():
+		ctx.err(e, CODE, "`%s()` of a PurrNavigationAgent3D takes no arguments." % name)
+		return ["", ""]
 	if name == "is_target_reached":
 		_uses(ctx, a, false)
 		return [a + ".reached", "bool"]
@@ -168,18 +205,35 @@ static func call_on(ctx: RefCounted, e: Dictionary, a: String, name: String) -> 
 
 ## The signal of an agent that `#@on(agent.target_reached)` names, as the lowering has a signal's: {} for one of another's.
 ## A static function names the class: `#@on(PurrNavigationAgent3D.target_reached)`
-static func signal_of(lower: RefCounted, info: Dictionary, its: Dictionary) -> Dictionary:
+static func signal_of(lower: RefCounted, info: Dictionary, its: Dictionary, bkind: String) -> Dictionary:
 	if its.k != "attr" or its.obj.k != "name":
 		return {}
 	var whole: bool = its.obj.id == TYPE
 	if not whole and (info.is_empty() or lower.declaring(info.name, "agents", its.obj.id) == ""):
-		return {}
+		return _of_godots(lower, info, its)
 	if not SIGNALS.has(its.name):
-		lower._error(its.line, its.col, CODE, "`%s` is no signal of the match's PurrNavigationAgent3D%s. It has `path_changed`, `waypoint_reached`, `target_reached` and `navigation_finished`." % [
-			its.name, ", whose agents walk through each other" if its.name in AVOIDS else ""])
+		lower._error(its.line, its.col, CODE, "`%s` is no signal of the match's PurrNavigationAgent3D. It has `velocity_computed`, `path_changed`, `waypoint_reached`, `target_reached` and `navigation_finished`." % its.name)
+		return {"kind": ""}
+	if its.name == SAFE and bkind == "verified":
+		lower._error(its.line, its.col, CODE, "`velocity_computed` comes with every frame here, as this machine shows the match, so there is none to wait for. Remove `@verified`.")
 		return {"kind": ""}
 	lower.navigation.walks = true
-	return {"kind": "agent_event", "purr_event": SIGNALS[its.name][0], "sig_name": (TYPE + "." if info.is_empty() else "") + its.name, "filter_cls": ""}
+	return {"kind": "agent_safe" if its.name == SAFE else "agent_event", "purr_event": SIGNALS[its.name][0], "sig_name": (TYPE + "." if info.is_empty() else "") + its.name, "filter_cls": ""}
+
+
+# ...and of Godot's own agent, which is said to be the match's to be
+static func _of_godots(lower: RefCounted, info: Dictionary, its: Dictionary) -> Dictionary:
+	if not SIGNALS.has(its.name):
+		return {}
+	var type: String = its.obj.id
+	for fields in ["fields", "local_fields"]:
+		var of: String = "" if info.is_empty() else lower.declaring(info.name, fields, its.obj.id)
+		if of != "":
+			type = lower._classes[of][fields][its.obj.id].type
+	if godots(type) == "":
+		return {}
+	lower._error(its.line, its.col, CODE, godots(type))
+	return {"kind": ""}
 
 
 ## What a signal carries, by its name: its fields, by GDScript's types
