@@ -40,6 +40,31 @@ public class AgentEditorTests
         return agent;
     }
 
+    // Added to an object, it has the size Unity's has there
+    [TestCase(PrimitiveType.Capsule)]
+    [TestCase(PrimitiveType.Cube)]
+    [TestCase(PrimitiveType.Quad)]
+    public void OneAddedFitsItsObject(PrimitiveType type)
+    {
+        GameObject one = GameObject.CreatePrimitive(type), other = GameObject.CreatePrimitive(type);
+        one.transform.localScale = other.transform.localScale = new Vector3(1, 2, 1);
+        var unitys = one.AddComponent<NavMeshAgent>();
+        var made = other.AddComponent<PurrNavMeshAgent>();
+        Assert.AreEqual(unitys.baseOffset, made.baseOffset, 0.001f);
+        Assert.AreEqual(unitys.height, made.height, 0.001f);
+        Assert.AreEqual(unitys.radius, made.radius, 0.001f);
+        Object.DestroyImmediate(one);
+        Object.DestroyImmediate(other);
+    }
+
+    [Test]
+    public void OneAddedToAnObjectThatIsntDrawnHasUnitysDefaults()
+    {
+        var made = new GameObject().AddComponent<PurrNavMeshAgent>();
+        Assert.AreEqual((0f, 2f, 0.5f), (made.baseOffset, made.height, made.radius));
+        Object.DestroyImmediate(made.gameObject);
+    }
+
     static void Same(PurrNavMeshAgent made)
     {
         Assert.AreEqual("Large", made.agentType);

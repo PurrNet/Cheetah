@@ -95,5 +95,9 @@ PCS0551 `Array.Sort` needs a comparison to sort `Piece`: `Array.Sort(row, (a, b)
 PCS0550 `OrderBy` can't use `new ByHp()` in simulated code. Sort a copy instead: `var sorted = pieces.ToList(); sorted.Sort(new ByHp());`
 # A sort by a roll is a shuffle
 PCS0550 `OrderBy` with a random key doesn't work in simulated code. Shuffle in a loop: `var shuffled = pieces.Where(p => p.alive).ToList(); for (int i = shuffled.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (shuffled[i], shuffled[j]) = (shuffled[j], shuffled[i]); }`
+# A loop over a query that takes its item apart
+PCS0550 A loop over a query can't take each item apart with `var (key, price)` in simulated code. Name the item: `foreach (var item in prices.Where(p => p.Value > 3))`, and read its parts, like `item.Key`.
+PCS0300 A dictionary's entry can't be kept in simulated code. Go through the keys: `prices.Keys.OrderByDescending(key => prices[key])`, then `First()`, `Take(3)` or `ToList()`.
+PCS0550 A loop over a query can't take each item apart with `var (a, b)` in simulated code. Name the item: `foreach (var item in scores.Zip(more, (one, two) => (one, two)))`, and read its parts, like `item.one`.
 # Board.cs: a dictionary's entry kept
 PCS0300 A dictionary's entry can't be kept in simulated code. Go through the keys: `scores.Keys.OrderByDescending(key => scores[key])`, then `First()`, `Take(3)` or `ToList()`.

@@ -44,8 +44,11 @@ system ACrane_Work(mut ACrane self, Transform purrPlace, Time purrTime, mut Worl
         if (self.Which != 5)
         {
             Scene.Keep(purrMe);
+            UnrealKeepShapes();
             Scene.Keep(self.Hook);
+            UnrealKeepShapes();
             Scene.Keep(self.Crate);
+            UnrealKeepShapes();
         }
     }
     if ((At == 5) && (self.Which == 7))
@@ -126,8 +129,11 @@ void ADoor_Hang() given (Entity purrMe, Transform purrPlace, mut World purrWorld
     purrWorld.Edit<ACrane>(Crane, purrOther) { purrOther.Hook = Hook; }
     UnrealHold(purrWorld, purrWorld.Get<ACrane>(Crane).Hold, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, Crate, Hook);
     Scene.Keep(Crane);
+    UnrealKeepShapes();
     Scene.Keep(Crate);
+    UnrealKeepShapes();
     Scene.Keep(Hook);
+    UnrealKeepShapes();
 }
 
 event(Destroyed) ADoor_Gone(with ADoor, Time purrTime)
@@ -763,6 +769,14 @@ struct UnrealTimers
     }
 }
 
+
+// ...and what its body has beside its first shape, its wheels too: entities of their own in the level it was placed in
+void UnrealKeepShapes()
+{
+#if PACKAGE_BOX3D
+    Box3D.KeepShapes();
+#endif
+}
 
 component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads
 singleton UnrealOpening

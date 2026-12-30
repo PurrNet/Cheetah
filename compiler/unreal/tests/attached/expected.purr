@@ -4,6 +4,8 @@ scene Main { }
 
 component ASimulatedActor
 {
+    int Relinked = -1; // The tick in which code last changed what it's attached to and kept its place on it (UnrealRelink)
+    bool Tag_Dropped;
 }
 
 struct FTransform
@@ -102,7 +104,7 @@ void ABale_Throw(float3 Way) given (Entity purrMe, mut Box3D.Body purrBody, Worl
     purrBody.velocity = Way;
 }
 
-void ABale_Drop(Entity On) given (Entity purrMe, mut Transform purrPlace, mut World purrWorld)
+void ABale_Drop(Entity On) given (Entity purrMe, mut Transform purrPlace, Time purrTime, mut World purrWorld)
 {
     if (purrWorld.Has<ASimulatedActor>(On))
     {
@@ -111,6 +113,7 @@ void ABale_Drop(Entity On) given (Entity purrMe, mut Transform purrPlace, mut Wo
         purrPlace.localScale = UnrealOver(purrPlace.localScale * UnrealScaleAbove(purrWorld, purrMe), UnrealScaleIn(purrWorld, On));
         Entity<ABale>(purrMe).SetParent(Entity<ASimulatedActor>(On), false);
         purrMe.Snap();
+        UnrealRelink(purrWorld, purrMe, purrTime);
         UnrealJumpBody(purrWorld, purrMe, UnrealOn(purrWorld.LocalToWorld(On), purrPlace.localPosition), Math.Normalize(Math.Mul(UnrealRotationOf(purrWorld.LocalToWorld(On)), purrPlace.localRotation)));
     }
 }
@@ -169,7 +172,7 @@ void AYard_Feel(Entity What) given (AYard self, Entity purrMe, Box3D.Physics pur
 }
 
 [Tick]
-system AYard_Work(mut AYard self, mut Transform purrPlace, mut World purrWorld)
+system AYard_Work(mut AYard self, mut Transform purrPlace, Time purrTime, mut World purrWorld)
 {
     Entity purrMe = this;
     self.Step++;
@@ -250,10 +253,17 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, mut World purrWorld)
     if (self.Step == 8)
     {
         Entity<ABale>(self.Bale).SetParent(default, false);
+        self.Bale.Snap();
+        UnrealRelink(purrWorld, self.Bale, purrTime);
+        UnrealJumpBody(purrWorld, self.Bale, purrWorld.Get<Transform>(self.Bale).localPosition, purrWorld.Get<Transform>(self.Bale).localRotation);
     }
     if (self.Step == 9)
     {
         AYard_Say(self.Bale);
+    }
+    if (self.Step == 9)
+    {
+        AYard_Feel(self.Bale);
     }
     if (self.Step == 9)
     {
@@ -265,12 +275,17 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, mut World purrWorld)
             purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localScale = purrTo5; }
             Entity<ABale>(self.Bale).SetParent(Entity<ATruck>(self.Truck), false);
             self.Bale.Snap();
+            UnrealRelink(purrWorld, self.Bale, purrTime);
             UnrealJumpBody(purrWorld, self.Bale, UnrealOn(purrWorld.LocalToWorld(self.Truck), purrWorld.Get<Transform>(self.Bale).localPosition), Math.Normalize(Math.Mul(UnrealRotationOf(purrWorld.LocalToWorld(self.Truck)), purrWorld.Get<Transform>(self.Bale).localRotation)));
         }
     }
     if (self.Step == 10)
     {
         AYard_Say(self.Bale);
+    }
+    if (self.Step == 10)
+    {
+        AYard_Feel(self.Bale);
     }
     if (self.Step == 10)
     {
@@ -281,6 +296,7 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, mut World purrWorld)
             purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localRotation = quaternion.identity; }
             Entity<ABale>(self.Bale).SetParent(Entity<ATruck>(self.Truck), false);
             self.Bale.Snap();
+            UnrealRelink(purrWorld, self.Bale, purrTime);
             UnrealJumpBody(purrWorld, self.Bale, UnrealOn(purrWorld.LocalToWorld(self.Truck), purrWorld.Get<Transform>(self.Bale).localPosition), Math.Normalize(Math.Mul(UnrealRotationOf(purrWorld.LocalToWorld(self.Truck)), purrWorld.Get<Transform>(self.Bale).localRotation)));
         }
     }
@@ -290,15 +306,26 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, mut World purrWorld)
     }
     if (self.Step == 11)
     {
+        AYard_Feel(self.Bale);
+    }
+    if (self.Step == 11)
+    {
         float3 purrTo7 = purrWorld.LocalToWorld(self.Bale).c3.xyz;
         purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localPosition = purrTo7; }
         float3 purrTo8 = purrWorld.Get<Transform>(self.Bale).localScale * UnrealScaleAbove(purrWorld, self.Bale);
         purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localScale = purrTo8; }
         Entity<ABale>(self.Bale).SetParent(default, false);
+        self.Bale.Snap();
+        UnrealRelink(purrWorld, self.Bale, purrTime);
+        UnrealJumpBody(purrWorld, self.Bale, purrWorld.Get<Transform>(self.Bale).localPosition, purrWorld.Get<Transform>(self.Bale).localRotation);
     }
     if (self.Step == 12)
     {
         AYard_Say(self.Bale);
+    }
+    if (self.Step == 12)
+    {
+        AYard_Feel(self.Bale);
     }
     if (self.Step == 12)
     {
@@ -396,6 +423,7 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, mut World purrWorld)
             purrWorld.Edit<Transform>(self.Made, purrOther) { purrOther.localScale = float3(1, 1, 1); }
             Entity<ABale>(self.Made).SetParent(Entity<ATruck>(self.Truck), false);
             self.Made.Snap();
+            UnrealRelink(purrWorld, self.Made, purrTime);
             UnrealJumpBody(purrWorld, self.Made, UnrealOn(purrWorld.LocalToWorld(self.Truck), purrWorld.Get<Transform>(self.Made).localPosition), Math.Normalize(Math.Mul(UnrealRotationOf(purrWorld.LocalToWorld(self.Truck)), purrWorld.Get<Transform>(self.Made).localRotation)));
         }
     }
@@ -413,11 +441,27 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, mut World purrWorld)
     }
     if (self.Step == 28)
     {
+        AYard_Say(self.Bale);
+    }
+    if (self.Step == 28)
+    {
+        AYard_Say(self.Loose);
+    }
+    if (self.Step == 28)
+    {
         ABale_Hop_any(20) at self.Bale;
     }
     if (self.Step == 29)
     {
         Debug.Log($"its top is at {double((ABale_Top() at self.Bale)):F0}");
+    }
+    if (self.Step == 29)
+    {
+        purrWorld.Edit<ASimulatedActor>(self.Bale, purrOther) { purrOther.Tag_Dropped = true; }
+    }
+    if (self.Step == 30)
+    {
+        Debug.Log($"tagged: {(purrWorld.Get<ASimulatedActor>(self.Bale).Tag_Dropped ? "yes" : "no")}");
     }
     if (self.Step == 23)
     {
@@ -491,9 +535,10 @@ event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at, World wor
 // One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
 // Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
 [FixedStep, Before(Box3D.PhysicsStages.Step)]
-system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world)
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world, Time time)
 {
     quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));
+    if ((at.position != body.position || turn.value != body.rotation.value) && world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;
     if (at.position != body.position)
     {
         target.position = at.position;
@@ -508,8 +553,10 @@ system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, Worl
 
 // The step's last system: every method after the step finds its Actor there
 [FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
-system UnrealFromBody(Box3D.Body body, mut Transform at, World world)
+system UnrealFromBody(Box3D.Body body, mut Transform at, World world, Time time)
 {
+    // Its place is on what it's attached to from the tick's end on already
+    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;
     if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick
     {
         if (body.type != Box3D.BodyType.Dynamic) return;
@@ -633,6 +680,13 @@ void UnrealJumpBody(mut World world, Entity e, float3 at, quaternion turn)
         body.position = at;
         body.rotation = turn;
     }
+}
+
+// Its place is already the one on what it's attached to from the tick's end on, and what it's attached to isn't yet: the
+// two make a place it's never at, so its body, which is where it's to be, isn't sent there in this tick (UnrealToBody)
+void UnrealRelink(mut World world, Entity e, Time time)
+{
+    if (world.Has<ASimulatedActor>(e)) world.Edit<ASimulatedActor>(e, its) { its.Relinked = time.tick; }
 }
 
 float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
