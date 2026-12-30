@@ -1,5 +1,6 @@
 // Names of the project's own for types: using FSlots = TArray<int32>; and typedef TArray<int32> FSlots;. What each stands
-// for is written where the name is, before anything reads the C++
+// for is written where the name is, before anything reads the C++. And a type a .cpp file has for itself, struct FSwing
+// { ... };, where another file has one of that name: no other file sees it, so it gets a name of its own there, FSwing__2
 
 #include "cpp.h"
 
@@ -26,8 +27,15 @@ typedef struct around {
     bool space, function;
 } around;
 
+// A type of the project's, in no class and no function
+typedef struct own_type {
+    str name, space; // `space`: the namespace it's in, if that has a name
+    loc at;
+} own_type;
+
 typedef struct names {
     stand_ins all;
+    VEC(own_type) types;
     VEC(based) bases;
 } names;
 
@@ -80,6 +88,21 @@ static around opened(names *n, const tok *start, const tok *t, const around *in)
     for (const tok *q = start; q < t && !tok_is(q, "("); q++)
         if (q->kind == T_NAME && tok_is(q + 1, "::")) a.of = q->s;
     return a;
+}
+
+// The name of the type whose braces open at `t`: struct FSwing {, enum class ESwing : uint8 {. NULL where they're no type's
+static const tok *type_opened(const tok *start, const tok *t)
+{
+    const tok *q = start;
+    while (q < t && !tok_is(q, "class") && !tok_is(q, "struct") && !tok_is(q, "enum")) {
+        if (tok_is(q, "=")) return NULL;
+        q = tok_is(q, "(") || tok_is(q, "[") ? cpp_past(q) : q + 1;
+    }
+    if (q >= t) return NULL;
+    q++;
+    if (tok_is(q, "class") || tok_is(q, "struct")) q++;
+    if (q->kind == T_NAME && q[1].kind == T_NAME && !tok_is(q + 1, "final")) q++; // struct PURR_API FSwing
+    return q < t && q->kind == T_NAME && (q + 1 == t || tok_is(q + 1, ":") || tok_is(q + 1, "final")) ? q : NULL;
 }
 
 static bool of_class(const names *n, str name, const str owner)
@@ -181,7 +204,11 @@ static void walk(names *n, const tok *t, toks *out)
             start = t + 1;
             continue;
         }
-        if (tok_is(t, "{")) vec_push(in, opened(n, start, t, now));
+        if (tok_is(t, "{")) {
+            const tok *const type = !out && (!now || now->space) ? type_opened(start, t) : NULL;
+            if (type) vec_push(n->types, ((own_type){type->s, now ? now->of : (str){0}, type->at}));
+            vec_push(in, opened(n, start, t, now));
+        }
         if (tok_is(t, "}") && in.count) {
             in.count--;
             while (locals.count && locals.items[locals.count - 1].open > in.count) locals.count--;
@@ -192,10 +219,37 @@ static void walk(names *n, const tok *t, toks *out)
     if (out) vec_push(*out, *t);
 }
 
+// Each type a .cpp file has for itself whose name is another file's too, named apart all over that file
+static void name_apart(const names *n, tok **files, const int count)
+{
+    for (int i = 0; i < n->types.count; i++) {
+        const own_type *const one = &n->types.items[i];
+        if (cpp_in_header(one->at)) continue;
+        int others = 0;
+        for (int k = 0; k < n->types.count; k++) {
+            const own_type *const other = &n->types.items[k];
+            if (str_eq(other->name, one->name) && other->at.file != one->at.file && (k < i || cpp_in_header(other->at))) others++;
+        }
+        if (!others) continue;
+        sb apart = {0};
+        sb_printf(&apart, STR_FMT "__%d", STR_ARG(one->name), others + 1);
+        for (int f = 0; f < count; f++) {
+            if (files[f]->at.file != one->at.file) continue;
+            for (tok *t = files[f]; t->kind != T_EOF; t++) {
+                if (t->kind != T_NAME || !str_eq(t->s, one->name)) continue;
+                if (t > files[f] && (tok_is(t - 1, ".") || tok_is(t - 1, "->"))) continue;
+                if (t > files[f] && tok_is(t - 1, "::") && (t - files[f] < 2 || t[-2].kind != T_NAME || !str_eq(t[-2].s, one->space))) continue;
+                t->s = str_from(apart.data);
+            }
+        }
+    }
+}
+
 void cpp_name(tok **files, const int count)
 {
     names n = {0};
     for (int i = 0; i < count; i++) walk(&n, files[i], NULL);
+    name_apart(&n, files, count);
     bool any = false;
     for (int i = 0; i < count; i++)
         for (const tok *t = files[i]; t->kind != T_EOF; t++) any |= tok_is(t, "using") || tok_is(t, "typedef");

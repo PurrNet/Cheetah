@@ -345,6 +345,9 @@ export function hasClasses(game: Game): boolean {
     });
 }
 
+/** PathStatus, ObstacleAvoidanceType and BehaviorStatus, whose values are numbers on the page as in simulated code. */
+const NUMBERED: ReadonlySet<string> = new Set(["Navigation.PathStatus", "Navigation.Avoidance", "BehaviorTrees.Status"]);
+
 /** @internal The game's values, read and written by the schema. */
 export class Values {
     private readonly flags: ReadonlySet<string>;
@@ -383,9 +386,9 @@ export class Values {
         this.structReaders = new Array(types.length);
     }
 
-    /** User enums are top-level, and PathStatus is TypeScript's own. Other packages' types such as Box3D.BodyType keep their names. */
+    /** User enums are top-level, and NUMBERED's are TypeScript's own. Other packages' types such as Box3D.BodyType keep their names. */
     private typescriptEnum(type: string): boolean {
-        return this.simulated && (!type.includes(".") || type === "Navigation.PathStatus");
+        return this.simulated && (!type.includes(".") || NUMBERED.has(type));
     }
 
     /** The value of type `type` at `at` of the packet's view: an object of its fields. */

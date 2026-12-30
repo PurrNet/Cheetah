@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using PurrNet.Cheetah;
 using UnityEngine;
+using UnityEngine.AI;
 
 // Sends its PurrNavMeshAgent to one place after the other, as a game's enemy patrols, and keeps when it got to each and
 // where it was in every tick, which the tests hold against Unity's own NavMeshAgent on the same NavMesh
@@ -27,5 +28,9 @@ public class Walker : SimulatedIdentity
         if (agent.remainingDistance > 0.1f) return;
         arrived.Add((float)Match.time);
         at++;
+        if (at < goals.Count) return;
+        // It's there, and steps aside for everyone
+        agent.avoidancePriority = 99;
+        agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
     }
 }

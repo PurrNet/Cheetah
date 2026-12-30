@@ -457,6 +457,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		_navigation.grounds[by if by != null else ""] = true
 	_navigation.asked = _navigation.walks or typeof(idents_root) == TYPE_DICTIONARY and not idents_root.get("navigation", []).is_empty()
 	_navigation.classes_on = _classes_on
+	_navigation.velocities = _velocities(idents_root)
 	for ident: Dictionary in ident_list.filter(func(one: Variant) -> bool: return typeof(one) == TYPE_DICTIONARY):
 		if PurrBuildNavigation.AGENT in ident.get("requires", []):
 			_navigation.askers[str(ident.get("name", ""))] = "whose code uses its PurrNavigationAgent3D"
@@ -774,6 +775,13 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			diagnostics.append({"file": "", "line": 0, "col": 0, "severity": "error", "code": "", "message": unwritten, "notes": []})
 	_mesh_files.clear()
 	return godot_json
+
+
+# What the game's code says of how an agent's node goes (Lowerer.Unity.Agents), with its files as the project has them
+static func _velocities(idents: Variant) -> Array:
+	var said: Array = idents.get("agent_velocities", []) if typeof(idents) == TYPE_DICTIONARY else []
+	return said.map(func(one: Dictionary) -> Dictionary:
+		return one.merged({"file": "res://" + str(one.file).replace("\\", "/").trim_prefix("/"), "line": int(one.line), "col": int(one.col)}, true))
 
 
 # The NavMeshes of the match beside its scene.purr, and what the game's code asks of them (Lowerer.Navigation)

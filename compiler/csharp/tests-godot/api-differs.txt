@@ -191,6 +191,7 @@ Events.PathChanged: only Godot's
 Events.WaypointReached: only Godot's
 Events.TargetReached: only Godot's
 Events.NavigationFinished: only Godot's
+Events.VelocityComputed: only Godot's
 
 ## What each engine's component is set up by in its Inspector
 PurrAnimator: Unity's Avatar Avatar

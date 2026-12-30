@@ -24,7 +24,7 @@ namespace PurrNet.Cheetah.Unity
         static PurrSchema schema;
         static int type = -1;
         static int speed, angularSpeed, acceleration, stoppingDistance, autoBraking, baseOffset, radius, height, updatePosition,
-            updateRotation, stopped, enabled, velocity, desired;
+            updateRotation, stopped, enabled, velocity, desired, avoidance, priority;
         // ...its Walker, and the walker's Route
         static int agentType, mask, wants, destination, placed, at, position, groundPosition, groundRotation;
         static int any, status, corners, next, goal;
@@ -52,6 +52,7 @@ namespace PurrNet.Cheetah.Unity
                 && Laid(agent, 0, "updatePosition", "bool", 1, out updatePosition) && Laid(agent, 0, "updateRotation", "bool", 1, out updateRotation)
                 && Laid(agent, 0, "stopped", "bool", 1, out stopped) && Laid(agent, 0, "enabled", "bool", 1, out enabled)
                 && Laid(agent, 0, "velocity", "float3", 12, out velocity) && Laid(agent, 0, "desired", "float3", 12, out desired)
+                && Laid(agent, 0, "priority", "int", 4, out priority)
                 && Laid(walker, way, "mask", "int", 4, out mask) && Laid(walker, way, "wants", "bool", 1, out wants)
                 && Laid(walker, way, "destination", "float3", 12, out destination) && Laid(walker, way, "placed", "bool", 1, out placed)
                 && Laid(walker, way, "at", "float3", 12, out at) && Laid(walker, way, "position", "float3", 12, out position)
@@ -62,9 +63,11 @@ namespace PurrNet.Cheetah.Unity
             var named = walker.Field("type");
             var through = path.Field("corners");
             var ends = path.Field("status");
+            var avoids = agent.Field("avoidance");
             if (!laid || named == null || named.kind != "text" || through == null || through.kind != "list" || through.element != 12
-                || ends == null || ends.kind != "enum" || ends.size != 4)
+                || ends == null || ends.kind != "enum" || ends.size != 4 || avoids == null || avoids.kind != "enum" || avoids.size != 4)
                 return;
+            avoidance = (int)avoids.offset;
             agentType = way + (int)named.offset;
             corners = route + (int)through.offset;
             status = route + (int)ends.offset;
@@ -116,6 +119,8 @@ namespace PurrNet.Cheetah.Unity
             agent.BaseOffset = *(float*)(row + baseOffset);
             agent.Radius = *(float*)(row + radius);
             agent.Height = *(float*)(row + height);
+            agent.Avoidance = *(int*)(row + avoidance); // As Unity numbers its ObstacleAvoidanceType
+            agent.Priority = *(int*)(row + priority);
             agent.UpdatePosition = row[updatePosition] != 0;
             agent.UpdateRotation = row[updateRotation] != 0;
             agent.Stopped = row[stopped] != 0;

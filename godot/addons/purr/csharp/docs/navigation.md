@@ -84,17 +84,57 @@ public partial class Chaser : SimulatedCharacterBody3D
 ```
 
 - **The path is there in the tick you set the target.** `NavigationLayers` are the regions it walks.
-- **Its signals** are events: `Events.TargetReached`, `Events.NavigationFinished`, `Events.PathChanged` and
-  `Events.WaypointReached`, with its `Position`.
+- **Its signals** are events: `Events.TargetReached`, `Events.NavigationFinished`, `Events.PathChanged`,
+  `Events.WaypointReached`, with its `Position`, and `Events.VelocityComputed`, by which agents
+  [go around each other](#going-around-each-other).
 
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
   [command](commands.md).
 
 What agents don't do yet:
 
-- **They pass through each other.** None steers round another.
+- **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
 - **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
 - **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
+
+### Going around each other
+
+Tick **Avoidance Enabled** on the agents, as on Godot's own. It's off at first. Your code sets the velocity each wants, gets
+back one that takes it around the others, and moves the body by that:
+
+```csharp
+public partial class Guest : SimulatedCharacterBody3D
+{
+    [Export] public Vector3 Seat = new Vector3(8f, 0f, 8f);
+    [Export] public float Speed = 3f;
+
+    PurrNavigationAgent3D agent;
+
+    public override void _Ready() => agent = GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
+
+    [Simulate]
+    void Walk()
+    {
+        agent.TargetPosition = Seat;
+        agent.Velocity = Position.DirectionTo(agent.GetNextPathPosition()) * Speed;
+    }
+
+    [On<Events.VelocityComputed>]
+    void Safe(Events.VelocityComputed e)
+    {
+        Velocity = e.SafeVelocity;
+        MoveAndSlide();
+    }
+}
+```
+
+- **The second method runs in the same tick**, and can do all that a `[Simulate]` one can. With Avoidance Enabled off it runs
+  too, with the velocity you set, so ticking it or not changes no code.
+- **`AvoidancePriority`**, from 0 to 1, is how much one matters. It goes around those that matter as much or more, and
+  straight on past the others.
+- **Use 3D Avoidance** is for what flies. Agents with it and agents without it don't mind each other.
+- **Where other code moves a node** (a knockback, a dash), `agent.SetVelocityForced(velocity)` tells the other agents how it
+  goes.
 
 ## Ground your code gives
 

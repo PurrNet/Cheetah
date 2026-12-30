@@ -18,7 +18,7 @@
 #include "purr_test.h"
 
 #define SAME_HASH UINT64_C(0x5D7D7271B94D3576)
-#define SAME_SERVER_SENT 23500u
+#define SAME_SERVER_SENT 23416u
 #define SAME_CLIENTS_SENT 7239u
 #define SAME_WHOLE_SIZE 386u
 #define SAME_WHOLE UINT64_C(0x23B03B8274AB2246)
@@ -34,7 +34,6 @@
 // (PURR_PLAYER_BEFORE): with it cleared they are what they were
 // On 2026-12-25 by 24 zeros more, for what the table works out of its own rows (external_birth, order_watch_bits,
 // order_watch_all, correction_marks)
-// On 2026-12-29 what the server sent by 84 bytes, for the inputs it tells before their ticks (earlyInputs)
 #if UINTPTR_MAX > 0xFFFFFFFFu
 #define SAME_WORLD_SIZE 688u
 #define SAME_PACKED_SIZE 1187u

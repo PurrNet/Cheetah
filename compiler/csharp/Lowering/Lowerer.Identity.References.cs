@@ -1354,7 +1354,7 @@ namespace PurrNet.Cheetah.CSharp
         // time), and a helper may be called by one: the hints below are about those.
         // A coroutine's code, and any task's (a method that starts a coroutine is one), runs for one entity at a time
         // as well: nothing there is on threads.
-        bool Threaded => !IsWaiting(code.Method) && (code.Entry ? Has(code.Method, "Simulate") && PerEntity(code.Method) : !StartsTasks(code.Method));
+        bool Threaded => !IsWaiting(code.Method) && (code.Entry ? RunsAsTick(code.Method) && PerEntity(code.Method) : !StartsTasks(code.Method));
 
         // A [Simulate] method runs for each entity that has what it is handed: an identity's own entity, or a static
         // method's components, its entity, its filters. A static one handed none of them runs once a tick, with no

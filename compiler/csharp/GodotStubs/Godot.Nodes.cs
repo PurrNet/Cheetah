@@ -12,7 +12,13 @@ namespace Godot
         public ExportAttribute(PropertyHint hint = PropertyHint.None, string hintString = "") { }
     }
 
-    public enum PropertyHint : long { None = 0, Range = 1, Layers3DNavigation = 14 }
+    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+    public sealed class ExportGroupAttribute : Attribute
+    {
+        public ExportGroupAttribute(string name, string prefix = "") { }
+    }
+
+    public enum PropertyHint : long { None = 0, Range = 1, Layers3DNavigation = 14, LayersAvoidance = 37 }
 
     [AttributeUsage(AttributeTargets.Class)]
     public sealed class IconAttribute : Attribute

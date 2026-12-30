@@ -1951,7 +1951,7 @@ func _validate_bindings(c: Dictionary) -> void:
 			if b.has("mark"):
 				var of: Dictionary = b.args[0]
 				var its := {"fn": fn_name, "on": resolved.sig_name, "of": of.obj.id if of.k == "attr" and of.obj.id != "self" else "", "verified": bkind == "verified"}
-				if resolved.kind == "agent_event":
+				if resolved.kind in ["agent_event", "agent_safe"]:
 					its.merge({"of": "", "agent": true}, true)
 				_marked_here(c, its)
 	for cmd in c.get("commands", []):
@@ -2261,7 +2261,7 @@ func _system_signal_params(f: Dictionary, info: Dictionary) -> bool:
 			expected = ["Node2D" if _classes[info.filter_cls].base in FLAT_BASES else "Node3D"]
 			if info.kind == "joint_broke":
 				expected.append_array(["Vector3", "Vector3"])
-		"agent_event":
+		"agent_event", "agent_safe":
 			expected = PurrLowerAgent.carries(info.sig_name).values()
 	info.count = expected.size()
 	for i in expected.size():
@@ -2411,7 +2411,7 @@ func _resolve_system_binding_signal(bkind: String, sig_expr: Dictionary, marked:
 	if sig_expr.k == "name" and sig_expr.id == "tick":
 		_error(sig_expr.line, sig_expr.col, "PGD0097", "A static function that runs every tick is `#@simulate`. Write that above it.")
 		return {}
-	var of_agent := PurrLowerAgent.signal_of(self, {}, sig_expr)
+	var of_agent := PurrLowerAgent.signal_of(self, {}, sig_expr, bkind)
 	if not of_agent.is_empty():
 		return of_agent if of_agent.kind != "" else {}
 	if sig_expr.k == "attr" and sig_expr.obj.k == "name":
@@ -2488,7 +2488,7 @@ func _resolve_binding_signal(info: Dictionary, bkind: String, sig_expr: Dictiona
 		_error(sig_expr.line, sig_expr.col, "PGD0097", "Unknown signal `%s` on %s. Declare `signal %s(...)` or choose an existing signal." % [sig_name, info.name, sig_name])
 		return {}
 	# `agent.target_reached`, of the PurrNavigationAgent3D in a field
-	var of_agent := PurrLowerAgent.signal_of(self, info, sig_expr)
+	var of_agent := PurrLowerAgent.signal_of(self, info, sig_expr, bkind)
 	if not of_agent.is_empty():
 		return of_agent if of_agent.kind != "" else {}
 	# `Simulated.tick` / `Simulated.player_joined` / `Simulated.player_left`
@@ -2604,7 +2604,7 @@ func _index_order_targets(ordered: Array, system_scripts: Array = []) -> void:
 			var count: int = seen.get(base_name, 0)
 			seen[base_name] = count + 1
 			b["sys_name"] = base_name if count == 0 else "%s_%d" % [base_name, count]
-			if b.kind == "tick":
+			if b.kind in ["tick", "agent_safe"]:
 				_tick_entries.append({"cls": info.name, "fn": b.fn, "sys_name": b.sys_name})
 			else:
 				var ev: String = b.purr_event
@@ -2618,7 +2618,7 @@ func _index_order_targets(ordered: Array, system_scripts: Array = []) -> void:
 			for o in b.order:
 				if o.kind != "func":
 					continue
-				var entries: Array = _tick_entries if b.kind == "tick" else _event_entries.get(b.purr_event, [])
+				var entries: Array = _tick_entries if b.kind in ["tick", "agent_safe"] else _event_entries.get(b.purr_event, [])
 				o.owner = _order_owner(info, o.target, entries)
 
 
@@ -2952,6 +2952,8 @@ func _class(c: Dictionary) -> void:
 					_handler(info, f, b.purr_event, "jb", jfields, b)
 			"agent_event":
 				_handler(info, f, b.purr_event, "told" if PurrLowerAgent.carries(b.sig_name).size() > 0 else "", PurrLowerAgent.carries(b.sig_name).keys(), b)
+			"agent_safe":
+				_safe(info, f, b)
 			"signal":
 				var names := []
 				for p in _signals[b.sig_name].params:
@@ -3336,10 +3338,14 @@ func _emit_body(ctx: RefCounted, f: Dictionary, file: String, head: String, pre:
 func _order_attrs(info: Dictionary, binding: Dictionary) -> String:
 	var befores := []
 	var afters := []
-	var is_tick: bool = binding.kind == "tick"
+	var is_tick: bool = binding.kind in ["tick", "agent_safe"]
 	var entries: Array = _tick_entries if is_tick else _event_entries.get(binding.purr_event, [])
 	var place := ""
 	var animation := ""
+	if binding.kind == "agent_safe":
+		afters.append("Navigation.AvoidanceStages.Solve")
+		if physics:
+			befores.append("%s.PhysicsStages.Step" % box())
 	for o in binding.order:
 		var list := befores if o.dir == "before" else afters
 		if o.kind == "stage":
@@ -3410,6 +3416,36 @@ func _tick(info: Dictionary, f: Dictionary, binding: Dictionary) -> void:
 		pre.append("float %s = time.delta;" % f.params[0].name)
 	var attrs := _order_attrs(info, binding)
 	_emit_body(ctx, f, info.file, "\n%ssystem %s(%s)" % [attrs, binding.sys_name, ", ".join(_params(info, ctx.needs, "system") + _withouts(info, f.name) + [PurrLowerOff.AWAKE])], pre)
+
+
+# `#@on(agent.velocity_computed)`: a system too, once a tick for each of the class whose code told its agent how it wants to
+# go, after the agents have gone around each other and before the physics
+func _safe(info: Dictionary, f: Dictionary, binding: Dictionary) -> void:
+	if f.params.size() != 1 or not f.params[0].type in ["Vector3", ""]:
+		_error(f.line, 1, "PGD0053", "`%s` must take the velocity to go by: `func %s(safe_velocity: Vector3) -> void:`." % [f.name, f.name])
+		return
+	var ctx := _new_ctx(info, f, "system")
+	ctx.locals[f.params[0].name] = "Vector3"
+	ctx.run(f.body)
+	ctx.needs.agent = maxi(ctx.needs.agent, 1)
+	PurrLowerAgent.says(ctx, PurrBuildNavigation.HEARS, f.line, 1, f.name)
+	_emit_body(ctx, f, info.file, "\n%ssystem %s(%s)" % [_order_attrs(info, binding), binding.sys_name,
+		", ".join(_params(info, ctx.needs, "system") + _withouts(info, f.name) + [PurrLowerOff.AWAKE])], _safe_given(ctx, f, PurrLowerAgent.OWN))
+
+
+# What such a system begins with, `a` the agent
+static func _safe_given(ctx: RefCounted, f: Dictionary, a: String) -> Array:
+	var out := ["if (!Navigation.Computed(%s)) return;" % a]
+	if _uses_change_value(f.body, f.params[0].name):
+		out.append("%sfloat3 %s = %s.safe;" % ["mut " if ctx.assigned.has(f.params[0].name) else "", f.params[0].name, a])
+	return out
+
+
+## Whether a node of `cls` has its function `name` hear its agent's velocity. Code may call that one itself, as Godot's docs
+## do where avoidance is off
+func hears_velocity(cls: String, name: String) -> bool:
+	return _classes[cls].chain.any(func(of: String) -> bool:
+		return _classes[of].bindings.any(func(b: Dictionary) -> bool: return b.kind == "agent_safe" and b.fn == name))
 
 
 # `without Boss` for each class that writes this function of `info`'s again (`extends Enemy`, its own tick/handler)
@@ -6621,6 +6657,8 @@ func _system_class(c: Dictionary) -> void:
 				_system_handler(sys, f, b.purr_event, "t", ["other"], ["Entity"], b)
 			"joint_broke":
 				_system_handler(sys, f, b.purr_event, "jb", ["other", "force", "torque"], ["Entity", "Vector3", "Vector3"], b)
+			"agent_safe":
+				_system_safe(sys, f, b)
 			"agent_event":
 				var told := PurrLowerAgent.carries(b.sig_name)
 				_system_handler(sys, f, b.purr_event, "told" if told.size() > 0 else "", told.keys(), told.values(), b)
@@ -6817,6 +6855,32 @@ func _system_func(sys: Dictionary, f: Dictionary, binding: Dictionary) -> void:
 	ctx.run(f.body)
 	var attrs := _order_attrs(sys, binding)
 	_emit_body(ctx, f, sys.file, "\n%ssystem %s(%s)" % [attrs, binding.sys_name, ", ".join(_system_params(ctx))], [])
+
+
+# `#@on(PurrNavigationAgent3D.velocity_computed)` (_safe)
+func _system_safe(sys: Dictionary, f: Dictionary, binding: Dictionary) -> void:
+	var ctx := _ctx_of({}, "system")
+	ctx.fname = f.name
+	ctx.fclass = sys.name
+	ctx.const_class = sys.name
+	ctx.view_owner = sys.name
+	ctx.assigned = _assigned_too(f.body)
+	ctx.locals[f.params[0].name] = "Vector3"
+	_name_input(ctx, f)
+	if not _bind_system_params(ctx, sys, f, 1):
+		return
+	ctx.is_global_sys = false
+	ctx.run(f.body)
+	var agent := PurrLowerAgent.OWN
+	for pid: String in ctx.sys_param_order:
+		if ctx.sys_params[pid].kind == "agent":
+			agent = pid
+			ctx.sys_params[pid].mode = maxi(ctx.sys_params[pid].mode, 1)
+	PurrLowerAgent.says(ctx, PurrBuildNavigation.HEARS, f.line, 1, f.name)
+	var params := _system_params(ctx)
+	if agent == PurrLowerAgent.OWN:
+		params.append("Navigation.Follower " + agent)
+	_emit_body(ctx, f, sys.file, "\n%ssystem %s(%s)" % [_order_attrs(sys, binding), binding.sys_name, ", ".join(params)], _safe_given(ctx, f, agent))
 
 
 func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: String, fields: Array, event_types: Array, binding: Dictionary) -> void:
