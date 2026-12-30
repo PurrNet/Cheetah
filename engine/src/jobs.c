@@ -103,7 +103,7 @@ typedef struct system_cost {
 // so may be quickest where each step down to it is slower. The next trial comes at once while they find better, and
 // after a longer rest each time they don't. Ticks past TRIAL_NS go to all the
 // threads and try nothing, so a trial never costs a tick more than it has to
-// spare.
+// spare: one that gets there on the threads it tries is over, and they lost.
 #define WAYS 5u
 #define TRIAL_TICKS 16u
 #define TRIAL_RUN 4u // As many on one, then on the other: a tick finds the threads as the one before it left them
@@ -200,6 +200,15 @@ static double middle(double *const took)
     return (took[TRIAL_TICKS / 2u - 1u] + took[TRIAL_TICKS / 2u]) / 2.0;
 }
 
+// A trial's way is no better than the one there is: the next trial tries another, after a longer rest.
+static void way_lost(tick_ways *ways)
+{
+    ways->ticks = 0u;
+    ways->rested = 0u;
+    ways->turn = (ways->turn + 1u) % TRIES;
+    ways->rest = ways->rest < LEAST_REST ? LEAST_REST : ways->rest < MOST_REST ? ways->rest * 2u : MOST_REST;
+}
+
 // What a tick of this much work took on the way it went. A trial over, ticks
 // go the way it tried if that has fewer threads and isn't slower, or has more
 // and is quicker.
@@ -209,18 +218,20 @@ static void way_seen(tick_ways *ways, const uint64_t ns, const uint64_t work)
     ways->last_ns = ns;
     if (!counts) return;
     const uint32_t run = ways->ticks / TRIAL_RUN;
+    // (The next tick goes to all the threads (way_next), so the trial would start again, over and over, with one such tick in each)
+    if ((run & 1u) && ns > TRIAL_NS) {
+        way_lost(ways);
+        return;
+    }
     ways->took[run & 1u][run / 2u * TRIAL_RUN + ways->ticks % TRIAL_RUN] = (double)ns / (double)work;
     if (++ways->ticks < 2u * TRIAL_TICKS) return;
-    ways->ticks = 0u;
-    ways->rested = 0u;
     const double here = middle(ways->took[0]), there = middle(ways->took[1]);
     if (ways->tried < ways->way ? there < here * (1.0 - TRIAL_NOISE) : there <= here) {
         ways->way = ways->tried;
-        ways->rest = 0u;
+        ways->ticks = ways->rested = ways->rest = 0u;
         return;
     }
-    ways->turn = (ways->turn + 1u) % TRIES;
-    ways->rest = ways->rest < LEAST_REST ? LEAST_REST : ways->rest < MOST_REST ? ways->rest * 2u : MOST_REST;
+    way_lost(ways);
 }
 
 // A system's work this tick: purrc's reckoning, or what its last ticks' time
