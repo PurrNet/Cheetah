@@ -9,6 +9,7 @@ component Ball
     Entity friend;
     List<float3> pushes = [float3(1, 0, 0), float3(2, 0, 0)];
     float3 power = float3(1, 2, 3);
+    List<Entity> friends;
     int calls = 0;
     int lives = [1, 2, 3][[1, 2, 3].count - 1];
     int shields = [1, 2, 3][[1, 2, 3].count - 1];
@@ -17,45 +18,60 @@ component Ball
 [Tick]
 system Ball__step(mut Ball ball, mut Box3D.Body body, Time time, mut World world)
 {
-    mut float3 push__39_23 = Godot.PopFront_float3(ball.pushes);
-    body.impulse += push__39_23; body.angularImpulse += Math.Cross(float3(0, 1, 0), push__39_23);
-    mut float3 push__40_14 = Ball_next_push();
-    body.impulse += (push__40_14) * time.dt; body.angularImpulse += Math.Cross(Ball_next_push(), (push__40_14) * time.dt);
-    mut float3 first__41_23 = Ball_next_push();
-    body.impulse += ball.power; body.angularImpulse += Math.Cross(first__41_23, ball.power);
-    mut float3 push__42_23 = Ball_next_push();
-    world.Edit<Box3D.Body>(ball.friend, edited) { edited.impulse += push__42_23; edited.angularImpulse += Math.Cross(float3(0, 1, 0), push__42_23); }
-    mut Entity node__43_2 = Ball_the_other();
-    mut float3 push__43_33 = Godot.PickRandom_float3(ball.pushes);
-    world.Edit<Box3D.Body>(node__43_2, edited) { edited.impulse += (push__43_33) * time.dt; edited.angularImpulse += Math.Cross(float3(0, 1, 0), (push__43_33) * time.dt); }
-    mut List<float3> list__44_22 = Ball_shortened();
-    ball.power = list__44_22[list__44_22.count - 1];
-    float3 before__45_11 = Ball_next_push();
-    mut List<float3> list__45_36 = Ball_shortened();
-    mut float3 given__45_23 = before__45_11 + list__45_36[list__45_36.count - 1];
-    ball.power += given__45_23;
-    mut bool both__46_15 = ball.calls > 3;
-    if (both__46_15)
+    mut float3 push__45_23 = Godot.PopFront_float3(ball.pushes);
+    body.impulse += push__45_23; body.angularImpulse += Math.Cross(float3(0, 1, 0), push__45_23);
+    float3 before__46_14 = Ball_next_push();
+    mut float3 at__46_27 = Ball_next_push();
+    body.impulse += (before__46_14) * time.dt; body.angularImpulse += Math.Cross(at__46_27, (before__46_14) * time.dt);
+    mut float3 at__47_23 = Ball_next_push();
+    body.impulse += ball.power; body.angularImpulse += Math.Cross(at__47_23, ball.power);
+    float3 before__48_22 = ball.power * 2.0;
+    mut float3 at__48_29 = Ball_next_push();
+    body.impulse += before__48_22; body.angularImpulse += Math.Cross(at__48_29, before__48_22);
+    float3 before__49_20 = ball.pushes[0];
+    mut float3 at__49_32 = Godot.PopFront_float3(ball.pushes);
+    body.impulse += (before__49_20) * time.dt; body.angularImpulse += Math.Cross(at__49_32, (before__49_20) * time.dt);
+    mut float3 push__50_23 = Ball_next_push();
+    world.Edit<Box3D.Body>(ball.friend, edited) { edited.impulse += push__50_23; edited.angularImpulse += Math.Cross(float3(0, 1, 0), push__50_23); }
+    mut float3 push__51_33 = Godot.PickRandom_float3(ball.pushes);
+    world.Edit<Box3D.Body>(Ball_the_other(), edited) { edited.impulse += (push__51_33) * time.dt; edited.angularImpulse += Math.Cross(float3(0, 1, 0), (push__51_33) * time.dt); }
+    mut List<float3> list__52_22 = Ball_shortened();
+    ball.power = list__52_22[list__52_22.count - 1];
+    float3 before__53_11 = Ball_next_push();
+    mut List<float3> list__53_36 = Ball_shortened();
+    mut float3 given__53_23 = before__53_11 + list__53_36[list__53_36.count - 1];
+    ball.power += given__53_23;
+    mut bool both__54_15 = ball.calls > 3;
+    if (both__54_15)
     {
-        mut List<float3> list__46_31 = Ball_shortened();
-        both__46_15 = list__46_31[list__46_31.count - 1].x > 1.0;
+        mut List<float3> list__54_31 = Ball_shortened();
+        both__54_15 = list__54_31[list__54_31.count - 1].x > 1.0;
     }
-    if (both__46_15)
+    if (both__54_15)
     {
-        mut List<float3> list__47_33 = Ball_shortened();
-        ball.power = (body.position + (body.rotation * (list__47_33[list__47_33.count - 1])));
+        mut List<float3> list__55_33 = Ball_shortened();
+        ball.power = (body.position + (body.rotation * (list__55_33[list__55_33.count - 1])));
     }
-    mut Entity node__48_11 = Ball_the_other();
-    ball.power += (Godot.PositionOf(world, node__48_11) + Godot.GlobalBasisOf(world, node__48_11, (float3(0, 1, 0))));
-    mut List<float3> list__49_40 = Ball_shortened();
-    ball.power += (Godot.PositionOf(world, ball.friend) + Godot.GlobalBasisOf(world, ball.friend, (list__49_40[list__49_40.count - 1])));
-    mut List<float3> list__50_29 = Ball_shortened();
-    Godot.SetGlobalRotationOf(world, ball.friend, quaternion.LookRotation(Godot.PositionOf(world, ball.friend) - (list__50_29[list__50_29.count - 1]), float3(0.0, 1.0, 0.0)));
-    mut List<float3> joined__51_29 = Ball_shortened();
-    List<float3> more__51_29 = Ball_shortened();
-    foreach (var part__51_29 in more__51_29) joined__51_29.Add(part__51_29);
-    mut List<float3> handed__51_29 = joined__51_29;
-    Ball_add_all(handed__51_29) at ball.friend;
+    mut Entity node__56_11 = Ball_the_other();
+    ball.power += (Godot.PositionOf(world, node__56_11) + Godot.GlobalBasisOf(world, node__56_11, (float3(0, 1, 0))));
+    mut List<float3> list__57_40 = Ball_shortened();
+    ball.power += (Godot.PositionOf(world, ball.friend) + Godot.GlobalBasisOf(world, ball.friend, (list__57_40[list__57_40.count - 1])));
+    mut List<float3> list__58_29 = Ball_shortened();
+    Godot.SetGlobalRotationOf(world, ball.friend, quaternion.LookRotation(Godot.PositionOf(world, ball.friend) - (list__58_29[list__58_29.count - 1]), float3(0.0, 1.0, 0.0)));
+    mut List<float3> joined__59_29 = Ball_shortened();
+    List<float3> more__59_29 = Ball_shortened();
+    foreach (var part__59_29 in more__59_29) joined__59_29.Add(part__59_29);
+    mut List<float3> handed__59_29 = joined__59_29;
+    Ball_add_all(handed__59_29) at ball.friend;
+    mut Entity node__60_10 = Godot.PopFront_Entity(ball.friends);
+    Godot.SetLocalPositionOf(world, node__60_10, Godot.LocalPositionOf(world, node__60_10) + Godot.BasisOf(world, node__60_10, float3(0, 1, 0)));
+    mut Entity node__61_2 = Ball_the_other();
+    Godot.SetRotationOf(world, node__61_2, Math.Normalize(quaternion.AxisAngle(float3(0.0, 1.0, 0.0), 0.5) * Godot.RotationOf(world, node__61_2)));
+    mut Entity node__62_10 = Godot.PopFront_Entity(ball.friends);
+    { mut var placed_62_22 = Godot.LocalPositionOf(world, node__62_10); placed_62_22.x = 3.0; Godot.SetLocalPositionOf(world, node__62_10, placed_62_22); }
+    Godot.SetLocalPositionOf(world, Godot.PopFront_Entity(ball.friends), Godot.LocalPositionOf(world, Godot.PopFront_Entity(ball.friends)) + (float3(0, 1, 0)));
+    mut List<float3> list__64_34 = world.Get<Ball>(ball.friends[Godot.At(Ball_which(), ball.friends.count)]).pushes;
+    ball.power = list__64_34[list__64_34.count - 1];
 }
 
 List<float3> Ball_shortened() given (mut Ball ball)
@@ -76,6 +92,12 @@ Entity Ball_the_other() given (mut Ball ball)
 {
     ball.calls += 1;
     return ball.friend;
+}
+
+int Ball_which() given (mut Ball ball)
+{
+    ball.calls += 1;
+    return 0;
 }
 
 void Ball_add_all(mut List<float3> more) given (mut Ball ball)
@@ -107,6 +129,13 @@ namespace Godot
         var above = world.ParentToWorld(e);
         return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
     }
+    float3 BasisOf(World world, Entity e, float3 v)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.rotation * v;
+        if (world.TryGet<Transform>(e, out var t)) return t.localRotation * (t.localScale * v);
+        return default;
+    }
     float3 GlobalBasisOf(World world, Entity e, float3 v)
     {
         Expected(e);
@@ -121,6 +150,38 @@ namespace Godot
         if (world.TryGet<Box3D.Body>(e, out var b)) return b.position;
         if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
         return default;
+    }
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.position;
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
+        return default;
+    }
+    quaternion RotationOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.rotation;
+        if (world.TryGet<Transform>(e, out var t)) return t.localRotation;
+        return quaternion.identity;
+    }
+    void SetLocalPositionOf(mut World world, Entity e, float3 v)
+    {
+        if (world.Has<Box3D.Body>(e))
+        {
+            world.Edit<Box3D.Body>(e, b) { b.position = v; }
+            return;
+        }
+        world.Edit<Transform>(e, t) { t.localPosition = v; }
+    }
+    void SetRotationOf(mut World world, Entity e, quaternion v)
+    {
+        if (world.Has<Box3D.Body>(e))
+        {
+            world.Edit<Box3D.Body>(e, b) { b.rotation = v; }
+            return;
+        }
+        world.Edit<Transform>(e, t) { t.localRotation = v; }
     }
     void SetGlobalRotationOf(mut World world, Entity e, quaternion v)
     {
@@ -143,6 +204,17 @@ namespace Godot
     {
         if (list.count == 0) return default;
         return list[Random.NextInt(0, list.count)];
+    }
+    Entity PopFront_Entity(mut List<Entity> list)
+    {
+        if (list.count == 0) return default;
+        Entity first = list[0];
+        list.RemoveAt(0);
+        return first;
+    }
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
     }
     float3 PopBack_float3(mut List<float3> list)
     {

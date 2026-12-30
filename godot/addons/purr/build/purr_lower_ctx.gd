@@ -89,6 +89,7 @@ var _put_backs := [[]]   # what each call or assignment being lowered took out t
 var _names := {}         # the locals named so far for what is taken out or kept ahead: how many asked for each (_named_once)
 var _unread := false     # the call being lowered is a statement: nothing reads what it gives
 var _put := 0            # how many were put back so far: a value read before one is kept ahead of it
+var _kept := {}          # the locals _kept_ahead wrote, which hold what they were given
 var screen_locals := {}  # a local given the camera, the viewport or what they work out: its value, read where it's used
 var _blocks_done := 0    # how many blocks were lowered to their end
 var _frames := []        # the blocks being lowered, each {stmts, at}: what comes after a statement (PurrLowerAliases)
@@ -844,7 +845,7 @@ func _in_turn(parts: Array, how := Callable(), places := {}) -> Array:
 		var r: Array = how.call(i) if how.is_valid() else expr(parts[i])
 		if not late.is_empty() and r[0] != "" and _runs_code(parts[i]) and lower.purr_of_ctx(r[1]) != "":
 			var changes := lower.order.changed_by(parts[i], fname)
-			if late.keys().any(func(n: String) -> bool: return changes.has(n)):
+			if late.keys().any(func(n: String) -> bool: return changes.has(n)) and not _kept.has(r[0]):
 				r = [_kept_ahead(parts[i], r[0], r[1], "first"), r[1]]
 				_put += 1
 		said.append(r)
@@ -877,13 +878,15 @@ func _late(e: Dictionary) -> String:
 	return name if lower.declaring(info.name, "fields", name) != "" else ""
 
 
-# Whether `e` is the same whatever runs beside it: a number, or a local that holds a value
+# Whether `e` is the same whatever runs beside it: a number, a vector of them, or a local that holds a value
 func _stays(e: Dictionary) -> bool:
 	match e.k:
 		"num", "str", "bool", "null":
 			return true
 		"paren", "unary":
 			return _stays(e.e)
+		"call":
+			return e.callee.k == "name" and e.callee.id in ["Vector2", "Vector3", "Vector2i", "Vector3i"] and e.args.all(_stays)
 		"name":
 			return locals.has(e.id) and locals[e.id] != "Alias" and not renamed.has(e.id) and not PurrLower.by_reference(locals[e.id])
 	return false
@@ -951,7 +954,7 @@ static func _past_text(text: String, i: int) -> int:
 
 # A value read before something was put back, kept as it was: `slots[0].count + slots[0].take(1)`
 func _kept_before(r: Array, e: Dictionary, from: int, name: String) -> Array:
-	if r[0] == "" or lower.purr_of_ctx(r[1]) == "" or r[0].is_valid_float() or r[0] in ["true", "false"]:
+	if r[0] == "" or lower.purr_of_ctx(r[1]) == "" or r[0].is_valid_float() or r[0] in ["true", "false"] or _kept.has(r[0]):
 		return r
 	var kept := _named_once("%s__%d_%d" % [name, e.line, e.col])
 	_ahead.insert(from, {"text": "%s %s = %s;" % [lower.purr_of_ctx(r[1]), kept, r[0]], "line": e.line})
@@ -1701,7 +1704,8 @@ func _match(s: Dictionary, pad: String, depth: int, out: Array) -> void:
 	if subject[0] == "":
 		return
 	var value: String = subject[0]
-	if s.subject.k != "name":
+	# (a field too, where what a `when` calls may change it)
+	if s.subject.k != "name" or _late(s.subject) != "" and s.branches.any(func(b: Dictionary) -> bool: return b.guard != null and _runs_code(b.guard)):
 		var t: String = subject[1]
 		if t == "" or (t != "PlayerID" and not TYPES.has(t) and not t.begins_with("Entity") and not t.begins_with("Enum:") and not t.begins_with("Array[")):
 			err(s.subject, "PGD0041", "`match` can't use this %s. Use an int, float, bool, vector, enum or node." % (t if t != "" else "value of unknown type"))
@@ -1715,8 +1719,9 @@ func _match(s: Dictionary, pad: String, depth: int, out: Array) -> void:
 # `match [a, b]:`: the parts of the list written there, each worked out once
 func _match_list(s: Dictionary, pad: String, depth: int, out: Array) -> void:
 	var parts := []
+	var given := _in_turn(s.subject.items)
 	for i in s.subject.items.size():
-		var r := expr(s.subject.items[i])
+		var r: Array = given[i]
 		if r[0] == "":
 			return
 		if s.subject.items[i].k != "num":
@@ -1763,7 +1768,17 @@ func _match_branches(s: Dictionary, test: Callable, pad: String, depth: int, out
 				cond = "(" + cond + ")"
 		if b.guard != null:
 			var g := expr(b.guard)
-			cond = g[0] if cond == "" else "%s && %s" % [cond, g[0]]
+			if cond == "":
+				cond = g[0]
+			elif _ahead.size() > from:   # what the guard needs ahead runs only where the pattern takes it
+				var takes := _named_once("takes__%d_%d" % [b.guard.line, b.guard.col])
+				var lines := _ahead.slice(from)
+				_ahead.resize(from)
+				_ahead.append({"text": "mut bool %s = %s;" % [takes, cond], "line": b.line})
+				_ahead_block("if (%s)" % takes, lines, "%s = %s;" % [takes, g[0]], b.line)
+				cond = takes
+			else:
+				cond = "%s && %s" % [cond, g[0]]
 		# What a pattern names is a local of its branch: its value as the branch began
 		var names := []
 		for n in binds:
@@ -3084,11 +3099,20 @@ static func _same_place(a: Dictionary, b: Dictionary) -> bool:
 	return false
 
 
-# Whether anything is called to find a place
+# Whether anything is called to find a place, in an index of it too: `list[at()].bag`
 static func _has_call(e: Dictionary) -> bool:
-	while e.k in ["attr", "index", "paren", "data_some"]:
-		e = e.e if e.k in ["paren", "data_some"] else e.obj
+	while e.k in ["attr", "index", "paren", "data_some"] or e.k == "binary" and e.op == "as":
+		if e.k == "index" and _calls(e.index):
+			return true
+		e = e.e if e.k in ["paren", "data_some"] else e.l if e.k == "binary" else e.obj
 	return not e.k in ["name", "data_raw"]
+
+
+# Whether anything is called in an expression
+static func _calls(node) -> bool:
+	if node is Array:
+		return node.any(_calls)
+	return node is Dictionary and (node.get("k", "") == "call" or node.values().any(_calls))
 
 
 # A whole number written in the script, or worked out from ones: null where it isn't known here
@@ -3435,8 +3459,8 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		o = expr(holder)
 		if o[0] == "":
 			return true
-		if _runs_code(holder):   # once, however often the edit names it
-			o = [_kept_ahead(holder, o[0], o[1], "node"), o[1]]
+		if _has_call(holder):   # once, however often the edit names it
+			o = [_once(holder, o[0], o[1], "node"), o[1]]
 	elif holder.k != "name" or holder.id == "self":
 		return false
 	else:
@@ -5481,6 +5505,7 @@ func _move_other(e: Dictionary, entity: String, name: String) -> Array:
 	if _reparented_keep.has(entity) and name not in ["global_translate", "look_at"]:
 		err(e, "PGD0105", "Reparenting overwrites what `%s` changes. Use `reparent(parent, false)` to keep local coordinates." % name)
 		return ["", ""]
+	entity = _once(e.callee.obj, entity, "Entity", "node")
 	needs.world = 2
 	var read := func(helper: String, more := "") -> String:
 		lower._helpers_used[helper] = true
@@ -6113,7 +6138,7 @@ func _force_3d(e: Dictionary, name: String, of: String, other := "") -> Array:
 		err(e, "PGD0094", "`%s` needs %s." % [name, "a Vector3 and an offset from the body's center (`%s(Vector3(0, 10, 0), Vector3(1, 0, 0))`)" % name if f[1] == 2 else "a Vector3"])
 		return ["", ""]
 	var given := []
-	for v: Array in _in_turn(e.args):
+	for v: Array in _pushed(e):
 		if v[0] == "":
 			return ["", ""]
 		if v[1] != "Vector3":
@@ -6128,11 +6153,8 @@ func _force_3d(e: Dictionary, name: String, of: String, other := "") -> Array:
 	var change := of + ("angularImpulse += " if "torque" in name else "impulse += ") + amount
 	var values := [given[0]]
 	if n == 2:
-		if other != "":
-			other = _once(e.callee.obj, other, "Entity", "node")   # (found before its push is worked out)
-		var push := _once(e.args[0], given[0], "Vector3", "push")
 		change += "; %sangularImpulse += Math.Cross(%%s, %s)" % [of, amount]
-		values = [push, given[1], push]
+		values = [given[0], given[1], given[0]]
 	if other != "":
 		return [_edited("Box3D.Body", other, change + ";", values), "void"]
 	return [change % values, "void"]
@@ -6151,7 +6173,7 @@ func _force_2d(e: Dictionary, name: String, of: String, other := "") -> Array:
 	if n < f[0] or n > f[1]:
 		err(e, "PGD0094", "`%s` needs %s." % [name, "a Vector2 and an offset from the body's center (`%s(Vector2(0, -100), Vector2(8, 0))`)" % name if f[1] == 2 else ("an amount (float)" if torque else "a Vector2")])
 		return ["", ""]
-	var given := _in_turn(e.args)
+	var given := _pushed(e)
 	if given.any(func(v: Array) -> bool: return v[0] == ""):
 		return ["", ""]
 	var a: Array = given[0]
@@ -6162,8 +6184,6 @@ func _force_2d(e: Dictionary, name: String, of: String, other := "") -> Array:
 		err(e.args[1], "PGD0094", "The position in `%s` must be a Vector2 offset from the body's center. This is a %s." % [name, given[1][1]])
 		return ["", ""]
 	var amount: String = a[0]
-	if n == 2 and other == "":   # (another node's are locals of its edit)
-		amount = _once(e.args[0], amount, "Vector2", "push")
 	if f[2]:
 		needs.time = true
 		amount = "(%s) * time.dt" % amount
@@ -6174,8 +6194,18 @@ func _force_2d(e: Dictionary, name: String, of: String, other := "") -> Array:
 	if other != "":
 		return [_edited("Box2D.Body", other, "var push = %s; var at = %s; edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x;", [amount, given[1][0]]), "void"]
 	var j := "(%s)" % amount
-	var at := _once(e.args[1], given[1][0], "Vector2", "at")
-	return ["%simpulse += %s; %sturn += (%s).x * %s.y - (%s).y * %s.x" % [of, j, of, at, j, at, j], "void"]
+	return ["%simpulse += %s; %sturn += (%s).x * %s.y - (%s).y * %s.x" % [of, j, of, given[1][0], j, given[1][0], j], "void"]
+
+
+# What a push is given: itself, and where it pushes if that's said, which the turn it gives reads again. What either
+# calls is called once, the push's first
+func _pushed(e: Dictionary) -> Array:
+	var given := _in_turn(e.args, func(i: int) -> Array:
+		var v := expr(e.args[i])
+		return [_once(e.args[i], v[0], v[1], "at"), v[1]] if i == 1 and v[0] != "" else v)
+	if given.size() == 2 and given[0][0] != "":
+		given[0] = [_once(e.args[0], given[0][0], given[0][1], "push"), given[0][1]]
+	return given
 
 
 # Godot's own methods of a 2D body this node is: a RigidBody2D's forces and impulses (a force is the step's: its
@@ -6440,8 +6470,7 @@ func _once(e: Dictionary, text: String, type: String, name: String) -> String:
 	var asks := RegEx.create_from_string("[\\w>]\\(|^\\[").search(text.replace("float2(", "(").replace("float3(", "(")) != null
 	if not asks or kind == "const":
 		return text
-	if _runs_code(e):   # What was read before it stays before it
-		_put += 1
+	_put += 1   # (what was read before it stays before it)
 	return _kept_ahead(e, text, type, name)
 
 
@@ -6449,6 +6478,7 @@ func _once(e: Dictionary, text: String, type: String, name: String) -> String:
 func _kept_ahead(e: Dictionary, text: String, type: String, name: String) -> String:
 	var kept := _named_once("%s__%d_%d" % [name, e.line, e.col])
 	_ahead.append({"text": "mut %s %s = %s;" % [lower.purr_of_ctx(type), kept, text], "line": e.line})
+	_kept[kept] = true
 	return kept
 
 

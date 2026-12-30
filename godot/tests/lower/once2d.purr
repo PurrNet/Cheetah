@@ -16,15 +16,22 @@ system Coin__step(mut Coin coin, mut Box2D.Body body, Time time, mut World world
 {
     mut float2 push__18_23 = Godot.PopFront_float2(coin.pushes);
     body.impulse += (push__18_23); body.turn += (float2(0, 1)).x * (push__18_23).y - (float2(0, 1)).y * (push__18_23).x;
-    mut float2 push__19_14 = Coin_next_push();
+    float2 before__19_14 = Coin_next_push();
     mut float2 at__19_27 = Coin_next_push();
-    body.impulse += ((push__19_14) * time.dt); body.turn += (at__19_27).x * ((push__19_14) * time.dt).y - (at__19_27).y * ((push__19_14) * time.dt).x;
-    mut float2 first__20_23 = Coin_next_push();
-    body.impulse += (coin.power); body.turn += (first__20_23).x * (coin.power).y - (first__20_23).y * (coin.power).x;
+    body.impulse += ((before__19_14) * time.dt); body.turn += (at__19_27).x * ((before__19_14) * time.dt).y - (at__19_27).y * ((before__19_14) * time.dt).x;
+    mut float2 at__20_23 = Coin_next_push();
+    body.impulse += (coin.power); body.turn += (at__20_23).x * (coin.power).y - (at__20_23).y * (coin.power).x;
     body.impulse += (coin.power); body.turn += (float2(0, 1)).x * (coin.power).y - (float2(0, 1)).y * (coin.power).x;
-    world.Edit<Box2D.Body>(coin.friend, edited) { var push = Coin_next_push(); var at = float2(0, 1); edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x; }
-    mut float2 given__23_17 = Godot.PickRandom_float2(coin.pushes);
-    body.angle = Math.Atan2((given__23_17 - body.position).y, (given__23_17 - body.position).x);
+    float2 before__22_22 = coin.power * 2.0;
+    mut float2 at__22_29 = Coin_next_push();
+    body.impulse += (before__22_22); body.turn += (at__22_29).x * (before__22_22).y - (at__22_29).y * (before__22_22).x;
+    float2 before__23_20 = coin.pushes[0];
+    mut float2 at__23_32 = Godot.PopFront_float2(coin.pushes);
+    body.impulse += ((before__23_20) * time.dt); body.turn += (at__23_32).x * ((before__23_20) * time.dt).y - (at__23_32).y * ((before__23_20) * time.dt).x;
+    mut float2 push__24_23 = Coin_next_push();
+    world.Edit<Box2D.Body>(coin.friend, edited) { var push = push__24_23; var at = float2(0, 1); edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x; }
+    mut float2 given__25_17 = Godot.PickRandom_float2(coin.pushes);
+    body.angle = Math.Atan2((given__25_17 - body.position).y, (given__25_17 - body.position).x);
 }
 
 float2 Coin_next_push() given (mut Coin coin)

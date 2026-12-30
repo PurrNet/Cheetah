@@ -7,6 +7,7 @@ extends SimulatedRigidBody3D
 @export var friend: Ball
 var pushes: Array[Vector3] = [Vector3(1, 0, 0), Vector3(2, 0, 0)]
 var power := Vector3(1, 2, 3)
+var friends: Array[Ball] = []
 var calls := 0
 var lives: int = [1, 2, 3][-1]   # (a first value has nothing before it)
 var shields: int = [1, 2, 3].back()
@@ -29,6 +30,11 @@ func the_other() -> Ball:
 	return friend
 
 
+func which() -> int:
+	calls += 1
+	return 0
+
+
 func add_all(more: Array[Vector3]) -> void:
 	more.append(power)
 	pushes = more
@@ -39,6 +45,8 @@ func _step(_delta: float) -> void:
 	apply_impulse(pushes.pop_front(), Vector3.UP)
 	apply_force(next_push(), next_push())
 	apply_impulse(power, next_push())
+	apply_impulse(power * 2.0, next_push())
+	apply_force(pushes[0], pushes.pop_front())
 	friend.apply_impulse(next_push(), Vector3.UP)
 	the_other().apply_force(pushes.pick_random(), Vector3.UP)
 	power = shortened().back()
@@ -49,3 +57,8 @@ func _step(_delta: float) -> void:
 	power += friend.to_global(shortened().back())
 	friend.look_at(shortened().back())
 	friend.add_all(shortened() + shortened())
+	friends.pop_front().translate(Vector3.UP)
+	the_other().rotate_y(0.5)
+	friends.pop_front().position.x = 3.0
+	(friends.pop_front() as Ball).position += Vector3.UP
+	power = friends[which()].pushes.back()

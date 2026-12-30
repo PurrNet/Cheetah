@@ -25,6 +25,7 @@ func _step(_delta: float) -> void:
 	reads()
 	order()
 	ranges()
+	lasts()
 
 
 func add(yes: bool) -> void:
@@ -34,6 +35,15 @@ func add(yes: bool) -> void:
 func hurt() -> int:
 	hp += 1
 	return hp
+
+
+func grown() -> Array[int]:
+	hp += 1
+	return tags
+
+
+func beside(a: int, b: int) -> int:
+	return a * 10 + b
 
 
 func finds() -> void:
@@ -129,4 +139,32 @@ func ranges() -> void:
 	add(hurt() in range(hp, hurt()))
 	said.append(hp)
 	add(hp in range(4) and hp in range(hurt(), 9))
+	said.append(hp)
+
+# The last of a list a call gives: the list is asked for once, after what stands left of it, and by a guard only where its
+# pattern takes the value
+func lasts() -> void:
+	hp = 2
+	tags = [1, 2, 3, 4, 5]
+	said.append(tags.pop_front() * 10 + tags.slice(0, 2).back())
+	said.append(beside(tags.pop_front(), tags.slice(0, 2).back()))
+	said.append({tags.pop_front(): tags.slice(0, 1).back()}[3])
+	match [hp * 10, grown().back()]:
+		[20, 5]:
+			add(true)
+		_:
+			add(false)
+	match hp:
+		1 when grown().back() > 0:
+			add(false)
+		2, 3 when grown().back() > 9:
+			add(false)
+		4 when hp > 0 or grown().back() > 0:
+			said.append(hp)
+	for i in 3:
+		match i:
+			1 when grown().back() > 9:
+				add(false)
+	said.append(hp)
+	said.append([tags, [7, 8]][hurt() % 2].back())
 	said.append(hp)
