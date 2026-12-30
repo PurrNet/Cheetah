@@ -117,6 +117,10 @@ namespace PurrNet.Cheetah.CSharp
             return Subtree(over).Skip(1).Where(c => Declared(c, slot) != null).ToList();
         }
 
+        // Every body that may run in an identity's method's place: each override of it
+        IEnumerable<IMethodSymbol> OverridesOf(IMethodSymbol method) => Inherits && Overridable(method) && IsIdentity(method.ContainingType)
+            ? Overriders(method, method.ContainingType).Select(c => Declared(c, Slot(method))) : Enumerable.Empty<IMethodSymbol>();
+
         // The classes under a method's that override it, nearest alone (a class under one of them is it too): none
         // where nothing derives from the method's class, or it can't be overridden.
         IEnumerable<INamedTypeSymbol> OwnBelow(IMethodSymbol method)
@@ -1348,7 +1352,9 @@ namespace PurrNet.Cheetah.CSharp
         string Handing(Dispatcher d, Case c)
         {
             var of = SpaceOf(c.Target);
-            return HandedOn(d, c).Count > 0 || OwnOf(c) != null ? d.Name + "_" + c.Root.Name : of.Length == 0 || of == space ? c.Name : of + "." + c.Name;
+            // (two classes of one name, each in its own namespace, by their whole names)
+            string root = d.Cases.Any(other => other.Root.Name == c.Root.Name && !Same(other.Root, c.Root)) ? c.Root.ToDisplayString().Replace('.', '_') : c.Root.Name;
+            return HandedOn(d, c).Count > 0 || OwnOf(c) != null ? d.Name + "_" + root : of.Length == 0 || of == space ? c.Name : of + "." + c.Name;
         }
 
         // `void IHittable_Hit_any_Crate(Entity<Unit> by) given (World world) { Crate_Hit(world.Get<Unit>(by)); }`
@@ -1583,7 +1589,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // ...and why one reaches beyond its own class's fields: a field of a class above (another component), or a
-        // property that a class under it overrides. Null where it doesn't. `reaching` where it is a field above alone,
+        // property or method that a class under it overrides. Null where it doesn't. `reaching` where it is a field above alone,
         // which a method is handed (the entity has that component too): a `get` alone with it is a function.
         string AboveRead(IPropertySymbol property, PropertyDeclarationSyntax syntax, CachedModel m, out bool reaching)
         {
@@ -1595,6 +1601,11 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var name in body.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
                 {
                     var symbol = m.GetSymbolInfo(name).Symbol;
+                    // Which of its bodies runs turns on the entity's class, and a property's code is written once
+                    var runs = symbol as IMethodSymbol ?? (symbol as IPropertySymbol)?.GetMethod;
+                    bool own = name.Parent is MemberAccessExpressionSyntax of && of.Name == name ? of.Expression is ThisExpressionSyntax : !(name.Parent is MemberBindingExpressionSyntax or NameColonSyntax);
+                    if (own && runs != null && IsOpen(runs.OriginalDefinition, property.ContainingType))
+                        return $"{(symbol is IMethodSymbol ? "calls" : "reads")} `{symbol.Name}`, which a class derived from `{property.ContainingType.Name}` can override";
                     if (!(symbol is IFieldSymbol || symbol is IPropertySymbol) || symbol.IsStatic || !IsIdentity(symbol.ContainingType))
                         continue;
                     if (IsAbove(symbol.ContainingType, property.ContainingType))

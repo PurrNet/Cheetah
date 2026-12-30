@@ -48,3 +48,6 @@ PCS0528 where `Weight` can't be read, because it's overridden. Read it on the cu
 PCS0517 `Counted` is a property that changes `asked` in its `get`
 PCS0517 `Shown` reads the [Local] field `shown`, so simulated code can't use it
 PCS0517 `Kept` is a property that is an override and has a `set`
+# ...and one that reads or calls what a class further down overrides, whose code can't tell which it is (Hinny.cs)
+PCS0517 `Pace` is a property that reads `Legs`, which a class derived from `Mule` can override. Make it a method: `int Pace() ...`.
+PCS0517 `Hurry` is a property that calls `Strides`, which a class derived from `Mount` can override. Make it a method: `int Hurry() ...`.

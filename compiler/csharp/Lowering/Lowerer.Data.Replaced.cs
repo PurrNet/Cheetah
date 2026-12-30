@@ -53,7 +53,7 @@ namespace PurrNet.Cheetah.CSharp
         static ISymbol DataKeyOf(INamedTypeSymbol type) => type == null ? null : DataKey(type);
 
         // `base.Tick(guard)` runs the base's own body, never one that overrides it
-        static bool IsBaseCall(DataEvent e) => e.Node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax _ } };
+        static bool IsBaseCall(DataEvent e) => e.Node is InvocationExpressionSyntax call && IsBaseCall(call);
 
         readonly Dictionary<(IMethodSymbol, bool, INamedTypeSymbol), bool> dataReplaces = new Dictionary<(IMethodSymbol, bool, INamedTypeSymbol), bool>();
 
@@ -71,7 +71,7 @@ namespace PurrNet.Cheetah.CSharp
             var left = new Queue<IMethodSymbol>();
             void run(IMethodSymbol called, bool byBase)
             {
-                foreach (var body in byBase ? Enumerable.Empty<IMethodSymbol>() : FamilyFilling(called))
+                foreach (var body in byBase ? Enumerable.Empty<IMethodSymbol>() : FamilyFilling(called).Concat(OverridesOf(called)))
                     if (seen.Add(body.OriginalDefinition))
                         left.Enqueue(body.OriginalDefinition);
                 if (seen.Add(called))

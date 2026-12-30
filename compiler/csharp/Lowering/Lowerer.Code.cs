@@ -313,7 +313,7 @@ namespace PurrNet.Cheetah.CSharp
                 return touch;
             if (own && IsEntityObject(type))
                 return $"Remove `{type.Name} {p.Name}`. Use `{(type.Name == "Transform" ? "transform" : "gameObject")}` inside the method.";
-            if (own && (IsUnityJoint(type) || IsJoint2D(type) || IsAnyCollider(type) || IsEffector2D(type)))
+            if (own && (IsAnyJoint(type) || IsAnyCollider(type) || IsEffector2D(type)))
                 return $"Replace parameter `{p.Name}` with `var {p.Name} = GetComponent<{type.Name}>();` inside the method. Check for null.";
             if (type is INamedTypeSymbol u && IsUnity(u) && compilation.GetTypeByMetadataName("PurrNet.Cheetah.Builtins." + u.MetadataName) != null)
                 return $"Replace `UnityEngine.{u.Name}` with `PurrNet.Cheetah.Builtins.{u.Name}`.";
@@ -703,7 +703,8 @@ namespace PurrNet.Cheetah.CSharp
             copiedParameters = new List<IParameterSymbol>();
             foreach (var p in copied)
             {
-                string local = ChainName(p.Name, syntax);
+                // (a `set`'s `value` is its own word there, which no local has)
+                string local = ChainName(p.IsImplicitlyDeclared ? "given" : p.Name, syntax);
                 Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + p.Name + ";");
                 renamed[p] = local;
             }

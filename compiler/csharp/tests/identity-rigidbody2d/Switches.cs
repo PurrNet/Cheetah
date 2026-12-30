@@ -61,6 +61,16 @@ public class Switches : SimulatedIdentity
         }
         else if (ticks == 11)
             rb.simulated = ticks > 0; // and back, going so
+        else if (ticks == 12)
+        {
+            rb.bodyType = RigidbodyType2D.Static;
+            rb.bodyType = default; // Dynamic, which is Unity's 0
+        }
+        else if (ticks == 13)
+        {
+            rb.bodyType = RigidbodyType2D.Static;
+            rb.bodyType = new RigidbodyType2D();
+        }
     }
 
     [Simulate, After(PurrNet.Cheetah.Game.Box2D.PhysicsStages.Step)]

@@ -8,6 +8,8 @@ public class Kept : SimulatedIdentity
     Collider2D ground2D;
     PurrHingeJoint hinge;
     PurrDistanceJoint2D rope;
+    PlatformEffector2D plank;
+    public PurrHingeJoint hingePrefab;
 
     [Simulate]
     void Look()
@@ -36,4 +38,36 @@ public class Kept : SimulatedIdentity
 
     [Simulate]
     void Both() { count += hinge is not null && rope is not null ? 1 : 0; }
+
+    [Simulate]
+    void Any() { if (ground is { }) count += 1; }
+
+    [Simulate]
+    void None() { if (ground2D is not { }) count += 1; }
+
+    [Simulate]
+    void AnyHinge() { if (hinge is { }) count += 1; }
+
+    [Simulate]
+    void NoneGiven() { if (hinge == default || rope == default) count += 1; }
+
+    [Simulate]
+    void Plank() { if (plank) count += 1; }
+
+    [Simulate]
+    void NoPlank() { if (plank == null) count += 1; }
+
+    // A prefab is or isn't set, which asks nothing of the match
+    [Simulate]
+    void Prefab() { if (hingePrefab != null) count += 1; }
+
+    [Simulate]
+    void Make() { if (count == -1) Instantiate(hingePrefab); }
+
+    // ...and a property that asks
+    bool Grounded => ground is not null;
+    bool Held => hinge != null;
+
+    [Simulate]
+    void Asks() { if (Grounded && !Held) count += 1; }
 }

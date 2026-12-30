@@ -746,7 +746,7 @@ namespace PurrNet.Cheetah.CSharp
                     if ((name.Contains("Children") || name.Contains("Parent")) && ComponentsAround(call, method) is string around) // Identity.Children
                         return around;
                     // (a joint isn't taken in a field the Inspector shows, nor found under an object)
-                    if (name == "GetComponents" && method.TypeArguments.Length == 1 && IsTwinJoint(method.TypeArguments[0]) && method.TypeArguments[0].Name is string joint)
+                    if (name == "GetComponents" && method.TypeArguments.Length == 1 && IsAnyJoint(method.TypeArguments[0]) && method.TypeArguments[0].Name is string joint)
                         return RefuseAt(call, "PCS0504", $"`GetComponents<{joint}>()` isn't supported for joints. `GetComponent<{joint}>()` finds the first one. Once you destroy that, it finds the next one a tick later.");
                     if (name == "GetComponents" && method.TypeArguments.Length == 1 && method.TypeArguments[0] is INamedTypeSymbol asks)
                         return RefuseAt(call, "PCS0504", $"`GetComponents<{asks.Name}>()` isn't supported in simulated code. Give each its own field (`public {asks.Name} first, second;`) and set them in the Inspector, or use `GetComponentsInChildren<{asks.Name}>()`, which finds this object's and its children's.");

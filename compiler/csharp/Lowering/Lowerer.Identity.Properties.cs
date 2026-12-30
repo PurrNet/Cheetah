@@ -164,6 +164,9 @@ namespace PurrNet.Cheetah.CSharp
         // What one node of a property's code reaches beyond the class's own values. Null where nothing.
         string Beyond(SyntaxNode node, CachedModel m)
         {
+            // Whether a joint or a collider is there is the World's to say, which a function is handed
+            if (node is ExpressionSyntax asked && !NamesNone(asked) && TestedThere(asked, m) && m.GetTypeInfo(asked).Type is var part && (IsAnyJoint(part) || IsColliderPart(part)))
+                return $"asks whether `{asked}` is there";
             switch (node)
             {
                 case ThisExpressionSyntax self:

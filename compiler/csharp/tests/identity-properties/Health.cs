@@ -43,6 +43,28 @@ public class Health : SimulatedIdentity
         set => hp = value / 2;
     }
 
+    // A local with the name of the field, which `this.` reaches past it, and a `value` that is given another
+    int armor = 2, shield = 1;
+    public int Armor
+    {
+        get => armor;
+        set
+        {
+            int armor = value;
+            if (armor < 0) armor = 0;
+            this.armor = armor;
+        }
+    }
+    public int Shield
+    {
+        get => shield;
+        set
+        {
+            if (value > maxHearts) value = maxHearts;
+            shield = value;
+        }
+    }
+
     // Nothing the simulation runs names these two: they stay C#'s, which plain C# reads
     public int Tripled => hp * 3;
     public string Label => hp + "/" + max;
@@ -52,6 +74,10 @@ public class Health : SimulatedIdentity
         age += 1;
         if (IsDead) return;
         if (age == 2) Hearts -= 1;
+        if (age == 2) Armor = -5;
+        if (age == 3) Armor += 4;
+        if (age == 3) Shield = 9;
+        if (age == 4) Shield -= 2;
         if (age == 3) Hearts++;
         if (age == 4) Hearts = 9;
         if (age == 5 && Normalized >= 0.5f && Alive && !Angry) Doubled = 6;

@@ -56,28 +56,33 @@ namespace PurrNet.Cheetah.CSharp
             var chain = new List<AssignmentExpressionSyntax>();
             for (var a = outer; a != null; a = ChainedIn(a))
                 chain.Add(a);
-            return KeptIndexes(chain.Select(a => a.Left), chain[chain.Count - 1].Right, depth);
+            return IndexesFirst(chain.Select(a => a.Left), chain[chain.Count - 1].Right, depth);
         }
 
-        // What finds `places`, kept in locals before `value` is worked out, where anything could change it
-        List<ExpressionSyntax> KeptIndexes(IEnumerable<ExpressionSyntax> places, ExpressionSyntax value, int depth)
+        // What finds `places`, kept in locals before the line, where anything the line does could change it
+        List<ExpressionSyntax> IndexesFirst(IEnumerable<ExpressionSyntax> places, ExpressionSyntax value, int depth)
         {
             var kept = new List<ExpressionSyntax>();
             var indexes = places.SelectMany(PlaceIndexes).ToList();
-            if (indexes.All(Calm) && Calm(value))
-                return kept;
-            // (a constant is what it was, whatever runs, and a local is too, unless the value changes it or calls a function in
+            var run = indexes.Append(value).Where(e => !Calm(e)).SelectMany(e => e.DescendantNodesAndSelf()).ToList();
+            // (a constant is what it was, whatever runs, and a local is too, unless the line changes it or calls a function in
             // the method, which may)
-            var changed = new HashSet<ISymbol>(Writes(value).Select(place => model.GetSymbolInfo(Root(place)).Symbol).Where(s => s != null), SymbolEqualityComparer.Default);
-            bool within = value.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(call => model.GetSymbolInfo(call).Symbol is IMethodSymbol { MethodKind: MethodKind.LocalFunction });
-            bool Stays(SimpleNameSyntax name) => model.GetSymbolInfo(name).Symbol is IFieldSymbol { IsConst: true }
-                || model.GetSymbolInfo(name).Symbol is ILocalSymbol or IParameterSymbol { RefKind: RefKind.None } && !within && !changed.Contains(model.GetSymbolInfo(name).Symbol);
+            var changed = new HashSet<ISymbol>(Writes(run).Select(place => model.GetSymbolInfo(Root(place)).Symbol).Where(s => s != null), SymbolEqualityComparer.Default);
+            bool within = run.OfType<InvocationExpressionSyntax>().Any(call => model.GetSymbolInfo(call).Symbol is IMethodSymbol { MethodKind: MethodKind.LocalFunction });
+            bool Stays(SimpleNameSyntax name) => model.GetSymbolInfo(name).Symbol switch
+            {
+                ILocalSymbol { RefKind: RefKind.None } or IParameterSymbol { RefKind: RefKind.None } => !within && !changed.Contains(model.GetSymbolInfo(name).Symbol),
+                // (where nothing runs, only code of its own could read a place the line assigns before: one it names is refused)
+                var symbol => symbol is IFieldSymbol { IsConst: true } || run.Count == 0 && !(symbol is IPropertySymbol or IMethodSymbol && symbol.DeclaringSyntaxReferences.Length > 0),
+            };
             foreach (var index in indexes)
             {
-                if (Calm(index) && index.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().All(Stays) || kept.Any(whole => whole.Contains(index)))
+                bool end = Strip(index).IsKind(SyntaxKind.IndexExpression);
+                if (chainKept.ContainsKey(index) || model.GetConstantValue(index).HasValue
+                    || Calm(index) && !(end && run.Count > 0) && index.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().All(Stays))
                     continue;
                 string name = FormLocal(index, "at");
-                LineOf(depth, index, () => "var " + name + " = " + Expression(index) + ";");
+                LineOf(depth, index, () => "var " + name + " = " + (end ? FromEnd(index.FirstAncestorOrSelf<ElementAccessExpressionSyntax>()) : Expression(index)) + ";");
                 chainKept[index] = name;
                 kept.Add(index);
             }

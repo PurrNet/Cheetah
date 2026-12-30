@@ -468,6 +468,16 @@ component Tables
     int next;
     int stored;
     int got;
+    List<List<int>> grid = [[default, default, default, default], [default, default, default, default], [default, default, default, default], [default, default, default, default]];
+    int found;
+
+    int Slot
+    {
+        get
+        {
+            return next;
+        }
+    }
 }
 
 [Tick]
@@ -609,6 +619,58 @@ system Tables_Store(mut Tables tables)
     tables.slots[at] = values2.Item1;
     tables.slots[at7] = values2.Item2;
     tables.stored = (tables.stored * 3 + Tables_Hash(tables.slots) + tables.got) % 1000003;
+}
+
+[Tick]
+system Tables_Find(mut Tables tables)
+{
+    mut int at = tables.ticks % 3;
+    var at2 = at;
+    var at3 = ++at;
+    tables.slots[at2] = tables.ticks;
+    tables.slots[at3] = tables.ticks * 2;
+    var at4 = at;
+    var at5 = Tables_Move(at);
+    tables.slots[at4] = tables.ticks * 3;
+    tables.slots[at5] = tables.ticks * 4;
+    var at6 = Tables_Next();
+    var at7 = Tables_Next();
+    var NextNext = tables.ticks;
+    var gotNext = Tables_Next();
+    tables.grid[at6][at7] = NextNext;
+    tables.got = gotNext;
+    var at8 = Tables_Next();
+    var at9 = Tables_Move(at);
+    tables.got = tables.ticks;
+    tables.grid[at8][at9] = tables.got;
+    mut Tuple2<int, int> pair;
+    var at10 = tables.next;
+    pair = Tables_Take();
+    var values = pair;
+    tables.got = values.Item1;
+    tables.slots[at10] = values.Item2;
+    tables.found = pair.Item1 * 100 + tables.got;
+    var at11 = tables.slots.count - (tables.next + 1);
+    var values2 = Tables_Take();
+    tables.got = values2.Item1;
+    tables.slots[at11] = values2.Item2;
+    var at12 = tables.slots.count - (at + 1);
+    var atNext = tables.ticks * 5;
+    var gotNext2 = Tables_Move(at);
+    tables.slots[at12] = atNext;
+    tables.got = gotNext2;
+    var at13 = at;
+    var sameNext = tables.ticks * 6;
+    var gotNext3 = Tables_Move(at);
+    tables.slots[at13] = sameNext;
+    tables.got = gotNext3;
+    var at14 = tables.Slot;
+    var nextNext = (tables.next + 3) % tables.slots.count;
+    var SlotNext = tables.ticks * 7;
+    tables.next = nextNext;
+    tables.slots[at14] = SlotNext;
+    foreach (var row in tables.grid) tables.found = (tables.found * 31 + Tables_Hash(row)) % 1000003;
+    tables.found = (tables.found * 31 + Tables_Hash(tables.slots) + tables.got) % 1000003;
 }
 
 enum Mood
@@ -770,6 +832,12 @@ int Tables_Move(mut int at) given (Tables tables)
 {
     at = (at + 1) % tables.slots.count;
     return at;
+}
+
+int Tables_Next() given (mut Tables tables)
+{
+    tables.next = (tables.next + 1) % tables.slots.count;
+    return tables.next;
 }
 
 // The statics of `Luck` that the simulation's code reads or writes: one value each for the match

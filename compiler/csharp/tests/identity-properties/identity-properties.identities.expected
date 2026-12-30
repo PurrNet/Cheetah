@@ -8,10 +8,12 @@
         { "name": "pair", "key": "pair", "kind": "state", "serialized": true, "shape": 2 },
         { "name": "hearts", "key": "hearts", "kind": "state", "serialized": true, "shape": 0, "default": "3" },
         { "name": "maxHearts", "key": "maxHearts", "kind": "state", "serialized": true, "shape": 0, "default": "3" },
-        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 }
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "armor", "key": "armor", "kind": "state", "serialized": false, "shape": 0, "default": "2" },
+        { "name": "shield", "key": "shield", "kind": "state", "serialized": false, "shape": 0, "default": "1" }
       ],
       "requires": [],
-      "methods": [{ "purr": "Health_OnTick", "method": "OnTick", "kind": "simulate", "line": 50 }],
+      "methods": [{ "purr": "Health_OnTick", "method": "OnTick", "kind": "simulate", "line": 72 }],
       "commands": [] },
     { "name": "Hunter", "class": "Hunter", "file": "Hunter.cs", "line": 5, "transform": false,
       "fields": [

@@ -51,7 +51,25 @@ system Hook_IsNotNull(mut Hook hook, World world)
 }
 
 [Tick]
+system Hook_IsAny(mut Hook hook, World world)
+{
+    if (world.Has<Box3D.Joint>(hook.weld)) hook.there += 1;
+}
+
+[Tick]
+system Hook_Property(mut Hook hook, World world)
+{
+    if (Hook_Hangs()) hook.there += 1;
+}
+
+[Tick]
 system Hook_Equal(mut Hook hook, World world)
+{
+    if (!world.Has<Box3D.Joint>(hook.weld)) hook.gone += 1;
+}
+
+[Tick]
+system Hook_EqualDefault(mut Hook hook, World world)
 {
     if (!world.Has<Box3D.Joint>(hook.weld)) hook.gone += 1;
 }
@@ -64,6 +82,12 @@ system Hook_NotItself(mut Hook hook, World world)
 
 [Tick]
 system Hook_IsNull(mut Hook hook, World world)
+{
+    if (!world.Has<Box3D.Joint>(hook.weld)) hook.gone += 1;
+}
+
+[Tick]
+system Hook_IsNone(mut Hook hook, World world)
 {
     if (!world.Has<Box3D.Joint>(hook.weld)) hook.gone += 1;
 }
@@ -100,6 +124,11 @@ component Sign
 event(Box3D.JointBroke) Sign_OnJointBroke(mut Sign sign)
 {
     sign.fallen = true;
+}
+
+bool Hook_Hangs() given (Hook hook, World world)
+{
+    return world.Has<Box3D.Joint>(hook.weld);
 }
 
 void Rules_Hang(Entity box, float x, float breakForce)

@@ -97,7 +97,7 @@ namespace PurrNet.Cheetah.CSharp
         static readonly Dictionary<string, int> NumbersOf = new Dictionary<string, int>
         {
             ["float2"] = 2, ["float3"] = 3, ["float4"] = 4, ["int2"] = 2, ["int3"] = 3, ["int4"] = 4, ["double2"] = 2, ["double3"] = 3, ["double4"] = 4,
-            ["quaternion"] = 4, ["Color"] = 4, ["Rect"] = 4, ["float2x2"] = 4, ["float3x3"] = 9, ["float4x4"] = 16,
+            ["quaternion"] = 4, ["Color"] = 4, ["Rect"] = 4, ["float2x2"] = 4, ["float3x3"] = 9, ["float4x4"] = 16, ["double2x2"] = 4, ["double3x3"] = 9, ["double4x4"] = 16,
         };
 
         // `new Vector3()`, `new int()`: zeros, with their type, which a `default` in the middle of a sum has none of
@@ -106,13 +106,15 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (ZeroNumber(type) is string number)
                 return number;
+            if (IsRigidbodyType2D(type))
+                return NoType2D;
             if (type.TypeKind == TypeKind.Enum)
                 return TypeName(type, at) + "(0)";
             // (Godot's quaternion is written as no turn: GodotCreation)
-            if (!IsUnity(type) && !IsMathematics(type) && !(IsGodot(type) && GodotValueTypes.ContainsKey(type.Name) && type.Name != "Quaternion")
-                || !NumbersOf.TryGetValue(TypeName(type, at), out int count))
-                return null;
-            return TypeName(type, at) + "(" + string.Join(", ", Enumerable.Repeat("0", count)) + ")";
+            string name = IsMathematics(type) ? type.Name : null;
+            if (IsUnity(type) && UnityTypes.TryGetValue(type.Name, out var unity) || IsGodot(type) && type.Name != "Quaternion" && GodotValueTypes.TryGetValue(type.Name, out unity))
+                name = unity;
+            return name != null && NumbersOf.TryGetValue(name, out int count) ? name + "(" + string.Join(", ", Enumerable.Repeat("0", count)) + ")" : null;
         }
 
         // `phase++`, `phase += 2` of an enum, and any sum a char is given: Purr's only takes an int's, so it is the int it is

@@ -166,7 +166,7 @@ namespace PurrNet.Cheetah.CSharp
                     x.Value = null;
                 }
             // ...and finds every place before the first value: `(got, slots[next]) = Take();`, where Take changes `next`
-            var indexes = KeptIndexes(places.Select(p => p.Place), a.Right, depth);
+            var indexes = IndexesFirst(places.Select(p => p.Place), a.Right, depth);
             foreach (var line in before)
                 Line(depth, line);
             foreach (var x in assigns)
@@ -194,8 +194,10 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
+        // `i` and `order[j]` of `rows[i].slots[order[j]]`: what finds a place, from the left as C# works it out
         static IEnumerable<ExpressionSyntax> PlaceIndexes(ExpressionSyntax place) =>
-            Strip(place).DescendantNodesAndSelf().OfType<ElementAccessExpressionSyntax>().SelectMany(el => el.ArgumentList.Arguments.Select(a => a.Expression));
+            Strip(place).DescendantNodesAndSelf(n => !(n is BracketedArgumentListSyntax)).OfType<ElementAccessExpressionSyntax>()
+                .SelectMany(el => el.ArgumentList.Arguments.Select(a => a.Expression)).OrderBy(index => index.SpanStart);
 
         static bool IsWholePlace(ExpressionSyntax place) =>
             Strip(place) is IdentifierNameSyntax || Strip(place) is MemberAccessExpressionSyntax m && m.Expression is ThisExpressionSyntax;

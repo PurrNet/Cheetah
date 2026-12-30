@@ -303,8 +303,9 @@ namespace PurrNet.Cheetah.CSharp
         // ---- Whether the loop may stand before its statement ----
 
         // Whether an assignment gives a new object one of its own fields, which changes nothing that was there:
-        // `new Row { score = s }`
-        static bool SetsNew(AssignmentExpressionSyntax set) => set.Parent is InitializerExpressionSyntax { Parent: BaseObjectCreationExpressionSyntax _ };
+        // `new Row { score = s }` (no `[key] = s`, and no property whose `set` runs code)
+        bool SetsNew(AssignmentExpressionSyntax set) => set.Parent is InitializerExpressionSyntax { Parent: BaseObjectCreationExpressionSyntax _ }
+            && model.GetSymbolInfo(set.Left).Symbol is ISymbol given && (given is IFieldSymbol || given is IPropertySymbol { IsIndexer: false } property && (IsAutoProperty(property) || property.DeclaringSyntaxReferences.Length == 0));
 
         // Whether a lambda only works a value out: no assignment, no call that changes or rolls, no lambda of its own.
         bool ChainQuiet(SyntaxNode body, bool lambdas = false)

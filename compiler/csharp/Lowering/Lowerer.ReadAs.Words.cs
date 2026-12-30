@@ -2,7 +2,7 @@
 // one named `component_`: its name says nothing outside its method, so no line the lowering writes of it has to know.
 // What keeps its name (a field, an enum's member) is written `@component` where it is declared or stands alone (Word).
 // So is one with the name of a field its method reads past it (`void Set(int x) { this.x = x; }`): a value's method has
-// no `this` in the simulation's language, where the field is `x` alone.
+// no `this` in the simulation's language, where the field is `x` alone, and nor has a component's property.
 
 using System;
 using System.Collections.Generic;
@@ -70,7 +70,8 @@ namespace PurrNet.Cheetah.CSharp
                     if (hides && !HidesField(node, name) || !reading.MayRun(node))
                         continue;
                     planner ??= reading.Planner();
-                    if (!(planner.ModelOf(tree).GetDeclaredSymbol(node) is ISymbol symbol) || hides && IsIdentity(symbol.ContainingType))
+                    // (an identity's method names its component: `hero.x`)
+                    if (!(planner.ModelOf(tree).GetDeclaredSymbol(node) is ISymbol symbol) || hides && IsIdentity(symbol.ContainingType) && node.FirstAncestorOrSelf<BasePropertyDeclarationSyntax>() == null)
                         continue;
                     string other = name + "_";
                     for (int n = 2; MayHave(tree, other); n++)

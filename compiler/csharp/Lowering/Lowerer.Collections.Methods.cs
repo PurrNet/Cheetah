@@ -724,7 +724,7 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(from, "PCS0143", $"A {CollectionKind(type)} can't be made from `{Short(from)}`, which is {Described(fromType)}. Create it empty and add each item in a loop.");
             if (items == null)
                 return null;
-            return toSet ? Use("ListSet", ListSetCode) + "(" + items + ")" : items;
+            return toSet ? Use("ListSet", ListSetCode) + HeldTypes(type, creation) + "(" + items + ")" : items;
         }
 
         // `new List<int>(party) { 7 }`: `from`, what the other gives, with what the braces add to it. (Purr's `[...]` lists
@@ -736,7 +736,14 @@ namespace PurrNet.Cheetah.CSharp
             if (inDefault) // (a constant, which calls nothing)
                 return RefuseAt(creation, "PCS0143", $"A field's starting value can't copy `{Short(creation.ArgumentList.Arguments[0].Expression)}` and add to it. List every item in the braces.");
             string with = IsCollection(type, "Dictionary") ? Use("MapAnd", MapAndCode) : IsCollection(type, "HashSet") ? Use("SetAnd", SetAndCode) : Use("ListAnd", ListAndCode);
-            return with + "(" + from + ", " + CollectionOf(creation, type) + ")";
+            return with + HeldTypes(type, creation) + "(" + from + ", " + CollectionOf(creation, type) + ")";
+        }
+
+        // `<int>`, `<Entity<Beast>>`, `<int, float3>`: what a collection holds, for a call whose arguments may not say it
+        string HeldTypes(INamedTypeSymbol type, SyntaxNode at)
+        {
+            string whole = TypeName(type, at);
+            return whole.Substring(whole.IndexOf('<'));
         }
 
         string SetList(ExpressionSyntax set)

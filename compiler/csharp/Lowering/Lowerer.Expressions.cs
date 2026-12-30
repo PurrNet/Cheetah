@@ -20,6 +20,14 @@ namespace PurrNet.Cheetah.CSharp
 
         string Expression(ExpressionSyntax e) => AsOperand(e, Converted(e)); // (Lowerer.Expressions.Binds.cs)
 
+        // `^n` of `items[^n]` as the number it is: `items.count - n`
+        string FromEnd(ElementAccessExpressionSyntax el)
+        {
+            var back = Strip(((PrefixUnaryExpressionSyntax)Strip(el.ArgumentList.Arguments[0].Expression)).Operand);
+            var type = model.GetTypeInfo(el.Expression).Type;
+            return Listed(el.Expression) + (IsText(type) || IsBuilder(type) ? ".length" : ".count") + " - " + (back is LiteralExpressionSyntax || back is IdentifierNameSyntax ? Expression(back) : "(" + Expression(back) + ")");
+        }
+
         // An expression as its place's type
         string Converted(ExpressionSyntax e)
         {
@@ -342,12 +350,11 @@ namespace PurrNet.Cheetah.CSharp
                     // A dictionary's key that may be missing, where C# throws (Lowerer.Collections.Methods.cs)
                     ThrowsHint(el);
                     // `items[^1]`: counted from the end, by the length the place has as it is read
-                    if (el.ArgumentList.Arguments.Count == 1 && Strip(el.ArgumentList.Arguments[0].Expression) is PrefixUnaryExpressionSyntax back && back.IsKind(SyntaxKind.IndexExpression))
+                    if (el.ArgumentList.Arguments.Count == 1 && Strip(el.ArgumentList.Arguments[0].Expression).IsKind(SyntaxKind.IndexExpression) && !chainKept.ContainsKey(el.ArgumentList.Arguments[0].Expression))
                     {
                         if (!IsPlace(el.Expression) || !Calm(el.Expression))
                             return RefuseAt(el, "PCS0551", $"Store `{Short(el.Expression)}` in a local before reading it from the end with `{el.ArgumentList}`.");
-                        string from = Listed(el.Expression);
-                        return from + "[" + from + (model.GetTypeInfo(el.Expression).Type is var measured && (IsText(measured) || IsBuilder(measured)) ? ".length" : ".count") + " - " + (Strip(back.Operand) is LiteralExpressionSyntax || Strip(back.Operand) is IdentifierNameSyntax ? Expression(back.Operand) : "(" + Expression(back.Operand) + ")") + "]";
+                        return Listed(el.Expression) + "[" + FromEnd(el) + "]";
                     }
                     return Expression(el.Expression) + "[" + string.Join(", ", el.ArgumentList.Arguments.Select(a => Expression(a.Expression))) + "]";
                 case PredefinedTypeSyntax t:
@@ -1297,6 +1304,16 @@ namespace PurrNet.Cheetah.CSharp
             return Expression(sw.GoverningExpression) + " switch { " + string.Join(", ", arms) + " }";
         }
 
+        // Whether a pattern asks for something (`not null`, `{ }`) or for nothing (`null`, `not { }`). Null for any other
+        static bool? AsksForOne(PatternSyntax pattern) => pattern switch
+        {
+            ParenthesizedPatternSyntax inside => AsksForOne(inside.Pattern),
+            UnaryPatternSyntax not => !AsksForOne(not.Pattern),
+            ConstantPatternSyntax none when IsNull(none.Expression) => false,
+            RecursivePatternSyntax { Type: null, PositionalPatternClause: null, Designation: null, PropertyPatternClause: { Subpatterns: { Count: 0 } } } => true,
+            _ => null,
+        };
+
         // `x is int v` on a T? is Purr's; `x is null` is `x == null`; a constant is `==`.
         string Pattern(IsPatternExpressionSyntax pattern)
         {
@@ -1306,26 +1323,14 @@ namespace PurrNet.Cheetah.CSharp
                 return godotPat;
             if ((InterfacePattern(pattern) ?? InheritedPattern(pattern)) is string classed)
                 return classed; // `target is Harvester h` (Identity.Inherit), `d is Crate c` (Identity.Interfaces)
+            bool? present = AsksForOne(pattern.Pattern);
             // `enemyPrefab is null`, `enemyPrefab is not null`: whether there is a prefab
-            if (prefabs.Count > 0 && IsPrefabValue(pattern.Expression, model))
-            {
-                if (pattern.Pattern is ConstantPatternSyntax none && IsNull(none.Expression))
-                    return PrefabText(pattern.Expression) + " == default";
-                if (pattern.Pattern is UnaryPatternSyntax not && not.Pattern is ConstantPatternSyntax some && IsNull(some.Expression))
-                    return PrefabText(pattern.Expression) + " != default";
-            }
+            if (present != null && prefabs.Count > 0 && IsPrefabValue(pattern.Expression, model))
+                return PrefabText(pattern.Expression) + (present.Value ? " != default" : " == default");
             // `target is null`, `target is not null`: whether the reference names an entity
-            if (!(Strip(pattern.Expression) is ConditionalAccessExpressionSyntax) && model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol reference && IsReference(reference))
-            {
-                bool? present = pattern.Pattern switch
-                {
-                    ConstantPatternSyntax c when IsNull(c.Expression) => false,
-                    UnaryPatternSyntax u when u.Pattern is ConstantPatternSyntax c && IsNull(c.Expression) => true,
-                    _ => null,
-                };
-                if (present != null && IsThere(pattern.Expression, present.Value) is string there)
-                    return there;
-            }
+            if (present != null && !(Strip(pattern.Expression) is ConditionalAccessExpressionSyntax) && model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol reference && IsReference(reference)
+                && IsThere(pattern.Expression, present.Value) is string exists)
+                return exists;
             // `target?.hp is null`, `is not null`: whether the `?.` has a value
             if ((Strip(pattern.Expression) is ConditionalAccessExpressionSyntax || IsLifted(Strip(pattern.Expression)))
                 && (pattern.Pattern is ConstantPatternSyntax absent && IsNull(absent.Expression) || pattern.Pattern is UnaryPatternSyntax unlike && unlike.Pattern is ConstantPatternSyntax nothing && IsNull(nothing.Expression))
@@ -1335,16 +1340,9 @@ namespace PurrNet.Cheetah.CSharp
                 return maybe.There == null ? (there ? "true" : "false") : there ? maybe.There : maybe.Missing;
             }
             // `transform.parent is null`: whether there is an entity
-            if (code != null && IsEntityObject(model.GetTypeInfo(pattern.Expression).Type) && ObjectEntity(pattern.Expression) is string entity)
-            {
-                if (pattern.Pattern is ConstantPatternSyntax none && IsNull(none.Expression))
-                    return ObjectThere(pattern.Expression, entity, false);
-                if (pattern.Pattern is UnaryPatternSyntax not && not.Pattern is ConstantPatternSyntax some && IsNull(some.Expression))
-                    return ObjectThere(pattern.Expression, entity, true);
-            }
-            if (pattern.Pattern is ConstantPatternSyntax gone && IsNull(gone.Expression) && PhysicsThere(pattern.Expression, false) is string missing)
-                return missing;
-            if (pattern.Pattern is UnaryPatternSyntax { Pattern: ConstantPatternSyntax kept } && IsNull(kept.Expression) && PhysicsThere(pattern.Expression, true) is string held)
+            if (present != null && code != null && IsEntityObject(model.GetTypeInfo(pattern.Expression).Type) && ObjectEntity(pattern.Expression) is string entity)
+                return ObjectThere(pattern.Expression, entity, present.Value);
+            if (present != null && PhysicsThere(pattern.Expression, present.Value) is string held)
                 return held;
             if (GodotCollisionPattern(pattern) is string touched)
                 return touched;

@@ -52,7 +52,7 @@ namespace PurrNet.Cheetah.CSharp
         // ...a component of the packages' on its root (`public PurrRigidbody puckPrefab;`): Unity makes the whole prefab
         // from it, and gives the new object's. A body, an agent, an animator and their like are a component in Purr too
         // (`Prefab<Box3D.Body>`); a collider and a joint are named by their entity
-        static bool IsPrefabPart(ITypeSymbol type) => IsPrefabComponent(type) || IsColliderPart(type) || IsUnityJoint(type) || IsJoint2D(type);
+        static bool IsPrefabPart(ITypeSymbol type) => IsPrefabComponent(type) || IsColliderPart(type) || IsAnyJoint(type);
 
         static bool IsPrefabComponent(ITypeSymbol type) => IsKeptBody(type) || IsPurrMeshCollider(type) || IsPurrChunkViewer(type);
 

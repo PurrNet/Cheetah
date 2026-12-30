@@ -96,6 +96,7 @@ PURR_TEST(collections_are_what_csharp_gives_tick_by_tick)
         // One made from another with more in its braces
         TWINS(both, bothByHand);
         TWINS(answered, answeredByHand);
+        TWINS(placed, placedByHand);
         TWINS(bothSeen, bothSeenByHand);
         TWINS(bothItems, bothItemsByHand);
         TWINS(bothPrices, bothPricesByHand);

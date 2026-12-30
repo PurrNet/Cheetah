@@ -144,4 +144,31 @@ public class Tables : SimulatedIdentity
         (slots[at], slots[(next + 1) % 4]) = Take();
         stored = (stored * 3 + Hash(slots) + got) % 1000003;
     }
+
+    // ...from the left, also where finding one moves what finds the next, and by a property, a `ref` local and from the end
+    int[][] grid = { new int[4], new int[4], new int[4], new int[4] };
+    public int found;
+
+    int Slot => next;
+    int Next() { next = (next + 1) % slots.Length; return next; }
+
+    [Simulate]
+    void Find()
+    {
+        int at = ticks % 3;
+        (slots[at], slots[++at]) = (ticks, ticks * 2);
+        (slots[at], slots[Move(ref at)]) = (ticks * 3, ticks * 4);
+        (grid[Next()][Next()], got) = (ticks, Next());
+        grid[Next()][Move(ref at)] = got = ticks;
+        (int, int) pair;
+        (got, slots[next]) = pair = Take();
+        found = pair.Item1 * 100 + got;
+        (got, slots[^(next + 1)]) = Take();
+        (slots[^(at + 1)], got) = (ticks * 5, Move(ref at));
+        ref int same = ref at;
+        (slots[same], got) = (ticks * 6, Move(ref at));
+        (next, slots[Slot]) = ((next + 3) % slots.Length, ticks * 7);
+        foreach (var row in grid) found = (found * 31 + Hash(row)) % 1000003;
+        found = (found * 31 + Hash(slots) + got) % 1000003;
+    }
 }

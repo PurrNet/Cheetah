@@ -88,8 +88,8 @@ PURR_TEST(identity_joint_breaks_run_kept)
             const Hook h = purr_get_Hook(&world, e);
             hooks++;
             if (h.gone == 0) held = t;
-            PURR_CHECK(same("the ways that say it's there", h.there, 3 * held));
-            PURR_CHECK(same("the ways that say it's gone", h.gone, 3 * (t - held)));
+            PURR_CHECK(same("the ways that say it's there", h.there, 5 * held));
+            PURR_CHECK(same("the ways that say it's gone", h.gone, 5 * (t - held)));
         }
     }
     printf("    the hook's joint was there for %d ticks\n", held);

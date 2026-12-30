@@ -26,11 +26,25 @@ public class Hook : SimulatedIdentity
     void IsNotNull() { if (weld is not null) there += 1; }
 
     [Simulate]
+    void IsAny() { if (weld is { }) there += 1; }
+
+    bool Hangs => weld != null;
+
+    [Simulate]
+    void Property() { if (Hangs) there += 1; }
+
+    [Simulate]
     void Equal() { if (weld == null) gone += 1; }
+
+    [Simulate]
+    void EqualDefault() { if (weld == default) gone += 1; }
 
     [Simulate]
     void NotItself() { if (!weld) gone += 1; }
 
     [Simulate]
     void IsNull() { if (weld is null) gone += 1; }
+
+    [Simulate]
+    void IsNone() { if (weld is not { }) gone += 1; }
 }

@@ -162,9 +162,9 @@ namespace PurrNet.Cheetah.CSharp
             if (!left && !right || !b.IsKind(SyntaxKind.EqualsExpression) && !b.IsKind(SyntaxKind.NotEqualsExpression))
                 return null;
             bool equal = b.IsKind(SyntaxKind.EqualsExpression);
-            if (IsNull(b.Left) || IsNull(b.Right))
+            if (NamesNone(b.Left) || NamesNone(b.Right))
             {
-                string there = JointThere(Expression(IsNull(b.Left) ? b.Right : b.Left), b);
+                string there = JointThere(Expression(NamesNone(b.Left) ? b.Right : b.Left), b);
                 return equal ? "!" + there : there;
             }
             return Expression(b.Left) + " " + b.OperatorToken.Text + " " + Expression(b.Right);

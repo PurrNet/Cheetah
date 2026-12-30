@@ -120,7 +120,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // What names an object by its entity alone, whatever components that has: a Transform, a GameObject, a collider.
         // (An identity, a body or a joint is tested by its component: IsThere, JointThere)
-        static bool IsObjectNamed(ITypeSymbol type) => IsEntityObject(type) || IsAnyCollider(type);
+        static bool IsObjectNamed(ITypeSymbol type) => IsEntityObject(type) || IsColliderPart(type);
 
         // `null`, or C#'s `default` where an object goes
         static bool NamesNone(ExpressionSyntax e) => IsNull(e) || Strip(e).IsKind(SyntaxKind.DefaultLiteralExpression);
@@ -214,15 +214,20 @@ namespace PurrNet.Cheetah.CSharp
         bool AsksThere(ExpressionSyntax e, Facts f)
         {
             var type = f.Model.GetTypeInfo(e).Type;
-            bool joint = IsUnityJoint(type) || IsJoint2D(type); // (its World says each time: JointThere)
+            bool joint = IsAnyJoint(type); // (its World says each time: JointThere)
             if (e is ParenthesizedExpressionSyntax || NamesNone(e) || !joint && !IsObjectNamed(type) || f.Model.GetSymbolInfo(e).Symbol is INamedTypeSymbol)
                 return false;
             if (e.Parent is MemberAccessExpressionSyntax member && member.Name == e) // `hit.collider` is asked as a whole
                 return false;
+            return TestedThere(e, f.Model) && !IsPrefabValue(e, f.Model) && (joint || !GivenNow(e, f, 0));
+        }
+
+        static bool TestedThere(ExpressionSyntax e, CachedModel m)
+        {
             SyntaxNode at = e;
             while (at.Parent is ParenthesizedExpressionSyntax || at.Parent is PostfixUnaryExpressionSyntax u && u.IsKind(SyntaxKind.SuppressNullableWarningExpression))
                 at = at.Parent;
-            bool asked = f.Model.GetTypeInfo(e).ConvertedType?.SpecialType == SpecialType.System_Boolean || at.Parent switch
+            return m.GetTypeInfo(e).ConvertedType?.SpecialType == SpecialType.System_Boolean || at.Parent switch
             {
                 BinaryExpressionSyntax b when b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression) => NamesNone(b.Left) != NamesNone(b.Right),
                 BinaryExpressionSyntax either when either.IsKind(SyntaxKind.CoalesceExpression) => either.Left == at,
@@ -231,7 +236,6 @@ namespace PurrNet.Cheetah.CSharp
                 ConditionalAccessExpressionSyntax maybe => maybe.Expression == at,
                 _ => false,
             };
-            return asked && (joint || !GivenNow(e, f, 0) && !IsPrefabValue(e, f.Model));
         }
 
         // `transform.parent` and `transform.root` where a value is wanted: the entity, or whether there is one

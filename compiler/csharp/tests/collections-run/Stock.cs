@@ -484,7 +484,7 @@ public class Stock : SimulatedIdentity
     public List<int> path = new List<int> { 1 };
     public List<int> pathByHand = new List<int> { 1 };
     public int both, bothByHand, answered, answeredByHand, bothSeen, bothSeenByHand, bothItems, bothItemsByHand;
-    public int bothPrices, bothPricesByHand, pathHash, pathHashByHand, stayed, stayedByHand;
+    public int bothPrices, bothPricesByHand, pathHash, pathHashByHand, stayed, stayedByHand, placed, placedByHand;
 
     List<int> ItemsAnd(int last) => new List<int>(items) { last };
 
@@ -507,6 +507,10 @@ public class Stock : SimulatedIdentity
             path = new List<int> { 1 };
         pathHash = Hash(path);
         stayed = items.Count * 10000 + seen.Count * 100 + prices.Count;
+        // (what it is made from is written in place)
+        placed = Hash(new List<int>(new[] { 1, ticks }) { 7 }) % 1000 * 100
+            + new HashSet<int>(new[] { 1, ticks % 5 }).Count * 10 + new HashSet<int>(new List<int> { 1, ticks % 5 }) { 2 }.Count
+            + new Dictionary<int, int>(new Dictionary<int, int> { [1] = ticks }) { [2] = 3 }.Count * 1000000;
 
         var bothList = new List<int>();
         foreach (var x in itemsByHand)
@@ -542,5 +546,11 @@ public class Stock : SimulatedIdentity
         }
         pathHashByHand = Hash(pathByHand);
         stayedByHand = itemsByHand.Count * 10000 + seenByHand.Count * 100 + keysByHand.Count;
+        var placedList = new List<int>();
+        placedList.Add(1);
+        placedList.Add(ticks);
+        placedList.Add(7);
+        int least = ticks % 5 == 1 ? 1 : 2;
+        placedByHand = Hash(placedList) % 1000 * 100 + least * 10 + (ticks % 5 == 2 ? 2 : least + 1) + 2 * 1000000;
     }
 }

@@ -1174,7 +1174,7 @@ system Shelf_Many(mut Shelf shelf)
         list7.Add(item);
     }
     shelf.intersected = Shelf_HashInts(list7);
-    mut Set<int> evenSet = ListSet(evens);
+    mut Set<int> evenSet = ListSet<int>(evens);
     mut int sum6 = 0;
     mut Set<int> excluded2 = evenSet;
     foreach (var item in weights)
@@ -1241,7 +1241,7 @@ system Shelf_Many(mut Shelf shelf)
         list8.Add(item);
     }
     shelf.intersectedTwice = Shelf_HashInts(list8);
-    Set<int> heavy = ListSet(twice);
+    Set<int> heavy = ListSet<int>(twice);
     mut int sum7 = 0;
     foreach (var item in heavy)
     {

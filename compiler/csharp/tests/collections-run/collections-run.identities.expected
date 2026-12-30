@@ -110,7 +110,9 @@
         { "name": "pathHash", "key": "pathHash", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "pathHashByHand", "key": "pathHashByHand", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "stayed", "key": "stayed", "kind": "state", "serialized": true, "shape": 0 },
-        { "name": "stayedByHand", "key": "stayedByHand", "kind": "state", "serialized": true, "shape": 0 }
+        { "name": "stayedByHand", "key": "stayedByHand", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "placed", "key": "placed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "placedByHand", "key": "placedByHand", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
       "methods": [{ "purr": "Stock_Count", "method": "Count", "kind": "simulate", "line": 21 }, { "purr": "Stock_Orders", "method": "Orders", "kind": "simulate", "line": 92 }, { "purr": "Stock_Undo", "method": "Undo", "kind": "simulate", "line": 136 }, { "purr": "Stock_Items", "method": "Items", "kind": "simulate", "line": 192 }, { "purr": "Stock_Prices", "method": "Prices", "kind": "simulate", "line": 293 }, { "purr": "Stock_Seen", "method": "Seen", "kind": "simulate", "line": 351 }, { "purr": "Stock_Group", "method": "Group", "kind": "simulate", "line": 446 }, { "purr": "Stock_Both", "method": "Both", "kind": "simulate", "line": 492 }],
