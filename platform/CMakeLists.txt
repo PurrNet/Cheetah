@@ -708,7 +708,7 @@ if(NOT PURR_WEB)
     add_test(NAME purr_platform_io COMMAND purr_platform_io)
 
     # The WebRTC stack (src/rtc), piece by piece.
-    add_executable(purr_platform_rtc tests/rtc.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    add_executable(purr_platform_rtc tests/rtc.c tests/websocket.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
     target_include_directories(purr_platform_rtc PRIVATE "${PROJECT_SOURCE_DIR}/tests" src)
     target_link_libraries(purr_platform_rtc PRIVATE purr_platform)
     add_test(NAME purr_platform_rtc COMMAND purr_platform_rtc)
