@@ -89,7 +89,7 @@ func _baked_ground() -> void:
 	bake._navigation.asked = true
 	bake._navigation.read(root, main, PurrBuild._world_of)
 	bake._navigation.read(raft, "res://raft.tscn", PurrBuild._world_of)
-	bake._settle(nodes, [], {}, moves)
+	bake._settle(nodes, [], {}, moves, main)
 	bake._navigation.settle(main, nodes)
 	bake._navigation.settle("res://raft.tscn", [], {"class": "Raft", "chain_comps": []})
 	var made := _made("res://raft.tscn", false, {"class": "Raft", "body": {"type": "Dynamic", "shapes": []}, "root": {"class": "Raft", "chain_comps": []}})

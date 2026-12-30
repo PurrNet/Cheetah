@@ -14,8 +14,8 @@ event(Spawned) Boat__launch(mut Boat boat, Transform transform, mut World world)
     Buoy b = GodotScenes.Buoy(0, out mut var b__position, out var b__rotation);
     b__position = transform.localPosition;
     mut Entity<Buoy> b__ent = Entity<Buoy>(GodotScenes.SpawnBuoy(0, b__position, b__rotation, b, false, default));
-    Godot.PutBeside(world, b__ent, this);
     boat.buoy = b__ent;
+    Godot.PutBeside(world, b__ent, this);
     boat.buoy = b__ent;
 }
 

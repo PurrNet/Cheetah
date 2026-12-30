@@ -17,11 +17,16 @@ singleton Seen
     float3 stepAt;
     int owners;
     bool apart; bool besides;
+    Entity<Unit> wide; float3 wideTurret; float3 wideSail; float3 wideLight; float3 wideMoved; float3 wideAfter; float3 wideSailAfter;
+    Entity<Unit> large; float3 largeTurret; float3 largeAfter;
+    Entity<Unit> pushedWide; float3 pushedWideTurret; float3 pushedWideFlag; float3 pushedWideAfter;
+    Entity<FlatUnit> flipped; float2 flippedTurret; float2 flippedLight; float flippedAngle; float2 flippedAfter;
+    float3 anchor;
 }
 
 component Above { }
 
-system Run(mut Seen seen, mut World world, query (with Owner) owners)
+system Run(mut Seen seen, mut World world, query (with Owner) owners, query (Box3D.Joint joint) joints)
 {
     seen.step += 1;
     var quarter = quaternion.AxisAngle(float3(0, 1, 0), 1.5707964);
@@ -66,6 +71,33 @@ system Run(mut Seen seen, mut World world, query (with Owner) owners)
         seen.pushed = world.Get<Box3D.Body>(pushed).position;
         seen.pushedTurret = world.Get<Box3D.Body>(world.Get<Unit>(pushed).turret).position;
 
+        // Under a node twice as large, what a scene has is twice as far apart: before it's put there and once it's moved on too
+        var twice = Spawn(Above, Transform { localPosition = float3(0, 0, 200), localScale = float3(2, 2, 2) });
+        var wide = Spawn(Camp, ifPresent: Transform { localPosition = float3(10, 0, 0) });
+        seen.wide = wide;
+        seen.turretAfter = world.Get<Box3D.Body>(world.Get<Unit>(wide).turret).position; // (looked at before it's put)
+        Godot.PutUnder(world, wide, twice);
+        seen.wideTurret = world.Get<Box3D.Body>(world.Get<Unit>(wide).turret).position;
+        seen.wideSail = world.Get<Box3D.Body>(world.Get<Unit>(wide).plate).position;
+        seen.wideLight = world.LocalToWorld(world.Get<Unit>(wide).light).c3.xyz;
+        world.Edit<Transform>(wide, its) { its.localPosition.x = 20; }
+        seen.wideMoved = world.Get<Box3D.Body>(world.Get<Unit>(wide).turret).position;
+        var large = Spawn(Camp, ifPresent: Transform { localPosition = float3(0, 30, 0), localScale = float3(3, 3, 3) });
+        seen.large = large;
+        seen.largeTurret = world.Get<Box3D.Body>(world.Get<Unit>(large).turret).position;
+        var pushedWide = Spawn(Tank, ifPresent: Box3D.Body { position = float3(0, 0, 5) });
+        Godot.PutUnder(world, pushedWide, twice);
+        seen.pushedWide = pushedWide;
+        seen.pushedWideTurret = world.Get<Box3D.Body>(world.Get<Unit>(pushedWide).turret).position;
+        seen.pushedWideFlag = world.LocalToWorld(world.Get<Unit>(pushedWide).flag).c3.xyz;
+        var mirror = Spawn(Above, Transform { localPosition = float3(50, 0, 0), localScale = float3(-1, 1, 1) });
+        var flipped = Spawn(FlatCamp, ifPresent: Transform { localPosition = float3(5, 0, 0) });
+        Godot.PutUnder(world, flipped, mirror);
+        seen.flipped = flipped;
+        seen.flippedTurret = world.Get<Box2D.Body>(world.Get<FlatUnit>(flipped).turret).position;
+        seen.flippedAngle = world.Get<Box2D.Body>(world.Get<FlatUnit>(flipped).turret).angle;
+        seen.flippedLight = world.LocalToWorld(world.Get<FlatUnit>(flipped).light).c3.xy;
+
         var flat = Spawn(Flat, ifPresent: Box2D.Body { position = float2(0, 7), angle = 1.5707964 });
         seen.flat = flat;
         seen.flatTurret = world.Get<Box2D.Body>(world.Get<FlatUnit>(flat).turret).position;
@@ -82,6 +114,12 @@ system Run(mut Seen seen, mut World world, query (with Owner) owners)
         seen.sailAfter = world.Get<Box3D.Body>(world.Get<Unit>(seen.under).plate).position;
         seen.lonelyAfter = world.Get<Box3D.Body>(world.Get<Unit>(seen.lonely).plate).position;
         seen.flatAfter = world.Get<Box2D.Body>(world.Get<FlatUnit>(seen.flat).turret).position;
+        seen.wideAfter = world.Get<Box3D.Body>(world.Get<Unit>(seen.wide).turret).position;
+        seen.wideSailAfter = world.Get<Box3D.Body>(world.Get<Unit>(seen.wide).plate).position;
+        seen.largeAfter = world.Get<Box3D.Body>(world.Get<Unit>(seen.large).turret).position;
+        seen.pushedWideAfter = world.Get<Box3D.Body>(world.Get<Unit>(seen.pushedWide).turret).position;
+        seen.flippedAfter = world.Get<Box2D.Body>(world.Get<FlatUnit>(seen.flipped).turret).position;
+        foreach (var one in joints) if (one.joint.a == world.Get<Unit>(seen.wide).turret) seen.anchor = one.joint.anchorB;
         seen.stepAt = world.Get<Box3D.Body>(unit.turret).stepPosition;
         seen.apart = world.Parent(unit.turret) == default && world.Parent(unit.light) == unit.turret && world.Parent(unit.plate) == unit.turret;
         seen.besides = world.Parent(seen.beside) == world.Parent(seen.under) && world.Parent(seen.beside) != default && world.Parent(seen.atTop) == default;

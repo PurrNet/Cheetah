@@ -25,6 +25,10 @@ func _initialize() -> void:
 	_heights()
 	_flat_ones()
 	_made()
+	_made_larger()
+	_made_larger_2d()
+	_named_apart()
+	_plain_between()
 	_many()
 	print("%d of %d scenes of bodies under nodes as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
@@ -158,6 +162,125 @@ func _made() -> void:
 	s.text += TICKS + "\tvar one := cart.instantiate() as CaseCart\n\tone.position = Vector3.UP\n\tget_parent().add_child(one)\n"
 	_case("a wall in a scene code makes goes with its root", _lower(_root([maker]), [cart, s]),
 		["    entity part_0 // Tray\n", "GodotCarried;\n            Godot.ScenePart { root = this.root, node = ", "Godot.BodyStands;"])
+
+
+# A scene in a file, all of it, and a node with it in its `scene`, which code makes as a `cls`
+func _saved(made: Node, path: String) -> void:
+	for under in made.find_children("*", "", true, false):
+		under.owner = made
+	var packed := PackedScene.new()
+	packed.pack(made)
+	ResourceSaver.save(packed, path)
+	made.free()
+
+
+func _makes(cls: String, paths: Array) -> Array:
+	var text := "extends SimulatedIdentity\n"
+	for i in paths.size():
+		text += "\n@export var scene%d: PackedScene" % i
+	var s := _script(text + "\n")
+	var maker := _node(Node3D.new(), "Maker", s, [])
+	s.text = text + TICKS
+	for i in paths.size():
+		maker.set("scene%d" % i, load(paths[i]))
+		s.text += "\tvar one%d := scene%d.instantiate() as %s\n\tadd_child(one%d)\n" % [i, i, cls, i]
+	return [maker, s]
+
+
+# A scene code makes whose root is twice as large: what stands in the world is as far from the root as where that isn't, as the
+# root's scale is code's to change, and a joint of it goes along
+func _made_larger() -> void:
+	var tower := _script("class_name CaseTower\nextends SimulatedIdentity\n")
+	var lamp := _script("extends SimulatedIdentity\n")
+	var side := _wall("Side")
+	side.position = Vector3(3, 0, 0)
+	side.scale = Vector3(1, 3, 1)
+	var ball := _node(RigidBody3D.new(), "Ball", {}, [_shape("Shape", SphereShape3D.new()), _node(Node3D.new(), "Lamp", lamp, [])])
+	ball.position = Vector3(0, 5, 0)
+	ball.scale = Vector3(3, 3, 3)
+	ball.get_node("Lamp").position = Vector3(0, 1, 0)
+	var pin := PinJoint3D.new()
+	pin.position = Vector3(0, 6, 0)
+	pin.node_a = NodePath("../Ball")
+	var made := _node(Node3D.new(), "CaseTower", tower, [side, ball, _node(pin, "Pin", {}, [])])
+	made.scale = Vector3(2, 2, 2)
+	var path := "res://tests/case_tower.tscn"
+	_saved(made, path)
+	var by := _makes("CaseTower", [path])
+	_case("a scene with a larger root: its bodies from where a root of no scale has them, and its joints", _lower(_root([by[0]]), [tower, lamp, by[1]]), [
+		"localScale = float3(2.0, 2.0, 2.0) };", "localPosition = float3(3.0, 0.0, 0.0)", "Godot.BodyStands { scale = float3(3.0, 3.0, 3.0) };",
+		"Transform { localPosition = float3(0.0, 1.0, 0.0)", "position = float3(0.0, 5.0, 0.0)", "position = float3(0.0, 6.0, 0.0)",
+		"anchorA = float3(0.0, 1.0, 0.0)", "Godot.PartJoint;", "Godot.HoldsBodies { first = part_0 };", "Godot.HeldBody { next = joint_"], [], ["float3(6.0, 0.0, 0.0)", "float3(0.0, 10.0, 0.0)"])
+
+
+func _made_larger_2d() -> void:
+	var tower := _script("class_name CaseTower2D\nextends SimulatedIdentity2D\n")
+	var ball := _node(RigidBody2D.new(), "Ball", {}, [_shape2d("Shape", CircleShape2D.new())])
+	ball.position = Vector2(0, 50)
+	var pin := PinJoint2D.new()
+	pin.position = Vector2(0, 60)
+	pin.node_a = NodePath("../Ball")
+	var made := _node(Node2D.new(), "CaseTower2D", tower, [ball, _node(pin, "Pin", {}, [])])
+	made.scale = Vector2(2, 2)
+	var path := "res://tests/case_tower2d.tscn"
+	_saved(made, path)
+	var by := _makes("CaseTower2D", [path])
+	_case("...and in 2D", _lower(_root([by[0]]), [tower, by[1]]), ["localScale = float3(2.0, 2.0, 1.0) };", "position = float2(0.0, 50.0)", "position = float2(0.0, 60.0)",
+		"anchorA = float2(0.0, 10.0)", "Godot.PartJoint;", "Godot.HoldsBodies { first = part_0 };"], [], ["float2(0.0, 100.0)"])
+
+
+# Two files never make prefabs of one name
+func _named_apart() -> void:
+	var names := {"res://tests/made/post.tscn": "Scene_tests__made__post", "res://tests__made__post.tscn": "Scene_tests_x5f__x5f_made_x5f__x5f_post",
+		"res://coin-2.tscn": "Scene_coin_x2d_2", "res://coin_2.tscn": "Scene_coin_2", "res://a_x2d.tscn": "Scene_a_x5f_x2d", "res://player_x.tscn": "Scene_player_x",
+		"res://unit.scn": "Scene_unit_x2e_scn", "res://_unit.tscn": "Scene__x5f_unit"}
+	for path: String in names:
+		cases += 1
+		if PurrLowerScene.prefab_of(path) == names[path]:
+			print("ok   %s's prefab" % path)
+			continue
+		failed += 1
+		printerr("FAIL the prefab of %s is %s, wanted %s" % [path, PurrLowerScene.prefab_of(path), names[path]])
+	var post := _script("class_name CasePost\nextends SimulatedIdentity\n")
+	var part := _script("extends SimulatedIdentity\n")
+	var paths := ["res://tests/case_post.tscn", "res://tests__case_post.tscn"]
+	for path: String in paths:
+		_saved(_node(Node3D.new(), "CasePost", post, [_node(Node3D.new(), "Part", part, [])]), path)
+	var by := _makes("CasePost", paths)
+	_case("two scenes whose files differ by a folder", _lower(_root([by[0]]), [post, part, by[1]]), ["prefab Scene_tests__case_post", "prefab Scene_tests_x5f__x5f_case_post"])
+	DirAccess.remove_absolute(paths[1])
+
+
+# What a plain Node keeps where it is in Godot goes along in the match, and the build says so: once a plain Node, and of a
+# scene the match opens where what's above it moves
+func _plain_between() -> void:
+	var rig := _script("class_name CaseRig\nextends SimulatedIdentity\n")
+	var part := _script("extends SimulatedIdentity\n")
+	var alone := _node(Node3D.new(), "Alone", part, []) as Node3D
+	alone.top_level = true
+	var path := "res://tests/case_rig.tscn"
+	_saved(_node(Node3D.new(), "CaseRig", rig, [_node(Node.new(), "Folder", {}, [_node(Node3D.new(), "One", part, []), _wall("Two")]), alone,
+		_node(Node3D.new(), "Arm", part, [_node(Node3D.new(), "Hand", part, [])])]), path)
+	var by := _makes("CaseRig", [path])
+	_warned("a scene code makes with a plain Node in it", _lower(_root([by[0]]), [rig, part, by[1]]), [
+		"In Godot, what's under Folder doesn't move with the scene's root, as Folder is a plain Node. In the match it does. Make Folder a Node3D.",
+		"In Godot, Alone doesn't move with the scene's root, as its Top Level is on. In the match it does. Turn Top Level off."])
+	var goes := _script(MOVES)
+	var stays := _script(STAYS)
+	var under := func(script: Dictionary, name: String) -> Node:
+		return _node(Node3D.new(), name, script, [_node(Node.new(), "Folder", {}, [_node(Node3D.new(), "One", part, [])])])
+	_warned("one the match opens, with nodes that move and that stay", _lower(_root([under.call(goes, "Lift"), under.call(stays, "Post")]), [goes, stays, part]), [
+		"In Godot, what's under Lift/Folder doesn't move with Lift, as Lift/Folder is a plain Node. In the match it does. Make Lift/Folder a Node3D."])
+
+
+func _warned(name: String, lower: PurrLower, wanted: Array) -> void:
+	cases += 1
+	var said := lower.warnings.map(func(w: Dictionary) -> String: return w.message)
+	if lower.errors.is_empty() and said == wanted:
+		print("ok   %s" % name)
+		return
+	failed += 1
+	printerr("FAIL %s: it's warned %s, wanted %s; %s" % [name, said, wanted, lower.errors])
 
 
 # Every body asks whether a component is right under what it's in. Looked for again by each, two thousand walls under one

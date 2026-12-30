@@ -52,6 +52,8 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed :=
 		d["spawner"] = PurrLowerSpawner.describe(node, world_of(root, node), func(n: Node2D) -> Transform2D: return world_of(root, n))
 	if (cls != "" or spawner or pointed.has(node) or has_component) and body.is_empty():
 		d["parent"] = _build().above_in_match(root, node, simulated, pointed)
+	if d.carried == "":
+		d["apart"] = PurrLowerCarried.broken(root, node, d.parent)
 	return d
 
 

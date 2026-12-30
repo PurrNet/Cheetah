@@ -25,10 +25,13 @@ static func adds(s: Dictionary, name: String) -> Dictionary:
 
 
 ## Works out where the Spawn of `name` goes in the lines after the one that instantiates it: `sp.spawns`, each {early: the line
-## it's written before, or {}; until: the line it's written after; add: the call that adds it; kept: whether a line after it uses it;
-## late: whether what it's added under is worked out after the Spawn}, one for each branch that adds it. `sp.outer`: a line past the block of one uses it
-static func plan(ctx: RefCounted, sp: Dictionary, rest: Array, name: String, nested := false) -> void:
+## it's written before, or {}, where the one that adds it puts it under what it's added to; until: the line it's written after;
+## add: the call that adds it; kept: whether a line after it uses it}, one for each branch that adds it. `sp.outer`: a line past
+## the block of one uses it. `sp.asked`: what needs it where it can't be there yet. `given`: the fields with a node of the scene's that every way here has set
+static func plan(ctx: RefCounted, sp: Dictionary, rest: Array, name: String, given := {}) -> void:
 	var early := -1
+	var asked := {}
+	sp.given = given.duplicate()
 	for i in rest.size():
 		var s: Dictionary = rest[i]
 		var add := adds(s, name)
@@ -36,20 +39,27 @@ static func plan(ctx: RefCounted, sp: Dictionary, rest: Array, name: String, nes
 			var until := i
 			if early >= 0 and leaves(rest.slice(early, i)):
 				early = -1   # (the line that needs it is said: PurrLowerCtx._name)
+				sp.asked.append(asked)
 			while early < 0 and until + 1 < rest.size() and _only_sets(ctx, sp, rest[until + 1], name):
 				until += 1
 			sp.spawns.append({"early": rest[early] if early >= 0 else {}, "until": rest[until], "add": add,
-				"kept": early >= 0 or PurrLowerOrder.names_in(rest.slice(until + 1)).has(name),
-				"late": early >= 0 and not _parent_there(add, rest.slice(early, i))})
+				"kept": early >= 0 or PurrLowerOrder.names_in(rest.slice(until + 1)).has(name)})
 			return
 		var blocks := blocks_of(s)
 		if blocks.any(func(b: Array) -> bool: return adds_in(b, name)):
+			if early >= 0:
+				sp.asked.append(asked)
+			var here: Dictionary = sp.given.duplicate()
 			for b: Array in blocks:
-				plan(ctx, sp, b, name, true)
+				plan(ctx, sp, b, name, here)
 			sp.outer = sp.outer or PurrLowerOrder.names_in(rest.slice(i + 1)).has(name)
 			return
-		if early < 0 and not asks(ctx, sp, s, name).is_empty():
-			early = i
+		if early < 0:
+			asked = asks(ctx, sp, s, name)
+			if not asked.is_empty():
+				early = i
+			elif s.k == "assign" and s.op == "=" and s.target.k == "attr" and _is(s.target.obj, name):
+				sp.given[s.target.name] = true
 
 
 ## Whether line `i` of `stmts` (each line and those in its blocks, in order) comes before the last Spawn of the plan, or into it
@@ -82,15 +92,6 @@ static func leaves(stmts: Array, looped := false) -> bool:
 			or blocks_of(s).any(func(b: Array) -> bool: return leaves(b, looped or s.k in ["while", "for", "for_place"])))
 
 
-# Whether what a node is added under is what it was before these lines
-static func _parent_there(add: Dictionary, lines: Array) -> bool:
-	if add.callee.k != "attr":
-		return true
-	var set_there := {}
-	set_there.merge(PurrLower._assigned(lines, set_there))
-	return not PurrLowerOrder.names_in(add.callee.obj).keys().any(func(n: String) -> bool: return set_there.has(n))
-
-
 ## The first thing in `node` (a line, an expression, a list of them) that needs the entity `name` is, {} where there is none:
 ## anything but what it's made with, set or read back
 static func asks(ctx: RefCounted, sp: Dictionary, node: Variant, name: String) -> Dictionary:
@@ -109,7 +110,7 @@ static func asks(ctx: RefCounted, sp: Dictionary, node: Variant, name: String) -
 		if _sets(ctx, sp, node, name):
 			return asks(ctx, sp, node.value if k == "assign" else node.e.args.slice(1 if _of_world(node.e, name) else 0), name)
 	if k == "attr" and _is(node.obj, name):
-		return {} if _reads(ctx, sp, node.name) else node
+		return {} if _reads(ctx, sp, node.name) and (sp.given.has(node.name) or not scenes_own(ctx, sp, node.name)) else node
 	if _is(node, name):
 		return node
 	for key in node:
@@ -147,6 +148,8 @@ static func _sets(ctx: RefCounted, sp: Dictionary, s: Dictionary, name: String) 
 		var of: String = place.name
 		if not is_same(place, s.target):   # `b.position.x = 3.0`, `b.items[2] = 4`
 			return _reads(ctx, sp, of) and asks(ctx, sp, s.target, name).is_empty()
+		if s.op != "=" and not asks(ctx, sp, s.target, name).is_empty():
+			return false
 		return of == "process_mode" or _reads(ctx, sp, of) or not sp.flat and of in ["rotation", "rotation_degrees"] and s.op == "="
 	return s.e.k == "call" and s.e.callee.k == "attr" and _is(s.e.callee.obj, name) \
 		and s.e.callee.name in ["give_ownership", "remove_ownership", "set_multiplayer_authority"] or _of_world(s.e, name)
@@ -155,6 +158,11 @@ static func _sets(ctx: RefCounted, sp: Dictionary, s: Dictionary, name: String) 
 static func _reads(ctx: RefCounted, sp: Dictionary, of: String) -> bool:
 	return of in ["position", "global_position"] or of in (["rotation", "global_rotation"] if sp.flat else ["quaternion"]) \
 		or ctx.lower._classes[sp.cls].fields.has(of)
+
+
+## Whether a field of the root's may hold a node of its own scene, which is there only once the scene is made
+static func scenes_own(ctx: RefCounted, sp: Dictionary, of: String) -> bool:
+	return ctx.lower._classes[sp.cls].fields.get(of, {}).get("export", false) and ctx.lower._links_in(sp.cls, of)
 
 
 # Whether a line after the one that adds it says what it's made with and no more, so that the Spawn can come after it
@@ -172,19 +180,27 @@ static func before(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> v
 		var sp: Dictionary = ctx._spawns[name]
 		for one: Dictionary in sp.spawns:
 			if not sp.made and is_same(one.early, s):
-				var from: int = out.size()
-				sp.parent = "" if one.late else ctx._added_under(one.add, _how(one.add), sp.cls)
-				ctx._put_ahead(out, from, pad)   # (what finds its parent)
+				sp.parent = ""   # (add puts it there)
 				spawn(ctx, name, one, s.line, pad, out)
 
 
-## The line that adds a node the match has by then, under one that wasn't there to say as it was made
-static func added_late(ctx: RefCounted, sp: Dictionary, e: Dictionary, how: String, pad: String, out: Array) -> void:
-	if not sp.spawns.any(func(one: Dictionary) -> bool: return one.late and is_same(one.add, e)):
-		return
-	var parent: String = ctx._added_under(e, how, sp.cls)
-	if parent != "":
-		out.append({"text": pad + _put_under(ctx, sp.ent, parent), "line": e.line})
+## The line that adds it. Its Spawn comes after the lines right below that say what it's made with (after), and puts it under what
+## it's added to; one the match has by then is put there now. What this line works out runs here, once, and in Godot's order
+static func add(ctx: RefCounted, sp: Dictionary, e: Dictionary, how: String, pad: String, out: Array) -> void:
+	var name: String = e.args[0].id
+	var to: Array = ctx._added_under(e, how, sp.cls)
+	var above: String = to[0]
+	var says := func(text: String) -> void: out.append({"text": pad + text, "line": e.line})
+	if e.callee.k == "attr" and ctx._runs_code(e.callee.obj) and to[1] != "" and (above == "" or not sp.made or ctx._runs_code(e.args.slice(1))):
+		says.call("%s = %s;" % ["_" if above == "" else "var %s__above" % name, to[1]])
+		above = above.replace(to[1], name + "__above")
+	for arg: Dictionary in e.args.slice(1).filter(ctx._runs_code):
+		says.call("_ = %s;" % ctx.expr(arg)[0])
+	if not sp.made:
+		sp.parent = above
+	elif above != "":
+		says.call(_put_under(ctx, sp.ent, above))
+	sp.done = true
 
 
 # The line that puts a node just made under another, as Godot has it in its tree: a body is where that has it
@@ -193,6 +209,20 @@ static func _put_under(ctx: RefCounted, node: String, above: String) -> String:
 	if above.begins_with("world.Parent("):   # (PurrLowerCtx._added_under: `add_sibling`)
 		return "Godot.PutBeside(world, %s, %s);" % [node, above.trim_prefix("world.Parent(").trim_suffix(")")]
 	return "Godot.PutUnder(world, %s, %s);" % [node, above]
+
+
+## Whether these lines may change what `node` (an expression) comes to
+static func changes(ctx: RefCounted, lines: Array, node: Dictionary) -> bool:
+	if ctx._runs_code(lines):
+		return true
+	var names: Dictionary = PurrLowerOrder.names_in(node)
+	for s: Dictionary in ctx._all_stmts(lines).map(func(pair: Array) -> Dictionary: return pair[0]):
+		var place: Dictionary = s.target if s.k == "assign" else {}
+		while not place.is_empty():
+			if place.k in ["name", "attr"] and names.has(place.id if place.k == "name" else place.name):
+				return true
+			place = place.obj if place.k in ["attr", "index"] else place.e if place.k == "paren" else {}
+	return PurrLower._assigned(lines).keys().any(func(n: String) -> bool: return names.has(n))
 
 
 ## After a line is lowered: the Spawn that takes what it said
@@ -226,8 +256,8 @@ static func spawn(ctx: RefCounted, name: String, one: Dictionary, line: int, pad
 	var sp: Dictionary = ctx._spawns[name]
 	var parent: String = sp.parent
 	# Owned where a give_ownership before it ran, which a branch may not have (`b__owned`)
-	var given: String = "GodotScenes.Spawn%s(%s, %s, %s, %s, %s, %s)" % [sp.cls, sp.scene, sp.position, sp.rotation, name,
-		name + "__owned" if sp.owner != "" else "false", sp.owner if sp.owner != "" else "default"]
+	var given: String = "GodotScenes.Spawn%s(%s, %s, %s, %s, %s, %s%s)" % [sp.cls, sp.scene, sp.position, sp.rotation, name,
+		name + "__owned" if sp.owner != "" else "false", sp.owner if sp.owner != "" else "default", ", %s__given" % name if sp.gives else ""]
 	var says := func(text: String) -> void: out.append({"text": pad + text, "line": line})
 	if sp.outer:
 		says.call("%s = Entity<%s>(%s);" % [sp.ent, sp.cls, given])

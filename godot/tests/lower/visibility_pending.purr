@@ -20,10 +20,10 @@ event(Spawned) Market__open(with Market, mut World world)
     lot__group = Visibility.CreateGroup(Audience.None);
     lot__grouped = true;
     var lot__ent = Entity<Lot>(GodotScenes.SpawnLot(0, lot__position, lot__rotation, lot, false, default));
-    Godot.PutUnder(world, lot__ent, this);
     if (lot__grouped) lot__ent.PatchVisibility(Visibility { group = lot__group });
     Godot.VisSetComp_Weight_Aud(world, lot__ent, Audience.None);
     Godot.VisResetComp_Weight(world, lot__ent);
+    Godot.PutUnder(world, lot__ent, this);
 }
 
 component Weight

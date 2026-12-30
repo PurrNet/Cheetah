@@ -40,7 +40,25 @@ PURR_TEST(godot_scenes_bodies_are_where_the_root_is)
     PURR_CHECK(is_at_2d("the flat turret", s->flatTurret, 0, 10));
     PURR_CHECK(is_at_2d("the light under it", s->flatLight, 0, 11));
 
+    // Under one twice as large at (0, 0, 200): (10, 0, 0) of it is (20, 0, 200), and the scene's (4, 0, 0) is 8 from there
+    PURR_CHECK(is_at("a turret twice as far", s->wideTurret, 28, 0, 200));
+    PURR_CHECK(is_at("the sail on a mast twice as far", s->wideSail, 20, 2, 212));
+    PURR_CHECK(is_at("the light that far too", s->wideLight, 20, 2, 200));
+    PURR_CHECK(is_at("that turret, its root moved on", s->wideMoved, 48, 0, 200));
+    PURR_CHECK(is_at("the turret of a root three times as large", s->largeTurret, 12, 30, 0));
+    PURR_CHECK(is_at("the turret of a tank put under the larger one", s->pushedWideTurret, 0, 4, 210));
+    PURR_CHECK(is_at("the flag on that tank", s->pushedWideFlag, 0, 18, 210));
+    PURR_CHECK(is_at_2d("a turret mirrored", s->flippedTurret, 42, 1));
+    PURR_CHECK(is_at_2d("the light under it", s->flippedLight, 42 - cosf(0.5f), 1 + sinf(0.5f)));
+    PURR_CHECK(fabsf(s->flippedAngle - (3.1415927f - 0.5f)) < 0.001f);
+
     purr_world_tick(&w); // ...and after it
+    PURR_CHECK(is_at("a turret twice as far", s->wideAfter, 48, 0, 200));
+    PURR_CHECK(is_at("the sail on a mast twice as far", s->wideSailAfter, 40, 2, 212));
+    PURR_CHECK(is_at("the anchor of a rope twice as long", s->anchor, 8, 0, -12));
+    PURR_CHECK(is_at("the turret of a root three times as large", s->largeAfter, 12, 30, 0));
+    PURR_CHECK(is_at("the turret of a tank put under the larger one", s->pushedWideAfter, 0, 4, 210));
+    PURR_CHECK(is_at_2d("a turret mirrored", s->flippedAfter, 42, 1));
     PURR_CHECK(is_at("the turret", s->turretAfter, 20, 5, 1));
     PURR_CHECK(is_at("the light under it", s->lightAfter, 23, 5, 1));
     PURR_CHECK(is_at("the plate that goes with it", s->plateAfter, 20, 5, 0));

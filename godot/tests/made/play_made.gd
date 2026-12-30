@@ -51,6 +51,14 @@ func _process(_delta: float) -> bool:
 		var counts := scene.get_children().filter(func(n: Node) -> bool: return _of(n, "gauge") != null).map(func(n: Node) -> int: return _of(_of(n, "gauge"), "count"))
 		if counts != [5]:
 			failures.append("the posts' gauges count %s, and should count [5]" % [counts])
+		# As far apart as Godot has them under a node twice as large, a body too: 3 of the scene's from 10 of that node's
+		_near("Maker's `spread`", _of(maker, "spread"), Vector3(6, 100, 0), 0.001)
+		var wide := scene.get_node("Wide").get_child(0) if scene.get_node("Wide").get_child_count() == 1 else null
+		if wide == null:
+			failures.append("%d nodes are under Wide, and code put 1 there" % scene.get_node("Wide").get_child_count())
+		else:
+			for name in ["Gauge", "Ball"]:
+				_near("%s of the post under Wide" % name, wide.get_node(name).global_position, Vector3(26, 100, 0), 0.01)
 	var crates := {}
 	for node in scene.get_children():
 		if _of(node, "kind") != null:

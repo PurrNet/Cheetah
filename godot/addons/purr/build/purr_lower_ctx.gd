@@ -2152,7 +2152,7 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	var sp := {"cls": cls, "scene": scene, "position": "%s__position" % s.name, "rotation": "%s__rotation" % s.name,
 		"owner": "", "fields": false,
 		"viewer": "", "needs_ent": false, "ent": "%s__ent" % s.name, "parent": "",
-		"line": s.line, "col": s.col, "done": false, "made": false, "flat": flat, "spawns": [], "outer": false}
+		"line": s.line, "col": s.col, "done": false, "made": false, "flat": flat, "spawns": [], "outer": false, "asked": [], "gives": false}
 	PurrLowerMade.plan(self, sp, rest, s.name)
 	# What the lines after it set, before the node is added, in a branch or a loop too
 	# Both APIs write the same group. Capture the last executed value before add_child,
@@ -2185,7 +2185,9 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 				"process_mode":
 					sp.mode = "%s__mode" % s.name
 					sp.needs_ent = true
-				_: sp.fields = true
+				_:
+					sp.fields = true
+					sp.gives = sp.gives or PurrLowerMade.scenes_own(self, sp, place.name) and PurrLowerMade.with_spawn(sp, stmts, i)
 		elif r.k == "expr" and r.e.k == "call" and r.e.callee.k == "attr" and r.e.callee.obj.k == "name" \
 				and r.e.callee.obj.id == s.name and r.e.callee.name == "give_ownership":
 			if PurrLowerMade.with_spawn(sp, stmts, i):
@@ -2199,11 +2201,17 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	_spawns[s.name] = sp
 	locals[s.name] = "Spawn:" + cls
 	renamed.erase(s.name)
+	# Which scene it is, is asked twice, here and as it's spawned
+	if not scene.is_valid_int() and (_runs_code(s.value) or PurrLowerMade.changes(self, rest, s.value)):
+		sp.scene = "%s__scene" % s.name
+		out.append({"text": "%svar %s = %s;" % [pad, sp.scene, scene], "line": s.line})
 	# Read both defaults alongside the fields in the same scene lookup. A branch may leave either untouched.
 	var pos_out := "out mut var " if sets_position else "out var "
 	var rot_out := "out mut var " if sets_rotation else "out var "
 	out.append({"text": "%s%s%s %s = GodotScenes.%s(%s, %s, %s);" % [pad, "mut " if sp.fields else "", cls,
-		s.name, cls, scene, pos_out + sp.position, rot_out + sp.rotation], "line": s.line})
+		s.name, cls, sp.scene, pos_out + sp.position, rot_out + sp.rotation], "line": s.line})
+	if sp.gives:   # which of the fields the scene has a node of its own in were set, to nothing too
+		out.append({"text": "%smut int %s__given = 0;" % [pad, s.name], "line": s.line})
 	if sp.outer:   # one of the blocks after it spawns it, and a line past that uses it
 		out.append({"text": "%smut Entity<%s> %s = default;" % [pad, cls, sp.ent], "line": s.line})
 	if sp.owner != "":   # set where the lines give it, in a branch or a loop too: owned as they run
@@ -2216,28 +2224,27 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 		out.append({"text": "%smut bool %sed = false;" % [pad, sp.group_var], "line": s.line})
 
 
-# The node a spawned node of class `cls` is added under, `add_child(x)`, `other.add_child(x)` or `add_sibling(x)`: an
-# entity with a Transform, as the match names it, or "" for the world (a physics body is in the world, under nothing).
-# The
-# Godot node is where the script added it, as spawning.md says.
-func _added_under(e: Dictionary, how: String, cls: String) -> String:
-	if PurrLower.BASES.get(lower._classes[cls].base, "") != "":
-		return ""
-	var transform_node: bool = not info.is_empty() and lower._classes.has(info.get("name", "")) \
-		and info.get("base", "") in ["SimulatedIdentity", "SimulatedIdentity2D"]
+# The node a spawned node of class `cls` is added under, `add_child(x)`, `other.add_child(x)` or `add_sibling(x)`: [an
+# entity with a Transform, as the match names it, or "" for the world (a physics body is in the world, under nothing), what
+# the script calls it on]. The Godot node is where the script added it, as spawning.md says.
+func _added_under(e: Dictionary, how: String, cls: String) -> Array:
+	var body: bool = PurrLower.BASES.get(lower._classes[cls].base, "") != ""
 	if e.callee.k == "name" or (e.callee.k == "attr" and e.callee.obj.k == "name" and e.callee.obj.id == "self"):
-		if not transform_node:
-			return ""
+		if body or info.is_empty() or not lower._classes.has(info.get("name", "")) or not info.get("base", "") in ["SimulatedIdentity", "SimulatedIdentity2D"]:
+			return ["", ""]
 		if how == "add_child":
-			return me()
+			return [me(), me()]
 		needs.world = maxi(needs.world, 1)
-		return "world.Parent(%s)" % me()
-	if how != "add_child" or e.callee.k != "attr":
-		return ""
+		return ["world.Parent(%s)" % me(), me()]
+	if e.callee.k != "attr" or body and not _runs_code(e.callee.obj):
+		return ["", ""]
 	var o := expr(e.callee.obj)
-	if o[0] == "" or not o[1].begins_with("Entity") or _physics_body_of(e.callee.obj, o[1], false) != "":
-		return ""
-	return o[0]
+	if body or o[0] == "" or not o[1].begins_with("Entity") or _physics_body_of(e.callee.obj, o[1], false) != "":
+		return ["", o[0]]
+	if how == "add_child":
+		return [o[0], o[0]]
+	needs.world = maxi(needs.world, 1)
+	return ["world.Parent(%s)" % o[0], o[0]]
 
 
 # The statements of `stmts` and of every block in them, each with whether it's in one: [[statement, nested], ...]
@@ -2302,6 +2309,8 @@ func _spawn_assign(s: Dictionary, pad: String, out: Array) -> bool:
 			note_nobody("field:%s.%s" % [sp.cls, name], name, s.value)
 		if s.op == "=" and f_ctx == "PlayerID" and v[1] == "int":
 			v = [_as_player_id(v), "PlayerID"]
+		if sp.gives and PurrLowerMade.scenes_own(self, sp, name):
+			out.append({"text": "%s%s__given |= %d;" % [pad, t.obj.id, lower.given_bit(sp.cls, name)], "line": s.line})
 	else:
 		_name(t.obj, false)   # (said)
 		return true
@@ -2364,12 +2373,7 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 			spc.needs_ent = true
 		return true
 	if name in ["add_child", "add_sibling"] and e.args.size() >= 1 and e.args[0].k == "name" and _spawns.has(e.args[0].id):
-		var sp: Dictionary = _spawns[e.args[0].id]
-		if not sp.made:   # its Spawn comes after the lines right below that say what it's made with (PurrLowerMade.after)
-			sp.parent = _added_under(e, name, sp.cls)
-		else:
-			PurrLowerMade.added_late(self, sp, e, name, pad, out)
-		sp.done = true
+		PurrLowerMade.add(self, _spawns[e.args[0].id], e, name, pad, out)
 		return true
 	return false
 
@@ -4321,6 +4325,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 	if obj.k == "name" and _spawns.has(obj.id) and not _spawns[obj.id].made and not target:
 		# What it was given so far, before it's added
 		var sp: Dictionary = _spawns[obj.id]
+		if sp.asked.any(func(asked: Dictionary) -> bool: return is_same(asked, e)):
+			return _name(obj, false)   # (said)
 		if name in ["position", "global_position"]:
 			return [sp.position, "Vector2" if sp.flat else "Vector3"]
 		if (name in ["rotation", "global_rotation"]) if sp.flat else name == "quaternion":

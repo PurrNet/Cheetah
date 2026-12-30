@@ -165,6 +165,9 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 	var bodies := {}   # path: {name, node}, for the joints
 	var by := {".": root.node.merged(_nowhere(root.node), true)}
 	var root_body: bool = not root.node.get("body", {}).is_empty()
+	# What's loose is as far from the root as the scene's scale has it, which is the root's Transform's by the match, and code's
+	# to change; a body's own is the scene's for good
+	var scale: Variant = root.node.scale if not root_body else Vector2.ONE if root.node.get("flat", false) else Vector3.ONE
 	if root_body:
 		bodies["."] = {"name": ROOT, "node": by["."]}
 	var each := []
@@ -180,6 +183,8 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 			if not one.loose:   # put from what it's under, wherever code puts the root
 				one.from = _from(n, by.get(up, by["."]))
 			var put: Dictionary = n.merged(_nowhere(n), true) if goes else one.from   # (one that goes with a node is where its Transform is)
+			if one.loose:
+				put = _at_scale(put, scale)
 			one.parts = _placed(lower, put, put)
 			if one.parts.is_empty():
 				continue
@@ -196,7 +201,7 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 		each.append(one)
 	_more(lower, says, top, names, ROOT)
 	if root_body and (root.get("walked", false) or top.under.any(func(one: Dictionary) -> bool: return not one.get("loose", true))):
-		_stands(lower, top, by["."])
+		_stands(lower, top, by["."], scale)
 	for one: Dictionary in each:
 		var n: Dictionary = one.node
 		var parts: Array = one.parts
@@ -209,7 +214,7 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 			_goes(lower, n, parts)
 			lower.carried = true
 		elif has_body and (_walked(lower, n) != "" or one.under.any(func(o: Dictionary) -> bool: return not o.loose)):
-			_stands(lower, one, n)
+			_stands(lower, one, n, scale)
 		_beside(lower, says, n, names, parts)
 		# What it goes with where it isn't under that in the match: the root, or in a game whose code gives nodes other
 		# parents the one it's under here
@@ -230,20 +235,32 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 			var of: String = names[n.path] if lower.moves.gives and holder != ROOT else ROOT   # what its shapes past the first of a kind go with
 			if _more(lower, says, one, names, of) and of != ROOT:
 				_holds(lower, one)
-	if not root_body and not bodies.is_empty():
-		var held: Array = bodies.keys()
-		top.parts.append("Godot.HoldsBodies { first = %s }" % bodies[held[0]].name)
-		for i in held.size() - 1:
-			there[held[i]].parts.append("Godot.HeldBody { next = %s }" % bodies[held[i + 1]].name)
+	var held := []   # what goes where the root is put after the spawn, its bodies and then its joints: [its name, its parts]
+	for its: String in bodies:
+		held.append([bodies[its].name, there[its].parts])
 	for n: Dictionary in [root.node] + nodes:
 		if not n.has("joint") and there.has(n.path):
 			for given: Array in says.links.call(n, names):
 				_give(there[n.path].parts, given[0], given[1])
 	for k in nodes.size():
 		if nodes[k].has("joint"):
+			nodes[k].joint["root_scale"] = scale
 			for one: Dictionary in says.joint.call(nodes[k], bodies, "world_%d" % k):
-				top.under.append({"name": one.name if one.name != "" else "joint_%d" % k, "parts": one.parts + [_held_by(says.shape_of.call(""), ROOT)], "note": one.note, "loose": true, "under": []})
+				var its := {"name": one.name if one.name != "" else "joint_%d" % k, "parts": one.parts + [_held_by(says.shape_of.call(""), ROOT)], "note": one.note, "loose": true, "under": []}
+				if one.name == "":
+					its.parts.append("Godot.PartJoint")
+				top.under.append(its)
+				held.append([its.name, its.parts])
+	if not root_body and not held.is_empty():
+		top.parts.append("Godot.HoldsBodies { first = %s }" % held[0][0])
+		for i in held.size() - 1:
+			held[i][1].append("Godot.HeldBody { next = %s }" % held[i + 1][0])
 	return _written(top, "prefab " + called, "")
+
+
+# A node described from the scene's root, as far from it as it is where the root has no scale
+static func _at_scale(n: Dictionary, scale: Variant) -> Dictionary:
+	return n if scale == scale / scale else n.merged({"position": n.position / scale}, true)
 
 
 # What a node has beside its place, its classes' components first
@@ -310,9 +327,11 @@ static func _transform(lower: RefCounted, n: Dictionary) -> String:
 
 # A body that something is under, or with a NavMesh: its Transform is where the body is, from its spawn on (Godot.BodyStands)
 # and after each step (Godot_FollowBody)
-static func _stands(lower: RefCounted, one: Dictionary, n: Dictionary) -> void:
-	one.parts.insert(1, _transform(lower, n))
-	one.parts.append("Godot.BodyStands")
+static func _stands(lower: RefCounted, one: Dictionary, n: Dictionary, scale: Variant) -> void:
+	one.parts.insert(1, _transform(lower, _at_scale(n, scale)))
+	var its: Variant = n.scale / scale
+	one.parts.append("Godot.BodyStands" if its == its / its else "Godot.BodyStands { scale = %s }" % (
+		"float3(%s, %s, 1.0)" % [lower._float(its.x), lower._float(its.y)] if n.get("flat", false) else lower._float3(its)))
 	lower._carries = true
 
 
@@ -368,11 +387,22 @@ static func _written(one: Dictionary, head: String, pad: String) -> PackedString
 	return out
 
 
-## The name of the prefab a scene is, by its file: letters and digits as they are
+## The name of the prefab a scene is, by its file: letters and digits as they are, `/` as `__`, anything else by its code, and
+## a `_` that could be read as one of those too, so that no two files have one name (Lowerer.Godot.Prefabs.cs has the same)
 static func prefab_of(path: String) -> String:
+	const PLAIN := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	const HEX := "0123456789abcdef"
+	var its := path.trim_prefix("res://").trim_suffix(".tscn")
 	var out := "Scene_"
-	for c in path.trim_prefix("res://").get_basename():
-		out += c if c == "_" or c.is_valid_int() or c.to_lower() != c.to_upper() and c.unicode_at(0) < 128 else "__" if c == "/" else "_x%x_" % c.unicode_at(0)
+	for i in its.length():
+		var c := its[i]
+		var between: bool = i > 0 and i + 1 < its.length() and its[i - 1] in PLAIN and its[i + 1] in PLAIN
+		if c == "/":
+			out += "__"
+		elif c in PLAIN or c == "_" and between and not (its[i + 1] == "x" and i + 2 < its.length() and its[i + 2] in HEX):
+			out += c
+		else:
+			out += "_x%x_" % c.unicode_at(0)
 	return out
 
 

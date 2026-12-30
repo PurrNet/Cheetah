@@ -490,7 +490,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			_link_rays(scene_nodes, main_path)
 			_navigation.read(root, main_path, PurrBuild._world_of)
 			_build().free_instance(root))
-	_settle(scene_nodes, fixed_nodes, {}, moves)
+	_settle(scene_nodes, fixed_nodes, {}, moves, main_path)
 	_navigation.settle(main_path, scene_nodes + fixed_nodes)
 
 	# If main.tscn has no C# simulated nodes (e.g. pure Purr ECS project), leave scene.purr absent and godot.json empty;
@@ -567,7 +567,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	if levels.is_empty() and _names_scenes(game_text):
 		return godot_json   # what's wrong is said
 	for k in range(1, levels.size()):
-		_settle(levels[k].nodes, levels[k].fixed, {}, moves)
+		_settle(levels[k].nodes, levels[k].fixed, {}, moves, levels[k].path)
 		_navigation.settle(levels[k].path, levels[k].nodes + levels[k].fixed)
 
 	var spawned := _spawners(scene_nodes, main_path, resolved_scenes)
@@ -788,7 +788,7 @@ func _made_scene(path: String, by_path: Dictionary, by_name: Dictionary, shapes:
 		_link_rays(sdesc.nodes, path, sdesc.root.merged({"path": "."}, true))
 		_navigation.read(sroot, path, PurrBuild._world_of)
 		_build().free_instance(sroot))
-	_settle(sdesc.nodes, sdesc.fixed, sdesc.root.merged({"path": ".", "body": sdesc.body, "animator_desc": sdesc.get("animator_desc", {})}, true), moves)
+	_settle(sdesc.nodes, sdesc.fixed, sdesc.root.merged({"path": ".", "body": sdesc.body, "animator_desc": sdesc.get("animator_desc", {})}, true), moves, path)
 	_navigation.settle(path, sdesc.nodes + sdesc.fixed, sdesc.root)
 	return sdesc
 
@@ -1249,8 +1249,11 @@ static func _walker(by_path: Dictionary, by_name: Dictionary) -> RefCounted:
 
 # What goes with what in a scene (PurrLowerCarried.settle), and then the static bodies code moves that a node is under,
 # which the runner shows as that node's place is from theirs: among the others, each after what it's under
-static func _settle(nodes: Array, fixed: Array, root: Dictionary, moves: Dictionary) -> void:
-	PurrLowerCarried.settle(nodes + fixed, root, moves, _classes_on, _paths_held)
+func _settle(nodes: Array, fixed: Array, root: Dictionary, moves: Dictionary, file: String) -> void:
+	for message in PurrLowerCarried.settle(nodes + fixed, root, moves, _classes_on, _paths_held):
+		var one := {"file": file, "line": 0, "col": 0, "severity": "warning", "code": "PGD0092", "message": message, "notes": []}
+		if not diagnostics.has(one):
+			diagnostics.append(one)
 	var over := {}
 	for n: Dictionary in nodes:
 		over[n.get("parent", "")] = true

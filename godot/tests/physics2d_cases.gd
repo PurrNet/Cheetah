@@ -949,10 +949,10 @@ func _set_before_added(component: bool) -> void:
 	var lower := _lower(_root([maker, enemy]), scripts)
 	if component:
 		_case("a link to a component on the spawned root is said in its prefab", lower,
-			["target = this.root, marks = [this.root] };", "GodotLinks.Give1(value) at made;", "PurrEmbed_Hidden_GodotScene"])
+			["target = this.root, marks = [this.root] };", "GodotLinks.Give1(value, given) at made;", "PurrEmbed_Hidden_GodotScene"])
 		return
 	_case("a slot code set before adding a scene it instantiates keeps the code's node; the Inspector's fills only an empty one",
-		lower, ["if (linked.target == default) linked.target = was.target;", "if (linked.marks.count == 0) linked.marks = was.marks;",
+		lower, ["made__given |= 1;", "if ((given & 1) == 0 && linked.target == default) linked.target = was.target;", "if (linked.marks.count == 0) linked.marks = was.marks;",
 			"PurrEmbed_Destroyed_GodotPart", "PurrEmbed_Shown_GodotPart", "PurrEmbed_Hidden_GodotPart"])
 
 

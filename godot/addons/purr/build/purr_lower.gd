@@ -190,6 +190,7 @@ var _placing := ""       # the scene code instantiates whose nodes are being pla
 var _parted := false     # a spawned scene creates a Godot.ScenePart, including bodies and joints the runner doesn't show
 var _ids := {}           # the main scene's nodes' numbers (_node_id) given so far
 var _link_handlers := {}  # component and linked fields -> one targeted event and handler
+var _given_nodes := {}    # class: its fields with a node of the scene's that code sets as it makes one (given_bit)
 var _listed: Array = []  # the main scene's nodes the match has: [{id, lines (its Spawn, where Godot_Refill may add it)}]
 var _action_map := {}    # the InputMap as lower() was handed it: {name: {deadzone, events}}
 var _helpers_used := {}  # Godot.<name> helpers the code calls
@@ -4533,7 +4534,7 @@ func _scene(scene: Array, level := 0) -> void:
 	PurrLowerVehicle.link(self, scene, scene_file)
 	PurrLowerShape.link(self, scene, scene_file, true)
 	PurrLowerRay.link(self, scene, scene_file)
-	PurrLowerCarried.settle(scene, {}, moves, _classes_on, _linked)
+	_unlike_godot(PurrLowerCarried.settle(scene, {}, moves, _classes_on, _linked), scene_file)
 	navigation.settle(scene_file, scene)
 	for n in scene:
 		_keeps_nested(n, scene_file)
@@ -4707,9 +4708,21 @@ func link_line(on: String, cls: String, given: Array) -> String:
 
 
 ## The line that gives a scene's root what the code that made it said (`from`, a whole `cls`), where the scene's prefab fills
-## some of its fields (`given`) with nodes of its own: those the code left empty stay
+## some of its fields (`given`) with nodes of its own: those the code left alone stay (given_bit)
 func _given_line(on: String, cls: String, given: Array, from: String) -> String:
-	return "GodotLinks.Give%d(%s) at %s;" % [_link_handler(cls, given, "give").id, from, on]
+	var told: Array = _given_nodes.get(cls, [])
+	var asks := given.any(func(g: Array) -> bool: return g[0] in told)
+	return "GodotLinks.Give%d(%s%s) at %s;" % [_link_handler(cls, given, "give").id, from, ", given" if asks else "", on]
+
+
+## The bit that says code set field `name` of a scene's root it makes as a `cls`, before its Spawn: to nothing too, where the
+## scene has a node of its own in it
+func given_bit(cls: String, name: String) -> int:
+	if not _given_nodes.has(cls):
+		_given_nodes[cls] = []
+	if not name in _given_nodes[cls]:
+		_given_nodes[cls].append(name)
+	return 1 << _given_nodes[cls].find(name)
 
 
 ## The events and handlers link_line's lines need, as Purr
@@ -4724,6 +4737,8 @@ func _link_handler(cls: String, given: Array, how: String) -> Dictionary:
 	if _link_handlers.has(key):
 		return _link_handlers[key]
 	var id := _link_handlers.size()
+	var told: Array = _given_nodes.get(cls, []) if how == "give" else []
+	var asks := given.any(func(g: Array) -> bool: return g[0] in told)
 	var fields := PackedStringArray()
 	var body := PackedStringArray()
 	for g in given:
@@ -4731,14 +4746,15 @@ func _link_handler(cls: String, given: Array, how: String) -> Dictionary:
 		var many: bool = g[1].begins_with("[")
 		fields.append("%s %s" % [g[2] if g.size() > 2 else "List<Entity>" if many else "Entity", word(field)])
 		if how == "give":
-			body.append("if (%s) linked.%s = was.%s;" % [("linked.%s.count == 0" if many else "linked.%s == default") % word(field), word(field), word(field)])
+			var left: String = ("linked.%s.count == 0" if many else "linked.%s == default") % word(field)
+			body.append("if (%s%s) linked.%s = was.%s;" % ["(given & %d) == 0 && " % given_bit(cls, field) if field in told else "", left, word(field), word(field)])
 			continue
 		var unset := "linked.%s.count == 0" % field if many else "linked.%s == default" % field
 		body.append("    if (%s) linked.%s = e.%s;" % [unset, field, field])
 	var code := "\nnamespace GodotLinks { event Set%d { %s; } }\nevent(GodotLinks.Set%d e) Godot_Link%d(mut %s linked)\n{\n%s\n}" % [
 		id, "; ".join(fields), id, id, cls, "\n".join(body)]
 	if how == "give":
-		code = "\nnamespace GodotLinks\n{\n    void Give%d(%s value) given (mut %s linked)\n    {\n        var was = linked;\n        linked = value;\n        %s\n    }\n}" % [id, cls, cls, "\n        ".join(body)]
+		code = "\nnamespace GodotLinks\n{\n    void Give%d(%s value%s) given (mut %s linked)\n    {\n        var was = linked;\n        linked = value;\n        %s\n    }\n}" % [id, cls, ", int given" if asks else "", cls, "\n        ".join(body)]
 	_link_handlers[key] = {"id": id, "code": code}
 	return _link_handlers[key]
 
@@ -4877,6 +4893,12 @@ func _said_for_nothing(n: Dictionary, vehicle: Dictionary) -> void:
 		"message": "%s's %s in the Inspector moves no wheel, as in Godot: a VehicleBody3D gives its wheels what code sets. Set it in the car's tick, or on each VehicleWheel3D in the Inspector." % [
 			"The root" if n.get("path", ".") == "." else n.path, " and ".join(names)]}
 	_warn(w)
+
+
+# What of a scene is another way in the match than Godot has it (PGD0092)
+func _unlike_godot(said: PackedStringArray, scene: String) -> void:
+	for message in said:
+		_warn({"file": scene, "line": 0, "col": 0, "code": "PGD0092", "message": message})
 
 
 func _warn(w: Dictionary) -> void:
@@ -5834,7 +5856,7 @@ func _link_scene(i: int, info: Dictionary) -> void:
 	PurrLowerVehicle.link(self, [info] + nested, path)
 	PurrLowerShape.link(self, [info] + nested, path)
 	PurrLowerRay.link(self, nested, path, info)
-	PurrLowerCarried.settle(nested, info.merged({"path": "."}, true), moves, _classes_on, _linked)
+	_unlike_godot(PurrLowerCarried.settle(nested, info.merged({"path": "."}, true), moves, _classes_on, _linked), path)
 	navigation.settle(path, nested, info)
 	_on_a_body(info, path)
 	_check_unresolved_links(info, path)
@@ -5904,8 +5926,8 @@ func _scenes_code() -> void:
 			continue
 		_emit("    %s %s(int scene, %s)\n    {\n%s\n        position = default;\n        rotation = %s;\n        return %s { };\n    }" % [
 			cls, cls, pose_out, "\n".join(values), "0.0" if flat else "quaternion.identity", cls], "", 0)
-		_emit("    Entity Spawn%s(int scene, %s, %s value, bool owned, PlayerID owner)\n    {\n%s\n        Debug.Log($\"Purr: no scene with a %s at its root is number {scene}: set the PackedScene in the Inspector\");\n        return default;\n    }" % [
-			cls, place, cls, "\n".join(spawns), cls], "", 0)
+		_emit("    Entity Spawn%s(int scene, %s, %s value, bool owned, PlayerID owner%s)\n    {\n%s\n        Debug.Log($\"Purr: no scene with a %s at its root is number {scene}: set the PackedScene in the Inspector\");\n        return default;\n    }" % [
+			cls, place, cls, ", int given = 0" if _given_nodes.has(cls) else "", "\n".join(spawns), cls], "", 0)
 	_emit("}", "", 0)
 
 

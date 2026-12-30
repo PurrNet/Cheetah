@@ -1,0 +1,210 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component SpawnCrate
+{
+}
+
+component SpawnOnce
+{
+    List<int> scenes;
+    Entity aim;
+    int hp = 3;
+    Entity kept;
+    int next = 0;
+    int seen = 0;
+}
+
+[Tick]
+system SpawnOnce__picked(mut SpawnOnce spawnOnce, mut World world)
+{
+    var made__scene = spawnOnce.scenes[Godot.At(SpawnOnce_pick(), spawnOnce.scenes.count)];
+    SpawnOnce made = GodotScenes.SpawnOnce(made__scene, out var made__position, out var made__rotation);
+    var made__ent = GodotScenes.SpawnSpawnOnce(made__scene, made__position, made__rotation, made, false, default);
+    Godot.PutUnder(world, made__ent, this);
+    var other__scene = spawnOnce.scenes[Godot.At(spawnOnce.next, spawnOnce.scenes.count)];
+    mut SpawnOnce other = GodotScenes.SpawnOnce(other__scene, out var other__position, out var other__rotation);
+    spawnOnce.next = 0;
+    other.hp = 4;
+    var other__ent = GodotScenes.SpawnSpawnOnce(other__scene, other__position, other__rotation, other, false, default);
+    Godot.PutUnder(world, other__ent, this);
+}
+
+[Tick]
+system SpawnOnce__chosen(mut SpawnOnce spawnOnce, mut World world)
+{
+    SpawnOnce made = GodotScenes.SpawnOnce(0, out mut var made__position, out var made__rotation);
+    var made__above = SpawnOnce_choose();
+    made__position = Godot.PlaceUnder(world, made__above, float3(0, 1, 0));
+    var made__ent = GodotScenes.SpawnSpawnOnce(0, made__position, made__rotation, made, false, default);
+    Godot.PutUnder(world, made__ent, made__above);
+    SpawnOnce other = GodotScenes.SpawnOnce(0, out var other__position, out var other__rotation);
+    var other__ent = Entity<SpawnOnce>(GodotScenes.SpawnSpawnOnce(0, other__position, other__rotation, other, false, default));
+    spawnOnce.kept = other__ent;
+    var other__above = SpawnOnce_choose();
+    _ = SpawnOnce_flag();
+    Godot.PutUnder(world, other__ent, other__above);
+}
+
+[Tick]
+system SpawnOnce__beside(SpawnOnce spawnOnce, mut World world)
+{
+    SpawnOnce made = GodotScenes.SpawnOnce(0, out var made__position, out var made__rotation);
+    var made__ent = GodotScenes.SpawnSpawnOnce(0, made__position, made__rotation, made, false, default);
+    Godot.PutBeside(world, made__ent, spawnOnce.kept);
+    SpawnOnce other = GodotScenes.SpawnOnce(0, out var other__position, out var other__rotation);
+    var other__above = SpawnOnce_choose();
+    _ = SpawnOnce_flag();
+    var other__ent = GodotScenes.SpawnSpawnOnce(0, other__position, other__rotation, other, false, default);
+    Godot.PutBeside(world, other__ent, other__above);
+    SpawnCrate crate = GodotScenes.SpawnCrate(1, out var crate__position, out var crate__rotation);
+    _ = SpawnOnce_choose();
+    GodotScenes.SpawnSpawnCrate(1, crate__position, crate__rotation, crate, false, default);
+}
+
+[Tick]
+system SpawnOnce__under(mut SpawnOnce spawnOnce, mut World world)
+{
+    mut SpawnOnce made = GodotScenes.SpawnOnce(0, out var made__position, out var made__rotation);
+    mut Entity<SpawnOnce> made__ent = Entity<SpawnOnce>(GodotScenes.SpawnSpawnOnce(0, made__position, made__rotation, made, false, default));
+    spawnOnce.kept = made__ent;
+    if (world.Parent(made__ent) == this)
+    {
+        spawnOnce.seen += 1;
+    }
+    Godot.PutUnder(world, made__ent, this);
+    { var given0 = world.ChildCount(this); world.Edit<SpawnOnce>(made__ent, edited) { edited.hp = given0; } }
+}
+
+[Tick]
+system SpawnOnce__aimed(mut SpawnOnce spawnOnce, mut World world)
+{
+    SpawnOnce made = GodotScenes.SpawnOnce(0, out var made__position, out var made__rotation);
+    var made__ent = Entity<SpawnOnce>(GodotScenes.SpawnSpawnOnce(0, made__position, made__rotation, made, false, default));
+    if (world.Exists(world.Get<SpawnOnce>(made__ent).aim))
+    {
+        spawnOnce.seen += 1;
+    }
+    Godot.PutUnder(world, made__ent, this);
+    mut SpawnOnce other = GodotScenes.SpawnOnce(0, out var other__position, out var other__rotation);
+    mut int other__given = 0;
+    other__given |= 1;
+    other.aim = default;
+    if (!world.Exists(other.aim))
+    {
+        spawnOnce.seen += 1;
+    }
+    var other__ent = GodotScenes.SpawnSpawnOnce(0, other__position, other__rotation, other, false, default, other__given);
+    Godot.PutUnder(world, other__ent, this);
+    mut SpawnOnce either = GodotScenes.SpawnOnce(0, out var either__position, out var either__rotation);
+    mut int either__given = 0;
+    if (spawnOnce.hp > 3)
+    {
+        either__given |= 1;
+        either.aim = spawnOnce.kept;
+    }
+    var either__ent = GodotScenes.SpawnSpawnOnce(0, either__position, either__rotation, either, false, default, either__given);
+    Godot.PutUnder(world, either__ent, this);
+}
+
+int SpawnOnce_pick() given (mut SpawnOnce spawnOnce)
+{
+    spawnOnce.next += 1;
+    return spawnOnce.next;
+}
+
+Entity SpawnOnce_choose() given (mut SpawnOnce spawnOnce)
+{
+    spawnOnce.seen += 1;
+    return spawnOnce.kept;
+}
+
+bool SpawnOnce_flag() given (mut SpawnOnce spawnOnce)
+{
+    spawnOnce.seen += 1;
+    return true;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
+namespace GodotScenes
+{
+    SpawnOnce SpawnOnce(int scene, out float3 position, out quaternion rotation)
+    {
+        if (scene == 0)
+        {
+            position = float3(0.0, 0.0, 0.0);
+            rotation = quaternion(0.0, 0.0, 0.0, 1.0);
+            return SpawnOnce {  };
+        }
+        position = default;
+        rotation = quaternion.identity;
+        return SpawnOnce { };
+    }
+    Entity SpawnSpawnOnce(int scene, float3 position, quaternion rotation, SpawnOnce value, bool owned, PlayerID owner, int given = 0)
+    {
+        if (scene == 0)
+        {
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Owner { player = owner });
+            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
+        }
+        Debug.Log($"Purr: no scene with a SpawnOnce at its root is number {scene}: set the PackedScene in the Inspector");
+        return default;
+    }
+    SpawnCrate SpawnCrate(int scene, out float3 position, out quaternion rotation)
+    {
+        if (scene == 1)
+        {
+            position = float3(0.0, 0.0, 0.0);
+            rotation = quaternion(0.0, 0.0, 0.0, 1.0);
+            return SpawnCrate {  };
+        }
+        position = default;
+        rotation = quaternion.identity;
+        return SpawnCrate { };
+    }
+    Entity SpawnSpawnCrate(int scene, float3 position, quaternion rotation, SpawnCrate value, bool owned, PlayerID owner)
+    {
+        if (scene == 1)
+        {
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 1 }, Owner { player = owner });
+            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 1 });
+        }
+        Debug.Log($"Purr: no scene with a SpawnCrate at its root is number {scene}: set the PackedScene in the Inspector");
+        return default;
+    }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(Spawned heard) PurrEmbed_Spawned_GodotScene(with GodotScene) { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(Destroyed heard) PurrEmbed_Destroyed_GodotScene(with GodotScene) { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(Shown heard) PurrEmbed_Shown_GodotScene(with GodotScene) { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
+    float3 PlaceUnder(World world, Entity above, float3 at) // A place in the world, as a node under another has it
+    {
+        return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
+    }
+}

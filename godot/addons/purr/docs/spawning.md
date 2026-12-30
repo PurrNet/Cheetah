@@ -65,7 +65,8 @@ Where it goes is the line that adds it, as in Godot:
 | `course.add_child(p)`, `course` another simulated node | `course` | `course` |
 
 A node spawned under another moves with it. Under a physics body it doesn't: a body moves in the world, so the new node
-stays at the top of the scene, where its `position` put it.
+stays at the top of the scene, where its `position` put it. Inside a scene, what's under a plain `Node` goes along too,
+which it doesn't in Godot: the build warns of it (PGD0092), and a `Node3D` or `Node2D` in its place does the same in both.
 
 ## Removing it when they leave
 

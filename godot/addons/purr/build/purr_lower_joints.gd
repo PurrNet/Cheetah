@@ -53,6 +53,7 @@ static func made(lower, j: Dictionary, bodies: Dictionary, world: String) -> Arr
 static func _made_3d(lower, j: Dictionary, ends: Array, world: String) -> Array:
 	var d: Dictionary = j.joint
 	var at: Vector3 = d.position
+	var scale: Vector3 = d.get("root_scale", Vector3.ONE)   # (PurrLowerScene.tree: what is told of the scene is as its root has no scale)
 	var turn: Quaternion = d.rotation
 	var kind: String = KINDS_3D[d.kind]
 	var settings := PackedStringArray()
@@ -88,12 +89,12 @@ static func _made_3d(lower, j: Dictionary, ends: Array, world: String) -> Array:
 	for k in 2:
 		var e: Dictionary = ends[k]
 		if e.is_empty():
-			names.append(_world(j, out, "Box3D", lower._float3(at), world))
+			names.append(_world(j, out, "Box3D", lower._float3(at / scale), world))
 			frames.append("anchor%s = float3(0.0, 0.0, 0.0), rotation%s = %s" % ["AB"[k], "AB"[k], lower._quat(turn)])
 			continue
 		var back: Quaternion = (e.node.rotation as Quaternion).inverse()
 		names.append(e.name)
-		frames.append("anchor%s = %s, rotation%s = %s" % ["AB"[k], lower._float3(back * (at - (e.node.position as Vector3))), "AB"[k], lower._quat(back * turn)])
+		frames.append("anchor%s = %s, rotation%s = %s" % ["AB"[k], lower._float3(back * ((at - (e.node.position as Vector3)) / scale)), "AB"[k], lower._quat(back * turn)])
 	var breaks := PackedStringArray()
 	for most in [["break_force", "breakForce"], ["break_torque", "breakTorque"]]:
 		if float(d.get(most[0], 0.0)) > 0.0:
@@ -117,6 +118,7 @@ static func _crossed(lower, j: Dictionary, what: String, least: float, most: flo
 static func _made_2d(lower, j: Dictionary, ends: Array, world: String) -> Array:
 	var d: Dictionary = j.joint
 	var at: Vector2 = d.position
+	var scale: Vector2 = d.get("root_scale", Vector2.ONE)
 	var down: Vector2 = d.down
 	var turn: float = d.angle
 	var anchors := [at, at]   # where on A and on B, in the scene
@@ -151,13 +153,13 @@ static func _made_2d(lower, j: Dictionary, ends: Array, world: String) -> Array:
 		var e: Dictionary = ends[k]
 		var p: Vector2 = anchors[k]
 		if e.is_empty():
-			names.append(_world(j, out, "Box2D", lower._float2(p), world))
+			names.append(_world(j, out, "Box2D", lower._float2(p / scale), world))
 			frames.append("anchor%s = float2(0.0, 0.0), angle%s = %s" % ["AB"[k], "AB"[k], lower._float(turn)])
 			continue
 		var place: Vector2 = e.node.position
 		var angle: float = e.node.get("angle", 0.0)
 		names.append(e.name)
-		frames.append("anchor%s = %s, angle%s = %s" % ["AB"[k], lower._float2((p - place).rotated(-angle)), "AB"[k], lower._float(wrapf(turn - angle, -PI, PI))])
+		frames.append("anchor%s = %s, angle%s = %s" % ["AB"[k], lower._float2(((p - place) / scale).rotated(-angle)), "AB"[k], lower._float(wrapf(turn - angle, -PI, PI))])
 	_joint(j, out, "Box2D", names, frames, KINDS_2D[d.kind], settings, [])
 	return out
 
