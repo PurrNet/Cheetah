@@ -16,9 +16,11 @@
 // it counts the rest (decl.waits_unlisted, decl.alongside_count).
 #define SCHEDULE_LISTED 32
 
+#define ARCH_WORDS ((MAX_ARCHETYPES + 63) / 64)
+
 // The archetypes a system runs on, as a bitset.
 typedef struct arch_set {
-    uint64_t words[(MAX_ARCHETYPES + 63) / 64];
+    uint64_t words[ARCH_WORDS];
 } arch_set;
 
 // The archetypes whose entities a system can run for: those its filters admit,
@@ -42,7 +44,7 @@ static arch_set archetypes_of(const program *prog, const decl *sys)
 
 static bool share_archetypes(const arch_set *a, const arch_set *b)
 {
-    for (int i = 0; i < (MAX_ARCHETYPES + 63) / 64; i++) {
+    for (int i = 0; i < ARCH_WORDS; i++) {
         if (a->words[i] & b->words[i]) return true;
     }
     return false;
@@ -94,36 +96,80 @@ int parallel_loops(const stmt *s)
 // holds a parameter against the systems that run for the same ones, and no others: a table's pages are a chunk's
 // and a column's, so two systems in different archetypes share none.
 
+// program.holders, worked out once for all that's asked of it: a set of components a game has more than a few of
+// is in the arena (comp_mask), so putting two of them together for each question would keep gigabytes of them
+static void settle_holders(program *prog)
+{
+    prog->holders = NULL;
+    if (prog->archetypes.count > MAX_ARCHETYPES || prog->possible.count < prog->archetypes.count) return;
+    const size_t bytes = sizeof(uint64_t) * MAX_COMPONENTS * ARCH_WORDS;
+    uint64_t *holders = arena_alloc(bytes);
+    memset(holders, 0, bytes);
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        const comp_mask *has[2] = {&prog->archetypes.items[a], &prog->possible.items[a]};
+        for (int k = 0; k < 2; k++) {
+            const uint64_t *words = mask_words(has[k]);
+            for (int w = 0; w < has[k]->words; w++) {
+                for (uint64_t left = words[w]; left; left &= left - 1u) {
+                    const size_t component = (size_t)w * 64u + (size_t)__builtin_ctzll(left);
+                    holders[component * ARCH_WORDS + (size_t)a / 64u] |= (uint64_t)1 << (a % 64);
+                }
+            }
+        }
+    }
+    prog->holders = holders;
+}
+
+static const uint64_t *holders_of(const program *prog, const int component)
+{
+    return prog->holders + (size_t)component * ARCH_WORDS;
+}
+
+// The archetypes that hold every one of these components: all of them where there are none
+static arch_set holders_of_all(const program *prog, const comp_mask *components)
+{
+    arch_set all;
+    memset(&all, 0xFF, sizeof all);
+    const uint64_t *words = mask_words(components);
+    for (int w = 0; w < components->words; w++) {
+        for (uint64_t left = words[w]; left; left &= left - 1u) {
+            const uint64_t *holders = holders_of(prog, w * 64 + __builtin_ctzll(left));
+            for (int i = 0; i < ARCH_WORDS; i++) all.words[i] &= holders[i];
+        }
+    }
+    return all;
+}
+
 // The archetypes whose entities a use's calls can be of: those that hold the component and, for one of the
 // reach's `needs`, every component of it (a sparse one among what the archetype's entities can have). NULL
 // where the calls can be of any entity, or there are none.
 static const uint64_t *reach_archetypes(const program *prog, const decl *component, const world_reach *reach)
 {
     if (!reach->any || reach->every || (!reach->needs.count && !reach->above.count) || component->index < 0) return NULL;
-    if (prog->archetypes.count > MAX_ARCHETYPES || prog->possible.count < prog->archetypes.count) return NULL;
+    if (!prog->holders) return NULL;
     // Some call reads the Transforms above its entity (world_reach.above): those of the archetypes that can be
     // above an entity its reference can name, where who can be above whom is all known and the build's worlds
     // are held to it (program.above, program.above_settled; check.c, settle_position_typed). Any entity's else.
     if (reach->above.count && (!prog->above || !prog->above_settled)) return NULL;
     arch_set *set = arena_alloc(sizeof *set);
     memset(set, 0, sizeof *set);
-    for (int a = 0; a < prog->archetypes.count; a++) {
-        const comp_mask has = mask_or(prog->archetypes.items[a], prog->possible.items[a]);
-        bool in = false;
-        for (int k = 0; k < reach->needs.count && !in; k++) in = mask_subset(reach->needs.items[k], has);
-        if (in && mask_has(has, component->index)) set->words[a / 64] |= (uint64_t)1 << (a % 64);
-        bool under = false; // (An entity with no Transform of its own has those above it all the same)
-        for (int k = 0; k < reach->above.count && !under; k++) under = mask_subset(reach->above.items[k], has);
-        if (!under || prog->archetype_local.items[a]) continue;
-        const uint64_t *above = prog->above + (size_t)a * ((MAX_ARCHETYPES + 63) / 64);
-        for (int i = 0; i < (MAX_ARCHETYPES + 63) / 64; i++) set->words[i] |= above[i];
+    for (int k = 0; k < reach->needs.count; k++) {
+        const arch_set in = holders_of_all(prog, &reach->needs.items[k]);
+        for (int i = 0; i < ARCH_WORDS; i++) set->words[i] |= in.words[i];
+    }
+    for (int k = 0; k < reach->above.count; k++) { // (An entity with no Transform of its own has those above it all the same)
+        const arch_set under = holders_of_all(prog, &reach->above.items[k]);
+        for (int a = 0; a < prog->archetypes.count; a++) {
+            if (!(under.words[a / 64] >> (a % 64) & 1u) || prog->archetype_local.items[a]) continue;
+            const uint64_t *above = prog->above + (size_t)a * ARCH_WORDS;
+            for (int i = 0; i < ARCH_WORDS; i++) set->words[i] |= above[i];
+        }
     }
     bool all = true;
-    for (int a = 0; a < prog->archetypes.count; a++) {
-        const uint64_t bit = (uint64_t)1 << (a % 64);
-        // (What is above an entity and holds no such component has none to read)
-        if (!mask_has(mask_or(prog->archetypes.items[a], prog->possible.items[a]), component->index)) set->words[a / 64] &= ~bit;
-        else all &= (set->words[a / 64] & bit) != 0;
+    const uint64_t *holders = holders_of(prog, component->index);
+    for (int i = 0; i < ARCH_WORDS; i++) {
+        set->words[i] &= holders[i]; // (What is above an entity and holds no such component has none to read)
+        all &= set->words[i] == holders[i];
     }
     // (Every entity that has the component: an Entity<Health>'s Health. Any entity's, as it was said.)
     return all ? NULL : set->words;
@@ -131,7 +177,7 @@ static const uint64_t *reach_archetypes(const program *prog, const decl *compone
 
 static bool bits_meet(const uint64_t *a, const uint64_t *b)
 {
-    for (int i = 0; i < (MAX_ARCHETYPES + 63) / 64; i++) {
+    for (int i = 0; i < ARCH_WORDS; i++) {
         if (a[i] & b[i]) return true;
     }
     return false;
@@ -139,7 +185,7 @@ static bool bits_meet(const uint64_t *a, const uint64_t *b)
 
 static bool bits_within(const uint64_t *a, const uint64_t *b)
 {
-    for (int i = 0; i < (MAX_ARCHETYPES + 63) / 64; i++) {
+    for (int i = 0; i < ARCH_WORDS; i++) {
         if (a[i] & ~b[i]) return false;
     }
     return true;
@@ -174,8 +220,9 @@ static const decl *const *reach_kinds(const program *prog, const world_reach *re
 // is whose references they are: a package's code can say its own package's components and no game's.
 static const decl *typed_apart(const program *prog, const decl *code, const decl *component, const uint64_t *others)
 {
-    if (component->index < 0 || prog->archetypes.count > MAX_ARCHETYPES || prog->possible.count < prog->archetypes.count) return NULL;
+    if (component->index < 0 || !prog->holders) return NULL;
     const char *package = code->unit && code->unit->src ? code->unit->src->package : NULL;
+    const uint64_t *holders = holders_of(prog, component->index);
     const decl *best = NULL;
     int most = 0;
     for (int t = 0; t < prog->components.count; t++) {
@@ -183,13 +230,15 @@ static const decl *typed_apart(const program *prog, const decl *code, const decl
         if (of == component || of->index != t || of->builtin || of->is_scene || of->is_local != component->is_local) continue;
         const char *home = of->unit && of->unit->src ? of->unit->src->package : NULL;
         if (package && (!home || strcmp(home, package) != 0)) continue;
+        const uint64_t *with = holders_of(prog, t);
         int count = 0;
-        for (int a = 0; a < prog->archetypes.count && count >= 0; a++) {
-            const comp_mask has = mask_or(prog->archetypes.items[a], prog->possible.items[a]);
-            if (!mask_has(has, component->index) || !mask_has(has, t)) continue;
-            count = others[a / 64] >> (a % 64) & 1u ? -1 : count + 1;
+        bool reached = false;
+        for (int i = 0; i < ARCH_WORDS && !reached; i++) {
+            const uint64_t both = holders[i] & with[i];
+            reached = (both & others[i]) != 0;
+            count += __builtin_popcountll(both);
         }
-        if (count > most) {
+        if (!reached && count > most) {
             most = count;
             best = of;
         }
@@ -694,12 +743,12 @@ static bool find_conflicts(const decl *earlier, const decl *later, const access_
                 // its own references say, or all of them where it's every entity's
                 arch_set met = {{0}};
                 const uint64_t *ours = a->every ? NULL : access_archetypes(a, earlier_uses), *theirs = b->every ? NULL : access_archetypes(b, later_uses);
-                for (int i = 0; i < (MAX_ARCHETYPES + 63) / 64; i++) met.words[i] = (ours ? ours[i] : ~(uint64_t)0) & (theirs ? theirs[i] : ~(uint64_t)0);
+                for (int i = 0; i < ARCH_WORDS; i++) met.words[i] = (ours ? ours[i] : ~(uint64_t)0) & (theirs ? theirs[i] : ~(uint64_t)0);
                 c.among = archetype_kinds(earlier_uses->prog, met.words);
             } else if (up) {
                 const arch_set *other = up == a ? later_uses->own : earlier_uses->own;
                 arch_set met = {{0}};
-                for (int i = 0; i < (MAX_ARCHETYPES + 63) / 64; i++) met.words[i] = up->above[i] & other->words[i];
+                for (int i = 0; i < ARCH_WORDS; i++) met.words[i] = up->above[i] & other->words[i];
                 c.above = archetype_kinds(earlier_uses->prog, met.words);
                 c.above_by = up->above_by;
             } else if (component && a->plain != b->plain && !(a->plain ? b : a)->every) {
@@ -856,6 +905,7 @@ static void settle_task_reaches(program *prog); // task_schedule.inc
 void analyze_parallelism(program *prog)
 {
     // Whose each call through the World can be, as archetypes (world_reach.where): before anything goes by them
+    settle_holders(prog);
     settle_reaches(prog);
     find_world_held(prog);
     settle_task_reaches(prog); // ...and of what a task that takes the World reaches before its first wait
