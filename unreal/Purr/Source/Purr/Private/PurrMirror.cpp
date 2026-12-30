@@ -1895,10 +1895,20 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 	purr_unreal_changes Frame;
 	Api->changes(InMatch, &Frame); // Nothing, where the match has no simulated class
 
+	// The level's Actors of what goes: an entity that comes may be one's now, as in a save made before an update of the level
+	TMap<TPair<int32, uint64>, uint32> Freed;
+	for (uint32 i = 0; Frame.came_count && i < Frame.gone_count; i++)
+	{
+		const uint32 Slot = Frame.gone[i];
+		if (Slots.IsValidIndex(int32(Slot)) && Slots[Slot].From != Spawned && Slots[Slot].Actor.IsValid())
+		{
+			Freed.Add({ Slots[Slot].From, Slots[Slot].Key }, Slot);
+		}
+	}
 	TMap<uint32, uint64> InLevel; // What the level put there, by its row
 	TMap<uint32, TPair<uint64, int32>> FromStream; // What a streamed level did: its key and the level's number
 	purr_unreal_rows Section;
-	if (Frame.came_count && Level.Num() && Api->rows(Match, Api->type(Match, "PurrLevelActor"), &Section) && Section.stride == sizeof(uint64))
+	if (Frame.came_count && (Level.Num() || Freed.Num()) && Api->rows(Match, Api->type(Match, "PurrLevelActor"), &Section) && Section.stride == sizeof(uint64))
 	{
 		for (uint32 k = 0; k < Section.count; k++)
 		{
@@ -1938,26 +1948,38 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 		const TPair<uint64, int32>* Streamed = FromStream.Find(One.row);
 		TMap<uint64, TWeakObjectPtr<ASimulatedActor>>* StreamActors = Streamed ? Streams.Find(Streamed->Value) : nullptr;
 		const uint64* Which = InLevel.Find(One.row);
-		if (Streamed && Streamed->Value == Purr::Instances && Level.Contains(Streamed->Key))
+		if (Streamed && Streamed->Value == Purr::Instances && (Level.Contains(Streamed->Key) || Freed.Contains({ int32(Placed), Streamed->Key })))
 		{
 			Which = &Streamed->Key; // Its Level Instance is there already, or a World Partition has what that holds as its own
 		}
-		else if (Streamed && (!StreamActors || (Streamed->Value == Purr::Instances && !StreamActors->Contains(Streamed->Key) && !Remade.Contains(FPurrEntity{ One.birth, One.lineage }))))
+		else if (Streamed && (!StreamActors || (Streamed->Value == Purr::Instances && !StreamActors->Contains(Streamed->Key) && !Freed.Contains({ Streamed->Value, Streamed->Key }) && !Remade.Contains(FPurrEntity{ One.birth, One.lineage }))))
 		{
 			continue; // Its level is on its way, with the Actor that shows it
 		}
-		const auto Claim = [&](TMap<uint64, TWeakObjectPtr<ASimulatedActor>>& From, uint64 Key)
+		const auto Claim = [&](TMap<uint64, TWeakObjectPtr<ASimulatedActor>>& From, int32 Of, uint64 Key)
 		{
 			const TWeakObjectPtr<ASimulatedActor>* Found = From.Find(Key);
+			const uint32* Left = Found ? nullptr : Freed.Find({ Of, Key });
+			if (Left)
+			{
+				Found = &Slots[*Left].Actor;
+			}
 			if (!Found || (Found->IsValid() && ShownBy(Found->Get()) != int32(One.class_index)))
 			{
 				return false; // The entity is of another class than the level's own Actor of it
 			}
 			Own = *Found;
-			From.Remove(Key);
+			if (Left)
+			{
+				Slots[*Left] = {}; // It stays as what it showed goes
+			}
+			else
+			{
+				From.Remove(Key);
+			}
 			return true;
 		};
-		if ((Which && Claim(Level, *Which)) || (StreamActors && Claim(*StreamActors, Streamed->Key)))
+		if ((Which && Claim(Level, Placed, *Which)) || (StreamActors && Claim(*StreamActors, Streamed->Value, Streamed->Key)))
 		{
 			Actor = Own.Get();
 			if (Actor)
@@ -2415,7 +2437,11 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 		{
 			AActor* Plain = Plains[Slot].Actor.Get();
 			Plains[Slot] = {};
-			if (Plain && bHides && !Destroyed.Contains(Entity))
+			if (IsPlain(Plain))
+			{
+				// Another entity is it now
+			}
+			else if (Plain && bHides && !Destroyed.Contains(Entity))
 			{
 				HidePlain(Plain, true); // It waits for this machine to be shown it again
 			}

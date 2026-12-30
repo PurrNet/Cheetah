@@ -125,6 +125,9 @@ void CheckMacros(class UPurrMatch* Match, class UWorld* World);
 /** A loop of a graph that never ends: the match is over, and its node says why. */
 void CheckEndless(class UPurrMatch* Match, class UWorld* World);
 
+/** A save from before an update of the level: each of its Actors by its name (PurrOldSaveTest.cpp). */
+void CheckOldSave(class UPurrMatch* Match, class UWorld* World);
+
 /** Every math node a simulated graph may have, held to Unreal's own function. */
 void CheckNodes(class UPurrMatch* Match, class UWorld* World);
 

@@ -4440,6 +4440,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Timers"), [&] { CheckTimers(Match, World); } },
 		{ TEXT("Macros"), [&] { CheckMacros(Match, World); } },
 		{ TEXT("Endless"), [&] { CheckEndless(Match, World); } },
+		{ TEXT("OldSave"), [&] { CheckOldSave(Match, World); } },
 		{ TEXT("Assets"), [&] { CheckAssets(Match, World); } },
 		{ TEXT("Tables"), [&] { CheckTables(Match, World); } },
 		{ TEXT("Curves"), [&] { CheckCurves(Match, World); } },
