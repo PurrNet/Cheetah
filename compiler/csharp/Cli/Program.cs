@@ -555,6 +555,7 @@ static partial class Program
         godotHost = false;
         godotSharpPath = null;
         godotApiPath = null;
+        godotAngles = null;
         referenced = new List<(string Assembly, string Folder)>();
         for (int i = 0; i < args.Length; i++)
         {
@@ -575,6 +576,12 @@ static partial class Program
             if (args[i] == "--godot-manifest" && i + 1 < args.Length)
             {
                 godotManifestOut = args[++i];
+                continue;
+            }
+            if (args[i] == "--godot-angles" && i + 1 < args.Length)
+            {
+                // Whose angles the match keeps, as the manifest's `"angles"` had the addon find them (Lowerer.Godot.Angles.cs)
+                godotAngles = args[++i].Split(',', StringSplitOptions.RemoveEmptyEntries);
                 continue;
             }
             if (args[i] == "--godot-sharp" && i + 1 < args.Length)
@@ -1106,7 +1113,7 @@ static partial class Program
         // A folder's Input Manager, whose names the C# reads (Lowerer.Identity.Axes); a Unity project's is the build's
         // ...and a Godot project's Input Map, whose actions it reads
         if (godotHost)
-            return Lowerer.Lower(compilation, root, inProject, GodotProjectFile.Text(sources));
+            return Lowerer.Lower(compilation, root, inProject, GodotProjectFile.Text(sources), keptAngles: godotAngles);
         string inputManager = !inProject && root != null ? Path.Combine(root, "ProjectSettings", "InputManager.asset") : null;
         return Lowerer.Lower(compilation, root, inProject, inputManager != null && File.Exists(inputManager) ? File.ReadAllText(inputManager) : null);
     }
@@ -1218,6 +1225,7 @@ static partial class Program
         Path.GetRelativePath(from, Path.GetDirectoryName(Path.GetFullPath(file))).Split('/', '\\').Any(part => part.EndsWith("~", StringComparison.Ordinal));
     static string godotSharpPath;
     static string godotApiPath;
+    static string[] godotAngles;
 
     static bool IsGodotIgnoredSource(string root, string file)
     {
@@ -1269,6 +1277,9 @@ static partial class Program
                 if (manifestFile != null)
                     testArgs.AddRange(new[] { "--expect-manifest", manifestFile });
             }
+            // angles.txt: whose angles the match keeps, as the addon names them
+            if (File.Exists(Path.Combine(dir, "angles.txt")))
+                testArgs.AddRange(new[] { "--godot-angles", File.ReadAllText(Path.Combine(dir, "angles.txt")).Trim() });
             var purrFile = Path.Combine(dir, "purr.txt");
             if (File.Exists(purrFile))
             {

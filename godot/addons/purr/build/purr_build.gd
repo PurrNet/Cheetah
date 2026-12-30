@@ -1844,7 +1844,7 @@ static func _body(node: Node) -> Dictionary:
 			}
 		}
 	elif node is AnimatableBody3D:
-		b = {"type": "Kinematic"}
+		b = {"type": "Kinematic", "synced": (node as AnimatableBody3D).sync_to_physics}
 	elif node is StaticBody3D:
 		b = {"type": "Static"}
 	elif node is Area3D:

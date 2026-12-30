@@ -1,0 +1,79 @@
+{
+  "host": "godot-csharp",
+  "physics": "2d",
+  "prefabFields": [
+    { "class": "Game.Wheel", "field": "HandScene", "of": "Game.Hand", "shape": "one", "needed": true, "made": "HandScene.Instantiate<Hand>()", "file": "Wheel.cs", "line": 37 }
+  ],
+  "loaded": [],
+  "loadedAs": [],
+  "angles": {
+    "kept": ["Game.Hand", "Game.Plain.Other", "Game.Saw", "Game.Walker", "Game.Wheel", "Game.Wheel.Hand"],
+    "found": {
+      "Game.Hand": {"sets": {"a": false}, "raw": {}, "clamped": {}, "asks": false, "to": {}, "own": false, "lets": false},
+      "Game.Plain": {"sets": {"a": false}, "raw": {}, "clamped": {}, "asks": false, "to": {}, "own": true, "lets": false},
+      "Game.Plain.Other": {"sets": {"a": false}, "raw": {}, "clamped": {}, "asks": false, "to": {}, "own": false, "lets": false},
+      "Game.Saw": {"sets": {"a": false}, "raw": {"a": true}, "clamped": {}, "asks": true, "to": {}, "own": true, "lets": true},
+      "Game.Walker": {"sets": {"a": false}, "raw": {"a": true}, "clamped": {}, "asks": true, "to": {}, "own": true, "lets": true},
+      "Game.Wheel": {"sets": {"a": false}, "raw": {"a": true}, "clamped": {}, "asks": true, "to": {}, "own": true, "lets": true},
+      "Game.Wheel.Hand": {"sets": {"a": false}, "raw": {"a": true}, "clamped": {}, "asks": true, "to": {}, "own": false, "lets": true}
+    },
+    "given": {
+    },
+    "classes": {"Game.Hand": "Node2D", "Game.Plain": "AnimatableBody2D", "Game.Saw": "AnimatableBody2D", "Game.Walker": "CharacterBody2D", "Game.Wheel": "Node2D"}
+  },
+  "identities": { "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Game.Hand", "class": "Game.Hand", "file": "Hand.cs", "line": 7, "transform": true,
+      "fields": [
+        { "name": "Hour", "key": "Hour", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "place": { "file": "Wheel.cs", "line": 28 },
+      "methods": [],
+      "commands": [] },
+    { "name": "Game.Plain", "class": "Game.Plain", "file": "Plain.cs", "line": 8, "body": true, "transform": false,
+      "fields": [
+        { "name": "Other", "key": "Other", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Plain_Turn", "method": "Turn", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Game.Saw", "class": "Game.Saw", "file": "Saw.cs", "line": 7, "body": true, "transform": false,
+      "fields": [
+        { "name": "Seen", "key": "Seen", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Saw_Turn", "method": "Turn", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Game.Walker", "class": "Game.Walker", "file": "Walker.cs", "line": 7, "body": true, "transform": false,
+      "fields": [
+        { "name": "Seen", "key": "Seen", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Walker_Walk", "method": "Walk", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Game.Wheel", "class": "Game.Wheel", "file": "Wheel.cs", "line": 8, "transform": true,
+      "fields": [
+        { "name": "Hand", "key": "Hand", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "HandScene", "key": "HandScene", "kind": "prefab", "serialized": true, "spawned": { "file": "Wheel.cs", "line": 37 }, "shape": 4 },
+        { "name": "Rounds", "key": "Rounds", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "Seen", "key": "Seen", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "place": { "file": "Wheel.cs", "line": 18 },
+      "methods": [{ "purr": "Game.Wheel_Roll", "method": "Roll", "kind": "simulate", "line": 16 }, { "purr": "Game.Wheel_Begin", "method": "Begin", "kind": "on", "line": 35 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Game.Saw" },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity", "of": "Game.Hand" },
+    { "form": "prefab", "type": "Prefab<Game.Hand>", "of": "Game.Hand" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game.Setup", "class": "Game.Setup", "file": "Setup.cs", "line": 11, "methods": [{ "purr": "Game.Setup_Begin", "method": "Begin", "kind": "on", "line": 14 }], "commands": [] }
+  ] }
+
+}

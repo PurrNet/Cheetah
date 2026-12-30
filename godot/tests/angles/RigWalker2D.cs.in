@@ -1,0 +1,19 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// walker2d.gd in C#: a character that turns past a quarter, moves for as long as it slides, and turns on
+public partial class RigWalker2D : SimulatedCharacterBody2D
+{
+    [Export] public int Slides;
+    public int Ticks;
+    public float Angles;
+
+    [Simulate]
+    void Step()
+    {
+        Rotation += 0.4f;
+        if (Ticks < Slides) MoveAndSlide();
+        Ticks++;
+        Angles = Rotation;
+    }
+}

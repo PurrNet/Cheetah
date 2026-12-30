@@ -73,6 +73,10 @@ Players now hear each other's inputs a little before the tick they're for. A cha
 answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where that would be unfair, such as in a game
 decided by what two players do in the same tick.
 
+**A node's `Rotation`** read in simulated code is now the angles your code set, as in Godot, until something else turns the
+node. Before, it was worked out from how the node is turned, so `Rotation.X` stayed within 90 degrees and the others within
+180. If your code counts on that, wrap the angle where you read it: `Mathf.Wrap(Rotation.Y, -Mathf.Pi, Mathf.Pi)`.
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

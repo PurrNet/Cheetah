@@ -244,6 +244,18 @@ make up for that, lower them again.
 go at rest, set both to zero there too.
 :::
 
+:::godot
+**A node's `rotation`** read in simulated code is now the angles your code set, as in Godot, until something else turns the
+node. Before, it was worked out from how the node is turned, so `rotation.x` stayed within 90 degrees and the others within
+180. If your code counts on that, wrap the angle where you read it: `wrapf(rotation.y, -PI, PI)`.
+:::
+
+:::godot-csharp
+**A node's `Rotation`** read in simulated code is now the angles your code set, as in Godot, until something else turns the
+node. Before, it was worked out from how the node is turned, so `Rotation.X` stayed within 90 degrees and the others within
+180. If your code counts on that, wrap the angle where you read it: `Mathf.Wrap(Rotation.Y, -Mathf.Pi, Mathf.Pi)`.
+:::
+
 :::unreal
 **A body your code moves** and then lets go with `SetSimulatePhysics(true)` now flies on at the speed it was moved at, as in
 Unreal, where it stopped before. To let it go at rest, call `SetPhysicsLinearVelocity(FVector::ZeroVector)` there too.

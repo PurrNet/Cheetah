@@ -23,6 +23,8 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed :=
 	var put := place_of(root, node)
 	var d := {"path": str(root.get_path_to(node)), "class": cls, "fields": fields, "links": _build().links(root, fields), "parent": "", "flat": true,
 		"position": put.position, "angle": put.angle, "scale": put.scale}
+	if node != root and absf(node.rotation) > 3.14:
+		d["turned"] = node.rotation   # whole rounds and all, which `put` leaves out
 	var layers := _tiles(root, node as TileMapLayer) if node is TileMapLayer else []
 	if node is TileMapLayer and layers.is_empty() and not pointed.has(node) and not has_component:
 		return {}
@@ -118,7 +120,7 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 			"wall_min_slide": c.wall_min_slide_angle, "on_leave": c.platform_on_leave,
 			"velocity": c.velocity}}
 	elif node is AnimatableBody2D:
-		b = {"type": "Kinematic", "animatable": true}
+		b = {"type": "Kinematic", "animatable": true, "synced": (node as AnimatableBody2D).sync_to_physics}
 	elif node is StaticBody2D:
 		b = {"type": "Static"}
 	elif node is Area2D:

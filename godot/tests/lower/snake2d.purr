@@ -16,12 +16,13 @@ system Arena__step(mut Arena arena, Transform transform, mut World world, query 
     foreach (var snake in everySnake)
     {
         arena.nearest = Math.Distance(transform.localPosition.xy, Godot.LocalPositionOf2D(world, snake.entity));
-        arena.turned = Godot.AngleOf2D(world, snake.entity) + (Godot.GlobalAngleOf2D(world, snake.entity) * 57.29577951308232);
+        arena.turned = Godot.Angle(world, snake.entity, Godot.AngleOf2D(world, snake.entity)) + (Godot.Wrapped(Godot.GlobalAngleOf2D(world, snake.entity)) * 57.29577951308232);
         Godot.SetLocalPositionOf2D(world, snake.entity, float2(4, 8));
         { mut var placed_16_9 = Godot.LocalPositionOf2D(world, snake.entity); placed_16_9.y = 3.0; Godot.SetLocalPositionOf2D(world, snake.entity, placed_16_9); }
         Godot.SetPositionOf2D(world, snake.entity, Godot.PositionOf2D(world, snake.entity) + (float2(1, 0)));
-        Godot.SetAngleOf2D(world, snake.entity, 0.5);
+        Godot.SetAngleOf2D(world, snake.entity, Godot.Faced(world, snake.entity, 0.5));
         Godot.SetGlobalAngleOf2D(world, snake.entity, ((Godot.GlobalAngleOf2D(world, snake.entity) * 57.29577951308232) + (10.0)) * 0.017453292519943295);
+        Godot.ForgetAngle(world, snake.entity);
         snake.entity.Snap();
     }
 }

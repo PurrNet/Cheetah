@@ -861,6 +861,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (types.Any(IsGodotCar)) text += ", Vehicles.Vehicle";
                 if (hasChar3D) text += ", Godot.Character3D";
                 if (hasChar2D) text += ", Godot.Character2D";
+                if (keptAngles.Count > 0 && types.FirstOrDefault(t => IsIdentity(t) && Lineage((INamedTypeSymbol)t).Any(of => keptAngles.Contains(Qualified(of)))) is ITypeSymbol turned)
+                    text += GodotPutFlat(turned) ? ", Godot.KeptAngle" : ", Godot.KeptAngles";
                 // Direct spawns have no PackedScene to attach the default Godot layer and mask.
                 if (godotHasLayers && (has2D || has3D))
                 {
@@ -1051,7 +1053,7 @@ namespace PurrNet.Cheetah.CSharp
         // ...of what Godot's own nodes have in the match: its body, its character, its layers, its car
         static bool GodotWrites(Facts f) =>
             f.GodotBody3D == Access.Write || f.GodotBody2D == Access.Write || f.GodotChar3D == Access.Write || f.GodotChar2D == Access.Write
-            || f.GodotLayers == Access.Write || f.GodotVehicle == Access.Write;
+            || f.GodotLayers == Access.Write || f.GodotVehicle == Access.Write || f.GodotAngles == Access.Write;
 
         // (`names`: those of the file that are spelled as state is)
         void PlainWrites(SyntaxNode body, CachedModel m, IMethodSymbol method, string name, HashSet<string> state, SimpleNameSyntax[] names)

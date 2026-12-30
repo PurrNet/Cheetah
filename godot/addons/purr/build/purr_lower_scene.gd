@@ -97,7 +97,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		var flat: bool = n.get("flat", false)
 		var at: String = lower._float2(n.position) if flat else lower._float3(n.position)
 		var turn: String = lower._float(n.angle) if flat else lower._quat(n.rotation)
-		var parts: Array = lower._place(n, at, turn)
+		var up: String = names.get(n.get("parent", ""), "")
+		var parts: Array = lower._place(n, at, turn, up != "")
 		if parts.is_empty():
 			continue
 		var has_body: bool = not n.get("body", {}).is_empty()
@@ -122,7 +123,6 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		lower.carried = lower.carried or goes or takes
 		_beside(lower, says, n, names, parts)
 		var on_bone: bool = n.has("bone") and names.has(n.bone.animator)   # (above it in the scene, so spawned before)
-		var up: String = names.get(n.get("parent", ""), "")
 		var shown_by: String = says.node_of.call(n)
 		if shown_by != "":
 			parts.append(shown_by)
