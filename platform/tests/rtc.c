@@ -1720,6 +1720,84 @@ PURR_TEST(rtc_lite_repairs_the_packet_just_sent)
     PURR_CHECK(lite_match(0.05, 6u, 0.005, 0.012) < 15.0);
 }
 
+// Messages beside the stream: which came, and the longest any took over its path
+typedef struct lite_loose_end {
+    lite_end end; // First: what `out` and `in` are given
+    uint8_t came[600];
+    uint32_t count;
+    double worst;
+} lite_loose_end;
+
+static void lite_loose_in(void *user, const void *data, const size_t size)
+{
+    lite_loose_end *e = user;
+    const uint8_t *m = data;
+    uint32_t number;
+    double sent;
+    memcpy(&number, m, sizeof number);
+    memcpy(&sent, m + 4, sizeof sent);
+    // The first is the longest that goes and the others the length of an input's, and all of it is there
+    if (number >= 600u || size != (number ? 40u : RTC_LITE_LOOSE) || m[size - 1u] != (uint8_t)number) {
+        e->end.wrong = true;
+        return;
+    }
+    if (e->came[number]++) e->end.wrong = true;
+    e->count++;
+    if (e->end.now - sent - e->end.away > e->worst) e->worst = e->end.now - sent - e->end.away;
+}
+
+// What is lost of them stays lost, and holds up neither those after it nor the stream
+PURR_TEST(rtc_lite_sends_beside_its_stream)
+{
+    static lite_path there, back;
+    memset(&there, 0, sizeof there);
+    memset(&back, 0, sizeof back);
+    uint64_t random = 5u;
+    static lite_loose_end a, b;
+    a = (lite_loose_end){.end = {.path = &there, .away = 0.04, .limit = 1.0, .random = &random}};
+    b = a;
+    b.end.path = &back;
+    a.end.l = back.to = rtc_lite_new((rtc_addr){0}, "PurrNet", lite_out, lite_in, &a);
+    b.end.l = there.to = rtc_lite_new((rtc_addr){0}, "PurrNet", lite_out, lite_in, &b);
+    PURR_REQUIRE(a.end.l && b.end.l);
+    uint8_t m[RTC_LITE_LOOSE + 1u] = {0};
+    PURR_CHECK(!rtc_lite_send_loose(a.end.l, m, 40)); // It isn't open yet
+    PURR_REQUIRE(lite_accept(a.end.l, &a.end, &there, 6u) && lite_accept(b.end.l, &b.end, &back, 6u));
+    rtc_lite_hear_loose(b.end.l, lite_loose_in);
+    PURR_CHECK(!rtc_lite_send_loose(a.end.l, m, 0) && !rtc_lite_send_loose(a.end.l, m, sizeof m));
+    a.end.loss = b.end.loss = 0.1;
+    uint32_t said = 0;
+    for (double now = 0.0; now < 12.0; now += 0.005) {
+        a.end.now = b.end.now = now;
+        lite_deliver(&there, now);
+        lite_deliver(&back, now);
+        if (said < 600u && now * 60.0 >= said) {
+            const size_t size = said ? 40u : RTC_LITE_LOOSE;
+            memset(m, 0, sizeof m);
+            memcpy(m, &said, sizeof said);
+            memcpy(m + 4, &now, sizeof now);
+            m[size - 1u] = (uint8_t)said;
+            PURR_CHECK(rtc_lite_send_loose(a.end.l, m, size));
+            PURR_CHECK(rtc_lite_send_loose(b.end.l, m, size)); // Nobody listens there: dropped
+            memset(m, 0, sizeof m);
+            memcpy(m, &said, sizeof said);
+            memcpy(m + 8, &now, sizeof now);
+            PURR_CHECK(rtc_lite_send(a.end.l, m, 64));
+            said++;
+        }
+        rtc_lite_update(a.end.l, now);
+        rtc_lite_update(b.end.l, now);
+    }
+    PURR_CHECK(!a.end.wrong && !b.end.wrong && b.end.count == 600u && a.count == 0u);
+    PURR_CHECK(b.count > 500u && b.count < 580u); // Of 600, one in ten is lost
+    PURR_CHECK(b.worst < 0.0125);                 // Two looks and the path's own 2 ms: none waits for another
+    PURR_CHECK(rtc_lite_state(a.end.l) == RTC_LITE_OPEN && rtc_lite_waiting(a.end.l) == 0u);
+    rtc_lite_leave(a.end.l);
+    PURR_CHECK(!rtc_lite_send_loose(a.end.l, m, 40));
+    rtc_lite_free(a.end.l);
+    rtc_lite_free(b.end.l);
+}
+
 PURR_TEST(rtc_lite_gives_up_where_nobody_answers)
 {
     static lite_path nowhere;
