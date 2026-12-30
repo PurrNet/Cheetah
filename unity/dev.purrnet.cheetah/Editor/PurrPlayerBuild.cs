@@ -369,7 +369,7 @@ namespace PurrNet.Cheetah.Editor
             var text = File.Exists(map) ? File.ReadAllText(map) : "";
             var copied = PurrUnityMap.Parse(text.Length > 0 ? text : "{}").assets.Where(Carries).Select(a => AssetDatabase.GetAssetDependencyHash(a.path).ToString());
             return Hash128.Compute(string.Join("\n", (int)settings.Hosting, PurrProjectKey.ResolveForBuild(settings.projectKey) ?? "", settings.region ?? "", PurrRunner.TestRoom, settings.telemetry,
-                PurrTelemetryEditor.Version, PurrTelemetryEditor.Project, PurrMatchSettings.PlayersAuthenticator,
+                PurrTelemetryEditor.Version, PurrTelemetryEditor.Project, PurrMatchSettings.PlayersAuthenticator, (int)settings.consoleKey,
                 text, string.Concat(copied))).ToString();
         }
 
@@ -427,6 +427,7 @@ namespace PurrNet.Cheetah.Editor
             {
                 built.consolePanel = PurrBuilt.ConsolePanel;
                 built.consoleStyle = PurrBuilt.ConsoleStyle;
+                built.consoleKey = PurrProjectSettings.instance.consoleKey;
             }
             built.projectKey = PurrProjectKey.ResolveForBuild(PurrProjectSettings.instance.projectKey) ?? "";
             built.hostingMode = PurrProjectSettings.instance.Hosting;

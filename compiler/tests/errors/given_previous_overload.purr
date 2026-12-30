@@ -1,0 +1,7 @@
+// expect: 'Hit' changes what it's given, so it can't be called for an entity as it was
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+component Aura { int a; }
+int Hit(int a) given (Unit unit) { return unit.hp - a; }
+int Hit(float2 a) given (mut Aura aura) { aura.a -= 1; return aura.a; }
+system Tick(mut Unit unit) { unit.hp = Hit(2) at Previous(unit.next); unit.hp += Hit(float2(1, 2)) at Previous(unit.next); }

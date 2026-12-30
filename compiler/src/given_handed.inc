@@ -112,8 +112,8 @@ static bool given_add_owner(checker *c, given_code *code, const int arg, const l
     for (int i = 0; i < code->handed.count; i++)
         if (code->handed.items[i].arg == arg) component = code->handed.items[i].of;
     if (!component) return false;
-    // Just an Entity where the schedule learns nothing of a component so common, and for a function whose overload takes another
-    decl *const of = is_transform(c->prog, component) || package_of(component) || code->overloads.count ? NULL : (decl *)component;
+    // Just an Entity where the schedule learns nothing of a component so common
+    decl *const of = is_transform(c->prog, component) || package_of(component) ? NULL : (decl *)component;
     const type_ref *whose = of ? given_ref(given_text(c, code->code->unit, of, NAME_TYPE), NULL, at) : NULL;
     given_need owner = {.kind = GIVEN_OWNER, .arg = arg, .of = of, .asks = code->code, .at = at, .unit = code->code->unit,
                         .as = {.mode = PARAM_READ, .type_ref = given_ref(str_from("Entity"), whose, at), .name = given_name(code, "purrOf"),
@@ -348,6 +348,7 @@ static void given_value_after(given_walk *w, const int count, expr *e)
     said->read = true;
     stmt *all = given_after(w, count, said);
     all->given_several = false;
+    given_take_outs(value, all);
     *e = *given_new(E_BLOCK, value->at);
     given_of(e)->gives = w->code->code;
     e->block = all;

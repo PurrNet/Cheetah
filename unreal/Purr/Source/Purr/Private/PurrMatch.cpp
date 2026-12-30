@@ -3,6 +3,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/Console.h"
 #include "Engine/Engine.h"
+#include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerInput.h"
 #include "InputCoreTypes.h"
 #include "HAL/IConsoleManager.h"
@@ -530,6 +531,10 @@ void UPurrMatch::RegisterConsole()
 		Native().console(Match, TCHAR_TO_UTF8(*Saved), 10);
 		IndexShortcuts(UTF8_TO_TCHAR(Native().console(Match, "", 9)));
 	}
+	// A shortcut can't be on a key that opens Unreal's console (Project Settings > Engine > Input > Console Keys)
+	FString Openers;
+	for (const FKey& Key : GetDefault<UInputSettings>()->ConsoleKeys) Openers += Key.ToString() + TEXT(" ");
+	Native().console(Match, TCHAR_TO_UTF8(*Openers), 14);
 	Lines.Insert(TEXT(""), 0);
 	// Use Unreal's history, input focus and completion. Register each short name as well as the free-form command.
 	for (const FString& Line : Lines)

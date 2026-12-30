@@ -1,0 +1,5 @@
+// expect: no 'Push' takes (T, bool)
+scene Main { }
+int Push(int a, int b) { return 1; }
+int Push(float a, string b) { return 3; }
+int Never<T>(T one) { return Push(one, true); }

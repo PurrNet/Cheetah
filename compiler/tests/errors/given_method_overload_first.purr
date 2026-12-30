@@ -1,0 +1,7 @@
+// expect: purr:6:43: error: this needs the Bank, and a method can't be given anything
+// expect: make 'Sum' a function
+scene Main { }
+singleton Bank { int gold; }
+int Off(float2 a) given (Bank bank) { return bank.gold; }
+component Two { int x; int Sum() { return Off(float2(x, x)); } }
+int Off(int a) { return a; }
