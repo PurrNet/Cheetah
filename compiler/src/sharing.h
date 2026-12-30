@@ -9,50 +9,50 @@
 // The two are the same thing for as long as no object is kept in two places, and that is what this pass proves, a place
 // at a time: a place is a field of a component, a struct, an event..., or what a list or a map in one holds.
 //
-// It is a whitelist. An object that is stored is proved to be nobody else's by one of the forms below, and anything
-// this file doesn't know counts as kept twice: a construct added to the language later is that until it's listed here.
-// "Don't know" costs an object's place its inline storage; a wrong "nobody else's" would be a wrong answer in a match.
+// One rule. A place keeps its object alone if everything ever put into it is an object that nothing else has:
 //
-// The forms it takes, all of them. tests/sharing/*.purr has each beside the nearest program that isn't one.
+//  - made on the spot: `[1, 2]`, `Item { ... }`, what a call gives, as what a function gives is held to this rule too;
+//  - or handed on by a local or a parameter that nothing uses after, on any way through the code, a loop's next round
+//    among them. For a parameter, what the calls hand there has to be such an object again.
 //
-//  1. Made where it's stored: `[1, 2]`, `Item { ... }`, `default`, a call of the engine's that makes one.
-//  2. Said to be a copy: `b = a.Copy();`. Its elements, where those are objects, are then in both (15).
-//  3. Made by a function that gives one nobody else has: one of its own locals, or one of these forms again.
-//  4. Handed on by a local: `var x = []; x.Add(1); a = x;`. From there on `x` is the place's own name (6). Where the line
-//     can't say which place that is, one of several or by a call, nothing may use `x` after, on any way through the code, a
-//     loop's next round among them. The same of a parameter, which is then the caller's to have let go of.
-//  5. Read on the spot: `bag[i].count`, `Find(bag).count`.
-//  6. A passing name: `var x = bag[i];`, used in order within the function. It's the place's own name for as long as
-//     nothing puts another object there or moves what's in the list (an assignment, Insert, RemoveAt, Clear, Sort...),
-//     itself or through a call, and until the code waits. Used after that, the place it names counts as kept twice.
-//     A name for one of several places can be read, and changed only if all but one are objects just made (`a ?? Item { }`).
-//  7. An argument is a passing name for as long as the call takes, a component and a method's own value too. One that is only
-//     read is handed as a value, a list's elements with it: used after another name changed what is used, or what it's in was
-//     replaced, that counts as kept twice.
-//  8. Put back where it came from: `var x = bag[i]; x.n++; bag[i] = x;`, where nothing the place is said with has changed.
-//  9. Taken out: `var x = bag[i]; bag.RemoveAt(i);`, Clear, Remove, or something else put there. `x` has it alone after, if it
-//     is the one name for it.
-// 10. Gone from one place to another: `b = a; a = c;`, `other.Add(bag[i]); bag.RemoveAt(i);`, where the very next line fills or
-//     empties the place it was in.
-// 11. A component handed as a value, which nobody's entity has: the objects in it are its own.
-// 12. Sent with an event nothing in the match hears: what the match shows is told things as they are then.
-// 13. Of a class nothing changes once it's kept somewhere, nor asks whether two are the same one: waves, recipes, a map's
-//     data. Two copies of it can't be told apart, so it is a plain value wherever it goes.
-// 14. A copy of what a call gave: `var s = Find(bag);`. No line says where that is, so it's read as it was: changed through
-//     `s`, or read there after it changed, it counts as kept twice.
-// 15. A copy of what other places have, in a list of this code's own (`bag.Where(...)`, `bag.Copy()`), as long as that is
-//     read as it was too, and goes nowhere.
-// 16. Made from what it takes the place of: `deck = deck.Where(...);`, each of its elements once and nothing else.
-// 17. What purrc writes for RemoveAll, which moves down the elements that stay.
+// and if no name for what is in it is used once that may be untrue. A local that is given `bag[i]`, and a parameter, is a
+// name: it can be read and changed. It ends with the first of these, and used after that it makes the place kept twice:
 //
-// A copy of a component or a plain value that holds objects (`var c = world.Get<Bag>(e);`) names the objects in it, and
-// those are read as they were too.
+//  - something is put into that place, or taken out of it, or out of what that is in: `bag[0] = x`, any Insert, RemoveAt or
+//    Sort of `bag`, `c.bag = []`, by this code or by what it calls. A place is a field of a type, whichever entity's or
+//    object's, and all of a list, whichever index: no two are told apart;
+//  - the code waits, or runs code that isn't known;
+//  - the object it is in was stored, or is no more.
 //
-// What a function does to what it's handed, and to what it reaches itself, is worked out first and used at its calls
-// (its parameters' places are its own until a call says whose they are), until nothing new is found.
+// What is only read, a plain value with objects in it or what a call hands to be read, is as it was then: read after what
+// is in it changed, it makes the place kept twice too, as does a change through it. And a name for one of two places
+// (`early ? a : b`) can only be read, and that before either changes, as no line says which it is.
 //
-// Purr's own code, a package's and what a front end writes that no developer did, is taken at its word: what it makes is
-// nobody else's.
+// After an `if`, a `switch`, a loop, what holds is all that holds after any way through it. An object that goes from one
+// place to another makes them one place, for all of the game: what is found of the one is found of the other. A function's
+// parameters are places like any. Purr's own code, a package's, is gone through as the game's is, but for what never has
+// an object of the game's: the lists in that are values. Whatever this file doesn't know is kept twice.
+// The code is gone through until nothing new is found, however often that is: what is found is only ever added to.
+//
+// It says "kept twice" of much that isn't. That costs the place its inline storage; a wrong "alone" is a wrong answer in a
+// match, that nobody is told of. There were seventeen forms here once, each for something programs do with an object that
+// is kept once all along. Three reviews found programs they were wrong of, 25 the last of them, that thousands of random
+// ones hadn't, and hardly a game needed them: of 31 games 8 have objects at all, and 1 has a place kept twice, with the forms
+// and without. What is gone, and how many of the 1,257 places in 1,059 programs were kept twice for want of it alone (38 were
+// with all of them, and 182 are by this rule):
+//
+//   put back where it came from: `x = bag[i]; x.n++; bag[i] = x;`                                     43
+//   taken out: `x = bag[i]; bag.RemoveAt(i); a = x;`                                                  15
+//   a class that nothing changes once it's kept, which is a value then                                12
+//   an event only the match's looks hear                                                              12
+//   a call that gives a name back: `x = Find(bag);`                                                    6
+//   a local that goes on as the name of the place it was stored in: `a = x; x.Add(1);`                 4
+//   gone from one place to another: `b = a; a = c;`                                                    1
+//   a copy of what a call gave, and RemoveAll, which moves down those that stay                    1 each
+//   a list of one's own with what another has, and one made from what it takes the place of        0 each
+//
+// Don't add one for a test's sake. It has to be worth it in games, and to be seen to be right by reading it alone and
+// beside every line above.
 //
 // Which files are of a language with objects they say themselves, on their last line, with the structs that are plain values
 // in it (C#'s own structs and its tuples; GDScript and TypeScript have none):
@@ -87,9 +87,7 @@ void settle_sharing(program *prog);
 // Two lists one of which went to the other's place keep what's in them the same way.
 //
 // What a local is. A name is never one for a place kept twice on one way through the code and for one that isn't on
-// another. So a local that one line gives what's in a place kept twice has the store's number on all of its lines, whatever
-// sharing_is says: that is how it is where the object isn't in the store. The same of what a call hands a function, for
-// that call.
+// another, and what a function's parameter is handed is the same for all its calls.
 typedef struct sharing_found sharing_found;
 
 typedef enum sharing_is {
@@ -102,33 +100,9 @@ typedef enum sharing_is {
     // grow. Where nothing is there on that line, a key the map hasn't, it's a default object of its own. A foreach's
     // variable is one of the element, a map's TryGet one of what's under the key
     SHARING_NAME,
-    // The object as it is on this line, for reading: what a call gave, what's in a copy of a component or a plain
-    // value, or one of a class nothing changes
+    // The object as it is on this line, for reading: a plain value with objects in it, or one of two places
     SHARING_COPY,
-    // The one or the other, as the value goes: `a ?? Item { }`. Where it's a place, its name; where it's made, its own
-    SHARING_EITHER,
 } sharing_is;
-
-// What a line does to a local or a parameter besides, in the order it happens. The value and what the target is in are
-// worked out before any of it. Only of those that follow (sharing_follows): any other is a plain copy all along
-typedef enum sharing_turn_kind {
-    // Before the line puts something else there, or takes out what's there: the object of the place it names moves into
-    // the local, which has it itself from here on. No other name for it is used after
-    SHARING_TAKES,
-    // The object the local has itself moves to where the line puts it, and it's a name for that place from here on. Only
-    // where that is what the line puts: not where the local is a name by then, by another way through the code, nor where
-    // it's the other one of `early ? x : y`
-    SHARING_PUTS,
-    // It's a name for what the line moves, or for something in that: its chain starts from the new place now. Only where it
-    // is, as above: a name for one of two may be the other's
-    SHARING_GOES,
-} sharing_turn_kind;
-
-typedef struct sharing_turn {
-    sharing_turn_kind kind;
-    loc local; // Where the local or the parameter is declared
-    str name;  // `this` for a method's own value, which has no declaration
-} sharing_turn;
 
 // The first line that keeps an object twice there. `at` is of the sources as they were then, or no line
 typedef struct sharing_why {
@@ -159,20 +133,13 @@ const sharing_why *sharing_data(const sharing_found *found, const field *f, int 
 // assignment to it, or the argument where it's one `out` already declared
 sharing_is sharing_binds(const sharing_found *found, const decl *code, const stmt *local, loc at);
 
-// Whether a local has to be the name for a place it is at some line (SHARING_NAME, SHARING_EITHER, or after a turn):
-// something is changed through it, it's read after what it names was changed another way, or what it was goes to a second
-// place. Where not, a plain copy made on the line it's bound on says the same, and one that is no name at all needs none.
-// It's true where the proof can't tell
+// Whether a local has to be the name for a place it is at some line (SHARING_NAME): something is changed through it, or it's
+// read after what it names was changed another way. Each of its lines says one place then. Where not, a plain copy made on
+// the line it's bound on says the same. A local that has an object itself puts it where a line stores it, and isn't used after
 bool sharing_follows(const sharing_found *found, const decl *code, const stmt *local);
-
-// ...and a parameter, by its index as sharing_param has it: `c.bag.Add(it); it.n += 1;`. Each one with a turn does
-bool sharing_param_follows(const sharing_found *found, const decl *code, int index);
 
 // Whether the function changes nothing by what it's handed there, `index` being the number of parameters for a method's own
 // value: a call that hands a copy of what a place has puts nothing back then, as the function may have changed the place by
 // another way. (An element changed both ways is kept twice. A field changed so isn't, and is changed where it is, by
 // either: `state.Update(this)`.) False where it isn't known
 bool sharing_only_reads(const sharing_found *found, const decl *code, int index);
-
-// What the assignment or the call at `at` does to locals and parameters, or NULL with a count of 0
-const sharing_turn *sharing_turns(const sharing_found *found, const decl *code, loc at, int *count);

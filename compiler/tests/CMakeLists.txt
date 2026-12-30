@@ -59,7 +59,7 @@ add_test(NAME purrc_archetype_tables_codegen
         "-DLOOP_KINDS_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_loop_kinds/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/archetype_tables_codegen.cmake")
 if(TARGET purrc) # (A build with a purrc made elsewhere has none)
-    foreach(sharing names forms code replaced/game) # Which places keep objects nobody else keeps (compiler/src/sharing.h)
+    foreach(sharing names rule code replaced/game) # Which places keep objects nobody else keeps (compiler/src/sharing.h)
         string(REPLACE "/game" "" name "${sharing}")
         add_test(NAME purrc_sharing_${name}
             COMMAND "${CMAKE_COMMAND}" "-DPURRC=$<TARGET_FILE:purrc>" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/sharing/${sharing}.purr"

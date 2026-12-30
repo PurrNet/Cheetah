@@ -1,5 +1,5 @@
 // Which places keep objects nobody else keeps (compiler/src/sharing.h). Each field says what is found of it: `nobody's`,
-// or the forms that make it count as kept twice. After a `|`, the same of what the list or the map in it holds.
+// or why it counts as kept twice. After a `|`, the same of what the list or the map in it holds.
 //
 // The programs are those of tests/same_answers/cases/*/one_object.txt, with their names as they are in the language: a
 // front end that refuses one, or writes a place where the program has a name, has no Purr to ask of.
@@ -15,13 +15,13 @@ struct Slot
 struct Row
 {
     int n;
-    List<int> xs; // changed
+    List<int> xs; // late
 }
 
 // `Refill(ref a)`, which gives it another list, and the name from before
 component CallRef
 {
-    List<int> a; // changed
+    List<int> a; // late
 }
 void CallRef_Fill(mut List<int> x) { x = [7, 8, 9]; }
 event(Spawned) CallRef_Run(mut CallRef c)
@@ -47,7 +47,7 @@ event(Spawned) CallElement_Run(mut CallElement c)
 
 component Reset
 {
-    List<int> a; // changed
+    List<int> a; // late
 }
 void Reset_Clear() given (mut Reset c) { c.a = []; }
 event(Spawned) Reset_Run(mut Reset c)
@@ -90,10 +90,10 @@ event(Spawned) WaitElement_Run(mut WaitElement c)
     c.bag.RemoveAt(0);
 }
 
-// Taken out of the list, it's the name's own
+// Used after it was taken out of the list
 component SlotRemoved
 {
-    List<Row> rows; // nobody's | nobody's
+    List<Row> rows; // nobody's | late
 }
 event(Spawned) SlotRemoved_Run(mut SlotRemoved c)
 {
@@ -116,11 +116,11 @@ event(Spawned) SlotReplaced_Run(mut SlotReplaced c)
     x.Add(2);
 }
 
-// A name for one of two is read...
+// No line says which of two places it's a name for. So it can't be read after one of them changed...
 component Choice
 {
     bool once;
-    List<int> a; // nobody's
+    List<int> a; // one of
 }
 event(Spawned) Choice_Run(mut Choice c)
 {
@@ -130,12 +130,12 @@ event(Spawned) Choice_Run(mut Choice c)
     Debug.Log($"{y.count}");
 }
 
-// ...and not changed
+// ...nor changed
 component ChoiceWrite
 {
     bool once;
-    List<int> a; // choice
-    List<int> b; // choice
+    List<int> a; // one of
+    List<int> b; // one of
 }
 event(Spawned) ChoiceWrite_Run(mut ChoiceWrite c)
 {
@@ -145,7 +145,7 @@ event(Spawned) ChoiceWrite_Run(mut ChoiceWrite c)
 
 component FindElse
 {
-    List<Slot> bag; // nobody's | nobody's
+    List<Slot> bag; // nobody's | late
 }
 int FindElse_Take(int item) given (mut FindElse c)
 {
@@ -170,7 +170,7 @@ component TwoOfOne
 {
     int i;
     int j;
-    List<Slot> bag; // nobody's | call
+    List<Slot> bag; // nobody's | late
 }
 void TwoOfOne_Pour(mut Slot from, mut Slot to)
 {
@@ -203,9 +203,9 @@ event(Spawned) LoopRows_Run(mut LoopRows c)
 component Beside
 {
     bool first;
-    List<int> kept; // place
-    List<int> also; // place
-    List<int> by; // beside
+    List<int> kept; // kept
+    List<int> also; // kept
+    List<int> by; // kept
     List<int> alone; // nobody's
 }
 event(Spawned) Beside_Run(mut Beside c)
@@ -218,12 +218,12 @@ event(Spawned) Beside_Run(mut Beside c)
     Debug.Log($"{either.count} {c.alone.count}");
 }
 
-// ...and an argument is one of the function's own names, each call's: what is kept twice takes no other call with it
+// ...and all that a function is ever handed is kept one way
 component BesideCalls
 {
-    List<int> kept; // place
-    List<int> also; // place
-    List<int> alone; // nobody's
+    List<int> kept; // kept
+    List<int> also; // kept
+    List<int> alone; // kept
 }
 void BesideCalls_Add(mut List<int> to)
 {
@@ -242,7 +242,7 @@ component Stated
 {
     int n;
     Slot state; // nobody's
-    List<Slot> states; // nobody's | call
+    List<Slot> states; // nobody's | nobody's
 }
 void Slot_Update(mut Slot state, mut Stated owner) { state.count += 1; owner.n += 1; owner.state.item += 1; }
 void Slot_Wake(mut Slot state, mut Stated owner) { state.count += 1; owner.states[0].item += 1; }
