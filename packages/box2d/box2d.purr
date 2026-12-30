@@ -418,15 +418,17 @@ singleton Physics
         return true;
     }
 
-    // All-hit queries return each collider's first hit, nearest first. Sensors
-    // are optional; the ignored body includes every shape attached to it.
-    bool AllHits(List<Met> found, out List<RayHit> hits)
+    // All-hit queries return each collider's first hit, nearest first, a Chain
+    // being one whichever of its segments is met, but for a filter that asks
+    // for `pieces`. Sensors are optional; the ignored body includes every shape
+    // attached to it.
+    bool AllHits(List<Met> found, out List<RayHit> hits, QueryFilter filter = default)
     {
         hits = [];
         foreach (var met in found)
         {
             Told(met, out var hit);
-            if (pieces.count > 0 && pieces.Has(hit.part) && HasPart(hits, hit.part)) continue;
+            if (pieces.count > 0 && !filter.pieces && pieces.Has(hit.part) && HasPart(hits, hit.part)) continue;
             hits.Add(hit);
         }
         return hits.count > 0;
@@ -434,9 +436,9 @@ singleton Physics
 
     // ...and what the shapes of a collider or a body met as they were cast: each of its colliders' first touch of each
     // other collider. `own` is whose the shapes are that aren't a part's
-    bool CastHits(List<Met> found, Entity own, out List<RayHit> hits)
+    bool CastHits(List<Met> found, Entity own, out List<RayHit> hits, QueryFilter filter = default)
     {
-        if (pieces.count == 0 || found.count == 0) return AllHits(found, out hits);
+        if (pieces.count == 0 || found.count == 0 || filter.pieces) return AllHits(found, out hits, filter);
         hits = [];
         Casters(out var casters);
         mut List<Pairing> met = [];
@@ -463,9 +465,9 @@ singleton Physics
     {
         hits = [];
         if (!Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastRayAll(out var found, from, to, ignore.id, includeSensors);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     bool CastAll(Box shape, float2 from, float angle, float2 to, out List<RayHit> hits, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
@@ -477,9 +479,9 @@ singleton Physics
     {
         hits = [];
         if (!Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastBoxAll(out var found, shape, from, angle, to, ignore.id, includeSensors, skin);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     bool CastAll(Circle shape, float2 from, float angle, float2 to, out List<RayHit> hits, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
@@ -491,9 +493,9 @@ singleton Physics
     {
         hits = [];
         if (!Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastCircleAll(out var found, shape, from, angle, to, ignore.id, includeSensors, skin);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     // The first thing a ray from one place to another meets, if anything. Sensors
@@ -506,7 +508,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastRay(from, to, 0, false), out hit);
     }
 
@@ -518,7 +520,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastRay(from, to, ignore.id, false), out hit);
     }
 
@@ -531,7 +533,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastRay(from, to, ignore.id, includeSensors), out hit);
     }
 
@@ -551,7 +553,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastBox(shape, from, angle, to, 0, false, skin), out hit);
     }
 
@@ -562,7 +564,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastBox(shape, from, angle, to, ignore.id, false, skin), out hit);
     }
 
@@ -573,7 +575,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastBox(shape, from, angle, to, ignore.id, includeSensors, skin), out hit);
     }
 
@@ -584,7 +586,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastCircle(shape, from, angle, to, 0, false, skin), out hit);
     }
 
@@ -595,7 +597,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastCircle(shape, from, angle, to, ignore.id, false, skin), out hit);
     }
 
@@ -606,7 +608,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastCircle(shape, from, angle, to, ignore.id, includeSensors, skin), out hit);
     }
 
@@ -657,7 +659,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapBox(shape, at, angle, includeSensors, false, out List<long> bodies);
         return Owners(bodies, out found);
     }
@@ -675,7 +677,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapCircle(shape, at, angle, includeSensors, false, out List<long> bodies);
         return Owners(bodies, out found);
     }
@@ -690,7 +692,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapAt(at, includeSensors, false, out List<long> bodies);
         return Owners(bodies, out found);
     }
@@ -719,9 +721,9 @@ singleton Physics
     {
         hits = [];
         if (!Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastCapsuleAll(out var found, shape, from, angle, to, ignore.id, includeSensors, skin);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     bool Cast(Capsule shape, float2 from, float angle, float2 to, out RayHit hit, QueryFilter filter = default, float skin = 0)
@@ -731,7 +733,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastCapsule(shape, from, angle, to, 0, false, skin), out hit);
     }
 
@@ -742,7 +744,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastCapsule(shape, from, angle, to, ignore.id, false, skin), out hit);
     }
 
@@ -753,7 +755,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastCapsule(shape, from, angle, to, ignore.id, includeSensors, skin), out hit);
     }
 
@@ -770,7 +772,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapCapsule(shape, at, angle, includeSensors, false, out List<long> bodies);
         return Owners(bodies, out found);
     }
@@ -784,9 +786,9 @@ singleton Physics
     {
         hits = [];
         if (!Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastPolygonAll(out var found, PolygonShape(shape), from, angle, to, ignore.id, includeSensors, skin);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     bool Cast(Polygon shape, float2 from, float angle, float2 to, out RayHit hit, QueryFilter filter = default, float skin = 0)
@@ -796,7 +798,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastPolygon(PolygonShape(shape), from, angle, to, 0, false, skin), out hit);
     }
 
@@ -807,7 +809,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastPolygon(PolygonShape(shape), from, angle, to, ignore.id, false, skin), out hit);
     }
 
@@ -818,7 +820,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastPolygon(PolygonShape(shape), from, angle, to, ignore.id, includeSensors, skin), out hit);
     }
 
@@ -835,7 +837,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapPolygon(PolygonShape(shape), at, angle, includeSensors, false, out List<long> bodies);
         return Owners(bodies, out found);
     }
@@ -849,9 +851,9 @@ singleton Physics
     {
         hits = [];
         if (!Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastSegmentAll(out var found, shape, from, angle, to, ignore.id, includeSensors, skin);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     bool Cast(Segment shape, float2 from, float angle, float2 to, out RayHit hit, QueryFilter filter = default, float skin = 0)
@@ -861,7 +863,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastSegment(shape, from, angle, to, 0, false, skin), out hit);
     }
 
@@ -872,7 +874,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastSegment(shape, from, angle, to, ignore.id, false, skin), out hit);
     }
 
@@ -883,7 +885,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastSegment(shape, from, angle, to, ignore.id, includeSensors, skin), out hit);
     }
 
@@ -900,7 +902,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapSegment(shape, at, angle, includeSensors, false, out List<long> bodies);
         return Owners(bodies, out found);
     }
@@ -916,7 +918,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapBox(shape, at, angle, includeSensors, true, out List<long> met);
         return PartsFound(met, out found);
     }
@@ -928,7 +930,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapCircle(shape, at, angle, includeSensors, true, out List<long> met);
         return PartsFound(met, out found);
     }
@@ -940,7 +942,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapCapsule(shape, at, angle, includeSensors, true, out List<long> met);
         return PartsFound(met, out found);
     }
@@ -952,7 +954,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapPolygon(PolygonShape(shape), at, angle, includeSensors, true, out List<long> met);
         return PartsFound(met, out found);
     }
@@ -964,7 +966,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapSegment(shape, at, angle, includeSensors, true, out List<long> met);
         return PartsFound(met, out found);
     }
@@ -976,7 +978,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapAt(at, includeSensors, true, out List<long> met);
         return PartsFound(met, out found);
     }
@@ -1241,9 +1243,9 @@ singleton Physics
         hits = [];
         var shapes = ShapesOf(collider);
         if (shapes.count == 0 || !Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastShapes(out var found, 0, shapes, shapes.count, way, siblings, includeSensors, skin);
-        return CastHits(found, collider, out hits);
+        return CastHits(found, collider, out hits, filter);
     }
 
     // ...and of every shape of a body, passing over its own (Rigidbody2D.Cast)
@@ -1251,10 +1253,10 @@ singleton Physics
     {
         hits = [];
         if (body.id == 0 || !Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         List<long> none = [];
         CastShapes(out var found, body.id, none, 0, way, false, includeSensors, skin);
-        return CastHits(found, OwnerOf(body.id), out hits);
+        return CastHits(found, OwnerOf(body.id), out hits, filter);
     }
 
     // ...from anywhere: as if the body were at `at`, turned by `angle`, moved along `way` from there. Each shape meets
@@ -1265,7 +1267,7 @@ singleton Physics
     {
         hits = [];
         if (body.id == 0 || !Ask()) return false;
-        SetQueryFilter(1, -1, false);
+        SetQueryFilter(1, -1, false, false);
         SweepBody(out var found, body.id, at, angle, way, includeSensors, includeStart, castSensors, false);
         return CastHits(found, OwnerOf(body.id), out hits);
     }
@@ -1274,9 +1276,9 @@ singleton Physics
     {
         hits = [];
         if (body.id == 0 || !Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         SweepBody(out var found, body.id, at, angle, way, includeSensors, includeStart, castSensors, true);
-        return CastHits(found, OwnerOf(body.id), out hits);
+        return CastHits(found, OwnerOf(body.id), out hits, filter);
     }
 
     // ...and the first of them alone
@@ -1305,10 +1307,10 @@ singleton Physics
         hits = [];
         var shapes = ShapesOf(collider);
         if (shapes.count == 0 || !Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         var from = MiddleOfShapes(0, shapes, shapes.count);
         RayPast(out var found, 0, shapes, shapes.count, from, from + way, includeSensors);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     // Where the body a collider's own shapes are on is, as the last step left it: where
@@ -3220,11 +3222,11 @@ struct Query
 
 
 // Temporary query results retain the collider key while sorting.
-struct SceneHit { long shape; bool several; RayHit hit; }
+struct SceneHit { long shape; bool several; bool chain; RayHit hit; }
 void AddSceneHit(mut List<SceneHit> found, Collider collider, Met met)
 {
     if (!met.any) return;
-    var value = SceneHit { shape = met.shape, several = collider.several, hit = RayHit { entity = collider.entity, part = collider.part,
+    var value = SceneHit { shape = met.shape, several = collider.several, chain = collider.kind == 4, hit = RayHit { entity = collider.entity, part = collider.part,
         point = met.point, normal = met.normal, fraction = met.fraction } };
     var last = found.count - 1;
     if (last >= 0 && found[last].shape == met.shape)
@@ -3239,9 +3241,19 @@ bool FinishSceneHits(mut List<SceneHit> found, out List<RayHit> hits)
     found.Sort(a, b) { return a.hit.fraction < b.hit.fraction || (a.hit.fraction == b.hit.fraction &&
         (a.shape & 0xFFFF_FFFFL) < (b.shape & 0xFFFF_FFFFL)); }
     hits = [];
+    mut List<Entity> chains = []; // Each entity whose Chain a segment was met of: it has one
     foreach (var value in found)
     {
-        if (!value.several || !HasPart(hits, value.hit.part)) hits.Add(value.hit);
+        if (value.several)
+        {
+            if (HasPart(hits, value.hit.part)) continue;
+        }
+        else if (value.chain)
+        {
+            if (chains.Contains(value.hit.part)) continue;
+            chains.Add(value.hit.part);
+        }
+        hits.Add(value.hit);
     }
     return hits.count > 0;
 }
@@ -3885,18 +3897,22 @@ extern FixtureState SyncSegment(in FixtureState previous, Entity owner, long bod
 
 // `oneWay`: a ray or a cast goes through a OneWay's shapes from where they let bodies through, and through one it starts
 // in, as a body moved by casts needs; otherwise it meets them from anywhere. Overlaps, and the rewound Query's, don't ask.
+// `pieces`: an all-hit query gives each segment of a Chain and each piece of a collider that is several (PieceOf), not the
+// collider once at the nearest of them: a body moved by casts goes along a floor, whose wall is of the same outline. The
+// rewound Query's don't ask that either.
 struct QueryFilter
 {
     long category = 1; // -1, every category, asks nothing of a shape's own mask
     long mask = -1;
     bool oneWay;
+    bool pieces;
     bool Matches(Collider collider)
     {
         return (mask & collider.category) != 0 && (category == -1 || (category & collider.mask) != 0);
     }
 }
 [NativeName("b2t_query_filter")]
-extern void SetQueryFilter(long category, long mask, bool oneWay);
+extern void SetQueryFilter(long category, long mask, bool oneWay, bool pieces);
 
 // Existing Body settings follow later writes, as position and velocity do: its locks among them, and `paused`, which
 // takes the body out of the world here and keeps it out (off.inc) for as long as it says so.

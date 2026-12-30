@@ -2131,12 +2131,12 @@ static world *world_at(const int64_t stamp)
     return NULL;
 }
 
-void b2t_query_filter(int64_t category, int64_t mask, bool one_way);
+void b2t_query_filter(int64_t category, int64_t mask, bool one_way, bool pieces);
 
 bool b2t_seek(const int64_t stamp)
 {
     purr_ticks_settle(); // A view's question, while a tick beside the frame steps a world: once it has
-    b2t_query_filter(1, -1, false);
+    b2t_query_filter(1, -1, false, false);
     static PURR_THREAD_LOCAL bool counted;
     if (!counted) {
         counted = true;
@@ -2827,6 +2827,7 @@ separation b2t_apart_from(const int64_t body, const purr_float2 at, const float 
 // Query scratch is thread-local, like the selected read-only world.
 static PURR_THREAD_LOCAL b2QueryFilter query_filter;
 static PURR_THREAD_LOCAL bool query_one_way; // QueryFilter.oneWay
+static PURR_THREAD_LOCAL bool query_pieces; // ...and its pieces: each segment of a chain is given
 
 // Whether what's asked goes through a shape it meets with that normal, out of the shape: a one-way one, from where it
 // lets bodies through. One it starts in has no normal, and is gone through too.
@@ -3001,10 +3002,38 @@ static int shape_hit_order(const void *a, const void *b)
     return (x->caster > y->caster) - (x->caster < y->caster);
 }
 
+static int64_t chain_handle(b2ShapeId shape); // pairs.inc
+
+// The chain a shape met is a segment of, or 0: a query that gives all it met gives a chain once, at the nearest of its
+// segments, as any other collider, unless it asks for its pieces
+static int64_t chain_met(const int64_t shape)
+{
+    if (query_pieces) return 0;
+    const b2ShapeId id = shape_of(asked, shape);
+    return b2Shape_IsValid(id) ? chain_handle(id) : 0;
+}
+
+static bool same_met(const int64_t a, const int64_t b)
+{
+    const int64_t chain = a == b ? 0 : chain_met(a);
+    return a == b || (chain != 0 && chain == chain_met(b));
+}
+
 static void give_shape_hits(purr_list_out *out)
 {
     shape_hits *hits = &shape_found;
     if (hits->count > 1) qsort(hits->items, (size_t)hits->count, sizeof *hits->items, shape_hit_order);
+    int32_t kept = 0;
+    for (int32_t i = 0; i < hits->count; i++) {
+        const shape_hit each = hits->items[i];
+        const int64_t caster = shape_handle(hits->own->items[each.caster]);
+        bool again = false;
+        if (chain_met(each.hit.shape) != 0 || chain_met(caster) != 0)
+            for (int32_t j = 0; j < kept && !again; j++)
+                again = same_met(each.hit.shape, hits->items[j].hit.shape) && same_met(caster, shape_handle(hits->own->items[hits->items[j].caster]));
+        if (!again) hits->items[kept++] = each;
+    }
+    hits->count = kept;
     if (hits->count) {
         met *room = purr_list_out_room(out, (uint32_t)hits->count);
         if (!room) purr_out_of_memory();
@@ -3082,10 +3111,11 @@ void b2t_ray_past(purr_list_out *out, const int64_t body, const int64_t *given, 
     give_shape_hits(out);
 }
 
-void b2t_query_filter(int64_t category, int64_t mask, bool one_way)
+void b2t_query_filter(int64_t category, int64_t mask, bool one_way, bool pieces)
 {
     query_filter = (b2QueryFilter){(uint64_t)category, (uint64_t)mask};
     query_one_way = one_way;
+    query_pieces = pieces;
 }
 
 // What a ray or a shape is looking for: the nearest thing in its way.
@@ -3312,7 +3342,8 @@ met b2t_cast_circle(const circle *shape, const purr_float2 from, const float ang
 }
 
 // All-hit queries keep a small result on the stack and grow only for actual
-// hits. The native query reports the first hit of each collider.
+// hits. The native query reports the first hit of each collider, a chain's by
+// the nearest of its segments.
 typedef struct cast_hits {
     int64_t ignore;
     bool include_sensors;
@@ -3368,6 +3399,15 @@ static int cast_hit_order(const void *a, const void *b)
 static void give_cast_hits(cast_hits *hits, purr_list_out *out)
 {
     if (hits->count > 1) qsort(hits->items, (size_t)hits->count, sizeof *hits->items, cast_hit_order);
+    int32_t kept = 0;
+    for (int32_t i = 0; i < hits->count; i++) {
+        const met each = hits->items[i];
+        const int64_t chain = chain_met(each.shape);
+        bool again = false;
+        for (int32_t j = 0; chain != 0 && j < kept && !again; j++) again = chain_met(hits->items[j].shape) == chain;
+        if (!again) hits->items[kept++] = each;
+    }
+    hits->count = kept;
     if (hits->count) {
         void *room = purr_list_out_room(out, (uint32_t)hits->count);
         if (!room) purr_out_of_memory();

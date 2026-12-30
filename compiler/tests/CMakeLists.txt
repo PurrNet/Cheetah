@@ -1101,6 +1101,10 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_tilemap_seams_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_seams_run/game.purr"
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
     target_link_libraries(purrc_e2e_web_tilemap_seams_run PRIVATE purr_box2d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/tilemap-once/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_once_run/game.purr" COPYONLY)
+    purr_e2e_test(web_tilemap_once_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_once_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
+    target_link_libraries(purrc_e2e_web_tilemap_once_run PRIVATE purr_box2d)
     # Physics2D.IgnoreCollision from code, in Unity: a pair ignored falls through, and one said to meet again is pushed out
     # (compiler/csharp/tests/identity-ignore2d)
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-ignore2d/identity-ignore2d.purr.expected"

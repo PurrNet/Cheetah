@@ -54,7 +54,8 @@ answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where
 decided by what two players do in the same tick.
 
 **A body or area of several collision shapes** is now told once that another body came and once that it left, as in Godot,
-where it was told for each pair of their shapes before. Code that counted them can go.
+where it was told for each pair of their shapes before. Code that counted them can go. A `TileMapLayer` is told of once too,
+where one whose TileSet has two physics layers was two bodies.
 
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:

@@ -606,7 +606,7 @@ public class Hauler : SimulatedIdentity
 | **Linear** and **Angular Damp**, Combine or Replace | The project's default (0.1 and 1) plus the body's, or the body's |
 | **Linear** and **Angular Velocity**, **Gravity Scale**, **Lock Rotation**, **Continuous CD**, **Can Sleep** off, **Sleeping** | What it starts at, the same scale, no turn, swept against every body, never sleeps, starts asleep |
 | A `PhysicsMaterial`'s **Friction** and **Bounce** (with none, a friction of 1) | The same, on each shape |
-| A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Tiles whose one polygon is the whole square are one surface, so nothing catches on the seams between tiles that lie flat; every other tile's polygons are their own, turned and flipped as the cell is |
+| A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Where the TileSet has several, it's still one body, and each tile's shapes have the layer and mask of theirs. Tiles whose one polygon is the whole square are one surface, so nothing catches on the seams between tiles that lie flat; every other tile's polygons are their own, turned and flipped as the cell is |
 | **One Way Collision**, on a shape or a tile's polygon | A one-way shape (One-way platforms, below) |
 | **Collision Layer** and **Collision Mask** | The same, met by Godot's rule, as in [3D](physics.md) |
 
@@ -655,7 +655,8 @@ rounding `radius`), `SegmentCollider` (`a`, `b`), `ChainCollider` (`points`, `lo
 `Physics2D.TilemapCollider` is a level of square tiles: cell `(col, row)` is `solid[row * columns + col]`, with its
 lowest corner at `offset + (col, row) * tileSize`. The build merges the solid cells into a few shapes, however many there
 are. On a static or kinematic body their surface is one outline, so nothing catches on the seams between tiles that lie
-flat; a trigger's tiles, and a dynamic body's, are boxes side by side.
+flat; a trigger's tiles, and a dynamic body's, are boxes side by side. All of them are one collider to your code: a query
+gives the tilemap once, and a touch of it starts at its first tile and ends as the last lets go.
 :::
 
 ## One-way platforms
@@ -1134,7 +1135,8 @@ in C#) say what a `SimulatedRigidBody2D` or `SimulatedCharacterBody2D` would mee
 
 :::web
 `Physics2D.raycast`, `raycastAll`, `cast`, `castAll`, `overlap` and `inside` are 3D's, with `Vec2`s; a cast's options
-add its `angle` and `skin`, and an overlap's its `angle`. `Physics2D.overlapPoint(at)` gives every entity whose body
+add its `angle` and `skin`, and an overlap's its `angle`. `raycastAll` and `castAll` give each collider once, where it's
+met first, a `ChainCollider` or a `TilemapCollider` too. `Physics2D.overlapPoint(at)` gives every entity whose body
 holds the point. `Physics2D.sweep(body, way)` and `sweepAll` say what a body would meet going along `way`
 ([What a body would meet](physics.md#what-a-body-would-meet)); their options are 3D's, with an `angle` for the rotation.
 :::
@@ -1410,7 +1412,8 @@ which the match does the work of.
 :::web
 `@on(Physics2D.Touched)` and `@on(Physics2D.Parted)` give `other`, `part`, `otherPart` and `trigger`, and
 `@on(Physics2D.Hit)` gives `other`, `part`, `otherPart`, `point`, `normal` and `speed`, as in 3D. They come once for
-each pair of colliders, and a `ChainCollider` is one collider, whichever of its segments is touched.
+each pair of colliders. A `ChainCollider` or a `TilemapCollider` is one collider, whichever of its segments or tiles is
+touched.
 :::
 
 :::godot godot-csharp

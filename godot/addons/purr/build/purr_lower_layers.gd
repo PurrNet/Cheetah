@@ -12,8 +12,11 @@ static func body(b: Dictionary) -> String:
 		{"Area": "area", "Static": "still", "Kinematic": "still", "Character": "still"}.get(b.get("type", ""), "solid")]
 
 
-## ...and that of a shape past its first of a kind, an entity of its own (a Part)
-static func part(b: Dictionary) -> String:
+## ...and that of a shape past its first of a kind, an entity of its own (a Part): its body's, or its own where the shape
+## has a layer and mask itself (a TileMapLayer's, of another physics layer than its first)
+static func part(b: Dictionary, shape := {}) -> String:
+	if shape.has("layer"):
+		return body({"layer": shape.layer, "mask": shape.mask, "type": b.get("type", "")}).trim_suffix("@@") + "-own@@"
 	return body(b).trim_suffix("@@") + "-part@@"
 
 
@@ -44,9 +47,9 @@ static func resolve(lower, text: String, code := {}) -> String:
 	var kept: bool = code.get("kept", false)
 	# (Box3D has a shape with no filter on every layer, and Box2D on the first)
 	var active: bool = kept or (code.get("masked", false) and not lower.flat)
-	var bodies := {}   # each mark: [layer, mask, whether it's an Area's, whether it's a part's, the mask Box's filter asks by]
-	for m in RegEx.create_from_string("@@filter:(\\d+):(\\d+):(solid|still|area)(-part)?@@").search_all(text):
-		var b := [int(m.get_string(1)), int(m.get_string(2)), m.get_string(3) == "area", m.get_string(4) != ""]
+	var bodies := {}   # each mark: [layer, mask, whether it's an Area's, "-part" or "-own" for a part's, the mask Box's filter asks by]
+	for m in RegEx.create_from_string("@@filter:(\\d+):(\\d+):(solid|still|area)(-part|-own)?@@").search_all(text):
+		var b := [int(m.get_string(1)), int(m.get_string(2)), m.get_string(3) == "area", m.get_string(4)]
 		b.append(0 if m.get_string(3) == "still" else b[1])   # A body physics doesn't move is held up by nothing
 		bodies[m.get_string(0)] = b
 		active = active or b[0] != 1 or b[1] != 1
@@ -55,9 +58,9 @@ static func resolve(lower, text: String, code := {}) -> String:
 		var has := PackedStringArray()
 		if active:
 			has.append("%s.CollisionFilter { category = %s, mask = %s }" % [lower.box(), literal(category(b[0], b[4])), literal(mask_of(b[0], b[4], b[2]))])
-		if kept and b[3]:
+		if kept and b[3] == "-part":
 			has.append(lower.box() + ".FiltersAsBody")
-		elif kept:
+		elif kept and b[3] == "":
 			has.append("Godot.Layers { layer = %s, mask = %s }" % [literal(b[0]), literal(b[1])])
 			if b[2] and code.get("tagged", false):
 				has.append("Godot.Area")

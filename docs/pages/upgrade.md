@@ -250,7 +250,13 @@ own before. Code that worked around that, such as a count of the shapes touched,
 
 :::godot godot-csharp
 **A body or area of several collision shapes** is now told once that another body came and once that it left, as in Godot,
-where it was told for each pair of their shapes before. Code that counted them can go.
+where it was told for each pair of their shapes before. Code that counted them can go. A `TileMapLayer` is told of once too,
+where one whose TileSet has two physics layers was two bodies.
+:::
+
+:::web
+**A `TilemapCollider` or a `ChainCollider`** is now one collider to what touches it, and to `raycastAll` and `castAll`, where
+each of its shapes was met by itself before. Code that worked around that, such as a count of the tiles touched, can go.
 :::
 
 :::unreal
