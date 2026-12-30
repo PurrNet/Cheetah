@@ -110,6 +110,9 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case ThisExpressionSyntax _:
                     return f?.Self == null ? null : new Held { Kind = Hold.Own, Type = type, Bound = f.Self };
+                // (`base.size` is the same entity's: the class the member is of says which component)
+                case BaseExpressionSyntax _:
+                    return f?.Self == null ? null : new Held { Kind = Hold.Own, Type = f.Self.Type, Bound = f.Self };
                 case InvocationExpressionSyntax call:
                 {
                     var api = ApiOf(m.GetSymbolInfo(call).Symbol as IMethodSymbol);
@@ -436,8 +439,8 @@ namespace PurrNet.Cheetah.CSharp
                         && (IsSelfTransform(same.Left, f) || IsSelfTransform(same.Right, f) || IsSelfGameObject(same.Left, f) || IsSelfGameObject(same.Right, f)):
                         f.Entity = true;
                         break;
-                    case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && IsNull(b.Left) != IsNull(b.Right):
-                        if (HeldOf(IsNull(b.Right) ? b.Left : b.Right, f)?.Kind == Hold.Reference)
+                    case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && NamesNone(b.Left) != NamesNone(b.Right):
+                        if (HeldOf(NamesNone(b.Right) ? b.Left : b.Right, f)?.Kind == Hold.Reference)
                             f.World = Max(f.World, Access.Read);
                         break;
                     // ...and `target is Harvester h` of any entity's, which the World is asked (Identity.Inherit)
@@ -462,6 +465,8 @@ namespace PurrNet.Cheetah.CSharp
                         // `muzzle?.position`: another entity's Transform, through the World
                         if (m.GetSymbolInfo(binding).Symbol is IPropertySymbol placed && IsUnity(placed.ContainingType) && placed.ContainingType.Name == "Transform"
                             && TransformOf(ReceiverOf(binding), f) != null)
+                            f.World = Max(f.World, Access.Read);
+                        if (OpenPropertyRead(binding, f))
                             f.World = Max(f.World, Access.Read);
                         break;
                     // `target ?? other`, `target ??= other;`: whether the reference names an entity is asked of the World
@@ -527,7 +532,7 @@ namespace PurrNet.Cheetah.CSharp
                 // `Hero Me => this;` gives the entity; `void Look() => GetComponent<Hero>();` gives nothing
                 case ArrowExpressionClauseSyntax arrow:
                     return arrow.Parent is PropertyDeclarationSyntax || !(m.GetDeclaredSymbol(arrow.Parent) is IMethodSymbol { ReturnsVoid: true });
-                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (IsNull(b.Left) || IsNull(b.Right)):
+                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (NamesNone(b.Left) || NamesNone(b.Right)):
                     return false;
                 case EqualsValueClauseSyntax value when value.Parent is VariableDeclaratorSyntax declarator && m.GetDeclaredSymbol(declarator) is ILocalSymbol local
                     && (f.Aliases.ContainsKey(local) || f.Candidates.ContainsKey(local) || f.Lookups.ContainsKey(local)):

@@ -83,6 +83,47 @@ PURR_TEST(data_states_change_as_the_classes_say)
     purr_world_free(&world);
 }
 
+static purr_entity find_miner(purr_world *w)
+{
+    for (uint32_t i = 0; i < w->entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&w->entities, i);
+        if (purr_entity_alive(&w->entities, e) && purr_has_Miner(w, e)) return e;
+    }
+    return (purr_entity){0};
+}
+
+// What the states share is the base's: `base.Tick(miner)` counts, and the state goes on with what it counted. By the
+// C#: a dig adds 1, 2 and 3 to the ore, then a haul of 5 ticks says which it is at, and it starts over.
+PURR_TEST(data_states_go_on_after_what_their_base_does)
+{
+    enum { DIG = 1, HAUL = 2, DIGS = 3, HAULS = 5 };
+    purr_world_init(&world, 1.0f / 30.0f);
+    purr_entity miner = find_miner(&world);
+    for (int i = 0; i < 4 && purr_entity_is_null(miner); i++) {
+        purr_world_tick(&world);
+        miner = find_miner(&world);
+    }
+    PURR_REQUIRE(!purr_entity_is_null(miner));
+    Miner was = purr_get_Miner(&world, miner);
+    PURR_CHECK(was.state.kind == DIG);
+    int kind = was.state.kind, at = was.state.ticks, ore = was.ore, hauled = was.hauled;
+    PURR_CHECK(at == ore && at <= 1 && hauled == 0);
+    for (int t = 0; t < 3 * (DIGS + HAULS); t++) {
+        purr_world_tick(&world);
+        at++;
+        if (kind == DIG) ore += at;
+        else hauled = at;
+        if (at == (kind == DIG ? DIGS : HAULS)) {
+            kind = kind == DIG ? HAUL : DIG;
+            at = 0;
+        }
+        const Miner now = purr_get_Miner(&world, miner);
+        PURR_CHECK(now.state.kind == kind && now.state.ticks == at && now.ore == ore && now.hauled == hauled);
+    }
+    PURR_CHECK(ore >= 3 * (1 + 2 + 3) && hauled == HAULS);
+    purr_world_free(&world);
+}
+
 // The state is the match's: from a copy taken at any tick, as a rollback goes back to one, it goes on to the same hash
 PURR_TEST(data_states_go_back_and_on_to_the_same_match)
 {
