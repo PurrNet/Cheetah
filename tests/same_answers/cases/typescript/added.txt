@@ -1,0 +1,14 @@
+What is added to a list, or put in its place, reads the list as it was before the line: JavaScript works it all out first.
+
+### AddedReads
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [2]; a: i32[] = [1, 1, 2, 3, 3];
+    grow(n: i32): i32 { this.l.push(n); return n; }
+    of(xs: i32[]): string { let t = ""; for (const x of xs) t += `${x},`; return t; }
+    @on(Events.Spawned) run() {
+        this.l.push(this.l.length, this.l.length, this.l[0]!); this.out.push(this.of(this.l));
+        this.l = [2]; this.l.push(1, this.grow(3)); this.out.push(this.of(this.l));
+        this.l = [2]; this.l = [...this.l, ...this.a.filter(x => !this.l.includes(x))]; this.out.push(this.of(this.l));
+        this.l = [2]; for (const x of this.a.filter(x => !this.l.includes(x))) this.l.push(x); this.out.push(this.of(this.l));
+    }
+}

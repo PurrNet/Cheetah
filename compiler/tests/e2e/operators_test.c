@@ -11,6 +11,14 @@ PURR_TEST(operators_do_arithmetic)
     PURR_CHECK(world.Wallet.stretched == 6.0f);
 }
 
+PURR_TEST(operators_in_constants_and_defaults)
+{
+    purr_world_init(&world, 1.0f);
+    PURR_CHECK(world.Wallet.twice.cents == 500);
+    PURR_CHECK(world.Wallet.other.cents == 21);
+    PURR_CHECK(world.Wallet.fee.cents == 13);
+}
+
 PURR_TEST(operators_compare)
 {
     purr_world_init(&world, 1.0f);
