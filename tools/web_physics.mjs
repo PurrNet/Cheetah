@@ -43,7 +43,7 @@ const SHOWN = {
             Car: { of: "Car", purr: "Box3D.Car", read: ["speed"], own: ["steered", "meter", "rightHanded"] },
             CharacterController: {
                 of: "CharacterController", with: { capsule: "Capsule" }, only: { capsule: ["radius", "height", "offset"] },
-                read: ["velocity", "collisionFlags"], own: ["scale", "fallSpeed", "apart", "kept"],
+                read: ["velocity", "collisionFlags"], own: ["scale", "fallSpeed", "walkSpeed", "apart", "kept"],
             },
         },
         joints: {
