@@ -3,6 +3,8 @@ using System.Runtime.CompilerServices;
 // The runtime for game C# reaches what the runner keeps of an entity's GameObject, and is told as one starts and stops
 // showing an entity (PurrIdentities): this assembly doesn't reference the API the game's classes derive from
 [assembly: InternalsVisibleTo("PurrNet.Cheetah.Runtime.CSharp")]
+// The API reads and writes a packet's fields by their places (PurrFieldAt)
+[assembly: InternalsVisibleTo("PurrNet.Cheetah.Api")]
 // The editor's half says when the build's prefabs and scenes may have been written again (PurrRunner.MapSerial)
 [assembly: InternalsVisibleTo("PurrNet.Cheetah.Editor")]
 // The adapter to PurrNet's transports (Runtime/Transports, compiled where the project has PurrNet's package) says

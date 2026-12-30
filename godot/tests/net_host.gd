@@ -1,7 +1,7 @@
 ## Two machines in one match, on Godot's own UDP and this machine alone (127.0.0.1): this process opens the arena's
 ## match and starts a second Godot (net_client.gd) that finds it on the LAN, joins it and holds D. Each says what it saw: two bodies, one
 ## its own, the client's ticks confirmed by the server with no resync, and the client's body moving right on the host
-## as its player steers it there.
+## as its player steers it there. The packets the client sends beside the match come back to it alone.
 ## With `-- relay <node> <relay_local.mjs> <relay.mjs> <port>`, the same on Purr's own rooms (the runner's
 ## godot_network off): this process starts a relay on 127.0.0.1:<port> (PURR_RELAY names it, from run.cmake), opens a
 ## room once the relay takes connections, and the client joins the room's code.
@@ -61,6 +61,7 @@ func _initialize() -> void:
 	Session.player_joined.connect(func(p: int) -> void: told.append("joined %d of %d" % [p, Session.players.size()]))
 	Session.player_left.connect(func(p: int) -> void: told.append("left %d of %d" % [p, Session.players.size()]))
 	Session.room_changed.connect(func(room: String) -> void: told.append("room " + room))
+	Session.subscribe(NetPacket, func(sender: int, packet: NetPacket) -> void: Session.send_packet(packet, sender))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(RESULT))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(READY))
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))

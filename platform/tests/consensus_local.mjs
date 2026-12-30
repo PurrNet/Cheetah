@@ -34,6 +34,8 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 // relay takes no connection. kept: rooms whose name in `rooms` begins with one of these go on with nobody in them, as if somebody were.
 // tools: whether it passes on what development tools say to each other (0x1b, 0x90, 0x91), and has whoever joins ask with the
 // build most of its players say they run (0x1c), as a relay from before 2026-12-24 doesn't.
+// packets: whether it passes on what players' machines send each other beside the match (0x1f, 0x20, 0x94), as a relay from
+// before 2026-12-30 doesn't. `passed` counts those it did.
 // matches: the ones a studio's server made, by their IDs of 32 hex digits, each `{ players, build, over }`. A pass to one is
 // its room's name m_<ID>, the player's seat in two digits and a proof of 22 characters, which here is any.
 // udp: whether a ticket names the relay's UDP port as well, with createRelayUdp's options (relay_udp.mjs), or null.
@@ -45,7 +47,7 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 // A test changes any of them as it goes. `over` counts the players of each way in.
 export async function createConsensus(options = {}) {
     const lay = { projects: [], registered: null, unlinked: true, regions: ['local'], without: [], says: false, slow: [], away: {}, taken: 0, batches: true, sized: true, piece: 1200, warmup: 150, strays: Infinity,
-        redirect: null, down: false, kept: [], tools: true, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], lates: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0 };
+        redirect: null, down: false, kept: [], tools: true, packets: true, passed: 0, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], lates: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0 };
     const tickets = new Map();
 
     const relay = createServer((request, response) => response.writeHead(404).end());
@@ -203,7 +205,7 @@ export async function createConsensus(options = {}) {
         }
         lay.lates.push(hello.late);
         Object.assign(conn, { room, slot, came: room.came++, inputs: new Map(), live: false, lost: false, farewell: false, history: room.tick,
-            batches: lay.batches && hello.batch === 1, tools: lay.tools && hello.tools === 1, runs: null });
+            batches: lay.batches && hello.batch === 1, tools: lay.tools && hello.tools === 1, hears: lay.packets && hello.packets === 1 ? [] : null, runs: null });
         room.seats[slot] = conn;
         lay.over[conn.over]++;
         const token = Buffer.concat([Buffer.from([0x84]), Buffer.from(conn.token, 'hex'), Buffer.from(conn.batches ? [1] : [])]);
@@ -221,6 +223,7 @@ export async function createConsensus(options = {}) {
         if (lay.late) lay.late--;
         else conn.answer();
         if (conn.tools) sayTools(room);
+        if (conn.hears) conn.send(Buffer.from([0x94]));
         if (!room.tick) conn.live = 'next';
         if (room.timer) return;
         const began = performance.now() + lay.warmup; // As the relay's: the opener's first commands are in tick 0
@@ -287,6 +290,17 @@ export async function createConsensus(options = {}) {
             if (m.length < 3 || m.length > 1199 || !conn.tools || to === conn) return conn.close();
             lay.whispers++;
             if (to?.open && to.tools) to.send(Buffer.concat([Buffer.from([0x90, conn.slot]), m.subarray(2)]));
+        } else if (m[0] === 0x1f && conn.hears) {
+            if (m.length % 4 !== 1 || m.length > 129) return conn.close();
+            conn.hears = Array.from({ length: (m.length - 1) / 4 }, (_, i) => m.readUInt32LE(1 + 4 * i));
+        } else if (m[0] === 0x20 && conn.hears) {
+            if (m.length < 13 || m.length > 13 + 512) return conn.close();
+            const type = m.readUInt32LE(9), heard = Buffer.concat([Buffer.from([0x94, conn.slot]), m.subarray(9)]);
+            for (const to of conn.live === true ? room.seats : []) {
+                if (!to?.open || to === conn || to.live !== true || !to.hears?.includes(type) || !(m.readBigUInt64LE(1) >> BigInt(to.slot) & 1n)) continue;
+                lay.passed++;
+                to.send(heard);
+            }
         } else if (m[0] === 0x1c) { // One from before says nothing of either
             if (m.length !== 33) return conn.close();
             conn.runs = m.subarray(1).toString('hex');

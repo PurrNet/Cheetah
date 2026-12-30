@@ -149,6 +149,39 @@ static bool registers(const purr_unreal_api *purr, purr_unreal_match *m)
 // `bridge <purr_unreal> <game folder> room <project key> <region>` opens a Consensus room, its build registered as Unreal's
 // editor does it, and `... enter <code> <project key>` is another machine's (rooms.mjs), which stays when it leaves. Two run
 // with `... meet <code> <project key>` both open the room of that code, and are in one
+// The two machines of a room tell each other what they hear, as PurrPacketsTest.cpp's do: a note with a 1 to everyone and one
+// with a 4 to the other by its number, and with a 2 too once this one has heard both. A 64 goes to a list of no players
+static bool talks(const purr_unreal_api *purr, purr_unreal_match *m)
+{
+    const uint32_t note = purr->packet_type(m, "purrtest.remark", "{number:i32,words:text}");
+    if (!note || !purr->hear_packets(m, &note, 1)) return printf("     %s\n", purr->refused(m)), false;
+    uint8_t packet[] = {0, 0, 0, 0, 6, 'n', 'a', 't', 'i', 'v', 'e'}; // An int32, then its letters and how many they are
+    uint32_t heard = 0, other = 0, refused = 0, wrong = 0;
+    int after = 0;
+    for (int i = 0; i < 4000 && after < 20; i++) {
+        if (i % 4 == 0) { // Under the 60 of a type a second that go
+            const uint8_t too = (heard & 5u) == 5u ? 2 : 0;
+            packet[0] = (uint8_t)(1 | too);
+            refused += !purr->send_packet(m, note, NULL, 0, packet, sizeof packet);
+            packet[0] = (uint8_t)(4 | too);
+            if (other && i % 8) refused += !purr->send_packet(m, note, &other, 1, packet, sizeof packet);
+            packet[0] = 64;
+            if (i % 8 == 0) refused += !purr->send_packet(m, note, &other, 0, packet, sizeof packet);
+            after += too && (heard & 2u);
+        }
+        wait_frame(purr, m, NULL);
+        uint32_t sender, type, size;
+        for (const uint8_t *came; (came = purr->packet_next(m, &sender, &type, &size)) != NULL;) {
+            wrong += type != note || size < 6u || came[4] != size - 5u;
+            heard |= came[0];
+            other = sender;
+        }
+    }
+    const bool well = (heard & 7u) == 7u && !(heard & 64u) && !refused && !wrong && purr->hear_packets(m, NULL, 0);
+    if (!well) printf("     heard %u from %u, %u refused (%s), %u wrong\n", heard, other, refused, purr->refused(m), wrong);
+    return well;
+}
+
 static int rooms(const purr_unreal_api *purr, char **argv)
 {
     const bool opens = strcmp(argv[3], "room") == 0, meets = strcmp(argv[3], "meet") == 0;
@@ -187,6 +220,7 @@ static int rooms(const purr_unreal_api *purr, char **argv)
     uint32_t who[4] = {0};
     check(purr->players(m, who, 4) == 2 && who[0] < who[1] && (who[0] == s.player || who[1] == s.player), "both are said to be in it, in their order");
     check(counted(purr, m, &s), "and what it sends and receives a second is counted");
+    check(talks(purr, m), "they hear each other's packets, and none sent to a list of nobody");
     printf("both\n");
     fflush(stdout);
     if (!fgets(why, sizeof why, stdin)) return 1;

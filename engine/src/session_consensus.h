@@ -2132,6 +2132,60 @@ static void consensus_send_tools(purr_client *c)
     }
 }
 
+// ---- Packets ----
+
+// What a player's machine tells others' outside the match (purr_session_send_packet), which the room keeps none of
+// either. 0x1f: the types this machine hears. 0x20: the seats it's for, a bit each, its type and what it says, which comes
+// to those of them who hear the type as 0x94 with the sender's seat. A relay that passes them on says 0x94 alone first.
+static bool consensus_is_packet(const uint8_t *data, const uint32_t size)
+{
+    return size && data[0] == 0x94;
+}
+
+static bool consensus_hear_packet(purr_client *c, const uint8_t *data, const uint32_t size)
+{
+    if (size == 1u) { // The relay's own word, of each connection to it: it knows nothing yet of what this machine hears
+        c->relay_packets = true;
+        c->packets_said = 0;
+        return true;
+    }
+    purr_reader r = {data, size, 1, false};
+    const uint32_t from = purr_read_u8(&r), type = purr_read_u32(&r);
+    if (r.failed || from >= CONSENSUS_PLAYERS || size - r.at > PURR_PACKET_BYTES) return false;
+    if (c->welcomed && c->state == PURR_SESSION_CONNECTED) take_packet(c, (purr_player_id){from + 1u}, type, data + r.at, size - r.at);
+    return true;
+}
+
+static void consensus_say_packet_types(purr_client *c)
+{
+    const packet_port *port = c->packets;
+    if (!port || !c->relay_packets || !c->welcomed || c->state != PURR_SESSION_CONNECTED || c->packets_said == port->serial) return;
+    uint8_t data[1u + 4u * PURR_PACKET_TYPES];
+    purr_writer w = {data, sizeof data, 0, false, false};
+    purr_write_u8(&w, 0x1f);
+    for (uint32_t i = 0; i < port->type_count; i++) purr_write_u32(&w, port->types[i]);
+    send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
+    c->packets_said = port->serial;
+}
+
+static void consensus_send_packet(purr_client *c, const uint32_t type, const purr_player_id *to, const uint32_t count,
+                                  const uint8_t *bytes, const uint32_t size)
+{
+    uint64_t seats = to ? 0u : c->consensus->active;
+    for (uint32_t i = 0; to && i < count; i++) {
+        if (to[i].id && to[i].id <= CONSENSUS_PLAYERS) seats |= consensus_bit(to[i].id - 1u);
+    }
+    seats &= c->consensus->active & ~consensus_bit((uint32_t)c->player);
+    if (!seats) return;
+    uint8_t data[1u + 8u + 4u + PURR_PACKET_BYTES];
+    purr_writer w = {data, sizeof data, 0, false, false};
+    purr_write_u8(&w, 0x20);
+    purr_write_u64(&w, seats);
+    purr_write_u32(&w, type);
+    purr_write_bytes(&w, bytes, size);
+    send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
+}
+
 static bool consensus_receive(purr_client *c, const uint8_t *data, uint32_t size)
 {
     purr_reader r = {data, size, 0, false};
@@ -2307,9 +2361,9 @@ static void consensus_update(purr_client *c)
         if (!size) break;
         if (!purr_address_equal(from, c->desc.server)) continue;
         if (from.kind != PURR_ADDRESS_LOOPBACK) c->traffic.received += size;
-        if (size <= sizeof data && consensus_is_tools(data, size) && !room->piece_bytes) {
+        if (size <= sizeof data && (consensus_is_tools(data, size) || consensus_is_packet(data, size)) && !room->piece_bytes) {
             // Between any two messages of the match, whatever it waits for
-            if (!consensus_hear_tools(c, data, size)) {
+            if (!(data[0] == 0x94 ? consensus_hear_packet(c, data, size) : consensus_hear_tools(c, data, size))) {
                 consensus_invalid(c);
                 return;
             }

@@ -828,6 +828,35 @@ namespace PurrNet.Cheetah
         public static event global::System.Action<DisconnectReason, string> Disconnected { add => PlainCSharp.Disconnected += value; remove => PlainCSharp.Disconnected -= value; }
 
         /// <summary>
+        /// Sends a packet to every other player's machine that subscribes to <c>T</c>. Packets aren't part of the match
+        /// and can get lost: use a command for anything the match must know. A packet holds up to 512 bytes, and a
+        /// machine sends each type up to 60 times a second. Returns false if it can't be sent, with a warning that says
+        /// why.
+        /// </summary>
+        public static bool SendPacket<T>(T packet) where T : struct, IPacket => Packets.SendAll(packet);
+
+        /// <summary>
+        /// Sends a packet to one player, if their machine subscribes to <c>T</c>.
+        /// </summary>
+        public static bool SendPacket<T>(T packet, PlayerID player) where T : struct, IPacket => Packets.SendTo(packet, player);
+
+        /// <summary>
+        /// Sends a packet to these players, like a team. An empty list sends it to nobody.
+        /// </summary>
+        public static bool SendPacket<T>(T packet, global::System.Collections.Generic.IReadOnlyList<PlayerID> players) where T : struct, IPacket => Packets.SendTo(packet, players);
+
+        /// <summary>
+        /// Calls <c>handler</c> with each <c>T</c> another player sends to this machine, and who sent it. Subscribe in
+        /// <c>OnEnable</c> and unsubscribe in <c>OnDisable</c>. It keeps working in the next match.
+        /// </summary>
+        public static void Subscribe<T>(global::System.Action<PlayerID, T> handler) where T : struct, IPacket => Packets.Subscribe(handler);
+
+        /// <summary>
+        /// Stops calling <c>handler</c> for <c>T</c>.
+        /// </summary>
+        public static void Unsubscribe<T>(global::System.Action<PlayerID, T> handler) where T : struct, IPacket => Packets.Unsubscribe(handler);
+
+        /// <summary>
         /// Makes an area of a sharded world visible to this machine, wherever its player is, until
         /// <c>Session.Unwatch</c>.
         /// </summary>

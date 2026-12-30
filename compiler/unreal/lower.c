@@ -1292,6 +1292,7 @@ static const char *unreal_only(const str name)
         {"EndMatch", "write Match::Finish(), which ends the match for everyone"},
         {"KickPlayer", "the machine that runs the match sends players out, in its own code: send an event, and call UPurrMatch's KickPlayer in the ON(AVote, Local) method that hears it, where IsServer() says so"},
         {"BanPlayer", "the machine that runs the match sends players out, in its own code: send an event, and call UPurrMatch's BanPlayer in the ON(AVote, Local) method that hears it, where IsServer() says so"},
+        {"SendPacket", "every machine runs this code, so each would send one. Match::Send says an event on every machine, and none gets lost. A packet is this machine's own: send it from Tick, BeginPlay or an ON(AShot, Local) method"},
         {"HasAuthority", "every machine runs this code, and the server's is what counts: write what happens, with no branch for the server"},
         {"GetLocalRole", "every machine runs this code, and the server's is what counts: write what happens, with no branch for the server"},
         {"GetNetMode", "every machine runs this code, and the server's is what counts: write what happens, with no branch for the server"},
@@ -2926,6 +2927,14 @@ static value walker_call(lowering *l, const expr *call, const bool says)
     return made("", &t_void);
 }
 
+// Sent as an event is, and it's a packet
+static void packet_note(lowering *l, const type *t)
+{
+    if (t->kind == K_STRUCT && derives(&l->prog, t->of, "FMatchPacket"))
+        NOTE(l, STR_FMT " is a packet, which one machine sends others beside the match: SendPacket(Packet) of UPurrMatch, from Tick, BeginPlay or an ON(AShot, Local) method. "
+            "For what the match does on every machine, derive it from FMatchEvent", STR_ARG(t->of->name));
+}
+
 static value level_time(lowering *l, const expr *call);
 static value match_call(lowering *l, const expr *call, const str n)
 {
@@ -2961,6 +2970,7 @@ static value match_call(lowering *l, const expr *call, const str n)
         const value v = lower_expr(l, call->args.items[0]);
         if (v.type->kind != K_STRUCT || !v.type->of->is_event) {
             if (v.type->kind != K_BAD) SAY(l, call->at, "PUE0005: Match::Send sends an event, a USTRUCT that derives from FMatchEvent");
+            packet_note(l, v.type);
             return lost(l);
         }
         if (!v.type->of->sent_to_match) l->grew = true;
@@ -3830,6 +3840,19 @@ static bool asks_field(lowering *l, const expr *e, const decl *d, value *gives)
     return true;
 }
 
+// What only UPurrMatch has, however it's reached: GetGameInstance()->GetSubsystem<UPurrMatch>()->SendPacket(Ping), or by a
+// pointer kept to it. A class of the project's may have one by that name, which is called as any other
+static bool of_the_machines_match(lowering *l, const expr *e, const str n)
+{
+    if (!str_eq_c(n, "SendPacket") && !str_eq_c(n, "KickPlayer") && !str_eq_c(n, "BanPlayer")) return false;
+    for (int i = 0; i < l->prog.decls.count; i++)
+        for (int k = 0; k < l->prog.decls.items[i]->methods.count; k++)
+            if (str_eq(l->prog.decls.items[i]->methods.items[k]->name, n)) return false;
+    SAY(l, e->at, "PUE0002: simulated code can't call UPurrMatch's " STR_FMT, STR_ARG(n));
+    NOTE(l, "%s", unreal_only(n));
+    return true;
+}
+
 static value lower_call(lowering *l, const expr *e)
 {
     const expr *f = e->a;
@@ -3877,7 +3900,7 @@ static value lower_call(lowering *l, const expr *e)
         value rooted;
         if (tags_call(l, e, &rooted)) return rooted;
         if (root_call(l, e, f, &rooted)) return rooted;
-        if (only_shown(l, f->a, e->at, n)) return lost(l);
+        if (only_shown(l, f->a, e->at, n) || of_the_machines_match(l, e, n)) return lost(l);
         const bool had = l->captures;
         l->captures |= writes_twice(n) || (l->line != e && str_eq_c(n, "Add")) || may_refer(l, n) || (found_by_more(f->a) && moves_on(l, e)); // It writes where its map is more than once
         value on = is_find_all(f->a) ? every_one(l, f->a) : lower_expr(l, f->a);
@@ -3994,6 +4017,7 @@ static value lower_call(lowering *l, const expr *e)
                 const value sent = lower_expr(l, e->args.items[0]);
                 if (sent.type->kind != K_STRUCT || !sent.type->of->is_event) {
                     if (sent.type->kind != K_BAD) SAY(l, e->at, "PUE0005: Send sends an event, a USTRUCT that derives from FMatchEvent");
+                    packet_note(l, sent.type);
                     return lost(l);
                 }
                 if (!sent.type->of->sent_to_entity) l->grew = true;

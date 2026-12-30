@@ -520,6 +520,9 @@ PCS0506 `Session.RoomChanged` is for plain C#, such as a menu. In simulated code
 PCS0506 `Session.players` is for plain C#, such as a menu. In simulated code, write `[On<Events.PlayerJoined>] static void Joined(Events.PlayerJoined joined)`.
 PCS0506 `Session.OpenAsync` is for plain C#, such as a menu. In simulated code, call `Session.Open()`, and read `Session.room` in a [View] method.
 PCS0506 `Session.JoinAsync` is for plain C#, such as a menu. In simulated code, call `Session.Join(code)`, and handle `Events.Connected` and `Events.Disconnected` in `[On<T>, Local]` methods.
+PCS0506 `Session.SendPacket` is for plain C#, such as a menu. In simulated code, send an event for what the match must know, and send packets from a [View] method.
+PCS0506 `Session.Subscribe` is for plain C#, such as a menu. In simulated code, no packet arrives: hear them in this class's `OnEnable`.
+PCS0506 `Session.Unsubscribe` is for plain C#, such as a menu. In simulated code, no packet arrives: hear them in this class's `OnDisable`.
 
 # An entity a Spawn made, reached through another name before the tick ends (Spawner.cs)
 PCS0524 `kept` is `made`, which spawns at the end of the tick, so its fields can't be read and its methods can't be called here yet. Set fields here (`made.health = 50;`)

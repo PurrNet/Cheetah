@@ -388,6 +388,34 @@ namespace PurrNet.Cheetah
         }
 
         /// <summary>
+        /// Sends a packet to every other player's machine that subscribes to <typeparamref name="T"/>. Packets aren't part of
+        /// the match and can get lost: use a command for anything the match must know. A packet holds up to 512 bytes, and a
+        /// machine sends each type up to 60 times a second. Returns false if it can't be sent, with a warning that says why.
+        /// <code>Session.SendPacket(new VoiceFrame { Sequence = next++, Data = encoded });</code>
+        /// </summary>
+        public static bool SendPacket<T>(T packet) where T : struct, IPacket => Packets.SendAll(packet);
+
+        /// <summary>
+        /// Sends a packet to one player, if their machine subscribes to <typeparamref name="T"/>.
+        /// </summary>
+        public static bool SendPacket<T>(T packet, PlayerID player) where T : struct, IPacket => Packets.SendTo(packet, player);
+
+        /// <summary>
+        /// Sends a packet to these players, like a team. An empty list sends it to nobody.
+        /// </summary>
+        public static bool SendPacket<T>(T packet, IReadOnlyList<PlayerID> players) where T : struct, IPacket => Packets.SendTo(packet, players);
+
+        /// <summary>
+        /// Calls <paramref name="handler"/> with each <typeparamref name="T"/> another player sends to this machine, and who
+        /// sent it. Subscribe in <c>_EnterTree</c> and unsubscribe in <c>_ExitTree</c>. It keeps working in the next match.
+        /// <code>Session.Subscribe&lt;VoiceFrame&gt;((sender, frame) =&gt; Play(sender, frame.Data));</code>
+        /// </summary>
+        public static void Subscribe<T>(Action<PlayerID, T> handler) where T : struct, IPacket => Packets.Subscribe(handler);
+
+        /// <summary>Stops calling <paramref name="handler"/> for <typeparamref name="T"/>.</summary>
+        public static void Unsubscribe<T>(Action<PlayerID, T> handler) where T : struct, IPacket => Packets.Unsubscribe(handler);
+
+        /// <summary>
         /// Sets this player's input: the struct your simulated code reads as <c>in Aim aim</c>. The last value set is what
         /// every tick sends, so set it each frame, in <c>_Process</c>. A bool that was true in any frame since the last tick
         /// is true in the next one, so a short press is never lost. An <c>[Accumulate]</c> field is added to what was set of

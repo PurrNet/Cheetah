@@ -32,6 +32,7 @@
 #include "K2Node_MatchCommand.h"
 #include "K2Node_MatchEvent.h"
 #include "K2Node_MatchViewCall.h"
+#include "K2Node_PacketEvent.h"
 #include "K2Node_Self.h"
 #include "K2Node_Timeline.h"
 #include "K2Node_Variable.h"
@@ -179,7 +180,7 @@ void FPurrShownGraphs::Write()
 			{
 				const UK2Node_Event* Event = Cast<UK2Node_Event>(Node);
 				const bool bCalled = Node->IsA<UK2Node_CustomEvent>() && !UK2Node_MatchCommand::Of(Event) && !UK2Node_MatchViewCall::Of(Event); // It runs where it's called
-				if ((Event || Node->IsA<UK2Node_MatchEvent>()) && !bCalled && Node->IsNodeEnabled() && Owner.WhoRuns(Class, Node) == FPurrBlueprints::ERuns::Machine)
+				if ((Event || Node->IsA<UK2Node_MatchEvent>() || Node->IsA<UK2Node_PacketEvent>()) && !bCalled && Node->IsNodeEnabled() && Owner.WhoRuns(Class, Node) == FPurrBlueprints::ERuns::Machine)
 				{
 					Left.Add({ Class, Node, TitleOf(Node), Event && Event->GetFunctionName() == TEXT("ReceiveBeginPlay") });
 				}
@@ -303,7 +304,7 @@ FString FPurrShownGraphs::Ends(const TCHAR* Do) const
 // What an event's nodes, or a Timeline's own, read of others'
 void FPurrShownGraphs::Asks(const UEdGraphNode* From)
 {
-	for (const UEdGraphPin* Pin : From->IsA<UK2Node_Event>() || From->IsA<UK2Node_MatchEvent>() || From->IsA<UK2Node_Timeline>() ? From->Pins : TArray<UEdGraphPin*>())
+	for (const UEdGraphPin* Pin : From->IsA<UK2Node_Event>() || From->IsA<UK2Node_MatchEvent>() || From->IsA<UK2Node_PacketEvent>() || From->IsA<UK2Node_Timeline>() ? From->Pins : TArray<UEdGraphPin*>())
 	{
 		if (Pin->Direction == EGPD_Output && FPurrGraphWriter::IsExec(Pin))
 		{

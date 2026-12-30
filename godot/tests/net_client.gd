@@ -1,6 +1,7 @@
 ## The second machine of net_host.gd: finds the host on the LAN and joins it on Godot's UDP (or its room through the
 ## relay), holds D once its body is there, and
-## writes what it saw to user://net_client.json for the host to check.
+## writes what it saw to user://net_client.json for the host to check. Meanwhile it sends the host packets beside the match,
+## which come back to it.
 ## With `migrate` after `relay`: once it's playing it says so (user://net_client_ready), the host leaves, and this
 ## machine must take the match over (host migration, the demo's Project Settings > Cheetah > Host Migration): the server
 ## now, the same player, its body still there, ticks going on.
@@ -30,6 +31,9 @@ var joining: Session._Result     # how the join went, once Session.join_async sa
 var met := []                   # who was there as it did
 var left := []                  # who left since
 var told := []                  # what Session's other events said since it asked to join
+var sent := 0                   # the packets it sent beside the match, and the numbers of those that came back
+var back: Array[int] = []
+var wrong := []                 # ...with something else in them than it sent
 
 
 func _initialize() -> void:
@@ -102,8 +106,20 @@ func _process(_delta: float) -> bool:
 		runner.simulation.input_key(KEY_D, 0, true)
 		holding_since = Time.get_ticks_msec()
 		confirmed_at_hold = verified
+		Session.subscribe(NetPacket, _answered)
+	if holding_since >= 0 and ready_at < 0:
+		var packet := NetPacket.new()
+		packet.number = sent + 1
+		packet.sound.resize(120)
+		packet.sound.fill(packet.number % 256)
+		packet.body = mine[0]
+		if sent < 50 and Session.send_packet(packet):
+			sent += 1
 	# Two seconds of D held, with the server confirming ticks meanwhile
 	if holding_since >= 0 and Time.get_ticks_msec() - holding_since > 2000 and verified > confirmed_at_hold + 30:
+		# (one may be lost on its way, and those sent before the host's machine said what it hears go nowhere)
+		if back.is_empty() or not wrong.is_empty():
+			return _write(["sent the host %d packets, and %d came back, wrong ones %s" % [sent, back.size(), wrong]], runner)
 		if not migrate:
 			return _write([], runner)
 		if ready_at < 0:
@@ -136,6 +152,13 @@ func _join(address: String) -> void:
 	Session.player_left.connect(func(player: int) -> void: left.append(player))
 	joining = await Session.join_async(address)
 	met = Session.players
+
+
+func _answered(sender: int, packet: NetPacket) -> void:
+	back.append(packet.number)
+	if not sender in met or sender == Session._runner().status.player or packet.sound.size() != 120 or packet.sound[7] != packet.number % 256 \
+			or packet.body == null or not packet.body.is_owner or packet.number > sent:
+		wrong.append([sender, packet.number, packet.sound.size(), packet.body])
 
 
 func _gone(reason: int, message: String) -> void:

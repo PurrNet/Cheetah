@@ -59,6 +59,9 @@ public:
 	 */
 	int32 CopyAll(const purr_unreal_api& InApi, purr_unreal_match* InMatch, const UClass& Class, const UClass* Part, FName Field, const FArrayProperty& Into, void* To, TFunctionRef<bool(uint32, FTransform&)> Place, FString& Why);
 
+	/** Sets a pointer of this machine's own to what shows that entity: null where none does, or it's of another class. */
+	void PointAt(const FProperty& Property, void* To, const FPurrEntity& Entity);
+
 	/** A streamed level Unreal has shown: the next Update finds the Actors of its scene among Shown. */
 	void StreamShown(int32 Stream, const ULevel& Shown);
 	/** A level Unreal has shown, which may be a Level Instance's: the next Update finds the match's Actors that are in one there. */

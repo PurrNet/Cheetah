@@ -15,6 +15,7 @@
     <Compile Include="../../../unity/dev.purrnet.cheetah/Runtime/Api/**/*.cs" Link="Api/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="purr-cs" /> <!-- Cli/PacketsTest.cs -->
     <ProjectReference Include="../UnityStubs/UnityStubs.csproj" />
     <ProjectReference Include="../MathematicsStubs/MathematicsStubs.csproj" />
     <ProjectReference Include="../PurrNetStubs/PurrNetStubs.csproj" />

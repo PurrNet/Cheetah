@@ -135,7 +135,7 @@ static void look_at_session(void)
 
     // The match this machine is in: another than was told, or none. One that changes hands meanwhile is the same
     const purr_session_status s = purr_session_status_of(purr_run_session);
-    const uint64_t match = purr_session_data_generation(purr_run_session);
+    const uint64_t match = purr_session_generation(purr_run_session);
     const bool connected = s.client.state == PURR_SESSION_CONNECTED, moving = purr_session_changing_hands(purr_run_session);
     if (tells.in && ((!connected && !moving) || tells.connects != purr_run_connects)) {
         tells.in = false;
@@ -199,7 +199,7 @@ static session_ask ask_begin(const purr_session_request *request)
         .kind = request->kind,
         .gone = s.disconnects,
         .played = s.client.player.id != 0u,
-        .match = purr_session_data_generation(purr_run_session),
+        .match = purr_session_generation(purr_run_session),
         .port = request->port != PURR_PORT_UNSAID,
     };
 }

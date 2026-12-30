@@ -311,6 +311,16 @@ if(NOT PURR_WEB)
     set_tests_properties(purr_platform_embed_result PROPERTIES TIMEOUT 60)
 endif()
 
+# Packets between players' machines beside the match (purr_embed_send_packet)
+purr_add_game(purr_platform_embed_packets SOURCES tests/embed_packets.purr NAME game EMBED
+    HOST tests/embed_packets.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+target_include_directories(purr_platform_embed_packets PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_platform_embed_packets PRIVATE purr_platform)
+if(NOT PURR_WEB)
+    add_test(NAME purr_platform_embed_packets COMMAND purr_platform_embed_packets)
+    set_tests_properties(purr_platform_embed_packets PROPERTIES TIMEOUT 60)
+endif()
+
 # Every kind of value there is, read and written by its shape (purr_embed_shape, purr_view_writer)
 purr_add_game(purr_platform_embed_shapes SOURCES tests/embed_shapes.purr tests/embed_shapes.tprefab NAME game EMBED DEV
     HOST tests/embed_shapes.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")

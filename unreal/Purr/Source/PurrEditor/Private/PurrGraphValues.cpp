@@ -54,6 +54,7 @@
 #include "PurrGraphForms.h"
 #include "PurrNames.h"
 #include "PurrNodes.h"
+#include "PurrPacketNodes.h"
 #include "PurrWheel.h"
 #include "Simulated.h"
 #include "SourceCodeNavigation.h"
@@ -1044,6 +1045,7 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 	{
 		const FString Said = Name.ToString();
 		return Fail(Node, Of == UPurrInputNodes::StaticClass() ? TEXT("This machine sets its player's input: put Set Input in Event Tick, or after an input event. A simulated graph reads it from the Simulated Tick node that has the struct's name.")
+			: Of == UPurrPacketNodes::StaticClass() ? TEXT("Every machine runs this graph, so each would send one. Use Match Send for what everyone should see or hear, which never gets lost. A packet is this machine's own: put Send Packet in Event Tick, or after an input event.")
 			: Said.Contains(TEXT("SpawnActor")) ? TEXT("Spawn with Match Spawn, so every machine has it.")
 			: Said.Contains(TEXT("TimeDilation")) || Said == TEXT("SetGamePaused") ? TEXT("That's this machine's alone. Use Match Set Time Scale, which slows the match down on every machine: 0 pauses it and 1 is its normal speed.")
 			: Said == TEXT("HasAuthority") || Said == TEXT("IsServer") || Said == TEXT("IsDedicatedServer") || Said == TEXT("IsStandalone")

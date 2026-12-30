@@ -4,7 +4,8 @@
 #   cmake --preset release "-DPURR_GODOT=<Godot console executable>" [-DPURR_TEST_INSTALLATION=<folder>]
 #   purr_godot_lower: the lowering of GDScript to Purr against its fixtures (lower/), and Godot's 2D physics nodes and
 #     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, spawner_cases.gd, mesh_cases.gd, shapes_cases.gd, carried_cases.gd, pointed_cases.gd, rays_cases.gd, navigation_cases.gd, plain_scripts_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
-#     runs (workers_plain.gd), and what the packages say to a script outside simulated code (plain_calls.gd)
+#     runs (workers_plain.gd), what the packages say to a script outside simulated code (plain_calls.gd), and the packets of
+#     Session.send_packet as bytes and back (packets_cases.gd)
 #   purr_godot_first_open: a project opened in the editor for the first time with no purr on the machine: the addon
 #     fetches its purr, with no crash and no script error (first_open.mjs)
 #   purr_godot_fetch: the addon's fetch of its own purr against every fault of C10_fetch_faults, a build that waits for it, and

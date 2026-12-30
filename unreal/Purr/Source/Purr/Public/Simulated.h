@@ -85,6 +85,22 @@ struct FMatchEvent
 };
 
 /**
+ * What a packet derives from: what one player's machine tells others' outside the match, as a voice chat's sound. It may be
+ * lost, so nothing in the match may hang on it. Its UPROPERTYs are sent, but for Transient ones: 512 bytes at most.
+ *
+ * USTRUCT(BlueprintType) struct FVoiceFrame : public FMatchPacket { GENERATED_BODY()  UPROPERTY() TArray<uint8> Data; };
+ * Match->Subscribe<FVoiceFrame>(this, &UVoice::Heard);     // In BeginPlay: void Heard(FPlayerID Sender, const FVoiceFrame& Frame)
+ * Match->SendPacket(Frame);                                // To everyone else, or to a player or a TArray of them
+ *
+ * Match is this machine's own: GetGameInstance()->GetSubsystem<UPurrMatch>() (PurrMatch.h). Simulated code sends events.
+ */
+USTRUCT(BlueprintType)
+struct FMatchPacket
+{
+	GENERATED_BODY()
+};
+
+/**
  * What the game's own input derives from: what its player does, as this machine's code says it, where devices alone don't,
  * such as the way the camera looks. A game has one.
  *

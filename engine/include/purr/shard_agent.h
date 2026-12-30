@@ -60,7 +60,9 @@ uint32_t purr_shard_agent_tick(const purr_shard_agent *a);
 // PlayerID, u64 cookie); with DO_TARGETS, u32 count and each shard its ghosts
 // go to (u32 shard, u8 whether a region, 48 bytes its box); with DO_SAMPLE,
 // u32 every how many entities' positions to sample; with DO_HELD, u32 count
-// and each ghost of this shard's another holds (u32 holder, u64 birth, u64 lineage).
+// and each ghost of this shard's another holds (u32 holder, u64 birth, u64 lineage);
+// with DO_PACKETS, u32 size and other shards' players' packets (purr_server_hand_packets).
+// Those have a batch of their own only when there's more to do.
 //
 // Report: u32 PURR_SHARD_REPORT, u32 shard, u32 the last batch applied, u32
 // the shard's tick (as its journal numbers them), u32 messages handed the
@@ -76,7 +78,8 @@ uint32_t purr_shard_agent_tick(const purr_shard_agent *a);
 // sampled position (3 doubles); u8 and, if 1, u32 count and each entity it
 // owns (u64 key); u8 and, if 1, u32 count and each ghost it holds (u64 key,
 // u32 its shard); u8 and, if 1, its checkpoint: u32 the tick its journal goes
-// on from, u32 size and its packed world.
+// on from, u32 size and its packed world; then u32 size and the packets its
+// players sent since the last report (purr_server_carried_packets).
 
 #define PURR_SHARD_INSTRUCTIONS 0x4E495354u // "TSIN"
 #define PURR_SHARD_REPORT 0x50525354u       // "TSRP"
@@ -87,4 +90,5 @@ enum {
     PURR_SHARD_DO_TARGETS = 4,     // Where its ghosts go now
     PURR_SHARD_DO_SAMPLE = 8,      // Report where its entities are
     PURR_SHARD_DO_HELD = 16,       // Ghosts of its entities other shards hold
+    PURR_SHARD_DO_PACKETS = 32,    // Packets other shards' players sent, for its own
 };
