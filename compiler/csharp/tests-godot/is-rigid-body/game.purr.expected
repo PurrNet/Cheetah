@@ -1,0 +1,77 @@
+settings
+{
+    title = "Rigid bodies asked for";
+    tickRate = 60;
+}
+
+component Car
+{
+    int Hits;
+}
+
+component Crate
+{
+    int Hits;
+}
+
+component Hero
+{
+    int Hits;
+}
+
+component Lift
+{
+    int Hits;
+}
+
+scene Main { }
+
+component Magnet
+{
+    Entity Thing;
+    Entity<Crate> Held;
+    int Loose;
+    int Others;
+}
+
+event(EarlySpawned) Magnet_Setup(with Main)
+{
+    Spawn(Magnet, Box3D.Body);
+    Spawn(Crate, Box3D.Body, Godot.RigidBody3D);
+    Spawn(Car, Box3D.Body, Godot.RigidBody3D, Vehicles.Vehicle);
+    Spawn(Hero, Box3D.Body, Godot.Character3D);
+    Spawn(Lift, Box3D.Body);
+}
+
+event(Box3D.Touched t) Magnet_Pull(mut Magnet magnet, mut World world)
+{
+    var rb = t.other;
+    if (world.Has<Godot.RigidBody3D>(rb)) GodotPushOther3D(world, rb, float3(0, 1, 0));
+    if (!world.Has<Godot.RigidBody3D>(t.other)) magnet.Others += 1;
+}
+
+[Tick]
+system Magnet_Look(mut Magnet magnet, World world)
+{
+    magnet.Loose = 0;
+    if (world.Has<Godot.RigidBody3D>(magnet.Thing)) magnet.Loose += 1;
+    if (Magnet_Pushable(magnet.Thing)) magnet.Loose += 1;
+    if (world.Has<Godot.RigidBody3D>(magnet.Held)) magnet.Loose += 1;
+}
+
+bool Magnet_Pushable(Entity node) given (World world)
+{
+    return world.Has<Godot.RigidBody3D>(node);
+}
+
+// Which nodes are a RigidBody3D, frozen ones too
+namespace Godot
+{
+    component RigidBody3D { }
+}
+
+// Godot's ApplyCentralImpulse (ApplyCentralForce: a tick's worth) of another entity's body
+void GodotPushOther3D(mut World world, Entity other, float3 push)
+{
+    world.Edit<Box3D.Body>(other, body) { body.impulse += push; }
+}

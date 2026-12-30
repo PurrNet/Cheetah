@@ -1374,6 +1374,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	_mesh_fields.clear()
 	_mesh_files.clear()
 	_shapes_sized = PurrLowerShape.sizes(game_text)
+	_rigid = _rigid_asked(game_text)
 	_links = PurrLower.new()
 	_link_types = _node_field_types(game_text)
 	var settings := _settings_block(game_text)
@@ -1625,6 +1626,17 @@ static var _sharded := false   # the world is split between servers by place (`s
 static var _mesh_fields := {}
 static var _mesh_files := {}
 static var _navigation := PurrBuildNavigation.new()   # the NavigationRegion3Ds of the match's scenes
+static var _rigid := {}   # _rigid_asked of the game's code
+
+
+# What a rigid body has where the code asks `is RigidBody3D` or `is RigidBody2D` (Lowerer.Godot.Nodes.cs, GodotRigid),
+# for PurrLower._place
+static func _rigid_asked(game_text: String) -> Dictionary:
+	var asked := {}
+	for cls in ["RigidBody3D", "RigidBody2D"]:
+		if game_text.contains("    component %s { }" % cls):
+			asked[cls] = cls
+	return asked
 
 
 static func _writer() -> PurrLower:
@@ -1633,6 +1645,7 @@ static func _writer() -> PurrLower:
 	lower.mesh_files = _mesh_files
 	lower.navigation = _navigation
 	lower.shapes_sized = _shapes_sized
+	lower._body_tags = _rigid
 	lower.turns = _turns
 	lower.sharded = _sharded
 	lower.moves.gives = _gives

@@ -48,6 +48,7 @@ func _initialize() -> void:
 	_settings_3d()
 	_scene_pose()
 	_spawned_body()
+	_rigid_bodies()
 	_values_of_scenes()
 	_text_lines()
 	_lowest_numbers()
@@ -1426,6 +1427,41 @@ func _spawned_body() -> void:
 			and body.count("Box%s.%s {" % [dim, "Circle" if flat else "Sphere"]) == 1 and body.contains("Godot.ProcessMode { process_mode = 4 };"), text)
 		_check("...its class's component, and that of the one it extends", body.contains("        Game.Enemy;") and body.contains("        Game.Ghost { Fades = 4 };"), text)
 		_check("...and its second shape is beside it", text.count("Box%s.Part { of = this.root };" % dim) == 1 and text.contains("loose entity more_0"), text)
+		root.free()
+
+
+# Where the code asks `is RigidBody3D` or `is RigidBody2D` the bodies that are one say so, frozen ones and cars too, and no
+# character, platform or floor. In a game that doesn't ask none does
+func _rigid_bodies() -> void:
+	for flat in [false, true]:
+		var dim := "2D" if flat else "3D"
+		var root: Node = ClassDB.instantiate("Node" + dim)
+		for kind in ["RigidBody", "CharacterBody", "AnimatableBody", "StaticBody"] + ([] if flat else ["VehicleBody"]):
+			for frozen in [false, true] if kind == "RigidBody" else [false]:
+				var body: Node = ClassDB.instantiate(kind + dim)
+				body.name = "Frozen" if frozen else kind
+				if frozen:
+					body.freeze = true
+				if flat:
+					_shape(body, Vector2(10, 10))
+				else:
+					_shape_3d(body, BoxShape3D.new())
+				root.add_child(body)
+		var bake := PurrBuildCSharp.new()
+		var nodes := []
+		var fixed := []
+		bake._read_scene(root, {}, {}, [], nodes, fixed, [])
+		var all := nodes + fixed
+		var crate: Dictionary = all.filter(func(n: Dictionary) -> bool: return n.path == "RigidBody")[0]
+		var rigid := "Godot.RigidBody" + dim
+		for asks in ["namespace Godot\n{\n    component RigidBody%s { }\n}\n" % dim, ""]:
+			var made := _made("res://crate.tscn", flat, {"body": crate.body})
+			var text := bake._emit_scene_purr(asks, nodes, fixed, [], [made], [], dim.to_lower())
+			var its := all.filter(func(n: Dictionary) -> bool: return _body(n).has(rigid)).map(func(n: Dictionary) -> String: return n.path)
+			its.sort()
+			var said := "where the code asks" if asks != "" else "where it doesn't"
+			_check("the bodies that are a RigidBody%s say so %s" % [dim, said], all.size() == (5 if flat else 6) and its == ([] if asks == "" else ["Frozen", "RigidBody"] if flat else ["Frozen", "RigidBody", "VehicleBody"]), str(its))
+			_check("...and one in a scene code makes", text.get_slice("prefab Scene_crate", 1).get_slice("\n}", 0).contains(rigid) == (asks != ""), text)
 		root.free()
 
 

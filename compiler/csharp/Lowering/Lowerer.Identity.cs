@@ -856,6 +856,7 @@ namespace PurrNet.Cheetah.CSharp
                 bool hasChar2D = types.Any(t => t != null && IsGodotCharacter2D(t));
                 if (has3D) text += ", Box3D.Body";
                 if (has2D) text += ", Box2D.Body";
+                if (types.Select(GodotRigidClass).FirstOrDefault(GodotAsksRigid) is string rigid) text += ", " + GodotRigid(rigid);
                 if (types.Any(IsGodotCar)) text += ", Vehicles.Vehicle";
                 if (hasChar3D) text += ", Godot.Character3D";
                 if (hasChar2D) text += ", Godot.Character2D";

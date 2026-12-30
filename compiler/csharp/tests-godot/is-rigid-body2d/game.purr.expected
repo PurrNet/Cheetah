@@ -1,0 +1,40 @@
+settings
+{
+    title = "2D rigid bodies asked for";
+    tickRate = 60;
+}
+
+component Crate2D
+{
+    int Hits;
+}
+
+component Hero2D
+{
+    int Hits;
+}
+
+scene Main { }
+
+component Magnet2D
+{
+    int Loose;
+}
+
+event(EarlySpawned) Magnet2D_Setup(with Main)
+{
+    Spawn(Magnet2D, Box2D.Body);
+    Spawn(Crate2D, Box2D.Body, Godot.RigidBody2D);
+    Spawn(Hero2D, Box2D.Body, Godot.Character2D);
+}
+
+event(Box2D.Touched t) Rules_Pull(mut Magnet2D magnet, World world)
+{
+    if (world.Has<Godot.RigidBody2D>(t.other)) magnet.Loose += 1;
+}
+
+// Which nodes are a RigidBody2D, frozen ones too
+namespace Godot
+{
+    component RigidBody2D { }
+}
