@@ -622,6 +622,7 @@ var _levels: Array = []
 var _level := 0
 var _level_key := ""
 var _level_match := 0
+var _saved_loaded := false   # a saved match was loaded, and isn't shown yet
 ## The match's scenes changed to by this machine's own code (get_tree().change_scene_to_file outside the match), each
 ## said once
 var _hand_changed := {}
@@ -2716,19 +2717,29 @@ func _move_survivors(old: Node, root: Node) -> void:
 			_slot_home_parent[survivors[node]] = root
 
 
+# Whether this machine's code left the scene the match's nodes are in, for one of its own (a menu)
+func _left_the_level() -> bool:
+	return not is_instance_valid(_scene_shown) or not _scene_shown.is_inside_tree() \
+		or _scene_shown.is_queued_for_deletion() or _scene_shown != _scene_root
+
+
 # The match has a scene it didn't (get_tree().change_scene_to_file of simulated code, a reload, or a rollback past
-# one): a fresh copy of that level comes into Godot's tree, the old one goes, and a node of the old one that still stands
-# for an entity (one made in no scene's code) is kept, moved out from under it. The first copy is the scene Godot
-# started in. Another match (one joined, or started again) in the level already shown is shown in that copy: its plain
-# nodes stay as they are, and its own nodes show the new match.
+# one): the old level goes, a fresh copy of the new one comes into Godot's tree, and a node of the old one that still
+# stands for an entity (one made in no scene's code) is kept, moved out from under it. As where Godot changes the scene,
+# the old nodes are gone before the new ones wake: a node that asks in `_ready` whether there is another of it finds none.
+# The first copy is the scene Godot started in. Another match (one joined, or started again) in the level already shown is
+# shown in that copy: its plain nodes stay as they are, and its own nodes show the new match. One that this machine's code
+# left for a menu is shown no more: its next match, or a saved one, takes the menu's place.
 func _show_level(level: int, key: String) -> void:
 	var of_match := int(status.get("match", 0))
-	var another := _level_key == "" or of_match != _level_match
+	var another := _level_key == "" or of_match != _level_match or _saved_loaded
+	_saved_loaded = false
 	if (key == _level_key and not another) or level < 0 or level >= _levels.size():
 		return
+	var left := _level_key != "" and _left_the_level()   # (The first is where Godot started, whatever scene that is)
 	_level_key = key
 	_level_match = of_match
-	if another and level == _level and is_instance_valid(_scene_root):
+	if another and level == _level and is_instance_valid(_scene_root) and not left:
 		return
 	var path: String = _levels[level].get("path", "")
 	var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
@@ -2736,14 +2747,17 @@ func _show_level(level: int, key: String) -> void:
 		push_error("Purr: can't load %s, the scene the match changed to. Build the game again after moving or renaming a scene." % path)
 		return
 	var tree := get_tree()
-	var old := _scene_root
-	if old != null and is_instance_valid(old):
-		_move_survivors(old, tree.root)
+	var old: Node = tree.current_scene if left else _scene_root
 	var fresh := packed.instantiate()
+	if old != null and is_instance_valid(old) and old.is_inside_tree():
+		_move_survivors(old, tree.root)
+		if old.is_ancestor_of(self):
+			old.queue_free()   # with this runner, which is in the middle of a frame
+		else:
+			old.free()
+	# The current scene is the new one for its nodes' own `_ready`, as Godot has it (which takes one that is in the tree)
+	fresh.tree_entered.connect(func() -> void: tree.current_scene = fresh, CONNECT_ONE_SHOT)
 	tree.root.add_child(fresh)
-	tree.current_scene = fresh
-	if old != null and is_instance_valid(old) and old != fresh:
-		old.queue_free()
 	_level = level
 	_nested_local.clear()
 	_nested_order.clear()
@@ -4429,7 +4443,9 @@ func load_checkpoint(bytes: PackedByteArray) -> bool:
 	if simulation == null:
 		return false
 	var loaded: bool = simulation.load_checkpoint(bytes)
-	if not loaded:
+	if loaded:
+		_saved_loaded = true
+	else:
 		push_warning(simulation.last_error())
 	return loaded
 

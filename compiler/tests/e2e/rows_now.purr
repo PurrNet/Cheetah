@@ -61,4 +61,45 @@ void Calls(mut Life to) given (mut Lost lost, query (Life life) all)
         Calls(held);
     }
 }
-event(EarlySpawned) Go(with Main) { Spawn(Ball, Tag, Life); Spawn(Ball { hits = 3 }, Tag { n = 1 }, Life); }
+
+// ...and what a call changes in the middle of a line: in a condition, in what a loop goes through, beside the row
+component Dial { int n; Map<int, int> kept; }
+singleton Asked { int right; List<int> wrong; }
+void Same(int which, int got, int want) given (mut Asked asked)
+{
+    if (got == want) asked.right++;
+    else asked.wrong.Add(which);
+}
+int Up(mut Dial dial) { dial.n++; return dial.n; }
+bool To(mut Dial dial, int n) { dial.n = n; return true; }
+List<int> Three(mut Dial dial) { dial.n++; return [1, 2, 3]; }
+void Ask(mut Dial d) given (mut Asked asked, query (Dial dial) dials)
+{
+    foreach (var row in dials)
+    {
+        d.kept[7] = 70;
+        if (int.TryParse("9", out d.n)) Same(1, row.dial.n, 9);
+        Same(2, row.dial.n, 9);
+        if (!int.TryParse("no", out d.n)) Same(3, row.dial.n, 0);
+        if (d.kept.TryGet(7, out d.n)) Same(4, row.dial.n, 70);
+        Same(5, To(d, 3) && row.dial.n == 3 ? 1 : 0, 1);
+        Same(6, !To(d, 4) || row.dial.n != 4 ? 1 : 0, 0);
+        Same(7, row.dial.n * 100 + Up(d) * 10 + row.dial.n, 455);
+        int sum = Up(d) * 10 + row.dial.n;
+        Same(8, sum, 66);
+        Same(9, To(d, 8) ? row.dial.n : 0, 8);
+        while (Up(d) < 11) Same(10, row.dial.n, d.n);
+        Same(11, row.dial.n, 11);
+        switch (Up(d))
+        {
+            case 12: Same(12, row.dial.n, 12); break;
+            default: Same(13, 0, 1); break;
+        }
+        for (int i = 0; Up(d) < 15; i++) Same(14, row.dial.n, 13 + i);
+        foreach (var each in Three(d)) Same(15, row.dial.n + each, 16 + each);
+        Same(16, row.dial.n, 16);
+    }
+}
+[Tick] system Turns(mut Dial dial) { Ask(dial); }
+[Tick, After(Turns)] system Held(with Dial, mut World world) { world.Edit<Dial>(this, held) { Ask(held); } }
+event(EarlySpawned) Go(with Main) { Spawn(Ball, Tag, Life); Spawn(Ball { hits = 3 }, Tag { n = 1 }, Life); Spawn(Dial); }

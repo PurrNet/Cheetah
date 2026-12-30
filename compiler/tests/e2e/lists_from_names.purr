@@ -1,0 +1,52 @@
+// Lists, maps and arrays written out from names: each value in them has lists of its own, as a variable given one has
+
+struct Bag { int n; List<int> mods; }
+
+singleton Saw
+{
+    int added; int set; int fields; int taken; int mapped; int cleared; int array; int deep; int kept; int chosen;
+    List<List<int>> rows;
+}
+
+[Tick]
+system Written(mut Saw saw, Time time)
+{
+    if (time.tick != 0) return;
+    mut List<int> x = [1, 2, 3];
+    mut List<List<int>> rows = [x, x];
+    rows[0].Add(4);
+    saw.added = rows[0].count * 100 + rows[1].count * 10 + x.count;
+    rows[0][0] = 9;
+    saw.set = rows[0][0] * 100 + rows[1][0] * 10 + x[0];
+
+    mut var bag = Bag { mods = [1, 2, 3] };
+    mut List<Bag> bags = [bag, bag];
+    bags[0].mods[0] = 9;
+    saw.fields = bags[0].mods[0] * 100 + bags[1].mods[0] * 10 + bag.mods[0];
+    bags[0].mods.RemoveAt(0);
+    saw.taken = bags[0].mods.count * 100 + bags[1].mods.count * 10 + bag.mods.count;
+
+    mut Map<int, Bag> by = [0: bag, 1: bag];
+    by[0].mods[0] = 9;
+    saw.mapped = by[0].mods[0] * 100 + by[1].mods[0] * 10 + bag.mods[0];
+    by[0].mods.Clear();
+    saw.cleared = by[0].mods.count * 100 + by[1].mods.count * 10 + bag.mods.count;
+
+    mut Bag[2] two = [bag, bag];
+    two[0].mods[0] = 9;
+    saw.array = two[0].mods[0] * 100 + two[1].mods[0] * 10 + bag.mods[0];
+
+    mut List<List<Bag>> all = [bags, bags];
+    all[0][1].mods[0] = 7;
+    saw.deep = all[0][1].mods[0] * 100 + all[1][1].mods[0] * 10 + bags[1].mods[0];
+
+    saw.rows = [x, x];
+    saw.rows[0][0] = 9;
+    saw.kept = saw.rows[0][0] * 100 + saw.rows[1][0] * 10 + x[0];
+
+    mut List<List<int>> some = [time.tick == 0 ? x : [5]];
+    some[0].Add(4);
+    saw.chosen = some[0].count * 10 + x.count;
+}
+
+scene Main { }

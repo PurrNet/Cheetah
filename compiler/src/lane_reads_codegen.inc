@@ -705,6 +705,25 @@ static bool match_query_lanes(const gen *g, const stmt *s, const param *p, const
     return true;
 }
 
+// The lanes of component `comp` (<= 64 lanes) that `callee` can read of its read-only parameter `index`:
+// false when it reads all of them, or can't say.
+static bool callee_param_lanes(const gen *g, const decl *callee, const int index, const decl *comp, uint64_t *mask)
+{
+    if (g->opts->split_plumbing || !callee || callee->is_extern || callee->calls_c || !callee->body
+        || callee->is_async || callee->starts_tasks || callee->is_virtual || callee->is_override
+        || callee->replaced_by || callee->borrows_queries || cached_routine(g, callee)
+        || index < 0 || index >= callee->params.count) return false;
+    const param *p = &callee->params.items[index];
+    if (p->mode != PARAM_READ || p->type.kind != TY_COMPONENT || p->type.decl != comp || comp->is_local
+        || type_has_text(p->type) || type_has_list(p->type)) return false;
+    const int lanes = comp_lanes(comp), size = decl_layout(comp).size;
+    if (lanes <= 1 || lanes > 64 || size <= 0 || size > LANE_WRITES_MOST) return false;
+    lane_mask lm;
+    if (!reads_lane_mask(comp, code_reads(callee, index), &lm)) return false;
+    *mask = lm.w[0];
+    return true;
+}
+
 // Whether any view copies only some of component `d`'s lanes: then it has
 // the helpers that do (gen_component_access, gen_blend_helpers)
 static void lane_words_c(sb *o, const lane_mask *m, int lanes);

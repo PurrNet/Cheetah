@@ -8820,6 +8820,7 @@ static type check_task_owner_call(checker *c, expr *e)
     c->prog->asks_tasks = true;
     e->args.count = 1; // The name after the entity is task_fns now: no value for anything to work out
     e->call = CALL_TASKS;
+    for (int i = 0; !count && i < e->task_fns.count; i++) e->task_fns.items[i]->ended_by_name = true;
     return count ? T_INT_ : T_VOID_;
 }
 
@@ -13960,6 +13961,12 @@ static type check_await(checker *c, expr *e)
         return T_ERR;
     }
     if (task_waits_in_query(c, e)) return T_ERR;
+    if (t.kind != TY_VOID && t.kind != TY_ERROR && attribute_named(in_routine(c) ? c->method : c->system, "Coroutine")
+        && !(t.kind == TY_STRUCT && t.decl->task_handle && t.decl->task_value.kind == TY_VOID)) {
+        diag_error(e->at, "an 'await' in a [Coroutine] gives no value");
+        diag_note("await it in an async function without [Coroutine]");
+        return T_ERR;
+    }
     c->awaits++;
     if (c->grid_loops > 0) {
         diag_error(e->at, "a task can't wait inside a foreach over a grid");
@@ -20269,17 +20276,29 @@ static bool holds_list(const type t)
 
 static bool holds_text(const type t);
 
+typedef struct structs_been {
+    VEC(const decl *) all;
+} structs_been;
+
 // Whether a value of type `t` is or holds a map, a set or a grid, which a
 // command can't hold: in its fields, its structs, arrays and lists
-static bool holds_map_or_grid(const type t)
+static bool holds_map_or_grid_in(const type t, structs_been *been)
 {
     if (t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID) return true;
-    if (t.kind == TY_ARRAY || t.kind == TY_LIST) return holds_map_or_grid(t.decl->fields.items[0].type);
+    if (t.kind == TY_ARRAY || t.kind == TY_LIST) return holds_map_or_grid_in(t.decl->fields.items[0].type, been);
     if (t.kind != TY_STRUCT) return false;
+    for (int i = 0; i < been->all.count; i++) if (been->all.items[i] == t.decl) return false; // (A struct can have a list of its own kind)
+    vec_push(been->all, t.decl);
     for (int i = 0; i < t.decl->fields.count; i++) {
-        if (holds_map_or_grid(t.decl->fields.items[i].type)) return true;
+        if (holds_map_or_grid_in(t.decl->fields.items[i].type, been)) return true;
     }
     return false;
+}
+
+static bool holds_map_or_grid(const type t)
+{
+    structs_been been = {0};
+    return holds_map_or_grid_in(t, &been);
 }
 
 // Whether a value of type `t` holds a list a command can't: one whose elements
@@ -25203,15 +25222,16 @@ static void warn_unmatched_csharp(const program *prog, const decl *sys)
                          "scene has none until then");
 }
 
-// Whether an entity of a prefab that nothing makes would have what `sys` runs for, once code had added what it adds:
-// what's missing is a use of the prefab, which its author may be about to give it, and not a component
+// Whether an entity of a prefab that nothing makes would have what `sys` runs for, once code had added what it adds and
+// taken what it takes (an object saved off, turned on later): what's missing is a use of the prefab, which its author
+// may be about to give it, and not a component
 static bool runs_for_idle_prefab(const program *prog, const decl *sys)
 {
     if (sys->entity_local) return false;
     comp_mask given = prog->owner ? mask_or(prog->added_mask, bit(prog->owner)) : prog->added_mask;
     for (int i = 0; i < prog->idle_prefabs.count; i++) {
         const comp_mask has = prog->idle_prefabs.items[i];
-        if (mask_subset(sys->need_mask, mask_or(has, given)) && !mask_intersects(has, sys->without_mask)) return true;
+        if (mask_subset(sys->need_mask, mask_or(has, given)) && !mask_intersects(mask_andnot(has, prog->removed_mask), sys->without_mask)) return true;
     }
     return false;
 }
@@ -26030,6 +26050,13 @@ static void check_attributes(checker *c)
                 continue;
             }
             if (str_eq_c(attr->name, "Made")) continue; // Read before the calls merge
+            // On an async function a front end wrote of an engine's coroutine: each `await` in it takes a tick at least
+            // (gen_wait_a_tick), where one of Purr's own goes on at once past what is done
+            if (str_eq_c(attr->name, "Coroutine")) {
+                if (attr->values.count || attr->args.count) diag_error(attr->at, "Coroutine takes no arguments: '[Coroutine]'");
+                if (!d->is_async || (d->kind != DECL_FUNCTION && !d->is_handler)) diag_error(attr->at, "put [Coroutine] on an async function or handler");
+                continue;
+            }
             if (str_eq_c(attr->name, "SceneContainer")) {
                 if (attr->values.count || attr->args.count)
                     diag_error(attr->at, "'" STR_FMT "' takes no arguments", STR_ARG(attr->name));
@@ -27208,6 +27235,8 @@ static void settle_c_lends(const checker *c)
 //   wherever its handle says (client_state_codegen.inc).
 // Two owners whose names make the same id share that heap, and so do those
 // with id 0: systems that change either's wait for each other.
+// Which owners have a heap for each run is worked out later, once it's settled
+// which systems' rows are independent (settle_heap_runs in parallel.c).
 static void assign_heaps(checker *c)
 {
     program *prog = c->prog;
@@ -27235,18 +27264,6 @@ static void assign_heaps(checker *c)
             for (int k = 0; k < d->qualified.len; k++) h = (h ^ (uint8_t)d->qualified.ptr[k]) * 16777619u;
             d->heap_id = (uint16_t)(1u + (h ^ h >> 16) % (PURR_HEAP_IDS - 1u));
             taken[d->heap_id] = true;
-        }
-    }
-    // The owners a system changes in runs: what code makes in their memory goes in the heap of the run it is on
-    for (int l = 0; l < 3; l++) {
-        for (int i = 0; i < counts[l]; i++) lists[l][i]->heap_runs = false;
-    }
-    for (int i = 0; i < prog->systems.count; i++) {
-        const decl *sys = prog->systems.items[i];
-        if (!system_heap_runs(sys)) continue;
-        // (NULL, the match's own heap: the visibility groups its rows log, system_logs_groups; it has no runs)
-        for (int k = 0; k < sys->heap_owners.count; k++) {
-            if (sys->heap_owners.items[k]) sys->heap_owners.items[k]->heap_runs = true;
         }
     }
     prog->heap_ids.count = 0;
@@ -28741,15 +28758,6 @@ bool check(program *prog)
     for (int i = 0; i < prog->asset_refs.count; i++) order_struct(prog, prog->asset_refs.items[i]);
     check_sends(&c);
     check_task_registry_calls(&c);
-    for (bool changed = true; changed;) {
-        changed = false;
-        for (int i = 0; i < c.calls.count; i++) {
-            const call_site *site = &c.calls.items[i];
-            if (!(site->from->is_async || site->from->task_cpu) || site->to->is_extern
-                || site->to->is_async || site->to->is_worker || site->to->task_cpu) continue;
-            site->to->task_cpu = changed = true;
-        }
-    }
     settle_heap_passes(&c);
     settle_task_local_fields(&c); // A task's world, from what it does with its components' local fields
     check_acts(&c);
@@ -28850,6 +28858,10 @@ bool check(program *prog)
         }
     }
     check_task_registry_calls(&c);
+    for (int i = 0; i < prog->decls.count; i++) {
+        decl *d = prog->decls.items[i];
+        d->waits_each = d->is_async && attribute_named(d, "Coroutine"); // Said of where it can't be: check_attributes
+    }
     if (prog->shards && prog->task_slots[0]) {
         loc at = {1, 1, 0};
         for (int i = 0; i < prog->decls.count; i++) {

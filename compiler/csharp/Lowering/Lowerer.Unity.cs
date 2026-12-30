@@ -416,7 +416,8 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // ...and one that stands for C# the developer wrote, by which purrc names what it gives (LineMap):
-        // `GetComponent<Collider>()`, `Collider.enabled`, `.transform.root` of what it is handed, a struct's field `RaycastHit.transform`
+        // `GetComponent<Collider>()`, `Collider.enabled`, `.transform.root` of what it is handed, `.` for just that, a struct's
+        // field `RaycastHit.transform`
         readonly SortedDictionary<string, string> saidNames = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
         string Use(string name, string code, string said)
