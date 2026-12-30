@@ -2552,6 +2552,7 @@ purr_e2e_test(structs)
 purr_e2e_test(methods)
 purr_e2e_test(overloads) # Default values, named arguments, and functions, methods and systems that share a name
 purr_e2e_test(overloads_extern SOURCES e2e/overloads_extern.purr e2e/overloads_extern_c.c) # ...and C functions, which have neither
+purr_e2e_test(overload_picks SOURCES e2e/overload_picks.purr e2e/overload_picks_c.c) # Which of them a call means, as C# picks
 # virtual and override: a package's overrides of the game's code, and the game's of the package's. What only
 # replaced code spawned is in no archetype, so the system that needs it matches nothing
 purr_e2e_test(overrides SOURCES e2e/overrides/game.purr PACKAGES Expansion e2e/overrides/Expansion/expansion.purr

@@ -1049,7 +1049,7 @@ static bool same_package(const decl *a, const decl *b);
 // handlers are systems), and frags and verts.
 static bool same_name_kind(const decl *a, const decl *b)
 {
-    // A generic function and a plain one can share a name: the plain one wins where both take the arguments
+    // A generic function and a plain one can share a name: the plain one wins where both take the arguments as well
     const bool fa = a->kind == DECL_FUNCTION || a->kind == DECL_GENERIC, fb = b->kind == DECL_FUNCTION || b->kind == DECL_GENERIC;
     if (fa && fb) return true;
     return a->kind == b->kind && a->kind == DECL_SYSTEM;
@@ -5866,41 +5866,91 @@ static bool arg_fits(const expr *arg, const param *p)
     return inner.kind == TY_BYTE && t.kind == TY_INT && fold_int(arg, &value) && value >= 0 && value <= 255;
 }
 
+static bool infer_type(const decl *g, const type_ref *pattern, type actual, type *bound, bool *set, int *clash);
+
+// Whether a value of type `from` goes where a `to` does by itself, as C# has it for the types two functions take: an int? where
+// a float? does, though no T? converts to another here, and a long where a float does
+static bool converts_to(const type from, const type to)
+{
+    if (type_assignable(to, from)) return true;
+    if (from.kind == TY_OPTIONAL && to.kind == TY_OPTIONAL) return converts_to(wrapped_value(from), wrapped_value(to));
+    return from.kind == TY_LONG && to.kind == TY_FLOAT;
+}
+
 // C#'s better conversion: which of two parameter types an argument goes to
 // better. Its own type is better than one it converts to, and of two it
 // converts to, the one that converts to the other (an int over a float, for a
-// byte). 1: `a`, -1: `b`, 0: neither.
+// byte, and an int? over a float?, for an int). 1: `a`, -1: `b`, 0: neither.
 static int better_conversion(const expr *arg, const type a, const type b)
 {
     if (same_type(a, b) || untyped_arg(arg) || arg->type.kind == TY_ERROR || a.kind == TY_ERROR || b.kind == TY_ERROR) return 0;
     const bool exact_a = same_type(a, arg->type);
     const bool exact_b = same_type(b, arg->type);
     if (exact_a != exact_b) return exact_a ? 1 : -1;
-    const bool a_to_b = type_assignable(b, a);
-    const bool b_to_a = type_assignable(a, b);
+    const bool a_to_b = converts_to(a, b);
+    const bool b_to_a = converts_to(b, a);
     if (a_to_b != b_to_a) return a_to_b ? 1 : -1;
     return 0;
 }
 
+// ...and where that's neither: a value goes better to a T? of its own type than to a type it's converted to. C# calls those two the
+// same, so this only picks where nothing of C#'s does
+static int better_wrap(const expr *arg, const type a, const type b)
+{
+    if (untyped_arg(arg)) return 0;
+    const bool own_a = a.kind == TY_OPTIONAL && same_type(wrapped_value(a), arg->type);
+    const bool own_b = b.kind == TY_OPTIONAL && same_type(wrapped_value(b), arg->type);
+    return own_a - own_b;
+}
+
+// Whether C# would find the types of generic instantiation `m` from the arguments too: it learns nothing of a T? from a value that isn't
+// one, which says its T here
+static bool types_said(const expr *e, const decl *m, const int *param_of)
+{
+    const decl *g = m->generic_of;
+    const int n = g->type_params.count;
+    if (e->type_args.count > 0) return true;
+    type *bound = arena_alloc(sizeof(type) * (size_t)n);
+    bool *set = arena_alloc(sizeof(bool) * (size_t)n);
+    for (int k = 0; k < n; k++) set[k] = false;
+    for (int i = 0; i < e->args.count; i++) {
+        const expr *arg = e->args.items[i];
+        const type_ref *pattern = m->params.items[param_of[i]].type_ref;
+        if (arg->is_out || untyped_arg(arg) || (pattern && pattern->optional && arg->type.kind != TY_OPTIONAL)) continue;
+        int clash = -1;
+        infer_type(g, pattern, arg->type, bound, set, &clash);
+    }
+    for (int k = 0; k < n; k++) if (!set[k]) return false;
+    return true;
+}
+
 // C#'s better function: `a` is, for a call, when no argument goes to it worse
-// than to `b` and one goes better; and when they're the same for every
-// argument, when the call wrote all of `a`'s parameters and `b` fills
-// defaults in. 1: `a`, -1: `b`, 0: neither.
+// than to `b` and one goes better; when that's neither, when the call wrote
+// all of `a`'s parameters and `b` fills defaults in; and then when `a` is
+// plain and `b` generic. 1: `a`, -1: `b`, 0: neither.
 static int better_candidate(const expr *e, const decl *a, const int *a_param, const decl *b, const int *b_param)
 {
+    const int plain = (b->generic_of != NULL) - (a->generic_of != NULL);
+    if (plain && !types_said(e, plain > 0 ? b : a, plain > 0 ? b_param : a_param)) return plain;
     bool a_better = false;
     bool b_better = false;
+    int wrap_a = 0, wrap_b = 0;
     for (int i = 0; i < e->args.count; i++) {
-        const int r = better_conversion(e->args.items[i], a->params.items[a_param[i]].type, b->params.items[b_param[i]].type);
+        const type to_a = a->params.items[a_param[i]].type, to_b = b->params.items[b_param[i]].type;
+        const int r = better_conversion(e->args.items[i], to_a, to_b), wrap = better_wrap(e->args.items[i], to_a, to_b);
         a_better |= r > 0;
         b_better |= r < 0;
+        wrap_a += wrap > 0;
+        wrap_b += wrap < 0;
     }
     if (a_better != b_better) return a_better ? 1 : -1;
-    if (a_better) return 0;
-    const bool a_whole = arg_params(a) - given_left(e, a) == e->args.count;
-    const bool b_whole = arg_params(b) - given_left(e, b) == e->args.count;
-    if (a_whole != b_whole) return a_whole ? 1 : -1;
-    return 0;
+    if (!a_better) {
+        const bool a_whole = arg_params(a) - given_left(e, a) == e->args.count;
+        const bool b_whole = arg_params(b) - given_left(e, b) == e->args.count;
+        if (a_whole != b_whole) return a_whole ? 1 : -1;
+    }
+    if (plain) return plain;
+    return a_better || !wrap_a == !wrap_b ? 0 : wrap_a ? 1 : -1;
 }
 
 // A function or method as its declaration writes its parameters: "Damage(float
@@ -5968,18 +6018,23 @@ static bool type_rules_met(const checker *c, const decl *g, const type *args, lo
 #define GENERIC_DEPTH 8 // Instantiations made by instantiations, one inside another: more is an endless chain
 
 // What a type argument can be: what a list's element can (the proposal's rule), as a value.
-static bool type_arg_ok(const type t, const loc at, const str param)
+static bool type_arg_fits(const type t)
 {
     switch (t.kind) {
-    case TY_ERROR: return false;
-    case TY_VOID: case TY_OPTIONAL: case TY_FAILABLE: case TY_GRID: case TY_COMPONENT: case TY_SINGLETON: case TY_INPUT:
-    case TY_RECORD: case TY_EVENT: case TY_WORLD: case TY_QUERY: case TY_ACTION: case TY_RESIDENT:
-        diag_error(at, "'" STR_FMT "' can't be %s. A type argument must be a value that a list can hold",
-                   STR_ARG(param), type_name(t));
-        if (t.kind == TY_COMPONENT) diag_note("use a struct with the same fields");
-        return false;
+    case TY_ERROR: case TY_VOID: case TY_OPTIONAL: case TY_FAILABLE: case TY_GRID: case TY_COMPONENT: case TY_SINGLETON:
+    case TY_INPUT: case TY_RECORD: case TY_EVENT: case TY_WORLD: case TY_QUERY: case TY_ACTION: case TY_RESIDENT: return false;
     default: return true;
     }
+}
+
+// ...and saying so where it isn't one
+static bool type_arg_ok(const type t, const loc at, const str param)
+{
+    if (type_arg_fits(t)) return true;
+    if (t.kind == TY_ERROR) return false;
+    diag_error(at, "'" STR_FMT "' can't be %s. A type argument must be a value that a list can hold", STR_ARG(param), type_name(t));
+    if (t.kind == TY_COMPONENT) diag_note("use a struct with the same fields");
+    return false;
 }
 
 // Binds the type parameters `pattern` names to what `actual` has in their
@@ -6264,7 +6319,7 @@ static decl *instantiate_for_call(checker *c, const expr *e, decl *g, const bool
     }
     for (int k = 0; k < n; k++) {
         if (set[k]) {
-            if (!type_arg_ok(bound[k], e->at, g->type_params.items[k])) return NULL;
+            if (!(loud ? type_arg_ok(bound[k], e->at, g->type_params.items[k]) : type_arg_fits(bound[k]))) return NULL;
             continue;
         }
         if (loud) {
@@ -6732,9 +6787,7 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         bool wins = true;
         for (int j = 0; j < same.count && wins; j++) {
             if (j == k || !fits[j]) continue;
-            const bool k_generic = same.items[k]->generic_of != NULL, j_generic = same.items[j]->generic_of != NULL;
-            wins = k_generic != j_generic ? !k_generic // A plain function wins over a generic, as in C#
-                                          : better_candidate(e, same.items[k], param_of[k], same.items[j], param_of[j]) > 0;
+            wins = better_candidate(e, same.items[k], param_of[k], same.items[j], param_of[j]) > 0;
         }
         if (wins) best = k;
     }
