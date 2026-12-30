@@ -72,7 +72,8 @@ system Spikes__turns(mut Spikes spikes, mut World world)
     spikes.seen += Spikes_first_of(spikes.near.count, Enemy_as(world, Godot.PopBack_Entity(spikes.near)));
     spikes.last = (spikes.seen > 3 ? default : (Boss_as(world, Spikes_nearest())));
     Entity other = Boss_as(world, ((spikes.near.count == 0) ? default : spikes.near[0]));
-    if (spikes.seen == 1 && world.Exists((Boss_as(world, Spikes_nearest()))))
+    int matched_43 = spikes.seen;
+    if (matched_43 == 1 && world.Exists((Boss_as(world, Spikes_nearest()))))
     {
         spikes.seen = 100;
     }

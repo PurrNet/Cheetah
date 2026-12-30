@@ -37,7 +37,8 @@ system Pad__push(Pad pad, Box2D.Body body, Time time, mut World world)
     world.Edit<Box2D.Body>(pad.ball, edited) { var push = float2(1, 0); var at = float2(0, 8); edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x; }
     { var given0 = world.Get<Box2D.Body>(pad.ball).velocity; world.Edit<Box2D.Body>(pad.ball, edited) { edited.impulse += given0; } }
     world.Edit<Box2D.Body>(pad.ball, edited) { edited.impulse += (float2(200, 0)) * time.dt; }
-    { var given1 = Godot.LocalPositionOf2D(world, pad.ball) - body.position; world.Edit<Box2D.Body>(pad.ball, edited) { var push = (float2(5, 0)) * time.dt; var at = given1; edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x; } }
+    mut float2 at__28_48 = Godot.LocalPositionOf2D(world, pad.ball) - body.position;
+    world.Edit<Box2D.Body>(pad.ball, edited) { var push = (float2(5, 0)) * time.dt; var at = at__28_48; edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x; }
     world.Edit<Box2D.Body>(pad.ball, edited) { edited.turn += (3.0) * time.dt; }
     world.Edit<Box2D.Body>(pad.ball, edited) { edited.turn += 2.0; }
 }
