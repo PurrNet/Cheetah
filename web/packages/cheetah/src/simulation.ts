@@ -144,7 +144,10 @@ export interface LoadOptions {
     readonly hosting?: HostingMode;
     /** Where a Consensus room opens, like "france". Default: the region that answers first. */
     readonly region?: string;
-    /** Send multiplayer input changes until confirmed and refresh every 60 ticks. Default: false. */
+    /**
+     * Send changes until confirmed. After 60 ticks without sending input, repeat the current input
+     * until confirmed. Consensus also sends the input once with each checkpoint hash. Default: false.
+     */
     readonly changesOnly?: boolean;
     /**
      * How this page joins a Consensus match that's under way, over the game's own setting (`purr({ lateJoiners })` in the

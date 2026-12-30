@@ -1018,7 +1018,8 @@ typedef struct purr_client_desc {
     // world at that tick lacked, and for the handlers that hear confirmed
     // ticks, those its last confirmed world lacked.
     purr_event_log *events;
-    bool changes_only; // Omit repeated inputs once the server confirms them
+    // Send changes until confirmed. After 60 ticks without sending input, repeat it until confirmed.
+    bool changes_only;
 } purr_client_desc;
 
 typedef struct purr_client_status {
@@ -1202,7 +1203,8 @@ typedef struct purr_session_desc {
     // Nothing without a leading thread, in a sharded match, or in a match another machine runs.
     // purr_session_set_alongside changes it between updates.
     bool alongside;
-    // Send input changes until confirmed. Refresh every 60 ticks, with the match hash in Consensus.
+    // Send changes until confirmed. After 60 ticks without sending input, repeat the current input
+    // until confirmed. Consensus also sends the input once with each checkpoint hash.
     bool changes_only;
 } purr_session_desc;
 

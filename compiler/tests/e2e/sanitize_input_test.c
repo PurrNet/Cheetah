@@ -478,7 +478,7 @@ static void hold_count(const uint32_t slot, const uint32_t tick, Controls *in)
     if (slot) return;
     // Sanitize doubles the count. A brief release can still be on its way when the player presses again.
     in->count = tick >= 350u && tick != 700u;
-    if (tick >= 710u && tick < 730u) in->extra = (int32_t)tick; // Changing every tick across a report
+    if (tick >= 710u && tick < 730u) in->extra = (int32_t)tick; // Changing every tick between checkpoints
 #ifdef MOVES
     in->steps = tick >= 750u && tick < 760u;
     in->autoStep = tick >= 800u && tick < 810u;
@@ -490,7 +490,7 @@ static bool late_press_and_refresh(const uint32_t slot, const uint32_t tick)
     return !slot && ((tick >= 350u && tick < 355u) || (tick >= 900u && tick < 910u));
 }
 
-PURR_TEST(consensus_changes_only_reports_every_60_ticks_and_retries_late_inputs)
+PURR_TEST(consensus_changes_only_pairs_inputs_with_checkpoint_hashes_and_retries_late_inputs)
 {
     open_room(0, hold_count, late_press_and_refresh);
     enter_with(0, false, true);
@@ -498,43 +498,46 @@ PURR_TEST(consensus_changes_only_reports_every_60_ticks_and_retries_late_inputs)
     play_to(610);
     PURR_CHECK(room.world_tick == 600);
     enter_with(2, true, true);
-    play_to(960);
+    play_to(990);
     const peer *p = &room.peers[0];
     PURR_CHECK(p->sent_at[0]);
-    uint32_t idle = 0, held = 0;
+    uint32_t last = 0, checkpoint = 0;
     for (uint32_t t = 0; t < room.tick; t++) {
         PURR_CHECK(room.peers[1].sent_at[t] && room.peers[1].said[t]);
         PURR_CHECK(room.peers[1].hashes[t] == room.hashes[t]);
-        PURR_CHECK((p->said[t] != 0) == ((t + 1u) % 60u == 0));
+        PURR_CHECK((p->said[t] != 0) == ((t + 1u) % CHECKPOINT == 0));
         if (p->said[t]) {
             PURR_CHECK(p->hashes[t] == room.hashes[t]);
-            // A current input in the same update, even when another input is due every tick.
+            // The checkpoint hash and a current input go in the same update.
             uint32_t next = t + 1u;
             while (next < TICKS && p->sent_at[next] != p->said[t]) next++;
-            PURR_CHECK(next < TICKS);
+            PURR_REQUIRE(next < TICKS);
+            checkpoint = next;
         }
-        if (t >= 20u && t < 340u && p->sent_at[t]) idle++;
-        if (t >= 380u && t < 680u && p->sent_at[t]) held++;
+        // Confirmed idle and held inputs go again 60 ticks after the last send, including retries.
+        if (p->sent_at[t]) {
+            if ((t < 350u || (t >= 380u && t < 700u)) && t != checkpoint && t > last + 1u)
+                PURR_CHECK(t == last + 60u && p->sent_at[t + 1u]);
+            last = t;
+        }
+        PURR_CHECK(t - last < 60u);
+        if (t >= 710u && t < 730u) PURR_CHECK(p->sent_at[t]);
     }
-    PURR_CHECK(idle == 5 && held == 5); // No repeats for timely reports
+
     PURR_CHECK(room.peers[2].said[899] && room.peers[2].hashes[899] == room.hashes[899]);
     // Frame 10 closes tick 0. Every sample up to the frame closing 355 must go, even after the first miss.
     for (uint32_t t = 350; t <= 355; t++) PURR_CHECK(p->sent_at[t]);
     PURR_CHECK(p->sent_at[356] && p->sent_at[356] < 365);
     PURR_CHECK(p->sent_at[700] && p->sent_at[701] && p->sent_at[702]);
-    // The refresh sent with report 899 misses. Once the client hears that, every successive tick
-    // gets an input until it hears that 910 made it. No extra hashes go with the retries.
-    uint32_t missed = 0;
-    for (uint32_t t = 900; t < 910; t++) {
-        if (missed >= 2) PURR_CHECK(p->sent_at[t]); // The refresh and its first retry already went
-        if (p->sent_at[t]) missed++;
-    }
-    PURR_CHECK(missed > 2 && p->sizes[910] && p->sizes[911] && !p->sent_at[929]);
+    // The checkpoint alone never needs confirmation, even when late. It resets the idle timer.
+    PURR_REQUIRE(checkpoint >= 900u && checkpoint < 910u && !p->sizes[checkpoint]);
+    for (uint32_t t = checkpoint + 1u; t < checkpoint + 60u; t++) PURR_CHECK(!p->sent_at[t]);
+    PURR_CHECK(p->sent_at[checkpoint + 60u] && p->sent_at[checkpoint + 61u]);
     const purr_client_status status = purr_session_status_of(p->s).client;
-    PURR_CHECK(status.late_ticks == 5 + missed && !status.inputs_late);
+    PURR_CHECK(status.late_ticks == 6 && !status.inputs_late);
     PURR_CHECK(status.ping_ms == 17);
     const Runner first = runner_of(&room.truth, 0);
-    PURR_CHECK(first.counted == (960 - 355 - 1) * 2);
+    PURR_CHECK(first.counted == (990 - 355 - 1) * 2);
 #ifdef MOVES
     PURR_CHECK(first.steps == 20); // Movement supplied by the player and movement added by Sanitize
 #endif
@@ -558,11 +561,43 @@ PURR_TEST(consensus_changes_only_an_old_refresh_cannot_confirm_a_new_release)
     enter_with(0, false, true);
     play_to(110);
     const peer *p = &room.peers[0];
-    // A retry for tick 70 made it. By the time it closes (frame 80) the player pressed and released.
-    // Even though 70 has the same bytes as the release, a tick of the release itself must confirm it.
-    PURR_CHECK(p->sizes[70] && p->sent_at[71] && p->sent_at[72] && p->sent_at[72] < 80);
-    for (uint32_t t = 73; t <= 80; t++) PURR_CHECK(p->sent_at[t]);
+    // The opening sends ticks 0..2. The idle refresh starts at 62 and keeps missing until tick 70.
+    PURR_CHECK(p->sent_at[2] && !p->sent_at[60] && !p->sent_at[61]);
+    for (uint32_t t = 62; t <= 80; t++) PURR_CHECK(p->sent_at[t] && !p->said[t]);
+    // By the time 70 closes (frame 80) the player pressed and released. Although 70 has the same
+    // bytes as the release, a tick of the release itself must confirm it.
+    PURR_CHECK(p->sizes[70] && p->sent_at[72] < 80);
     PURR_CHECK(p->sizes[80] && !p->sent_at[100]);
+    close_room();
+}
+
+static void change_near_checkpoint(const uint32_t slot, const uint32_t tick, Controls *in)
+{
+    // The first player's change is last sent for 242, making an idle refresh due at 302.
+    // The second has a change on its way at the checkpoint, the third changes just then.
+    in->count = tick >= (slot == 0 ? 240u : slot == 1 ? 300u : 302u);
+}
+
+static bool late_near_checkpoint(const uint32_t slot, const uint32_t tick)
+{
+    (void)slot;
+    return tick >= 300u && tick < 310u;
+}
+
+PURR_TEST(consensus_changes_only_a_checkpoint_keeps_changes_and_idle_refreshes_pending)
+{
+    open_room(0, change_near_checkpoint, late_near_checkpoint);
+    for (uint32_t i = 0; i < SEATS; i++) enter_with(i, false, true);
+    play_to(350);
+    PURR_CHECK(room.peers[0].sent_at[242]);
+    for (uint32_t t = 243; t < 302; t++) PURR_CHECK(!room.peers[0].sent_at[t]);
+    for (uint32_t i = 0; i < SEATS; i++) {
+        const peer *p = &room.peers[i];
+        PURR_CHECK(p->said[299] && p->hashes[299] == room.hashes[299]);
+        PURR_CHECK(p->sent_at[302] == p->said[299]); // One submission serves both purposes
+        for (uint32_t t = 302; t <= 311; t++) PURR_CHECK(p->sent_at[t] && !p->said[t]);
+        PURR_CHECK(p->sizes[310] && !p->sent_at[340]);
+    }
     close_room();
 }
 

@@ -37,15 +37,19 @@ Session.leave();
 ## Sending fewer inputs
 
 By default, each page sends an input and reports the match hash every tick. With
-`await Simulation.load(game, { changesOnly: true })`, this page sends each change immediately and repeats it until
-a closed tick confirms it or another change takes its place. Movement that a tick consumes still goes every tick.
+`await Simulation.load(game, { changesOnly: true })`, this page follows three rules.
 
-Every 60 ticks (once a second at 60 Hz), the page sends the match hash and current input, even during play.
-They go in one message when the relay accepts batches. If that input arrives late, the page repeats the current
-input every tick until confirmed or replaced. Only the input is retried. Checkpoints stay 300 ticks apart.
+1. Send the first input and each change immediately. Repeat the current input each tick until a closed tick
+   confirms it or a newer change takes its place.
+2. After 60 ticks without sending input, send the current input and repeat it until confirmed or replaced.
+   Every input sent resets this timer, including retries and checkpoint sends.
+3. At each checkpoint (every 300 ticks), send the current input and match hash once, together when the relay
+   accepts batches. A late checkpoint alone causes no retry. A change or idle refresh due at the same time
+   shares that send and still needs confirmation. Only the input repeats.
 
-Ping updates less often while idle and a disagreement can go undetected between reports. A moving camera also
-changes the input.
+Movement consumed each tick still goes every tick. A moving camera can also change the input every tick.
+While idle, ping updates less often. If the connection slows down, a short press can arrive late or be
+missed before the client adjusts. A disagreement can go undetected between checkpoints.
 
 ## When a room won't open
 

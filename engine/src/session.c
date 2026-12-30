@@ -7745,6 +7745,12 @@ typedef struct early_chunk {
     uint8_t bytes[CHUNK];
 } early_chunk;
 
+typedef struct input_changes {
+    uint32_t since;     // First tick needing confirmation
+    uint32_t taken;     // One past the last confirmed input
+    uint32_t last_send; // One past the tick of the last input transmission
+} input_changes;
+
 struct purr_client {
     // What its messages call the server: the address joined, as the player gave it or as purr_address_format says
     // it ("" where neither names it to a person: a network's numbers)
@@ -7810,7 +7816,8 @@ struct purr_client {
     double arrived;   // When the datagram being read arrived, by the transport's clock (arrived_of)
     // The times it last sent, as it said them, and when by the transport's clock
     struct {
-        uint16_t said;
+        uint32_t said; // Only the low 16 bits travel
+        uint32_t idle_tick; // One past the sample an ACK could have carried, or zero
         double at;
     } sent[SENT_TIMES];
     uint32_t sent_count;
@@ -7952,8 +7959,8 @@ struct purr_client {
     uint16_t *input_size;
     uint8_t *inputs;
     // A remote client sending changes only. Keep samples for prediction, even when deliberately omitted.
-    uint32_t *omitted; // By input slot, tick plus one
-    uint32_t input_since, input_taken; // First tick of the change and one past the last confirmed submission
+    uint8_t *omitted; // By input slot: INPUT_OMITTED or INPUT_FILL, zero otherwise
+    input_changes changes;
     uint16_t input_echo; // A time echoed across several frames while acknowledgements wait counts only once
     uint32_t sampled;       // The next tick to sample an input for: at least `ahead`
     // Its last CLIENT packet: when, how long (its bytes are after `packet`'s),
@@ -8597,13 +8604,16 @@ static void answer_client_hashes(purr_client *c)
 
 // The time this update's datagrams say they were sent: as the server echoes
 // it, and remembered with when that is by the transport's clock.
-static uint16_t said_time(purr_client *c)
+static uint16_t said_time(purr_client *c, uint32_t idle_tick)
 {
-    const uint16_t said = millis16(c->now);
+    const uint32_t said = millis(c->now);
+    // Two sends in the same millisecond cannot be told apart by their echo.
+    if (idle_tick && c->sent_count && c->sent[(c->sent_count - 1u) % SENT_TIMES].said == said) idle_tick = 0;
     const uint32_t at = c->sent_count++ % SENT_TIMES;
     c->sent[at].said = said;
+    c->sent[at].idle_tick = idle_tick;
     c->sent[at].at = clock_of(&c->desc.transport, c->now);
-    return said;
+    return (uint16_t)said;
 }
 
 // The server echoed a time this machine said, `held_ms` after it arrived
@@ -8612,21 +8622,30 @@ static uint16_t said_time(purr_client *c)
 // of it: from when it was sent to when the answer arrived, by the transport's
 // clock, less what the server held it. So it counts no wait for an update, on
 // either machine: two players at one desk have a ping of about nothing,
-// whatever their frame rates.
-static void measure(purr_client *c, const uint16_t echo, const uint32_t held_ms)
+// whatever their frame rates. Return an omitted sample only on the first echo of a fresh ACK.
+static uint32_t measure(purr_client *c, const uint16_t echo, const uint32_t held_ms)
 {
-    if (!echo || (c->omitted && echo == c->input_echo)) return;
+    if (!echo || (c->omitted && echo == c->input_echo)) return 0;
+    const bool newer = (int16_t)(uint16_t)(echo - c->input_echo) > 0;
+    uint32_t idle_tick = 0;
     c->input_echo = echo;
     c->rtt_ms = millis_since(c->now, echo);
     double trip = (double)c->rtt_ms / 1000.0;
     for (uint32_t i = 0; i < SENT_TIMES && i < c->sent_count; i++) { // The newest that said so
         const uint32_t at = (c->sent_count - 1u - i) % SENT_TIMES;
-        if (c->sent[at].said != echo) continue;
+        if ((uint16_t)c->sent[at].said != echo) continue;
         trip = c->arrived - c->sent[at].at;
+        if (c->sent[at].idle_tick) {
+            // Use the full local time so an old stamp cannot become fresh again at wraparound.
+            if (newer && trip > 0.0 && millis(c->now) - c->sent[at].said < PREDICTION_SECONDS * 1000.0)
+                idle_tick = c->sent[at].idle_tick;
+            c->sent[at].idle_tick = 0;
+        }
         break;
     }
     const double ping = trip - (double)held_ms / 1000.0;
     c->ping_ms = ping > 0.0 ? (uint32_t)(ping * 1000.0 + 0.5) : 0u;
+    return idle_tick;
 }
 
 static void load_snapshot(purr_client *c);
@@ -8977,9 +8996,20 @@ static void take_early_chunks(purr_client *c)
     }
 }
 
+// A sample first sent later to fill a gap in a datagram isn't evidence that the
+// clock was late. Keep that distinction even after it joins the run of inputs.
+enum { INPUT_OMITTED = 1, INPUT_FILL };
+
 static bool input_omitted(const purr_client *c, uint32_t tick)
 {
-    return c->omitted && c->omitted[tick % c->w.inputs] == tick + 1u;
+    if (!c->omitted) return false;
+    const uint32_t slot = tick % c->w.inputs;
+    return c->input_tick[slot] == tick && c->omitted[slot];
+}
+
+static bool input_unsent(const purr_client *c, uint32_t tick)
+{
+    return input_omitted(c, tick) && c->omitted[tick % c->w.inputs] == INPUT_OMITTED;
 }
 
 // A miss is measured from the last input the server saw (note_wait). If a change after a long hold
@@ -9046,6 +9076,23 @@ static double early_kept(const purr_client *c, const float *waits, const bool sh
     return (double)least[kept - 1u] + c->early_ahead;
 }
 
+// The ACK went in the same update as the omitted sample. If it arrived after the
+// server had already run that tick, the input would have been late too. Count only
+// ticks already run at the previous reply: this update may have run several at once.
+static void note_idle_ack(purr_client *c, uint32_t idle, uint32_t server_tick, uint16_t their_time,
+                          uint32_t held, uint32_t owes)
+{
+    if (owes || c->heard_owes || c->echo_tick != c->heard_tick || server_tick <= c->heard_tick) return;
+    if (idle <= c->changes.last_send || idle > c->heard_tick || !input_omitted(c, idle - 1u) ||
+        server_tick > c->sampled || !input_omitted(c, server_tick - 1u)) return;
+    // Skip irregular advances. Allow 1 ms for the difference of two server timestamps
+    // and half a millisecond for rounding the time the server held the ACK.
+    const uint32_t elapsed = (uint16_t)(their_time - c->their_time);
+    const uint32_t ticks = server_tick - c->heard_tick;
+    if (ticks > MAX_TICKS || (elapsed * c->tick_rate + 500u) / 1000u != ticks || held + 1.5 >= elapsed) return;
+    note_early(c, idle, -(int32_t)((c->heard_tick + 1u - idle) * WAITS / c->tick_rate + 0.5));
+}
+
 static void on_server(purr_client *c, purr_reader *r)
 {
     const uint16_t their_time = purr_read_u16(r);
@@ -9084,6 +9131,8 @@ static void on_server(purr_client *c, purr_reader *r)
     if (r->failed) return;
     c->servers_read++;
     const uint32_t input_ack = server_tick + (uint32_t)early;
+    const uint32_t idle = measure(c, echo, held);
+    if (idle) note_idle_ack(c, idle, server_tick, their_time, held, owes);
     if (their_time != c->their_time || !c->echo_valid) {
         c->their_time = their_time;
         c->echo_valid = (sflags & SERVER_ECHO_OK) != 0 && their_time != 0;
@@ -9092,7 +9141,6 @@ static void on_server(purr_client *c, purr_reader *r)
         c->echo_input_ack = input_ack;
         c->echo_at = c->now;
     }
-    measure(c, echo, held);
     if (echo && c->got_number && c->got_sent_number == c->got_number
         && (int16_t)(uint16_t)(echo - c->got_sent_said) >= 0) c->got_acked = c->got_number;
     if (echo && c->download_sent_whole
@@ -10982,7 +11030,7 @@ static void adopt_world(purr_client *c, void *world, const uint32_t tick)
     const bool first = !c->loaded;
     if (first) forget_owed(c, tick);
     else owe_late(c, tick);
-    c->input_taken = 0; // A snapshot needn't hold the last input this client sent.
+    c->changes.taken = 0; // A snapshot needn't hold the last input this client sent.
     c->owed_until = tick; // (A world from before what it knew runs its ticks again)
     const bool differed = c->need_snapshot == WORLD_DIFFERS;
     if (differed) compare_difference(c, world, tick); // Before the frames up to it are dropped
@@ -11109,13 +11157,17 @@ enum { INPUT_REFRESH_INTERVAL = 60 };
 
 // Compare whole samples before packing deltas. Even a quick change back to the old value needs a
 // confirmation of its own: the intervening change may still be on its way.
-static bool input_confirmed(purr_client *c, uint32_t tick, const uint8_t *input, uint32_t size,
-                            uint32_t *since, uint32_t taken)
+static bool input_can_hold(purr_client *c, input_changes *changes, uint32_t tick, const uint8_t *input, uint32_t size)
 {
     uint32_t n;
     const uint8_t *previous = tick ? own_input(c, tick - 1u, &n) : NULL;
-    if (!previous || size != n || memcmp(previous, input, n)) *since = tick;
-    if (taken <= *since) return false;
+    if (!previous || size != n || memcmp(previous, input, n)) changes->since = tick;
+    if (changes->taken <= changes->since) return false;
+    // A refresh needs confirmation just like a change. Only sending input restarts the timer.
+    if (changes->last_send && tick + 1u - changes->last_send >= INPUT_REFRESH_INTERVAL) {
+        changes->since = tick;
+        return false;
+    }
 
     // Movement can be spent even when two samples pack identically. Sanitize can add movement too.
     const purr_game *g = c->game;
@@ -11136,8 +11188,8 @@ static void sample_input(purr_client *c)
         c->input_tick[slot] = size ? tick : UINT32_MAX;
         c->input_size[slot] = (uint16_t)size;
         // A view timestamp can expire on the server even when its bytes stay the same.
-        if (c->omitted && size && !g->view_time && input_confirmed(c, tick, packed, size, &c->input_since, c->input_taken)
-            && tick % INPUT_REFRESH_INTERVAL) c->omitted[slot] = tick + 1u;
+        if (c->omitted)
+            c->omitted[slot] = size && !g->view_time && input_can_hold(c, &c->changes, tick, packed, size) ? INPUT_OMITTED : 0;
         c->early_lags[tick % EARLY_WAITS] = (float)sampled_late(c, tick);
         c->early_at[tick % EARLY_WAITS] = c->now;
     }
@@ -11540,10 +11592,8 @@ static void play_through(purr_client *c, const uint32_t minimum)
             if (minimum) return; // A failed admission must not sample local input.
             break;
         }
-        if (c->omitted && !input_omitted(c, tick) && own_input(c, tick, &own_size)) {
-            if (!own_was_late) c->input_taken = tick + 1u;
-            else if (tick % INPUT_REFRESH_INTERVAL == 0 && tick >= c->input_since) c->input_since = tick;
-        }
+        if (c->omitted && !own_was_late && !input_omitted(c, tick) && own_input(c, tick, &own_size))
+            c->changes.taken = tick + 1u;
         if (c->game->tick_client_events) hear_authoritative_events(c, &f->events, tick);
         hear_visibility_tick(c, world_at(c, tick + 1u), world_at(c, tick), f, tick);
         if (c->journal) client_journal(c, tick, f, hash);
@@ -11757,7 +11807,7 @@ static void send_hello(purr_client *c)
     purr_write_u64(&w, c->game->hash);
     purr_write_bytes(&w, purr_game_simulation(c->game), 32);
     purr_write_u32(&w, c->nonce);
-    purr_write_u16(&w, said_time(c));
+    purr_write_u16(&w, said_time(c, 0));
     purr_write_u64(&w, c->desc.cookie);
     purr_write_u8(&w, (c->desc.knew_kick ? HELLO_KNEW_KICK : 0u) | (c->base && !c->mirror ? HELLO_HAS_WORLD : 0u)
                           | (can_start(c) ? HELLO_CAN_START : 0u));
@@ -11946,8 +11996,8 @@ static void send_client(purr_client *c, const uint32_t fresh)
     // outstanding submissions so a loss doesn't strand an earlier change.
     uint32_t until = c->sampled;
     if (c->omitted) {
-        while (first < until && input_omitted(c, first)) first++;
-        while (until > first && input_omitted(c, until - 1u)) until--;
+        while (first < until && input_unsent(c, first)) first++;
+        while (until > first && input_unsent(c, until - 1u)) until--;
     }
     const uint32_t inputs_at = w.size;
     const uint8_t said_flags = cflags; // ...and but for what its inputs add to them
@@ -12041,7 +12091,7 @@ static void send_client(purr_client *c, const uint32_t fresh)
     }
     // Clean frame acknowledgements are cumulative. Let the next tick acknowledge both, but never
     // wait on a gap, transfer, command, new input or other reply.
-    if (c->sampled && input_omitted(c, c->sampled - 1u) && first == until && !(cflags & ~CLIENT_PKT_VERIFIED_SAME)
+    if (c->sampled && input_unsent(c, c->sampled - 1u) && first == until && !(cflags & ~CLIENT_PKT_VERIFIED_SAME)
         && !c->heard_since_sent && !c->commands.count && c->verified == c->heard_tick
         && c->verified - c->client_sent_verified < 2u && c->now - c->client_sent < resend_after(0, false)) return;
     c->packet[cflags_at] = cflags;
@@ -12059,7 +12109,10 @@ static void send_client(purr_client *c, const uint32_t fresh)
                    && memcmp(c->packet + cflags_at + 1u, last + cflags_at + 1u, read_at - cflags_at - 1u) == 0
                    && memcmp(c->packet + read_at + 1u, last + read_at + 1u, end - read_at - 1u) == 0;
     if (same && !c->heard_since_sent && c->now - c->client_sent < every) return;
-    const uint16_t said_val = said_time(c);
+    // A later update's ACK would put the sample on its way later than it was taken.
+    const bool idle = c->omitted && !count && !(cflags & ~CLIENT_PKT_VERIFIED_SAME) &&
+                      c->sampled > fresh && input_unsent(c, c->sampled - 1u);
+    const uint16_t said_val = said_time(c, idle ? c->sampled : 0);
     purr_writer said = {c->packet + said_at, 2u, 0, false, false};
     purr_write_u16(&said, said_val);
     if (send_chunk && !c->receiving && c->got_number && c->got_sent_number != c->got_number
@@ -12079,8 +12132,12 @@ static void send_client(purr_client *c, const uint32_t fresh)
     c->client_sent_first = first;
     c->client_sent_inputs_at = inputs_at;
     c->client_sent_flags = said_flags;
-    if (c->omitted) {
-        for (uint32_t i = 0; i < count; i++) c->omitted[(first + i) % c->w.inputs] = 0;
+    if (c->omitted && count) {
+        c->changes.last_send = c->sampled;
+        for (uint32_t tick = first; tick < first + count; tick++) {
+            const uint32_t slot = tick % c->w.inputs;
+            if (c->omitted[slot]) c->omitted[slot] = tick < fresh ? INPUT_FILL : 0;
+        }
     }
     c->inputs_gone = first + count;
     c->client_sent = c->now;

@@ -159,16 +159,26 @@ Set it as the page loads the game: `Simulation.load(game, { hosting: "player-hos
 
 ### Sending fewer inputs
 
-With `Simulation.load(game, { changesOnly: true })`, this page sends changes until confirmed and refreshes
-the input every 60 ticks. Each player can opt in independently. By default the page sends every tick.
+By default the page sends input every tick. Each player can opt in to sending fewer inputs with
+`Simulation.load(game, { changesOnly: true })`.
 
-- In [Consensus](consensus.md#sending-fewer-inputs), the refresh goes with the match hash.
-- In Player Hosted (including direct connections) and Dedicated Server, the joining player still acknowledges
-  frames while idle. One packet can acknowledge two ticks. A packet can also carry repeated inputs between
-  changes because the server takes a consecutive run of ticks. The host still sends the match to every player.
+The page sends the first input and each change immediately, then every tick until confirmed or replaced.
+After 60 ticks without sending input, it sends the current input again and repeats it until confirmed or
+replaced. Every input transmission resets the timer, including retries.
+
+- In [Consensus](consensus.md#sending-fewer-inputs), the page also sends the current input once with each
+  300-tick match hash. This resets the timer. The checkpoint alone needs no retry.
+- In Player Hosted (including direct connections) and Dedicated Server, joining players still acknowledge
+  frames while idle. One packet can acknowledge two ticks. If the server echoes an acknowledgment too
+  late for the input it could have carried, the client can start sending inputs earlier. It still needs
+  real inputs to learn when it can send later again. An acknowledgment alone never confirms input or
+  resets the timer.
+  A packet can carry repeated inputs between changes because the server takes a consecutive run of ticks.
+  The host still sends the match to every player.
 
 Movement consumed each tick and inputs with rewind timestamps still go every tick. A moving camera can also
-change the input every tick.
+change the input every tick. During quiet periods the client gets fewer timing samples. If the connection
+slows down, a short press can arrive late or be missed before the client adjusts.
 :::
 
 :::unreal
