@@ -1,6 +1,8 @@
 // Worker boundaries contain owned CPU values, never bindings or resources.
-static bool worker_value_type_in(const type t, type_walk *been)
+// (One that holds others of itself, in a list say, isn't one: `depth`)
+static bool worker_value_type(const type t, const int depth)
 {
+    if (depth > 128) return false;
     if (t.decl && (t.decl->callable || t.decl->asset_ref_of || t.decl->task_handle || t.decl->is_shared)) return false;
     switch (t.kind) {
     case TY_WORLD: case TY_QUERY: case TY_COMPONENT: case TY_SINGLETON:
@@ -9,19 +11,12 @@ static bool worker_value_type_in(const type t, type_walk *been)
     case TY_UNITY_MESH: case TY_UNITY_MATERIAL: case TY_UNITY_CLIP: return false;
     case TY_STRUCT: case TY_EVENT: case TY_ARRAY: case TY_LIST: case TY_MAP:
     case TY_SET: case TY_OPTIONAL: case TY_FAILABLE:
-        if (!type_walk_new(been, t.decl)) return true;
         for (int i = 0; i < t.decl->fields.count; i++) {
-            if (!worker_value_type_in(t.decl->fields.items[i].type, been)) return false;
+            if (!worker_value_type(t.decl->fields.items[i].type, depth + 1)) return false;
         }
         return true;
     default: return true;
     }
-}
-
-static bool worker_value_type(const type t)
-{
-    type_walk been = {0};
-    return worker_value_type_in(t, &been);
 }
 
 // Whether a value of `t` holds an event, which another program neither gives nor reads as a value: the one thing a
@@ -127,12 +122,12 @@ static void check_workers(const checker *c)
     for (int i = 0; i < c->prog->decls.count; i++) {
         decl *root = c->prog->decls.items[i];
         if (!root->is_worker) continue;
-        if (!worker_value_type(root->result)) diag_error(root->at, "a worker can't return %s, only plain values",
+        if (!worker_value_type(root->result, 0)) diag_error(root->at, "a worker can't return %s, only plain values",
                                                             type_name(root->result));
         for (int k = 0; k < root->params.count; k++) {
             const param *p = &root->params.items[k];
             if (p->given) continue; // Brought by a call, and refused there (given.inc)
-            if (p->type.kind != TY_GRID && !worker_value_type(p->type))
+            if (p->type.kind != TY_GRID && !worker_value_type(p->type, 0))
                 diag_error(p->at, "a worker can't take %s. Pass the data it needs instead", type_name(p->type));
         }
         VEC(const decl *) seen = {0};

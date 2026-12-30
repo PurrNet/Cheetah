@@ -1017,6 +1017,7 @@ static void gen_shared_store_accessors(gen *g)
 
     for (int local = 0; local < (prog->local_objects ? 2 : 1); local++) gen_store_reclaim(g, local);
     gen_stores_with(g);
+    gen_whole(g);
 }
 
 // `local` in these: in the local state, whose objects are its own

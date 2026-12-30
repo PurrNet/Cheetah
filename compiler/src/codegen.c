@@ -889,11 +889,15 @@ static bool in_store(const expr *e)
     return false;
 }
 
+// Whether `e` is the plain value of an object in a store, its fields as they are there: the lists in it are the object's
+static bool value_of_object(const expr *e) { return e->kind == E_LITERAL && e->of_value && !e->type.decl->is_shared; }
+
 // ...or may be: a `mut` parameter of a function, or the value a `mut` method runs on, can be handed one
 static bool may_be_stored(const expr *e)
 {
     if (e && (e->kind == E_CONDITIONAL || e->kind == E_COALESCE)) return may_be_stored(e->lhs) || may_be_stored(e->rhs);
     if (e && (e->kind == E_DEFAULTED || e->kind == E_TRY)) return may_be_stored(e->lhs);
+    if (e && value_of_object(e)) return true;
     for (int i = 0; e && e->kind == E_SWITCH && i < e->args.count; i++) if (may_be_stored(e->args.items[i])) return true;
     if (in_store(e)) return true;
     while (e && (e->kind == E_MEMBER || e->kind == E_INDEX)) e = e->object;
@@ -971,6 +975,10 @@ static void gen_shared_alloc_replay_fn(gen *g, const decl *sys);
 static void gen_shared_store_helpers(gen *g);
 static void gen_constant_objects(gen *g);
 static void gen_shared_store_accessors(gen *g);
+static void gen_whole(gen *g);
+static bool gen_whole_body(gen *g, const decl *m);
+static bool gen_ends_open(gen *g, sb *o, const expr *e, bool by_address);
+static void gen_ends_close(gen *g, sb *o, const expr *e, bool by_address);
 static void gen_shared_rebuild_refs(gen *g, bool local);
 static void gen_shared_intake_walk(gen *g, bool local);
 
@@ -4508,6 +4516,7 @@ static bool is_fresh(const expr *e)
     if (e->kind == E_CONDITIONAL) return is_fresh(e->lhs) && is_fresh(e->rhs);
     if (e->kind == E_METHOD && e->call == CALL_WORLD) return false; // world.Get<Health>(e): out of that entity's row
     if (e->kind == E_MEMBER && e->data_field) return true;          // A data row's field, made as it's read
+    if (value_of_object(e)) return false;
     return e->kind == E_CALL || e->kind == E_METHOD || e->kind == E_LIST || e->kind == E_LITERAL || e->kind == E_DEFAULT;
 }
 
@@ -6300,7 +6309,9 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         } else if (m->params.items[i].type.kind == TY_INPUT) {
             sb_printf(o, "%s, %s", local_cname(g, e->args.items[i]->name), prev_input_name(g, e->args.items[i]->name));
         } else if (m->params.items[i].c_indirect) {
+            const bool ends = gen_ends_open(g, o, e, true);
             gen_indirect_arg(g, o, e->args.items[i], e->arg_want.items[i]);
+            if (ends) gen_ends_close(g, o, e, true);
         } else if (m->params.items[i].mode != PARAM_MUT && type_has_list(m->params.items[i].type)
                    && !lent_meshes(e->args.items[i])
                    && call_changes_lists_of(m, e, m->params.items[i].type, e->args.items[i], g->routine ? g->routine : g->code, false)) {
@@ -6319,7 +6330,9 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         } else if (e->args.items[i]->expected.len && m->params.items[i].type.kind == TY_ENTITY) {
             gen_expected_entity(g, o, e->args.items[i]); // One its developer didn't test, handed to a helper that needs it
         } else {
+            const bool ends = gen_ends_open(g, o, e, false);
             gen_as(g, o, e->args.items[i], e->arg_want.items[i]);
+            if (ends) gen_ends_close(g, o, e, false);
         }
         // Its local fields go with it: the caller's own parameter's
         if (has_fields_ptr(&m->params.items[i])) { sb_put(o, ", "); gen_fields_arg(g, o, e->args.items[i]); }
@@ -26438,7 +26451,7 @@ static void gen_routine(gen *g, const decl *m)
         const stmt set = {.kind = S_ASSIGN, .at = p->name_at, .target = &target, .op = T_ASSIGN, .value = &value};
         gen_stmt(g, &set);
     }
-    gen_run(g, m->body->stmts.items, m->body->stmts.count);
+    if (!gen_whole_body(g, m)) gen_run(g, m->body->stmts.items, m->body->stmts.count);
     close_list_caches(g);
     // A function that can fail and returns nothing succeeds at its end.
     if (m->result.kind == TY_FAILABLE && m->return_type.kind == TY_VOID) line(g, o, "return (%s){.ok = true};", c_type(m->result));
@@ -36476,6 +36489,7 @@ static void gen_world_intake(gen *g, const bool local)
 
 #include "shared_codegen.inc"
 #include "objects_once.inc"
+#include "objects_whole_codegen.inc"
 
 static const decl *inspect_set_command(const program *prog);
 
@@ -37938,6 +37952,11 @@ static void gen_match_result(gen *g)
         if (!whole) sb_printf(o, "    a = purr_str_add_cstr(a, \"%s\\\"" STR_FMT "\\\":\");\n", i ? "," : "{", STR_ARG(f->name));
         sb plain = {0};
         if (values) sb_printf(&plain, "purr_plain%d", i); // Its objects, as what they have now
+        if (values && may_not_end(prog, values)) {
+            sb asked = {0};
+            sb_printf(&asked, "*%s(&%s, NULL, 0)", whole_cname(values, false), value.data);
+            value = asked;
+        }
         if (!optional) {
             if (values) sb_printf(o, "    const %s %s = %s(%s);\n", c_type(values->return_type), plain.data, routine_cname(values), value.data);
             gen_json_write_part(o, values ? values->return_type : f->type, values ? plain.data : value.data, "    ");

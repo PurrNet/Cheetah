@@ -40,6 +40,7 @@ static type task_gives(const checker *c, const type t, const loc at)
 }
 
 typedef struct changes_search {
+    const checker *c;
     bool found;
     VEC(str) own; // The code's own locals
 } changes_search;
@@ -54,7 +55,8 @@ static bool own_place(const changes_search *search, const expr *target)
 {
     if (!target || target->kind != E_NAME) return false;
     for (int i = 0; i < search->own.count; i++) if (str_eq(search->own.items[i], target->name)) return true;
-    return false;
+    const stmt *before = find_local(search->c, target->name); // (One from before a loop: `sum += ...`)
+    return before && before->kind == S_VAR && !before->names_same && !before->called.len && before->type.kind != TY_ERROR && !copies_to_objects(before->type);
 }
 
 static void changes_by_expr(const expr *e, void *with)
@@ -72,10 +74,11 @@ static void changes_by_stmt(const stmt *s, void *with)
     if (s->kind == S_ASSIGN && !own_place(search, s->target)) search->found = true;
 }
 
-// Whether `body`, which isn't checked yet, may change anything but its own locals: any call may
-static bool may_change(const stmt *body)
+// Whether `body`, which isn't checked yet, may change anything but its own locals, and those with no object in them that it's
+// among: any call may
+static bool may_change(const checker *c, const stmt *body)
 {
-    changes_search search = {0};
+    changes_search search = {.c = c};
     each_in_stmt(body, &(each_in){passes_nothing, own_locals, &search});
     each_in_stmt(body, &(each_in){changes_by_expr, changes_by_stmt, &search});
     return search.found;
@@ -112,7 +115,7 @@ static void own_params(const checker *c, decl *m)
     if (!copies_objects(c) || !m->body || m->body->kind != S_BLOCK || m->is_worker || m->generic_of == c->prog->object_parts) return;
     bool any = false;
     for (int i = 0; i < m->params.count && !any; i++) any = m->params.items[i].mode == PARAM_READ && copies_to_objects(m->params.items[i].type);
-    if (!any || !may_change(m->body)) return;
+    if (!any || !may_change(c, m->body)) return;
     for (int i = m->params.count - 1; i >= 0; i--) {
         param *p = &m->params.items[i];
         if (p->mode != PARAM_READ || p->names_object || !copies_to_objects(p->type) || holds_grid(p->type)) continue; // (No local has a grid)
@@ -126,7 +129,7 @@ static void own_params(const checker *c, decl *m)
 // ...and before the steps of the foreach `s` are, whose elements have the type `element`
 static void own_element(const checker *c, stmt *s, const type element)
 {
-    if (!copies_objects(c) || s->query || s->names_same || !holds_objects(element) || !may_change(s->then_stmt)) return;
+    if (!copies_objects(c) || s->query || s->names_same || !holds_objects(element) || !may_change(c, s->then_stmt)) return;
     const str name = s->name;
     s->name = handed_name(name);
     s->typed = true;
@@ -161,6 +164,19 @@ static stmt *parts_body(const type t, const loc at)
     }
     back->value = lb_name(at, made);
     back->value->taken = true;
+    vec_push(all, back);
+    return lb_block(at, &all);
+}
+
+// The code of PurrWhole<T>, for all that asks what it does: `mut Plain made = from; return made;`, by the plain value of it.
+// The C written for it goes from object to object (gen_whole), so what's one object in two places is one in the copy
+static stmt *whole_body(const type plain, const loc at)
+{
+    const str made = str_from("purr_made");
+    stmts_of all = {0};
+    vec_push(all, lb_local(at, made, plain, lb_name(at, str_from("from"))));
+    stmt *const back = lb_stmt(S_RETURN, at);
+    back->value = lb_name(at, made);
     vec_push(all, back);
     return lb_block(at, &all);
 }
@@ -205,15 +221,11 @@ static void copy_whole(checker *c, expr *e)
         new_object(c, e, t);
         return;
     }
-    if (holds_objects(t)) {
-        remade(c, e, valued(c, t, e->at));
-        remade(c, e, t);
-        return;
-    }
+    const bool whole = holds_objects(t) && (t.kind != TY_STRUCT || !t.decl->builtin); // (A map's entry has no plain kind of its own)
     const type args[1] = {t};
-    decl *const fn = generic_instance(c, c->prog->object_parts, args, e->at, 0);
+    decl *const fn = generic_instance(c, whole ? c->prog->object_whole : c->prog->object_parts, args, e->at, 0);
     if (!fn) return;
-    if (!fn->generic_placed) fn->body = parts_body(t, e->at);
+    if (!fn->generic_placed) fn->body = whole ? whole_body(valued(c, t, e->at), e->at) : parts_body(t, e->at);
     place_generic_instance(c, fn);
     made_by_call(c, e, fn, t);
 }

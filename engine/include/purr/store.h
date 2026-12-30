@@ -305,6 +305,42 @@ void purr_object_refs_add(purr_object_refs *refs, uint32_t store, uint32_t id);
 // The number of object `id` of `store`, added if it's new.
 uint32_t purr_object_refs_number(purr_object_refs *refs, uint32_t store, uint32_t id);
 
+// What a walk through objects that hold others knows of each it has met, which it goes through once whatever leads to it: the
+// copy made of it, or how many values it comes to, itself with all it holds.
+typedef struct purr_object_notes {
+    purr_object_refs met;
+    uint32_t *notes, room; // One for each of `met`
+    uint32_t all, deep;    // ...values so far, and how far in the walk is
+} purr_object_notes;
+
+// Which of `met` object `id` of `store` is, from 0. `*fresh`: it's met now, and its note is 0.
+uint32_t purr_object_noted(purr_object_notes *notes, uint32_t store, uint32_t id, bool *fresh);
+
+// An object's plain value has the plain value of each object it holds in it, so one in a ring would never end. Nor is one of
+// more than this many values, or of a list a thousand objects long, each in the one before, a value to hand on.
+#define PURR_OBJECT_VALUES 1048576u
+#define PURR_OBJECT_DEPTH 1000u
+
+static inline bool purr_object_opened(purr_object_notes *notes)
+{
+    return ++notes->all <= PURR_OBJECT_VALUES && ++notes->deep <= PURR_OBJECT_DEPTH;
+}
+
+static inline void purr_object_closed(purr_object_notes *notes, const uint32_t n, const uint32_t before)
+{
+    notes->deep--;
+    notes->notes[n] = notes->all - before;
+}
+
+static inline bool purr_object_again(purr_object_notes *notes, const uint32_t n)
+{
+    notes->all += notes->notes[n];
+    return notes->notes[n] && notes->all <= PURR_OBJECT_VALUES;
+}
+
+// Says that a value of the type `name` was one of those, at a line of the game's.
+PURR_STORE_COLD void purr_object_endless(const char *name, const char *file, int line);
+
 // Active rows in chunk `c`.
 static inline uint32_t purr_store_chunk_rows(const purr_store *st, const uint32_t chunk)
 {

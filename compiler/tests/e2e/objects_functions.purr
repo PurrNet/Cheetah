@@ -1,0 +1,48 @@
+// A class with a function in one of its fields, which this machine's own places share: whoever has the object calls what was
+// put there last, whichever name it went through, and a function given a list changes the one list.
+
+struct Rule { Func<int, int> each; int k; List<int> past; }
+struct Rules { Rule first; List<Rule> all; Func<mut List<int>, void> fill; }
+
+local singleton Mine
+{
+    Rules rules;
+    Rule same;
+    List<int> marks;
+    List<int> marked;
+    int frames;
+    int plus;
+    int turned;
+    int seen;
+    int filled;
+    int next;
+}
+
+int Next(int n) { return n + 1; }
+void Fill(mut List<int> marks) { marks.Add(marks.count * 10); }
+Rule Plus(int n) { return Rule { each = (int a) => a + n, k = n }; }
+void Turn(mut Rule rule) { rule.each = (int a) => a * 100; rule.past.Add(7); }
+
+view Look(mut Mine mine)
+{
+    if (mine.frames++ == 0)
+    {
+        mine.rules = Rules { first = Plus(5), all = [Plus(6), Rule { each = Next }], fill = Fill };
+        mine.same = mine.rules.first;
+        mine.rules.all.Add(mine.same);
+        mine.marked = mine.marks;
+        return;
+    }
+    mine.plus = mine.rules.first.each(1) * 100 + mine.rules.all[0].each(1) * 10 + mine.rules.all[1].each(1);
+    Turn(mine.rules.all[2]);
+    mine.turned = mine.same.each(1);
+    mine.seen = mine.rules.first.each(2) + mine.rules.first.past.count;
+    mine.rules.fill(mine.marks);
+    mine.rules.fill(mine.marked);
+    mine.filled = mine.marks.count * 100 + mine.marked[1];
+    mine.same.each = Next;
+    mine.next = mine.rules.first.each(1) * 10 + mine.rules.all[2].each(2);
+}
+
+scene Main { }
+// plain values:

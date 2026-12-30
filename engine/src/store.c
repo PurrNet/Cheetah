@@ -54,6 +54,31 @@ uint32_t purr_object_refs_number(purr_object_refs *refs, const uint32_t store, c
     return refs->count;
 }
 
+uint32_t purr_object_noted(purr_object_notes *notes, const uint32_t store, const uint32_t id, bool *fresh)
+{
+    const uint32_t met = notes->met.count, n = purr_object_refs_number(&notes->met, store, id) - 1u;
+    *fresh = notes->met.count != met;
+    if (!*fresh) return n;
+    if (n >= notes->room) {
+        const uint32_t room = notes->room ? notes->room * 2u : 16u;
+        uint32_t *const more = purr_scratch_memory((size_t)room * sizeof *more);
+        if (n) memcpy(more, notes->notes, (size_t)n * sizeof *more);
+        notes->notes = more;
+        notes->room = room;
+    }
+    notes->notes[n] = 0u;
+    return n;
+}
+
+void purr_object_endless(const char *name, const char *file, const int line)
+{
+    char text[512];
+    snprintf(text, sizeof text, "%s is handed on as a plain value, and its objects hold each other in a ring, or more than %u in a row, so that "
+             "value would never end: it's empty there. Hand on what's needed of it, or keep the index of an object where it holds the one before it",
+             name, PURR_OBJECT_DEPTH);
+    purr_debug_error_at(text, file, line);
+}
+
 static uint32_t bytes_of(const uint64_t n)
 {
     if (n > UINT32_MAX) purr_out_of_memory();

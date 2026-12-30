@@ -2764,6 +2764,8 @@ purr_e2e_test(objects_local)   # ...which this machine's own code reads as they 
 purr_e2e_test(objects_lists)   # A list two places have, whose methods run code that puts another there
 purr_e2e_test(objects_copied SOURCES e2e/objects_copied.purr e2e/objects_copied_values.purr) # ...and Purr's own code, where '=' copies
 purr_e2e_test(objects_order)   # Which object a line writes to, where what it runs puts another in its place
+purr_e2e_test(objects_functions) # A class with a function in a field, which two places of this machine have
+purr_e2e_test(objects_rings SOURCES e2e/objects_rings.purr e2e/objects_rings_values.purr) # Objects that hold each other, copied and said as values
 purr_e2e_test(objects_outside) # ...and what JSON, a function that can fail and rows with nothing in some give
 purr_e2e_test(objects_fails) # ...and an error that is one, and a plain struct's list through a T?
 purr_e2e_test(objects_prefabs) # ...and a constant a prefab gives to more than one place

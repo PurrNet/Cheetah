@@ -2554,6 +2554,7 @@ typedef struct program {
     decl *object_maybe;        // ...PurrRowMaybe<T>, what a row has where its data type says T?, as no list holds one
     decl *object_remake;       // ...PurrRemade<From, To>, between a value whose places keep objects and a plain one (objects_values.inc)
     decl *object_remake_or;    // ...and PurrRemadeOr<From, To, Error>, of what may have failed
+    decl *object_whole;        // ...PurrWhole<T>, a copy of a value and of each object in it, which purrc writes in C (objects_whole_codegen.inc)
     decl *object_parts;        // ...PurrParts<T>, a component or an event with a copy of each object in it (objects_copied.inc)
     decl *object_entry;        // ...PurrEntry<Key, T>, the object a map has for a key, made where it has none (objects_copied.inc)
     decl *object_constants;    // ...PurrConstantObjects, what the match has of constants, or NULL when that's nothing (objects_constants.inc)

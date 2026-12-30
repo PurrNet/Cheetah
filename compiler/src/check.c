@@ -20451,15 +20451,21 @@ static bool holds_text(const type t);
 
 // Whether a value of type `t` is or holds a map, a set or a grid, which a
 // command can't hold: in its fields, its structs, arrays and lists
-static bool holds_map_or_grid(const type t)
+static bool holds_map_or_grid_in(const type t, type_walk *been)
 {
     if (t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID) return true;
-    if (t.kind == TY_ARRAY || t.kind == TY_LIST) return holds_map_or_grid(t.decl->fields.items[0].type);
-    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
+    if (t.kind == TY_ARRAY || t.kind == TY_LIST) return holds_map_or_grid_in(t.decl->fields.items[0].type, been);
+    if (t.kind != TY_STRUCT || !t.decl || t.decl->is_shared || !type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
-        if (holds_map_or_grid(t.decl->fields.items[i].type)) return true;
+        if (holds_map_or_grid_in(t.decl->fields.items[i].type, been)) return true;
     }
     return false;
+}
+
+static bool holds_map_or_grid(const type t)
+{
+    type_walk been = {0};
+    return holds_map_or_grid_in(t, &been);
 }
 
 // Whether a value of type `t` holds a list a command can't: one whose elements
@@ -20511,7 +20517,7 @@ static void check_fields(checker *c, const decl *d)
         if (holds_local_task(f->type) && d->kind != DECL_STRUCT && d->kind != DECL_COMPONENT && !d->is_local) {
             diag_error(f->at, "a LocalTask field must be in local state");
         }
-        if (holds_callable(f->type) && ((d->kind != DECL_STRUCT && !d->is_local && d->kind != DECL_COMPONENT) || d->is_shared)) {
+        if (holds_callable(f->type) && ((d->kind != DECL_STRUCT && !d->is_local && d->kind != DECL_COMPONENT) || (d->is_shared && !d->is_object))) {
             diag_error(f->at, d->is_shared ? "a shared struct can't hold a callable" : "a callable field must be local");
         }
         if (holds_shared(f->type)) {
@@ -27144,6 +27150,8 @@ static void settle_task_local_fields(const checker *c)
     }
 }
 
+#include "objects_handed.inc"
+
 static void check_local_field_calls(const checker *c)
 {
     spread_local_field_use(c);
@@ -29147,6 +29155,7 @@ bool check(program *prog)
     check_frame_calls(&c);
     check_world_passing(&c);
     check_local_field_calls(&c);
+    check_handed(&c);
     if (!prog->objects_proved) warn_unwritten(&c);
     mark_c_callers(&c);
     for (int i = 0; i < prog->decls.count; i++) {

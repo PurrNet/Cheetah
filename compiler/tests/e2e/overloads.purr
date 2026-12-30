@@ -308,4 +308,4 @@ int Own(int by, Entity<Player> who) given (World world) { return world.Has<Playe
 int Own(int by, string who) { return -by; }
 
 [Tick]
-system Owned(Player player, mut Log log) { log.own = Own(3, this); }
+system Owned(with Player, mut Log log) { log.own = Own(3, this); }

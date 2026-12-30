@@ -1,0 +1,20 @@
+// expect: 'Refit' is handed this Hull two ways, and puts another in its place by one: the other would still be the old one
+// expect: hand over only what holds it, and change it by that in 'Refit'
+// Purr's own code, where a `mut` parameter is the place it's given
+void Refit(mut Ship ship, mut Hull hull)
+{
+    New(ship);
+    hull.plates += 1;
+}
+void New(mut Ship ship) { ship.hull = Hull { plates = 5 }; }
+void Patch(mut Ship ship, mut Hull hull) // Right: what's there is changed, by both
+{
+    ship.hull.plates += 1;
+    hull.plates += 1;
+}
+[Tick]
+system Yard(mut Dock dock)
+{
+    Patch(dock.ship, dock.ship.hull);
+    Refit(dock.ship, dock.ship.hull);
+}

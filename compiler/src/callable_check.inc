@@ -25,7 +25,7 @@ static bool callable_matches(const decl *signature, const decl *fn)
     for (int i = 0; i < fn->params.count; i++) {
         const param *p = &fn->params.items[i];
         const param_mode mode = signature->call_mut & (1u << i) ? PARAM_MUT : PARAM_READ;
-        if (p->mode != mode || p->is_out || !same_type(p->type, signature->call_types.items[i])) return false;
+        if ((p->names_object ? PARAM_MUT : p->mode) != mode || p->is_out || !same_type(p->type, signature->call_types.items[i])) return false;
     }
     return true;
 }

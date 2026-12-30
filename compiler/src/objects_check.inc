@@ -114,7 +114,7 @@ static void objects_begin(program *prog)
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
         if (d->kind == DECL_GENERIC && d->unit && d->unit->src && strcmp(d->unit->src->path, OBJECTS_PRELUDE_PATH) == 0) {
-            *(str_eq_c(d->name, "PurrRemade") ? &prog->object_remake : str_eq_c(d->name, "PurrParts") ? &prog->object_parts : str_eq_c(d->name, "PurrEntry") ? &prog->object_entry : &prog->object_remake_or) = d;
+            *(str_eq_c(d->name, "PurrRemade") ? &prog->object_remake : str_eq_c(d->name, "PurrWhole") ? &prog->object_whole : str_eq_c(d->name, "PurrParts") ? &prog->object_parts : str_eq_c(d->name, "PurrEntry") ? &prog->object_entry : &prog->object_remake_or) = d;
         }
         if (d->kind != DECL_STRUCT && d->kind != DECL_GENERIC_STRUCT) continue;
         if (d->unit && d->unit->src && strcmp(d->unit->src->path, OBJECTS_PRELUDE_PATH) == 0) {
