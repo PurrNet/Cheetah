@@ -84,6 +84,7 @@ struct given_code {
     const decl *input;          // An input's Sample, Sanitize or Extrapolate
     int names_made;             // Names made for it
     bool listed;                // An instantiation that is among the program's codes
+    bool outside;               // Of an `extern` function, or another whose code isn't the game's: it's given nothing
 };
 
 // A row of a query, in its loop: what its bindings read may be changed as the loop goes on
@@ -485,7 +486,8 @@ static void given_sort_picks(program *prog)
 static given_code *given_version(checker *c, given_code *generic, const char *made);
 
 // The function a call names: the one the check before this found it to mean, or the only one of its name that takes as many
-// arguments. NULL for a call of anything else, a local, a method, a built-in, and where it may be of several, which `may` gets
+// arguments. NULL for a call of anything else, a local, a method, a built-in, an extern, and where it may be of several,
+// which `may` gets
 static given_code *given_callee(checker *c, const given_code *from, const expr *e, given_codes *may)
 {
     const decl *own = from->code;
@@ -507,7 +509,7 @@ static given_code *given_callee(checker *c, const given_code *from, const expr *
     const call_pick *pick = given_pick(c, from, e, fn->name);
     for (int i = -1; pick && i < first->alike.count; i++) {
         given_code *const one = i < 0 ? first : first->alike.items[i];
-        if (!given_before(one->code->at, pick->of)) return pick->made ? given_version(c, one, pick->made) : one;
+        if (!given_before(one->code->at, pick->of)) return one->outside ? NULL : pick->made ? given_version(c, one, pick->made) : one;
     }
     const bool versions = c->prog->picks && fn->kind == DECL_GENERIC; // Which instantiation it means is what isn't known
     if (!first->alike.count && !versions) return first;
@@ -521,7 +523,7 @@ static given_code *given_callee(checker *c, const given_code *from, const expr *
     if (may->count > 1 || (may->count && c->prog->picks && may->items[0]->code->kind == DECL_GENERIC)) return NULL;
     given_code *const only = may->count ? may->items[0] : first; // (None takes them: said as the call is checked)
     may->count = 0;
-    return only;
+    return only->outside ? NULL : only;
 }
 
 // The function a name is where it's no call: one whose value code can only keep where it's given nothing
@@ -2314,7 +2316,12 @@ static void given_find_alike(checker *c, given_code *code)
     const uint32_t h = name_hash(name_hash(NAME_HASH, ns.ptr, (size_t)ns.len), d->name.ptr, (size_t)d->name.len);
     for (int i = index->first[h & (uint32_t)(index->buckets - 1)]; i >= 0; i = index->next[i]) {
         decl *o = c->prog->decls.items[i];
-        if (o == d || !given_function(o) || !o->given_code || !str_eq(o->name, d->name) || !str_eq(decl_ns(o), ns)) continue;
+        if (o == d || !given_function(o) || !str_eq(o->name, d->name) || !str_eq(decl_ns(o), ns)) continue;
+        if (!o->given_code) { // A call may mean one there is no code of as well
+            if (o->generic_of) continue;
+            given_registered(c, o, &o->body)->outside = true;
+            given_find_alike(c, o->given_code);
+        }
         vec_push(code->alike, o->given_code);
     }
 }
@@ -2687,8 +2694,8 @@ static bool given_must_pick(const given_call *in)
         const given_code *to = in->may[i];
         const decl *d = to->code;
         if (to->changes.count || to->handed.count || to->runs || d->is_async != first->is_async || d->params.count != first->params.count) return true;
-        for (int k = 0; k < to->needs.count; k++)
-            if (!to->needs.items[k].fixed) return true;
+        for (int k = 0; k < to->needs.count; k++) // (What one with no code changes through the World isn't known)
+            if (!to->needs.items[k].fixed || (to->outside && to->needs.items[k].kind == GIVEN_WORLD && to->needs.items[k].as.mode == PARAM_MUT)) return true;
         for (int k = 0; k < d->params.count; k++)
             if ((d->params.items[k].mode == PARAM_MUT) != (first->params.items[k].mode == PARAM_MUT)) return true;
     }
@@ -2707,7 +2714,8 @@ static bool given_all_picked(checker *c, const given_codes *codes)
             given_call *in = code->calls.items[k]->given;
             if (!in || !in->may_count) continue;
             all &= !given_must_pick(in);
-            in->callee = in->may[0]; // Whichever it is
+            for (int n = 0; n < in->may_count && !in->callee; n++)
+                if (!in->may[n]->outside) in->callee = in->may[n]; // Whichever it is
             in->may_count = 0;
         }
     }
