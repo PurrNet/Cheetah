@@ -277,6 +277,10 @@ bool UnityKept<T>(T value, out T kept)
 {
     kept = value;
     return true;
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
 }
 
 // Unity's Physics2D.Linecast: a ray from `start` that goes as far as `end`.
@@ -431,16 +435,15 @@ struct UnityRaycastHit2D
 // none, its body's turn.
 quaternion UnityRotation2D(World world, Entity entity)
 {
-    if (world.Has<Transform>(entity)) return Math.Mul(UnityRotationOf(world.ParentToWorld(entity)), world.Get<Transform>(entity).localRotation);
+    if (world.Has<Transform>(entity)) return UnityTurn(world.ParentTurn(entity), world.ParentFlips(entity), world.Get<Transform>(entity).localRotation);
     return quaternion.AxisAngle(float3(0, 0, 1), world.Get<Box2D.Body>(entity).angle);
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
+// Unity's transform.rotation of an entity with this localRotation, by what is above it: its parents' rotation
+// (world.ParentTurn) and the axes their scales flip (world.ParentFlips, 1 or -1 for each).
+quaternion UnityTurn(quaternion parents, float3 flips, quaternion rotation)
 {
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return Math.Mul(parents, UnityFlipped(flips, rotation));
 }
 
 // Physics 2D's Layer Collision Matrix: for each layer, a bit for each layer its 2D colliders meet

@@ -443,8 +443,7 @@ namespace Godot
         Expected(e);
         if (world.TryGet<Box3D.Body>(e, out var b)) return b.rotation;
         if (!world.Has<Transform>(e)) return quaternion.identity;
-        var at = world.LocalToWorld(e);
-        return quaternion.LookRotation(at.c2.xyz, at.c1.xyz);
+        return Godot.TurnOf(world.LocalToWorld(e));
     }
     float3 PositionOf(World world, Entity e)
     {

@@ -71,7 +71,7 @@ system UnrealFitCut(mut UnrealCut cut, mut Navigation.Obstacle obstacle, mut Tra
             scale = UnrealBy(float3(Math.Min(by.x, Math.Min(by.y, by.z))), whole);
         }
         place.localPosition = spot.at + Math.Rotate(spot.turn, spot.scale * cut.At);
-        place.localRotation = Math.Normalize(Math.Mul(spot.turn, cut.Turn));
+        place.localRotation = Math.Normalize(UnrealTurned(spot.turn, UnrealFlips(spot.scale), cut.Turn));
         place.localScale = scale;
     }
     if (world.TryGet<UnrealSized>(cut.Of, out var how) && how.kind != 0 && grows)
@@ -239,7 +239,7 @@ system ABarrier_Work(mut ABarrier self, mut Transform purrPlace, mut World purrW
             break;
         case 20:
             ABarrier_Ask("narrow", false);
-            UnrealPutWorldScale(purrWorld, self.Leaf, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, float3(1, 3, 1));
+            UnrealPutWorldScale(purrWorld, self.Leaf, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, float3(1, 3, 1));
             break;
         case 23:
             ABarrier_Ask("wide again", false);
@@ -379,7 +379,7 @@ UnrealSpot UnrealOnActor(World world, Entity e)
     while (world.TryGet<USceneComponent>(up, out var above))
     {
         on.at = above.At + Math.Rotate(above.Turn, above.Scale * on.at);
-        on.turn = Math.Mul(above.Turn, on.turn);
+        on.turn = UnrealTurned(above.Turn, UnrealFlips(above.Scale), on.turn);
         on.scale = above.Scale * on.scale;
         up = above.On;
     }
@@ -392,7 +392,7 @@ UnrealSpot UnrealSpotOf(World world, Entity e, UnrealStands self)
     _ = world.Get<USceneComponent>(Expected(e, "A component's place was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
     var by = UnrealStandsAt(world, world.Parent(e), self);
     var on = UnrealOnActor(world, e);
-    return UnrealSpot { at = by.at + Math.Rotate(by.turn, by.scale * on.at), turn = Math.Normalize(Math.Mul(by.turn, on.turn)), scale = by.scale * on.scale };
+    return UnrealSpot { at = by.at + Math.Rotate(by.turn, by.scale * on.at), turn = Math.Normalize(UnrealTurned(by.turn, UnrealFlips(by.scale), on.turn)), scale = by.scale * on.scale };
 }
 
 Entity UnrealPlaced(World world, Entity e) { return world.TryGet<USceneComponent>(e, out var its) && its.Kept == 1 ? default : e; }
@@ -452,7 +452,11 @@ void UnrealPutWorldAt(mut World world, Entity e, UnrealStands self, float3 at)
     UnrealPutAt(world, e, UnrealBy(Math.Rotate(Math.Inverse(above.turn), at - above.at), above.scale));
 }
 
-void UnrealPutWorldTurn(mut World world, Entity e, UnrealStands self, quaternion turn) { UnrealPutTurn(world, e, Math.Mul(Math.Inverse(UnrealAbove(world, e, self).turn), turn)); }
+void UnrealPutWorldTurn(mut World world, Entity e, UnrealStands self, quaternion turn)
+{
+    var above = UnrealAbove(world, e, self);
+    UnrealPutTurn(world, e, UnrealTurnedUnder(above.turn, UnrealFlips(above.scale), turn));
+}
 void UnrealPutWorldScale(mut World world, Entity e, UnrealStands self, float3 scale) { UnrealPutScale(world, e, UnrealBy(scale, UnrealAbove(world, e, self).scale)); }
 void UnrealAddWorldAt(mut World world, Entity e, UnrealStands self, float3 by) { UnrealPutWorldAt(world, e, self, UnrealSpotOf(world, e, self).at + by); }
 void UnrealAddWorldTurn(mut World world, Entity e, UnrealStands self, quaternion by) { UnrealPutWorldTurn(world, e, self, Math.Mul(by, UnrealSpotOf(world, e, self).turn)); }
@@ -479,8 +483,9 @@ void UnrealCarryShape(mut World world, Entity shape, Entity actor, long which, U
 {
     if (!world.TryGet<UnrealPiece>(shape, out var piece) || piece.Which != which) return;
     float3 whole = world.TryGet<Box3D.FollowsScale>(shape, out var follows) ? follows.scale : float3(1, 1, 1);
-    float3 at = whole * on.at + Math.Rotate(on.turn, whole * on.scale * piece.at);
-    quaternion turn = Math.Normalize(Math.Mul(on.turn, piece.turn));
+    quaternion stands = UnrealMirrored(UnrealFlips(whole), on.turn);
+    float3 at = whole * on.at + Math.Rotate(stands, whole * on.scale * piece.at);
+    quaternion turn = Math.Normalize(UnrealTurned(stands, UnrealFlips(whole * on.scale), piece.turn));
     float3 was = piece.scale;
     float3 now = Box3D.Scalable(on.scale);
     if (world.Has<Box3D.Box>(shape)) world.Edit<Box3D.Box>(shape, box)
@@ -522,9 +527,11 @@ struct UnrealStands { Entity who; float3 at; quaternion turn = quaternion.identi
 UnrealStands UnrealStandsAt(World world, Entity e, UnrealStands self)
 {
     if (e != default && e == self.who) return self;
-    if (!world.Has<Transform>(e)) return UnrealStands { };
+    if (!world.TryGet<Transform>(e, out var its)) return UnrealStands { };
     float4x4 on = world.LocalToWorld(e);
-    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealRotationOf(on), scale = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz)) };
+    float3 signs = world.ParentFlips(e);
+    float3 size = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz));
+    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealTurned(world.ParentTurn(e), signs, its.localRotation), scale = signs * UnrealFlips(its.localScale) * size };
 }
 
 event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
@@ -817,7 +824,19 @@ void UnrealFitSize(mut World world, Entity shape, long which, int kind, float3 s
 
 const int UnrealNavClass_UNavArea_Null = -1; // The rest are the editor's to number
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 // Its body is out of the match while it's off: nothing meets it and no trace finds it
 void UnrealEnableCollision(World world, Entity e, bool on)
 {

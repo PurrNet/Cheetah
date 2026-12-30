@@ -89,11 +89,11 @@ static void gen_client_hierarchy_codec(gen *g)
     // What a recipient is given in place of the hidden entities above one: their chain's product, as the server's
     // own reads work it out (purr_transform_chain). False where nothing in it holds a Transform: there is nothing
     // to stand in for then, and the entity is a root to the recipient, as it is in effect to the server
-    sb_put(o, "PURR_HELPER bool purr_client_parent_transform(const purr_world *w, purr_entity e, purr_float4x4 *matrix, purr_quaternion *rotation)\n{\n"
+    sb_put(o, "PURR_HELPER bool purr_client_parent_transform(const purr_world *w, purr_entity e, purr_visibility_anchor *anchor)\n{\n"
               "    purr_float4x4 result = purr_identity_f4x4();\n"
-              "    purr_quaternion q = purr_identity_q();\n"
+              "    purr_turn turn = purr_turn_none();\n"
               "    bool any = false;\n"
-              "    *matrix = result;\n    *rotation = q;\n"
+              "    anchor->matrix = result;\n    anchor->rotation = turn.rotation;\n    anchor->flips = (purr_float4){1, 1, 1, 0};\n"
               "    uint32_t count = 0;\n"
               "    const uint32_t slots = purr_entity_slots_used(&w->entities);\n"
               "    for (purr_entity at = e; !purr_entity_is_null(at); at = purr_parent_of(w, at)) {\n"
@@ -104,19 +104,19 @@ static void gen_client_hierarchy_codec(gen *g)
               "    purr_entity *chain = purr_scratch_memory((size_t)count * sizeof *chain);\n"
               "    purr_entity at = e;\n"
               "    for (uint32_t i = 0; i < count; i++) { chain[i] = at; at = purr_parent_of(w, at); }\n"
-              "    if (count) any = purr_hierarchy_anchor(w, chain[count - 1u], &result, &q);\n"
+              "    if (count) any = purr_hierarchy_anchor(w, chain[count - 1u], &result, &turn);\n"
               "    for (uint32_t i = count; i-- > 0;) {\n"
               "        Transform t;\n        if (!purr_load_Transform(w, chain[i], &t)) continue;\n"
               "        const purr_quaternion local = purr_normalize_q(t.localRotation);\n"
               "        const purr_float4x4 localMatrix = purr_trs_f4x4(t.localPosition, local, t.localScale);\n"
               "        result = any ? purr_mul_f4x4(result, localMatrix) : localMatrix;\n"
-              "        q = any ? purr_normalize_q(purr_mul_q(q, local)) : local;\n"
+              "        turn = any ? purr_turn_under(turn, purr_turn_of(local, t.localScale)) : purr_turn_of(local, t.localScale);\n"
               "        any = true;\n    }\n"
-              "    purr_scratch_reset(mark);\n    *matrix = result;\n    *rotation = q;\n    return any;\n}\n\n");
+              "    purr_scratch_reset(mark);\n    anchor->matrix = result;\n    anchor->rotation = turn.rotation;\n    anchor->flips = (purr_float4){turn.flips.x, turn.flips.y, turn.flips.z, 0};\n    return any;\n}\n\n");
     sb_printf(o, "PURR_HELPER bool purr_client_hierarchy_anchor(const purr_world *w, purr_entity e, purr_player_id recipient, purr_visibility_anchor *anchor)\n{\n"
                  "    if (purr_client_hierarchy_cut(w, e, recipient)) {\n"
                  "        if (!purr_client_hierarchy_needs_anchor(w, e, recipient)) return false;\n"
-                 "        return purr_client_parent_transform(w, purr_hierarchy_get(w, e).parent, &anchor->matrix, &anchor->rotation);\n"
+                 "        return purr_client_parent_transform(w, purr_hierarchy_get(w, e).parent, anchor);\n"
                  "    }\n"
                  "    if (!purr_map%d_has(w->purr_visibility_state.anchors, e)) return false;\n"
                  "    *anchor = purr_map%d_get(w->purr_visibility_state.anchors, e);\n    return true;\n}\n\n", anchors, anchors);
@@ -194,7 +194,8 @@ static void gen_client_hierarchy_codec(gen *g)
                  "        purr_visibility_anchor anchor = {0};\n        memcpy(&anchor, value, sizeof anchor);\n"
                  "        if (!purr_matrix_finite(anchor.matrix) || !purr_is_finite_f(anchor.rotation.value.x)\n"
                  "            || !purr_is_finite_f(anchor.rotation.value.y) || !purr_is_finite_f(anchor.rotation.value.z)\n"
-                 "            || !purr_is_finite_f(anchor.rotation.value.w)) return false;\n"
+                 "            || !purr_is_finite_f(anchor.rotation.value.w) || (anchor.flips.x != 1.0f && anchor.flips.x != -1.0f)\n"
+                 "            || (anchor.flips.y != 1.0f && anchor.flips.y != -1.0f) || (anchor.flips.z != 1.0f && anchor.flips.z != -1.0f)) return false;\n"
                  "        purr_map%d_set(&next->purr_visibility_state.anchors, e, anchor, PURR_IN_MATCH);\n    }\n"
                  "    return !in->failed;\n}\n\n", nodes, anchors, anchors);
     sb_put(o,

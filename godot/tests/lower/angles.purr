@@ -20,10 +20,10 @@ system Vane__step(mut Vane vane, mut Transform transform, Time time, mut World w
     { mut var turned_15_2 = Godot.Euler(transform.localRotation); turned_15_2.y += delta * 2.0; transform.localRotation = quaternion.Euler(turned_15_2); }
     transform.localRotation = quaternion.Euler((float3(0, 90, 0)) * 0.017453292519943295);
     { mut var turned_17_2 = (Godot.Euler(transform.localRotation) * 57.29577951308232); turned_17_2.x = 45; transform.localRotation = quaternion.Euler((turned_17_2) * 0.017453292519943295); }
-    transform.localRotation = Godot.TurnBack(world, this) * quaternion.Euler(vane.seen);
-    { mut var turned_19_2 = (Godot.Euler((Math.Inverse(Godot.TurnBack(world, this)) * transform.localRotation)) * 57.29577951308232); turned_19_2.z -= 1.0; transform.localRotation = Godot.TurnBack(world, this) * quaternion.Euler((turned_19_2) * 0.017453292519943295); }
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), quaternion.Euler(vane.seen));
+    { mut var turned_19_2 = (Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(this), transform)) * 57.29577951308232); turned_19_2.z -= 1.0; transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), quaternion.Euler((turned_19_2) * 0.017453292519943295)); }
     vane.seen = Godot.Euler(transform.localRotation);
-    vane.heading = Godot.Euler(transform.localRotation).y + (Godot.Euler(transform.localRotation) * 57.29577951308232).y + Godot.Euler((Math.Inverse(Godot.TurnBack(world, this)) * transform.localRotation)).y + (Godot.Euler((Math.Inverse(Godot.TurnBack(world, this)) * transform.localRotation)) * 57.29577951308232).y;
+    vane.heading = Godot.Euler(transform.localRotation).y + (Godot.Euler(transform.localRotation) * 57.29577951308232).y + Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(this), transform)).y + (Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(this), transform)) * 57.29577951308232).y;
     if (world.Exists(vane.target))
     {
         Godot.SetRotationOf(world, vane.target, quaternion.Euler(Godot.Euler(transform.localRotation)));
@@ -50,11 +50,6 @@ event(EarlySpawned) FillMain(with Main)
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
 {
-    quaternion TurnBack(World world, Entity e) // Its parents' rotation, undone
-    {
-        var above = world.ParentToWorld(e);
-        return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
-    }
     quaternion RotationOf(World world, Entity e)
     {
         Expected(e);

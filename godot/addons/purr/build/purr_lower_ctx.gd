@@ -4306,9 +4306,9 @@ func _angles(id: String, q: String, in_world: bool, flat: bool) -> Array:
 	var text: String
 	if ANGLES[id][0] and not in_world:
 		if flat:
-			text = "Godot.GlobalAngle(%s, transform)" % _parents_2d()
+			text = "Godot.GlobalAngle(%s, transform)" % _parents()
 		else:
-			q = "(Math.Inverse(%s) * %s)" % [_turn_back(), q]
+			q = "Godot.GlobalTurn(%s, transform)" % _parents()
 	if text != "":
 		pass
 	elif flat:
@@ -4388,12 +4388,10 @@ func _angles_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		value = "(%s) * 0.017453292519943295" % value
 	var turn := "quaternion.AxisAngle(float3(0.0, 0.0, 1.0), %s)" % value if flat else "quaternion.Euler(%s)" % value
 	if ANGLES[id][0] and not in_world:
-		turn = "Godot.TurnUnder(%s, %s)" % [_parents_2d(), value] if flat else "%s * %s" % [_turn_back(), turn]
+		turn = "Godot.TurnUnder(%s, %s)" % [_parents(), value if flat else turn]
 	if other != "":
 		var sets := "SetGlobalRotationOf" if ANGLES[id][0] else "SetRotationOf"
 		lower._helpers_used[sets] = true
-		if ANGLES[id][0]:
-			lower._helpers_used["TurnBack"] = true
 		needs.world = 2
 		out.append({"text": "%sGodot.%s(world, %s, %s);%s" % [before, sets, other, turn, after], "line": s.line})
 	else:
@@ -4464,7 +4462,7 @@ func _basis(e: Dictionary, v: String) -> Array:
 		return ["", ""]
 	var own: bool = q[0] == "transform.localRotation"   # Else its body's, which is in the world and has no scale
 	if v == "":
-		return ["(Math.Inverse(%s) * %s)" % [_turn_back(), q[0]] if own and global else q[0], "Quaternion"]
+		return ["Godot.GlobalTurn(%s, transform)" % _parents() if own and global else q[0], "Quaternion"]
 	var scaled := "(transform.localScale * %s)" % v
 	for axis: String in AXES:
 		if v == AXES[axis]:
@@ -5771,17 +5769,10 @@ const MOVES_3D := {"translate": ["offset"], "translate_object_local": ["offset"]
 const MOVES_2D := {"translate": ["offset"], "global_translate": ["offset"], "rotate": ["angle"], "look_at": ["point"]}
 
 
-# Where this 2D node's parents have it, which its angle in the world is told by (a flipped one's, too)
-func _parents_2d() -> String:
+# Where this node's parents have it, which its turn in the world is told by (a flipped one's, too)
+func _parents() -> String:
 	needs.world = maxi(needs.world, 1)
 	return "world.ParentToWorld(%s)" % me()
-
-
-# What a rotation in the world is multiplied by, to be this node's own under its parents
-func _turn_back() -> String:
-	lower._helpers_used["TurnBack"] = true
-	needs.world = maxi(needs.world, 1)
-	return "Godot.TurnBack(world, %s)" % me()
 
 
 # What a moving method is given, each in brackets where it needs them, or null where an error was said
@@ -5832,14 +5823,15 @@ func _move_call(e: Dictionary, name: String) -> Array:
 		needs.xf = 2
 		if name == "rotate":
 			return ["transform.localRotation = Math.Normalize(quaternion.AxisAngle(float3(0.0, 0.0, 1.0), %s) * transform.localRotation)" % a[0], "void"]
-		return ["transform.localRotation = Godot.TurnUnder(%s, Math.Atan2((%s - transform.position.xy).y, (%s - transform.position.xy).x))" % [_parents_2d(), a[0], a[0]], "void"]
+		return ["transform.localRotation = Godot.TurnUnder(%s, Math.Atan2((%s - transform.position.xy).y, (%s - transform.position.xy).x))" % [_parents(), a[0], a[0]], "void"]
 	var q := _transform("quaternion", e, true)
 	if q[0] == "":
 		return ["", ""]
 	if name == "look_at":
 		# Its -z towards the target, as Godot's
 		var at := _transform("global_position", e, false)
-		return ["%s = %squaternion.LookRotation(%s - %s, %s)" % [q[0], "" if body_class else _turn_back() + " * ", at[0], a[0], a[1] if a.size() == 2 else "float3(0.0, 1.0, 0.0)"], "void"]
+		var facing := "quaternion.LookRotation(%s - %s, %s)" % [at[0], a[0], a[1] if a.size() == 2 else "float3(0.0, 1.0, 0.0)"]
+		return ["%s = %s" % [q[0], facing if body_class else "Godot.TurnUnder(%s, %s)" % [_parents(), facing]], "void"]
 	var by := _turn_by(name, a)
 	return ["%s = Math.Normalize(%s)" % [q[0], "%s * %s" % ([q[0], by] if name == "rotate_object_local" else [by, q[0]])], "void"]
 
@@ -5860,17 +5852,17 @@ func _move_other(e: Dictionary, entity: String, name: String) -> Array:
 	if lower.flat:
 		match name:
 			"translate", "global_translate":
-				return [read.call("SetPositionOf2D", ", %s + %s" % [read.call("PositionOf2D"), a[0]]), "void"]
+				var at: String = "PositionOf2D" if name == "global_translate" else "LocalPositionOf2D"
+				return [read.call("Set" + at, ", %s + %s" % [read.call(at), a[0]]), "void"]
 			"rotate":
 				return [read.call("SetAngleOf2D", ", %s + %s" % [read.call("AngleOf2D"), a[0]]), "void"]
-		return [read.call("SetAngleOf2D", ", Godot.Angle(%s - %s)" % [a[0], read.call("PositionOf2D")]), "void"]
+		return [read.call("SetGlobalAngleOf2D", ", Godot.Angle(%s - %s)" % [a[0], read.call("PositionOf2D")]), "void"]
 	match name:
 		"translate", "translate_object_local":
 			return [read.call("SetLocalPositionOf", ", %s + %s" % [read.call("LocalPositionOf"), read.call("BasisOf", ", " + a[0])]), "void"]
 		"global_translate":
 			return [read.call("SetPositionOf", ", %s + %s" % [read.call("PositionOf"), a[0]]), "void"]
 		"look_at":
-			lower._helpers_used["TurnBack"] = true
 			return [read.call("SetGlobalRotationOf", ", quaternion.LookRotation(%s - %s, %s)" % [read.call("PositionOf"), a[0], a[1] if a.size() == 2 else "float3(0.0, 1.0, 0.0)"]), "void"]
 	var by := _turn_by(name, a)
 	var now: String = read.call("RotationOf")
@@ -8929,9 +8921,7 @@ func _ik_value(arg: Dictionary, name: String, kind: String) -> String:
 	var own: String = _transform("quaternion", arg, false)[0]
 	if body_class:
 		return "(Math.Inverse(%s) * %s)" % [own, v[0]]
-	needs.world = maxi(needs.world, 1)
-	lower._helpers_used["TurnBack"] = true
-	return "(Math.Inverse(%s) * (Godot.TurnBack(world, %s) * %s))" % [own, me(), v[0]]
+	return "(Math.Inverse(%s) * Godot.TurnUnder(%s, %s))" % [own, _parents(), v[0]]
 
 
 func _animator_method(e: Dictionary, a: String, name: String, sys_pid: String) -> Array:

@@ -1717,6 +1717,9 @@ int AreasOf(List<int> layers, int mask)
     return areas;
 }
 
+// A turn as it's seen from outside something flipped along the axes where `flips` is -1
+quaternion Flipped(quaternion turn, float3 flips) { return quaternion(turn.value * float4(flips.y * flips.z, flips.x * flips.z, flips.x * flips.y, 1)); }
+
 // Where one of an entity's surfaces is: where the entity's Transform has it, or its body where it has none (Godot's bodies)
 SurfaceNear Placed(Entity entity, int index, float3 position, quaternion rotation, bool zUp = false) given (World purrWorld)
 {
@@ -1726,7 +1729,15 @@ SurfaceNear Placed(Entity entity, int index, float3 position, quaternion rotatio
         mut float4x4 place = purrWorld.LocalToWorld(entity);
         if (zUp) place = float4x4(float4(place.c0.xzy, 0), float4(place.c2.xzy, 0), float4(place.c1.xzy, 0), float4(place.c3.xzy / 100, 1));
         on.position = place.c0.xyz * position.x + place.c1.xyz * position.y + place.c2.xyz * position.z + place.c3.xyz;
-        on.rotation = Math.Mul(quaternion.LookRotation(place.c2.xyz, place.c1.xyz), rotation);
+        if (zUp) on.rotation = Math.Mul(quaternion.LookRotation(place.c2.xyz, place.c1.xyz), rotation);
+        else
+        {
+            // Turned as an object there is: the other way around the axes of one that's flipped
+            Transform its = purrWorld.Get<Transform>(entity);
+            float3 above = purrWorld.ParentFlips(entity);
+            float3 flips = above * float3(its.localScale.x < 0 ? -1 : 1, its.localScale.y < 0 ? -1 : 1, its.localScale.z < 0 ? -1 : 1);
+            on.rotation = Math.Mul(purrWorld.ParentTurn(entity), Math.Mul(Flipped(its.localRotation, above), Flipped(rotation, flips)));
+        }
     }
 #if PACKAGE_BOX3D
     else if (purrWorld.TryGet<Box3D.Body>(entity, out var body))

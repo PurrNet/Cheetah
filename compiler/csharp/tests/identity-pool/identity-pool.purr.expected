@@ -120,7 +120,7 @@ Entity ObjectPool_Get(string key, float3 position, quaternion rotation) given (m
     world.Edit<Transform>(obj, objTransform)
     {
         objTransform.position = position;
-        objTransform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(obj))), rotation);
+        objTransform.localRotation = UnityTurnUnder(world.ParentTurn(obj), world.ParentFlips(obj), rotation);
     }
     obj.Remove(UnityEngine.InactiveSelf);
     obj.Send(UnityEngine.Settle { of = obj });
@@ -214,6 +214,12 @@ struct Stack<T>
     mut void Clear() { items.Clear(); }
 }
 
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
+
 // Unity's Instantiate(original, parent): the new entity, under `parent` when the tick ends.
 Entity UnityPlaced(Entity made, Entity parent, bool worldPositionStays)
 {
@@ -222,12 +228,10 @@ Entity UnityPlaced(Entity made, Entity parent, bool worldPositionStays)
     return made;
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
+// The localRotation that gives an entity this rotation in the world, by what is above it.
+quaternion UnityTurnUnder(quaternion parents, float3 flips, quaternion rotation)
 {
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return UnityFlipped(flips, Math.Mul(Math.Inverse(parents), rotation));
 }
 
 // Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while

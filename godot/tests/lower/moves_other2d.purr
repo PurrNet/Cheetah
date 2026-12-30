@@ -17,9 +17,9 @@ system Marionette__step(mut Marionette marionette, Box2D.Body body, Time time, m
     marionette.near = Godot.Rotated(float2(0, 0) - body.position, -body.angle) + (body.position + Godot.Rotated(marionette.near, body.angle));
     if (world.Exists(marionette.puppet))
     {
-        Godot.SetPositionOf2D(world, marionette.puppet, Godot.PositionOf2D(world, marionette.puppet) + float2(delta, 0));
+        Godot.SetLocalPositionOf2D(world, marionette.puppet, Godot.LocalPositionOf2D(world, marionette.puppet) + float2(delta, 0));
         Godot.SetAngleOf2D(world, marionette.puppet, Godot.AngleOf2D(world, marionette.puppet) + delta);
-        Godot.SetAngleOf2D(world, marionette.puppet, Godot.Angle(body.position - Godot.PositionOf2D(world, marionette.puppet)));
+        Godot.SetGlobalAngleOf2D(world, marionette.puppet, Godot.Angle(body.position - Godot.PositionOf2D(world, marionette.puppet)));
         marionette.near = Godot.Rotated(body.position - Godot.PositionOf2D(world, marionette.puppet), -Godot.GlobalAngleOf2D(world, marionette.puppet)) + (Godot.PositionOf2D(world, marionette.puppet) + Godot.Rotated(float2(1, 0), Godot.GlobalAngleOf2D(world, marionette.puppet)));
     }
 }
@@ -60,6 +60,13 @@ namespace Godot
         if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xy;
         return default;
     }
+    float2 LocalPositionOf2D(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box2D.Body>(e, out var b)) return b.position;
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition.xy;
+        return default;
+    }
     float AngleOf2D(World world, Entity e)
     {
         Expected(e);
@@ -74,14 +81,14 @@ namespace Godot
         if (world.Has<Transform>(e)) { var at = world.LocalToWorld(e); return Math.Atan2(at.c0.y, at.c0.x); }
         return 0.0;
     }
-    void SetPositionOf2D(mut World world, Entity e, float2 v)
+    void SetLocalPositionOf2D(mut World world, Entity e, float2 v)
     {
         if (world.Has<Box2D.Body>(e))
         {
             world.Edit<Box2D.Body>(e, b) { b.position = v; }
             return;
         }
-        world.Edit<Transform>(e, t) { t.position = float3(v.x, v.y, t.position.z); }
+        world.Edit<Transform>(e, t) { t.localPosition = float3(v.x, v.y, t.localPosition.z); }
     }
     void SetAngleOf2D(mut World world, Entity e, float v)
     {
@@ -91,5 +98,15 @@ namespace Godot
             return;
         }
         world.Edit<Transform>(e, t) { t.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v); }
+    }
+    void SetGlobalAngleOf2D(mut World world, Entity e, float v)
+    {
+        if (world.Has<Box2D.Body>(e))
+        {
+            world.Edit<Box2D.Body>(e, b) { b.angle = v; }
+            return;
+        }
+        quaternion turn = Godot.TurnUnder(world.ParentToWorld(e), v);
+        world.Edit<Transform>(e, t) { t.localRotation = turn; }
     }
 }

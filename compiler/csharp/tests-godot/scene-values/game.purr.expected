@@ -147,7 +147,7 @@ namespace Game
             if (wave == default || !world.Exists(picker.Muzzle)) continue;
             Entity unitParent = world.Parent(this);
             float3 unitPosition = GodotPlaceUnder(world, unitParent, world.LocalToWorld(picker.Muzzle).c3.xyz);
-            quaternion unitRotation = GodotTurnUnder(world, unitParent, quaternion.Euler(Godot.Euler(Math.Mul(UnityRotationOf(world.ParentToWorld(picker.Muzzle)), world.Get<Transform>(picker.Muzzle).localRotation))));
+            quaternion unitRotation = GodotTurnUnder(world, unitParent, quaternion.Euler(Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(picker.Muzzle), world.Get<Transform>(picker.Muzzle)))));
             Entity<Unit> unit = Spawn(wave, Unit { Hp = 4 }, ifPresent: Transform { localPosition = unitPosition, localRotation = unitRotation }, ifPresent: Box3D.Body { position = unitPosition, rotation = unitRotation });
             Godot.PutBeside(world, unit, this);
         }
@@ -549,7 +549,7 @@ Prefab<Game.Unit> GodotScenePicked_Game_Unit(Prefab<Game.Unit> scene) { return s
 // A turn in the world as a node put under another has it
 quaternion GodotTurnUnder(World world, Entity above, quaternion turn)
 {
-    return world.Has<Transform>(above) ? Math.Mul(Math.Inverse(UnityRotationOf(world.LocalToWorld(above))), turn) : turn;
+    return world.Has<Transform>(above) ? Godot.TurnUnder(world.LocalToWorld(above), turn) : turn;
 }
 
 // .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
@@ -599,14 +599,6 @@ struct Tuple2<T1, T2>
 {
     T1 Item1;
     T2 Item2;
-}
-
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
-{
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
 }
 
 [Shown]

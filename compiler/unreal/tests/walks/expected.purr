@@ -153,7 +153,7 @@ system APushedCrate_See(APushedCrate self, Transform purrPlace, Time purrTime, W
         return;
     }
     float3 At = purrPlace.position;
-    Debug.Log($"{self.Lane} has a crate at {double(At.x):F0} {double(At.y):F0} {double(At.z):F0}, tilted {double(Math.Degrees(UnrealAcos(Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(0, 0, 1)).z))):F0}");
+    Debug.Log($"{self.Lane} has a crate at {double(At.x):F0} {double(At.y):F0} {double(At.z):F0}, tilted {double(Math.Degrees(UnrealAcos(Math.Rotate(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), float3(0, 0, 1)).z))):F0}");
 }
 
 [Tick]
@@ -167,7 +167,7 @@ system ARide_Go(ARide self, mut Transform purrPlace, Time purrTime, World purrWo
     purrPlace.position = purrPlace.position + (self.Speed * purrTime.delta * ((purrTime.tick < self.BackAt) ? 1.0 : -1.0));
     if (self.Turns != 0)
     {
-        purrPlace.localRotation = Math.Normalize(Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), Math.Mul(UnrealRotator(float3(0, self.Turns * purrTime.delta, 0)), Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation))));
+        purrPlace.localRotation = Math.Normalize(UnrealTurnedUnder(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), Math.Mul(UnrealRotator(float3(0, self.Turns * purrTime.delta, 0)), UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation))));
     }
 }
 
@@ -359,9 +359,9 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
     }
     if (self.bOrientRotationToMovement && (Length > 0))
     {
-        float3 Faces = Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(1, 0, 0));
+        float3 Faces = Math.Rotate(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), float3(1, 0, 0));
         float Turn = Math.Degrees(Math.Atan2(Faces.x * Way.y - Faces.y * Way.x, Faces.x * Way.x + Faces.y * Way.y));
-        purrPlace.localRotation = Math.Normalize(Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), Math.Mul(UnrealRotator(float3(0, Math.Clamp(Turn, -self.RotationRate * Delta, self.RotationRate * Delta), 0)), Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation))));
+        purrPlace.localRotation = Math.Normalize(UnrealTurnedUnder(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), Math.Mul(UnrealRotator(float3(0, Math.Clamp(Turn, -self.RotationRate * Delta, self.RotationRate * Delta), 0)), UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation))));
     }
 }
 
@@ -579,7 +579,19 @@ bool UnrealSizeCapsule(Box3D.Physics physics, mut World world, Entity e, Transfo
     return true;
 }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
 quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
 {

@@ -1613,6 +1613,16 @@ foreach(dimension 2 3)
     target_link_libraries(purr_box${dimension}d_unity_moved PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_moved COMMAND purr_box${dimension}d_unity_moved)
     set_tests_properties(purr_box${dimension}d_unity_moved PROPERTIES TIMEOUT 120)
+    # ...and one with bodies and colliders under objects whose scales flip (unity_flipped.purr)
+    purr_add_game(purr_box${dimension}d_unity_flipped
+        SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_flipped.purr
+        NAME unity_flipped PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr" "${moved_glue}"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_flipped_test.c)
+    target_include_directories(purr_box${dimension}d_unity_flipped PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_flipped PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_flipped PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_flipped COMMAND purr_box${dimension}d_unity_flipped)
     # ...and one whose code turns off objects under Rigidbodies too, some of them sized (unity_parts_off.purr)
     purr_add_game(purr_box${dimension}d_unity_parts_off
         SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_parts_off.purr
@@ -1690,6 +1700,13 @@ purr_add_game(purr_animator_bodies SOURCES box2d/bridge.c box3d/bridge.c animato
 target_include_directories(purr_animator_bodies PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_animator_bodies PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_animator_bodies COMMAND purr_animator_bodies)
+# ...and root motion under objects that are scaled and flipped, as a Unity project's has it, with Box3D's glue for one
+purr_add_game(purr_animator_root_apart SOURCES box3d/bridge.c animator/animator_bridge.c animator/test/root_apart.purr NAME root_apart
+    PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr" Animator animator/animator.purr animator/bones.purr animator/posed.purr animator/root_motion.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/root_apart_test.c)
+target_include_directories(purr_animator_root_apart PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_animator_root_apart PRIVATE purr_box3d)
+add_test(NAME purr_animator_root_apart COMMAND purr_animator_root_apart)
 # ...and shapes on the bones of an animator whose object a Unity project's code moves and sizes, with Box3D's glue for one
 purr_add_game(purr_animator_bones_moved SOURCES box3d/bridge.c animator/animator_bridge.c animator/test/bones_moved.purr NAME bones_moved
     PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr" "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.moved.purr"

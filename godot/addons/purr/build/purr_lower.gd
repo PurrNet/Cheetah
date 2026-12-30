@@ -6244,8 +6244,6 @@ func _godot_helpers() -> void:
 		_emit("    PlayerID OwnerOf(World world, Entity e)\n    {\n        Expected(e);\n        if (world.TryGet<Owner>(e, out var o)) return o.player;\n        return default;\n    }", "", 0)
 	if _helpers_used.has("IsPhysicsBody"):
 		_emit("    bool IsPhysicsBody(World world, Entity e)\n    {\n        return world.Has<%s.Body>(e) && !world.Has<Godot.Area>(e);\n    }" % box(), "", 0)
-	if _helpers_used.has("TurnBack"):
-		_emit("    quaternion TurnBack(World world, Entity e) // Its parents' rotation, undone\n    {\n        var above = world.ParentToWorld(e);\n        return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));\n    }", "", 0)
 	# A node's axes, `basis * v`: a body's are in the world, turned and not scaled; another's are under its parents'
 	if _helpers_used.has("Above"):
 		_emit("    float3 Above(World world, Entity e, float3 v) // Turned and scaled by its parents\n    {\n        var above = world.ParentToWorld(e);\n        return above.c0.xyz * v.x + above.c1.xyz * v.y + above.c2.xyz * v.z;\n    }", "", 0)
@@ -6260,7 +6258,7 @@ func _godot_helpers() -> void:
 	if _helpers_used.has("GlobalBasisOf"):
 		_emit("    float3 GlobalBasisOf(World world, Entity e, float3 v)\n    {\n        Expected(e);\n%s        if (!world.Has<Transform>(e)) return default;\n        var at = world.LocalToWorld(e);\n        return at.c0.xyz * v.x + at.c1.xyz * v.y + at.c2.xyz * v.z;\n    }" % (of_body + wheels.call("GlobalBasisOf")), "", 0)
 	if _helpers_used.has("GlobalRotationOf"):
-		_emit("    quaternion GlobalRotationOf(World world, Entity e)\n    {\n        Expected(e);\n%s        if (!world.Has<Transform>(e)) return quaternion.identity;\n        var at = world.LocalToWorld(e);\n        return quaternion.LookRotation(at.c2.xyz, at.c1.xyz);\n    }" % (of_body.replace("b.rotation * v", "b.rotation") + wheels.call("GlobalRotationOf")), "", 0)
+		_emit("    quaternion GlobalRotationOf(World world, Entity e)\n    {\n        Expected(e);\n%s        if (!world.Has<Transform>(e)) return quaternion.identity;\n        return Godot.TurnOf(world.LocalToWorld(e));\n    }" % (of_body.replace("b.rotation * v", "b.rotation") + wheels.call("GlobalRotationOf")), "", 0)
 	# Another 2D node's place and angle: a body's is its body's (in the world, under nothing), any other's its
 	# Transform's, the world's through LocalToWorld (zero once it's gone)
 	var body_2d := "        if (world.TryGet<Box2D.Body>(e, out var b)) return b.%s;\n" if flat else ""
@@ -6296,7 +6294,7 @@ func _godot_helpers() -> void:
 	# Another node's place set: its body's (a body is in the world, under nothing), or its Transform's
 	var sets := {"SetPositionOf": ["float3", "position", "position"], "SetLocalPositionOf": ["float3", "position", "localPosition"],
 		"SetRotationOf": ["quaternion", "rotation", "localRotation"],
-		"SetGlobalRotationOf": ["quaternion", "rotation", "localRotation", "        quaternion own = Godot.TurnBack(world, e) * v;\n", "own"]}
+		"SetGlobalRotationOf": ["quaternion", "rotation", "localRotation", "        quaternion own = Godot.TurnUnder(world.ParentToWorld(e), v);\n", "own"]}
 	for name in sets:
 		if _helpers_used.has(name):
 			var p: Array = sets[name]

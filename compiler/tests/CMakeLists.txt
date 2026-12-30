@@ -397,6 +397,13 @@ add_test(NAME purrc_position_own_codegen
         "-DKEPT_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_position_kept/game.c"
         "-DKEPT_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/e2e/position_kept.purr"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/position_own_codegen.cmake")
+# ...and a system that asks which ways what is above its entities is flipped (world.ParentFlips(this), for a script's
+# `transform.Rotate(axis, angle)`), and writes no scale, runs across threads with its entities under one another
+purr_e2e_test(turned_above SOURCES e2e/turned_above.purr)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_turned_above PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_turned_above PRIVATE PURR_TURNED_ABOVE_THREADS=1)
+endif()
 # ...and what a run of rows keeps of what is above them, with the rows that ask nothing: crates under carts, side by
 # side, read and set through the matrix the first of them walked up to and its inverse, crates under pallets (which
 # have no Transform, so nothing is above them and their zeros keep their signs), loose crates' rows run by the
@@ -514,6 +521,10 @@ add_test(NAME purrc_transform_kept_identities
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-places-run/identity-places-run.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_places_run/game.purr" COPYONLY)
 purr_e2e_test(identity_places_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_places_run/game.purr")
+# ...and the same under parents that mirror and are unevenly scaled, in every way there is to change a Transform there
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-places-flipped/identity-places-flipped.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_places_flipped/game.purr" COPYONLY)
+purr_e2e_test(identity_places_flipped SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_places_flipped/game.purr")
 # ...and IK a simulated class sets in a tick, with the Animator package: goals in the world reached in the world, on
 # an entity turned and scaled. Its Purr is what compiler/csharp/tests/identity-purr-animator-ik lowers to; the
 # humanoid, its place and its goals are e2e/identity_purr_animator_ik.purr's
@@ -528,7 +539,7 @@ configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-kept-animat
     "${CMAKE_CURRENT_BINARY_DIR}/identity_kept_animators/game.purr" COPYONLY)
 purr_e2e_test(identity_kept_animators SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_kept_animators/game.purr"
     e2e/identity_kept_animators.purr "${PROJECT_SOURCE_DIR}/packages/animator/animator_bridge.c"
-    PACKAGES Animator "${PROJECT_SOURCE_DIR}/packages/animator/animator.purr")
+    PACKAGES Animator "${PROJECT_SOURCE_DIR}/packages/animator/animator.purr" "${PROJECT_SOURCE_DIR}/packages/animator/root_motion.purr")
 # The `machine` statement Unreal's State Machine node lowers to, run: each state's enter, simulate and exit at the
 # machine's run, a restart from an event
 purr_e2e_test(state_machines_run SOURCES e2e/state_machines_run.purr

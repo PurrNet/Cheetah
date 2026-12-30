@@ -185,11 +185,6 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
 {
-    quaternion TurnBack(World world, Entity e) // Its parents' rotation, undone
-    {
-        var above = world.ParentToWorld(e);
-        return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
-    }
     float3 BasisOf(World world, Entity e, float3 v)
     {
         Expected(e);
@@ -251,7 +246,7 @@ namespace Godot
             world.Edit<Box3D.Body>(e, b) { b.rotation = v; }
             return;
         }
-        quaternion own = Godot.TurnBack(world, e) * v;
+        quaternion own = Godot.TurnUnder(world.ParentToWorld(e), v);
         world.Edit<Transform>(e, t) { t.localRotation = own; }
     }
     float3 PopFront_float3(mut List<float3> list)
