@@ -85,15 +85,19 @@ namespace PurrNet.Cheetah
         readonly IntPtr bytes;
         readonly int[] at;
         readonly Func<int, string> texts;
+        readonly int[] shapes;
 
         public ShownValues(IntPtr bytes, int[] at) : this(bytes, at, null) { }
 
         /// <summary><paramref name="texts"/> reads a text by the place the event has for it in the frame's packet.</summary>
-        public ShownValues(IntPtr bytes, int[] at, Func<int, string> texts)
+        public ShownValues(IntPtr bytes, int[] at, Func<int, string> texts) : this(bytes, at, texts, null) { }
+
+        internal ShownValues(IntPtr bytes, int[] at, Func<int, string> texts, int[] shapes)
         {
             this.bytes = bytes;
             this.at = at;
             this.texts = texts;
+            this.shapes = shapes;
         }
 
         [StructLayout(LayoutKind.Explicit)]
@@ -149,6 +153,13 @@ namespace PurrNet.Cheetah
         {
             var host = IdentityHost.Current;
             return host == null ? default : host.ReadValue<T>(bytes, at[value]);
+        }
+
+        /// <summary>Makes an object of a class of the game's from its values, or null for none.</summary>
+        public T Held<T>(int value) where T : class
+        {
+            var host = IdentityHost.Current;
+            return host == null || shapes == null ? null : host.ReadHeld<T>(bytes, at[value], shapes[value]);
         }
 
         /// <summary>Reads a ScriptableObject asset reference, or null for none.</summary>

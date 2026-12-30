@@ -227,8 +227,7 @@ namespace PurrNet.Cheetah.CodeGen
                             Narrow(il, leaf.Whole);
                             break;
                         case AsCollection:
-                            Current(il, null, leaf);
-                            il.Emit(OpCodes.Call, Generic("Collection", 3, leaf.Type));
+                            Whole(il, null, leaf);
                             break;
                         case AsReference:
                             Current(il, null, leaf);

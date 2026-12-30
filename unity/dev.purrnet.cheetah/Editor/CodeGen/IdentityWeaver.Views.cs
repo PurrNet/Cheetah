@@ -598,7 +598,7 @@ namespace PurrNet.Cheetah.CodeGen
         void RefersWithin(MethodDefinition method)
         {
             foreach (var p in method.Parameters)
-                if (Bare(p.ParameterType).IsValueType) RefersWithin(Bare(p.ParameterType));
+                if (Bare(p.ParameterType).IsValueType || IsObject(Resolve(Bare(p.ParameterType)))) RefersWithin(Bare(p.ParameterType));
         }
 
         // The type a parameter holds, without `in`
@@ -797,7 +797,7 @@ namespace PurrNet.Cheetah.CodeGen
                 il.Emit(OpCodes.Call, GenericReader("Row", of));
                 return;
             }
-            il.Emit(OpCodes.Call, GenericReader("Value", of));
+            il.Emit(OpCodes.Call, GenericReader(IsObject(resolved) ? "Held" : "Value", of));
         }
 
         static bool IsScriptableObject(TypeDefinition type)
