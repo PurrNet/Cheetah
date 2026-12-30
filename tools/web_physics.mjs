@@ -77,7 +77,7 @@ const SHOWN = {
         events: ["Touched", "Parted", "Hit"],
         world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed"] },
         lacks: ["Breakable", "MoverJoint", "PogoJoint", "OneWay", "Weight", "Target", "Off", "PartOff"],
-        own: ["Part", "MadeAt", "FollowsScale", "BoxMade", "CircleMade", "ColliderOnly", "OwnBody", "FiltersAsBody"],
+        own: ["Part", "MadeAt", "FollowsScale", "BoxMade", "CircleMade", "ColliderOnly", "OwnBody", "FiltersAsBody", "PieceOf"],
     },
 };
 

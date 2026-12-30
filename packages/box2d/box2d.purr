@@ -91,7 +91,7 @@ component Body
     bool lockPositionX; // It doesn't move along x, whatever pushes it: Unity's Freeze Position X
     bool lockPositionY; // ...nor along y
     bool paused; // Out of the world, keeping its speeds (above): Unity's Rigidbody2D.simulated false
-    float stepSleepTime; // The package's own: how long Box2D has seen the body still (for projections)
+    float stepSleepTime = -1; // The package's own: -1 before its first step, then how long Box2D has seen it still (for projections)
 }
 
 // A box on the entity's body, `size` wide and high around `offset`.
@@ -134,6 +134,17 @@ component Part
     // The package's own: its shapes in Box2D, 0 until they're on the body
     [Native] long box;
     [Native] long circle;
+}
+
+// On each part but the first of a collider that a host made several shapes of (Unity's PolygonCollider2D that isn't
+// convex, cut into pieces that are, an EdgeCollider2D's segments, a tilemap's tiles): the entity with the first, which
+// each of them is to whoever asks. A query and a touch name that entity for any of them, a query gives it once, and what's
+// asked of it (Touches, CastAll, Distance, IgnorePairs) is asked of them all. That entity has no other collider's shape,
+// and a piece's says the same one from when its shape is made.
+[Sparse]
+component PieceOf
+{
+    Entity collider;
 }
 
 // Preserve the established ECS traversal order as bodies acquire shapes.
@@ -316,6 +327,7 @@ singleton Physics
     [Native] Map<Entity, Copy> copies;
     [Native] Map<long, Entity> copyOf;
     [Native] Map<Entity, CopyPart> copiedParts;
+    [Native] Map<Entity, Pieces> pieces; // Each collider of several shapes (PieceOf), by its entity
 
     // A prepared, read-only scene: opted-in bodies at the presented time,
     // all other geometry at the current physics step. Invalid times fail.
@@ -346,6 +358,7 @@ singleton Physics
                 if (shed.Contains(collider.shape)) continue;
                 collider.entity = owner.value;
                 collider.part = PartOf(parts, collider.shape, owner.value);
+                collider.several = pieces.count > 0 && pieces.Has(collider.part);
                 scene.Add(collider);
             }
         }
@@ -405,6 +418,29 @@ singleton Physics
         foreach (var met in found)
         {
             Told(met, out var hit);
+            if (pieces.count > 0 && pieces.Has(hit.part) && HasPart(hits, hit.part)) continue;
+            hits.Add(hit);
+        }
+        return hits.count > 0;
+    }
+
+    // ...and what the shapes of a collider or a body met as they were cast: each of its colliders' first touch of each
+    // other collider. `own` is whose the shapes are that aren't a part's
+    bool CastHits(List<Met> found, Entity own, out List<RayHit> hits)
+    {
+        if (pieces.count == 0 || found.count == 0) return AllHits(found, out hits);
+        hits = [];
+        Casters(out var casters);
+        mut List<Pairing> met = [];
+        for (int i = 0; i < found.count; i++)
+        {
+            Told(found[i], out var hit);
+            Entity caster = PartOf(parts, casters[i], own);
+            mut var pairing = Pairing { shape = casters[i], otherShape = found[i].shape };
+            if (pieces.Has(caster)) { pairing.collider = caster; pairing.shape = 0; }
+            if (pieces.Has(hit.part)) { pairing.other = hit.part; pairing.otherShape = 0; }
+            if (HasPairing(met, pairing)) continue;
+            met.Add(pairing);
             hits.Add(hit);
         }
         return hits.count > 0;
@@ -1095,7 +1131,8 @@ singleton Physics
     }
 
     // The shapes that are an entity's own (its Box, its Circle and the rest, not
-    // its parts'), by their handles: none for an entity with none on a body yet.
+    // its parts', but for the other pieces of a collider that is several: PieceOf),
+    // by their handles: none for an entity with none on a body yet.
     List<long> ShapesOf(Entity collider)
     {
         mut List<long> shapes = [];
@@ -1103,6 +1140,10 @@ singleton Physics
         foreach (var fixture in held.shapes)
         {
             foreach (long shape in fixture.shapes) shapes.Add(shape);
+        }
+        if (pieces.count > 0 && pieces.TryGet(collider, out var others))
+        {
+            foreach (long shape in others.shapes) shapes.Add(shape);
         }
         return shapes;
     }
@@ -1175,7 +1216,7 @@ singleton Physics
 
     // Every collider a collider meets, its own shapes moved along `way` from where they
     // are, as the last step left them (Unity's Collider2D.Cast): each shape's first touch
-    // of each other, nearest first, the fraction of `way`. Its own body's other shapes
+    // of each other (the collider's, where it's several shapes: PieceOf), nearest first, the fraction of `way`. Its own body's other shapes
     // are passed over unless `siblings` (Unity's ignoreSiblingColliders false), sensors
     // met where `includeSensors`. Nothing for an entity with no shape on a body yet.
     // Each point is the middle of where the two meet, polygons and segments grown by
@@ -1187,7 +1228,7 @@ singleton Physics
         if (shapes.count == 0 || !Ask()) return false;
         SetQueryFilter(filter.category, filter.mask, filter.oneWay);
         CastShapes(out var found, 0, shapes, shapes.count, way, siblings, includeSensors, skin);
-        return AllHits(found, out hits);
+        return CastHits(found, collider, out hits);
     }
 
     // ...and of every shape of a body, passing over its own (Rigidbody2D.Cast)
@@ -1198,7 +1239,7 @@ singleton Physics
         SetQueryFilter(filter.category, filter.mask, filter.oneWay);
         List<long> none = [];
         CastShapes(out var found, body.id, none, 0, way, false, includeSensors, skin);
-        return AllHits(found, out hits);
+        return CastHits(found, OwnerOf(body.id), out hits);
     }
 
     // ...from anywhere: as if the body were at `at`, turned by `angle`, moved along `way` from there. Each shape meets
@@ -1211,7 +1252,7 @@ singleton Physics
         if (body.id == 0 || !Ask()) return false;
         SetQueryFilter(1, -1, false);
         SweepBody(out var found, body.id, at, angle, way, includeSensors, includeStart, castSensors, false);
-        return AllHits(found, out hits);
+        return CastHits(found, OwnerOf(body.id), out hits);
     }
 
     bool CastAll(Body body, float2 at, float angle, float2 way, out List<RayHit> hits, QueryFilter filter, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
@@ -1220,7 +1261,7 @@ singleton Physics
         if (body.id == 0 || !Ask()) return false;
         SetQueryFilter(filter.category, filter.mask, filter.oneWay);
         SweepBody(out var found, body.id, at, angle, way, includeSensors, includeStart, castSensors, true);
-        return AllHits(found, out hits);
+        return CastHits(found, OwnerOf(body.id), out hits);
     }
 
     // ...and the first of them alone
@@ -1339,6 +1380,30 @@ singleton Physics
 struct Sensors
 {
     List<long> shapes;
+}
+
+// The shapes of a collider that is several, but its own entity's (PieceOf): Box2D's handle to each
+struct Pieces
+{
+    List<long> shapes;
+}
+
+// One collider's touch of another as it's cast (CastHits): each by its entity where it's several shapes, or by its shape
+struct Pairing
+{
+    Entity collider;
+    Entity other;
+    long shape;
+    long otherShape;
+}
+
+bool HasPairing(List<Pairing> met, Pairing one)
+{
+    foreach (var each in met)
+    {
+        if (each.collider == one.collider && each.other == one.other && each.shape == one.shape && each.otherShape == one.otherShape) return true;
+    }
+    return false;
 }
 
 struct Contact
@@ -1521,6 +1586,9 @@ extern void CastShapes(out List<Met> found, long body, List<long> shapes, int co
 
 [NativeName("b2t_sweep")]
 extern void SweepBody(out List<Met> found, long body, float2 at, float angle, float2 way, bool includeSensors, bool includeStart, bool castSensors, bool filtered);
+
+[NativeName("b2t_casters")]
+extern void Casters(out List<long> shapes);
 
 [NativeName("b2t_ray_past")]
 extern void RayPast(out List<Met> found, long body, List<long> shapes, int count, float2 from, float2 to, bool includeSensors);
@@ -2021,16 +2089,11 @@ system AttachPartCapsules(Capsule shape, Part part, World world, mut Physics phy
     if (fixture.id != 0)
     {
         FixtureShapes(fixture, out var shapes);
-        foreach (long id in shapes)
-        {
-            if (owner != this) physics.parts[id] = this;
-            physics.shapes += 1;
-        }
+        Entity collider = AddParts(shapes, this, world, physics);
+        physics.shapes += shapes.count;
         if (shape.sensor)
         {
-            mut var sensors = physics.sensors[this];
-            foreach (long id in shapes) sensors.shapes.Add(id);
-            physics.sensors[this] = sensors;
+            foreach (long id in shapes) physics.sensors[collider].shapes.Add(id);
         }
         held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
     }
@@ -2093,16 +2156,11 @@ system AttachPartPolygons(Polygon shape, Part part, World world, mut Physics phy
     if (fixture.id != 0)
     {
         FixtureShapes(fixture, out var shapes);
-        foreach (long id in shapes)
-        {
-            if (owner != this) physics.parts[id] = this;
-            physics.shapes += 1;
-        }
+        Entity collider = AddParts(shapes, this, world, physics);
+        physics.shapes += shapes.count;
         if (shape.sensor)
         {
-            mut var sensors = physics.sensors[this];
-            foreach (long id in shapes) sensors.shapes.Add(id);
-            physics.sensors[this] = sensors;
+            foreach (long id in shapes) physics.sensors[collider].shapes.Add(id);
         }
         held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
     }
@@ -2163,16 +2221,11 @@ system AttachPartSegments(Segment shape, Part part, World world, mut Physics phy
     if (fixture.id != 0)
     {
         FixtureShapes(fixture, out var shapes);
-        foreach (long id in shapes)
-        {
-            if (owner != this) physics.parts[id] = this;
-            physics.shapes += 1;
-        }
+        Entity collider = AddParts(shapes, this, world, physics);
+        physics.shapes += shapes.count;
         if (shape.sensor)
         {
-            mut var sensors = physics.sensors[this];
-            foreach (long id in shapes) sensors.shapes.Add(id);
-            physics.sensors[this] = sensors;
+            foreach (long id in shapes) physics.sensors[collider].shapes.Add(id);
         }
         held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
     }
@@ -2229,11 +2282,8 @@ system AttachPartChain(Chain shape, Part part, World world, mut Physics physics,
     if (fixture.id != 0)
     {
         FixtureShapes(fixture, out var shapes);
-        foreach (long id in shapes)
-        {
-            if (owner != this) physics.parts[id] = this;
-            physics.shapes += 1;
-        }
+        AddParts(shapes, this, world, physics);
+        physics.shapes += shapes.count;
         held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
     }
     else held.shapes[key.kind] = default;
@@ -2257,16 +2307,11 @@ system AttachPartBoxes(mut Part part, Box shape, World world, mut Physics physic
     if (fixture.id != 0)
     {
         FixtureShapes(fixture, out var shapes);
-        foreach (long id in shapes)
-        {
-            if (owner != this) physics.parts[id] = this;
-            physics.shapes += 1;
-        }
+        Entity collider = AddParts(shapes, this, world, physics);
+        physics.shapes += shapes.count;
         if (shape.sensor)
         {
-            mut var sensors = physics.sensors[this];
-            foreach (long id in shapes) sensors.shapes.Add(id);
-            physics.sensors[this] = sensors;
+            foreach (long id in shapes) physics.sensors[collider].shapes.Add(id);
         }
         held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
     }
@@ -2293,16 +2338,11 @@ system AttachPartCircles(mut Part part, Circle shape, World world, mut Physics p
     if (fixture.id != 0)
     {
         FixtureShapes(fixture, out var shapes);
-        foreach (long id in shapes)
-        {
-            if (owner != this) physics.parts[id] = this;
-            physics.shapes += 1;
-        }
+        Entity collider = AddParts(shapes, this, world, physics);
+        physics.shapes += shapes.count;
         if (shape.sensor)
         {
-            mut var sensors = physics.sensors[this];
-            foreach (long id in shapes) sensors.shapes.Add(id);
-            physics.sensors[this] = sensors;
+            foreach (long id in shapes) physics.sensors[collider].shapes.Add(id);
         }
         held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
     }
@@ -2390,6 +2430,35 @@ Entity PartOf(Map<long, Entity> parts, long shape, Entity body)
     return body;
 }
 
+// A part's new shapes, as whose they are to whoever asks: the part's, or the collider's that it's a piece of (PieceOf)
+Entity AddParts(List<long> shapes, Entity part, World world, mut Physics physics)
+{
+    mut Entity collider = part;
+    if (world.TryGet<PieceOf>(part, out var piece) && piece.collider != default) collider = piece.collider;
+    foreach (long shape in shapes) physics.parts[shape] = collider;
+    if (collider == part) return part;
+    foreach (long shape in shapes) physics.pieces[collider].shapes.Add(shape);
+    return collider;
+}
+
+// A shape that goes from an entity: whose it was
+Entity RemovePart(long shape, Entity entity, mut Physics physics)
+{
+    Entity collider = PartOf(physics.parts, shape, entity);
+    physics.parts.Remove(shape);
+    if (collider == entity || !physics.pieces.Has(collider)) return collider;
+    physics.pieces[collider].shapes.Remove(shape);
+    if (physics.pieces[collider].shapes.count == 0) physics.pieces.Remove(collider);
+    return collider;
+}
+
+// Whether a query has met a collider already
+bool HasPart(List<RayHit> hits, Entity part)
+{
+    foreach (var hit in hits) if (hit.part == part) return true;
+    return false;
+}
+
 // Whether two bodies push each other: both dynamic. A sharded world keeps the two
 // on one shard while they touch, so each has its weight against the other; a
 // copy of a static or kinematic body pushes as the body itself does
@@ -2460,7 +2529,8 @@ event(Destroyed) Shed(with Part, mut Physics physics)
         foreach (long shape in held.shapes[kind].shapes)
         {
             physics.shed.Add(shape);
-            physics.parts.Remove(shape);
+            Entity collider = RemovePart(shape, this, physics);
+            if (collider != this) RemoveSensor(shape, collider, physics);
         }
     }
     physics.sensors.Remove(this);
@@ -2494,6 +2564,7 @@ struct Collider
     int count;
     float radius;
     bool sensor;
+    bool several; // Of a collider that has more shapes (PieceOf), which a query gives once
     int kind;
     long category;
     long mask;
@@ -3024,11 +3095,11 @@ struct Query
 
 
 // Temporary query results retain the collider key while sorting.
-struct SceneHit { long shape; RayHit hit; }
+struct SceneHit { long shape; bool several; RayHit hit; }
 void AddSceneHit(mut List<SceneHit> found, Collider collider, Met met)
 {
     if (!met.any) return;
-    var value = SceneHit { shape = met.shape, hit = RayHit { entity = collider.entity, part = collider.part,
+    var value = SceneHit { shape = met.shape, several = collider.several, hit = RayHit { entity = collider.entity, part = collider.part,
         point = met.point, normal = met.normal, fraction = met.fraction } };
     var last = found.count - 1;
     if (last >= 0 && found[last].shape == met.shape)
@@ -3043,7 +3114,10 @@ bool FinishSceneHits(mut List<SceneHit> found, out List<RayHit> hits)
     found.Sort(a, b) { return a.hit.fraction < b.hit.fraction || (a.hit.fraction == b.hit.fraction &&
         (a.shape & 0xFFFF_FFFFL) < (b.shape & 0xFFFF_FFFFL)); }
     hits = [];
-    foreach (var value in found) hits.Add(value.hit);
+    foreach (var value in found)
+    {
+        if (!value.several || !HasPart(hits, value.hit.part)) hits.Add(value.hit);
+    }
     return hits.count > 0;
 }
 
@@ -3172,6 +3246,7 @@ system EndHistory(mut Physics physics)
     {
         mut var collider = physics.pending[i];
         collider.part = PartOf(physics.parts, collider.shape, collider.entity);
+        collider.several = physics.pieces.count > 0 && physics.pieces.Has(collider.part);
         physics.pending[i] = collider;
         physics.selected[collider.body] = true;
     }
@@ -3559,12 +3634,14 @@ void ForgetFixture(Fixture fixture, Entity entity, mut Physics physics)
 {
     foreach (long shape in fixture.shapes)
     {
-        physics.parts.Remove(shape);
-        mut var sensors = physics.sensors[entity];
-        sensors.shapes.Remove(shape);
-        if (sensors.shapes.count > 0) physics.sensors[entity] = sensors;
-        else physics.sensors.Remove(entity);
+        RemoveSensor(shape, RemovePart(shape, entity, physics), physics);
     }
+}
+void RemoveSensor(long shape, Entity of, mut Physics physics)
+{
+    if (!physics.sensors.Has(of)) return;
+    physics.sensors[of].shapes.Remove(shape);
+    if (physics.sensors[of].shapes.count == 0) physics.sensors.Remove(of);
 }
 
 [NativeName("b2t_sync_box")]

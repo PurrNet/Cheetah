@@ -1229,6 +1229,9 @@ void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 	{
 		world->taskContexts.data[i].pointCount = 0;
 		world->taskContexts.data[i].lineCount = 0;
+
+		// Purr: this step's alone (b3World_GetUnstableBody)
+		world->taskContexts.data[i].unstableCount = 0;
 	}
 
 	// Prepare to capture events
@@ -1986,6 +1989,15 @@ b3ContactEvents b3World_GetContactEvents( b3WorldId worldId )
 	};
 
 	return events;
+}
+
+// Purr: see ../CHANGES.md
+int b3World_GetUnstableBody( b3WorldId worldId, b3BodyId* first )
+{
+	b3World* world = b3GetWorldFromId( worldId );
+	const b3TaskContext* total = world->taskContexts.data;
+	*first = total->unstableCount > 0 ? b3MakeBodyId( world, total->unstableBodyId ) : b3_nullBodyId;
+	return total->unstableCount;
 }
 
 b3JointEvents b3World_GetJointEvents( b3WorldId worldId )

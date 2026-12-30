@@ -60,11 +60,18 @@ static int32_t aims_taken(void)
 // its component says and everything else that's done to it before the step is done. It's woken first, with what it
 // touches, as a body code moves is (wake_moved): Box3D would leave one that's asleep where it is for a short way, and
 // what rests on one asleep where the body went from under it. A place or a turn that isn't a number is no place to
-// go: the body stays as it is, as one sent where it is does.
-void b3t_move_to(const int64_t on, const purr_float3 position, const purr_quaternion rotation, const float dt, purr_resident *state)
+// go: the body stays as it is, as one sent where it is does, and an error says so once.
+void b3t_move_to(const purr_entity entity, const int64_t on, const purr_float3 position, const purr_quaternion rotation, const float dt, purr_resident *state)
 {
     (void)state;
-    if (!active || on == 0 || !finite3(position) || !sound(rotation) || !(dt > 0)) return;
+    if (!active || on == 0 || !(dt > 0)) return;
+    if (!numbers_good3(position) || !turn_good(rotation)) {
+        const b3BodyId at = body_of(active, on);
+        const purr_float3 place = b3Body_IsValid(at) ? float3(b3ToVec3(b3Body_GetPosition(at))) : (purr_float3){0, 0, 0};
+        if (!numbers_good3(position)) number_refused(&entity, place, number_wrong(position), PURR_NUMBER_ANY, "place to move to", "so it isn't moved");
+        else number_refused(&entity, place, turn_wrong(rotation), PURR_NUMBER_ANY, "rotation to turn to", "so it isn't turned");
+        return;
+    }
     const b3BodyId id = body_of(active, on);
     if (!b3Body_IsValid(id) || b3Body_GetType(id) != b3_kinematicBody) return;
     const b3WorldTransform target = {b3ToPos(vec(position)), quat(rotation)};
