@@ -1,0 +1,1578 @@
+What a line works out first, changed by what it works out later: the object it is about, or the copy a function is handed.
+
+### receiver: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag[0].count = 40
+	return 1
+func go() -> void:
+	fill()
+	print("receiver ", bag[0].plus(change()))
+
+### receiver_moved: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag.remove_at(0)
+	return 1
+func go() -> void:
+	fill()
+	print("receiver_moved ", bag[0].plus(change()))
+
+### receiver_local: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag[0].count = 40
+	return 1
+func go() -> void:
+	fill()
+	var b := bag[0]
+	print("receiver_local ", b.plus(change()))
+
+### later_arg: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag[0].count = 40
+	return 1
+func add(a: Slot, k: int) -> int:
+	return a.count + k
+func go() -> void:
+	fill()
+	print("later_arg ", add(bag[0], change()))
+
+### later_arg_moved
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag.remove_at(0)
+	return 1
+func add(a: Slot, k: int) -> int:
+	return a.count + k
+func go() -> void:
+	fill()
+	print("later_arg_moved ", add(bag[0], change()))
+
+### local_arg: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag[0].count = 40
+	return 1
+func add(a: Slot, k: int) -> int:
+	return a.count + k
+func go() -> void:
+	fill()
+	var b := bag[0]
+	print("local_arg ", add(b, change()))
+
+### loop_named_copy: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func go() -> void:
+	fill()
+	var copy := bag.filter(func(b: Slot) -> bool: return b.count > 1)
+	for b in copy:
+		print("loop_named_copy ", b.count)
+		bag[2].count = 20
+
+### loop_named_dup: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func go() -> void:
+	fill()
+	var copy := bag.duplicate()
+	for b in copy:
+		print("loop_named_dup ", b.count)
+		bag[2].count = 20
+
+### loop_given: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func total(of: Array[Slot]) -> int:
+	var t := 0
+	for s in of:
+		t += s.count
+		bag[2].count = 50
+	return t
+func go() -> void:
+	fill()
+	print("loop_given ", total(bag))
+
+### loop_given_copy: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func total(of: Array[Slot]) -> int:
+	var t := 0
+	for s in of:
+		t += s.count
+		bag[2].count = 50
+	return t
+func go() -> void:
+	fill()
+	print("loop_given_copy ", total(bag.filter(func(b: Slot) -> bool: return b.count > 0)))
+
+### loop_given_dup: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func total(of: Array[Slot]) -> int:
+	var t := 0
+	for s in of:
+		t += s.count
+		bag[2].count = 50
+	return t
+func go() -> void:
+	fill()
+	print("loop_given_dup ", total(bag.duplicate()))
+
+### loop_given_nums
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func total(of: Array[int]) -> int:
+	var t := 0
+	for s in of:
+		t += s
+		if nums.size() < 9: nums.append(5)
+	return t
+func go() -> void:
+	fill()
+	print("loop_given_nums ", total(nums))
+
+### loop_given_map: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func total(of: Dictionary[int, Slot]) -> int:
+	var t := 0
+	for k in of:
+		t += of[k].count + k
+		by[2].count = 50
+	return t
+func go() -> void:
+	fill()
+	print("loop_given_map ", total(by))
+
+### hit
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag[0].count = 40
+	return 1
+func go() -> void:
+	fill()
+	bag[0].hit(change())
+	print("hit ", bag[0].count)
+
+### hit_moved: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag.remove_at(0)
+	return 1
+func go() -> void:
+	fill()
+	bag[0].hit(change())
+	print("hit_moved ", bag[0].count)
+
+### hit_field
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	held.count = 40
+	return 1
+func go() -> void:
+	fill()
+	held.hit(change())
+	print("hit_field ", held.count)
+
+### hit_field_new
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	held = Slot.new(4, 40)
+	return 1
+func go() -> void:
+	fill()
+	held.hit(change())
+	print("hit_field_new ", held.count)
+
+### hit_get
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	by[1].count = 40
+	return 1
+func go() -> void:
+	fill()
+	by[1].hit(change())
+	print("hit_get ", by[1].count)
+
+### hit_get_gone: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	by.erase(1)
+	return 1
+func go() -> void:
+	fill()
+	by[1].hit(change())
+	print("hit_get_gone ", by.size())
+
+### hit_name
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag[0].count = 40
+	return 1
+func go() -> void:
+	fill()
+	var b := bag[0]
+	b.hit(change())
+	print("hit_name ", bag[0].count)
+
+### hit_name_moved: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag.remove_at(0)
+	return 1
+func go() -> void:
+	fill()
+	var b := bag[0]
+	b.hit(change())
+	print("hit_name_moved ", bag[0].count)
+
+### hit_index: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	at = 1
+	return 1
+func go() -> void:
+	fill()
+	bag[at].hit(change())
+	print("hit_index ", bag[0].count)
+	print("hit_index ", bag[1].count)
+
+### set_index: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	at = 1
+	return 1
+func go() -> void:
+	fill()
+	bag[at].count = change()
+	print("set_index ", bag[0].count)
+	print("set_index ", bag[1].count)
+
+### add_index: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	at = 1
+	return 1
+func go() -> void:
+	fill()
+	bag[at].count += change()
+	print("add_index ", bag[0].count)
+	print("add_index ", bag[1].count)
+
+### add_moved: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag.remove_at(0)
+	return 1
+func go() -> void:
+	fill()
+	bag[0].count += change()
+	print("add_moved ", bag[0].count)
+
+### set_moved: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag.remove_at(0)
+	return 1
+func go() -> void:
+	fill()
+	bag[0].count = change()
+	print("set_moved ", bag[0].count)
+
+### add_deep
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag[0].count = 40
+	return 1
+func go() -> void:
+	fill()
+	bag[0].count += change()
+	print("add_deep ", bag[0].count)
+
+### hit_other
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change(i: int) -> int:
+	bag[i].count -= 1
+	return bag[i].count
+func go() -> void:
+	fill()
+	for i in 3: bag[i].hit(change(2 - i))
+	print("hit_other ", bag[0].count)
+	print("hit_other ", bag[1].count)
+	print("hit_other ", bag[2].count)
+
+### hit_two
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func next() -> int:
+	n += 1
+	return n
+func change(i: int) -> int:
+	bag[i].count += 10
+	return n
+func go() -> void:
+	fill()
+	bag[0].both(next(), change(0), next())
+	print("hit_two ", bag[0].count)
+
+### hit_push
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag.append(Slot.new(6, 6))
+	return 1
+func go() -> void:
+	fill()
+	bag[0].hit(change())
+	print("hit_push ", bag[0].count)
+	print("hit_push ", bag.size())
+
+### hit_gives
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag[0].count = 40
+	return 1
+func go() -> void:
+	fill()
+	var left := bag[0].both(change(), 1, 2)
+	print("hit_gives ", left)
+	print("hit_gives ", bag[0].count)
+
+### list_replaced
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	nums = [7, 8, 9]
+	return 1
+func go() -> void:
+	fill()
+	nums[0] = change()
+	print("list_replaced ", nums[0])
+
+### list_replaced_add
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	nums = [7, 8, 9]
+	return 1
+func go() -> void:
+	fill()
+	nums[0] += change()
+	print("list_replaced_add ", nums[0])
+
+### push_moved
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	nums = [7, 8, 9]
+	return 1
+func go() -> void:
+	fill()
+	nums.append(change())
+	print("push_moved ", nums.size())
+
+### push_made
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func make() -> Slot:
+	bag.append(Slot.new(7, 7))
+	return Slot.new(8, 8)
+func go() -> void:
+	fill()
+	bag.append(make())
+	print("push_made ", bag[3].id)
+	print("push_made ", bag[4].id)
+
+### push_made_new
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func make() -> Slot:
+	bag = []
+	return Slot.new(8, 8)
+func go() -> void:
+	fill()
+	bag.append(make())
+	print("push_made_new ", bag.size())
+
+### set_in_map
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func make() -> Slot:
+	by = {}
+	return Slot.new(8, 8)
+func go() -> void:
+	fill()
+	by[1] = make()
+	print("set_in_map ", by.size())
+
+### insert_made
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func make() -> Slot:
+	bag.remove_at(0)
+	return Slot.new(8, 8)
+func go() -> void:
+	fill()
+	bag.insert(1, make())
+	print("insert_made ", bag[1].id)
+	print("insert_made ", bag.size())
+
+### arg_index
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	at = 1
+	return 1
+func add(a: Slot, k: int) -> int:
+	return a.count + k
+func go() -> void:
+	fill()
+	print("arg_index ", add(bag[at], change()))
+
+### put_index
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	at = 1
+	return 1
+func go() -> void:
+	fill()
+	nums[at] = change()
+	print("put_index ", nums[0])
+	print("put_index ", nums[1])
+
+### put_index_slot
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func make() -> Slot:
+	at = 1
+	return Slot.new(8, 8)
+func go() -> void:
+	fill()
+	bag[at] = make()
+	print("put_index_slot ", bag[0].id)
+	print("put_index_slot ", bag[1].id)
+
+### put_moved
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func make() -> Slot:
+	bag.remove_at(0)
+	return Slot.new(8, 8)
+func go() -> void:
+	fill()
+	bag[0] = make()
+	print("put_moved ", bag[0].id)
+	print("put_moved ", bag.size())
+
+### field_new
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	held = Slot.new(4, 40)
+	return 1
+func go() -> void:
+	fill()
+	held.count = change()
+	print("field_new ", held.count)
+	print("field_new ", held.id)
+
+### field_new_plus: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	held = Slot.new(4, 40)
+	return 1
+func go() -> void:
+	fill()
+	print("field_new_plus ", held.plus(change()))
+
+### named_set: refused PGD0125
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag.remove_at(0)
+	return 1
+func go() -> void:
+	fill()
+	var b := bag[0]
+	b.count = change()
+	print("named_set ", bag[0].count)
+
+### other_field
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	n += 1
+	return n
+func go() -> void:
+	fill()
+	bag[0].hit(change())
+	bag[1].count = change()
+	print("other_field ", bag[0].count)
+	print("other_field ", bag[1].count)
+	print("other_field ", n)
+
+### other_push
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func change() -> int:
+	bag.append(Slot.new(9, 9))
+	return 1
+func go() -> void:
+	fill()
+	bag[0].count = change()
+	bag[0].hit(change())
+	print("other_push ", bag[0].count)
+	print("other_push ", bag.size())
+
+### inner
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func go() -> void:
+	fill()
+	bag[0].hit(bag[1].plus(1))
+	print("inner ", bag[0].count)
+	print("inner ", bag[1].count)
+
+### inner_same
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func go() -> void:
+	fill()
+	bag[0].hit(bag[0].plus(1))
+	print("inner_same ", bag[0].count)
+
+### inner_hit
+class Slot:
+	var id := 0
+	var count := 0
+	func _init(i := 0, c := 0) -> void:
+		id = i
+		count = c
+	func hit(by: int) -> void:
+		count -= by
+	func plus(n: int) -> int:
+		return count + n
+	func both(a: int, b: int, c: int) -> int:
+		count += a * 100 + b * 10 + c
+		return count
+var bag: Array[Slot] = []
+var nums: Array[int] = [3, 1, 2]
+var held := Slot.new(9, 1)
+var by: Dictionary[int, Slot] = {}
+var at := 0
+var n := 0
+func fill() -> void:
+	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
+	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
+func go() -> void:
+	fill()
+	bag[0].hit(bag[1].both(0, 1, 1))
+	print("inner_hit ", bag[0].count)
+	print("inner_hit ", bag[1].count)

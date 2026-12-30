@@ -1,0 +1,411 @@
+What a line works out first, changed by what it works out later: the object it is about, or the copy a method is handed.
+
+### Receiver
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag[0].count = 40; return 1; }
+    void Run() { Fill(); Say($"{bag[0].Plus(Change())}"); }
+}
+
+### ReceiverMoved: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag.RemoveAt(0); return 1; }
+    void Run() { Fill(); Say($"{bag[0].Plus(Change())}"); }
+}
+
+### ReceiverLocal
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag[0].count = 40; return 1; }
+    void Run() { Fill(); var b = bag[0]; Say($"{b.Plus(Change())}"); }
+}
+
+### ReceiverFound: refused PCS0528
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag[0].count = 40; return 1; }
+    void Run() { Fill(); Say($"{bag.Find(b => b.id == 1).Plus(Change())}"); }
+}
+
+### LaterArg: refused PCS0528
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag[0].count = 40; return 1; } int Add(ItSlot a, int n) => a.count + n;
+    void Run() { Fill(); Say($"{Add(bag[0], Change())}"); }
+}
+
+### LaterArgMoved
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag.RemoveAt(0); return 1; } int Add(ItSlot a, int n) => a.count + n;
+    void Run() { Fill(); Say($"{Add(bag[0], Change())}"); }
+}
+
+### LocalArg: refused PCS0528
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag[0].count = 40; return 1; } int Add(ItSlot a, int n) => a.count + n;
+    void Run() { Fill(); var b = bag[0]; Say($"{Add(b, Change())}"); }
+}
+
+### LoopNamedCopy
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    
+    void Run() { Fill(); var copy = bag.Where(b => b.count > 1).ToList(); foreach (var b in copy) { Say($"{b.count}"); bag[2].count = 20; } }
+}
+
+### LoopNamedArray
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    
+    void Run() { Fill(); var copy = bag.ToArray(); foreach (var b in copy) { Say($"{b.count}"); bag[2].count = 20; } }
+}
+
+### LoopGiven: refused PCS0528
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Total(List<ItSlot> of) { int n = 0; foreach (var s in of) { n += s.count; bag[2].count = 50; } return n; }
+    void Run() { Fill(); Say($"{Total(bag)}"); }
+}
+
+### LoopGivenCopy: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Total(List<ItSlot> of) { int n = 0; foreach (var s in of) { n += s.count; bag[2].count = 50; } return n; }
+    void Run() { Fill(); Say($"{Total(bag.Where(b => b.count > 0).ToList())}"); }
+}
+
+### LoopGivenNums: refused PCS0528
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Total(List<int> of) { int n = 0; for (int i = 0; i < of.Count; i++) { n += of[i]; if (nums.Count < 9) nums.Add(5); } return n; }
+    void Run() { Fill(); Say($"{Total(nums)}"); }
+}
+
+### LoopGivenMap: refused PCS0528
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Total(Dictionary<int, ItSlot> of) { int n = 0; foreach (var pair in of) { n += pair.Value.count + pair.Key; by[2].count = 50; } return n; }
+    void Run() { Fill(); Say($"{Total(by)}"); }
+}
+
+### Hit: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag[0].count = 40; return 1; }
+    void Run() { Fill(); bag[0].Hit(Change()); Say($"{bag[0].count}"); }
+}
+
+### HitMoved: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag.RemoveAt(0); return 1; }
+    void Run() { Fill(); bag[0].Hit(Change()); Say($"{bag[0].count}"); }
+}
+
+### HitField
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { held.count = 40; return 1; }
+    void Run() { Fill(); held.Hit(Change()); Say($"{held.count}"); }
+}
+
+### HitFieldNew: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { held = new ItSlot { id = 4, count = 40 }; return 1; }
+    void Run() { Fill(); held.Hit(Change()); Say($"{held.count}"); }
+}
+
+### HitFound: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag[0].count = 40; return 1; }
+    void Run() { Fill(); bag.Find(b => b.id == 1).Hit(Change()); Say($"{bag[0].count}"); }
+}
+
+### HitFoundMoved: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag.RemoveAt(0); return 1; }
+    void Run() { Fill(); bag.Find(b => b.id == 1).Hit(Change()); Say($"{bag[0].count}"); }
+}
+
+### HitGet: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { by[1].count = 40; return 1; }
+    void Run() { Fill(); by[1].Hit(Change()); Say($"{by[1].count}"); }
+}
+
+### HitGetGone: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { by.Remove(1); return 1; }
+    void Run() { Fill(); by[1].Hit(Change()); Say($"{by.Count}"); }
+}
+
+### HitName: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag[0].count = 40; return 1; }
+    void Run() { Fill(); var b = bag[0]; b.Hit(Change()); Say($"{bag[0].count}"); }
+}
+
+### HitNameMoved: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag.RemoveAt(0); return 1; }
+    void Run() { Fill(); var b = bag[0]; b.Hit(Change()); Say($"{bag[0].count}"); }
+}
+
+### HitIndex
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { at = 1; return 1; }
+    void Run() { Fill(); bag[at].Hit(Change()); Say($"{bag[0].count} {bag[1].count}"); }
+}
+
+### SetIndex
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { at = 1; return 1; }
+    void Run() { Fill(); bag[at].count = Change(); Say($"{bag[0].count} {bag[1].count}"); }
+}
+
+### AddIndex
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { at = 1; return 1; }
+    void Run() { Fill(); bag[at].count += Change(); Say($"{bag[0].count} {bag[1].count}"); }
+}
+
+### AddMoved: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag.RemoveAt(0); return 1; }
+    void Run() { Fill(); bag[0].count += Change(); Say($"{bag[0].count}"); }
+}
+
+### SetMoved: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag.RemoveAt(0); return 1; }
+    void Run() { Fill(); bag[0].count = Change(); Say($"{bag[0].count}"); }
+}
+
+### AddDeep
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag[0].count = 40; return 1; }
+    void Run() { Fill(); bag[0].count += Change(); Say($"{bag[0].count}"); }
+}
+
+### HitOther: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change(int i) { bag[i].count -= 1; return bag[i].count; }
+    void Run() { Fill(); for (int i = 0; i < 3; i++) bag[i].Hit(Change(2 - i)); Say($"{bag[0].count} {bag[1].count} {bag[2].count}"); }
+}
+
+### HitTwo: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Tick() { n += 1; return n; } int Change(int i) { bag[i].count += 10; return n; }
+    void Run() { Fill(); bag[0].Both(Tick(), Change(0), Tick()); Say($"{bag[0].count}"); }
+}
+
+### HitPush: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag.Add(new ItSlot { id = 6, count = 6 }); return 1; }
+    void Run() { Fill(); bag[0].Hit(Change()); Say($"{bag[0].count} {bag.Count}"); }
+}
+
+### HitMaybe: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { n += 1; bag[0].count = 40; return 1; }
+    void Run() { Fill(); bag.Find(b => b.id == 1)?.Hit(Change()); bag.Find(b => b.id == 8)?.Hit(Change()); Say($"{bag[0].count} {n}"); }
+}
+
+### HitGives: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { bag[0].count = 40; return 1; }
+    void Run() { Fill(); int left = bag[0].Both(Change(), 1, 2); Say($"{left} {bag[0].count}"); }
+}
+
+### ListReplacedByCall: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { nums = new List<int> { 7, 8, 9 }; return 1; }
+    void Run() { Fill(); nums[0] = Change(); Say($"{nums[0]}"); }
+}
+
+### ListReplacedAdd: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { nums = new List<int> { 7, 8, 9 }; return 1; }
+    void Run() { Fill(); nums[0] += Change(); Say($"{nums[0]}"); }
+}
+
+### PushMoved: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    int Change() { nums = new List<int> { 7, 8, 9 }; return 1; }
+    void Run() { Fill(); nums.Add(Change()); Say($"{nums.Count}"); }
+}
+
+### PushMade
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    ItSlot Make() { bag.Add(new ItSlot { id = 7, count = 7 }); return new ItSlot { id = 8, count = 8 }; }
+    void Run() { Fill(); bag.Add(Make()); Say($"{bag[3].id} {bag[4].id}"); }
+}
+
+### PushMadeNew: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    ItSlot Make() { bag = new List<ItSlot>(); return new ItSlot { id = 8, count = 8 }; }
+    void Run() { Fill(); bag.Add(Make()); Say($"{bag.Count}"); }
+}
+
+### SetInMap: refused PCS0536
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    ItSlot Make() { by = new Dictionary<int, ItSlot>(); return new ItSlot { id = 8, count = 8 }; }
+    void Run() { Fill(); by[1] = Make(); Say($"{by.Count}"); }
+}
+
+### InsertMade
+public class ItSlot : object { public int id, count; public void Hit(int by) { count -= by; } public int Plus(int n) => count + n; public int Both(int a, int b, int c) { count += a * 100 + b * 10 + c; return count; } }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<int> nums = new List<int> { 3, 1, 2 }; ItSlot held = new ItSlot { id = 9, count = 1 }; Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); int at = 0, n = 0;
+    void Fill() { bag.Add(new ItSlot { id = 1, count = 2 }); bag.Add(new ItSlot { id = 2, count = 5 }); bag.Add(new ItSlot { id = 3, count = 3 }); by[1] = new ItSlot { id = 1, count = 1 }; by[2] = new ItSlot { id = 2, count = 1 }; }
+    ItSlot Make() { bag.RemoveAt(0); return new ItSlot { id = 8, count = 8 }; }
+    void Run() { Fill(); bag.Insert(1, Make()); Say($"{bag[1].id} {bag.Count}"); }
+}

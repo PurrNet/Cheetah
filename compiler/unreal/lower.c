@@ -5657,7 +5657,9 @@ static void lower_each(lowering *l, const stmt *s)
     const type *among = NULL; // for (AActor* One : { Left, Right }): a list of what goes through it
     if (e->kind == E_MAKE && !e->type && e->args.count) among = t->kind == K_AUTO ? looked_at(l, e->args.items[0], NULL).type : t;
     value v = among ? lower_for(l, e, list_of(among)) : lower_expr(l, e);
-    if (among && v.type->kind == K_LIST) {
+    // `TArray<FItem>(Items)` is written as `Items`, which it's a copy of only where it's kept: the loop may change those
+    const bool copied = e->kind == E_MAKE && e->type && e->args.count == 1 && (v.type->kind == K_LIST || v.type->kind == K_SET || v.type->kind == K_MAP);
+    if ((among && v.type->kind == K_LIST) || copied) {
         const char *all = text("purrAmong%d", ++l->made);
         put(l, s->at, "%s %s = %s;", type_name(l, v.type, e->at), all, v.s);
         v = (value){.s = (char *)all, .type = v.type, .simple = true};

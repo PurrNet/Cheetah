@@ -1,0 +1,937 @@
+What a line works out first, changed by what it works out later: the object it is about, or the copy a method is handed. And
+an object changed where a call finds it.
+
+### Given: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: ItSlot[]): i32 { this.bag[0]!.count = 50; let n: i32 = 0; for (const s of of) n += s.count; return n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.total(this.bag)}`); }
+}
+
+### GivenFiltered: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: ItSlot[]): i32 { this.bag[0]!.count = 50; let n: i32 = 0; for (const s of of) n += s.count; return n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.total(this.bag.filter(b => b.count > 0))}`); }
+}
+
+### GivenTop: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: ItSlot[]): i32 { this.bag[0]!.count = 50; let n: i32 = 0; for (const s of of) n += s.count; return n; }
+    @on(Events.Spawned) run() { this.fill(); const top = [...this.bag].sort((a, b) => a.count - b.count); this.out.push(`${this.total(top)}`); }
+}
+
+### GivenFirst
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: ItSlot[]): i32 { let n: i32 = 0; for (const s of of) n += s.count; this.bag[0]!.count = 50; return n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.total(this.bag.filter(b => b.count > 0))}`); }
+}
+
+### GivenLoop: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: ItSlot[]): i32 { let n: i32 = 0; for (const s of of) { n += s.count; this.bag[2]!.count = 50; } return n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.total(this.bag.filter(b => b.count > 0))}`); }
+}
+
+### GivenNums: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: i32[]): i32 { this.nums[0] = 50; let n: i32 = 0; for (const s of of) n += s; return n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.total(this.nums)}`); this.out.push(`${this.total([...this.nums])}`); this.out.push(`${this.total(this.nums.filter(n => n > 0))}`); }
+}
+
+### GivenNumsPushed: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: i32[]): i32 { this.nums.push(50); let n: i32 = 0; for (const s of of) n += s; return n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.total(this.nums)}`); this.out.push(`${this.total(this.nums.slice())}`); }
+}
+
+### GivenOne: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    say2(s: ItSlot): i32 { this.bag[0]!.count = 50; return s.count; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.say2(this.bag[0]!)}`); }
+}
+
+### GivenOneMoved
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    say2(s: ItSlot): i32 { this.bag.splice(0, 1); return s.count; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.say2(this.bag[0]!)}`); }
+}
+
+### GivenOneLocal
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    say2(s: ItSlot): i32 { this.bag.splice(0, 1); return s.count; }
+    @on(Events.Spawned) run() { this.fill(); const b = this.bag[0]!; this.out.push(`${this.say2(b)}`); this.out.push(`${b.count}`); }
+}
+
+### GivenField
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    say2(s: ItSlot): i32 { this.held = new ItSlot(5, 6); return s.count; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.say2(this.held)}`); }
+}
+
+### GivenFieldHit: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    say2(s: ItSlot): i32 { this.held.hit(3); return s.count; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.say2(this.held)}`); }
+}
+
+### LaterArg: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag[0]!.count = 40; return 1; } add(a: ItSlot, n: i32): i32 { return a.count + n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.add(this.bag[0]!, this.change())}`); }
+}
+
+### LaterArgList: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag[0]!.count = 40; return 1; } add(a: ItSlot[], n: i32): i32 { return a[0]!.count + n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.add(this.bag, this.change())}`); this.out.push(`${this.add(this.bag.filter(b => b.id > 0), this.change())}`); }
+}
+
+### LaterArgFiltered: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag[0]!.count = 40; return 1; } add(a: ItSlot[], n: i32): i32 { return a[0]!.count + n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.add(this.bag.filter(b => b.id > 0), this.change())}`); }
+}
+
+### LaterArgMoved
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag.splice(0, 1); return 1; } add(a: ItSlot, n: i32): i32 { return a.count + n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.add(this.bag[0]!, this.change())}`); }
+}
+
+### LaterArgNums: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.nums[0] = 40; return 1; } add(a: i32[], n: i32): i32 { return a[0]! + n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.add(this.nums, this.change())}`); this.out.push(`${this.add(this.nums.slice(), this.change())}`); }
+}
+
+### LoopCopy: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); for (const b of this.bag.filter(b => b.count > 1)) { this.bag[2]!.count = 20; this.out.push(`${b.count}`); } }
+}
+
+### LoopCopyMoved
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); for (const b of this.bag.filter(b => b.count > 1)) { this.bag.splice(0, 1); this.out.push(`${b.count}`); } this.out.push(`${this.bag.length}`); }
+}
+
+### LoopSpread
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); for (const b of [...this.bag]) { if (b.count < 4) this.bag.splice(this.bag.findIndex(x => x.id === b.id), 1); } this.out.push(`${this.bag.length}`); }
+}
+
+### LoopSpreadChanged
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); for (const b of [...this.bag]) { b.count += 1; } this.out.push(`${this.bag[0]!.count}`); this.out.push(`${this.bag[2]!.count}`); }
+}
+
+### LoopSpreadLater
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    bump() { for (const b of this.bag) b.count += 1; }
+    @on(Events.Spawned) run() { this.fill(); for (const b of [...this.bag]) { this.bump(); this.out.push(`${b.count}`); } }
+}
+
+### LoopNums
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); for (const n of this.nums.filter(n => n > 0)) { this.nums.push(n); } this.out.push(`${this.nums.length}`); }
+}
+
+### LoopSelfNums
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); for (const n of this.nums) { if (this.nums.length < 9) this.nums.push(n); } this.out.push(`${this.nums.length}`); }
+}
+
+### FindHit
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); this.bag.find(b => b.id === 2)!.hit(3); this.out.push(`${this.bag[1]!.count}`); }
+}
+
+### FindSet
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); this.bag.find(b => b.id === 2)!.count = 3; this.out.push(`${this.bag[1]!.count}`); }
+}
+
+### FindMaybeHit
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); this.bag.find(b => b.id === 2)?.hit(3); this.bag.find(b => b.id === 7)?.hit(3); this.out.push(`${this.bag[1]!.count}`); }
+}
+
+### AtHit: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); this.bag.at(-1)!.hit(1); this.out.push(`${this.bag[2]!.count}`); }
+}
+
+### GetHit
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); this.by.set(4, new ItSlot(4, 8)); this.by.get(4)!.hit(1); this.out.push(`${this.by.get(4)!.count}`); }
+}
+
+### MapEach
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); this.by.set(4, new ItSlot(4, 8)); for (const s of this.by.values()) { this.by.get(4)!.hit(1); this.out.push(`${s.count}`); } }
+}
+
+### MapEntries
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); this.by.set(4, new ItSlot(4, 8)); this.by.set(5, new ItSlot(5, 8)); for (const [k, s] of this.by) { s.count += k; this.by.delete(5); } this.out.push(`${this.by.size}`); this.out.push(`${this.by.get(4)!.count}`); }
+}
+
+### Reduce: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); const best = this.bag.reduce((a, b) => a.count > b.count ? a : b); this.out.push(`${best.count}`); this.bag[1]!.count = 0; this.out.push(`${best.count}`); }
+}
+
+### ReduceHit: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); const best = this.bag.reduce((a, b) => a.count > b.count ? a : b); best.hit(2); this.out.push(`${this.bag[1]!.count}`); }
+}
+
+### SortedThenHit: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); const top = [...this.bag].sort((a, b) => b.count - a.count); top[0]!.hit(1); this.out.push(`${this.bag[1]!.count}`); }
+}
+
+### SortedThenHitLoop: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); const top = [...this.bag].sort((a, b) => b.count - a.count); for (const t of top) t.count += 1; this.out.push(`${this.bag[1]!.count}`); }
+}
+
+### Receiver: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag[0]!.count = 40; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.bag[0]!.plus(this.change())}`); }
+}
+
+### ReceiverMoved
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag.splice(0, 1); return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.bag[0]!.plus(this.change())}`); }
+}
+
+### ReceiverLocal: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag[0]!.count = 40; return 1; }
+    @on(Events.Spawned) run() { this.fill(); const b = this.bag[0]!; this.out.push(`${b.plus(this.change())}`); }
+}
+
+### ReceiverFound: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag[0]!.count = 40; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.bag.find(b => b.id === 1)!.plus(this.change())}`); }
+}
+
+### LocalArg: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag[0]!.count = 40; return 1; } add(a: ItSlot, n: i32): i32 { return a.count + n; }
+    @on(Events.Spawned) run() { this.fill(); const b = this.bag[0]!; this.out.push(`${this.add(b, this.change())}`); }
+}
+
+### LoopNamedCopy: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); const copy = this.bag.filter(b => b.count > 1); for (const b of copy) { this.out.push(`${b.count}`); this.bag[2]!.count = 20; } }
+}
+
+### LoopNamedSpread: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); const copy = [...this.bag]; for (const b of copy) { this.out.push(`${b.count}`); this.bag[2]!.count = 20; } }
+}
+
+### LoopNamedBreak
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); const copy = this.bag.filter(b => b.count > 1); for (const b of copy) { if (b.count > 3) { this.bag[1]!.count = 20; break; } } this.out.push(`${this.bag[1]!.count}`); }
+}
+
+### LoopGivenBreak: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: ItSlot[]): i32 { for (const s of of) { if (s.count > 3) { this.bag[2]!.count = 50; return s.count; } } return 0; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.total(this.bag.filter(b => b.count > 0))}`); }
+}
+
+### LoopGivenPush
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: ItSlot[]): i32 { let n: i32 = 0; for (const s of of) { n += s.count; this.bag.push(new ItSlot(7, 7)); } return n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.total(this.bag.filter(b => b.count > 0))}`); this.out.push(`${this.bag.length}`); }
+}
+
+### LoopGivenNumsPush: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: i32[]): i32 { let n: i32 = 0; for (const s of of) { n += s; if (this.nums.length < 9) this.nums.push(5); } return n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.total(this.nums)}`); }
+}
+
+### LoopGivenNumsCopyPush
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: i32[]): i32 { let n: i32 = 0; for (const s of of) { n += s; if (this.nums.length < 9) this.nums.push(5); } return n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.total([...this.nums])}`); this.out.push(`${this.nums.length}`); }
+}
+
+### LoopGivenIndex: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: ItSlot[]): i32 { let n: i32 = 0; for (let i = 0; i < of.length; i++) { n += of[i]!.count; this.bag[2]!.count = 50; } return n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.total(this.bag.filter(b => b.count > 0))}`); }
+}
+
+### LoopGivenInner: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: ItSlot[]): i32 { let n: i32 = 0; for (const s of of.filter(b => b.id > 1)) { n += s.count; this.bag[2]!.count = 50; } return n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.total(this.bag)}`); }
+}
+
+### LoopLocalList: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    bump() { this.bag[2]!.count = 50; } total(of: ItSlot[]): i32 { let n: i32 = 0; for (const s of of) { n += s.count; this.bump(); } return n; }
+    @on(Events.Spawned) run() { this.fill(); this.out.push(`${this.total(this.bag.filter(b => b.count > 0))}`); }
+}
+
+### LoopFieldMap: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    total(of: Map<i32, ItSlot>): i32 { let n: i32 = 0; for (const [k, s] of of) { n += s.count + k; this.by.get(2)!.count = 50; } return n; }
+    @on(Events.Spawned) run() { this.fill(); this.by.set(1, new ItSlot(1, 1)); this.by.set(2, new ItSlot(2, 1)); this.out.push(`${this.total(this.by)}`); }
+}
+
+### Hit
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag[0]!.count = 40; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.bag[0]!.hit(this.change()); this.out.push(`${this.bag[0]!.count}`); }
+}
+
+### HitMoved: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag.splice(0, 1); return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.bag[0]!.hit(this.change()); this.out.push(`${this.bag[0]!.count}`); }
+}
+
+### HitField
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.held.count = 40; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.held.hit(this.change()); this.out.push(`${this.held.count}`); }
+}
+
+### HitFieldNew: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.held = new ItSlot(4, 40); return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.held.hit(this.change()); this.out.push(`${this.held.count}`); }
+}
+
+### HitFound
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag[0]!.count = 40; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.bag.find(b => b.id === 1)!.hit(this.change()); this.out.push(`${this.bag[0]!.count}`); }
+}
+
+### HitFoundMoved: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag.splice(0, 1); return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.bag.find(b => b.id === 1)!.hit(this.change()); this.out.push(`${this.bag[0]!.count}`); }
+}
+
+### HitGet
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.by.get(1)!.count = 40; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.by.set(1, new ItSlot(1, 1)); this.by.get(1)!.hit(this.change()); this.out.push(`${this.by.get(1)!.count}`); }
+}
+
+### HitGetGone: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.by.delete(1); return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.by.set(1, new ItSlot(1, 1)); this.by.get(1)!.hit(this.change()); this.out.push(`${this.by.size}`); }
+}
+
+### HitName
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag[0]!.count = 40; return 1; }
+    @on(Events.Spawned) run() { this.fill(); const b = this.bag[0]!; b.hit(this.change()); this.out.push(`${this.bag[0]!.count}`); }
+}
+
+### HitNameMoved: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag.splice(0, 1); return 1; }
+    @on(Events.Spawned) run() { this.fill(); const b = this.bag[0]!; b.hit(this.change()); this.out.push(`${this.bag[0]!.count}`); }
+}
+
+### HitIndex
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    at: i32 = 0; change(): i32 { this.at = 1; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.bag[this.at]!.hit(this.change()); this.out.push(`${this.bag[0]!.count}`); this.out.push(`${this.bag[1]!.count}`); }
+}
+
+### SetIndex
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    at: i32 = 0; change(): i32 { this.at = 1; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.bag[this.at]!.count = this.change(); this.out.push(`${this.bag[0]!.count}`); this.out.push(`${this.bag[1]!.count}`); }
+}
+
+### AddIndex
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    at: i32 = 0; change(): i32 { this.at = 1; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.bag[this.at]!.count += this.change(); this.out.push(`${this.bag[0]!.count}`); this.out.push(`${this.bag[1]!.count}`); }
+}
+
+### AddMoved: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag.splice(0, 1); return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.bag[0]!.count += this.change(); this.out.push(`${this.bag[0]!.count}`); }
+}
+
+### SetMoved: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag.splice(0, 1); return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.bag[0]!.count = this.change(); this.out.push(`${this.bag[0]!.count}`); }
+}
+
+### AddDeep
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag[0]!.count = 40; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.bag[0]!.count += this.change(); this.out.push(`${this.bag[0]!.count}`); }
+}
+
+### HitOther
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(i: i32): i32 { this.bag[i]!.count -= 1; return this.bag[i]!.count; }
+    @on(Events.Spawned) run() { this.fill(); for (let i = 0; i < 3; i++) this.bag[i]!.hit(this.change(2 - i)); this.out.push(`${this.bag[0]!.count}`); this.out.push(`${this.bag[1]!.count}`); this.out.push(`${this.bag[2]!.count}`); }
+}
+
+### HitTwo
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    n: i32 = 0; tick(): i32 { this.n += 1; return this.n; } change(i: i32): i32 { this.bag[i]!.count += 10; return this.n; }
+    @on(Events.Spawned) run() { this.fill(); this.bag[0]!.both(this.tick(), this.change(0), this.tick()); this.out.push(`${this.bag[0]!.count}`); }
+}
+
+### HitPush
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag.push(new ItSlot(6, 6)); return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.bag[0]!.hit(this.change()); this.out.push(`${this.bag[0]!.count}`); this.out.push(`${this.bag.length}`); }
+}
+
+### HitMaybe
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    n: i32 = 0; change(): i32 { this.n += 1; this.bag[0]!.count = 40; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.bag.find(b => b.id === 1)?.hit(this.change()); this.bag.find(b => b.id === 8)?.hit(this.change()); this.out.push(`${this.bag[0]!.count}`); this.out.push(`${this.n}`); }
+}
+
+### HitGives
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.bag[0]!.count = 40; return 1; }
+    @on(Events.Spawned) run() { this.fill(); const left = this.bag[0]!.both(this.change(), 1, 2); this.out.push(`${left}`); this.out.push(`${this.bag[0]!.count}`); }
+}
+
+### HitInner
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.held.count = 40; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.held.count = this.change(); this.out.push(`${this.held.count}`); this.held.count += this.change(); this.out.push(`${this.held.count}`); }
+}
+
+### ListReplaced: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.nums = [7, 8, 9]; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.nums[0] = this.change(); this.out.push(`${this.nums[0]!}`); }
+}
+
+### ListReplacedAdd: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.nums = [7, 8, 9]; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.nums[0]! += this.change(); this.out.push(`${this.nums[0]!}`); }
+}
+
+### PushMoved: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.nums = [7, 8, 9]; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.nums.push(this.change()); this.out.push(`${this.nums.length}`); }
+}
+
+### PushMade
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    make(): ItSlot { this.bag.push(new ItSlot(7, 7)); return new ItSlot(8, 8); }
+    @on(Events.Spawned) run() { this.fill(); this.bag.push(this.make()); this.out.push(`${this.bag[3]!.id}`); this.out.push(`${this.bag[4]!.id}`); }
+}
+
+### PushMadeNew: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    make(): ItSlot { this.bag = []; return new ItSlot(8, 8); }
+    @on(Events.Spawned) run() { this.fill(); this.bag.push(this.make()); this.out.push(`${this.bag.length}`); }
+}
+
+### SetInMap: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    make(): ItSlot { this.by = new Map(); return new ItSlot(8, 8); }
+    @on(Events.Spawned) run() { this.fill(); this.by.set(1, this.make()); this.out.push(`${this.by.size}`); }
+}
+
+### PushTwo
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); this.nums.push(1, this.nums.length); this.out.push(`${this.nums.length}`); this.out.push(`${this.nums[4]!}`); }
+}
+
+### PushTwoMade
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    make(): i32 { return this.nums.length; }
+    @on(Events.Spawned) run() { this.fill(); this.nums.push(this.make(), this.make(), 4); this.out.push(`${this.nums[3]!}`); this.out.push(`${this.nums[4]!}`); this.out.push(`${this.nums.length}`); }
+}
+
+### PushTwoSlots
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    make(): ItSlot { return new ItSlot(this.bag.length, 1); }
+    @on(Events.Spawned) run() { this.fill(); this.bag.push(this.make(), this.make()); this.out.push(`${this.bag[3]!.id}`); this.out.push(`${this.bag[4]!.id}`); }
+}
+
+### PushTwoFields
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    
+    @on(Events.Spawned) run() { this.fill(); this.nums.push(1, 2, this.held.count); this.out.push(`${this.nums.length}`); this.out.push(`${this.nums[5]!}`); }
+}
+
+### SpliceMoved: refused PTS0002
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    change(): i32 { this.nums = [7, 8, 9, 10]; return 1; }
+    @on(Events.Spawned) run() { this.fill(); this.nums.splice(this.change(), 1); this.out.push(`${this.nums.length}`); }
+}
+
+### InsertMade
+class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = []; chest: ItSlot[] = []; nums: i32[] = [3, 1, 2];
+    held = new ItSlot(9, 1); by = new Map<i32, ItSlot>();
+    fill() { this.bag = [new ItSlot(1, 2), new ItSlot(2, 5), new ItSlot(3, 3)]; }
+    make(): ItSlot { this.bag.splice(0, 1); return new ItSlot(8, 8); }
+    @on(Events.Spawned) run() { this.fill(); this.bag.splice(1, 0, this.make()); this.out.push(`${this.bag[1]!.id}`); this.out.push(`${this.bag.length}`); }
+}

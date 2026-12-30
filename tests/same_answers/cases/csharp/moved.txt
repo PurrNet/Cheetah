@@ -1,0 +1,984 @@
+Lines that take an object, or a number, out of the list a loop goes over a copy of, or out of one that a variable names it by.
+C#'s loop over a copy (`new List<Slot>(slots)`) sees nothing of what its lines do to the list, and an object taken out by name
+(`slots.Remove(s)`) is nobody's until it's put somewhere. Where the match can't say the same, the line is refused.
+
+### MovedInACondition: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[0]; if (Turn()) { slots.RemoveAt(0); s.count += 1; low.Add(s); } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### MovedInAConditionByName: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[0]; if (Turn()) { slots.Remove(s); s.count += 1; low.Add(s); } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### PutInAConditionThenTaken: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[0]; if (Turn()) low.Add(s); slots.RemoveAt(0); if (low.Count > 0) low[0].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### IndexAskedThenTaken: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; int at = slots.IndexOf(s); if (at >= 0) slots.RemoveAt(at); low.Add(s); low[0].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### IndexAskedThenTakenInside: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; int at = slots.IndexOf(s); if (at != -1) { slots.RemoveAt(at); low.Add(s); } low[0].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### IndexAskedTheWrongWay: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[0]; int at = slots.IndexOf(s); if (at > 0) slots.RemoveAt(at); low.Add(s); low[0].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### PutThenTakenInsideAnIf: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; low.Add(s); int at = slots.IndexOf(s); if (at >= 0) { rolls++; slots.RemoveAt(at); } low[0].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### PutChangedThenTakenByName: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; low.Add(s); s.count += 1; slots.Remove(s); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### FoundChangedPutThenTakenByName
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots.Find(x => x.count == 5); if (s == null) return; s.count += 1; low.Add(s); slots.Remove(s); low[0].count += 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### PutTwiceThenTakenByName: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[0]; for (int i = 0; i < 2; i++) low.Add(s); slots.Remove(s); low[0].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### TakenByNameEachTurn
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { for (int i = 0; i < 2; i++) { var s = slots[0]; low.Add(s); slots.Remove(s); } low[0].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### TakenByItsOtherName: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var a = slots[1]; var b = a; slots.Remove(b); low.Add(a); low[0].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### TakenByTheOtherName
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var a = slots[1]; var b = slots[1]; slots.Remove(b); low.Add(a); low[0].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### TakenByNamePutThenChanged: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; slots.Remove(s); low.Add(s); s.count += 3; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### AllChangedThenTakenByName
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; Bump(); slots.Remove(s); low.Add(s); low[0].count += 1; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### FoundAllChangedThenTakenByName
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots.Find(x => x.count == 5); if (s == null) return; Bump(); slots.Remove(s); low.Add(s); low[0].count += 1; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### HasAskedThenTaken: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; if (slots.Contains(s)) slots.Remove(s); low.Add(s); low[0].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### NumberMovesOnThenTakenByName: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { rolls = 1; var s = slots[rolls]; rolls = 0; slots.Remove(s); low.Add(s); low[0].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### TakenByNameTwice: refused PCS0535
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[0]; slots.Remove(s); slots.Remove(s); low.Add(s); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### HasAskedAfterAFilter: refused PCS0535
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[0]; slots.RemoveAll(x => x.count <= 1); if (slots.Contains(s)) rolls = 3; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### PutAndTakenButForABreak: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { for (int i = 0; i < 3; i++) { var s = slots[0]; low.Add(s); int at = slots.IndexOf(s); if (at >= 0) { if (i == 1) break; slots.RemoveAt(at); } } low[1].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### SetInACondition: refused PCS0536
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[0]; if (Turn()) slots[0] = new ItSlot { count = 7 }; s.count += 1; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### FoundNoneToTakeByName
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots.Find(x => x.count == 77); if (s != null) { slots.Remove(s); low.Add(s); } rolls = 3; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### MovedInAnotherVariable: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[0]; int n = Turn() ? 0 : 1; slots.RemoveAt(n); s.count += 1; low.Add(s); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### TakenByNameThenBreak
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var s in slots) { if (s.count == 5) { slots.Remove(s); low.Add(s); break; } } low[0].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### CopyLoopTakesOut
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var s in new List<ItSlot>(slots)) if (s.count < 3) { slots.Remove(s); low.Add(s); } low[0].count = 9; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### MovedInALoopTest: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[0]; for (int i = 0; i < 1 && Turn(); i++) { slots.RemoveAt(0); s.count += 1; low.Add(s); } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### MovedInAConditionBefore: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[0]; if (Turn()) { rolls = 1; } else { rolls = 2; } slots.RemoveAt(0); s.count += 1; low.Add(s); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### CopyLoopChangesThenTakes
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var s in new List<ItSlot>(slots)) { s.count += 1; if (s.count < 4) { slots.Remove(s); rolls++; } } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### BackwardsLoopTakes
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { for (int i = slots.Count - 1; i >= 0; i--) { var s = slots[i]; if (s.count < 3) { slots.RemoveAt(i); low.Add(s); } } low[0].count += 5; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### TakenByNameChangedThenBreak
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var s in slots) { if (s.count == 5) { slots.Remove(s); s.count += 1; low.Add(s); break; } } low[0].count += 5; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### PutTakenByNameThenBreak
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var s in slots) { if (s.count == 5) { low.Add(s); slots.Remove(s); break; } } low[0].count += 5; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### LiveLoopTakesByName
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { for (int i = 0; i < slots.Count; i++) { var s = slots[i]; if (s.count < 3) { slots.Remove(s); low.Add(s); } } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### TakenPutThenChangedThenBreak: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var s in slots) { if (s.count == 5) { slots.Remove(s); low.Add(s); s.count += 1; break; } } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### AllChangedTakenThenChanged
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; Bump(); slots.RemoveAt(1); s.count += 1; low.Add(s); Bump(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### TakenInsideAnIfThenChanged
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; Bump(); if (s.count > 3) { slots.RemoveAt(1); s.count += 1; low.Add(s); } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### TakenInAnIfThenChangedAfterIt: refused PCS0536
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; Bump(); if (s.count > 3) slots.RemoveAt(1); s.count += 1; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### TwoNamesOneTakenOneChanged: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; Bump(); var b = slots[1]; slots.RemoveAt(1); b.count += 2; low.Add(s); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### TakenHereOrChangedThere
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; s.count += 2; Bump(); if (rolls == 0) { slots.RemoveAt(1); rolls = s.count; } else { s.count += 1; } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### AllChangedThenSetToANewOne
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; Bump(); slots[1] = new ItSlot { count = 70 }; low.Add(s); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### FoundAllChangedThenFiltered: refused PCS0534
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0;
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots.Find(x => x.count > 4); if (s == null) return; Bump(); slots.RemoveAll(x => x.count >= 15); low.Add(s); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); Go(); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### LoopedPlaceNumberChangesOnce: refused PCS0536
+public class ItRow : object { public List<ItSlot> items = new List<ItSlot>(); }
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0; int at = 0; List<ItRow> rows = new List<ItRow>();
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var s in rows[at].items) { s.count += 1; if (s.count == 4) at = 1; } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].items.Add(new ItSlot { count = 3 }); rows[0].items.Add(new ItSlot { count = 4 }); rows[1].items.Add(new ItSlot { count = 7 }); rows[1].items.Add(new ItSlot { count = 8 }); Go(); foreach (var r in rows) foreach (var z in r.items) Say($"r {z.count}"); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### LoopedPlaceNumberChangesRead
+public class ItRow : object { public List<ItSlot> items = new List<ItSlot>(); }
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0; int at = 0; List<ItRow> rows = new List<ItRow>();
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var s in rows[at].items) { rolls += s.count; at = 1; } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].items.Add(new ItSlot { count = 3 }); rows[0].items.Add(new ItSlot { count = 4 }); rows[1].items.Add(new ItSlot { count = 7 }); rows[1].items.Add(new ItSlot { count = 8 }); Go(); foreach (var r in rows) foreach (var z in r.items) Say($"r {z.count}"); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### LoopedPlaceShifts: refused PCS0536
+public class ItRow : object { public List<ItSlot> items = new List<ItSlot>(); }
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0; int at = 0; List<ItRow> rows = new List<ItRow>();
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var s in rows[0].items) { s.count += 1; if (rows.Count > 1) rows.RemoveAt(0); } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].items.Add(new ItSlot { count = 3 }); rows[0].items.Add(new ItSlot { count = 4 }); rows[1].items.Add(new ItSlot { count = 7 }); rows[1].items.Add(new ItSlot { count = 8 }); Go(); foreach (var r in rows) foreach (var z in r.items) Say($"r {z.count}"); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### LoopedPlaceShiftsRead
+public class ItRow : object { public List<ItSlot> items = new List<ItSlot>(); }
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0; int at = 0; List<ItRow> rows = new List<ItRow>();
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var s in rows[0].items) { rolls += s.count; if (rows.Count > 1) rows.RemoveAt(0); } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].items.Add(new ItSlot { count = 3 }); rows[0].items.Add(new ItSlot { count = 4 }); rows[1].items.Add(new ItSlot { count = 7 }); rows[1].items.Add(new ItSlot { count = 8 }); Go(); foreach (var r in rows) foreach (var z in r.items) Say($"r {z.count}"); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### NumberChangesThenLoopTakes
+public class ItRow : object { public List<ItSlot> items = new List<ItSlot>(); }
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0; int at = 0; List<ItRow> rows = new List<ItRow>();
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var r = rows[at]; at = 1; foreach (var s in r.items) { s.count += 1; if (s.count == 5) { r.items.Remove(s); low.Add(s); break; } } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].items.Add(new ItSlot { count = 3 }); rows[0].items.Add(new ItSlot { count = 4 }); rows[1].items.Add(new ItSlot { count = 7 }); rows[1].items.Add(new ItSlot { count = 8 }); Go(); foreach (var r in rows) foreach (var z in r.items) Say($"r {z.count}"); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### NumberChangesInACountedLoop: refused PCS0536
+public class ItRow : object { public List<ItSlot> items = new List<ItSlot>(); }
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0; int at = 0; List<ItRow> rows = new List<ItRow>();
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { for (int i = 0; i < rows[at].items.Count; i++) { var s = rows[at].items[i]; at = 1; s.count += 1; } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].items.Add(new ItSlot { count = 3 }); rows[0].items.Add(new ItSlot { count = 4 }); rows[1].items.Add(new ItSlot { count = 7 }); rows[1].items.Add(new ItSlot { count = 8 }); Go(); foreach (var r in rows) foreach (var z in r.items) Say($"r {z.count}"); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### CopyLoopOfAnInnerList
+public class ItRow : object { public List<ItSlot> items = new List<ItSlot>(); }
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0; int at = 0; List<ItRow> rows = new List<ItRow>();
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var s in new List<ItSlot>(rows[at].items)) { if (s.count == 3) { rows[at].items.Remove(s); low.Add(s); } } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].items.Add(new ItSlot { count = 3 }); rows[0].items.Add(new ItSlot { count = 4 }); rows[1].items.Add(new ItSlot { count = 7 }); rows[1].items.Add(new ItSlot { count = 8 }); Go(); foreach (var r in rows) foreach (var z in r.items) Say($"r {z.count}"); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### CopyLoopOfAnInnerListMovesOn
+public class ItRow : object { public List<ItSlot> items = new List<ItSlot>(); }
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0; int at = 0; List<ItRow> rows = new List<ItRow>();
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var s in new List<ItSlot>(rows[at].items)) { at = 1; if (s.count == 3) { rows[at].items.RemoveAt(0); low.Add(s); } } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].items.Add(new ItSlot { count = 3 }); rows[0].items.Add(new ItSlot { count = 4 }); rows[1].items.Add(new ItSlot { count = 7 }); rows[1].items.Add(new ItSlot { count = 8 }); Go(); foreach (var r in rows) foreach (var z in r.items) Say($"r {z.count}"); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### SortedInALoopRead
+public class ItRow : object { public List<ItSlot> items = new List<ItSlot>(); }
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0; int at = 0; List<ItRow> rows = new List<ItRow>();
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { for (int i = 0; i < slots.Count; i++) { var s = slots[i]; slots.Sort((a, b) => b.count.CompareTo(a.count)); rolls = rolls * 10 + s.count; } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].items.Add(new ItSlot { count = 3 }); rows[0].items.Add(new ItSlot { count = 4 }); rows[1].items.Add(new ItSlot { count = 7 }); rows[1].items.Add(new ItSlot { count = 8 }); Go(); foreach (var r in rows) foreach (var z in r.items) Say($"r {z.count}"); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### ChangedThenSortedInALoop
+public class ItRow : object { public List<ItSlot> items = new List<ItSlot>(); }
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0; int at = 0; List<ItRow> rows = new List<ItRow>();
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { for (int i = 0; i < slots.Count; i++) { var s = slots[i]; s.count += 1; slots.Sort((a, b) => b.count.CompareTo(a.count)); } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].items.Add(new ItSlot { count = 3 }); rows[0].items.Add(new ItSlot { count = 4 }); rows[1].items.Add(new ItSlot { count = 7 }); rows[1].items.Add(new ItSlot { count = 8 }); Go(); foreach (var r in rows) foreach (var z in r.items) Say($"r {z.count}"); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### CopyLoopsInALoop
+public class ItRow : object { public List<ItSlot> items = new List<ItSlot>(); }
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0; int at = 0; List<ItRow> rows = new List<ItRow>();
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var r in rows) foreach (var s in new List<ItSlot>(r.items)) if (s.count % 2 == 0) { r.items.Remove(s); low.Add(s); } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].items.Add(new ItSlot { count = 3 }); rows[0].items.Add(new ItSlot { count = 4 }); rows[1].items.Add(new ItSlot { count = 7 }); rows[1].items.Add(new ItSlot { count = 8 }); Go(); foreach (var r in rows) foreach (var z in r.items) Say($"r {z.count}"); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### CopyLoopTakesThenGoesOn
+public class ItRow : object { public List<ItSlot> items = new List<ItSlot>(); }
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0; int at = 0; List<ItRow> rows = new List<ItRow>();
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { foreach (var s in new List<ItSlot>(slots)) { if (s.count == 1) { slots.Remove(s); continue; } if (s.count == 2) { slots.Remove(s); low.Add(s); } } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].items.Add(new ItSlot { count = 3 }); rows[0].items.Add(new ItSlot { count = 4 }); rows[1].items.Add(new ItSlot { count = 7 }); rows[1].items.Add(new ItSlot { count = 8 }); Go(); foreach (var r in rows) foreach (var z in r.items) Say($"r {z.count}"); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### TakenInBothBranches
+public class ItRow : object { public List<ItSlot> items = new List<ItSlot>(); }
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>(); List<ItSlot> more = new List<ItSlot>(); int rolls = 0; int at = 0; List<ItRow> rows = new List<ItRow>();
+    void Bump() { foreach (var s in slots) s.count += 10; }
+    bool Turn() { var f = slots[0]; slots.RemoveAt(0); slots.Add(f); return true; }
+    void Go() { var s = slots[1]; s.count += 1; if (s.count > 5) { slots.RemoveAt(1); low.Add(s); } else { slots.RemoveAt(1); more.Add(s); } }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); slots.Add(new ItSlot { count = 2 }); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].items.Add(new ItSlot { count = 3 }); rows[0].items.Add(new ItSlot { count = 4 }); rows[1].items.Add(new ItSlot { count = 7 }); rows[1].items.Add(new ItSlot { count = 8 }); Go(); foreach (var r in rows) foreach (var z in r.items) Say($"r {z.count}"); Say($"{rolls}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### NumbersCopyLoopTakes
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { foreach (var n in new List<int>(nums)) { nums.Remove(n); total = total * 10 + n; } }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersCopyLoopAdds
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { foreach (var n in nums.ToList()) { if (n == 3) nums.Add(9); total = total * 10 + n; } }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersCopyLoopSets
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { foreach (var n in nums.ToArray()) { nums[1] = 7; total = total * 10 + n; } }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersCopyLoopTakesByCall
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { foreach (var n in new List<int>(nums)) { Cut(); total = total * 10 + n; } }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersPlaceShifts
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { foreach (var n in rows[0].nums) { total = total * 10 + n; if (rows.Count > 1) rows.RemoveAt(0); } }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersCopyOfAPlaceShifts
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { foreach (var n in new List<int>(rows[0].nums)) { total = total * 10 + n; if (rows.Count > 1) rows.RemoveAt(0); } }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersPlaceNumberChanges
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { foreach (var n in rows[at].nums) { total = total * 10 + n; at = 1; } }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersCopyByAnotherName
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { var mine = nums; foreach (var n in new List<int>(mine)) { nums.Remove(n); total = total * 10 + n; } }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersCopyHandedOver
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { Sum(new List<int>(nums)); }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersHandedOverThenTaken: refused PCS0528
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { Sum(nums); }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersCopyKept
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { var all = new List<int>(nums); foreach (var n in all) { nums.Remove(n); total = total * 10 + n; } }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersCopyLoopReplaces
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { foreach (var n in nums.ToArray()) { if (n == 4) nums = new List<int> { 7 }; total = total * 10 + n; } }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersCopyLoopReverses
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { foreach (var n in nums.ToArray()) { nums.Reverse(); total = total * 10 + n; } }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersCopyOfAPlaceMovesOn
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { foreach (var n in rows[at].nums.ToArray()) { at = 1; total = total * 10 + n; } }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### NumbersLoopedThenReplaced
+public class ItRow : object { public List<int> nums = new List<int>(); }
+public class It
+{
+    List<int> nums = new List<int>(); int total = 0; int at = 0; int ticks = 0; List<ItRow> rows = new List<ItRow>();
+    void Cut() { if (nums.Count > 1) nums.RemoveAt(0); }
+    void Sum(List<int> list) { nums.RemoveAt(0); foreach (var n in list) total = total * 10 + n; }
+    void Go() { foreach (var n in nums) { total = total * 10 + n; if (n == 3) nums = new List<int> { 7 }; } }
+    void Run() { nums.Add(4); nums.Add(3); nums.Add(5); rows.Add(new ItRow()); rows.Add(new ItRow()); rows[0].nums.Add(3); rows[0].nums.Add(4); rows[1].nums.Add(6); rows[1].nums.Add(7); Go(); Say($"t {total}"); foreach (var z in nums) Say($"n {z}"); }
+}
+
+### GrownThenGivenUp: refused PCS0402
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { last = hand; hand.Add(9); hand = new List<int>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### SetThenGivenUp: refused PCS0402
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { last = hand; hand[0] = 9; hand = new List<int>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### GrownByCallThenGivenUp: refused PCS0402
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { last = hand; Grow(); hand = new List<int>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### TheOtherGrownThenGivenUp
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { last = hand; last.Add(3); hand = new List<int>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### PutInThenGivenUp: refused PCS0402
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { low = slots; slots.Add(new ItSlot { count = 8 }); slots = new List<ItSlot>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### GivenUpThenChanged
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { low = slots; ticks += 1; slots = new List<ItSlot>(); low[0].count += 4; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### TakenOutOfThenGivenUp: refused PCS0402
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { low = slots; slots.RemoveAt(0); slots = new List<ItSlot>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### PutInAnIfThenGivenUp: refused PCS0402
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { low = slots; if (ticks == 0) slots.Add(new ItSlot { count = 8 }); slots = new List<ItSlot>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### KeptInListsThenGivenUp
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { hands.Add(hand); ticks++; hand = new List<int>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### GivenThenBothReplaced
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { low = slots; low = new List<ItSlot>(); slots = new List<ItSlot> { new ItSlot { count = 3 } }; }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### SortedThenGivenUp: refused PCS0402
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { last = hand; hand.Sort(); hand = new List<int>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### AskedThenGivenUp
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { last = hand; ticks += hand.Count + last.Count; hand = new List<int>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### GrownInALoopThenGivenUp: refused PCS0402
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { last = hand; for (int i = 0; i < 2; i++) hand.Add(i); hand = new List<int>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### NamedGrownThenGivenUp
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { var h = hand; h.Add(9); last = h; hand = new List<int>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### NamedGivenThenGrown: refused PCS0402
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { var h = hand; last = h; h.Add(9); hand = new List<int>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### KeptInListsGrownByCall: refused PCS0402
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { hands.Add(hand); Grow(); hand = new List<int>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### NamedGivenThenGrownByCall: refused PCS0402
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { var h = hand; last = h; Grow(); hand = new List<int>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### NamedGivenUpThenGrown: refused PCS0402
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { var h = hand; last = h; hand = new List<int>(); h.Add(7); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
+
+### EmptiedThenGivenUp: refused PCS0402
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<int> hand = new List<int> { 1, 4 }; List<int> last = new List<int>(); List<List<int>> hands = new List<List<int>>(); int ticks = 0; List<ItSlot> slots = new List<ItSlot>(); List<ItSlot> low = new List<ItSlot>();
+    void Grow() { hand.Add(6); }
+    void More() { slots.Add(new ItSlot { count = 6 }); foreach (var s in slots) s.count += 10; }
+    void Go() { last = hand; hand.Clear(); hand = new List<int>(); }
+    void Run() { slots.Add(new ItSlot { count = 1 }); slots.Add(new ItSlot { count = 5 }); Go(); Say($"t {ticks}"); foreach (var z in hand) Say($"h {z}"); foreach (var z in last) Say($"l {z}"); foreach (var y in hands) foreach (var z in y) Say($"y {z}"); foreach (var s in slots) Say($"s {s.count}"); foreach (var s in low) Say($"w {s.count}"); }
+}
