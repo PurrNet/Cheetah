@@ -47,6 +47,10 @@
 // for to read before it may no longer be the one the run writes. Every array
 // is the run's: good until the function returns, and no longer.
 //
+// A system that says `[ByChunk]` is asked first which rows it has anything to
+// do for, a whole chunk at a time, and is then handed only those (below, By
+// chunk).
+//
 // What C does with the rows has to come out the same on every machine and on
 // any number of threads, as everything C does (see purr/jobs.h): a run only
 // reaches its own rows, and a system that keeps state between runs takes a
@@ -89,6 +93,11 @@ typedef struct purr_rows {
     const purr_entities *entities; // Read-only identity and Snap metadata, for this call only
     purr_tick_completion *completion; // Internal; NULL for entity runs
     bool took; // A lane took a page: `held` is NULL or a page for every lane from then on, and nothing before
+    // A system that's asked by chunk (below, By chunk); NULL and 0 for any other
+    uint64_t *due;            // While it's asked what a chunk has for it: a bit a row, 1 for one it's to be handed
+    const uint64_t *admitted; // ...and a bit a row, 1 for one of the system's own; NULL where all of the chunk's are
+    uint64_t admitted_as;     // A number of which rows those are: 0 where all of them are
+    struct purr_rows_walk *walk;
 } purr_rows;
 
 // Internal physics-history hook. The context must remain valid through tick
@@ -250,6 +259,57 @@ bool purr_rows_page_same(const purr_page *page, uint64_t *version);
 bool purr_rows_list_run_same(const struct purr_list_cache *run, uint64_t *version);
 
 // ---------------------------------------------------------------------------
+// By chunk
+//
+//     [ByChunk] extern system Move(mut Body body, mut Physics physics);
+//
+// A system goes through its entities in their order, and a run of rows is as
+// long as entities that follow one another in it are side by side in memory.
+// In a level spawned by one loop that's all of them; in a scene, where each
+// object's place in the order is its own and objects of several archetypes are
+// mixed, it's one or two. So a system that finds most of its rows with nothing
+// to do can't afford to be called for each run to say so: with `[ByChunk]` its
+// C is called twice over, and the first time is by what the rows are kept in.
+//
+// 1. Asked (purr_rows_asked says true): once for each chunk, whole, from its
+//    first row, in no order that means anything. C marks the rows it has
+//    something to do for (purr_rows_due), and leaves the rest: a chunk
+//    nothing wrote is left at the cost of purr_rows_same.
+// 2. Handed: the marked rows, and no others, in the entities' order, in runs
+//    of rows that follow one another, as any system's. Where no row was
+//    marked there's no second time.
+//
+// So a row that isn't marked has to be one the system would have gone through
+// and changed nothing for, whatever the rows before it in the order did. Where
+// what a row did can give others something to do, C says so as it does it
+// (purr_rows_ask_again): every chunk is asked for again, and the rows marked
+// then are handed out if they come after the run at hand.
+//
+// A chunk can have rows that aren't the system's: one whose entity left (its
+// entity is the null one), or one its filters leave out. purr_rows_has says
+// which are: a mark on another is nothing. `admitted_as` is a number of which
+// they are, for one a chunk is kept by. What's said above of a run's arrays,
+// and of what it can write, is so of a chunk's too, so a system that doesn't
+// mind the order does all its work when it's asked and marks nothing.
+static inline bool purr_rows_asked(const purr_rows *rows)
+{
+    return rows->due != NULL;
+}
+
+static inline bool purr_rows_has(const purr_rows *rows, const uint32_t row)
+{
+    return !rows->admitted || (rows->admitted[row >> 6] >> (row & 63u) & 1u) != 0;
+}
+
+static inline void purr_rows_due(purr_rows *rows, const uint32_t row)
+{
+    rows->due[row >> 6] |= UINT64_C(1) << (row & 63u);
+}
+
+void purr_rows_all_due(purr_rows *rows);
+void purr_rows_ask_again(purr_rows *rows);
+
+// ---------------------------------------------------------------------------
 // The same rows, later in the tick
 //
 // A system that learns something from a run's rows for a later system of the
@@ -296,3 +356,54 @@ void purr_rows_begin(purr_rows *rows, purr_table *table, const purr_columns *col
                      bool whole, const purr_rows_component *components, uint32_t component_count, purr_page **held,
                      const char *system);
 void purr_rows_end(purr_rows *rows);
+
+// ...and around one that's asked by chunk: the archetypes it runs on, their numbers ascending, and then
+//
+//     purr_rows_walk_begin(&walk, ...);
+//     while (purr_rows_walk_next(&walk, &rows)) Move(&rows, &w->Physics);
+//
+// purr_rows_walk_next ends the call before, and its last, which says false, what the walk took.
+typedef struct purr_rows_place {
+    uint32_t archetype;
+    uint32_t table; // Where the archetype's table is in the world, in bytes
+    const purr_columns *columns;
+    const purr_rows_component *components;
+    // Sets the bit of each of a chunk's `count` rows that's the system's, where a filter leaves some out; NULL where none does
+    void (*admits)(const void *world, uint32_t chunk, uint32_t count, uint64_t *rows);
+} purr_rows_place;
+
+typedef struct purr_rows_due_row {
+    purr_entity key;
+    uint32_t place, row; // The row in its table
+} purr_rows_due_row;
+
+// A place that has rows, and where its bits start
+typedef struct purr_rows_used {
+    uint32_t place, first;
+} purr_rows_used;
+
+typedef struct purr_rows_walk {
+    void *world;
+    const purr_entities *entities;
+    const purr_rows_place *places;
+    const char *system;
+    purr_page **held;
+    uint32_t place_count, component_count;
+    uint64_t mark;       // This thread's scratch area as the walk began: all of what follows is there
+    uint64_t *bits;      // The rows to hand out: a bit each, a chunk's words after another's
+    uint64_t *admitted;  // Room for a chunk's own
+    purr_rows_used *used;
+    uint32_t used_count, words;
+    uint64_t rows;       // How many rows the places' tables have
+    uint32_t next, chunk; // While it asks: the next chunk, of the next of the places used
+    bool asking, again, after, called;
+    purr_entity last;    // `after`: the entity up to which rows were handed out before the chunks were asked for again
+    // The rows to hand out, sorted, where they're few, and the spans of all the places' rows where they aren't
+    purr_rows_due_row *few;
+    uint32_t few_count, at;
+    const purr_entity_span *spans;
+    uint32_t span_count, in_span; // ...and how far in the span at hand
+} purr_rows_walk;
+void purr_rows_walk_begin(purr_rows_walk *walk, void *world, const purr_entities *entities, const purr_rows_place *places,
+                          uint32_t place_count, uint32_t component_count, purr_page **held, const char *system);
+bool purr_rows_walk_next(purr_rows_walk *walk, purr_rows *rows);

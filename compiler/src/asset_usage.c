@@ -399,6 +399,7 @@ static void declaration(asset_usage *w, const decl *d)
     number(w, d->visibility_optional);
     number(w, d->is_extern);
     number(w, d->extern_system);
+    number(w, d->by_chunk);
     if (d->is_extern || d->extern_system) ctext(w, d->c_name);
     number(w, d->array_length);
     number(w, d->dims);

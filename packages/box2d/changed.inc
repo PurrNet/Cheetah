@@ -83,15 +83,6 @@
 // isn't its entity's (the owner's is one). So no world keeps the owner's rows at a version something was kept
 // by: whatever another world, with the same rows and no orphan, kept of them in between.
 
-static void *grown(void *array, const int32_t count, int32_t *room, const size_t size)
-{
-    if (count < *room) return array;
-    const int32_t more = *room ? *room * 2 : 64;
-    array = purr_realloc(array, (size_t)*room * size, (size_t)more * size);
-    *room = more;
-    return array;
-}
-
 // Whose a body is, the match has in Physics.owners (bridge.c, owner_entry: b2t_own puts the entries down)
 
 // The bodies that went from under an owner that wasn't destroyed (above), as long as the program runs: a body's
@@ -141,6 +132,7 @@ static struct {
     const purr_entities *entities;
     uint64_t moves;
     uint64_t owned; // Rows that are their entity's, of the runs that were counted
+    uint64_t bodies; // Rows, of every run
     slot_change *changes;
     int32_t change_count, change_room;
     purr_rows_mark *marks;
@@ -238,7 +230,7 @@ void b2t_topology(purr_rows *rows, physics *p)
     __atomic_store_n(&kept_clock, kept_clock + 1u, __ATOMIC_RELAXED);
     tick.following = tick.exact = tick.unnoted = tick.suspect = tick.touch_all = false;
     tick.said = true;
-    tick.owned = 0;
+    tick.owned = tick.bodies = 0;
     tick.change_count = tick.mark_count = tick.noted_count = tick.wrong_count = tick.found_count = 0;
     tick.match = p;
     // In a sharded world, an entity that came or went is looked over as one that changed
@@ -429,7 +421,7 @@ static void touch_wrong(purr_rows *rows, const physics *p)
 // of bodies every tick. A run starts and ends within a chunk's 1,024 rows. Never 0.
 static uint64_t body_key(const purr_rows *rows, const uint64_t tag, const uint64_t versions)
 {
-    uint64_t key = versions ^ (tag << 56 | (uint64_t)rows->first << 28 | purr_rows_count(rows));
+    uint64_t key = versions ^ rows->admitted_as ^ (tag << 56 | (uint64_t)rows->first << 28 | purr_rows_count(rows));
     key = (key ^ key >> 33) * UINT64_C(0xFF51AFD7ED558CCD);
     key = (key ^ key >> 33) * UINT64_C(0xC4CEB9FE1A85EC53);
     key ^= key >> 33;
@@ -450,11 +442,14 @@ static bool notes_unread(const physics *p)
     return !tick.exact || !tick.said || tick.suspect || tick.unnoted || too_many(p, 0);
 }
 
-// A run of bodies: marked, and counted (above). A body that isn't made yet makes the tick one with a change.
+// A chunk of bodies, all of whose rows are one run here (CheckBodies is asked by chunk, and does all it does then:
+// purr/rows.h, By chunk): marked, and counted (above). A body that isn't made yet makes the tick one with a change.
 static void follow_bodies(purr_rows *rows, physics *p)
 {
     const uint32_t count = purr_rows_count(rows);
-    if (!count) return;
+    const uint32_t live = rows_live(rows);
+    if (!live) return;
+    tick.bodies += live;
     // Marked where the marks stay: a world at rest does this for every run of bodies every tick
     if (tick.mark_count + 2 > tick.mark_room) {
         tick.marks = grown(tick.marks, tick.mark_count + 1, &tick.mark_room, sizeof *tick.marks);
@@ -467,7 +462,7 @@ static void follow_bodies(purr_rows *rows, physics *p)
         tick.said = false;
         const int32_t *lo = purr_rows_ints(rows, 0, offsetof(body, id));
         const int32_t *hi = purr_rows_ints(rows, 0, offsetof(body, id) + 4);
-        for (uint32_t i = 0; i < count && !p->topology_changed; i++) p->topology_changed = !lo[i] && !hi[i];
+        for (uint32_t i = 0; i < count && !p->topology_changed; i++) p->topology_changed = !lo[i] && !hi[i] && purr_rows_has(rows, i);
         return;
     }
     tick.mark_count += 2;
@@ -483,7 +478,7 @@ static void follow_bodies(purr_rows *rows, physics *p)
         right = body_key(rows, 'O', versions);
         if (kept_seen(right)) {
             kept_left_alone++;
-            tick.owned += count;
+            tick.owned += live;
             return;
         }
         unowned = body_key(rows, 'o', versions);
@@ -511,7 +506,7 @@ static void follow_bodies(purr_rows *rows, physics *p)
     // runs of such rows, none with a shape yet, and more slots changed than the world has entries: Begin
     // goes through every one then, whatever is noted, and nothing is looked up here to note
     bool unmade = false;
-    for (uint32_t i = 0; i < count && !unmade; i++) unmade = !lo[i] && !hi[i];
+    for (uint32_t i = 0; i < count && !unmade; i++) unmade = !lo[i] && !hi[i] && purr_rows_has(rows, i);
     const bool passed = unmade && notes_unread(p);
     if (passed) {
         tick.unnoted = true;
@@ -523,6 +518,7 @@ static void follow_bodies(purr_rows *rows, physics *p)
     // ...and one with no shape recorded at all has nothing to look any of its entities up in
     const bool recorded = !passed && purr_map_entries(p->fixtures) > 0;
     for (uint32_t i = 0; i < count; i++) {
+        if (!purr_rows_has(rows, i)) continue;
         const int64_t id = (int64_t)((uint64_t)(uint32_t)lo[i] | (uint64_t)(uint32_t)hi[i] << 32);
         // One with no body yet gets it from Enter this tick, which writes the row
         if (id && owned_next(p, &owners, entities[i], id)) own++;
@@ -549,7 +545,7 @@ static void follow_bodies(purr_rows *rows, physics *p)
         p->topology_changed = true; // The old owner of an entity whose Body was put back as new is Begin's to find
         return;
     }
-    const bool is_unowned = own != count;
+    const bool is_unowned = own != live;
     if (is_wrong || (is_unowned && tick.suspect)) wrong_add(rows, is_unowned && tick.suspect);
     kept_add(is_wrong ? wrong : is_unowned ? unowned : right);
 }
@@ -568,7 +564,7 @@ void b2t_check_bodies(purr_rows *rows, physics *p)
     const int32_t *lo = purr_rows_ints(rows, 0, offsetof(body, id));
     const int32_t *hi = purr_rows_ints(rows, 0, offsetof(body, id) + 4);
     for (uint32_t i = 0; i < purr_rows_count(rows); i++) {
-        if (!lo[i] && !hi[i]) {
+        if (!lo[i] && !hi[i] && purr_rows_has(rows, i)) {
             p->topology_changed = true;
             return;
         }
@@ -576,16 +572,30 @@ void b2t_check_bodies(purr_rows *rows, physics *p)
     kept_add(key);
 }
 
-// Whether what the tick's bodies were found to be is still so: nothing wrote a run of them since, and no slot.
-static bool tick_holds(void)
+// Whether nothing wrote a run of the tick's bodies since they were looked at, and no slot
+static bool bodies_hold(void)
 {
-    if (!keeping || !tick.following || !tick.exact || !tick.said || tick.suspect) return false;
+    if (!keeping || !tick.following || !tick.said || tick.suspect) return false;
     // No entity came, went or moved since: none does within a tick (above), and no test reaches this
     if (__atomic_load_n(&tick.entities->moves, __ATOMIC_RELAXED) != tick.moves) return false;
     for (int32_t i = 0; i < tick.mark_count; i++) {
         if (!purr_rows_mark_holds(&tick.marks[i])) return false;
     }
     return true;
+}
+
+// ...and so whether what they were found to be is still so
+static bool tick_holds(void)
+{
+    return tick.exact && bodies_hold();
+}
+
+// Whether no two entities' Bodies name one body of C's world, so that nothing done to a body for one row is anything
+// to another: every row was its entity's as the tick's bodies were looked at, and none was written since. False where
+// that can't be said, which it can't once Enter made a body.
+static bool no_copies(void)
+{
+    return tick.owned == tick.bodies && bodies_hold();
 }
 
 // For Begin, in a tick with a change: whether every one of the `owners` bodies the match has an owner for is

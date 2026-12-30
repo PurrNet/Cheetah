@@ -896,6 +896,7 @@ typedef struct decl {
     // called for each run of rows the system's filters admit, with their components as arrays (purr/rows.h) and
     // the singletons it takes; to the schedule it's the system its signature says
     bool extern_system;
+    bool by_chunk; // ...with [ByChunk]: its C is asked what each chunk has for it first (purr/rows.h, By chunk)
     const char *c_name; // Records: the C struct name. Extern functions and systems: the C function, from [NativeName] or the name.
     const char *gen_name; // Its name in generated C (Combat_Health for Combat.Health), which codegen gives every declaration once, before it writes any
     // Overloads, as in C#: functions that share a name, a type's methods that

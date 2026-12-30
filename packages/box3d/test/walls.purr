@@ -1,0 +1,89 @@
+// A level as a scene makes one, for what its scenery costs (packages/test/walls_test.c): pieces that have different
+// components, so that the entities' order goes from one archetype to another and back at nearly every piece, where a
+// level spawned by one loop (scenery.purr) has them all in one run of rows; and a few crates beside them that move in
+// every tick. Each has a Transform and is under one of the groups the level keeps them in, as a scene's objects are,
+// so the same level is a Unity project's where the package's Unity Purr is compiled in (packages/CMakeLists.txt).
+// packages/box2d/test/walls.purr is the same in two dimensions.
+
+using Box3D;
+
+scene Main { }
+
+component Wall { int index; }
+component Group { }
+
+// What makes the pieces' archetypes different, as a level's objects are
+component Door { }
+component Lamp { }
+component Sign { }
+
+component Crate { }
+
+singleton Plan
+{
+    int walls;
+    int crates;
+    int kind; // 0: boxes. 1: boxes, spheres and capsules. 2: meshes. 3: hulls. 4: a box with a Part
+    bool filtered; // Each has a CollisionFilter
+    bool among; // The crates are of an archetype some of the walls are of
+    bool built;
+}
+
+// Each piece is of a spawn of its own, so its key is a hash of its own, as each object of a scene has
+Entity MakeWall(Plan plan, int index)
+{
+    float3 at = float3(3.0 * (index % 50) - 75, 0.5, 3.0 * (index / 50));
+    var placed = Transform { localPosition = at };
+    var body = Body { type = BodyType.Static, position = at };
+    var wall = Wall { index = index };
+    int more = index % 4;
+    if (plan.kind == 2)
+    {
+        var mesh = MeshCollider { vertices = [float3(-1, 0, -1), float3(-1, 0, 1), float3(1, 0, 1), float3(1, 0, -1)], indices = [0, 1, 2, 0, 2, 3] };
+        if (more == 1) return Spawn(placed, body, wall, mesh, Door);
+        return Spawn(placed, body, wall, mesh);
+    }
+    if (plan.kind == 3)
+    {
+        var hull = HullCollider { vertices = [float3(-1, 0, -1), float3(1, 0, -1), float3(0, 0, 1), float3(0, 1, 0)] };
+        if (more == 1) return Spawn(placed, body, wall, hull, Door);
+        return Spawn(placed, body, wall, hull);
+    }
+    if (plan.kind == 1 && index % 5 == 3) return Spawn(placed, body, wall, Sphere { radius = 0.5 });
+    if (plan.kind == 1 && index % 5 == 4) return Spawn(placed, body, wall, Capsule { radius = 0.4, height = 1.5 });
+    if (more == 1) return Spawn(placed, body, wall, Box, Door);
+    if (more == 2) return Spawn(placed, body, wall, Box, Lamp);
+    if (more == 3) return Spawn(placed, body, wall, Box, Sign);
+    return Spawn(placed, body, wall, Box);
+}
+
+[Before(PhysicsStages.Step)]
+system Build(mut Plan plan)
+{
+    if (plan.built) return;
+    plan.built = true;
+    Entity level = Spawn(Transform, Group);
+    mut Entity group = level;
+    for (int i = 0; i < plan.walls; i++)
+    {
+        if (i % 50 == 0)
+        {
+            group = Spawn(Transform, Group);
+            group.SetParent(level, false);
+        }
+        var made = MakeWall(plan, i);
+        made.SetParent(group, false);
+        if (plan.filtered) made.Add(CollisionFilter { category = 2 });
+        if (plan.kind == 4)
+        {
+            var part = Spawn(Transform, Part { of = made }, Box { size = float3(2, 0.2, 2), offset = float3(0, 0.6, 0) });
+            part.SetParent(made, false);
+        }
+    }
+    for (int i = 0; i < plan.crates; i++)
+    {
+        float3 at = float3(3.0 * i - 75, 400, -8);
+        if (plan.among) Spawn(Transform { localPosition = at }, Body { position = at }, Box, Wall { index = -1 }, Lamp);
+        else Spawn(Transform { localPosition = at }, Body { position = at }, Box, Crate);
+    }
+}

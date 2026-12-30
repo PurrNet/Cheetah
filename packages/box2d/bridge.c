@@ -424,9 +424,29 @@ static new_body *made;
 static int32_t made_count;
 static int32_t made_room;
 static int32_t made_taken;
-// The first body Enter came to this tick, made or not: the first its entity's system ran for (b2t_own)
-static purr_entity entered_first;
+static void *grown(void *array, const int32_t count, int32_t *room, const size_t size)
+{
+    if (count < *room) return array;
+    const int32_t more = *room ? *room * 2 : 64;
+    array = purr_realloc(array, (size_t)*room * size, (size_t)more * size);
+    *room = more;
+    return array;
+}
+
+// Whether the running tick has a body at all, and the chunks of entities with one that Enter was asked about, for
+// whether the first that was made is the first of them all (b2t_own)
 static bool entered;
+typedef struct entered_chunk {
+    const purr_entity *entities;
+    uint32_t count;
+} entered_chunk;
+static entered_chunk *entered_chunks;
+static int32_t entered_count, entered_room;
+// ...and whether, in this tick, Enter changed what kind a body C's world has is, and ConfigureBodies a body's settings,
+// where another entity's Body may name the same body (no_copies)
+static bool kinds_moved, controls_moved;
+static bool no_copies(void); // changed.inc
+static bool owns_body(const physics *p, purr_entity entity, int64_t body);
 
 // The bodies code put to sleep this tick (sync_body), in the order Enter came
 // to them. The step puts each to sleep right before it steps (put_to_sleep),
@@ -789,7 +809,8 @@ bool b2t_open(const int64_t stamp)
         abort();
     }
     made_count = made_taken = 0;
-    entered = false;
+    entered = kinds_moved = controls_moved = false;
+    entered_count = 0;
     lull_count = 0;
     nudge_count = 0;
     waiter_count = 0;
@@ -903,7 +924,8 @@ void b2t_forget(void)
     active = NULL;
     asked = NULL;
     made_count = made_taken = 0;
-    entered = false;
+    entered = kinds_moved = controls_moved = false;
+    entered_count = 0;
     lull_count = 0;
     nudge_count = 0;
     waiter_count = 0;
@@ -1266,48 +1288,73 @@ static bool retyped(world *w, const int32_t id, const int32_t id_high, const int
 // comparisons, and nothing else. It runs on one thread, its rows in order
 // (it takes Physics to write), as what's done to the world is noted in order.
 //
-// A run none of whose bodies has anything written is kept (kept.inc), and
-// left alone from then on. Whether a body has something written is its fields
-// compared with each other and, for its `type`, with the kind C's world
-// remembers of it (retyped). So the run is kept by what its bodies' fields
-// hold and by the number the world's kinds are at (world.kinds_at), which is
-// another whenever a kind that was known changes, and only when every body of
-// the run had a kind that was known: then every comparison made here comes out
-// as it did, for the same bytes and the same number. A world's scenery, and a
-// world at rest, cost the asking.
-void b2t_enter(purr_rows *rows, physics *p)
+// It's asked by chunk which bodies have anything written (purr/rows.h, By
+// chunk). A chunk with none is kept (kept.inc), and left alone from then on.
+// Whether a body has something written is its fields compared with each other
+// and, for its `type`, with the kind C's world remembers of it (retyped). So
+// the chunk is kept by what its bodies' fields hold and by the number the
+// world's kinds are at (world.kinds_at), which is another whenever a kind that
+// was known changes, and only when every body of the chunk had a kind that was
+// known: then every comparison made here comes out as it did, for the same
+// bytes and the same number. A world's scenery, and a world at rest, cost the
+// asking.
+static bool enter_has(world *w, const body_fields *f, const uint32_t i)
 {
-    touch_wrong(rows, p); // What Begin put right without writing a row, of this run's (changed.inc)
+    const bool moved = f->x[i] != f->step_x[i] || f->y[i] != f->step_y[i] || f->angle[i] != f->step_angle[i];
+    const bool pushed = f->vx[i] != f->step_vx[i] || f->vy[i] != f->step_vy[i] || f->spin[i] != f->step_spin[i];
+    const bool nudged = f->impulse_x[i] != 0 || f->impulse_y[i] != 0 || f->turn[i] != 0;
+    const bool is_new = f->id[i] == 0 && f->id_high[i] == 0;
+    const bool lulled = flags_asleep(f->flags[i]) != flags_step_asleep(f->flags[i]); // Put to sleep, or woken
+    return is_new || moved || pushed || nudged || lulled || retyped(w, f->id[i], f->id_high[i], f->type[i]);
+}
+
+static void enter_asked(purr_rows *rows, const physics *p)
+{
     world *w = active;
     const uint32_t count = purr_rows_count(rows);
-    if (!entered && count) {
+    if (!kinds_moved && rows_live(rows)) { // Once, where it's asked again
         entered = true;
-        entered_first = purr_rows_entities(rows)[0];
+        entered_chunks = grown(entered_chunks, entered_count, &entered_room, sizeof *entered_chunks);
+        entered_chunks[entered_count++] = (entered_chunk){purr_rows_entities(rows), count};
     }
     uint64_t key = 0;
     uint64_t content = PURR_HASH_START;
     uint64_t version = PURR_HASH_START;
-    if (keeping && count && purr_rows_same(rows, 0, 0, sizeof(body), &content, &version)) key = world_run_key(rows, 'E', content, w->kinds_at);
+    if (keeping && !kinds_moved && purr_rows_same(rows, 0, 0, sizeof(body), &content, &version)) key = world_run_key(rows, 'E', content, w->kinds_at);
     if (kept_has(key)) return;
     bool nothing = true;
     const purr_entity *entities = purr_rows_entities(rows);
+    const body_fields f = fields_of(rows);
+    for (uint32_t i = 0; i < count; i++) {
+        if (!purr_rows_has(rows, i)) continue;
+        if (enter_has(w, &f, i) || (kinds_moved && !owns_body(p, entities[i], (int64_t)((uint64_t)(uint32_t)f.id[i] | (uint64_t)(uint32_t)f.id_high[i] << 32)))) {
+            purr_rows_due(rows, i);
+            nothing = false;
+        } else if ((uint32_t)f.id[i] >= w->kinds_room || w->kinds[(uint32_t)f.id[i]] == 0) {
+            nothing = false; // One whose body C's world hasn't: nothing here says when it would
+        }
+    }
+    if (nothing) kept_add(key);
+}
+
+void b2t_enter(purr_rows *rows, physics *p)
+{
+    if (purr_rows_asked(rows)) {
+        touch_wrong(rows, p); // What Begin put right without writing a row, of this chunk's (changed.inc)
+        enter_asked(rows, p);
+        return;
+    }
+    world *w = active;
+    const uint32_t count = purr_rows_count(rows);
+    const purr_entity *entities = purr_rows_entities(rows);
     body_fields f = fields_of(rows);
     for (uint32_t i = 0; i < count; i++) {
-        const bool moved = f.x[i] != f.step_x[i] || f.y[i] != f.step_y[i] || f.angle[i] != f.step_angle[i];
-        const bool pushed = f.vx[i] != f.step_vx[i] || f.vy[i] != f.step_vy[i] || f.spin[i] != f.step_spin[i];
-        const bool nudged = f.impulse_x[i] != 0 || f.impulse_y[i] != 0 || f.turn[i] != 0;
-        const bool is_new = f.id[i] == 0 && f.id_high[i] == 0;
-        const bool lulled = flags_asleep(f.flags[i]) != flags_step_asleep(f.flags[i]); // Put to sleep, or woken
-        if (!is_new && !moved && !pushed && !nudged && !lulled && !retyped(w, f.id[i], f.id_high[i], f.type[i])) {
-            // One whose body C's world hasn't: nothing here says when it would
-            if ((uint32_t)f.id[i] >= w->kinds_room || w->kinds[(uint32_t)f.id[i]] == 0) nothing = false;
-            continue;
-        }
-        nothing = false;
+        if (!enter_has(w, &f, i)) continue;
         body b;
         purr_rows_get(rows, 0, i, &b);
         const purr_float2 impulse = b.impulse;
         const float turn = b.turn;
+        const uint64_t kinds_at = w->kinds_at;
         if (sync_body(&b)) {
             if (made_count == made_room) {
                 const int32_t room = made_room ? made_room * 2 : 64;
@@ -1320,8 +1367,14 @@ void b2t_enter(purr_rows *rows, physics *p)
         start_of(b.id);
         purr_rows_set(rows, 0, i, &b); // Its id, and the impulses it was given, which are gone
         f = fields_of(rows);
+        // A body is another kind, and another entity's Body may name it, which was found as the kind it had: once one
+        // is, every body that isn't its entity's own is looked at in its turn, and where one of those changes a kind, the
+        // others are asked about again
+        if (w->kinds_at != kinds_at && !no_copies() && (!kinds_moved || !owns_body(p, entities[i], b.id))) {
+            kinds_moved = true;
+            purr_rows_ask_again(rows);
+        }
     }
-    if (nothing) kept_add(key);
 }
 
 // Whose each body Enter made is (Physics.owners, a Map<long, Entity> as generated code lays one out), and how
@@ -1347,12 +1400,31 @@ static uint32_t owner_hash(const void *key) { return purr_map_hash_bytes(key, si
 static bool owner_equal(const void *a, const void *b) { return memcmp(a, b, sizeof(int64_t)) == 0; }
 static const purr_map_kind owner_kind = {sizeof(owner_entry), offsetof(owner_entry, body), owner_hash, owner_hash, owner_equal};
 
+static bool owns_body(const physics *p, const purr_entity entity, const int64_t body)
+{
+    const int32_t at = purr_map_find(p->owners, &owner_kind, &body);
+    const owner_entry *e = at >= 0 ? purr_map_entry(p->owners, at, &owner_kind) : NULL;
+    return e && purr_entity_equal(e->entity, entity);
+}
+
+// Whether any entity with a Body comes before `first` in the entities' order
+static bool entered_before(const purr_entity first)
+{
+    for (int32_t k = 0; k < entered_count; k++) {
+        const entered_chunk *c = &entered_chunks[k];
+        for (uint32_t i = 0; i < c->count; i++) {
+            if (!purr_row_gone(&c->entities[i]) && purr_entity_compare(c->entities[i], first) < 0) return true;
+        }
+    }
+    return false;
+}
+
 void b2t_own(purr_rows *rows, physics *p)
 {
     tick_entities = rows->entities;
     if (!entered) return;
     purr_heap *heap = purr_heap_of(PURR_IN_MATCH);
-    if (!made_count || !purr_entity_equal(made[0].entity, entered_first)) purr_heap_flush(heap);
+    if (!made_count || entered_before(made[0].entity)) purr_heap_flush(heap);
     for (; made_taken < made_count; made_taken++) {
         const new_body *n = &made[made_taken];
         p->bodies = purr_add_i(p->bodies, 1);
@@ -1928,6 +2000,7 @@ void b2t_leave(purr_rows *rows, const physics *p)
         low = UINT32_MAX;
         high = 0;
         for (uint32_t i = 0; i < count; i++) {
+            if (!purr_rows_has(rows, i)) continue;
             const uint32_t index = (uint32_t)f.id[i];
             if (index < low) low = index;
             if (index > high) high = index;
@@ -1942,7 +2015,7 @@ void b2t_leave(purr_rows *rows, const physics *p)
     bool writing = false;
     for (uint32_t i = 0; i < count; i++) {
         const int64_t id = (int64_t)((uint64_t)(uint32_t)f.id[i] | (uint64_t)(uint32_t)f.id_high[i] << 32);
-        if (id == 0) continue;
+        if (id == 0 || !purr_rows_has(rows, i)) continue;
         const uint32_t index = (uint32_t)f.id[i];
         const left *l = index < left_room && lefts[index].step == stepped && lefts[index].id == id ? &lefts[index] : NULL;
         if (!l && rest) continue;
@@ -3748,18 +3821,27 @@ void b2t_read_colliders(const int64_t handle, purr_list_out *out)
 void b2t_capture_history(purr_rows *rows, physics *p)
 {
     if (!(p->history_limit > 0)) return;
-    // Whether a body keeps its past is its `rewind` alone: a run with none that does is kept by what that
-    // field's array holds (kept.inc), so the bodies that keep none cost the asking
-    const uint64_t key = content_key(rows, 'H', 0, offsetof(body, rewind), sizeof(int32_t));
-    if (kept_has(key)) return;
-    bool none_kept = true;
+    // Whether a body keeps its past is its `rewind` alone: a chunk with none that does is kept by what that
+    // field's array holds (kept.inc), so the bodies that keep none cost the asking. The ones that do are handed over in
+    // their order (purr/rows.h, By chunk), which the records are in
+    if (purr_rows_asked(rows)) {
+        const uint64_t key = content_key(rows, 'H', 0, offsetof(body, rewind), sizeof(int32_t));
+        if (kept_has(key)) return;
+        const int32_t *rewinds = purr_rows_ints(rows, 0, offsetof(body, rewind)); // The low byte of each
+        bool none_kept = true;
+        for (uint32_t i = 0; i < purr_rows_count(rows); i++) {
+            if (!(rewinds[i] & 0xff) || !purr_rows_has(rows, i)) continue;
+            none_kept = false;
+            purr_rows_due(rows, i);
+        }
+        if (none_kept) kept_add(key);
+        return;
+    }
     const world *w = world_at(p->stamp);
     const purr_entity *entities = purr_rows_entities(rows);
     for (uint32_t i = 0; i < purr_rows_count(rows); i++) {
         body b;
         purr_rows_get(rows, 0, i, &b);
-        if (!b.rewind) continue;
-        none_kept = false;
         collider *records;
         const int count = scene_read(w, b.id, &records);
         for (int k = 0; k < count; k++) {
@@ -3771,7 +3853,6 @@ void b2t_capture_history(purr_rows *rows, physics *p)
         }
         free(records);
     }
-    if (none_kept) kept_add(key);
 }
 
 // Geometry was captured by the physics step; identity/Snap metadata is final
@@ -4149,18 +4230,17 @@ void b2t_keep_one_way(purr_rows *rows, physics *p)
 //
 // A paused body is taken out of the world here (b2Body_Disable), and kept out
 // every tick it's paused, whatever else of it is as it was (off.inc, kept_out):
-// TurnOn brings back what nothing kept out, so a run of bodies with one paused
-// is looked at every tick, and is never kept. A body that's no longer paused
+// TurnOn brings back what nothing kept out, so a paused body is due every
+// tick, and a chunk with one is never kept. A body that's no longer paused
 // is brought back by TurnOn, with its speeds, as one whose entity is on again.
 //
-// A run whose every body was found as the world's copy of its settings has it
+// A chunk whose every body was found as the world's copy of its settings has it
 // is kept (kept.inc), by what the fields read here hold and by the number the
 // copies are at (world.controls_at), which is another whenever a body's copy
 // is put down again: the same bytes against the same copies pass again, each
 // of them.
 void b2t_configure_bodies(purr_rows *rows, physics *p)
 {
-    (void)p;
     const uint32_t count = purr_rows_count(rows);
     uint64_t key = 0;
     uint64_t content = PURR_HASH_START;
@@ -4168,7 +4248,9 @@ void b2t_configure_bodies(purr_rows *rows, physics *p)
     if (keeping && count && purr_rows_same(rows, 0, offsetof(body, id), sizeof(int64_t), &content, &version)
         && purr_rows_same(rows, 0, offsetof(body, gravity_scale), 4 * sizeof(float), &content, &version)
         && purr_rows_same(rows, 0, FLAGS, 2 * sizeof(int32_t), &content, &version)) key = world_run_key(rows, 'U', content, active->controls_at);
-    if (kept_has(key)) return;
+    const bool asked = purr_rows_asked(rows);
+    if (asked && !controls_moved && kept_has(key)) return;
+    const purr_entity *entities = purr_rows_entities(rows);
     bool passed = true;
     const float *gravity = purr_rows_floats(rows, 0, offsetof(body, gravity_scale));
     const float *linear = purr_rows_floats(rows, 0, offsetof(body, linear_damping));
@@ -4189,13 +4271,19 @@ void b2t_configure_bodies(purr_rows *rows, physics *p)
         desired.lock_y = ((uint32_t)more[i] >> 16 & 0xff) != 0;
         desired.paused = flags_paused(more[i]);
         const uint32_t at = (uint32_t)desired.id;
-        if (desired.paused) {
+        if (asked) {
+            if (!purr_rows_has(rows, i)) continue;
+            const bool as_set = at < active->controls_room && memcmp(&active->controls[at], &desired, sizeof desired) == 0;
+            if (as_set && !desired.paused && !(controls_moved && !owns_body(p, entities[i], desired.id))) continue;
             passed = false;
+            if (as_set || b2Body_IsValid(body_of(active, desired.id))) purr_rows_due(rows, i);
+            continue;
+        }
+        if (desired.paused) {
             const b2BodyId out = body_of(active, desired.id);
             if (b2Body_IsValid(out)) kept_out(out);
         }
         if (at < active->controls_room && memcmp(&active->controls[at], &desired, sizeof desired) == 0) continue;
-        passed = false;
         const b2BodyId id = body_of(active, desired.id);
         if (!b2Body_IsValid(id)) continue;
         if (at >= active->controls_room) {
@@ -4241,8 +4329,14 @@ void b2t_configure_bodies(purr_rows *rows, physics *p)
         const bool again = active->controls[at].id == desired.id;
         active->controls[at] = desired;
         if (again) active->controls_at = moment();
+        // ...in this tick too: once a body's copy is put down again, every body that isn't its entity's own is looked
+        // at in its turn, and where one of those puts one down, the others are asked about again
+        if (again && !no_copies() && (!controls_moved || !owns_body(p, entities[i], desired.id))) {
+            controls_moved = true;
+            purr_rows_ask_again(rows);
+        }
     }
-    if (passed) kept_add(key);
+    if (asked && passed && !controls_moved) kept_add(key);
 }
 
 // More shapes on a copy of another shard's body (CopyBodies, CopyParts in a

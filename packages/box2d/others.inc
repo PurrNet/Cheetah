@@ -11,7 +11,8 @@
 // So the making stays where it was, in Purr, entity by entity in the entities' order, and
 // what's here is the question in front of it: which entities are owed a look at all.
 //
-// - **The look that asks** (note_shape_rows) goes through a run of bodies with the shape as C's rows, and for
+// - **The look that asks** (note_shape_rows) goes through a chunk of bodies with the shape as C's rows, each chunk
+//   whole and in no order (purr/rows.h, By chunk: it does all it does when it's asked, and marks no row), and for
 //   each row says what the system would have done: it finds the record, and asks the function the system
 //   itself makes the shape with what the fields come to (capsule_plan and the rest, colliders.inc). Nothing,
 //   where the fields come to the shape the record has and C's world still has it, and where they come to no
@@ -206,12 +207,14 @@ static void note_shape_rows(purr_rows *rows, physics *p, const int kind, const b
     if (!count) return;
     const purr_entity *entities = purr_rows_entities(rows);
     if (!keeping) { // Each is looked at, as it was before any was left alone
-        for (uint32_t i = 0; i < count; i++) owe(kind, entities[i]);
+        for (uint32_t i = 0; i < count; i++) {
+            if (purr_rows_has(rows, i)) owe(kind, entities[i]);
+        }
         return;
     }
     const uint64_t key = other_run_key(rows, kind, filtered);
     if (kept_has(key)) return;
-    owed_asked += (int32_t)count;
+    owed_asked += (int32_t)rows_live(rows);
     bool nothing = true; // No row rests on what C's world has now
     bool any = false;    // A row is owed a look
     const int32_t *lo = purr_rows_ints(rows, 0, offsetof(body, id));
@@ -219,6 +222,7 @@ static void note_shape_rows(purr_rows *rows, physics *p, const int kind, const b
     map_walk fixtures = {.at = -1};
     const bool recorded = purr_map_entries(p->fixtures) > 0;
     for (uint32_t i = 0; i < count; i++) {
+        if (!purr_rows_has(rows, i)) continue;
         const int64_t on = (int64_t)((uint64_t)(uint32_t)lo[i] | (uint64_t)(uint32_t)hi[i] << 32);
         const fixture_entry *entry = recorded ? fixtures_next(p, &fixtures, entities[i]) : NULL;
         const fixture_record *record = entry ? purr_list_at(entry->shapes, kind, sizeof(fixture_record)) : NULL;

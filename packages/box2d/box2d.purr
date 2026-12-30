@@ -1823,6 +1823,7 @@ Entity BodyOwner(Physics physics, long body)
 // copy each body out to look at it. It takes Physics to write, which keeps it
 // on one thread: what it does to the world is noted in the order of its rows.
 [Stage(PhysicsStages.Step, 4)]
+[ByChunk]
 [NativeName("b2t_enter")]
 extern system Enter(mut Body body, mut Physics physics);
 
@@ -1910,18 +1911,22 @@ system FilterPartsAsBodies(with FiltersAsBody, Part part, CollisionFilter filter
 // one thing: a run that records a change says so of its bodies' ids, which nothing here changes (purr/rows.h,
 // purr_rows_touch).
 [Stage(PhysicsStages.Step, 6)]
+[ByChunk]
 [NativeName("b2t_attach_box_rows")]
 extern system AttachBoxes(mut Body body, Box shape, mut Physics physics, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 7)]
+[ByChunk]
 [NativeName("b2t_attach_filtered_box_rows")]
 extern system AttachFilteredBoxes(mut Body body, Box shape, CollisionFilter filter, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 8)]
+[ByChunk]
 [NativeName("b2t_attach_circle_rows")]
 extern system AttachCircles(mut Body body, Circle shape, mut Physics physics, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 9)]
+[ByChunk]
 [NativeName("b2t_attach_filtered_circle_rows")]
 extern system AttachFilteredCircles(mut Body body, Circle shape, CollisionFilter filter, mut Physics physics);
 
@@ -1969,10 +1974,12 @@ void AttachOwedBefore(int kind, Entity before, World world, mut Physics physics)
 }
 
 [Stage(PhysicsStages.Step, 10)]
+[ByChunk]
 [NativeName("b2t_note_capsule_rows")]
 extern system AttachCapsules(mut Body body, Capsule shape, mut Physics physics, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 10)]
+[ByChunk]
 [NativeName("b2t_note_filtered_capsule_rows")]
 extern system AttachFilteredCapsules(mut Body body, Capsule shape, CollisionFilter filter, mut Physics physics);
 
@@ -2039,10 +2046,12 @@ system AttachPartCapsules(Capsule shape, Part part, World world, mut Physics phy
 }
 
 [Stage(PhysicsStages.Step, 11)]
+[ByChunk]
 [NativeName("b2t_note_polygon_rows")]
 extern system AttachPolygons(mut Body body, Polygon shape, mut Physics physics, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 11)]
+[ByChunk]
 [NativeName("b2t_note_filtered_polygon_rows")]
 extern system AttachFilteredPolygons(mut Body body, Polygon shape, CollisionFilter filter, mut Physics physics);
 
@@ -2111,10 +2120,12 @@ system AttachPartPolygons(Polygon shape, Part part, World world, mut Physics phy
 }
 
 [Stage(PhysicsStages.Step, 12)]
+[ByChunk]
 [NativeName("b2t_note_segment_rows")]
 extern system AttachSegments(mut Body body, Segment shape, mut Physics physics, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 12)]
+[ByChunk]
 [NativeName("b2t_note_filtered_segment_rows")]
 extern system AttachFilteredSegments(mut Body body, Segment shape, CollisionFilter filter, mut Physics physics);
 
@@ -2181,10 +2192,12 @@ system AttachPartSegments(Segment shape, Part part, World world, mut Physics phy
 }
 
 [Stage(PhysicsStages.Step, 13)]
+[ByChunk]
 [NativeName("b2t_note_chain_rows")]
 extern system AttachChain(mut Body body, Chain shape, mut Physics physics, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 13)]
+[ByChunk]
 [NativeName("b2t_note_filtered_chain_rows")]
 extern system AttachFilteredChain(mut Body body, Chain shape, CollisionFilter filter, mut Physics physics);
 
@@ -2369,6 +2382,7 @@ system Simulate(Time time, mut Physics physics)
 
 // Where the step left each body that it moved, into the fields that say so.
 [Stage(PhysicsStages.Step, 21)]
+[ByChunk]
 [NativeName("b2t_leave")]
 extern system Leave(mut Body body, Physics physics, without Far);
 
@@ -3161,6 +3175,7 @@ system BeginHistory(Time time, mut Physics physics)
 }
 
 [Stage(PhysicsStages.Step, 23)]
+[ByChunk]
 [NativeName("b2t_capture_history")]
 extern system CaptureHistory(Body body, mut Physics physics);
 
@@ -3698,6 +3713,7 @@ extern void SetQueryFilter(long category, long mask, bool oneWay);
 // Existing Body settings follow later writes, as position and velocity do: its locks among them, and `paused`, which
 // takes the body out of the world here and keeps it out (off.inc) for as long as it says so.
 [Stage(PhysicsStages.Step, 19)]
+[ByChunk]
 [NativeName("b2t_configure_bodies")]
 extern system ConfigureBodies(Body body, mut Physics physics);
 
@@ -3748,6 +3764,7 @@ system TurnOn(World world, mut Physics physics)
 
 // ...and what pushed a body while it was out of the world: given it in the step it's back for, or gone (off.inc)
 [Stage(PhysicsStages.Step, 19)]
+[ByChunk]
 [NativeName("b2t_give_pushes")]
 extern system GivePushes(mut Body body, mut Physics physics);
 
@@ -3894,6 +3911,7 @@ extern void WeighBody(long body, float mass, float inertia, bool automatic, mut 
 [NativeName("b2t_topology")]
 extern system CheckTopology(mut Physics physics);
 [Stage(PhysicsStages.Step, 1)]
+[ByChunk]
 [NativeName("b2t_check_bodies")]
 extern system CheckBodies(Body body, mut Physics physics);
 [NativeName("b2t_begin_fixture_changes")]

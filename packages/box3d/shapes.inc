@@ -861,7 +861,7 @@ static void shape_said(const purr_entity entity, const int64_t on, const int kin
     purr_refused_shape("Box3D", shape_words[kind], words, joint_place(on, at), 3, reason, why);
 }
 
-// What a row's look did beside answering, for the run to say (shape_run_done): it changed what the match
+// What a row's look did beside answering, for the run to say (live_rows): it changed what the match
 // records of the shape (the record, its source, C's shape), or it found no body to put a shape on.
 // SHAPE_MADE: it made a record, where the entity had none of that shape on that body. The bodies' rows say
 // nothing of their entities' records, and what's kept of a run of bodies rests on them (changed.inc), so the
@@ -869,7 +869,7 @@ static void shape_said(const purr_entity entity, const int64_t on, const int kin
 //
 // SHAPE_OFF is of a record's `kind`, beside its shape's kind (0 to 5) and 64, that a CollisionFilter was applied to it
 enum { SHAPE_OFF = 128 };
-enum { SHAPE_RECORDED = 1, SHAPE_BODILESS = 2, SHAPE_WROTE = 4, SHAPE_UNOWNED = 8, SHAPE_MADE = 16 };
+enum { SHAPE_RECORDED = 1, SHAPE_BODILESS = 2, SHAPE_UNOWNED = 4, SHAPE_MADE = 8 };
 
 // Whose a body is, as the match has it (Physics.owners, a Map<long, Entity> as generated code lays one out):
 // whether it's `entity`'s. A body is its entity's from the tick Enter made it for that entity. Another entity
@@ -957,12 +957,13 @@ static bool mesh_rescaled(const b3ShapeId id, const purr_float3 by)
     return true;
 }
 
-static int32_t live_shape(physics *p, purr_entity entity, int64_t on, int kind, const void *data, int32_t cached, int *did)
+// What a shape on a body is to be recorded as: its source, whose header is `header`'s SHAPE_HEADER bytes. False where
+// it has more points than a shape can
+static bool shape_source_of(const int64_t on, const int kind, const void *data, uint8_t *header, shape_source *to)
 {
-    if (!b3Body_IsValid(body_of(active, on))) { *did |= SHAPE_BODILESS; return 0; }
     shape_source source = {0};
     bool acceptable = true;
-    uint8_t header[SHAPE_HEADER] = {0};
+    memset(header, 0, SHAPE_HEADER);
     if (kind < 3) {
         source.header_size = kind == 0 ? offsetof(box,cache) : kind == 1 ? offsetof(sphere,cache) : offsetof(capsule,cache);
         memcpy(header, data, source.header_size);
@@ -1028,8 +1029,42 @@ static int32_t live_shape(physics *p, purr_entity entity, int64_t on, int kind, 
     }
     if (!acceptable) source.lists[0] = source.lists[1] = source.lists[2] = (purr_list){0};
     source.header = header;
-    const shape_record *cached_record = cached > 0 ? purr_list_at(p->colliders,cached-1,sizeof(shape_record)) : NULL;
-    const bool cache_valid = cached_record && cached_record->body == on && (cached_record->kind & 7) == kind && purr_entity_equal(cached_record->owner,entity);
+    *to = source;
+    return acceptable;
+}
+
+// The record a shape's `cache` names, where it's this shape's on this body; else NULL
+static const shape_record *cached_record_of(const physics *p, const purr_entity entity, const int64_t on, const int kind, const int32_t cached)
+{
+    const shape_record *r = cached > 0 ? purr_list_at(p->colliders, cached - 1, sizeof(shape_record)) : NULL;
+    return r && r->body == on && (r->kind & 7) == kind && purr_entity_equal(r->owner, entity) ? r : NULL;
+}
+
+// Whether live_shape would find nothing to do for a shape, and what it would say it did not find (SHAPE_BODILESS): asked
+// of a chunk's rows before any is gone through, and what it goes by is a row's own (its body, its record), which no
+// other row's look changes
+static bool shape_rests(const physics *p, const purr_entity entity, const int64_t on, const int kind, const void *data, const int32_t cached,
+                        int *did)
+{
+    if (!b3Body_IsValid(body_of(active, on))) {
+        *did |= SHAPE_BODILESS;
+        return cached == 0;
+    }
+    const shape_record *r = cached_record_of(p, entity, on, kind, cached);
+    if (!r) return false;
+    uint8_t header[SHAPE_HEADER];
+    shape_source source;
+    (void)shape_source_of(on, kind, data, header, &source);
+    return source_equal(r->source, &source);
+}
+
+static int32_t live_shape(physics *p, purr_entity entity, int64_t on, int kind, const void *data, int32_t cached, int *did)
+{
+    if (!b3Body_IsValid(body_of(active, on))) { *did |= SHAPE_BODILESS; return 0; }
+    uint8_t header[SHAPE_HEADER];
+    shape_source source;
+    const bool acceptable = shape_source_of(on, kind, data, header, &source);
+    const bool cache_valid = cached_record_of(p, entity, on, kind, cached) != NULL;
     if (!cache_valid) *did |= SHAPE_RECORDED; // Its record is looked for, and made or made again where it has to be
     const int32_t slot = cache_valid ? cached-1 : collider_slot(p, entity, kind, on);
     if (!cache_valid && slot_made) *did |= SHAPE_MADE;
@@ -1121,99 +1156,121 @@ static int32_t live_shape(physics *p, purr_entity entity, int64_t on, int kind, 
     return slot+1;
 }
 
-// A run of boxes, spheres or capsules whose every row was found as the match records it is kept (kept.inc), and
+// The shapes' systems are asked by chunk (purr/rows.h, By chunk) which of its shapes aren't as the match records them
+// (shape_rests), and are handed those alone. A chunk whose every row was found as it's recorded is kept (kept.inc), and
 // left alone while nothing has written its rows: scenery is looked at once.
 //
 // What a look finds rests on the rows (whose each shape is, the body it's on, the shape's fields) and on what
 // isn't in them: the match's record of the shape (Physics.colliders, with the bytes it was made from) and
-// whether C's world has the body. So the run is kept by its rows' version, not by what they hold, and only where
+// whether C's world has the body. So the chunk is kept by its rows' version, not by what they hold, and only where
 // all of this is so:
 //
-// - The run was gone through with its rows as they are now, and no row had anything to do: each has a body, its
+// - The chunk was gone through with its rows as they are now, and no row had anything to do: each has a body, its
 //   record is the one its `cache` names, and the record's bytes are the row's. Nothing was written, in the match or
 //   in C's world.
-// - Nothing wrote the rows since: no entity came to the run or left it, no body is another, no field of a shape
-//   changed, not even to what it was (a version is of a writing, not of bytes).
+// - Nothing wrote the rows since: no entity came to the chunk or left it, no body is another, no field of a shape
+//   changed, not even to what it was (a version is of a writing, not of bytes). A mesh's, a hull's and a height
+//   field's points are lists, which its row only names, so which writing the lists are is in the number too
+//   (purr_rows_lists_same).
 // - Then nothing changed the records of those shapes either. A record changes where a look finds its row other
-//   than it (which is this run going through those rows: it isn't kept), where its entity no longer has the
-//   shape or the body is another (PruneShapes, collider_slot: its row left the run, or its body's id was
+//   than it (which is this chunk having a row that's due: it isn't kept), where its entity no longer has the
+//   shape or the body is another (PruneShapes, collider_slot: its row left the chunk, or its body's id was
 //   written), or where the other of the two systems of its kind looks at it (its entity got or lost a Part, and
-//   left the run). And its body is still C's: a body goes when the entity that owns it does (Physics.owners) or
+//   left the chunk). And its body is still C's: a body goes when the entity that owns it does (Physics.owners) or
 //   has another id, and where an entity that doesn't own it is destroyed with its id in its Body (a copy of
-//   the owner's), which is an orphan (b3t_orphan). So a run is kept only where every row's body is its own
+//   the owner's), which is an orphan (b3t_orphan). So a chunk is kept only where every row's body is its own
 //   entity's (`owned`); and the tick after an orphan, which is the one that takes the body out of C's world,
-//   finds the owner's row no longer its entity's (Remove took the entry) and touches its run's ids in Enter,
-//   before this is asked: the run is gone through in that tick, and is another version from then on
+//   finds the owner's row no longer its entity's (Remove took the entry) and touches its chunk's ids in Enter,
+//   before this is asked: the chunk is gone through in that tick, and is another version from then on
 //   (changed.inc, a suspect tick). A part's rows are written every tick with their body's id (PrepareParts),
 //   so they're another version when it's gone.
+// - A mesh's and a height field's record has its body's type in it, which C's world says and which a copy of its
+//   entity's Body can change, or a part's body's entity, without a write of these rows. Enter says when it told Box3D
+//   another type for any body (`retyped`): in that tick nothing kept of these is asked, so each one on that body is
+//   found other than its record, and its chunk is touched as for any record that changes.
 // - Whenever a look does change a record, the run touches its rows (purr_rows_touch of the shape's `cache`), so
 //   they're another version from then on. A match set back to a snapshot from before has the rows at the
 //   version they had then, which nothing was kept by after: what's kept is true of every world that has the
 //   rows at that version, the one it was found in and any made from a snapshot of it.
 //
-// Not kept: a run with a row that has no body (a body that C's world gets later isn't a write of the row); a
-// sharded world, where a body goes when its entity is another shard's without the row changing; and meshes,
-// hulls and height fields, whose points are lists the rows only name, so that a point written leaves the row
-// as it was (and a mesh's and a height field's record has its body's type in it, which is another row's).
-static uint64_t shape_run_key(const purr_rows *rows, const int kind, const bool parts, const size_t body_offset, const size_t size)
+// Not kept: a chunk with a row that has no body (a body that C's world gets later isn't a write of the row), and a
+// sharded world, where a body goes when its entity is another shard's without the row changing.
+typedef struct shape_layout {
+    uint32_t size, cache; // A collider's bytes, and where its `cache` is in them
+    uint32_t lists;       // How many lists it starts with, one after another
+} shape_layout;
+static const shape_layout shape_layouts[6] = {
+    {sizeof(box), offsetof(box, cache), 0}, {sizeof(sphere), offsetof(sphere, cache), 0}, {sizeof(capsule), offsetof(capsule, cache), 0},
+    {sizeof(mesh_collider), offsetof(mesh_collider, cache), 3}, {sizeof(hull_collider), offsetof(hull_collider, cache), 2},
+    {sizeof(height_collider), offsetof(height_collider, cache), 3}};
+enum { SHAPE_MOST = 128 }; // The largest of them, in bytes
+_Static_assert(sizeof(box) <= SHAPE_MOST && sizeof(sphere) <= SHAPE_MOST && sizeof(capsule) <= SHAPE_MOST && sizeof(mesh_collider) <= SHAPE_MOST
+                   && sizeof(hull_collider) <= SHAPE_MOST && sizeof(height_collider) <= SHAPE_MOST, "a collider is larger than live_rows has room for");
+_Static_assert(offsetof(mesh_collider, vertices) == 0 && offsetof(mesh_collider, scale) == 3 * sizeof(purr_list) && offsetof(hull_collider, vertices) == 0
+                   && offsetof(hull_collider, scale) == 2 * sizeof(purr_list) && offsetof(height_collider, heights) == 0
+                   && offsetof(height_collider, columns) == 3 * sizeof(purr_list), "a collider's lists aren't where shape_chunk_key asks of them");
+
+static uint64_t shape_chunk_key(const purr_rows *rows, const int kind, const bool parts)
 {
-    if (!keeping || kind > 2 || !purr_rows_count(rows) || purr_shard_world_now()) return 0;
+    if (!keeping || !purr_rows_count(rows) || purr_shard_world_now() || (retyped && (kind == 3 || kind == 5))) return 0;
     uint64_t content = PURR_HASH_START;
     uint64_t version = PURR_HASH_START;
     if (!purr_rows_same(rows, PURR_ROWS_ENTITIES, 0, 0, &content, &version)
-        || !purr_rows_same(rows, 0, body_offset, sizeof(int64_t), &content, &version)
-        || !purr_rows_same(rows, 1, 0, size, &content, &version)) return 0;
-    return run_key(rows, (char)((parts ? 'P' : 'S') + kind), version);
+        || !purr_rows_same(rows, 0, parts ? offsetof(part, body) : offsetof(body, id), sizeof(int64_t), &content, &version)
+        || !purr_rows_same(rows, 1, 0, shape_layouts[kind].size, &content, &version)) return 0;
+    for (uint32_t j = 0; j < shape_layouts[kind].lists; j++) {
+        if (!purr_rows_lists_same(rows, 1, j * sizeof(purr_list), &version)) return 0;
+    }
+    return run_key(rows, (char)((parts ? 'P' : 'S') + 8 * kind), version);
 }
 
-static void shape_run_done(purr_rows *rows, const int kind, const uint64_t key, const int did, const size_t cache_offset)
+// Each lane is found once, rather than a whole Body and every one of a shape's lanes for each row
+static void live_rows(purr_rows *rows, physics *p, const int kind, const bool parts)
 {
-    if (kind > 2) return; // Nothing is kept of these
-    if (did & SHAPE_RECORDED) purr_rows_touch(rows, 1, cache_offset);
-    else if (!did) kept_add(key);
+    const bool asked = purr_rows_asked(rows);
+    const uint64_t key = asked ? shape_chunk_key(rows, kind, parts) : 0;
+    if (asked && kept_has(key)) return;
+    const uint32_t lane_count = shape_layouts[kind].size / 4u, cache_lane = shape_layouts[kind].cache / 4u;
+    const size_t body_at = parts ? offsetof(part, body) : offsetof(body, id);
+    const purr_entity *entities = purr_rows_entities(rows);
+    const int32_t *lo = purr_rows_ints(rows, 0, body_at), *hi = purr_rows_ints(rows, 0, body_at + 4);
+    const int32_t *lanes[SHAPE_MOST / 4];
+    for (uint32_t j = 0; j < lane_count; j++) lanes[j] = purr_rows_ints(rows, 1, j * 4u);
+    int did = 0;
+    bool rests = true;
+    for (uint32_t i = 0; i < purr_rows_count(rows); i++) {
+        if (!purr_rows_has(rows, i)) continue;
+        union { int32_t lane[SHAPE_MOST / 4]; purr_list aligned; } s;
+        for (uint32_t j = 0; j < lane_count; j++) s.lane[j] = lanes[j][i];
+        const int64_t on = (int64_t)((uint64_t)(uint32_t)lo[i] | (uint64_t)(uint32_t)hi[i] << 32);
+        const int32_t cached = s.lane[cache_lane];
+        if (asked) {
+            if (!shape_rests(p, entities[i], on, kind, &s, cached, &did)) {
+                purr_rows_due(rows, i);
+                rests = false;
+            } else if (key && !parts && !(did & SHAPE_UNOWNED) && !owned(p, entities[i], on)) did |= SHAPE_UNOWNED;
+            continue;
+        }
+        s.lane[cache_lane] = live_shape(p, entities[i], on, kind, &s, cached, &did);
+        if (s.lane[cache_lane] != cached) purr_rows_set(rows, 1, i, &s);
+    }
+    if (asked) {
+        if (rests && !did) kept_add(key);
+        return;
+    }
+    if ((did & SHAPE_MADE) && !parts) purr_rows_touch(rows, 0, body_at);
+    if (did & SHAPE_RECORDED) purr_rows_touch(rows, 1, shape_layouts[kind].cache);
 }
 
-// Read each SoA lane once per run, rather than resolving a whole Body and
-// every shape lane separately for every row.
-#define LIVE_ROWS(name, type, number) \
-void b3t_live_##name(purr_rows *rows, physics *p) { \
-    const uint64_t key = shape_run_key(rows, number, false, offsetof(body,id), sizeof(type)); \
-    if (kept_has(key)) return; \
-    int did = 0; \
-    const purr_entity *entities = purr_rows_entities(rows); \
-    const int32_t *lo=purr_rows_ints(rows,0,offsetof(body,id)), *hi=purr_rows_ints(rows,0,offsetof(body,id)+4); \
-    const int32_t *lanes[sizeof(type)/4]; \
-    for(size_t j=0;j<sizeof(type)/4;j++) lanes[j]=purr_rows_ints(rows,1,j*4); \
-    for (uint32_t i=0;i<purr_rows_count(rows);i++) { type s; \
-        for(size_t j=0;j<sizeof(type)/4;j++) memcpy((uint8_t *)&s+j*4,&lanes[j][i],4); \
-        const int64_t on=(int64_t)((uint64_t)(uint32_t)lo[i] | (uint64_t)(uint32_t)hi[i]<<32); \
-        if(key && !(did&SHAPE_UNOWNED) && !owned(p,entities[i],on)) did|=SHAPE_UNOWNED; \
-        const int32_t cached=s.cache; s.cache=live_shape(p,entities[i],on,number,&s,cached,&did); \
-        if(s.cache!=cached) { purr_rows_set(rows,1,i,&s); did|=SHAPE_WROTE; } } \
-    if (did & SHAPE_MADE) purr_rows_touch(rows, 0, offsetof(body,id)); \
-    shape_run_done(rows, number, key, did, offsetof(type,cache)); \
-} \
-void b3t_live_##name##_parts(purr_rows *rows, physics *p) { \
-    const uint64_t key = shape_run_key(rows, number, true, offsetof(part,body), sizeof(type)); \
-    if (kept_has(key)) return; \
-    int did = 0; \
-    const purr_entity *entities = purr_rows_entities(rows); \
-    const int32_t *lo=purr_rows_ints(rows,0,offsetof(part,body)), *hi=purr_rows_ints(rows,0,offsetof(part,body)+4); \
-    const int32_t *lanes[sizeof(type)/4]; \
-    for(size_t j=0;j<sizeof(type)/4;j++) lanes[j]=purr_rows_ints(rows,1,j*4); \
-    for (uint32_t i=0;i<purr_rows_count(rows);i++) { type s; \
-        for(size_t j=0;j<sizeof(type)/4;j++) memcpy((uint8_t *)&s+j*4,&lanes[j][i],4); \
-        const int64_t on=(int64_t)((uint64_t)(uint32_t)lo[i] | (uint64_t)(uint32_t)hi[i]<<32); \
-        const int32_t cached=s.cache; s.cache=live_shape(p,entities[i],on,number,&s,cached,&did); \
-        if(s.cache!=cached) { purr_rows_set(rows,1,i,&s); did|=SHAPE_WROTE; } } \
-    shape_run_done(rows, number, key, did, offsetof(type,cache)); \
-}
-LIVE_ROWS(box, box, 0)
-LIVE_ROWS(sphere, sphere, 1)
-LIVE_ROWS(capsule, capsule, 2)
-LIVE_ROWS(mesh, mesh_collider, 3)
-LIVE_ROWS(hull, hull_collider, 4)
-LIVE_ROWS(height, height_collider, 5)
+#define LIVE_ROWS(name, number) \
+void b3t_live_##name(purr_rows *rows, physics *p) { live_rows(rows, p, number, false); } \
+void b3t_live_##name##_parts(purr_rows *rows, physics *p) { live_rows(rows, p, number, true); }
+LIVE_ROWS(box, 0)
+LIVE_ROWS(sphere, 1)
+LIVE_ROWS(capsule, 2)
+LIVE_ROWS(mesh, 3)
+LIVE_ROWS(hull, 4)
+LIVE_ROWS(height, 5)
 #undef LIVE_ROWS
 
 typedef struct collision_filter { int64_t category, mask; int32_t group; uint8_t padding[4]; } collision_filter;
@@ -1253,7 +1310,7 @@ void b3t_clear_filters(purr_rows *rows, physics *p)
     unfiltered_count = 0;
 }
 
-// ApplyFilters, kept as Weigh is (controls.inc, kept.inc): a run of CollisionFilter rows whose filters were set on its
+// ApplyFilters, kept as Weigh is (controls.inc, kept.inc): a chunk of CollisionFilter rows whose filters were set on its
 // entities' shapes, and that nothing wrote since, has them set still, but on a shape made since, which has Box3D's
 // filter until one is set. A shape is made only by the shape systems, earlier in the tick than this, and each one made
 // is in the tick's list of changes (changed_shape, from BeginShapes on), so of a kept run only the rows of the
@@ -1273,56 +1330,61 @@ void b3t_clear_filters(purr_rows *rows, physics *p)
 //
 // What's set is what a pass over every row sets, to the bit: that pass sets a shape's filter only where it isn't
 // the row's already, so the rows it leaves out leave out no call, and the ones it reads come in the same order.
-static void filter_row(purr_rows *rows, physics *p, const purr_entity *entities, const uint32_t i)
+static const shape_entry *filter_row_shapes(const purr_rows *rows, const physics *p, const uint32_t i, collision_filter *filter)
+{
+    purr_rows_get(rows, 0, i, filter);
+    filter_rows_read++;
+    const int32_t at = purr_map_find(p->collider_index, &shape_kind, purr_rows_entities(rows) + i);
+    return at >= 0 ? purr_map_entry(p->collider_index, at, &shape_kind) : NULL;
+}
+
+// Whether b3t_collider_filter would change nothing, for each of a row's shapes
+static bool filter_rests(const purr_rows *rows, const physics *p, const uint32_t i)
 {
     collision_filter filter;
-    purr_rows_get(rows, 0, i, &filter);
-    filter_rows_read++;
-    const int32_t at = purr_map_find(p->collider_index, &shape_kind, entities + i);
-    const shape_entry *entry = at >= 0 ? purr_map_entry(p->collider_index, at, &shape_kind) : NULL;
-    if (!entry) return;
-    const shape_slots slots = entry->value;
-    for (int j = 0; j < 6; j++)
-        if (slots.slot[j] > 0) b3t_collider_filter(slots.slot[j] - 1, &filter, true, &p->state);
-}
-
-static int row_order(const void *a, const void *b)
-{
-    const uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
-    return x < y ? -1 : x > y;
-}
-
-static uint32_t *filter_made_rows; // filter_made's, for the run at hand
-static int32_t filter_made_room;
-
-// The rows of a kept run whose entity a shape was made for in this tick, each once and in order: where each such
-// entity is in its archetype's table (purr_entity_location) is a row of this run where the run's entity there is it
-static void filter_made(purr_rows *rows, physics *p, const purr_entity *entities, const uint32_t count)
-{
-    if (!shape_change_count) return;
-    if (!rows->entities || !rows->columns) {
-        for (uint32_t i = 0; i < count; i++) filter_row(rows, p, entities, i);
-        return;
+    const shape_entry *entry = filter_row_shapes(rows, p, i, &filter);
+    if (!entry || !active) return true;
+    for (int j = 0; j < 6; j++) {
+        const shape_record *r = entry->value.slot[j] > 0 ? purr_list_at(p->colliders, entry->value.slot[j] - 1, sizeof *r) : NULL;
+        if (!r || !r->shape) continue;
+        if (!(r->kind & 64)) return false;
+        const b3ShapeId id = shape_of(active, r->shape);
+        if (!b3Shape_IsValid(id) || (r->kind & SHAPE_OFF)) continue;
+        const b3Filter has = b3Shape_GetFilter(id);
+        if (has.categoryBits != (uint64_t)filter.category || has.maskBits != (uint64_t)filter.mask
+            || has.groupIndex != (b3Shape_IsSensor(id) ? -1 : filter.group)) return false;
     }
-    const uint32_t first = (rows->chunk << rows->columns->shift) + rows->first; // The run's first row in the table
-    int32_t found = 0;
+    return true;
+}
+
+// The rows of a kept chunk whose entity a shape was made for in this tick: where each such entity is in its archetype's
+// table (purr_entity_location) is a row of this chunk where the chunk's entity there is it
+static void filter_made(purr_rows *rows)
+{
+    const uint32_t first = rows->chunk << rows->columns->shift; // The chunk's first row in the table
+    const purr_entity *entities = purr_rows_entities(rows);
     for (int32_t k = 0; k < shape_change_count; k++) {
         if (!shape_changes[k].after) continue; // A shape taken off has no filter
         const purr_location at = purr_entity_location(rows->entities, shape_changes[k].owner);
-        if (at.archetype == PURR_ARCHETYPE_NONE || at.row < first || at.row - first >= count) continue;
-        if (!purr_entity_equal(entities[at.row - first], shape_changes[k].owner)) continue;
-        filter_made_rows = grown(filter_made_rows, found, &filter_made_room, sizeof *filter_made_rows);
-        filter_made_rows[found++] = at.row - first;
+        if (at.archetype == PURR_ARCHETYPE_NONE || at.row < first || at.row - first >= purr_rows_count(rows)) continue;
+        if (purr_entity_equal(entities[at.row - first], shape_changes[k].owner)) purr_rows_due(rows, at.row - first);
     }
-    if (found > 1) qsort(filter_made_rows, (size_t)found, sizeof *filter_made_rows, row_order);
-    for (int32_t k = 0; k < found; k++)
-        if (k == 0 || filter_made_rows[k] != filter_made_rows[k - 1]) filter_row(rows, p, entities, filter_made_rows[k]);
 }
 
 void b3t_apply_filters(purr_rows *rows, physics *p)
 {
     const uint32_t count = purr_rows_count(rows);
-    const purr_entity *entities = purr_rows_entities(rows);
+    if (!purr_rows_asked(rows)) {
+        for (uint32_t i = 0; i < count; i++) {
+            collision_filter filter;
+            const shape_entry *entry = filter_row_shapes(rows, p, i, &filter);
+            if (!entry) continue;
+            const shape_slots slots = entry->value;
+            for (int j = 0; j < 6; j++)
+                if (slots.slot[j] > 0) b3t_collider_filter(slots.slot[j] - 1, &filter, true, &p->state);
+        }
+        return;
+    }
     uint64_t content = PURR_HASH_START, version = PURR_HASH_START;
     const bool unwritten = keeping && count && !purr_shard_world_now()
                            && purr_rows_same(rows, PURR_ROWS_ENTITIES, 0, 0, &content, &version)
@@ -1330,10 +1392,12 @@ void b3t_apply_filters(purr_rows *rows, physics *p)
     version = purr_hash_more(version, &states_made, sizeof states_made); // ...and which state of C's world
     const uint64_t key = unwritten ? run_key(rows, 'F', version) : 0;
     if (key && kept_has(key)) {
-        filter_made(rows, p, entities, count);
+        filter_made(rows);
         return;
     }
-    for (uint32_t i = 0; i < count; i++) filter_row(rows, p, entities, i);
+    for (uint32_t i = 0; i < count; i++) {
+        if (purr_rows_has(rows, i) && !filter_rests(rows, p, i)) purr_rows_due(rows, i);
+    }
     kept_add(key);
 }
 

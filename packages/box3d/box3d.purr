@@ -1241,6 +1241,7 @@ system Begin(Time time, World world, mut Physics physics)
 // copy each body out to look at it. It takes Physics to write, which keeps it
 // on one thread: what it does to the world is noted in the order of its rows.
 [Stage(PhysicsStages.Step, 4)]
+[ByChunk]
 [NativeName("b3t_enter")]
 extern system Enter(mut Body body, mut Physics physics);
 
@@ -1479,30 +1480,38 @@ system PruneShapes(World world, Physics physics, query (with Part) parts)
 extern system DropPruned(mut Physics physics);
 
 [Stage(PhysicsStages.Step, 6)]
+[ByChunk]
 [NativeName("b3t_live_box")]
 extern system AttachBoxes(mut Body body, mut Box shape, mut Physics physics, without Part);
 [Stage(PhysicsStages.Step, 9)]
+[ByChunk]
 [NativeName("b3t_live_box_parts")]
 extern system AttachBoxesParts(Part part, mut Box shape, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 7)]
+[ByChunk]
 [NativeName("b3t_live_sphere")]
 extern system AttachSpheres(mut Body body, mut Sphere shape, mut Physics physics, without Part);
 [Stage(PhysicsStages.Step, 10)]
+[ByChunk]
 [NativeName("b3t_live_sphere_parts")]
 extern system AttachSpheresParts(Part part, mut Sphere shape, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 8)]
+[ByChunk]
 [NativeName("b3t_live_capsule")]
 extern system AttachCapsules(mut Body body, mut Capsule shape, mut Physics physics, without Part);
 [Stage(PhysicsStages.Step, 11)]
+[ByChunk]
 [NativeName("b3t_live_capsule_parts")]
 extern system AttachCapsulesParts(Part part, mut Capsule shape, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 12)]
+[ByChunk]
 [NativeName("b3t_live_mesh")]
 extern system AttachMeshes(mut Body body, mut MeshCollider shape, mut Physics physics, without Part);
 [Stage(PhysicsStages.Step, 13)]
+[ByChunk]
 [NativeName("b3t_live_mesh_parts")]
 extern system AttachMeshesParts(Part part, mut MeshCollider shape, mut Physics physics);
 
@@ -1512,16 +1521,20 @@ extern system AttachMeshesParts(Part part, mut MeshCollider shape, mut Physics p
 extern system SayMeshAlone(MeshCollider shape, without Body, without Part);
 
 [Stage(PhysicsStages.Step, 14)]
+[ByChunk]
 [NativeName("b3t_live_hull")]
 extern system AttachHulls(mut Body body, mut HullCollider shape, mut Physics physics, without Part);
 [Stage(PhysicsStages.Step, 15)]
+[ByChunk]
 [NativeName("b3t_live_hull_parts")]
 extern system AttachHullsParts(Part part, mut HullCollider shape, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 16)]
+[ByChunk]
 [NativeName("b3t_live_height")]
 extern system AttachHeightFields(mut Body body, mut HeightFieldCollider shape, mut Physics physics, without Part);
 [Stage(PhysicsStages.Step, 17)]
+[ByChunk]
 [NativeName("b3t_live_height_parts")]
 extern system AttachHeightFieldsParts(Part part, mut HeightFieldCollider shape, mut Physics physics);
 
@@ -1575,6 +1588,7 @@ system Simulate(Time time, mut Physics physics)
 
 // Where the step left each body that it moved, into the fields that say so.
 [Stage(PhysicsStages.Step, 21)]
+[ByChunk]
 [NativeName("b3t_leave")]
 extern system Leave(mut Body body, Physics physics, without Far);
 
@@ -2204,6 +2218,7 @@ system BeginHistory(Time time, mut Physics physics)
 }
 
 [Stage(PhysicsStages.Step, 23)]
+[ByChunk]
 [NativeName("b3t_capture_history")]
 extern system CaptureHistory(Body body, mut Physics physics);
 
@@ -2604,6 +2619,7 @@ system TurnOff(Body body, mut Physics physics, with Off)
 }
 
 [Stage(PhysicsStages.Step, 19)]
+[ByChunk]
 [NativeName("b3t_body_settings")]
 extern system ConfigureBodies(mut Body body, mut BodySettings settings, mut Physics physics);
 
@@ -2657,6 +2673,7 @@ extern Found HullCastCapsule(in Collider collider, in HullGeometry hull, in Caps
 extern bool HullOverlapCapsule(in Collider collider, in HullGeometry hull, in Capsule shape, float3 at, quaternion rotation);
 
 [Stage(PhysicsStages.Step, 19)]
+[ByChunk]
 [NativeName("b3t_default_body_settings")]
 extern system DefaultBodySettings(mut Body body, mut Physics physics, without BodySettings);
 
@@ -2686,6 +2703,7 @@ system TurnOn(World world, mut Physics physics)
 
 // ...and what pushed a body while it was out of the world: given it in the step it's back for, or gone (off.inc)
 [Stage(PhysicsStages.Step, 19)]
+[ByChunk]
 [NativeName("b3t_give_pushes")]
 extern system GivePushes(mut Body body, mut Physics physics);
 
@@ -2703,6 +2721,7 @@ system DropPushes(mut Body body, with Off)
 // (a shape made, taken off or changed, its type, its locks), and before the
 // step. Box3D is asked only on a change.
 [Stage(PhysicsStages.Step, 19)]
+[ByChunk]
 [NativeName("b3t_weigh")]
 extern system Weigh(mut Body body, mut Physics physics);
 
@@ -2719,12 +2738,14 @@ system PushBodies(mut Physics physics)
 [NativeName("b3t_topology")]
 extern system CheckTopology(mut Physics physics);
 [Stage(PhysicsStages.Step, 18)]
+[ByChunk]
 [NativeName("b3t_apply_filters")]
 extern system ApplyFilters(CollisionFilter filter, mut Physics physics);
 
 // A remove/add can return an entity to exactly the same archetype and row.
 // Its fresh Body still has id zero, so the old owner must be pruned.
 [Stage(PhysicsStages.Step, 0)]
+[ByChunk]
 [NativeName("b3t_check_bodies")]
 extern system CheckBodies(Body body, mut Physics physics);
 

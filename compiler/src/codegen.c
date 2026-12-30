@@ -30415,6 +30415,14 @@ static void gen_query_fill(gen *g, const decl *sys, const int qi)
 // the table purr_t (archetype `a`), or with `a` < 0, its one call a tick, with
 // no rows: a run (purr/rows.h), then the singletons it takes, each by address.
 // What C asks to write of a page a snapshot shares is settled when the run ends.
+static void gen_extern_singletons(gen *g, const decl *sys)
+{
+    for (int i = 0; i < sys->params.count; i++) {
+        const param *p = &sys->params.items[i];
+        if (p->type.kind == TY_SINGLETON) sb_printf(&g->c, ", &purr_w->%s", type_cname(p->type.decl));
+    }
+}
+
 static void gen_extern_rows_call(gen *g, const decl *sys, const int a, const char *pad, const int components, const int held,
                                  const bool shared)
 {
@@ -30440,11 +30448,24 @@ static void gen_extern_rows_call(gen *g, const decl *sys, const int a, const cha
         sb_printf(o, "%spurr_r.completion = &purr_w->purr_completions[%d];\n", pad, slot);
     }
     sb_printf(o, "%s%s(&purr_r", pad, sys->c_name);
-    for (int i = 0; i < sys->params.count; i++) {
-        const param *p = &sys->params.items[i];
-        if (p->type.kind == TY_SINGLETON) sb_printf(o, ", &purr_w->%s", type_cname(p->type.decl));
-    }
+    gen_extern_singletons(g, sys);
     sb_printf(o, ");\n%spurr_rows_end(&purr_r);\n", pad);
+}
+
+// Whether row purr_scan of a chunk is the system's, as C, after gen_rows_presence
+static void gen_extern_match(gen *g, const decl *sys, const int a, sb *match)
+{
+    for (int c = 0; c < g->prog->components.count; c++) {
+        if (!comp_sparse(g, c) || !arch_stores(g, a, c)) continue;
+        if (!mask_has(sys->need_mask, c) && !mask_has(sys->without_mask, c)) continue;
+        sb_printf(match, "%s(purr_pres_%s[purr_scan] %s 0)", match->len ? " && " : "",
+                  type_cname(g->prog->components.items[c]), mask_has(sys->need_mask, c) ? "!=" : "==");
+    }
+    if (scene_filtered(g, sys, a)) { // ...and in the scenes it takes
+        sb_printf(match, "%s(", match->len ? " && " : "");
+        scene_pass(g, sys, a, "purr_scenes[purr_scan]", match);
+        sb_put(match, ")");
+    }
 }
 
 // Visibility-addressable components have ordinary presence columns. C still
@@ -30459,17 +30480,7 @@ static void gen_extern_filtered_call(gen *g, const decl *sys, const int a, const
     sb *o = &g->c;
     gen_rows_presence(g, sys, a, pad, NULL);
     sb match = {0};
-    for (int c = 0; c < g->prog->components.count; c++) {
-        if (!comp_sparse(g, c) || !arch_stores(g, a, c)) continue;
-        if (!mask_has(sys->need_mask, c) && !mask_has(sys->without_mask, c)) continue;
-        sb_printf(&match, "%s(purr_pres_%s[purr_scan] %s 0)", match.len ? " && " : "",
-                  type_cname(g->prog->components.items[c]), mask_has(sys->need_mask, c) ? "!=" : "==");
-    }
-    if (scene_filtered(g, sys, a)) { // ...and in the scenes it takes
-        sb_printf(&match, "%s(", match.len ? " && " : "");
-        scene_pass(g, sys, a, "purr_scenes[purr_scan]", &match);
-        sb_put(&match, ")");
-    }
+    gen_extern_match(g, sys, a, &match);
     sb_printf(o, "%suint32_t purr_scan = purr_from;\n%swhile (purr_scan < purr_to) {\n", pad, pad);
     sb_printf(o, "%s    while (purr_scan < purr_to && !(%s)) purr_scan++;\n", pad, match.data);
     sb_printf(o, "%s    const uint32_t purr_run = purr_scan;\n", pad);
@@ -30935,6 +30946,62 @@ static void gen_extern_system_spans(gen *g, const decl *sys, const int component
     sb_put(o, "        default: break;\n        }\n    }\n");
 }
 
+// Whether each row of a chunk is the system's, where a sparse component or a scene filter leaves some out, for the
+// walk that asks a system by chunk (purr_rows_place.admits)
+static void gen_extern_admits(gen *g, const decl *sys, const int a)
+{
+    sb *o = &g->c;
+    sb_printf(o, "static void purr_admits_%s_%d(const void *purr_world_v, const uint32_t purr_c, const uint32_t purr_n, uint64_t *purr_bits)\n{\n"
+                 "    const purr_world *purr_w = purr_world_v;\n    const purr_table *purr_t = &purr_w->%s;\n",
+              decl_cname(sys), a, arch_name(g, a));
+    gen_rows_presence(g, sys, a, "    ", NULL);
+    sb match = {0};
+    gen_extern_match(g, sys, a, &match);
+    sb_printf(o, "    for (uint32_t purr_scan = 0; purr_scan < purr_n; purr_scan++) {\n"
+                 "        if (%s) purr_bits[purr_scan >> 6] |= UINT64_C(1) << (purr_scan & 63u);\n    }\n}\n", match.data);
+}
+
+// One that's asked by chunk ([ByChunk]; purr/rows.h, By chunk): the archetypes it runs on, and the walk that asks C
+// what it has to do for each of their chunks and hands it those rows in the entities' order.
+static void gen_extern_system_places(gen *g, const decl *sys, const int components)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const char *name = decl_cname(sys);
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (runs_on(g, sys, a) && rows_filtered(g, sys, a)) gen_extern_admits(g, sys, a);
+    }
+    bool any = false;
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (!runs_on(g, sys, a)) continue;
+        if (!any) sb_printf(o, "static const purr_rows_place purr_places_%s[] = {\n", name);
+        any = true;
+        sb_printf(o, "    {%du, (uint32_t)offsetof(purr_world, %s), %s, ", a, arch_name(g, a), arch_columns(g, a));
+        if (components) sb_printf(o, "purr_rows_%s_%d, ", name, a);
+        else sb_put(o, "NULL, ");
+        if (rows_filtered(g, sys, a)) sb_printf(o, "purr_admits_%s_%d},\n", name, a);
+        else sb_put(o, "NULL},\n");
+    }
+    if (any) sb_put(o, "};\n");
+}
+
+static void gen_extern_system_walk(gen *g, const decl *sys, const int components, const int held)
+{
+    sb *o = &g->c;
+    const char *name = decl_cname(sys);
+    int places = 0;
+    for (int a = 0; a < g->prog->archetypes.count; a++) places += runs_on(g, sys, a);
+    if (!places) return; // Nothing it runs on
+    if (held) sb_printf(o, "    purr_page *purr_held[%d];\n", held);
+    sb_printf(o, "    purr_rows purr_r;\n    purr_rows_walk purr_walk;\n"
+                 "    purr_rows_walk_begin(&purr_walk, purr_w, &purr_w->entities, purr_places_%s, %du, %du, %s, ",
+              name, places, components, held ? "purr_held" : "NULL");
+    gen_c_literal(o, diagnostic_name(g, tool_name(sys), "system", sys->index), false);
+    sb_printf(o, ");\n    while (purr_rows_walk_next(&purr_walk, &purr_r)) %s(&purr_r", sys->c_name);
+    gen_extern_singletons(g, sys);
+    sb_put(o, ");\n");
+}
+
 static void gen_extern_system_run(gen *g, const decl *sys)
 {
     const program *prog = g->prog;
@@ -30968,6 +31035,8 @@ static void gen_extern_system_run(gen *g, const decl *sys)
         sb_printf(o, "}; // %s\n", arch_label(g, a));
     }
 
+    if (sys->by_chunk) gen_extern_system_places(g, sys, components);
+
     sb_printf(o, "static uint32_t purr_tasks_%s(const void *purr_world_v, uint64_t *purr_work)\n{\n", name);
     sb_put(o, "    const purr_world *purr_w = purr_world_v;\n    (void)purr_w;\n    *purr_work = (uint64_t)(");
     int rows = 0;
@@ -30994,6 +31063,8 @@ static void gen_extern_system_run(gen *g, const decl *sys)
     }
     if (!sys->per_entity) {
         gen_extern_rows_call(g, sys, -1, "    ", 0, 0, false);
+    } else if (sys->by_chunk) {
+        gen_extern_system_walk(g, sys, components, held);
     } else {
         gen_extern_system_spans(g, sys, components, held);
     }

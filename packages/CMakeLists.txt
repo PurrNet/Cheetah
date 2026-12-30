@@ -1581,6 +1581,27 @@ foreach(dimension 2 3)
     set_tests_properties(purr_box${dimension}d_scenery PROPERTIES TIMEOUT 300)
 endforeach()
 
+# ...and a level whose pieces are of different components, as a scene's are, natively and as a Unity project's
+# (test/walls_test.c)
+foreach(dimension 2 3)
+    foreach(unity "" _unity)
+        set(walls purr_box${dimension}d_walls${unity})
+        set(glue "")
+        if(unity)
+            set(glue "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr"
+                "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.moved.purr")
+        endif()
+        purr_add_game(${walls} SOURCES box${dimension}d/bridge.c box${dimension}d/test/walls.purr
+            NAME walls PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr ${glue}
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/walls_test.c)
+        target_include_directories(${walls} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${walls} PRIVATE WALLS_${dimension}D=1)
+        target_link_libraries(${walls} PRIVATE purr_box${dimension}d)
+        add_test(NAME ${walls} COMMAND ${walls})
+        set_tests_properties(${walls} PROPERTIES TIMEOUT 300)
+    endforeach()
+endforeach()
+
 # The same of Box2D's capsules, polygons, segments and chains, which are looked at where their rows were written:
 # a match comes out as it does with every one looked at every tick, and as it did before any was left alone
 # (box2d/test/shapes_test.c, box2d/others.inc)

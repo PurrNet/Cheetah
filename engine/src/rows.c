@@ -1,6 +1,7 @@
 #include "purr/rows.h"
 
 #include "purr/list.h"
+#include "purr/text.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -304,6 +305,7 @@ bool purr_rows_lists_same(const purr_rows *rows, const uint32_t component, const
     uint64_t written = *version;
     lists_seen seen = {.where = UINT32_MAX};
     for (uint32_t i = 0; i < rows->count; i++) {
+        if (!purr_rows_has(rows, i)) continue; // What one that isn't the system's holds may be a list that went
         if (!list_written((purr_handle)lo[i] | (purr_handle)hi[i] << 32, &seen, &written)) return false;
     }
     *version = written;
@@ -392,7 +394,7 @@ void purr_rows_begin(purr_rows *rows, purr_table *table, const purr_columns *col
 {
     // `held` is as generated code left it, which is whatever was there, until a lane takes a page (held_none)
     *rows = (purr_rows){table, columns, components, held, system, component_count, chunk, first, table ? count : 0u, whole, NULL, NULL,
-                        false};
+                        false, NULL, NULL, 0, NULL};
 }
 
 void purr_rows_after_tick(purr_rows *rows, void (*finish)(void *, const purr_entities *), void *context)
@@ -431,4 +433,267 @@ void purr_rows_end(purr_rows *rows)
             purr_page_release(was, 1); // The snapshots keep it
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// By chunk
+
+static uint32_t place_words(const purr_rows_place *place)
+{
+    return ((1u << place->columns->shift) + 63u) / 64u;
+}
+
+static purr_table *place_table(const purr_rows_walk *walk, const purr_rows_place *place)
+{
+    return (purr_table *)(void *)((uint8_t *)walk->world + place->table);
+}
+
+void purr_rows_all_due(purr_rows *rows)
+{
+    if (!rows->due) stop(rows, "purr_rows_all_due", "the system isn't being asked about a chunk; call it only where purr_rows_asked says true");
+    for (uint32_t i = 0; i < rows->count; i += 64u) {
+        const uint32_t left = rows->count - i;
+        rows->due[i / 64u] = left < 64u ? (UINT64_C(1) << left) - 1u : UINT64_MAX;
+    }
+}
+
+void purr_rows_ask_again(purr_rows *rows)
+{
+    if (!rows->walk) stop(rows, "purr_rows_ask_again", "the system isn't asked by chunk; write [ByChunk] before its declaration");
+    if (rows->due) stop(rows, "purr_rows_ask_again", "the system is being asked about a chunk already; call it from a run of rows it's handed");
+    rows->walk->again = true;
+}
+
+void purr_rows_walk_begin(purr_rows_walk *walk, void *world, const purr_entities *entities, const purr_rows_place *places,
+                          const uint32_t place_count, const uint32_t component_count, purr_page **held, const char *system)
+{
+    *walk = (purr_rows_walk){.world = world, .entities = entities, .places = places, .system = system, .held = held,
+                             .place_count = place_count, .component_count = component_count, .mark = purr_scratch_mark(), .asking = true};
+    // A game can have hundreds of archetypes a system runs on, and rows in a few of them: the rest are passed here, and
+    // not looked at again
+    walk->used = purr_scratch_memory(((size_t)place_count * sizeof *walk->used + 7u) & ~(size_t)7u);
+    uint64_t words = 0;
+    uint32_t widest = 1;
+    for (uint32_t i = 0; i < place_count; i++) {
+        const purr_table *t = place_table(walk, &places[i]);
+        if (!t->count) continue;
+        const uint32_t each = place_words(&places[i]);
+        if (each > widest) widest = each;
+        if (words + (uint64_t)each * t->chunks > UINT32_MAX / 2u) purr_out_of_memory();
+        walk->used[walk->used_count++] = (purr_rows_used){i, (uint32_t)words};
+        words += (uint64_t)each * t->chunks;
+        walk->rows += t->count;
+    }
+    if (!walk->rows) return; // Nothing to ask of
+    // The bits, and a chunk's own after them
+    walk->bits = purr_scratch_memory(((size_t)words + widest) * sizeof(uint64_t));
+    walk->admitted = walk->bits + words;
+    walk->words = (uint32_t)words;
+    memset(walk->bits, 0, (size_t)words * sizeof(uint64_t));
+}
+
+// Which of a chunk's rows are the system's, into walk->admitted: 0, and nothing there, where all of them are
+static uint64_t chunk_admitted(purr_rows_walk *walk, const purr_rows_place *place, const purr_table *t, const uint32_t chunk,
+                               const uint32_t count)
+{
+    const bool whole = purr_table_whole(t, chunk);
+    if (whole && !place->admits) return 0;
+    const uint32_t words = (count + 63u) / 64u;
+    memset(walk->admitted, 0, (size_t)words * sizeof(uint64_t));
+    if (place->admits) place->admits(walk->world, chunk, count, walk->admitted);
+    const purr_entity *entities = purr_table_column(t, place->columns, chunk, 0);
+    uint64_t as = PURR_HASH_START;
+    bool all = true;
+    for (uint32_t w = 0; w < words; w++) {
+        const uint32_t n = count - w * 64u < 64u ? count - w * 64u : 64u;
+        const uint64_t every = n == 64u ? UINT64_MAX : (UINT64_C(1) << n) - 1u;
+        uint64_t live = place->admits ? walk->admitted[w] : every;
+        for (uint32_t k = 0; !whole && k < n; k++) {
+            if (purr_row_gone(&entities[w * 64u + k])) live &= ~(UINT64_C(1) << k);
+        }
+        walk->admitted[w] = live;
+        all = all && live == every;
+        as = mixed(as, live);
+    }
+    return all ? 0 : as ? as : 1u;
+}
+
+static bool walk_ask(purr_rows_walk *walk, purr_rows *rows)
+{
+    for (; walk->next < walk->used_count; walk->next++, walk->chunk = 0) {
+        const purr_rows_used *used = &walk->used[walk->next];
+        const purr_rows_place *place = &walk->places[used->place];
+        purr_table *t = place_table(walk, place);
+        if (walk->chunk >= t->chunks) continue;
+        const uint32_t chunk = walk->chunk++;
+        const uint32_t count = purr_table_rows(t, place->columns->shift, chunk);
+        const uint64_t as = chunk_admitted(walk, place, t, chunk, count);
+        purr_rows_begin(rows, t, place->columns, chunk, 0, count, true, place->components, walk->component_count, walk->held, walk->system);
+        rows->entities = walk->entities;
+        rows->walk = walk;
+        rows->due = walk->bits + used->first + (size_t)chunk * place_words(place);
+        rows->admitted = as ? walk->admitted : NULL;
+        rows->admitted_as = as;
+        return true;
+    }
+    return false;
+}
+
+static int due_order(const void *a, const void *b)
+{
+    return purr_entity_compare(((const purr_rows_due_row *)a)->key, ((const purr_rows_due_row *)b)->key);
+}
+
+// So few rows to hand out that sorting them costs less than going by every row's span: always this many, or one of
+// this many of the system's
+enum { FEW_ROWS = 32, FEW_OF = 64 };
+
+// Every chunk was asked: the rows to hand out, in the entities' order. False where there are none
+static bool walk_gather(purr_rows_walk *walk)
+{
+    walk->few = NULL;
+    walk->few_count = walk->at = walk->in_span = walk->span_count = 0;
+    walk->spans = NULL;
+    uint64_t due = 0;
+    for (uint32_t w = 0; w < walk->words; w++) due += (uint32_t)__builtin_popcountll(walk->bits[w]);
+    if (!due) return false;
+    if (due > FEW_ROWS && due > walk->rows / FEW_OF) {
+        uint32_t *archetypes = purr_scratch_memory((size_t)walk->place_count * sizeof *archetypes);
+        for (uint32_t i = 0; i < walk->place_count; i++) archetypes[i] = walk->places[i].archetype;
+        walk->spans = purr_entities_ordered_archetype_spans(walk->entities, archetypes, walk->place_count, &walk->span_count);
+        return true;
+    }
+    walk->few = purr_scratch_memory((size_t)due * sizeof *walk->few);
+    bool sorted = true;
+    for (uint32_t i = 0; i < walk->used_count; i++) {
+        const purr_rows_place *place = &walk->places[walk->used[i].place];
+        const purr_table *t = place_table(walk, place);
+        const uint32_t each = place_words(place);
+        for (uint32_t chunk = 0; chunk < t->chunks; chunk++) {
+            const uint64_t *bits = walk->bits + walk->used[i].first + (size_t)chunk * each;
+            for (uint32_t w = 0; w < each; w++) {
+                for (uint64_t left = bits[w]; left; left &= left - 1u) {
+                    const uint32_t row = w * 64u + (uint32_t)__builtin_ctzll(left);
+                    const purr_entity *entities = purr_table_column(t, place->columns, chunk, 0);
+                    const purr_entity key = entities[row];
+                    if (walk->after && purr_entity_compare(key, walk->last) <= 0) continue; // Handed out before, or passed
+                    if (walk->few_count && purr_entity_compare(walk->few[walk->few_count - 1u].key, key) > 0) sorted = false;
+                    walk->few[walk->few_count++] = (purr_rows_due_row){key, walk->used[i].place, (chunk << place->columns->shift) + row};
+                }
+            }
+        }
+    }
+    if (!sorted) qsort(walk->few, walk->few_count, sizeof *walk->few, due_order);
+    return walk->few_count != 0;
+}
+
+static void walk_hand(purr_rows_walk *walk, purr_rows *rows, const purr_rows_place *place, const uint32_t row, const uint32_t count)
+{
+    const uint32_t shift = place->columns->shift;
+    purr_rows_begin(rows, place_table(walk, place), place->columns, row >> shift, row & ((1u << shift) - 1u), count, true, place->components,
+                    walk->component_count, walk->held, walk->system);
+    rows->entities = walk->entities;
+    rows->walk = walk;
+}
+
+static bool walk_hand_few(purr_rows_walk *walk, purr_rows *rows)
+{
+    if (walk->at >= walk->few_count) return false;
+    const purr_rows_due_row *from = &walk->few[walk->at];
+    const purr_rows_place *place = &walk->places[from->place];
+    const uint32_t room = 1u << place->columns->shift;
+    uint32_t count = 1;
+    while (walk->at + count < walk->few_count && from[count].place == from->place && from[count].row == from->row + count
+           && (from->row & (room - 1u)) + count < room) count++;
+    walk->at += count;
+    walk_hand(walk, rows, place, from->row, count);
+    return true;
+}
+
+// The place of an archetype that has rows
+static const purr_rows_used *used_of(const purr_rows_walk *walk, const uint32_t archetype)
+{
+    // They're in the archetypes' order, which is ascending
+    uint32_t low = 0, high = walk->used_count;
+    while (low + 1u < high) {
+        const uint32_t middle = (low + high) / 2u;
+        if (walk->places[walk->used[middle].place].archetype <= archetype) low = middle;
+        else high = middle;
+    }
+    return &walk->used[low];
+}
+
+// The next run of marked rows of the spans. One goes on from a chunk into the next in the next call
+static bool walk_hand_span(purr_rows_walk *walk, purr_rows *rows)
+{
+    for (; walk->at < walk->span_count; walk->at++, walk->in_span = 0) {
+        const purr_entity_span *span = &walk->spans[walk->at];
+        const purr_rows_used *used = used_of(walk, span->archetype);
+        const purr_rows_place *place = &walk->places[used->place];
+        const uint32_t shift = place->columns->shift, room = 1u << shift;
+        const uint64_t *bits = walk->bits + used->first;
+        const uint32_t each = place_words(place);
+        while (walk->in_span < span->count) {
+            const uint32_t row = span->row + walk->in_span;
+            const uint32_t in_chunk = row & (room - 1u);
+            uint32_t most = span->count - walk->in_span;
+            if (most > room - in_chunk) most = room - in_chunk;
+            const uint64_t *of = bits + (size_t)(row >> shift) * each;
+            const purr_entity *entities = NULL;
+            if (walk->after) entities = purr_table_column(place_table(walk, place), place->columns, row >> shift, 0);
+            uint32_t skip = 0, count = 0;
+            for (; skip < most; skip++) {
+                const uint32_t at = in_chunk + skip;
+                if (!(of[at >> 6] >> (at & 63u))) { // None of the rest of its word
+                    skip += 63u - (at & 63u);
+                    continue;
+                }
+                if (of[at >> 6] >> (at & 63u) & 1u && (!entities || purr_entity_compare(entities[at], walk->last) > 0)) break;
+            }
+            if (skip >= most) {
+                walk->in_span += most;
+                continue;
+            }
+            for (; skip + count < most; count++) {
+                const uint32_t at = in_chunk + skip + count;
+                if (!(of[at >> 6] >> (at & 63u) & 1u)) break;
+            }
+            walk->in_span += skip + count;
+            walk_hand(walk, rows, place, row + skip, count);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool purr_rows_walk_next(purr_rows_walk *walk, purr_rows *rows)
+{
+    if (!walk->rows) return false;
+    if (walk->called) { // The call before is over
+        if (rows->due) {
+            for (uint32_t w = 0; rows->admitted && w < (rows->count + 63u) / 64u; w++) rows->due[w] &= rows->admitted[w];
+        } else if (walk->again) {
+            const purr_entity *entities = purr_rows_entities(rows);
+            walk->last = entities[rows->count - 1u];
+        }
+        purr_rows_end(rows);
+    }
+    walk->called = true;
+    if (walk->again) {
+        walk->again = false;
+        walk->after = walk->asking = true;
+        walk->next = walk->chunk = 0;
+        memset(walk->bits, 0, (size_t)walk->words * sizeof(uint64_t));
+    }
+    if (walk->asking) {
+        if (walk_ask(walk, rows)) return true;
+        walk->asking = false;
+        if (!walk_gather(walk)) {
+            purr_scratch_reset(walk->mark);
+            return false;
+        }
+    }
+    if (walk->few ? walk_hand_few(walk, rows) : walk_hand_span(walk, rows)) return true;
+    purr_scratch_reset(walk->mark);
+    return false;
 }

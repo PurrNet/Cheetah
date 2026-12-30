@@ -142,9 +142,6 @@ static fixture remade(const fixture *old, const fixture made)
     }
     return made;
 }
-// Whether the last shape asked for was refused: its body isn't C's, or no shape can be made of its fields
-static bool fixture_refused;
-
 // What's wrong with a shape Box2D made nothing of, worked out only once it was refused. These ask what the functions that
 // make one ask (b2t_sync_box to chain_plan), in their order.
 static bool wrong_places(purr_refused_number *wrong, const purr_float2 v, const char *name)
@@ -246,18 +243,24 @@ static void shape_said(const purr_entity entity, const int64_t on, const int kin
 
 static fixture fixture_invalid(const fixture *old, const purr_entity owner, const int64_t on, const int kind, const void *data)
 {
-    fixture_refused = true;
     shape_said(owner, on, kind, data);
     b2t_drop_fixture(old);
     return (fixture){0};
 }
 
+static bool box_valid(const box *s)
+{
+    return geometry_point(s->size) && geometry_point(s->offset) && s->size.x > 0 && s->size.y > 0 && material_valid(s->density, s->friction, s->bounce);
+}
+static bool circle_valid(const circle *s)
+{
+    return geometry_point(s->offset) && geometry_float(s->radius) && s->radius > 0 && material_valid(s->density, s->friction, s->bounce);
+}
+
 fixture b2t_sync_box(const fixture *old, purr_entity owner, int64_t on, const box *s, const collision_filter *filter, bool filtered)
 {
-    fixture_refused = false;
     const b2BodyId body_id = body_of(active, on);
-    if (!b2Body_IsValid(body_id) || !geometry_point(s->size) || !geometry_point(s->offset) ||
-        s->size.x <= 0 || s->size.y <= 0 || !material_valid(s->density, s->friction, s->bounce)) return fixture_invalid(old, owner, on, 0, s);
+    if (!b2Body_IsValid(body_id) || !box_valid(s)) return fixture_invalid(old, owner, on, 0, s);
     const b2ShapeDef def = fixture_def(s->density, s->friction, s->bounce, s->sensor, s->off, filter, filtered);
     const float geometry[] = {s->size.x, s->size.y, s->offset.x, s->offset.y};
     const uint64_t key = fixture_key(0, on, &def, geometry, sizeof geometry);
@@ -269,10 +272,8 @@ fixture b2t_sync_box(const fixture *old, purr_entity owner, int64_t on, const bo
 
 fixture b2t_sync_circle(const fixture *old, purr_entity owner, int64_t on, const circle *s, const collision_filter *filter, bool filtered)
 {
-    fixture_refused = false;
     const b2BodyId body_id = body_of(active, on);
-    if (!b2Body_IsValid(body_id) || !geometry_point(s->offset) || !geometry_float(s->radius) ||
-        s->radius <= 0 || !material_valid(s->density, s->friction, s->bounce)) return fixture_invalid(old, owner, on, 1, s);
+    if (!b2Body_IsValid(body_id) || !circle_valid(s)) return fixture_invalid(old, owner, on, 1, s);
     const b2ShapeDef def = fixture_def(s->density, s->friction, s->bounce, s->sensor, s->off, filter, filtered);
     const float geometry[] = {s->radius, s->offset.x, s->offset.y};
     const uint64_t key = fixture_key(1, on, &def, geometry, sizeof geometry);
@@ -733,7 +734,7 @@ void b2t_read_fixture_source(int32_t i, purr_list_out *out)
 // the copy is of one of them. So a row that passes against the copy is a row whose record is as it says.
 // With nothing kept (b2t_keep) no copy is asked, and every record is looked up.
 //
-// **The runs.** A run whose every row was found with nothing to do is kept (kept.inc), and left alone while
+// **The chunks.** A chunk whose every row was found with nothing to do is kept (kept.inc), and left alone while
 // nothing has written its rows:
 // - By its rows' version, in a world that isn't sharded. Nothing changes a box's or a circle's record but a
 //   look that finds the row other than it (this run going through its rows: a run that records a change
@@ -761,12 +762,34 @@ static uint64_t shape_run_key(const purr_rows *rows, const int kind, const bool 
     return *versioned ? run_key(rows, tag, version) : world_run_key(rows, tag, content, active->shapes_at);
 }
 
+// The world's copy of a body's box or circle, with room made for it
+static shape_source *shape_copy(const uint32_t at)
+{
+    if (at >= active->shape_sources_room) {
+        uint32_t room = active->shape_sources_room ? active->shape_sources_room : 128;
+        while (room <= at) {
+            if (room > (1u << 30) / (2 * sizeof(shape_source))) purr_out_of_memory();
+            room *= 2;
+        }
+        active->shape_sources = purr_realloc(active->shape_sources, (size_t)active->shape_sources_room * sizeof *active->shape_sources,
+                                            (size_t)room * sizeof *active->shape_sources);
+        memset(active->shape_sources + active->shape_sources_room, 0, (size_t)(room - active->shape_sources_room) * sizeof *active->shape_sources);
+        active->shape_sources_room = room;
+    }
+    return &active->shape_sources[at];
+}
+
+// Asked by chunk (purr/rows.h, By chunk), a row whose record is as it says is left, its copy put down where it had none;
+// any other is due, and its shape is made, made again or dropped as it's handed over. What a row is asked by is its own
+// (its record, its body), which no other row's look changes: a copy another entity's row put over it only has its record
+// looked up.
 static void attach_shape_rows(purr_rows *rows, physics *p, int kind, bool filtered)
 {
     const uint32_t count = purr_rows_count(rows);
-    bool versioned;
-    const uint64_t key = shape_run_key(rows, kind, filtered, &versioned);
-    if (kept_has(key)) return;
+    const bool asked = purr_rows_asked(rows);
+    bool versioned = false;
+    const uint64_t key = asked ? shape_run_key(rows, kind, filtered, &versioned) : 0;
+    if (asked && kept_has(key)) return;
     bool passed = true;    // Every row is as the world's copy of it
     bool nothing = true;   // ...or as its record, or has none and no shape to make: nothing to do while it's as it is
     bool recorded = false; // A row's shape was made, made again or dropped
@@ -780,14 +803,15 @@ static void attach_shape_rows(purr_rows *rows, physics *p, int kind, bool filter
     for (uint32_t j = 0; j < lanes_count; j++) lanes[j] = purr_rows_ints(rows, 1, j * 4);
     if (filtered) for (uint32_t j = 0; j < 6; j++) filter_lanes[j] = purr_rows_ints(rows, 2, j * 4);
     for (uint32_t i = 0; i < count; i++) {
+        if (!purr_rows_has(rows, i)) continue;
         const int64_t on = (int64_t)((uint64_t)(uint32_t)lo[i] | (uint64_t)(uint32_t)hi[i] << 32);
         const uint32_t at = (uint32_t)lo[i] * 2u + (uint32_t)kind;
-        shape_source *cached = at < active->shape_sources_room ? &active->shape_sources[at] : NULL;
-        if (keeping && cached && cached->body == on && cached->epoch == active->shape_epoch && cached->words[14] == (uint32_t)filtered
-            && purr_entity_equal(cached->entity, entities[i])) {
+        const shape_source *copy = at < active->shape_sources_room ? &active->shape_sources[at] : NULL;
+        if (asked && keeping && copy && copy->body == on && copy->epoch == active->shape_epoch && copy->words[14] == (uint32_t)filtered
+            && purr_entity_equal(copy->entity, entities[i])) {
             bool same = true;
-            for (uint32_t j = 0; same && j < lanes_count; j++) same = cached->words[j] == (uint32_t)lanes[j][i];
-            if (filtered) for (uint32_t j = 0; same && j < 6; j++) same = cached->words[8 + j] == (uint32_t)filter_lanes[j][i];
+            for (uint32_t j = 0; same && j < lanes_count; j++) same = copy->words[j] == (uint32_t)lanes[j][i];
+            if (filtered) for (uint32_t j = 0; same && j < 6; j++) same = copy->words[8 + j] == (uint32_t)filter_lanes[j][i];
             if (same) continue;
         }
         passed = false;
@@ -796,11 +820,14 @@ static void attach_shape_rows(purr_rows *rows, physics *p, int kind, bool filter
             continue;
         }
         box shape = {0};
+        circle round = {0};
         collision_filter filter = {0};
-        purr_rows_get(rows, 1, i, &shape);
+        if (kind == 0) purr_rows_get(rows, 1, i, &shape);
+        else purr_rows_get(rows, 1, i, &round);
         if (filtered) purr_rows_get(rows, 2, i, &filter);
+        const void *const fields = kind == 0 ? (const void *)&shape : (const void *)&round;
         uint8_t source[64] = {0};
-        memcpy(source, &shape, shape_size);
+        memcpy(source, fields, shape_size);
         memcpy(source + shape_size, &filter, sizeof filter);
         source[shape_size + sizeof filter] = filtered;
         const uint32_t size = shape_size + sizeof filter + 1;
@@ -809,19 +836,20 @@ static void attach_shape_rows(purr_rows *rows, physics *p, int kind, bool filter
         const fixture_record *record = entry ? purr_list_at(entry->shapes, kind, sizeof(fixture_record)) : NULL;
         const fixture old = record ? record->state : (fixture){0};
         if (!(record && old.body == on && old.id && purr_list_count(record->source) == (int32_t)size && source_span(record->source, 0, source, size))) {
-            fixture current;
-            bool sensor;
-            if (kind == 0) { current = b2t_sync_box(&old, entities[i], on, &shape, &filter, filtered); sensor = shape.sensor; }
-            else {
-                circle round; memcpy(&round, &shape, sizeof round);
-                current = b2t_sync_circle(&old, entities[i], on, &round, &filter, filtered); sensor = round.sensor;
-            }
-            if (current.id == old.id && current.signature == old.signature) {
-                // Nothing to record. Where there's no shape and none can be made of these fields, that's so
-                // while the row is as it is; a shape that C's world still has as these fields make it isn't
-                if (old.id || !fixture_refused) nothing = false;
+            if (asked) {
+                // No shape, and none can be made of these fields: nothing to do while the row is as it is
+                if (!old.id && !old.signature && !(kind == 0 ? box_valid(&shape) : circle_valid(&round))) {
+                    shape_said(entities[i], on, kind, fields);
+                    continue;
+                }
+                purr_rows_due(rows, i);
+                nothing = false;
                 continue;
             }
+            const fixture current = kind == 0 ? b2t_sync_box(&old, entities[i], on, &shape, &filter, filtered)
+                                              : b2t_sync_circle(&old, entities[i], on, &round, &filter, filtered);
+            // Nothing to record: a shape that C's world still has as these fields make it
+            if (current.id == old.id && current.signature == old.signature) continue;
             if (fixture_changes_count == fixture_changes_room) {
                 uint32_t room = fixture_changes_room ? fixture_changes_room * 2 : 64;
                 if (room > (1u << 30) / sizeof(pending_fixture)) purr_out_of_memory();
@@ -832,24 +860,13 @@ static void attach_shape_rows(purr_rows *rows, physics *p, int kind, bool filter
             pending_fixture *change = &fixture_changes[fixture_changes_count++];
             memset(change, 0, sizeof *change);
             change->change.entity = entities[i]; change->change.state = current; change->change.kind = kind;
-            change->change.sensor = sensor;
+            change->change.sensor = kind == 0 ? shape.sensor : round.sensor;
             memcpy(change->source, source, size); change->size = size;
             recorded = true;
             if (!current.id) continue; // Dropped, and nothing made: no copy (source_forget)
         }
         // The row's record is of these bytes, or is from RecordFixtures on: the world's copy of them
-        if (at >= active->shape_sources_room) {
-            uint32_t room = active->shape_sources_room ? active->shape_sources_room : 128;
-            while (room <= at) {
-                if (room > (1u << 30) / (2 * sizeof(shape_source))) purr_out_of_memory();
-                room *= 2;
-            }
-            active->shape_sources = purr_realloc(active->shape_sources, (size_t)active->shape_sources_room * sizeof *active->shape_sources,
-                                                (size_t)room * sizeof *active->shape_sources);
-            memset(active->shape_sources + active->shape_sources_room, 0, (size_t)(room - active->shape_sources_room) * sizeof *active->shape_sources);
-            active->shape_sources_room = room;
-        }
-        cached = &active->shape_sources[at];
+        shape_source *const cached = shape_copy(at);
         active->shapes_at = moment();
         cached->entity = entities[i]; cached->body = on; cached->epoch = active->shape_epoch; cached->words[14] = filtered;
         for (uint32_t j = 0; j < lanes_count; j++) cached->words[j] = (uint32_t)lanes[j][i];
@@ -857,7 +874,7 @@ static void attach_shape_rows(purr_rows *rows, physics *p, int kind, bool filter
     }
     // A change that's recorded is another record for a row that's as it was (above, and changed.inc)
     if (recorded) purr_rows_touch(rows, 0, offsetof(body, id));
-    else if (versioned ? nothing : passed) kept_add(key);
+    else if (asked && (versioned ? nothing : passed)) kept_add(key);
 }
 void b2t_attach_box_rows(purr_rows *rows, physics *p) { attach_shape_rows(rows, p, 0, false); }
 void b2t_attach_filtered_box_rows(purr_rows *rows, physics *p) { attach_shape_rows(rows, p, 0, true); }
