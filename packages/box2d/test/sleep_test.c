@@ -486,8 +486,8 @@ PURR_TEST(box2d_gravity_wakes_manual_sleep_when_automatic_sleeping_is_off)
 // The scripted match after its ticks, on every platform and in every
 // configuration: whether a body is asleep is in its component and in Box2D's
 // image.
-#define SCRIPT_HASH UINT64_C(0xd714d63e57990a8a)
-#define SCRIPT_IMAGES_HASH UINT64_C(0x00fae3bff36cfd2a)
+#define SCRIPT_HASH UINT64_C(0xb3c10b4bfebff61a)
+#define SCRIPT_IMAGES_HASH UINT64_C(0x05c1049337768ea1)
 
 enum { SCRIPT_TICKS = 320, KEPT_AT = 95 };
 

@@ -172,6 +172,7 @@ prefab Yard2D
         {
             offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
             Box2D.Part;
+            Box2D.PieceOf { collider = Statue };
             Box2D.Polygon { points = [float2(0, 0), float2(1, 1), float2(1, 3), float2(0, 3)], friction = 0.4 };
         }
     }

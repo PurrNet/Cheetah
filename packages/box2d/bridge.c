@@ -170,11 +170,12 @@ typedef struct physics {
     purr_map copies;     // Other shards' bodies near this one's border, by entity...
     purr_map copy_of;    // ...and whose each copy is
     purr_map copied_parts; // ...and the parts whose shapes are on one
+    purr_map pieces;       // Each collider of several shapes, by its entity
 } physics;
 
 _Static_assert(sizeof(body) == 104 && offsetof(body, sleep_speed) == 60 && offsetof(body, fixed_rotation) == 88 && offsetof(body, step_sleep_time) == 96 && sizeof(box) == 32
                    && sizeof(circle) == 28 && sizeof(touch) == 40 && sizeof(blow) == 56 && sizeof(met) == 40
-                   && sizeof(physics) == 440 && offsetof(physics, moved) == 60 && offsetof(physics, shard_moves) == 336,
+                   && sizeof(physics) == 472 && offsetof(physics, moved) == 60 && offsetof(physics, shard_moves) == 336,
                "box2d.purr's types changed: these are theirs");
 
 _Static_assert(offsetof(physics, gravity) == 0 && offsetof(physics, substeps) == 8
@@ -3149,6 +3150,16 @@ void b2t_cast_shapes(purr_list_out *out, const int64_t body, const int64_t *give
     give_shape_hits(out);
 }
 
+// Which of the cast shapes met each of what the last cast on this thread gave (b2t_cast_shapes, b2t_sweep), in its order
+void b2t_casters(purr_list_out *out)
+{
+    const shape_hits *hits = &shape_found;
+    int64_t *room = hits->count > 0 ? purr_list_out_room(out, (uint32_t)hits->count) : NULL;
+    if (hits->count > 0 && !room) purr_out_of_memory();
+    for (int32_t i = 0; i < hits->count; i++) room[i] = shape_handle(hits->own->items[hits->items[i].caster]);
+    purr_list_out_count(out, (uint32_t)hits->count);
+}
+
 // Every shape a ray from one place to another meets (Unity's
 // Collider2D.Raycast, from the collider's middle), passing over the given
 // shapes, sensors too where `include_sensors`, nearest first: one that starts
@@ -3660,8 +3671,8 @@ typedef struct collider {
     purr_float2 points[8];
     int32_t count;
     float radius;
-    bool sensor;
-    uint8_t padding[3];
+    bool sensor, several;
+    uint8_t padding[2];
     int32_t kind;
     int64_t category, mask;
     int32_t group;

@@ -143,8 +143,8 @@ static bool stays(purr_world *w)
 // The match of parts after its ticks, on every platform and in every
 // configuration: its parts' shapes are in Box2D's image, and whose each is in
 // the match.
-#define PARTS_HASH UINT64_C(0x7a54b2306fd6bf6b)
-#define PARTS_IMAGES_HASH UINT64_C(0x35edf08d797d5de2)
+#define PARTS_HASH UINT64_C(0x66310d979806fc4b)
+#define PARTS_IMAGES_HASH UINT64_C(0x17db03160a51af5c)
 
 enum { PART_TICKS = 420, SNIP = 200, FELL = 260, LOOK = 180 };
 
@@ -410,7 +410,7 @@ static bool same_bytes(const void *x, const void *y, const size_t size, const ch
 
 // The match of questions after its ticks, and every answer the match was
 // given along the way, on every platform and in every configuration.
-#define ASKS_HASH UINT64_C(0xae88e886821bcb6a)
+#define ASKS_HASH UINT64_C(0x9a705356a020aea4)
 #define ANSWERS_HASH UINT64_C(0x3487d2edfda120ea)
 
 enum { ASK_TICKS = 150, FADE = 100 };

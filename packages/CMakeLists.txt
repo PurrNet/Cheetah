@@ -505,6 +505,13 @@ purr_add_game(purr_box2d_overlap_parts SOURCES box2d/bridge.c box2d/test/overlap
 target_include_directories(purr_box2d_overlap_parts PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_overlap_parts PRIVATE purr_box2d)
 add_test(NAME purr_box2d_overlap_parts COMMAND purr_box2d_overlap_parts)
+# A collider a host made several shapes of (PieceOf), as Unity's PolygonCollider2D that isn't convex is baked: every query
+# gives it once and by one entity, now and rewound, and what's asked of it is asked of each of its pieces
+purr_add_game(purr_box2d_pieces SOURCES box2d/bridge.c box2d/test/pieces.purr NAME pieces PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/pieces_test.c)
+target_include_directories(purr_box2d_pieces PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_pieces PRIVATE purr_box2d)
+add_test(NAME purr_box2d_pieces COMMAND purr_box2d_pieces)
 
 # The game's own layer matrix (UseLayerMatrix, Unity's Physics2D.IgnoreLayerCollision as a game runs): a box on the
 # floor whose layer and the floor's are set apart falls through, one set back while it's in the floor is pushed out, one

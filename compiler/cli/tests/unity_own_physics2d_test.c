@@ -1241,8 +1241,46 @@ PURR_TEST(unity_own_physics2d_a_class_that_turns_its_collider)
     PURR_CHECK(has(both, "        Box2D.Part;\n        Box2D.Circle { friction = 0.4 };\n"
                          "        Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };\n    }\n"));
     PURR_CHECK(has(text_of(&s, "Assets/Fence.prefab"),
-                   "        Box2D.Part;\n        Box2D.Segment { a = float2(1, 0), b = float2(2, 1), friction = 0.4 };\n"
+                   "        Box2D.Part;\n        Box2D.PieceOf { collider = this.root };\n"
+                   "        Box2D.Segment { a = float2(1, 0), b = float2(2, 1), friction = 0.4 };\n"
                    "        Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };\n    }\n"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// A collider cut into pieces is one collider to the simulation's queries (Box2D.PieceOf): each piece but the first names
+// the entity that has the first. That entity has no other collider's shape, so a polygon's first piece is its object's
+// where nothing comes before it (a rail, whose edge is then a part), and a part's beside a box (a bin, whose box and
+// circle are its own), which its own second piece names
+PURR_TEST(unity_own_physics2d_the_pieces_of_a_collider)
+{
+    char *root = scratch("pieces");
+    put(root, UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
+        "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Kicker\", \"class\": \"Game.Kicker\", "
+        "\"file\": \"Assets/Scripts/Kicker.cs\", \"line\": 4, \"fields\": [], \"requires\": [], "
+        "\"methods\": [], \"commands\": []}], \"shapes\": [], \"enums\": []}\n");
+    put(root, "Assets/Scripts/Kicker.cs.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000cafe\n");
+#define AN_ELL "    - - {x: 0, y: 0}\n      - {x: 3, y: 0}\n      - {x: 3, y: 1}\n      - {x: 1, y: 1}\n      - {x: 1, y: 3}\n      - {x: 0, y: 3}\n"
+    kicker_prefab(root, "Rail", "7e570000000000000000000000000001", "  - component: {fileID: 103}\n  - component: {fileID: 104}\n",
+                  A_POLYGON(103, 100, AN_ELL) AN_EDGE(104, 100, "  - {x: 0, y: 0}\n  - {x: 1, y: 0}\n", ""));
+    kicker_prefab(root, "Bin", "7e570000000000000000000000000002",
+                  "  - component: {fileID: 103}\n  - component: {fileID: 104}\n  - component: {fileID: 105}\n",
+                  A_POLYGON(103, 100, AN_ELL) A_BOX(104, 100) A_CIRCLE(105, 100, ""));
+#undef AN_ELL
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(says(said, ""));
+    const char *rail = text_of(&s, "Assets/Rail.prefab");
+    PURR_CHECK(has(rail, "    Box2D.Body { type = Box2D.BodyType.Static };\n    Box2D.Polygon {"));
+    PURR_CHECK(has(rail, "        Box2D.Part;\n        Box2D.PieceOf { collider = this.root };\n        Box2D.Polygon {"));
+    PURR_CHECK(has(rail, "        Box2D.Part;\n        Box2D.Segment {"));
+    const char *bin = text_of(&s, "Assets/Bin.prefab");
+    PURR_CHECK(has(bin, "    Box2D.Body { type = Box2D.BodyType.Static };\n    Box2D.Box { friction = 0.4 };\n    Box2D.Circle { friction = 0.4 };\n"));
+    PURR_CHECK(has(bin, "        Box2D.Part;\n        Box2D.Polygon {"));
+    PURR_CHECK(has(bin, "        Box2D.Part;\n        Box2D.PieceOf { collider = PolygonCollider2D_1 };\n        Box2D.Polygon {"));
     unity_sources_free(&s);
     free(assets);
     free(root);

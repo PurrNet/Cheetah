@@ -108,6 +108,23 @@ namespace Yard2D.Tests
             Assert.AreEqual(theirs.found, mine.found, "as many of the wall's colliders are on as of Unity's");
             Assert.AreEqual(2, mine.found, "the wall's first and its child's");
             Assert.IsFalse(mine.shut || theirs.shut, "the second is off, as each side's code reads");
+            // A collider of several pieces is one to whoever asks, as Unity's is
+            Debug.Log($"[measured] the cup and its crate: a ray meets {mine.rays} (Unity's {theirs.rays}), a line {mine.lines} ({theirs.lines}), " +
+                $"a circle {mine.circles} ({theirs.circles}), a box {mine.boxes} ({theirs.boxes}); about it {mine.around} ({theirs.around}), in a box " +
+                $"{mine.inBox} ({theirs.inBox}); cast itself it meets the crate {mine.swept} time ({theirs.swept}); its " +
+                $"closest point {mine.closest:F4} ({theirs.closest:F4}), {mine.apart} from the child's ({theirs.apart}); a ray along the tiles meets " +
+                $"{mine.tileRays} ({theirs.tileRays}), a box over them {mine.tilesAround} ({theirs.tilesAround})");
+            Assert.AreEqual((2, 2, 2, 2), (mine.rays, mine.lines, mine.circles, mine.boxes), "each cast meets the cup once, and the crate in it");
+            Assert.AreEqual((1, 2, 2), (mine.ofSecond, mine.around, mine.inBox), "...by its own collider, and so does each overlap");
+            Assert.AreEqual((1, 1), (mine.tileRays, mine.tilesAround), "the tilemap's three tiles are one collider");
+            Assert.AreEqual((theirs.rays, theirs.lines, theirs.circles, theirs.boxes), (mine.rays, mine.lines, mine.circles, mine.boxes), "as many as Unity's");
+            Assert.AreEqual((theirs.ofSecond, theirs.around, theirs.inBox), (mine.ofSecond, mine.around, mine.inBox), "...as Unity's");
+            Assert.AreEqual((theirs.tileRays, theirs.tilesAround), (mine.tileRays, mine.tilesAround), "...as Unity's");
+            Assert.IsTrue(mine.touching && theirs.touching, "the cup touches its crate, by the piece that's under it");
+            Assert.IsTrue(mine.holds && theirs.holds, "a point in its other wall is in it");
+            Assert.AreEqual((1, 1), (theirs.swept, mine.swept), "the cup cast over its crate meets it once, whichever pieces do");
+            Assert.AreEqual(0, Vector2.Distance(theirs.closest, mine.closest), 0.01f, "its closest point is on its nearest piece");
+            Assert.AreEqual(theirs.apart, mine.apart, 0.02f, "...as far from the child's collider");
             // The mirror has each of Unity's colliders as the match's: the wall's first a trigger, its second off, the
             // child's a meter down, the tilemap's on
             var wall = GameObject.Find("SwitchWall");
