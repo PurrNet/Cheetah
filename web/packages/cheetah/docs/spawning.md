@@ -213,8 +213,8 @@ this.target.hurt(1);
 
 ## Changing the parent
 
-An object can be put under another, and taken out again. The parent changes at the end of the tick. One the code has
-just made is the exception: that code finds it under its parent at once.
+An object can be put under another, and taken out again. The parent changes at the end of the tick. Where the code has
+just made one of the two, that code finds the one under the other at once.
 
 ```ts
 import { Events, on, Simulated, Vec3, type i32 } from "@purrnet/cheetah";
