@@ -719,6 +719,16 @@ static partial class Program
                 Console.Error.WriteLine($"purr-cs: {Path.GetFileName(at?.GetLineSpan().Path)}({at?.GetLineSpan().StartLinePosition.Line + 1}): this line gave no Purr, no error and no reason: {at?.SourceTree?.GetText().Lines[at.GetLineSpan().StartLinePosition.Line].ToString().Trim()}");
             return 1;
         }
+        // ...and with no line map, purrc couldn't say where in the C# it is
+        if (expect == null && expectPurrc == null && lineMapOut == null && Lowerer.LostLines(result).ToList() is var unsaid && unsaid.Count > 0)
+        {
+            foreach (var at in unsaid)
+            {
+                var place = at.GetLineSpan();
+                Say($"{place.Path}({place.StartLinePosition.Line + 1},{place.StartLinePosition.Character + 1}): error PUR0001: this isn't in the match: Cheetah left it out, and doesn't say why. That's a mistake of Cheetah's, not yours: write it another way for now, and report it with the line");
+            }
+            return 1;
+        }
 
         // The map leaves out nothing the C# declared: purrc would say such a one is of the C# above it
         if (expect != null && LineMap.Unplaced(result).ToList() is var unplaced && unplaced.Count > 0)

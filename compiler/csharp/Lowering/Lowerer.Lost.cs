@@ -1,9 +1,10 @@
 // No line is lost: a statement of simulated code ends as Purr, as an error, or as nothing for a reason said here
-// (Because, LeftOut). One that ends as none of them is marked `//lost`, which purrc makes an error of at its line, for
+// (Because, LeftOut). One that ends as none of them is marked `//purr:lost`, which purrc makes an error of at its line, for
 // every front end (PUR0001). Where there is an error already, no Purr is written, and the marks go with it.
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -12,7 +13,7 @@ namespace PurrNet.Cheetah.CSharp
 {
     public sealed partial class Lowerer
     {
-        const string Lost = "//lost";
+        const string Lost = "//purr:lost";
         const string AnotherName = "it's another name for what the match already has";
         const string InItsSpawn = "it's in the Spawn, which is written where the node goes into the match";
         const string KeepsRoom = "the match keeps room for what it holds by itself";
@@ -24,6 +25,8 @@ namespace PurrNet.Cheetah.CSharp
         // The statement being written, and whether why it writes no line was said
         SyntaxNode telling;
         bool because;
+        // Its own lines so far, without those of the statements in it (Lowerer.Lost.Effects.cs)
+        List<string> own;
 
         // What the body being written had written of it, and what it left out for a reason
         HashSet<SyntaxNode> reached = new HashSet<SyntaxNode>(), outside = new HashSet<SyntaxNode>();
@@ -34,32 +37,38 @@ namespace PurrNet.Cheetah.CSharp
         void Told(SyntaxNode node, int depth, Action write)
         {
             int had = wrote, around = nested;
-            var (outer, said) = (telling, because);
+            var (outer, said, lines) = (telling, because, own);
             reached.Add(node);
-            (telling, because, nested) = (node, false, 0);
+            (telling, because, nested, own) = (node, false, 0, null);
             write();
-            if (wrote - had <= nested && !because)
+            if (wrote - had > nested)
+                CameWith(node);
+            else if (!because)
                 MarkLost(node, depth);
-            (telling, because, nested) = (outer, said, around + wrote - had);
+            CameByName(node);
+            (telling, because, nested, own) = (outer, said, around + wrote - had, lines);
         }
 
         // ...and several statements of a list from `i`, where `write` writes them as one thing: it gives how many, 0 for none
         int Together(IReadOnlyList<StatementSyntax> statements, int i, int depth, Func<int> write)
         {
             int had = wrote, around = nested;
-            var (outer, said) = (telling, because);
-            (telling, because) = (statements[i], false);
+            var (outer, said, lines) = (telling, because, own);
+            (telling, because, own) = (statements[i], false, null);
             int written = write();
             if (written > 0)
             {
                 if (wrote == had && !because)
                     MarkLost(statements[i], depth);
                 nested = around + wrote - had;
+                CameWith(statements[i]);
                 reached.Add(statements[i]);
                 for (int more = i + 1; more < i + written; more++)
-                    LeftOut(statements[more], "it's written with the line before it");
+                    WithTheLast(statements[more]);
+                for (int each = i; each < i + written; each++)
+                    CameByName(statements[each]);
             }
-            (telling, because) = (outer, said);
+            (telling, because, own) = (outer, said, lines);
             return written;
         }
 
@@ -76,8 +85,12 @@ namespace PurrNet.Cheetah.CSharp
             if (telling == null)
                 return;
             nothing.Add(new KeyValuePair<Location, string>(telling.GetLocation(), why));
+            CameWith(telling);
             if (whole)
+            {
                 outside.Add(telling);
+                excused.Add(telling);
+            }
         }
 
         // ...for those that end as it is said: `return Nothing(...)`
@@ -92,12 +105,24 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (reached.Contains(node) || !outside.Add(node))
                 return;
+            excused.Add(node);
             nothing.Add(new KeyValuePair<Location, string>(node.GetLocation(), why));
+        }
+
+        // A statement whose own effect is in the lines of the one before it. What its values do is still to come
+        void WithTheLast(StatementSyntax statement)
+        {
+            foreach (var each in statement.DescendantNodesAndSelf().OfType<StatementSyntax>())
+                CameWith(each);
+            if (reached.Contains(statement) || !outside.Add(statement))
+                return;
+            nothing.Add(new KeyValuePair<Location, string>(statement.GetLocation(), "it's written with the line before it"));
         }
 
         // Writes the body `of` by `write`, then marks each statement of it that nothing came to
         void WholeBody(SyntaxNode of, int depth, Action write)
         {
+            owing.Add(of);
             var (had, left) = (reached, outside);
             (reached, outside) = (new HashSet<SyntaxNode>(), new HashSet<SyntaxNode>());
             write();

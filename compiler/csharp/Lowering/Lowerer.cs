@@ -402,6 +402,7 @@ namespace PurrNet.Cheetah.CSharp
 
         string Text()
         {
+            EffectsLost();
             var text = new StringBuilder();
             // Physics2D's statics come first, above the game's own systems, as the build's Unity.purr is above the
             // game's lowered C# in a Unity project: their systems are inside Box2D's stage, and one written below the
@@ -450,7 +451,7 @@ namespace PurrNet.Cheetah.CSharp
             text.Append(ActionLimitDeclarations()); // ...and how far the actions it reads go (Identity.ActionLimits)
             if (LinesIn(text) > own)
                 sources[own + 1] = null;
-            return text.ToString().Replace("\r\n", "\n");
+            return Unmarked(text.ToString()).Replace("\r\n", "\n");
         }
 
         // ---- Where things are written ----
@@ -612,10 +613,14 @@ namespace PurrNet.Cheetah.CSharp
 
         void Line(int depth, string text)
         {
+            text = Unmarked(text); // (Lowerer.Lost.Effects.cs)
             if (depth == 0 && devWord.Length > 0)
                 text = DevLine(text);
             if (!string.IsNullOrWhiteSpace(text) && text != ";")
+            {
                 wrote++; // (Lowerer.Lost.cs)
+                (own ??= new List<string>()).Add(text);
+            }
             // An Edit's block is written after what it reads through the World (Identity.References)
             if (capture != null)
             {

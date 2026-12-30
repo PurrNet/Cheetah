@@ -139,6 +139,32 @@ namespace PurrNet.Cheetah.CSharp
             };
         }
 
+        // `x?.member` where only whether it has a value is asked. What `x?.Take(1)` does is done all the same, where x is
+        // there; and a member that may be missing itself is asked for too.
+        Maybe AskedAlone(ConditionalAccessExpressionSyntax maybe)
+        {
+            var value = NamedAfter(maybe);
+            if (value == null || value.Read == "default" || IsReference(model.GetTypeInfo(maybe).Type))
+                return value;
+            var last = LastAsked(maybe).WhenNotNull;
+            string also = IsNullable(model.GetTypeInfo(last).Type) ? value.Read + " != null"
+                : Calm(last) ? null
+                : Use("Done", "// Works out a value where only that it's worked out matters.\nbool Done<T>(T value) { return true; }\n") + "(" + value.Read + ")";
+            if (also == null)
+                return value;
+            also = value.There == null ? also : value.There + " && " + also;
+            return new Maybe { There = also, Missing = "!(" + also + ")", Read = value.Read };
+        }
+
+        // `(int?)age` where only what may be missing could be asked: `.HasValue`, `.Value`, `== null`, `is null`
+        bool AskedIfThere(CastExpressionSyntax cast)
+        {
+            SyntaxNode at = cast;
+            while (at.Parent is ParenthesizedExpressionSyntax)
+                at = at.Parent;
+            return IsReadFrom(cast) || at.Parent is IsPatternExpressionSyntax || at.Parent is BinaryExpressionSyntax b && (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && IsNull(b.Left) != IsNull(b.Right);
+        }
+
         // A reference is named twice where it may name nothing: where the World is asked, and where it is read. C#
         // works out what names it once, so that is something the same worked out twice (a field, a local, a
         // GetComponent), or a local the test itself makes: `deck.Pick() ?? fallback` is
@@ -336,6 +362,12 @@ namespace PurrNet.Cheetah.CSharp
         string Coalesce(BinaryExpressionSyntax b)
         {
             var left = Strip(b.Left);
+            // `(int?)age ?? 0`: what's before the `??` is always there, and C# never works the rest out
+            if (left is CastExpressionSyntax given && IsNullable(model.GetTypeInfo(given).Type) && model.GetTypeInfo(given.Expression).Type is ITypeSymbol always && !IsNullable(always))
+            {
+                LeftOut(b.Right, "what's before the `??` is always there");
+                return Expression(left);
+            }
             // `Enum.GetName(typeof(Kind), kind) ?? "none"`: a number with no name gives no text (Lowerer.Enums.cs)
             if (left is InvocationExpressionSyntax asked && model.GetSymbolInfo(asked).Symbol is IMethodSymbol { Name: "GetName", ContainingType: { SpecialType: SpecialType.System_Enum } })
             {
@@ -350,6 +382,15 @@ namespace PurrNet.Cheetah.CSharp
                 var maybe = NamedAfter(access);
                 if (maybe == null)
                     return null;
+                // `target?.aim ?? 0f`, `aim` a `float?`: the member is asked for too
+                var last = LastAsked(access).WhenNotNull;
+                if (maybe.Read != "default" && IsNullable(model.GetTypeInfo(last).Type))
+                {
+                    if (!Calm(last))
+                        return RefuseAt(left, "PCS0132", $"Store `{left}` in a local before this line, then use the local.");
+                    string its = maybe.Read + " != null";
+                    maybe = new Maybe { There = maybe.There == null ? its : maybe.There + " && " + its, Read = maybe.Read + "!" };
+                }
                 return maybe.There == null ? maybe.Read : "(" + maybe.There + " ? " + maybe.Read + " : " + Arm(b.Right) + ")";
             }
             if (IsLifted(left))
@@ -493,7 +534,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 var side = IsNull(r) ? l : r;
                 if (side is ConditionalAccessExpressionSyntax || IsLifted(side))
-                    return (side is ConditionalAccessExpressionSyntax asked ? NamedAfter(asked) : MaybeOf(side)) is Maybe one ? one.There == null ? (unequal ? "true" : "false") : unequal ? one.There : one.Missing : null;
+                    return (side is ConditionalAccessExpressionSyntax asked ? AskedAlone(asked) : MaybeOf(side)) is Maybe one ? one.There == null ? (unequal ? "true" : "false") : unequal ? one.There : one.Missing : null;
                 // A `T?` against null is Purr's own test, whatever `==` its type has
                 return IsNullable(model.GetTypeInfo(side).Type) ? Expression(side) + (equal ? " == null" : " != null") : null;
             }

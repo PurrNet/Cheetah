@@ -722,7 +722,10 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case BaseMethodDeclarationSyntax method when method.ExpressionBody != null:
                     if (code?.Consumed.Contains(method.ExpressionBody) == true)
+                    {
+                        LeftOut(method.ExpressionBody, AnotherName);
                         break;
+                    }
                     bool returns = model.GetDeclaredSymbol(method) is IMethodSymbol m && !m.ReturnsVoid && !(IsTask(m.ReturnType, out var t) && t == null);
                     ExpressionBody(method.ExpressionBody.Expression, returns, depth + 1);
                     break;
@@ -753,7 +756,11 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        void ExpressionBody(ExpressionSyntax expression, bool returns, int depth) => Told(expression, depth, () => ExpressionWritten(expression, returns, depth));
+        void ExpressionBody(ExpressionSyntax expression, bool returns, int depth)
+        {
+            owing.Add(expression);
+            Told(expression, depth, () => ExpressionWritten(expression, returns, depth));
+        }
 
         void ExpressionWritten(ExpressionSyntax expression, bool returns, int depth)
         {

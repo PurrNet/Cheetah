@@ -34,6 +34,9 @@ namespace PurrNet.Cheetah.CSharp
             if (slotGiven.TryGetValue(s, out var slot))
             {
                 Line(depth, borrows[slot.Local] + " = " + Expression(slot.Made) + ";");
+                // (`rows[key] = row = new List<int>();`: the one line is both)
+                for (var set = (s as ExpressionStatementSyntax)?.Expression as AssignmentExpressionSyntax; set != null; set = Strip(set.Right) as AssignmentExpressionSyntax)
+                    Came(set);
                 return;
             }
             // A shown line is no statement of the simulation's: its run's send, or nothing (Identity.Shown)
@@ -306,7 +309,10 @@ namespace PurrNet.Cheetah.CSharp
             if (IsRaise(s)) // A raise the simulation's code subscribes to is more than one line (Identity.Events)
                 return null;
             if (IsShown(s))
+            {
+                excused.Add(s);
                 return ShownSend(code.Out[s]);
+            }
             if (IsEitherLine(s)) // Written both ways, more than one line (Identity.Effects)
                 return null;
             if (s is ExpressionStatementSyntax placed && IsShownPlace(placed.Expression)) // Its Transform's line too (Unity.Physics.Snap)
@@ -390,6 +396,8 @@ namespace PurrNet.Cheetah.CSharp
             if (inline != null && before.Count == 0)
             {
                 Line(depth, head + " " + inline);
+                CameWith(body);
+                CameByName(body);
                 return;
             }
             if (inline != null)
@@ -400,6 +408,8 @@ namespace PurrNet.Cheetah.CSharp
                     Line(depth + 1, read);
                 Line(depth + 1, inline);
                 Line(depth, "}");
+                CameWith(body);
+                CameByName(body);
                 return;
             }
             Line(depth, head);
@@ -452,6 +462,14 @@ namespace PurrNet.Cheetah.CSharp
         // ---- Statements that are expressions ----
 
         void ExpressionStatement(ExpressionSyntax e, int depth)
+        {
+            int had = wrote;
+            ExpressionLines(e, depth);
+            if (wrote > had)
+                CameWith(e); // (Lowerer.Lost.Effects.cs)
+        }
+
+        void ExpressionLines(ExpressionSyntax e, int depth)
         {
             if (ChainedStatement(e, depth)) // `a = b = 0;` (Lowerer.Forms.Chained.cs)
                 return;
@@ -522,7 +540,10 @@ namespace PurrNet.Cheetah.CSharp
         {
             // `return Fail(error);` is `fail error;`, and a Result<E>'s `Ok` is a plain `return;`.
             if (value is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && m.Name == "Fail" && IsPurrApi(m))
+            {
+                Came(call);
                 return "fail " + Expression(call.ArgumentList.Arguments[0].Expression) + ";";
+            }
             if (model.GetSymbolInfo(value).Symbol is IPropertySymbol ok && ok.Name == "Ok" && IsResultType(ok.ContainingType))
                 return "return;";
             if (sortComparison)

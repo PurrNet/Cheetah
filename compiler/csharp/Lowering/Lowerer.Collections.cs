@@ -121,7 +121,7 @@ namespace PurrNet.Cheetah.CSharp
             var from = model.GetTypeInfo(args[0].Expression).Type;
             // A capacity means nothing to the simulation
             if (args.Count == 1 && from?.SpecialType == SpecialType.System_Int32)
-                return name + " { }";
+                return WithRoom(creation, type, args[0].Expression, name + " { }");
             if (args.Count == 1 && (IsCollection(from, "List") || from is IArrayTypeSymbol))
                 return name + " { items = " + Expression(args[0].Expression) + " }";
             // A queue's copy holds the other's elements in its order. A stack's holds them upside down in C#, which

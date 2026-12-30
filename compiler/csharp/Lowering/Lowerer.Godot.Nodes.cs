@@ -2027,6 +2027,8 @@ namespace PurrNet.Cheetah.CSharp
         // A query's. One that may leave layer 1 out needs every body's layer written (PurrLowerLayers.resolve)
         string GodotQueryMask(ExpressionSyntax value)
         {
+            if (ChainValue(value) is string kept)
+                return kept;
             if (!(model.GetConstantValue(value) is { HasValue: true, Value: { } bits }) || (Convert.ToInt64(bits, CultureInfo.InvariantCulture) & 1) == 0) godotQueriesPick = true;
             return GodotLayerBits(value);
         }

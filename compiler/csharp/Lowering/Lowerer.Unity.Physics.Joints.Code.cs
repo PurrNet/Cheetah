@@ -451,6 +451,7 @@ namespace PurrNet.Cheetah.CSharp
             string kind = JointMaking(call, method);
             if (kind == null)
                 return true;
+            Came(call);
             var folded = FoldedAfter(s, target, model).ToList();
             string made = UniqueLocal(target.Name + "Made");
             Line(depth, "mut var " + made + " = " + JointMadeType() + " { on = " + JointObjectOf(ReceiverOf(call), call) + " };");
@@ -463,6 +464,7 @@ namespace PurrNet.Cheetah.CSharp
                 var (field, part) = JointFolded[KeyOf(property.ContainingType, property)];
                 string value = property.Name == "connectedBody" ? JointBodyValue(set.Right) : Expression(set.Right);
                 Line(depth, made + "." + field + " = " + (part == null ? value : "(" + value + ")." + part) + ";");
+                CameByName(next);
                 jointFolded.Add(next);
             }
             From(s);

@@ -116,6 +116,43 @@ namespace PurrNet.Cheetah.CSharp
             return true;
         }
 
+        // Works out the values in `given` in the order they're written, each in a local, where what they're for is written in
+        // another: only where there are several and one of them does something. OrderDone, once it's written
+        List<ExpressionSyntax> InOrder(IEnumerable<ExpressionSyntax> given, int depth)
+        {
+            var kept = new List<ExpressionSyntax>();
+            var values = given.SelectMany(ValuesIn).ToList();
+            if (values.Count < 2 || values.All(Calm))
+                return kept;
+            foreach (var value in values.Where(value => !IsSteady(value)))
+            {
+                string name = FormLocal(value, "given");
+                var type = model.GetTypeInfo(value).Type;
+                bool bits = type.SpecialType == SpecialType.System_UInt32; // (Godot's layers)
+                LineOf(depth, value, () => (bits ? "long" : TypeName(type, value)) + " " + name + " = " + (bits ? GodotQueryMask(value) : Expression(value)) + ";");
+                chainKept[value] = name;
+                kept.Add(value);
+            }
+            return kept;
+        }
+
+        void OrderDone(List<ExpressionSyntax> kept)
+        {
+            foreach (var value in kept)
+                chainKept.Remove(value);
+        }
+
+        // The numbers and vectors `e` is made of, as written: itself, where it is one
+        IEnumerable<ExpressionSyntax> ValuesIn(SyntaxNode e)
+        {
+            if (e is AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax _ } set)
+                return ValuesIn(set.Right);
+            if (e is ExpressionSyntax value && model.GetTypeInfo(value).Type is ITypeSymbol { IsValueType: true } type
+                && (type.SpecialType != SpecialType.None || GodotValueTypes.ContainsKey(type.Name) && IsGodot(type as INamedTypeSymbol) && !IsGodotTransform(type) && type.Name != "Basis"))
+                return new[] { value };
+            return e is TypeSyntax && !(e is NameSyntax) ? Enumerable.Empty<ExpressionSyntax>() : e.ChildNodes().SelectMany(ValuesIn);
+        }
+
         void ChainDone(AssignmentExpressionSyntax inner, ExpressionSyntax kept)
         {
             chainRead.Remove(inner);

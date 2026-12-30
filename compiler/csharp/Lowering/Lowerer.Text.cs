@@ -214,6 +214,7 @@ namespace PurrNet.Cheetah.CSharp
             while (Strip(at) is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && IsBuilder(method.ContainingType))
             {
                 calls.Insert(0, call);
+                Came(call);
                 at = on.Expression;
             }
             var root = Strip(at);

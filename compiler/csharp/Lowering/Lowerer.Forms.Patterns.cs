@@ -78,13 +78,12 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var line in before)
                     Line(inner, line);
             }
-            SwitchSectionSyntax fallback = null;
+            var fallback = sw.Sections.FirstOrDefault(section => section.Labels.Any(l => l is DefaultSwitchLabelSyntax));
             bool first = true, closed = false;
             foreach (var section in sw.Sections)
             {
-                if (section.Labels.Any(l => l is DefaultSwitchLabelSyntax))
-                    fallback = section;
                 var tests = new List<string>();
+                bool calm = true;
                 foreach (var label in section.Labels)
                 {
                     if (label is DefaultSwitchLabelSyntax)
@@ -99,12 +98,16 @@ namespace PurrNet.Cheetah.CSharp
                     if (test == null)
                         return true;
                     if (label is CasePatternSwitchLabelSyntax { WhenClause: WhenClauseSyntax when })
+                    {
                         test = JoinedTests(test, Borrowing(designations, () => Condition(when.Condition)), "&&");
+                        calm &= Calm(when.Condition);
+                    }
                     tests.Add(test);
                 }
                 if (tests.Count == 0)
                     continue;
-                string condition = tests.Any(t => t == "true") ? "true" : tests.Count == 1 ? tests[0] : string.Join(" || ", tests.Select(Grouped));
+                // (a `when` that does something is asked before the case that every value meets: `case 1 when Bump() > 0: case var _:`)
+                string condition = tests.Any(t => t == "true") && calm ? "true" : tests.Count == 1 ? tests[0] : string.Join(" || ", tests.Select(Grouped));
                 if (condition == "true")
                 {
                     // A case every value meets: the rest is never reached
@@ -121,6 +124,11 @@ namespace PurrNet.Cheetah.CSharp
                 SectionStatements(section, inner + 1);
                 Line(inner, "}");
                 first = false;
+                if (tests.Contains("true"))
+                {
+                    closed = true;
+                    break;
+                }
             }
             if (fallback != null && SectionBody(fallback).Count == 0)
                 CaseEnds(fallback);
@@ -336,7 +344,7 @@ namespace PurrNet.Cheetah.CSharp
         string NamedValue(IsPatternExpressionSyntax pattern)
         {
             if (!(((DeclarationPatternSyntax)pattern.Pattern).Designation is SingleVariableDesignationSyntax single) || !(model.GetDeclaredSymbol(single) is ILocalSymbol local)
-                || !(model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol { OriginalDefinition: { SpecialType: SpecialType.System_Nullable_T } }))
+                || !(model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol tested) || !tested.IsValueType)
                 return null;
             SyntaxNode at = pattern;
             while (at.Parent is ParenthesizedExpressionSyntax || at.Parent is BinaryExpressionSyntax both && both.IsKind(SyntaxKind.LogicalAndExpression))
@@ -354,10 +362,12 @@ namespace PurrNet.Cheetah.CSharp
                 .Concat(own ? Enumerable.Empty<ExpressionSyntax>() : scope.Under<InvocationExpressionSyntax>().Where(call => !Calm(call)))
                 .FirstOrDefault(change => uses.Any(use => MayComeBefore(change, pattern, use)));
             if (!IsRepeatable(value) || changed != null)
-                return RefuseAt(pattern, "PCS0149", $"`{name}` can't be declared here{(changed != null ? $", because `{Short(changed.Parent is AssignmentExpressionSyntax set && set.Left == changed ? set : changed)}` may change `{value}` before `{name}` is read" : "")}. Store it in a local first: `var kept = {value};`, then test `kept is int {name}` in an `if`.".Replace("is int ", "is " + local.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) + " "));
+                return RefuseAt(pattern, "PCS0149", $"`{name}` can't be declared here{(changed != null && IsRepeatable(value) ? $", because `{Short(changed.Parent is AssignmentExpressionSyntax set && set.Left == changed ? set : changed)}` may change `{value}` before `{name}` is read" : "")}. Store it in a local first: `var kept = {value};`, then test `kept is int {name}` in an `if`.".Replace("is int ", "is " + local.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) + " "));
             string text = OperandText(Expression(value));
-            borrows[local] = text + "!";
-            return text + " != null";
+            // (`age is int a` of an `int`: another name for it)
+            bool may = IsNullable(tested);
+            borrows[local] = may ? text + "!" : text;
+            return may ? text + " != null" : "true";
         }
 
         // ---- The tests patterns are ----

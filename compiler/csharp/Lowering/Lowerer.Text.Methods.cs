@@ -205,7 +205,8 @@ namespace PurrNet.Cheetah.CSharp
                 string items = JoinedItems(only, type, out var element);
                 if (items == null)
                     return RefuseAt(only, "PCS0143", $"`{method.Name}` can't go through `{Short(only)}`, which is {Described(type)}. Put what you want to join in a `List<string>`.");
-                return IsText(element) ? Use("TextJoin", TextJoinCode) + "(" + separator + ", " + items + ")" : Use("TextJoinOf", TextJoinOfCode) + "(" + separator + ", " + items + ")";
+                return IsText(element) ? Use("TextJoin", TextJoinCode) + "(" + separator + ", " + items + ")" : Use("TextJoinOf", TextJoinOfCode)
+                    + (items.StartsWith("[", StringComparison.Ordinal) ? "<" + TypeName(element, only) + ">(" : "(") + separator + ", " + items + ")"; // (what's written out has no type of its own)
             }
             string written(ArgumentSyntax a)
             {

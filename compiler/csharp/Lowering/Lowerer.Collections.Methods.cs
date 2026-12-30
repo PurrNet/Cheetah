@@ -1556,7 +1556,13 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsCapacitySet(s.Expression))
                 return false;
-            RoomAsked(((AssignmentExpressionSyntax)s.Expression).Right, depth);
+            var set = (AssignmentExpressionSyntax)s.Expression;
+            // (`Pick().items.Capacity = 10;`: Pick is called)
+            var of = ((MemberAccessExpressionSyntax)set.Left).Expression;
+            while (Strip(of) is MemberAccessExpressionSyntax member)
+                of = member.Expression;
+            RoomAsked(of, depth);
+            RoomAsked(set.Right, depth);
             return Nothing(KeepsRoom);
         }
 

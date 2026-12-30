@@ -167,10 +167,12 @@ namespace PurrNet.Cheetah.CSharp
                 From(at);
                 if (left is IdentifierNameSyntax)
                 {
+                    var kept = InOrder(new[] { set.Right }, depth);
                     if (!set.IsKind(SyntaxKind.SimpleAssignmentExpression) | !GodotTransform(set.Right, place.is2d, out string pos, out string rot))
                         Refused(set.Right, GodotTransformAdvice(place.is2d));
                     Line(depth, place.pos + " = " + pos + ";");
                     Line(depth, place.rot + " = " + rot + ";");
+                    OrderDone(kept);
                 }
                 else if (left is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Basis" } } } && !place.is2d && set.IsKind(SyntaxKind.SimpleAssignmentExpression))
                     Line(depth, place.rot + " = " + GodotBasisQuaternion(set.Right) + ";");
@@ -213,7 +215,11 @@ namespace PurrNet.Cheetah.CSharp
                 case "To" when query.Ray: Line(depth, query.Name + "_to" + op + Expression(set.Right) + ";"); return;
                 case "Motion" when !query.Ray:
                     if (query.Moves) Line(depth, query.Name + "_motion" + op + Expression(set.Right) + ";");
-                    else Because("only `CastMotion` moves the query's shape, and nothing calls it");
+                    else
+                    {
+                        RoomAsked(set.Right, depth);
+                        Because("only `CastMotion` moves the query's shape, and nothing calls it");
+                    }
                     return;
                 case "CollisionMask" when plain == "": Line(depth, query.Name + "_mask = " + GodotQueryMask(set.Right) + ";"); return;
                 case "CollisionMask":
@@ -222,13 +228,16 @@ namespace PurrNet.Cheetah.CSharp
                     return;
                 case "CollideWithAreas" when plain == "": Line(depth, query.Name + "_areas = " + Expression(set.Right) + ";"); return;
                 case "CollideWithAreas" when plain is "|" or "&":
-                    Line(depth, query.Name + "_areas = " + query.Name + "_areas " + plain + plain + " (" + Expression(set.Right) + ");");
+                    // (what it's joined with first: C#'s `|=` works it out whatever was there)
+                    Line(depth, query.Name + "_areas = (" + Expression(set.Right) + ") " + plain + plain + " " + query.Name + "_areas;");
                     return;
                 case "Transform" when !query.Ray && plain == "":
+                    var kept = InOrder(new[] { set.Right }, depth);
                     if (!GodotTransform(set.Right, query.Flat, out string pos, out string rot))
                         Refused(set.Right, GodotTransformAdvice(query.Flat));
                     Line(depth, query.Name + "_pos = " + pos + ";");
                     Line(depth, query.Name + "_rot = " + rot + ";");
+                    OrderDone(kept);
                     return;
             }
             if (plain != "")
@@ -312,6 +321,7 @@ namespace PurrNet.Cheetah.CSharp
                 query.Bad = true;
                 return query;
             }
+            var ordered = InOrder(set.Select(s => s.Value), depth);
             ExpressionSyntax value(string member) => set.LastOrDefault(s => s.Name == member).Value;
             string vector = query.Flat ? "float2" : "float3", zero = query.Flat ? "float2(0, 0)" : "float3(0, 0, 0)";
             string read(string member) => value(member) is ExpressionSyntax e ? Expression(e) : zero;
@@ -337,6 +347,14 @@ namespace PurrNet.Cheetah.CSharp
             Line(depth, $"mut bool {name}_areas = {(value("CollideWithAreas") is ExpressionSyntax areas ? Expression(areas) : "false")};");
             if (query.Moves)
                 Line(depth, $"mut {vector} {name}_motion = {read("Motion")};");
+            else if (!query.Ray && value("Motion") is ExpressionSyntax motion)
+            {
+                if (chainKept.TryGetValue(motion, out string unread))
+                    Line(depth, "_ = " + unread + ";");
+                else
+                    RoomAsked(motion, depth);
+            }
+            OrderDone(ordered);
             return query;
         }
 
@@ -345,6 +363,7 @@ namespace PurrNet.Cheetah.CSharp
         // be written here
         GodotQuery GodotQueryCalled(InvocationExpressionSyntax call, IMethodSymbol method, ISymbol of, string name, int depth, bool moves)
         {
+            Came(call); // (what it gives is written in its place: Lowerer.Lost.Effects.cs)
             var decl = method.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
             var body = (decl as MethodDeclarationSyntax)?.Body ?? (decl as LocalFunctionStatementSyntax)?.Body;
             var returned = (decl as MethodDeclarationSyntax)?.ExpressionBody?.Expression ?? (decl as LocalFunctionStatementSyntax)?.ExpressionBody?.Expression
@@ -547,8 +566,10 @@ namespace PurrNet.Cheetah.CSharp
         void GodotTransformLocal(ILocalSymbol of, ExpressionSyntax init, int depth)
         {
             bool flat = of.Type.Name == "Transform2D";
+            var kept = InOrder(new[] { init }, depth);
             if (!GodotTransform(init, flat, out string pos, out string rot))
                 Refused(init, GodotTransformAdvice(flat));
+            OrderDone(kept);
             if (GodotSetLater(of) || !GodotConstant(init))
             {
                 string origin = Fresh(of.Name + "_origin"), turn = Fresh(of.Name + "_turn");
@@ -824,6 +845,8 @@ namespace PurrNet.Cheetah.CSharp
             if (to != null) godotOverlapLists.Add(to);
             var rewinds = GodotCastRewinds(ReceiverOf(call));
             var query = GodotQueryCast(call, hits, depth, false);
+            foreach (var most in call.ArgumentList.Arguments.Skip(1)) // (`maxResults`)
+                RoomAsked(most.Expression, depth);
             if (query == null || rewinds == null || !(GodotQueryShapeAt(query, call) is string shape)) return;
             string box = query.Flat ? "Box2D" : "Box3D", physics = query.Flat ? code.Physics2DName : code.PhysicsName;
             // `Exclude = [GetRid()]`: this body is passed by, as GDScript's `exclude = [self]`

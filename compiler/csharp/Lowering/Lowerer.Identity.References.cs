@@ -1361,7 +1361,7 @@ namespace PurrNet.Cheetah.CSharp
             if (ns == "UnityEngine")
                 return method.IsStatic && (owner.Name == "Mathf" || owner.Name.StartsWith("Vector", StringComparison.Ordinal) || owner.Name == "Quaternion" || owner.Name == "Color");
             // No method of Godot's math changes the value it is called on: each returns another
-            if (IsGodot(owner) && (GodotValueTypes.ContainsKey(owner.Name) || owner.Name == "Mathf"))
+            if (IsGodot(owner) && (owner.IsValueType || owner.Name == "Mathf"))
                 return method.Parameters.All(p => p.RefKind == RefKind.None || p.RefKind == RefKind.In);
             return ns == "System" && (owner.Name == "Math" || owner.Name == "MathF" || owner.SpecialType == SpecialType.System_Char);
         }

@@ -18,7 +18,7 @@ namespace PurrNet.Cheetah.CSharp
 
         string Condition(ExpressionSyntax e) => Expression(e);
 
-        string Expression(ExpressionSyntax e) => AsOperand(e, Converted(e)); // (Lowerer.Expressions.Binds.cs)
+        string Expression(ExpressionSyntax e) => IsEffect(e) ? Effect(e, () => AsOperand(e, Converted(e))) : AsOperand(e, Converted(e)); // (Lowerer.Lost.Effects.cs, Lowerer.Expressions.Binds.cs)
 
         // `^n` of `items[^n]` as the number it is: `items.count - n`
         string FromEnd(ElementAccessExpressionSyntax el)
@@ -76,8 +76,30 @@ namespace PurrNet.Cheetah.CSharp
             // A bool where a vector of bools goes is every part of one (Lowerer.Unity.Masks.cs)
             if (MaskOfBool(text, e, info.Type, info.ConvertedType) is string every)
                 return every;
+            // `new int[n].Length`: no place says the type of what is made
+            if (text.StartsWith("[", StringComparison.Ordinal) && (text == "[]" || text.StartsWith("[default;", StringComparison.Ordinal)) && IsReadFrom(e))
+                return OfItsType(text, info.Type, e);
             return text;
         }
+
+        // Whether a member or an element of `e` is what is read
+        static bool IsReadFrom(ExpressionSyntax e)
+        {
+            SyntaxNode at = e;
+            while (at.Parent is ParenthesizedExpressionSyntax)
+                at = at.Parent;
+            return at.Parent is MemberAccessExpressionSyntax member && member.Expression == at || at.Parent is ElementAccessExpressionSyntax element && element.Expression == at;
+        }
+
+        string OfItsType(string made, ITypeSymbol type, SyntaxNode at) =>
+            Use("OfType", "// A collection made where nothing else says its type.\nT OfType<T>(T made) { return made; }\n") + "<" + TypeName(type, at) + ">(" + made + ")";
+
+        // A collection asked to have room: the match keeps room by itself, and what says how much is worked out first
+        // where that does something
+        string WithRoom(SyntaxNode at, ITypeSymbol type, ExpressionSyntax room, string made) =>
+            Calm(room) ? made
+                : Use("WithRoom", "// A collection made with room for so many, which the match has by itself.\nT WithRoom<T>(int room, T made) { return made; }\n")
+                    + "<" + TypeName(type, at) + ">(" + Expression(room) + ", " + made + ")";
 
         string Unconverted(ExpressionSyntax e)
         {
@@ -1168,7 +1190,7 @@ namespace PurrNet.Cheetah.CSharp
                 return CollectionAnd(creation, type, Expression(args[0].Expression));
             // A capacity is .NET's memory to plan, which the simulation's collections keep themselves: it says nothing
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_Int32)
-                args = default;
+                return WithRoom(creation, type, args[0].Expression, NewCollection(creation, type, default));
             if (args.Count > 0)
             {
                 Report(creation, "PCS0143", $"`{creation}` can't take these arguments. Use `new {type.Name}<...>()`, add items with `{{ a, b }}`, or copy another {CollectionKind(type)}.");
@@ -1214,6 +1236,16 @@ namespace PurrNet.Cheetah.CSharp
         {
             var to = model.GetTypeInfo(cast.Type).Type;
             var from = model.GetTypeInfo(cast.Expression).Type;
+            // `(int?)age`: a value where one may be missing, which is the value (Lowerer.Maybe.cs)
+            if (IsNullable(to) && from != null)
+            {
+                if (!IsNullable(from) && AskedIfThere(cast))
+                    return RefuseAt(cast, "PCS0145", $"`{cast}` always has a value. Use `{cast.Expression}`.");
+                if (!IsNullable(from))
+                    to = ((INamedTypeSymbol)to).TypeArguments[0];
+                else if (!Same(from, to))
+                    return RefuseAt(cast, "PCS0145", $"`{cast}` may have no value to convert. Check first: `if ({cast.Expression} != null)`, then convert `{cast.Expression}.Value`.");
+            }
             if (EveryValueArray(cast) is string every)
                 return every;
             if (MathHashCast(cast, from, to) is string hashed) // (Lowerer.Hashes.cs)
@@ -1359,7 +1391,7 @@ namespace PurrNet.Cheetah.CSharp
                 return exists;
             // `target?.hp is null`, `is not null`: whether the `?.` has a value
             if (present != null && (Strip(pattern.Expression) is ConditionalAccessExpressionSyntax || IsLifted(Strip(pattern.Expression)))
-                && (Strip(pattern.Expression) is ConditionalAccessExpressionSyntax asked ? NamedAfter(asked) : MaybeOf(pattern.Expression)) is Maybe maybe)
+                && (Strip(pattern.Expression) is ConditionalAccessExpressionSyntax asked ? AskedAlone(asked) : MaybeOf(pattern.Expression)) is Maybe maybe)
                 return maybe.There == null ? (present.Value ? "true" : "false") : present.Value ? maybe.There : maybe.Missing;
             // `transform.parent is null`: whether there is an entity
             if (present != null && code != null && IsEntityObject(model.GetTypeInfo(pattern.Expression).Type) && ObjectEntity(pattern.Expression) is string entity)

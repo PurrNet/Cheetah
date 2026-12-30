@@ -1,0 +1,103 @@
+settings
+{
+    title = "CallsKept";
+    tickRate = 60;
+}
+
+component Gate
+{
+    int Age;
+    int Shots;
+}
+
+[Tick]
+system Gate_Make(mut Gate ownGate, mut World world)
+{
+    int gateAge = ownGate.Shots;
+    int gateShots = Gate_Bump(1);
+    mut Box3D.Body gateBody = GodotScene0_Box3D_Body();
+    gateBody.position = GodotScene0__position();
+    gateBody.rotation = GodotScene0__rotation();
+    Entity<Gate> gate = Spawn(Gate { Age = gateAge, Shots = gateShots }, gateBody, GodotScene { scene = 0 }); // @spawn 0 Gate
+    world.Edit<Gate>(gate, otherGate)
+    {
+        otherGate.Age += Gate_Bump(2);
+    }
+}
+
+[Tick]
+system Gate_Ask(mut Gate gate)
+{
+    _ = Gate_Bump(1) > 0;
+    mut Box3D.Body madeBody = GodotScene0_Box3D_Body();
+    madeBody.position = GodotScene0__position();
+    madeBody.rotation = GodotScene0__rotation();
+    Spawn(Gate, madeBody, GodotScene { scene = 0 }); // @spawn 0 Gate
+    _ = Gate_Bump(2) > 0;
+    mut Box3D.Body made2Body = GodotScene0_Box3D_Body();
+    made2Body.position = GodotScene0__position();
+    made2Body.rotation = GodotScene0__rotation();
+    Spawn(Gate, made2Body, GodotScene { scene = 0 }); // @spawn 0 Gate
+}
+
+[Tick]
+system Gate_Look(mut Gate gate, Box3D.Physics physics)
+{
+    mut float3 query_pos = float3(0, 0, 0);
+    mut quaternion query_rot = quaternion.identity;
+    mut long query_mask = 0xFFFFFFFFL;
+    mut bool query_areas = false;
+    mut float query_radius = Gate_Bump(1);
+    _ = float3(1, 0, 0) * Gate_Bump(2);
+    query_mask = long(Gate_Bump(3)) & 0xFFFFFFFFL;
+    _ = Gate_Bump(4);
+    physics.Overlap(Box3D.Sphere { radius = query_radius }, query_pos, query_rot, out var near, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
+    gate.Age = near.count;
+}
+
+[Tick]
+system Gate_Aim(Box3D.Body body, mut Gate gate, Box3D.Physics physics)
+{
+    float3 given = body.position * Gate_Bump(1);
+    float3 given2 = float3(0, -1, 0) * Gate_Bump(2);
+    long given3 = long(Gate_Bump(3)) & 0xFFFFFFFFL;
+    mut float3 query_from = given;
+    mut float3 query_to = given2;
+    mut long query_mask = given3;
+    mut bool query_areas = false;
+    bool hit_found = physics.Raycast(query_from, query_to, out _, default, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
+    if ((hit_found ? 1 : 0) > 0) gate.Age = Gate_Bump(4);
+}
+
+[Tick]
+system Gate_Push(mut Box3D.Body body, mut Gate gate)
+{
+    body.impulse += float3(0, 1, 0) * Gate_Bump(1);
+    body.velocity = float3(Gate_Bump(2), Gate_Bump(3), 0);
+    body.position = float3(Gate_Bump(4), Gate_Bump(5), Gate_Bump(6));
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup_Begin(with Main)
+{
+    Spawn(Gate, Box3D.Body);
+}
+
+int Gate_Bump(int n) given (mut Gate gate)
+{
+    gate.Shots = gate.Shots * 10 + n;
+    return n;
+}
+
+Box3D.Body GodotScene0_Box3D_Body() { return Box3D.Body { }; } // @scene 0 Box3D.Body
+
+float3 GodotScene0__position() { return default; } // @scene 0 @position float3
+
+quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }
+
+// A query's mask may leave layer 1 out, so every body has its layer
+// @layers masks
