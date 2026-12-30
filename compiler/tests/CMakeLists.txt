@@ -528,7 +528,7 @@ configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-player-obje
     "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr" COPYONLY)
 purr_e2e_test(identity_player_objects_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr")
 # A class given to an entity later, by AddComponent<T>(): its handler of EarlySpawned runs for an entity made with it,
-# not as it is given later (compiler/csharp/tests/identity-added, PCS0512's advice)
+# not as it is given later (compiler/csharp/tests/identity-added)
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-added/identity-added.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_added_run/game.purr" COPYONLY)
 purr_e2e_test(identity_added_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_added_run/game.purr")

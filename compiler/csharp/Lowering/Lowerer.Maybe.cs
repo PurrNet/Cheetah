@@ -350,7 +350,7 @@ namespace PurrNet.Cheetah.CSharp
             if (named.Read != null)
                 return named.Read;
             string entity = ObjectEntity(left) ?? EntityText(left);
-            return named.There == null ? entity : "(" + named.There + " ? " + entity + " : " + Arm(b.Right, ObjectEntity(b.Right)) + ")";
+            return named.There == null ? entity : "(" + named.There + " ? " + Arm(left, entity) + " : " + Arm(b.Right, ObjectEntity(b.Right)) + ")";
         }
 
         // `target ??= other;`: set where the reference names nothing (a `T?`: where it has none). A statement in
