@@ -31,6 +31,7 @@ system Everyday__step(Everyday everyday)
     Everyday_branches();
     Everyday_calls();
     Everyday_values();
+    Everyday_nulls();
 }
 
 bool Everyday_get_living__value() given (Everyday everyday)
@@ -58,13 +59,13 @@ void Everyday_loops() given (mut Everyday everyday)
         everyday.said.Add(i);
     }
     everyday.tags = [1, 2];
-    int i__end_38 = everyday.tags.count;
-    for (mut int i = 0; i < i__end_38; i++)
+    int i__end_39 = everyday.tags.count;
+    for (mut int i = 0; i < i__end_39; i++)
     {
         everyday.tags.Add(i);
     }
-    int i__end_40 = everyday.tags.count;
-    for (mut int i = 0; i < i__end_40; i++)
+    int i__end_41 = everyday.tags.count;
+    for (mut int i = 0; i < i__end_41; i++)
     {
         everyday.tags[i] += 10;
     }
@@ -84,8 +85,8 @@ void Everyday_loops() given (mut Everyday everyday)
         t += 1;
         everyday.said.Add(t);
     }
-    List<int> n__in_50 = [5, 6];
-    foreach (var n in n__in_50)
+    List<int> n__in_51 = [5, 6];
+    foreach (var n in n__in_51)
     {
         everyday.said.Add(n);
     }
@@ -109,8 +110,8 @@ void Everyday_loops() given (mut Everyday everyday)
     everyday.said.Add(turns);
     while (true)
     {
-        mut List<int> handed__60_14 = [1, 2];
-        if (!(Everyday_grown(handed__60_14) + turns < 9)) break;
+        mut List<int> handed__61_14 = [1, 2];
+        if (!(Everyday_grown(handed__61_14) + turns < 9)) break;
         turns += 1;
     }
     everyday.said.Add(turns);
@@ -141,20 +142,20 @@ void Everyday_branches() given (mut Everyday everyday)
     }
     for (mut int n = 0; n < 4; n++)
     {
-        int matched_77_0 = n;
-        int matched_77_1 = everyday.tags.count;
-        if (matched_77_0 == 0)
+        int matched_78_0 = n;
+        int matched_78_1 = everyday.tags.count;
+        if (matched_78_0 == 0)
         {
             everyday.said.Add(300);
         }
-        else if ((matched_77_0 == 1 && matched_77_1 == 4) || (matched_77_0 == 2 && matched_77_1 == 5))
+        else if ((matched_78_0 == 1 && matched_78_1 == 4) || (matched_78_0 == 2 && matched_78_1 == 5))
         {
             everyday.said.Add(301);
         }
-        else if (matched_77_0 == 2)
+        else if (matched_78_0 == 2)
         {
-            int a = matched_77_0;
-            int b = matched_77_1;
+            int a = matched_78_0;
+            int b = matched_78_1;
             everyday.said.Add(a * 10 + b);
         }
         else
@@ -193,8 +194,8 @@ void Everyday_branches() given (mut Everyday everyday)
     }
     else
     {
-        mut List<int> handed__101_13 = [1];
-        if (Everyday_grown(handed__101_13) == 2)
+        mut List<int> handed__102_13 = [1];
+        if (Everyday_grown(handed__102_13) == 2)
         {
             everyday.said.Add(410);
         }
@@ -251,12 +252,12 @@ void Everyday_values() given (mut Everyday everyday)
     everyday.said.Add(power);
     everyday.said.Add(Godot.PowInt((-2), 3));
     everyday.said.Add(int(Math.Pow(2.0, 3) / 3.0));
-    mut List<int> joined__145_21 = everyday.tags;
-    List<int> more__145_21 = [70, 71];
-    foreach (var part__145_21 in more__145_21) joined__145_21.Add(part__145_21);
-    mut List<int> joined = joined__145_21;
-    List<int> more__146_2 = [72];
-    foreach (var part__146_2 in more__146_2) joined.Add(part__146_2);
+    mut List<int> joined__146_21 = everyday.tags;
+    List<int> more__146_21 = [70, 71];
+    foreach (var part__146_21 in more__146_21) joined__146_21.Add(part__146_21);
+    mut List<int> joined = joined__146_21;
+    List<int> more__147_2 = [72];
+    foreach (var part__147_2 in more__147_2) joined.Add(part__147_2);
     everyday.said.Add(joined.count);
     everyday.said.Add(joined[Godot.At(-1 + joined.count, joined.count)]);
     List<int> row = [40, 41, 42, 43, 44, 45, 46, 47];
@@ -324,6 +325,30 @@ int Everyday_changed_copy(List<int> list__given)
     return list.count;
 }
 
+void Everyday_nulls() given (mut Everyday everyday)
+{
+    mut int some = 5;
+    string word = "five";
+    everyday.said.Add((Everyday_get_living__value() && (some != 0) ? 1 : 2));
+    everyday.said.Add((!Everyday_get_living__value() && (some != 0) ? 1 : 2));
+    everyday.said.Add((!(!Everyday_get_living__value() && (some != 0)) ? 1 : 2));
+    everyday.said.Add((Everyday_get_living__value() && ((some > 4 || everyday.hp == 0) && (word != "")) ? 1 : 2));
+    if (!Everyday_get_living__value() && (everyday.tags.count > 0))
+    {
+        some += 1;
+    }
+    else if (Everyday_get_living__value() && (Godot.PopBack_int(everyday.tags) != 0))
+    {
+        some += 10;
+    }
+    while (Everyday_get_living__value() && ((some - 12) != 0))
+    {
+        some -= 1;
+    }
+    everyday.said.Add(some);
+    everyday.said.Add(everyday.tags.count);
+}
+
 event(EarlySpawned) FillMain(with Main)
 {
 }
@@ -344,5 +369,12 @@ namespace Godot
     int At(int index, int count) // An index below 0 counts from the end
     {
         return index < 0 ? index + count : index;
+    }
+    int PopBack_int(mut List<int> list)
+    {
+        if (list.count == 0) return default;
+        int last = list[list.count - 1];
+        list.RemoveAt(list.count - 1);
+        return last;
     }
 }

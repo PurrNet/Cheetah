@@ -67,8 +67,27 @@ func _step(_delta: float) -> void:
 	power = friends.pop_front().global_transform * next_push()
 	power += friends.pop_front().transform * power
 	power += friends.pop_front().transform.basis * power
+	power *= framed()
 
 
 func grown(more: Array[Vector3]) -> int:
 	more.append(power)
 	return more.size()
+
+
+# An object's field may be named as a node's place is. Its object is worked out once too
+class Frame:
+	var basis := 2.0
+	var transform := 3
+
+
+var frames: Array[Frame] = []
+
+
+func next_frame() -> Frame:
+	calls += 1
+	return frames[0]
+
+
+func framed() -> float:
+	return next_frame().basis * 2.0 + frames.pop_front().transform * 2

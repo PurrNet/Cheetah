@@ -196,12 +196,15 @@ func run(stmts: Array) -> void:
 
 
 func me() -> String:
-	if kind == "helper" and lower._systems.has(fclass):   # a system's own function is of no node
-		return "default"
 	if kind == "helper" or by_class:
 		needs.me = true
 		return "me"
 	return "this"
+
+
+# Whether `text` is this function's node, without asking for it. A system's own function has none
+func _is_me(text: String) -> bool:
+	return text == ("me" if kind == "helper" or by_class else "this") and not (kind == "helper" and lower._systems.has(fclass))
 
 
 # ---------------------------------------------------------------------------
@@ -392,7 +395,7 @@ func _block(stmts: Array, depth: int) -> Array:
 					_from_zero[s.name] = true
 				if type != "":
 					local_raw_types[s.name] = type
-				var rhs := " = default" if s.value == null else ""   # (Godot's own first value of its type)
+				var rhs := "" if s.value != null else " = -1" if t == "PackedScene" else " = default"   # (Godot's own first value of its type)
 				if r[0] != "":
 					if t == "PlayerID" and r[1] == "int":
 						rhs = " = " + _as_player_id(r)
@@ -510,7 +513,7 @@ func _block(stmts: Array, depth: int) -> Array:
 					if worker and b > 0:
 						_worker_reach(br[0])
 					var from := _ahead.size()
-					var c := _truth(expr(br[0]))
+					var c := _yes(br[0])
 					nest = _chain_test(b == 0, c[0], from, pad, nest, br[0].line, out)
 					var at := pad + "    ".repeat(nest)
 					out.append({"text": at + "{", "line": br[0].line})
@@ -532,7 +535,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				_reparented_keep = after_keep
 			"while":
 				var from := _ahead.size()
-				var c := _truth(expr(s.cond))
+				var c := _yes(s.cond)
 				if _ahead.size() > from:   # what the test needs ahead of it is done each time round
 					out.append({"text": pad + "while (true)", "line": s.line})
 					out.append({"text": pad + "{", "line": s.line})
@@ -1689,7 +1692,7 @@ func _layer_call(s: Dictionary, pad: String, out: Array) -> bool:
 	if n < 1 or n > 32 or e.args[1].k != "bool":
 		err(e, "PGD0090", "`%s` needs a constant layer number and `true` or `false`, e.g. `%s(3, true)`." % [name, name])
 		return true
-	if not other.is_empty() and other[0] != me():
+	if not other.is_empty() and not _is_me(other[0]):
 		_other_layer_set(e, other[0], field, "on" if e.args[1].value else "off", 1 << (n - 1), pad, out)
 	else:
 		_layer_set(e, field, "on" if e.args[1].value else "off", 1 << (n - 1), pad, out)
@@ -2653,6 +2656,8 @@ static func _count(r: Array, beside: String) -> Array:
 func _kept_as(r: Array, type: String) -> String:
 	if r[0] == "" or r[1] == type:
 		return r[0]
+	if type == "PackedScene" and r[1] == "Null":   # (0 is the first scene)
+		return "-1"
 	if type in ["int", "float"]:
 		r = _count(r, type)
 		return "int(%s)" % r[0] if type == "int" and r[1] == "float" else r[0]
@@ -2880,7 +2885,7 @@ func _expr(e: Dictionary, target := false) -> Array:
 			return _number(expr(e.e))
 		"unary":
 			var op: String = {"not": "!", "!": "!", "-": "-", "+": "+"}.get(e.op, e.op)
-			var r := _truth(expr(e.e), true) if op == "!" else _there(expr(e.e))
+			var r := _yes(e.e, true) if op == "!" else _there(expr(e.e))
 			if op == "+":
 				return r
 			if op == "-" and r[1] == "PlayerID":
@@ -2904,15 +2909,18 @@ func _expr(e: Dictionary, target := false) -> Array:
 		"binary":
 			return _binary(e)
 		"ternary":
-			var c := _truth(expr(e.cond))
+			var c := _yes(e.cond)
 			var from := _ahead.size()
 			var a := expr(e.a)
 			var second := _ahead.size()
 			var b := expr(e.b)
-			if a[1] == "Null" and b[1].begins_with("Entity"):   # `null if x else y`: a node, or none
-				a[1] = b[1]
-			elif b[1] == "Null" and not a[1].begins_with("Entity") and a[1] != "Collision":   # (nothing else can be none: a number would be 0)
-				a[1] = "Null"
+			if "Null" in [a[1], b[1]] and not e.has("data"):   # `x if c else null`: a node, or none
+				var held: String = b[1] if a[1] == "Null" else a[1]
+				if PurrLower.TYPES.has(held) or held in ["EmptyArray", "EmptyDictionary"] or ["Enum:", "Array[", "Dictionary["].any(held.begins_with):
+					err(e, "PGD0008", "%s can't be null in the match. Only a node, an object or a scene can: use a value that means none, or keep a `bool` beside it." % _type_said(held.trim_prefix("Empty")))
+					return ["", ""]
+				a = [_kept_as(a, held), held]
+				b = [_kept_as(b, held), held]
 			if e.has("data"):   # an object, or null: a local given the one or the other
 				a[1] = e.data
 				lower.purr_of_ctx(a[1])
@@ -3216,9 +3224,9 @@ func _binary(e: Dictionary) -> Array:
 	var r: Array
 	var from := _ahead.size()
 	if truth:
-		l = _truth(expr(e.l), true)
+		l = _yes(e.l, true)
 		from = _ahead.size()
-		r = _truth(expr(e.r), true)
+		r = _yes(e.r, true)
 	elif op == "in":   # (a field alone on the left is read last in Purr too)
 		l = expr(e.l)
 		from = _ahead.size()
@@ -3498,7 +3506,7 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 			places[name] = PLACES_2D[name][0]
 	var place: String = places.get(t.name, "")
 	var degrees: bool = flat_node and PLACES_2D.has(t.name) and PLACES_2D[t.name][1]
-	if (place != "" or t.name in ["rotation", "scale"]) and o[1].begins_with("Entity") and not lower.declaring(o[1].substr(7), "fields", t.name) and o[0] != me():
+	if (place != "" or t.name in ["rotation", "scale"]) and o[1].begins_with("Entity") and not lower.declaring(o[1].substr(7), "fields", t.name) and not _is_me(o[0]):
 		if t.name in ["position", "quaternion", "rotation", "rotation_degrees", "scale"] and (_reparented_keep.has(o[0]) or _reparented_keep.has(found)):
 			err(t, "PGD0105", "Reparenting overwrites `%s.%s`. Use `%s.reparent(parent, false)` to keep local coordinates." % [id, t.name, id])
 			return true
@@ -3527,7 +3535,7 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 			out.append({"text": "%sGodot.Set%s(world, %s, %s);" % [pad, place, o[0], value], "line": s.line})
 			return true
 	var of_body := _other_body(o[1], t.name)
-	if not of_body.is_empty() and o[0] != me():
+	if not of_body.is_empty() and not _is_me(o[0]):
 		if of_body[2] == "Transform":
 			lower.note_place(o[1].substr(7), s, info.get("file", ""), true)
 		var given := expr(s.value)
@@ -3541,14 +3549,14 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 			out.append({"text": pad + _edited(of_body[2], o[0], change, [given[0]]), "line": s.line})
 		return true
 	var of_layers := _other_layer(o[1], t.name)
-	if of_layers != "" and part == "" and o[0] != me():
+	if of_layers != "" and part == "" and not _is_me(o[0]):
 		var bits := _layer_given(s, of_layers)
 		if bits >= 0:
 			_other_layer_set(s, o[0], of_layers, "set" if s.op == "=" else "on", bits, pad, out)
 		return true
 	if not o[1].begins_with("Entity:") or lower.declaring(o[1].substr(7), "fields", t.name) == "":
 		return false
-	if o[1].substr(7) == info.get("name", "") and o[0] == me():
+	if o[1].substr(7) == info.get("name", "") and _is_me(o[0]):
 		return false
 	var cls: String = lower.declaring(o[1].substr(7), "fields", t.name)
 	if part != "" and lower._ctx_type(lower._classes[cls].fields[t.name].type, cls).begins_with("Entity"):
@@ -3614,7 +3622,7 @@ func _part_edited(s: Dictionary, pad: String, depth: int, out: Array) -> bool:
 	if field.k != "attr" or is_same(field, place) and s.k == "assign":
 		return false
 	var o := expr(field.obj)
-	if o[0] == "" or o[0] == me():
+	if o[0] == "" or _is_me(o[0]):
 		return o[0] == ""
 	if _runs_code(field.obj):
 		o = [_kept_ahead(field.obj, o[0], o[1], "node"), o[1]]
@@ -4129,7 +4137,7 @@ func _angles_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		var o := _name(t.obj, false)
 		if not o[1].begins_with("Entity") or _flat_node(o[1]):
 			return false
-		if o[0] != me():
+		if not _is_me(o[0]):
 			other = o[0]
 	if other == "" and (base in PurrLower.FLAT_BASES or base in ["", "SimulatedComponent"]):
 		return false
@@ -4229,7 +4237,7 @@ func _basis(e: Dictionary, v: String) -> Array:
 			of = e.obj
 			global = through.global
 	var place := _place_under(of, "quaternion")
-	if place.is_empty() or (info.is_empty() and sys_params.is_empty()):
+	if place.is_empty() or (place.k == "name" and info.is_empty() and sys_params.is_empty()):
 		return []
 	var other := ""
 	if place.k == "attr" and not (place.obj.k == "name" and (place.obj.id == "self" or sys_params.has(place.obj.id))):
@@ -4287,14 +4295,17 @@ func _placed(e: Dictionary) -> Array:
 	return ["(%s + %s)" % [from[0], turned[0]], "Vector3"] if from[0] != "" else ["", ""]
 
 
-# A node's `transform` or `basis` whose node is worked out once, as `list.pop_front().transform` is read a part at a time
+# A node's `transform` or `basis` whose node is worked out once, as `list.pop_front().transform` is read a part at a time.
+# (A field of an object's may be named so too: that's read as it is)
 func _place_once(e: Dictionary) -> Dictionary:
 	if e.k != "attr" or not _has_call(e.obj):
 		return e
 	if not _is_transform(e.obj).is_empty():   # `list.pop_front().transform.basis`
 		return e.merged({"obj": _place_once(e.obj)}, true)
+	if not _quietly(e.obj)[1].begins_with("Entity"):
+		return e
 	var o := expr(e.obj)
-	return e.merged({"obj": _raw(e.obj, _once(e.obj, o[0], o[1], "of"), o[1])}, true) if o[0] != "" else e
+	return e.merged({"obj": _raw(e.obj, _once(e.obj, o[0], o[1], "of"), o[1])}, true)
 
 
 # The player's input where code names it: a tick's, so a function that waits can't have it
@@ -4717,17 +4728,17 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			var its := lower.field_ctx_type(lower._classes[owner].fields[name], owner)
 			if target and _editing == {"line": e.line, "col": e.col, "name": name}:
 				return ["edited." + name, its]
-			needs.world = 2 if target else maxi(needs.world, 1)
-			if target:   # `other.bag.pop_back()` in a line that reads what it gives: taken out, changed and put back
-				o[0] = _once(e.obj, o[0], o[1], "of")
-			var held := "world.Get<%s>(%s).%s" % [owner, o[0], name]
-			if target:
-				var taken := _named_once("out__%d_%d_%d" % [e.line, e.col, _ahead.size()])
-				var take := {"text": "mut %s %s = %s;" % [lower.purr_of_ctx(its), taken, held], "line": e.line}
-				_ahead.append(take)
-				_put_backs.back().append({"take": take, "back": "world.Edit<%s>(%s, edited) { edited.%s = %s; }" % [owner, o[0], name, taken]})
-				return [taken, its]
-			return [held, its]
+			if not target:
+				needs.world = maxi(needs.world, 1)
+				return ["world.Get<%s>(%s).%s" % [owner, o[0], name], its]
+			# `other.bag.pop_back()` in a line that reads what it gives: taken out, changed and put back
+			needs.world = 2
+			var of := _once(e.obj, o[0], o[1], "of")
+			var taken := _named_once("out__%d_%d_%d" % [e.line, e.col, _ahead.size()])
+			var take := {"text": "mut %s %s = world.Get<%s>(%s).%s;" % [lower.purr_of_ctx(its), taken, owner, of, name], "line": e.line}
+			_ahead.append(take)
+			_put_backs.back().append({"take": take, "back": "world.Edit<%s>(%s, edited) { edited.%s = %s; }" % [owner, of, name, taken]})
+			return [taken, its]
 		if other == "" and e.has("obj") and PurrLowerAgent.godots(_gd_text(e.obj)) != "":
 			err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(_gd_text(e.obj)))
 		elif other == "":
@@ -5150,7 +5161,12 @@ func _called(e: Dictionary) -> Array:
 				return ["", ""]
 			var sargs := _given(e, sf, fclass)
 			var sret := lower.ret_ctx_type(fclass, name, sf.ret)
-			return ["%s_%s(%s)" % [fclass, name, ", ".join(sargs)], sret]
+			var text := "%s_%s(%s)" % [fclass, name, ", ".join(sargs)]
+			if is_global_sys and _shows(sf.body, {name: true}):   # what it shows is of no node, as what's shown here is
+				lower._extra_helpers["Nobody"] = "    Entity Nobody() { return default; }"
+				_at_call = text + " at Godot.Nobody()"
+				return ["(%s)" % _at_call, sret]
+			return [text, sret]
 	if callee.k == "attr" and _runs_code(e.args):
 		# What it is called on comes first, but for a field alone, which is read when the call runs
 		var on: Dictionary = PurrLowerLists.written(callee.obj)
@@ -5899,6 +5915,9 @@ func _truth(r: Array, inside := false) -> Array:
 	r = _number(r)
 	if r[0] != "" and r[1].begins_with("Entity"):
 		return [_exists(r[0]), "bool"]
+	if r[0] != "" and r[1] == "PackedScene":
+		var text := "%s >= 0" % _under(r[0], _HOLDS[">="])
+		return ["(%s)" % text if inside else text, "bool"]
 	if r[0] != "" and (r[1] in ["int", "float", "String"] or r[1].begins_with("Vector")):
 		var text := "%s != %s" % [_under(r[0], _HOLDS["=="]), {"int": "0", "float": "0.0", "String": "\"\""}.get(r[1], "default")]
 		return ["(%s)" % text if inside else text, "bool"]
@@ -5906,6 +5925,22 @@ func _truth(r: Array, inside := false) -> Array:
 		var text := "%s.count > 0" % _under(r[0], _ALONE)
 		return ["(%s)" % text if inside else text, "bool"]
 	return _there(r)
+
+
+# An expression as a condition. null is false in one, so there `x if c else null` is `c and x`
+func _yes(e: Dictionary, inside := false) -> Array:
+	var i := PurrLowerLists.written(e)
+	if i.k != "ternary" or not "null" in [PurrLowerLists.written(i.a).k, PurrLowerLists.written(i.b).k]:
+		return _truth(expr(e), inside)
+	var at := {"line": i.line, "col": i.col}
+	var within := func(of: Dictionary) -> Dictionary: return at.merged({"k": "paren", "e": of}) if of.k in ["binary", "ternary"] else of
+	var c: Dictionary = within.call(i.cond)
+	var x: Dictionary = i.a
+	if PurrLowerLists.written(i.a).k == "null":
+		c = at.merged({"k": "unary", "op": "not", "e": c})
+		x = i.b
+	var r := expr(at.merged({"k": "binary", "op": "and", "l": c, "r": within.call(x)}))
+	return ["(%s)" % r[0] if inside and r[0] != "" else r[0], r[1]]
 
 
 # What Godot makes of a text as a whole number: its digits up to a dot, and a `-` before them
@@ -6457,6 +6492,23 @@ func is_given(name: String) -> bool:
 	return str(local_keys.get(name, "")).begins_with("param:")
 
 
+# Whether code of a system's has a view in it, or calls a function of the system's that has. `seen`: those looked at
+func _shows(code: Variant, seen: Dictionary) -> bool:
+	if code is Array:
+		return code.any(_shows.bind(seen))
+	if not code is Dictionary:
+		return false
+	if code.get("k", "") == "call":
+		if code.callee.k == "attr" and code.callee.name in ["view", "view_verified"] and code.callee.obj.get("id", "") == "Simulated":
+			return true
+		var name: String = code.callee.get("id", code.callee.get("name", ""))
+		if not seen.has(name):
+			seen[name] = true
+			if _shows(lower._find_func_any(fclass, name).get("body", []), seen):
+				return true
+	return code.values().any(_shows.bind(seen))
+
+
 # What an expression is, asked for its type alone: nothing it needs is written, and no problem of it said
 func _quietly(e: Dictionary) -> Array:
 	var ahead := _ahead
@@ -6696,7 +6748,7 @@ const PRINTS := {"print": ["", ""], "prints": ["", " "], "printt": ["", "\\t"], 
 func _assert(e: Dictionary) -> Array:
 	if e.args.is_empty() or e.args.size() > 2:
 		return _bad_arity(e, "assert", 2)
-	var c := _truth(expr(e.args[0]))
+	var c := _yes(e.args[0])
 	var why := expr(e.args[1]) if e.args.size() > 1 else ["\"%s\"" % PurrLower._escape_str("Assertion failed: " + _gd_text(e.args[0])), "String"]
 	if c[0] == "" or why[0] == "":
 		return ["", ""]

@@ -245,7 +245,7 @@ func _simulated() -> void:
 	var lower := _lower(root, [fighter, tank, calls])
 	_has("simulated code that uses one", lower, [
 		"placedFighter.living = Duel.Alive(world.Get<Duel.Player>(placedFighter.foe)) && world.Has<Duel.Player>(placedFighter.foe);",
-		"Godot.Shared_Duel_Harden(world, placedFighter.foe, 1.5);", "Godot.CountDuel_Player(everyDuel_Player)",
+		"Godot.Shared_Duel_Harden(world, placedFighter.foe, 1.5);", "Count_Duel_Player(everyDuel_Player)",
 		"world.Edit<Duel.Player>(given_p, edited_p) { Duel.Harden(edited_p, given_by); }",
 		"world.Edit<Duel.Player>(given_p, edited_p) { result = Duel.Heal(edited_p, given_by, given_side); }",
 		"world.Edit<Duel.Player>(placedFighter.foe, edited) { edited.health -= 1; }", "edited.stats.armor += 1.0;", "query (with Duel.Player) everyDuel_Player",

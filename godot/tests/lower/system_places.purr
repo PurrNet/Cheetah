@@ -14,16 +14,29 @@ system Rules__step(query (with Balloon) everyBalloon)
 {
     foreach (var balloon in everyBalloon)
     {
-        Rules_lift(balloon.entity);
+        Rules_lift(balloon.entity) at Godot.Nobody();
     }
+}
+
+[Tick]
+system Rules__each(with Balloon)
+{
+    Rules_lift(this);
 }
 
 void Rules_lift(Entity node) given (mut World world)
 {
     Godot.SetPositionOf(world, node, Godot.PositionOf(world, node) + float3(0, 1, 0));
+    Godot.SetLocalPositionOf(world, node, Godot.LocalPositionOf(world, node) + (Godot.BasisOf(world, node, (float3(0, 1, 0)))));
+    Godot.SetLocalPositionOf(world, node, (Godot.PositionOf(world, node) + Godot.GlobalBasisOf(world, node, (float3(0, 1, 0)))));
     Godot.SetRotationOf(world, node, quaternion.Euler(float3(0, 1, 0)));
     world.Edit<Balloon>(node, edited) { edited.up += 1; }
-    Send(Godot.Views.V0 { self = default, line = 16, a0 = node });
+    Rules_show_up(node);
+}
+
+void Rules_show_up(Entity node) given (Entity me)
+{
+    Send(Godot.Views.V0 { self = me, line = 28, a0 = node });
 }
 
 event(EarlySpawned) FillMain(with Main)
@@ -49,18 +62,42 @@ namespace Godot.Views
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
 {
+    float3 BasisOf(World world, Entity e, float3 v)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localRotation * (t.localScale * v);
+        return default;
+    }
+    float3 GlobalBasisOf(World world, Entity e, float3 v)
+    {
+        Expected(e);
+        if (!world.Has<Transform>(e)) return default;
+        var at = world.LocalToWorld(e);
+        return at.c0.xyz * v.x + at.c1.xyz * v.y + at.c2.xyz * v.z;
+    }
     float3 PositionOf(World world, Entity e)
     {
         Expected(e);
         if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
         return default;
     }
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
+        return default;
+    }
     void SetPositionOf(mut World world, Entity e, float3 v)
     {
         world.Edit<Transform>(e, t) { t.position = v; }
+    }
+    void SetLocalPositionOf(mut World world, Entity e, float3 v)
+    {
+        world.Edit<Transform>(e, t) { t.localPosition = v; }
     }
     void SetRotationOf(mut World world, Entity e, quaternion v)
     {
         world.Edit<Transform>(e, t) { t.localRotation = v; }
     }
+    Entity Nobody() { return default; }
 }

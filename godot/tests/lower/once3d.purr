@@ -4,6 +4,12 @@ scene Main { }
 component GodotSource { int node; } // Which node of the main scene an entity stands for
 component GodotScene { int scene; } // Which scene an entity code instantiated stands for
 
+struct Ball_Frame
+{
+    float basis = 2.0;
+    int transform = 3;
+}
+
 component Ball
 {
     Entity friend;
@@ -13,6 +19,7 @@ component Ball
     int calls = 0;
     int lives = [1, 2, 3][[1, 2, 3].count - 1];
     int shields = [1, 2, 3][[1, 2, 3].count - 1];
+    List<Ball_Frame> frames;
 }
 
 [Tick]
@@ -89,6 +96,7 @@ system Ball__step(mut Ball ball, mut Box3D.Body body, Time time, mut World world
     ball.power += (Godot.LocalPositionOf(world, of__68_19) + Godot.BasisOf(world, of__68_19, ball.power));
     mut Entity of__69_19 = Godot.PopFront_Entity(ball.friends);
     ball.power += Godot.BasisOf(world, of__69_19, ball.power);
+    ball.power *= Ball_framed();
 }
 
 List<float3> Ball_shortened() given (mut Ball ball)
@@ -127,6 +135,17 @@ int Ball_grown(mut List<float3> more) given (Ball ball)
 {
     more.Add(ball.power);
     return more.count;
+}
+
+Ball_Frame Ball_next_frame() given (mut Ball ball)
+{
+    ball.calls += 1;
+    return ball.frames[0];
+}
+
+float Ball_framed() given (mut Ball ball)
+{
+    return Ball_next_frame().basis * 2.0 + Godot.PopFront_Ball_Frame(ball.frames).transform * 2;
 }
 
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
@@ -245,5 +264,12 @@ namespace Godot
         float3 last = list[list.count - 1];
         list.RemoveAt(list.count - 1);
         return last;
+    }
+    Ball_Frame PopFront_Ball_Frame(mut List<Ball_Frame> list)
+    {
+        if (list.count == 0) return default;
+        Ball_Frame first = list[0];
+        list.RemoveAt(0);
+        return first;
     }
 }

@@ -25,6 +25,7 @@ func _step(_delta: float) -> void:
 	branches()
 	calls()
 	values()
+	nulls()
 
 
 func loops() -> void:
@@ -197,3 +198,21 @@ func changed_copy(list: Array[int]) -> int:
 	list = list.duplicate()
 	list.append(1)
 	return list.size()
+
+
+# null is false in a condition, on either side of an `if else`
+func nulls() -> void:
+	var some := 5
+	var word := "five"
+	said.append(1 if (some if living else null) else 2)
+	said.append(1 if (null if living else some) else 2)
+	said.append(1 if not (some if not living else null) else 2)
+	said.append(1 if living and (word if some > 4 or hp == 0 else null) else 2)
+	if tags if not living else null:
+		some += 1
+	elif (tags.pop_back() if living else null):
+		some += 10
+	while some - 12 if living else null:
+		some -= 1
+	said.append(some)
+	said.append(tags.size())
