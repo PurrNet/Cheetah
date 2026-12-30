@@ -124,6 +124,8 @@ export class Sharing {
             return of && ts.isIdentifier(e.expression) && ["Map", "Set"].includes(e.expression.text) ? this.kept(of, e) : [];
         }
         if (ts.isIdentifier(e)) return this.variable(e);
+        // A number or a string is no object: `this.slots.map(s => s.name)` shares nothing with the slots
+        if ((ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) && !this.classes.isKept(this.typeOf(e))) return [];
         if (ts.isPropertyAccessExpression(e)) {
             const field = this.checker.getSymbolAtLocation(e.name);
             if (!field) return [];

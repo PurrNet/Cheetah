@@ -292,7 +292,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				if _ray_var(s, pad, out) or _shape_var(s, pad, out, stmts.slice(i + 1)) or _screen_local(s):
 					continue
 				var lkey := "local:%s.%s.%d.%s" % [_scope_cls(), fname, s.line, s.name]
-				if _container_var(s, pad, out, lkey):
+				if _container_var(s, pad, out, lkey) or _maybe_var(s, stmts.slice(i + 1), pad, out):
 					continue
 				var type: String = s.type
 				if (type == "" or type == "Dictionary") and s.value != null and s.value.k == "dictionary" and not s.value.pairs.is_empty():
@@ -416,6 +416,10 @@ func _block(stmts: Array, depth: int) -> Array:
 					continue
 				if s.target.k == "paren":
 					s = s.merged({"target": PurrLowerLists.written(s.target)}, true)
+				var kept := PurrLower._place_base(s.target)
+				if kept.k == "name" and _maybe.has(kept.id) and not kept.has("own"):
+					_maybe_assign(s, pad, depth, out)
+					continue
 				if _through(s.target):
 					_assign_through(s, pad, depth, out)
 					continue
@@ -668,6 +672,7 @@ func _block(stmts: Array, depth: int) -> Array:
 	if not stmts.is_empty():
 		_said_of_made(stmts.back(), frame, pad, out)
 		PurrLowerMade.over(self, stmts)
+		_maybes_over(stmts)
 	_frames.pop_back()
 	_ahead = outer_ahead
 	if not stmts.is_empty():
@@ -3366,24 +3371,180 @@ func _in_order(e: Dictionary) -> bool:
 # Why `x == null` asks nothing of a value of this type, and what to write instead: Godot says no of each, and the match has
 # no null for one. "" where it may be null.
 func _never_null(e: Dictionary, type: String) -> String:
-	var holds := type.begins_with("Array[") or type.begins_with("Dictionary[") or type == "String"
-	if not holds and not type.begins_with("Vector") and not type.begins_with("Enum:") and not type in ["int", "float", "bool", "Color", "Quaternion", "PlayerID"]:
+	if not _is_value(type):
 		return ""
 	var said := _place_text(e)
-	var on: Dictionary = e.get("callee", {}) if e.k == "call" else {}
-	if on.get("k", "") == "attr" and on.get("name", "") == "get" and e.args.size() == 1:
-		return "`%s` is never `null` in the match, which gives an empty value where there's none. Use `%s.has(...)`." % [said, _place_text(on.obj)]
-	if holds:
+	if type == "String" or type.ends_with("]"):
 		return "`%s` is %s `%s`, which is never `null`. Use `%s.is_empty()`." % [said, "an" if type[0] == "A" else "a", type, said]
 	if type == "PlayerID":
 		return "`%s` is a player's number, which is never `null`. No player is 0: use `%s == 0`." % [said, said]
 	return "`%s` is %s, which is never `null`. Keep whether it has a value in a `bool` of its own." % [said, _type_said(type)]
 
 
+func _is_value(type: String) -> bool:
+	return type.begins_with("Array[") or type.begins_with("Dictionary[") or type.begins_with("Vector") or type.begins_with("Enum:") \
+		or type in ["String", "int", "float", "bool", "Color", "Quaternion", "PlayerID"]
+
+
+# ---- What a dictionary or an array gives where it has none ----
+
+const _MAY_GIVE_NONE := {"get": 1, "front": 0, "back": 0, "pop_front": 0, "pop_back": 0, "pop_at": 1, "max": 0, "min": 0, "pick_random": 0}
+
+var _maybe := {}   # a local that holds what one of those gave, or null: the type of what it holds. A `T?` in Purr
+
+# `bag.get(3)`, `line.pop_front()`, of a list or a dictionary of values, which is null in Godot where there's none: the call,
+# with the value's type at `gives`. {} for every other expression (a node or a scene has a none of its own)
+func _may_give_none(e: Dictionary) -> Dictionary:
+	var call := PurrLowerLists.written(e)
+	if call.k != "call" or call.callee.k != "attr" or not _MAY_GIVE_NONE.has(call.callee.name):
+		return {}
+	if call.callee.name == "get" and call.args.size() == 2 and PurrLowerLists.written(call.args[1]).k == "null":
+		call = call.merged({"args": [call.args[0]]}, true)
+	if call.args.size() != _MAY_GIVE_NONE[call.callee.name]:
+		return {}
+	var on := PurrLower.parse_generic(_quietly(call.callee.obj)[1])
+	if on.size() != (3 if call.callee.name == "get" else 2) or not on[0] in ["Array", "Dictionary"] or not _is_value(on[-1]):
+		return {}
+	return call.merged({"gives": on[-1]}, true)
+
+
+# The lines that put what such a call gives in the local `into`, a `T?` that has none yet
+func _put_maybe(call: Dictionary, into: String) -> Array:
+	if call.callee.name == "get":
+		var got := expr(call.merged({"maybe": true}))
+		return [] if got[0] == "" else ["%s = %s;" % [into, got[0]]]
+	var list := _receiver(call.callee.obj, call.callee.name)
+	if list[0] == "" or call.callee.name in PurrLower.MUTATING_METHODS and PurrLowerAliases.changes_given(self, call, call.callee.obj, call.callee.name):
+		return []
+	var on := {"k": "data_raw", "text": _once(call.callee.obj, list[0], list[1], "list"), "type": list[1], "line": call.line, "col": call.col}
+	var there := "%s.count > 0" % on.text
+	var args: Array = call.args
+	if not args.is_empty():
+		var at := expr(args[0])
+		if at[0] == "":
+			return []
+		args = [{"k": "data_raw", "text": _once(args[0], at[0], at[1], "at"), "type": at[1], "line": call.line, "col": call.col}]
+		there = "%s >= -%s.count && %s < %s.count" % [args[0].text, on.text, args[0].text, on.text]
+	var got := expr(call.merged({"callee": call.callee.merged({"obj": on}, true), "args": args}, true))
+	return [] if got[0] == "" else ["if (%s) %s = %s;" % [there, into, got[0]]]
+
+
+# `bag.get(3) == null`, `line.pop_front() != null`, and of a local that holds one. [] where `of` is never null, or isn't one
+func _asks_none(e: Dictionary, of: Dictionary) -> Array:
+	of = PurrLowerLists.written(of)
+	if of.k == "name" and _maybe.has(of.id) and not of.has("own"):
+		return ["%s %s null" % [of.id, e.op], "bool"]
+	var call := _may_give_none(of)
+	if call.is_empty():
+		return []
+	if call.callee.name == "get":
+		var got := expr(call.merged({"maybe": true}))
+		return ["", ""] if got[0] == "" else ["%s %s null" % [got[0], e.op], "bool"]
+	if not call.callee.name.begins_with("pop"):
+		var empty := expr(call.merged({"callee": call.callee.merged({"name": "is_empty"}, true)}, true))
+		return ["" if empty[0] == "" else empty[0] if e.op == "==" else "!" + empty[0], "bool"]
+	var taken := _named_once("taken__%d_%d" % [call.line, call.col])
+	var lines := _put_maybe(call, taken)
+	if lines.is_empty():
+		return ["", ""]
+	_ahead.append({"text": "mut %s? %s = null;" % [lower.purr_of_ctx(call.gives), taken], "line": call.line})
+	for line in lines:
+		_ahead.append({"text": line, "line": call.line})
+	_put += 1
+	return ["%s %s null" % [taken, e.op], "bool"]
+
+
+# `var next = line.pop_front()` that a later line asks for null: a `T?`, which the other lines read as its value
+func _maybe_var(s: Dictionary, rest: Array, pad: String, out: Array) -> bool:
+	_maybe.erase(s.name)
+	if s.type != "" or s.value == null or not _asked_for_null(rest, s.name):
+		return false
+	var call := _may_give_none(s.value)
+	if call.is_empty() or PurrLower.by_reference(call.gives):
+		return false
+	var lines := _put_maybe(call, s.name)
+	if lines.is_empty():
+		locals[s.name] = "Failed"
+		return true
+	var purr := lower.purr_of_ctx(call.gives)
+	if lines[0].begins_with(s.name + " = "):
+		out.append({"text": "%s%s%s? %s" % [pad, "mut " if assigned.has(s.name) else "", purr, lines[0]], "line": s.line})
+	else:
+		out.append({"text": "%smut %s? %s = null;" % [pad, purr, s.name], "line": s.line})
+		out.append({"text": pad + lines[0], "line": s.line})
+	_maybe[s.name] = call.gives
+	locals[s.name] = call.gives
+	local_keys[s.name] = "local:%s.%s.%d.%s" % [_scope_cls(), fname, s.line, s.name]
+	if call.gives == "PlayerID":
+		note_nobody(local_keys[s.name], s.name, s.value)
+	renamed[s.name] = s.name + "!"
+	return true
+
+
+# A block is over: the next one's local of the same name is another
+func _maybes_over(stmts: Array) -> void:
+	for s: Dictionary in stmts:
+		if s.k == "var" and _maybe.erase(s.name):
+			renamed.erase(s.name)
+
+
+static func _asked_for_null(code: Variant, name: String) -> bool:
+	if code is Array:
+		return code.any(func(part): return _asked_for_null(part, name))
+	if not code is Dictionary:
+		return false
+	if code.get("k", "") == "binary" and code.op in ["==", "!="]:
+		var sides := [PurrLowerLists.written(code.l), PurrLowerLists.written(code.r)]
+		if sides.any(func(e): return e.k == "null") and sides.any(func(e): return e.k == "name" and e.id == name):
+			return true
+	return code.values().any(func(part): return _asked_for_null(part, name))
+
+
+# `next = line.pop_front()`, `next = null`, `next += 1`, `next.x = 2` of such a local
+func _maybe_assign(s: Dictionary, pad: String, depth: int, out: Array) -> void:
+	var name: String = PurrLower._place_base(s.target).id
+	var type: String = _maybe[name]
+	var value := PurrLowerLists.written(s.value)
+	if s.target.k != "name":
+		var part := _named_once("part__%d_%d" % [s.line, s.col])
+		out.append({"text": "%smut %s %s = %s!;" % [pad, lower.purr_of_ctx(type), part, name], "line": s.line})
+		_maybe.erase(name)
+		renamed[name] = part
+		out.append_array(_block([s], depth))
+		_maybe[name] = type
+		renamed[name] = name + "!"
+		out.append({"text": "%s%s = %s;" % [pad, name, part], "line": s.line})
+		return
+	if s.op == "=" and value.k == "null":
+		out.append({"text": "%s%s = null;" % [pad, name], "line": s.line})
+		return
+	var call := _may_give_none(value) if s.op == "=" else {}
+	if not call.is_empty() and call.gives == type:
+		var lines := _put_maybe(call, name)
+		if not lines.is_empty() and not lines[0].begins_with(name + " = "):
+			lines.push_front("%s = null;" % name)
+		for line in lines:
+			out.append({"text": pad + line, "line": s.line})
+		return
+	if s.op != "=":
+		value = {"k": "binary", "op": s.op.trim_suffix("="), "l": s.target, "r": s.value, "line": s.line, "col": s.col}
+	var v := expr(value)
+	if v[0] == "":
+		return
+	if v[1] != type and not (v[1] in ["int", "float"] and type in ["int", "float"]) and not (type == "PlayerID" and v[1] == "int"):
+		err(s, "PGD0008", "`%s` was given %s and this gives it %s, and in the match it keeps one type." % [name, PurrLowerLists._a(type), PurrLowerLists._a(v[1])])
+		return
+	out.append({"text": "%s%s = %s;" % [pad, name, _as_player_id(v) if type == "PlayerID" and v[1] == "int" else _kept_as(v, type)], "line": s.line})
+
+
 func _binary(e: Dictionary) -> Array:
 	var op: String = {"and": "&&", "or": "||", "&&": "&&", "||": "||"}.get(e.op, e.op)
 	if op == "is" or op == "as":
 		return _is_as(e, op)
+	if op in ["==", "!="] and (PurrLowerLists.written(e.l).k == "null") != (PurrLowerLists.written(e.r).k == "null"):
+		var none := _asks_none(e, e.r if PurrLowerLists.written(e.l).k == "null" else e.l)
+		if not none.is_empty():
+			return none
 	if op in ["==", "!="]:
 		var l_rw: bool = e.l.k == "name" and locals.get(e.l.id, "") == "RewindSpace"
 		var r_rw: bool = e.r.k == "name" and locals.get(e.r.id, "") == "RewindSpace"
@@ -7995,6 +8156,8 @@ func _dict_method(e: Dictionary, recv: String, dict_type: String, name: String, 
 				var rt: String = args[1][1] if v_ctx == "?" else v_ctx
 				return ["(%s.Get(%s) ?? %s)" % [recv, kc, vc], rt]
 			if args.size() == 1:
+				if e.get("maybe", false):   # (a `T?`: _asks_none)
+					return ["%s.Get(%s)" % [recv, key_arg.call(0)], v_ctx]
 				return [("(%s.Get(%s) ?? -1)" if v_ctx == "PackedScene" else "(%s.Get(%s)!)") % [recv, key_arg.call(0)], v_ctx]
 			return _bad_arity(e, "Dictionary.get", 2)
 		"erase":

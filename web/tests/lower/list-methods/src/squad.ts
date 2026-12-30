@@ -65,6 +65,22 @@ export class Squad extends Simulated {
         if (slot !== undefined) this.average += slot.weight;
         const at = this.slots.findIndex(s => s.id === 3);
         if (at >= 0) this.slots[at]!.weight += 1;
+
+        // The last and the first taken out, which an empty list has none of
+        const last = this.scores.pop();
+        if (last === undefined) return;
+        this.average += last;
+        const waited = this.times.shift();
+        if (undefined !== waited && waited > 3) this.average += waited;
+        const spent = this.slots.shift();
+        if (spent != null) {
+            spent.weight -= 1;
+            this.slots.push(spent);
+        }
+        const longest = this.times.pop();
+        this.average += longest ?? 5;
+        const named = this.names.pop();
+        this.said = named ?? "none";
         this.best = { ...this.slots.reduce((a, b) => a.weight > b.weight ? a : b) };
 
         // A function of several lines, that returns early

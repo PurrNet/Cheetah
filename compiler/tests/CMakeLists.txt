@@ -1039,6 +1039,9 @@ if(NOT PURR_TOOLS_ONLY)
     # Colors from text or another color, turns between two directions, vectors by their order (godot/tests/lower/made_values.gd)
     purr_e2e_test(godot_made_values SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/made_values.purr" e2e/godot_made_values.purr
         PACKAGES Godot ${godot_package})
+    # What a dictionary or an array gives where it has none, asked if it's null (godot/tests/lower/none_given.gd)
+    purr_e2e_test(godot_none_given SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/none_given.purr" e2e/godot_none_given.purr
+        PACKAGES Godot ${godot_package})
     # Functions a local keeps, each answer Godot's own (godot/tests/lower/kept.gd and .answers)
     purr_e2e_test(godot_kept SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/kept.purr" e2e/godot_kept.purr
         PACKAGES Godot ${godot_package})

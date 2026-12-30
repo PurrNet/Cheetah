@@ -67,9 +67,8 @@ there, gives the type's zero, and a write past the end does nothing.
 
 In simulated code, `pop()` on an empty list gives the element type's zero. TypeScript still checks the standard
 array signature, so `todo.pop()` on an `i32[]` can have type `i32 | undefined` (`PTS0010` when used as an `i32`).
-Write `const at: i32 = todo.pop()!;` in simulated code. The `!` only affects type checking. If zero is a valid
-item and you need to distinguish an empty list, check `todo.length` before popping. In ordinary JavaScript an
-empty array's `pop()` returns `undefined`.
+Write `const at: i32 = todo.pop()!;` in simulated code. The `!` only affects type checking. Where the list may be
+empty, ask as in JavaScript: `const at = todo.pop(); if (at === undefined) return;`. `shift()` works the same way.
 
 `charAt` past the end of a text gives `""`.
 
