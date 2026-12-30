@@ -2852,6 +2852,7 @@ purr_e2e_test(lists_resize) # Resize: a list sized in one call, a few elements o
 purr_e2e_test(inner_lists) # A list in a list's element or a map's value, handed to a function that changes it, and sorted
 purr_e2e_test(lists_in_place) # A list read where it is written, whose type is its values'
 purr_e2e_test(lists_own) # A function's own lists added to and removed from where they are
+purr_e2e_test(lists_two_names) # One thing by two `mut` names, and a list of it only read
 purr_e2e_test(lists_out SOURCES e2e/lists_out.purr e2e/lists_out_c.c) # `out List<T>`: lists C makes
 purr_e2e_test(resident SOURCES e2e/resident.purr e2e/resident_c.c) # A match singleton's Resident field: a C library's state as the world's pages
 purr_e2e_test(out_params SOURCES e2e/out_params.purr e2e/out_params_c.c) # `out` parameters and arguments, as C#'s
