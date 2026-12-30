@@ -3,6 +3,7 @@
 
 import type { Shared } from "../shared.js";
 import ts from "@typescript/typescript6";
+import { skipOuter } from "./effects.js";
 import {
     animatedClasses,
     parseAnimatorController,
@@ -43,7 +44,7 @@ const GUESSES: ReadonlyMap<string, { readonly purr: NonNullable<SimField["guess"
 const ADDS_UP: ReadonlySet<string> = new Set(["float", "int", "bool", "vec2", "vec3", "int3"]);
 
 /** Where @purrnet/cheetah's own declarations are: what a name of the game's code is checked against. */
-const OWN_FILE = /[\\/]cheetah[\\/](?:dist|src)[\\/](authoring|types|math|physics3d|physics2d|simulation|geometry|chunks|behavior-trees|animator|visibility|navigation|nav-agent|nav-obstacle|avoidance|packets)\.(?:d\.ts|ts)$/;
+export const OWN_FILE = /[\\/]cheetah[\\/](?:dist|src)[\\/](authoring|types|math|physics3d|physics2d|simulation|geometry|chunks|behavior-trees|animator|visibility|navigation|nav-agent|nav-obstacle|avoidance|packets)\.(?:d\.ts|ts)$/;
 
 /** Whether `node` is in a file of the game's own. */
 function isGames(node: ts.Node): boolean {
@@ -72,7 +73,7 @@ export function ownName(checker: ts.TypeChecker, symbol: ts.Symbol | undefined):
 
 /** Whether holdsSimulated may find something in a file of this text. */
 export function mayHoldSimulated(text: string): boolean {
-    return SIMULATED_TEXT.test(text) || /\bextends\b|@\w/.test(text);
+    return SIMULATED_TEXT.test(text) || /\bextends\b|@\s*[\w(/]/.test(text);
 }
 
 /** A file's text names what the lowering reads: a base of the framework's, a defined entity or an animator controller. */
@@ -109,16 +110,27 @@ const HEARD = ["Spawned", "Destroyed", "PlayerJoined", "PlayerLeft", "Shown", "H
 /** What this machine alone hears: it starts or stops showing an entity. */
 const SHOWN = ["Shown", "Hidden"];
 
-/** What @purrnet/cheetah calls a decorator, whatever name the file imported it by, or undefined for one of anything else. */
+/** The function a decorator is, `on` of `@(on)(Events.Started)`, and its call where it's handed something. */
+function decoratorOf(decorator: ts.Decorator): { callee: ts.Expression; call: ts.CallExpression | null } {
+    const expression = skipOuter(decorator.expression);
+    return ts.isCallExpression(expression) ? { callee: skipOuter(expression.expression), call: expression } : { callee: expression, call: null };
+}
+
+/** What @purrnet/cheetah calls a decorator, whatever name the file has for it, or undefined for one of anything else. */
 function markOf(checker: ts.TypeChecker, decorator: ts.Decorator): string | undefined {
-    const expression = decorator.expression;
-    return ownName(checker, checker.getSymbolAtLocation(ts.isCallExpression(expression) ? expression.expression : expression));
+    const own = (node: ts.Node | undefined) => node && ownName(checker, checker.getSymbolAtLocation(node));
+    const known = own(decoratorOf(decorator).callee);
+    if (known) return known;
+    const is = checker.getResolvedSignature(decorator)?.declaration; // `const tick = simulate; ... @tick`
+    return is && ts.isFunctionDeclaration(is) ? own(is.name) : undefined;
 }
 
 /** A decorator of @purrnet/cheetah's on a member: its name, and what it's handed. */
 interface Mark {
     readonly name: string;
     readonly node: ts.Decorator;
+    /** Whether it has parentheses after it. */
+    readonly called: boolean;
     readonly args: readonly ts.Expression[];
 }
 
@@ -1899,8 +1911,7 @@ export class Classes {
     private decorators(node: ts.HasDecorators): Mark[] {
         const out: Mark[] = [];
         for (const d of ts.getDecorators(node) ?? []) {
-            const call = ts.isCallExpression(d.expression) ? d.expression : null;
-            const callee = call ? call.expression : d.expression;
+            const { callee, call } = decoratorOf(d);
             const name = ownName(this.checker, this.checker.getSymbolAtLocation(callee));
             if (!name && ts.isIdentifier(callee) && callee.text === "dontPredict") {
                 this.problems.push(problemAt("PTS0004", d, "@dontPredict is now @dontExtrapolate. Rename it here and in the import."));
@@ -1911,7 +1922,7 @@ export class Classes {
                     "@viewCall, @local, @position, @rotation, @matchResult, @verified, @after, @before and @worker; an input's fields @absolute, @dontExtrapolate, @accumulate and @precision."));
                 continue;
             }
-            out.push({ name, node: d, args: call ? call.arguments : [] });
+            out.push({ name, node: d, called: !!call, args: call ? call.arguments : [] });
         }
         return out;
     }
@@ -1930,7 +1941,7 @@ export class Classes {
             return;
         }
         const pose = marks.find(m => m.name === "position" || m.name === "rotation");
-        if (pose && (marks.length !== 1 || ts.isCallExpression(pose.node.expression) || cls.kind === "input")) {
+        if (pose && (marks.length !== 1 || pose.called || cls.kind === "input")) {
             this.problems.push(problemAt("PTS0004", pose.node, `Use @${pose.name} alone, without parentheses, on a simulated field`));
             return;
         }
@@ -1944,7 +1955,7 @@ export class Classes {
                     `${first.name === "accumulate" ? "that each sim.setInput adds to one until a tick takes it" : "what a late player's guessed input does with one"}. Remove it from ${name}.`));
                 return;
             }
-            if (ts.isCallExpression(first.node.expression)) {
+            if (first.called) {
                 this.problems.push(problemAt("PTS0004", first.node, `@${first.name} takes nothing. Write @${first.name} ${name} without parentheses.`));
                 return;
             }
@@ -1974,7 +1985,7 @@ export class Classes {
         const result = marks.find(m => m.name === "matchResult");
         if (result) {
             const why = cls.kind === "input" ? `An input is one player's, and the result is the match's. Move ${name} to a class that extends Simulated.`
-                : marks.length !== 1 || ts.isCallExpression(result.node.expression) ? "Use @matchResult alone, without parentheses, on a static field."
+                : marks.length !== 1 || result.called ? "Use @matchResult alone, without parentheses, on a static field."
                 : !isStatic ? `Every ${cls.name} has its own ${name}, and a match has one result. Make it static: @matchResult static ${name}.`
                 : null;
             if (why) {
@@ -2545,7 +2556,7 @@ export class Classes {
                 // @viewCall, or @viewCall({ verified: true }): the option View(...) takes
                 kind = "viewCall";
                 const options = mark.args[0];
-                if (ts.isCallExpression(mark.node.expression)) {
+                if (mark.called) {
                     const property = mark.args.length === 1 && ts.isObjectLiteralExpression(options!) && options.properties.length === 1
                         ? options.properties[0]! : null;
                     const value = property && ts.isPropertyAssignment(property) && ts.isIdentifier(property.name)
@@ -2560,7 +2571,7 @@ export class Classes {
             }
             case "native":
                 kind = "native";
-                if (!isStatic || isAsync || ts.isCallExpression(mark.node.expression)) {
+                if (!isStatic || isAsync || mark.called) {
                     this.problems.push(problemAt("PTS0004", mark.node, "Use @native on a synchronous static method, e.g. @native static scale(xs: Float32Array)."));
                     return;
                 }
@@ -2568,7 +2579,7 @@ export class Classes {
             case "worker": {
                 // @worker, or @worker({ priority: "background" }): the priority of its calls that say none
                 kind = "worker";
-                if (ts.isCallExpression(mark.node.expression)) {
+                if (mark.called) {
                     const options = mark.args[0];
                     const property = mark.args.length === 1 && ts.isObjectLiteralExpression(options!) && options.properties.length === 1
                         ? options.properties[0]! : null;
