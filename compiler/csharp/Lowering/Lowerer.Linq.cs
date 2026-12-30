@@ -873,7 +873,7 @@ namespace PurrNet.Cheetah.CSharp
             else if (rows != null)
             {
                 var type = (model.GetSymbolInfo(rows).Symbol as IMethodSymbol)?.TypeArguments[0] as INamedTypeSymbol;
-                var query = type == null ? null : code.Queries.FirstOrDefault(q => q.Tag == null && Same(q.Type, type) && q.Inactive == FindsInactive(rows, model));
+                var query = type == null ? null : code.Queries.FirstOrDefault(q => q.Tag == null && Same(q.Type, type) && q.Inactive == FindsInactive(rows, model) && !q.Owned);
                 if (query == null)
                 {
                     RefuseAt(rows, "PCS0525", $"`FindAll<{type?.Name}>()` needs a class that derives from SimulatedIdentity, and `{type?.Name}` doesn't.");
