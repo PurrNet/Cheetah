@@ -1,0 +1,209 @@
+// Which types of objects are in the store (compiler/src/mentions.h). A comment on a line says which it puts there, and how;
+// nothing else is. Each class is mentioned in the ways its name says, and the classes named On stay plain values.
+using Pocket;
+
+scene Main { }
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(On { made = OnMade { n = 1 }, inner = OnInner { mods = [OnMod { }] } }, Off, Ends, Other, Whole, Asked, Held);
+    Spawn(Crate, Boxed { one = OnSpawned { n = 2 } });
+}
+
+// ---- On the list
+
+struct OnMade { int n; }
+struct OnMod { int n; List<OnNumber> marks; }
+struct OnInner { int n; OnMod mod; List<OnMod> mods; }
+struct OnKey { int n; }
+struct OnLater { int n; }
+struct OnSpawned { int n; }
+struct OnSent { int n; }
+struct OnGlobal { int n; List<OnGlobalMod> mods; }
+struct OnGlobalMod { int n; }
+struct OnEdited { int n; }
+struct OnOwn { int n; }
+struct OnTried { int n; }
+struct OnRow { int n; OnInRow item; } // (A plain value: the last line says so)
+struct OnInRow { int n; }
+enum OnNumber { A, B }
+
+singleton Global { OnGlobal g; }
+component Boxed { OnSpawned one; }
+prefab Crate { Boxed { one = OnSpawned { n = 1 } }; }
+event Sent { OnSent one; }
+
+component On
+{
+    OnMade made;
+    OnMade? maybe;
+    OnInner inner;
+    List<OnInner> inners;
+    Map<int, OnKey> keyed;
+    Map<int, OnLater> later;
+    List<OnOwn> own;
+    OnTried? tried;
+    OnRow row;
+    int n;
+    Entity other;
+
+    mut void Grow()
+    {
+        own.Add(OnOwn { n = own.count });
+        own[0].n += 1;
+        n++;
+    }
+}
+
+[Tick]
+system On_Run(mut On c, mut Global global, mut World world)
+{
+    // 1. Made on the spot
+    c.made = OnMade { n = c.made.n + 1 };
+    c.maybe = OnMade { };
+    c.maybe = null;
+    c.inners = [OnInner { mods = [OnMod { marks = [OnNumber.A] }] }, OnInner { }];
+    c.inners.Add(OnInner { mod = OnMod { n = 3 } });
+    c.inners.Insert(0, OnInner { });
+    c.keyed = [];
+    c.keyed[1] = OnKey { n = 1 };
+    c.row = OnRow { item = OnInRow { n = 1 } };
+    Send(Sent { one = OnSent { n = 1 } });
+
+    // 2. A step of a path from a component or a singleton
+    c.inners[0].mods.Add(OnMod { });
+    c.inners[0].mods[0].n += c.inner.mods.count + c.made.n;
+    c.inners[c.n % 2].mod.marks.Clear();
+    c.inners.RemoveAt(1);
+    if (c.keyed.Has(1)) c.keyed[1].n = 2;
+    c.later.Clear();
+    c.n = c.tried!.n;
+    c.row.item.n = c.row.n;
+    global.g.mods.Add(OnGlobalMod { });
+    global.g.mods[0].n = global.g.n;
+    world.Edit<Ends>(c.other, there) { there.edited.n += c.made.n; }
+
+    // 3. A call in a line of its own, or in one that no path goes through
+    c.Grow();
+    c.n = Count(c.n);
+    Off_Grow(c);
+}
+int Count(int n) { return n + 1; }
+void Off_Grow(mut On c) { c.made.n += 1; }
+
+// ---- Not on it
+
+struct Local { int n; }
+struct Named { int n; }
+struct Looped { int n; }
+struct Taken { int n; }
+struct Given { int n; }
+struct Handed { int n; }
+struct Method { int n; mut void Add() { n += 1; } } // Method: method, call
+struct Again { int n; }
+struct Put { int n; }
+struct Compared { int n; }
+struct Copied { int n; }
+struct CopiedIn { int n; }
+struct Picked { int n; }
+struct Fixed { int n; }
+struct Heard { int n; }
+struct Called { int n; }
+struct Stepped { int n; }
+struct Removed { int n; }
+struct Awaited { int n; }
+struct Holds { int n; ByValue item; } // (A plain value)
+struct ByValue { int n; }
+struct InCopy { int n; }
+struct InMethod { int n; }
+struct OfWhole { int n; }
+struct Seen { int n; }
+
+const List<Fixed> FIXED = [Fixed { n = 1 }];
+event Told { Heard one; }
+
+component Off
+{
+    Local local;
+    Named named;
+    List<Looped> looped;
+    Taken taken;
+    Given given;
+    Handed handed;
+    Method method;
+    Again again;
+    List<Again> more;
+    Put a;
+    Put b;
+    Compared? compared;
+    List<Copied> copied;
+    CopiedIn copiedIn;
+    Picked p;
+    Picked q;
+    List<Called> called;
+    List<Stepped> stepped;
+    List<Removed> removed;
+    List<string> texts;
+    Holds holds;
+    int n;
+    bool on;
+}
+component Ends { OnEdited edited; }
+component Other
+{
+    InCopy one;
+    int n;
+}
+component Whole { OfWhole one; }
+component Asked
+{
+    InMethod one;
+    int Read() { return one.n; } // (It has a copy of the component)
+}
+
+Taken Take(int n) { return Taken { n = n }; } // Taken: result, kept, call
+void Give(Given one) { Debug.Log($"{one.n}"); } // Given: parameter, argument, elsewhere, call
+void Hand(mut Off c, Handed one) { c.n = 1; } // Handed: parameter, argument, call
+void Read(Other other) { Debug.Log($"{other.n}"); }
+int Next(mut Off c) { c.n += 1; return c.n; }
+
+[Tick]
+system Off_Run(mut Off c, Other other)
+{
+    mut var l = c.local; // Local: local, elsewhere
+    l.n += 1;
+    c.n = l.n;
+    c.named = Named { };
+    Named made = Named { }; // Named: local, elsewhere
+    c.n += made.n;
+    foreach (var one in c.looped) c.n += one.n; // Looped: loop, elsewhere; List<Looped>: loop
+    c.taken = Take(1);
+    Give(c.given);
+    Hand(c, c.handed);
+    c.method.Add();
+    c.more.Add(c.again); // Again: kept
+    c.a = c.b; // Put: kept
+    if (c.compared == null) c.n += 1; // Compared: compared
+    c.copied = c.copied.Copy(); // List<Copied>: kept; Copied: copied
+    c.copiedIn = c.copiedIn.Copy(); // CopiedIn: kept
+    c.p = c.on ? c.q : Picked { }; // Picked: kept, other
+    c.n = FIXED[0].n; // List<Fixed>: elsewhere; Fixed: elsewhere
+    c.called[0].n = Next(c); // List<Called>: call; Called: call
+    c.stepped[c.n++].n = 1; // List<Stepped>: call; Stepped: call
+    c.removed[0].n = c.texts.Remove("a") ? 1 : 2; // List<Removed>: call; Removed: call; List<string>: call
+    mut var holds = c.holds; // ByValue: local, elsewhere
+    holds.item.n = 1;
+    c.n = holds.n;
+    Read(other); // InCopy: argument
+    Send(Told { });
+}
+
+[Tick]
+system Whole_Run(Whole c, query (Asked asked) all)
+{
+    var copy = c; // OfWhole: local, call
+    foreach (var row in all) Debug.Log($"{row.asked.Read()} {copy.one.n}"); // InMethod: method
+}
+[Tick]
+system Held_Run(mut Held held) { held.n = Pocket.Count(held); } // (A package's component: a copy of it has no object in it)
+event(Told told) Told_Heard() { Debug.Log($"{told.one.n}"); } // Heard: parameter, elsewhere
+// plain values: OnRow,Holds

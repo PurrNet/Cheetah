@@ -1,0 +1,9 @@
+// What mentions.purr has from a package: its lists are values, so a copy of the component is no second name for one
+namespace Pocket;
+
+component Held
+{
+    List<long> kept;
+    int n;
+}
+int Count(Held held) { return held.kept.count; }

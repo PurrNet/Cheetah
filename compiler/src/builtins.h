@@ -92,50 +92,6 @@ type resolve_builtin_member(str owner, expr *e);
 const char *builtin_function_owner(str name);
 
 // ---------------------------------------------------------------------------
-// The methods of lists, of maps and sets, and of grids
-//
-// The checker takes a call by its row here, and what the call does with the list and with what it's handed is said by the
-// same row, for every pass that asks. (A list's methods with a block, `items.Any(one) { ... }`, are written out as the
-// statements they run, list_blocks.inc, and Sort's block is the call's own.)
-
-typedef struct list_method {
-    const char *name;
-    const char *form;
-    int argc;
-    bool index;    // The first argument is an index
-    bool element;  // The last argument is an element: where the method changes the list and doesn't compare, the list keeps it
-    bool changes;  // The list
-    bool compares; // Its elements, with '=='
-    type_kind result;
-} list_method;
-
-typedef struct map_method {
-    const char *name;
-    const char *form;
-    bool set_only;
-    bool map_only;
-    bool key;     // Takes a key
-    bool changes; // The map or the set
-    type_kind result; // TY_OPTIONAL: the value under the key. TryGet's `out` is that too
-} map_method;
-
-typedef struct grid_method {
-    const char *name;
-    bool changes; // The grid
-    bool copies;  // Gives a grid of its own with the same cells
-} grid_method;
-
-extern const list_method list_methods[];
-extern const map_method map_methods[];
-extern const grid_method grid_methods[];
-extern const int list_methods_count, map_methods_count, grid_methods_count;
-
-// NULL where there is no such method
-const list_method *list_method_named(str name);
-const map_method *map_method_named(str name);
-const grid_method *grid_method_named(str name);
-
-// ---------------------------------------------------------------------------
 // For editors (the language server)
 
 typedef struct builtin_member {

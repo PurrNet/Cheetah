@@ -11,7 +11,7 @@
 #include "lexer.h"
 #include "graph.h"
 #include "packages.h"
-#include "sharing.h"
+#include "mentions.h"
 
 static void usage(void)
 {
@@ -416,7 +416,7 @@ static int compile_main(const int argc, char **argv)
             opts.no_loop_indexes = true;
         } else if (strcmp(argv[i], "--no-call-merging") == 0) { // Hidden: for differential tests and benchmarks
             opts.no_call_merging = true;
-        } else if (strcmp(argv[i], "--sharing") == 0 && i + 1 < argc) { // Hidden: which places keep objects nobody else keeps
+        } else if (strcmp(argv[i], "--sharing") == 0 && i + 1 < argc) { // Hidden: which types' objects are in the store, and why
             sharing.out = argv[++i];
             opts.sharing = &sharing;
         } else if (strcmp(argv[i], "--sharing-values") == 0 && i + 1 < argc) { // ...and the structs that are plain values, `Row,Cell`
