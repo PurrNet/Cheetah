@@ -880,6 +880,9 @@ namespace PurrNet.Cheetah.CSharp
                     if (RootOf(access.Expression) is ILocalSymbol under)
                         mutableLocals.Add(under);
                 }
+                else if (call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol grows && IsBuilder(grows.ContainingType) && Changes(grows)
+                    && Strip(on.Expression) is IdentifierNameSyntax given && model.GetSymbolInfo(given).Symbol is IParameterSymbol { RefKind: RefKind.None } text && Same(text.ContainingSymbol, model.GetDeclaredSymbol(body)))
+                    Report(call, "PCS0015", $"`{text.Name}` is read-only here. Take it as `ref StringBuilder {text.Name}`, and give it with `ref`, to add to the caller's text.");
             }
         }
 
