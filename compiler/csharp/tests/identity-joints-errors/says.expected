@@ -3,6 +3,8 @@
 
 PCS0533 `shown` can't be set from the Inspector yet. Make it private or [NonSerialized], and set it in `Awake`: `shown = GetComponent<PurrHingeJoint>();`.
 PCS0504 Check a joint against null instead: `var joint = GetComponent<PurrHingeJoint>(); if (joint != null) ...`
+PCS0504 `GetComponents<PurrHingeJoint>()` isn't supported for joints. `GetComponent<PurrHingeJoint>()` finds the first one. Once you destroy that, it finds the next one a tick later.
+PCS0510 `PurrHingeJoint` can only be found on one object. Use `GetComponent<PurrHingeJoint>()` or `other.GetComponent<PurrHingeJoint>()`.
 PCS0533 `PurrConfigurableJoint` can't be added during a match. Add it in the Inspector, or spawn a prefab that has it.
 PCS0533 Set `joint` right after its `AddComponent`, before any other line: `var joint = gameObject.AddComponent<PurrHingeJoint>(); joint.connectedBody = body; joint.anchor = ...;`
 PCS0533 `PurrHingeJoint.extendedLimits` isn't supported in simulated physics. Hinge limits stop at 178 degrees either way.
