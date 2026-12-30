@@ -53,7 +53,8 @@ function make(seed) {
         }
         return out;
     }
-    const place = (env, t, mut) => { const inList = p => p.k === "at" || (p.k === "mods" && inList(p.of)); const all = places(env, t).filter(p => (!mut || p.mut) && (mut !== "handed" || !inList(p))); if (!all.length) return null; const locals = all.filter(p => p.k === "var"); return locals.length && rnd(2) ? pick(locals) : pick(all); };
+    const inList = p => p.k === "at" || (p.k === "mods" && inList(p.of));
+    const place = (env, t, mut) => { const all = places(env, t).filter(p => (!mut || p.mut) && (mut !== "handed" || !inList(p))); if (!all.length) return null; const locals = all.filter(p => p.k === "var"); return locals.length && rnd(2) ? pick(locals) : pick(all); };
     // Whether it may be a parameter that is only read, or what's in one: what changes those is handed them by `mut`
     const read = e => !!e?.read || (e?.k === "either" && (read(e.a) || read(e.b))) || (e?.k === "mine" && read(e.of));
     const cond = env => (env.loop && rnd(2) ? { k: "turn", id: env.loop, n: rnd(2) } : { k: "flag", n: rnd(4), c: env.c });
@@ -62,12 +63,12 @@ function make(seed) {
         if (t === "I" || t === "V") return { k: "item", t, n: rnd(9), mods: rnd(3) || depth > 1 ? fresh(env, "L", 9) : expr(env, "L", depth + 1) };
         return { k: "objs", t, items: Array.from({ length: rnd(3) }, () => fresh(env, inner[t], 9)) }; // (A map's keys are 0 on)
     }
-    function call(env, t) {
-        const able = fns.filter(f => (t === undefined || f.ret === t) && (!f.c || env.c === true));
+    function call(env, t, one) {
+        const able = one ? [one] : fns.filter(f => (t === undefined || f.ret === t) && (!f.c || env.c === true));
         if (!able.length) return null;
         const f = pick(able), args = [];
         for (const p of f.params) {
-            const twin = rnd(3) === 0 && args.find((a, i) => f.params[i].t === p.t && (!p.mut || f.params[i].mut)); // The same one twice
+            const twin = rnd(2) && args.find((a, i) => f.params[i].t === p.t && (!p.mut || f.params[i].mut)); // The same one twice
             const a = twin || (p.mut ? place(env, p.t, "handed") : expr(env, p.t, 1));
             if (!a) return null;
             args.push(a);
@@ -86,7 +87,7 @@ function make(seed) {
     const type = () => pick(["L", "L", "L", "I", "I", "I", "I", "LI", "LL", "MI", "V", "V", "LV"]);
     const ofItem = p => (p.k === "mods" && p.of.t === "I") || p.t === "I";
     function edit(env) {
-        const t = pick(["L", "L", "I", "I", "I", "V"]), p = place(env, t, t === "V" ? "handed" : true);
+        const t = pick(["L", "L", "I", "I", "I", "V"]), p = place(env, t, true);
         if (!p || (calm && ofItem(p) && rnd(40))) return null;
         return t === "L" ? { k: "push", of: p, n: rnd(9) } : { k: "bump", of: p, n: rnd(9) + 1 };
     }
@@ -170,14 +171,36 @@ function make(seed) {
         fns.push({ name: "F" + i, params: [p], c: false, ret: env.ret, body });
     }
     if (calm && rnd(2)) taker(count);
+    // Handed one object by two ways, or it and what's in it: changes it by one of them and uses it by the other
+    const pairs = [];
+    function pair(i) {
+        const t = pick(["LV", "LV", "LI", "LL", "MI", "I", "L", "V"]), one = pick(places({ vars: [], c: true }, t).filter(p => !inList(p))), whole = rnd(3) === 0;
+        const under = places({ vars: [{ id: "x", t, mut: true }] }, inner[t] ?? t).filter(p => p.k !== "var");
+        const put = p => (p.k === "var" ? one : { ...p, of: put(p.of), mut: true, read: false }), two = under.length && rnd(3) === 0 ? put(pick(under)) : one;
+        const param = (t, mut) => ({ id: "p" + names++, t, mut, read: !mut, param: true });
+        const a = param(t, true), b = param(two.t, !inList(two) && rnd(3) === 0), ways = [{ vars: whole ? [] : [a], c: whole }, { vars: [b], c: false }], body = [];
+        for (let k = 3 + rnd(4); k > 0; k--) {
+            const env = ways[rnd(2)], s = rnd(3) ? (env.vars.some(v => v.read) ? { k: "say", of: place(env, pick(["L", "I", "V", b.t])) } : rnd(4) ? stmt(env, 1) : lines(env))
+                : { k: "say", of: place(ways[1], pick(["L", "I", "V", b.t])) };
+            for (const l of [s].flat()) if (l && (l.k !== "say" || (l.of && l.of.t !== "MI"))) body.push(l);
+        }
+        const f = { name: "F" + i, params: whole ? [b] : [a, b], c: whole, ret: null, body };
+        fns.push(f);
+        pairs.push({ k: "do", c: { k: "call", f, args: whole ? [two] : [one, two], t: null } });
+    }
     for (let i = 0; i < count; i++) {
-        const ret = rnd(3) ? type() : null, params = Array.from({ length: small ? 1 + rnd(2) : rnd(3) }, () => ({ id: "p" + names++, t: type(), mut: rnd(3) > 0, param: true })).map(p => ({ ...p, read: !p.mut }));
+        const ret = rnd(3) ? type() : null, params = [];
+        for (let k = small ? 1 + rnd(2) : rnd(4); k > 0; k--) { // (Two of one type may be handed the same one)
+            const mut = rnd(3) > 0;
+            params.push({ id: "p" + names++, t: params.length && rnd(2) ? pick(params).t : type(), mut, read: !mut, param: true });
+        }
         const c = [false, true, true, "given"][rnd(4)], env = { vars: [...params], c, ret };
         const body = [];
         for (let k = small ? rnd(3) : 1 + rnd(4); k > 0; k--) { const s = rnd(5) ? stmt(env, 0) : lines(env); if (s) body.push(...[s].flat()); }
         if (ret) body.push({ k: "return", v: expr(env, ret) });
         fns.push({ name: "F" + i, params, c, ret, body });
     }
+    for (let k = rnd(3); k > 0; k--) pair(fns.length);
     const env = { vars: [], c: true };
     const main = [];
     for (const [f, t] of Object.entries(FIELDS)) if (rnd(8)) {
@@ -188,6 +211,8 @@ function make(seed) {
     const bag = { k: "field", f: "bag", t: "LI", mut: true };
     if (calm && main.some(s => s.into.f === "bag")) for (const f of ["bag", "chest"]) if (rnd(2)) main.push({ k: "add", of: { ...bag, f }, v: { k: "at", of: bag, i: 0, t: "I", mut: true } });
     for (let k = small ? 1 + rnd(3) : 4 + rnd(8); k > 0; k--) { const s = rnd(small ? 2 : 5) ? stmt(env, 0) : lines(env); if (s) main.push(...[s].flat()); }
+    main.splice(main.length - rnd(2) || 0, 0, ...pairs);
+    for (const f of fns) if (rnd(3) === 0) { const c = call({ vars: [], c: true }, f.ret, f); if (c) main.splice(-rnd(3) || main.length, 0, { k: "do", c }); }
     return { fns, main };
 }
 
@@ -229,7 +254,8 @@ function text({ fns, main }) {
         case "for": return `${pad}for (int ${s.id} = 0; ${s.id} < 2; ${s.id}++)\n${pad}{\n${lines(s.body, pad + "    ")}${pad}}\n`;
         case "each": return `${pad}foreach (var ${s.id} in ${x(s.of)})\n${pad}{\n${lines(s.body, pad + "    ")}${pad}}\n`;
         case "do": return `${pad}${x(s.c)};\n`;
-        case "say": return s.of.t === "LI" ? `${pad}foreach (var q in ${x(s.of)}) Debug.Log($"{q.n} {q.mods.count}");\n` : `${pad}Debug.Log($"{${x(s.of)}.${s.of.t === "I" || s.of.t === "V" ? "n" : "count"}}");\n${s.of.t === "I" || s.of.t === "V" ? `${pad}Debug.Log($"{${x(s.of)}.mods.count}");\n` : ""}`;
+        case "say": return s.of.t === "LI" || s.of.t === "LV" ? `${pad}foreach (var q in ${x(s.of)}) Debug.Log($"{q.n} {q.mods.count}");\n`
+            : s.of.t === "LL" ? `${pad}foreach (var q in ${x(s.of)}) Debug.Log($"{q.count}");\n` : `${pad}Debug.Log($"{${x(s.of)}.${s.of.t === "I" || s.of.t === "V" ? "n" : "count"}}");\n${s.of.t === "I" || s.of.t === "V" ? `${pad}Debug.Log($"{${x(s.of)}.mods.count}");\n` : ""}`;
         case "return": return `${pad}return ${x(s.v)};\n`;
         }
     };
@@ -454,7 +480,7 @@ function play({ fns, main }, flag, twice, does) {
     if (!option("purrc") || !work) throw Error("--purrc and --work are needed: see the top of this file");
     mkdirSync(work, { recursive: true });
     const seeds = Array.from({ length: count }, (_, i) => from + i);
-    let flips = 0, seen = 0, refused = 0, whole = 0, wrong = 0, provedPlaces = 0, allPlaces = 0, copied = 0, told = 0; const why = new Map(), bad = [];
+    let flips = 0, seen = 0, refused = 0, whole = 0, wrong = 0, provedPlaces = 0, allPlaces = 0, copied = 0; const why = new Map(), bad = [];
     // Many in one game, each with names of its own
     const PER = 50, games = [];
     for (let i = 0; i < seeds.length; i += PER) games.push(seeds.slice(i, i + PER));
@@ -469,8 +495,6 @@ function play({ fns, main }, flag, twice, does) {
         for (const q of [...r.said.locals, ...r.said.params]) kept.set(q.name + q.path, q.twice);
         for (const q of [...r.said.places, ...r.said.locals]) if (q.copied) kept.set(q.type + " is plain", true), copied++;
         for (const q of r.said.places) { allPlaces++; if (!q.twice) provedPlaces++; }
-        // A plain value that has two names for a line is told, and is another matter: no store keeps those
-        const apart = new Set(r.said.plain.flatMap(q => q.why.map(w => +w.code.split("_").pop())));
         const at = new Map(), lines = new Map(); // What it says of each line's locals
         game.split("\n").forEach((l, i) => { const id = /\/\/@(\S+)$/.exec(l)?.[1]; if (id) at.set(id, i + 1); });
         for (const l of r.said.lines) lines.set(l.line + l.name, [...(lines.get(l.line + l.name) ?? []), l.does, ...(l.follows ? ["follows"] : [])]);
@@ -487,13 +511,12 @@ function play({ fns, main }, flag, twice, does) {
                 const a = play(p, flag), b = play(p, flag, of, does);
                 if (a.ended) whole++;
                 const same = a.ended ? a.out.join() === b.out.join() : a.out.every((l, i) => l === b.out[i]) && !b.out.some(l => l[0] === "!");
-                if (!same && apart.has(seed)) { told++; break; }
                 if (!same) { wrong++; bad.push({ seed, flag, a: a.out, b: b.out }); break; }
             }
         }
     };
     await Promise.all(Array.from({ length: 4 }, async () => { while (games.length) await one(games.shift()); }));
-    console.log(`${count} programs, ${refused} refused by purrc, ${whole} runs to the end, ${provedPlaces} of ${allPlaces} places proved, ${copied} by a class nothing changes, ${told} with a plain value of two names, ${wrong} wrong: ${bad.slice(0, 12).map(b => b.seed + "/" + b.flag).join(" ")}`);
+    console.log(`${count} programs, ${refused} refused by purrc, ${whole} runs to the end, ${provedPlaces} of ${allPlaces} places proved, ${copied} by a class nothing changes, ${wrong} wrong: ${bad.slice(0, 12).map(b => b.seed + "/" + b.flag).join(" ")}`);
     if (flips) console.log(`${flips} places taken for proved: ${seen} give another answer`);
     for (const [m, [n, seed]] of [...why].sort((a, b) => b[1][0] - a[1][0]).slice(0, 8)) console.log(`  ${n} ${m} (${seed})`);
     if (bad[0]) { bad.sort((x, y) => text(make(x.seed)).length - text(make(y.seed)).length); const b = bad[0]; console.log(b.seed, b.flag, "\n as it means:", b.a.join(" | "), "\n as proved:  ", b.b.join(" | ")); }

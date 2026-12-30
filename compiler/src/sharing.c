@@ -2209,6 +2209,13 @@ static void two_names(ctx *c, const code *f, const int fn, const handed h, const
     }
 }
 
+// A plain value in a list is part of the list: it's that which has another name
+static int object_at(const sharing *s, int id)
+{
+    while (s->places.items[id]->kind == P_INSIDE && !is_object(s, s->places.items[id]->type)) id = s->places.items[id]->of;
+    return id;
+}
+
 // What the call uses of what it was handed after something else was put there
 static void late_uses(ctx *c, const code *f, const int fn, const handed h, const loc at)
 {
@@ -2220,11 +2227,17 @@ static void late_uses(ctx *c, const code *f, const int fn, const handed h, const
         for (int a = 0; a < in.count; a++) for (int b = 0; b < put.count; b++) {
             const bool met = first(s, in.items[a]) == first(s, put.items[b]);
             for (int k = 0; k < used.count; k++) {
-                place *const q = place_at(s, used.items[k]);
-                if (!met) used_late(c, in.items[a], put.items[b], used.items[k]);
-                else if (q->settled) {
-                    twice(s, used.items[k], because(c, F_CALL, at), 0);
-                    if (place_at(s, in.items[a])->settled && p->kind != P_WHOLE) twice(s, in.items[a], because(c, F_CALL, at), 0); // (Or what's handed is a copy of it, with what it held)
+                const int on = object_at(s, used.items[k]);
+                place *const q = place_at(s, on);
+                if (!met) {
+                    used_late(c, in.items[a], put.items[b], used.items[k]);
+                    continue;
+                }
+                const int of = object_at(s, in.items[a]);
+                if (of != in.items[a]) twice(s, of, because(c, F_CALL, at), 0);
+                if (q->settled) {
+                    twice(s, on, because(c, F_CALL, at), 0);
+                    if (of == in.items[a] && place_at(s, of)->settled && p->kind != P_WHOLE) twice(s, in.items[a], because(c, F_CALL, at), 0); // (Or what's handed is a copy of it, with what it held)
                 } else add_reason(s, q, because(c, F_CALL, at));
             }
         }
@@ -2322,6 +2335,14 @@ static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
             late_now(c, &seen);
             for (int k = 0; k < to.count; k++) for (int n = 0; n < late.count; n++) {
                 if (first(s, late.items[n]) == first(s, to.items[k])) twice(s, to.items[k], because(c, F_CALL, e->at), 0);
+            }
+        }
+        if (x->does & READS && through >= 0 && h.v[through].copy) { // What's in the copy, changed since that was made
+            const val *v = &h.v[through];
+            for (int k = 0; k < to.count; k++) {
+                bool changed = v->all_stale;
+                for (int n = 0; n < v->stale.count && !changed; n++) changed = first(s, v->stale.items[n]) == first(s, to.items[k]);
+                if (changed) twice(s, to.items[k], because(c, v->all_stale ? F_WAITED : F_COPIED, e->at), 0);
             }
         }
         if (x->does & (EDITS | REPLACES | GROWS) && through >= 0 && h.v[through].copy) all_twice(s, to, because(c, h.v[through].given ? F_GIVEN : F_THROUGH, e->at)); // (It's the copy that would change)

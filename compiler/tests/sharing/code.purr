@@ -8,6 +8,7 @@ event(EarlySpawned) Setup(with Main)
     List<int> shared = [1];
     Spawn(Made { a = shared });
     Spawn(Twin { a = [1] }, Holder);
+    Spawn(Dices, Hands);
 }
 
 struct Slot
@@ -82,6 +83,48 @@ event(Spawned) Pairs_Run(mut Pairs c)
     c.b = c.a;
     mut var p = c.a;
     p.xs.Add(2);
+}
+
+// A list of plain values is one object with all that's in them: read by one name after another changed a number there
+struct Dice
+{
+    int n;
+    List<int> xs; // nobody's
+}
+component Dices
+{
+    List<Dice> all; // call
+    List<Dice> before; // nobody's
+}
+void Dices_Turn(mut Dices c, List<Dice> all)
+{
+    c.all[0].n = 3;
+    Debug.Log($"{all[0].n}");
+}
+void Dices_Read(mut Dices c, List<Dice> all)
+{
+    Debug.Log($"{all[0].n}");
+    c.before[0].n = 3;
+}
+event(Spawned) Dices_Run(mut Dices c)
+{
+    Dices_Turn(c, c.all);
+    Dices_Read(c, c.before);
+}
+
+// ...and a copy of one, read by a call after what's in it changed
+struct Hand
+{
+    int n;
+    List<int> xs; // copied
+}
+component Hands { Hand a; }
+void Hands_Tell(Hand hand) { Debug.Log($"{hand.xs.count}"); }
+event(Spawned) Hands_Run(mut Hands c)
+{
+    var hand = c.a;
+    c.a.xs.Add(5);
+    Hands_Tell(hand);
 }
 
 // A copy of a component reads what it holds as it was
@@ -161,4 +204,4 @@ event(Spawned) Given_Run(mut Given x)
     x.b = Given_Maybe(3) ?? x.c;
 }
 
-// plain values: Pair
+// plain values: Pair,Dice,Hand
