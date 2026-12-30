@@ -767,6 +767,13 @@ foreach(file identity-made-calls.purr.expected objects.tprefab)
 endforeach()
 purr_e2e_test(identity_made_calls SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_made_calls/game.purr"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_made_calls/objects.tprefab" e2e/identity_made_calls_scene.purr)
+# ...and of what the new object's class has from the one above it: a field set, a method called, one overridden
+foreach(file identity-made-inherited.purr.expected objects.tprefab)
+    string(REPLACE "identity-made-inherited.purr.expected" "game.purr" to "${file}")
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-made-inherited/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_made_inherited/${to}" COPYONLY)
+endforeach()
+purr_e2e_test(identity_made_inherited SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_made_inherited/game.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_made_inherited/objects.tprefab" e2e/identity_made_inherited_scene.purr)
 # The corpus's TowerDefense path (compiler/csharp/tests/identity-waypoints): a static array of the Waypoints object's
 # children, empty objects with no script, filled in its Awake by childCount and GetChild, and a creep that walks them
 foreach(file identity-waypoints.purr.expected objects.tprefab)

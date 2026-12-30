@@ -1,0 +1,135 @@
+settings
+{
+    title = "What is made has what its class inherits";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Cave
+{
+    Prefab<Ogre> ogrePrefab;
+    Prefab<Monster> monsterPrefab;
+    int ticks;
+    int seen;
+}
+
+[Tick]
+system Cave_Dig(Transform transform, mut Cave cave, mut World world)
+{
+    cave.ticks++;
+    if (cave.ticks == 1) Cave_SetField();
+    if (cave.ticks == 2) Cave_CallThatSets();
+    if (cave.ticks == 3) Cave_CallThatChanges();
+    if (cave.ticks == 4) Cave_CallOverridden();
+    if (cave.ticks == 5) Cave_ThroughTheClassAbove();
+    if (cave.ticks == 6)
+    {
+        world.Edit<Monster>(Spawn(cave.ogrePrefab), monster)
+        {
+            monster.wave = 6;
+        }
+    }
+    if (cave.ticks == 7) Cave_FromCode();
+    if (cave.ticks == 8) Cave_FromCodeThroughTheClassAbove();
+}
+
+scene Main { }
+
+component Level
+{
+    Prefab hill;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level)
+{
+    Spawn(level.hill);
+}
+
+component Monster
+{
+    int wave;
+    int roars;
+    int hits;
+}
+
+component Ogre
+{
+    int rage;
+}
+
+void Cave_SetField() given (Transform transform, mut Cave cave, World world)
+{
+    var ogre = Spawn(cave.ogrePrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity }, Ogre { rage = 7 }, Monster { wave = 2 });
+    cave.seen = Cave_Seen(world.Get<Monster>(ogre));
+}
+
+void Cave_CallThatSets() given (Transform transform, mut Cave cave, World world)
+{
+    var ogre = Spawn(cave.ogrePrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity }, Monster { wave = 3 });
+    cave.seen = Cave_Seen(world.Get<Monster>(ogre));
+}
+
+void Cave_CallThatChanges() given (Transform transform, mut Cave cave, mut World world)
+{
+    var ogre = Spawn(cave.ogrePrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity });
+    Ogre_Roar_any() at ogre;
+    cave.seen = Cave_Seen(world.Get<Monster>(ogre));
+}
+
+void Cave_CallOverridden() given (Transform transform, mut Cave cave, mut World world)
+{
+    var ogre = Spawn(cave.ogrePrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity });
+    Ogre_Attack_any() at ogre;
+    cave.seen = Cave_Seen(world.Get<Monster>(ogre));
+}
+
+void Cave_ThroughTheClassAbove() given (Transform transform, mut Cave cave, mut World world)
+{
+    var monster = Spawn(cave.monsterPrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity }, Monster { wave = 4 });
+    Monster_Roar() at monster;
+    Monster_Attack_any() at monster;
+    cave.seen = Cave_Seen(world.Get<Monster>(monster));
+}
+
+void Cave_FromCode() given (mut Cave cave, mut World world)
+{
+    var ogre = Spawn(Ogre { rage = 1 }, Monster { hits = 3, wave = 5 });
+    Ogre_Attack_any() at ogre;
+    cave.seen = Cave_Seen(world.Get<Monster>(ogre));
+}
+
+void Cave_FromCodeThroughTheClassAbove() given (mut Cave cave, mut World world)
+{
+    var monster = Spawn(Ogre, Monster { hits = 3, wave = 6 });
+    Monster_Attack_any() at monster;
+    cave.seen = Cave_Seen(world.Get<Monster>(monster));
+}
+
+int Cave_Seen(in Monster of)
+{
+    return of.wave * 100 + of.roars * 10 + of.hits;
+}
+
+void Monster_Roar() given (mut Monster monster)
+{
+    monster.roars++;
+}
+
+void Ogre_Attack() given (mut Monster monster)
+{
+    monster.hits += 2;
+}
+
+void Monster_Attack() given (mut Monster monster)
+{
+    monster.hits++;
+}
+
+// `Ogre.Roar` called for an entity: the body that runs for its class
+void Ogre_Roar_any() given (Entity<Ogre> self) = Monster_Roar;
+
+// `Ogre.Attack` called for an entity: the body that runs for its class
+void Ogre_Attack_any() given (Entity<Ogre> self) = Ogre_Attack;
+
+// `Monster.Attack` called for an entity: the body that runs for its class
+void Monster_Attack_any() given (Entity<Monster> self) = Ogre: Ogre_Attack, Monster_Attack;

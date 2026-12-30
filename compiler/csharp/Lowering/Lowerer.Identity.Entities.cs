@@ -852,13 +852,14 @@ namespace PurrNet.Cheetah.CSharp
                     if (kind != "state" && kind != "local" && kind != "prefab")
                         continue;
                     string value = MadeValue(set);
-                    // Made from a prefab: set over what the prefab's component has
+                    // Made from a prefab: set over what the prefab's component has, which for an inherited field is the
+                    // one of the class above that declares it
                     if (prefab)
                     {
-                        Set(spawn, set.Component, set.Field, value);
+                        Set(spawn, set.As == null ? set.Symbol.ContainingType : set.Component, set.Field, value);
                         continue;
                     }
-                    var creation = arguments.Select(a => Strip(a.Expression)).FirstOrDefault(a => Same(model.GetTypeInfo(a).Type, set.Component));
+                    var creation = MadeAs(spawn, set.Component);
                     if (creation == null)
                     {
                         RefuseAt(set.At, "PCS0524", $"`{set.Field}` can't be set, because this Spawn makes no `{set.Component.Name}`. Add `new {set.Component.Name}()` to the Spawn.");
@@ -957,6 +958,11 @@ namespace PurrNet.Cheetah.CSharp
                 model = saved;
             }
         }
+
+        // The `new Ogre { ... }` of a Spawn's that `component` finds: one of it, or of a class under it
+        BaseObjectCreationExpressionSyntax MadeAs(InvocationExpressionSyntax spawn, INamedTypeSymbol component) =>
+            spawn.ArgumentList.Arguments.Select(a => Strip(a.Expression)).OfType<BaseObjectCreationExpressionSyntax>()
+                .FirstOrDefault(c => model.GetTypeInfo(c).Type is INamedTypeSymbol type && (Same(type, component) || IsUnder(type, component)));
 
         void Set(InvocationExpressionSyntax spawn, INamedTypeSymbol component, string field, string value)
         {
@@ -1085,7 +1091,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (component == null)
                         return false;
                     // The value this takes the place of was worked out too: one that calls code stays where it is
-                    var before = made.ArgumentList.Arguments.Select(a => Strip(a.Expression)).OfType<BaseObjectCreationExpressionSyntax>().FirstOrDefault(c => Same(model.GetTypeInfo(c).Type, component));
+                    var before = MadeAs(made, component);
                     if (before?.Initializer != null && before.Initializer.Expressions.OfType<AssignmentExpressionSyntax>()
                             .Any(first => first.Left is IdentifierNameSyntax name && name.Identifier.ValueText == field.Name && (CallsCode(first.Right) || Writes(first.Right).Any())))
                         return false;
@@ -1312,7 +1318,7 @@ namespace PurrNet.Cheetah.CSharp
                 var later = new SetLater { At = at };
                 if (own && (target is IFieldSymbol || target is IPropertySymbol auto && IsAutoProperty(auto)) && !target.IsStatic && IsIdentity(target.ContainingType))
                 {
-                    later.Component = target.ContainingType;
+                    later.Component = component;
                     later.Symbol = target;
                     later.Field = target.Name;
                 }
@@ -1398,7 +1404,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (call == null || component == null || !IsIdentity(component))
                     return false;
                 // A value the Spawn's own braces work out with the game's code stays theirs, and this line sets it after
-                var before = call.ArgumentList.Arguments.Select(a => Strip(a.Expression)).OfType<BaseObjectCreationExpressionSyntax>().FirstOrDefault(c => Same(model.GetTypeInfo(c).Type, component));
+                var before = MadeAs(call, component);
                 if (before?.Initializer != null && before.Initializer.Expressions.OfType<AssignmentExpressionSyntax>()
                         .Any(first => first.Left is IdentifierNameSyntax name && name.Identifier.ValueText == field.Name && (CallsCode(first.Right) || Writes(first.Right).Any())))
                     return false;
