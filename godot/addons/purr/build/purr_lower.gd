@@ -85,6 +85,10 @@ var levels: Array[Dictionary] = []
 var levels_used := false    # simulated code changes the scene
 var levels_named := false   # ...to a path worked out as the game runs
 var levels_packed := false  # ...to a PackedScene worked out as the game runs
+var levels_change := false  # ...with a line that does
+var levels_joined := false  # It adds a node to the scene the match has, whichever scene its own node is in (Godot.Levels.Join)
+var keeps_any := false      # Some code reaches the tree's root, where a node stays when the scene changes: it may be in no scene
+var asks_owner := false     # Some code adds a node to an `owner` (Godot.SceneOwner)
 var _level_index := {}      # res:// path: its number in levels
 var _level_file := ""       # the scene whose nodes are being filled, where it isn't the main scene
 var _has_built := false     # the main scene's fill keeps GodotBuilt
@@ -538,6 +542,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	for c in parsed:
 		if c.get("extends_path", "") != "" and by_file.has(c.extends_path):
 			c.extends = by_file[c.extends_path].name
+	PurrLowerMade.prepare(parsed)
 	if not PurrLowerFunctions.new().prepare(self, parsed):
 		return false
 	for c in parsed:
@@ -3980,9 +3985,14 @@ func _scene_changes_in(node, out: Array) -> void:
 	elif node is Dictionary:
 		if node.get("k", "") == "call" and _ctx_script.scene_change_of(node) != "":
 			out.append(node)
+		elif node.get("k", "") == "call" and node.callee.k == "attr" and node.callee.name in PurrLowerMade.ADDS and PurrLowerMade.tree_of(node.callee.obj) == "current_scene":
+			_scene_changes_in(node.args, out)   # (it reads nothing of the scene)
+			return
 		# `get_tree().current_scene`, read: the match's scene, which SceneLoads keeps (PurrLowerCtx._scene_read)
 		elif node.get("k", "") == "attr" and node.name == "current_scene" and _ctx_script.is_get_tree(node.obj):
 			levels_used = true
+		elif node.has("k") and PurrLowerMade.tree_of(node) == "root":
+			keeps_any = true
 		# `Match.time_since_level_load`: the match's time since it last changed scene, which SceneLoads keeps
 		elif node.get("k", "") == "attr" and node.name == "time_since_level_load" and node.obj.get("k", "") == "name" and node.obj.id == "Match":
 			levels_used = true
@@ -4009,6 +4019,7 @@ func _find_levels(classes: Array) -> void:
 		for e in found:
 			var change: String = _ctx_script.scene_change_of(e)
 			levels_used = true
+			levels_change = true
 			if change == "reload_current_scene" or e.args.size() != 1:
 				continue
 			var arg: Dictionary = e.args[0]
@@ -4492,24 +4503,27 @@ func _levels() -> void:
 		for i in scenes.size():
 			if _level_index.has(scenes[i].path):
 				packed.append("        if (scene == %d) return %d;\n" % [i, _level_index[scenes[i].path]])
-	_emit(levels_code(levels.map(func(l: Dictionary) -> String: return l.path), levels_named, levels_packed, packed, _has_built), "", 0)
+	_emit(levels_code(levels.map(func(l: Dictionary) -> String: return l.path), levels_named, levels_packed, packed, _has_built, "Main" if levels_joined else ""), "", 0)
 
 
 ## What the engine's names of its scenes are to the match, shared by both languages' builds (a C# game's too:
 ## PurrBuildCSharp): Godot.Levels, which gives SceneLoads (purrc's own: it opens the
 ## scene, keeps which the match has and has each player join it again) the number of the scene code names. `paths`: the
 ## levels by number, the main scene first; `named` and `packed` whether code changes to a path or a PackedScene worked out
-## as the game runs, `packed_cases` the lines of OfScene (`if (scene == <PackedScene's number>) return <level>;`); `built`
-## whether the main scene's fill keeps GodotBuilt
-static func levels_code(paths: Array, named: bool, packed: bool, packed_cases: PackedStringArray, built: bool) -> String:
+## as the game runs, `packed_cases` the lines of OfScene (`if (scene == <PackedScene's number>) return <level>;`, by the prefab it is
+## in a C# game, `csharp`); `built`
+## whether the main scene's fill keeps GodotBuilt; `joined` the main scene's name in the match, where code adds nodes to the
+## current scene that may be in none, "" for a game that doesn't
+static func levels_code(paths: Array, named: bool, packed: bool, packed_cases: PackedStringArray, built: bool, joined := "", csharp := false) -> String:
 	var parts := PackedStringArray()
 	if named:
 		var lines := PackedStringArray()
 		for k in paths.size():
 			lines.append("        if (path == \"%s\") return %d;" % [_escape_str(paths[k]), k])
-		parts.append("    int Numbered(string path)\n    {\n%s\n        return -1;\n    }\n\n    void Named(string path)\n    {\n        var level = Numbered(path);\n        if (level < 0)\n        {\n            Debug.Log(\"Purr: can't change to \" + path + \": the build has no scene of the match there. Save the scene with a simulated node in it, or name the scene in a change_scene_to_file of simulated code, and build again\");\n            return;\n        }\n        SceneLoads.To(level);\n    }" % "\n".join(lines))
+		parts.append("    int Numbered(string path)\n    {\n%s\n        return -1;\n    }\n\n    void Named(string path)\n    {\n        var level = Numbered(path);\n        if (level < 0)\n        {\n            Debug.Log(\"Purr: can't change to \" + path + \": the build has no scene of the match there. Save the scene with a simulated node in it, or name the scene in a %s of simulated code, and build again\");\n            return;\n        }\n        SceneLoads.To(level);\n    }" % ["\n".join(lines), "ChangeSceneToFile" if csharp else "change_scene_to_file"])
 	if packed:
-		parts.append("    int OfScene(int scene)\n    {\n%s        return -1;\n    }\n\n    void Packed(int scene)\n    {\n        var level = OfScene(scene);\n        if (level < 0)\n        {\n            Debug.Log(\"Purr: change_scene_to_packed was given no scene: set the PackedScene in the Inspector\");\n            return;\n        }\n        SceneLoads.To(level);\n    }" % "".join(packed_cases))
+		parts.append("    int OfScene(%s scene)\n    {\n%s        return -1;\n    }\n\n    void Packed(%s scene)\n    {\n        var level = OfScene(scene);\n        if (level < 0)\n        {\n            Debug.Log(\"Purr: %s was given no scene: set the PackedScene in the Inspector\");\n            return;\n        }\n        SceneLoads.To(level);\n    }"
+			% ["Prefab" if csharp else "int", "".join(packed_cases), "Prefab" if csharp else "int", "ChangeSceneToPacked" if csharp else "change_scene_to_packed"])
 	# What simulated code reads of the scene the match has: get_tree().current_scene's scene_file_path and name
 	var path_lines := PackedStringArray()
 	var name_lines := PackedStringArray()
@@ -4517,6 +4531,17 @@ static func levels_code(paths: Array, named: bool, packed: bool, packed_cases: P
 		path_lines.append("        if (scenes.current == %d) return \"%s\";" % [k, _escape_str(paths[k])])
 		name_lines.append("        if (scenes.current == %d) return \"%s\";" % [k, _escape_str(scene_root_name(paths[k]))])
 	parts.append("    // get_tree().current_scene.scene_file_path and .name of simulated code: the scene the match has\n    string ScenePath(SceneLoads.Scenes scenes)\n    {\n%s\n        return \"\";\n    }\n\n    string SceneName(SceneLoads.Scenes scenes)\n    {\n%s\n        return \"\";\n    }" % ["\n".join(path_lines), "\n".join(name_lines)])
+	if joined != "":
+		parts.append("""    // get_tree().current_scene.add_child(node): the node is that scene's, and goes with it, though what makes it was kept from
+    // another and is in none
+    void Join(Entity node, SceneLoads.Scenes scenes)
+    {
+        if (!scenes.loaded.Has(scenes.current)) return;
+        Scene.Move(node, scenes.loaded[scenes.current]);
+        node.SetParent(default);
+    }
+
+    event(EarlySpawned) Begun(with %s, mut SceneLoads.Scenes scenes) { if (!scenes.loaded.Has(0)) scenes.loaded[0] = this; }""".replace("\r", "") % joined)
 	if built:
 		parts.append("    [After(SceneLoads.Opens)] event(SceneLoads.Open) Opened(SceneLoads.Scenes scenes, mut GodotBuilt built)\n    {\n        if (scenes.current != 0) built.nodes = 0; // the main scene's nodes aren't there for a build while the game plays to fix\n    }")
 	return "\n// The scenes simulated code changes to, as Godot names them, by their numbers in SceneLoads (0: the main scene)\nnamespace Godot.Levels\n{\n%s\n}" % "\n\n".join(parts)
@@ -6090,7 +6115,7 @@ func _of_root(i: int, info: Dictionary, at: String, turn: String, given := {}) -
 		parts.append("Godot.BodyRoot")
 	if turns:
 		parts.append_array(PurrLowerOff.components(info, {"mode": info.get("off", {}).get("mode", 0), "between": 0}, true))
-	return parts
+	return parts + PurrLowerScene.owner(self, info, {})
 
 
 # What puts the root of a prefab where code says, over what the prefab has

@@ -1443,6 +1443,9 @@ static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {
 		d[of_ground[0]] = of_ground[1]
 		if pointed[node] == "":
 			of_ground[1]["asked"] = true
+	if not d.is_empty():   # The root of the scene it was placed in, and whether it's one itself (PurrLowerScene.owner)
+		d["owner"] = str(root.get_path_to(node.owner)) if node != root and node.owner != null else ""
+		d["owns"] = node == root or node.scene_file_path != ""
 	for one: Dictionary in [d] + d.get("more", []):   # (a TileMapLayer's other layers)
 		if not one.is_empty() and not no_script(node):
 			one["off"] = PurrLowerOff.describe(root, node)

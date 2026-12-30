@@ -72,7 +72,7 @@ func make_more() -> void:
 	# Off the wall's layers, and on them as its scene has it
 	var f := crate.instantiate() as RigCrate2D
 	f.position = Vector2(0, 180)
-	add_sibling(f)
+	get_tree().root.add_child(f)
 	f.kind = 6
 	f.collision_layer = 8
 	f.set_collision_mask_value(2, false)
@@ -81,13 +81,13 @@ func make_more() -> void:
 	f.linear_velocity = Vector2(40, 0)
 	var g := crate.instantiate() as RigCrate2D
 	g.position = Vector2(0, 210)
-	add_sibling(g)
+	owner.add_child(g)
 	g.kind = 7
 	g.linear_velocity = Vector2(40, 0)
 	# A character, going on from there
 	var h := hero.instantiate() as RigHero2D
 	h.position = Vector2(0, 420)
-	add_sibling(h)
+	get_tree().current_scene.add_child(h)
 	h.kind = 10
 	h.velocity = Vector2(10, 0)
 	h.velocity += Vector2(10, 0)
@@ -98,7 +98,7 @@ func make_more() -> void:
 	k.kind = layer + 3
 	layer += 1
 	k.launch(Vector2(10, 0))
-	add_sibling(k)
+	add_sibling.call_deferred(k)
 	launched = k.launch(Vector2(10, 0))
 	# A few, put once they're added
 	for i in 3:
