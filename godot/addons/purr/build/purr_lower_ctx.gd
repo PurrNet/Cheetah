@@ -3327,6 +3327,23 @@ func _in_order(e: Dictionary) -> bool:
 	return list.k == "array" and _runs_code(e.l) and not list.items.all(func(i: Dictionary) -> bool: return _settled(i, {}, [e.l]))
 
 
+# Why `x == null` asks nothing of a value of this type, and what to write instead: Godot says no of each, and the match has
+# no null for one. "" where it may be null.
+func _never_null(e: Dictionary, type: String) -> String:
+	var holds := type.begins_with("Array[") or type.begins_with("Dictionary[") or type == "String"
+	if not holds and not type.begins_with("Vector") and not type.begins_with("Enum:") and not type in ["int", "float", "bool", "Color", "Quaternion", "PlayerID"]:
+		return ""
+	var said := _place_text(e)
+	var on: Dictionary = e.get("callee", {}) if e.k == "call" else {}
+	if on.get("k", "") == "attr" and on.get("name", "") == "get" and e.args.size() == 1:
+		return "`%s` is never `null` in the match, which gives an empty value where there's none. Use `%s.has(...)`." % [said, _place_text(on.obj)]
+	if holds:
+		return "`%s` is %s `%s`, which is never `null`. Use `%s.is_empty()`." % [said, "an" if type[0] == "A" else "a", type, said]
+	if type == "PlayerID":
+		return "`%s` is a player's number, which is never `null`. No player is 0: use `%s == 0`." % [said, said]
+	return "`%s` is %s, which is never `null`. Keep whether it has a value in a `bool` of its own." % [said, _type_said(type)]
+
+
 func _binary(e: Dictionary) -> Array:
 	var op: String = {"and": "&&", "or": "||", "&&": "&&", "||": "||"}.get(e.op, e.op)
 	if op == "is" or op == "as":
@@ -3400,6 +3417,11 @@ func _binary(e: Dictionary) -> Array:
 		return [("!" if op == "==" else "") + l[0], "bool"]
 	if op in ["==", "!="] and [l[1], r[1]].has("Null") and (l[1].begins_with("Entity") or r[1].begins_with("Entity")):
 		return [("!" if op == "==" else "") + _exists(l[0] if r[1] == "Null" else r[0]), "bool"]
+	if op in ["==", "!="] and [l[1], r[1]].has("Null"):
+		var why := _never_null(e.l if r[1] == "Null" else e.r, l[1] if r[1] == "Null" else r[1])
+		if why != "":
+			err(e, "PGD0014", why)
+			return ["", ""]
 	# Two of one enum are compared as they are, and one with an int as the enum's (below)
 	if not op in ["==", "!=", "<", ">", "<=", ">=", "in"] or (l[1] != r[1] and op != "in" and not (op in ["==", "!="] and "int" in [l[1], r[1]])):
 		l = _number(l)

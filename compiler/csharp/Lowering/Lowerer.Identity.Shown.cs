@@ -233,8 +233,11 @@ namespace PurrNet.Cheetah.CSharp
         static readonly HashSet<string> SimulatedStatics = new HashSet<string>(StringComparer.Ordinal)
         {
             "Object", "Component", "Behaviour", "MonoBehaviour", "GameObject", "Transform", "Time", "Random", "Debug", "Mathf", "Input",
-            "Physics", "Physics2D", "SceneManager", "Application",
+            "Physics", "Physics2D", "SceneManager",
         };
+
+        // Debug's own lines on this machine's screen (`Debug.DrawLine`): its log is the match's too
+        static bool DrawsOnly(ISymbol of) => of.ContainingType.Name == "Debug" && !of.Name.StartsWith("Log", StringComparison.Ordinal) && !of.Name.StartsWith("Assert", StringComparison.Ordinal);
 
         // Unity's classes an identity is, whose members named on the entity itself are the lowering's (Identity.Code)
         static readonly HashSet<string> OwnBases = new HashSet<string>(StringComparer.Ordinal) { "Object", "Component", "Behaviour", "MonoBehaviour", "Transform", "GameObject" };
@@ -465,7 +468,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsGodotHost && IsGodot(owner) && GodotSimulatedStatics.Contains(owner.Name))
                     return Wants.Nothing;
                 // SimulatedIdentity is a MonoBehaviour, and its statics (Spawn, Send, FindAll, Destroy) are the simulation's
-                if (IsUnityOwn(owner) && !IsIdentityBase(owner) && !IsPurrApi(owner) && !(InUnity(owner) && SimulatedStatics.Contains(owner.Name)))
+                if (IsUnityOwn(owner) && !IsIdentityBase(owner) && !IsPurrApi(owner) && !(InUnity(owner) && SimulatedStatics.Contains(owner.Name) && !DrawsOnly(symbol)))
                     return Wants.Unity;
                 if (e is InvocationExpressionSyntax && symbol is IMethodSymbol called && (!helpersKnown || wideAsk) && PlainMethod(called))
                     return Wants.Unity;
@@ -482,6 +485,9 @@ namespace PurrNet.Cheetah.CSharp
                 return Wants.Nothing;
             if (IsPurrMeshCollider(type) || IsPurrChunkViewer(type))
                 return Wants.Nothing;
+            // A component asked for by an interface the match can't find one by: the lowering says why
+            if (AskedInterfaceAdvice(e, m) != null)
+                return Wants.Others;
             if (IsGodotHost && (HoldsEntityObject(type) || type is INamedTypeSymbol gtype && (IsGodot(gtype) && GodotSimulatedTypes.Contains(gtype.Name) || IsGodotCollections(gtype) && (gtype.Name == "Dictionary" || gtype.Name == "Array"))))
                 return Wants.Nothing;
             if (IsSimulated(e, m))

@@ -417,7 +417,7 @@ namespace PurrNet.Cheetah.CSharp
                     // A list, or one in a struct, is another thing (Lowerer.Collections.Slots.cs)
                     return (d.Parent is ArgumentSyntax given && given.RefKindKeyword.IsKind(SyntaxKind.OutKeyword) && model.GetDeclaredSymbol(single) is ILocalSymbol declared
                             && OutMut(declared) ? "mut " : "")
-                        + (d.Type.IsVar ? "var" : TypeOf(model.GetDeclaredSymbol(single), model.GetTypeInfo(d.Type).Type, d)) + " " + single.Identifier.ValueText;
+                        + (d.Type.IsVar ? "var" : TypeOf(model.GetDeclaredSymbol(single), model.GetTypeInfo(d.Type).Type, d)) + " " + RowName(model.GetDeclaredSymbol(single));
                 case DeclarationExpressionSyntax d when d.Designation is DiscardDesignationSyntax:
                     return "_";
                 case RangeExpressionSyntax r:
@@ -465,6 +465,8 @@ namespace PurrNet.Cheetah.CSharp
                     // A material that is none (Unity.Physics2D.Materials)
                     if (Material2DNull(literal))
                         return Material2DType() + " { }";
+                    if (NumberNull(literal))
+                        return "default";
                     // Nothing, for a T?: Purr's null is that alone.
                     if (ConvertedTo(model.GetTypeInfo(literal)) is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
                         return "null";

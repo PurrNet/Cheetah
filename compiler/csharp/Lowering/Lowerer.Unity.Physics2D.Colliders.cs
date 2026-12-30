@@ -143,6 +143,13 @@ namespace PurrNet.Cheetah.CSharp
                     f.Consumed.Add(whole);
                     f.KeptLines.Add(whole);
                 }
+                // (`void Begin() => box = GetComponent<BoxCollider>();`)
+                else if (node is ArrowExpressionClauseSyntax { Parent: MethodDeclarationSyntax } arrow && Strip(arrow.Expression) is AssignmentExpressionSyntax given
+                    && IsStatementOfItsOwn(given) && f.Model.GetSymbolInfo(Strip(given.Left)).Symbol is IFieldSymbol kept && IsOwnCollider(kept))
+                {
+                    f.Consumed.Add(arrow);
+                    f.KeptLines.Add(arrow);
+                }
         }
 
         // A use of a field that keeps the object's own collider, which asks the World for the entity's shapes: no field

@@ -198,6 +198,17 @@ static const char *const texts[HW_COUNT][COLUMNS] = {
         [DIAG_HOST_UNITY] = "read it in a [View] method, or keep a copy in a [Local] static field while there's a match",
         [DIAG_HOST_GODOT_CSHARP] = "read it in a [View] method, or keep a copy in a [Local] static field while there's a match",
     },
+    [HW_AWAITS_ITSELF] = {
+        [DIAG_HOST_PURR] = "'%.*s' can't await itself",
+        [HOST_ANY] = "'%.*s' can't wait for itself in simulated code",
+    },
+    [HW_AWAITS_ITSELF_NOTE] = {
+        [DIAG_HOST_PURR] = "use a loop, or start it without 'await'",
+        [HOST_ANY] = "use a loop, or start it without waiting for it: the call with no 'await'",
+        [DIAG_HOST_UNITY] = "use a loop, or start it without waiting for it: 'StartCoroutine(...);' in place of 'yield return ...;', "
+                            "or the call with no 'await'",
+        [DIAG_HOST_UNREAL] = "use a loop, or start it without waiting for it: the call with no 'co_await'",
+    },
     [HW_CHANGES_MATCH_NOTE] = {
         [DIAG_HOST_PURR] = "put the request in the input, and change the match in a system",
         [HOST_ANY] = "ask for it in the input or with a command, and change the match in simulated code",

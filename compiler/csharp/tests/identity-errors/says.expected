@@ -305,7 +305,7 @@ PCS0132 This `?.` may give no value. Add a default (`target?.health ?? 0`), stor
 PCS0132 `?.` isn't supported in this statement. Use `if (target != null) ...` and replace `?.` with `.`.
 # LINQ: where a chain's loop can stand, what it may hold, and the steps there are
 PCS0550 Call `Count` on the collection: `items.Count(...)`.
-PCS0550 The result of `scores.Where(s => s > 2)` is never used. Add `.ToList()`, `.Count()`, `.Any()` or `.FirstOrDefault()`, or loop over it with `foreach`.
+PCS0550 `scores.Where(s => s > 2)` is a query, which simulated code can't keep in `later`. Keep its items instead with `.ToList()`, or write it in the loop that reads it: `foreach (var item in scores.Where(s => s > 2))`.
 PCS0550 `scores.Any(s => s == a.legs)` is a query inside `Count`. Use two nested `foreach` loops, or move it to a method.
 PCS0550 `scores.Any(s => s > 100)` can't run here. Store it on the line before: `var found = scores.Any(s => s > 100);`. For a loop condition, compute it inside the loop and `break`.
 PCS0550 `animals.FirstOrDefault(a => a.legs > 2)` can't run under `??`, `?.` or a `switch` expression. Use an `if` and store the result in a local on the line before.

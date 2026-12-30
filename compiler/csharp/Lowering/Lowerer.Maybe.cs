@@ -44,7 +44,7 @@ namespace PurrNet.Cheetah.CSharp
             if (first == null || !(model.GetSymbolInfo(first).Symbol is ISymbol member))
                 return null;
             Maybe value;
-            if (IsReference(type))
+            if (IsReference(type) || IsAnyCollider(type))
             {
                 // A method of the identity is handed the component the code holds: one read through the World for
                 // the code's own entity is no component it holds
@@ -99,6 +99,16 @@ namespace PurrNet.Cheetah.CSharp
                 string there = ThereOf(on, held);
                 return there == null ? null : there == "true" ? new Maybe() : Tested(there, "!" + there);
             }
+            // A collider a query gave, or gave none: whether it names an object, as `!= null` asks. The code's own does
+            if (IsAnyCollider(model.GetTypeInfo(on).Type))
+            {
+                if (IsOwnPart(on, model))
+                    return new Maybe();
+                if (!Calm(on))
+                    return KeptByTest(on, null, on);
+                string part = Expression(on);
+                return Tested(ObjectThere(on, part, true), ObjectThere(on, part, false));
+            }
             // A Transform or a GameObject: whether it is of an entity, as `!= null` asks. The code's own is
             if (!IsEntityObject(model.GetTypeInfo(on).Type) || HasPrefabs && IsPrefabValue(on, model))
                 return null;
@@ -150,7 +160,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!(NamedByTest(names) is string name))
             {
-                string value = held == null ? ObjectEntity(on) : EntityText(names);
+                string value = held != null ? EntityText(names) : IsAnyCollider(model.GetTypeInfo(on).Type) ? Expression(on) : ObjectEntity(on);
                 if (value == null || value == "default")
                     return value == null ? null : new Maybe { Read = "default" };
                 var type = (held?.Type ?? model.GetTypeInfo(on).Type).Name;
@@ -219,6 +229,9 @@ namespace PurrNet.Cheetah.CSharp
                 return GodotLoadedName(path);
             if (code != null && IsReference(model.GetTypeInfo(on).Type) && ReachedMember(binding, symbol) is string reached)
                 return reached;
+            // (a collider's Transform and its GameObject are the object it is on)
+            if (code != null && IsAnyCollider(model.GetTypeInfo(on).Type) && IsUnityObject(owner) && symbol.Name is "transform" or "gameObject")
+                return EntityText(on);
             if (code != null && IsReference(model.GetTypeInfo(on).Type) && HeldOf(on, code) is Held held)
             {
                 if (IsIdentityBase(owner) && symbol.Name == "entity")
@@ -321,6 +334,8 @@ namespace PurrNet.Cheetah.CSharp
                 Report(maybe.OperatorToken, "PCS0132", $"`?.` isn't supported on a scene. Use `if ({Short(on)} != null)`, then `{Short(on)}.` in it.");
                 return "default";
             }
+            if (AskedInterfaceAdvice(on, model) is string face)
+                return RefuseAt(on, "PCS0504", face);
             Report(maybe.OperatorToken, "PCS0132", IsReference(type) && Named(on)?.There != null
                 ? "This `?.` may give no value. Add a default (`target?.health ?? 0`), store it (`int? health = target?.health;`), or check `if (target != null)` first."
                 : IsNullable(type)
@@ -396,6 +411,19 @@ namespace PurrNet.Cheetah.CSharp
             RefuseAt(none, "PCS0103", at.Parent is PatternSyntax || at.Parent is SwitchLabelSyntax
                 ? "Text is never `null` in simulated code: with no value it is empty. Test for `\"\"` instead."
                 : "Text is never `null` in simulated code. Use `\"\"` for no text.");
+            return true;
+        }
+
+        // `n == null` of a number, a bool or a vector, which C# takes and answers "no": said with what to write. False for others.
+        bool NumberNull(LiteralExpressionSyntax none)
+        {
+            if (!(none.Parent is BinaryExpressionSyntax b) || !b.IsKind(SyntaxKind.EqualsExpression) && !b.IsKind(SyntaxKind.NotEqualsExpression))
+                return false;
+            var other = Strip(b.Left == none ? b.Right : b.Left);
+            var type = model.GetTypeInfo(other).Type;
+            if (type == null || !type.IsValueType || IsNullable(type) || type.SpecialType == SpecialType.None && type.TypeKind != TypeKind.Enum && !(type is INamedTypeSymbol named && (InUnity(named) || IsGodot(named))) || other is ConditionalAccessExpressionSyntax)
+                return false;
+            RefuseAt(b, "PCS0103", $"`{Short(other)}` is {An(Describe(type))}, which is never `null`. To allow no value, make it {An(Describe(type) + "?")}.");
             return true;
         }
 
@@ -512,6 +540,8 @@ namespace PurrNet.Cheetah.CSharp
             if (!equal && !unequal && !b.IsKind(SyntaxKind.LessThanExpression) && !b.IsKind(SyntaxKind.LessThanOrEqualExpression)
                 && !b.IsKind(SyntaxKind.GreaterThanExpression) && !b.IsKind(SyntaxKind.GreaterThanOrEqualExpression))
                 return null;
+            if (lifting.Contains(b))
+                return null;
             ExpressionSyntax l = Strip(b.Left), r = Strip(b.Right);
             // (`other?.prefab`: a prefab that may be none, as any other: Identity.Prefabs)
             if (HasPrefabs && (IsPrefabValue(l, model) || IsPrefabValue(r, model)))
@@ -524,6 +554,9 @@ namespace PurrNet.Cheetah.CSharp
                 // A `T?` against null is Purr's own test, whatever `==` its type has
                 return IsNullable(model.GetTypeInfo(side).Type) ? Expression(side) + (equal ? " == null" : " != null") : null;
             }
+            // Two objects, of which a `?.` may give none: whether they are one (Equality)
+            if ((equal || unequal) && IsObject(l) && IsObject(r))
+                return null;
             bool leftMaybe = l is ConditionalAccessExpressionSyntax || IsNullable(model.GetTypeInfo(l).Type);
             bool rightMaybe = r is ConditionalAccessExpressionSyntax || IsNullable(model.GetTypeInfo(r).Type);
             if (!leftMaybe && !rightMaybe)
@@ -538,16 +571,12 @@ namespace PurrNet.Cheetah.CSharp
                     return "default";
                 }
             }
-            if (model.GetSymbolInfo(b).Symbol is IMethodSymbol op && op.MethodKind == MethodKind.UserDefinedOperator)
-            {
-                Report(b.OperatorToken, "PCS0132", $"`{b.OperatorToken.Text}` on a `{op.ContainingType.Name}?` isn't supported. Check for a value first: `x != null && x.Value {b.OperatorToken.Text} ...`.");
-                return "default";
-            }
             Maybe left = leftMaybe ? MaybeOperand(l) : null, right = rightMaybe ? MaybeOperand(r) : null;
             if (leftMaybe && left == null || rightMaybe && right == null)
                 return null;
             string lt = left?.There, rt = right?.There;
-            string values = (left != null ? left.Read : Expression(b.Left)) + " " + b.OperatorToken.Text + " " + (right != null ? right.Read : Expression(b.Right));
+            string values = model.GetSymbolInfo(b).Symbol is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator } ? ByOperator(b, left, right)
+                : (left != null ? left.Read : Expression(b.Left)) + " " + b.OperatorToken.Text + " " + (right != null ? right.Read : Expression(b.Right));
             if (lt == null && rt == null)
                 return values;
             if (equal)
@@ -555,6 +584,27 @@ namespace PurrNet.Cheetah.CSharp
             if (unequal)
                 return lt != null && rt != null ? "(" + lt + " ? " + right.Missing + " || " + values + " : " + rt + ")" : "(" + (left?.Missing ?? right.Missing) + " || " + values + ")";
             return "(" + (lt != null ? lt + " && " : "") + (rt != null ? rt + " && " : "") + values + ")";
+        }
+
+        bool IsObject(ExpressionSyntax e) => model.GetTypeInfo(e).Type is ITypeSymbol type && (IsReference(type) || IsAnyCollider(type));
+
+        // A comparison by the operator of its type (a Vector3's `==`), where both sides are there
+        string ByOperator(BinaryExpressionSyntax b, Maybe left, Maybe right)
+        {
+            var sides = new[] { (At: b.Left, Value: left), (At: b.Right, Value: right) }.Where(side => side.Value != null).ToList();
+            foreach (var side in sides)
+                valued[side.At] = side.Value.Read;
+            lifting.Add(b);
+            try
+            {
+                return Expression(b);
+            }
+            finally
+            {
+                foreach (var side in sides)
+                    valued.Remove(side.At);
+                lifting.Remove(b);
+            }
         }
 
         // One side of a comparison that may be missing: a `?.`, or a `T?` where it is kept.

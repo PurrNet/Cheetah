@@ -60,6 +60,8 @@ public class Cells : SimulatedIdentity
         if (title is not null) n++; // expect: PCS0103
         title = null; // expect: PCS0103
         n += title switch { null => 1, _ => 2 }; // expect: PCS0103
+        if (n == null) n++; // expect: PCS0103
+        if (null != transform.position) n++; // expect: PCS0103
     }
 
     [Simulate]

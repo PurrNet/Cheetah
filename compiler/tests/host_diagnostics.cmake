@@ -169,3 +169,20 @@ foreach(host IN ITEMS unity godot godot-csharp web unreal)
         message(FATAL_ERROR "handed_${host}: purrc should have warned of 'kept' alone (${code}), and said:\n${said}")
     endif()
 endforeach()
+
+# A coroutine that waits for itself: said where it waits, with what each language writes in place of the wait
+function(expect_itself host note)
+    file(MAKE_DIRECTORY "${OUT}/itself_${host}")
+    configure_file("${SOURCE}/forms/itself.purr" "${OUT}/itself_${host}/itself.purr" COPYONLY)
+    file(WRITE "${OUT}/itself_${host}/itself.purr.map" "host\t${host}\n")
+    set(SOURCE "${OUT}")
+    expect("itself_${host}" itself.purr
+        "itself.purr:6:"
+        "error: 'Spread' can't wait for itself in simulated code"
+        "= note: use a loop, or start it without waiting for it: ${note}")
+endfunction()
+expect_itself(unity "'StartCoroutine(...)")
+expect_itself(unreal "the call with no 'co_await'")
+foreach(host IN ITEMS godot godot-csharp web)
+    expect_itself(${host} "the call with no 'await'")
+endforeach()

@@ -1,5 +1,5 @@
-// What the Board of compiler/csharp/tests/small-forms works out as it is spawned, whose lowered Purr this is. Each value is
-// what C# itself answers for the same lines.
+// What the Board and the Pack of compiler/csharp/tests/small-forms work out as they are spawned, whose lowered Purr this is. Each value
+// is what C# itself answers for the same lines.
 
 #include <string.h>
 
@@ -39,6 +39,30 @@ PURR_TEST(small_forms_answer_as_csharp_does)
         PURR_CHECK(b.mapped == 4);
         PURR_CHECK(b.deep == 12);
         PURR_CHECK(b.woken == 56);
+    }
+    PURR_CHECK(found);
+    found = false;
+    for (uint32_t i = 0; i < world.entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&world.entities, i);
+        if (!purr_entity_alive(&world.entities, e) || !purr_has_Pack(&world, e)) continue;
+        found = true;
+        const Pack p = purr_get_Pack(&world, e);
+        PURR_CHECK(p.ordered == 122331);
+        PURR_CHECK(p.passed == 2);
+        PURR_CHECK(p.copied == 3); // `.ToList()` is a copy, so the loop may add to the list it came from
+        PURR_CHECK(p.grouped == 321222);
+        PURR_CHECK(p.zipped == 29);
+        PURR_CHECK(p.lined == 22);
+        PURR_CHECK(p.piled == 322113); // A stack is read from its top
+        PURR_CHECK(p.nested == 515);
+        PURR_CHECK(p.found == 3);
+        PURR_CHECK(p.counted == 2);
+        PURR_CHECK(p.needed == 10);
+        PURR_CHECK(p.had == 6);
+        PURR_CHECK(p.missing == 23);
+        PURR_CHECK(p.twice == 2);
+        PURR_CHECK(p.near == 111111);
+        PURR_CHECK(p.far == 110);
     }
     PURR_CHECK(found);
     purr_world_free(&world);

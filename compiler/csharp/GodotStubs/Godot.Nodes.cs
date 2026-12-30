@@ -287,6 +287,7 @@ namespace Godot
     {
         public static ulong GetThreadCallerId() => 1;
         public static ulong GetMainThreadId() => 1;
+        public static Error ShellOpen(string uri) => Error.Ok;
     }
 
     public static class GD

@@ -7859,9 +7859,23 @@ export class Code {
         return !!made && ts.isVariableDeclaration(made) && !!made.initializer && ts.isOptionalChain(skipOuter(made.initializer)) && this.maybeUndefined(node);
     }
 
+    /** Refuses `node === null` where what `node` is can't be null, with what to write instead. */
+    private refuseNull(node: ts.Expression, type: PType, equal: string): void {
+        const name = node.getText();
+        const instead = type.k === "text" ? `Use ${name} ${equal} "".`
+            : type.k === "list" ? `Use ${name}.length ${equal} 0.`
+            : type.k === "map" || type.k === "set" ? `Use ${name}.size ${equal} 0.`
+            : type.k === "player" ? `Use ${name} ${equal} noPlayer.`
+            : isNumber(type) || type.k === "bool" || type.k === "enum" || type.k === "quat" || isVector(type) ? "Keep whether it has a value in a boolean of its own." : null;
+        if (instead) throw this.refuse("PTS0002", node, `${name} is ${spoken(type)}, which is never null in simulated code. ${instead}`);
+    }
+
     /** `left op right` of two values: arithmetic, a comparison, text joined. */
     private pair(node: ts.BinaryExpression, left: Value, right: Value): Value {
         const op = node.operatorToken.kind, text = node.operatorToken.getText(), equality = isEquality(op);
+        if (equality) for (const [e, { type }, other] of [[node.left, left, node.right], [node.right, right, node.left]] as const) {
+            if (skipOuter(other).kind === ts.SyntaxKind.NullKeyword) this.refuseNull(e, type, op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken ? "===" : "!==");
+        }
         const words = isWordType(left.type) ? left.type : right.type;
         if (equality && isWordType(words)) {
             const purr = op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken ? "==" : "!=";

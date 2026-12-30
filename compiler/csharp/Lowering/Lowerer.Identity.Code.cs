@@ -643,6 +643,8 @@ namespace PurrNet.Cheetah.CSharp
                 return OwnRefused(at, "PCS0510", UnitysOwnWords(unitys));
             if (IsUnityObject(type) && !IsIdentity(type) && !IsIdentityBase(type))
                 return RefuseAt(at, "PCS0510", NavigationWords(type, $"`{type.Name}`") ?? InputActionWords(type, $"`{type.Name}` is part of") ?? $"`{type.Name}` is a {(IsGodotHost ? "Godot" : "Unity")} component and isn't available in simulated code. {PlainInstead}");
+            if (InterfaceAdvice(type as INamedTypeSymbol) is string face)
+                return RefuseAt(at, "PCS0504", face);
             return RefuseAt(at, "PCS0504", $"`{call}<{type.Name}>()` needs a specific component, like `{call}<Health>()`. `{type.Name}` is {(type.TypeKind == TypeKind.Interface ? "an interface" : IsIdentityBase(type) || type.IsAbstract ? "a base class" : "not a component")}.");
         }
 

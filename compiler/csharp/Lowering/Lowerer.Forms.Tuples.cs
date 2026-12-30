@@ -401,11 +401,28 @@ namespace PurrNet.Cheetah.CSharp
                     return;
                 }
             bool entries = element is INamedTypeSymbol pair && pair.Name == "KeyValuePair";
-            string name = FormLocal(fv, entries ? "entry" : "item");
+            // (a queue, a stack, a dictionary's keys: Lowerer.Collections.cs)
+            string head = CollectionLoop(fv, out string each);
+            if (head != null && each == null)
+                return;
+            string name = each ?? FormLocal(fv, entries ? "entry" : "item");
             var before = new List<string>();
             var assigns = new List<TupleAssign>();
             if (target.Parts == null || !Deconstructed(target, null, name, element, fv, new HashSet<ISymbol>(SymbolEqualityComparer.Default), before, assigns))
                 return;
+            void First(int inside)
+            {
+                foreach (var line in before)
+                    Line(inside, line);
+                foreach (var x in assigns)
+                    TupleAssigned(x, inside);
+            }
+            // (`foreach (var (a, b) in pairs.OrderBy(p => p.a))`: the chain's own loop, Lowerer.Linq.cs)
+            if (ChainOf(fv.Expression, model) is LinqChain chain && ChainLooped(chain))
+            {
+                ChainForeach(fv, chain, depth, name, First);
+                return;
+            }
             // A list made where the loop reads it is a local first, which gives `[...]` its type
             var made = fv.Expression;
             while (made is ParenthesizedExpressionSyntax parenthesized)
@@ -421,13 +438,10 @@ namespace PurrNet.Cheetah.CSharp
                 inner = depth + 1;
             }
             else
-                source = Expression(fv.Expression);
-            Line(inner, "foreach (var " + name + " in " + source + ")");
+                source = head == null ? Expression(fv.Expression) : null;
+            Line(inner, head ?? "foreach (var " + name + " in " + source + ")");
             Line(inner, "{");
-            foreach (var line in before)
-                Line(inner + 1, line);
-            foreach (var x in assigns)
-                TupleAssigned(x, inner + 1);
+            First(inner + 1);
             if (fv.Statement is BlockSyntax block)
                 Statements(block.Statements, inner + 1);
             else

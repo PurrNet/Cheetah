@@ -171,7 +171,7 @@ namespace PurrNet.Cheetah.CSharp
             // (as the tick started it can't be set at all, whatever statement it is in)
             if (code != null && HeldOf(m.Expression, code) is Held before && before.Kind == Hold.Reference && before.Previous)
                 return RefuseAt(m, "PCS0528", BodyBefore(m.Expression, m));
-            if (!(a.Parent is ExpressionStatementSyntax || IsChainLine(a)))
+            if (!IsStatementOfItsOwn(a))
                 return RefuseAt(a, "PCS0533", $"Set `{m}` in its own statement: `{m} = ...;`");
             bool simple = a.IsKind(SyntaxKind.SimpleAssignmentExpression);
             if (!simple && !a.IsKind(SyntaxKind.AddAssignmentExpression) && !a.IsKind(SyntaxKind.SubtractAssignmentExpression)

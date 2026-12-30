@@ -26574,8 +26574,15 @@ static void resolve_tasks(checker *c)
         if (fn->kind != DECL_FUNCTION || !fn->is_async) continue;
         int seen_count = 0;
         if (awaits(fn, fn, seen, &seen_count)) {
-            diag_error(fn->at, "'" STR_FMT "' awaits itself, so it would never end", STR_ARG(fn->name));
-            diag_note("use a loop, or start it without 'await'");
+            // Where it waits: for itself, or for one that waits for it
+            loc at = fn->at;
+            for (int k = c->task_calls.count - 1; k >= 0; k--) {
+                const task_call *t = &c->task_calls.items[k];
+                seen_count = 0;
+                if (t->from == fn && t->awaited && (t->to == fn || awaits(t->to, fn, seen, &seen_count))) at = t->call->at;
+            }
+            diag_error_host(at, HW_AWAITS_ITSELF, STR_ARG(fn->name));
+            diag_note_host(at, HW_AWAITS_ITSELF_NOTE);
         }
     }
     // Tasks keep their text and lists in their world's heap, and make them in

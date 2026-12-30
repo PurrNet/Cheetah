@@ -44,6 +44,44 @@ scene Main { }
 event(EarlySpawned) Rules_Setup(with Main)
 {
     Spawn(Board);
+    Spawn(Pack, Transform { localPosition = float3(3, 0, 0) });
+}
+
+component Pack
+{
+    int ordered;
+    int passed;
+    int copied;
+    int grouped;
+    int zipped;
+    int lined;
+    int piled;
+    int nested;
+    int found;
+    int counted;
+    int needed;
+    int had;
+    int missing;
+    int twice;
+    int near;
+    int far;
+    List<Tuple2<int, int>> pairs = [];
+    Queue<Tuple2<int, int>> line = Queue<Tuple2<int, int>> { };
+    Stack<Tuple2<int, int>> pile = Stack<Tuple2<int, int>> { };
+    Map<int, Tuple2<int, int>> byId = [];
+    Map<int, int> bag = [];
+    List<int> needs = [];
+    Entity<Pack> friend;
+    Entity<Pack> stranger;
+    float3? aim;
+    float3? goal;
+}
+
+event(Spawned) Pack_OnSpawned(Transform transform, mut Pack pack, World world)
+{
+    Pack_Pairs();
+    Pack_Kept();
+    Pack_Friends();
 }
 
 struct Tool
@@ -168,6 +206,189 @@ void Board_Threats() given (mut Board board)
     board.woken = board.foe.anger;
 }
 
+void Pack_Pairs() given (mut Pack pack, query (Pack pack) everyPack)
+{
+    pack.pairs.Add(Tuple2<int, int> { Item1 = 3, Item2 = 1 });
+    pack.pairs.Add(Tuple2<int, int> { Item1 = 1, Item2 = 2 });
+    pack.pairs.Add(Tuple2<int, int> { Item1 = 2, Item2 = 3 });
+    mut List<Tuple2<int, int>> itemSorted = pack.pairs;
+    itemSorted.Sort(a2, b2)
+    {
+        return a2.Item1 < b2.Item1;
+    }
+    foreach (var item in itemSorted)
+    {
+        var a = item.Item1;
+        var b = item.Item2;
+        pack.ordered = pack.ordered * 100 + a * 10 + b;
+    }
+    foreach (var item2 in pack.pairs)
+    {
+        if (!(item2.Item2 > 1)) continue;
+        var a = item2.Item1;
+        if (a == 1) continue;
+        pack.passed += a;
+    }
+    var item3Items = pack.pairs;
+    foreach (var item3 in item3Items)
+    {
+        var a = item3.Item1;
+        var b = item3.Item2;
+        pack.pairs.Add(Tuple2<int, int> { Item1 = a, Item2 = b });
+        pack.copied++;
+    }
+    mut Map<int, int> groupOf = [];
+    mut List<int> groupKeys = [];
+    mut List<int> groupCounts = [];
+    foreach (var p in pack.pairs)
+    {
+        var groupKey = p.Item1;
+        mut var groupPlace = groupOf.Get(groupKey) ?? -1;
+        if (groupPlace < 0)
+        {
+            groupPlace = groupKeys.count;
+            groupOf[groupKey] = groupPlace;
+            groupKeys.Add(groupKey);
+            groupCounts.Add(0);
+        }
+        groupCounts[groupPlace] += 1;
+    }
+    for (int g = 0; g < groupKeys.count; g++)
+    {
+        var item4 = Tuple2<int, int> { Item1 = groupKeys[g], Item2 = groupCounts[g] };
+        var key = item4.Item1;
+        var count = item4.Item2;
+        pack.grouped = pack.grouped * 100 + key * 10 + count;
+    }
+    var others = [7, 8];
+    mut int zipped = 0;
+    foreach (var item in pack.pairs)
+    {
+        if (zipped >= others.count) break;
+        var q2 = others[zipped];
+        zipped += 1;
+        var item5 = Tuple2<int, int> { Item1 = item.Item1, Item2 = q2 };
+        var a = item5.Item1;
+        var b = item5.Item2;
+        pack.zipped += a * b;
+    }
+    foreach (var item6 in pack.pairs)
+    {
+        var a = item6.Item1;
+        var b = item6.Item2;
+        pack.line.Enqueue(Tuple2<int, int> { Item1 = b, Item2 = a });
+    }
+    for (int i = pack.line.head; i < pack.line.items.count; i++)
+    {
+        var a = pack.line.items[i].Item1;
+        var b = pack.line.items[i].Item2;
+        pack.pile.Push(Tuple2<int, int> { Item1 = a, Item2 = b });
+        if (b == 2) break;
+    }
+    for (int i2 = pack.line.head; i2 < pack.line.items.count; i2++)
+    {
+        var a = pack.line.items[i2].Item1;
+        var b = pack.line.items[i2].Item2;
+        pack.lined += a * b;
+    }
+    for (int i3 = pack.pile.items.count - 1; i3 >= 0; i3--)
+    {
+        var a = pack.pile.items[i3].Item1;
+        var b = pack.pile.items[i3].Item2;
+        pack.piled = pack.piled * 100 + a * 10 + b;
+    }
+    pack.byId[5] = Tuple2<int, int> { Item1 = 1, Item2 = 2 };
+    foreach (var entry in pack.byId)
+    {
+        var id = entry.key;
+        var a = entry.value.Item1;
+        var b = entry.value.Item2;
+        pack.nested += id * 100 + a * 10 + b;
+    }
+    foreach (var entry2 in pack.byId)
+    {
+        var a = entry2.value.Item1;
+        var b = entry2.value.Item2;
+        pack.nested += a + b;
+    }
+    foreach (var p in everyPack)
+    {
+        var item7 = Tuple2<int, int> { Item1 = p.pack.copied, Item2 = p.pack.piled };
+        var a = item7.Item1;
+        pack.found += a;
+    }
+}
+
+void Pack_Kept() given (mut Pack pack)
+{
+    pack.bag[1] = 5;
+    pack.bag[2] = 1;
+    pack.needs.Add(1);
+    pack.needs.Add(2);
+    pack.needs.Add(3);
+    mut int count = 0;
+    foreach (var id in pack.needs)
+    {
+        if ((pack.bag.Has(id) ? pack.bag[id] : 9) > 3) count += 1;
+    }
+    pack.counted = count;
+    mut bool all = true;
+    foreach (var id in pack.needs)
+    {
+        if (!pack.bag.TryGet(id, out _))
+        {
+            all = false;
+            break;
+        }
+    }
+    if (all) pack.needed++;
+    mut bool any = false;
+    foreach (var id in pack.needs)
+    {
+        if (pack.bag.TryGet(id, out var has2) && has2 >= 5)
+        {
+            any = true;
+            break;
+        }
+    }
+    if (any) pack.needed += 10;
+    mut int sum = 0;
+    foreach (var id in pack.needs)
+    {
+        if (!(pack.bag.TryGet(id, out int has3) && has3 >= 1)) continue;
+        sum += pack.bag.TryGet(id, out int has4) ? has4 : 100;
+    }
+    pack.had = sum;
+    foreach (var id in pack.needs)
+    {
+        if (!(!pack.bag.TryGet(id, out int has5) || has5 < 2)) continue;
+        int has = id;
+        pack.missing = pack.missing * 10 + has;
+    }
+    mut int count2 = 0;
+    foreach (var id in pack.needs)
+    {
+        if (DotNetIntTryParse($"{id}", out int read) && read > 1) count2 += 1;
+    }
+    pack.twice = count2;
+}
+
+void Pack_Friends() given (Transform transform, mut Pack pack, World world, Entity self)
+{
+    pack.friend = Entity<Pack>(self);
+    if ((world.Has<Pack>(pack.friend) ? pack.friend : default) == self) pack.near += 1;
+    if ((world.Has<Pack>(pack.friend) ? world.Get<Pack>(pack.friend).friend : default) == Entity<Pack>(self)) pack.near += 10;
+    if ((world.Has<Pack>(pack.friend) && world.Get<Pack>(pack.friend).near == 11)) pack.near += 100;
+    if ((world.Has<Pack>(pack.stranger) ? pack.stranger : default) == self) pack.far += 1;
+    if ((world.Has<Pack>(pack.stranger) ? world.Get<Pack>(pack.stranger).friend : default) != Entity<Pack>(self)) pack.far += 10;
+    if ((!world.Has<Pack>(pack.stranger) || world.Get<Pack>(pack.stranger).near != 0)) pack.far += 100;
+    if ((pack.aim != null && UnityVector3Equals(pack.aim!, transform.position))) pack.far += 1000;
+    if ((pack.aim != null ? pack.goal != null && UnityVector3Equals(pack.aim!, pack.goal!) : pack.goal == null)) pack.near += 1000;
+    pack.aim = transform.position;
+    if ((pack.aim != null && UnityVector3Equals(pack.aim!, transform.position))) pack.near += 10000;
+    if ((pack.aim != null ? pack.goal == null || !UnityVector3Equals(pack.aim!, pack.goal!) : pack.goal != null)) pack.near += 100000;
+}
+
 int Bag_CountOf<T>(List<T> list)
 {
     return list.count;
@@ -203,6 +424,15 @@ void Board_Threats_Again(mut Threat threat)
     Board_Threats_Wake(threat, 1);
 }
 
+// .NET's int.TryParse, which allows spaces around the number and a `+` before it.
+bool DotNetIntTryParse(string s, out int result)
+{
+    if (int.TryParse(s, out result)) return true;
+    string text = s.Trim();
+    if (text.length > 1 && text[0] == '+' && text[1] != '-') return int.TryParse(text.Substring(1), out result);
+    return text.length != s.length && int.TryParse(text, out result);
+}
+
 // .NET's List<T>.GetRange: a copy of `count` elements from `index`. Where .NET throws (a range past either end
 // of the list), the part of the range that is in the list.
 List<T> ListRange<T>(List<T> list, int index, int count)
@@ -216,10 +446,89 @@ List<T> ListRange<T>(List<T> list, int index, int count)
     return part;
 }
 
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// .NET's Stack<T>: a list whose last element is the top. An empty stack gives the type's zero where .NET throws.
+[InPlace]
+struct Stack<T>
+{
+    List<T> items;
+
+    int Count() { return items.count; }
+    mut void Push(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return items.count > 0 ? items[items.count - 1] : none;
+    }
+    mut T Pop()
+    {
+        mut T top = default;
+        if (items.count == 0) return top;
+        top = items[items.count - 1];
+        items.Resize(items.count - 1);
+        return top;
+    }
+    mut void Clear() { items.Clear(); }
+}
+
 // .NET's string.Join, of a list of what is no text: each as text shows it.
 string TextJoinOf<T>(string separator, List<T> parts)
 {
     mut string text = "";
     for (int i = 0; i < parts.count; i++) text += i == 0 ? $"{parts[i]}" : separator + $"{parts[i]}";
     return text;
+}
+
+// C#'s tuple of 2 values: its values in order, Item1 on
+struct Tuple2<T1, T2>
+{
+    T1 Item1;
+    T2 Item2;
+}
+
+// Unity's Vector3 ==: equal when less than 1e-5 apart.
+bool UnityVector3Equals(float3 a, float3 b)
+{
+    return Math.LengthSq(a - b) < 0.0000000001;
 }
