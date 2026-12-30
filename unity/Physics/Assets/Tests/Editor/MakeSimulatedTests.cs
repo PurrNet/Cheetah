@@ -11,7 +11,9 @@ using NUnit.Framework;
 using PurrNet.Cheetah.Editor;
 using PurrNet.Cheetah.Unity;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using PurrFixedJoint = PurrNet.Cheetah.PurrFixedJoint;
 using PurrHingeJoint = PurrNet.Cheetah.PurrHingeJoint;
@@ -318,6 +320,49 @@ namespace Yard.EditorTests
 
             Assert.AreEqual(2, PurrBodies.MakeSimulated(car));
             Assert.IsNotNull(car.GetComponentInChildren<WheelCollider>(), "Front's stays");
+        }
+
+        // A placed prefab's own Rigidbody says which of the prefab's it is. The package's is none of them, and one that said
+        // it was is dropped by Unity, on a Redo and as the scene is opened again
+        [Test]
+        public void APlacedPrefabKeepsItsJointWhenItsSceneIsOpenedAgain()
+        {
+            const string prefab = "Assets/MadeTruck.prefab", level = "Assets/MadeLevel.unity";
+            try
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+                var truck = new GameObject("Truck");
+                truck.AddComponent<Rigidbody>().mass = 5;
+                var door = new GameObject("Door");
+                door.transform.SetParent(truck.transform, false);
+                door.AddComponent<HingeJoint>().connectedBody = truck.GetComponent<Rigidbody>();
+                var asset = PrefabUtility.SaveAsPrefabAsset(truck, prefab);
+                Object.DestroyImmediate(truck);
+                var placed = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+
+                Assert.AreEqual(3, PurrBodies.MakeSimulated(placed, true), "two bodies and a joint were made the package's");
+                LogAssert.NoUnexpectedReceived(); // Nothing is kept Unity's here, so nothing is disconnected
+                Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), level));
+                Undo.PerformUndo();
+                Undo.PerformRedo();
+                Assert.IsNotNull(placed.GetComponentInChildren<PurrHingeJoint>(), "made again after an Undo, the door has its hinge");
+
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+                var opened = EditorSceneManager.OpenScene(level).GetRootGameObjects()[0];
+                var body = opened.GetComponent<PurrRigidbody>();
+                Assert.IsNotNull(body, "opened again, Truck has its PurrRigidbody");
+                Assert.AreEqual(5f, body.mass);
+                var joint = opened.GetComponentInChildren<PurrHingeJoint>();
+                Assert.IsNotNull(joint, "...and Door its PurrHingeJoint");
+                Assert.AreSame(body, joint.connectedBody, "...which holds it to Truck");
+                Assert.IsNull(opened.GetComponentInChildren<Rigidbody>(), "no Rigidbody of Unity's came back");
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+                AssetDatabase.DeleteAsset(level);
+                AssetDatabase.DeleteAsset(prefab);
+            }
         }
 
         // The one value of a Rigidbody the package's has no field for: said as the body is made
