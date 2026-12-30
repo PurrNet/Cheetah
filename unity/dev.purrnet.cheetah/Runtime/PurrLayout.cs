@@ -393,10 +393,15 @@ namespace PurrNet.Cheetah.Unity
                     return Activator.CreateInstance(typeof(PurrStructCodec<>).MakeGenericType(cs), plan, held.ToArray(), (int)shape.size,
                                                     UnsafeUtility.SizeOf(cs));
                 }
-                case "struct" when !cs.IsValueType:
+                case "struct" when cs.IsValueType:
+                    return cs.Namespace == "UnityEngine" ? Plain(cs, shape) : null; // A Ray
+                case "struct":
                     return PurrObjects.Codec(cs, schema, shape); // A class of the game's, a queue, a stack, a T[,]
                 case "enum" when !cs.IsValueType:
                     return Row?.Invoke(cs, (int)shape.size);
+                case "prefab" when typeof(UnityEngine.Object).IsAssignableFrom(cs):
+                    return (uint)shape.@ref < (uint)schema.enums.Length
+                        ? Activator.CreateInstance(typeof(PurrPrefabCodec<>).MakeGenericType(cs), schema.enums[shape.@ref], (int)shape.size) : null;
                 case "enum":
                 case "prefab":
                     return cs.IsEnum ? Plain(cs, shape) : null;
@@ -1068,6 +1073,56 @@ namespace PurrNet.Cheetah.Unity
         }
 
         internal override bool Same(in O a, in O b) => PurrSame.Object(a, b);
+    }
+
+    // A prefab, which the match has by its number in the build: the project's own, as the Inspector's field names it, its
+    // GameObject or the component `P` on its root. Null for none, and for an effect, which the match makes nothing from
+    internal sealed unsafe class PurrPrefabCodec<P> : PurrCodec<P> where P : UnityEngine.Object
+    {
+        readonly PurrSchemaEnum names;
+        readonly Dictionary<int, P> found = new Dictionary<int, P>(); // Each looked for once in a build's `map`
+        PurrUnityMap map;
+
+        [Preserve]
+        public PurrPrefabCodec(PurrSchemaEnum names, int size)
+        {
+            this.names = names;
+            Size = size;
+        }
+
+        internal override P Read(byte* at, PurrPacket packet, PurrRunner runner, P had)
+        {
+            return at == null ? null : Of(runner, Size == 1 ? *at : Size == 2 ? *(ushort*)at : *(int*)at);
+        }
+
+        P Of(PurrRunner runner, int number)
+        {
+            if (number == 0 || runner == null) return null;
+            if (!ReferenceEquals(map, runner.map))
+            {
+                map = runner.map;
+                found.Clear();
+            }
+            if (found.TryGetValue(number, out var known)) return known;
+            var place = Array.IndexOf(names.values, number);
+            var prefab = place >= 0 && place < names.members.Length ? runner.PrefabNamed(names.members[place]) : null;
+            if (prefab != null && !(prefab is P)) return found[number] = prefab.TryGetComponent<P>(out var part) ? part : null;
+            return found[number] = prefab as P;
+        }
+
+        internal override void Write(in P value, byte* at, PurrLocalWriter writer, int offset)
+        {
+            var number = 0;
+            for (var i = 0; value != null && i < names.values.Length && number == 0; i++)
+            {
+                if (ReferenceEquals(Of(PurrRunner.current, names.values[i]), value)) number = names.values[i];
+            }
+            if (Size == 1) *at = (byte)number;
+            else if (Size == 2) *(ushort*)at = (ushort)number;
+            else *(int*)at = number;
+        }
+
+        internal override bool Same(in P a, in P b) => PurrSame.Object(a, b);
     }
 
     // A command's payload values given as objects (PurrRunner.SendCommand), each into its field of the command's value as

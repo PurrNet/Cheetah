@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PurrNet;
 using PurrNet.Cheetah;
+using UnityEngine;
 
 namespace Identities
 {
@@ -105,6 +106,7 @@ namespace Identities
         public Queue<Loot> line = new Queue<Loot>();
         public Stack<Loot> pile = new Stack<Loot>();
         public int[,] map = new int[2, 3];
+        public Ray[] looks = new Ray[1];
 
         public event Action<Loot> Found;
 
@@ -146,6 +148,7 @@ namespace Identities
             line.Enqueue(new Loot(worth + 7));
             pile.Push(new Loot(worth + 8));
             map[1, 2] = worth;
+            looks[0] = new Ray(new Vector3(worth, 0, 0), Vector3.up);
             Found?.Invoke(new Loot(worth + 9));
         }
 

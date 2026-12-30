@@ -143,6 +143,7 @@ namespace Identities.Tests
             CollectionAssert.AreEqual(new[] { 208, 108 }, ogre.pile.Select(loot => loot.worth), "...and in a stack, the last in first");
             CollectionAssert.AreEqual(new[] { 0, 0, 0, 0, 0, 200 }, ogre.map.Cast<int>(), "a grid is a grid");
             Assert.AreEqual(200, ogre.map[1, 2]);
+            Assert.AreEqual(new Ray(new Vector3(200, 0, 0), Vector3.up), ogre.looks[0], "one of Unity's own structs in an array");
             ogre.Drop();
             yield return Until(() => ogre.hoard.Count == 1, 10, "the Ogre to drop some");
             CollectionAssert.AreEqual(new[] { 204 }, ogre.hoard.Select(loot => loot.worth));
