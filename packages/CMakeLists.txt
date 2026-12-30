@@ -1242,6 +1242,18 @@ endif()
 add_test(NAME purr_box3d_off COMMAND purr_box3d_off)
 set_tests_properties(purr_box3d_off PROPERTIES TIMEOUT 120)
 
+# Bodies damped once a step, beside what Unity did with the same (DampOnce)
+purr_add_game(purr_box3d_damping SOURCES box3d/bridge.c box3d/test/damping.purr NAME damping PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/damping_test.c)
+target_include_directories(purr_box3d_damping PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_damping PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box3d_damping PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_box3d_damping PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box3d_damping COMMAND purr_box3d_damping)
+set_tests_properties(purr_box3d_damping PROPERTIES TIMEOUT 120)
+
 # Bodies going out and back every tick beside joints C's world is told of in the same ticks, on one thread and with
 # the steps shared out on the tick's threads: TurnOff and SynchronizeJoints one after the other
 purr_add_game(purr_box3d_off_threads SOURCES box3d/bridge.c box3d/test/off_threads.purr NAME offthreads PACKAGES Box3D

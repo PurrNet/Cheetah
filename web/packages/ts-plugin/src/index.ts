@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type ts from "@typescript/typescript6";
-import { Frontend, holdsSimulated, SIMULATED_TEXT, type Lowered, type Problem } from "@purrnet/vite/lower";
+import { Frontend, holdsPacket, holdsSimulated, SIMULATED_TEXT, type Lowered, type Problem } from "@purrnet/vite/lower";
 
 const NODE_MODULES_RE = /[\\/]node_modules[\\/]/;
 const DECLARATION_FILE_RE = /\.d\.[cm]?ts$/i;
@@ -149,7 +149,8 @@ function init(modules: { typescript: typeof ts }): ts.server.PluginModule {
                 const sourceFile = program?.getSourceFile(fileName);
                 if (!program || !sourceFile || sourceFile.isDeclarationFile) return prior;
                 // One whose class extends a simulated class of another file (class Coin extends Pickup) has one too
-                if (!holdsSimulated(program.getTypeChecker(), sourceFile)) return prior;
+                const checker = program.getTypeChecker();
+                if (!holdsSimulated(checker, sourceFile) && !holdsPacket(checker, sourceFile)) return prior;
 
                 try {
                     const root = findProjectRoot(info, fileName);

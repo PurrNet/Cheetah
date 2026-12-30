@@ -25,7 +25,7 @@ test("every call waits for a frame on the simulation's own thread, or says why i
         frame_ready: "it is what says so", log_next: "the log has its own lock", problems: "reads the log",
         console: "takes the schema first, which waits", workers_frame: "of a workers' match alone, which has no frames",
     };
-    const code = ["platform/src/embed.c", "platform/src/embed_session.inc"].map(read).join("\n").replaceAll("\r\n", "\n");
+    const code = ["platform/src/embed.c", "platform/src/embed_session.inc", "platform/src/embed_packets.inc"].map(read).join("\n").replaceAll("\r\n", "\n");
     let found = 0;
     for (const [, name] of read(HEADER).matchAll(/^[\w* ]+?\**purr_embed_(\w+)\((?:const )?purr_embed \*e\b/gm)) {
         const body = new RegExp(`^[\\w* ]+?\\**purr_embed_${name}\\([^;{]*\\)\\n\\{(.*?)^\\}`, "ms").exec(code)?.[1];

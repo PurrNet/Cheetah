@@ -762,6 +762,13 @@ namespace PurrNet.Cheetah.CSharp
                 case "Disconnected":
                     instead = Heard("Disconnected", "Gone", ", Local");
                     break;
+                case "SendPacket":
+                    instead = "send an event for what the match must know, and send packets from a [View] method";
+                    break;
+                case "Subscribe":
+                case "Unsubscribe":
+                    instead = $"no packet arrives: hear them in this class's `{(IsGodotHost ? (symbol.Name == "Subscribe" ? "_EnterTree" : "_ExitTree") : symbol.Name == "Subscribe" ? "OnEnable" : "OnDisable")}`";
+                    break;
                 default:
                     return null;
             }

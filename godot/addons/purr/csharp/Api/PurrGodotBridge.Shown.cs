@@ -148,6 +148,19 @@ namespace PurrNet.Cheetah
             return true;
         }
 
+        // The node of a packet's entity that is a `type`, null for none, and the entity a node shows: none for a node that
+        // isn't in the match
+        internal static Node NodeShowing(Entity entity, Type type) => Presentation.Shown?.ClassOf(entity, type)
+            ?? (Presentation.Shown?.Resolve(entity.birth, entity.lineage) is var node && type.IsInstanceOfType(node) ? node : null);
+
+        internal static Entity EntityShown(Node node)
+        {
+            if (node is ISimulatedNode simulated) return simulated.Alive ? simulated.Entity : default;
+            using var its = node.Get("entity");
+            return its.AsGodotDictionary() is { Count: > 0 } entity
+                ? new Entity(unchecked((ulong)entity["birth"].AsInt64()), unchecked((ulong)entity["lineage"].AsInt64())) : default;
+        }
+
         internal sealed partial class Presentation
         {
             // The node of an entity's that is a `type`: the one that shows it, or a SimulatedComponent of it

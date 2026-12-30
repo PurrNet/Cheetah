@@ -2886,9 +2886,9 @@ Put a `Physics3D.CharacterController` on the entity in place of a body; it is a 
 `height`, `offset`, `slopeLimit` (degrees), `stepOffset`, `skinWidth`, `minMoveDistance`, `enabled` and
 `detectCollisions` are set in `defineEntity` and read and set in simulated code. `controller.move(motion)` moves it by
 `motion` meters at the call and returns its collision flags (1 sides, 2 above, 4 below); `simpleMove(speed)` moves it
-at `speed` meters a second with gravity and returns whether it is on the ground. `isGrounded`, `velocity` and
-`collisionFlags` read what its last move left. Off (`enabled` false), a move does nothing and nothing meets it;
-`detectCollisions` false lets bodies through while its own moves still meet them.
+at `speed` meters a second with gravity and returns whether it is on the ground. In the air it keeps the speed it was last
+given on the ground. `isGrounded`, `velocity` and `collisionFlags` read what its last move left. Off (`enabled` false), a
+move does nothing and nothing meets it; `detectCollisions` false lets bodies through while its own moves still meet them.
 :::
 
 :::unreal
@@ -3078,6 +3078,8 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
   **Minimum** or **Multiply** is said by the build where that would be far from this (more than 0.1 of friction, or a
   bounce Unity wouldn't have, against the default material), with the value that gives Unity's.
 - **Static Friction isn't read**: Box3D has one friction, the Dynamic Friction, for a body at rest and one sliding.
+- **A falling body is a little behind Unity's**: it has Unity's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far (0.6%) with no damping, 11 cm (3%) at a Linear Damping of 5 and 8 cm (13%) at 20.
 - **A query with no distance reaches 10,000 meters**, where Unity's `Mathf.Infinity` is endless.
 - **A cast stops within 5 millimeters of the touch**: a sphere or a capsule that far into what it meets, a box that far
   short (Box3D's tolerance), where PhysX stops at the touch. A `SweepTest` is such a cast too. Along a way that grazes

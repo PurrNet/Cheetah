@@ -1030,6 +1030,29 @@ static const char *edits_next(purr_unreal_match *m)
     return process.api.edits_next(m->embed);
 }
 
+_Static_assert(PURR_UNREAL_PACKET_TYPES == PURR_PACKET_TYPES && PURR_UNREAL_PACKET_BYTES == PURR_PACKET_BYTES, "purr/session.h's");
+
+static uint32_t packet_type(purr_unreal_match *m, const char *name, const char *shape)
+{
+    return process.api.packet_type(m->embed, name, shape);
+}
+
+static bool hear_packets(purr_unreal_match *m, const uint32_t *types, const uint32_t count)
+{
+    return process.api.hear_packets(m->embed, types, count);
+}
+
+static bool send_packet(purr_unreal_match *m, const uint32_t type, const uint32_t *players, const uint32_t count, const void *data,
+                        const uint32_t size)
+{
+    return process.api.send_packet(m->embed, type, players, count, data, size);
+}
+
+static const uint8_t *packet_next(purr_unreal_match *m, uint32_t *sender, uint32_t *type, uint32_t *size)
+{
+    return process.api.packet_next(m->embed, sender, type, size);
+}
+
 static bool edits_take(purr_unreal_match *m, const char *line)
 {
     return process.api.edits_take(m->embed, line);
@@ -1088,6 +1111,7 @@ const purr_unreal_api *purr_unreal(void)
         .check_next = check_next, .check_answer = check_answer,
         .consensus_unregistered = consensus_unregistered,
         .consensus_registered = consensus_registered,
+        .packet_type = packet_type, .hear_packets = hear_packets, .send_packet = send_packet, .packet_next = packet_next,
         .edits_next = edits_next, .edits_take = edits_take,
         .get_open = get_open, .get_close = purr_get_free, .get_begin = purr_get_begin, .get_stop = purr_get_stop, .get_read = get_read,
         .get_folder = purr_get_folder, .get_command = purr_get_command, .get_other = get_other,

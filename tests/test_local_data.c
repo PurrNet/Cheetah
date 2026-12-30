@@ -6,9 +6,8 @@
 #include "purr/share.h"
 #include "purr_test.h"
 
-// A session's unreliable local data (purr_session_listen_data,
-// purr_session_send_data, purr_session_data_generation): what purr/session.h
-// says of it, between a host and three players who joined over a loopback.
+// Packets between players (purr_session_hear_packets, purr_session_send_packet): what purr/session.h says of
+// them, between a host and three players who joined over a loopback. Then other things of such a match's sessions.
 typedef struct data_world {
     uint32_t magic;
     uint32_t tick;
@@ -18,6 +17,11 @@ typedef struct data_world {
 
 #define DATA_MAGIC 0xDA7A10CAu
 enum { DATA_PLAYERS = 4 };
+
+// Types of packets
+#define VOICE 0xC0FFEE01u
+#define CURSOR 7u
+#define NOBODYS 0xFFFFFFFFu
 
 static void data_start(void *world, float dt, const void *start, uint32_t seed)
 {
@@ -101,28 +105,28 @@ static const purr_game data_game = {
     .host_migration = true,
 };
 
-// What one player's listener was handed
+// What one player's machine heard
 typedef struct data_heard {
     uint32_t packets;
     uint32_t from[DATA_PLAYERS + 1]; // By the sender's id
-    uint32_t broken;                 // Calls with a sender, connection or size the header rules out
+    uint32_t broken;                 // Calls with a sender or a size the header rules out
     purr_player_id sender;           // The last one's
-    uint64_t connection;
+    uint32_t type;
     uint32_t size;
-    uint8_t bytes[PURR_LOCAL_DATA_BYTES];
+    uint8_t bytes[PURR_PACKET_BYTES];
 } data_heard;
 
-static void data_hear(void *user, purr_player_id sender, uint64_t connection, const uint8_t *data, uint32_t size)
+static void data_hear(void *user, purr_player_id sender, uint32_t type, const uint8_t *data, uint32_t size)
 {
     data_heard *heard = user;
-    if (!sender.id || sender.id > DATA_PLAYERS || !connection || !data || !size || size > PURR_LOCAL_DATA_BYTES) {
+    if (!sender.id || sender.id > DATA_PLAYERS || !data || size > PURR_PACKET_BYTES) {
         heard->broken++;
         return;
     }
     heard->packets++;
     heard->from[sender.id]++;
     heard->sender = sender;
-    heard->connection = connection;
+    heard->type = type;
     heard->size = size;
     memcpy(heard->bytes, data, size);
 }
@@ -189,7 +193,7 @@ static purr_player_id data_player(const data_match *m, uint32_t i)
     return purr_session_status_of(m->session[i]).client.player;
 }
 
-// Opens the match with `listening` of its players subscribed from before it started.
+// Opens the match with `listening` of its players hearing VOICE from before it started.
 static bool data_open(data_match *m, uint32_t seed, uint32_t listening)
 {
     memset(m, 0, sizeof *m);
@@ -198,7 +202,8 @@ static bool data_open(data_match *m, uint32_t seed, uint32_t listening)
     for (uint32_t i = 0; i < DATA_PLAYERS; i++) {
         m->session[i] = purr_session_create(&(purr_session_desc){.game = &data_game});
         if (!m->session[i]) return false;
-        if (i < listening) purr_session_listen_data(m->session[i], data_hear, &m->heard[i]);
+        const uint32_t voice = VOICE;
+        if (i < listening && !purr_session_hear_packets(m->session[i], &voice, 1, data_hear, &m->heard[i])) return false;
     }
     purr_session_start(m->session[0], NULL, 0);
     if (!purr_session_open(m->session[0], data_end(m, 0))) return false;
@@ -216,192 +221,211 @@ static void data_close(data_match *m)
     purr_loopback_destroy(m->net);
 }
 
-PURR_TEST(local_data_reaches_the_other_listening_players_from_who_sent_it)
+PURR_TEST(packets_reach_the_other_players_who_hear_their_type)
 {
     data_match m;
-    const bool open = data_open(&m, 5121, 3);
+    const bool open = data_open(&m, 5121, 3); // The first three hear VOICE
     PURR_CHECK(open);
     if (!open) { data_close(&m); return; }
     const purr_player_id host = data_player(&m, 0), first = data_player(&m, 1);
     PURR_CHECK(host.id && first.id && host.id != first.id);
 
-    // A player who joined sends: the host's player and the other listener hear
-    // it once, from that player, and the sender and the one not listening don't.
+    // A player who joined sends: the host's player and the other one who hears it get it once, from that player
     const uint8_t hello[5] = {'h', 'e', 'l', 'l', 'o'};
-    PURR_CHECK(purr_session_send_data(m.session[1], hello, sizeof hello));
+    PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, NULL, 0, hello, sizeof hello) == PURR_PACKET_SENT);
     data_run(&m, 10);
     PURR_CHECK(m.heard[0].packets == 1 && m.heard[2].packets == 1);
     PURR_CHECK(m.heard[1].packets == 0 && m.heard[3].packets == 0);
-    PURR_CHECK(m.heard[0].sender.id == first.id && m.heard[2].sender.id == first.id);
+    PURR_CHECK(m.heard[0].sender.id == first.id && m.heard[2].sender.id == first.id && m.heard[0].type == VOICE);
     PURR_CHECK(m.heard[0].size == sizeof hello && memcmp(m.heard[0].bytes, hello, sizeof hello) == 0);
     PURR_CHECK(m.heard[2].size == sizeof hello && memcmp(m.heard[2].bytes, hello, sizeof hello) == 0);
-    // One connection has one identity for every recipient.
-    const uint64_t first_connection = m.heard[0].connection;
-    PURR_CHECK(first_connection && m.heard[2].connection == first_connection);
 
-    // The host's own player is a player like the others.
+    // The host's own player is a player like the others
     const uint8_t answer[2] = {'o', 'k'};
-    PURR_CHECK(purr_session_send_data(m.session[0], answer, sizeof answer));
+    PURR_CHECK(purr_session_send_packet(m.session[0], VOICE, NULL, 0, answer, sizeof answer) == PURR_PACKET_SENT);
     data_run(&m, 10);
     PURR_CHECK(m.heard[0].packets == 1 && m.heard[1].packets == 1 && m.heard[2].packets == 2 && m.heard[3].packets == 0);
-    PURR_CHECK(m.heard[1].sender.id == host.id && m.heard[2].sender.id == host.id);
-    PURR_CHECK(m.heard[1].size == sizeof answer && memcmp(m.heard[1].bytes, answer, sizeof answer) == 0);
-    PURR_CHECK(m.heard[1].connection && m.heard[1].connection == m.heard[2].connection);
-    PURR_CHECK(m.heard[1].connection != first_connection);
+    PURR_CHECK(m.heard[1].sender.id == host.id && m.heard[1].size == sizeof answer);
 
-    // A player who isn't listening can't send either, until it listens.
-    PURR_CHECK(!purr_session_send_data(m.session[3], hello, sizeof hello));
-    purr_session_listen_data(m.session[3], data_hear, &m.heard[3]);
+    // One that hears nothing may send
+    PURR_CHECK(purr_session_send_packet(m.session[3], VOICE, NULL, 0, hello, sizeof hello) == PURR_PACKET_SENT);
     data_run(&m, 10);
-    PURR_CHECK(purr_session_send_data(m.session[3], hello, sizeof hello));
-    PURR_CHECK(purr_session_send_data(m.session[1], answer, sizeof answer));
-    data_run(&m, 10);
-    PURR_CHECK(m.heard[3].packets == 1 && m.heard[3].sender.id == first.id);
-    PURR_CHECK(m.heard[0].packets == 3 && m.heard[1].packets == 2 && m.heard[2].packets == 4);
+    PURR_CHECK(m.heard[0].packets == 2 && m.heard[1].packets == 2 && m.heard[2].packets == 3 && m.heard[3].packets == 0);
 
-    // Listening with NULL unsubscribes.
-    purr_session_listen_data(m.session[2], NULL, NULL);
+    // Another type is another add-on's: who hears both is told which it is, and nobody else gets it
+    const uint32_t both[2] = {CURSOR, VOICE}, cursor = CURSOR;
+    PURR_CHECK(purr_session_hear_packets(m.session[0], both, 2, data_hear, &m.heard[0]));
+    PURR_CHECK(purr_session_hear_packets(m.session[3], &cursor, 1, data_hear, &m.heard[3]));
     data_run(&m, 10);
-    PURR_CHECK(!purr_session_send_data(m.session[2], hello, sizeof hello));
-    PURR_CHECK(purr_session_send_data(m.session[1], hello, sizeof hello));
+    PURR_CHECK(purr_session_send_packet(m.session[1], CURSOR, NULL, 0, answer, 1) == PURR_PACKET_SENT);
     data_run(&m, 10);
-    PURR_CHECK(m.heard[2].packets == 4 && m.heard[0].packets == 4 && m.heard[3].packets == 2);
-    for (uint32_t i = 0; i < DATA_PLAYERS; i++) PURR_CHECK(m.heard[i].broken == 0);
-    for (uint32_t i = 0; i < DATA_PLAYERS; i++) PURR_CHECK(data_connected(m.session[i]));
+    PURR_CHECK(m.heard[0].packets == 3 && m.heard[0].type == CURSOR && m.heard[0].size == 1);
+    PURR_CHECK(m.heard[3].packets == 1 && m.heard[3].type == CURSOR && m.heard[2].packets == 3);
+    PURR_CHECK(purr_session_send_packet(m.session[1], NOBODYS, NULL, 0, answer, 1) == PURR_PACKET_SENT);
+    data_run(&m, 10);
+    PURR_CHECK(m.heard[0].packets == 3 && m.heard[3].packets == 1 && m.heard[2].packets == 3);
+
+    // Hearing none again
+    PURR_CHECK(purr_session_hear_packets(m.session[2], NULL, 0, NULL, NULL));
+    data_run(&m, 10);
+    PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, NULL, 0, hello, sizeof hello) == PURR_PACKET_SENT);
+    data_run(&m, 10);
+    PURR_CHECK(m.heard[2].packets == 3 && m.heard[0].packets == 4);
+    for (uint32_t i = 0; i < DATA_PLAYERS; i++) PURR_CHECK(m.heard[i].broken == 0 && data_connected(m.session[i]));
     data_close(&m);
 }
 
-PURR_TEST(local_data_is_one_to_512_bytes_from_a_connected_listener)
+PURR_TEST(packets_go_to_the_players_they_name)
+{
+    data_match m;
+    const bool open = data_open(&m, 5126, DATA_PLAYERS);
+    PURR_CHECK(open);
+    if (!open) { data_close(&m); return; }
+    const uint8_t word[3] = {1, 2, 3};
+    purr_player_id to[4] = {data_player(&m, 2)};
+    PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, to, 1, word, 3) == PURR_PACKET_SENT);
+    data_run(&m, 10);
+    PURR_CHECK(m.heard[2].packets == 1 && m.heard[0].packets == 0 && m.heard[3].packets == 0);
+
+    // Several: neither the sender, nor nobody, nor a player who isn't there keeps the others from it
+    to[0] = data_player(&m, 1);
+    to[1] = (purr_player_id){0};
+    to[2] = (purr_player_id){900};
+    to[3] = data_player(&m, 3);
+    PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, to, 4, word, 3) == PURR_PACKET_SENT);
+    data_run(&m, 10);
+    PURR_CHECK(m.heard[3].packets == 1 && m.heard[1].packets == 0 && m.heard[2].packets == 1 && m.heard[0].packets == 0);
+
+    // An empty list is nobody, never everyone
+    PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, to, 0, word, 3) == PURR_PACKET_SENT);
+    PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, to, 3, word, 3) == PURR_PACKET_SENT);
+    data_run(&m, 10);
+    PURR_CHECK(m.heard[0].packets == 0 && m.heard[2].packets == 1 && m.heard[3].packets == 1);
+    for (uint32_t i = 0; i < DATA_PLAYERS; i++) PURR_CHECK(m.heard[i].broken == 0 && data_connected(m.session[i]));
+    data_close(&m);
+}
+
+PURR_TEST(packets_are_512_bytes_at_most_from_a_player_in_a_match)
 {
     data_match m;
     const bool open = data_open(&m, 5122, 2);
     PURR_CHECK(open);
     if (!open) { data_close(&m); return; }
-    uint8_t bytes[PURR_LOCAL_DATA_BYTES + 1u];
+    uint8_t bytes[PURR_PACKET_BYTES + 1u];
     for (uint32_t i = 0; i < sizeof bytes; i++) bytes[i] = (uint8_t)(i * 7u + 3u);
-
-    PURR_CHECK(!purr_session_send_data(NULL, bytes, 1));
-    PURR_CHECK(!purr_session_send_data(m.session[1], NULL, 1));
-    PURR_CHECK(!purr_session_send_data(m.session[1], bytes, 0));
-    PURR_CHECK(!purr_session_send_data(m.session[1], bytes, PURR_LOCAL_DATA_BYTES + 1u));
+    PURR_CHECK(purr_session_send_packet(NULL, VOICE, NULL, 0, bytes, 1) == PURR_PACKET_NO_MATCH);
+    PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, NULL, 0, bytes, sizeof bytes) == PURR_PACKET_TOO_BIG);
     data_run(&m, 10);
     PURR_CHECK(m.heard[0].packets == 0);
 
-    // The smallest and the largest arrive whole, in one packet each.
-    PURR_CHECK(purr_session_send_data(m.session[1], bytes + 9, 1));
+    // One of a type that says nothing more, and the largest, which arrives whole
+    PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, NULL, 0, NULL, 0) == PURR_PACKET_SENT);
     data_run(&m, 10);
-    PURR_CHECK(m.heard[0].packets == 1 && m.heard[0].size == 1 && m.heard[0].bytes[0] == bytes[9]);
-    PURR_CHECK(purr_session_send_data(m.session[1], bytes, PURR_LOCAL_DATA_BYTES));
+    PURR_CHECK(m.heard[0].packets == 1 && m.heard[0].size == 0);
+    PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, NULL, 0, bytes, PURR_PACKET_BYTES) == PURR_PACKET_SENT);
     data_run(&m, 10);
-    PURR_CHECK(m.heard[0].packets == 2 && m.heard[0].size == PURR_LOCAL_DATA_BYTES);
-    PURR_CHECK(memcmp(m.heard[0].bytes, bytes, PURR_LOCAL_DATA_BYTES) == 0);
-    PURR_CHECK(m.heard[0].broken == 0 && m.heard[1].packets == 0);
+    PURR_CHECK(m.heard[0].packets == 2 && m.heard[0].size == PURR_PACKET_BYTES);
+    PURR_CHECK(memcmp(m.heard[0].bytes, bytes, PURR_PACKET_BYTES) == 0);
 
-    // A listener with no match, one still joining and one that left can't send.
-    data_heard alone = {0};
-    purr_session *offline = purr_session_create(&(purr_session_desc){.game = &data_game});
-    PURR_CHECK(offline != NULL);
-    if (offline) {
-        purr_session_listen_data(offline, data_hear, &alone);
-        PURR_CHECK(!purr_session_send_data(offline, bytes, 4));
-    }
-    purr_session_leave(m.session[1]);
-    PURR_CHECK(!purr_session_send_data(m.session[1], bytes, 4));
-    purr_session_join(m.session[1], purr_loopback_endpoint(m.net, 2), purr_loopback_address(1), m.now);
-    PURR_CHECK(!purr_session_send_data(m.session[1], bytes, 4));
-    data_run(&m, 200);
-    PURR_CHECK(data_connected(m.session[1]));
-    // The subscription is the session's: it went on to the match joined again.
-    PURR_CHECK(purr_session_send_data(m.session[1], bytes, 4));
-    PURR_CHECK(purr_session_send_data(m.session[0], bytes, 3));
+    // The most types a machine hears, and one more, which changes nothing
+    uint32_t types[PURR_PACKET_TYPES + 1u];
+    for (uint32_t i = 0; i <= PURR_PACKET_TYPES; i++) types[i] = 100u + i;
+    PURR_CHECK(!purr_session_hear_packets(m.session[0], types, PURR_PACKET_TYPES + 1u, data_hear, &m.heard[0]));
+    types[PURR_PACKET_TYPES - 1u] = VOICE;
+    PURR_CHECK(purr_session_hear_packets(m.session[0], types, PURR_PACKET_TYPES, data_hear, &m.heard[0]));
     data_run(&m, 10);
-    PURR_CHECK(m.heard[0].packets == 3 && m.heard[0].size == 4);
-    PURR_CHECK(m.heard[1].packets == 1 && m.heard[1].size == 3);
-    PURR_CHECK(alone.packets == 0 && alone.broken == 0);
-    purr_session_destroy(offline);
+    PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, NULL, 0, bytes, 4) == PURR_PACKET_SENT);
+    PURR_CHECK(purr_session_send_packet(m.session[1], 100u, NULL, 0, bytes, 5) == PURR_PACKET_SENT);
+    data_run(&m, 10);
+    PURR_CHECK(m.heard[0].packets == 4);
+
+    // In no match, and still joining one
+    purr_session_leave(m.session[1]);
+    PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, NULL, 0, bytes, 4) == PURR_PACKET_NO_MATCH);
+    purr_session_join(m.session[1], purr_loopback_endpoint(m.net, 2), purr_loopback_address(1), m.now);
+    PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, NULL, 0, bytes, 4) == PURR_PACKET_NO_MATCH);
+    data_run(&m, 200);
+    // What a machine hears is its session's: it goes on in the match joined again
+    PURR_CHECK(purr_session_send_packet(m.session[0], VOICE, NULL, 0, bytes, 3) == PURR_PACKET_SENT);
+    data_run(&m, 10);
+    PURR_CHECK(m.heard[1].packets == 1 && m.heard[1].size == 3 && m.heard[0].broken == 0 && m.heard[1].broken == 0);
     data_close(&m);
 }
 
-PURR_TEST(local_data_is_relayed_at_60_packets_a_second_after_a_burst_of_four)
+// Frames of ten milliseconds, each with `each` packets of each of `types` types: how many of the first type went
+static uint32_t packets_for(data_match *m, const uint32_t frames, const uint32_t types, const uint32_t each, purr_packet_result *refused)
+{
+    uint32_t sent = 0;
+    const uint8_t word[2] = {1, 2};
+    for (uint32_t frame = 0; frame < frames; frame++) {
+        for (uint32_t i = 0; i < types * each; i++) {
+            const purr_packet_result result = purr_session_send_packet(m->session[1], VOICE + i % types, NULL, 0, word, 2);
+            if (result != PURR_PACKET_SENT) *refused = result;
+            else if (i % types == 0) sent++;
+        }
+        data_run(m, 1);
+    }
+    return sent;
+}
+
+PURR_TEST(packets_go_60_times_a_second_of_a_type_and_say_when_they_cannot)
 {
     data_match m;
     const bool open = data_open(&m, 5123, 3);
     PURR_CHECK(open);
     if (!open) { data_close(&m); return; }
     const purr_player_id host = data_player(&m, 0), first = data_player(&m, 1);
-    uint8_t bytes[PURR_LOCAL_DATA_BYTES];
-    memset(bytes, 0x5A, sizeof bytes);
+    const uint8_t word[2] = {1, 2};
 
-    // Ten at once from a sender that was quiet: four are relayed. The send
-    // itself succeeds: the limit is the server's.
-    for (uint32_t i = 0; i < 10; i++) PURR_CHECK(purr_session_send_data(m.session[1], bytes, 16));
+    // A burst of 15 from one that was quiet, and the next is refused where it's sent: all that went arrives
+    for (uint32_t i = 0; i < 15; i++) PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, NULL, 0, word, 2) == PURR_PACKET_SENT);
+    PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, NULL, 0, word, 2) == PURR_PACKET_TOO_OFTEN);
+    // ...which holds no other type of this machine's up, and nobody else's of this one
+    PURR_CHECK(purr_session_send_packet(m.session[1], CURSOR, NULL, 0, word, 2) == PURR_PACKET_SENT);
+    PURR_CHECK(purr_session_send_packet(m.session[0], VOICE, NULL, 0, word, 2) == PURR_PACKET_SENT);
     data_run(&m, 10);
-    PURR_CHECK(m.heard[0].from[first.id] == 4 && m.heard[2].from[first.id] == 4);
+    PURR_CHECK(m.heard[0].from[first.id] == 15 && m.heard[2].from[first.id] == 15 && m.heard[2].from[host.id] == 1);
 
-    // A quiet second gives the burst back, and no more than it.
-    data_run(&m, 100);
-    for (uint32_t i = 0; i < 10; i++) PURR_CHECK(purr_session_send_data(m.session[1], bytes, 16));
-    data_run(&m, 10);
-    PURR_CHECK(m.heard[0].from[first.id] == 8 && m.heard[2].from[first.id] == 8);
-
-    // Two a frame at 100 frames a second is 200 a second sent: 60 a second are
-    // relayed once the burst is spent. The host's player sends 25 a second
-    // meanwhile, all of which arrive: the limit is each sender's own.
-    const uint64_t quiet_before = m.wire[3].received;
-    data_run(&m, 100);
-    const uint64_t quiet = m.wire[3].received - quiet_before;
-    const uint32_t host_before = m.heard[2].from[host.id];
-    uint32_t before = 0;
-    uint64_t loud_before = 0, listener_loud_before = 0;
-    for (uint32_t frame = 0; frame < 200; frame++) {
-        if (frame == 100) {
-            before = m.heard[2].from[first.id];
-            loud_before = m.wire[3].received;
-            listener_loud_before = m.wire[2].received;
-        }
-        PURR_CHECK(purr_session_send_data(m.session[1], bytes, sizeof bytes));
-        PURR_CHECK(purr_session_send_data(m.session[1], bytes, sizeof bytes));
-        if (frame % 4u == 0) PURR_CHECK(purr_session_send_data(m.session[0], bytes, 8));
-        data_run(&m, 1);
-    }
+    // Two a frame are 200 a second: 60 of them go, once the burst is spent, and every one that went arrives
+    purr_packet_result refused = PURR_PACKET_SENT;
+    packets_for(&m, 100, 1, 2, &refused);
+    const uint32_t before = m.heard[2].from[first.id];
+    const uint32_t sent = packets_for(&m, 100, 1, 2, &refused);
     data_run(&m, 5);
-    const uint32_t relayed = m.heard[2].from[first.id] - before;
-    PURR_CHECK(relayed >= 59 && relayed <= 61);
-    PURR_CHECK(m.heard[2].from[host.id] - host_before == 50);
-    PURR_CHECK(m.heard[1].from[host.id] == 50 && m.heard[1].from[first.id] == 0);
+    PURR_CHECK(refused == PURR_PACKET_TOO_OFTEN);
+    PURR_CHECK(sent >= 59 && sent <= 61);
+    PURR_CHECK(m.heard[2].from[first.id] - before >= sent && m.heard[2].from[first.id] - before <= sent + 2);
 
-    // The player who isn't listening was sent none of it: a second of the
-    // relayed packets is over 30,000 bytes, which the listener was sent, and
-    // the other's match took about what its quiet second took.
-    const uint64_t loud = m.wire[3].received - loud_before;
-    PURR_CHECK(quiet > 0 && loud < quiet + 4096u);
-    PURR_CHECK(m.wire[2].received - listener_loud_before > 59u * PURR_LOCAL_DATA_BYTES);
-    PURR_CHECK(m.heard[3].packets == 0);
-    for (uint32_t i = 0; i < DATA_PLAYERS; i++) PURR_CHECK(m.heard[i].broken == 0);
-    for (uint32_t i = 0; i < DATA_PLAYERS; i++) PURR_CHECK(data_connected(m.session[i]));
+    // Eight types at their most are 480 a second: 240 of all of them go, and the server passes on what went
+    data_run(&m, 200);
+    refused = PURR_PACKET_SENT;
+    packets_for(&m, 200, 8, 1, &refused);
+    PURR_CHECK(refused == PURR_PACKET_TOO_MANY);
+
+    // The player who hears nothing is sent none of it
+    const uint64_t loud_before = m.wire[3].received;
+    data_run(&m, 200);
+    const uint64_t quiet = m.wire[3].received - loud_before, talk_before = m.wire[3].received;
+    packets_for(&m, 200, 1, 1, &refused);
+    PURR_CHECK(quiet > 0 && m.wire[3].received - talk_before < quiet + 512u && m.heard[3].packets == 0);
+    for (uint32_t i = 0; i < DATA_PLAYERS; i++) PURR_CHECK(m.heard[i].broken == 0 && data_connected(m.session[i]));
     data_close(&m);
 }
 
-PURR_TEST(local_data_generation_changes_with_the_match_and_the_subscription_stays)
+PURR_TEST(packets_go_on_in_a_match_another_machine_took_over)
 {
-    PURR_CHECK(purr_session_data_generation(NULL) == 0);
+    PURR_CHECK(purr_session_generation(NULL) == 0);
     data_match m;
     const bool open = data_open(&m, 5124, 3);
     PURR_CHECK(open);
     if (!open) { data_close(&m); return; }
     purr_session_set_room(m.session[0], "ABCDEF", "key");
     data_run(&m, 20);
+    // Nothing but another match changes a session's number of it
     uint64_t generation[DATA_PLAYERS];
-    for (uint32_t i = 0; i < DATA_PLAYERS; i++) {
-        generation[i] = purr_session_data_generation(m.session[i]);
-        PURR_CHECK(generation[i] != 0);
-    }
-    // Nothing changes it while the match goes on.
+    for (uint32_t i = 0; i < DATA_PLAYERS; i++) generation[i] = purr_session_generation(m.session[i]);
     data_run(&m, 50);
-    for (uint32_t i = 0; i < DATA_PLAYERS; i++) PURR_CHECK(purr_session_data_generation(m.session[i]) == generation[i]);
-
-    // The host leaves: one player takes the match over and another joins it
-    // there. Both have another generation, and both still listen.
+    for (uint32_t i = 0; i < DATA_PLAYERS; i++) PURR_CHECK(generation[i] && purr_session_generation(m.session[i]) == generation[i]);
     purr_session_destroy(m.session[3]);
     m.session[3] = NULL;
     purr_session_leave(m.session[0]);
@@ -416,24 +440,39 @@ PURR_TEST(local_data_generation_changes_with_the_match_and_the_subscription_stay
         purr_session_join(m.session[2], purr_loopback_endpoint(m.net, 3), purr_loopback_address(5), m.now);
         data_run(&m, 200);
         PURR_CHECK(purr_session_status_of(m.session[1]).server);
-        PURR_CHECK(data_connected(m.session[1]) && data_connected(m.session[2]));
-        PURR_CHECK(purr_session_data_generation(m.session[1]) != generation[1]);
-        PURR_CHECK(purr_session_data_generation(m.session[2]) != generation[2]);
-        const uint32_t heard = m.heard[2].packets;
+        for (uint32_t i = 1; i < 3; i++) PURR_CHECK(purr_session_generation(m.session[i]) != generation[i]);
         const uint8_t still[3] = {1, 2, 3};
-        PURR_CHECK(purr_session_send_data(m.session[1], still, sizeof still));
+        PURR_CHECK(purr_session_send_packet(m.session[1], VOICE, NULL, 0, still, sizeof still) == PURR_PACKET_SENT);
+        PURR_CHECK(purr_session_send_packet(m.session[2], VOICE, NULL, 0, still, 2) == PURR_PACKET_SENT);
         data_run(&m, 10);
-        PURR_CHECK(m.heard[2].packets == heard + 1 && m.heard[2].size == sizeof still);
-        PURR_CHECK(m.heard[2].sender.id == data_player(&m, 1).id);
+        PURR_CHECK(m.heard[2].packets == 1 && m.heard[2].size == 3 && m.heard[2].sender.id == data_player(&m, 1).id);
+        PURR_CHECK(m.heard[1].packets == 1 && m.heard[1].size == 2 && m.heard[1].sender.id == data_player(&m, 2).id);
     }
-
-    // Starting a match of its own gives a session another one again.
-    const uint64_t taken = purr_session_data_generation(m.session[1]);
-    purr_session_start(m.session[1], NULL, m.now);
-    PURR_CHECK(purr_session_data_generation(m.session[1]) != taken);
-    PURR_CHECK(purr_session_data_generation(m.session[1]) != 0);
-    for (uint32_t i = 0; i < DATA_PLAYERS; i++) PURR_CHECK(m.heard[i].broken == 0);
+    const uint64_t taken = purr_session_generation(m.session[1]);
+    purr_session_start(m.session[1], NULL, m.now); // A match of its own is another one again
+    PURR_CHECK(purr_session_generation(m.session[1]) != taken);
     purr_session_destroy(left);
+    data_close(&m);
+}
+
+// What a machine hears is said again and again, so a network that loses datagrams keeps nobody deaf
+PURR_TEST(packets_are_heard_on_a_network_that_loses_some)
+{
+    data_match m;
+    const bool open = data_open(&m, 5127, 0);
+    PURR_CHECK(open);
+    if (!open) { data_close(&m); return; }
+    purr_loopback_set_conditions(m.net, (purr_net_conditions){.latency = 0.03, .jitter = 0.02, .loss = 0.2});
+    const uint32_t voice = VOICE;
+    for (uint32_t i = 0; i < DATA_PLAYERS; i++) PURR_CHECK(purr_session_hear_packets(m.session[i], &voice, 1, data_hear, &m.heard[i]));
+    data_run(&m, 300);
+    purr_packet_result refused = PURR_PACKET_SENT;
+    const uint32_t before = m.heard[2].packets, sent = packets_for(&m, 1000, 1, 1, &refused);
+    data_run(&m, 20);
+    // Two hops that lose a fifth each leave 64 of a hundred, less the moments the server took one for gone
+    const uint32_t came = m.heard[2].packets - before;
+    PURR_CHECK(sent > 590 && came > sent / 2u && came < sent * 3u / 4u);
+    for (uint32_t i = 0; i < DATA_PLAYERS; i++) PURR_CHECK(m.heard[i].broken == 0);
     data_close(&m);
 }
 

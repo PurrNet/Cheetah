@@ -16,7 +16,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export function typesOf(header) {
     if (!/\bU(CLASS|STRUCT|ENUM|INTERFACE)\b/.test(header)) return [];
     const types = /\bU(CLASS|STRUCT|ENUM|INTERFACE)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*(?:class|struct|enum\s+class|enum|namespace)\s+(?:(?:alignas\s*\([^)]*\)|\w+_API|UE_DEPRECATED\w*\s*\([^)]*\)|\[\[[^\]]*\]\])\s+)*([A-Za-z_]\w*)/g;
-    return [...header.replace(/\/\*[^]*?\*\/|\/\/[^\n]*/g, "").matchAll(types)].map(([, kind, name]) => (kind === "ENUM" ? name : name.replace(/^[AUFI](?=[A-Z])/, "")));
+    const code = header.replace(/"(?:[^"\\\n]|\\.)*"|\/\*[^]*?\*\/|\/\/[^\n]*/g, (text) => (text[0] === '"' ? '""' : "")); // An example in either is no type
+    return [...code.matchAll(types)].map(([, kind, name]) => (kind === "ENUM" ? name : name.replace(/^[AUFI](?=[A-Z])/, "")));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

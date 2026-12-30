@@ -316,7 +316,10 @@ if (!only || only.includes("headers")) {
     if (types.size < 60) fail("headers", `  the plugin has only ${types.size} types of its own`);
     put("Source/Assets/Private/Boxes/Box.purr", [...types].map((name) => `component ${name} { int size; }\n`).join(""));
     share(0);
-    for (const name of types) has(`Source/Assets/Private/Boxes/${name}.purr.h`, `class ASSETS_API UPurr${name} : public USimulatedComponent`);
+    for (const name of types) {
+        const made = readFileSync(join(source, "Assets", "Private", "Boxes", `${name}.purr.h`), "utf8");
+        if (!made.includes(`class ASSETS_API UPurr${name} : public USimulatedComponent`)) fail("headers", `  a component could be called as the plugin's own ${name}: add "${name}" to cpp_plugin in compiler/src/shared_api.c`);
+    }
     rmSync(join(source, "Assets"), { recursive: true });
     put("Source/Other.purr", "namespace Other;\nint One() { return 1; }\n");
     share(1, "Source/Other.purr is in no C++ module", "Source/<your game>/Other.purr");

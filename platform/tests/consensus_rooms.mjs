@@ -170,6 +170,22 @@ test('time travel keeps the ticks of a room and pauses on one', {}, async (lay, 
     await Promise.all([a.done(), b.done()]);
 });
 
+test('players hear what others tell them outside the match', {}, async (lay, player) => {
+    const steps = ['in', 'players:3', 'talks:40', 'bump', 'bumps:3', 'leave'];
+    const a = player('opener', [...mode, '--host'], steps);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const rest = ['one', 'two'].map(who => player(who, [...mode, '--join', code], steps));
+    await Promise.all([a, ...rest].map(p => p.done()));
+    check(lay.passed >= 40, `the relay passed ${lay.passed}`);
+});
+
+test('a relay from before packets has the game say so', { packets: false }, async (lay, player) => {
+    const a = player('opener', [...mode, '--host'], ['in', 'ticks:10', 'unheard', 'leave']);
+    await a.done();
+    const [sent] = a.lines.filter(l => l.startsWith('sent '));
+    check(/^sent 0: .*relay/.test(sent), sent);
+});
+
 test('a relay that takes no batches gets each message', { batches: false }, async (lay, player) => {
     const a = player('opener', [...mode, '--host'], ['in', 'asks-host', 'hold', 'held:60', 'bump', 'bumps:1', 'leave']);
     await a.done();

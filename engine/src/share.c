@@ -51,7 +51,7 @@ struct purr_share {
     char *machine;
     purr_share_answer before, answer; // As created, and for this match
     purr_session *session;
-    uint64_t match; // purr_session_data_generation's
+    uint64_t match; // purr_session_generation's
     bool in, server, held, changed, said_hello, asking;
     phase phase;
     uint32_t round;
@@ -747,7 +747,7 @@ void purr_share_update(purr_share *x, purr_session *s, const double now)
         return;
     }
     if (status.client.state != PURR_SESSION_CONNECTED) return;
-    const uint64_t match = purr_session_data_generation(s);
+    const uint64_t match = purr_session_generation(s);
     x->rooms = purr_session_hostless(s);
     if (!x->in || match != x->match) {
         // A match that changed hands goes on with the edits the machines in it took, which the new host's project

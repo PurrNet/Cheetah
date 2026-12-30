@@ -43,7 +43,7 @@ const record = join(here, "built-from.txt");
 // one engine has of its own under #if GODOT; Godot's is a copy, which a run of this makes and --check compares.
 const both = ["LocalCommands.cs", ...["PurrNet.Cheetah.cs", "PurrNet.Cheetah.Language.cs", "PurrNet.Cheetah.Generic.cs",
     "PurrNet.Cheetah.Identity.References.cs", "NativeArgument.Layout.cs", "PurrTask.cs", "PurrNet.Cheetah.PlainCSharp.Simulated.cs",
-    "PurrNet.Cheetah.Authentication.cs", "PurrGeometry.cs", "PurrMeshCollider.cs", "PurrNavigation.cs", "PurrChunks.cs",
+    "PurrNet.Cheetah.Authentication.cs", "PurrNet.Cheetah.Packets.cs", "PurrNet.Cheetah.Packets.Fields.cs", "PurrGeometry.cs", "PurrMeshCollider.cs", "PurrNavigation.cs", "PurrChunks.cs",
     "PurrBehaviorTrees.cs"].map((name) => join("Api", name))];
 const text = (file) => readFileSync(file, "utf8").replaceAll("\r\n", "\n");
 const theirs = dirname(godotAnalyzerFolder);

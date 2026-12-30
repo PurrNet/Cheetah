@@ -170,17 +170,18 @@ static const char *const cpp_component[] = {"PrimaryComponentTick", "ComponentTa
     "ReceiveTick", "ReceiveAsyncPhysicsTick", "ExecuteUbergraph", "SendCommand", "SimulatedTick", "SimulatedTickWithOwner", "OnSpawned", "OnMatchDestroyed",
     "OnPlayerJoined", "OnPlayerLeft", "AddToDrawnCommand", "SendDrawnCommand", NULL};
 // ...what Unreal's header tool knows the plugin's own types by, and what it lets none be called (tests/run.mjs holds them to the plugin)
-static const char *const cpp_plugin[] = {"Aim", "AnimatorStateInfo", "AnimatorTransitionInfo", "Audience", "CapsuleMove", "CheetahStatisticsComponent", "ChunkLoading", "ChunkUnloading",
-    "ConstraintBroken", "EBehaviorStatus", "ECheetahPlacement", "EMatchHeard", "EMatchNavShape", "EMoveRequestResult", "EMoveResult", "EMoveStatus",
-    "EPathStatus", "EPurrBodyType", "EPurrCarDrive", "EPurrDisconnectReason", "EPurrHostingMode", "EPurrLateJoiners", "EPurrPlane", "EPurrPrediction",
-    "EPurrSessionState", "EPurrStartFlags", "Hit", "JoiningPlayer", "K2Node_CopyMatchField", "K2Node_MatchCommand", "K2Node_MatchEvent",
-    "K2Node_MatchResult", "K2Node_MatchViewCall", "K2Node_StateMachine", "Landed", "MatchAuthenticator", "MatchChunk", "MatchEvent", "MatchInput",
-    "MatchMesh", "MatchNavAgent", "MatchNavMesh", "MatchNavObstacle", "MatchResult", "MatchRewind", "MatchTask", "MoveCompleted", "Parted",
-    "PlayerCamera", "PlayerID", "PurrActorTemplate", "PurrAnimatorComponent", "PurrAnimInstance", "PurrAnimInstanceProxy", "PurrAuthenticatorCommandlet",
-    "PurrBodyComponent", "PurrCarComponent", "PurrCharacterMovement", "PurrChunkViewerComponent", "PurrClassTemplate", "PurrComponentTemplate",
-    "PurrEditorSettings", "PurrEntity", "PurrInputNodes", "PurrJoinMatch", "PurrMatch", "PurrMatchNodes", "PurrOpenMatch", "PurrPathFollowing",
-    "PurrPlayerSpawner", "PurrRoute", "PurrServerCommandlet", "PurrSessionNode", "PurrSettings", "PurrTimeline", "PurrWay", "PurrWheelComponent",
-    "PurrWheelFriction", "SimulatedActor", "SimulatedComponent", "Touched", "TrackedTransform", "VisibilityGroup", "None", NULL};
+static const char *const cpp_plugin[] = {"AnimatorStateInfo", "AnimatorTransitionInfo", "Audience", "CapsuleMove", "CheetahStatisticsComponent",
+    "ChunkLoading", "ChunkUnloading", "ConstraintBroken", "EBehaviorStatus", "ECheetahPlacement", "EMatchHeard", "EMatchNavShape", "EMoveRequestResult",
+    "EMoveResult", "EMoveStatus", "EPathStatus", "EPurrBodyType", "EPurrCarDrive", "EPurrDisconnectReason", "EPurrHostingMode", "EPurrLateJoiners",
+    "EPurrPlane", "EPurrPrediction", "EPurrSessionState", "EPurrStartFlags", "Hit", "JoiningPlayer", "K2Node_CopyMatchField", "K2Node_MatchCommand",
+    "K2Node_MatchEvent", "K2Node_MatchResult", "K2Node_MatchViewCall", "K2Node_PacketEvent", "K2Node_PacketHeard", "K2Node_StateMachine", "Landed",
+    "MatchAuthenticator", "MatchChunk", "MatchEvent", "MatchInput", "MatchMesh", "MatchNavAgent", "MatchNavMesh", "MatchNavObstacle", "MatchPacket",
+    "MatchResult", "MatchRewind", "MatchTask", "MoveCompleted", "Parted", "PlayerCamera", "PlayerID", "PurrActorTemplate", "PurrAnimatorComponent",
+    "PurrAnimInstance", "PurrAnimInstanceProxy", "PurrAuthenticatorCommandlet", "PurrBodyComponent", "PurrCarComponent", "PurrCharacterMovement",
+    "PurrChunkViewerComponent", "PurrClassTemplate", "PurrComponentTemplate", "PurrEditorSettings", "PurrEntity", "PurrInputNodes", "PurrJoinMatch",
+    "PurrMatch", "PurrMatchNodes", "PurrOpenMatch", "PurrPacketHandler", "PurrPacketHandlers", "PurrPacketNodes", "PurrPathFollowing", "PurrPlayerSpawner",
+    "PurrRoute", "PurrServerCommandlet", "PurrSessionNode", "PurrSettings", "PurrTimeline", "PurrWay", "PurrWheelComponent", "PurrWheelFriction",
+    "SimulatedActor", "SimulatedComponent", "Touched", "TrackedTransform", "VisibilityGroup", "None", NULL};
 #include "unreal_names.inc"
 // ...and the namespaces Simulated.h has
 static const char *const cpp_spaces[] = {"Match", "Input", "Visibility", "Chunks", "Purr", "Stages", "Super", NULL};
