@@ -31,6 +31,7 @@
 #include "version.h"
 #include "purr/skinned_data.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
