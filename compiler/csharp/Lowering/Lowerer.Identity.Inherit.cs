@@ -214,6 +214,9 @@ namespace PurrNet.Cheetah.CSharp
                             Mark(callee, match, local);
         }
 
+        // The bodies an open call on the code's own entity picks between: an entity with one needs the Transform it reaches
+        readonly HashSet<IMethodSymbol> pickedByClass = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+
         // What an open call through a reference reaches of that entity: what each body it may run reads and changes of
         // its components, through the World. (An open call on the code's own entity is settled per view.)
         bool ReachTargets(Facts f, CallSite site)
@@ -232,6 +235,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     if (!facts.TryGetValue(target, out var callee))
                         continue;
+                    changed |= pickedByClass.Add(target);
                     foreach (var argument in site.Arguments)
                     {
                         if (argument.Parameter.Ordinal >= target.Parameters.Length)
@@ -678,12 +682,14 @@ namespace PurrNet.Cheetah.CSharp
         // A command is one, whichever class its entity is (a system has a copy for each region: EntryRegions). What it calls
         // of its own entity that a class under its own overrides, itself or through what it calls, is picked as it is for
         // another entity's, and so is a property it reads.
-        bool PicksItsOwn => Inherits && viewed == null && code != null && code.Entry && Has(code.Method, "Command");
+        bool PicksItsOwn => viewed == null && code != null && OneForEach(code);
 
         // ...and as the facts have it: what that body reads of the entity, the function that picks it asks the World for
         bool PicksItsOwnAt(Facts f, CallSite site) =>
-            Inherits && f.Entry && f.Identity != null && !site.Base && site.Through == null && site.Looked == null && site.Receiver != null && !site.Callee.IsStatic
-            && (Same(site.Receiver.Type, f.Identity) || IsAbove(site.Receiver.Type, f.Identity)) && Has(f.Method, "Command") && TurnsOnClass(site.Callee, f.Identity);
+            OneForEach(f) && f.Identity != null && !site.Base && site.Through == null && site.Looked == null && site.Receiver != null && !site.Callee.IsStatic
+            && (Same(site.Receiver.Type, f.Identity) || IsAbove(site.Receiver.Type, f.Identity)) && TurnsOnClass(site.Callee, f.Identity);
+
+        bool OneForEach(Facts f) => Inherits && f.Entry && Has(f.Method, "Command");
 
         // ---- Added and removed ----
 
@@ -1179,12 +1185,9 @@ namespace PurrNet.Cheetah.CSharp
             var target = Resolve(over, original);
             if (TurnsOnClass(original, over) || !Same(target.ContainingType, over) || !Same(target, original.OriginalDefinition))
                 return true;
-            return facts.TryGetValue(target, out var callee) && ReadsAbove(callee);
+            return facts.TryGetValue(target, out var body) && body.Self != null
+                && body.Components.Any(b => b.Parameter == null && b.Use != Access.None && IsAbove(b.Type, body.Self.Type));
         }
-
-        // Whether a body reads or changes a component of a class above its own
-        bool ReadsAbove(Facts body) =>
-            body.Self != null && body.Components.Any(b => b.Parameter == null && b.Use != Access.None && IsAbove(b.Type, body.Self.Type));
 
         // Whether the entity's own class, one under `over`, may have another body for `original`, or for something the body uses
         bool TurnsOnClass(IMethodSymbol original, INamedTypeSymbol over) => IsOpen(original, over) || UsesOverridden(Resolve(over, original), over);
@@ -1305,11 +1308,19 @@ namespace PurrNet.Cheetah.CSharp
             return CallAt(Dispatched(d) + "(" + string.Join(", ", arguments(d)) + ")", held, call, EntityEditing(held));
         }
 
-        // Each body a call that is refused may run is the simulation's all the same: nothing they do is plain C#
+        // Each body a call that is refused may run is the simulation's all the same: nothing they do is plain C#. Each is
+        // lowered for the class it runs for, which may be the one that gives an abstract member its body
         void ReachEach(IMethodSymbol method, INamedTypeSymbol over)
         {
-            foreach (var each in Subtree(over))
-                Reach(Resolve(each, method));
+            foreach (var each in Subtree(over).Where(c => !c.IsAbstract))
+            {
+                var body = Resolve(each, method);
+                var at = ViewOf(body, each);
+                if (Same(at, body.ContainingType))
+                    Reach(body);
+                else
+                    Want(body, at, false);
+            }
         }
 
         string Dispatched(Dispatcher d)

@@ -172,8 +172,12 @@ static bool collider_shows(const str n)
 
 static void say_no_collider(lowering *l, const loc at, const str n)
 {
-    if (collider_shows(n) && shows(l, at, n, false)) return;
+    if (!cut_instead(n) && collider_shows(n) && shows(l, at, n, false)) return;
     SAY(l, at, "PUE0007: a collision component has no " STR_FMT " in simulated code", STR_ARG(n));
+    if (cut_instead(n)) {
+        NOTE(l, "%s", cut_instead(n));
+        return;
+    }
     static const named instead[] = {
         {"SetCollisionProfileName", "write what the preset turns on or off, SetCollisionEnabled(ECollisionEnabled::NoCollision), and what the Actor meets by its body: Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);"},
         {"SetGenerateOverlapEvents", "write SetCollisionEnabled(ECollisionEnabled::PhysicsOnly), which no Touched is heard of and no trace finds"},
@@ -201,6 +205,7 @@ static void say_no_collider(lowering *l, const loc at, const str n)
     for (size_t i = 0; i < sizeof collider_calls / sizeof *collider_calls; i++) suggest_consider(&near, str_from(collider_calls[i]));
     for (size_t i = 0; i < sizeof sizings / sizeof *sizings; i++) suggest_consider(&near, str_from(sizings[i].name));
     for (size_t i = 0; i < sizeof placings / sizeof *placings; i++) suggest_consider(&near, str_from(placings[i].name));
+    suggest_cuts(&near, OF_SHAPE);
     if (suggest_close(&near)) {
         if (l->said) suggest_note(&near);
     } else if (str_starts_with_c(n, "SetCollision")) NOTE(l, "what the Actor meets is its body's, for all its components: Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore)");
@@ -213,6 +218,7 @@ static value collider_call(lowering *l, const expr *call, const str n, const val
     value sized;
     if (placing_call(l, call, n, on, &sized)) return use(l, l->collider), sized;
     if (str_eq_c(n, "GetOwner") && takes(l, call, 0, 0)) return owner_of(l, call, on);
+    if (cut_call(l, call, n, on, &sized)) return sized;
     use_colliders(l);
     l->switches = true;
     if (sizing_call(l, call, n, on, &sized)) return sized;
@@ -249,7 +255,8 @@ static value collider_call(lowering *l, const expr *call, const str n, const val
 }
 
 // Of a match whose code sizes one. `R` first: a line only of one that gives an Actor another scale, `G` only of one that moves
-// components on their Actors, which may give them another scale too, and `H` only of one that doesn't
+// components on their Actors, which may give them another scale too, `H` only of one that doesn't, and `O` only of one where
+// something cuts the NavMeshes
 static void put_sizes(lowering *l)
 {
     static const char *const glue[] = {
@@ -366,9 +373,10 @@ static void put_sizes(lowering *l)
         "C",
     };
     for (size_t i = 0; i < sizeof glue / sizeof *glue; i++) {
-        const char *const line = glue[i];
-        if ((*line == 'R' && !l->resizes) || (*line == 'G' && !l->shifts) || (*line == 'H' && l->shifts) || (*line == 'C' && !l->uses_capsule)) continue;
-        put(l, (loc){0}, "%s", line + (*line == 'R' || *line == 'G' || *line == 'H' || *line == 'C'));
+        const char *line = glue[i];
+        bool has = true;
+        for (; *line && strchr("RGHC", *line); line++) has &= *line == 'R' ? l->resizes : *line == 'G' ? l->shifts : *line == 'H' ? !l->shifts : l->uses_capsule;
+        if (has) put(l, (loc){0}, "%s", line);
     }
 }
 

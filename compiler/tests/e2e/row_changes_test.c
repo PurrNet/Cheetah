@@ -32,10 +32,12 @@
 // change through an Entity<T> and send what only local code hears gives, by
 // that compiler, the hashes pinned from 2e2ef72. (FindEdge's rows and turns
 // are as a search needs them since: by that compiler again, nothing but what
-// its turns fold and send moved.)
+// its turns fold and send moved. A tag that a function gives has no place in the
+// rows of what it can't reach since, and the hash is over the rows: what every
+// entity has after each tick is the same as by that compiler.)
 static const uint64_t pinned[TICKS] = {
-    UINT64_C(0x7766071c0e5c5b3b), UINT64_C(0x5c55539f7aee6256), UINT64_C(0x322c46075c102f8a), UINT64_C(0xc825a1f8692dff55),
-    UINT64_C(0x7dc580b72ef0fddd), UINT64_C(0x8e26787438ff6291), UINT64_C(0x15f8632ab63daef4), UINT64_C(0x5ea28ac06c0e9c62),
+    UINT64_C(0x73a3b5bcbc34587b), UINT64_C(0xae01fcaa5a2f6507), UINT64_C(0xef6f13f29d6848fb), UINT64_C(0x5661362f68a91cb7),
+    UINT64_C(0x244db17bf7450ed3), UINT64_C(0x3b9b4e0a69dbb1e5), UINT64_C(0xd232094e491e7ee0), UINT64_C(0x49098c12079b682e),
 };
 
 // A pool that's one thread saying it has more: a round runs its work as

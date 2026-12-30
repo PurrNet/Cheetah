@@ -334,7 +334,9 @@ namespace PurrNet.Cheetah.CSharp
             // class above is of another component, which only its entity has
             if (HandedComponent(code, bound))
             {
-                if ((bound.EntityName == null && !Same(getter.ContainingType, bound.Type) ? HandedLineageRefused(at, getter, bound, receiver) : HandedRefused(at, getter, known, bound, receiver)) is string refused)
+                bool above = bound.EntityName == null && !Same(getter.ContainingType, bound.Type);
+                string refused = above ? HandedLineageRefused(at, getter, bound, receiver) : HandedRefused(at, getter, known, bound, receiver);
+                if (refused != null)
                     return refused;
                 Reach(getter);
                 Gives(known, at);

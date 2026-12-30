@@ -1,0 +1,25 @@
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+// truck.gd in C#: drives on without looking, and says how fast to those who avoid it
+public partial class RigTruck : SimulatedIdentity
+{
+    [Export] public Vector3 Speed;
+    public List<Vector3> Trail = new List<Vector3>();
+
+    public Godot.Collections.Array Listed(string name)
+    {
+        var all = new Godot.Collections.Array();
+        foreach (var one in Trail) all.Add(one);
+        return all;
+    }
+
+    [Simulate]
+    void Drive()
+    {
+        GetNode<NavigationObstacle3D>("KeepOut").Velocity = Speed;
+        Position += Speed * Match.DeltaTime;
+        Trail.Add(Position);
+    }
+}

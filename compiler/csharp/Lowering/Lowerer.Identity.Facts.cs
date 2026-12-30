@@ -84,7 +84,7 @@ namespace PurrNet.Cheetah.CSharp
 
         sealed class CallSite
         {
-            public InvocationExpressionSyntax Node;
+            public InvocationExpressionSyntax Node; // Null: a property is read, whose `get` is the callee
             public IMethodSymbol Callee;
             public Bound Receiver;
             public Lookup Looked;           // The call is made on a component looked up through the World
@@ -1930,7 +1930,13 @@ namespace PurrNet.Cheetah.CSharp
                             // (Identity.Entities, Handed)
                             changed |= HandedReach(site.Receiver, callee);
                         }
-                        else if (!PicksItsOwnAt(f, site) && !LooksItUp(site, callee))
+                        else if (PicksItsOwnAt(f, site) || LooksItUp(site, callee))
+                        {
+                            // The code isn't handed what this body reaches of the entity, which needs it all the same (NeedsOf)
+                            changed |= calledForAnother.Add(callee.Method);
+                            changed |= Raise(ref f.ChunksStreaming, callee.ChunksStreaming); // (that is no entity's)
+                        }
+                        else
                         {
                             changed |= Raise(ref f.Transform, callee.Transform);
                             changed |= Raise(ref f.GodotBody3D, callee.GodotBody3D);
@@ -2208,6 +2214,7 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var bound in f.Components.Where(b => b.Needed && b.Parameter == null && !needs.Any(n => Same(n.Type, b.Type))))
                     needs.Add(new Need { Type = bound.Type, By = bound.By ?? f.Method, At = bound.At });
             }
+            transform |= facts.Values.Any(f => f.Transform != Access.None && pickedByClass.Contains(f.Method) && Same(f.Identity, identity));
             transform |= LineageTransform(identity);
             return needs;
         }

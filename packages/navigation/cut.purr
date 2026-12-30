@@ -1,0 +1,2842 @@
+// Holes in a NavMesh, with the exact outline of what's in the way: a door that shuts, a crate that comes to rest.
+//
+//     Cut(ground, holes, cut); // `cut.mesh` is walked instead of the ground
+//
+// What it makes hangs on the ground and the holes alone, down to the order of every list, so whoever joins a match late makes the
+// same from nothing. Given what it made before, it only does again what's near a hole that changed.
+//
+// Each of the ground's triangles that a hole is over is cut by itself, into a constrained Delaunay triangulation of what's left of
+// it. Two that share an edge work out the points on it from the edge and the holes alone, so both have the same ones.
+
+namespace Navigation;
+
+#if PACKAGE_NAMED_CutGround || PACKAGE_NAMED_Obstacle || PACKAGE_NAMED_SetLayers || PACKAGE_DECLARED
+// What's inside an outline and between two heights, in the mesh's own space: nothing walks there, or it's ground of another area
+struct Hole
+{
+    List<float2> outline; // (x, z), either way round, of any shape
+    float low; // only the ground between these heights: a floor above or below stays as it is
+    float high;
+    int area = -1; // 0 to 31: the ground there is of this area. A hole goes before an area, and a later area before an earlier
+}
+
+// A ground with its holes, and what's needed to change them
+struct CutGround
+{
+    NavMesh mesh; // the ground's triangles by their own numbers, and after them the pieces of those that are cut
+    List<Hole> holes;
+    List<float4> bounds; // each hole's, its lower corner first; upside down for one that cuts nothing
+    List<int> rooms; // each hole's place for pieces after the ground: where it starts, and the last one's end
+    List<int> used; // ...and how many are in it
+    List<int> whole; // the ground's triangle each is a piece of, and 1: 0 for a place with none
+    List<CutRims> rims; // each piece's edges: which part of which edge of what it was cut from they are, 0 for one inside that
+    int triangles; // the ground's
+    int vertices;
+    bool apart; // some of the ground's triangles meet over a gap or a step
+}
+
+struct CutRims { int[3] of; }
+
+// A place in a triangle that's being cut
+struct CutPoint
+{
+    int2 at; // in the triangle's own whole numbers: its corners are (0, 0), (SPAN, 0) and (0, SPAN), and what's on an edge is so exactly
+    double2 p; // (x, z)
+    float y;
+    int sides; // whose edges it's on, a bit each
+    int along; // ...and how far along it, of SPAN, for one that's no corner
+    int tri; // a triangle it's a corner of
+}
+
+struct CutTri
+{
+    int[3] v; // its corners, counterclockwise in the whole numbers
+    int[3] n; // the triangle across each edge, -1 for none
+    int[3] m; // what each edge is of, a place in `marks`, 0 for none
+    int area; // what's there
+}
+
+// An edge of an outline: how often that goes round what's across it, more than round what's on this side
+struct CutMark { int outline; int more; int next; }
+
+// Where an outline meets an edge of a triangle: how far along it, 0 to 1, and what of the outline that is, -1 for nothing here:
+// four times one of `edges`, one of `corners` and 1, or an outline and 2 or 3, where the ground is as high as that begins or ends
+struct CutMeeting { double along; int what; }
+
+// An edge of a triangle, the same way round for the two that share it, so both have the same places on it
+struct CutSide
+{
+    float3 a;
+    float3 b;
+    double2 way; // from one end to the other, a metre long
+    double long;
+    double measure; // how long it is for both, where they meet over a gap
+    double inward; // 1 where the triangle is on its left, seen as x and z, or -1
+    bool back; // it goes round the triangle the other way
+    int beyond; // the area across it
+}
+
+// One of the ground's triangles, or a part of one that was halved
+struct CutShape
+{
+    float3[3] at; // its corners
+    int[3] side; // which of the ground's edges each of its own is on, -1 for one inside, or with nothing across
+    bool[3] apart; // ...and the triangle across has it elsewhere, over a gap or a step:
+    float3[3] a; // what's across from the edge's first corner there
+    float3[3] b; // ...and from its second
+}
+
+// A triangle of the ground, and each of the parts it was halved into: two at a time, and what they were halved into after them
+struct CutNode
+{
+    int old; // the place it had, -1 for none
+    int half; // which of its edges was halved, and 1: 0 for one that's whole, or cut into pieces
+    int first; // the first of its two halves, or of its pieces: among those just made, or where they were
+    int pieces;
+    int area;
+    int owner; // the hole in whose room its pieces are, or a whole triangle's halves: the first over it
+    int slot; // its place now
+    int place; // ...and its halves', or its pieces'
+    int part; // which of `parts`, and 1: 0 for what stayed as it was
+    bool made; // it was cut just now
+    bool fresh; // ...or something in it was
+    float3 a;
+    float3 b;
+    float3 c;
+}
+
+// What's looked at next: a triangle of the ground, or a half of one, and which of `by` are by it
+struct CutPart
+{
+    CutShape shape;
+    int first;
+    int end;
+}
+
+// Some of the pieces, to go to a hole's room together
+struct CutUnit
+{
+    int part; // whose of the triangles that were touched
+    int node; // the node whose pieces they are, -1 for that triangle's halves themselves
+    int count;
+    int next; // the one after it in its room
+    int place;
+}
+
+struct CutRun { int from; int count; int to; }
+
+// A corner of an outline over a triangle
+struct CutCorner
+{
+    double2 p;
+    double[3] off; // how far on the left of each of the triangle's edges it is
+    int[3] on; // the points it is on those, -1 for none
+    int point; // ...and of the triangulation: UNKNOWN before that's looked for
+}
+
+// An outline's way from a corner to another, so often
+struct CutEdge
+{
+    int from;
+    int to;
+    int times;
+    int[3] by; // the points where it crosses the triangle's edges, -1 for none
+    bool away; // it's all outside one of those
+}
+
+// ...and from a point to another
+struct CutWay { int from; int to; int outline; int times; }
+
+// An outline over a triangle
+struct CutOutline
+{
+    int area; // -1 for a hole
+    float low;
+    float high;
+    int corners; // the first of its corners, and how many the hole has
+    int many;
+    int first; // of `edges`: those where the ground is neither too low nor too high
+    int count;
+    int[3] foot; // the points on the triangle's edges where the ground is as high as it begins
+    int[3] head; // ...and ends
+    int hole; // which it's of
+    int crosses; // which of the triangle's edges it comes near or over, a bit each
+    bool silent; // the ground here is of its area anyway
+    bool inside; // some of its corners may be in the triangle, or on its edges
+    int times; // how often it goes round the triangle's first corner,
+    bool sure; // ...which isn't by any of its edges
+    int probe; // or else the triangle where that's known
+}
+
+// A hole, as it's needed
+struct CutHole
+{
+    float4 bounds;
+    float low;
+    float high;
+    int area; // -1 for a hole
+    int start; // its outline in `ready`, -1 before that's there, 0 for one that nothing is known of
+    int many;
+    int mixed; // 1 for an area that another's is over or under, 2 for one that none is, 0 before that's known
+}
+
+// One that's by a triangle: over it (8), or over what's across one of its edges, a bit each
+struct CutNear
+{
+    float4 bounds;
+    float low;
+    float high;
+    int hole;
+    int over;
+}
+
+// One of the ground's triangles
+struct CutFace
+{
+    float3 a;
+    float3 b;
+    float3 c;
+    float4 bounds;
+    float bottom;
+    float top;
+    int longs; // which of its edges could be halved, a bit each
+}
+
+struct CutPiece
+{
+    float3[3] at;
+    int[3] next; // which of its triangle's pieces is across each edge, -1 for none
+    CutRims rims;
+    int area;
+}
+
+const int SPAN = 1 << 26;
+const int NOTHING = -1001; // ...and, while it's being cut, of what's left out of it
+const int UNKNOWN = -1002;
+const int GONE = -1; // what a place was a piece of, that is no more
+const int MANY = 12; // small holes around an edge: with more it's halved, so that a change there does again only what's near it
+const float SHORT = 2; // ...but not one that's shorter than this
+
+// All it works with, kept from one triangle to the next
+struct Cutter
+{
+    double close; // what's nearer than this is one place, and a gap narrower than it is none
+    float4 around; // the ground, and a good way more
+    List<float4> bounds; // each hole's
+    List<CutHole> its; // the holes that something was asked of, and after them all those there were that are gone
+    List<double2> ready;
+
+    // The triangle that's being cut
+    CutSide[3] sides;
+    double area; // twice, above 0 where it goes round as x and z do
+    List<CutOutline> outlines;
+    List<CutCorner> corners;
+    List<CutEdge> edges;
+    List<CutWay> ways;
+    List<CutMeeting> meetings;
+    List<CutPoint> points;
+    List<CutTri> tris;
+    List<CutMark> marks;
+    List<int2> open;
+    List<int> wound; // how often each outline goes round where we are
+    int holesHere;
+    int areasHere;
+    int last; // the triangle a point was put in last
+    int straightened;
+    List<int> number; // of triangles: those that come next, and then which piece each is
+
+    // The triangles that a change touches, each with what it's halved into
+    List<CutNode> nodes;
+    List<CutPart> parts;
+    List<CutNear> near; // the holes by the one that's looked at
+    List<int> by; // which of those are by each part
+    List<float4> moved; // where those that changed were, and are
+    List<int> over; // the holes over what's being cut
+    bool halves; // there are enough of them that something could be halved
+    bool apart; // some of the ground's triangles meet over a gap or a step
+
+    List<CutPiece> pieces; // what has been cut
+
+    // ---- the triangulation
+
+    long Turn(int2 a, int2 b, int2 c) { return long(b.x - a.x) * (c.y - a.y) - long(b.y - a.y) * (c.x - a.x); }
+
+    mut void Point(int t, int from, int to)
+    {
+        // The triangle `t` has `to` across the edge that `from` was across
+        if (t < 0) return;
+        tris[t].n[EdgeTo(t, from)] = to;
+    }
+
+    // Puts a point on an edge, whose triangles are two each then
+    mut void SplitEdge(int t, int k, int x)
+    {
+        int k1 = (k + 1) % 3;
+        int k2 = (k + 2) % 3;
+        mut CutTri near = tris[t];
+        int b = near.v[k1];
+        int c = near.v[k2];
+        int u = near.n[k];
+        int beyond = near.n[k1];
+        int j = tris.count;
+        int i = j + 1;
+        tris.Add(CutTri { v = [x, b, c], n = [u, beyond, t], m = [near.m[k], near.m[k1], 0] });
+        Point(beyond, t, j);
+        near.v[k1] = x;
+        near.n[k1] = j;
+        near.m[k1] = 0;
+        if (u >= 0) near.n[k] = i;
+        tris[t] = near;
+        points[b].tri = j;
+        points[x].tri = t;
+        if (u < 0) return;
+        mut CutTri far = tris[u];
+        int e = far.n[0] == t ? 0 : (far.n[1] == t ? 1 : 2);
+        int e1 = (e + 1) % 3;
+        int a = far.v[e1];
+        int after = far.n[e1];
+        tris.Add(CutTri { v = [x, a, far.v[(e + 2) % 3]], n = [t, after, u], m = [far.m[e], far.m[e1], 0] });
+        Point(after, u, i);
+        far.v[e1] = x;
+        far.n[e] = j;
+        far.n[e1] = i;
+        far.m[e1] = 0;
+        tris[u] = far;
+        points[a].tri = i;
+    }
+
+    mut void SplitFace(int t, int x)
+    {
+        CutTri was = tris[t];
+        int a = was.v[0];
+        int b = was.v[1];
+        int c = was.v[2];
+        int j = tris.count;
+        int i = j + 1;
+        tris.Add(CutTri { v = [b, c, x], n = [was.n[1], i, t], m = [was.m[1], 0, 0] });
+        tris.Add(CutTri { v = [c, a, x], n = [was.n[2], t, j], m = [was.m[2], 0, 0] });
+        Point(was.n[1], t, j);
+        Point(was.n[2], t, i);
+        tris[t] = CutTri { v = [a, b, x], n = [was.n[0], j, i], m = [was.m[0], 0, 0] };
+        points[c].tri = j;
+        points[x].tri = t;
+    }
+
+    // The other way across the four corners of two triangles
+    mut void Flip(int t, int k)
+    {
+        int k1 = (k + 1) % 3;
+        int k2 = (k + 2) % 3;
+        CutTri near = tris[t];
+        int u = near.n[k];
+        CutTri far = tris[u];
+        int e = far.n[0] == t ? 0 : (far.n[1] == t ? 1 : 2);
+        int e1 = (e + 1) % 3;
+        int e2 = (e + 2) % 3;
+        int a = near.v[k];
+        int b = near.v[k1];
+        int c = near.v[k2];
+        int d = far.v[e2];
+        tris[t] = CutTri { v = [a, d, c], n = [far.n[e1], u, near.n[k2]], m = [far.m[e1], 0, near.m[k2]], area = near.area };
+        tris[u] = CutTri { v = [b, c, d], n = [near.n[k1], t, far.n[e2]], m = [near.m[k1], 0, far.m[e2]], area = far.area };
+        Point(far.n[e1], u, t);
+        Point(near.n[k1], t, u);
+        points[a].tri = t;
+        points[b].tri = u;
+    }
+
+    // A point inside the triangle: a new one, or the one that's there
+    mut int Put(int2 at, double2 p, float y)
+    {
+        mut int t = last;
+        mut long ab = 0;
+        mut long bc = 0;
+        mut long ca = 0;
+        for (var step = 0;; step++)
+        {
+            // Toward it, or through all of them where that goes round in a circle
+            if (step > tris.count) t = step - tris.count - 1;
+            if (t >= tris.count) return -1;
+            CutTri here = tris[t];
+            int2 a = points[here.v[0]].at;
+            int2 b = points[here.v[1]].at;
+            int2 c = points[here.v[2]].at;
+            ab = Turn(a, b, at);
+            bc = Turn(b, c, at);
+            ca = Turn(c, a, at);
+            if (ab >= 0 && bc >= 0 && ca >= 0) break;
+            if (step > tris.count) continue;
+            int next = ab < 0 ? here.n[0] : (bc < 0 ? here.n[1] : here.n[2]);
+            if (next >= 0) t = next;
+        }
+        last = t;
+        for (var k = 0; k < 3; k++)
+        {
+            int v = tris[t].v[k];
+            if (Math.LengthSq(points[v].p - p) < close * close) return v;
+        }
+        int x = points.count;
+        points.Add(CutPoint { at = at, p = p, y = y });
+        if (ab == 0) SplitEdge(t, 0, x);
+        else if (bc == 0) SplitEdge(t, 1, x);
+        else if (ca == 0) SplitEdge(t, 2, x);
+        else SplitFace(t, x);
+        return x;
+    }
+
+    mut void Mark(int t, int k, int outline, int more)
+    {
+        if (t < 0) return;
+        int first = tris[t].m[k];
+        if (first > 0)
+        {
+            CutMark there = marks[first];
+            if (there.outline == outline && there.more == -more)
+            {
+                tris[t].m[k] = there.next; // there and back again
+                return;
+            }
+        }
+        tris[t].m[k] = marks.count;
+        marks.Add(CutMark { outline = outline, more = more, next = first });
+    }
+
+    int EdgeTo(int t, int other)
+    {
+        int[3] n = tris[t].n;
+        return n[0] == other ? 0 : (n[1] == other ? 1 : 2);
+    }
+
+    // An outline's edge that a corner is as good as on goes by that corner instead
+    mut void Bend(int t, int k)
+    {
+        int u = tris[t].n[k];
+        mut int m = tris[t].m[k];
+        tris[t].m[k] = 0;
+        if (u >= 0) tris[u].m[EdgeTo(u, t)] = 0;
+        while (m > 0)
+        {
+            CutMark mark = marks[m];
+            for (var i = 1; i < 3; i++)
+            {
+                int e = (k + i) % 3;
+                int other = tris[t].n[e];
+                Mark(t, e, mark.outline, -mark.more);
+                if (other >= 0) Mark(other, EdgeTo(other, t), mark.outline, mark.more);
+            }
+            m = mark.next;
+        }
+    }
+
+    // Whether a triangle is as good as a line
+    bool Flat(int t)
+    {
+        double2 a = points[tris[t].v[0]].p;
+        double2 b = points[tris[t].v[1]].p - a;
+        double2 c = points[tris[t].v[2]].p - a;
+        double size = b.x * c.y - b.y * c.x;
+        return size * size < close * close * Math.Max(Math.LengthSq(b), Math.Max(Math.LengthSq(c), Math.LengthSq(b - c)));
+    }
+
+    int Longest(int t)
+    {
+        double2 a = points[tris[t].v[0]].p;
+        double2 b = points[tris[t].v[1]].p;
+        double2 c = points[tris[t].v[2]].p;
+        double ab = Math.LengthSq(b - a);
+        double bc = Math.LengthSq(c - b);
+        double ca = Math.LengthSq(a - c);
+        return ab >= bc && ab >= ca ? 0 : (bc >= ca ? 1 : 2);
+    }
+
+    // Has what's across the longest edge of a triangle that's as good as a line meet the corner beside that instead. False where it can't
+    mut bool Straighten(int t, int deep)
+    {
+        int k = Longest(t);
+        mut int u = tris[t].n[k];
+        if (u >= 0 && deep < 8 && Flat(u) && Longest(u) != EdgeTo(u, t)) Straighten(u, deep + 1);
+        Bend(t, k); // (only now, as what's across may just have put an outline there)
+        u = tris[t].n[k];
+        if (u < 0) return false;
+        int2 one = points[tris[t].v[(k + 2) % 3]].at;
+        int2 other = points[tris[u].v[(EdgeTo(u, t) + 2) % 3]].at;
+        if (Turn(points[tris[t].v[k]].at, other, one) <= 0 || Turn(other, points[tris[t].v[(k + 1) % 3]].at, one) <= 0) return false;
+        Flip(t, k);
+        return true;
+    }
+
+    // Whether a point is as good as on the way from `a` to `b`, between them
+    bool OnWay(double2 a, double2 b, double2 p)
+    {
+        double2 way = b - a;
+        double2 off = p - a;
+        double whole = Math.LengthSq(way);
+        double along = Math.Dot(way, off);
+        if (along <= 0 || Math.LengthSq(off) >= whole) return false;
+        double beside = way.x * off.y - way.y * off.x;
+        return beside * beside < close * close * whole && Math.LengthSq(p - b) < whole;
+    }
+
+    // The triangle and its edge that goes from a point to another
+    int2 EdgeOf(int a, int b)
+    {
+        int start = points[a].tri;
+        mut int t = start;
+        for (var way = 0; way < 2; way++)
+        {
+            for (var step = 0; t >= 0 && step <= tris.count; step++)
+            {
+                CutTri here = tris[t];
+                int k = here.v[0] == a ? 0 : (here.v[1] == a ? 1 : 2);
+                if (here.v[(k + 1) % 3] == b) return int2(t, k);
+                t = way == 0 ? here.n[(k + 2) % 3] : here.n[k];
+                if (t == start) return int2(-1, 0);
+            }
+            t = way == 0 ? tris[start].n[(tris[start].v[0] == a ? 0 : (tris[start].v[1] == a ? 1 : 2))] : -1;
+        }
+        return int2(-1, 0);
+    }
+
+    // Makes the ways that outlines go edges of the triangulation: by the points they pass, and through the outlines they cross
+    mut void Join()
+    {
+        foreach (var way in ways)
+        {
+            int to = way.to;
+            int outline = way.outline;
+            int times = way.times;
+            mut int a = way.from;
+            mut int goal = to;
+            mut bool stuck = false;
+            int most = (points.count + 8) * 8;
+            straightened = 0;
+            for (var round = 0; round < most; round++)
+            {
+                if (a == to) break;
+                int size = tris.count;
+                if (a == goal) goal = to;
+                int2 start = points[a].at;
+                double2 startP = points[a].p;
+                int2 end = points[goal].at;
+                double2 endP = points[goal].p;
+                // The triangle at `a` that the way goes into
+                int first = points[a].tri;
+                mut int t = first;
+                mut int k = 0;
+                mut int p = -1;
+                mut int q = -1;
+                mut int found = 0; // 1: it goes along the edge to p, 2: to q, 3: between them
+                for (var turn = 0; turn < 2 && found == 0; turn++)
+                {
+                    mut long left = 0; // how far the last corner is on the left of the way
+                    for (var step = 0; t >= 0 && step <= size; step++)
+                    {
+                        CutTri here = tris[t];
+                        k = here.v[0] == a ? 0 : (here.v[1] == a ? 1 : 2);
+                        p = here.v[(k + 1) % 3];
+                        q = here.v[(k + 2) % 3];
+                        if (p == goal) { found = 1; break; }
+                        if (q == goal) { found = 2; break; }
+                        // (One way round what was q is p, and the other way what was p is q)
+                        long pLeft = step > 0 && turn == 0 ? left : Turn(start, end, points[p].at);
+                        long qLeft = step > 0 && turn == 1 ? left : Turn(start, end, points[q].at);
+                        if (pLeft <= 0 && qLeft >= 0)
+                        {
+                            if (pLeft == 0 || OnWay(startP, endP, points[p].p)) found = 1;
+                            else found = qLeft == 0 || OnWay(startP, endP, points[q].p) ? 2 : 3;
+                            break;
+                        }
+                        left = turn == 0 ? qLeft : pLeft;
+                        t = turn == 0 ? here.n[(k + 2) % 3] : here.n[k];
+                        if (t == first) break;
+                    }
+                    if (found > 0 || t == first) break;
+                    CutTri here = tris[first];
+                    t = here.n[here.v[0] == a ? 0 : (here.v[1] == a ? 1 : 2)];
+                }
+                if (found == 0) break;
+                if (found < 3)
+                {
+                    int e = found == 1 ? k : (k + 2) % 3;
+                    int across = tris[t].n[e];
+                    // (A corner beside that edge may be as good as on it: by that, then)
+                    double2 near = points[found == 1 ? p : q].p;
+                    int one = tris[t].v[(e + 2) % 3];
+                    int other = across < 0 ? one : tris[across].v[(EdgeTo(across, t) + 2) % 3];
+                    int beside = OnWay(startP, near, points[one].p) ? one : (OnWay(startP, near, points[other].p) ? other : -1);
+                    if (beside >= 0)
+                    {
+                        goal = beside;
+                        continue;
+                    }
+                    int more = found == 1 ? -times : times;
+                    Mark(t, e, outline, more);
+                    if (across >= 0) Mark(across, EdgeTo(across, t), outline, -more);
+                    a = found == 1 ? p : q;
+                    continue;
+                }
+                // Through the edges ahead, up to the goal, a point it passes or another outline
+                if (open.count > 0) open.Clear();
+                mut int e = (k + 1) % 3;
+                mut bool again = false;
+                for (var step = 0; step <= size; step++)
+                {
+                    CutTri here = tris[t];
+                    int next = here.n[e];
+                    if (next < 0)
+                    {
+                        stuck = true;
+                        break;
+                    }
+                    CutTri there = tris[next];
+                    int back = there.n[0] == t ? 0 : (there.n[1] == t ? 1 : 2);
+                    int z = there.v[(back + 2) % 3];
+                    if (here.m[e] > 0)
+                    {
+                        goal = Cross(t, e, start, end);
+                        again = true;
+                        break;
+                    }
+                    open.Add(int2(p, q));
+                    if (z == goal) break;
+                    long side = Turn(start, end, points[z].at);
+                    if (side == 0 || OnWay(startP, endP, points[z].p))
+                    {
+                        goal = z;
+                        again = true;
+                        break;
+                    }
+                    if (side > 0)
+                    {
+                        q = z;
+                        e = (back + 1) % 3;
+                    }
+                    else
+                    {
+                        p = z;
+                        e = (back + 2) % 3;
+                    }
+                    t = next;
+                }
+                if (stuck) break;
+                if (again)
+                {
+                    if (goal < 0) goal = to;
+                    continue;
+                }
+                // Those edges are flipped until none is in the way
+                int limit = (open.count + 4) * (open.count + 4) * 2;
+                for (var i = 0; i < open.count; i++)
+                {
+                    int2 edge = open[i];
+                    int2 at = EdgeOf(edge.x, edge.y);
+                    if (i > limit || at.x < 0)
+                    {
+                        stuck = true;
+                        break;
+                    }
+                    int c = tris[at.x].v[(at.y + 2) % 3];
+                    int far = tris[at.x].n[at.y];
+                    int d = tris[far].v[(EdgeTo(far, at.x) + 2) % 3];
+                    int2 cAt = points[c].at;
+                    int2 dAt = points[d].at;
+                    if (Turn(points[edge.x].at, dAt, cAt) <= 0 || Turn(dAt, points[edge.y].at, cAt) <= 0)
+                    {
+                        open.Add(edge);
+                        continue;
+                    }
+                    Flip(at.x, at.y);
+                    if (c == a || c == goal || d == a || d == goal) continue;
+                    long cSide = Turn(start, end, cAt);
+                    long dSide = Turn(start, end, dAt);
+                    if (cSide > 0 && dSide < 0) open.Add(int2(d, c));
+                    else if (cSide < 0 && dSide > 0) open.Add(int2(c, d));
+                }
+                if (stuck) break;
+            }
+            if (a == to) continue;
+            // (Rounding has it that there's no way on)
+            Detour(a, to, outline, times);
+        }
+    }
+
+    // From a point to another along the edges there are
+    mut void Detour(int from, int to, int outline, int times)
+    {
+        mut List<int> next = default; // for each point the one after it on the way there, -1 for one that isn't known yet
+        for (var i = 0; i < points.count; i++) next.Add(i == to ? to : -1);
+        mut bool more = true;
+        while (more && next[from] < 0)
+        {
+            more = false;
+            for (var i = 0; i < tris.count * 3; i++)
+            {
+                int a = tris[i / 3].v[i % 3];
+                int b = tris[i / 3].v[(i + 1) % 3];
+                if ((next[a] < 0) == (next[b] < 0)) continue;
+                if (next[a] < 0) next[a] = b;
+                else next[b] = a;
+                more = true;
+            }
+        }
+        for (mut var a = from; a != to; a = next[a])
+        {
+            mut int2 at = EdgeOf(a, next[a]);
+            int sign = at.x < 0 ? times : -times;
+            if (at.x < 0) at = EdgeOf(next[a], a);
+            if (at.x < 0) return;
+            int across = tris[at.x].n[at.y];
+            Mark(at.x, at.y, outline, sign);
+            if (across >= 0) Mark(across, EdgeTo(across, at.x), outline, -sign);
+        }
+    }
+
+    // The point where the way from `start` to `end` crosses another outline's edge, -1 where that has to be looked for again
+    mut int Cross(int t, int k, int2 start, int2 end)
+    {
+        int p = tris[t].v[k];
+        int q = tris[t].v[(k + 1) % 3];
+        CutPoint a = points[p];
+        CutPoint b = points[q];
+        double before = -Turn(start, end, a.at);
+        double after = Turn(start, end, b.at);
+        double along = before / (before + after);
+        int2 at = a.at + int2(int(Math.Round((b.at.x - a.at.x) * along)), int(Math.Round((b.at.y - a.at.y) * along)));
+        double2 there = a.p + (b.p - a.p) * along;
+        int u = tris[t].n[k];
+        int back = EdgeTo(u, t);
+        int near = tris[t].v[(k + 2) % 3];
+        int far = tris[u].v[(back + 2) % 3];
+        int2 c = points[near].at;
+        int2 d = points[far].at;
+        // By a corner that's as good as there: both go by that
+        double least = close * close;
+        if (Math.LengthSq(there - a.p) < least) return p;
+        if (Math.LengthSq(there - b.p) < least) return q;
+        if (Math.LengthSq(there - points[far].p) < least)
+        {
+            Bend(u, back);
+            return far;
+        }
+        if (Math.LengthSq(there - points[near].p) < least)
+        {
+            Bend(t, k);
+            return near;
+        }
+        bool thin = Turn(a.at, at, c) <= 0 || Turn(at, b.at, c) <= 0;
+        if (thin || Turn(b.at, at, d) <= 0 || Turn(at, a.at, d) <= 0)
+        {
+            // Nothing to put it in, beside a triangle that's as good as a line: that goes first, and where it can't, it stays one
+            if (!Flat(thin ? t : u)) return along < 0.5 ? p : q;
+            if (straightened++ < 16 && Straighten(thin ? t : u, 0)) return -1;
+        }
+        int x = points.count;
+        points.Add(CutPoint { at = at, p = there, y = float(a.y + (double(b.y) - a.y) * along) });
+        SplitEdge(t, k, x);
+        return x;
+    }
+
+    // ---- what's over a triangle
+
+    // The holes' outlines, as they are over the ground: a point twice is there once, and one that's too thin to be in the way is none
+    mut void Ready(Hole hole, int index)
+    {
+        its[index].start = ready.count;
+        mut bool out = false;
+        mut List<double2> all = default;
+        foreach (var p in hole.outline)
+        {
+            if (all.count > 0 && Math.LengthSq(all[all.count - 1] - p) == 0) continue;
+            out = out || p.x < around.x || p.y < around.y || p.x > around.z || p.y > around.w;
+            all.Add(p);
+        }
+        // What's far outside the ground comes to where that ends, so that no number is too big to go by
+        for (var side = 0; side < 4 && out; side++)
+        {
+            mut List<double2> kept = default;
+            double limit = side == 0 ? around.x : (side == 1 ? around.y : (side == 2 ? around.z : around.w));
+            for (var i = 0; i < all.count; i++)
+            {
+                double2 a = all[i];
+                double2 b = all[(i + 1) % all.count];
+                double from = side == 0 ? a.x - limit : (side == 1 ? a.y - limit : (side == 2 ? limit - a.x : limit - a.y));
+                double to = side == 0 ? b.x - limit : (side == 1 ? b.y - limit : (side == 2 ? limit - b.x : limit - b.y));
+                if (from >= 0) kept.Add(a);
+                if ((from >= 0) != (to >= 0))
+                {
+                    mut double2 at = a + (b - a) * (from / (from - to));
+                    if (side % 2 == 0) at.x = limit;
+                    else at.y = limit;
+                    kept.Add(at);
+                }
+            }
+            all = kept;
+        }
+        while (all.count > 1 && Math.LengthSq(all[all.count - 1] - all[0]) == 0) all.RemoveAt(all.count - 1);
+        foreach (var p in all) ready.Add(p);
+        its[index].many = all.count;
+    }
+
+    // Where the edges of a hole's outline cross an edge of the triangle, and where its corners are on it. `o`: which of `outlines` it
+    // is, -1 for one that's only over the triangle across: its places are known to that alone
+    mut void Meet(CutSide side, int s, CutHole hole, int o)
+    {
+        if (side.long < close) return;
+        int many = hole.many;
+        double2 start = double2(side.a.xz);
+        double rise = (double(side.b.y) - side.a.y) / side.long;
+        bool level = Math.Min(side.a.y, side.b.y) >= hole.low && Math.Max(side.a.y, side.b.y) <= hole.high;
+        int corner = o < 0 ? 0 : outlines[o].corners;
+        int edge = o < 0 ? 0 : outlines[o].first;
+        if (o < 0 || (outlines[o].crosses & (1 << s)) != 0)
+        {
+            mut double2 p = ready[hole.start + many - 1];
+            mut double offP = side.way.x * (p.y - start.y) - side.way.y * (p.x - start.x);
+            for (var i = 0; i < many; i++)
+            {
+                double2 q = ready[hole.start + i];
+                double offQ = side.way.x * (q.y - start.y) - side.way.y * (q.x - start.x);
+                if ((offP >= 0) != (offQ >= 0))
+                {
+                    double along = Math.Dot(p + (q - p) * (offP / (offP - offQ)) - start, side.way);
+                    float y = float(side.a.y + rise * along);
+                    if (along > -close && along < side.long + close && (level || (y >= hole.low && y <= hole.high)))
+                        meetings.Add(CutMeeting { along = along / side.long, what = o < 0 ? -1 : (edge + i) * 4 });
+                }
+                if (Math.Abs(offQ) < close)
+                {
+                    double along = Math.Dot(q - start, side.way);
+                    float y = float(side.a.y + rise * along);
+                    if (along > -close && along < side.long + close && (level || (y >= hole.low && y <= hole.high)))
+                        meetings.Add(CutMeeting { along = along / side.long, what = o < 0 ? -1 : (corner + i) * 4 + 1 });
+                }
+                p = q;
+                offP = offQ;
+            }
+        }
+        if (level) return;
+        // ...and where the ground on it is as high as the hole begins, or ends
+        for (var i = 0; i < 2; i++)
+        {
+            float height = i == 0 ? hole.low : hole.high;
+            if (!((side.a.y < height && side.b.y > height) || (side.a.y > height && side.b.y < height))) continue;
+            double along = (double(height) - side.a.y) / rise;
+            if (GoesRound(hole.start, many, start + side.way * along)) meetings.Add(CutMeeting { along = along / side.long, what = o < 0 ? -1 : o * 4 + 2 + i });
+        }
+    }
+
+    // What a hole's outline has to do with a triangle: 0 for nothing, 1 where it comes near it, 2 where it goes round all of it
+    int Comes(CutHole hole, double2 a, double2 b, double2 c)
+    {
+        double least = close * close * 16;
+        double turn = Beside(a, b, c) >= 0 ? 1 : -1;
+        mut int times = 0;
+        mut double2 p = ready[hole.start + hole.many - 1];
+        for (var i = 0; i < hole.many; i++)
+        {
+            double2 q = ready[hole.start + i];
+            double atA = Beside(p, q, a);
+            double atB = Beside(p, q, b);
+            double atC = Beside(p, q, c);
+            double most = Math.Max(atA, Math.Max(atB, atC));
+            double fewest = Math.Min(atA, Math.Min(atB, atC));
+            double off = most < 0 ? most : Math.Max(fewest, 0d);
+            if (off * off <= least * Math.LengthSq(q - p) && !Beyond(a, b, p, q, turn, least) && !Beyond(b, c, p, q, turn, least) && !Beyond(c, a, p, q, turn, least)) return 1;
+            if (p.y <= a.y && q.y > a.y && atA > 0) times++;
+            else if (p.y > a.y && q.y <= a.y && atA < 0) times--;
+            p = q;
+        }
+        return times != 0 ? 2 : 0;
+    }
+
+    double Beside(double2 a, double2 b, double2 p) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); }
+
+    // Whether two points are well outside an edge
+    bool Beyond(double2 a, double2 b, double2 p, double2 q, double turn, double least)
+    {
+        double off = Math.Max(Beside(a, b, p) * turn, Beside(a, b, q) * turn);
+        return off < 0 && off * off > least * Math.LengthSq(b - a);
+    }
+
+    // Whether a hole's outline goes round a point, or by it
+    bool GoesRound(int at, int many, double2 p)
+    {
+        mut int times = 0;
+        mut double least = 1e300d;
+        mut double2 a = ready[at + many - 1] - p;
+        for (var i = 0; i < many; i++)
+        {
+            double2 b = ready[at + i] - p;
+            double2 way = b - a;
+            double turn = a.x * b.y - a.y * b.x;
+            if (a.y <= 0 && b.y > 0 && turn > 0) times++;
+            else if (a.y > 0 && b.y <= 0 && turn < 0) times--;
+            double whole = Math.LengthSq(way);
+            double along = whole > 0 ? Math.Clamp(-Math.Dot(a, way) / whole, 0d, 1d) : 0;
+            least = Math.Min(least, Math.LengthSq(a + way * along));
+            a = b;
+        }
+        return times != 0 || least < close * close * 4;
+    }
+
+    // Leaves of an outline what's where the ground is as high as `height`, or higher (`up` 1), or lower (`up` -1). It goes on along
+    // where that ends, as often as it goes round there
+    mut void Slope(int outline, double3 plane, double height, int up)
+    {
+        int first = outlines[outline].first;
+        int made = edges.count;
+        open.Clear();
+        for (var i = first; i < first + outlines[outline].count; i++)
+        {
+            mut CutEdge edge = edges[i];
+            CutCorner a = corners[edge.from];
+            CutCorner b = corners[edge.to];
+            double from = (plane.x * a.p.x + plane.y * a.p.y + plane.z - height) * up;
+            double to = (plane.x * b.p.x + plane.y * b.p.y + plane.z - height) * up;
+            if ((from >= 0) != (to >= 0))
+            {
+                double along = from / (from - to);
+                mut CutCorner c = CutCorner { p = a.p + (b.p - a.p) * along, on = [-1, -1, -1], point = UNKNOWN };
+                for (var s = 0; s < 3; s++) c.off[s] = a.off[s] + (b.off[s] - a.off[s]) * along;
+                mut int k = open.count;
+                double place = plane.x * c.p.y - plane.y * c.p.x;
+                open.Add(int2(0));
+                for (; k > 0 && plane.x * corners[open[k - 1].x].p.y - plane.y * corners[open[k - 1].x].p.x > place; k--) open[k] = open[k - 1];
+                open[k] = int2(corners.count, from >= 0 ? edge.times : -edge.times);
+                if (from >= 0) edge.to = corners.count;
+                else edge.from = corners.count;
+                corners.Add(c);
+            }
+            else if (from < 0) continue;
+            edges.Add(edge);
+        }
+        mut int times = 0;
+        for (var k = 0; k + 1 < open.count; k++)
+        {
+            times += open[k].y;
+            if (times != 0) edges.Add(CutEdge { from = open[k].x, to = open[k + 1].x, times = times, by = up > 0 ? outlines[outline].foot : outlines[outline].head });
+        }
+        outlines[outline].first = made;
+        outlines[outline].count = edges.count - made;
+    }
+
+    // The edge of the triangle across that this one meets, -1 for none. Two may meet at more than one: each of the lower's is one
+    // of the other's, that in the same place first
+    int Facing(NavMesh ground, int t, int s, int across)
+    {
+        int low = Math.Min(t, across);
+        int high = Math.Max(t, across);
+        mut int[3] its = [-1, -1, -1]; // for each of the lower's
+        mut int taken = 0;
+        for (var turn = 0; turn < 2; turn++)
+            for (var i = 0; i < 3; i++)
+                for (var k = 0; k < 3; k++)
+                {
+                    if (its[i] >= 0 || (taken & (1 << k)) != 0 || ground.neighbors[low * 3 + i] != high || ground.neighbors[high * 3 + k] != low) continue;
+                    if (turn == 0 && (ground.Corner(low, i) != ground.Corner(high, (k + 1) % 3) || ground.Corner(low, (i + 1) % 3) != ground.Corner(high, k))) continue;
+                    its[i] = k;
+                    taken |= 1 << k;
+                }
+        if (t == low) return its[s];
+        return its[0] == s ? 0 : (its[1] == s ? 1 : (its[2] == s ? 2 : -1));
+    }
+
+    // One of the ground's triangles
+    CutShape ShapeOf(NavMesh ground, int t, CutFace face)
+    {
+        mut CutShape shape = default;
+        shape.at = [face.a, face.b, face.c];
+        for (var i = 0; i < 3; i++)
+        {
+            int across = ground.neighbors[t * 3 + i];
+            shape.side[i] = across >= 0 && across != t ? i : -1;
+            if (!apart || shape.side[i] < 0) continue;
+            int edge = Facing(ground, t, i, across);
+            if (edge < 0)
+            {
+                shape.side[i] = -1;
+                continue;
+            }
+            shape.a[i] = ground.Corner(across, (edge + 1) % 3);
+            shape.b[i] = ground.Corner(across, edge);
+            shape.apart[i] = shape.a[i] != shape.at[i] || shape.b[i] != ground.Corner(t, (i + 1) % 3);
+        }
+        return shape;
+    }
+
+    // A half of a triangle, from the middle of its edge `k` to the corner across: the half with that edge's first corner, or its second
+    CutShape HalfOf(CutShape shape, int k, int which)
+    {
+        int k1 = (k + 1) % 3;
+        int k2 = (k + 2) % 3;
+        int own = which == 0 ? k2 : k1; // the edge that's in this half whole
+        float3 middle = (shape.at[k] + shape.at[k1]) * 0.5;
+        mut CutShape half = default;
+        half.at = which == 0 ? [shape.at[k], middle, shape.at[k2]] : [middle, shape.at[k1], shape.at[k2]];
+        half.side = which == 0 ? [shape.side[k], -1, shape.side[own]] : [shape.side[k], shape.side[own], -1];
+        int place = which == 0 ? 2 : 1;
+        half.apart[0] = shape.apart[k];
+        half.apart[place] = shape.apart[own];
+        if (half.apart[0])
+        {
+            float3 across = (shape.a[k] + shape.b[k]) * 0.5;
+            half.a[0] = which == 0 ? shape.a[k] : across;
+            half.b[0] = which == 0 ? across : shape.b[k];
+        }
+        half.a[place] = shape.a[own];
+        half.b[place] = shape.b[own];
+        return half;
+    }
+
+    CutSide SideOf(float3 a, float3 b, bool back)
+    {
+        mut CutSide side = CutSide { a = back ? b : a, b = back ? a : b, back = back };
+        double2 way = double2(side.b.xz) - double2(side.a.xz);
+        side.long = Math.Length(way);
+        side.way = side.long > 0 ? way / side.long : double2(0);
+        side.measure = side.long;
+        return side;
+    }
+
+    // An outline goes from a point to another
+    mut void Go(int from, int to, int outline, int times)
+    {
+        if (from < 0 || to < 0 || from == to || (points[from].sides & points[to].sides) != 0) return;
+        ways.Add(CutWay { from = from, to = to, outline = outline, times = times });
+    }
+
+    // Cuts a triangle by the holes `over` it: the area it has now, or PIECES, where its pieces are the last. Those
+    // `near` it may be over the triangle across a gap
+    mut int Make(NavMesh ground, List<Hole> holes, int t, CutShape shape)
+    {
+        int here = ground.AreaOf(t);
+        bool apart = shape.apart[0] || shape.apart[1] || shape.apart[2];
+        if (over.count == 0 && !apart) return here;
+        float3 a = shape.at[0];
+        float3 b = shape.at[1];
+        float3 c = shape.at[2];
+        float bottom = Math.Min(a.y, Math.Min(b.y, c.y));
+        float top = Math.Max(a.y, Math.Max(b.y, c.y));
+        double2 ab = double2(b.xz) - double2(a.xz);
+        double2 ac = double2(c.xz) - double2(a.xz);
+        area = ab.x * ac.y - ab.y * ac.x;
+        for (var s = 0; s < 3; s++)
+        {
+            float3 from = shape.at[s];
+            float3 to = shape.at[(s + 1) % 3];
+            int across = shape.side[s] < 0 ? -1 : ground.neighbors[t * 3 + shape.side[s]];
+            // (By which end is first, or for one that's elsewhere across, as the lower triangle has it)
+            bool back = shape.apart[s] ? across < t : (from.x != to.x ? from.x > to.x : (from.z != to.z ? from.z > to.z : from.y > to.y));
+            sides[s] = SideOf(from, to, back);
+            sides[s].inward = (area > 0) != back ? 1 : -1;
+            sides[s].beyond = across >= 0 ? ground.AreaOf(across) : here;
+        }
+        int all = Lay(holes, here, a, b, c, bottom, top);
+        if (all == PIECES || (all != UNKNOWN && !apart)) return all;
+
+        points.Clear();
+        points.Add(CutPoint { at = int2(0, 0), p = double2(a.xz), y = a.y, sides = 5 });
+        points.Add(CutPoint { at = int2(SPAN, 0), p = double2(b.xz), y = b.y, sides = 3 });
+        points.Add(CutPoint { at = int2(0, SPAN), p = double2(c.xz), y = c.y, sides = 6 });
+        Rim(holes, t, shape);
+        bool split = points.count > 3;
+        tris.Clear();
+        if (outlines.count == 1 && outlines[0].low <= bottom && outlines[0].high >= top && Straight(here)) return Give(split);
+        tris.Add(CutTri { v = [0, 1, 2], n = [-1, -1, -1] });
+        marks.Clear();
+        marks.Add(CutMark { });
+        last = 0;
+        Split();
+
+        // The part of each outline that's inside
+        double rise = double(b.y) - a.y;
+        double climbs = double(c.y) - a.y;
+        for (var o = 0; o < outlines.count; o++)
+        {
+            CutOutline outline = outlines[o];
+            if (outline.silent || outline.count == 0) continue;
+            if (area != 0 && (outline.low > bottom || outline.high < top))
+            {
+                // (The ground's height is its place on this plane)
+                double2 slope = double2(rise * ac.y - climbs * ab.y, climbs * ab.x - rise * ac.x) / area;
+                double3 plane = double3(slope, a.y - slope.x * a.x - slope.y * a.z);
+                if (outline.low > bottom) Slope(o, plane, outline.low, 1);
+                if (outline.high < top) Slope(o, plane, outline.high, -1);
+                outlines[o].sure = false;
+            }
+            else if (!outline.inside) continue;
+            for (var i = outlines[o].first; i < outlines[o].first + outlines[o].count; i++)
+            {
+                Place(edges[i].from, a.y, rise, climbs);
+                if (!outlines[o].sure) Place(edges[i].to, a.y, rise, climbs);
+            }
+        }
+        ways.Clear();
+        for (var o = 0; o < outlines.count; o++)
+            if (!outlines[o].silent) Through(o);
+        Join();
+        Fill(here);
+        Better();
+        return Give(split);
+    }
+
+    // Whether another area is over or under a hole's: then its own matters even where the ground is of it
+    mut bool Mixed(int h, List<Hole> holes)
+    {
+        CutHole hole = its[h];
+        if (hole.area < 0) return true;
+        if (hole.mixed == 0)
+        {
+            mut int mixed = 2;
+            for (var i = 0; i < holes.count; i++)
+                if (KindOf(holes[i].area) >= 0 && holes[i].area != hole.area && Overlap(bounds[i], hole.bounds)) mixed = 1;
+            its[h].mixed = mixed;
+            return mixed == 1;
+        }
+        return hole.mixed == 1;
+    }
+
+    // The outlines of the holes over the triangle that have to do with it. What the triangle comes to where none is to be cut: an
+    // area, or PIECES where nothing is left of it. UNKNOWN otherwise
+    mut int Lay(List<Hole> holes, int here, float3 a, float3 b, float3 c, float bottom, float top)
+    {
+        outlines.Clear();
+        corners.Clear();
+        edges.Clear();
+        mut int all = here;
+        double2 start = double2(a.xz);
+        for (var i = 0; i < over.count; i++)
+        {
+            int h = over[i];
+            if (its[h].start < 0) Ready(holes[h], h);
+            CutHole hole = its[h];
+            if (hole.many < 3) continue;
+            int comes = Comes(hole, start, double2(b.xz), double2(c.xz));
+            if (comes == 0) continue;
+            if (comes == 2 && hole.low <= bottom && hole.high >= top)
+            {
+                if (hole.area < 0) return PIECES;
+                if (all != UNKNOWN) all = hole.area;
+                outlines.Add(CutOutline { area = hole.area, probe = -1, times = 1, sure = true });
+                continue;
+            }
+            all = UNKNOWN;
+            int first = corners.count;
+            mut CutOutline outline = CutOutline
+            {
+                area = hole.area, low = hole.low, high = hole.high, corners = first, many = hole.many, first = edges.count, count = hole.many,
+                foot = [-1, -1, -1], head = [-1, -1, -1], silent = hole.area == here && !Mixed(h, holes), hole = h, probe = -1, sure = true
+            };
+            mut double3 most = double3(-1e300d);
+            mut double3 fewest = double3(1e300d);
+            mut double2 before = ready[hole.start + hole.many - 1];
+            mut int out = Outside(double3(Off(0, before), Off(1, before), Off(2, before)));
+            for (var k = 0; k < hole.many; k++)
+            {
+                double2 p = ready[hole.start + k];
+                double3 off = double3(Off(0, p), Off(1, p), Off(2, p));
+                most = Math.Max(most, off);
+                fewest = Math.Min(fewest, off);
+                int beyond = Outside(off);
+                outline.inside = outline.inside || beyond == 0;
+                corners.Add(CutCorner { p = p, off = [off.x, off.y, off.z], on = [-1, -1, -1], point = beyond == 0 ? UNKNOWN : -1 });
+                // (The edge that ends here)
+                edges.Add(CutEdge { from = k == 0 ? first + hole.many - 1 : first + k - 1, to = first + k, times = 1, by = [-1, -1, -1], away = (out & beyond) != 0 });
+                double beside = Beside(before, p, start);
+                if (before.y <= start.y && p.y > start.y && beside > 0) outline.times++;
+                else if (before.y > start.y && p.y <= start.y && beside < 0) outline.times--;
+                outline.sure = outline.sure && beside * beside > close * close * 16 * Math.LengthSq(p - before);
+                before = p;
+                out = beyond;
+            }
+            if (fewest.x < close && most.x > -close) outline.crosses |= 1;
+            if (fewest.y < close && most.y > -close) outline.crosses |= 2;
+            if (fewest.z < close && most.z > -close) outline.crosses |= 4;
+            outlines.Add(outline);
+        }
+        return all;
+    }
+
+    // How far on the left of an edge of the triangle a point is
+    double Off(int s, double2 p) { return sides[s].way.x * (p.y - sides[s].a.z) - sides[s].way.y * (p.x - sides[s].a.x); }
+
+    // Which of the triangle's edges a point is well outside of, a bit each
+    int Outside(double3 off)
+    {
+        return (off.x * sides[0].inward < -close ? 1 : 0) | (off.y * sides[1].inward < -close ? 2 : 0) | (off.z * sides[2].inward < -close ? 4 : 0);
+    }
+
+    // The points on the triangle's edges: the same ones as the triangles across have
+    mut void Rim(List<Hole> holes, int t, CutShape shape)
+    {
+        for (var s = 0; s < 3; s++)
+        {
+            mut CutSide side = sides[s];
+            bool back = side.back;
+            if (meetings.count > 0) meetings.Clear();
+            for (var o = 0; o < outlines.count; o++)
+            {
+                if (outlines[o].count > 0 && !(outlines[o].silent && (side.beyond == outlines[o].area || shape.apart[s]))) Meet(side, s, its[outlines[o].hole], o);
+            }
+            if (shape.apart[s])
+            {
+                // Over a gap or a step the other triangle's edge is met elsewhere: both have the points of both
+                CutSide other = SideOf(shape.a[s], shape.b[s], back);
+                if (back) side.measure = other.long;
+                for (var i = 0; i < near.count; i++)
+                {
+                    int h = near[i].hole;
+                    if ((near[i].over & (1 << shape.side[s])) == 0 || (its[h].area == side.beyond && !Mixed(h, holes))) continue;
+                    if (its[h].start < 0) Ready(holes[h], h);
+                    if (its[h].many >= 3) Meet(other, 0, its[h], -1);
+                }
+                sides[s] = side;
+            }
+            if (meetings.count == 0) continue;
+            for (var i = 1; i < meetings.count; i++)
+            {
+                CutMeeting one = meetings[i];
+                mut int k = i;
+                for (; k > 0 && meetings[k - 1].along > one.along; k--) meetings[k] = meetings[k - 1];
+                meetings[k] = one;
+            }
+            // Those that are one place are one point, and those by a corner are that
+            int first = back ? (s + 1) % 3 : s;
+            int end = back ? s : (s + 1) % 3;
+            mut int v = first;
+            mut double at = 0;
+            mut int along = 0;
+            for (var i = 0; i < meetings.count; i++)
+            {
+                CutMeeting one = meetings[i];
+                if ((one.along - at) * side.measure >= close)
+                {
+                    int next = int(Math.Round(Math.Min(one.along, 1d) * SPAN));
+                    if ((1 - one.along) * side.measure < close || next >= SPAN) v = end;
+                    else if (next > along)
+                    {
+                        v = points.count;
+                        at = one.along;
+                        along = next;
+                        int g = back ? SPAN - along : along;
+                        points.Add(CutPoint
+                        {
+                            at = s == 0 ? int2(g, 0) : (s == 1 ? int2(SPAN - g, g) : int2(0, SPAN - g)),
+                            p = double2(side.a.xz) + (double2(side.b.xz) - double2(side.a.xz)) * at,
+                            y = float(side.a.y + (double(side.b.y) - side.a.y) * at),
+                            sides = 1 << s, along = along
+                        });
+                    }
+                }
+                if (one.what < 0) continue;
+                int what = one.what / 4;
+                switch (one.what % 4)
+                {
+                    case 0: edges[what].by[s] = v; break;
+                    case 1: corners[what].on[s] = v; break;
+                    case 2: outlines[what].foot[s] = v; break;
+                    default: outlines[what].head[s] = v; break;
+                }
+            }
+        }
+    }
+
+    // Puts the points on the triangle's edges, in the order they're there
+    mut void Split()
+    {
+        int end = points.count;
+        mut int2 holder = int2(0, 0); // the triangle that has what's left of the edge, and which of its edges that is
+        mut int before = 3;
+        for (var s = 0; s < 3; s++)
+        {
+            mut int count = 0;
+            while (before + count < end && points[before + count].sides == 1 << s) count++;
+            mut int2 after = int2(holder.x, (holder.y + 1) % 3);
+            for (var i = 0; i < count; i++)
+            {
+                int made = tris.count;
+                SplitEdge(holder.x, holder.y, sides[s].back ? before + count - 1 - i : before + i);
+                after = int2(made, 1);
+                holder = int2(made, 0);
+            }
+            before += count;
+            holder = s == 1 && tris[0].v[2] == 2 ? int2(0, 2) : after;
+        }
+    }
+
+    // What most triangles by a hole's edge are: one with a straight way through it. True where that's it, and what it's cut into is in
+    // `tris`: none, where no outline goes through
+    mut bool Straight(int here)
+    {
+        if (outlines.count != 1 || points.count > 5) return false;
+        CutOutline outline = outlines[0];
+        if (outline.count == 0 || outline.silent || outline.inside || !outline.sure) return false;
+        mut int through = -1;
+        for (var i = 0; i < outline.count; i++)
+        {
+            CutEdge edge = edges[outline.first + i];
+            if (edge.by[0] < 0 && edge.by[1] < 0 && edge.by[2] < 0) continue;
+            if (through >= 0) return false;
+            through = i;
+        }
+        int within = outline.area < 0 ? NOTHING : outline.area;
+        int first = outline.times != 0 ? within : here; // what's at the first corner
+        if (through < 0)
+        {
+            if (points.count == 3) tris.Add(CutTri { v = [0, 1, 2], n = [-1, -1, -1], area = first });
+            return points.count == 3;
+        }
+        CutEdge edge = edges[outline.first + through];
+        mut int one = -1;
+        mut int other = -1;
+        for (var s = 0; s < 3; s++)
+        {
+            int at = edge.by[s];
+            if (at < 0 || at == one || at == other) continue;
+            if (one < 0) one = at;
+            else if (other < 0) other = at;
+            else return false;
+        }
+        if (other < 0 || points.count != 3 + (one > 2 ? 1 : 0) + (other > 2 ? 1 : 0)) return false;
+        if (other < 3)
+        {
+            int its = one;
+            one = other;
+            other = its;
+        }
+        if (other < 3) return false;
+        bool left = Beside(corners[edge.from].p, corners[edge.to].p, points[0].p) > 0;
+        int second = (left ? outline.times - 1 : outline.times + 1) != 0 ? within : here;
+        int side = points[other].sides / 2; // (0, 1 or 2)
+        if (one < 3)
+        {
+            // From a corner to the edge across. (The first corner isn't by it)
+            int next = (one + 1) % 3;
+            if (side != next || one == 0) return false;
+            tris.Add(CutTri { v = [one, next, other], n = [-1, -1, 1], area = next == 0 ? first : second });
+            tris.Add(CutTri { v = [one, other, (one + 2) % 3], n = [0, -1, -1], area = next == 0 ? second : first });
+            return true;
+        }
+        int by = points[one].sides / 2;
+        if (by == side) return false;
+        // From an edge to another: the corner between them on its own, and the two others
+        int k = (by + 1) % 3 == side ? side : by;
+        int near = k == side ? other : one; // on the edge that begins there
+        int far = k == side ? one : other;
+        int k1 = (k + 1) % 3;
+        int k2 = (k + 2) % 3;
+        int corner = k == 0 ? first : second;
+        int rest = k == 0 ? second : first;
+        tris.Add(CutTri { v = [k, near, far], n = [-1, 1, -1], area = corner });
+        if (Worse(near, k2, k1, far))
+        {
+            tris.Add(CutTri { v = [far, near, k1], n = [0, -1, 2], area = rest });
+            tris.Add(CutTri { v = [far, k1, k2], n = [1, -1, -1], area = rest });
+        }
+        else
+        {
+            tris.Add(CutTri { v = [far, near, k2], n = [0, 2, -1], area = rest });
+            tris.Add(CutTri { v = [near, k1, k2], n = [-1, -1, 1], area = rest });
+        }
+        return true;
+    }
+
+    // Whether the edge between two points is better the other way: between the two across
+    bool Worse(int one, int other, int c, int d)
+    {
+        double2 a = points[one].p;
+        double2 b = points[other].p;
+        double2 ca = a - points[c].p;
+        double2 cb = b - points[c].p;
+        double2 da = a - points[d].p;
+        double2 db = b - points[d].p;
+        double cosC = Math.Dot(ca, cb);
+        double cosD = Math.Dot(da, db);
+        double sinC = Math.Abs(ca.x * cb.y - ca.y * cb.x);
+        double sinD = Math.Abs(da.x * db.y - da.y * db.x);
+        return sinC * cosD + cosC * sinD < -1e-9d * (Math.Abs(cosC) + sinC) * (Math.Abs(cosD) + sinD);
+    }
+
+    // Looks for the point an outline's corner is, and makes it one where that's inside the triangle
+    mut void Place(int corner, double y, double rise, double climbs)
+    {
+        if (corners[corner].point != UNKNOWN) return;
+        CutCorner c = corners[corner];
+        // By an edge it's on that. By two, the one it's outside of: from the other, its outline would go through here and back
+        mut int point = -1;
+        mut double least = 1e300d;
+        for (var s = 0; s < 3; s++)
+        {
+            double off = c.off[s] * sides[s].inward;
+            if (c.on[s] < 0 || off >= least) continue;
+            least = off;
+            point = c.on[s];
+        }
+        double third = c.off[0] * sides[0].inward * sides[0].long;
+        double second = c.off[2] * sides[2].inward * sides[2].long;
+        if (point < 0 && area != 0 && third > 0 && second > 0 && c.off[1] * sides[1].inward > 0)
+        {
+            double along = second / Math.Abs(area);
+            double up = third / Math.Abs(area);
+            int x = int(Math.Clamp(Math.Round(along * SPAN), 1d, double(SPAN - 2)));
+            int z = int(Math.Clamp(Math.Round(up * SPAN), 1d, double(SPAN - 1 - x)));
+            point = Put(int2(x, z), c.p, float(y + rise * along + climbs * up));
+        }
+        corners[corner].point = point;
+    }
+
+    // Which ways an outline goes inside the triangle
+    mut void Through(int o)
+    {
+        CutOutline outline = outlines[o];
+        for (var i = outline.first; i < outline.first + outline.count; i++)
+        {
+            CutEdge edge = edges[i];
+            if (edge.away) continue;
+            CutCorner a = corners[edge.from];
+            CutCorner b = corners[edge.to];
+            // From its corner, through the edges it crosses in their order, to the next corner
+            mut int from = a.point;
+            mut int gone = from >= 0 ? 1 : 0; // how many points it has come to
+            mut double2[3] through = default; // how far along each is, and the point
+            mut int count = 0;
+            for (var s = 0; s < 3; s++)
+            {
+                if ((a.off[s] >= 0) == (b.off[s] >= 0)) continue;
+                double along = a.off[s] / (a.off[s] - b.off[s]);
+                mut int point = edge.by[s];
+                if (point < 0)
+                {
+                    // (Where only rounding, or the ground's height, has it there)
+                    double2 at = a.p + (b.p - a.p) * along;
+                    double far = Math.Dot(at - double2(sides[s].a.xz), sides[s].way);
+                    if (far <= -close || far >= sides[s].long + close) continue;
+                    point = Nearest(s, at);
+                }
+                mut int k = count;
+                for (; k > 0 && through[k - 1].x > along; k--) through[k] = through[k - 1];
+                through[k] = double2(along, point);
+                count++;
+            }
+            for (var k = 0; k < count; k++)
+            {
+                Go(from, int(through[k].y), o, edge.times);
+                from = int(through[k].y);
+                gone++;
+            }
+            if (b.point >= 0)
+            {
+                if (gone == 0 && points[b.point].sides == 0) from = Out(a.p, b.p, b.off, a.off);
+                Go(from, b.point, o, edge.times);
+                gone++;
+            }
+            // (One that's inside goes somewhere)
+            if (gone == 1 && from == a.point && points[from].sides == 0) Go(from, Out(b.p, a.p, a.off, b.off), o, edge.times);
+        }
+    }
+
+    // The point nearest to where the way out from a point goes through the triangle's edges
+    int Out(double2 outside, double2 inside, double[3] from, double[3] to)
+    {
+        mut int edge = 0;
+        mut double nearest = 2;
+        for (var s = 0; s < 3; s++)
+        {
+            if ((from[s] >= 0) == (to[s] >= 0)) continue;
+            double along = from[s] / (from[s] - to[s]);
+            if (along >= nearest) continue;
+            nearest = along;
+            edge = s;
+        }
+        return Nearest(edge, inside + (outside - inside) * Math.Min(nearest, 1d));
+    }
+
+    int Nearest(int edge, double2 p)
+    {
+        mut int best = edge;
+        mut double least = 1e300d;
+        for (var i = 0; i < points.count; i++)
+        {
+            if ((points[i].sides & (1 << edge)) == 0) continue;
+            double far = Math.LengthSq(points[i].p - p);
+            if (far >= least) continue;
+            least = far;
+            best = i;
+        }
+        return best;
+    }
+
+    // How far a point is from an outline's nearest edge, squared, and how often that goes round it
+    mut double FromOutline(int o, double2 p, out int times)
+    {
+        times = 0;
+        mut double least = 1e300d;
+        for (var i = outlines[o].first; i < outlines[o].first + outlines[o].count; i++)
+        {
+            CutEdge edge = edges[i];
+            double2 a = corners[edge.from].p - p;
+            double2 b = corners[edge.to].p - p;
+            double2 way = b - a;
+            double turn = a.x * b.y - a.y * b.x;
+            if (a.y <= 0 && b.y > 0 && turn > 0) times += edge.times;
+            else if (a.y > 0 && b.y <= 0 && turn < 0) times -= edge.times;
+            double whole = Math.LengthSq(way);
+            double at = whole > 0 ? Math.Clamp(-Math.Dot(a, way) / whole, 0d, 1d) : 0;
+            least = Math.Min(least, Math.LengthSq(a + way * at));
+        }
+        return least;
+    }
+
+    // The triangle with the widest angle at one of the corners: an outline by the corner itself has only what's as good as a line
+    int Widest(int corner)
+    {
+        mut int best = -1;
+        mut double least = 2;
+        int only = points[corner].tri;
+        int turn = tris[only].v[0] == corner ? 0 : (tris[only].v[1] == corner ? 1 : 2);
+        if (tris[only].n[turn] < 0 && tris[only].n[(turn + 2) % 3] < 0) return only;
+        for (var way = 0; way < 2; way++)
+        {
+            mut int t = only;
+            for (var step = 0; t >= 0 && step <= tris.count; step++)
+            {
+                CutTri here = tris[t];
+                int k = here.v[0] == corner ? 0 : (here.v[1] == corner ? 1 : 2);
+                double2 a = points[here.v[(k + 1) % 3]].p - points[corner].p;
+                double2 b = points[here.v[(k + 2) % 3]].p - points[corner].p;
+                double cos = Math.Dot(a, b) / Math.Sqrt(Math.LengthSq(a) * Math.LengthSq(b));
+                if (best < 0 || cos < least)
+                {
+                    best = t;
+                    least = cos;
+                }
+                t = way == 0 ? here.n[(k + 2) % 3] : here.n[k];
+            }
+        }
+        return best;
+    }
+
+    // What's in each of the triangles: how often an outline goes round one is known at a corner, or wherever it's furthest from the
+    // outline, and changes by one across each edge of it
+    mut void Fill(int here)
+    {
+        wound.Clear();
+        int start = Widest(0);
+        int way = area < 0 ? -1 : 1;
+        mut bool look = false;
+        double enough = close * close * 16;
+        for (var o = 0; o < outlines.count; o++)
+        {
+            CutOutline outline = outlines[o];
+            wound.Add(outline.silent || !outline.sure ? 0 : outline.times * way);
+            if (outline.silent || outline.sure || outline.count == 0) continue;
+            mut double best = FromOutline(o, points[0].p, out var goes);
+            mut int times = goes;
+            mut int at = start;
+            for (var i = 1; i < 3 && best < enough; i++)
+            {
+                double far = FromOutline(o, points[i].p, out var there);
+                if (far <= best) continue;
+                best = far;
+                times = there;
+                at = Widest(i);
+            }
+            if (best < enough)
+            {
+                // (All the corners are by it: a middle)
+                best = -1;
+                for (var t = 0; t < tris.count; t++)
+                {
+                    double far = FromOutline(o, (points[tris[t].v[0]].p + points[tris[t].v[1]].p + points[tris[t].v[2]].p) / 3, out var there);
+                    if (far <= best) continue;
+                    best = far;
+                    times = there;
+                    at = t;
+                }
+            }
+            if (at == start) wound[o] = times * way;
+            else
+            {
+                outlines[o].probe = at;
+                outlines[o].times = times * way;
+                look = true;
+            }
+        }
+        if (look)
+        {
+            List<int> kept = wound;
+            for (var o = 0; o < outlines.count; o++) wound[o] = 0;
+            Flood(start, here, true);
+            for (var o = 0; o < outlines.count; o++) wound[o] = outlines[o].probe < 0 ? kept[o] : outlines[o].times;
+        }
+        Flood(start, here, false);
+    }
+
+    mut void Cross(int first, int way)
+    {
+        for (var m = first; m > 0; m = marks[m].next)
+        {
+            int o = marks[m].outline;
+            int before = wound[o];
+            int after = before + marks[m].more * way;
+            wound[o] = after;
+            if ((before == 0) == (after == 0)) continue;
+            int more = after == 0 ? -1 : 1;
+            if (outlines[o].area < 0) holesHere += more;
+            else areasHere += more;
+        }
+    }
+
+    // Through all of the triangles. `look`: only for how often the outlines go round where that's known
+    mut void Flood(int start, int here, bool look)
+    {
+        holesHere = 0;
+        areasHere = 0;
+        for (var o = 0; o < outlines.count; o++)
+        {
+            if (wound[o] == 0) continue;
+            if (outlines[o].area < 0) holesHere++;
+            else areasHere++;
+        }
+        for (var t = 0; t < tris.count; t++) tris[t].area = UNKNOWN;
+        open.Clear();
+        Wash(start, here, look);
+        while (open.count > 0)
+        {
+            // Over an edge of an outline, and back once all that's beyond it is known
+            int2 edge = open[open.count - 1];
+            open.RemoveAt(open.count - 1);
+            CutTri there = tris[edge.x];
+            int next = there.n[edge.y & 3];
+            if (edge.y > 3) Cross(there.m[edge.y & 3], -1);
+            if (edge.y > 3 || tris[next].area != UNKNOWN) continue;
+            Cross(there.m[edge.y], 1);
+            open.Add(int2(edge.x, edge.y | 4));
+            Wash(next, here, look);
+        }
+    }
+
+    // ...and through those that no outline divides, which are of one area
+    mut void Wash(int start, int here, bool look)
+    {
+        mut int found = holesHere > 0 ? NOTHING : here;
+        if (areasHere > 0 && holesHere == 0)
+            for (var o = outlines.count - 1; o >= 0; o--)
+                if (wound[o] != 0) { found = outlines[o].area; break; }
+        number.Clear();
+        number.Add(start);
+        tris[start].area = found;
+        for (var i = 0; i < number.count; i++)
+        {
+            int t = number[i];
+            CutTri there = tris[t];
+            for (var o = 0; look && o < outlines.count; o++)
+                if (outlines[o].probe == t) outlines[o].times -= wound[o];
+            for (var k = 0; k < 3; k++)
+            {
+                int next = there.n[k];
+                if (next < 0 || tris[next].area != UNKNOWN) continue;
+                if (there.m[k] > 0)
+                {
+                    open.Add(int2(t, k));
+                    continue;
+                }
+                tris[next].area = found;
+                number.Add(next);
+            }
+        }
+    }
+
+    // Better triangles where there's ground: each edge the better way across its four corners
+    mut void Better()
+    {
+        open.Clear();
+        mut int left = tris.count * 16 + 64;
+        // All of them once, and then those beside one that changed
+        for (var t = 0; t < tris.count; t++) Better(t, true);
+        for (var i = 0; i < open.count && left > 0; i++)
+        {
+            Better(open[i].x, false);
+            left--;
+        }
+    }
+
+    mut void Better(int t, bool all)
+    {
+        CutTri near = tris[t];
+        if (near.area == NOTHING) return;
+        for (var k = 0; k < 3; k++)
+        {
+            int u = near.n[k];
+            if (u < 0 || (all && u > t)) continue;
+            CutTri far = tris[u];
+            if (far.area != near.area) continue;
+            int a = near.v[k];
+            int b = near.v[(k + 1) % 3];
+            int c = near.v[(k + 2) % 3];
+            int d = far.v[((far.n[0] == t ? 0 : (far.n[1] == t ? 1 : 2)) + 2) % 3];
+            if (!Worse(a, b, c, d)) continue;
+            int2 cAt = points[c].at;
+            int2 dAt = points[d].at;
+            if (Turn(points[a].at, dAt, cAt) <= 0 || Turn(dAt, points[b].at, cAt) <= 0) continue;
+            Flip(t, k);
+            open.Add(int2(u, 0));
+            open.Add(int2(t, 0));
+            return;
+        }
+    }
+
+    // What the triangle is now, with those that are ground as its pieces
+    mut int Give(bool split)
+    {
+        mut bool same = !split;
+        int area = tris[0].area;
+        for (var t = 1; t < tris.count && same; t++) same = tris[t].area == area;
+        if (same && area != NOTHING) return area;
+        number.Clear();
+        mut int count = 0;
+        for (var t = 0; t < tris.count; t++) number.Add(tris[t].area == NOTHING ? -1 : count++);
+        for (var t = 0; t < tris.count; t++)
+        {
+            CutTri tri = tris[t];
+            if (tri.area == NOTHING) continue;
+            CutPoint[3] p = [points[tri.v[0]], points[tri.v[1]], points[tri.v[2]]];
+            mut CutPiece piece = CutPiece { area = tri.area };
+            for (var k = 0; k < 3; k++)
+            {
+                int k1 = (k + 1) % 3;
+                piece.at[k] = float3(float(p[k].p.x), p[k].y, float(p[k].p.y));
+                piece.next[k] = tri.n[k] < 0 ? -1 : number[tri.n[k]];
+                piece.rims.of[k] = tri.n[k] < 0 ? RimOf(p[k], tri.v[k], p[k1], tri.v[k1]) : 0;
+            }
+            pieces.Add(piece);
+        }
+        return PIECES;
+    }
+
+    // Which part of which of the triangle's edges two points have between them, by where the part begins
+    int RimOf(CutPoint a, int ia, CutPoint b, int ib)
+    {
+        int both = a.sides & b.sides;
+        int s = both == 1 ? 0 : (both == 2 ? 1 : 2);
+        bool back = sides[s].back;
+        int from = ia > 2 ? a.along : ((ia == s) != back ? 0 : SPAN);
+        int to = ib > 2 ? b.along : ((ib == s) != back ? 0 : SPAN);
+        return Math.Min(from, to) * 4 + s + 1;
+    }
+
+    // ---- a triangle and its halves
+
+    // The longest edge of a triangle that many small holes are by, -1 for none. Both triangles it's of come to the same
+    int Crowded(NavMesh ground, int t, CutShape shape, int first, int end)
+    {
+        mut int found = -1;
+        mut float longest = SHORT;
+        if (end - first <= MANY) return found;
+        for (var i = 0; i < 3; i++)
+        {
+            bool other = shape.apart[i] && ground.neighbors[t * 3 + shape.side[i]] < t;
+            float2 a = (other ? shape.a[i] : shape.at[i]).xz;
+            float2 b = (other ? shape.b[i] : shape.at[(i + 1) % 3]).xz;
+            float long = Math.Distance(a, b);
+            if (long <= longest) continue;
+            float2 middle = (a + b) * 0.5;
+            float4 round = float4(middle - long * 0.5, middle + long * 0.5);
+            int bits = shape.side[i] < 0 ? 8 : 8 | (1 << shape.side[i]);
+            mut int count = 0;
+            for (var o = first; o < end && count <= MANY; o++)
+            {
+                CutNear one = near[by[o]];
+                if ((one.over & bits) != 0 && (one.bounds.z - one.bounds.x) * 2 <= long && (one.bounds.w - one.bounds.y) * 2 <= long && Overlap(one.bounds, round)) count++;
+            }
+            if (count <= MANY) continue;
+            found = i;
+            longest = long;
+        }
+        return found;
+    }
+
+    // Cuts a triangle, or a half of one, by the holes `over` it
+    mut void Leaf(NavMesh ground, List<Hole> holes, int t, CutShape shape, mut CutNode node)
+    {
+        node.fresh = true;
+        node.made = true;
+        node.first = pieces.count;
+        node.area = Make(ground, holes, t, shape);
+        node.pieces = pieces.count - node.first;
+        node.owner = over.count > 0 ? over[0] : holes.count;
+    }
+
+    // Halves a triangle of the ground, and its halves, for as long as they're crowded, and cuts what it comes to: but only where
+    // something changed, and what was made of the rest before stays. The holes by it are `near`, and it's the last of `nodes`
+    mut void Grow(NavMesh ground, List<Hole> holes, CutGround cut, int t, CutShape shape)
+    {
+        parts.Clear();
+        by.Clear();
+        for (var i = 0; i < near.count; i++) by.Add(i);
+        parts.Add(CutPart { shape = shape, end = near.count });
+        for (mut var i = nodes.count - 1; i < nodes.count; i++)
+        {
+            mut CutNode node = nodes[i];
+            int old = node.old;
+            bool parted = old >= 0 && cut.mesh.areas[old] == PIECES;
+            int before = parted ? cut.mesh.neighbors[old * 3] : 0;
+            int halved = parted ? cut.mesh.neighbors[old * 3 + 2] : 0;
+            mut int half = -1;
+            mut bool stays = node.part == 0;
+            if (!stays)
+            {
+                CutPart part = parts[node.part - 1];
+                node.a = part.shape.at[0];
+                node.b = part.shape.at[1];
+                node.c = part.shape.at[2];
+                float4 reach = Reach(part.shape);
+                // (A hole matters to whether an edge is halved from half its length away)
+                float far = halves ? Math.Max(reach.z - reach.x, reach.w - reach.y) * 0.75 : 0;
+                mut bool cuts = old < 0; // a hole that changed is over it
+                mut bool same = old >= 0; // ...or none is even near
+                for (var k = 0; k < moved.count && !cuts; k++)
+                {
+                    cuts = Overlap(moved[k], reach);
+                    same = same && !Overlap(moved[k], float4(reach.xy - far, reach.zw + far));
+                }
+                if (cuts || !same) half = Crowded(ground, t, part.shape, part.first, part.end);
+                stays = !cuts && (same || (half < 0 && halved == 0));
+                node.fresh = !stays;
+                if (!stays && half < 0)
+                {
+                    float3 a = node.a;
+                    float3 b = node.b;
+                    float3 c = node.c;
+                    float4 bounds = BoundsOf(a, b, c);
+                    float bottom = Math.Min(a.y, Math.Min(b.y, c.y));
+                    float top = Math.Max(a.y, Math.Max(b.y, c.y));
+                    over.Clear();
+                    for (var o = part.first; o < part.end; o++)
+                    {
+                        CutNear one = near[by[o]];
+                        if ((one.over & 8) != 0 && Overlap(bounds, one.bounds) && bottom <= one.high && top >= one.low) over.Add(one.hole);
+                    }
+                    Leaf(ground, holes, t, part.shape, node);
+                    nodes[i] = node;
+                    continue;
+                }
+            }
+            if (stays)
+            {
+                node.area = cut.mesh.areas[old];
+                node.half = halved;
+                if (halved == 0)
+                {
+                    if (parted) node.first = before;
+                    if (parted) node.pieces = cut.mesh.neighbors[old * 3 + 1];
+                    nodes[i] = node;
+                    continue;
+                }
+                node.first = nodes.count;
+                nodes[i] = node;
+                for (var k = 0; k < 2; k++)
+                    nodes.Add(CutNode { old = before + k, a = cut.mesh.Corner(before + k, 0), b = cut.mesh.Corner(before + k, 1), c = cut.mesh.Corner(before + k, 2) });
+                continue;
+            }
+            bool was = halved == half + 1;
+            node.made = !was;
+            node.area = PIECES;
+            node.half = half + 1;
+            node.first = nodes.count;
+            nodes[i] = node;
+            CutPart whole = parts[node.part - 1];
+            for (var k = 0; k < 2; k++)
+            {
+                CutShape its = HalfOf(whole.shape, half, k);
+                float4 reach = Reach(its);
+                float wide = Math.Max(reach.z - reach.x, reach.w - reach.y) * 0.75;
+                float4 around = float4(reach.xy - wide, reach.zw + wide);
+                int first = by.count;
+                for (var o = whole.first; o < whole.end; o++)
+                {
+                    int one = by[o];
+                    if (Overlap(near[one].bounds, around)) by.Add(one);
+                }
+                parts.Add(CutPart { shape = its, first = first, end = by.count });
+                nodes.Add(CutNode { old = was ? before + k : -1, part = parts.count });
+            }
+        }
+    }
+
+    // What a triangle is over, and what it meets over a gap
+    float4 Reach(CutShape shape)
+    {
+        mut float4 all = BoundsOf(shape.at[0], shape.at[1], shape.at[2]);
+        for (var i = 0; i < 3; i++)
+            if (shape.apart[i]) all = Both(all, float4(Math.Min(shape.a[i].xz, shape.b[i].xz), Math.Max(shape.a[i].xz, shape.b[i].xz)));
+        return all;
+    }
+
+    // ---- which triangles
+
+    CutFace FaceOf(NavMesh ground, int t) { return FaceOf(ground.Corner(t, 0), ground.Corner(t, 1), ground.Corner(t, 2)); }
+
+    CutFace FaceOf(float3 a, float3 b, float3 c)
+    {
+        mut CutFace face = CutFace { a = a, b = b, c = c };
+        face.bounds = BoundsOf(face.a, face.b, face.c);
+        face.bottom = Math.Min(face.a.y, Math.Min(face.b.y, face.c.y));
+        face.top = Math.Max(face.a.y, Math.Max(face.b.y, face.c.y));
+        if (Math.LengthSq(face.a.xz - face.b.xz) > SHORT * SHORT) face.longs |= 1;
+        if (Math.LengthSq(face.b.xz - face.c.xz) > SHORT * SHORT) face.longs |= 2;
+        if (Math.LengthSq(face.c.xz - face.a.xz) > SHORT * SHORT) face.longs |= 4;
+        return face;
+    }
+
+    // Which of a triangle's edges matter to what's across them too: those met over a gap, and those that could be halved. A bit each
+    int Shares(NavMesh ground, int t, CutFace face)
+    {
+        if (!apart && (!halves || face.longs == 0)) return 0;
+        mut int shares = 0;
+        for (var s = 0; s < 3; s++)
+        {
+            int across = ground.neighbors[t * 3 + s];
+            if (across >= 0 && across != t && (apart || (face.longs & (1 << s)) != 0)) shares |= 1 << s;
+        }
+        return shares;
+    }
+
+    // Whether a hole has to do with one of the ground's triangles, or for a big one could
+    mut bool Over(CutFace face, List<Hole> holes, int h)
+    {
+        CutHole hole = its[h];
+        if (!Overlap(face.bounds, hole.bounds) || face.bottom > hole.high || face.top < hole.low) return false;
+        if (face.longs != 0) return true;
+        if (hole.start < 0) Ready(holes[h], h);
+        return its[h].many >= 3 && Comes(its[h], double2(face.a.xz), double2(face.b.xz), double2(face.c.xz)) != 0;
+    }
+
+    // Those of the ground's triangles that a hole that changed is over, and those beside them that it matters to. `all`: where the
+    // holes can be that matter to them
+    mut void Touch(NavMesh ground, List<Hole> holes, int h, int change, mut List<long> pairs, mut float4 all)
+    {
+        all = float4(3e38, 3e38, -3e38, -3e38);
+        float4 bounds = its[h].bounds;
+        if (bounds.x > bounds.z) return;
+        int x0 = ground.BucketX(bounds.x);
+        int x1 = ground.BucketX(bounds.z);
+        int z0 = ground.BucketZ(bounds.y);
+        int z1 = ground.BucketZ(bounds.w);
+        for (var z = z0; z <= z1; z++)
+            for (var x = x0; x <= x1; x++)
+            {
+                // (One in several buckets is taken in the one its middle is in, or the nearest to that)
+                float2 low = float2(x == x0 ? -3e38 : ground.gridX + float(x) * ground.gridCell, z == z0 ? -3e38 : ground.gridZ + float(z) * ground.gridCell);
+                float2 high = float2(x == x1 ? 3e38 : ground.gridX + float(x + 1) * ground.gridCell, z == z1 ? 3e38 : ground.gridZ + float(z + 1) * ground.gridCell);
+                int k = z * ground.gridCols + x;
+                int end = ground.bucketStart[k + 1];
+                for (var i = ground.bucketStart[k]; i < end; i++)
+                {
+                    int t = ground.bucketItems[i];
+                    float3 middle = ground.centers[t];
+                    if (middle.x < low.x || middle.x >= high.x || middle.z < low.y || middle.z >= high.y) continue;
+                    CutFace face = FaceOf(ground, t);
+                    if (!Over(face, holes, h)) continue;
+                    pairs.Add(long(t) << 32 | change);
+                    all = Both(all, face.bounds);
+                    int shares = Shares(ground, t, face);
+                    for (var s = 0; s < 3 && shares != 0; s++)
+                    {
+                        if ((shares & (1 << s)) == 0) continue;
+                        int across = ground.neighbors[t * 3 + s];
+                        CutFace other = FaceOf(ground, across);
+                        pairs.Add(long(across) << 32 | change);
+                        all = Both(all, other.bounds);
+                        int beyond = Shares(ground, across, other);
+                        for (var e = 0; e < 3; e++)
+                            if ((beyond & (1 << e)) != 0) all = Both(all, BoundsOf(ground, ground.neighbors[across * 3 + e]));
+                    }
+                }
+            }
+    }
+}
+
+CutHole HoleOf(Hole hole, float4 bounds) { return CutHole { bounds = bounds, low = hole.low, high = hole.high, area = KindOf(hole.area), start = -1 }; }
+
+int KindOf(int area) { return area >= 0 && area < 32 ? area : -1; }
+
+bool Overlap(float4 a, float4 b) { return a.x <= b.z && b.x <= a.z && a.y <= b.w && b.y <= a.w; }
+
+float4 Both(float4 a, float4 b) { return float4(Math.Min(a.xy, b.xy), Math.Max(a.zw, b.zw)); }
+
+float4 BoundsOf(float3 a, float3 b, float3 c) { return float4(Math.Min(a.xz, Math.Min(b.xz, c.xz)), Math.Max(a.xz, Math.Max(b.xz, c.xz))); }
+
+float4 BoundsOf(NavMesh ground, int t) { return BoundsOf(ground.Corner(t, 0), ground.Corner(t, 1), ground.Corner(t, 2)); }
+
+// The bounds of a hole, a little wider, or upside down for one that cuts nothing
+float4 BoundsOf(Hole hole, float close)
+{
+    float4 none = float4(3e38, 3e38, -3e38, -3e38);
+    if (hole.outline.count < 3 || !Finite(hole.low) || !Finite(hole.high) || hole.low > hole.high) return none;
+    float2 first = hole.outline[0];
+    mut float2 low = first;
+    mut float2 high = first;
+    mut float2 far = first;
+    foreach (var p in hole.outline)
+    {
+        if (!Finite(p.x) || !Finite(p.y)) return none;
+        low = Math.Min(low, p);
+        high = Math.Max(high, p);
+        if (Math.LengthSq(double2(p) - first) > Math.LengthSq(double2(far) - first)) far = p;
+    }
+    // One that's too thin to be in the way isn't
+    double2 along = double2(far) - first;
+    mut double wide = 0;
+    foreach (var p in hole.outline) wide = Math.Max(wide, Math.Abs(along.x * (double(p.y) - first.y) - along.y * (double(p.x) - first.x)));
+    if (!(wide > double(close) * Math.Length(along))) return none;
+    return float4(low - close * 4, high + close * 4);
+}
+
+bool Same(Hole a, Hole b)
+{
+    if (a.low != b.low || a.high != b.high || a.area != b.area || a.outline.count != b.outline.count) return false;
+    for (var i = 0; i < a.outline.count; i++)
+        if (a.outline[i] != b.outline[i]) return false;
+    return true;
+}
+
+// How many places a hole has for pieces: as many as one of its size needs wherever it is on such ground, so that the others' stay
+// where they are as it moves
+int RoomFor(NavMesh ground, float4 bounds, int used)
+{
+    if (bounds.x > bounds.z) return 0;
+    float2 wide = Math.Min(bounds.zw - bounds.xy, float2(float(ground.gridCols), float(ground.gridRows)) * ground.gridCell);
+    int needs = int(Math.Min((wide.x + wide.y) / ground.gridCell * 12, 100000)) + 12;
+    return (Math.Max(needs, used) + 7) / 8 * 8;
+}
+
+// The ground with holes in it. `cut` is empty, or what this made of the same ground before
+void Cut(NavMesh ground, List<Hole> holes, mut CutGround cut)
+{
+    int n = ground.TriangleCount();
+    if (!ground.built)
+    {
+        cut = default;
+        return;
+    }
+    if (!cut.mesh.built || cut.triangles != n || cut.vertices != ground.vertices.count) Begin(ground, cut);
+
+    // Which holes are new, and which are gone
+    int before = cut.holes.count;
+    int count = holes.count;
+    mut List<int> now = default; // where each of those there were is, -1 for one that's gone
+    mut List<int> was = default; // where each of those there are was, -1 for a new one
+    now.Resize(before);
+    was.Resize(count);
+    mut int i = 0;
+    mut int j = 0;
+    mut bool changed = false;
+    while (i < count || j < before)
+    {
+        mut int skipNew = 1;
+        mut int skipOld = 1;
+        for (var k = 0; k < 16; k++)
+        {
+            if (i + k < count && j < before && Same(holes[i + k], cut.holes[j])) { skipNew = k; skipOld = 0; break; }
+            if (k > 0 && i < count && j + k < before && Same(holes[i], cut.holes[j + k])) { skipNew = 0; skipOld = k; break; }
+        }
+        if (skipNew == 0 && skipOld == 0)
+        {
+            now[j++] = i;
+            was[i++] = j - 1;
+            continue;
+        }
+        changed = true;
+        for (; skipNew > 0 && i < count; skipNew--) was[i++] = -1;
+        for (; skipOld > 0 && j < before; skipOld--) now[j++] = -1;
+    }
+    if (!changed) return;
+    float2 low = float2(ground.gridX, ground.gridZ);
+    float2 high = low + float2(float(ground.gridCols), float(ground.gridRows)) * ground.gridCell;
+    float2 far = Math.Max(Math.Abs(low), Math.Abs(high));
+    float close = Math.Max(0.0005, Math.Max(far.x, far.y) * 2.5e-7);
+    mut List<float4> bounds = cut.bounds;
+    mut List<bool> again = default; // those that are cut anew: the new ones
+    mut bool areas = false;
+    bounds.Resize(count);
+    again.Resize(count);
+    for (var h = 0; h < count; h++)
+    {
+        if (was[h] == h) continue;
+        bounds[h] = was[h] >= 0 ? cut.bounds[was[h]] : BoundsOf(holes[h], close);
+        if (was[h] >= 0) continue;
+        again[h] = true;
+        areas = areas || KindOf(holes[h].area) >= 0;
+    }
+    for (var h = 0; h < before; h++) areas = areas || (now[h] < 0 && KindOf(cut.holes[h].area) >= 0);
+    // ...and an area whose ground another's came to, or left: it may matter where it didn't
+    for (var h = 0; areas && h < count; h++)
+    {
+        if (was[h] < 0 || KindOf(holes[h].area) < 0) continue;
+        for (var o = 0; o < count; o++) again[h] = again[h] || (was[o] < 0 && KindOf(holes[o].area) >= 0 && Overlap(bounds[o], bounds[h]));
+        for (var o = 0; o < before; o++) again[h] = again[h] || (now[o] < 0 && KindOf(cut.holes[o].area) >= 0 && Overlap(cut.bounds[o], bounds[h]));
+    }
+
+    mut Cutter cutter = default;
+    cutter.close = close;
+    cutter.halves = count > MANY || before > MANY;
+    cutter.apart = cut.apart;
+    float margin = 1000 + Math.Max(high.x - low.x, high.y - low.y);
+    cutter.around = float4(low - margin, high + margin);
+    cutter.bounds = bounds;
+    cutter.its.Resize(count);
+    cutter.ready.Add(double2(0));
+
+    // The triangles they were over and are over now, and what else is by each
+    mut List<long> pairs = default;
+    mut List<float4> reaches = default; // where the holes can be that matter to the triangles of each change
+    mut List<int> near = default;
+    mut int nearTo = -1;
+    mut List<int> changes = default;
+    for (var side = 0; side < 2; side++)
+    {
+        int many = side == 0 ? before : count;
+        for (var h = 0; h < many; h++)
+        {
+            if (side == 0 ? now[h] >= 0 && !again[now[h]] : !again[h]) continue;
+            mut int which = h;
+            if (side == 0)
+            {
+                which = cutter.its.count;
+                cutter.its.Add(HoleOf(cut.holes[h], cut.bounds[h]));
+                cutter.Ready(cut.holes[h], which);
+            }
+            else cutter.its[h] = HoleOf(holes[h], bounds[h]);
+            mut float4 all = default;
+            cutter.Touch(ground, holes, which, changes.count, pairs, all);
+            changes.Add(which);
+            reaches.Add(all);
+        }
+    }
+    pairs.Sort(a, b) { return a < b; }
+
+    // Each of them cut anew, where something changed
+    mut List<int> dirty = default; // the triangles
+    mut List<int> roots = default; // the node of each
+    for (mut var p = 0; p < pairs.count;)
+    {
+        int t = int(pairs[p] >> 32);
+        int change = int(pairs[p] & 0x7FFFFFFF);
+        if (change != nearTo)
+        {
+            nearTo = change;
+            near.Clear();
+            for (var o = 0; o < count; o++)
+            {
+                if (!Overlap(reaches[change], bounds[o])) continue;
+                near.Add(o);
+                if (cutter.its[o].start == 0) cutter.its[o] = HoleOf(holes[o], bounds[o]);
+            }
+        }
+        dirty.Add(t);
+        roots.Add(cutter.nodes.count);
+        CutFace face = cutter.FaceOf(ground, t);
+        if (face.longs == 0 && !cut.apart)
+        {
+            // It's never halved, and nothing by it matters
+            for (; p < pairs.count && int(pairs[p] >> 32) == t; p++) { }
+            cutter.over.Clear();
+            for (var o = 0; o < near.count; o++)
+                if (cutter.Over(face, holes, near[o])) cutter.over.Add(near[o]);
+            mut CutNode node = CutNode { old = t };
+            cutter.Leaf(ground, holes, t, cutter.ShapeOf(ground, t, face), node);
+            cutter.nodes.Add(node);
+            continue;
+        }
+        cutter.moved.Clear();
+        for (; p < pairs.count && int(pairs[p] >> 32) == t; p++) cutter.moved.Add(cutter.its[changes[int(pairs[p] & 0x7FFFFFFF)]].bounds);
+        int shares = cutter.Shares(ground, t, face);
+        mut CutFace[3] others = default;
+        for (var s = 0; s < 3; s++)
+            if ((shares & (1 << s)) != 0) others[s] = cutter.FaceOf(ground, ground.neighbors[t * 3 + s]);
+        cutter.near.Clear();
+        mut int owner = count;
+        for (var o = 0; o < near.count; o++)
+        {
+            int h = near[o];
+            mut int over = cutter.Over(face, holes, h) ? 8 : 0;
+            if (over != 0 && owner == count) owner = h;
+            for (var s = 0; s < 3 && shares != 0; s++)
+                if ((shares & (1 << s)) != 0 && cutter.Over(others[s], holes, h)) over |= 1 << s;
+            if (over == 0) continue;
+            CutHole its = cutter.its[h];
+            cutter.near.Add(CutNear { bounds = its.bounds, low = its.low, high = its.high, hole = h, over = over });
+        }
+        cutter.nodes.Add(CutNode { old = t, part = 1, owner = owner });
+        cutter.Grow(ground, holes, cut, t, cutter.ShapeOf(ground, t, face));
+    }
+    roots.Add(cutter.nodes.count);
+    Settle(ground, bounds, now, was, dirty, roots, cutter, cut);
+    if (before != count) cut.holes = holes;
+    else
+        for (var h = 0; h < count; h++)
+            if (was[h] != h) cut.holes[h] = holes[h];
+    cut.bounds = bounds;
+}
+
+void Begin(NavMesh ground, mut CutGround cut)
+{
+    int n = ground.TriangleCount();
+    cut = default;
+    cut.mesh = ground;
+    cut.triangles = n;
+    cut.vertices = ground.vertices.count;
+    cut.rooms = [n, n];
+    cut.used = [0];
+    if (ground.areas.count == 0) cut.mesh.areas.Resize(n);
+    Cutter none = default;
+    for (var t = 0; t < n; t++)
+    {
+        if (cut.mesh.areas[t] == PIECES) cut.mesh.areas[t] = -1;
+        for (var e = 0; e < 3; e++)
+        {
+            int next = ground.neighbors[t * 3 + e];
+            if (next < 0) continue;
+            int back = ground.EdgeTo(next, t);
+            if (next != t && ground.neighbors[next * 3 + back] == t && ground.Corner(next, back) == ground.Corner(t, (e + 1) % 3) && ground.Corner(next, (back + 1) % 3) == ground.Corner(t, e)) continue;
+            cut.apart = true;
+            // (One that's nothing but a line can be its own, or have one that has another)
+            if (next == t || none.Facing(ground, t, e, next) < 0) cut.mesh.neighbors[t * 3 + e] = -1;
+        }
+    }
+#if PACKAGE_NAMED_Agent || (PACKAGE_NAMED_Walker && PACKAGE_NAMED_Avoider) || PACKAGE_DECLARED
+    if (cut.apart || cut.mesh.rimStart.count == 0) cut.mesh.Rim(); // (one baked in an engine's editor has none)
+#endif
+}
+
+#if PACKAGE_NAMED_Agent || (PACKAGE_NAMED_Walker && PACKAGE_NAMED_Avoider) || PACKAGE_DECLARED
+// Looks for the edges of the ground again (NavMesh.Rim), in those of its triangles that were touched, or whose pieces went to other
+// places
+void Rims(mut List<int> touched, mut CutGround cut)
+{
+    if (touched.count == 0) return;
+    touched.Sort(a, b) { return a < b; }
+    int n = cut.triangles;
+    int cols = cut.mesh.gridCols;
+    mut List<long> made = default; // the bucket of each, and which it is
+    mut int first = cols * cut.mesh.gridRows; // of the buckets that may change
+    mut int last = 0;
+    mut List<int> open = default;
+    mut int before = -1;
+    foreach (var t in touched)
+    {
+        if (t == before) continue;
+        before = t;
+        float4 around = BoundsOf(cut.mesh, t);
+        first = Math.Min(first, cut.mesh.BucketZ(around.y - 0.01) * cols + cut.mesh.BucketX(around.x - 0.01));
+        last = Math.Max(last, cut.mesh.BucketZ(around.w + 0.01) * cols + cut.mesh.BucketX(around.z + 0.01));
+        open.Clear();
+        open.Add(t);
+        for (var i = 0; i < open.count; i++)
+        {
+            int its = open[i];
+            int area = cut.mesh.areas[its];
+            if (area == PIECES)
+            {
+                for (var p = 0; p < cut.mesh.neighbors[its * 3 + 1]; p++) open.Add(cut.mesh.neighbors[its * 3] + p);
+                continue;
+            }
+            for (var e = 0; e < 3; e++)
+            {
+                int next = cut.mesh.neighbors[its * 3 + e];
+                if (next >= 0 && cut.mesh.areas[next] == area) continue;
+                float3 a = cut.mesh.Corner(its, e);
+                float3 b = cut.mesh.Corner(its, (e + 1) % 3);
+                int x1 = cut.mesh.BucketX(Math.Max(a.x, b.x));
+                int z1 = cut.mesh.BucketZ(Math.Max(a.z, b.z));
+                for (var z = cut.mesh.BucketZ(Math.Min(a.z, b.z)); z <= z1; z++)
+                    for (var x = cut.mesh.BucketX(Math.Min(a.x, b.x)); x <= x1; x++) made.Add((long(z * cols + x) << 32) + long(its * 3 + e));
+            }
+        }
+    }
+    made.Sort(a, b) { return a < b; }
+
+    // Those buckets again, each with what stays of it and what's new in order
+    mut List<int> items = default;
+    mut List<int> ends = default;
+    int from = cut.mesh.rimStart[first];
+    int to = cut.mesh.rimStart[last + 1];
+    mut int at = from;
+    mut int m = 0;
+    for (var k = first; k <= last; k++)
+    {
+        int end = cut.mesh.rimStart[k + 1];
+        while (true)
+        {
+            mut int stays = -1;
+            for (; at < end && stays < 0; at++)
+            {
+                int rim = cut.mesh.rimItems[at];
+                int its = rim / 3 < n ? rim / 3 : rim / 3 - n < cut.whole.count ? cut.whole[rim / 3 - n] - 1 : -1;
+                if (its >= 0 && PlaceIn(touched, its) < 0) stays = rim;
+            }
+            while (m < made.count && int(made[m] >> 32) == k && (stays < 0 || int(made[m] & 0x7FFFFFFF) < stays)) items.Add(int(made[m++] & 0x7FFFFFFF));
+            if (stays < 0) break;
+            items.Add(stays);
+        }
+        ends.Add(from + items.count);
+    }
+    int by = from + items.count - to;
+    int had = cut.mesh.rimItems.count;
+    if (by > 0)
+    {
+        cut.mesh.rimItems.Resize(had + by);
+        for (var i = had - 1; i >= to; i--) cut.mesh.rimItems[i + by] = cut.mesh.rimItems[i];
+    }
+    for (var i = 0; i < items.count; i++) cut.mesh.rimItems[from + i] = items[i];
+    if (by < 0)
+    {
+        for (var i = to; i < had; i++) cut.mesh.rimItems[i + by] = cut.mesh.rimItems[i];
+        cut.mesh.rimItems.Resize(had + by);
+    }
+    for (var i = 0; i < ends.count; i++) cut.mesh.rimStart[first + i + 1] = ends[i];
+    for (var k = last + 2; k < cut.mesh.rimStart.count && by != 0; k++) cut.mesh.rimStart[k] += by;
+}
+#endif
+
+// Which of a sorted list's a number is, -1 for none
+int PlaceIn(List<int> sorted, int what)
+{
+    mut int low = 0;
+    mut int high = sorted.count - 1;
+    while (low <= high)
+    {
+        int middle = (low + high) / 2;
+        int there = sorted[middle];
+        if (there == what) return middle;
+        if (there < what) low = middle + 1;
+        else high = middle - 1;
+    }
+    return -1;
+}
+
+// ...or the last that isn't above it
+int PlaceBelow(List<int> sorted, int what)
+{
+    mut int low = 0;
+    mut int high = sorted.count;
+    while (high - low > 1)
+    {
+        int middle = (low + high) / 2;
+        if (sorted[middle] <= what) low = middle;
+        else high = middle;
+    }
+    return low;
+}
+
+void InOrder(mut List<CutRun> runs) { runs.Sort(a, b) { return a.from < b.from; } }
+
+// Where a piece is now
+int MovedTo(List<CutRun> runs, int piece)
+{
+    mut int low = 0;
+    mut int high = runs.count;
+    while (high - low > 1)
+    {
+        int middle = (low + high) / 2;
+        if (runs[middle].from <= piece) low = middle;
+        else high = middle;
+    }
+    if (runs.count == 0 || piece < runs[low].from || piece >= runs[low].from + runs[low].count) return piece;
+    return piece - runs[low].from + runs[low].to;
+}
+
+// Puts what was cut in its place in the mesh, where the holes' other pieces make room, and joins it to what's around it
+void Settle(NavMesh ground, List<float4> bounds, List<int> now, List<int> was, List<int> dirty, List<int> roots, mut Cutter made, mut CutGround cut)
+{
+    int n = cut.triangles;
+    int before = cut.holes.count;
+    int count = bounds.count;
+    List<int> oldRooms = cut.rooms;
+    // How many pieces each hole's place has now, and whether they're others than it had
+    mut List<int> used = cut.used;
+    mut List<bool> others = default;
+    mut List<int> head = default; // the first of the units that go there, and 1
+    used.Resize(count + 1);
+    others.Resize(count + 1);
+    head.Resize(count + 1);
+    used[count] = cut.used[before];
+    for (var h = 0; h < count; h++)
+    {
+        if (was[h] == h) continue;
+        used[h] = was[h] >= 0 ? cut.used[was[h]] : 0;
+        others[h] = was[h] < 0;
+    }
+    // What the triangles that were touched had is gone, but for what stayed
+    mut List<int> open = default;
+    for (var u = 0; u < dirty.count; u++)
+    {
+        int t = dirty[u];
+        if (cut.mesh.areas[t] != PIECES) continue;
+        open.Clear();
+        open.Add(t);
+        for (var i = 0; i < open.count; i++)
+        {
+            int first = cut.mesh.neighbors[open[i] * 3];
+            int pieces = cut.mesh.neighbors[open[i] * 3 + 1];
+            if (pieces <= 0) continue;
+            int old = PlaceBelow(oldRooms, first);
+            int h = old == before ? count : now[old];
+            if (h >= 0)
+            {
+                used[h] -= pieces;
+                others[h] = true;
+            }
+            for (var p = first; p < first + pieces; p++) cut.whole[p - n] = GONE;
+            if (cut.mesh.neighbors[open[i] * 3 + 2] == 0) continue;
+            for (var p = first; p < first + 2; p++)
+                if (cut.mesh.areas[p] == PIECES) open.Add(p);
+        }
+    }
+    mut List<CutUnit> units = default;
+    for (var u = dirty.count - 1; u >= 0; u--)
+        for (var i = roots[u + 1] - 1; i >= roots[u]; i--)
+        {
+            CutNode node = made.nodes[i];
+            bool stays = !node.made;
+            if (stays && node.old >= n) cut.whole[node.old - n] = dirty[u] + 1;
+            if (stays && node.half == 0)
+                for (var p = 0; p < node.pieces; p++) cut.whole[node.first + p - n] = dirty[u] + 1;
+            // (All of a triangle's halves go before what they're cut into)
+            for (var turn = 0; turn < 2; turn++)
+            {
+                if (turn == 0 ? node.pieces == 0 : i != roots[u] || node.half == 0) continue;
+                int old = turn == 0 && stays ? PlaceBelow(oldRooms, node.first) : -1;
+                int room = turn == 1 ? made.nodes[roots[u]].owner : (stays ? (old == before ? count : now[old]) : node.owner);
+                CutUnit unit = CutUnit { part = u, node = turn == 0 ? i : -1, count = turn == 0 ? node.pieces : roots[u + 1] - roots[u] - 1, next = head[room] };
+                head[room] = units.count + 1;
+                used[room] += unit.count;
+                others[room] = true;
+                units.Add(unit);
+            }
+        }
+    mut List<int> rooms = default;
+    mut int next = n;
+    for (var h = 0; h < count; h++)
+    {
+        rooms.Add(next);
+        next += others[h] ? RoomFor(ground, bounds[h], used[h]) : oldRooms[was[h] + 1] - oldRooms[was[h]];
+    }
+    rooms.Add(next);
+    rooms.Add(next + (used[count] + 7) / 8 * 8);
+
+    // Where each unit goes, and what stays but is elsewhere now
+    mut List<CutRun> runs = default;
+    mut List<int> elsewhere = default; // the other triangles that some of that is of
+    mut int known = GONE;
+    mut bool gone = true;
+    for (var h = 0; h <= count; h++)
+    {
+        int old = h == count ? before : was[h];
+        if (!others[h] && rooms[h] == oldRooms[old]) continue;
+        mut int at = rooms[h];
+        mut int e = head[h] - 1;
+        mut int p = old >= 0 ? oldRooms[old] : 0;
+        int end = old >= 0 ? p + cut.used[old] : 0;
+        while (p < end || e >= 0)
+        {
+            int its = p < end ? cut.whole[p - n] : 2147483647;
+            if (p < end && its != known)
+            {
+                known = its;
+                gone = its == GONE || PlaceIn(dirty, its - 1) >= 0; // (what stays of one that was touched is a unit)
+            }
+            if (p < end && gone)
+            {
+                p++;
+                continue;
+            }
+            if (e >= 0 && dirty[units[e].part] < its)
+            {
+                units[e].place = at;
+                at += units[e].count;
+                e = units[e].next - 1;
+                continue;
+            }
+            int first = p;
+            while (p < end && cut.whole[p - n] == its) p++;
+            if (first != at)
+            {
+                runs.Add(CutRun { from = first, count = p - first, to = at });
+                if (elsewhere.count == 0 || elsewhere[elsewhere.count - 1] != its - 1) elsewhere.Add(its - 1);
+            }
+            at += p - first;
+        }
+    }
+    for (var at = 0; at < units.count; at++)
+    {
+        CutUnit unit = units[at];
+        if (unit.node >= 0)
+        {
+            CutNode node = made.nodes[unit.node];
+            if (!node.made && node.first != unit.place) runs.Add(CutRun { from = node.first, count = unit.count, to = unit.place });
+            made.nodes[unit.node].place = unit.place;
+            continue;
+        }
+        int root = roots[unit.part];
+        for (var i = root + 1; i < roots[unit.part + 1]; i++)
+        {
+            made.nodes[i].slot = unit.place + i - root - 1;
+            if (!made.nodes[i].made && made.nodes[i].area != PIECES && made.nodes[i].old != made.nodes[i].slot) runs.Add(CutRun { from = made.nodes[i].old, count = 1, to = made.nodes[i].slot });
+        }
+        for (var i = root; i < roots[unit.part + 1]; i++)
+            if (made.nodes[i].half > 0) made.nodes[i].place = made.nodes[made.nodes[i].first].slot;
+    }
+    InOrder(runs);
+
+    // ...taken out, and then put there
+    mut List<float3> corners = default;
+    mut List<int> neighbors = default;
+    mut List<CutRims> rims = default;
+    mut List<int> areas = default;
+    mut List<int> wholes = default;
+    mut List<int2> fixes = default;
+    foreach (var run in runs)
+        for (var p = run.from; p < run.from + run.count; p++)
+        {
+            wholes.Add(cut.whole[p - n]);
+            areas.Add(cut.mesh.areas[p]);
+            rims.Add(cut.rims[p - n]);
+            for (var e = 0; e < 3; e++)
+            {
+                corners.Add(cut.mesh.vertices[cut.vertices + (p - n) * 3 + e]);
+                mut int across = cut.mesh.neighbors[p * 3 + e];
+                if (cut.mesh.areas[p] == PIECES)
+                {
+                    if (e == 0) across = MovedTo(runs, across);
+                }
+                else if (across >= 0 && (across < n || cut.whole[across - n] != GONE))
+                {
+                    int to = MovedTo(runs, across);
+                    for (var k = 0; k < 3 && to == across; k++)
+                        if (cut.mesh.neighbors[across * 3 + k] == p) fixes.Add(int2(across * 3 + k, run.to + p - run.from));
+                    across = to;
+                }
+                neighbors.Add(across);
+            }
+        }
+    foreach (var t in elsewhere)
+    {
+        open.Clear();
+        open.Add(t);
+        for (var i = 0; i < open.count; i++)
+        {
+            int first = cut.mesh.neighbors[open[i] * 3];
+            int to = MovedTo(runs, first);
+            if (to != first && (i == 0 || MovedTo(runs, open[i]) == open[i])) fixes.Add(int2(open[i] * 3, to));
+            for (var p = first; p < first + 2 && cut.mesh.neighbors[open[i] * 3 + 2] > 0; p++)
+                if (cut.mesh.areas[p] == PIECES) open.Add(p);
+        }
+    }
+    int size = rooms[count + 1] - n;
+    int had = cut.whole.count;
+    if (size != had)
+    {
+        cut.whole.Resize(size);
+        cut.rims.Resize(size);
+        cut.mesh.areas.Resize(n + size);
+        cut.mesh.centers.Resize(n + size);
+        cut.mesh.neighbors.Resize((n + size) * 3);
+        cut.mesh.indices.Resize((n + size) * 3);
+        cut.mesh.vertices.Resize(cut.vertices + size * 3);
+        for (var p = had; p < size; p++)
+        {
+            cut.mesh.areas[n + p] = -1;
+            for (var e = 0; e < 3; e++) cut.mesh.indices[(n + p) * 3 + e] = cut.vertices + p * 3 + e;
+        }
+    }
+    mut int copied = 0;
+    foreach (var run in runs)
+        for (var p = run.to; p < run.to + run.count; p++)
+        {
+            Write(cut, n, p, wholes[copied], areas[copied], corners[copied * 3], corners[copied * 3 + 1], corners[copied * 3 + 2]);
+            cut.rims[p - n] = rims[copied];
+            for (var e = 0; e < 3; e++) cut.mesh.neighbors[p * 3 + e] = neighbors[copied * 3 + e];
+            copied++;
+        }
+    foreach (var fix in fixes) cut.mesh.neighbors[fix.x] = fix.y;
+
+    for (var u = 0; u < dirty.count; u++)
+        for (var i = roots[u]; i < roots[u + 1]; i++)
+        {
+            CutNode node = made.nodes[i];
+            bool root = i == roots[u];
+            int slot = root ? dirty[u] : node.slot;
+            made.nodes[i].slot = slot;
+            if (!node.made && node.area != PIECES) continue;
+            if (root) cut.mesh.areas[slot] = node.area;
+            else
+            {
+                Write(cut, n, slot, dirty[u] + 1, node.area, node.a, node.b, node.c);
+                cut.rims[slot - n] = default;
+            }
+            bool parts = node.area == PIECES;
+            cut.mesh.neighbors[slot * 3] = parts && (node.half > 0 || node.pieces > 0) ? node.place : -1;
+            cut.mesh.neighbors[slot * 3 + 1] = parts ? (node.half > 0 ? 2 : node.pieces) : -1;
+            cut.mesh.neighbors[slot * 3 + 2] = parts ? node.half : -1;
+            for (var its = node.first; node.made && node.half == 0 && its < node.first + node.pieces; its++)
+            {
+                int p = node.place + its - node.first;
+                CutPiece piece = made.pieces[its];
+                Write(cut, n, p, dirty[u] + 1, piece.area, piece.at[0], piece.at[1], piece.at[2]);
+                cut.rims[p - n] = piece.rims;
+                for (var e = 0; e < 3; e++) cut.mesh.neighbors[p * 3 + e] = piece.next[e] < 0 ? -1 : node.place + piece.next[e];
+            }
+        }
+    // Places with nothing in them are all alike
+    for (var h = 0; h <= count; h++)
+    {
+        int old = h == count ? before : was[h];
+        if (!others[h] && rooms[h] == oldRooms[old]) continue;
+        for (var p = rooms[h] + used[h]; p < rooms[h + 1]; p++)
+        {
+            if (cut.whole[p - n] == 0) continue;
+            Write(cut, n, p, 0, -1, float3(0), float3(0), float3(0));
+            cut.rims[p - n] = default;
+            for (var e = 0; e < 3; e++) cut.mesh.neighbors[p * 3 + e] = 0;
+        }
+    }
+    cut.rooms = rooms;
+    cut.used = used;
+
+    mut List<int2> ends = default;
+    for (var u = 0; u < dirty.count; u++)
+    {
+        int t = dirty[u];
+        for (var i = roots[u]; i < roots[u + 1]; i++)
+            if (made.nodes[i].half > 0 && made.nodes[i].fresh) Pair(cut, made.nodes, made.nodes[i].place, made.nodes[i].first, 1, made.nodes[i].place + 1, made.nodes[i].first + 1, 2, ends);
+        for (var e = 0; e < 3 && made.nodes[roots[u]].fresh; e++)
+        {
+            int across = ground.neighbors[t * 3 + e];
+            if (across < 0 || across == t) continue;
+            int back = cut.apart ? made.Facing(ground, t, e, across) : ground.EdgeTo(across, t);
+            int other = PlaceIn(dirty, across);
+            if (other >= 0 && other < u && made.nodes[roots[other]].fresh) continue; // (joined already)
+            if (back >= 0) Pair(cut, made.nodes, t, roots[u], e, across, other < 0 ? -1 : roots[other], back, ends);
+        }
+    }
+#if PACKAGE_NAMED_Agent || (PACKAGE_NAMED_Walker && PACKAGE_NAMED_Avoider) || PACKAGE_DECLARED
+    mut List<int> touched = elsewhere;
+    foreach (var t in dirty)
+    {
+        touched.Add(t);
+        for (var e = 0; e < 3; e++)
+            if (ground.neighbors[t * 3 + e] >= 0) touched.Add(ground.neighbors[t * 3 + e]);
+    }
+    Rims(touched, cut);
+#endif
+}
+
+void Write(mut CutGround cut, int n, int p, int whole, int area, float3 a, float3 b, float3 c)
+{
+    int v = cut.vertices + (p - n) * 3;
+    cut.whole[p - n] = whole;
+    cut.mesh.areas[p] = area;
+    cut.mesh.vertices[v] = a;
+    cut.mesh.vertices[v + 1] = b;
+    cut.mesh.vertices[v + 2] = c;
+    cut.mesh.centers[p] = (a + b + c) / 3;
+}
+
+// Joins two triangles, or parts of two, over the edge they share: whichever of what they're halved into have some of it
+void Pair(mut CutGround cut, List<CutNode> nodes, int a, int aNode, int aEdge, int b, int bNode, int bEdge, mut List<int2> ends)
+{
+    if ((aNode < 0 || !nodes[aNode].fresh) && (bNode < 0 || !nodes[bNode].fresh)) return;
+    mut int2 at = int2(a, b);
+    mut int2 node = int2(aNode, bNode);
+    mut int2 edge = int2(aEdge, bEdge);
+    for (var side = 0; side < 2; side++)
+    {
+        mut int t = side == 0 ? a : b;
+        mut int its = side == 0 ? aNode : bNode;
+        mut int e = side == 0 ? aEdge : bEdge;
+        while (cut.mesh.areas[t] == PIECES && cut.mesh.neighbors[t * 3 + 2] > 0 && cut.mesh.neighbors[t * 3 + 2] != e + 1)
+        {
+            // It's in one of the halves whole
+            int which = e == cut.mesh.neighbors[t * 3 + 2] % 3 ? 1 : 0;
+            t = cut.mesh.neighbors[t * 3] + which;
+            its = its < 0 ? -1 : nodes[its].first + which;
+            e = 2 - which;
+        }
+        if (side == 0) { at.x = t; node.x = its; edge.x = e; }
+        else { at.y = t; node.y = its; edge.y = e; }
+    }
+    if (cut.mesh.areas[at.x] != PIECES || cut.mesh.neighbors[at.x * 3 + 2] == 0)
+    {
+        Link(cut, at.x, edge.x, at.y, edge.y, ends);
+        return;
+    }
+    int2 first = int2(cut.mesh.neighbors[at.x * 3], cut.mesh.neighbors[at.y * 3]);
+    int2 part = int2(node.x < 0 ? -1 : nodes[node.x].first, node.y < 0 ? -1 : nodes[node.y].first);
+    Pair(cut, nodes, first.x, part.x, 0, first.y + 1, part.y < 0 ? -1 : part.y + 1, 0, ends);
+    Pair(cut, nodes, first.x + 1, part.x < 0 ? -1 : part.x + 1, 0, first.y, part.y, 0, ends);
+}
+
+// Joins what's left of two triangles over the edge they share
+void Link(mut CutGround cut, int t, int s, int across, int back, mut List<int2> ends)
+{
+    int n = cut.triangles;
+    if (ends.count > 0) ends.Clear();
+    for (var side = 0; side < 2; side++)
+    {
+        int its = side == 0 ? t : across;
+        int e = side == 0 ? s : back;
+        bool pieces = cut.mesh.areas[its] == PIECES;
+        int first = pieces ? cut.mesh.neighbors[its * 3] : its;
+        int end = pieces ? first + cut.mesh.neighbors[its * 3 + 1] : its + 1;
+        for (var p = first; p < end; p++)
+        {
+            CutRims rims = pieces ? cut.rims[p - n] : CutRims { };
+            for (var k = 0; k < 3; k++)
+            {
+                // (Where a triangle is whole, its edge is one part, that begins where the edge does)
+                if (pieces ? (rims.of[k] & 3) != e + 1 : k != e) continue;
+                int along = rims.of[k] >> 2;
+                int at = p * 3 + k;
+                cut.mesh.neighbors[at] = -1;
+                if (side == 0)
+                {
+                    ends.Add(int2(along, at));
+                    continue;
+                }
+                mut int other = -1;
+                for (var i = 0; i < ends.count; i++)
+                    if (ends[i].x == along) other = ends[i].y;
+                if (other < 0) continue;
+                cut.mesh.neighbors[at] = other / 3;
+                cut.mesh.neighbors[other] = p;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- an outline as wide as who keeps clear of it
+
+// An outline made wider all round, by an agent's radius: a hole that size is where its middle can't be. No corner of it is further
+// from the outline than a twelfth more than that. A line or a point has a width then too. One that crosses itself is taken as all
+// there is between its corners
+List<float2> Grown(List<float2> outline, float by)
+{
+    if (!(by >= 0) || !Finite(by))
+    {
+        Debug.Log("Error: Navigation.Grown was given " + by + " to make an outline wider by: it has to be 0 or more. The outline stays as it was");
+        return outline;
+    }
+    mut List<float2> at = default;
+    foreach (var p in outline)
+    {
+        if (!Finite(p.x) || !Finite(p.y)) return outline;
+        if (at.count == 0 || at[at.count - 1] != p) at.Add(p);
+    }
+    while (at.count > 1 && at[at.count - 1] == at[0]) at.RemoveAt(at.count - 1);
+    if (by == 0 || at.count == 0) return at;
+    if (at.count > 2 && !GoesOnce(at)) at = HullOf(at);
+    mut List<float2> made = default;
+    int count = at.count;
+    if (count == 1)
+    {
+        GoRound(at[0], float2(0, 1), float2(0, -1), by, made);
+        GoRound(at[0], float2(0, -1), float2(0, 1), by, made);
+        return made;
+    }
+    for (var i = 0; i < count; i++)
+    {
+        double2 p = double2(at[i]);
+        double2 before = Math.Normalize(p - double2(at[(i + count - 1) % count]));
+        double2 after = Math.Normalize(double2(at[(i + 1) % count]) - p);
+        double turn = before.x * after.y - before.y * after.x;
+        float2 from = float2(float(before.y), float(-before.x));
+        float2 to = float2(float(after.y), float(-after.x));
+        // (At a corner that goes in, the way round goes over itself, and is inside what the two sides reach)
+        if (turn > 0 || (turn == 0 && Math.Dot(before, after) < 0)) GoRound(at[i], from, to, by, made);
+        else
+        {
+            made.Add(at[i] + from * by);
+            if (turn < 0) made.Add(at[i] + to * by);
+        }
+    }
+    return made;
+}
+
+// Round a corner to the left from facing one way to facing the other, not further in than a circle is and with no bend over 45 degrees
+void GoRound(float2 at, float2 from, float2 to, float by, mut List<float2> made)
+{
+    float along = Math.Dot(from, to);
+    if (along > 0.7)
+    {
+        made.Add(at + (from + to) * (by / (1 + along)));
+        return;
+    }
+    float2 middle = along > -0.999 ? Math.Normalize(from + to) : float2(-from.y, from.x);
+    GoRound(at, from, middle, by, made);
+    GoRound(at, middle, to, by, made);
+}
+
+// Turns an outline so that it goes round to the left. False for one that doesn't go once round all it goes round
+bool GoesOnce(mut List<float2> at)
+{
+    int count = at.count;
+    mut double all = 0;
+    for (var i = 0; i < count; i++) all += Turned(at[0], at[i], at[(i + 1) % count]);
+    for (var i = 0; i < count / 2 && all < 0; i++)
+    {
+        float2 kept = at[i];
+        at[i] = at[count - 1 - i];
+        at[count - 1 - i] = kept;
+    }
+    for (var i = 0; i < count; i++)
+    {
+        float2 a = at[i];
+        float2 b = at[(i + 1) % count];
+        double2 middle = (double2(a) + double2(b)) * 0.5;
+        mut int times = 0; // how often it goes round the middle of this side, as seen from its right
+        for (var j = 0; j < count; j++)
+        {
+            float2 p = at[j];
+            float2 q = at[(j + 1) % count];
+            double one = Turned(a, b, p);
+            double other = Turned(a, b, q);
+            // What goes over the line of this side ahead of its middle
+            if ((one >= 0) == (other >= 0)) continue;
+            double2 over = double2(p) + (double2(q) - double2(p)) * (one / (one - other));
+            double ahead = Math.Dot(over - middle, double2(b) - double2(a));
+            if (ahead > 0) times += other >= 0 ? 1 : -1;
+            if (one != 0 && other != 0 && Turned(p, q, a) * Turned(p, q, b) < 0) return false;
+        }
+        if (times < 0) return false;
+    }
+    return true;
+}
+
+// Twice the area of a, b, c, above 0 where they go round to the left
+double Turned(float2 a, float2 b, float2 c)
+{
+    return (double(b.x) - a.x) * (double(c.y) - a.y) - (double(b.y) - a.y) * (double(c.x) - a.x);
+}
+
+// What a band around the points is, to the left
+List<float2> HullOf(List<float2> points)
+{
+    mut List<float2> all = points;
+    all.Sort(a, b) { return a.x < b.x || (a.x == b.x && a.y < b.y); }
+    mut List<float2> hull = default;
+    for (var way = 0; way < 2; way++)
+    {
+        int first = hull.count;
+        for (var i = 0; i < all.count; i++)
+        {
+            float2 p = all[way == 0 ? i : all.count - 1 - i];
+            while (hull.count >= first + 2 && Turned(hull[hull.count - 2], hull[hull.count - 1], p) <= 0) hull.RemoveAt(hull.count - 1);
+            hull.Add(p);
+        }
+        hull.RemoveAt(hull.count - 1); // (where the other way begins)
+    }
+    return hull;
+}
+#endif

@@ -1,0 +1,289 @@
+using Navigation;
+
+scene Main;
+
+// Holes in a NavMesh (cut.purr). The host (cut_test.c) picks a ground, holes and what's done with them, and looks at what came of
+// it by itself.
+
+enum Grounds { Corridor, Floor, Grid, Hills, Slivers, BakedGrid, BakedTiles, BakedApart, BakedToll, BakedTurned, BakedRegions, BakedDeck, BakedSlant, Far, Stairs }
+
+// How the holes are made up
+enum Kinds { Crates, Shapes, Aligned, Nasty, Areas }
+
+singleton Map
+{
+    NavMesh ground;
+    float4 bounds;
+    List<Hole> holes;
+}
+
+singleton Level
+{
+    int action;
+    int kind; // of Grounds
+    int holesKind; // of Kinds
+    int seed;
+    int count; // of holes
+    int changes; // how many of them change
+    CutGround cut;
+    CutGround fresh;
+    NavMesh plain; // what's walked of `cut`, built as a mesh that nothing was cut from
+    float3 from;
+    float3 to;
+    int mask = -1;
+    PathStatus status;
+    List<float3> path;
+    bool blocked;
+    float3 hit;
+    int triangle;
+    float2[64] given; // an outline of the host's
+    int corners;
+    float low = -10;
+    float high = 10;
+    int area = -1;
+    float by;
+    List<float2> grown;
+}
+
+List<float2> Given(Level level)
+{
+    mut List<float2> outline = default;
+    for (var i = 0; i < level.corners; i++) outline.Add(level.given[i]);
+    return outline;
+}
+
+// (A game that has an Agent has a NavMesh's edges in buckets too, which aren't those of one that's cut)
+void Has(Agent agent) { }
+
+void Tile(mut NavMesh mesh, int cols, int rows, float2 at, float cell)
+{
+    int first = mesh.vertices.count;
+    for (var z = 0; z <= rows; z++)
+        for (var x = 0; x <= cols; x++) mesh.vertices.Add(float3(at.x + float(x) * cell, 0, at.y + float(z) * cell));
+    for (var z = 0; z < rows; z++)
+        for (var x = 0; x < cols; x++)
+        {
+            int a = first + z * (cols + 1) + x;
+            int b = a + cols + 1;
+            mesh.indices.Add(a); mesh.indices.Add(b); mesh.indices.Add(a + 1);
+            mesh.indices.Add(a + 1); mesh.indices.Add(b); mesh.indices.Add(b + 1);
+        }
+}
+
+NavMesh Rectangle(float2 at, float2 size)
+{
+    mut NavMesh mesh = default;
+    mesh.vertices = [float3(at.x, 0, at.y), float3(at.x + size.x, 0, at.y), float3(at.x, 0, at.y + size.y), float3(at.x + size.x, 0, at.y + size.y)];
+    mesh.indices = [0, 2, 1, 1, 2, 3];
+    return mesh;
+}
+
+void Ground(Grounds kind, int seed, mut NavMesh mesh)
+{
+    mut Random dice = Random(seed * 7 + 1);
+    mesh = default;
+    switch (kind)
+    {
+        case Grounds.Corridor: mesh = Rectangle(float2(0), float2(20, 2)); break;
+        case Grounds.Floor: mesh = Rectangle(float2(0), float2(40)); break;
+        case Grounds.Grid: Tile(mesh, 100, 100, float2(0), 1); break;
+        case Grounds.Hills:
+            Tile(mesh, 10, 10, float2(0), 4);
+            for (var i = 0; i < mesh.vertices.count; i++)
+            {
+                float3 v = mesh.vertices[i];
+                mesh.vertices[i] = v + float3(dice.NextFloat(-1, 1), dice.NextFloat(0, 3), dice.NextFloat(-1, 1));
+            }
+            for (var i = 0; i < 200; i++) mesh.areas.Add(dice.NextInt(0, 3));
+            break;
+        case Grounds.Slivers:
+            // Rows of any height, down to nothing much
+            Tile(mesh, 8, 24, float2(0), 1);
+            {
+                mut float z = 0;
+                for (var row = 0; row <= 24; row++)
+                {
+                    for (var x = 0; x <= 8; x++)
+                        mesh.vertices[row * 9 + x] = float3(float(x) * 5 + (x > 0 && x < 8 ? dice.NextFloat(-2, 2) : 0), 0, z);
+                    z += row % 3 == 0 ? Math.Pow(10, dice.NextFloat(-5, -1)) : dice.NextFloat(1, 6);
+                }
+            }
+            break;
+        case Grounds.BakedGrid: mesh = Baked.Grid.mesh; break;
+        case Grounds.BakedTiles: mesh = Baked.Tiles.mesh; break;
+        case Grounds.BakedApart: mesh = Baked.Apart.mesh; break;
+        case Grounds.BakedToll: mesh = Baked.Toll.mesh; break;
+        case Grounds.BakedTurned: mesh = Baked.Turned.mesh; break;
+        case Grounds.BakedRegions: mesh = Baked.Regions.mesh; break;
+        case Grounds.BakedDeck: mesh = Baked.Deck.mesh; break;
+        case Grounds.BakedSlant: mesh = Baked.Slant.mesh; break;
+        case Grounds.Far: mesh = Rectangle(float2(1987.3, -1743.9), float2(33.7, 41.3)); break;
+        case Grounds.Stairs:
+            // A ramp under a floor
+            mesh.vertices = [float3(0, 0, 0), float3(0, 0, 10), float3(20, 6, 0), float3(20, 6, 10), float3(0, 6, 0), float3(0, 6, 10), float3(20, 6, 0), float3(20, 6, 10)];
+            mesh.indices = [0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7];
+            break;
+    }
+    if (!mesh.built) mesh.Build();
+}
+
+Hole Crate(float2 at, float2 half, float turn)
+{
+    float2 along = float2(Math.Cos(turn), Math.Sin(turn));
+    float2 up = float2(-along.y, along.x);
+    return Hole { outline = [at - along * half.x - up * half.y, at + along * half.x - up * half.y, at + along * half.x + up * half.y, at - along * half.x + up * half.y], low = -10, high = 10 };
+}
+
+Hole Any(NavMesh ground, float4 bounds, Kinds kind, mut Random dice)
+{
+    float2 low = bounds.xy;
+    float2 size = bounds.zw - bounds.xy;
+    float2 at = low + float2(dice.NextFloat(0, 1), dice.NextFloat(0, 1)) * size;
+    mut Hole hole = Crate(at, float2(1, 1), dice.NextFloat(0, 7));
+    float reach = Math.Min(size.x, size.y);
+    switch (kind)
+    {
+        case Kinds.Shapes:
+        case Kinds.Areas:
+        {
+            // A star of any corners, now and then one that crosses itself
+            int corners = dice.NextInt(3, 9);
+            bool wild = dice.NextInt(0, 6) == 0;
+            float wide = reach * dice.NextFloat(0.02, 0.3);
+            hole.outline.Clear();
+            for (var i = 0; i < corners; i++)
+            {
+                float turn = wild ? dice.NextFloat(0, 7) : float(i) * 6.2831 / float(corners);
+                hole.outline.Add(at + float2(Math.Cos(turn), Math.Sin(turn)) * wide * dice.NextFloat(0.2, 1));
+            }
+            if (kind == Kinds.Areas && dice.NextInt(0, 3) > 0) hole.area = dice.NextInt(0, 4);
+            hole.low = dice.NextFloat(-1, 3);
+            hole.high = hole.low + dice.NextFloat(0, 3);
+            break;
+        }
+        case Kinds.Aligned:
+        {
+            // Sides and corners where the ground's are, and other holes'
+            float step = dice.NextInt(0, 2) == 0 ? ground.gridCell : 0.5;
+            float2 a = low + float2(float(dice.NextInt(-1, 12)), float(dice.NextInt(-1, 12))) * step;
+            float2 b = a + float2(float(dice.NextInt(1, 5)), float(dice.NextInt(1, 5))) * step;
+            hole.outline = dice.NextInt(0, 4) == 0 ? [a, float2(b.x, a.y), b] : [a, float2(b.x, a.y), b, float2(a.x, b.y)];
+            if (dice.NextInt(0, 5) == 0) hole.area = dice.NextInt(0, 3);
+            break;
+        }
+        case Kinds.Nasty:
+        {
+            switch (dice.NextInt(0, 12))
+            {
+                case 0: hole = Crate(at, float2(reach * 0.2, dice.NextFloat(0, 0.002)), dice.NextFloat(0, 7)); break; // thin
+                case 1: hole = Crate(at, float2(dice.NextFloat(0, 0.002)), 0.3); break; // tiny
+                case 2: hole = Crate(at, float2(1e7), dice.NextFloat(0, 7)); break; // huge
+                case 3: hole.outline.Clear(); for (var i = 0; i < 40; i++) hole.outline.Add(at + float2(dice.NextFloat(-1, 1), dice.NextFloat(-1, 1)) * reach * 0.2); break;
+                case 4: hole.outline[2] = hole.outline[1]; break;
+                case 5: hole.outline.Clear(); for (var i = 0; i < 5; i++) hole.outline.Add(at + float2(float(i), float(i)) * 0.3); break; // no area
+                case 6: hole.outline[1].x = 1e38 * 100; break; // not a number to go by
+                case 7:
+                {
+                    // Corners as good as on the ground's, and on its edges
+                    hole.outline.Clear();
+                    for (var i = 0; i < 4; i++)
+                    {
+                        int t = dice.NextInt(0, ground.TriangleCount());
+                        float3 p = Math.Lerp(ground.Corner(t, 0), ground.Corner(t, 1), dice.NextInt(0, 3) == 0 ? 0 : dice.NextFloat(0, 1));
+                        hole.outline.Add(p.xz + float2(dice.NextFloat(-1, 1), dice.NextFloat(-1, 1)) * Math.Pow(10, dice.NextFloat(-7, -2)));
+                    }
+                    break;
+                }
+                case 8: hole.outline.Clear(); for (var i = 0; i < 64; i++) hole.outline.Add(at + float2(Math.Cos(float(i) * 0.0981748), Math.Sin(float(i) * 0.0981748)) * reach * 0.2); break; // round
+                case 9: hole.outline.Clear(); for (var i = 0; i < 30; i++) hole.outline.Add(at + float2(float(i) * 0.01, i % 2 == 0 ? 0 : reach * 0.3)); break; // a comb
+                case 10: hole = Crate(at, float2(reach * 0.3, 0.05), dice.NextFloat(-0.001, 0.001)); break; // as good as along the ground's edges
+                default: break;
+            }
+            if (dice.NextInt(0, 4) == 0) hole.area = dice.NextInt(0, 3);
+            break;
+        }
+    }
+    return hole;
+}
+
+void Plain(NavMesh cut, mut NavMesh plain)
+{
+    plain = default;
+    plain.costs = cut.costs;
+    plain.entering = cut.entering;
+    plain.climb = cut.climb;
+    for (var t = 0; t < cut.TriangleCount(); t++)
+    {
+        if (cut.AreaOf(t) < 0) continue;
+        for (var i = 0; i < 3; i++)
+        {
+            plain.indices.Add(plain.vertices.count);
+            plain.vertices.Add(cut.Corner(t, i));
+        }
+        plain.areas.Add(cut.AreaOf(t));
+    }
+    plain.Build();
+}
+
+[Tick]
+system Act(mut Map map, mut Level level)
+{
+    mut Random dice = Random(level.seed);
+    switch (level.action)
+    {
+        case 1: // the ground, with holes in it
+            Ground(Grounds(level.kind), level.seed, map.ground);
+            map.bounds = float4(map.ground.vertices[0].xz, map.ground.vertices[0].xz);
+            for (var i = 0; i < map.ground.vertices.count; i++)
+                map.bounds = float4(Math.Min(map.bounds.xy, map.ground.vertices[i].xz), Math.Max(map.bounds.zw, map.ground.vertices[i].xz));
+            map.holes.Clear();
+            for (var i = 0; i < level.count; i++) map.holes.Add(Any(map.ground, map.bounds, Kinds(level.holesKind), dice));
+            level.cut = default;
+            break;
+        case 2: Cut(map.ground, map.holes, level.cut); break;
+        case 3: // all of it at once
+            level.fresh = default;
+            Cut(map.ground, map.holes, level.fresh);
+            break;
+        case 4: // some of the holes change, come or go
+            for (var i = 0; i < level.changes; i++)
+            {
+                int what = dice.NextInt(0, 8);
+                int which = dice.NextInt(0, Math.Max(map.holes.count, 1));
+                if (what == 0) map.holes.RemoveAt(which);
+                else if (what == 1) map.holes.Insert(which, Any(map.ground, map.bounds, Kinds(level.holesKind), dice));
+                else if (what == 2 && map.holes.count > 1)
+                {
+                    Hole one = map.holes[which];
+                    map.holes.RemoveAt(which);
+                    map.holes.Add(one);
+                }
+                else if (map.holes.count > 0) map.holes[which] = Any(map.ground, map.bounds, Kinds(level.holesKind), dice);
+            }
+            break;
+        case 5: level.fresh = default; break;
+        case 6: // one of them moves a little
+        {
+            int which = level.seed % map.holes.count;
+            float2 by = float2(dice.NextFloat(-1, 1), dice.NextFloat(-1, 1)) * float(level.changes);
+            for (var i = 0; i < map.holes[which].outline.count; i++) map.holes[which].outline[i] += by;
+            break;
+        }
+        case 7: level.status = level.cut.mesh.FindPath(level.from, level.to, level.mask, level.path); break;
+        case 8: level.triangle = level.cut.mesh.Nearest(level.from, level.mask, out level.hit); break;
+        case 9: level.blocked = level.cut.mesh.Raycast(level.from, level.to, level.mask, out level.hit); break;
+        case 10: level.hit = level.cut.mesh.Slide(level.from, level.to, level.mask); break;
+        case 11: Plain(level.cut.mesh, level.plain); break;
+        case 12: level.status = level.plain.FindPath(level.from, level.to, level.mask, level.path); break;
+        case 13: level.triangle = level.plain.Nearest(level.from, level.mask, out level.hit); break;
+        case 14: level.blocked = level.plain.Raycast(level.from, level.to, level.mask, out level.hit); break;
+        case 15: level.hit = level.plain.Slide(level.from, level.to, level.mask); break;
+        case 16: map.holes.Add(Hole { outline = Given(level), low = level.low, high = level.high, area = level.area }); break;
+        case 17: level.grown = Grown(Given(level), level.by); break;
+        case 18:
+            for (var i = 0; i < map.holes.count; i++) map.holes[i].outline = Grown(map.holes[i].outline, level.by);
+            break;
+        case 19: map.holes.Clear(); break;
+        case 20: map.ground.costs = [1, level.by]; break;
+    }
+}

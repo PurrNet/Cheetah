@@ -52,7 +52,7 @@ namespace PurrNet.Cheetah.CodeGen
         const int AsBytes = 0, AsWhole = 1, AsText = 2, AsNone = 3, AsReference = 4, AsRow = 5, AsPlayer = 6, AsFields = 7, AsLetter = 9, AsList = 16, InLocal = 32;
         const int AsCollection = 8;
         const string ListName = "System.Collections.Generic.List`1";
-        const string ShownKinds = "numbers, bools, enums, characters, text, Unity and Unity.Mathematics vectors, Entity, references to simulated classes and to a PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrAnimator, PurrNavMeshAgent, PurrCharacterController or CharacterController, ScriptableObject assets, structs and lists of them, and dictionaries and sets of plain values";
+        const string ShownKinds = "numbers, bools, enums, characters, text, Unity and Unity.Mathematics vectors, Entity, references to simulated classes and to a PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrAnimator, PurrNavMeshAgent, NavMeshObstacle, PurrCharacterController or CharacterController, ScriptableObject assets, structs and lists of them, and dictionaries and sets of plain values";
 
         // A field of a simulated class that is the simulation's: the match's state, or this machine's ([Local])
         sealed class State
@@ -658,7 +658,7 @@ namespace PurrNet.Cheetah.CodeGen
             type != null && !type.IsArray && !type.IsByReference
             && (type.Namespace == Space
                 ? type.Name == "PurrRigidbody" || type.Name == "PurrRigidbody2D" || type.Name == "PurrWheelCollider" || type.Name == "PurrCar" || type.Name == "PurrAnimator" || type.Name == "PurrNavMeshAgent" || type.Name == "PurrCharacterController"
-                : type.Namespace == "UnityEngine" && type.Name == "CharacterController");
+                : type.Namespace == "UnityEngine" && type.Name == "CharacterController" || type.FullName == ObstacleType);
 
         // IdentityWeave's that finds the object of type `of` a reference names, and its that writes which entity one is
         MethodReference Referring(TypeReference of) => Generic(IsBody(of) ? "ReferBody" : IsThrough(of) ? "ReferThrough" : "Refer", 3, of);
@@ -2182,7 +2182,8 @@ namespace PurrNet.Cheetah.CodeGen
                 // its PurrRigidbody2D, the same way (Lowerer.Unity.Physics2D.cs), and Box3D's CharacterController
                 // Unity's (Lowerer.Unity.Controller.cs), whose capsule and filter the bake writes with it. Box3D's Wheel
                 // is its PurrWheelCollider (Lowerer.Unity.Physics.Wheels.cs), and its Car the PurrCar
-                // (Lowerer.Unity.Physics.Cars.cs). And Navigation's Agent is its PurrNavMeshAgent (Lowerer.Unity.Agents.cs)
+                // (Lowerer.Unity.Physics.Cars.cs). And Navigation's Agent is its PurrNavMeshAgent, and its Obstacle Unity's
+                // NavMeshObstacle (Lowerer.Unity.Agents.cs)
                 string name;
                 if (needed == "Box3D.Body")
                 {
@@ -2197,6 +2198,8 @@ namespace PurrNet.Cheetah.CodeGen
                     name = PurrCarType;
                 else if (needed == "Navigation.Agent")
                     name = PurrAgentType;
+                else if (needed == "Navigation.Obstacle")
+                    name = ObstacleType;
                 else if (needed == "Box3D.CharacterController")
                     name = UsesPurrController(type) ? "PurrNet.Cheetah.PurrCharacterController" : "UnityEngine.CharacterController";
                 else if (!facts.ClassOfComponent.TryGetValue(needed, out name))
@@ -2286,7 +2289,7 @@ namespace PurrNet.Cheetah.CodeGen
 
         const string PurrBodyType = "PurrNet.Cheetah.PurrRigidbody", PurrBody2DType = "PurrNet.Cheetah.PurrRigidbody2D";
         const string PurrControllerType = "PurrNet.Cheetah.PurrCharacterController", PurrWheelType = "PurrNet.Cheetah.PurrWheelCollider", PurrCarType = "PurrNet.Cheetah.PurrCar";
-        const string PurrAgentType = "PurrNet.Cheetah.PurrNavMeshAgent";
+        const string PurrAgentType = "PurrNet.Cheetah.PurrNavMeshAgent", ObstacleType = "UnityEngine.AI.NavMeshObstacle";
 
         static bool UsesPurrController(TypeDefinition type)
         {
