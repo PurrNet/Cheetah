@@ -159,6 +159,8 @@ PURR_TEST(out_parameters_of_c_functions)
     PURR_CHECK(int_at(f->squares, 4) == 16);
     PURR_CHECK(f->localCount == 4);
     PURR_CHECK(f->localLast == 9);
+    PURR_CHECK(f->ends.at[0] == 1 && f->ends.at[1] == 8); // An array
+    PURR_CHECK(f->purrEnds == 37);
 }
 
 PURR_TEST(out_in_parallel_steps_and_comparisons)

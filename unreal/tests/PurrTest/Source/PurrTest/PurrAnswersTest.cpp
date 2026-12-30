@@ -10,7 +10,10 @@
 #include "K2Node_FunctionResult.h"
 #include "K2Node_GetArrayItem.h"
 #include "K2Node_MatchViewCall.h"
+#include "K2Node_MakeArray.h"
 #include "K2Node_Message.h"
+#include "K2Node_Self.h"
+#include "K2Node_VariableSetRef.h"
 #include "Kismet/GameplayStatics.h"
 #include "PurrBuild.h"
 #include "PurrDrawing.h"
@@ -380,4 +383,197 @@ void CheckAnswers(UPurrMatch* Match, UWorld* World)
 	Check(!Anyone->bHasCompilerMessage, *FString::Printf(TEXT("...and one of the type Actor isn't, as the match has what it points at: %s"), *Anyone->ErrorMsg));
 	Check(Picture->ErrorMsg.Contains(TEXT("a type only Unreal has")), *FString::Printf(TEXT("...and one of a type the match has none of: %s"), *Picture->ErrorMsg));
 	Actor->Destroy();
+}
+
+// Functions with Pass-by-Reference inputs, given a variable, one of an array's items, a function's own local, what they were
+// given themselves, and copies: called by a Blueprint, by its child's override, in a library and through an interface
+void CheckReferences(UPurrMatch* Match, UWorld* World)
+{
+	using D = FDrawing;
+	const FEdGraphPinType Int = D::Type(S::PC_Int), Ints = D::Type(S::PC_Int, nullptr, EPinContainerType::Array);
+	FEdGraphPinType IntRef = Int, IntsRef = Ints;
+	IntRef.bIsReference = IntsRef.bIsReference = true;
+
+	// void Put(int32[]& Bag, int32 Item) adds it, in a library
+	FDrawing Library(TEXT("BP_BagRules"), UBlueprintFunctionLibrary::StaticClass(), BPTYPE_FunctionLibrary);
+	Library.Graph = Declare(Library, TEXT("Put"), { { TEXT("Bag"), IntsRef }, { TEXT("Item"), Int } }, {});
+	auto Adds = [](FDrawing& To, UEdGraphNode* Bag, UEdGraphNode* Item)
+	{
+		UEdGraphNode* Node = To.Array(TEXT("Array_Add"));
+		To.Wire(Bag, TEXT("Bag"), Node, TEXT("TargetArray"));
+		if (Item) To.Wire(Item, TEXT("Item"), Node, TEXT("NewItem"));
+		else To.Say(Node, TEXT("NewItem"), TEXT("50"));
+		return Node;
+	};
+	UEdGraphNode* Begins = NodeIn<UK2Node_FunctionEntry>(Library.Graph);
+	Library.Then(Begins, Adds(Library, Begins, Begins));
+	UClass* const Rules = Library.Compile();
+
+	FDrawing Face(TEXT("BPI_Bags"), UInterface::StaticClass(), BPTYPE_Interface);
+	Declare(Face, TEXT("Stuff"), { { TEXT("Bag"), IntsRef } }, { { TEXT("Has"), Int } });
+	Declare(Face, TEXT("Spill"), { { TEXT("Bag"), IntsRef } }, {}); // Answered by an event, which has a copy
+	UClass* const Bags = Face.Compile();
+
+	FAnswering Keeper(TEXT("BP_Keeper"), ASimulatedActor::StaticClass(), Bags);
+	for (const TCHAR* Name : { TEXT("Ticks"), TEXT("Count"), TEXT("Shown") }) Keeper.Variable(Name, Int);
+	for (const TCHAR* Name : { TEXT("Items"), TEXT("Said") }) Keeper.Variable(Name, Ints);
+	Keeper.Compile();
+	Declare(Keeper, TEXT("AddItem"), { { TEXT("Bag"), IntsRef }, { TEXT("Item"), Int } }, {});
+	Declare(Keeper, TEXT("Raise"), { { TEXT("Of"), IntRef }, { TEXT("By"), Int } }, {});
+	Declare(Keeper, TEXT("AddTwice"), { { TEXT("Bag"), IntsRef } }, {});
+	Declare(Keeper, TEXT("Unticked"), { { TEXT("Bag"), Ints } }, { { TEXT("Has"), Int } }); // Which Unreal gives by reference too, as every array
+	NodeIn<UK2Node_FunctionEntry>(Declare(Keeper, TEXT("Reads"), { { TEXT("Bag"), IntsRef }, { TEXT("Others"), Ints } }, { { TEXT("Has"), Int } }))->SetExtraFlags(FUNC_BlueprintPure);
+	UEdGraph* const Tally = Declare(Keeper, TEXT("Tally"), {}, { { TEXT("Has"), Int } });
+	FBlueprintEditorUtils::AddLocalVariable(Keeper.Blueprint, Tally, TEXT("Mine"), Ints);
+	Keeper.Compile();
+	auto Length = [](FDrawing& In, UEdGraphNode* Of, const TCHAR* Pin)
+	{
+		UEdGraphNode* Node = In.Array(TEXT("Array_Length"));
+		In.Wire(Of, Pin, Node, TEXT("TargetArray"));
+		return Node;
+	};
+	auto Own = [](FAnswering& In, const TCHAR* Name)
+	{
+		return In.Do(In.Add<UK2Node_CallFunction>([Name](UK2Node_CallFunction* Node) { Node->FunctionReference.SetSelfMember(Name); }));
+	};
+	auto Raises = [](FAnswering& In, const TCHAR* Name, UClass* Parent) // Of += By
+	{
+		UEdGraphNode* Entry = In.Function(Name, Parent);
+		if (Parent)
+		{
+			UEdGraphNode* Super = In.Super(Name);
+			In.Wire(Entry, TEXT("Of"), Super, TEXT("Of"));
+			In.Wire(Entry, TEXT("By"), Super, TEXT("By"));
+		}
+		UK2Node_VariableSetRef* Sets = In.Add<UK2Node_VariableSetRef>([](UK2Node_VariableSetRef*) {});
+		In.Wire(Entry, TEXT("Of"), Sets, *Sets->GetTargetPin()->PinName.ToString());
+		In.Wire(In.Op(TEXT("Add_IntInt"), Entry, TEXT("Of"), Entry, TEXT("By")), TEXT("ReturnValue"), Sets, *Sets->GetValuePin()->PinName.ToString());
+		In.Do(Sets);
+	};
+	Begins = Keeper.Function(TEXT("AddItem"));
+	Keeper.Do(Adds(Keeper, Begins, Begins));
+	Raises(Keeper, TEXT("Raise"), nullptr);
+	Begins = Keeper.Function(TEXT("AddTwice"));
+	for (const TCHAR* Item : { TEXT("7"), TEXT("8") })
+	{
+		UEdGraphNode* Node = Own(Keeper, TEXT("AddItem"));
+		Keeper.Wire(Begins, TEXT("Bag"), Node, TEXT("Bag"));
+		D::Say(Node, TEXT("Item"), Item);
+	}
+	Begins = Keeper.Function(TEXT("Reads"));
+	UEdGraphNode* Lengths = Keeper.Call(UKismetMathLibrary::StaticClass(), TEXT("Add_IntInt"));
+	Keeper.Wire(Length(Keeper, Begins, TEXT("Bag")), TEXT("ReturnValue"), Lengths, TEXT("A"));
+	Keeper.Wire(Length(Keeper, Begins, TEXT("Others")), TEXT("ReturnValue"), Lengths, TEXT("B"));
+	Keeper.Returns(Lengths, TEXT("ReturnValue"), TEXT("Has"));
+	Keeper.Return();
+	Begins = Keeper.Function(TEXT("Unticked"));
+	Keeper.Wire(Begins, TEXT("Bag"), Own(Keeper, TEXT("AddTwice")), TEXT("Bag"));
+	Keeper.Returns(Length(Keeper, Begins, TEXT("Bag")), TEXT("ReturnValue"), TEXT("Has"));
+	Keeper.Return();
+	Keeper.Function(TEXT("Tally"));
+	auto Local = [&]
+	{
+		const FGuid Guid = FBlueprintEditorUtils::FindLocalVariableGuidByName(Keeper.Blueprint, Tally, TEXT("Mine"));
+		return Keeper.Add<UK2Node_VariableGet>([&](UK2Node_VariableGet* Node) { Node->VariableReference.SetLocalMember(TEXT("Mine"), Tally->GetName(), Guid); });
+	};
+	for (int32 i = 0; i < 2; i++) Keeper.Wire(Local(), TEXT("Mine"), Own(Keeper, TEXT("AddTwice")), TEXT("Bag"));
+	Keeper.Returns(Length(Keeper, Local(), TEXT("Mine")), TEXT("ReturnValue"), TEXT("Has"));
+	Keeper.Return();
+	Begins = Keeper.Function(TEXT("Stuff"));
+	Keeper.Do(Adds(Keeper, Begins, nullptr));
+	Keeper.Returns(Length(Keeper, Begins, TEXT("Bag")), TEXT("ReturnValue"), TEXT("Has"));
+	Keeper.Return();
+	Keeper.Graph = Keeper.Events;
+	Keeper.Compile();
+
+	Keeper.From(Keeper.Event(TEXT("SimulatedTick")));
+	Keeper.Grow(TEXT("Ticks"));
+	constexpr int32 Ticks = 3;
+	UEdGraphNode* If = Keeper.Add<UK2Node_IfThenElse>([](UK2Node_IfThenElse*) {});
+	Keeper.Wire(Keeper.Op(TEXT("LessEqual_IntInt"), Keeper.Get(TEXT("Ticks")), TEXT("Ticks"), *FString::FromInt(Ticks)), TEXT("ReturnValue"), If, TEXT("Condition"));
+	Keeper.Do(If);
+	auto Give = [&](UEdGraphNode* Node, const TCHAR* Name, const TCHAR* Pin) { Keeper.Wire(Keeper.Get(Name), Name, Node, Pin); return Node; };
+	UEdGraphNode* Node = Give(Own(Keeper, TEXT("AddItem")), TEXT("Items"), TEXT("Bag"));
+	Keeper.Wire(Keeper.Get(TEXT("Ticks")), TEXT("Ticks"), Node, TEXT("Item"));
+	Give(Own(Keeper, TEXT("AddTwice")), TEXT("Items"), TEXT("Bag"));
+	D::Say(Give(Own(Keeper, TEXT("Raise")), TEXT("Count"), TEXT("Of")), TEXT("By"), TEXT("5"));
+	UEdGraphNode* Item = Keeper.Add<UK2Node_GetArrayItem>([](UK2Node_GetArrayItem*) {}); // By reference
+	Give(Item, TEXT("Items"), TEXT("Array"));
+	Node = Own(Keeper, TEXT("Raise"));
+	Keeper.Wire(Item, TEXT("Output"), Node, TEXT("Of"));
+	D::Say(Node, TEXT("By"), TEXT("100"));
+	Keeper.Note(Give(Own(Keeper, TEXT("Unticked")), TEXT("Items"), TEXT("Bag")), TEXT("Has"));
+	Keeper.Note(Own(Keeper, TEXT("Tally")), TEXT("Has"));
+	D::Say(Give(Keeper.Do(Keeper.Call(Rules, TEXT("Put"))), TEXT("Items"), TEXT("Bag")), TEXT("Item"), TEXT("9"));
+	Node = Keeper.Message(TEXT("Stuff"), Bags);
+	Keeper.Wire(Keeper.Add<UK2Node_Self>([](UK2Node_Self*) {}), TEXT("self"), Node, TEXT("self"));
+	Give(Node, TEXT("Items"), TEXT("Bag"));
+	Keeper.Note(Node, TEXT("Has"));
+	Node = Own(Keeper, TEXT("Raise")); // A copy, as nothing else has what a pure node gives
+	Keeper.Wire(Length(Keeper, Keeper.Get(TEXT("Items")), TEXT("Items")), TEXT("ReturnValue"), Node, TEXT("Of"));
+	Keeper.Wire(Keeper.Add<UK2Node_MakeArray>([](UK2Node_MakeArray*) {}), TEXT("Array"), Own(Keeper, TEXT("AddTwice")), TEXT("Bag"));
+	Node = Keeper.Message(TEXT("Spill"), Bags);
+	Keeper.Wire(Keeper.Add<UK2Node_Self>([](UK2Node_Self*) {}), TEXT("self"), Node, TEXT("self"));
+	Give(Node, TEXT("Items"), TEXT("Bag"));
+	Keeper.Do(Adds(Keeper, Keeper.Answer(TEXT("Spill"), Bags), nullptr));
+	// One that only reads what it's given may be asked by this machine's Event Tick
+	Keeper.Blueprint->NewVariables[FBlueprintEditorUtils::FindNewVariableIndex(Keeper.Blueprint, TEXT("Shown"))].PropertyFlags |= CPF_Transient;
+	Keeper.From(Keeper.EventTick());
+	Node = Give(Keeper.Add<UK2Node_CallFunction>([](UK2Node_CallFunction* One) { One->FunctionReference.SetSelfMember(TEXT("Reads")); }), TEXT("Items"), TEXT("Bag"));
+	Keeper.Wire(Give(Node, TEXT("Said"), TEXT("Others")), TEXT("Has"), Keeper.Do(Keeper.Set(TEXT("Shown"))), TEXT("Shown"));
+	UClass* const KeeperIs = Keeper.Compile();
+
+	FAnswering Child(TEXT("BP_KeenKeeper"), KeeperIs);
+	Raises(Child, TEXT("Raise"), KeeperIs); // Twice as much
+	UClass* const ChildIs = Child.Compile();
+
+	auto Its = [](const AActor* Of)
+	{
+		FString All = FString::FromInt(Read<int32>(Of, TEXT("Count")));
+		for (const TCHAR* Name : { TEXT("Items"), TEXT("Said") })
+		{
+			const FArrayProperty* Has = CastFieldChecked<FArrayProperty>(Of->GetClass()->FindPropertyByName(Name));
+			All += TEXT(" and ") + FString::JoinBy(*Has->ContainerPtrToValuePtr<TArray<int32>>(Of), TEXT(" "), [](int32 One) { return FString::FromInt(One); });
+		}
+		return All;
+	};
+	AActor* Actors[] = { World->SpawnActor<AActor>(KeeperIs), World->SpawnActor<AActor>(ChildIs) };
+	FString Unreals[2];
+	for (int32 i = 0; i < 2; i++)
+	{
+		for (int32 Tick = 0; Tick <= Ticks; Tick++) Actors[i]->ProcessEvent(Actors[i]->FindFunctionChecked(TEXT("SimulatedTick")), nullptr);
+		Unreals[i] = Its(Actors[i]);
+		Actors[i]->Destroy();
+		Actors[i] = World->SpawnActor<AActor>(i ? ChildIs : KeeperIs);
+	}
+	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("Blueprint functions with Pass-by-Reference inputs build"));
+	for (int32 Frame = 0; Frame < 60; Frame++) Match->Advance(1 / 60.0f);
+	for (int32 i = 0; i < 2; i++)
+	{
+		const FString Said = Its(Actors[i]);
+		UE_LOG(LogTemp, Display, TEXT("PURR_TEST      %s"), *Said);
+		if (Said != Unreals[i]) UE_LOG(LogTemp, Display, TEXT("PURR_TEST      and Unreal's %s"), *Unreals[i]);
+		Check(Said == Unreals[i] && Said.StartsWith(i ? TEXT("30 and 601 7 8 7 8 9 50 ") : TEXT("15 and 301 7 8 7 8 9 50 ")), i ? TEXT("...and what a child's override changes") : TEXT("and change what they're given, as in Unreal"));
+	}
+	Match->Stop();
+	for (AActor* One : Actors) One->Destroy();
+
+	// An override that changes an array its parent only reads: said, as the caller's would stay as it was
+	FAnswering Parent(TEXT("BP_Counter"), ASimulatedActor::StaticClass());
+	Parent.Variable(TEXT("Items"), Ints);
+	Parent.Compile();
+	Declare(Parent, TEXT("Counts"), { { TEXT("Bag"), Ints } }, {});
+	UClass* const ParentIs = Parent.Compile();
+	FAnswering Changer(TEXT("BP_Changer"), ParentIs);
+	Begins = Changer.Function(TEXT("Counts"), ParentIs);
+	Changer.Do(Adds(Changer, Begins, nullptr));
+	Changer.Graph = Changer.Events;
+	Changer.From(Changer.Event(TEXT("SimulatedTick")));
+	Node = Own(Changer, TEXT("Counts"));
+	Changer.Wire(Changer.Get(TEXT("Items")), TEXT("Items"), Node, TEXT("Bag"));
+	AActor* Wrong = World->SpawnActor<AActor>(Changer.Compile());
+	const FListens Log;
+	const bool bBuilt = FPurrBuild::Build(World);
+	Check(!bBuilt && Log.Said.Contains(TEXT("tick Pass-by-Reference on 'Bag'")), *FString::Printf(TEXT("an override that changes an array its parent's doesn't is refused: %s"), *Log.Said));
+	Wrong->Destroy();
 }

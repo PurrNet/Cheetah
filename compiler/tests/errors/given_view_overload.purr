@@ -1,0 +1,7 @@
+// expect: a view can't change 'Bank', which is match state
+scene Main { }
+component Unit { int hp; }
+singleton Bank { int gold; }
+int Count(float2 a) given (mut Bank bank) { bank.gold += 1; return 0; }
+int Count(int a) { return a; }
+view Show(Unit unit) { if (Count(unit.hp) > Count(float2(1, 2))) Debug.Log("more"); }

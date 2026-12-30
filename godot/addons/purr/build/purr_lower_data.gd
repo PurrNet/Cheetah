@@ -942,6 +942,8 @@ func _var(s: Dictionary) -> void:
 	# Another name for the place: what works out which one is done here, once
 	var b := _bind(s.name, "alias", t, slot)
 	b.node = _steady(r.n, s, [0])
+	if b.node.k == "name" and b.node.id == "self__":
+		b.node["named"] = true   # (`var me := self`: its fields are read as any other object's)
 	b.none = r.none
 	b.path = r.path
 	b.via = r.via
@@ -1623,7 +1625,7 @@ func _reads(b: Dictionary, of: Dictionary) -> void:
 # Whether two expressions are written the same
 static func _alike(a: Variant, b: Variant) -> bool:
 	if a is Dictionary and b is Dictionary:
-		return a.size() == b.size() and a.keys().all(func(key): return key in ["line", "col"] or b.has(key) and _alike(a[key], b[key]))
+		return a.size() - int(a.has("named")) == b.size() - int(b.has("named")) and a.keys().all(func(key): return key in ["line", "col", "named"] or b.has(key) and _alike(a[key], b[key]))
 	if a is Array and b is Array:
 		return a.size() == b.size() and range(a.size()).all(func(i): return _alike(a[i], b[i]))
 	return typeof(a) == typeof(b) and a == b

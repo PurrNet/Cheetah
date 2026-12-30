@@ -512,6 +512,9 @@ void compile_symbols(const compile_input *inputs, const int count, const codegen
     lex_define_named(game_names, &game);
 }
 
+static bool compile_program(const compile_input *inputs, int count, const codegen_options *opts, sb *schedule, sb helpers, bool components_only,
+                            const call_picks *picks);
+
 static bool compile_inputs_impl(const compile_input *inputs, const int count, const codegen_options *opts, sb *schedule)
 {
     // A rename can break the previous C# lowering. Unity's recovery pass omits executable
@@ -536,9 +539,18 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
             helpers = (sb){0};
         }
     }
-    diag_reset();
+    return compile_program(inputs, count, opts, schedule, helpers, components_only, NULL);
+}
+
+// The program itself. `picks`: which functions its calls mean, where a first go at it had to find that out (given_all_picked)
+static bool compile_program(const compile_input *inputs, const int count, const codegen_options *opts, sb *schedule, sb helpers,
+                            const bool components_only, const call_picks *picks)
+{
+    if (picks) diag_reset_again();
+    else diag_reset();
     diag_phase(NULL);
     program *prog = program_new();
+    prog->picks = picks;
     prog->startup_name = opts->scene;
     compile_symbols(inputs, count, opts);
     unsigned stored = 0; // A file loads or lists from the server's store, whose answers' events are Purr's own code too
@@ -663,7 +675,11 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     prog->sharing = opts->sharing;
     prog->keep_transforms = opts->keep_transforms;
     compile_progress("Checking Purr", NULL, 0, 0);
-    if (!check(prog)) return false;
+    if (!check(prog)) {
+        if (!prog->finds_picks) return false;
+        diag_phase("finding what calls mean");
+        return compile_program(inputs, count, opts, schedule, helpers, components_only, &prog->found);
+    }
     for (int i = 0; i < prog->packed_constants.count; i++) vec_push(prog->assets, prog->packed_constants.items[i]);
     // What build code makes (build_code.h): found, or made by running it and then found as the game compiles again
     if (!schedule && !opts->declarations_only && !opts->build_program && prog->build_roots.count) {

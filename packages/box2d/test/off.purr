@@ -14,6 +14,8 @@ singleton Offs
     Entity crate; // At rest on the floor: off from tick 41 to 45
     Entity lift;  // Kinematic at (-15, 3): off from tick 31 to 35, sent to (-15, 4) by its Target at tick 32, while it's
                   // out, and to (-15, 4) again at tick 38, back
+    Entity shot;  // No gravity, at (0, 20), off from tick 51: at tick 55 on, and then sent 4 m/s along x and spinning 2
+    Entity again; // The same at (0, 30), sent so at tick 54 too, while it's off
     Entity seen;  // What a ray down onto the crate meets after the step
     int touched;  // Touches of the crate's that started, and that ended
     int parted;
@@ -23,6 +25,7 @@ singleton Offs
 component Ball { }
 component Crate { }
 component Lift { }
+component Shot { bool again; }
 
 event(EarlySpawned) Setup(with Main, mut Offs offs)
 {
@@ -30,6 +33,8 @@ event(EarlySpawned) Setup(with Main, mut Offs offs)
     offs.ball = Spawn(Body { position = float2(-10, 5), gravityScale = 0, velocity = float2(3, 0) }, Circle { radius = 0.25 }, Ball);
     offs.crate = Spawn(Body { position = float2(5, 0.5) }, Box, Crate);
     offs.lift = Spawn(Body { type = BodyType.Kinematic, position = float2(-15, 3) }, Box, Target, Lift);
+    offs.shot = Spawn(Body { position = float2(0, 20), gravityScale = 0 }, Circle { radius = 0.25 }, Shot);
+    offs.again = Spawn(Body { position = float2(0, 30), gravityScale = 0 }, Circle { radius = 0.25 }, Shot { again = true });
 }
 
 [Before(PhysicsStages.Step)]
@@ -43,11 +48,24 @@ system TurnBall(Offs offs, mut Body body, with Ball)
 {
     if (offs.tick == 10) this.Add(Off);
     if (offs.tick == 20) this.Remove(Off);
-    // Put and sped while it's out, as a pool does before it turns one on: the speed is gone at the step
+    // Put and sped while it's out, long before it's on: the speed is gone by the next step
     if (offs.tick == 15)
     {
         body.position = float2(0, 5);
         body.velocity = float2(0, 2);
+    }
+}
+
+// As a pool fires one: on, and then its speed
+[Before(PhysicsStages.Step)]
+system Fire(Offs offs, mut Body body, Shot shot)
+{
+    if (offs.tick == 50) this.Add(Off);
+    if (offs.tick == 55) this.Remove(Off);
+    if (offs.tick == 55 || (offs.tick == 54 && shot.again))
+    {
+        body.velocity = float2(4, 0);
+        body.spin = 2;
     }
 }
 

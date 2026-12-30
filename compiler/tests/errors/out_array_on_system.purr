@@ -1,0 +1,3 @@
+// expect: only functions and methods can have 'out' parameters
+scene Main { }
+system Run(out int[2] ends) { ends[0] = 1; }

@@ -499,6 +499,41 @@ try {
     for (let i = 0; i < 3; i++) sim.frame();
     check("the page reads the result once the match is over", outcome() === '{"winner":1,"score":41,"order":[1],"said":"won with 41"}', outcome());
     sim.close();
+    if (__TEST_DEV__) {
+        const panel = () => Array.from(document.body.children).find(el => el.shadowRoot?.querySelector("input")) as HTMLElement | undefined;
+        const field = () => panel()!.shadowRoot!.querySelector("input")!;
+        // Whether the page is left with the key, which an open console's field then types
+        const typed = (code: string, repeat = false) => window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code, repeat, bubbles: true, cancelable: true }));
+        localStorage.setItem(storage, "F10 givePoints 5");
+        const own = await Simulation.load(game, { scene, consoleKey: "F10" });
+        press("Backquote");
+        check("with another console key, backquote opens none", !panel());
+        press("F10");
+        check("...and that key does, over a shortcut saved on it", panel()?.hidden === false);
+        check("...where backquote is typed", typed("Backquote"));
+        field().value = "bind F10 network";
+        press("Enter");
+        check("...and it takes no shortcut", panel()!.shadowRoot!.querySelector("[role=log]")!.textContent.includes("F10 opens the console. Choose another key."));
+        press("F10");
+        check("...and closes it", panel()!.hidden);
+        own.close();
+        localStorage.removeItem(storage);
+        const letter = await Simulation.load(game, { scene, consoleKey: "KeyC" });
+        press("KeyC");
+        check("a letter opens the console", panel()?.hidden === false);
+        check("...without being typed while it's held", !typed("KeyC", true));
+        check("...and is typed from then on", typed("KeyC") && typed("KeyC", true) && !panel()!.hidden);
+        press("Escape");
+        check("...with Esc to close it", panel()!.hidden);
+        letter.close();
+        const none = await Simulation.load(game, { scene, consoleKey: null });
+        press("Backquote");
+        check("no key opens no console", !panel());
+        none.close();
+        // @ts-expect-error A key's name in KeyboardEvent.code is Backquote
+        const refusal = await Simulation.load(game, { scene, consoleKey: "`" }).then(() => "", (e: Error) => e.message);
+        check("a console key that is none is refused", refusal.includes('like "F10" or "Backquote"'), refusal);
+    }
     await end(0, "passed");
 } catch (e) {
     await end(1, `FAILED: ${(e as Error).stack ?? e}`);
