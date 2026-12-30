@@ -110,12 +110,29 @@ public partial class RigMaker : SimulatedIdentity
         k.Launch(new Vector3(1, 0, 0));
         CallDeferred(MethodName.AddSibling, k);
         Launched = k.Launch(new Vector3(1, 0, 0));
+        // Beside the scene's root, and under this one's parent by a Callable
+        var q = Crate.Instantiate<RigCrate>();
+        q.Position = new Vector3(0, 57, 0);
+        Owner.AddSibling(q);
+        q.Kind = 12;
+        q.LinearVelocity = new Vector3(1, 0, 0);
+        var r = Crate.Instantiate<RigCrate>();
+        r.Position = new Vector3(0, 60, 0);
+        r.LinearVelocity = new Vector3(1, 0, 0);
+        new Callable(this, MethodName.AddSibling).CallDeferred(r);
+        r.Kind = 13;
         // By a node under it, in a field its scene sets
         var p = GD.Load<PackedScene>("res://tests/made/post.tscn").Instantiate<RigPost>();
         AddSibling(p);
         p.Gauge.Count = 3;
         p.Gauge.Marks.Add(p.Gauge.Count);
         Gauged = p.Gauge.Raise(2) * 10 + p.Gauge.Count + p.Gauge.Marks.Count * 100;
+        // Beside the root of the scene that node was made with
+        var s = Crate.Instantiate<RigCrate>();
+        s.Position = new Vector3(0, 54, 0);
+        p.Gauge.Owner.AddSibling(s);
+        s.Kind = 14;
+        s.LinearVelocity = new Vector3(1, 0, 0);
         // Under one twice as large, and moved on once a line has looked at what's under it
         var t = GD.Load<PackedScene>("res://tests/made/post.tscn").Instantiate<RigPost>();
         Wide.AddChild(t);

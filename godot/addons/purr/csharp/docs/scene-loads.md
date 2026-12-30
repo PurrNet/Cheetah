@@ -76,8 +76,8 @@ under and the line: keep that one, or make the node a child of the scene's root.
 made under another as the game runs), the Output shows the same words as an error, and the node stays in its scene.
 Moving a node under any other node means what it did before.
 
-A new node is kept from the start where you add it to the root: `GetTree().Root.AddChild(made)`. One that a kept node adds with
-`AddChild` or `AddSibling` stays too. To have it go with the scene the match has now, write
+A new node is kept from the start where you add it to the root, `GetTree().Root.AddChild(made)`, or beside the scene's own root,
+as `Owner.AddSibling(made)` does for a node placed in that scene. One that a kept node adds with `AddChild` or `AddSibling` stays too. To have it go with the scene the match has now, write
 `GetTree().CurrentScene.AddChild(made)`.
 
 ## Scenes beside each other

@@ -1,0 +1,76 @@
+scene Main { }
+
+component Shooter
+{
+    int Calls;
+    float Reach;
+    float3 At;
+    bool Seen;
+}
+
+[Tick]
+system Shooter_Moves(Box3D.Body body, mut Shooter shooter)
+{
+    var z2 = Shooter_Next();
+    var x2 = Shooter_Next();
+    shooter.At = float3(x2, 0, z2);
+    var weight3 = Shooter_Next() / 100;
+    var from2 = shooter.Reach;
+    var to2 = Shooter_Next();
+    shooter.Reach = Math.Lerp(from2, to2, weight3);
+    shooter.At += Math.Lerp(shooter.At, Shooter_InOrder3(Shooter_Next() / 100, body.position * Shooter_Next(), out var weight2), weight2) * Math.Clamp(Shooter_InOrder2(Shooter_Next(), Shooter_Next(), Shooter_Next(), out var min2, out var max2), min2, max2);
+}
+
+[Tick]
+system Shooter_Pushes(mut Box3D.Body body, mut Shooter shooter, Time time)
+{
+    var position2 = float3(0, 1, 0) * Shooter_Next();
+    var force2 = float3(0, 0, -1) * Shooter_Next();
+    GodotPushAt3D(body, (force2) * time.dt, position2);
+    GodotPushAt3D(body, float3(0, 0, -1) * Shooter_Next(), float3(0, 1, 0));
+    while (shooter.Reach > Math.Min(Shooter_InOrder(Shooter_Next(), Shooter_Next(), out var b2), b2) && shooter.Calls < 500) shooter.Reach -= 1;
+}
+
+[Tick]
+system Shooter_Looks(Box3D.Body body, mut Shooter shooter, Box3D.Physics physics)
+{
+    var to2 = body.position + float3(0, -1, 0) * Shooter_Next();
+    var from2 = body.position + float3(0, 1, 0) * Shooter_Next();
+    mut float3 hitQuery_from = from2;
+    mut float3 hitQuery_to = to2;
+    mut long hitQuery_mask = 0xFFFFFFFFL;
+    mut bool hitQuery_areas = false;
+    bool hit_found = physics.Raycast(hitQuery_from, hitQuery_to, out _, default, hitQuery_areas, Box3D.QueryFilter { category = -1, mask = hitQuery_mask });
+    shooter.Seen = (hit_found ? 1 : 0) > 0 && shooter.Reach < Math.Max(Shooter_InOrder(Shooter_Next(), Shooter_Next(), out var b2), b2);
+}
+
+float Shooter_Next() given (mut Shooter shooter)
+{
+    return ++shooter.Calls;
+}
+
+float3 Shooter_InOrder3(float weight, float3 to, out float weightOut)
+{
+    weightOut = weight;
+    return to;
+}
+
+float Shooter_InOrder2(float max, float min, float value, out float minOut, out float maxOut)
+{
+    minOut = min;
+    maxOut = max;
+    return value;
+}
+
+float Shooter_InOrder(float b, float a, out float bOut)
+{
+    bOut = b;
+    return a;
+}
+
+// Godot's ApplyImpulse (ApplyForce: a tick's worth) beside the body's middle: the push, and the turn it makes
+void GodotPushAt3D(mut Box3D.Body body, float3 push, float3 at)
+{
+    body.impulse += push;
+    body.angularImpulse += Math.Cross(at, push);
+}

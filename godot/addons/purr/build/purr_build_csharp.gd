@@ -1390,7 +1390,8 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	_mesh_files.clear()
 	_shapes_sized = PurrLowerShape.sizes(game_text)
 	_links = PurrLower.new()
-	_asks_owner = game_text.contains("Godot.PutOwned(") or game_text.contains("Godot.OwnerOf(")
+	_keeps_beside_owner = game_text.contains("Godot.KeepBesideOwner(")
+	_asks_owner = _keeps_beside_owner or ["PutOwned", "OwnerOf", "PutBesideOwner", "AboveOwner"].any(func(does: String) -> bool: return game_text.contains("Godot.%s(" % does))
 	_link_types = _node_field_types(game_text)
 	var settings := _settings_block(game_text)
 	var has_settings := settings != null
@@ -1643,7 +1644,8 @@ func _joint(j: Dictionary, bodies: Dictionary, world: String) -> Array:
 
 
 var _takes := false   # a body goes with the node it's under (PurrLowerCarried)
-static var _asks_owner := false   # some code adds a node to an `Owner`, or puts one under it (PurrLowerScene.owner)
+static var _asks_owner := false   # some code adds a node to an `Owner`, or beside one (PurrLowerScene.owner)
+static var _keeps_beside_owner := false   # ...beside one, in a game that changes the scene
 static var _sharded := false   # the world is split between servers by place (`shards = true`)
 # PurrLower, which writes a GDScript game's bodies: a mesh or a height map it writes to a file is the whole build's
 static var _mesh_fields := {}
@@ -1660,6 +1662,7 @@ static func _writer() -> PurrLower:
 	lower.turns = _turns
 	lower.sharded = _sharded
 	lower.asks_owner = _asks_owner
+	lower.keeps_beside_owner = _keeps_beside_owner
 	lower.moves.gives = _gives
 	return lower
 

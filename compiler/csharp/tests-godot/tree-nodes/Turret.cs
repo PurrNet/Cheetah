@@ -55,6 +55,37 @@ public partial class Turret : SimulatedIdentity
         shell.GlobalPosition = Position;
     }
 
+    // Beside an owner is under what that is under, or under the root where it's the scene's own: what is there stays
+    [Simulate]
+    void Beside()
+    {
+        var one = Flare.Instantiate<Turret>();
+        Owner.AddSibling(one);
+        one.GlobalPosition = new Vector3(0, 3, 0);
+        GetOwner<Node3D>()?.AddSibling(Flare.Instantiate<Turret>());
+        var shell = ShellScene.Instantiate<Shell>();
+        Owner.AddSibling(shell);
+        shell.Speed = 5f;
+        Near().Owner.AddSibling(Flare.Instantiate<Turret>());
+        Near().Owner.AddSibling(ShellScene.Instantiate<Shell>());
+        Last = Flare.Instantiate<Turret>();
+        Near().Owner.AddSibling(Last);
+    }
+
+    [Simulate]
+    void BesideOther()
+    {
+        if (Other == null) return;
+        ((Turret)Other.Owner).AddSibling(Flare.Instantiate<Turret>());
+        Other.Owner.CallDeferred(MethodName.AddSibling, ShellScene.Instantiate<Shell>());
+    }
+
+    Turret Near()
+    {
+        Heat += 1f;
+        return Other;
+    }
+
     // A local that names one of them is that
     [Simulate]
     void Named()
@@ -88,6 +119,11 @@ public partial class Turret : SimulatedIdentity
         Callable.From(() => GetTree().Root.AddChild(three)).CallDeferred();
         three.Heat = 5f;
         Callable.From(() => { AddChild(ShellScene.Instantiate<Shell>()); }).CallDeferred();
+        var four = Flare.Instantiate<Turret>();
+        new Callable(this, MethodName.AddChild).CallDeferred(four);
+        new Callable(Other, "add_child").CallDeferred(Flare.Instantiate<Turret>());
+        new Callable(Owner, MethodName.AddSibling).CallDeferred(Flare.Instantiate<Turret>());
+        new Callable(method: Node.MethodName.AddChild, target: GetTree().Root).CallDeferred(Flare.Instantiate<Turret>());
     }
 
     void Drop() => GetTree().CurrentScene.AddChild(Flare.Instantiate<Turret>());
