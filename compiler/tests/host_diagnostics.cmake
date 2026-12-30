@@ -93,6 +93,13 @@ if(NOT count EQUAL 1)
 ${said}")
 endif()
 
+# ...and so are the match's settings that don't go together, or are out of their range
+expect(settings out/game.purr
+    "Assets/Match.cs(4,5): error: timeout must be 2 to 3600 seconds, not 1"
+    "Assets/Match.cs(6,5): error: lateJoinLimit needs "
+    "Assets/Match.cs(8,5): error: predictionRange needs "
+    "Assets/Match.cs(9,5): error: earlyInputs needs ")
+
 # A method no node runs for, of a script on a character: named as Godot's node type, not the lowering's component; and
 # nothing of the lowering's own system for characters (Godot_Still, at no script's line), nor of an addon's (Drifter)
 expect(godot-unmatched .godot/purr/src/game.purr FAILS FALSE

@@ -18569,7 +18569,7 @@ static void check_settings(checker *c)
                 }
             } else if (str_eq_c(f->name, "earlyInputs")) {
                 const expr *known = bool_literal(value);
-                if (!known) diag_error(value->at, "earlyInputs must be true or false");
+                if (!known) diag_error_rule(value->at, "earlyInputs must be true or false");
                 else {
                     prog->late_inputs = !known->bool_value;
                     if (known->bool_value) prog->early_inputs_at = f->at;
@@ -18635,7 +18635,7 @@ static void check_settings(checker *c)
     }
     if (prog->shards && prog->shard_range > 0.0) ensure_shards(prog);
     if (prog->early_inputs_at.line && (prog->delay_prediction || prog->owned_prediction)) {
-        diag_error(prog->early_inputs_at, "earlyInputs needs 'prediction = Prediction.Rollback;': Prediction.%s doesn't "
+        diag_error_rule(prog->early_inputs_at, "earlyInputs needs 'prediction = Prediction.Rollback;': Prediction.%s doesn't "
                    "predict what other players do", prog->delay_prediction ? "Delay" : "Owned");
         diag_note("remove 'earlyInputs = true', or set 'prediction' to 'Prediction.Rollback'");
     }
