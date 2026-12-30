@@ -22,13 +22,15 @@ const AXIS_TO_Z := [Quaternion(Vector3.UP, PI / 2.0), Quaternion(Vector3.RIGHT, 
 const AXIS_TO_X := [Quaternion.IDENTITY, Quaternion(Vector3.BACK, PI / 2.0), Quaternion(Vector3.UP, -PI / 2.0)]
 
 
-## The lines that spawn the joint `j` ({path, joint}, as PurrBuild._joint and PurrBuild2D._joint read it), each a whole
-## statement; [] for one that joins nothing, and for one `lower` (a PurrLower, which writes the numbers) said an error of.
+## The lines that spawn the joint `j` ({path, joint}, as PurrBuild._joint and PurrBuild2D._joint read it, and `number`, which
+## its variables have in their names), each a whole statement; [] for one that joins nothing, and for one `lower` (a
+## PurrLower, which writes the numbers) said an error of.
 ## `bodies`: the variable each body is spawned in and what it is, by its path, {name, node: {position and rotation, or in
 ## 2D position and angle, body}}. `root`: the variable of the root of the scene code makes
 ## that the joint is in, "" in a scene of the game's own. There the lines have `position` and `rotation`, where the root
-## was put, and in 2D its axes `across` and `down`, and what they spawn goes with the root.
-static func lines(lower, j: Dictionary, bodies: Dictionary, root := "") -> PackedStringArray:
+## was put, and in 2D its axes `across` and `down`, and what they spawn goes with the root. `over`: the variable of the node
+## the joint goes with instead (PurrLowerScene), "" for none.
+static func lines(lower, j: Dictionary, bodies: Dictionary, root := "", over := "") -> PackedStringArray:
 	var d: Dictionary = j.joint
 	var flat: bool = d.get("flat", false)
 	var kinds := KINDS_2D if flat else KINDS_3D
@@ -47,12 +49,12 @@ static func lines(lower, j: Dictionary, bodies: Dictionary, root := "") -> Packe
 		ends.append(bodies.get(end, {}))
 	if ends[0].is_empty() and ends[1].is_empty():
 		return []
-	return _lines_2d(lower, j, ends, root) if flat else _lines_3d(lower, j, ends, root)
+	return _lines_2d(lower, j, ends, root, over) if flat else _lines_3d(lower, j, ends, root, over)
 
 
 # Godot's 3D angles about an axis are B's to A the other way round from Box3D's: a limit, a motor and a spring's rest turn
 # over. Its distances are Box3D's, and so are its 2D angles.
-static func _lines_3d(lower, j: Dictionary, ends: Array, root: String) -> PackedStringArray:
+static func _lines_3d(lower, j: Dictionary, ends: Array, root: String, over: String) -> PackedStringArray:
 	var d: Dictionary = j.joint
 	var at: Vector3 = d.position
 	var turn: Quaternion = d.rotation
@@ -102,7 +104,7 @@ static func _lines_3d(lower, j: Dictionary, ends: Array, root: String) -> Packed
 			breaks.append("%s = %s" % [most[1], lower._float(float(d[most[0]]))])
 	if not breaks.is_empty():
 		beside.append("Box3D.Measured { %s }" % ", ".join(breaks))
-	_joint(j, out, "Box3D", names, frames, kind, settings, beside, root)
+	_joint(j, out, "Box3D", names, frames, kind, settings, beside, root, over)
 	return out
 
 
@@ -116,7 +118,7 @@ static func _crossed(lower, j: Dictionary, what: String, least: float, most: flo
 	return true
 
 
-static func _lines_2d(lower, j: Dictionary, ends: Array, root: String) -> PackedStringArray:
+static func _lines_2d(lower, j: Dictionary, ends: Array, root: String, over: String) -> PackedStringArray:
 	var d: Dictionary = j.joint
 	var at: Vector2 = d.position
 	var down: Vector2 = d.down
@@ -160,21 +162,26 @@ static func _lines_2d(lower, j: Dictionary, ends: Array, root: String) -> Packed
 		var angle: float = e.node.get("angle", 0.0)
 		names.append(e.name)
 		frames.append("anchor%s = %s, angle%s = %s" % ["AB"[k], lower._float2((p - place).rotated(-angle)), "AB"[k], lower._float(wrapf(turn - angle, -PI, PI))])
-	_joint(j, out, "Box2D", names, frames, KINDS_2D[d.kind], settings, [], root)
+	_joint(j, out, "Box2D", names, frames, KINDS_2D[d.kind], settings, [], root, over)
 	return out
 
 
 # The static body a joint to the world joins, spawned in the last of `out`: its variable
 static func _world(j: Dictionary, out: PackedStringArray, box: String, place: String, root: String) -> String:
-	var name := "world_%s" % str(j.path).validate_node_name().replace("/", "_")
+	var name := "world_%d" % j.get("number", 0)
 	out.append("var %s = Spawn(%s.Body { type = %s.BodyType.Static, position = %s }%s); // %s's world" % [name, box, box, place, _part(root), j.path])
 	return name
 
 
-static func _joint(j: Dictionary, out: PackedStringArray, box: String, names: Array, frames: Array, kind: String, settings: PackedStringArray, more: Array, root: String) -> void:
+static func _joint(j: Dictionary, out: PackedStringArray, box: String, names: Array, frames: Array, kind: String, settings: PackedStringArray, more: Array, root: String, over: String) -> void:
 	var parts := ["%s.Joint { a = %s, b = %s, %s, %s%s }" % [box, names[0], names[1], frames[0], frames[1], ", collideConnected = true" if j.joint.collide else ""],
 		"%s.%s" % [box, kind] if settings.is_empty() else "%s.%s { %s }" % [box, kind, ", ".join(settings)]] + more
-	out.append("Spawn(%s%s); // %s" % [", ".join(parts), _part(root), j.path])
+	if over == "":
+		out.append("Spawn(%s%s); // %s" % [", ".join(parts), _part(root), j.path])
+		return
+	var name := "joint_%d" % j.get("number", 0)
+	out.append("var %s = Spawn(%s); // %s" % [name, ", ".join(parts), j.path])
+	out.append("%s.SetParent(%s, false); // it goes with the node it's under" % [name, over])
 
 
 static func _part(root: String) -> String:
