@@ -39,7 +39,8 @@ static void place(const expr *e, change_seen *seen, void *with)
         if (local->kind == S_FOREACH) place(local->value, seen, with);
         return;
     }
-    anything(seen, with); // A caller's variable, a method's own fields, or what isn't known
+    // A caller's variable, a method's own fields, or what isn't known
+    seen(&(change){.anything = true, .param = e && e->kind == E_NAME && e->bind == BIND_PARAM ? e->param : NULL}, with);
 }
 
 // Whether a function is C, or calls it, and is handed the World to change, whole. Any other C changes what it's handed and
@@ -72,7 +73,7 @@ static void routine(const expr *e, const decl *m, change_seen *seen, void *with)
     if (m->is_mut_method) place(e->object, seen, with);
     for (int i = 0; i < m->params.count; i++) {
         const param *p = &m->params.items[i];
-        if ((p->mode == PARAM_READ && !p->is_out) || p->type.kind == TY_WORLD) continue;
+        if ((p->mode == PARAM_READ && !p->is_out) || p->type.kind == TY_WORLD || p->ref) continue; // (A name it only reads: refs.h)
         if (i < e->args.count) place(e->args.items[i], seen, with);
         else anything(seen, with);
     }

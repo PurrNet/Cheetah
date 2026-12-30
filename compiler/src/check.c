@@ -23,6 +23,7 @@
 #include "types.h"
 #include "indexing.h"
 #include "lines_first.h"
+#include "refs.h"
 #include "purity.h"
 #include "edits.h"
 #include "made.h"
@@ -3144,6 +3145,12 @@ static bool through_element(const expr *e)
     return false;
 }
 
+// One number of a vector or a color, which is where it says: `points[i].x`
+static bool one_number_of(const expr *e)
+{
+    return e->kind == E_MEMBER && !e->field && !e->property && (e->swizzle_len == 1 || e->object->type.kind == TY_COLOR);
+}
+
 // Whether a place that goes through an element is found by slots alone (gen_slot in codegen.c): through any number
 // of lists', maps' and arrays' indexes, and of fields of the structs they hold. Notes what the generated code needs
 // for it: each list's and map's helpers that find a slot, and a field's place in one.
@@ -3151,7 +3158,7 @@ static bool slots_reach(const checker *c, const expr *e)
 {
     for (const expr *at = e; through_element(at); at = at->object) {
         if (at->skin_operation) return false;
-        if (at->kind == E_MEMBER ? !at->field || at->object->type.kind != TY_STRUCT
+        if (at->kind == E_MEMBER ? !one_number_of(at) && (!at->field || at->object->type.kind != TY_STRUCT)
                                  : at->object->type.kind != TY_LIST && at->object->type.kind != TY_MAP && at->object->type.kind != TY_ARRAY) return false;
     }
     if (!builds(c->prog)) return true;
@@ -3191,31 +3198,13 @@ static bool method_in_place(const checker *c, const expr *receiver, const decl *
     return slots_reach(c, receiver);
 }
 
-// A list, a map or a set in a list's element, a map's value or an array's element, handed to a function that changes
-// it: `Shuffle(hands[i].cards)`, `Pop(byName[key].cards)`. Generated code hands over its slot (gen_routine_call), so
-// nothing the function has may move the element while it runs, or share what the element is in: no World, no Action,
-// nothing else to change, and nothing with lists inside but a plain list, map or set of values.
+// An element of a list, a map or an array, or a part of one, handed to a function that changes it: `Shuffle(hands[i].cards)`,
+// `Heal(units[i].hp)`, `Swap(row[a], row[b])`. Generated code hands over its slot (gen_routine_call). Where the function
+// makes the list grow meanwhile, the slot is where the element was, which nothing else uses until the code is done
+// (purr/heap.h): what C# and C++ say of their own references.
 static bool arg_in_place(const checker *c, const expr *arg, const decl *m)
 {
-    const type_kind kind = arg->type.kind;
-    if (kind != TY_LIST && kind != TY_MAP && kind != TY_SET) return false;
-    if (c->parallel || m->kind != DECL_FUNCTION || !m->body || m->owner || m->is_extern || m->is_async || m->is_virtual || m->is_override) return false;
-    int changed = 0;
-    for (int i = 0; i < m->params.count; i++) {
-        const param *p = &m->params.items[i];
-        const type_kind k = p->type.kind;
-        if (p->is_out || k == TY_WORLD || k == TY_ACTION || k == TY_QUERY || k == TY_COMPONENT || k == TY_SINGLETON) return false;
-        if (p->mode == PARAM_MUT) {
-            changed++;
-        } else if (k == TY_LIST || k == TY_MAP || k == TY_SET) {
-            for (int f = 0; f < p->type.decl->fields.count; f++) {
-                if (holds_list(p->type.decl->fields.items[f].type)) return false;
-            }
-        } else if (holds_list(p->type)) {
-            return false;
-        }
-    }
-    return changed == 1 && slots_reach(c, arg);
+    return !c->parallel && m->body && !m->is_extern && !m->is_async && slots_reach(c, arg);
 }
 
 // A field of a struct that's a list's element, a map's value or an array's
@@ -5608,7 +5597,7 @@ static bool check_out_param(checker *c, const decl *m, const param *p, expr *arg
         }
     } else if (arg->out_local) {
         // Its own, made here
-    } else if (through_element(arg)) {
+    } else if (through_element(arg) && !arg_in_place(c, arg, m)) {
         diag_error(arg->at, "an indexed element can't be an 'out' argument to '" STR_FMT "'", STR_ARG(m->name));
         diag_note("write 'out var value', then assign value to the element");
     } else if (through_swizzle(arg)) {
@@ -28650,6 +28639,7 @@ bool check(program *prog)
     // Which functions are pure, once what each one does through its calls is known, and with that, which of a front end's
     // own lines are as well before the line they stand in: they're statements from here on (lines_first.h)
     infer_purity(prog);
+    if (diag_error_count() == 0) settle_refs(prog); // ...and which of its names of places are more than a copy (refs.h)
     if (diag_error_count() == 0) lines_first(prog);
     for (int i = 0; i < prog->decls.count; i++) { // Once every function's effects are known
         decl *d = prog->decls.items[i];

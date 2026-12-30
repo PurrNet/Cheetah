@@ -449,6 +449,7 @@ typedef struct param {
     bool written; // The body assigns through it
     bool heap_written; // A function's: its code can change text, lists or grids through it (check.c, settle_heap_passes)
     bool c_passed;     // A function's: its code hands it, whole or in part, to C, itself or through other functions (settle_c_lends)
+    bool by_place; // What it's given is its caller's own, which another argument can be a part of (refs.h): handed by where it is
     bool c_indirect; // Internal CPU ABI: a proven read-only aggregate can borrow its caller's storage
     bool ownership; // `with ownership`, `without ownership`: by whether this machine's player owns the entity; no type, `type_at` is the word
     bool scene;     // `with scene Arena`, `without scene Arena`: by whether the entity is a loaded Arena's; no type, ...
@@ -518,6 +519,7 @@ typedef struct param {
     // the code runs, as it sees the match (blended, or as its event's tick left it)
     bool query_rows;
     struct param *query_source; // A nested binding or filter's containing query parameter
+    bool ref;    // `purr_ref Item from`, a front end's: another name of what it's handed, to read (refs.h)
     bool itself; // `in Unit from`, a Purr function's: the component itself, to read as it is all through (given_handed.inc)
     bool given; // One purrc made or a `given` clause wrote: every call passes it by itself (given.inc)
     bool given_refused; // ...that its code can't be given, which was said (given.inc)
@@ -1262,6 +1264,7 @@ typedef struct decl {
     // Async functions and handlers: they run as tasks, which can wait
     bool is_async;       // `async`
     bool is_worker;      // `local worker`: owned calculation, awaited by local tasks
+    bool gives_ref;      // `Item Best(Backpack self) purr_ref`, a front end's: what it returns is another name of a place (refs.h)
     bool uses_workers;   // Awaits a worker, directly or in an awaited task
     bool native_entry; // A synchronous call on the host's values, with no world (native_codegen.inc)
     bool embed_worker;   // `[Embed] local worker`: another program starts it too (purr/embed.h, purr_embed_work)
@@ -2064,6 +2067,8 @@ struct stmt {
     // S_VAR
     bool is_mut;
     bool loop_var; // Declared by a for: only its step changes it, unless it's mut
+    bool ref;      // `purr_ref Item best = items[i];`, a front end's: another name of the place, to read (refs.h)
+    struct stmt *ref_at; // S_FOREACH: where in its list it is, by a name of its own, which its steps read the list at
     bool read;     // Something reads it: its name is somewhere other than where an assignment writes
     bool assigned; // An assignment writes it, after its declaration
     struct entity_given *given; // A local that holds an entity: what it's given after its declaration, the last first

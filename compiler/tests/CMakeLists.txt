@@ -2088,6 +2088,7 @@ add_test(NAME purrc_handed_codegen
         -P "${CMAKE_CURRENT_SOURCE_DIR}/handed_codegen.cmake")
 purr_e2e_test(given_rows) # ...and a call for a row, by what its entity has
 purr_e2e_test(given_others) # ...and one inside a larger expression, in its turn there
+purr_e2e_test(named_places) # Other names of places, which a front end writes: what they read once those changed
 purr_e2e_test(given_tasks) # ...and a task started for another entity, of all it takes
 purr_e2e_test(query_local_fields) # Current attached local fields through read-only and mutable query bindings
 purr_e2e_test(event_containers) # Selectively retained container values in local event journals
