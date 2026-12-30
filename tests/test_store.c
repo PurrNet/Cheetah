@@ -4,6 +4,7 @@
 
 #include "purr/jobs.h"
 #include "purr/store.h"
+#include "purr/text.h"
 #include "purr_test.h"
 
 #if !defined(__wasm__)
@@ -539,4 +540,48 @@ PURR_TEST(store_rings_wait_for_growth_and_a_copy_waits_the_same)
         purr_store_free(&a.stores[s], s == 2u ? &slot_desc : &node_desc);
         purr_store_free(&b.stores[s], s == 2u ? &slot_desc : &node_desc);
     }
+}
+
+PURR_TEST(store_objects_of_the_confirmed_world)
+{
+    purr_store shown = {0}, confirmed = {0};
+    const uint32_t id = purr_store_alloc_owned(&shown, &slot_desc);
+    slot_set(&shown, id, 1, 20, 0.5f);
+    purr_store_copy(&confirmed, &shown, &slot_desc);
+    slot_set(&shown, id, 1, 30, 0.5f);
+
+    const uint32_t there = purr_store_confirmed(id);
+    PURR_CHECK(there != id && purr_store_same(there, id) && purr_store_same(there, there) && !purr_store_same(there, id + 1u));
+    PURR_CHECK(purr_store_confirmed(0u) == 0u && !purr_store_same(there, 0u) && purr_store_same(0u, 0u));
+    // Nothing of the world that's shown takes it for one of its own: not a read, not a write, not a count
+    PURR_CHECK(purr_store_read_at(&shown, 1u, 4u, there) == NULL && !purr_store_is_alive(&shown, &slot_desc, there));
+    PURR_CHECK(purr_store_write_at(&shown, &slot_desc, 1u, 4u, there) == NULL);
+    const uint64_t before = purr_store_hash(1u, &shown, &slot_desc);
+    purr_store_retain(&shown, &slot_desc, there);
+    purr_store_release(&shown, &slot_desc, there);
+    purr_store_release(&shown, &slot_desc, there);
+    PURR_CHECK(shown.zct_count == 0u && purr_store_hash(1u, &shown, &slot_desc) == before);
+    PURR_CHECK(!purr_store_add_ref_checked(&shown, &slot_desc, there));
+    PURR_CHECK(slot_count_of(&shown, id) == 30 && slot_count_of(&confirmed, there & ~PURR_STORE_CONFIRMED) == 20);
+    purr_store_free(&shown, &slot_desc);
+    purr_store_free(&confirmed, &slot_desc);
+}
+
+PURR_TEST(store_objects_of_a_value_are_numbered_once)
+{
+    const uint64_t mark = purr_scratch_mark();
+    purr_object_refs refs = {0};
+    PURR_CHECK(purr_object_refs_number(&refs, 0u, 7u) == 1u);
+    PURR_CHECK(purr_object_refs_number(&refs, 1u, 7u) == 2u); // Another type's
+    PURR_CHECK(purr_object_refs_number(&refs, 0u, 7u) == 1u && refs.count == 2u);
+    for (uint32_t i = 0; i < 5000u; i++) PURR_CHECK(purr_object_refs_number(&refs, 2u, i * 1024u + 1u) == i + 3u);
+    for (uint32_t i = 0; i < 5000u; i++) PURR_CHECK(purr_object_refs_number(&refs, 2u, i * 1024u + 1u) == i + 3u);
+    PURR_CHECK(refs.count == 5002u && refs.done == 0u && refs.items[0].store == 0u && refs.items[0].id == 7u);
+    PURR_CHECK(refs.items[5001].store == 2u && refs.items[5001].id == 4999u * 1024u + 1u);
+    PURR_CHECK(purr_object_refs_number(&refs, 0u, 7u) == 1u);
+
+    purr_object_refs read = {0};
+    for (uint32_t i = 0; i < 100u; i++) purr_object_refs_add(&read, i & 1u, i + 1u);
+    PURR_CHECK(read.count == 100u && read.items[99].store == 1u && read.items[99].id == 100u);
+    purr_scratch_reset(mark);
 }
