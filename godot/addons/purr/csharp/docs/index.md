@@ -22,6 +22,10 @@ joining. Then read [Simulated scripts](scripts.md).
 |---|---|
 | [Making your scripts simulated](porting.md) | Moving an ordinary Godot script or game into the match, and what each thing becomes |
 
+| Page | What it answers |
+|---|---|
+| [Telemetry](telemetry.md) | The anonymous usage data Cheetah sends, and how to turn it off |
+
 ## Simulated code
 
 | Page | What it answers |

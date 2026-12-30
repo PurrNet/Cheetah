@@ -117,6 +117,22 @@ void CheckStartAgain(class UPurrMatch* Match, class UWorld* World);
 void CheckShortcuts(class UPurrMatch* Match, class UWorld* World);
 void CheckLeftOut();
 
+/** What the plugin's telemetry sends, and where it sends nothing (PurrTelemetryTest.cpp). */
+void CheckTelemetry();
+
+/** Keeps the telemetry this process would have sent, for as long as it's there. */
+struct FPurrSent
+{
+	TArray<FString> Events;
+	FPurrSent();
+	~FPurrSent();
+	bool IsOnly(const TCHAR* Transport, int32 Players) const;
+
+private:
+	TFunction<bool()> Allowed;
+	TFunction<void(const FString&)> Send;
+};
+
 /** Packets beside the match: what one holds, who hears it, and Blueprint's nodes (PurrPacketsTest.cpp). */
 void CheckPackets(class UPurrMatch* Match, class UWorld* World);
 
