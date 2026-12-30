@@ -339,8 +339,7 @@ namespace PurrNet.Cheetah.CSharp
                     return "continue;";
                 // A coroutine's wait that is one line: `if (done) yield break;`, `while (busy) yield return null;`
                 case YieldStatementSyntax y when Yielded(y) is List<string> lines:
-                    return lines.Count == 1 && !lines[0].StartsWith("while", StringComparison.Ordinal)
-                        && (y.IsKind(SyntaxKind.YieldBreakStatement) || StoppedCheck() == null) ? lines[0] : null;
+                    return lines.Count == 1 && (y.IsKind(SyntaxKind.YieldBreakStatement) || StoppedCheck() == null) ? lines[0] : null;
             }
             return null;
         }

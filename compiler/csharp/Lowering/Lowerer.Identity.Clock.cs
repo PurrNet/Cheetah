@@ -162,11 +162,17 @@ namespace PurrNet.Cheetah.CSharp
                             Report(arguments[0], "PCS0508", $"Write `{type.Name}`'s test as a lambda of one expression: `yield return new {type.Name}(() => {(type.Name == "WaitUntil" ? "ready" : "busy")});`");
                             return null;
                         }
-                        // Unity tests at once and then every frame: so does the loop
+                        // Unity asks at once: where it's so already, the coroutine goes on a frame later and isn't asked
+                        // again. Else it asks every frame, and goes on in the one that says so
                         string condition = Condition(test);
-                        if (type.Name == "WaitUntil")
+                        if (type.Name == "WaitWhile")
                             condition = Strip(test) is IdentifierNameSyntax || Strip(test) is MemberAccessExpressionSyntax || Strip(test) is InvocationExpressionSyntax ? "!" + condition : "!(" + condition + ")";
-                        return new List<string> { "while (" + condition + ") " + OneTick };
+                        var asked = new List<string> { "if (" + condition + ") " + OneTick, "else while (true)", "{", "    " + OneTick };
+                        if (StoppedCheck() is string stopped)
+                            asked.Add("    " + stopped);
+                        asked.Add("    if (" + condition + ") break;");
+                        asked.Add("}");
+                        return asked;
                     }
                     case "WaitForSecondsRealtime" when arguments.Count == 1: // The ticks' own time, whatever the match's scale (Identity.TimeScale)
                         return new List<string> { "await Wait.UnscaledSeconds(" + Expression(arguments[0]) + ");" };
@@ -257,20 +263,7 @@ namespace PurrNet.Cheetah.CSharp
             // In a coroutine a name stops (Identity.Stops), each wait is followed by the test that ends it
             string stopped = y.IsKind(SyntaxKind.YieldBreakStatement) ? null : StoppedCheck();
             foreach (var line in lines)
-            {
-                // ...and a loop that tests each tick ends inside
-                if (stopped != null && line.StartsWith("while (", StringComparison.Ordinal) && line.EndsWith(") " + OneTick, StringComparison.Ordinal))
-                {
-                    Line(depth, line.Substring(0, line.Length - OneTick.Length - 1));
-                    Line(depth, "{");
-                    Line(depth + 1, OneTick);
-                    Line(depth + 1, stopped);
-                    Line(depth, "}");
-                    stopped = null;
-                    continue;
-                }
                 Line(depth, line);
-            }
             if (stopped != null)
                 Line(depth, stopped);
         }

@@ -3949,7 +3949,8 @@ endforeach()
 # a test of a reference with the read it guards made one look (identity-tested: each form with the entity there,
 # gone, and for a reference that names nothing), and properties whose `get` is a function handed what it reaches
 # (identity-getters: the reference, the Transform, another component, the clock, through a reference, on a row), and
-# later calls and coroutines cancelled and stopped by their names (identity-stops), and LINQ's chains as the loops
+# later calls and coroutines cancelled and stopped by their names (identity-stops), and what each kind of wait takes and
+# how far a coroutine stopped by its own code goes on (identity-waits), and LINQ's chains as the loops
 # they lower to (identity-chains), and .NET's lists, queues, stacks, sets, dictionaries and text
 # (identity-lists), and the small forms a script has (identity-small: a parameter assigned to, a struct's
 # constructor, an infinity kept and worked on, a log line with a format; identity-small-unity: a coroutine's
@@ -4000,7 +4001,7 @@ endforeach()
 # the Purr its test's C# must lower to, so no dotnet is needed, and it runs on every
 # platform the suites do.
 foreach(name IN ITEMS identity_messages identity_clock identity_coroutines identity_properties identity_nulls identity_math
-        identity_joins identity_tested identity_getters identity_stops identity_chains identity_linq_entities identity_lists
+        identity_joins identity_tested identity_getters identity_stops identity_waits identity_chains identity_linq_entities identity_lists
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
         identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given

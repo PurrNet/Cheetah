@@ -77,11 +77,26 @@ async event(Spawned) Fuse_OnSpawned(mut Fuse fuse)
     fuse.afterNull = fuse.age;
     await Wait.Steps(1);
     fuse.afterFixed = fuse.age;
-    while (!fuse.ready) await Wait.Ticks(1);
+    if (fuse.ready) await Wait.Ticks(1);
+    else while (true)
+    {
+        await Wait.Ticks(1);
+        if (fuse.ready) break;
+    }
     fuse.afterUntil = fuse.age;
-    while (!(fuse.ready && fuse.age > 0)) await Wait.Ticks(1);
+    if (fuse.ready && fuse.age > 0) await Wait.Ticks(1);
+    else while (true)
+    {
+        await Wait.Ticks(1);
+        if (fuse.ready && fuse.age > 0) break;
+    }
     fuse.afterTrue = fuse.age;
-    while (fuse.age < 23) await Wait.Ticks(1);
+    if (!(fuse.age < 23)) await Wait.Ticks(1);
+    else while (true)
+    {
+        await Wait.Ticks(1);
+        if (!(fuse.age < 23)) break;
+    }
     fuse.afterWhile = fuse.age;
     await Fuse_Pause(2);
     fuse.afterInner = fuse.age;

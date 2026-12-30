@@ -84,9 +84,9 @@ As in Unity, `StartCoroutine` runs the coroutine until its first `yield` inside 
 what it did; the rest runs after the tick's `[Simulate]` methods, as Unity's coroutines run after its
 `Update`s. A coroutine ends with its object.
 
-**The waits:** `yield return null` waits a tick, and `new WaitForFixedUpdate()` for the next physics step;
-`new WaitForSeconds(seconds)` waits in the match's time (whole ticks, and at least one, as Unity waits a frame at least); `new WaitUntil(() => ready)` and
-`new WaitWhile(() => busy)` test once a tick; `yield return Other();` runs another coroutine in this one and goes on
+**The waits**, each at least a tick, as Unity's take at least a frame: `yield return null` waits a tick, and `new WaitForFixedUpdate()` for the next physics step;
+`new WaitForSeconds(seconds)` waits in the match's time, in whole ticks; `new WaitUntil(() => ready)` and
+`new WaitWhile(() => busy)` test once a tick, and go on a tick later where that is so already; `yield return Other();` runs another coroutine in this one and goes on
 when it ends; `yield return routine;` waits for one started before (what `StartCoroutine` returned); `yield break`
 ends it. A `WaitForSeconds` can be kept: in a local, or in a field made with a constant
 (`readonly WaitForSeconds beat = new WaitForSeconds(0.5f);`). `new WaitForSecondsRealtime(seconds)` waits the ticks' own
