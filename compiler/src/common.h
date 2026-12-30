@@ -135,6 +135,8 @@ typedef void (*diag_sink)(void *user, diag_severity severity, loc at, const char
 
 // Forgets every source file and error, before compiling a program.
 void diag_reset(void);
+// ...before compiling the same files once more, for the same person: what was said of them isn't said again.
+void diag_reset_again(void);
 
 // With PURRC_TIMES set in the environment, says on stderr how long the phase
 // that just ended took (the time since the last call), under `what`; NULL

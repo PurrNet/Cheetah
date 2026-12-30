@@ -17,6 +17,7 @@
 #include "indexing.h"
 #include "bake.h"
 #include "lines_map.h"
+#include "names.h"
 #include "objects.h"
 #include "sharing.h"
 #include "graph.h"
@@ -544,12 +545,15 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
             helpers = (sb){0};
         }
     }
-    diag_reset();
+    if (opts->again) diag_reset_again();
+    else diag_reset();
     diag_phase(NULL);
     program *prog = program_new();
     prog->objects_proved = opts->objects == OBJECTS_PROVED;
     prog->objects = prog->objects_proved ? OBJECTS_VALUES : opts->objects;
     prog->marks = opts->marks;
+    prog->names = opts->names;
+    prog->of_objects = opts->objects || opts->sharing || opts->again;
     if (opts->object_marks && !(prog->marks = object_marks_read(opts->object_marks))) return false;
     prog->startup_name = opts->scene;
     compile_symbols(inputs, count, opts);
@@ -689,10 +693,14 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     if (!check(prog)) return false;
     if (opts->sharing) return true; // What it found is written, which is all that was asked for
     if (prog->objects_proved && opts->objects_to) object_marks_write(prog->objects_found, opts->objects_to);
-    if (prog->objects_found) { // Something is kept twice: the game again, with those places keeping objects
+    // Something is kept twice, a local is a name for a place, or a call changes an element that it may move: the game
+    // again, with those places keeping objects, those locals written as what they name, and those elements put back
+    if (prog->objects_found || (prog->names_found && prog->names_found->any) || prog->goes_around) {
         codegen_options again = *opts;
-        again.objects = OBJECTS_MARKED;
+        again.objects = prog->objects_found ? OBJECTS_MARKED : OBJECTS_VALUES;
         again.marks = prog->objects_found;
+        again.names = prog->names_found;
+        again.again = true;
         return compile_inputs_impl(inputs, count, &again, schedule);
     }
     for (int i = 0; i < prog->packed_constants.count; i++) vec_push(prog->assets, prog->packed_constants.items[i]);

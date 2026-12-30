@@ -463,12 +463,17 @@ static void sources_forget(void)
     source_count = 0;
 }
 
-void diag_reset(void)
+void diag_reset_again(void)
 {
     sources_forget();
     error_count = 0;
-    said_count = 0;
     muted = false;
+}
+
+void diag_reset(void)
+{
+    diag_reset_again();
+    said_count = 0;
 }
 
 // Whether this diagnostic was said already; remembers it if not.

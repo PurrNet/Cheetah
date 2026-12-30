@@ -6024,7 +6024,7 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
     int slot_arg = -1;
     for (int i = 0; i < e->args.count && i < m->params.count && !in_place; i++) {
         const type_kind k = m->params.items[i].type.kind;
-        if (m->params.items[i].mode != PARAM_MUT || m->params.items[i].is_out || (k != TY_LIST && k != TY_MAP && k != TY_SET)) continue;
+        if (m->params.items[i].mode != PARAM_MUT || m->params.items[i].is_out || (k != TY_LIST && k != TY_MAP && k != TY_SET && k != TY_STRUCT)) continue;
         if (is_slot(e->args.items[i])) slot_arg = i;
     }
     if (slot_arg >= 0) {
@@ -9363,15 +9363,18 @@ static void hoist_spawns(gen *g, expr *e)
 // A list method's loop (list_blocks.inc), and the value it leaves in a local of its own
 static void hoist_block(gen *g, const expr *e, const char *name)
 {
-    line(g, &g->c, "%s %s;", c_type(e->type), name);
+    const bool gives = e->type.kind != TY_VOID; // (A call that changes an element may give nothing: call_around)
+    if (gives) line(g, &g->c, "%s %s;", c_type(e->type), name);
     line(g, &g->c, "{");
     g->indent++;
     const int mark = task_mark(g);
     for (int i = 0; i < e->block->stmts.count; i++) gen_stmt(g, e->block->stmts.items[i]);
-    indent(g, &g->c);
-    sb_printf(&g->c, "%s = ", name);
-    gen_expr(g, &g->c, e->lhs);
-    sb_put(&g->c, ";\n");
+    if (gives) {
+        indent(g, &g->c);
+        sb_printf(&g->c, "%s = ", name);
+        gen_expr(g, &g->c, e->lhs);
+        sb_put(&g->c, ";\n");
+    }
     task_pop(g, mark);
     g->indent--;
     line(g, &g->c, "}");
@@ -11616,6 +11619,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
     case S_EXPR:
         if (task_start(s->value)) {
             gen_task_start(g, task_start(s->value));
+        } else if (s->value->kind == E_BLOCK && s->value->type.kind == TY_VOID) { // Written before it (hoist_block)
         } else if (s->value->call == CALL_EXPECTED) { // Said where the helper is called (untested.h)
         } else if (s->value->call == CALL_SEND) {
             gen_send(g, s->value);

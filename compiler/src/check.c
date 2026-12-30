@@ -29,6 +29,7 @@
 #include "repeats.h"
 #include "objects.h"
 #include "sharing.h"
+#include "names.h"
 #include "objects_flow.h"
 #include "host_words.h"
 #include "say.h"
@@ -74,6 +75,10 @@ typedef struct checker {
     const stmt *loop_var;     // Checking a for's step: the variable the for declared, which it may change
     int branch_depth;         // Inside a side of ?:, which may not run.
     VEC(stmt *) locals;       // S_VAR statements currently in scope.
+    const decl *names_for;    // The code `names` is of, once asked for
+    const struct names_code *names; // Its locals that are names for places (names_check.inc), or NULL
+    bool *names_gone;         // ...which of them have no variable, by number
+    int names_new;            // ...and how many locals the lines around them made
     VEC(int) scope_marks;
     const expr *write_root;   // Checking an assignment's target: the name it writes through, which that doesn't read
     VEC(stmt *) unused;       // Locals nothing read by the end of their scope, warned about once every body is checked
@@ -3198,13 +3203,28 @@ static bool element_in_place(const checker *c, const expr *receiver)
 
 static const attribute *attribute_named(const decl *d, const char *name);
 
+// Whether a list's element, a map's value or an array's element that a call of `m` changes is handed to it as a copy
+// that's put back once it returns (call_around). Only in a language with objects, where the line changes the element
+// itself: nothing else has it then, or the proof keeps it in the store. In Purr's own it's an error that says so.
+static bool goes_around(const checker *c, const expr *place, const decl *m)
+{
+    if (!c->prog->of_objects || c->parallel || m->is_async || m->fails_name.len || m->accessor) return false;
+    for (; place->kind == E_MEMBER || place->kind == E_INDEX; place = place->object) {
+        const type_kind of = place->object->type.kind;
+        if (place->kind == E_INDEX ? of != TY_LIST && of != TY_MAP && of != TY_ARRAY : !place->field || place->property || place->swizzle_len) return false;
+    }
+    return place->kind == E_NAME || place->kind == E_THIS;
+}
+
 // A `mut` method of an `[InPlace]` struct called on a list's element or a map's value, which it changes where it is:
-// `pools[key].Dequeue()`, `rooms[i].queue.Enqueue(x)`, as a container's own methods do (element_in_place). Generated
+// `pools[key].Dequeue()`, `rooms[i].queue.Enqueue(x)`, as a container's own methods do (element_in_place), and any
+// struct's in a language with objects. Generated
 // code hands the method the element's slot (gen_routine_call). A method that's handed a world, something else to change
 // or an Action could move the element while it runs, so the element is a copy to it as to any other struct's.
 static bool method_in_place(const checker *c, const expr *receiver, const decl *m)
 {
-    if (!m->owner || !attribute_named(m->owner, "InPlace") || m->is_extern || m->is_async) return false;
+    if (!m->owner || m->is_extern || m->is_async) return false;
+    if (!c->prog->of_objects && !attribute_named(m->owner, "InPlace")) return false;
     for (int i = 0; i < m->params.count; i++) {
         const param *p = &m->params.items[i];
         if (p->mode == PARAM_MUT || p->type.kind == TY_WORLD || p->type.kind == TY_ACTION || p->type.kind == TY_QUERY) return false;
@@ -3215,11 +3235,12 @@ static bool method_in_place(const checker *c, const expr *receiver, const decl *
 // A list, a map or a set in a list's element, a map's value or an array's element, handed to a function that changes
 // it: `Shuffle(hands[i].cards)`, `Pop(byName[key].cards)`. Generated code hands over its slot (gen_routine_call), so
 // nothing the function has may move the element while it runs, or share what the element is in: no World, no Action,
-// nothing else to change, and nothing with lists inside but a plain list, map or set of values.
+// nothing else to change, and nothing with lists inside but a plain list, map or set of values. In a language with
+// objects a struct is handed over so too: `Hit(units[i])`.
 static bool arg_in_place(const checker *c, const expr *arg, const decl *m)
 {
     const type_kind kind = arg->type.kind;
-    if (kind != TY_LIST && kind != TY_MAP && kind != TY_SET) return false;
+    if (kind != TY_LIST && kind != TY_MAP && kind != TY_SET && (kind != TY_STRUCT || !c->prog->of_objects)) return false;
     if (c->parallel || m->kind != DECL_FUNCTION || !m->body || m->owner || m->is_extern || m->is_async || m->is_virtual || m->is_override) return false;
     int changed = 0;
     for (int i = 0; i < m->params.count; i++) {
@@ -5693,7 +5714,7 @@ static void check_arg_types(checker *c, expr *e, decl *m)
                        STR_ARG(p->name), type_name(arg->type));
             note_conversion(p->type, arg->type);
         } else if (p->mode == PARAM_MUT) {
-            if (through_element(arg) && !arg_in_place(c, arg, m)) {
+            if (through_element(arg) && !arg_in_place(c, arg, m) && !(arg->around = goes_around(c, arg, m))) {
                 diag_error(arg->at, "an indexed element can't be a 'mut' argument to '" STR_FMT "'", STR_ARG(m->name));
                 if (c->fields_ordered && holds_long_array(arg->type)) { // Nothing takes one out to put it back
                     diag_note("pass what holds the element as 'mut', with its index, and change it there: "
@@ -10624,7 +10645,7 @@ static type check_method(checker *c, expr *e)
         return T_ERR;
     }
     if (names_snapped_field(c, e, obj)) return check_field_snap(c, e);
-    if ((c->prog->sharing || c->prog->objects) && str_eq_c(e->name, "Copy") && !e->args.count && !e->block
+    if (c->prog->of_objects && str_eq_c(e->name, "Copy") && !e->args.count && !e->block
         && (obj.kind == TY_LIST || obj.kind == TY_MAP || obj.kind == TY_SET || obj.kind == TY_ARRAY
             || (obj.kind == TY_STRUCT && !find_method(obj.decl, e->name)))) { // The value itself, which the front end says is a copy
         const loc at = e->at;
@@ -10739,7 +10760,8 @@ static type check_method(checker *c, expr *e)
                 for (int i = 0; i < c->calls.count; i++) if (c->calls.items[i].call == e) c->calls.items[i].to = m;
             }
         }
-        if (m->is_mut_method && !of_block_element(e->object) && through_element(e->object) && !method_in_place(c, e->object, m)) {
+        if (m->is_mut_method && !of_block_element(e->object) && through_element(e->object) && !method_in_place(c, e->object, m)
+            && !(e->object->around = goes_around(c, e->object, m))) {
             diag_error(e->at, "an indexed element is a copy, so the mut method '" STR_FMT "' can't change it in place", STR_ARG(m->name));
             diag_note("copy it, change it, and put it back: 'mut var e = items[i]; e." STR_FMT "(...); items[i] = e;'",
                       STR_ARG(m->name));
@@ -13250,6 +13272,7 @@ static type check_sort(checker *c, expr *e, const type list)
 }
 
 #include "list_blocks.inc"
+#include "names_check.inc"
 
 // items.Add(x), items.Contains(x), ...: a list's methods. Those that change it
 // need it to be a variable or field that can be changed.
@@ -13903,8 +13926,8 @@ static type check_expr_any_raw(checker *c, expr *e)
             e->object->object->type.decl->paths = true;
         }
         break;
-    case E_CALL: t = check_call(c, e); refuse_arg_names(e, t); break;
-    case E_METHOD: t = check_method(c, e); refuse_arg_names(e, t); break;
+    case E_CALL: t = check_call(c, e); refuse_arg_names(e, t); t = call_around(c, e, t); break;
+    case E_METHOD: t = check_method(c, e); refuse_arg_names(e, t); t = call_around(c, e, t); break;
     case E_LITERAL: t = check_literal(c, e); break;
     case E_BINARY: {
         const bool short_circuit = e->op == T_AND || e->op == T_OR;
@@ -17195,6 +17218,17 @@ static bool always_exits(const stmt *s)
 
 // switch (value) { case A: ... break; }: on an int or an enum, as in C#. Each
 // section ends with break or return; none runs into the next.
+// The lines of a block or of a switch's section, in order
+#define CHECK_LINES(c, lines)                                                                     \
+    for (int line = 0; line < (lines).count; line++) {                                            \
+        if ((c)->prog->names && !(lines).items[line]->named) {                                    \
+            stmts_of all = {(lines).items, (lines).count, (lines).cap};                           \
+            names_line(c, &all, line);                                                            \
+            (lines).items = all.items, (lines).count = all.count, (lines).cap = all.cap;          \
+        }                                                                                         \
+        check_stmt(c, (lines).items[line]);                                                       \
+    }
+
 static void check_switch(checker *c, stmt *s)
 {
     const type value = check_expr(c, s->cond);
@@ -17248,7 +17282,7 @@ static void check_switch(checker *c, stmt *s)
             vec_push(seen, number);
         }
         push_scope(c);
-        for (int k = 0; k < section->body.count; k++) check_stmt(c, section->body.items[k]);
+        CHECK_LINES(c, section->body);
         pop_scope(c);
         bool exits = false;
         for (int k = 0; k < section->body.count && !exits; k++) exits = always_exits(section->body.items[k]);
@@ -17498,7 +17532,7 @@ static void check_var(checker *c, stmt *s)
         }
     }
 
-    check_reserved(s->name, s->at);
+    if (!s->named) check_reserved(s->name, s->at);
     if (find_local(c, s->name) || find_param(c, s->name)) {
         diag_error(s->at, "'" STR_FMT "' is already declared", STR_ARG(s->name));
     }
@@ -17544,7 +17578,7 @@ static bool stands_alone(const expr *e)
         || call == CALL_SNAP || call == CALL_TASK || (call == CALL_TASKS && called->tasks_call == 2)
         || (call == CALL_SKINNED && (skinned_lookup(called->skin_operation)
             || skinned_changes_pose(called->skin_operation)))
-        || called->io_operation || (called->kind == E_BLOCK && str_eq_c(called->name, "RemoveAll"))
+        || called->io_operation || (called->kind == E_BLOCK && (called->around || str_eq_c(called->name, "RemoveAll")))
         || (call == CALL_LIST && !str_eq_c(called->name, "Contains") && !str_eq_c(called->name, "IndexOf"))
         || (call == CALL_MAP && !str_eq_c(called->name, "Has") && !str_eq_c(called->name, "Get"))
         || call == CALL_GRID || call == CALL_EXPECTED
@@ -17609,7 +17643,7 @@ static void check_stmt(checker *c, stmt *s)
     switch (s->kind) {
     case S_BLOCK:
         push_scope(c);
-        for (int i = 0; i < s->stmts.count; i++) check_stmt(c, s->stmts.items[i]);
+        CHECK_LINES(c, s->stmts);
         pop_scope(c);
         break;
     case S_IF: {
@@ -21247,6 +21281,7 @@ static void check_method_body(checker *c, decl *m)
     c->unit = m->unit;
     const int outs = c->outs;
     const int errors = diag_error_count();
+    if (c->prog->names) names_params(c, m->body);
     check_stmt(c, m->body);
     check_body_assigned(c, m, m->body, outs, errors);
     const type_kind ret = m->return_type.kind;
@@ -22681,6 +22716,7 @@ static void warn_unused_locals(checker *c)
     if (c->unused.count > 1) qsort(c->unused.items, (size_t)c->unused.count, sizeof(stmt *), unused_order);
     for (int i = 0; i < c->unused.count; i++) {
         const stmt *s = c->unused.items[i];
+        if (names_has(c->prog->names_found, s)) continue;
         diag_warning(s->name_at, "local '" STR_FMT "' is never used", STR_ARG(s->name));
         const expr *acts = acting_call(s->value);
         fix f = {.kind = FIX_UNUSED_LOCAL, .at = s->name_at, .local = s};
@@ -28722,7 +28758,7 @@ bool check(program *prog)
         if (runs_once_a_tick(d) || rows_function(d)) settle_row_loops(prog, d, d->body);
     }
     settle_row_callers(&c);
-    warn_unused_locals(&c); // Once it's known which calls draw and call C
+    if (!prog->objects_proved) warn_unused_locals(&c); // Once it's known which calls draw and call C
     warn_dropped_values(&c);
     settle_c_lends(&c);
     plan_loop_indexes(prog);
@@ -28736,7 +28772,11 @@ bool check(program *prog)
     infer_purity(prog);
     if (prog->sharing && diag_error_count() == 0 && !prog->asset_metadata_only) { // (From the code as written, too)
         settle_sharing(prog);
-        if (prog->objects_proved) prog->objects_found = objects_flow(prog);
+        if (prog->objects_proved) {
+            prog->names_found = names_find(prog);
+            prog->objects_found = objects_flow(prog);
+            warn_unused_locals(&c); // ...and which are names for a place that has what's set through them
+        }
     }
     if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {
         merge_edits(prog); // Neighbouring Edits of one entity's component too (edits.c), first: a merged call's local would part them

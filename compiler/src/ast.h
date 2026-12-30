@@ -1743,6 +1743,7 @@ struct expr {
     bool pure_seen;    // merge_repeats has been here: a node two places hold is gone through once
     bool of_value;     // E_LITERAL of a class's twin: its one value is a whole plain one, whose fields a new object takes
     bool taken;        // Out of what nobody else has a name for, once: an object for a place that keeps them (made_again)
+    bool around;       // What a call changes, in an element it may move: it's handed a copy, which is put back (call_around)
     bool copied;       // Written `a.Copy()`: the language makes a copy here, which for Purr's own values is `a` (sharing.h)
     prefab_instance *prefab;
     // A prefab as a value. A prefab's name where a Prefab or a Prefab<T> is
@@ -2070,6 +2071,7 @@ struct stmt {
     bool assigned; // An assignment writes it, after its declaration
     struct entity_given *given; // A local that holds an entity: what it's given after its declaration, the last first
     bool unused;   // Nothing reads it (a local a statement declares): the checker warns
+    bool named;    // Written with the places its names are for, or made for that (names_check.inc)
     bool typed;    // One of a list method's loop (list_blocks.inc): its type is known, and its name is checked there
     int errors_before; // The errors reported before it was declared: more by its scope's end hide uses
     // A local an `out` argument declares, `out var health`: it has no value of
@@ -2460,6 +2462,10 @@ typedef struct program {
     int objects;               // Whether the lists, maps and classes of the game's languages are objects in stores (objects_check.inc)
     const struct object_marks *marks; // ...and which places keep them (objects.h)
     bool objects_proved;       // Which are kept twice is to be found (sharing.h), and which places have to keep objects for that:
+    bool of_objects;           // Its languages have objects: what's written changes one where it is, in a list's element too
+    bool goes_around;          // A call changes an element by a copy put back, so the game is to be compiled again (names_check.inc)
+    const struct names *names; // Which locals are names for places, compiled as those (names.h): what the first compile found
+    const struct names *names_found; // ...and what this one did
     const struct object_marks *objects_found; // ...those, or NULL where the game is right with values alone (objects_flow.h)
     decl *object_box;          // ...PurrKept<T>, the box a collection is one in
     VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them

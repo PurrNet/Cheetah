@@ -73,6 +73,8 @@ typedef struct codegen_options {
     int objects;             // Every list, map and class of the game's languages is an object in a store: for comparisons.
     const char *object_marks; // ...or those of the places this file lists (object_marks_read)
     const struct object_marks *marks; // ...or these: what compiling it the first time found
+    const struct names *names; // ...and the locals that are names for places (names.h)
+    bool again; // It's that second time
     const char *objects_to;  // Where that is written, for tests: "-" for standard output
     const struct sharing_options *sharing; // If set, which places keep objects nobody else keeps is written there (sharing.h)
     bool no_cached;          // `cached` functions run every time they're called, remembering nothing: for comparisons.

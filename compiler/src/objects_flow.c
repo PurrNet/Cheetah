@@ -2,30 +2,11 @@
 #include "objects_flow.h"
 
 #include "find.h"
+#include "names.h"
 #include "sharing.h"
+#include "sharing_next.h"
 
 #include <string.h>
-
-// TEMP until T1's
-typedef struct looking { const sharing_found *found; const decl *code; const stmt *l; bool is; } looking;
-static void look(looking *k, loc at)
-{
-    int n; const sharing_turn *t = sharing_turns(k->found, k->code, at, &n);
-    for (int i = 0; i < n; i++) k->is |= t[i].kind != SHARING_TAKES && t[i].local.line == k->l->at.line && t[i].local.col == k->l->at.col && t[i].local.file == k->l->at.file;
-    const sharing_is is = sharing_binds(k->found, k->code, k->l, at);
-    k->is |= is == SHARING_NAME || is == SHARING_EITHER;
-}
-static void look_expr(const expr *e, void *with) { look(with, e->at); }
-static void look_stmt(const stmt *s, void *with) { look(with, s->at); }
-static bool sharing_follows(const sharing_found *found, const decl *code, const stmt *l)
-{
-    const sharing_is is = sharing_binds(found, code, l, l->at);
-    if (is == SHARING_NAME || is == SHARING_EITHER) return true;
-    looking k = {found, code, l, false};
-    if (code->body) each_in_stmt(code->body, &(each_in){look_expr, look_stmt, &k});
-    return k.is;
-}
-static bool sharing_param(const sharing_found *found, const decl *code, int index, int depth) { (void)found; (void)code; (void)index; (void)depth; return false; }
 
 // ---------------------------------------------------------------------------
 // Places and sets of them
@@ -744,9 +725,9 @@ static void keep_local(const stmt *l, void *with)
     if ((l->kind != S_VAR && l->kind != S_FOREACH) || l->query || !l->type.decl) return;
     ctx c = {in->f, in->d};
     const shape *s = local_shape(&c, l);
-    const bool follows = sharing_follows(in->f->prog->found, in->d, l);
+    const bool refused = names_refused(in->f->prog->names_found, in->d, l->at, l->name); // A name for a place, that can't be written as it
     for (int depth = 0; s && depth < 31; depth++, s = inside(s)) {
-        if (s->level >= 0 && ((follows && !depth) || sharing_local(in->f->prog->found, in->d, l, depth))) keep(in->f, s->level);
+        if (s->level >= 0 && ((refused && !depth) || sharing_local(in->f->prog->found, in->d, l, depth))) keep(in->f, s->level);
     }
 }
 
@@ -765,7 +746,8 @@ static void keep_code(flow *f, const decl *d, const stmt *body)
         const shape *s = i < 0 ? result_shape(f, d) : param_shape(f, d, i);
         while (goes_through(s)) s = s->in[0];
         for (int depth = 0; s && depth < 31; depth++, s = inside(s)) {
-            if (s->level >= 0 && sharing_param(f->prog->found, d, i, depth)) keep(f, s->level);
+            const bool refused = i >= 0 && !depth && names_refused(f->prog->names_found, d, d->params.items[i].at, d->params.items[i].name);
+            if (s->level >= 0 && (refused || sharing_param(f->prog->found, d, i, depth))) keep(f, s->level);
         }
     }
 }
@@ -779,6 +761,7 @@ object_marks *objects_flow(program *prog)
     bool any = false;
     for (int i = 0; i < f->levels.count && !any; i++) any = f->levels.items[i].kept;
     if (!any) return NULL;
+    int *groups = NULL; // A function's sets that go with what a call hands it, by number
     for (int round = 0; round < 1000; round++) {
         f->changed = false;
         for (int i = 0; i < prog->decls.count; i++) {
@@ -795,15 +778,15 @@ object_marks *objects_flow(program *prog)
             const level *own = &f->levels.items[first(f, p->own)];
             if (own->fixed || own->kept) join(f, p->own, p->theirs);
         }
+        if (f->changed) continue;
+        groups = arena_alloc((size_t)(f->codes.count + 1) * sizeof *groups);
+        for (int i = 0; i < f->levels.count; i++) {
+            level *const x = &f->levels.items[i];
+            if (x->up != i || x->fixed || x->kept || x->code < 0) continue;
+            if (groups[x->code] == OBJECT_GROUPS) keep(f, i); // More than there are numbers for: in the store for all, and what goes with them
+            else x->group = ++groups[x->code];
+        }
         if (!f->changed) break;
-    }
-    // A function's sets that go with what a call hands it, by number
-    int *const groups = arena_alloc((size_t)(f->codes.count + 1) * sizeof *groups);
-    for (int i = 0; i < f->levels.count; i++) {
-        level *const x = &f->levels.items[i];
-        if (x->up != i || x->fixed || x->kept || x->code < 0) continue;
-        if (groups[x->code] == OBJECT_GROUPS) x->kept = true; // (More than there are numbers for: in the store for all)
-        else x->group = ++groups[x->code];
     }
     object_marks *const marks = NEW(object_marks);
     for (int i = 0; i < f->levels.count; i++) {
