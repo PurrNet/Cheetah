@@ -1166,11 +1166,15 @@ static void shared_touch_stmt(const stmt *s, void *with)
 
 static void shared_check_local_access(const decl *d)
 {
-    if (!d || d->is_worker || (!d->is_local && !d->is_view)) return; // (A worker's are in stores of its own: gen_workers)
-    const comp_mask all = mask_or(d->shared_writes, mask_or(d->shared_allocs, d->shared_rcs));
+    const bool input = d && d->kind == DECL_INPUT; // Its code has no match to read either
+    if (!d || d->is_worker || (!d->is_local && !d->is_view && !input)) return; // (A worker's are in stores of its own: gen_workers)
+    const comp_mask all = mask_or(input ? d->shared_reads : mask_none(), mask_or(d->shared_writes, mask_or(d->shared_allocs, d->shared_rcs)));
     if (!mask_any(all)) return;
     shared_touch t = {.code = d};
-    if (d->body) each_in_stmt(d->body, &(each_in){.expr = shared_touch_expr, .stmt = shared_touch_stmt, .with = &t});
+    const stmt *const all_of[] = {d->body, input ? d->sanitize : NULL, input ? d->extrapolate : NULL};
+    for (int i = 0; i < 3 && !t.at; i++) {
+        if (all_of[i]) each_in_stmt(all_of[i], &(each_in){.expr = shared_touch_expr, .stmt = shared_touch_stmt, .with = &t});
+    }
     if (!t.at) t.what = all;
     int which = 0;
     while (which < shared_prog->shared_structs.count - 1 && !mask_has(t.what, which)) which++;
@@ -1181,7 +1185,7 @@ static void shared_check_local_access(const decl *d)
         return;
     }
     diag_error(at, "%s can't make or change the %s here: it's an object the match has in more than one place, which only its own code changes",
-               d->is_view ? "a view" : "local code", type_name((type){TY_STRUCT, (decl *)of}));
+               d->is_view ? "a view" : input ? "an input's code" : "local code", type_name((type){TY_STRUCT, (decl *)of}));
     diag_note("do it in a system, or where a command arrives. What only this machine has needs a component or a struct of its own");
 }
 
@@ -1641,6 +1645,10 @@ static void shared_effects(program *prog)
             code->shared_fields.count = 0;
             code->shared_unknown = false;
             if (code->body) shared_walk_stmt(code, code->body);
+            if (code->kind == DECL_INPUT) {
+                shared_walk_stmt(code, code->sanitize);
+                shared_walk_stmt(code, code->extrapolate);
+            }
         }
     }
     for (bool changed = true; changed;) {
