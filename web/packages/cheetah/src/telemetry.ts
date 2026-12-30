@@ -7,11 +7,12 @@ export interface Counts {
     /** Cheetah's version. */
     readonly version: string;
     readonly to: string;
-    /** The dev server's ID, whose page this is. "" for a built page, which has its browser's. */
+    /** The dev server's ID, whose page this is. "" for a built page, which has one of its own. */
     readonly installation: string;
 }
 
-const INSTALLATION = "purrnet_installation";
+/** A built page's ID, for as long as it's open: nothing is kept in a player's browser. */
+let visit = "";
 
 /** @internal Whether a browser may send at all, whatever the project says: one with no window or run by a program doesn't. */
 export function mayCount(browser: { readonly userAgent: string; readonly webdriver?: boolean }): boolean {
@@ -34,22 +35,11 @@ export async function countMatch(counts: Counts | null, transport: string, playe
         await fetch(counts.to, {
             method: "POST", headers: { "Content-Type": "application/json" }, credentials: "omit", referrerPolicy: "no-referrer", keepalive: true,
             body: JSON.stringify({
-                installation_id: counts.installation || installation(), event_type: "cheetah_connection", source: counts.installation ? "editor" : "build",
+                installation_id: counts.installation || (visit ||= crypto.randomUUID()), event_type: "cheetah_connection", source: counts.installation ? "editor" : "build",
                 metadata: { cheetah_version: counts.version, transport, player_count: players },
             }),
         });
     } catch {
         // Offline, or the page's own rules refuse it
     }
-}
-
-function installation(): string {
-    let id = "";
-    try {
-        id = localStorage.getItem(INSTALLATION) ?? "";
-        if (!id) localStorage.setItem(INSTALLATION, id = crypto.randomUUID());
-    } catch {
-        // A browser that keeps nothing for this page
-    }
-    return id || crypto.randomUUID();
 }

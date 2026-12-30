@@ -47,8 +47,7 @@ Each also says whether it came from the editor or a packaged game, and has two r
 
 :::web
 Each also says whether it came from the dev server or a built page, and has a random ID. Your own is made once on your machine. A
-player's is made by your game's page and kept in their browser's local storage, as `purrnet_installation`. Nothing in it says which
-project it is.
+player's page makes a new one each time it's opened, and keeps nothing in their browser. Nothing in it says which project it is.
 :::
 
 We never send names, room codes, file names, code or anything a player types. Our server doesn't store IP addresses with it.

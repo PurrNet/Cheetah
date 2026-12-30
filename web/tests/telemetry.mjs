@@ -58,9 +58,9 @@ try {
     assert.deepEqual(came[0], { line: 'POST /api/telemetry/event', type: 'application/json',
         is: { installation_id: id, event_type: 'cheetah_project_start', source: 'editor', metadata: { cheetah_version: version, vite_version: vite } } });
 
-    // A page's: the dev server's has its ID, a built one's its browser's, the same each time
-    const kept = new Map();
-    globalThis.localStorage = { getItem: name => kept.get(name) ?? null, setItem: (name, text) => kept.set(name, text) };
+    // A page's: the dev server's has its ID, a built one's its own for as long as it's open, and keeps nothing in the browser
+    const kept = [];
+    globalThis.localStorage = { getItem: name => { kept.push(name); return null; }, setItem: name => kept.push(name) };
     const dev = told({}, 'serve');
     assert.equal(dev.installation, id);
     const before = came.length;
@@ -74,7 +74,7 @@ try {
     assert.deepEqual(pages[0], { installation_id: id, event_type: 'cheetah_connection', source: 'editor', metadata: { cheetah_version: version, transport: 'Consensus', player_count: 3 } });
     assert.deepEqual([pages[1].source, pages[1].metadata.player_count, pages[1].installation_id], ['build', 2, pages[2].installation_id]);
     assert.notEqual(pages[1].installation_id, id);
-    globalThis.localStorage = { getItem() { throw Error('blocked'); } };
+    assert.deepEqual(kept, [], "nothing is kept in a player's browser");
     await countMatch({ ...built, to: 'http://127.0.0.1:1/' }, 'PurrLay', 2, { userAgent: shown }); // The game hears nothing of it
 } finally {
     site.close();
