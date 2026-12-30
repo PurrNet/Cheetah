@@ -929,7 +929,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (!ChainSource(chain.Source, sourceType))
                     return null;
                 // (`Enumerable.Range(a, n)` is a `for` of its own, ChainHeader)
-                source = RangeOf(chain.Source) != null ? null : Expression(chain.Source);
+                source = RangeOf(chain.Source) != null ? null : Listed(chain.Source);
                 element.Name = sourced("item");
             }
             foreach (var parameter in parameters)
