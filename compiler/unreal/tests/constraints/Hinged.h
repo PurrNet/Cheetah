@@ -75,7 +75,8 @@ public:
 	SIMULATE() void Look();
 };
 
-// A door that slides in a frame which stands 3 meters off: its motor is as strong as beside it
+// A door that slides in a frame which stands 3 meters off: its motor is as strong as beside it, and as strong on one that
+// stands still until it's opened
 UCLASS()
 class ASash : public ACargo
 {
@@ -84,12 +85,14 @@ public:
 	ASash();
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPhysicsConstraintComponent> Rail;
 	UPROPERTY() TObjectPtr<ACargo> Frame;
+	UPROPERTY() bool bOpens = false;
 	UPROPERTY() int32 Ticks = 0;
+	UPROPERTY() float From = 0;
 	UPROPERTY() float Farthest = 0;
 	SIMULATE() void Slide();
 };
 
-// A rope as an Actor of its own, which holds a crate to a hook until it's destroyed
+// A rope as an Actor of its own, which holds a crate to a hook until it's destroyed: in the very tick it's tied again, for one
 UCLASS()
 class ARope : public ASimulatedActor
 {
@@ -99,8 +102,10 @@ public:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPhysicsConstraintComponent> Hold;
 	UPROPERTY() TObjectPtr<ACargo> Hook;
 	UPROPERTY() TObjectPtr<ACargo> Crate;
+	UPROPERTY() bool bAgain = false;
 	UPROPERTY() int32 Ticks = 0;
 	SIMULATE() void Hang();
+	void Tie() { Hold->SetConstrainedComponents(Crate->Box, NAME_None, Hook->Box, NAME_None); }
 	ON(Destroyed) void Cut() { UE_LOG(LogTemp, Display, TEXT("rope: cut")); }
 };
 

@@ -2,6 +2,7 @@
 9 falls 0
 6 weighs 40
 7 weighs 40 under its middle
+asked for 1, and 18 are there. 17 weighs 20 under its middle
 8's far side goes at X=100.000 Y=100.000 Z=0.000
 6 weighs 1000 by its shapes
 14 at 75
@@ -19,6 +20,8 @@
 13 goes at 0 0 0, turning 0 0 0
 14 goes at 0 0 0, turning 0 0 0
 15 goes at 0 0 60, turning 0 0 0
+16 goes at 0 0 -572, turning 0 0 0
+17 goes at 0 0 -572, turning 0 0 0
 9 goes at 0 0 -49, turning 0 0 0
 10 goes at 0 0 -490, turning 0 0 0
 11 is blown at 75
