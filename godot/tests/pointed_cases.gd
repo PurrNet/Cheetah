@@ -166,20 +166,26 @@ func _flat_ones() -> void:
 		["localPosition = float3(3.0, 4.0, 0.0)", "node_1.SetParent(node_0); // where it is, under Gun", "spot = node_1", "other = node_2"])
 
 
-# A scene code makes: its nodes are put from its root
-func _made_scene() -> void:
-	var gun := _script("class_name CasePointedGun\n" + HOLDS)
-	var made := _node(Node3D.new(), "CasePointedGun", gun, [_at(_node(Marker3D.new(), "Spot", {}, []), 0, 2)])
-	made.get_node("Spot").owner = made
-	made.set("spot", made.get_node("Spot"))
+# A scene of its own, of a node and all under it
+func _saved(made: Node) -> Resource:
+	for under in made.find_children("*", "", true, false):
+		under.owner = made
 	var packed := PackedScene.new()
 	packed.pack(made)
 	var path := "res://tests/case_pointed%d.tscn" % cases
 	ResourceSaver.save(packed, path)
 	made.free()
+	return load(path)
+
+
+# A scene code makes: its nodes are put from its root
+func _made_scene() -> void:
+	var gun := _script("class_name CasePointedGun\n" + HOLDS)
+	var made := _node(Node3D.new(), "CasePointedGun", gun, [_at(_node(Marker3D.new(), "Spot", {}, []), 0, 2)])
+	made.set("spot", made.get_node("Spot"))
 	var s := _script("extends SimulatedIdentity\n\n@export var gun: PackedScene\n")
 	var maker := _node(Node3D.new(), "Maker", s, [])
-	maker.set("gun", load(path))
+	maker.set("gun", _saved(made))
 	s.text += TICKS + "\tvar one := gun.instantiate() as CasePointedGun\n\tone.position = Vector3.UP\n\tget_parent().add_child(one)\n"
 	_case("a marker in a scene code makes is under its root", _lower(_root([maker]), [gun, s]),
 		["var part_0 = Spawn(Transform { localPosition = float3(0.0, 2.0, 0.0)", "part_0.SetParent(root, false);", "Godot.Links.Put0(part_0) at root;"])
@@ -247,7 +253,7 @@ func _unplayed_settings() -> void:
 	_lower(_root([hero.call("Hero", {"axis_lock_linear_z": true, "floor_block_on_wall": false}), hero.call("Turns", {"axis_lock_angular_y": true}),
 		hero.call("Ship", {"motion_mode": CharacterBody3D.MOTION_MODE_FLOATING, "axis_lock_linear_x": true})]), [])
 	_says("a character's Axis Lock, in Floating too", ["PGD0092 Hero's Axis Lock and Block On Wall do nothing in the match.",
-		"PGD0092 Ship's Axis Lock does nothing in the match."])
+		"PGD0092 Ship's Axis Lock does nothing in the match. Set it back to Godot's default, and change its velocity in its script instead. To keep it in line, set that axis of its velocity to 0 and of its position back to the line, each tick before move_and_slide()."])
 	var body := func(node: Node, name: String) -> Node: return _node(node, name, {}, [_shape2d("Shape", CircleShape2D.new())])
 	for flat: bool in [false, true]:   # (one that's frozen, nothing moves in either)
 		var made := []
@@ -257,7 +263,7 @@ func _unplayed_settings() -> void:
 			rigid.freeze = name == "Frozen"
 			made.append(rigid)
 		_lower(_root(made, flat), [])
-		_says("a %s body's Custom Integrator" % ("2D" if flat else "3D"), ["PGD0092 Moon has Custom Integrator on, which does nothing in the match"])
+		_says("a %s body's Custom Integrator" % ("2D" if flat else "3D"), ["PGD0092 Moon has Custom Integrator on, which does nothing in the match: gravity and damping move it all the same. Turn it off, and if its script does those, set its Gravity Scale to 0 and its Damp Modes to Replace."])
 	var pin := func(name: String, softness: float) -> Node:
 		var joint := PinJoint2D.new()
 		joint.node_a = ^"../Hook"
@@ -283,6 +289,28 @@ func _top_level() -> void:
 		_case("%s: Top Level starts a node where its own place says" % d, _lower(_set_spot(root, "Cart", "Cart/Spot"), [s]),
 			["localPosition = float3(3.0, 0.0, 0.0)", "localPosition = float3(104.0, 0.0, 0.0)", "localPosition = float3(5.0, 0.0, 0.0)", "localPosition = float3(6.0, 0.0, 0.0)"])
 		_says("%s: ...and is said of one that goes along with another all the same" % d, ["PGD0092 Cart/Flag has Top Level on, which the match does for bodies only: there it goes along with Cart. "])
+		_lower(_root([node.call("Cart", s, 0.0, false, [node.call("Rack", {}, 10.0, true, [node.call("Flag", s, 3.0, false)])])], flat), [s])
+		_says("%s: ...and of a plain node between the two" % d, ["PGD0092 Cart/Rack has Top Level on, which the match does for bodies only: there Cart/Rack/Flag, which is under it, goes along with Cart. "])
+		_lower(node.call("Main", s, 0.0, false, [node.call("Flag", s, 3.0, true)]), [s])
+		_says("%s: ...and of one under a simulated root" % d, ["PGD0092 Flag has Top Level on, which the match does for bodies only: there it goes along with Main. Turn Top Level off, and give the scene a plain root, with both under that."])
+
+		# In a scene that code makes: its root goes along with what that adds it to, and a body begins from the root
+		var solid := func(kind: String, name: String) -> Node:
+			var body := _node(ClassDB.instantiate(kind + d), name, {}, [_shape2d("Shape", RectangleShape2D.new()) if flat else _shape("Shape", BoxShape3D.new())])
+			body.top_level = true
+			return body
+		var bullet := _script("class_name CasePointedBullet%s\n%s" % [d, s.text])
+		var made := func(scene: Node) -> void:
+			var makes := _script("extends SimulatedIdentity%s\n\n@export var scene: PackedScene\n" % ("2D" if flat else ""))
+			var gun: Node = node.call("Gun", makes, 0.0, false)
+			gun.set("scene", _saved(scene))
+			makes.text += TICKS + "\tvar one := scene.instantiate() as CasePointedBullet%s\n\tadd_child(one)\n" % d
+			_lower(_root([gun], flat), [bullet, s, makes])
+		made.call(node.call("Bullet", bullet, 7.0, true))
+		_says("%s: ...and of a made scene's root" % d, ["PGD0092 Bullet has Top Level on, which the match does for bodies only: there it goes along with the simulated node that code adds it to. "])
+		made.call(node.call("Bullet", bullet, 0.0, false, [node.call("Flag", s, 3.0, true), solid.call("StaticBody", "Wall"), solid.call("RigidBody", "Crate")]))
+		_says("%s: ...and of what is under it, a body too" % d, ["PGD0092 Flag has Top Level on, which the match does for bodies only: there it goes along with Bullet. ",
+			"PGD0092 Wall has Top Level on, which does nothing in the match in a scene that code makes: there it begins from where Bullet is put, ", "PGD0092 Crate has Top Level on, which does nothing "])
 
 
 func _animated() -> void:

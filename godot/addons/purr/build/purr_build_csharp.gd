@@ -639,6 +639,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 				PurrBuild.EditorThread.run(func() -> void:
 					var sroot := sp.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
 					if sroot != null:
+						sroot.set_meta(PurrBuild.MADE_BY_CODE, true)
 						var ident := _ident_of(sroot, by_path, by_name)
 						sdesc["class"] = str(ident.get("name", "")) if not ident.is_empty() else sroot.name
 						if sroot is Node2D:

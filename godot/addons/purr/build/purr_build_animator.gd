@@ -868,12 +868,10 @@ static func _fmt_model(model: Transform3D) -> String:
 
 
 static func _size_of(root: Node, node: Node3D) -> Vector3:
-	var size := Vector3.ONE
-	var at: Node = node
-	while at != null:
-		if at is Node3D:
-			size *= (at as Node3D).transform.basis.get_scale()
-		at = at.get_parent() if at != root else null
+	var size := node.transform.basis.get_scale()
+	while node != root and not node.top_level and node.get_parent() is Node3D:   # (as PurrBuild._world_of)
+		node = node.get_parent()
+		size *= node.transform.basis.get_scale()
 	return size
 
 

@@ -1099,6 +1099,9 @@ const MOVED_BY_TRACK := ["position", "rotation", "rotation_degrees", "quaternion
 	"global_position", "global_rotation", "global_rotation_degrees", "global_transform", "global_basis"]
 
 
+const MADE_BY_CODE := &"purr_made_by_code"   # on the root of a scene that is read as one code makes
+
+
 # What's said of a node with no script, which a field is set to, that is where only this machine has it: on a bone of a
 # skeleton the match doesn't play, or moved by an AnimationPlayer, itself or by a node between it and what its place is from
 # in the match, `d` its description: the bone it's on (PurrBuildAnimator.posed) or what it's under. It would stay where the
@@ -1137,9 +1140,7 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 		_warn(root, said)
 	if node is PinJoint2D and node.softness != 0.0 and not d.is_empty():
 		_warn(root, "%s's Softness does nothing in the match, where a pin is stiff. Set it to 0, or use a DampedSpringJoint2D." % root.get_path_to(node))
-	if d.get("parent", "") != "" and node.get("top_level"):   # (a body's is "": it has a place of its own, as in Godot)
-		_warn(root, "%s has Top Level on, which the match does for bodies only: there it goes along with %s. Turn Top Level off and move the node out from under %s." % [
-			root.get_path_to(node), d.parent, d.parent])
+	_unplayed_top_level(root, node, d)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
 	var path := str(root.get_path_to(node))
@@ -1147,7 +1148,7 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 	if path == ".":
 		path = str(node.name)
 	if (node is RigidBody3D or node is RigidBody2D) and node.custom_integrator and d.get("body", {}).get("type", "") == "Dynamic":
-		_warn(root, "%s has Custom Integrator on, which does nothing in the match: gravity and damping move it all the same. Turn it off, and set its Gravity Scale to 0 if its script has a gravity of its own." % path)
+		_warn(root, "%s has Custom Integrator on, which does nothing in the match: gravity and damping move it all the same. Turn it off, and if its script does those, set its Gravity Scale to 0 and its Damp Modes to Replace." % path)
 	if node is StaticBody3D and (node.constant_linear_velocity != Vector3.ZERO or node.constant_angular_velocity != Vector3.ZERO) \
 			or node is StaticBody2D and (node.constant_linear_velocity != Vector2.ZERO or node.constant_angular_velocity != 0.0):
 		_warn(root, "%s has a Constant Linear or Angular Velocity, which the match doesn't apply: what's on it stays put. Set it to 0 and put a SimulatedArea%s over it: keep what enters and leaves that in a list, and push each from its tick." % [path, dim])
@@ -1158,8 +1159,9 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 		var left_out := _unplayed_of_character(node)
 		if not left_out.is_empty():
 			var one := left_out.size() == 1
-			_warn(root, "%s's %s nothing in the match. Set %s back to Godot's default, and change its velocity in its script instead." % [path,
-				left_out[0] + " does" if one else ", ".join(left_out.slice(0, -1)) + " and " + left_out[-1] + " do", "it" if one else "each"])
+			_warn(root, "%s's %s nothing in the match. Set %s back to Godot's default, and change its velocity in its script instead.%s" % [path,
+				left_out[0] + " does" if one else ", ".join(left_out.slice(0, -1)) + " and " + left_out[-1] + " do", "it" if one else "each",
+				" To keep it in line, set that axis of its velocity to 0 and of its position back to the line, each tick before move_and_slide()." if "Axis Lock" in left_out else ""])
 	if d.is_empty() or d.has("bone") or not d.get("body", {}).get("type", "") in ["Static", "Kinematic", "Area"]:
 		return
 	var moved := _animations_move(root)
@@ -1177,6 +1179,37 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 		if at == root or at.get("top_level"):
 			return
 		at = at.get_parent()
+
+
+# Top Level, on a node or on one that it's under, which in Godot leaves it where its own place says. In the match that's so of
+# the bodies of a scene it opens. Any other node goes along with the one it's under there, and in a scene that code makes a
+# body begins from where the root is put
+func _unplayed_top_level(root: Node, node: Node, d: Dictionary) -> void:
+	if d.is_empty() or d.has("joint") or d.has("wheel"):
+		return
+	var made := root.has_meta(MADE_BY_CODE)
+	var body: bool = d.get("body", {}).get("type", "") != ""
+	var top := node
+	while top != root and not top.get("top_level"):
+		top = top.get_parent()
+	if not top.get("top_level") or top == root and (node != root or body or not made):
+		return
+	var said := "%s has Top Level on, which" % (root.name if top == root else str(root.get_path_to(top)))
+	if top == root:
+		_warn(root, said + " the match does for bodies only: there it goes along with the simulated node that code adds it to. Turn Top Level off, and add it to a node that isn't simulated.")
+		return
+	var it := "it" if top == node else "%s, which is under it," % root.get_path_to(node)
+	var short := "it" if top == node else str(node.name)
+	if body:
+		if made and d.get("carried", "") == "":
+			_warn(root, said + " does nothing in the match in a scene that code makes: there %s begins from where %s is put, not where its own place says. Turn Top Level off, and place %s in code." % [it, root.name, short])
+		return
+	var above: Node = root.get_node(NodePath(d.parent)) if d.get("parent", "") != "" else root if made else null
+	if above == null or not above.is_ancestor_of(top):   # (or both go with it)
+		return
+	var out := "move %s out from under %s" % [short, root.get_path_to(above)] if above != root \
+		else "make %s a scene of its own, which code adds beside %s" % [short, root.name] if made else "give the scene a plain root, with both under that"
+	_warn(root, said + " the match does for bodies only: there %s goes along with %s. Turn Top Level off, and %s." % [it, root.name if above == root else str(root.get_path_to(above)), out])
 
 
 # A character's settings that aren't Godot's defaults and that the match moves it without. In Floating only Axis Lock counts
@@ -1265,6 +1298,7 @@ func _scene_root(path: String, simulated: Dictionary) -> Dictionary:
 
 func _described_root(packed: PackedScene, path: String, simulated: Dictionary) -> Dictionary:
 	var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+	root.set_meta(MADE_BY_CODE, true)
 	if _is_component_node(root, simulated):
 		_stray_component(root, root)
 	var d := describe(root, root, simulated)
