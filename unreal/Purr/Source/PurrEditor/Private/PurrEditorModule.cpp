@@ -20,6 +20,7 @@
 #include "PurrMakeSimulated.h"
 #include "PurrMessages.h"
 #include "PurrModule.h"
+#include "PurrObstacles.h"
 #include "PurrOptimizedPlay.h"
 #include "PurrPackage.h"
 #include "PurrPlayerSpawner.h"
@@ -71,6 +72,7 @@ public:
 		UPurrMatch::Starting = [this](UPurrMatch& Match, bool bAlone) { Starts(Match, bAlone); };
 		UPurrMatch::LocalServer = IsRunningCommandlet() ? nullptr : &LocalServer;
 		FEditorDelegates::PrePIEEnded.AddRaw(this, &FPurrEditorModule::Ending);
+		Edited = FCoreUObjectDelegates::OnObjectPropertyChanged.AddStatic(&FPurrObstacles::Edited);
 		Reload.OnBuilt = [this] { Built(); };
 		UPurrMatch::Edits = IsRunningCommandlet() ? nullptr : &Edits;
 		if (!IsRunningCommandlet())
@@ -114,6 +116,7 @@ public:
 				FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(Tab);
 			}
 		}
+		FCoreUObjectDelegates::OnObjectPropertyChanged.Remove(Edited);
 		FCoreUObjectDelegates::OnObjectPropertyChanged.RemoveAll(this);
 		USelection::SelectionChangedEvent.RemoveAll(this);
 		FTSTicker::RemoveTicker(Greys);
@@ -429,6 +432,7 @@ private:
 
 	const FName Category = "PurrNetCheetah"; // Of Place Actors
 	FTSTicker::FDelegateHandle Ticker, Greys;
+	FDelegateHandle Edited;
 	int32 Greyed = 0; // As FollowGreyed last found it
 	FProgressNotificationHandle Bar;
 	bool bBegan = false;

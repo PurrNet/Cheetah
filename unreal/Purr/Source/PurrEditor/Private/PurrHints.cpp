@@ -15,12 +15,14 @@
 #include "IDetailCustomization.h"
 #include "ISceneOutlinerColumn.h"
 #include "Modules/ModuleManager.h"
+#include "NavModifierComponent.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PropertyEditorModule.h"
 #include "PurrAnimator.h"
 #include "PurrBodies.h"
 #include "PurrBody.h"
 #include "PurrCharacterMovement.h"
+#include "PurrCuts.h"
 #include "PurrEditorSettings.h"
 #include "PurrJoints.h"
 #include "PurrWheel.h"
@@ -94,6 +96,11 @@ namespace
 					Why = TEXT("a joint of the match's");
 				}
 			}
+			else if (Out.bSimulated && Part->IsA<UNavModifierComponent>())
+			{
+				Is = EPurrHint::Simulated;
+				Why = TEXT("it changes the match's NavMeshes where its Actor's collision is");
+			}
 			else if (Out.bSimulated && Part->IsA<UMovementComponent>())
 			{
 				Notes.Add(TEXT("it moves this machine's copy alone, which the match puts back. Move the Actor in a simulated graph or a SIMULATE() method, or with a Purr Character Movement"));
@@ -104,6 +111,11 @@ namespace
 				{
 					Is = EPurrHint::Simulated;
 					Why = Out.bSimulated ? TEXT("its collision is the match's") : TEXT("scenery: the match's bodies meet it");
+				}
+				if (Out.bSimulated && Purr::CutsAs(*Shape) == Purr::ECut::Modifier)
+				{
+					Is = EPurrHint::Simulated;
+					Why += Why.IsEmpty() ? TEXT("it's in the way of the match's agents") : TEXT(", and it's in the way of the match's agents");
 				}
 				if (Shape->BodyInstance.bSimulatePhysics && !Body)
 				{
