@@ -2092,6 +2092,7 @@ purr_e2e_test(given_tasks) # ...and a task started for another entity, of all it
 purr_e2e_test(given_overloads) # ...and where only another function of the name needs something
 purr_e2e_test(given_between) # ...or one that a function in between calls
 purr_e2e_test(given_outs) # ...and what a call at an entity makes with an `out`, where there is none too
+purr_e2e_test(given_fails) # ...and one there of a function that fails
 purr_e2e_test(query_local_fields) # Current attached local fields through read-only and mutable query bindings
 purr_e2e_test(event_containers) # Selectively retained container values in local event journals
 if(PURR_PLATFORM)

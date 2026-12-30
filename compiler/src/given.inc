@@ -1093,6 +1093,10 @@ static decl *given_wrapper(given_walk *w, given_code *to, const expr *mark, cons
     made->body = given_new_stmt(S_BLOCK, fn->at);
     stmt *run = given_new_stmt(nothing && !fn->is_async ? S_EXPR : S_RETURN, fn->at);
     run->value = call;
+    if (fn->fails_name.len) { // It fails as that does
+        run->value = given_new(E_TRY, fn->at);
+        run->value->lhs = call;
+    }
     vec_push(made->body->stmts, run);
     vec_push(fn->given_wrappers, made);
     made->given_made = true;
@@ -2056,8 +2060,9 @@ static stmt *given_stmt(given_walk *w, stmt *s)
     case S_EXPR:
     case S_RETURN: {
         expr *call = s->value;
+        if (call && call->kind == E_TRY && given_in(call->lhs)->entity) call = call->lhs; // Its error is the code's own
         const bool calls = call && (call->kind == E_CALL || call->kind == E_METHOD);
-        const given_opened cases = calls && s->kind == S_EXPR ? given_cases_at(w, call) : (given_opened){0};
+        const given_opened cases = calls && s->kind == S_EXPR && call == s->value ? given_cases_at(w, call) : (given_opened){0};
         if (cases.count) { // if (Has<C>(row.entity)) F(...) at row.entity; else ...
             stmt *all = NULL;
             for (int i = cases.count - 1; i >= 0; i--) {
