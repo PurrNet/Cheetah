@@ -19,19 +19,19 @@ component Gate
 [Tick]
 system Gate_make(Gate gate, mut World world)
 {
-    mut Gate first = Godot.Scenes.Gate(0, out var first__position, out var first__rotation);
+    mut Gate first = GodotScenes.Gate(0, out var first__position, out var first__rotation);
     first.age = gate.shots;
     _ = Gate_bump(1) > 0;
-    mut Entity<Gate> first__ent = Entity<Gate>(Godot.Scenes.SpawnGate(0, first__position, first__rotation, first, false, default));
+    mut Entity<Gate> first__ent = Entity<Gate>(GodotScenes.SpawnGate(0, first__position, first__rotation, first, false, default));
     world.Edit<Gate>(first__ent, edited) { edited.age += Gate_bump(2); }
-    Gate next = Godot.Scenes.Gate(0, out var next__position, out var next__rotation);
+    Gate next = GodotScenes.Gate(0, out var next__position, out var next__rotation);
     _ = Gate_bump(3) > 0;
-    Godot.Scenes.SpawnGate(0, next__position, next__rotation, next, false, default);
-    Gate last = Godot.Scenes.Gate(0, out var last__position, out var last__rotation);
+    GodotScenes.SpawnGate(0, next__position, next__rotation, next, false, default);
+    Gate last = GodotScenes.Gate(0, out var last__position, out var last__rotation);
     mut bool first__35_34 = Gate_bump(4) > 0;
     _ = first__35_34;
     _ = Gate_pick(5);
-    Godot.Scenes.SpawnGate(0, last__position, last__rotation, last, false, default);
+    GodotScenes.SpawnGate(0, last__position, last__rotation, last, false, default);
 }
 
 [Tick]
@@ -187,7 +187,7 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
-namespace Godot.Scenes
+namespace GodotScenes
 {
     Gate Gate(int scene, out float3 position, out quaternion rotation)
     {
@@ -205,7 +205,7 @@ namespace Godot.Scenes
     {
         if (scene == 0)
         {
-            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 0 });
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Owner { player = owner });
             return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
         }
         Debug.Log($"Purr: no scene with a Gate at its root is number {scene}: set the PackedScene in the Inspector");

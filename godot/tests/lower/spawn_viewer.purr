@@ -9,9 +9,9 @@ component Watched
 }
 
 [Each]
-event(PlayerJoined e) Watched__on_joined(with Watched, World world)
+event(PlayerJoined e) Watched__on_joined(with Watched, mut World world)
 {
-    Watched body = Godot.Scenes.Watched(0, out var body__position, out var body__rotation);
+    Watched body = GodotScenes.Watched(0, out var body__position, out var body__rotation);
     mut Chunks.Viewer body__viewer = default;
     mut bool body__viewered = false;
     if (e.player != PlayerID(0))
@@ -19,16 +19,18 @@ event(PlayerJoined e) Watched__on_joined(with Watched, World world)
         body__viewer = Chunks.Viewer { player = e.player, radius = int3(2, 1, 2) };
         body__viewered = true;
     }
-    var body__ent = Godot.Scenes.SpawnWatchedUnder(this, 0, body__position, body__rotation, body, false, default);
+    var body__ent = GodotScenes.SpawnWatched(0, body__position, body__rotation, body, false, default);
+    Godot.PutUnder(world, body__ent, this);
     if (body__viewered) body__ent.Add(body__viewer);
-    Watched other = Godot.Scenes.Watched(0, out var other__position, out var other__rotation);
+    Watched other = GodotScenes.Watched(0, out var other__position, out var other__rotation);
     mut VisibilityGroup other__group = default;
     mut bool other__grouped = false;
     mut Chunks.Viewer other__viewer = default;
     mut bool other__viewered = false;
     if (e.player == PlayerID(1))
     {
-        var other__ent = Godot.Scenes.SpawnWatchedUnder(this, 0, other__position, other__rotation, other, false, default);
+        var other__ent = GodotScenes.SpawnWatched(0, other__position, other__rotation, other, false, default);
+        Godot.PutUnder(world, other__ent, this);
         if (other__grouped) other__ent.PatchVisibility(Visibility { group = other__group });
         if (other__viewered) other__ent.Add(other__viewer);
     }
@@ -38,12 +40,14 @@ event(PlayerJoined e) Watched__on_joined(with Watched, World world)
         other__viewered = true;
         other__group = Visibility.CreateGroup(Audience.Only(e.player));
         other__grouped = true;
-        var other__ent = Godot.Scenes.SpawnWatchedUnder(this, 0, other__position, other__rotation, other, false, default);
+        var other__ent = GodotScenes.SpawnWatched(0, other__position, other__rotation, other, false, default);
+        Godot.PutUnder(world, other__ent, this);
         if (other__grouped) other__ent.PatchVisibility(Visibility { group = other__group });
         if (other__viewered) other__ent.Add(other__viewer);
     }
-    Watched third = Godot.Scenes.Watched(0, out var third__position, out var third__rotation);
-    var third__ent = Entity<Watched>(Godot.Scenes.SpawnWatchedUnder(this, 0, third__position, third__rotation, third, false, default));
+    Watched third = GodotScenes.Watched(0, out var third__position, out var third__rotation);
+    var third__ent = Entity<Watched>(GodotScenes.SpawnWatched(0, third__position, third__rotation, third, false, default));
+    Godot.PutUnder(world, third__ent, this);
     third__ent.Add(Chunks.Viewer { player = e.player });
 }
 
@@ -52,7 +56,7 @@ event(EarlySpawned) FillMain(with Main)
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
-namespace Godot.Scenes
+namespace GodotScenes
 {
     Watched Watched(int scene, out float3 position, out quaternion rotation)
     {
@@ -70,22 +74,11 @@ namespace Godot.Scenes
     {
         if (scene == 0)
         {
-            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 0 });
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Owner { player = owner });
             return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
         }
         Debug.Log($"Purr: no scene with a Watched at its root is number {scene}: set the PackedScene in the Inspector");
         return default;
-    }
-    // Under another node, where that has it
-    Entity SpawnWatchedUnder(Entity above, int scene, float3 position, quaternion rotation, Watched value, bool owned, PlayerID owner) given (World world)
-    {
-        if (scene == 0)
-        {
-            var node = SpawnWatched(scene, position, rotation, value, owned, owner);
-            if (world.Has<Transform>(above)) node.SetParent(above, false);
-            return node;
-        }
-        return SpawnWatched(scene, position, rotation, value, owned, owner);
     }
 }
 

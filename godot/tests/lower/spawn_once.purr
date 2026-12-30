@@ -44,9 +44,9 @@ system SpawnOnce__chosen(mut SpawnOnce spawnOnce, mut World world)
     SpawnOnce other = GodotScenes.SpawnOnce(0, out var other__position, out var other__rotation);
     var other__ent = Entity<SpawnOnce>(GodotScenes.SpawnSpawnOnce(0, other__position, other__rotation, other, false, default));
     spawnOnce.kept = other__ent;
-    var other__above = SpawnOnce_choose();
-    _ = SpawnOnce_flag();
-    Godot.PutUnder(world, other__ent, other__above);
+    mut bool first__32_28 = SpawnOnce_flag();
+    _ = first__32_28;
+    Godot.PutUnder(world, other__ent, SpawnOnce_choose());
 }
 
 [Tick]
@@ -56,8 +56,9 @@ system SpawnOnce__beside(SpawnOnce spawnOnce, mut World world)
     var made__ent = GodotScenes.SpawnSpawnOnce(0, made__position, made__rotation, made, false, default);
     Godot.PutBeside(world, made__ent, spawnOnce.kept);
     SpawnOnce other = GodotScenes.SpawnOnce(0, out var other__position, out var other__rotation);
+    mut bool first__40_30 = SpawnOnce_flag();
+    _ = first__40_30;
     var other__above = SpawnOnce_choose();
-    _ = SpawnOnce_flag();
     var other__ent = GodotScenes.SpawnSpawnOnce(0, other__position, other__rotation, other, false, default);
     Godot.PutBeside(world, other__ent, other__above);
     SpawnCrate crate = GodotScenes.SpawnCrate(1, out var crate__position, out var crate__rotation);

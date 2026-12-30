@@ -483,7 +483,8 @@ func _block(stmts: Array, depth: int) -> Array:
 					_from_zero[s.name] = true
 				if type != "":
 					local_raw_types[s.name] = type
-				var rhs := " = default" if s.value == null else ""   # (Godot's own first value of its type)
+				# (Godot's own first value of its type)
+				var rhs := "" if s.value != null else " = -1" if t == "PackedScene" else " = default"
 				if r[0] != "":
 					if t == "PlayerID" and r[1] == "int":
 						rhs = " = " + _as_player_id(r)
@@ -2006,7 +2007,7 @@ func _match(s: Dictionary, pad: String, depth: int, out: Array) -> void:
 	var changes: int = 0 if late == "" else lower.order.changed_by(s.branches.map(func(b: Dictionary): return b.guard), fname).get(late, 0)
 	if s.subject.k != "name" or changes != 0 and not (PurrLower.by_reference(subject[1]) and changes & PurrLowerOrder.EDITED != 0):
 		var t: String = subject[1]
-		if t == "" or (t != "PlayerID" and not TYPES.has(t) and not t.begins_with("Entity") and not t.begins_with("Enum:") and not t.begins_with("Array[")):
+		if t == "" or (t not in ["PlayerID", "PackedScene"] and not TYPES.has(t) and not t.begins_with("Entity") and not t.begins_with("Enum:") and not t.begins_with("Array[")):
 			err(s.subject, "PGD0041", "`match` can't use this %s. Use an int, float, bool, vector, enum or node." % (t if t != "" else "value of unknown type"))
 			return
 		value = "matched_%d" % s.line
@@ -2159,6 +2160,8 @@ func _pattern_test(p: Dictionary, value: String, type: String, binds: Dictionary
 		return ["%s == %s" % [_as_player_id([value, "int"]), r[0]]]
 	if type.begins_with("Entity") and r[1] == "Null":
 		return ["!" + _exists(value)]
+	if type == "PackedScene":
+		r = _maybe_no_scene(r)
 	if type.begins_with("Enum:") and r[1] == "int":
 		return ["%s == %s(%s)" % [value, lower.purr_of_ctx(type), r[0]]]
 	if type == "int" and r[1].begins_with("Enum:"):
@@ -2959,6 +2962,8 @@ static func _count(r: Array, beside: String) -> Array:
 # A value as a place of the type `type` keeps it, with what Godot changes on the way: an enum's as a number where that's
 # an int or a float, an int as the enum's where it's one, a float cut to an int
 func _kept_as(r: Array, type: String) -> String:
+	if type == "PackedScene":
+		r = _maybe_no_scene(r)
 	if r[0] == "" or r[1] == type:
 		return r[0]
 	if _unlike(r[1], type) and not _now.is_empty():
@@ -2974,6 +2979,11 @@ func _kept_as(r: Array, type: String) -> String:
 	if type in ["Vector2i", "Vector3i", "Vector4i"] and r[1] == type.trim_suffix("i") or type in ["Vector2", "Vector3", "Vector4"] and r[1] == type + "i":
 		return "%s(%s)" % [lower.purr_of_ctx(type), r[0]]
 	return r[0]
+
+
+# `null` where a scene goes: a scene is its number, from 0 on, and -1 is none
+static func _maybe_no_scene(r: Array) -> Array:
+	return ["-1", "PackedScene"] if r[1] == "Null" else r
 
 
 # Whether a value of the one type is never one of the other. Godot finds that out as the line runs where a type isn't
@@ -3000,6 +3010,8 @@ static func _sort_of(type: String) -> String:
 # `x as int`: what `int(x)` gives. Godot refuses the ones a type can't be made from
 func _made_as(e: Dictionary, r: Array, type: String) -> Array:
 	var held := lower._ctx_type(type, _ctx_cls())
+	if held == "PackedScene":
+		r = _maybe_no_scene(r)
 	if r[1] == "Null" or held == r[1] or (held.begins_with("Array") and r[1] == "EmptyArray") or (held.begins_with("Dictionary") and r[1] == "EmptyDictionary"):
 		return [r[0], held]
 	var numbers := ["bool", "int", "float"]
@@ -3245,6 +3257,9 @@ func _expr(e: Dictionary, target := false) -> Array:
 			var b := expr(e.b)
 			if a[1] == "Null" and b[1].begins_with("Entity"):   # `null if x else y`: a node, or none
 				a[1] = b[1]
+			if "PackedScene" in [a[1], b[1]]:
+				a = _maybe_no_scene(a)
+				b = _maybe_no_scene(b)
 			if e.has("data"):   # an object, or null: a local given the one or the other
 				a[1] = e.data
 				lower.purr_of_ctx(a[1])
@@ -3583,12 +3598,9 @@ func _binary(e: Dictionary) -> Array:
 		var joined := _kept_ahead(e, l[0], l[1], "joined")
 		_join_ahead(e, joined, l[1], r)
 		return [joined, l[1]]
-	# PackedScene indices start at zero. Only -1 means no scene.
-	if op in ["==", "!="]:
-		if l[1] == "PackedScene" and r[1] == "Null":
-			r = ["-1", "PackedScene"]
-		elif r[1] == "PackedScene" and l[1] == "Null":
-			l = ["-1", "PackedScene"]
+	if op in ["==", "!="] and "PackedScene" in [l[1], r[1]]:
+		l = _maybe_no_scene(l)
+		r = _maybe_no_scene(r)
 	if op in ["==", "!="] and l[0].ends_with(".there") and r[1] == "Null":
 		return [("!" if op == "==" else "") + l[0], "bool"]
 	if op in ["==", "!="] and [l[1], r[1]].has("Null") and (l[1].begins_with("Entity") or r[1].begins_with("Entity")):
@@ -6277,6 +6289,8 @@ func _truth(r: Array, inside := false) -> Array:
 	if r[0] != "" and (r[1] in ["int", "float", "String"] or r[1].begins_with("Vector")):
 		var text := "%s != %s" % [_under(r[0], _HOLDS["=="]), {"int": "0", "float": "0.0", "String": "\"\""}.get(r[1], "default")]
 		return ["(%s)" % text if inside else text, "bool"]
+	if r[0] != "" and r[1] == "PackedScene":
+		return ["(%s != -1)" % r[0] if inside else "%s != -1" % _under(r[0], _HOLDS["=="]), "bool"]
 	if r[0] != "" and (r[1].begins_with("Array[") or r[1].begins_with("Dictionary[")):   # `if tags:`, true where it holds anything
 		var text := "%s.count > 0" % _under(r[0], _ALONE)
 		return ["(%s)" % text if inside else text, "bool"]
