@@ -51,7 +51,6 @@ struct DUEL_API FDuelRoundOver : public FMatchEvent
 {
 	GENERATED_BODY()
 
-	/** ...and to everyone. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Duel")
 	int32 number = 0;
 };

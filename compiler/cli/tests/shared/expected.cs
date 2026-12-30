@@ -70,11 +70,8 @@ namespace PurrNet.Cheetah.Game.Combat
     /// </summary>
     public partial struct Struck : global::PurrNet.Cheetah.IEvent
     {
-        /// <summary>A blow landed.</summary>
         public int damage;
-        /// <summary>A blow landed.</summary>
         public global::PurrNet.Cheetah.Game.Combat.Stance how;
-        /// <summary>A blow landed.</summary>
         public global::PurrNet.Cheetah.PlayerID by;
     }
 }

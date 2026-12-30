@@ -51,7 +51,6 @@ struct DUEL_API FRingRoundOver : public FMatchEvent
 {
 	GENERATED_BODY()
 
-	/** ...and to everyone. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ring")
 	int32 number = 0;
 };

@@ -2996,6 +2996,14 @@ export class Classes {
                 params.push({ name: p.name.text, node: p, type });
                 return;
             }
+            if (type.k === "shared" && this.shared.components.has(type.name) && (page || kind === "simulate" || kind === "on")) {
+                const system = name[0]!.toUpperCase() + name.slice(1), taken = `mut ${type.name} ${p.name.text}`;
+                this.problems.push(problemAt("PTS0004", p, `${name} can't take ${p.name.text}: ${type.name} is a component of a .purr file, ` + (page
+                    ? `which the page reads with sim.entities(${type.name}).`
+                    : "which simulated TypeScript can't change. Write this in the .purr file: " +
+                        `${kind === "on" ? `event(${eventOf ? `${event} e` : event}) ${system}` : `system ${system}`}(${taken}) { ... }`)));
+                return;
+            }
             if (page) {
                 this.problems.push(problemAt("PTS0004", p,
                     `Use a simulated component for ${p.name.text} in static ${name}.`));

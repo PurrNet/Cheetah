@@ -112,7 +112,7 @@ async function refused(at) {
         assert.equal(code, 0, `${language}: ${text}\n${said}`);
         assert.equal(said, "", `${language}: ${text}`);
         const reason = `Combat.${whole}: ${language} ${why[language]}`;
-        const told = json.files.find(f => /\.(gd|ts|cs)$/.test(f.path)).text;
+        const told = json.files.filter(f => /\.(gd|ts|cs)$/.test(f.path)).map(f => f.text).join("\n"); // A component of GDScript's has its own
         if (!why[language]) assert.doesNotMatch(told + (json.without ? "left out" : ""), /can't have|for itself|left out/, `${language} has ${text}`);
         else {
             assert.ok(told.includes(language === "C#" ? reason : `${language} ${why[language]}`) && told.toLowerCase().includes(fix.toLowerCase()), `${language} is told why it has no ${text}\n${told}`);

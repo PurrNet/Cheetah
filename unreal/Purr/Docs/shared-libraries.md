@@ -112,7 +112,7 @@ public:
 In a Blueprint, the events are **On Duel Hit** and **On Duel Round Over**, and **Heal** is a node of the component.
 
 A command that runs on a component is a method of it, and any other is a function of its namespace. Simulated code can send
-both too. See [Commands and ownership](commands.md) and [Events](events.md).
+the events too. See [Commands and ownership](commands.md) and [Events](events.md).
 
 ## Get completions and errors
 
