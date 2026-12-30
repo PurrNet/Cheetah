@@ -582,6 +582,11 @@ static expr *given_copy(const expr *e)
     if (e->lhs) copy->lhs = given_copy(e->lhs);
     if (e->rhs) copy->rhs = given_copy(e->rhs);
     if (e->cond) copy->cond = given_copy(e->cond);
+    if (e->step) { // `i++`: the assignment it makes is of the same place
+        *(copy->step = NEW(stmt)) = *e->step;
+        copy->step->target = copy->lhs;
+        copy->step->value = given_copy(e->step->value);
+    }
     copy->args.items = NULL;
     copy->args.count = copy->args.cap = 0;
     for (int i = 0; i < e->args.count; i++) vec_push(copy->args, given_copy(e->args.items[i]));
