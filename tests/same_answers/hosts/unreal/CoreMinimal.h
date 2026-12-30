@@ -149,7 +149,6 @@ template <class T> struct TArray
 	void Reserve(int32) {}
 	void Shrink() {}
 	void Push(const T& One) { Add(One); }
-	T Pop() { T Out = Last(); Of.pop_back(); return Out; }
 	template <class... Given> int32 Emplace(Given&&... Of) { return Add(T(Of...)); }
 	T& Add_GetRef(const T& One) { return (*this)[Add(One)]; }
 	int32 AddUnique(const T& One) { const int32 At = Find(One); return At == INDEX_NONE ? Add(One) : At; }
@@ -158,25 +157,15 @@ template <class T> struct TArray
 	void RemoveAtSwap(int32 I) { (*this)[I] = Last(); Of.pop_back(); }
 	int32 Remove(const T& One) { const T Kept = One; return RemoveAll([&](const T& Item) { return Item == Kept; }); }
 	int32 RemoveSingle(const T& One) { const int32 At = Find(One); if (At == INDEX_NONE) return 0; RemoveAt(At); return 1; }
-	template <class Test> int32 RemoveAll(Test Is)
-	{
-		const int32 Had = Num();
-		std::vector<T> Left;
-		for (const T& One : Of) if (!Is(One)) Left.push_back(One);
-		Of.assign(Left.begin(), Left.end());
-		return Had - Num();
-	}
 	int32 Find(const T& One) const { for (int32 I = 0; I < Num(); I++) if ((*this)[I] == One) return I; return INDEX_NONE; }
 	int32 IndexOfByKey(const T& One) const { return Find(One); }
 	template <class Test> int32 IndexOfByPredicate(Test Is) const { for (int32 I = 0; I < Num(); I++) if (Is((*this)[I])) return I; return INDEX_NONE; }
 	template <class Test> bool ContainsByPredicate(Test Is) const { return IndexOfByPredicate(Is) != INDEX_NONE; }
-	template <class Test> TArray FilterByPredicate(Test Is) const { TArray Out; for (const T& One : *this) if (Is(One)) Out.Add(One); return Out; }
 	void SetNum(int32 N) { Of.resize(N); }
 	void SetNumZeroed(int32 N) { Of.resize(N); }
 	void Init(const T& One, int32 N) { Of.assign(N, One); }
 	void Swap(int32 A, int32 B) { std::swap((*this)[A], (*this)[B]); }
 	void Sort() { std::stable_sort(Of.begin(), Of.end()); }
-	template <class Before> void Sort(Before Is) { std::stable_sort(Of.begin(), Of.end(), Is); }
 	T* begin() { return (T*)Of.data(); }
 	T* end() { return (T*)Of.data() + Of.size(); }
 	const T* begin() const { return (const T*)Of.data(); }

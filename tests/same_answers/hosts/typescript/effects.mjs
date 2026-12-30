@@ -97,7 +97,7 @@ const places = {
     ],
     kind: ["((#int % 4) as ItKind)", "(#bool ? #kind : #kind)"],
     float: ["(#float + #float)", "#float * #int", "-#float", "Math.sqrt(#float * 0)", "#vector.y", "Math.max(#float, #float)", "#int / 4", "Math.min(#float, #float)", "?Math.fround(#float)"],
-    pair: ["{ a: #int, b: #int }", "{ b: #int, a: #int }", "{ ...#pair }", "?{ ...#pair, b: #int }", "(#bool ? #pair : #pair)", "?#gate.pair", "?(this.pair = #pair)", "?(#found?.pair ?? #pair)"],
+    pair: ["{ a: #int, b: #int }", "{ b: #int, a: #int }", "{ ...#pair }", "?{ ...#pair, b: #int }", "(#bool ? #pair : #pair)", "#gate.pair", "?(this.pair = #pair)", "(#found?.pair ?? #pair)"],
     vector: ["new Vec3(#float, #float, #float)", "#vector.add(#vector)", "#vector.sub(#vector)", "#vector.scale(#float)", "(#bool ? #vector : #vector)", "#gate.at", "new Vec3(#int, 0, 0)", "(#found?.at ?? #vector)"],
     gate: ["(#bool ? #gate : #gate)", "?(#found ?? #gate)", "#gate.pick(#int)"],
     found: ["(#bool ? #found : null)", "#gate.other", "(#found?.other ?? null)"],
