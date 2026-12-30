@@ -33,6 +33,7 @@ static const struct match_setting {
     {"maxRewind", "Max rewind", MATCH_FLOAT, 0},
     {"prediction", "Prediction", MATCH_ENUM, 0, match_predictions},
     {"predictionRange", "Prediction range", MATCH_FLOAT, 0}, // 0: everything
+    {"earlyInputs", "Early inputs", MATCH_BOOL, 1},
     {"authenticator", "Authenticator", MATCH_CLASS, 0},      // The editor's and the player's, which purr has no setting for
 };
 
@@ -89,7 +90,7 @@ static char *match_settings_source(project *p)
         free(body);
         return NULL;
     }
-    // Everything is predicted without Prediction.Rollback's range, which the page greys out with the others, as it does
+    // Prediction.Rollback's own settings are left out without it, as the page greys them out with the others, and so is
     // the limit of LateJoiners.Checked
     bool rollback = true, checked = true;
     text unused = {0}, out = {0};
@@ -110,7 +111,7 @@ static char *match_settings_source(project *p)
                     if (s->values == match_late_joiners) checked = false;
                     if (s->kind != MATCH_CLASS) count++;
                     putf(&unused, "%s%s", unused.n ? ", " : "", s->label);
-                } else if (s->kind != MATCH_CLASS && (rollback || strcmp(s->key, "predictionRange") != 0)
+                } else if (s->kind != MATCH_CLASS && (rollback || (strcmp(s->key, "predictionRange") != 0 && strcmp(s->key, "earlyInputs") != 0))
                            && (checked || strcmp(s->key, "lateJoinLimit") != 0)) {
                     match_value(&out, s, value, v, numbered);
                 }

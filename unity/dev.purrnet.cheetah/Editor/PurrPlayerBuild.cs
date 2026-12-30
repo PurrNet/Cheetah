@@ -369,7 +369,7 @@ namespace PurrNet.Cheetah.Editor
             var text = File.Exists(map) ? File.ReadAllText(map) : "";
             var copied = PurrUnityMap.Parse(text.Length > 0 ? text : "{}").assets.Where(Carries).Select(a => AssetDatabase.GetAssetDependencyHash(a.path).ToString());
             return Hash128.Compute(string.Join("\n", (int)settings.Hosting, PurrProjectKey.ResolveForBuild(settings.projectKey) ?? "", settings.region ?? "", PurrRunner.TestRoom, settings.telemetry,
-                PurrTelemetryEditor.Version, PurrTelemetryEditor.Project, PurrMatchSettings.PlayersAuthenticator,
+                PurrTelemetryEditor.Version, PurrTelemetryEditor.Project, PurrMatchSettings.PlayersAuthenticator, (int)settings.consoleKey,
                 text, string.Concat(copied))).ToString();
         }
 
@@ -420,6 +420,7 @@ namespace PurrNet.Cheetah.Editor
             {
                 built.consolePanel = PurrBuilt.ConsolePanel;
                 built.consoleStyle = PurrBuilt.ConsoleStyle;
+                built.consoleKey = PurrProjectSettings.instance.consoleKey;
             }
             built.projectKey = PurrProjectKey.ResolveForBuild(PurrProjectSettings.instance.projectKey) ?? "";
             built.hostingMode = PurrProjectSettings.instance.Hosting;
@@ -549,7 +550,7 @@ namespace PurrNet.Cheetah.Editor
         static void RegisterConsensus(string project, string folder, BuildTarget target, bool development, string without, string otherwise)
         {
             var editor = PurrConsensusRegistration.CapturePlayer(project, out var why);
-            var word = "purr"; // Until it says otherwise
+            string word = null;
             if (editor != null)
             {
                 var replay = editor.canUpload ? " --replay Assets --assets Assets" + (development ? " --dev" : "") : " --no-replay";
@@ -568,9 +569,8 @@ namespace PurrNet.Cheetah.Editor
                     if (!Application.isBatchMode) EditorUtility.ClearProgressBar();
                 }
             }
-            if (why == null) return;
-            if (word is null or "replay") Debug.LogWarning("Purr: " + why); // Its rooms open
-            else Debug.LogWarning($"Purr: this build isn't registered for Consensus, so {without}. {why}{otherwise}");
+            if (word == "replay") Debug.LogWarning("Purr: " + why); // Its rooms open
+            else if (why != null) Debug.LogWarning($"Purr: this build isn't registered for Consensus, so {without}. {why}{otherwise}");
         }
 
         // A WebGL player's page gets Purr's program (purr-game.js: purr.js, the game's WebAssembly and its pack),

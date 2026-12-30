@@ -31,6 +31,7 @@ the one every player uses.
 | **Max Rewind** | Max rewind, in seconds | `0` |
 | **Prediction** | How clients keep up. **Rollback** has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. **Delay** never guesses, and delays input until it reaches the host in time. **Owned** predicts the Actors this player owns (and those attached to them), and shows everything else from the host's confirmed ticks | Rollback |
 | **Prediction Range** | With **Rollback**, how far from this player's Actors a client predicts, in centimeters. Actors farther away show their last confirmed state. `0` predicts everything | `0` |
+| **Early Inputs** | With **Rollback**, players hear each other's inputs a little before the tick they're for, as they reach the host or the relay. Clients then guess less, and other players look more up to date. Turn it off in a game where a changed client that sees an input a moment early would be unfair | on |
 | **Correction Smoothing** | How softly Actors move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)) | `1` |
 | **Unreal Collision** | Simulated Actors keep Unreal's own collision, beside the match's. Turn it off for a crowd that moves ([Unreal's own collision](physics.md#unreals-own-collision)) | on |
 | **Separate Thread** | Runs the simulation on its own thread ([Run the simulation on its own thread](#run-the-simulation-on-its-own-thread)) | off |

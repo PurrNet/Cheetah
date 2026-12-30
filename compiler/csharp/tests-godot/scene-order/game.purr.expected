@@ -1,0 +1,488 @@
+scene Main { }
+
+namespace Game
+{
+    component Named { }
+
+    [Tick]
+    system Named_Paths(mut World world, with Named)
+    {
+        Entity<Unit> made = Spawn(GodotScenes.Scene_tests__made__post);
+        Godot.PutUnder(world, made, this);
+        Entity<Unit> made2 = Spawn(GodotScenes.Scene_tests_x5f__x5f_made_x5f__x5f_post);
+        Godot.PutUnder(world, made2, this);
+        Entity<Unit> made3 = Spawn(GodotScenes.Scene_coin_x2d_2);
+        Godot.PutUnder(world, made3, this);
+        Entity<Unit> made4 = Spawn(GodotScenes.Scene_a_x5f_x2d);
+        Godot.PutUnder(world, made4, this);
+        Entity<Unit> made5 = Spawn(GodotScenes.Scene_player_x);
+        Godot.PutUnder(world, made5, this);
+        Entity<Unit> made6 = Spawn(GodotScenes.Scene_unit_x2e_scn);
+        Godot.PutUnder(world, made6, this);
+        Entity<Unit> made7 = Spawn(GodotScenes.Scene__x5f__xe9____x1d11e_);
+        Godot.PutUnder(world, made7, this);
+    }
+
+    component Order
+    {
+        Prefab<Unit> A;
+        Prefab<Unit> B;
+        List<Prefab<Unit>> Waves;
+        Prefab<Unit> Next;
+        Entity<Unit> Held;
+        Entity<Unit> Kept;
+        List<Entity<Unit>> Units = [];
+        int Seen;
+    }
+
+    [Tick]
+    system Order_Freed(mut Order order)
+    {
+        _ = ++order.Seen;
+        order.Seen *= 10;
+        _ = Order_Pick();
+    }
+
+    [Tick]
+    system Order_Either(mut Order order, mut World world)
+    {
+        Entity<Unit> made = Spawn((order.A != default ? order.A : Order_Pick()));
+        Godot.PutUnder(world, made, this);
+        Entity<Unit> made2 = Spawn(GodotSceneOr_Game_Unit(order.A, order.B));
+        Godot.PutUnder(world, made2, this);
+        var scene = (GodotSceneThere_Game_Unit(order.Waves[Order_Roll()], out var kept) ? kept : Order_Pick());
+        Entity<Unit> made3 = Spawn(scene);
+        Godot.PutUnder(world, made3, this);
+        order.Next = (GodotSceneThere_Game_Unit(Order_Pick(), out var kept2) ? kept2 : (order.A != default ? order.A : Order_Pick()));
+        if (((order.A != default ? order.A : Order_Pick())) == order.B) order.Seen = 3;
+        Entity<Unit> made4 = Spawn(Order_Usual());
+        Godot.PutUnder(world, made4, this);
+        Entity<Unit> made5 = Spawn((GodotSceneThere_Game_Unit((UnityKept(Order_Near(), out var unit) && world.Has<Unit>(unit) ? world.Get<Unit>(unit).Gun : default), out var kept3) ? kept3 : Order_Pick()));
+        Godot.PutUnder(world, made5, this);
+        Entity<Unit> made6 = Spawn(GodotScenePicked_Game_Unit(UnityKept(Order_Near(), out var unit2) && world.Has<Unit>(unit2) ? GodotScenes.Scene_unit : order.A));
+        Godot.PutUnder(world, made6, this);
+        order.Next = (UnityKept(Order_Near(), out var unit3) && world.Has<Unit>(unit3) ? GodotScenes.Scene_unit : GodotScenes.Scene_unit);
+    }
+
+    [Tick]
+    system Order_Called(mut Order order, mut World world)
+    {
+        Entity madeParent = Order_Near();
+        Prefab<Unit> madeScene = Order_Pick();
+        Entity<Unit> made = Spawn(madeScene);
+        Godot.PutUnder(world, made, madeParent);
+        Entity madeSibling = Order_Near();
+        Prefab<Unit> madeScene2 = Order_Pick();
+        Entity<Unit> made2 = Spawn(madeScene2);
+        Godot.PutBeside(world, made2, madeSibling);
+        Entity<Unit> made3 = Spawn(order.A);
+        Godot.PutUnder(world, made3, order.Held);
+        _ = Order_Flag();
+        Entity<Unit> made4 = Spawn(order.A);
+        Godot.PutUnder(world, made4, this);
+        Entity madeParent2 = Order_Near();
+        Prefab<Unit> madeScene3 = Order_Pick();
+        _ = Order_Flag();
+        Entity<Unit> made5 = Spawn(madeScene3);
+        Godot.PutUnder(world, made5, madeParent2);
+        Entity<Unit> made6 = Spawn(order.A);
+        Godot.PutBeside(world, made6, this);
+        Prefab<Unit> unitScene = Order_Pick();
+        int unitHp = Order_Roll();
+        Entity unitParent = Order_Near();
+        _ = Order_Flag();
+        Entity<Unit> unit = Spawn(unitScene, Unit { Hp = unitHp });
+        Godot.PutUnder(world, unit, unitParent);
+        Entity madeParent3 = Order_Near();
+        Entity<Unit> madeNode = order.Kept;
+        _ = Order_Flag();
+        Godot.PutUnder(world, madeNode, madeParent3);
+        order.Kept = Spawn(Order_Pick());
+        Entity madeSibling2 = Order_Near();
+        Entity<Unit> madeNode2 = order.Kept;
+        _ = Order_Flag();
+        Godot.PutBeside(world, madeNode2, madeSibling2);
+    }
+
+    [Tick]
+    system Order_Asked(mut Order order, mut World world)
+    {
+        if (UnityKept(Order_Near(), out var unit2) && world.Has<Unit>(unit2))
+        {
+            Prefab<Unit> madeScene = Order_Pick();
+            _ = Order_Flag();
+            Entity<Unit> made = Spawn(madeScene);
+            Godot.PutUnder(world, made, unit2);
+        }
+        if (order.Seen > 3)
+        {
+            if (world.Has<Unit>(order.Held) && world.Has<Unit>(world.Get<Unit>(order.Held).Target))
+            {
+                Entity madeSibling = world.Get<Unit>(order.Held).Target;
+                Prefab<Unit> madeScene2 = Order_Pick();
+                Entity<Unit> made2 = Spawn(madeScene2);
+                Godot.PutBeside(world, made2, madeSibling);
+            }
+        }
+        if (UnityKept(Order_Near(), out var unit3) && world.Has<Unit>(unit3))
+        {
+            Entity<Unit> madeNode = order.Kept;
+            _ = Order_Flag();
+            Godot.PutUnder(world, madeNode, unit3);
+        }
+        Entity<Unit> made3 = Spawn(Order_Pick());
+        Godot.PutBeside(world, made3, this);
+        Entity<Unit> unit = Spawn(order.A, Unit { Hp = 2 });
+        Godot.PutBeside(world, unit, this);
+    }
+
+    [Tick]
+    system Order_Constant(mut Order order, mut World world)
+    {
+        Entity<Unit> made = Spawn(GodotScenePicked_Game_Unit((Order_Near() != default ? GodotScenes.Scene_unit : default)));
+        Godot.PutUnder(world, made, this);
+        order.Next = (Order_Near() != default ? GodotScenes.Scene_unit : default);
+        if (GodotScenePicked((Order_Near() != default ? GodotScenes.Scene_unit : default)) != default) order.Seen = 1;
+        if (GodotScenePicked(GodotScenes.Scene_unit) == default) order.Seen = 2;
+        Entity<Unit> made2 = Spawn(GodotScenePicked_Game_Unit(order.Seen > 3 ? (Order_Near() != default ? GodotScenes.Scene_unit : default) : order.A));
+        Godot.PutUnder(world, made2, this);
+        Entity<Unit> made3 = Spawn(GodotScenes.Scene_unit);
+        Godot.PutUnder(world, made3, this);
+    }
+
+    [Tick]
+    system Order_Patterns(mut Order order, mut World world)
+    {
+        if (order.Next != default) order.Seen = 4;
+        if (order.Next == default) order.Seen = 5;
+        if (order.Next != default) order.Seen = 6;
+        if (GodotSceneThere_Game_Unit(Order_Pick(), out var picked))
+        {
+            Entity<Unit> made = Spawn(picked);
+            Godot.PutUnder(world, made, this);
+        }
+        if (GodotSceneThere_Game_Unit((order.Seen > 1 ? order.A : default), out var one)) order.Next = one;
+        if (!GodotSceneThere_Game_Unit(order.Next, out var next)) return;
+        Entity<Unit> made2 = Spawn(next);
+        Godot.PutUnder(world, made2, this);
+    }
+
+    [Tick]
+    system Order_Named(Order order, mut World world)
+    {
+        Entity<Unit> b = Spawn(order.B, Unit { Hp = 7 });
+        Entity<Unit> aTarget = b;
+        world.Edit<Unit>(b, unit)
+        {
+            unit.Hp = 8;
+        }
+        Entity<Unit> a = Spawn(order.A, Unit { Target = aTarget });
+        Godot.PutUnder(world, a, this);
+        Godot.PutUnder(world, b, this);
+    }
+
+    [Tick]
+    system Order_NamedLater(Order order, mut World world)
+    {
+        Entity<Unit> b = Spawn(order.B);
+        Entity<Unit> aTarget = b;
+        int aHp = world.Get<Unit>(b).Hp;
+        Godot.PutUnder(world, b, this);
+        Entity<Unit> a = Spawn(order.A, Unit { Target = aTarget, Hp = aHp });
+        Godot.PutUnder(world, a, this);
+        world.Edit<Unit>(b, unit)
+        {
+            unit.Target = a;
+        }
+    }
+
+    [Tick]
+    system Order_SetOnce(mut Order order, mut World world)
+    {
+        var at = Order_Roll();
+        if (order.Waves[at] == default) order.Waves[at] = order.B;
+        var at2 = Order_Roll();
+        if (order.Waves[at2] == default) order.Waves[at2] = Order_Pick();
+        var found = Order_Near();
+        world.Edit<Unit>(found, unit)
+        {
+            if (unit.Gun == default) unit.Gun = Order_Pick();
+        }
+        var found2 = Order_Near();
+        world.Edit<Unit>(found2, unit)
+        {
+            if (!world.Has<Unit>(unit.Target)) unit.Target = order.Held;
+        }
+        if (order.Seen > 3)
+        {
+            var at3 = Order_Roll();
+            if (!world.Has<Unit>(order.Units[at3])) order.Units[at3] = Order_Near();
+        }
+        var found3 = world.Get<Unit>(order.Units[Order_Roll()]).Target;
+        world.Edit<Unit>(found3, Target)
+        {
+            if (!world.Has<Unit>(Target.Target)) Target.Target = Order_Near();
+        }
+        if (order.Next == default) order.Next = Order_Pick();
+    }
+
+    [Tick]
+    system Order_Counted(Order order, mut World world)
+    {
+        Entity<Unit> b = Spawn(order.A);
+        Godot.PutUnder(world, b, this);
+        world.Edit<Unit>(b, unit)
+        {
+            unit.Hp = world.ChildCount(this);
+        }
+        Entity<Unit> c = Spawn(order.A);
+        Godot.PutUnder(world, c, order.Held);
+        world.Edit<Unit>(c, unit)
+        {
+            unit.Hp = (Unit_Under() at order.Held);
+        }
+        world.Edit<Unit>(c, unit)
+        {
+            unit.Target = Entity<Unit>(world.Parent(c));
+        }
+        Entity<Unit> d = Spawn(order.A, Unit { Hp = order.Seen + 2 });
+        Godot.PutUnder(world, d, this);
+    }
+
+    [Tick]
+    system Order_Told(mut Order order, mut World world)
+    {
+        int oneHp = order.Seen;
+        if (order.Seen > 3)
+        {
+            Entity<Unit> one = Spawn(order.A, Unit { Hp = Order_Roll(), Target = order.Held });
+            Godot.PutUnder(world, one, this);
+        }
+        else
+        {
+            Entity<Unit> one = Spawn(order.A, Unit { Hp = oneHp });
+            Godot.PutBeside(world, one, this);
+        }
+        _ = float3(0, 1, 0) * Order_Roll();
+        if (order.Seen > 4)
+        {
+            Entity<Unit> two = Spawn(order.A, Unit { Hp = 1 }, ifPresent: Transform { localPosition = float3(0, -1, 0) }
+    #if PACKAGE_BOX3D
+                , ifPresent: Box3D.Body { position = float3(0, -1, 0) }
+    #endif
+                );
+            Godot.PutUnder(world, two, this);
+        }
+        else if (order.Seen > 2)
+        {
+            Entity<Unit> two = Spawn(order.A, Unit { Hp = 2 }, ifPresent: Transform { localPosition = float3(-1, 0, 0) }
+    #if PACKAGE_BOX3D
+                , ifPresent: Box3D.Body { position = float3(-1, 0, 0) }
+    #endif
+                );
+            Godot.PutBeside(world, two, this);
+        }
+        else
+        {
+            Entity<Unit> two = Spawn(order.A, Unit { Hp = Order_Roll() }, ifPresent: Transform { localPosition = float3(1, 0, 0) }
+    #if PACKAGE_BOX3D
+                , ifPresent: Box3D.Body { position = float3(1, 0, 0) }
+    #endif
+                );
+            Godot.PutUnder(world, two, this);
+        }
+        Entity<Unit> three = Spawn(order.A, Unit { Hp = 5 });
+        if (order.Seen > 1)
+        {
+            world.Edit<Unit>(three, unit)
+            {
+                unit.Hp = 6;
+            }
+        }
+        Godot.PutUnder(world, three, this);
+        world.Edit<Unit>(three, unit)
+        {
+            unit.Hp += 1;
+        }
+    }
+
+    [Tick]
+    system Order_Handed(mut Order order, mut World world)
+    {
+        Order_Add(Spawn(order.A));
+        Order_Drop(Spawn(order.A));
+        order.Kept = Spawn(order.A);
+        order.Kept.Destroy();
+        if (order.Seen > 3)
+        {
+            Entity<Unit> unit = Spawn(order.A, Unit { Hp = Order_Roll() });
+            Godot.PutUnder(world, unit, this);
+        }
+        else
+        {
+        }
+        var other = Order_Make();
+        if (world.Has<Unit>(other))
+        {
+            Godot.PutUnder(world, other, this);
+        }
+    }
+
+    [Tick]
+    system Order_Leaves(mut Order order, mut World world)
+    {
+        if (!world.Has<Unit>(order.Held)) return;
+        for (int i = 0; i < 3; i++)
+        {
+            Entity<Unit> one = Spawn(order.A);
+            if (i == order.Seen)
+            {
+                Godot.PutUnder(world, one, order.Held);
+                continue;
+            }
+            world.Edit<Unit>(one, unit)
+            {
+                unit.Hp = i;
+            }
+            Godot.PutUnder(world, one, this);
+        }
+        Entity<Unit> made = Spawn(order.A);
+        switch (order.Seen)
+        {
+            case 1:
+                Godot.PutUnder(world, made, order.Held);
+                return;
+            case 2:
+                world.Edit<Unit>(made, unit)
+                {
+                    unit.Hp = 2;
+                }
+                break;
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            if (i == order.Seen)
+            {
+                Godot.PutBeside(world, made, this);
+                return;
+            }
+        }
+        Godot.PutUnder(world, made, this);
+        order.Held = made;
+    }
+
+    [Tick]
+    system Order_Both(Order order, mut World world)
+    {
+        mut var last = order.Held;
+        Entity<Unit> unit = Spawn(order.A);
+        last = order.Kept;
+        world.Edit<Unit>(unit, otherUnit)
+        {
+            otherUnit.Target = last;
+        }
+        Godot.PutUnder(world, unit, this);
+        if (world.Has<Unit>(last))
+        {
+            world.Edit<Unit>(last, otherUnit)
+            {
+                otherUnit.Hp = 3;
+            }
+        }
+        if (order.Next == default)
+        {
+            return;
+        }
+        Entity<Unit> made = Spawn(order.Next);
+        Godot.PutUnder(world, made, this);
+    }
+
+    event(EarlySpawned) Setup_Begin(with Main)
+    {
+        Spawn(Order);
+        Spawn(Named);
+    }
+
+    component Unit
+    {
+        int Hp = 1;
+        Entity<Unit> Target;
+        Prefab<Unit> Gun;
+    }
+
+    Prefab<Unit> Order_Pick() given (mut Order order)
+    {
+        order.Seen++;
+        return order.B;
+    }
+
+    int Order_Roll() given (mut Order order)
+    {
+        order.Seen++;
+        return 0;
+    }
+
+    Prefab<Unit> Order_Usual() given (mut Order order)
+    {
+        return (order.A != default ? order.A : Order_Pick());
+    }
+
+    Entity<Unit> Order_Near() given (mut Order order)
+    {
+        order.Seen++;
+        return order.Held;
+    }
+
+    bool Order_Flag() given (mut Order order)
+    {
+        order.Seen++;
+        return true;
+    }
+
+    int Unit_Under() given (World world, Entity self)
+    {
+        return world.ChildCount(self);
+    }
+
+    void Order_Add(Entity<Unit> node) given (Order order, mut World world, Entity self)
+    {
+        if (order.Seen > 0)
+        {
+            Godot.PutUnder(world, node, self);
+        }
+        else node.Destroy();
+    }
+
+    void Order_Drop(Entity<Unit> node)
+    {
+        node.Destroy();
+    }
+
+    Entity<Unit> Order_Make() given (mut Order order)
+    {
+        Entity<Unit> unit = Spawn(Order_Pick(), Unit { Hp = Order_Roll() });
+        return unit;
+    }
+}
+
+// C#'s `??` of two PackedScenes
+Prefab<Game.Unit> GodotSceneOr_Game_Unit(Prefab<Game.Unit> scene, Prefab<Game.Unit> otherwise) { return scene != default ? scene : otherwise; }
+
+// One of several scenes
+Prefab GodotScenePicked(Prefab scene) { return scene; }
+
+// One of several scenes
+Prefab<Game.Unit> GodotScenePicked_Game_Unit(Prefab<Game.Unit> scene) { return scene; }
+
+// Whether a PackedScene is there, and which: the left side of C#'s `??`, `is PackedScene scene`
+bool GodotSceneThere_Game_Unit(Prefab<Game.Unit> scene, out Prefab<Game.Unit> kept) { kept = scene; return scene != default; }
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }

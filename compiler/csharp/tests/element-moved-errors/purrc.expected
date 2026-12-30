@@ -1,4 +1,3 @@
+Camp.cs(37): 'Camp_Hire' adds to or removes from what this is in, and then uses it as 'hp', which is no longer in there
+Camp.cs(38): 'Camp_Fire' adds to or removes from what this is in, and then uses it as 'hp', which is no longer in there
 Camp.cs(39): 'Camp_Hire' adds to or removes from what this is in, and then uses it as 'hp', which is no longer in there
-Camp.cs(40): 'Camp_Fill' adds to or removes from what this is in, and then uses it as 'list', which is no longer in there
-Camp.cs(41): 'Camp_Fire' adds to or removes from what this is in, and then uses it as 'hp', which is no longer in there
-Camp.cs(42): 'Camp_Hire' adds to or removes from what this is in, and then uses it as 'hp', which is no longer in there

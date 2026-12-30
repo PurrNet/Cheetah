@@ -1,0 +1,12 @@
+// expect: 'Push' is given what it needs by its caller
+scene Main { }
+component Unit { int hp; }
+struct Box<T> { T one; int Goes() { return Push(one); } }
+int Push<T>(T one) { return 7; }
+int Push(int one) given (mut Unit unit) { unit.hp += one; return unit.hp; }
+system Tick(with Unit)
+{
+    var fine = Box<float> { one = 2.5 };
+    var box = Box<int> { one = 2 };
+    Debug.Log($"{fine.Goes()} {box.Goes()}");
+}

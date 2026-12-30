@@ -76,7 +76,7 @@ system ACrate_Step(mut ACrate self, mut Transform purrPlace, mut Box3D.Body purr
     {
         Debug.Log($"thrown {((purrBody.velocity.z > 450) ? 1 : 0)}");
         purrBody.velocity = float3(0);
-        purrBody.gravityScale = (false) ? 1.0 : 0.0;
+        purrBody.gravityScale = 0;
         purrBody.angularVelocity = (float3(0, 0, 90)) * Math.Radians(1.0);
         purrPlace.position = float3(0, 0, 400);
     }

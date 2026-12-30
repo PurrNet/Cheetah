@@ -87,7 +87,7 @@ system UnrealLoose(Box3D.Body body, World world)
 
 void ABale_Load(Entity On) given (Entity purrMe, mut Box3D.Body purrBody, World purrWorld)
 {
-    purrBody.type = (false) ? Box3D.BodyType.Dynamic : Box3D.BodyType.Kinematic;
+    UnrealSimulate(purrBody, false);
     if (purrBody.type == Box3D.BodyType.Dynamic && purrWorld.Parent(purrMe) != default) purrMe.SetParent(default);
     if (On != default)
     {
@@ -97,7 +97,7 @@ void ABale_Load(Entity On) given (Entity purrMe, mut Box3D.Body purrBody, World 
 
 void ABale_Throw(purr_ref float3 Way) given (Entity purrMe, mut Box3D.Body purrBody, World purrWorld)
 {
-    purrBody.type = (true) ? Box3D.BodyType.Dynamic : Box3D.BodyType.Kinematic;
+    UnrealSimulate(purrBody, true);
     if (purrBody.type == Box3D.BodyType.Dynamic && purrWorld.Parent(purrMe) != default) purrMe.SetParent(default);
     purrBody.velocity = Way;
 }
@@ -527,6 +527,18 @@ component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identit
 
 // How far it goes up from where it rests
 float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// Simulate Physics, on and off. One that stops simulating stands where it is, as Unreal's does: Box3D's would go on at the
+// speed it had. One that didn't simulate goes on at the speed code gave it
+void UnrealSimulate(mut Box3D.Body body, bool on)
+{
+    if (!on && body.type == Box3D.BodyType.Dynamic)
+    {
+        body.velocity = float3(0);
+        body.angularVelocity = float3(0);
+    }
+    body.type = on ? Box3D.BodyType.Dynamic : Box3D.BodyType.Kinematic;
+}
 
 FHitResult UnrealMet(World world, float3 start, float3 end, Box3D.RayHit met, bool blocks)
 {

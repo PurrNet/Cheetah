@@ -524,7 +524,7 @@ typedef struct param {
     bool given; // One purrc made or a `given` clause wrote: every call passes it by itself (given.inc)
     bool given_refused; // ...that its code can't be given, which was said (given.inc)
     bool given_reread; // A query's: some read of it is through the World, as its loop changes it (given.inc)
-    bool given_bound;  // A query's `with`, made a binding for a call `at` its rows (given.inc)
+    bool given_bound;  // A `with`, made a binding for what a call reads of it: a system's own, or a query's (given.inc)
     bool given_kept;   // A query's binding: something reads it as the row has it (given.inc)
     bool given_named; // Its code names it only as the entity of a call that is given nothing of it (given.inc)
     // A function's query: the queries of systems that run once a tick it's handed, through whatever functions hand
@@ -1000,6 +1000,7 @@ typedef struct decl {
     bool world_held;      // Components: read through the World by what code that holds a changed copy runs (parallel.c, find_world_held)
     bool made_looked;     // Components: code asks for it of an entity it has just spawned (expr.made)
     struct decl *made_by; // ...and the [Made] function that says what it starts as, which such a look runs first (made.h)
+    bool made_again;      // ...and that one looks at what a [Made] function says too, its own component of another entity among it
     bool made_in;         // Code: a run that looks at what it spawned gets to it (made.h)
     bool sees_made;       // ...and it makes such a call, itself or in what it calls
     bool made_started;    // Async functions: one can start for an entity the code that starts it has just spawned (made.h)
@@ -1064,7 +1065,8 @@ typedef struct decl {
     struct given_code *given_code;
     bool given_made;             // It is one of those
     bool dispatch_hands;         // A dispatch's own, named for it: what looks up for one body what that takes (IHurt_Hurt_any_Body)
-    struct decl *given_wrapper;  // The function made for its calls at another entity whose value is used
+    VEC(struct decl *) given_wrappers; // The functions made for its calls at another entity whose value is used, one for each
+    const struct expr *given_mark;     // way the entity is marked: of one of those, the first call's mark, or NULL
     bool body_checked; // Prevents repeated checks of lazily instantiated placement methods
     bool is_mut_method;       // `mut void Damage(...)`: it may change the fields
     property *accessor;       // A property's ordinary, inlineable getter or setter.
@@ -1156,6 +1158,9 @@ typedef struct decl {
     // (check.c, settle_position_walks): position of its own Transform, read and set, and world.ParentToWorld(this).
     // And of Transform's rowPosition accessors, `row_above`: they are handed the row's walk (purr_above_row).
     bool row_walk, row_above;
+    // ...but not where its code puts an entity that has a row under one it has just spawned (made.h): what is above the
+    // row's own can then change as it runs
+    bool made_over_own;
     // ...and whose rows read nothing above their entities that another of its rows writes: it writes no Transform,
     // or none of its entities can be above another of its own. A run of its rows keeps what is above the last
     // parent it walked up from (its matrix, and that matrix's inverse) for the next row under the same parent.
@@ -1292,6 +1297,9 @@ typedef struct decl {
     // ...or that, but that it also reads other entities through a World it's handed and can't change (infer_looks): it
     // gives the same again until something it reads there is changed
     bool looks;
+    // ...or that, but that it goes through the rows of the queries it's handed, and takes nothing else, in a `cached`
+    // function: it gives the same again until one of those rows is changed (kept_codegen.inc)
+    bool keeps;
     unsigned char ends;   // Whether it's pure and always ends soon (gather_ends): 0 not asked yet, 1 yes, 2 no, or being asked
     int inline_candidate; // Index + 1 in the split helper pass, or zero
     bool inline_code; // Small pure helper kept static inline in calling split partitions (bounded fanout)
@@ -1425,6 +1433,8 @@ typedef struct decl {
     // ...and for the others, of the components some player's world may lack, those its code uses: a player runs it who
     // has each of them that what it's about has. `client_beyond`: those it uses of more than its own entity
     comp_mask client_uses, client_beyond;
+    // ...and of an async function or handler: all its code changes of the match is of the entity it runs for
+    bool changes_own_only;
     // What this code's own text uses, for that: the components it names, those of an entity that isn't the one it
     // runs for (or may not be), whether it changes who sees what, and what each entity it makes is made of
     comp_mask touches, touches_beyond;
@@ -1637,6 +1647,7 @@ typedef struct prefab_node {
     const unit *unit;
     loc base_at, base_qual_at;
     decl *base_decl;
+    bool loose; // `loose entity Gun { ... }`: made with the tree, under nothing
     VEC(expr *) components;
     VEC(struct prefab_node *) children;
 } prefab_node;
@@ -1656,7 +1667,7 @@ typedef enum transform_keeper {
 
 typedef struct prefab_entity {
     str path;
-    int parent;
+    int parent; // The entity of the tree it's under, or -1: the root, and a loose one
     expr *spawn;
     // A Transform the prefab offered (expr.offered), and what became of it (transform_kept.inc)
     bool offered;
@@ -1699,7 +1710,27 @@ typedef struct given_call {
     int whose_arg;              // handed itself, which of its parameters
     int first;                  // How many of the written arguments, the first, are what the function is given, where another written one
                                 // changes something: they're worked out after the others, as the function's own reads are
+    int put;                    // How many of them, the first, purrc wrote: what the function is given
+    struct given_code **may;    // The functions it may be of, where their name and how many arguments it has don't say which
+    int may_count;
+    bool apart;                 // ...and they aren't alike in what matters to another entity's component passed to it
+    bool sure;                  // `callee` is the very function it means, among those of its name
+    bool fine;                  // E_DEFAULT, what a call that can fail gives where it isn't run: it didn't fail
+    bool loose;                 // Which one it means wasn't found: it's passed nothing, so it can't be one that is given something
 } given_call;
+
+// Which of the functions of one name a call means, found by checking the program, for what each function is given to be
+// worked out by it (given.inc)
+typedef struct call_pick {
+    loc at;           // The call, by its place and its name...
+    str name;
+    const char *in;   // ...and the instantiation of a generic it's in, or NULL,
+    loc in_of;        // of the one declared there
+    loc of;           // Where the function is declared
+    const char *made; // ...and which instantiation of it the call means, or NULL where it isn't generic
+} call_pick;
+
+typedef VEC(call_pick) call_picks;
 
 enum { HELD_READ_FIRST = 1, HELD_READ_LATE = 2 };
 
@@ -2063,6 +2094,12 @@ struct stmt {
     loc end; // The closing brace, or where a block cut short by a syntax error ends
     bool given_said;    // A local that is what a call at an entity gives: its type is what is assigned to it (given.inc)
     bool given_several; // The block is the statements one became, for the block around it to take in (given.inc)
+    bool given_unmade;  // An `if` that makes what a call's `out`s would have, where the call wasn't run (given.inc)
+    bool given_outside; // A local an `out` argument declares, which is in the `given_outs` of a block around it
+    // Of the block a call at an entity became: the locals its `out`s declare, which are of the code around the block. Each
+    // has a value after it, what the call made or its type's default (given.inc)
+    VEC(stmt *) given_outs;
+    VEC(expr *) given_sets; // ...and of one at a Maybe, the variables the code has already which its `out`s make, where it's run
     loc form_end; // The block stands for a `machine` or a `tree` statement (state_forms.inc): just past its '}'. Else no line
 
     // S_VAR
@@ -2198,6 +2235,8 @@ typedef struct change_site {
     const struct expr *spawn;
     bool local;
     const struct decl *of; // With neither: the entity is an Entity<of>'s, so one of those that can hold `of`
+    const struct expr *entity; // The entity as the code writes it, in the text of `code`: with neither, what a function's
+    const struct decl *code;   // calls hand it is followed once all the code is checked (changes_reached.inc)
 } change_site;
 
 typedef VEC(change_site) change_sites;
@@ -2212,7 +2251,11 @@ typedef struct parent_site {
     bool local;
     loc at;
     const struct decl *child_of, *parent_of; // As change_site.of
+    const struct expr *child, *parent;       // ...and as its entity and its code
+    const struct decl *code;
 } parent_site;
+
+typedef VEC(parent_site) parent_site_list;
 
 // Where code reaches an entity's Transform otherwise than by a filter or a query that names it: a World call of
 // Transform (Get, Has, TryGet, Set, Edit and those of the tick's start), world.LocalToWorld and ParentToWorld, a
@@ -2342,7 +2385,7 @@ typedef struct program {
     VEC(str) move_words;
     // Whose entity each Scene.Move moves, its parent's side empty: a scene's container or its own entity, which
     // are parent_sites once every type is known (link_moves)
-    VEC(parent_site) move_sites;
+    parent_site_list move_sites;
     decl *preparation_order;
     bool uses_prepared;
     bool sees_made;   // Some code looks at an entity it has just spawned (made.h)
@@ -2351,6 +2394,9 @@ typedef struct program {
     bool sees_added;  // ...or asks for a component it has just added
     bool uses_givens; // Some function has a `given` clause or is a dispatch, or some call has an `at` (given.inc)
     bool from_front_end; // It has a word only front ends write (`purr_value`), which no graph holds
+    const call_picks *picks; // What an earlier check of the same program found its calls to mean, or NULL
+    bool finds_picks;        // This check is that one, and says nothing: it stops once every body is checked
+    call_picks found;        // ...what it has found so far
     bool changes_world; // Some call is an Edit or a Set of a component: a query's row may be read after it (given.inc)
     int trees; // The `tree` statements parsed so far: each one's nodes are a constant with its number in its name
     bool uses_storage;   // Match code uses the server's store (Storage.Save, Load, Delete or List), first at storage_at
@@ -2484,6 +2530,9 @@ typedef struct program {
     mask_list archetypes;      // Component masks (the components that aren't sparse), in derivation order.
     mask_list possible;        // Per archetype: the sparse components its entities can have (stored with a presence byte each)
     comp_mask sparse_mask;     // The sparse components (decl.is_sparse)
+    // Per component, as bits, (MAX_ARCHETYPES + 63) / 64 words each: the archetypes whose entities have it, or can
+    // have it where it's sparse (parallel.c, settle_holders). NULL where the archetypes are more than can be told
+    const uint64_t *holders;
     VEC(bool) archetype_local; // Per archetype: in the local world rather than the match
     VEC(bool) spawn_target;    // Per archetype: does some Spawn create it directly?
     mask_list idle_prefabs;    // What the prefabs have that no Spawn the game can come to makes (prefab_reached.inc)
@@ -2507,7 +2556,7 @@ typedef struct program {
     bool input_hides;
     bool input_of_server;
     bool input_cameras; // Something reads any player's camera (PurrPlayerCamera.Of), whatever it runs for
-    VEC(parent_site) parent_sites; // Every place an entity is given a parent
+    parent_site_list parent_sites; // Every place an entity is given a parent
     // Per archetype: 1 + the parent_site that can put its entities under an entity that holds a Transform, now or
     // once either has moved to another archetype, or 0 where nothing can: their position is their localPosition
     VEC(int) under;
@@ -2579,6 +2628,8 @@ typedef struct program {
     loc host_migration_at;
     bool delay_prediction;     // prediction = Prediction.Delay: clients never predict (purr_prediction)
     bool owned_prediction;     // Prediction.Owned: predict owned entities and descendants
+    bool late_inputs;          // earlyInputs = false: a player's inputs reach the others with their ticks, not before
+    loc early_inputs_at;       // ...where it's set to true
     bool stats;                // stats: the host shows its stats overlay
     bool debug_views;          // debugViews: hosts show their debug views when asked
     bool ticks_alongside;      // ticksAlongsideViews: the host's ticks run beside the frames that draw

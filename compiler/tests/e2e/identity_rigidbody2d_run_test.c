@@ -136,7 +136,7 @@ PURR_TEST(identity_rigidbody2d_run_what_a_body_is)
     Switches w = {0};
     purr_entity at = {0};
     purr_float2 out = {0, 0}; // Where it was taken out of the physics
-    for (int t = 1; t <= 11; t++) {
+    for (int t = 1; t <= 13; t++) {
         if (t > 1) purr_world_tick(&world);
         PURR_REQUIRE(find_Switches(&w, &at) && w.ticks == t);
         const Box2D_Body body = purr_get_Box2D_Body(&world, at);
@@ -171,6 +171,9 @@ PURR_TEST(identity_rigidbody2d_run_what_a_body_is)
             PURR_CHECK(near2("Switches.velocity", t, w.velocity, 0, 0.990062f));
             PURR_CHECK(body.position.y > out.y + 0.019f);
             break;
+        // Made Static and then `default`, which is Dynamic (above)
+        case 12:
+        case 13: break;
         // Put to sleep, it is still, and woken it stays so, as Unity's 2D body is
         default:
             if (!near2("Switches.velocity", t, w.velocity, 0, 0)) PURR_CHECK(false);

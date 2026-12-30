@@ -27,7 +27,7 @@ event(Box3D.Touched t) Pad__entered(mut Pad pad, mut World world)
 
 event(Box3D.Parted t) Pad__exited(with Pad, mut World world)
 {
-    mut Entity it = Godot.AsRigidBody3D(world, t.other);
+    mut Entity it = RigidBody3D_as(world, t.other);
     if (world.Exists(it))
     {
         world.Edit<Box3D.Body>(it, edited) { edited.velocity *= 0.5; }
@@ -59,6 +59,11 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
 
+Entity RigidBody3D_as(World world, Entity e)
+{
+    return world.Has<Godot.RigidBody>(e) ? e : default;
+}
+
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
 {
@@ -68,9 +73,5 @@ namespace Godot
     {
         Expected(e);
         if (world.Has<Box3D.Body>(e)) world.Edit<Box3D.Body>(e, b) { b.impulse += impulse; }
-    }
-    Entity AsRigidBody3D(World world, Entity e)
-    {
-        return world.Has<Godot.RigidBody>(e) ? e : default;
     }
 }

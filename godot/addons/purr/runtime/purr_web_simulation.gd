@@ -5,7 +5,7 @@ class_name PurrWebSimulation
 extends Object
 
 # <embed_api abi>
-const EMBED_ABI := 70
+const EMBED_ABI := 71
 # </embed_api>
 const TEXT_MAX := 32
 
@@ -243,6 +243,8 @@ func _host(call: String) -> Variant:
 
 
 static func _bytes(value: PackedByteArray) -> String:
+	if value.is_empty():
+		return "new Uint8Array(0)" # Godot's base64 of nothing is an error
 	return "window.__purrGodot.bytes('%s')" % Marshalls.raw_to_base64(value)
 
 
@@ -658,7 +660,7 @@ func _follow() -> int:
 	var reads := PackedByteArray()
 	reads.append_array(_read_of(SCENE, "GodotScene", false, [&"scene"]))
 	reads.append_array(_read_of(SOURCE, "GodotSource", false, [&"node"]))
-	reads.append_array(_read_of(PART, "GodotPart", false, [&"node", &"root"]))
+	reads.append_array(_read_of(PART, "Godot.ScenePart" if _schema.type_named("Godot.ScenePart") >= 0 else "GodotPart", false, [&"node", &"root"]))   # (GodotPart: a match's code from before it)
 	reads.append_array(_read_of(SCENE_OF, "GodotScene"))
 	reads.append_array(_read_of(BODY_3D, "Box3D.Body", false, [], [&"position", &"rotation"], 1))
 	reads.append_array(_read_of(BODY_2D, "Box2D.Body", false, [], [&"position", &"angle"], 1))
@@ -941,6 +943,31 @@ func session_next() -> Array:
 	return [told.decode_u32(_SessionEventAt.KIND), told.decode_u32(_SessionEventAt.NUMBER),
 		told.slice(_SessionEventAt.TEXT, _SessionEventAt.SIZE).get_string_from_utf8(), told.decode_u32(_SessionEventAt.REQUEST),
 		told[_SessionEventAt.OK] != 0, told.slice(_SessionEventAt.ROOM, _SessionEventAt.TEXT).get_string_from_utf8()]
+
+
+# Packets between players' machines, as the extension's. The page says why one wasn't sent in the browser's console
+func packet_type(type_name: String, shape: String) -> int:
+	var type: Variant = _host("packetType(%s, %s)" % [JSON.stringify(type_name), JSON.stringify(shape)])
+	if type:
+		return int(type)
+	_error = "Purr: " + _text_of("refused()")
+	return 0
+
+
+func hear_packets(types: PackedInt32Array) -> bool:
+	if _host("hearPackets(%s)" % _bytes(types.to_byte_array())) == 1:
+		return true
+	_error = "Purr: " + _text_of("refused()")
+	return false
+
+
+func send_packet(type: int, everyone: bool, players: PackedInt32Array, bytes: PackedByteArray) -> bool:
+	return _host("sendPacket(%d, %s, %s)" % [type, "null" if everyone else _bytes(players.to_byte_array()), _bytes(bytes)]) == 1
+
+
+func packet_next() -> Array:
+	var next := _bytes_of("packetNext()")
+	return [next.decode_u32(0), next.decode_u32(4), next.slice(8)] if next.size() >= 8 else []
 
 
 func command(type_id: int, birth: int, lineage: int, value: PackedByteArray) -> bool:

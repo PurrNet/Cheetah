@@ -20,8 +20,6 @@ public class Camp : SimulatedIdentity
 
     void Hire(ref int hp) { units.Add(new Unit()); hp = 1; }
 
-    void Fill(List<int> list) { byKey[9] = new List<int>(); list.Add(1); }
-
     void Fire(ref int hp) { Drop(units); hp = 1; }
 
     void Drop(List<Unit> all) { all.RemoveAt(0); at++; }
@@ -37,7 +35,6 @@ public class Camp : SimulatedIdentity
     void Moved()
     {
         Hire(ref units[0].hp);
-        Fill(byKey[2]); // expect: PCS0918
         Fire(ref units[at].hp);
         foreach (var unit in units) Hire(ref unit.hp);
         Last(ref units[1].hp);

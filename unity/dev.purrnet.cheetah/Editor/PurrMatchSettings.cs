@@ -25,11 +25,13 @@ namespace PurrNet.Cheetah.Editor
         public float maxRewind;
         public PurrMatchPrediction prediction;
         public float predictionRange; // 0: everything is predicted
+        public bool earlyInputs;
         public string authenticator;  // Its class's full name, "" for none
 
         public static PurrMatchValues Default => new PurrMatchValues
         {
-            maxPlayers = 16, timeout = PurrRunner.DefaultTimeout, lateJoinLimit = PurrRunner.DefaultLateJoinLimit, propagateOwnership = true, authenticator = "",
+            maxPlayers = 16, timeout = PurrRunner.DefaultTimeout, lateJoinLimit = PurrRunner.DefaultLateJoinLimit, propagateOwnership = true, earlyInputs = true,
+            authenticator = "",
         };
 
         // Which of them aren't the defaults, as the page calls them
@@ -46,6 +48,7 @@ namespace PurrNet.Cheetah.Editor
             if (maxRewind != none.maxRewind) set.Add($"Max rewind ({maxRewind})");
             if (prediction != none.prediction) set.Add($"Prediction ({prediction})");
             if (predictionRange != none.predictionRange) set.Add($"Prediction range ({predictionRange})");
+            if (earlyInputs != none.earlyInputs) set.Add("Early inputs (off)");
             if (authenticator != none.authenticator) set.Add($"Authenticator ({PurrMatchSettings.Short(authenticator)})");
             return set;
         }
@@ -71,6 +74,7 @@ namespace PurrNet.Cheetah.Editor
         [SerializeField] float maxRewind;
         [SerializeField] PurrMatchPrediction prediction;
         [SerializeField] float predictionRange;
+        [SerializeField] bool earlyInputs = true;
         [SerializeField] string authenticator = "";
 
         static long read = -1;  // When the file `instance` has the values of was written
@@ -103,7 +107,7 @@ namespace PurrNet.Cheetah.Editor
                     maxPlayers = one.maxPlayers, timeout = one.timeout, lateJoiners = one.lateJoiners,
                     lateJoinLimit = one.lateJoinLimit, hostMigration = one.hostMigration,
                     propagateOwnership = one.propagateOwnership, maxRewind = one.maxRewind, prediction = one.prediction,
-                    predictionRange = one.predictionRange, authenticator = one.authenticator ?? "",
+                    predictionRange = one.predictionRange, earlyInputs = one.earlyInputs, authenticator = one.authenticator ?? "",
                 };
             }
             set
@@ -127,6 +131,7 @@ namespace PurrNet.Cheetah.Editor
             maxRewind = Mathf.Max(0, value.maxRewind);
             prediction = value.prediction;
             predictionRange = Mathf.Max(0, value.predictionRange);
+            earlyInputs = value.earlyInputs;
             authenticator = value.authenticator ?? "";
         }
 
@@ -190,6 +195,7 @@ namespace PurrNet.Cheetah.Editor
                 if (Said(said, "maxRewind", out float rewind)) values.maxRewind = rewind;
                 if (Said(said, "prediction", out int which)) values.prediction = (PurrMatchPrediction)which;
                 if (Said(said, "predictionRange", out float range)) values.predictionRange = range;
+                if (Said(said, "earlyInputs", out bool early)) values.earlyInputs = early;
                 if (Said(said, "authenticator", out Type type)) values.authenticator = type.FullName;
                 return values;
             }
@@ -302,6 +308,7 @@ namespace PurrNet.Cheetah.Editor
         static readonly GUIContent maxRewind = new GUIContent("Max rewind", "How many seconds back physics queries can look, for lag compensation. 0 keeps no collider history.");
         static readonly GUIContent prediction = new GUIContent("Prediction", "How clients keep up with the match.\n\nRollback: little or no input delay. A client guesses other players' inputs and runs ticks again when a guess was wrong.\n\nDelay: never guesses, and delays input until it reaches the host in time.\n\nOwned: predicts what this player owns, and shows everything else from the host's confirmed ticks.");
         static readonly GUIContent predictionRange = new GUIContent("Prediction range", "With Rollback, how far from this player's objects a client predicts, in world units. Objects farther away show their last confirmed state. 0 predicts everything.");
+        static readonly GUIContent earlyInputs = new GUIContent("Early inputs", "With Rollback, players hear each other's inputs a little before the tick they're for, as they reach the host or the relay. Clients then guess less and other players look more up to date. Turn it off in a game where a changed client that sees an input a moment early would be unfair.");
         static readonly GUIContent authenticator = new GUIContent("Authenticator", "The MatchAuthenticator class that checks who may join a match. None: anyone can join.");
 
         internal static void Draw()
@@ -331,7 +338,10 @@ namespace PurrNet.Cheetah.Editor
             now.maxRewind = EditorGUILayout.DelayedFloatField(maxRewind, now.maxRewind);
             now.prediction = (PurrMatchPrediction)EditorGUILayout.EnumPopup(prediction, now.prediction);
             using (new EditorGUI.DisabledScope(now.prediction != PurrMatchPrediction.Rollback))
+            {
                 now.predictionRange = EditorGUILayout.DelayedFloatField(predictionRange, now.predictionRange);
+                now.earlyInputs = EditorGUILayout.Toggle(earlyInputs, now.earlyInputs);
+            }
             now.authenticator = Authenticator(now.authenticator);
             return now;
         }

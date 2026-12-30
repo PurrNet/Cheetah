@@ -276,6 +276,26 @@ res://trap.gd
   func _on_body_entered(_body):
   	if not _sprung:
 
+res://vault.gd
+  line 1
+  class_name Vault
+- extends Node3D
++ extends SimulatedIdentity
+  
+  @onready var block: NavigationObstacle3D = $Block
+  @onready var way: NavigationRegion3D = $Way
+- var shut = false
+- var left = 0.0
++ var shut := false
++ var left := 0.0
+  
+  
+- func _physics_process(delta):
++ #@simulate
++ func _tick(delta: float):
+  	left -= delta
+  	if left <= 0.0:
+
 res://walker.gd
   line 1
 - extends CharacterBody3D

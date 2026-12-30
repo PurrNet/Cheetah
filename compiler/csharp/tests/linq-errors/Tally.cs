@@ -13,6 +13,12 @@ using System.Linq;
 using PurrNet.Cheetah;
 using UnityEngine;
 
+public struct Halved
+{
+    public int half;
+    public int Whole { set { half = value / 2; } }
+}
+
 public struct Piece
 {
     public int hp;
@@ -196,6 +202,7 @@ public class Tally : SimulatedIdentity
         total = pieces.OrderBy(p => p, new ByHp()).First().hp; // expect: PCS0550
         // A sort by a roll is a shuffle
         total = pieces.Where(p => p.alive).OrderBy(p => UnityEngine.Random.value).First().hp;
+        total = scores.Select(s => new Halved { Whole = s }).Sum(h => h.half);
     }
 }
 

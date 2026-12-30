@@ -1,0 +1,10 @@
+# What each says to write instead (compiler/csharp/Cli/Program.cs, CheckErrors). Wrong.cs raises each.
+
+PCS0533 `NavMeshObstacle.velocity` can't be set in simulated code >> The match works it out from how the object moves, so remove this line.
+PCS0533 `NavMeshObstacle.isActiveAndEnabled` has no simulated version >> Ask both: `mine.enabled && mine.gameObject.activeInHierarchy`.
+PCS0533 `new NavMeshObstacle()` isn't supported in simulated code >> Add the NavMeshObstacle to the object in the Inspector.
+PCS0533 Set `mine.size` in its own statement: `mine.size = ...;`
+PCS0528 `gate.Previous()` is the obstacle from the start of the tick, which can't be changed >> Write to `gate.enabled`.
+PCS0553 `mine.enabled = false` changes the match's obstacle, which a view can't do >> Move it to a [Simulate] method (`[Simulate] void Tick(NavMeshObstacle mine)`), or send a [Command].
+PCS0553 `gate.enabled = false` changes the match's obstacle, which a [View] can't do >> Put it in a [Simulate], [On<T>] or [Command] method.
+PCS0553 `Navigation.SetObstacle(this, new Navigation.Obstacle())` changes the entity, which a [View] can't do >> Move it to a [Simulate], [On<T>] or [Command] method.

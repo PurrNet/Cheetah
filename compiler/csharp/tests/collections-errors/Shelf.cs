@@ -26,6 +26,10 @@ public class Shelf : SimulatedIdentity
     public int n;
     public bool b;
 
+    // A starting value is a constant, which can't put two collections together
+    static readonly int[] first = { 1, 2 };
+    public List<int> more = new List<int>(first) { 3 }; // expect: PCS0143
+
     // .NET's other collections, and the interfaces a field could be
     public LinkedList<int> chain; // expect: PCS0300
     public SortedDictionary<int, int> byOrder; // expect: PCS0300

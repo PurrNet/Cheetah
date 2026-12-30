@@ -14,6 +14,9 @@ component Health
     int hearts = 3;
     int maxHearts = 3;
     int age;
+    int armor = 2;
+    int shield = 1;
+    int both;
 
     bool IsDead
     {
@@ -80,14 +83,57 @@ component Health
             hp = value / 2;
         }
     }
+
+    int Armor
+    {
+        get
+        {
+            return armor;
+        }
+        set
+        {
+            mut int armor_ = value;
+            if (armor_ < 0) armor_ = 0;
+            armor = armor_;
+        }
+    }
+
+    int Shield
+    {
+        get
+        {
+            return shield;
+        }
+        set
+        {
+            mut int given = value;
+            if (given > maxHearts) given = maxHearts;
+            shield = given;
+        }
+    }
+
+    int Both
+    {
+        get
+        {
+            int hp_ = hp + 4;
+            var pair = Tuple2<int, int> { Item1 = hp_, Item2 = 2 };
+            return pair.Item1 * 10 + pair.Item2;
+        }
+    }
 }
 
 [Tick]
 system Health_OnTick(mut Health health)
 {
     health.age += 1;
+    health.both = health.Both;
     if (health.IsDead) return;
     if (health.age == 2) health.Hearts -= 1;
+    if (health.age == 2) health.Armor = -5;
+    if (health.age == 3) health.Armor += 4;
+    if (health.age == 3) health.Shield = 9;
+    if (health.age == 4) health.Shield -= 2;
     if (health.age == 3) health.Hearts++;
     if (health.age == 4) health.Hearts = 9;
     if (health.age == 5 && health.Normalized >= 0.5 && health.Alive && !health.Angry) health.Doubled = 6;
@@ -197,6 +243,13 @@ singleton Tally
 {
     int dead;
     int seen;
+}
+
+// C#'s tuple of 2 values: its values in order, Item1 on
+struct Tuple2<T1, T2>
+{
+    T1 Item1;
+    T2 Item2;
 }
 
 // Unity's Mathf.Clamp of ints: min first, so a min above max gives min.

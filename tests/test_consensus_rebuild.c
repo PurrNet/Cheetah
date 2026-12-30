@@ -293,6 +293,7 @@ typedef struct peer {
     bool here, live, entering, wide, stubborn;
     uint32_t history;
     bool tool; // It said so in its hello
+    uint32_t hears[4], hear_count; // The types of packets it said it hears
     message *in;
     uint32_t in_from, in_count, in_room;
     message *out;
@@ -321,6 +322,7 @@ static struct {
     uint32_t command_count;
     uint8_t events[32];
     uint32_t event_size;
+    bool before_packets; // As a relay from before them, which passes none on
     uint32_t whispers, losing; // Tools' messages passed on, and each how many are dropped: 0 for none
 } room;
 
@@ -426,6 +428,7 @@ static void enter(uint32_t slot, const purr_game *game, uint32_t far, uint32_t b
     }
     MUST(!w.overflow);
     p->history = room.tick;
+    if (!room.before_packets) tell(p, (const uint8_t[1]){0x94}, 1);
     tell(p, bytes, w.size);
     if (boundary) {
         w.size = 0;
@@ -497,6 +500,27 @@ static void hear(peer *p, const uint8_t *m, uint32_t size)
         bytes[0] = 0x90;
         bytes[1] = (uint8_t)p->slot;
         tell(&room.peers[m[1]], bytes, size);
+    } else if (m[0] == 0x1f) {
+        MUST(!room.before_packets && size % 4u == 1u && size <= 1u + sizeof p->hears);
+        r.at = 1;
+        p->hear_count = size / 4u;
+        for (uint32_t i = 0; i < p->hear_count; i++) p->hears[i] = purr_read_u32(&r);
+    } else if (m[0] == 0x20) {
+        r.at = 1;
+        const uint64_t seats = purr_read_u64(&r);
+        const uint32_t type = purr_read_u32(&r);
+        MUST(!room.before_packets && !r.failed && seats && !(seats >> SEATS) && !(seats >> p->slot & 1u) && size - r.at <= 512u);
+        uint8_t bytes[2u + 4u + 512u];
+        purr_writer w = {bytes, sizeof bytes, 0, false, false};
+        purr_write_u8(&w, 0x94);
+        purr_write_u8(&w, (uint8_t)p->slot);
+        purr_write_bytes(&w, m + 9, size - 9u);
+        for (uint32_t i = 0; i < SEATS; i++) {
+            const peer *to = &room.peers[i];
+            bool hears = false;
+            for (uint32_t t = 0; t < to->hear_count; t++) hears = hears || to->hears[t] == type;
+            if (to->here && hears && (seats >> i & 1u)) tell(&room.peers[i], bytes, w.size);
+        }
     }
 }
 
@@ -918,6 +942,86 @@ PURR_TEST(consensus_rebuild_ends_what_a_record_can_be_verified_to)
         purr_consensus_playback_close(&play);
         PURR_CHECK(!play.changed && step == (broken ? -1 : 0));
     }
+    close_all();
+}
+
+// ---- Packets between players (purr_session_send_packet) ----
+
+typedef struct heard_packets {
+    uint32_t count, type, size, from;
+    uint8_t last[PURR_PACKET_BYTES];
+} heard_packets;
+
+static heard_packets packets[SEATS];
+
+static void hear_packet(void *user, purr_player_id sender, uint32_t type, const uint8_t *data, uint32_t size)
+{
+    heard_packets *h = user;
+    MUST(size <= sizeof h->last);
+    h->count++;
+    h->from = sender.id;
+    h->type = type;
+    h->size = size;
+    memcpy(h->last, data, size);
+}
+
+PURR_TEST(consensus_packets_go_to_the_players_who_hear_them_and_no_tick_has_them)
+{
+    const uint32_t voice = 0xC0FFEE01u, cursor = 7u;
+    memset(packets, 0, sizeof packets);
+    open_room(3);
+    // Said before the room is joined, it holds as it is
+    MUST(purr_session_hear_packets(room.peers[0].s, &voice, 1, hear_packet, &packets[0]));
+    PURR_CHECK(purr_session_send_packet(room.peers[1].s, voice, NULL, 0, NULL, 0) == PURR_PACKET_NO_MATCH);
+    steps(60);
+    for (uint32_t i = 0; i < 3; i++) PURR_CHECK(connected(&room.peers[i]));
+    MUST(purr_session_hear_packets(room.peers[2].s, &voice, 1, hear_packet, &packets[2]));
+    steps(2u * FAR + 2u);
+    uint8_t frame[PURR_PACKET_BYTES];
+    for (uint32_t i = 0; i < sizeof frame; i++) frame[i] = (uint8_t)(i * 5u + 1u);
+    PURR_CHECK(purr_session_send_packet(room.peers[1].s, voice, NULL, 0, frame, sizeof frame) == PURR_PACKET_SENT);
+    steps(2u * FAR + 2u);
+    PURR_CHECK(packets[0].count == 1 && packets[2].count == 1 && !packets[1].count);
+    PURR_CHECK(packets[0].from == 2 && packets[2].from == 2 && packets[2].type == voice && packets[2].size == sizeof frame);
+    PURR_CHECK(memcmp(packets[2].last, frame, sizeof frame) == 0);
+
+    // To one of them, to nobody, and of a type nobody hears
+    const purr_player_id third = {3};
+    PURR_CHECK(purr_session_send_packet(room.peers[1].s, voice, &third, 1, frame, 9) == PURR_PACKET_SENT);
+    PURR_CHECK(purr_session_send_packet(room.peers[1].s, voice, &third, 0, frame, 9) == PURR_PACKET_SENT);
+    PURR_CHECK(purr_session_send_packet(room.peers[1].s, cursor, NULL, 0, frame, 9) == PURR_PACKET_SENT);
+    PURR_CHECK(purr_session_send_packet(room.peers[1].s, voice, NULL, 0, frame, sizeof frame + 1u) == PURR_PACKET_TOO_BIG);
+    steps(2u * FAR + 2u);
+    PURR_CHECK(packets[0].count == 1 && packets[2].count == 2 && packets[2].size == 9);
+
+    // No longer heard
+    MUST(purr_session_hear_packets(room.peers[2].s, NULL, 0, NULL, NULL));
+    steps(2u * FAR + 2u);
+    PURR_CHECK(purr_session_send_packet(room.peers[0].s, voice, NULL, 0, frame, 3) == PURR_PACKET_SENT);
+    PURR_CHECK(purr_session_send_packet(room.peers[1].s, voice, NULL, 0, frame, 3) == PURR_PACKET_SENT);
+    steps(120);
+    PURR_CHECK(packets[2].count == 2 && packets[0].count == 2 && packets[0].from == 2);
+    PURR_CHECK(agreed() > 100u);
+    for (uint32_t i = 0; i < 3; i++) PURR_CHECK(connected(&room.peers[i]));
+    close_all();
+}
+
+PURR_TEST(consensus_packets_say_so_where_the_relay_is_from_before_them)
+{
+    const uint32_t voice = 0xC0FFEE01u;
+    memset(packets, 0, sizeof packets);
+    open_room(0);
+    room.before_packets = true;
+    enter(0, &first_game, 1, 0, 0, NULL, 0);
+    enter(1, &first_game, 2, 0, 0, NULL, 0);
+    for (uint32_t i = 0; i < 2; i++) MUST(purr_session_hear_packets(room.peers[i].s, &voice, 1, hear_packet, &packets[i]));
+    steps(60);
+    for (uint32_t i = 0; i < 2; i++) {
+        PURR_CHECK(connected(&room.peers[i]) && !room.peers[i].hear_count);
+        PURR_CHECK(purr_session_send_packet(room.peers[i].s, voice, NULL, 0, NULL, 0) == PURR_PACKET_NO_RELAY);
+    }
+    steps(60);
+    PURR_CHECK(!packets[0].count && !packets[1].count && agreed() > 60u);
     close_all();
 }
 

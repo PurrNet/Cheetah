@@ -137,8 +137,15 @@ const char *shared_type(shared_api *api, int from, type t);
 // an Entity, which is a Node
 const char *shared_type_lowered(shared_api *api, int from, type t);
 // ...and a shared type's name in it: Combat.Stats, FCombatStats. In C++ a component's is UCombatPlayer, and of one in no
-// namespace UPurrPlayer, as Unreal has a UPlayer of its own
+// namespace USpin
 const char *shared_type_name(const shared_api *api, const decl *d);
+// A type of `kind` (U, F or E) in C++, with Purr in front of its name where Unreal has a type called that: UPurrPlayer, beside
+// Unreal's UPlayer
+const char *shared_unreal_name(const char *kind, const char *name);
+// Whether Unreal's header tool would take two types for one: UShot and FShot, which it knows as Shot
+bool shared_unreal_same(const char *a, const char *b);
+// The class of a namespace's functions as Blueprint nodes: UDuelFunctions
+const char *shared_nodes_class(const shared_space *space);
 
 // A constant expression's value, as each language writes it: a field's or a parameter's default
 typedef enum shared_value_kind {

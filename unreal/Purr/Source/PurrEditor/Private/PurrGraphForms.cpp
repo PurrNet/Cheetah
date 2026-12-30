@@ -242,7 +242,8 @@ const TCHAR* Purr::LibraryForm(FName Function)
 		{ "MatchMeshRecalculateTangents", TEXT("{0}.RecalculateTangents()") }, { "MatchMeshClear", TEXT("{0}.Clear()") }, { "MatchMeshTriangleCount", TEXT("{0}.TriangleCount()") },
 		{ "MatchMeshIsValid", TEXT("{0}.IsValid()") }, { "MatchMeshGetBounds", TEXT("{0}.GetBounds()") }, { "MatchNavMeshFromMesh", TEXT("FMatchNavMesh::FromMesh({0})") },
 		{ "MatchNavMeshTriangleCount", TEXT("{0}.TriangleCount()") }, { "MatchNavigationAreaMask", TEXT("FMatchNavigation::MaskOf({0})") },
-		{ "MatchNavigationSetGround", TEXT("FMatchNavigation::SetGround({0}, {1})") },
+		{ "MatchNavigationSetGround", TEXT("FMatchNavigation::SetGround({0}, {1}, {2})") },
+		{ "MatchNavigationSetObstacle", TEXT("FMatchNavigation::SetObstacle({0}, {1})") }, { "MatchNavigationRemoveObstacle", TEXT("FMatchNavigation::RemoveObstacle({0})") },
 		{ "MatchSetChunkSize", TEXT("Chunks::SetSize({0})") }, { "MatchChunkSize", TEXT("Chunks::Size()") }, { "MatchSetChunkLinger", TEXT("Chunks::SetLinger({0})") },
 		{ "MatchChunkLinger", TEXT("Chunks::Linger()") }, { "MatchChunkAt", TEXT("Chunks::ChunkAt({0})") }, { "MatchAttachToChunk", TEXT("Chunks::Attach({0}, {1})") },
 		{ "MatchChunkCenter", TEXT("{0}.Center()") }, { "MatchChunkKey", TEXT("{0}.Key()") },
@@ -325,6 +326,13 @@ const TCHAR* Purr::OperatorOf(const FString& Function)
 	}
 	const TCHAR* const* Found = Signs.Find(Sign);
 	return Found ? *Found : nullptr;
+}
+
+const TCHAR* Purr::RollsArray(FName Function)
+{
+	const FString Name = Function.ToString();
+	return Name.StartsWith(TEXT("Array_Random")) || Name == TEXT("Array_ShuffleFromStream")
+		? TEXT("Each machine would roll its own. Use Match Random Integer from 0 to the array's Last Index, and Get with it. Shuffle works, and rolls the match's.") : nullptr;
 }
 
 FString Purr::Quoted(const FString& Said)

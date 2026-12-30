@@ -149,6 +149,13 @@
       "notes": "PlayerJoined/Left, Spawned/Destroyed, custom events, predicted local handlers, and server-verified handlers."
     },
     {
+      "id": "packets",
+      "tier": 2,
+      "title": "Packets: a typed message between players' machines, outside the match",
+      "sharedCore": "platform/include/purr/embed.h (purr_embed_send_packet) and platform/web/purr.js (sendPacket)",
+      "notes": "A struct or class of the game's own that is a packet, sent once and maybe lost, to everyone else, a player or a list of them; known by its full name and fields, so add-ons and versions never misread each other's."
+    },
+    {
       "id": "views-separation",
       "tier": 2,
       "title": "Strict simulation/view separation",

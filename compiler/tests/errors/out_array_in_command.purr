@@ -1,0 +1,4 @@
+// expect: a command's argument can't be 'out'
+scene Main { }
+component Hand { int card; }
+command(out int[2] ends) Pick(mut Hand hand) { hand.card = 1; }

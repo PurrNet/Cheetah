@@ -22,7 +22,6 @@ PCS0149 Store `Next(ref a)` in a local before testing it: `var value = Next(ref 
 PCS0133 Automatic deconstruction of `Point` isn't supported in simulated code. Call it: `new Point().Deconstruct(out var px, out var py);`
 PCS0133 These tuples can't be compared with `==`, because one part is a `UnityEngine.Vector3`. Compare each part: `a.Item1 == b.Item1 && a.Item2 == b.Item2`.
 PCS0133 `box.items[i]` depends on `i`, which this line also assigns. Assign them one at a time.
-PCS0133 The index in `box.items[i]` could change while this line runs. Assign the parts one at a time.
 PCS0133 `Level` can't be assigned in a deconstruction. Use its own statement: `Level = ...;`
 PCS0133 `(a, b) = ...` must be its own statement. Move it to its own line.
 
@@ -32,6 +31,7 @@ PCS0112 The local function `Counted` can't use `yield`. Make it a method of the 
 PCS0583 `Twice` is a local function, which `twice` can't hold in simulated code. Make `Twice` a method of the class.
 PCS0112 The local function `Hp` can't use the class member `hp`. Make it a method of the class and pass in what it needs.
 PCS0112 The local function `Peek` can't use the entity `other`. Make it a method of the class and pass in what it needs.
+PCS0112 The local function `Take` can't use the entity `its`. Make it a method of the class and pass in what it needs.
 
 # Several locals in one statement, one of them the entity's Transform
 PCS0101 Declare `t` on its own line: `var t = transform;`

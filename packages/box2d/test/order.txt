@@ -1,3 +1,4 @@
+Box2D.DropPushes
 BeforeTheStep
 Box2D.CheckTopology
 Box2D.CheckBodies
@@ -42,6 +43,7 @@ Box2D.ConfigureBodies
 Box2D.KeepOneWay
 Box2D.TurnOff
 Box2D.TurnOn
+Box2D.GivePushes
 Box2D.MoveTargets
 BeforeSimulate
 Box2D.Weigh

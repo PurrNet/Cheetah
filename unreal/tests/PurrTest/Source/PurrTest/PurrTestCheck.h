@@ -3,6 +3,24 @@
 #include "CoreMinimal.h"
 #include "InputActionValue.h"
 
+/** How long a test waits for a match in Play. The seconds count again from when it plays: the frame before builds it, which can take over a minute. */
+struct FPurrPatience
+{
+	double Seconds = 60;
+	double Until = 0;
+	bool bPlayed = false;
+
+	bool IsOver(bool bPlays)
+	{
+		if (!Until || (bPlays && !bPlayed))
+		{
+			Until = FPlatformTime::Seconds() + Seconds;
+		}
+		bPlayed |= bPlays;
+		return FPlatformTime::Seconds() >= Until;
+	}
+};
+
 /** One check of the test's, said on a line run.mjs reads. */
 void Check(bool bOk, const TCHAR* What);
 
@@ -28,8 +46,8 @@ void CheckPlay(class UGameInstance* Game, class UWorld* World);
 /** An Animation Blueprint the match plays, held to what Unreal's own animation does with it. */
 void CheckAnimators(class UPurrMatch* Match, class UWorld* World);
 
-/** A Blueprint's functions with inputs by reference, held to Unreal's own run of the same graphs. */
-void CheckReferences(class UPurrMatch* Match, class UWorld* World);
+/** A Blueprint's functions given one variable by two names, or another Actor's, held to Unreal's own run of the same graphs. */
+void CheckTwoNames(class UPurrMatch* Match, class UWorld* World);
 
 /** A Blueprint's timers, held to Unreal's own, and how long an Actor lasts. */
 void CheckTimers(class UPurrMatch* Match, class UWorld* World);
@@ -65,6 +83,9 @@ void CheckInterfaces(class UPurrMatch* Match, class UWorld* World);
 /** ...and those drawn in Blueprints, with what a child Blueprint overrides. */
 void CheckAnswers(class UPurrMatch* Match, class UWorld* World);
 
+/** What a Blueprint's function changes in what it's given by reference. */
+void CheckReferences(class UPurrMatch* Match, class UWorld* World);
+
 /** An Actor's tags, FNames and Unreal's own ways to find Actors, in C++ and in a graph. */
 void CheckTags(class UPurrMatch* Match, class UWorld* World);
 
@@ -98,6 +119,9 @@ void CheckNavigation(class UPurrMatch* Match, class UWorld* World);
 /** Characters that go around each other, by their Details, a graph and C++. */
 void CheckAvoidance(class UPurrMatch* Match, class UWorld* World);
 
+/** What cuts the NavMesh as the match goes: Dynamic Obstacles, Nav Modifiers, what's solid, and code's own. */
+void CheckObstacles(class UPurrMatch* Match, class UWorld* World);
+
 /** A Blueprint's Timelines, held to Unreal's own of the same graph, and what its events read of one another. */
 void CheckTimelines(class UPurrMatch* Match, class UWorld* World);
 
@@ -116,6 +140,10 @@ void CheckNextLevels(class UPurrMatch* Match, class UWorld* World);
 void CheckStartAgain(class UPurrMatch* Match, class UWorld* World);
 void CheckShortcuts(class UPurrMatch* Match, class UWorld* World);
 void CheckLeftOut();
+void CheckKilled(class UWorld* World);
+
+/** Packets beside the match: what one holds, who hears it, and Blueprint's nodes (PurrPacketsTest.cpp). */
+void CheckPackets(class UPurrMatch* Match, class UWorld* World);
 
 /** The PurrNet Packages window's work, against the site $PURRNET_API names. */
 void CheckPackages();

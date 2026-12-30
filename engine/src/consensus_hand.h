@@ -216,7 +216,7 @@ static bool hand_follow(purr_consensus_hand *hand)
     }
     pending_frame frame;
     const uint32_t start = r->at;
-    if (!consensus_decode(c, r, true, 0, &frame) || r->at - start > hand->follows.limit) {
+    if (!consensus_decode(c, r, true, 0, NULL, &frame) || r->at - start > hand->follows.limit) {
         return hand_says(hand, "The recording can't be read: it's no match of this build.");
     }
     room->replayed++;
@@ -407,7 +407,7 @@ int purr_consensus_hand_tick(purr_consensus_hand *hand, uint64_t *hash)
     hand->play.rows = (purr_reader){hand->row, hand->row_size, 0, false};
     if (!room->seeded) {
         pending_frame opened;
-        if (consensus_decode(c, &hand->play.rows, true, 0, &opened)) {
+        if (consensus_decode(c, &hand->play.rows, true, 0, NULL, &opened)) {
             consensus_keep(room, &opened);
             consensus_seed(c);
         }

@@ -435,6 +435,10 @@ namespace PurrNet.Cheetah.CSharp
         // fields, of that entity, through the World. Its class's entities need what the body needs (NeedsOf).
         readonly HashSet<IMethodSymbol> calledForAnother = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
 
+        // ...and those called on a component the code is handed. A component one names of its entity is no need of its class:
+        // what's read there is refused at the call (HandedRefused), and the rest is kept, compared or tested for null
+        readonly HashSet<IMethodSymbol> calledOnHanded = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+
         bool ReachBeyond(Facts f, Held through, Facts callee)
         {
             if (through == null || through.Kind == Hold.Own || through.Kind == Hold.Lookup)
@@ -1081,9 +1085,9 @@ namespace PurrNet.Cheetah.CSharp
                     found.Add(new SetLater { Component = component, Symbol = field, Field = field.Name, Value = set.Right, At = line });
                 }
                 // ...or a value of its body's or its agent's, over what the prefab's has (Unity.Physics.Made)
-                else if (IsSetAsMade(field.ContainingType))
+                else if (PartOfMade(target, field) is INamedTypeSymbol partType)
                 {
-                    if (!(componentOf(on) is INamedTypeSymbol part) || !IsSetAsMade(part) || !(PartSetOfMade(field, set.Right, line, found) is SetLater ofPart))
+                    if (!(componentOf(on) is INamedTypeSymbol part) || !IsSetAsMade(part) || !(PartSetOfMade(partType, field, set.Right, line, found) is SetLater ofPart))
                         return false;
                     found.Add(ofPart);
                 }
@@ -1396,12 +1400,12 @@ namespace PurrNet.Cheetah.CSharp
                 return true;
             }
             // `Instantiate(puckPrefab).GetComponent<PurrRigidbody>().isKinematic = true;`, or of a prefab held as its body
-            if (IsSetAsMade(field.ContainingType))
+            if (PartOfMade(target, field) is INamedTypeSymbol partType)
             {
                 if (!(MakingCall(on, out var part) is InvocationExpressionSyntax thrown) || !IsSetAsMade(part ?? model.GetTypeInfo(on).Type)
                     || !TakesPrefab(thrown, (IMethodSymbol)model.GetSymbolInfo(thrown).Symbol) || CallsCode(value) || Writes(value).Any())
                     return false;
-                set = PartSetOfMade(field, value, at, new List<SetLater>());
+                set = PartSetOfMade(partType, field, value, at, new List<SetLater>());
                 if (set != null)
                     spawn = thrown;
                 return set != null;

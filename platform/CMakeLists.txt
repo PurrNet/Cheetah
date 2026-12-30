@@ -311,6 +311,16 @@ if(NOT PURR_WEB)
     set_tests_properties(purr_platform_embed_result PROPERTIES TIMEOUT 60)
 endif()
 
+# Packets between players' machines beside the match (purr_embed_send_packet)
+purr_add_game(purr_platform_embed_packets SOURCES tests/embed_packets.purr NAME game EMBED
+    HOST tests/embed_packets.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+target_include_directories(purr_platform_embed_packets PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_platform_embed_packets PRIVATE purr_platform)
+if(NOT PURR_WEB)
+    add_test(NAME purr_platform_embed_packets COMMAND purr_platform_embed_packets)
+    set_tests_properties(purr_platform_embed_packets PROPERTIES TIMEOUT 60)
+endif()
+
 # Every kind of value there is, read and written by its shape (purr_embed_shape, purr_view_writer)
 purr_add_game(purr_platform_embed_shapes SOURCES tests/embed_shapes.purr tests/embed_shapes.tprefab NAME game EMBED DEV
     HOST tests/embed_shapes.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
@@ -372,6 +382,17 @@ target_link_libraries(purr_platform_embed_network PRIVATE purr_platform)
 if(NOT PURR_WEB)
     add_test(NAME purr_platform_embed_network COMMAND purr_platform_embed_network)
     set_tests_properties(purr_platform_embed_network PROPERTIES TIMEOUT 120)
+endif()
+
+# A match on this machine's own port that another program has, as the program that waits for it hears how that went. A page
+# has no port
+if(NOT PURR_WEB)
+    purr_add_game(purr_platform_embed_port SOURCES tests/embed_port.purr NAME game EMBED
+        HOST tests/embed_port.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    target_include_directories(purr_platform_embed_port PRIVATE "${PROJECT_SOURCE_DIR}/tests" src)
+    target_link_libraries(purr_platform_embed_port PRIVATE purr_platform)
+    add_test(NAME purr_platform_embed_port COMMAND purr_platform_embed_port)
+    set_tests_properties(purr_platform_embed_port PROPERTIES TIMEOUT 60)
 endif()
 
 # A match in a Consensus room of the embed's own (src/consensus.c): several of this program, a process each, through a
@@ -687,7 +708,7 @@ if(NOT PURR_WEB)
     add_test(NAME purr_platform_io COMMAND purr_platform_io)
 
     # The WebRTC stack (src/rtc), piece by piece.
-    add_executable(purr_platform_rtc tests/rtc.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    add_executable(purr_platform_rtc tests/rtc.c tests/websocket.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
     target_include_directories(purr_platform_rtc PRIVATE "${PROJECT_SOURCE_DIR}/tests" src)
     target_link_libraries(purr_platform_rtc PRIVATE purr_platform)
     add_test(NAME purr_platform_rtc COMMAND purr_platform_rtc)
@@ -928,6 +949,12 @@ if(NOT PURR_WEB AND NOT PURR_ANDROID)
         target_link_libraries(purr_platform_sleep_logind PRIVATE purr_platform)
         add_test(NAME purr_platform_sleep_logind COMMAND purr_platform_sleep_logind)
         set_tests_properties(purr_platform_sleep_logind PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+        # A program that ends while its requests open TLS
+        add_executable(purr_platform_tls_ends tests/tls_ends.c)
+        target_include_directories(purr_platform_tls_ends PRIVATE src)
+        target_link_libraries(purr_platform_tls_ends PRIVATE purr_platform)
+        add_test(NAME purr_platform_tls_ends COMMAND purr_platform_tls_ends)
+        set_tests_properties(purr_platform_tls_ends PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
     endif()
 
     # The program's log and what a crash leaves (src/log.c)

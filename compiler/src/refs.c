@@ -545,7 +545,7 @@ static void in_call(const expr *e, void *with)
         if (!p->ref || !same_type(arg->type, p->type) || !find_all(arg, &of, 0)) continue;
         const bool picked = root_of(arg)->kind == E_CONDITIONAL;
         bool copy = of.gave || (picked && find_in_expr(e, only_once, NULL));
-        for (int k = 0; k < of.all.count; k++) copy |= of.all.items[k].name && is_got(of.all.items[k].name); // (Another entity's is a place in an Edit alone: given_lend_read)
+        for (int k = 0; k < of.all.count; k++) copy |= of.all.items[k].name && is_got(of.all.items[k].name); // (Another entity's is a place in an Edit alone: given_read_edit)
         if (p->mode != PARAM_READ) reaches(c->prog, arg);
         if (p->mode != PARAM_READ && !of.gave && !picked) continue;
         telling t = {.of = &of, .param = p, .call = e};

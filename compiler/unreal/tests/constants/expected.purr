@@ -302,7 +302,7 @@ void AShop_Numbers() given (mut AShop self)
     }
     AShop_Say($"least {double(Least):F1}, most {double(Most):F1}, first {First}, ordered {Order[0]} {Order[1]}");
     AShop_Say($"pi {double(3.1415927):F4}, half {double(1.5707964):F4}, two {double(6.2831855):F4}, double {3.141592653589793d:F6}, near {((Math.Abs(0.00001) < 0.0001) ? 1 : 0)}");
-    AShop_Say($"ints {2147483647} {(-2147483648)}, bytes {255}, lowest {((-3.4028235e38 < -3.4e38) ? 1 : 0)}");
+    AShop_Say($"ints {2147483647} {0x80000000}, bytes {255}, lowest {((-3.4028235e38 < -3.4e38) ? 1 : 0)}");
     AShop_Say($"slanted {double(Slanted.x):F3} {double(Slanted.y):F0} {double(Slanted.z):F0}, ahead {double(Ahead.x):F0}");
 }
 

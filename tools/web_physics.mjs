@@ -43,7 +43,7 @@ const SHOWN = {
             Car: { of: "Car", purr: "Box3D.Car", read: ["speed"], own: ["steered", "meter", "rightHanded"] },
             CharacterController: {
                 of: "CharacterController", with: { capsule: "Capsule" }, only: { capsule: ["radius", "height", "offset"] },
-                read: ["velocity", "collisionFlags"], own: ["scale", "fallSpeed", "apart", "kept"],
+                read: ["velocity", "collisionFlags"], own: ["scale", "fallSpeed", "walkSpeed", "apart", "kept"],
             },
         },
         joints: {
@@ -52,7 +52,7 @@ const SHOWN = {
         },
         breaks: { of: "Measured", fields: ["breakForce", "breakTorque"] },
         events: ["Touched", "Parted", "Hit", "JointBroke"],
-        world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed"] },
+        world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed", "dampOnce"] },
         lacks: ["HeightFieldCollider", "MotorJoint", "ParallelJoint", "JointDrive", "Target", "Off", "PartOff"],
         own: ["Part", "MadeAt", "FollowsScale", "FiltersAsBody", "ColliderOnly", "WheelOff"],
     },

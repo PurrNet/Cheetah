@@ -30,6 +30,7 @@ enum Play
     Layers, // pairs of followers that see each other, or don't, and that go up
     Jump, // one in the air, `room` up, comes by one on the ground at an edge of it, both moved by their own code
     Straight, // each kind exactly straight at one who stands: one of its kind, and three that others' code keeps where they are
+    Points, // two with no radius, made in one place and going to one, with nobody wider about
 }
 
 singleton Setup
@@ -283,6 +284,11 @@ system Make(with Main, mut Setup setup)
                     sight = Sight { mask = 1, range = i == 4 ? none : 1e30, horizon = i == 5 ? 0 : (i == 4 ? none : 1), most = i == 5 ? 1000000 : 3 }
                 });
             }
+            break;
+        case Play.Points:
+            for (var i = 0; i < 2; i++)
+                Spawn(Transform { localPosition = float3(0) }, Unit { id = i, goal = float3(3, 0, 0), speed = 3 },
+                    Avoider { seen = Presence { radius = 0, volume = s.volume }, speed = 3 });
             break;
         case Play.Many:
         {

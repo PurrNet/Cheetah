@@ -1,0 +1,604 @@
+A list handed on, a list made of another's objects, and an object taken out of its place. Each is a move, or a copy that is
+only read, or refused. Most of these try to have the match change one and read the other.
+
+### HandInts
+public class It
+{
+    List<int> hand = new List<int> { 1, 2 }; List<int> last = new List<int>();
+    void Run() { last = hand; hand = new List<int>(); hand.Add(5); Say($"{last.Count} {hand.Count} {last[0]}"); }
+}
+
+### HandShort
+public class It
+{
+    List<int> hand = new List<int> { 1, 2 }; List<int> last = new List<int>();
+    void Run() { last = hand; hand = new(); hand.Add(5); Say($"{last.Count} {hand.Count}"); }
+}
+
+### HandExpr
+public class It
+{
+    List<int> hand = new List<int> { 1, 2 }; List<int> last = new List<int>();
+    void Run() { last = hand; hand = []; hand.Add(5); Say($"{last.Count} {hand.Count}"); }
+}
+
+### HandCleared: refused PCS0402
+public class It
+{
+    List<int> hand = new List<int> { 1, 2 }; List<int> last = new List<int>();
+    void Run() { last = hand; hand.Clear(); Say($"{last.Count}"); }
+}
+
+### HandBetween: refused PCS0402
+public class It
+{
+    List<int> hand = new List<int> { 1, 2 }; List<int> last = new List<int>();
+    void Run() { last = hand; hand.Add(9); hand = new List<int>(); Say($"{last.Count}"); }
+}
+
+### HandKept: refused PCS0402
+public class It
+{
+    List<int> hand = new List<int> { 1, 2 }; List<int> last = new List<int>();
+    void Run() { last = hand; hand.Add(9); Say($"{last.Count}"); }
+}
+
+### HandFrom
+public class It
+{
+    List<int> hand = new List<int> { 1, 2 }; List<int> last = new List<int>();
+    void Run() { last = hand; hand = hand.Where(h => h > 1).ToList(); hand.Add(5); Say($"{last.Count} {hand.Count}"); }
+}
+
+### HandSelf: refused PCS0402
+public class It
+{
+    List<int> hand = new List<int> { 1, 2 }; List<int> last = new List<int>();
+    void Run() { last = hand; hand = last; hand.Add(5); Say($"{last.Count}"); }
+}
+
+### HandBranch: refused PCS0402
+public class It
+{
+    List<int> hand = new List<int> { 1, 2 }; List<int> last = new List<int>();
+    void Run() { last = hand; if (last.Count > 1) hand = new List<int>(); hand.Add(5); Say($"{last.Count}"); }
+}
+
+### HandCall: refused PCS0402
+public class It
+{
+    List<int> hand = new List<int> { 1, 2 }; List<int> last = new List<int>();
+    List<int> Next() { hand.Add(7); return new List<int> { 1 }; }
+    void Run() { last = hand; hand = Next(); hand.Add(5); Say($"{last.Count} {hand.Count}"); }
+}
+
+### HandLoop
+public class It
+{
+    List<int> hand = new List<int> { 1, 2 }; List<int> last = new List<int>();
+    void Run() { for (int i = 0; i < 3; i++) { last = hand; hand = new List<int>(); hand.Add(i); } Say($"{last.Count} {last[0]} {hand[0]}"); }
+}
+
+### HandSwap
+public class It
+{
+    List<int> hand = new List<int> { 1, 2 }; List<int> last = new List<int>();
+    void Run() { var t = hand; hand = last; last = t; last.Add(4); Say($"{last.Count} {hand.Count}"); }
+}
+
+### HandMap
+public class It
+{
+    Dictionary<int, int> now = new Dictionary<int, int> { [1] = 2, [2] = 2 }; Dictionary<int, int> old = new Dictionary<int, int>();
+    void Run() { old = now; now = new Dictionary<int, int>(); now[3] = 1; Say($"{old.Count} {now.Count}"); }
+}
+
+### HandArray
+public class It
+{
+    int[] now = new int[] { 1, 2, 3 }; int[] old = new int[1];
+    void Run() { old = now; now = new int[2]; now[0] = 4; Say($"{old[0]} {old.Length} {now[0]}"); }
+}
+
+### HandNested
+public class It
+{
+    List<List<int>> rows = new List<List<int>> { new List<int> { 1 }, new List<int> { 2, 3 } };
+    void Run() { rows[0] = rows[1]; rows[1] = new List<int>(); rows[1].Add(8); rows[0].Add(4); Say($"{rows[0].Count} {rows[1].Count}"); }
+}
+
+### HandNestedOther: refused PCS0402
+public class It
+{
+    List<List<int>> rows = new List<List<int>> { new List<int> { 1 }, new List<int> { 2, 3 } };
+    void Run() { int i = 1; int j = 0; rows[0] = rows[i]; rows[j] = new List<int>(); rows[1].Add(8); Say($"{rows[0].Count} {rows[1].Count}"); }
+}
+
+### HandStatic
+public class It
+{
+    static List<int> Now = new List<int> { 1, 2 }; static List<int> Old = new List<int>();
+    void Run() { Old = Now; Now = new List<int>(); Now.Add(1); Say($"{Old.Count} {Now.Count}"); }
+}
+
+### HandSlots
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); chest = bag; bag = new List<ItSlot>(); chest[0].count += 1; Say($"{chest.Count} {bag.Count} {chest[0].count}"); }
+}
+
+### TopNew
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = new List<ItSlot>(bag); top.Sort((a, b) => b.count - a.count); Say($"{top[0].item}{top[1].item}{top[2].item} {bag[0].item}"); bag[0].count += 9; Say($"{bag[0].count}"); }
+}
+
+### TopToList
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = bag.ToList(); top.Sort((a, b) => b.count - a.count); Say($"{top[0].item}{top[1].item}{top[2].item} {bag[0].item}"); bag[0].count += 9; }
+}
+
+### TopReversed
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = new List<ItSlot>(bag); top.Reverse(); top.RemoveAt(0); Say($"{top[0].item} {top.Count} {bag.Count}"); }
+}
+
+### TopAfter
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = new List<ItSlot>(bag); top.Reverse(); bag[0].count += 9; Say($"{top[2].count}"); }
+}
+
+### TopChanged
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = new List<ItSlot>(bag); top[0].count = 9; Say($"{bag[0].count}"); }
+}
+
+### TopLoop
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = new List<ItSlot>(bag); foreach (var t in top) { Say($"{t.count}"); bag[2].count += 1; } }
+}
+
+### TopLoopRead
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); int n = 0; foreach (var t in new List<ItSlot>(bag)) n += t.count; Say($"{n}"); bag[0].count = 0; }
+}
+
+### TopWhereLoop
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); foreach (var t in bag.Where(b => b.count > 0).ToList()) { Say($"{t.count}"); bag[2].count += 1; } }
+}
+
+### TopKept: refused PCS0534
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = new List<ItSlot>(bag); chest = top; chest[0].count = 9; Say($"{bag[0].count}"); }
+}
+
+### TopCall
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Bump() { bag[0].count += 1; }
+    void Run() { Fill(); var top = new List<ItSlot>(bag); Bump(); Say($"{top[0].count}"); }
+}
+
+### TopGiven
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    int Total(List<ItSlot> of) { int n = 0; foreach (var s in of) n += s.count; return n; }
+    void Run() { Fill(); Say($"{Total(new List<ItSlot>(bag))}"); }
+}
+
+### TopGivenStale: refused PCS0536
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    int Total(List<ItSlot> of) { bag[0].count = 50; int n = 0; foreach (var s in of) n += s.count; return n; }
+    void Run() { Fill(); Say($"{Total(bag.Where(b => b.count > 0).ToList())}"); }
+}
+
+### TopGivenNew: refused PCS0536
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    int Total(List<ItSlot> of) { bag[0].count = 50; int n = 0; foreach (var s in of) n += s.count; return n; }
+    void Run() { Fill(); Say($"{Total(new List<ItSlot>(bag))}"); }
+}
+
+### TopTaken: refused PCS0536
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = new List<ItSlot>(bag); var s = bag[0]; bag.RemoveAt(0); s.count = 9; Say($"{top[0].count}"); }
+}
+
+### TopTakenWhere: refused PCS0536
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = bag.Where(b => b.count > 0).ToList(); var s = bag[0]; bag.RemoveAt(0); s.count = 9; Say($"{top[0].count}"); }
+}
+
+### TopMoved: refused PCS0536
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = bag.OrderBy(b => b.count).ToList(); chest.Add(bag[0]); bag.RemoveAt(0); chest[0].count = 9; Say($"{top[0].count}"); }
+}
+
+### TopAdded: refused PCS0534
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = new List<ItSlot>(bag); top.Add(held); Say($"{top.Count} {top[3].item}"); held.count = 4; }
+}
+
+### TopInLoop
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); for (int i = 0; i < 3; i++) { var top = new List<ItSlot>(bag); top.Sort((a, b) => b.count - a.count); Say($"{top[0].count}"); bag[i].count += i; } }
+}
+
+### TopBeforeLoop
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = new List<ItSlot>(bag); for (int i = 0; i < 3; i++) { Say($"{top[0].count}"); bag[0].count += i; } }
+}
+
+### TopBranch
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = new List<ItSlot>(bag); if (bag.Count > 1) bag[0].count = 8; Say($"{top[0].count}"); }
+}
+
+### TopArray
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = bag.ToArray(); Say($"{top[1].item} {top.Length}"); bag[1].item = 4; }
+}
+
+### TopOfTop
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = new List<ItSlot>(bag); var two = new List<ItSlot>(top); two.Reverse(); Say($"{two[0].item} {top[0].item}"); bag[1].item = 4; }
+}
+
+### TopReplaced
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var top = new List<ItSlot>(bag); bag = new List<ItSlot>(); Say($"{top[0].item} {top.Count}"); }
+}
+
+### TopField: refused PCS0534
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); chest = new List<ItSlot>(bag); chest.Reverse(); chest[0].count = 9; Say($"{bag[2].count}"); }
+}
+
+### TopSelf
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); bag = new List<ItSlot>(bag); bag[0].count = 9; Say($"{bag[0].count}"); }
+}
+
+### Picked
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var s = bag[0].count > bag[1].count ? bag[0] : bag[1]; Say($"{s.item}"); bag[1].item = 7; }
+}
+
+### PickedThen
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var s = bag[0].count > bag[1].count ? bag[0] : bag[1]; Say($"{s.item}"); bag[1].item = 7; Say($"{s.item}"); }
+}
+
+### PickedGone: refused PCS0536
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var s = bag[0].count > bag[1].count ? bag[0] : bag[1]; bag.RemoveAt(0); s.item = 7; Say($"{bag[0].item}"); }
+}
+
+### PickedMoved: refused PCS0536
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var s = bag[0].count > bag[1].count ? bag[0] : bag[1]; bag.Insert(0, new ItSlot()); s.item = 7; Say($"{bag[1].item}"); }
+}
+
+### PickedTwo: refused PCS0536
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var s = held.count > bag[1].count ? held : bag[1]; bag[1].item = 7; Say($"{s.item}"); }
+}
+
+### PickedTwoWrite: refused PCS0536
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var s = held.count > bag[1].count ? held : bag[1]; s.item = 7; Say($"{bag[1].item} {held.item}"); }
+}
+
+### Take
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var s = bag[0]; bag.RemoveAt(0); chest.Add(s); chest[0].count += 1; Say($"{bag.Count} {chest[0].item} {chest[0].count}"); }
+}
+
+### TakeLater
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); var s = bag[0]; s.count += 1; Say($"{bag[0].count}"); bag.RemoveAt(0); s.count += 1; chest.Add(s); Say($"{bag.Count} {chest[0].item} {chest[0].count}"); }
+}
+
+### Unequip: refused PCS0535
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { if (held != null) { var s = held; held = null; s.count += 1; chest.Add(s); } Say($"{(held == null ? 1 : 0)} {chest[0].count}"); }
+}
+
+### FindHit
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); bag.Find(b => b.item == 2).count -= 1; Say($"{bag[1].count}"); }
+}
+
+### Parent: refused PCS0548
+public class ItNode : object { public int x; public ItNode from; }
+public class It
+{
+    
+    void Run() { var a = new ItNode(); var b = new ItNode { x = 1, from = a }; Say($"{b.from.x}"); }
+}
+
+### ParentField: refused PCS0547
+public class ItLink : object { public int x; public ItLink next; public int Twice() { return x * 2; } }
+public class It
+{
+    ItLink a = new ItLink(); ItLink b = new ItLink();
+    void Run() { a.next = b; Say($"{a.next.x}"); }
+}
+
+### ParentList: refused PCS0547
+public class ItTree : object { public int x; public List<ItTree> kids = new List<ItTree>(); }
+public class It
+{
+    ItTree a = new ItTree();
+    void Run() { a.kids.Add(new ItTree()); Say($"{a.kids.Count}"); }
+}
+
+### ParentTwo: refused PCS0547
+public class ItA : object { public int x; public ItB b; }
+public class ItB : object { public int y; public ItA a; }
+public class It
+{
+    ItA a = new ItA();
+    void Run() { Say($"{a.x}"); }
+}
+
+### FromObjects: refused PCS0534
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Run() { Fill(); chest = bag; bag = bag.Where(b => b.count > 2).ToList(); bag[0].count = 9; Say($"{chest[1].count}"); }
+}
+
+### ReplacedByCall: refused PCS0534
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    ItSlot Other() { held.count = 7; return new ItSlot { count = 1 }; }
+    void Run() { Fill(); var old = held; held = Other(); chest.Add(old); Say($"{chest[0].count} {held.count}"); }
+}
+
+### ReplacedByMake
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    ItSlot Other() { return new ItSlot { count = 5 }; }
+    void Run() { Fill(); var old = held; held = Other(); old.count += 1; chest.Add(old); Say($"{chest[0].count} {held.count}"); }
+}
+
+### MovedByCall: refused PCS0534
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    ItSlot Other() { bag[0].count = 7; return new ItSlot { count = 1 }; }
+    void Run() { Fill(); chest.Add(bag[0]); bag[0] = Other(); Say($"{chest[0].count} {bag[0].count}"); }
+}
+
+### GivenList: refused PCS0528
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    int Total(List<ItSlot> of) { bag[0].count = 50; int n = 0; foreach (var s in of) n += s.count; return n; }
+    void Run() { Fill(); Say($"{Total(bag)}"); }
+}
+
+### GivenTop: refused PCS0536
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    int Total(List<ItSlot> of) { bag[0].count = 50; int n = 0; foreach (var s in of) n += s.count; return n; }
+    void Run() { Fill(); var top = bag.OrderBy(b => b.count).ToList(); Say($"{Total(top)}"); }
+}
+
+### GivenFirst
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    int Total(List<ItSlot> of) { int n = 0; foreach (var s in of) n += s.count; bag[0].count = 50; return n; }
+    void Run() { Fill(); Say($"{Total(bag.Where(b => b.count > 0).ToList())}"); }
+}
+
+### GivenLoop: refused PCS0536
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    int Total(List<ItSlot> of) { int n = 0; foreach (var s in of) { n += s.count; bag[2].count = 50; } return n; }
+    void Run() { Fill(); Say($"{Total(bag.Where(b => b.count > 0).ToList())}"); }
+}
+
+### GivenOn: refused PCS0536
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    int Outer(List<ItSlot> of) { return Total(of); }
+    int Total(List<ItSlot> of) { bag[0].count = 50; int n = 0; foreach (var s in of) n += s.count; return n; }
+    void Run() { Fill(); Say($"{Outer(bag.Where(b => b.count > 0).ToList())}"); }
+}
+
+### GivenOrder: refused PCS0528
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    int Hit() { bag[0].count = 50; return 1; }
+    int Total(List<ItSlot> of, int by) { int n = 0; foreach (var s in of) n += s.count; return n; }
+    void Run() { Fill(); Say($"{Total(bag.Where(b => b.count > 0).ToList(), Hit())}"); }
+}
+
+### GivenChanged: refused PCS0536
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    void Hit(List<ItSlot> of) { foreach (var s in of) s.count += 5; }
+    void Run() { Fill(); Hit(bag.Where(b => b.count > 0).ToList()); Say($"{bag[0].count}"); }
+}
+
+### GivenChain
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>(); ItSlot held = new ItSlot { item = 9, count = 1 };
+    void Fill() { bag.Add(new ItSlot { item = 1, count = 2 }); bag.Add(new ItSlot { item = 2, count = 5 }); bag.Add(new ItSlot { item = 3, count = 3 }); }
+    int Take(ItSlot b) { return b.count; }
+    void Run() { Fill(); int n = bag.Where(b => b.count > 0).Sum(b => Take(b)); Say($"{n}"); }
+}

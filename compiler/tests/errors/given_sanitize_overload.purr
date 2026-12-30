@@ -1,0 +1,7 @@
+// expect: purr:7:77: error: 'Pad' is checked and guessed from its own fields, and this needs the Bank
+scene Main { }
+singleton Bank { int gold; }
+int Cut(int a) { return a; }
+int Cut(float a) given (Bank bank) { return bank.gold; }
+
+input Pad { int a; Sample(Devices devices) { a = Cut(1); } Sanitize() { a = Cut(1.5); } }

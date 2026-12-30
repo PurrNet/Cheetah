@@ -8,7 +8,7 @@
 
 /** Nobody in this level has one, and another level's Actors may: its system isn't said to never run. */
 UCLASS(ClassGroup = (Purr), meta = (DisplayName = "Ward", BlueprintSpawnableComponent, Purr = "Ward"))
-class DUEL_API UPurrWard : public USimulatedComponent
+class DUEL_API UWard : public USimulatedComponent
 {
 	GENERATED_BODY()
 

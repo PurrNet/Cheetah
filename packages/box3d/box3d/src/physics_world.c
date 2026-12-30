@@ -1206,6 +1206,19 @@ void b3World_MeasureJoints( b3WorldId worldId, const b3JointMeasures* measures )
 	b3_jointMeasures[index] = b3_measuringJoints[index] ? *measures : (b3JointMeasures){ 0 };
 }
 
+// Purr: whether each world's next step damps its bodies once (b3World_DampOnce), kept as the joints' request is
+static bool b3_dampingOnce[B3_MAX_WORLDS];
+
+void b3World_DampOnce( b3WorldId worldId )
+{
+	b3World* world = b3GetUnlockedWorldFromId( worldId );
+	if ( world == NULL )
+	{
+		return;
+	}
+	b3_dampingOnce[world->worldId] = true;
+}
+
 void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 {
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
@@ -1217,6 +1230,9 @@ void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 	// Purr: this step's alone (b3World_MeasureJoints)
 	const b3JointMeasures* measures = b3_measuringJoints[world->worldId] ? b3_jointMeasures + world->worldId : NULL;
 	b3_measuringJoints[world->worldId] = false;
+	// ...and this (b3World_DampOnce)
+	bool dampOnce = b3_dampingOnce[world->worldId];
+	b3_dampingOnce[world->worldId] = false;
 
 	B3_REC( world, Step, worldId, timeStep, subStepCount );
 
@@ -1306,6 +1322,7 @@ void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 	context.maxLinearVelocity = world->maxLinearSpeed;
 	context.enableWarmStarting = world->enableWarmStarting;
 	context.measures = measures;
+	context.dampOnce = dampOnce;
 
 	// Narrow phase : update contacts
 	{

@@ -1243,8 +1243,8 @@ quaternion UnrealBetween(float3 a, float3 b) { return UnrealBetweenOf(a, b, Math
 quaternion UnrealBetweenOf(float3 a, float3 b, float long) // `long`: their lengths multiplied
 {
     float w = long + Math.Dot(a, b);
-    if (w >= 0.000001 * long) return Math.Normalize(quaternion(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x, w));
-    return Math.Normalize(Math.Abs(a.x) > Math.Abs(a.y) && Math.Abs(a.x) > Math.Abs(a.z) ? quaternion(-a.z, 0.0, a.x, 0.0) : quaternion(0.0, -a.z, a.y, 0.0)); // They point away from each other
+    if (w >= 0.000001 * long) return UnrealSafeTurn(quaternion(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x, w), 0.00000001);
+    return UnrealSafeTurn(Math.Abs(a.x) > Math.Abs(a.y) && Math.Abs(a.x) > Math.Abs(a.z) ? quaternion(-a.z, 0.0, a.x, 0.0) : quaternion(0.0, -a.z, a.y, 0.0), 0.00000001); // They point away from each other
 }
 float UnrealGetRangePct(float from, float to, float x)
 {
@@ -1290,7 +1290,7 @@ float UnrealMovingAverage(float now, float past, float far, float least, float m
 }
 float3 UnrealReflected(float3 way, float3 surface)
 {
-    float3 normal = Math.Normalize(surface);
+    float3 normal = UnrealSafeNormal(surface, 0.00000001);
     return way - normal * (2.0 * Math.Dot(way, normal));
 }
 float4 UnrealNormal3(float4 v, float least) // FVector4::GetSafeNormal: a W of 1 where it has no length, as FVector4(0) has

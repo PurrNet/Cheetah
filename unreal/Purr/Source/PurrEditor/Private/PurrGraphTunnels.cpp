@@ -9,11 +9,8 @@
 #include "EdGraphSchema_K2.h"
 #include "EdGraphUtilities.h"
 #include "Engine/Blueprint.h"
-#include "K2Node_BreakStruct.h"
 #include "K2Node_Composite.h"
-#include "K2Node_GetArrayItem.h"
 #include "K2Node_MacroInstance.h"
-#include "K2Node_MatchResult.h"
 #include "K2Node_MultiGate.h"
 #include "K2Node_TemporaryVariable.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -175,34 +172,6 @@ FString FPurrGraphWriter::Temporary(const UK2Node_TemporaryVariable* Node)
 		return Fail(Node, FString::Printf(TEXT("The match can't hold %s, which this keeps."), *S::TypeToText(Pin->PinType).ToString()));
 	}
 	return Remembered(Node, FString(), Type);
-}
-
-// An array's item that's a copy, or what a pure node works out
-bool FPurrGraphWriter::IsCopy(const UEdGraphPin* Pin)
-{
-	const UEdGraphPin* From = Past(Pin);
-	const UK2Node_GetArrayItem* Item = From ? Cast<UK2Node_GetArrayItem>(From->GetOwningNode()) : nullptr;
-	const UK2Node* By = From ? Cast<UK2Node>(From->GetOwningNode()) : nullptr;
-	const bool bNames = By && (By->IsA<UK2Node_Variable>() || By->IsA<UK2Node_TemporaryVariable>() || By->IsA<UK2Node_BreakStruct>() || By->IsA<UK2Node_MatchResult>());
-	return !From || (Item ? !From->PinType.bIsReference : By && By->IsNodePure() && !bNames);
-}
-
-// What a node changes by reference. A copy is changed in a local, as in Unreal
-FString FPurrGraphWriter::Place(const UEdGraphPin* Pin)
-{
-	if (!IsCopy(Pin))
-	{
-		return In(Pin);
-	}
-	const FString Is = In(Pin), Name = Keep(Pin);
-	Put(Pin->GetOwningNode(), Name + TEXT(" = ") + Is + TEXT(";"));
-	return Name;
-}
-
-// What a function gets for an input: by reference, the very variable, which it may set
-FString FPurrGraphWriter::Handed(const UEdGraphPin* Pin)
-{
-	return Pin->PinType.bIsReference && !Pin->PinType.bIsConst ? Place(Pin) : In(Pin);
 }
 
 // Each time it's come to, another of its outputs runs: in order from Start Index or, with Is Random, any that hasn't

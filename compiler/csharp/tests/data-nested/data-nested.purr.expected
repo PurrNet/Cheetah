@@ -40,7 +40,7 @@ system Army_Run(mut Army army)
     army.squads[at].men[0].hp += army.squads[at].men.count + army.squads[0].men[1].hp % 5;
     army.squads[at].men[army.squads[at].men.count - 1].name = army.squads[0].men[0].name + at;
     army.squads[at].men[army.squads[at].men.count - 1].hits.Add(army.ticks);
-    army.squads[army.squads.count - 1].men[army.squads[army.squads.count - 1].men.count - 2].hp += army.squads[army.squads.count - ((1 + at))].men[army.squads[army.squads.count - ((1 + at))].men.count - 1].hp % 3;
+    army.squads[army.squads.count - 1].men[army.squads[army.squads.count - 1].men.count - 2].hp += army.squads[army.squads.count - (1 + at)].men[army.squads[army.squads.count - (1 + at)].men.count - 1].hp % 3;
     army.squads[at].men[1].hits.Add(army.squads[at].men.count);
     army.squads[at].men[2].name = "p" + army.ticks % 10;
     army.squads[at].gear.counts["ammo"] += 2;

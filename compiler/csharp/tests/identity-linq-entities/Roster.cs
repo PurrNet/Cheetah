@@ -24,6 +24,10 @@ public class Roster : SimulatedIdentity
     public int groups, pairTeam, groupOrder;
     public Unit mostOwned;
 
+    // Copies with one more, of a list and of a dictionary of them
+    public int copied, keyed;
+    public Unit lastCopied;
+
     // The objects of the units it keeps, a missing one where the list has one
     [On<Events.Spawned>]
     void OnSpawned(Events.Spawned e)
@@ -57,5 +61,10 @@ public class Roster : SimulatedIdentity
         foreach (var g in units.OfType<Unit>().GroupBy(u => u.team))
             groupOrder = groupOrder * 10 + g.Key * 3 + g.Count();
         mostOwned = units.OfType<Unit>().Where(u => u.owner != null).GroupBy(u => u.owner).MaxBy(g => g.Count()).Key;
+        var more = new List<Unit>(units) { units[2] };
+        copied = more.Count;
+        lastCopied = more[more.Count - 1];
+        var first = new Dictionary<int, Unit> { [1] = units[0] };
+        keyed = new Dictionary<int, Unit>(first) { [2] = lastCopied }.Count;
     }
 }

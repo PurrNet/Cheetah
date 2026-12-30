@@ -143,6 +143,19 @@ PURR_TEST(player_objects_follow_the_owner_and_the_oldest_left)
     purr_world_free(&world);
 }
 
+PURR_TEST(player_objects_change_hands_at_once_for_the_code_that_gives_them)
+{
+    start(2);
+    uint8_t bytes[PURR_COMMAND_BYTES];
+    purr_bits b = begin(bytes, PURR_COMMAND_ID_Shop_Swap, shop());
+    purr_bits_put_varint(&b, purr_player_from_index(1).id);
+    send(0, b); // The first of player 0's: player 1's oldest now, and player 0's is their second
+    PURR_CHECK(shown().handed == 131);
+    purr_world_tick(&world);
+    PURR_CHECK(shown().players == 2 && shown().order == 13);
+    purr_world_free(&world);
+}
+
 PURR_TEST(player_objects_all_are_one_for_each_player_the_oldest_first)
 {
     start(3);

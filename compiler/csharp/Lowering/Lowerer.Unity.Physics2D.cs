@@ -424,6 +424,9 @@ namespace PurrNet.Cheetah.CSharp
         string RigidbodyType2DName(INamedTypeSymbol type, SyntaxNode at) =>
             namingField ? TypeRefused(type, at, "A RigidbodyType2D field isn't supported yet. Use a `bool` like `public bool kinematic;` and set `rb.bodyType` from it.") : "Box2D.BodyType";
 
+        // Unity's 0, `default(RigidbodyType2D)`, which is the package's Static
+        const string NoType2D = "Box2D.BodyType.Dynamic";
+
         // ---- Helpers, written once into the output ----
 
         string UnityKinematic2D() => Use("UnityKinematic2D",

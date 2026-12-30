@@ -1199,18 +1199,17 @@ PURR_TEST(unity_simulated_class_struct_saved_before_it_had_a_field)
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 
-// A float Unity saved as infinity is the largest float, and its negative the lowest, as `Mathf.Infinity` is in the
-// simulation's code: a field that starts at infinity is one value in an entity spawned by code and in one a prefab or
-// a scene has, so a search that starts from the field finds what it is given in both. What is no number is 0. A
-// double's infinity is 0 too: the simulation's code has no infinity of a double to hold it against.
+// A float or a double Unity saved as infinity is the largest float, and its negative the lowest, as `Mathf.Infinity` is in
+// the simulation's code: a field that starts at infinity is one value in an entity spawned by code and in one a prefab or
+// a scene has, so a search that starts from the field finds what it is given in both. What is no number is 0.
 PURR_TEST(unity_simulated_class_infinity_is_the_largest_float)
 {
     static const char floats[] = FACTS("Thing", "Game.Thing", "Assets/Scripts/Thing.cs", "{\"form\": \"number\", \"type\": \"float\"}");
     static const char doubles[] = FACTS("Thing", "Game.Thing", "Assets/Scripts/Thing.cs", "{\"form\": \"number\", \"type\": \"double\"}");
     static const struct { const char *facts, *saved, *read; } values[] = {
         {floats, "Infinity", "3.4028235E+38"}, {floats, "-Infinity", "-3.4028235E+38"}, {floats, "NaN", "0"},
-        {floats, "0.5", "0.5"}, {floats, "3.4028235e+38", "3.4028235e+38"}, {doubles, "Infinity", "0d"},
-        {doubles, "-Infinity", "0d"},
+        {floats, "0.5", "0.5"}, {floats, "3.4028235e+38", "3.4028235e+38"}, {doubles, "Infinity", "3.4028235E+38"},
+        {doubles, "-Infinity", "-3.4028235E+38"}, {doubles, "NaN", "0d"},
     };
     for (size_t i = 0; i < sizeof values / sizeof values[0]; i++) {
         char expected[256];
@@ -1221,6 +1220,40 @@ PURR_TEST(unity_simulated_class_infinity_is_the_largest_float)
         PURR_CHECK(has(text_of(&s, "Assets/Thing.prefab"), expected));
         unity_sources_free(&s);
     }
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
+// The lowest int and the lowest long, as `int best = int.MinValue` starts in the Inspector: written as their bits, which
+// Purr reads as an int, wherever a number is (a field, a list, a Vector2Int, an enum's). Purr's `-2147483648` is a long.
+PURR_TEST(unity_simulated_class_lowest_whole_numbers)
+{
+#define A_LONG "{\"form\": \"number\", \"type\": \"long\"}"
+#define THE(shape) FACTS("Thing", "Game.Thing", "Assets/Scripts/Thing.cs", shape)
+    static const struct { const char *facts, *saved, *read; } values[] = {
+        {THE(AN_INT), "-2147483648", "0x80000000"}, {THE(AN_INT), "-2147483647", "-2147483647"},
+        {THE(A_LONG), "-9223372036854775808", "0x8000000000000000"}, {THE(A_LONG), "-2147483648", "0x80000000"},
+        {THE(A_LONG), "-9223372036854775807", "-9223372036854775807"}, {THE(A_LONG), "2147483648", "2147483648"},
+        {THE("{\"form\": \"list\", \"type\": \"List<int>\", \"element\": 1}, " AN_INT), "0000008001000000i", "[0x80000000, 1]"},
+        {THE("{\"form\": \"list\", \"type\": \"List<long>\", \"element\": 1}, " A_LONG), "0000000000000080l", "[0x8000000000000000]"},
+        {THE("{\"form\": \"int2\", \"type\": \"int2\"}"), "{x: -2147483648, y: 3}", "int2(0x80000000, 3)"},
+        {"{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Thing\", "
+         "\"class\": \"Game.Thing\", \"file\": \"Assets/Scripts/Thing.cs\", \"line\": 4, \"fields\": [{\"name\": \"size\", "
+         "\"key\": \"size\", \"formerly\": [], \"kind\": \"state\", \"serialized\": true, \"lowered\": true, "
+         "\"shape\": 0, \"default\": \"Mode.Idle\"}], \"requires\": [], \"methods\": [], \"commands\": []}], "
+         "\"shapes\": [{\"form\": \"enum\", \"type\": \"Mode\", \"enum\": \"Mode\"}], "
+         "\"enums\": [{\"name\": \"Mode\", \"members\": [\"Idle\"], \"values\": [0]}]}\n", "-2147483648", "Mode(0x80000000)"},
+    };
+    for (size_t i = 0; i < sizeof values / sizeof values[0]; i++) {
+        char expected[256];
+        valued_project("Thing", values[i].facts, true, values[i].saved);
+        unity_sources s;
+        PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+        snprintf(expected, sizeof expected, "size = %s };\n", values[i].read);
+        PURR_CHECK(has(text_of(&s, "Assets/Thing.prefab"), expected));
+        unity_sources_free(&s);
+    }
+#undef THE
+#undef A_LONG
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 
@@ -1808,8 +1841,8 @@ PURR_TEST(unity_objects_saved_off)
 // Bodies of objects saved off, where the game's simulated C# turns objects off: out of the physics from the start, as
 // Unity has a Rigidbody or a collider of an object saved off. The
 // package's Off follows the Body of Crate (saved off, a Rigidbody), of Bolt (on itself, under Rack, saved off) and of
-// Plank (saved off, a Rigidbody2D); Floor's static body, on, has none. With no assembly saying so, none of it. Files by
-// hand.
+// Plank (saved off, a Rigidbody2D, whose box is given its Mass of 3 as one that's on is); Floor's static body, on, has none.
+// With no assembly saying so, none of it. Files by hand.
 PURR_TEST(unity_bodies_saved_off)
 {
     static const unity_package packages[] = {{PURR_BOX3D_PACKAGE, "Box3D"}, {PURR_BOX2D_PACKAGE, "Box2D"}};
@@ -1826,7 +1859,7 @@ PURR_TEST(unity_bodies_saved_off)
         "--- !u!65 &" #id "03\nBoxCollider:\n  m_GameObject: {fileID: " #id "00}\n  m_IsTrigger: 0\n  m_Enabled: 1\n" \
         "  m_Size: {x: 1, y: 1, z: 1}\n  m_Center: {x: 0, y: 0, z: 0}\n"
 #define A_RIGIDBODY2D(id) \
-        "--- !u!114 &" #id "02\n" PURR_RIGIDBODY_2D_YAML "  m_GameObject: {fileID: " #id "00}\n  m_BodyType: 0\n  m_Mass: 1\n" \
+        "--- !u!114 &" #id "02\n" PURR_RIGIDBODY_2D_YAML "  m_GameObject: {fileID: " #id "00}\n  m_BodyType: 0\n  m_Mass: 3\n" \
         "  m_GravityScale: 1\n  m_UseAutoMass: 0\n  m_SleepingMode: 1\n  m_CollisionDetection: 0\n  m_Constraints: 0\n"
 #define A_BOX_COLLIDER2D(id) \
         "--- !u!61 &" #id "03\nBoxCollider2D:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n  m_IsTrigger: 0\n" \
@@ -1862,7 +1895,7 @@ PURR_TEST(unity_bodies_saved_off)
     PURR_CHECK(has(crate, body) && strstr(crate, body) < rack);
     const char *under = "            Box3D.Body { angularDamping = 0.05, mass = 1 };\n            Box3D.Off;\n            Box3D.Box;\n";
     PURR_CHECK(has(bolt, under) && strstr(bolt, under) < floor); // On itself, under Rack, which is off
-    PURR_CHECK(has(plank, "        Box2D.Body { angularDamping = 0.05 };\n        Box2D.Off;\n        Box2D.Box"));
+    PURR_CHECK(has(plank, "        Box2D.Body { angularDamping = 0.05 };\n        Box2D.Off;\n        Box2D.Box { density = 3"));
     bool floor_on = true;
     for (const char *c = floor; floor_on && c < plank; c++) floor_on = strncmp(c, ".Off;", 5) != 0;
     PURR_CHECK(floor_on);

@@ -1,0 +1,44 @@
+using Box3D;
+
+// Bodies with damping as Unity has it (Physics.dampOnce): each does in the match what it did in Unity 6000.3 (damping_test.c)
+scene Main { }
+
+enum Way { Pushed, Thrown, Falling, Turned, Spun, Kinematic }
+
+component Damped
+{
+    Way way;
+    float damping;
+    float start; // Its x before the first step
+}
+
+const float[6] DAMPINGS = [0, 0.05, 1, 5, 20, 60];
+
+// Far enough from each other that none meet
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.gravity = float3(0, -9.81, 0);
+    physics.sleeping = false;
+    physics.dampOnce = true;
+    for (int i = 0; i < DAMPINGS.count; i++)
+    {
+        float damping = DAMPINGS[i];
+        Spawn(Body { position = float3(0, 0, i * 4), linearDamping = damping, gravityScale = 0 }, Sphere, Damped { way = Way.Pushed, damping = damping });
+        Spawn(Body { position = float3(0, 10, i * 4), velocity = float3(10, 0, 0), linearDamping = damping, gravityScale = 0 }, Sphere,
+              Damped { way = Way.Thrown, damping = damping });
+        Spawn(Body { position = float3(-50, 1000, i * 4), linearDamping = damping }, Sphere, Damped { way = Way.Falling, damping = damping, start = -50 });
+        Spawn(Body { position = float3(0, 20, i * 4), angularDamping = damping, gravityScale = 0 }, Sphere, Damped { way = Way.Turned, damping = damping });
+        Spawn(Body { position = float3(0, 30, i * 4), angularVelocity = float3(0, 10, 0), angularDamping = damping, gravityScale = 0 }, Sphere,
+              Damped { way = Way.Spun, damping = damping });
+        Spawn(Body { type = BodyType.Kinematic, position = float3(0, 40, i * 4), velocity = float3(1, 0, 0), linearDamping = damping }, Sphere,
+              Damped { way = Way.Kinematic, damping = damping });
+    }
+}
+
+// As AddForce and AddTorque push, 20 a second in each second
+[Before(PhysicsStages.Step)]
+system Push(mut Body body, Damped damped, Time time)
+{
+    if (damped.way == Way.Pushed) body.velocity.x += 20 * time.dt;
+    if (damped.way == Way.Turned) body.angularVelocity.y += 20 * time.dt;
+}

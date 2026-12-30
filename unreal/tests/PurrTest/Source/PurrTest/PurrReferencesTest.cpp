@@ -105,7 +105,7 @@ namespace
 	};
 }
 
-void CheckReferences(UPurrMatch* Match, UWorld* World)
+void CheckTwoNames(UPurrMatch* Match, UWorld* World)
 {
 	using D = FDrawing;
 	const FEdGraphPinType Int = D::Type(S::PC_Int), Ints = D::Type(S::PC_Int, nullptr, EPinContainerType::Array);

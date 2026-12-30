@@ -30,10 +30,10 @@ static int fits(const value v, const expr *e, const type *to)
     if (same(from, to)) return EXACT;
     if ((number(from) || from->kind == K_BOOL) && (number(to) || to->kind == K_BOOL))
         return (from->kind < K_INT && to->kind == K_INT) || (from->kind == K_FLOAT && to->kind == K_DOUBLE) ? PROMOTED : CONVERTED;
-    if (from->kind == K_NULL && (to->kind == K_OBJECT || to->kind == K_CLASS || to->kind == K_ASSET || to->kind == K_PLAYER)) return CONVERTED;
+    if (from->kind == K_NULL && (to->kind == K_OBJECT || to->kind == K_CLASS || to->kind == K_ASSET || to->kind == K_PLAYER || is_area(to))) return CONVERTED;
     if (from->kind == K_TURN && to->kind == K_QUAT) return MADE;
     if (from->kind == K_CLASS && to->kind == K_CLASS) return is_a(from->of, to->of) ? CONVERTED : -1;
-    if (to->kind == K_BOOL && (from->kind == K_OBJECT || from->kind == K_FOUND || from->kind == K_CLASS || from->kind == K_ASSET)) return POINTS;
+    if (to->kind == K_BOOL && (from->kind == K_OBJECT || from->kind == K_FOUND || from->kind == K_CLASS || from->kind == K_ASSET || is_area(from))) return POINTS;
     if (from->kind == K_STRUCT && to->kind == K_STRUCT) return is_a(from->of, to->of) ? CONVERTED : -1;
     return -1;
 }
