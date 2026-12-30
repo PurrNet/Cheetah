@@ -257,7 +257,7 @@ export class Frontend {
         if (conflict) return failed(conflict.file, "PTS0001", conflict.message, conflict.line, conflict.column);
         const sources = program.getSourceFiles().filter(f => !f.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(f.fileName));
         const files = sources.filter(f => holdsSimulated(checker, f));
-        const classes = new Classes(checker, files, shared, sources, definesFields(config.options));
+        const classes = new Classes(checker, files, shared, sources, definesFields(config.options), config.options);
         addConstructors(checker, classes);
         const withClasses = new Set([...classes.all.map(c => c.file), ...classes.entities.map(e => e.file)]);
         const refusals = [...withClasses].flatMap(file => shared.refusals(checker, file));

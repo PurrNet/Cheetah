@@ -76,7 +76,7 @@ export class It extends Simulated {
     }
 }
 
-### ChainBoolKept: refused PTS0002
+### ChainBoolKept
 export class It extends Simulated {
     out: string[] = []; other: It | null = null; armed = false;
     @on(Events.Spawned) run() {
