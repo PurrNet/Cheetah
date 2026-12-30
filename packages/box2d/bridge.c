@@ -2560,12 +2560,27 @@ static void shapes_asked(shape_set *set, const int64_t body, const int64_t *give
     if (set->count > 1) qsort(set->items, (size_t)set->count, sizeof *set->items, by_shape_handle);
 }
 
+// The same, without the disabled shapes. A disabled shape (its `off` is true) stays
+// on its body, with a filter that meets nothing (fixture_def). Unity skips a
+// disabled collider in these questions too.
+static void enabled_shapes(shape_set *set, const int64_t body, const int64_t *given, const int32_t count)
+{
+    shapes_asked(set, body, given, count);
+    int32_t kept = 0;
+    for (int32_t i = 0; i < set->count; i++) {
+        const b2Filter filter = b2Shape_GetFilter(set->items[i]);
+        if (filter.categoryBits == 0 && filter.maskBits == 0 && filter.groupIndex <= 0) continue;
+        set->items[kept++] = set->items[i];
+    }
+    set->count = kept;
+}
+
 // Whether a point is in any of the shapes, or on an edge: Box2D's own test of
 // each, with no skin (as Unity's 2D OverlapPoint has none).
 bool b2t_point_in(const int64_t body, const int64_t *given, const int32_t count, const purr_float2 point)
 {
     if (!real2(point)) return false;
-    shapes_asked(&first_shapes, body, given, count);
+    enabled_shapes(&first_shapes, body, given, count);
     const b2Pos at = b2ToPos((b2Vec2){point.x, point.y});
     for (int32_t i = 0; i < first_shapes.count; i++)
         if (b2Shape_TestPoint(first_shapes.items[i], at)) return true;
@@ -2658,7 +2673,7 @@ static b2DistanceOutput gap(const b2ShapeProxy *a, const b2ShapeProxy *b)
 purr_float2 b2t_nearest_to(const int64_t body, const int64_t *given, const int32_t count, const purr_float2 point, const float skin)
 {
     if (!real2(point)) return point;
-    shapes_asked(&first_shapes, body, given, count);
+    enabled_shapes(&first_shapes, body, given, count);
     const b2Vec2 at = {point.x, point.y};
     const b2ShapeProxy target = b2MakeProxy(&at, 1, 0.0f);
     purr_float2 nearest = point;
@@ -2713,7 +2728,7 @@ void b2t_overlaps_of(purr_list_out *out, const int64_t body, const int64_t *give
     purr_list_out_count(out, 0);
     touches.count = 0;
     if (!real(skin) || skin < 0.0f) return;
-    shapes_asked(&first_shapes, body, given, count);
+    enabled_shapes(&first_shapes, body, given, count);
     const b2QueryFilter every = {UINT64_MAX, UINT64_MAX};
     for (int32_t i = 0; i < first_shapes.count; i++) {
         const worldly w = worldly_of(first_shapes.items[i], skin);
@@ -2888,8 +2903,8 @@ static separation nearest_pair(const b2Transform *placed, const float skin)
 separation b2t_apart(const int64_t body_a, const int64_t *given_a, const int32_t count_a, const int64_t body_b, const int64_t *given_b,
                      const int32_t count_b, const float skin)
 {
-    shapes_asked(&first_shapes, body_a, given_a, count_a);
-    shapes_asked(&second_shapes, body_b, given_b, count_b);
+    enabled_shapes(&first_shapes, body_a, given_a, count_a);
+    enabled_shapes(&second_shapes, body_b, given_b, count_b);
     return nearest_pair(NULL, skin);
 }
 
@@ -2898,8 +2913,8 @@ separation b2t_apart_from(const int64_t body, const purr_float2 at, const float 
                           const float skin)
 {
     if (!real2(at) || !real(angle)) return (separation){0};
-    shapes_asked(&first_shapes, body, NULL, 0);
-    shapes_asked(&second_shapes, 0, given, count);
+    enabled_shapes(&first_shapes, body, NULL, 0);
+    enabled_shapes(&second_shapes, 0, given, count);
     const b2Transform placed = {{at.x, at.y}, rot_of(angle)};
     return nearest_pair(&placed, skin);
 }
@@ -3103,7 +3118,7 @@ void b2t_cast_shapes(purr_list_out *out, const int64_t body, const int64_t *give
     shape_hits *hits = &shape_found;
     hits->count = 0;
     if (!asked || !real2(way) || !real(skin)) return;
-    shapes_asked(&second_shapes, body, given, count);
+    enabled_shapes(&second_shapes, body, given, count);
     hits->own = &second_shapes;
     hits->include_sensors = include_sensors;
     hits->skin = skin;

@@ -177,6 +177,18 @@ PURR_TEST(obstacle_goes_with_its_hole)
     run(1);
     PURR_CHECK(cut(0)->holes == 0 && w.Log.meshes == 0);
     purr_world_free(&w);
+    // Taken off an object that's destroyed in the same tick, and in the tick after it first cut too
+    for (int i = 0; i < 4; i++) {
+        start(&w, Play_Doors, AGENT, 0, false);
+        run(2);
+        told(0, Orders_Shut);
+        PURR_CHECK(cut(0)->holes == 1);
+        if (i < 2) run(3);
+        told(0, i % 2 == 0 ? Orders_RemoveDestroy : Orders_DestroyRemove);
+        run(1);
+        PURR_CHECK(cut(0)->holes == 0 && w.Log.meshes == 0);
+        purr_world_free(&w);
+    }
 }
 
 // ---------------------------------------------------------------- one that moves

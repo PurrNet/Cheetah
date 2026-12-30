@@ -11,6 +11,7 @@ component Ball
     int landings;
     int points;
     float rise;
+    Blow blow;
 }
 
 event(EarlySpawned) Ball_OnEarlySpawned(with Ball)
@@ -31,6 +32,7 @@ event(Box3D.Touched touched) Ball_OnCollisionEnter(mut Ball ball, Box3D.Physics 
     UnityCollision collision = UnityCollision { self = this, part = touched.part, other = touched.other, otherPart = touched.otherPart, contacts = UnityContacts(physics, world, this, touched.part, touched.other, touched.otherPart) };
     ball.landings += 1;
     Ball_Keep(collision);
+    ball.blow.Take(physics, world, collision);
     foreach (UnityContactPoint contact in collision.contacts) ball.points += 1;
 }
 
@@ -135,6 +137,18 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Coin, Box3D.Body { type = Box3D.BodyType.Static, position = float3(5, 2, 0) }, Box3D.Box { size = float3(0.5, 0.5, 0.5), sensor = true });
     Spawn(Ball, Box3D.Body { position = float3(5, 4, 0) }, Box3D.Sphere { radius = 0.25 });
     Spawn(Bell, Box3D.Body { position = float3(-5, 3, 0) }, Box3D.Box);
+}
+
+struct Blow
+{
+    float up;
+    int points;
+
+    mut void Take(Box3D.Physics physics, World world, UnityCollision collision)
+    {
+        up = UnityRelativeVelocity(physics, world, collision).y;
+        points = collision.contacts.count;
+    }
 }
 
 void Ball_Keep(UnityCollision collision) given (mut Ball ball, Box3D.Physics physics, World world)

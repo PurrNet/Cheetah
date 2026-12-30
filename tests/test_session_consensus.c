@@ -1,4 +1,6 @@
+#include <math.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1526,6 +1528,159 @@ PURR_TEST(consensus_session_eight_players_keep_ticking_during_a_chunked_verified
     room_has_assets = false;
 }
 
+// ---- A copy of the world over a slow line ----
+
+// The way to a relay that takes `rate` bytes a second, each after what was sent before it, 20 ms long each way
+typedef struct thin_line {
+    purr_session *s;
+    double rate, now, free_at;     // `free_at`: when all of what was sent has left
+    double jitter, spike;          // The most a message comes late at random, and all of them once a second
+    double came_last, came[2000];  // By tick: when its input reached the relay
+    uint8_t packet[64];
+    uint32_t size, random;
+    uint32_t boundary, asked, taken, total, late;
+    uint64_t hash; // Of the last tick reported
+    double done, backlog; // When the last of the copy came, and the most seconds of it an input had to wait for
+} thin_line;
+
+enum { THIN_WORLD = 1700 * 1024 };
+
+static uint8_t *thin_pack(const void *world, const void *base, const uint8_t *need, uint32_t need_size, bool assets, uint32_t *size)
+{
+    (void)world, (void)base, (void)need, (void)need_size, (void)assets;
+    *size = THIN_WORLD;
+    return calloc(1, THIN_WORLD);
+}
+
+static void thin_sample(void *user, uint32_t tick, void *input)
+{
+    (void)user, (void)tick;
+    *(uint8_t *)input = 1;
+}
+
+static void thin_send(void *self, purr_address to, const void *data, uint32_t size)
+{
+    (void)to;
+    thin_line *line = self;
+    purr_reader r = {data, size, 0, false};
+    const uint8_t kind = purr_read_u8(&r);
+    const double waits = line->free_at > line->now ? line->free_at - line->now : 0.0;
+    line->free_at = line->now + waits + (size + 40.0) / line->rate;
+    line->random = line->random * 1664525u + 1013904223u;
+    double came = line->free_at + 0.02 + line->jitter * ((line->random >> 8) % 1000u) / 1000.0;
+    if (line->spike > 0.0 && line->now - floor(line->now) < line->spike) came += line->spike - (line->now - floor(line->now));
+    if (came < line->came_last) came = line->came_last; // In order
+    line->came_last = came;
+    if (kind == 0x10) {
+        const uint32_t tick = purr_read_u32(&r);
+        PURR_REQUIRE(tick < 2000);
+        line->came[tick] = came;
+        if (waits > line->backlog) line->backlog = waits;
+    } else if (kind == 0x13) {
+        const uint32_t tick = purr_read_u32(&r);
+        line->hash = purr_read_u64(&r);
+        if (tick + 1u == 300u) line->boundary = 300;
+    } else if (kind == 0x14) {
+        PURR_REQUIRE(purr_read_u32(&r) == 300u);
+        line->total = purr_read_u32(&r);
+        PURR_REQUIRE(purr_read_u32(&r) == line->taken);
+        line->taken += size - 13u;
+        line->done = came;
+    }
+}
+
+static uint32_t thin_receive(void *self, purr_address *from, void *data, uint32_t capacity)
+{
+    thin_line *line = self;
+    const uint32_t size = line->size;
+    if (!size || size > capacity) return 0;
+    *from = purr_loopback_address(1);
+    memcpy(data, line->packet, size);
+    line->size = 0;
+    return size;
+}
+
+static void thin_close(void *self)
+{
+    (void)self;
+}
+
+static void thin_deliver(thin_line *line, const uint8_t *bytes, uint32_t size)
+{
+    if (size > sizeof line->packet) return;
+    memcpy(line->packet, bytes, size);
+    line->size = size;
+    purr_session_update(line->s, line->now);
+    PURR_REQUIRE(!line->size);
+}
+
+// How many inputs came too late while the copy was under way, after a second in which the line is as it always is
+static void thin_copy(thin_line *line)
+{
+    static purr_game game;
+    game = room_extended();
+    game.pack_delta = thin_pack;
+    line->s = purr_session_create(&(purr_session_desc){.game = &game, .sample = thin_sample});
+    const purr_transport network = {.self = line, .send = thin_send, .receive = thin_receive, .close = thin_close};
+    purr_session_join_consensus(line->s, network, purr_loopback_address(1), NULL, 0);
+    purr_session_update(line->s, 0);
+    uint8_t hello[192], chain[32] = {0};
+    line->now = 0.1;
+    thin_deliver(line, hello, room_offer(hello, 4, 0, 2000, 0, chain, NULL));
+    for (uint32_t t = 0; t < 1900 && !(line->total && line->taken == line->total && line->now > line->done + 0.2); t++) {
+        const double due = 0.25 + (t + 1) / 60.0;
+        const double came = line->came[t];
+        const bool in_time = came > 0.0 && came < due;
+        const double spare = (due - came) * 16.0 * 60.0;
+        if (t > 300 && !in_time) line->late++;
+        uint8_t bytes[32];
+        purr_writer w = {bytes, sizeof bytes, 0, false, false};
+        purr_write_u8(&w, 0x8a);
+        purr_write_u8(&w, !in_time ? 255 : spare > 254.0 ? 254 : (uint8_t)spare);
+        purr_write_varint(&w, t);
+        purr_write_u8(&w, t ? 0 : 1); // Its roster: this player joins at first
+        if (!t) purr_write_bytes(&w, (const uint8_t[]){0, 0}, 2);
+        purr_write_u8(&w, in_time ? 0 : 1);
+        if (in_time) purr_write_bytes(&w, (const uint8_t[]){1, 1}, 2);
+        purr_write_u8(&w, 0);
+        PURR_REQUIRE(!w.overflow);
+        line->now = due + 0.02;
+        thin_deliver(line, bytes, w.size);
+        PURR_REQUIRE(purr_session_status_of(line->s).client.state == PURR_SESSION_CONNECTED);
+        if (line->boundary && !line->asked) {
+            line->asked = t;
+            line->backlog = 0.0;
+            uint8_t ask[17];
+            purr_writer a = {ask, sizeof ask, 0, false, false};
+            purr_write_u8(&a, 0x85);
+            purr_write_u32(&a, 300);
+            purr_write_u64(&a, line->hash);
+            purr_write_u32(&a, PURR_CONSENSUS_SNAPSHOT_BYTES);
+            thin_deliver(line, ask, a.size);
+        }
+    }
+    purr_session_destroy(line->s);
+}
+
+// A player's inputs go first and the copy gets what's left: on a slow line they waited behind it, for seconds
+PURR_TEST(consensus_session_a_copy_of_the_world_leaves_a_slow_line_to_the_inputs)
+{
+    static const struct { const char *name; double rate, jitter, spike; uint32_t late; double seconds; } lines[] = {
+        {"1 Mbit/s", 125e3, 0, 0, 45, 24}, {"2 Mbit/s", 250e3, 0, 0, 45, 12}, {"5 Mbit/s", 625e3, 0, 0, 45, 5},
+        {"100 Mbit/s", 12.5e6, 0, 0, 0, 2.6}, {"Wi-Fi", 12.5e6, 0.012, 0, 2, 3}, {"Wi-Fi that stalls", 12.5e6, 0.012, 0.08, 20, 5}};
+    for (uint32_t i = 0; i < sizeof lines / sizeof *lines; i++) {
+        static thin_line line;
+        line = (thin_line){.rate = lines[i].rate, .jitter = lines[i].jitter, .spike = lines[i].spike, .random = 7};
+        thin_copy(&line);
+        const double took = line.done - (0.27 + (line.asked + 1) / 60.0);
+        printf("    %s: %u of %u KB in %.1f s, %u inputs too late, %.0f ms behind the copy at most\n", lines[i].name,
+               line.taken / 1024u, line.total / 1024u, took, line.late, line.backlog * 1000.0);
+        PURR_CHECK(line.total == THIN_WORLD && line.taken == line.total);
+        PURR_CHECK(line.late <= lines[i].late && took < lines[i].seconds); // It was 895, 448 and 176 of them
+        PURR_CHECK(line.backlog < 0.15);
+    }
+}
+
 static void room_solo_prefix(room_link *link, room_world *world, uint8_t chain[32])
 {
     uint8_t hello[192];
@@ -1742,7 +1897,7 @@ PURR_TEST(consensus_session_streams_eight_mib_while_playing_and_restores_all_pag
     room_link link;
     room_open(&link, &game);
     link.sample = 0;
-    link.limit = 482;
+    link.limit = 512;
     uint8_t hello[192], chain[32] = {0};
     uint8_t *packed = malloc(ROOM_MAX_WORLD);
     PURR_REQUIRE(packed);
@@ -1764,9 +1919,9 @@ PURR_TEST(consensus_session_streams_eight_mib_while_playing_and_restores_all_pag
     PURR_CHECK(link.parts == 4); // A second frame at the same time earns no credit.
     room_checkpoint base = {.world = world, .packed = packed, .size = ROOM_MAX_WORLD};
     memcpy(base.chain, chain, sizeof chain);
-    room_record *history = calloc(480, sizeof *history);
+    room_record *history = calloc(510, sizeof *history);
     PURR_REQUIRE(history);
-    for (uint32_t t = 1; t <= 480; t++) {
+    for (uint32_t t = 1; t <= 510; t++) {
         world.tick++;
         world.score++;
         history[t - 1] = room_next(&world, same, sizeof same, true, chain);
@@ -1778,7 +1933,8 @@ PURR_TEST(consensus_session_streams_eight_mib_while_playing_and_restores_all_pag
         room_deliver(&link, now, live.bytes + 9, live.size - 9);
         PURR_REQUIRE(!link.closes && link.reports == t + 1 && link.hash == room_full_hash(&world));
         PURR_CHECK(link.parts - before <= 32);
-        if (t == 60) PURR_CHECK(link.parts == 1024 + 4);
+        if (t == 60) PURR_CHECK(link.parts > 512 && link.parts < 1024); // It gets up to speed: 17 or 18 a tick from there
+        if (t == 90) PURR_CHECK(link.parts - before >= 17 && link.parts - before <= 18);
         if (t == 120) PURR_CHECK(link.parts - before == 32);
         if (t == 121) PURR_CHECK(link.parts - before == 17);
         if (t == 470) PURR_CHECK(link.offset < ROOM_MAX_WORLD);
@@ -1796,8 +1952,8 @@ PURR_TEST(consensus_session_streams_eight_mib_while_playing_and_restores_all_pag
     room_deliver(&link, 0.1, hello, n);
     room_chunks(&link, 1, packed, ROOM_MAX_WORLD, ROOM_MAX_WORLD);
     PURR_REQUIRE(!link.closes && link.page_requests == 31 && link.pulls == 2 && link.cursor == 129);
-    for (uint32_t cursor = 0; cursor < 480; cursor += 128) {
-        const uint32_t count = 480 - cursor < 128 ? 480 - cursor : 128;
+    for (uint32_t cursor = 0; cursor < 510; cursor += 128) {
+        const uint32_t count = 510 - cursor < 128 ? 510 - cursor : 128;
         room_page(&link, 0.12 + cursor * 0.0001, history + cursor, count, 1 + cursor + count, false);
     }
     room_more(&link, 0.17, world.tick, chain, true);
@@ -2507,7 +2663,7 @@ static void room_long_match(room_checkpoint *base)
         PURR_REQUIRE(!link.closes && link.reports == world.tick && link.hash == room_full_hash(&world));
     }
     room_request(&link, 900.24, world.tick, link.hash);
-    purr_session_update(link.s, 900.241);
+    purr_session_update(link.s, 900.26);
     uint8_t expected[ROOM_SNAPSHOT] = {0};
     memcpy(expected, &world, sizeof world);
     purr_session_destroy(link.s);

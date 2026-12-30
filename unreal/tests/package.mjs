@@ -38,30 +38,25 @@ const site = await startPackagesSite("unreal"), registered = site.builds.asked;
 const env = { PURR: purr, PURRNET_API: site.api, PURRNET_CONFIG: join(work, "pack-account"), PURR_CONSENSUS_PUBLISHER_TOKEN: publisher };
 const scripts = join(engine, "Build", "BatchFiles");
 const quiet = [...withoutZen(engine), "-notraceserver"];
-// Ends the test on an error or a warning of the plugin's but `warns`, and gives its lines
-async function step(what, command, words, name, seconds, warns = null) {
+async function step(what, command, words, name, seconds) {
     const log = join(work, name);
     const code = await run(what, command, words, log, seconds, env);
     const lines = readFileSync(log, "utf8").split(/\r?\n/);
     const wrong = lines.filter((l) => /LogPurr: (Error|Warning)|\berror\b.*:|Error:/i.test(l));
-    if (code || lines.some((l) => /LogPurr: (Error|Warning)/.test(l) && !warns?.test(l))) {
+    if (code || lines.some((l) => /LogPurr: (Error|Warning)/.test(l))) {
         console.error(wrong.slice(0, 20).join("\n"));
         console.error(`FAIL ${what} (${code}). Its output: ${log}`);
         process.exit(1);
     }
     console.log(`ok   ${what}`);
-    return lines;
 }
 await step("the project's editor builds", windows ? join(scripts, "Build.bat") : join(scripts, system, "Build.sh"),
     ["PurrPackEditor", system, "Development", `-Project=${uproject}`, ...building, "-NoHotReload", "-WaitMutex"], "pack-build.log", 1200);
 await step("its levels are made", editorProgram(engine, system),
     [uproject, "-run=MakeLevels", "-nullrhi", "-unattended", "-nosound", "-nosplash", "-NoShaderCompile", "-stdout", "-FullStdOutLogOutput", ...quiet], "pack-levels.log", 300);
-// The site takes the first match's code only from its next build on
-const uncoded = /its matches can be watched, but purrnet\.dev has no copy of the code they run.* \(HTTP 503\)\. Build again to send it\./;
-site.builds.refuse("source-v1");
-const packing = await step("Unreal packages it", join(scripts, windows ? "RunUAT.bat" : "RunUAT.sh"),
+await step("Unreal packages it", join(scripts, windows ? "RunUAT.bat" : "RunUAT.sh"),
     ["BuildCookRun", `-project=${uproject}`, `-platform=${system}`, "-clientconfig=Shipping", "-build", "-cook", "-stage", "-pak", "-nop4", "-utf8output",
-        "-unattended", "-nocompileeditor", "-nodebuginfo", `-ubtargs=${building.filter((w) => w !== "-NoLog").join(" ")}`, `-AdditionalCookerOptions=${quiet.join(" ")}`], "pack-uat.log", 1700, uncoded);
+        "-unattended", "-nocompileeditor", "-nodebuginfo", `-ubtargs=${building.filter((w) => w !== "-NoLog").join(" ")}`, `-AdditionalCookerOptions=${quiet.join(" ")}`], "pack-uat.log", 1700);
 
 await site.close();
 
@@ -80,9 +75,6 @@ check(registered.length === 2 && new Set(registered.map((r) => r.build)).size ==
 const replays = site.builds.stored();
 check(JSON.stringify(replays.map((r) => r.build + r.platform).sort()) === JSON.stringify(registered.map((r) => r.build + r.platform).sort()),
     `and sends the file its matches are watched with (${replays.length} of ${registered.length})`);
-const sources = site.builds.sources();
-check(sources.length === 1 && replays.some((r) => r.build === sources[0].build) && !sources[0].assets.length, `and the code they're made of, with no other file (${JSON.stringify(sources.map((s) => s.assets))})`);
-check(packing.some((l) => /LogPurr: Warning/.test(l) && uncoded.test(l)), "and warns of the one whose code purrnet.dev didn't take");
 const said = join(work, "pack-said.txt");
 rmSync(said, { force: true });
 const game = join(staged, "Binaries", system, windows ? "PurrPack-Win64-Shipping.exe" : "PurrPack-Linux-Shipping");

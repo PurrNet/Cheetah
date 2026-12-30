@@ -227,7 +227,7 @@ namespace PurrNet.Cheetah.CSharp
             bool changed = false;
             foreach (var target in targets)
                 if (facts.TryGetValue(target, out var body))
-                    changed |= PassesForMember(f, body);
+                    changed |= PassesForMember(f, body) | Altered(f, body);
             if (site.Through == null)
             {
                 // Open call on this entity (`ApplyEffect(player)`): what its bodies reach is purrc's to hand on; what they

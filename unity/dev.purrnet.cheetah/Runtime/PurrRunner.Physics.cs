@@ -49,16 +49,16 @@ namespace PurrNet.Cheetah.Unity
     // scenery's are left, for Unity's own bodies (debris, a ragdoll) to land on. WhenAsked and EveryFrame leave every
     // collider on and keep Unity's physics told where the moved ones are, for a plain script's Physics.Raycast and
     // the Physics Debugger. An object with UnityOnlyPhysics, or with a Rigidbody of Unity's own, on it or above it, is
-    // Unity's physics' and left as it is.
+    // Unity's physics' and left as it is; but the Rigidbody2D a CompositeCollider2D requires (HoldsAComposite).
     public sealed unsafe partial class PurrRunner
     {
         [Tooltip("What Unity's own physics sees of the match's objects. Off: only colliders without a body (scenery). When Asked: all colliders, updated when you run a query or Unity's physics steps. Every Frame: all colliders, updated every frame, which costs the most.")]
         public PhysicsMirror physicsMirror = PhysicsMirror.Off;
 
         // Whether the object is Unity's physics' own: UnityOnlyPhysics, or a Rigidbody or Rigidbody2D of Unity's, on
-        // it or above it, which purr unity left out of the match with all under it. Asked once as it first shows an
-        // entity, and nothing of its colliders is touched. A project with neither of Unity's physics modules has no
-        // collider, and asks nothing
+        // it or above it, which purr unity left out of the match with all under it (physics_unity_only,
+        // compiler/cli/unity_physics.inc: the same rule). Asked once as it first shows an entity, and nothing of its
+        // colliders is touched. A project with neither of Unity's physics modules has no collider, and asks nothing
         static bool UnitysPhysics(PurrEntity view)
         {
 #if PURR_UNITY_PHYSICS || PURR_UNITY_PHYSICS2D
@@ -68,7 +68,13 @@ namespace PurrNet.Cheetah.Unity
             if (view.GetComponentInParent<Rigidbody>(true) != null) return true;
 #endif
 #if PURR_UNITY_PHYSICS2D
-            if (view.GetComponentInParent<Rigidbody2D>(true) != null) return true;
+            var flat = view.GetComponentInParent<Rigidbody2D>(true);
+            while (flat != null)
+            {
+                if (!HoldsAComposite(flat)) return true;
+                var above = flat.transform.parent;
+                flat = above != null ? above.GetComponentInParent<Rigidbody2D>(true) : null;
+            }
 #endif
             return false;
         }

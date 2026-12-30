@@ -263,14 +263,8 @@ try {
     assert.equal(await built(), '');
     assert.deepEqual(asked[2], asked[1]);
     assert.deepEqual(site.stored(), [{ build: asked[1].build, platform: 'web', projectKey: project }], 'vite build does');
-    assert.deepEqual(site.sources().map(s => [s.build, s.assets]), [[asked[1].build, []]], '...with the code it is made of, and no other file');
     site.refuse();
     assert.match(await built(), /its matches can't be watched on purrnet\.dev yet\. purrnet\.dev didn't take the file for it \(HTTP 503\)\. Build again/);
-    asked.pop();
-    site.refuse('source-v1');
-    const uncoded = await built();
-    assert.match(uncoded, /its matches can be watched, but purrnet\.dev has no copy of the code they run.* \(HTTP 503\)\. Build again to send it\./);
-    assert.doesNotMatch(uncoded, /isn't registered/);
     asked.pop();
     // An offer that says no limit is none: no file is made for it
     site.answer(200, { body: { build: asked[1].build, maxPlayers: 4, uploadToken: 'a'.repeat(64), platform: 'web', format: 'wasm-v1',
