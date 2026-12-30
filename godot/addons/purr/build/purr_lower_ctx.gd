@@ -196,6 +196,8 @@ func run(stmts: Array) -> void:
 
 
 func me() -> String:
+	if kind == "helper" and lower._systems.has(fclass):   # a system's own function is of no node
+		return "default"
 	if kind == "helper" or by_class:
 		needs.me = true
 		return "me"
@@ -2909,6 +2911,8 @@ func _expr(e: Dictionary, target := false) -> Array:
 			var b := expr(e.b)
 			if a[1] == "Null" and b[1].begins_with("Entity"):   # `null if x else y`: a node, or none
 				a[1] = b[1]
+			elif b[1] == "Null" and not a[1].begins_with("Entity") and a[1] != "Collision":   # (nothing else can be none: a number would be 0)
+				a[1] = "Null"
 			if e.has("data"):   # an object, or null: a local given the one or the other
 				a[1] = e.data
 				lower.purr_of_ctx(a[1])
@@ -3772,11 +3776,9 @@ func _as_one(e: Dictionary, l: Array, cls: String) -> String:
 	if is_one in ["", _exists("e")]:   # `x as Node3D`: any node of the match is one
 		needs.world = world
 		return l[0]
-	if lower._classes.has(cls):   # (outside the namespace Godot, which has a RigidBody or a Character3D of its own)
-		lower._as_helpers[cls] = "Entity %s_as(World world, Entity e)\n{\n    return %s ? e : default;\n}" % [cls, is_one]
-		return "%s_as(world, %s)" % [cls, l[0]]
-	lower._extra_helpers["As" + cls] = "    Entity As%s(World world, Entity e)\n    {\n        return %s ? e : default;\n    }" % [cls, is_one]
-	return "Godot.As%s(world, %s)" % [cls, l[0]]
+	var asks := PurrLower._in_name(cls) + "_as"
+	lower._class_helpers[asks] = "Entity %s(World world, Entity e)\n{\n    return %s ? e : default;\n}" % [asks, is_one]
+	return "%s(world, %s)" % [asks, l[0]]
 
 
 # `alive` of `var alive: bool: get: ...`: its getter, called
@@ -4267,11 +4269,12 @@ func _basis(e: Dictionary, v: String) -> Array:
 # `basis * v`, and `transform * v`, a point under the node. [] where the left side is neither
 func _placed(e: Dictionary) -> Array:
 	var moves := _is_transform(e.l)
-	var of: Dictionary = e.l
-	if not moves.is_empty():
-		of = {"k": "attr", "obj": e.l, "name": "basis", "line": e.l.line, "col": e.l.col}
-	elif not (e.l.k in ["name", "attr"] and (e.l.id if e.l.k == "name" else e.l.name) in ["basis", "global_basis"]):
+	if moves.is_empty() and not (e.l.k in ["name", "attr"] and (e.l.id if e.l.k == "name" else e.l.name) in ["basis", "global_basis"]):
 		return []
+	var l := _place_once(e.l)
+	var of := l
+	if not moves.is_empty():
+		of = {"k": "attr", "obj": l, "name": "basis", "line": l.line, "col": l.col}
 	var v := expr(e.r)
 	if v[0] == "":
 		return ["", ""]
@@ -4280,8 +4283,18 @@ func _placed(e: Dictionary) -> Array:
 	var turned := _basis(of, v[0] if e.r.k in ["name", "num", "call", "paren"] else "(%s)" % v[0])
 	if turned.is_empty() or turned[0] == "" or moves.is_empty():
 		return turned
-	var from := expr(_place_under(e.l, "global_position" if moves.global else "position"))
+	var from := expr(_place_under(l, "global_position" if moves.global else "position"))
 	return ["(%s + %s)" % [from[0], turned[0]], "Vector3"] if from[0] != "" else ["", ""]
+
+
+# A node's `transform` or `basis` whose node is worked out once, as `list.pop_front().transform` is read a part at a time
+func _place_once(e: Dictionary) -> Dictionary:
+	if e.k != "attr" or not _has_call(e.obj):
+		return e
+	if not _is_transform(e.obj).is_empty():   # `list.pop_front().transform.basis`
+		return e.merged({"obj": _place_once(e.obj)}, true)
+	var o := expr(e.obj)
+	return e.merged({"obj": _raw(e.obj, _once(e.obj, o[0], o[1], "of"), o[1])}, true) if o[0] != "" else e
 
 
 # The player's input where code names it: a tick's, so a function that waits can't have it
@@ -4705,8 +4718,10 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			if target and _editing == {"line": e.line, "col": e.col, "name": name}:
 				return ["edited." + name, its]
 			needs.world = 2 if target else maxi(needs.world, 1)
-			var held := "world.Get<%s>(%s).%s" % [owner, o[0], name]
 			if target:   # `other.bag.pop_back()` in a line that reads what it gives: taken out, changed and put back
+				o[0] = _once(e.obj, o[0], o[1], "of")
+			var held := "world.Get<%s>(%s).%s" % [owner, o[0], name]
+			if target:
 				var taken := _named_once("out__%d_%d_%d" % [e.line, e.col, _ahead.size()])
 				var take := {"text": "mut %s %s = %s;" % [lower.purr_of_ctx(its), taken, held], "line": e.line}
 				_ahead.append(take)
@@ -5482,12 +5497,12 @@ func _called(e: Dictionary) -> Array:
 			return _bad_arity(e, "Simulated.find_all(...).%s" % name, 0)
 		var q_cls: String = o[1].substr(6)
 		if name == "size":
-			var counted := PurrLower._in_name(q_cls)
-			lower._extra_helpers["Count" + counted] = "    int Count%s(query (with %s) rows)\n    {\n        mut int n = 0;\n        foreach (var row in rows) n += 1;\n        return n;\n    }" % [counted, q_cls]
-			return ["Godot.Count%s(%s)" % [counted, o[0]], "int"]
-		var none := PurrLower._in_name(q_cls)
-		lower._extra_helpers["None" + none] = "    bool None%s(query (with %s) rows)\n    {\n        foreach (var row in rows) return false;\n        return true;\n    }" % [none, q_cls]
-		return ["Godot.None%s(%s)" % [none, o[0]], "bool"]
+			var counted := "Count_" + PurrLower._in_name(q_cls)
+			lower._class_helpers[counted] = "int %s(query (with %s) rows)\n{\n    mut int n = 0;\n    foreach (var row in rows) n += 1;\n    return n;\n}" % [counted, q_cls]
+			return ["%s(%s)" % [counted, o[0]], "int"]
+		var none := "None_" + PurrLower._in_name(q_cls)
+		lower._class_helpers[none] = "bool %s(query (with %s) rows)\n{\n    foreach (var row in rows) return false;\n    return true;\n}" % [none, q_cls]
+		return ["%s(%s)" % [none, o[0]], "bool"]
 	if o[1].begins_with("Query:"):
 		err(e, "PGD0022", "`Simulated.find_all(%s)` has `size()` and `is_empty()` in simulated code, and is read in a loop: `for %s: %s in Simulated.find_all(%s):`." % [o[1].substr(6), o[1].substr(6).to_snake_case(), o[1].substr(6), o[1].substr(6)])
 		return ["", ""]
@@ -8208,8 +8223,8 @@ func _visibility_call(e: Dictionary, name: String) -> Array:
 			needs.world = 2
 			var suffix := "Aud" if val[1] == "Audience" else "Grp"
 			var hname := "VisSetComp_%s_%s" % [PurrLower._in_name(cls), suffix]
-			lower._extra_helpers[hname] = "    void %s(mut World world, Entity e, %s val)\n    {\n        Expected(e);\n        if (world.Has<Visibility>(e))\n        {\n            world.Edit<Visibility>(e, v) { v.Set<%s>(val); }\n        }\n        else\n        {\n            mut Visibility v = default;\n            v.Set<%s>(val);\n            e.PatchVisibility<%s>(v);\n        }\n    }" % [hname, val[1], cls, cls, cls]
-			return ["Godot.%s(world, %s, %s)" % [hname, target_e[0], val[0]], "void"]
+			lower._class_helpers[hname] = "void %s(mut World world, Entity e, %s val)\n{\n    Expected(e);\n    if (world.Has<Visibility>(e))\n    {\n        world.Edit<Visibility>(e, v) { v.Set<%s>(val); }\n    }\n    else\n    {\n        mut Visibility v = default;\n        v.Set<%s>(val);\n        e.PatchVisibility<%s>(v);\n    }\n}" % [hname, val[1], cls, cls, cls]
+			return ["%s(world, %s, %s)" % [hname, target_e[0], val[0]], "void"]
 		"reset_component":
 			if e.args.size() != 2:
 				return _bad_arity(e, "Visibility.reset_component", 2)
@@ -8222,8 +8237,8 @@ func _visibility_call(e: Dictionary, name: String) -> Array:
 				return ["", ""]
 			needs.world = 2
 			var hname := "VisResetComp_%s" % PurrLower._in_name(cls)
-			lower._extra_helpers[hname] = "    void %s(mut World world, Entity e)\n    {\n        Expected(e);\n        if (world.Has<Visibility>(e))\n        {\n            world.Edit<Visibility>(e, v) { v.Reset<%s>(); }\n        }\n        else\n        {\n            e.PatchVisibility<%s>(Visibility);\n        }\n    }" % [hname, cls, cls]
-			return ["Godot.%s(world, %s)" % [hname, target_e[0]], "void"]
+			lower._class_helpers[hname] = "void %s(mut World world, Entity e)\n{\n    Expected(e);\n    if (world.Has<Visibility>(e))\n    {\n        world.Edit<Visibility>(e, v) { v.Reset<%s>(); }\n    }\n    else\n    {\n        e.PatchVisibility<%s>(Visibility);\n    }\n}" % [hname, cls, cls]
+			return ["%s(world, %s)" % [hname, target_e[0]], "void"]
 	err(e, "PGD0022", "`Visibility` has no method `%s`. Use `create_group`, `update_group`, `destroy_group`, `set_group`, `set_component` or `reset_component`." % name)
 	return ["", ""]
 

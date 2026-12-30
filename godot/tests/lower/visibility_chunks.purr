@@ -12,7 +12,7 @@ component ChunkVault
 event(Chunks.ChunkLoading purrHeard) ChunkVault__fill(with ChunkVault, mut World world)
 {
     Chunks.Chunk chunk = Chunks.ChunkOf(purrHeard.chunk);
-    Godot.VisSetComp_ChunkVault_Aud(world, this, Audience.None);
+    VisSetComp_ChunkVault_Aud(world, this, Audience.None);
     Godot.VisSetGroup(world, this, chunk.group);
     VisibilityGroup group = Visibility.CreateGroup(Audience.All);
     ChunkVault a = Godot.Scenes.ChunkVault(0, out var a__position, out var a__rotation);
@@ -93,23 +93,24 @@ namespace Godot.Scenes
 [Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
 
+void VisSetComp_ChunkVault_Aud(mut World world, Entity e, Audience val)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Set<ChunkVault>(val); }
+    }
+    else
+    {
+        mut Visibility v = default;
+        v.Set<ChunkVault>(val);
+        e.PatchVisibility<ChunkVault>(v);
+    }
+}
+
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
 {
-    void VisSetComp_ChunkVault_Aud(mut World world, Entity e, Audience val)
-    {
-        Expected(e);
-        if (world.Has<Visibility>(e))
-        {
-            world.Edit<Visibility>(e, v) { v.Set<ChunkVault>(val); }
-        }
-        else
-        {
-            mut Visibility v = default;
-            v.Set<ChunkVault>(val);
-            e.PatchVisibility<ChunkVault>(v);
-        }
-    }
     void VisSetGroup(mut World world, Entity e, VisibilityGroup g)
     {
         Expected(e);

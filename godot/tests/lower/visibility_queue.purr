@@ -43,17 +43,17 @@ event(Spawned) VaultRules__hide(Vault v, mut World world)
     VisibilityGroup everyone = Visibility.CreateGroup(Audience.All);
     if (v.reverse)
     {
-        Godot.VisSetComp_Slip_Grp(world, this, group);
-        Godot.VisSetComp_Vault_Aud(world, this, Audience.None);
+        VisSetComp_Slip_Grp(world, this, group);
+        VisSetComp_Vault_Aud(world, this, Audience.None);
         Godot.VisSetGroup(world, this, everyone);
     }
     else
     {
         Godot.VisSetGroup(world, this, everyone);
-        Godot.VisSetComp_Vault_Aud(world, this, Audience.None);
-        Godot.VisSetComp_Slip_Grp(world, this, group);
+        VisSetComp_Vault_Aud(world, this, Audience.None);
+        VisSetComp_Slip_Grp(world, this, group);
     }
-    Godot.VisResetComp_Vault(world, this);
+    VisResetComp_Vault(world, this);
 }
 
 event(EarlySpawned) FillMain(with Main)
@@ -99,6 +99,49 @@ namespace Godot.Scenes
 [Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
 
+void VisSetComp_Slip_Grp(mut World world, Entity e, VisibilityGroup val)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Set<Slip>(val); }
+    }
+    else
+    {
+        mut Visibility v = default;
+        v.Set<Slip>(val);
+        e.PatchVisibility<Slip>(v);
+    }
+}
+
+void VisSetComp_Vault_Aud(mut World world, Entity e, Audience val)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Set<Vault>(val); }
+    }
+    else
+    {
+        mut Visibility v = default;
+        v.Set<Vault>(val);
+        e.PatchVisibility<Vault>(v);
+    }
+}
+
+void VisResetComp_Vault(mut World world, Entity e)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Reset<Vault>(); }
+    }
+    else
+    {
+        e.PatchVisibility<Vault>(Visibility);
+    }
+}
+
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
 {
@@ -107,34 +150,6 @@ namespace Godot
         Expected(e);
         if (world.TryGet<Owner>(e, out var o)) return o.player;
         return default;
-    }
-    void VisSetComp_Slip_Grp(mut World world, Entity e, VisibilityGroup val)
-    {
-        Expected(e);
-        if (world.Has<Visibility>(e))
-        {
-            world.Edit<Visibility>(e, v) { v.Set<Slip>(val); }
-        }
-        else
-        {
-            mut Visibility v = default;
-            v.Set<Slip>(val);
-            e.PatchVisibility<Slip>(v);
-        }
-    }
-    void VisSetComp_Vault_Aud(mut World world, Entity e, Audience val)
-    {
-        Expected(e);
-        if (world.Has<Visibility>(e))
-        {
-            world.Edit<Visibility>(e, v) { v.Set<Vault>(val); }
-        }
-        else
-        {
-            mut Visibility v = default;
-            v.Set<Vault>(val);
-            e.PatchVisibility<Vault>(v);
-        }
     }
     void VisSetGroup(mut World world, Entity e, VisibilityGroup g)
     {
@@ -146,18 +161,6 @@ namespace Godot
         else
         {
             e.PatchVisibility(Visibility { group = g });
-        }
-    }
-    void VisResetComp_Vault(mut World world, Entity e)
-    {
-        Expected(e);
-        if (world.Has<Visibility>(e))
-        {
-            world.Edit<Visibility>(e, v) { v.Reset<Vault>(); }
-        }
-        else
-        {
-            e.PatchVisibility<Vault>(Visibility);
         }
     }
 }

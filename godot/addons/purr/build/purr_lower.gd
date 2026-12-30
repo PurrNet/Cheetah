@@ -199,7 +199,7 @@ var _place_lines := {}   # class: {file, line, col} of the first line of its cod
 var _place_asked := {}   # class: true, where code that has it runs for its nodes (_on_a_body)
 var _body_tags := {}  # Native node classes requested by type tests, keyed by their empty component
 var _extra_helpers := {} # generated typed helper bodies in namespace Godot (MapKeys_*, PopBack_*, Reverse_*, ToInt, ToFloat)
-var _as_helpers := {}   # class -> the function `x as Class` calls (PurrLowerCtx._as_one)
+var _class_helpers := {}  # generated functions that name a script's class: outside the namespace Godot, which has a Layers or a RigidBody of its own
 var _scene_index := {}   # res:// path: its index in scenes
 var _scene_info: Array = []   # scenes' root descriptions, by index
 var _spawned := {}       # class: {file, line, col} of the first instantiate() of it
@@ -6146,8 +6146,8 @@ func _heard_taps() -> void:
 
 
 func _godot_helpers() -> void:
-	for cls in _as_helpers:
-		_emit("\n" + _as_helpers[cls], "", 0)
+	for key in _class_helpers:
+		_emit("\n" + _class_helpers[key], "", 0)
 	if _helpers_used.is_empty() and _extra_helpers.is_empty() and _body_tags.is_empty():
 		return
 	var before := _out.size()

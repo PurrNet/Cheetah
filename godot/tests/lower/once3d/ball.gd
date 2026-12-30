@@ -62,3 +62,13 @@ func _step(_delta: float) -> void:
 	friends.pop_front().position.x = 3.0
 	(friends.pop_front() as Ball).position += Vector3.UP
 	power = friends[which()].pushes.back()
+	power = friends.pop_front().pushes.pop_back()
+	calls = grown(friends.pop_front().pushes)
+	power = friends.pop_front().global_transform * next_push()
+	power += friends.pop_front().transform * power
+	power += friends.pop_front().transform.basis * power
+
+
+func grown(more: Array[Vector3]) -> int:
+	more.append(power)
+	return more.size()

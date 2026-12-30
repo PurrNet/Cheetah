@@ -73,6 +73,22 @@ system Ball__step(mut Ball ball, mut Box3D.Body body, Time time, mut World world
     Godot.SetLocalPositionOf(world, node__63_23, Godot.LocalPositionOf(world, node__63_23) + (float3(0, 1, 0)));
     mut List<float3> list__64_34 = world.Get<Ball>(ball.friends[Godot.At(Ball_which(), ball.friends.count)]).pushes;
     ball.power = list__64_34[list__64_34.count - 1];
+    mut Entity of__65_18 = Godot.PopFront_Entity(ball.friends);
+    mut List<float3> out__65_30_1 = world.Get<Ball>(of__65_18).pushes;
+    mut float3 gave__65_37 = Godot.PopBack_float3(out__65_30_1);
+    world.Edit<Ball>(of__65_18, edited) { edited.pushes = out__65_30_1; }
+    ball.power = gave__65_37;
+    mut Entity of__66_24 = Godot.PopFront_Entity(ball.friends);
+    mut List<float3> out__66_36_1 = world.Get<Ball>(of__66_24).pushes;
+    mut int gave__66_10 = Ball_grown(out__66_36_1);
+    world.Edit<Ball>(of__66_24, edited) { edited.pushes = out__66_36_1; }
+    ball.calls = gave__66_10;
+    mut Entity of__67_18 = Godot.PopFront_Entity(ball.friends);
+    ball.power = (Godot.PositionOf(world, of__67_18) + Godot.GlobalBasisOf(world, of__67_18, Ball_next_push()));
+    mut Entity of__68_19 = Godot.PopFront_Entity(ball.friends);
+    ball.power += (Godot.LocalPositionOf(world, of__68_19) + Godot.BasisOf(world, of__68_19, ball.power));
+    mut Entity of__69_19 = Godot.PopFront_Entity(ball.friends);
+    ball.power += Godot.BasisOf(world, of__69_19, ball.power);
 }
 
 List<float3> Ball_shortened() given (mut Ball ball)
@@ -105,6 +121,12 @@ void Ball_add_all(mut List<float3> more) given (mut Ball ball)
 {
     more.Add(ball.power);
     ball.pushes = more;
+}
+
+int Ball_grown(mut List<float3> more) given (Ball ball)
+{
+    more.Add(ball.power);
+    return more.count;
 }
 
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
