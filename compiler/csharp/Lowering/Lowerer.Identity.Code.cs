@@ -186,7 +186,7 @@ namespace PurrNet.Cheetah.CSharp
             if (OwnBodyRefused(symbol) is string mayBeAnothers)
                 return RefuseAt(m, "PCS0533", mayBeAnothers);
             // A prefab is no entity: nothing of it is read (Identity.Prefabs)
-            if (prefabs.Count > 0 && IsPrefabValue(m.Expression, model))
+            if (HasPrefabs && IsPrefabValue(m.Expression, model))
                 return NotAnEntity(m, m.Expression);
             // A property through an interface classes of the simulation implement: the entity's class's (Identity.Interfaces)
             if (symbol is IPropertySymbol through && IsSimulatedInterface(owner))
@@ -455,7 +455,7 @@ namespace PurrNet.Cheetah.CSharp
             if (PlayerCall(call, method) is string player) // (Identity.Players)
                 return player;
             // A prefab is no entity: nothing is asked of it (Identity.Prefabs); what is made from one is
-            if (prefabs.Count > 0 && receiver != null && IsPrefabValue(receiver, model))
+            if (HasPrefabs && receiver != null && !IsGodotInstantiate(method) && IsPrefabValue(receiver, model))
                 return NotAnEntity(call, receiver);
             if (IsMaking(method) && MadeAs(call) is string made) // Made under a test of the maker's (Identity.Entities)
                 return made;

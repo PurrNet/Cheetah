@@ -451,6 +451,9 @@ namespace PurrNet.Cheetah.CSharp
                         Report(literal, "PCS0103", $"Use `default` for no {KeptNoun(bodyType)} in simulated code, as in `{bodyType.Name} {KeptNoun(bodyType)} = default;`. Test the reference with `{KeptNoun(bodyType)} != null`.");
                         return "default";
                     }
+                    // ...and a scene that is none, the prefab that is none (Godot.Prefabs)
+                    if (IsGodotPackedScene(model.GetTypeInfo(literal).ConvertedType))
+                        return "default";
                     // ...and an asset that is none, the row that is none (ScriptableObjects)
                     if (AssetNull(literal))
                         return "default";
@@ -1294,7 +1297,7 @@ namespace PurrNet.Cheetah.CSharp
             if ((InterfacePattern(pattern) ?? InheritedPattern(pattern)) is string classed)
                 return classed; // `target is Harvester h` (Identity.Inherit), `d is Crate c` (Identity.Interfaces)
             // `enemyPrefab is null`, `enemyPrefab is not null`: whether there is a prefab
-            if (prefabs.Count > 0 && IsPrefabValue(pattern.Expression, model))
+            if (HasPrefabs && IsPrefabValue(pattern.Expression, model))
             {
                 if (pattern.Pattern is ConstantPatternSyntax none && IsNull(none.Expression))
                     return PrefabText(pattern.Expression) + " == default";
@@ -1378,9 +1381,10 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             // Two prefabs: whether they are the same one, and against null whether there is one
-            if (prefabs.Count > 0 && (IsPrefabValue(b.Left, model) || IsPrefabValue(b.Right, model)))
+            if (HasPrefabs && (IsPrefabValue(b.Left, model) || IsPrefabValue(b.Right, model)))
                 return (IsNull(b.Left) ? "default" : Expression(b.Left)) + " " + b.OperatorToken.Text + " " + (IsNull(b.Right) ? "default" : Expression(b.Right));
-            // Godot `[Export] PackedScene` null guard (`if (UnitScene != null)`): baked scenes are assigned in the Inspector
+            // The null guard of a PackedScene only a scene change is given (`if (NextLevel != null)`): the build says where the
+            // Inspector sets none (Godot.Scenes). One that code instantiates is a value, tested above (Godot.Prefabs)
             if (IsGodotHost && IsNull(b.Left) != IsNull(b.Right)
                 && model.GetTypeInfo(IsNull(b.Right) ? b.Left : b.Right).Type is ITypeSymbol sceneType && IsGodotPackedScene(sceneType))
                 return b.IsKind(SyntaxKind.NotEqualsExpression) ? "true" : "false";

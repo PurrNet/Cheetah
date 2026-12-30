@@ -42,18 +42,10 @@ namespace PurrNet.Cheetah.CSharp
             return IsIdentity(type) || IsGodotEntityNode(type);
         }
 
-        // Of a local that holds `scene.Instantiate()`: what AddChild of it spawns (Godot.Nodes), not a node moved.
-        bool IsInstantiatedLocal(ExpressionSyntax e)
-        {
-            if (!(model.GetSymbolInfo(Strip(e)).Symbol is ILocalSymbol local))
-                return false;
-            foreach (var reference in local.DeclaringSyntaxReferences)
-                if (reference.GetSyntax() is VariableDeclaratorSyntax v && v.Initializer != null
-                    && v.Initializer.Value.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
-                        .Any(c => model.GetSymbolInfo(c).Symbol is IMethodSymbol m && IsGodotPackedScene(m.ContainingType) && m.Name == "Instantiate"))
-                    return true;
-            return false;
-        }
+        // Of a local declared with `scene.Instantiate()`: what AddChild of it spawns (Godot.Nodes), not a node moved.
+        bool IsInstantiatedLocal(ExpressionSyntax e) =>
+            model.GetSymbolInfo(Strip(e)).Symbol is ILocalSymbol local && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax { Parent: { Parent: LocalDeclarationStatementSyntax decl } }
+            && IsGodotInstantiateDecl(decl, model);
 
         static bool IsGodotComponent(ITypeSymbol type)
         {
@@ -63,30 +55,36 @@ namespace PurrNet.Cheetah.CSharp
             return false;
         }
 
-        // The node one a scene is made into goes under in the match: `AddChild` puts it under the node it's called on,
-        // `AddSibling` under what that node is under. null for the world: a physics body is under nothing there, and
+        // The node one a scene is made into goes to in the match: `AddChild` puts it under the node it's called on,
+        // `AddSibling` beside it, under what that node is under. null for the world: a physics body is under nothing there, and
         // nothing is under one. A SimulatedComponent has its node's entity, so what is beside it isn't what that is under.
         // As GDScript's (PurrLowerCtx._added_under)
-        string GodotAddedUnder(InvocationExpressionSyntax call, IMethodSymbol method, INamedTypeSymbol made)
+        string GodotAddedTo(InvocationExpressionSyntax call, IMethodSymbol method, INamedTypeSymbol made)
         {
             var receiver = ReceiverOf(call);
             bool self = SelfEntity(receiver, code);
             var type = self ? (ITypeSymbol)code.Identity : model.GetTypeInfo(receiver).Type;
             if (IsGodotBodyNode(made) || type == null || IsGodotBodyNode(type) || method.Name == "AddSibling" && IsGodotComponent(type) || !(self ? IsIdentity(type) : IsGodotEntityValue(receiver)))
                 return null;
-            string node = GodotHierarchyEntity(call, receiver, false);
-            return method.Name == "AddSibling" ? TheWorld(call) + ".Parent(" + node + ")" : node;
+            return GodotHierarchyEntity(call, receiver, false);
         }
 
         // The facts of a hierarchy call: the code's own entity is named (it is moved, or what is above or under it is
         // asked of the World); another's is asked of the World.
         void GodotLearnHierarchy(Facts f, InvocationExpressionSyntax call, IMethodSymbol method, bool self)
         {
-            if (method.Name == "AddSibling")   // (GodotAddedUnder)
+            if (method.Name is "AddSibling" or "AddChild" && call.ArgumentList.Arguments.Count > 0)   // (GodotAddedTo)
             {
-                var made = call.ArgumentList.Arguments.Count > 0 ? f.Model.GetTypeInfo(call.ArgumentList.Arguments[0].Expression).Type : null;
+                var node = call.ArgumentList.Arguments[0].Expression;
+                var made = GodotInstantiates(node, f.Model, out var its) ? its : f.Model.GetTypeInfo(node).Type;
                 var of = self ? f.Identity : f.Model.GetTypeInfo(ReceiverOf(call)).Type;
-                if (IsGodotBodyNode(made) || IsGodotBodyNode(of) || IsGodotComponent(of))
+                bool under = !IsGodotBodyNode(made) && !IsGodotBodyNode(of) && !(method.Name == "AddSibling" && IsGodotComponent(of));
+                if (under && GodotIsMade(node, f.Model))   // (Godot.PutUnder, Godot.PutBeside)
+                {
+                    f.World = Access.Write;
+                    f.Entity |= self;
+                }
+                else if (method.Name == "AddSibling")
                     return;
             }
             if (method.Name is "Reparent" or "AddChild")

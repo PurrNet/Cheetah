@@ -57,8 +57,10 @@ namespace PurrNet.Cheetah.CSharp
                     return RefuseAt(given, "PGC0009", "`ChangeSceneToFile` takes a scene's path, a string: `GetTree().ChangeSceneToFile(\"res://level_2.tscn\");`.");
                 return "Godot.Levels.Named(" + Expression(given) + ")";
             }
-            // ChangeSceneToPacked: `GD.Load<PackedScene>("res://...")` (or ResourceLoader's), or a PackedScene field set in
-            // the Inspector
+            // ChangeSceneToPacked: `GD.Load<PackedScene>("res://...")` (or ResourceLoader's), a name that is one and nothing else,
+            // or a PackedScene field set in the Inspector
+            if (GodotLoaded(given, model) is string said)
+                return GodotScenePath(given, said);
             if (given is InvocationExpressionSyntax load && model.GetSymbolInfo(load).Symbol is IMethodSymbol loader && loader.Name == "Load"
                 && (loader.ContainingType?.Name == "GD" || loader.ContainingType?.Name == "ResourceLoader") && IsGodot(loader.ContainingType)
                 && load.ArgumentList.Arguments.Count >= 1 && model.GetConstantValue(load.ArgumentList.Arguments[0].Expression) is { HasValue: true, Value: string loaded })

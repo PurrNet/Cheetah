@@ -101,7 +101,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!(m.GetTypeInfo(e).Type is INamedTypeSymbol type) || !IsIdentity(type) && !IsKeptBody(type) && !IsPurrChunkViewer(type) && !IsPurrMeshCollider(type) || e is BaseObjectCreationExpressionSyntax)
                 return null;
             // A prefab is no entity (Identity.Prefabs)
-            if (prefabs.Count > 0 && IsPrefabValue(e, m))
+            if (HasPrefabs && IsPrefabValue(e, m))
                 return null;
             // A field the class keeps its own body in is that body, as GetComponent<Rigidbody>() there would be
             if (f != null && !(e is InvocationExpressionSyntax) && f.Inline.TryGetValue(e, out var kept))
@@ -832,7 +832,7 @@ namespace PurrNet.Cheetah.CSharp
                 return AboveEntity(e, (IPropertySymbol)symbol);
             var held = HeldOf(e, code);
             if (held == null)
-                return prefabs.Count > 0 && IsPrefabValue(e, model) ? NotAnEntity(e, e) : Plain(e);
+                return HasPrefabs && IsPrefabValue(e, model) ? NotAnEntity(e, e) : Plain(e);
             // What names the entity is the expression itself (a field, a local, an element, a call): as it lowers
             if (held.Kind == Hold.Reference && held.Variable == null && held.Entity == e)
                 return Plain(e);

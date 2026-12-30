@@ -389,7 +389,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // A field of the class's own is assigned as any line assigns it, where it is the simulation's to keep.
         string OwnFieldRefused(IFieldSymbol field, ExpressionSyntax place) =>
-            code?.Identity != null && FieldKind(field) is string kind && kind != "unity" && kind != "prefab" ? null
+            code?.Identity != null && FieldKind(field) is string kind && kind != "unity" && (kind != "prefab" || IsGodotHost) ? null
                 : $"`{place}` can't be assigned in a deconstruction. Use its own statement: `{place} = ...;`";
 
         // `foreach (var (key, value) in map)`: `foreach (var entry in map) { var key = entry.key; var value = entry.value; ... }`.

@@ -709,13 +709,14 @@ static partial class Program
         // What Unity's side needs of each identity, with the C# files' paths as from the folder first named (or the
         // first file's); or, for a Unity project's assembly, from the project's folder, a file outside it by its whole
         // path (PurrAnalyzer's)
-        string identities = result.Identities(path =>
+        string shownPath(string path)
         {
             string full = Path.GetFullPath(path).Replace('\\', '/');
             if (project == null)
                 return Path.GetRelativePath(home, full).Replace('\\', '/');
             return full.StartsWith(project, StringComparison.OrdinalIgnoreCase) ? full.Substring(project.Length) : full;
-        });
+        }
+        string identities = result.Identities(shownPath);
         if (output != null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
@@ -731,8 +732,7 @@ static partial class Program
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(godotManifestOut)));
             string phys = result.GodotUsesPhysics ? (result.GodotIs2D ? "2d" : "3d") : "none";
-            string scenesJson = "[" + string.Join(", ", result.GodotScenes.Select(s => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"")) + "]";
-            string manifest = "{\n  \"host\": \"godot-csharp\",\n  \"physics\": \"" + phys + "\",\n  \"scenes\": " + scenesJson
+            string manifest = "{\n  \"host\": \"godot-csharp\",\n  \"physics\": \"" + phys + "\",\n  " + (result.GodotPrefabs(shownPath) ?? "\"prefabFields\": [],\n  \"loaded\": [],\n  \"loadedAs\": {}")
                 + (identities != null ? ",\n  \"identities\": " + identities : "")
                 + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "") + "\n}\n";
             File.WriteAllText(godotManifestOut, manifest);

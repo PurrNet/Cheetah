@@ -94,8 +94,8 @@ namespace PurrNet.Cheetah.CSharp
                 return "Godot." + (type.Name == "KinematicCollision3D" ? "Collision3D" : "Collision2D");
             if (type.Name == "Key" || type.Name == "MouseButton" || IsGodotProcessEnum(type))
                 return "int";
-            if (type.Name == "PackedScene")
-                return "int";
+            if (type.Name == "PackedScene")   // (a name code instantiates says the class at its root: Godot.Prefabs)
+                return "Prefab";
             if (GodotPlaceOf(type) is string place)
             {
                 Report(at, "PCS0300", $"The match has a node's place and nothing else of `Godot.{type.Name}`. Use `{place}` here for its place, and keep `{type.Name}` in `[View]`, `[On<T>, Local]` or `View(() => ...)`.");
@@ -391,6 +391,15 @@ namespace PurrNet.Cheetah.CSharp
 
             if (name == "AddSibling" || name == "AddChild")
                 return GodotUnfinishedSpawn(call, name);
+
+            if (name is "GetNode" or "GetNodeOrNull" && type == "Node" && method.TypeArguments.Length == 1 && method.TypeArguments[0] is INamedTypeSymbol asked && (IsIdentity(asked) || IsGodotEntityNode(asked) || IsAgent(asked) || IsPurrAnimator(asked)))
+            {
+                var on = ReceiverOf(call);
+                string held = new string(((ArgumentFor(call, method, "path") is ExpressionSyntax path && model.GetConstantValue(path) is { HasValue: true, Value: string text } ? text : "").Split('/').Last()).Where(c => char.IsLetterOrDigit(c) || c == '_').ToArray());
+                if (held == "" || char.IsDigit(held[0]))
+                    held = asked.Name;
+                return Refused(call, $"Simulated code can't find a node by its path. Give {(on == null || SelfEntity(on, code) ? "this class" : $"`{model.GetTypeInfo(on).Type?.Name}`")} a field for it, `[Export] public {asked.Name} {held};`, set it in the scene, and use `{(on == null ? "" : on + ".")}{held}` here.");
+            }
 
             if (IsUnityObject(method.ContainingType))
                 return Refused(call, $"`Godot.{type}.{name}()` isn't supported in simulated code. {GodotObjectAdvice(call, method)}");

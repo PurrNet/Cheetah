@@ -62,6 +62,8 @@ namespace PurrNet.Cheetah.CSharp
             string asked = Brief(FirstAsked(node, m));
             if (IsGodotHost && GodotNavigationWords(node, m, asked) is string navigation)
                 return navigation;
+            if (IsGodotHost && GodotScenesHeldWords(node, m) is string scenes)
+                return scenes;
             string who = EngineWho(node, m);
             string wrapped = node is ExpressionStatementSyntax statement ? $"View(() => {Brief(statement.Expression)});"
                 : node is ExpressionSyntax body ? $"View(() => {Brief(body)})"
