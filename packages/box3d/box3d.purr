@@ -968,8 +968,8 @@ singleton Physics
     }
 
     // As Unity's CharacterController.SimpleMove: along `speed` over the ground, in meters a second, its y passed by,
-    // falling as `gravity` takes it from the speed it was falling at (`fallSpeed`). Off the ground it goes on with the
-    // `speed` it was last given there (`walkSpeed`), whatever it met since. Whether it's on the ground is the last move's Below.
+    // falling as `gravity` takes it from the speed it was falling at (`fallSpeed`). Off the ground it goes on at the
+    // `speed` it was last given on it (`walkSpeed`), whatever it met since. Whether it's on the ground is the last move's Below.
     float3 SimpleMove(mut CharacterController controller, Capsule capsule, float3 from, float3 speed, float dt, QueryFilter filter = default)
     {
         if (!controller.enabled) return from;

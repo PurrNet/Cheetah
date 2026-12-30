@@ -5,7 +5,7 @@
 // doesn't move. A motion that isn't a number moves nothing, and a capsule with a radius under 0 or shorter than it's
 // wide moves as the sizes it can have. Walked by SimpleMove it falls straight down as gravity takes it, lands and walks;
 // off a ledge it goes on at the speed it walked at, whatever it's asked for in the air, also once it's past a wall that
-// stopped it there. Off, it isn't moved, and a box dropped on it falls through it, as one does through a walker that lets
+// stopped it there. A Move that takes it to the ground ends its fall, and the next begins from none. Off, it isn't moved, and a box dropped on it falls through it, as one does through a walker that lets
 // bodies through, which stands on the floor still; a box dropped on one that stands lands on its head. A match set back
 // to a snapshot has the same hashes tick by tick, as has one whose steps are shared out on the tick's threads.
 
@@ -29,10 +29,10 @@ void b3t_share_from(int32_t bodies);
 int32_t b3t_shared_steps(void);
 
 // The ticks mover_snapshot_replay hashes, from the 4th
-#define MOVER_HASH UINT64_C(0xe94633435f0a8cfb)
+#define MOVER_HASH UINT64_C(0x0fe09ba285593082)
 
 enum { SIDES = 1, ABOVE = 2, BELOW = 4 };
-enum { OPEN, WALL, GENTLE, STEEP, LOW_STEP, HIGH_STEP, LEDGE, PUSHED, BOXED, BROKEN, NO_RADIUS, SHORT, SIMPLE, OFF, THROUGH, STANDS, AIRBORNE, WALKERS };
+enum { OPEN, WALL, GENTLE, STEEP, LOW_STEP, HIGH_STEP, LEDGE, PUSHED, BOXED, BROKEN, NO_RADIUS, SHORT, SIMPLE, OFF, THROUGH, STANDS, AIRBORNE, HOPS, WALKERS };
 
 static void start(purr_world *w)
 {
@@ -113,6 +113,8 @@ PURR_TEST(box3d_mover_walks)
         fell |= p.x > 2 && p.y < 2 && p.y > 0.5f && !(flags(&w, LEDGE) & BELOW);
         const purr_float3 q = at(&w, SIMPLE);
         dropping |= q.x == 0 && q.y < 1 && q.y > 0.2f && !(flags(&w, SIMPLE) & BELOW);
+        // Moved to the floor and up again in the 12th tick, it falls from there as from rest: 20 ticks of it
+        if (w.Mover.tick == 31) PURR_CHECK(at(&w, HOPS).x == 0 && near(at(&w, HOPS).y, 2.08f - 10.0f * 20 * 21 / 7200, 0.002f));
     }
     for (int lane = 0; lane < WALKERS; lane++) said(&w, lane, "");
     for (int lane = 0; lane < WALKERS; lane++) PURR_CHECK(finite(at(&w, lane)));
@@ -153,11 +155,12 @@ PURR_TEST(box3d_mover_walks)
     tick_to(&w, 75);
     said(&w, PUSHED, " (pushed)");
     PURR_CHECK(near(at(&w, PUSHED).x, -0.5f - 0.5f - 0.08f, 0.01f) && near(at(&w, PUSHED).y, 0.08f, 0.002f));
+    // Past the wall's foot and still in the air, it goes on at the speed it left the ledge with
+    tick_to(&w, 85);
+    said(&w, AIRBORNE, " (off the high ledge)");
+    PURR_CHECK(at(&w, AIRBORNE).x > 4.2f && flags(&w, AIRBORNE) == 0 && purr_get_Box3D_CharacterController(&w, walker(&w, AIRBORNE)).velocity.x > 5.99f);
     tick_to(&w, 90);
     PURR_CHECK(near(at(&w, GENTLE).x, 9, 1e-4f) && near(at(&w, GENTLE).y, 2.5946f, 0.003f));
-    // Past the wall's foot it goes on at the speed it left the ledge with
-    said(&w, AIRBORNE, " (off the high ledge)");
-    PURR_CHECK(at(&w, AIRBORNE).x > 4.5f && at(&w, AIRBORNE).y < 2.4f && purr_get_Box3D_CharacterController(&w, walker(&w, AIRBORNE)).velocity.x > 5.99f);
     // The boxes dropped: through the walker that's off and the one that lets bodies through, to the floor; on the head
     // of the one that stands, its top 2.08 up, which it doesn't move
     for (int lane = OFF; lane <= STANDS; lane++)
