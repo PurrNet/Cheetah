@@ -8240,6 +8240,14 @@ static decl *check_start_scene(checker *c, expr *arg, const char *call)
         diag_note("fill them in the scene's EarlySpawned handler instead");
         return NULL;
     }
+    // (What a match starts with is written outside it, where the number of an object of its own says nothing)
+    for (int i = 0; i < scene->fields.count; i++) {
+        const field *f = &scene->fields.items[i];
+        if (!holds_objects(f->type)) continue;
+        diag_error(arg->at, "a match can't start in '" STR_FMT "' yet: its '" STR_FMT "' is an object of the match's, or has one", STR_ARG(scene->name), STR_ARG(f->name));
+        diag_note("make it in the scene's EarlySpawned handler instead");
+        return NULL;
+    }
     return scene;
 }
 

@@ -1,0 +1,30 @@
+// expect: 'Mover.own' is an object the match has in another place too, and another server of the match can't be given one of those yet
+// expect: 'Hit.item' is an object the match has in another place too
+settings
+{
+    shards = true;
+    reach = 4;
+}
+
+struct Item { int hp; }
+
+component Mover { [Position] float2 position; Item own; Item same; }
+
+event Hit { Item item; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Item one = Item { hp = 10 };
+    Spawn(Mover { own = one, same = one });
+}
+
+system Move(mut Mover mover)
+{
+    mover.own.hp += 1;
+    this.Send(Hit { item = mover.own });
+}
+
+event(Hit hit) Heard(mut Mover mover) { mover.same = hit.item; }
+// plain values:
