@@ -1,18 +1,12 @@
-## A game's own data classes, `class Slot:` in a simulated script: a struct in Purr, `Backpack_Slot`, which the match holds
-## as a value. In Godot two names for one are one object, so this reads every function of the game before it is lowered
-## and writes it again with nothing left that would show the difference: a local that names an element is that place
-## (`var slot := slots[i]` is `slots[i]`), a function of the class is one of the script's that is handed the object
-## (`slot.take(1)` is `Slot__take(slot, 1)`), and what would tell a copy from the object is refused with what to write.
-##
-## A class nothing changes once it's made (`Price`) is a plain value, which any number of places may hold.
+## A game's own data classes, `class Slot:` in a simulated script: a struct in Purr, `Backpack_Slot`, whose instances are
+## objects there too (`// plain values:` says so), so a script's names, arrays and calls are written as they are. What Purr
+## says another way is written here, before a function is lowered: a function of the class is one of the script's that is
+## handed the object (`slot.take(1)` is `Slot__take(slot, 1)`), and what may be null is found and typed so, `Backpack_Slot?`.
 @tool
 class_name PurrLowerData
 extends RefCounted
 
-## The methods that move an array's or a dictionary's elements, or take them out
-const MOVES := ["remove_at", "insert", "push_front", "pop_back", "pop_front", "pop_at", "erase", "clear", "sort", "sort_custom",
-	"reverse", "shuffle", "assign"]
-## ...and those that look for an element by what it is, which for an object is which one it is
+## The methods that look for an element by what it is, which for an object is which one it is
 const SEARCHES := ["has", "find", "rfind", "count", "erase", "bsearch", "find_key"]
 const POPS := ["pop_back", "pop_front", "pop_at"]
 const ROUNDS := 60
@@ -21,25 +15,19 @@ var lower: PurrLower
 var types := {}         # "Backpack_Slot": {name, owner, said (as a script names it), fields: {name: field}, funcs: {name: function}, line, col, file}
 var returns := {}       # a worker (`Terrain_build`) that returns one or some: the type (PurrLower._worker)
 var _scripts := {}      # class: its script, parsed
-var _facts := {}        # what the rounds found: "changed:<type>", "null:<slot>", "own:<function>#<parameter>"
-var _effects := {}      # "<Class>.<function>": {reads, writes, moves: {place: true}}, a place being "Backpack.slots/[]/.reward"
-var _again := {}        # "<Class>.<function>": the names it sets again
+var _facts := {}        # what the rounds found: the places that may hold null, "null:<slot>"
 var _more := false     # this round found something new
 var _saying := false    # the last round, which says what is wrong and keeps what it wrote
-var _mute := 0          # a loop's first time round
 var _said := {}
 
 var _cls := ""          # the script whose function is being read
 var _data := ""         # ...its data class, for a function of one
-var _key := ""          # ...the function, as _effects has it
+var _key := ""          # ...the function, as _facts names it
 var _ret := ""          # ...what it returns
 var _init_fn := false   # ...one `new` runs
 var _scopes: Array = []
-var _gone := {}         # the locals that can't be used from here on, by id: {line, why}
 var _done := false      # nothing after this in the block runs
-var _loops: Array = []
 var _out: Array = []    # the statements being written
-var _ids := 0
 
 
 # ---------------------------------------------------------------------------
@@ -211,12 +199,6 @@ func _holding(fields: Array) -> Dictionary:
 		if holds(f.type):
 			out[f.name] = f.type
 	return out
-
-
-## Whether a function changes what it's handed as this parameter for its caller: an object of a class whose objects are
-## changed, and not one the function keeps
-func by_reference(cls: String, fn: String, i: int, t: String) -> bool:
-	return types.has(t.trim_suffix("?")) and _changes(t.trim_suffix("?")) and not _facts.has("own:%s.%s#%d" % [cls, fn, i])
 
 
 # Which fields hold null, for godot.json and Purr: `Backpack_Slot?`
@@ -395,11 +377,6 @@ func _held(t: String) -> Array:
 	return _held(g[-1]) if not g.is_empty() else []
 
 
-# ...whether any of them is changed after it's made, so which object it is shows
-func _changes(t: String) -> bool:
-	return _held(t).any(func(type): return _facts.has("changed:" + type))
-
-
 # A type as a script writes it, for a message
 func _shown(t: String) -> String:
 	for type in _held(t):
@@ -432,7 +409,7 @@ func _fact(what: String) -> void:
 
 
 func _err(at: Dictionary, code: String, message: String) -> void:
-	if not _saying or _mute > 0:
+	if not _saying:
 		return
 	var once := "%s:%d:%d:%s" % [lower._file, at.get("line", 0), at.get("col", 1), code]
 	if not _said.has(once):
@@ -441,10 +418,6 @@ func _err(at: Dictionary, code: String, message: String) -> void:
 
 
 func _round() -> void:
-	for type in types:   # what holds one that's changed is changed with it
-		for f in types[type].fields.values():
-			if _changes(f.type):
-				_fact("changed:" + type)
 	for c in _scripts.values():
 		lower._file = c.file
 		for f in c.funcs:
@@ -458,25 +431,16 @@ func _function(c: Dictionary, f: Dictionary) -> void:
 	_key = "%s.%s" % [c.name, f.name]
 	_ret = f.get("of", f.ret)
 	_init_fn = f.get("init", false)
-	if not _effects.has(_key):
-		_effects[_key] = {"reads": {}, "writes": {}, "moves": {}}
-		_again[_key] = _set_again(f.body)
-	_gone = {}
 	_done = false
-	_loops = []
 	_scopes = [{}]
 	for i in f.params.size():
 		var p: Dictionary = f.params[i]
-		var held := _held(p.type)
-		var kind := "plain" if held.is_empty() else ("param" if _changes(p.type) else "copy")
-		var b := _bind(p.name, kind, p.get("of", p.type), "%s#%d" % [_key, i])
-		b.path = "#%d" % i
+		var b := _bind(p.name, p.get("of", p.type), "%s#%d" % [_key, i])
 		if i == 0 and f.get("method", false):
 			_scopes[0]["self"] = b
 	var ahead := []
 	if _init_fn:
-		var b := _bind("self__", "own", _data, _key + ".self")
-		_scopes[0]["self"] = b
+		_scopes[0]["self"] = _bind("self__", _data, _key + ".self")
 		ahead.append({"k": "var", "name": "self__", "type": _data, "value": {"k": "data_make", "type": _data, "fields": [], "line": f.line, "col": 1}, "line": f.line, "col": 1})
 	var body := _block(f.body)
 	if _init_fn and not _done:
@@ -485,12 +449,9 @@ func _function(c: Dictionary, f: Dictionary) -> void:
 		f.body = ahead + body
 
 
-# A local, a parameter or a loop's variable. `kind`: `own`, an object only this function has; `alias`, another name for
-# the place `node`; `param`, the caller's; `copy`, one nothing changes; `shared`, one that's read; `plain`, no data class's
-func _bind(name: String, kind: String, type: String, slot: String) -> Dictionary:
-	_ids += 1
-	var b := {"id": _ids, "name": name, "kind": kind, "type": type, "slot": slot, "none": false, "node": {}, "path": "@%d" % _ids,
-		"via": [], "popped": false}
+# A local, a parameter or a loop's variable
+func _bind(name: String, type: String, slot: String) -> Dictionary:
+	var b := {"name": name, "type": type, "slot": slot, "popped": false}
 	_scopes.back()[name] = b
 	return b
 
@@ -502,66 +463,9 @@ func _look(name: String) -> Dictionary:
 	return {}
 
 
-func _is_null(b: Dictionary) -> bool:
-	return b.none or (types.has(b.type) and _facts.has("null:" + b.slot))
-
-
-# ---------------------------------------------------------------------------
-# Places: "Backpack.slots/[2]/.reward"
-
-# Whether what is at `a` may be `b`, or hold it
-static func _covers(a: String, b: String) -> bool:
-	var x := a.split("/")
-	var y := b.split("/")
-	if x.size() > y.size():
-		return false
-	for i in x.size():
-		if x[i] != y[i] and not (x[i].begins_with("[") and y[i].begins_with("[") and (x[i] == "[]" or y[i] == "[]")):
-			return false
-	return true
-
-
-# Where what a name stands for is: in more than one place for one of `a + b`
-static func _from(b: Dictionary) -> Array:
-	return [b.path] + b.get("also", [])
-
-
-func _effect(kind: String, path: String) -> void:
-	if path == "" or path.begins_with("@"):
-		return
-	if not _effects[_key][kind].has(path):
-		_effects[_key][kind][path] = true
-		_more = true
-
-
-# What is at `path` is another from here on: the locals that name it, or a part of it, name nothing
-func _moved(path: String, line: int) -> void:
-	if path == "":
-		return
-	_effect("moves", path)
-	_drop(path, line, "moved")
-
-
-func _drop(path: String, line: int, why: String) -> void:
-	for scope in _scopes:
-		for b in scope.values():
-			if b.kind in ["alias", "shared"] and not _gone.has(b.id) and _from(b).any(func(from): return _covers(path, from)):
-				_gone[b.id] = {"line": line, "why": why}
-
-
-# The object at `r` is changed: its class is one whose objects show which they are
-func _written(r: Dictionary, at: Dictionary) -> void:
-	if r.cat == "shared":
-		_err(at, "PGD0124", "This changes one that `filter`, `slice`, `duplicate`, `values` or `+` found, and the match hands those out as copies. Loop over the array itself and change it there: `for i in slots.size():`.")
-	if _init_fn and r.via.size() == 1 and r.path.begins_with("@"):
-		return   # `_init` setting what it makes
-	for type in r.via:
-		_fact("changed:" + type)
-	_effect("writes", r.path)
-	for scope in _scopes:
-		for b in scope.values():
-			if b.kind == "shared" and _from(b).any(func(from): return _covers(r.path, from) or _covers(from, r.path)):
-				_gone[b.id] = {"line": at.get("line", 0), "why": "moved"}
+# Whether a place of a class may hold null
+func _nullable(type: String, slot: String) -> bool:
+	return types.has(type) and _facts.has("null:" + slot)
 
 
 # ---------------------------------------------------------------------------
@@ -571,6 +475,7 @@ func _block(stmts: Array) -> Array:
 	var outer := _out
 	_out = []
 	_scopes.append({})
+	_done = false
 	for s in stmts:
 		_statement(s)
 	_scopes.pop_back()
@@ -580,341 +485,129 @@ func _block(stmts: Array) -> Array:
 
 
 func _statement(s: Dictionary) -> void:
+	_done = s.k == "return"
 	match s.k:
 		"var":
 			_var(s)
 		"assign":
 			_assign(s)
-		"expr":
-			var r := _rw(s.e)
-			_out.append(s.merged({"e": r.n}, true))
-		"await":
-			if _data != "":
+		"expr", "await":
+			if s.k == "await" and _data != "":
 				_err(s, "PGD0123", "A data class's function can't await. Await in the script's own function, and call this before or after.")
 			_out.append(s.merged({"e": _rw(s.e).n}, true))
-			for scope in _scopes:   # whatever ran meanwhile may have moved anything
-				for b in scope.values():
-					if b.kind in ["alias", "shared"] and not b.path.begins_with("@"):
-						_gone[b.id] = {"line": s.line, "why": "moved"}
 		"if":
-			_if(s)
+			var branches := []
+			var ends := true
+			for br in s.branches:
+				branches.append([_truth(br[0]), _block(br[1])])
+				ends = ends and _done
+			var other = _block(s.else_body) if s.else_body != null else null
+			_done = ends and other != null and _done
+			_out.append(s.merged({"branches": branches, "else_body": other}, true))
 		"while":
-			var written := {}
-			_loop(func():
-				var c := _truth(s.cond)
-				written["s"] = s.merged({"cond": c, "body": _block(s.body)}, true))
-			_out.append(written.s)
+			_out.append(s.merged({"cond": _truth(s.cond), "body": _block(s.body)}, true))
+			_done = false
 		"for":
 			_for(s)
 		"match":
 			_match(s)
 		"return":
 			_return(s)
-		"break", "continue":
-			if not _loops.is_empty():
-				_loops.back().append(_gone.duplicate())
-			_done = true
-			_out.append(s)
 		_:
 			_out.append(s)
 
 
-func _if(s: Dictionary) -> void:
-	var ends := []
-	var branches := []
-	for br in s.branches:
-		var c := _truth(br[0])
-		var otherwise := _gone.duplicate()
-		branches.append([c, _block(br[1])])
-		if not _done:
-			ends.append(_gone)
-		_done = false
-		_gone = otherwise
-	var other = null
-	if s.else_body != null:
-		other = _block(s.else_body)
-	if not _done:
-		ends.append(_gone)
-	_out.append(s.merged({"branches": branches, "else_body": other}, true))
-	_join(ends)
-
-
 func _match(s: Dictionary) -> void:
 	var subject: Dictionary = _rw(s.subject).n
-	var ends := [_gone.duplicate()]
-	var began := _gone
 	var branches := []
 	for b in s.branches:
-		_gone = began.duplicate()
 		_scopes.append({})
 		for p in b.patterns:
 			_pattern_names(p)
-		var made: Dictionary = b.merged({"guard": _truth(b.guard) if b.guard != null else null, "body": _block(b.body)}, true)
+		branches.append(b.merged({"guard": _truth(b.guard) if b.guard != null else null, "body": _block(b.body)}, true))
 		_scopes.pop_back()
-		branches.append(made)
-		if not _done:
-			ends.append(_gone)
-		_done = false
+	_done = false
 	_out.append(s.merged({"subject": subject, "branches": branches}, true))
-	_join(ends)
 
 
 func _pattern_names(p: Dictionary) -> void:
 	if p.get("k", "") == "bind":
-		_bind(p.name, "plain", "", "")
+		_bind(p.name, "", "")
 	for item in p.get("items", []):
 		_pattern_names(item)
 
 
-# The ways to here: what one of them lost is lost
-func _join(ends: Array) -> void:
-	_done = ends.is_empty()
-	_gone = {}
-	for end in ends:
-		_gone.merge(end)
-
-
-# A loop's body read twice, the second time with what the first lost
-func _loop(body: Callable) -> void:
-	var began := _gone.duplicate()
-	var writing := _out
-	for again in 2:
-		_loops.append([])
-		_mute += 1 - again
-		_out = []
-		body.call()
-		_mute -= 1 - again
-		var ends: Array = _loops.pop_back()
-		ends.append(began.duplicate())
-		if not _done:
-			ends.append(_gone)
-		_join(ends)
-	_done = false
-	_out = writing
-
-
 func _var(s: Dictionary) -> void:
-	var want := _canon(s.type, _cls)
-	var r := _rw(s.value) if s.value != null else _r({}, want, "null")
-	var t: String = want if want != "" else r.t
+	var r := _rw(s.value if s.value != null else {"k": "null", "line": s.line, "col": s.col})
+	var t := _canon(s.type, _cls)
+	if t == "":
+		t = r.t
 	var slot := "%s:%d:%s" % [_key, s.line, s.name]
+	if types.has(t) and (r.nil or r.none):
+		_fact("null:" + slot)
+	_bind(s.name, t, slot).popped = r.popped
 	if _held(t).is_empty():
-		_bind(s.name, "plain", t, slot)
 		_out.append(s if s.value == null else s.merged({"value": r.n}, true))
 		return
-	if not _changes(t) or r.cat in ["fresh", "null"]:
-		var none: bool = r.cat == "null" and types.has(t)
-		if none or r.none:
-			_fact("null:" + slot)
-		var typed: String = t + ("?" if types.has(t) and _facts.has("null:" + slot) else "")
-		var value = {"k": "null", "line": s.line, "col": s.col} if none else (r.n if s.value != null else null)
-		var b := _bind(s.name, "own" if _changes(t) else "copy", t, slot)
-		b.popped = r.get("popped", false)
-		_out.append(s.merged({"type": typed, "value": value}, true))
-		return
-	if r.cat in ["shared", "picked"]:
-		_err(s, "PGD0124", "`%s` would be a copy of a `%s` that is in a list too, and Godot has one object. Name the element where it is, `var %s := slots[i]`, or loop over the array itself." % [s.name, _shown(t), s.name])
-		_bind(s.name, "own", t, slot)
-		return
-	# Another name for the place: what works out which one is done here, once
-	var b := _bind(s.name, "alias", t, slot)
-	b.node = _steady(r.n, s, [0])
-	b.none = r.none
-	b.path = r.path
-	b.via = r.via
-	_out.append({"k": "data_alias", "name": s.name, "node": b.node, "line": s.line, "col": s.col})
-
-
-# A place that reads the same from here on: an index worked out is kept in a local of its own
-func _steady(e: Dictionary, s: Dictionary, count: Array) -> Dictionary:
-	match e.k:
-		"attr", "data_some":
-			var key := "obj" if e.k == "attr" else "e"
-			return e.merged({key: _steady(e[key], s, count)}, true)
-		"index", "data_get":
-			var of := _steady(e.obj, s, count)
-			var index: Dictionary = e.index
-			if index.k == "num" and index.text.begins_with("-") or index.k == "unary" and index.op == "-" and index.e.k == "num":
-				index = {"k": "binary", "op": "-", "l": _call_of(of, "size", e), "r": {"k": "num", "text": index.text.substr(1) if index.k == "num" else index.e.text,
-					"is_float": false, "line": e.line, "col": e.col}, "line": e.line, "col": e.col}
-			if not index.k in ["num", "str"]:
-				index = _keep(index, s, count)
-			return e.merged({"obj": of, "index": index}, true)
-		"call":   # a node a function gave
-			return _keep(e, s, count)
-		"name":   # ...or one a local names, which may name another later
-			if _look(e.id).get("kind", "") == "plain" and _again[_key].has(e.id):
-				return _keep(e, s, count)
-	return e
-
-
-# The names a function sets after it declares them
-static func _set_again(at: Variant, out := {}) -> Dictionary:
-	if at is Array:
-		for one in at:
-			_set_again(one, out)
-	elif at is Dictionary:
-		if at.get("k", "") == "assign" and at.target.k == "name":
-			out[at.target.id] = true
-		for one in at.values():
-			if one is Array or one is Dictionary:
-				_set_again(one, out)
-	return out
-
-
-func _keep(value: Dictionary, s: Dictionary, count: Array) -> Dictionary:
-	var name := "%s__at%d_%d" % [s.name.trim_prefix("@"), s.line, count[0]]
-	count[0] += 1
-	_out.append({"k": "var", "name": name, "type": "", "value": value, "inferred": true, "line": s.line, "col": s.col})
-	return {"k": "name", "id": name, "line": s.line, "col": s.col}
-
-
-static func _call_of(obj: Dictionary, name: String, at: Dictionary, args := []) -> Dictionary:
-	return {"k": "call", "callee": {"k": "attr", "obj": obj, "name": name, "line": at.line, "col": at.col}, "args": args, "line": at.line, "col": at.col}
+	_out.append(s.merged({"type": t + ("?" if _nullable(t, slot) else ""), "value": r.n if s.value != null or types.has(t) else null}, true))
 
 
 func _assign(s: Dictionary) -> void:
 	var v := _rw(s.value)
-	if s.target.k == "name":
-		var b := _look(s.target.id)
-		if not b.is_empty() and b.kind != "plain":
-			_assign_local(s, b, v)
-			return
-	var t := _rw(s.target, true)
-	if _held(t.t).is_empty():
-		_written(t, s)
-		_out.append(s.merged({"target": t.n, "value": v.n}, true))
-		return
-	var element: bool = t.path.ends_with("]")
-	if (v.cat == "null" or v.none) and types.has(t.t) and not element:
-		_fact("null:" + t.slot)
-	if v.cat == "null" and element:
-		_err(s.value, "PGD0124", "An element can't be null in the match. Take it out (`remove_at`, or `erase(key)` of a dictionary), or keep a `var used := false` in `%s`." % _shown(t.t))
-	var value := _stored(v, s.value, t.none)
-	_written(t, s)
-	_moved(t.path, s.line)
-	_out.append(s.merged({"target": t.n, "value": value}, true))
-
-
-# A local given another object
-func _assign_local(s: Dictionary, b: Dictionary, v: Dictionary) -> void:
-	if v.cat == "null" and types.has(b.type) or v.none:
-		_fact("null:" + b.slot)
-	if b.kind == "alias" or (b.kind in ["param", "shared"] and _changes(b.type)):
-		_err(s, "PGD0124", "`%s` names one `%s`, so it can't name another later. Keep which one it is instead: `var best := -1`, then `best = i`, and `slots[best]` where you use it." % [b.name, _shown(b.type)])
-		return
-	var value := _stored(v, s.value, _is_null(b))
-	_drop(b.path, s.line, "moved")
-	_gone.erase(b.id)
-	_out.append(s.merged({"value": value}, true))
+	var t := _rw(s.target)
+	if types.has(t.t):
+		if PurrLowerLists.written(s.target).k == "index":
+			_whole(v, s.value)
+		elif v.nil or v.none:
+			_fact("null:" + t.slot)
+	_out.append(s.merged({"target": t.n, "value": _fits(v, s.value, t.none)}, true))
 
 
 func _for(s: Dictionary) -> void:
-	var iter: Dictionary = s.iter
-	var values := {}
-	if iter.k == "call" and iter.callee.k == "attr" and iter.callee.name == "values" and iter.args.is_empty():
-		values = _rw(iter.callee.obj)
-		if not (values.t.begins_with("Dictionary[") and _changes(values.t) and values.cat in ["place", "own"]):
-			values = {}
-	var r: Dictionary = values if not values.is_empty() else _rw(iter)
-	var g := PurrLower.parse_generic(r.t)
-	var elem: String = "" if g.is_empty() else (g[1] if g.size() == 2 or values.is_empty() else g[2])
+	var iter := _rw(s.iter)
 	var type := _canon(s.type, _cls)
-	if type != "":
-		elem = type
-	var slot := "%s:%d:%s" % [_key, s.line, s.name]
-	var by_place: bool = _changes(elem) and r.cat in ["place", "own"]
-	var at := "%s__at%d" % [s.name.trim_prefix("@"), s.line]
-	var list: Dictionary = _steady(r.n, s, [100]) if by_place else r.n
-	var written := {}
-	if by_place:
-		_effect("reads", r.path + "/[]")
-	_loop(func():
-		_scopes.append({})
-		if by_place:
-			var b := _bind(s.name, "alias", elem, slot)
-			var key := {"k": "name", "id": at, "line": s.line, "col": s.col}
-			b.node = {"k": "index", "obj": list, "index": key, "line": s.line, "col": s.col}
-			b.path = r.path + "/[]"
-			b.via = r.via
-			var body := [{"k": "data_alias", "name": s.name, "node": b.node, "line": s.line, "col": s.col}] + _block(s.body)
-			written["s"] = {"k": "for", "name": at, "type": "", "iter": list, "body": body, "line": s.line, "col": s.col} if g.size() == 3 \
-				else {"k": "for_place", "name": at, "list": list, "body": body, "line": s.line, "col": s.col}
-		else:
-			var kind := "plain" if _held(elem).is_empty() else ("copy" if not _changes(elem) else ("own" if r.cat == "fresh" else "shared"))
-			var b := _bind(s.name, kind, elem, slot)
-			if kind == "shared":
-				b.path = r.path + "/[]"
-				b.also = r.get("also", []).map(func(from): return from + "/[]")
-			written["s"] = s.merged({"iter": r.n, "type": type, "body": _block(s.body)}, true)
-		_scopes.pop_back())
-	_out.append(written.s)
+	var g := PurrLower.parse_generic(iter.t)
+	_scopes.append({})
+	_bind(s.name, type if type != "" or g.is_empty() else g[1], "")
+	_out.append(s.merged({"iter": iter.n, "type": type, "body": _block(s.body)}, true))
+	_scopes.pop_back()
+	_done = false
 
 
 func _return(s: Dictionary) -> void:
-	_done = true
 	if s.value == null:
 		_out.append(s if not _init_fn else s.merged({"value": {"k": "name", "id": "self__", "line": s.line, "col": s.col}}, true))
 		return
 	var r := _rw(s.value)
-	if _held(_ret).is_empty():
-		_out.append(s.merged({"value": r.n}, true))
-		return
-	if types.has(_ret) and (r.cat == "null" or r.none):
+	if types.has(_ret) and (r.nil or r.none):
 		_fact("null:" + _key)
-	if _changes(_ret) and r.cat in ["place", "shared", "picked"] and not _hands_over(r):
-		_err(s, "PGD0124", "This returns a `%s` that stays where it is, and the caller would get a copy. Return where it is (its index or key, `-1` for none), and use `slots[at]` there." % _shown(_ret))
-		_out.append(s)
-		return
-	_out.append(s.merged({"value": _stored(r, s.value, _facts.has("null:" + _key))}, true))
+	_out.append(s.merged({"value": _fits(r, s.value, _nullable(_ret, _key))}, true))
 
 
-# ---------------------------------------------------------------------------
-# Objects handed over
-
-# `r` where a value that may (`null`) or may not be null goes
+# `r` where a value that may (`nullable`) or may not be null goes
 func _fits(r: Dictionary, at: Dictionary, nullable: bool) -> Dictionary:
 	if r.none and not nullable:
 		return {"k": "data_some", "e": r.n, "type": r.t, "line": at.line, "col": at.col}
 	return r.n
 
 
-# Whether `r` is a parameter as it was handed, which the function may keep: its caller gives it up
-func _hands_over(r: Dictionary) -> bool:
-	return r.path.begins_with("#") and not "/" in r.path
-
-
-# `r` put where it stays. One object is in one place: it's made here, or handed over, and its name isn't used after
-func _stored(r: Dictionary, at: Dictionary, nullable: bool) -> Dictionary:
-	if r.cat == "null":
-		return {"k": "null", "line": at.line, "col": at.col}
-	if _changes(r.t):
-		if r.cat in ["place", "param"] and _hands_over(r):
-			_fact("own:%s%s" % [_key, r.path])
-		elif r.cat in ["place", "shared", "picked"]:
-			var one := _shown(r.t)
-			if types.has(r.t):
-				_err(at, "PGD0124", "This puts one `%s` in two places. In Godot both are one object, and the match would keep two that differ once one changes. Take it out first (`slots.pop_at(i)`), make another with `%s.new()`, or keep its index." % [one, one])
-			else:
-				_err(at, "PGD0124", "This gives two names to one `%s`, and the match would keep two that differ once one changes. Move its elements over one by one (`to.append(from.pop_back())`), or keep to one." % one)
-		if r.has("bind"):
-			_gone[r.bind.id] = {"line": at.line, "why": "stored"}
-			_drop(r.path, at.line, "stored")
-	return _fits(r, at, nullable)
+# An array or a dictionary of objects holds no null
+func _whole(r: Dictionary, at: Dictionary) -> Dictionary:
+	if r.nil:
+		_err(at, "PGD0126", "An element can't be null in the match. Leave it out or take it out (`remove_at`, or `erase(key)` of a dictionary), or keep a `var used := false` in the class.")
+	return _fits(r, at, false)
 
 
 # ---------------------------------------------------------------------------
-# Expressions: {n: it written again, t: its type, "" where that isn't known, null: whether it may be null, cat, path, via}
-# `cat`: `place`, `own` and the others of _bind; `fresh`, made here; `null`; `picked`, one of several
+# Expressions: {n: it written again, t: its type, "" where that isn't known, none: whether it may be null, nil: whether it's
+# `null` itself, slot: what _facts names the place by, popped: whether it came out of an array}
 
-func _r(n: Dictionary, t := "", cat := "", path := "", via := []) -> Dictionary:
-	return {"n": n, "t": t, "cat": cat, "path": path, "via": via, "none": false, "slot": "", "popped": false}
+func _r(n: Dictionary, t := "") -> Dictionary:
+	return {"n": n, "t": t, "none": false, "nil": n.k == "null", "slot": "", "popped": false}
 
 
-func _rw(e: Dictionary, target := false) -> Dictionary:
+func _rw(e: Dictionary) -> Dictionary:
 	match e.k:
-		"null":
-			return _r(e, "", "null")
 		"paren":
 			var r := _rw(e.e)
 			if _held(r.t).is_empty():
@@ -934,30 +627,25 @@ func _rw(e: Dictionary, target := false) -> Dictionary:
 		"attr":
 			return _attr(e)
 		"index":
-			return _index(e)
+			var o := _rw(e.obj)
+			var g := PurrLower.parse_generic(o.t)
+			return _r(e.merged({"obj": o.n, "index": _rw(e.index).n}, true), g[-1] if not g.is_empty() else "")
 		"call":
 			return _call(e)
 		"array":
-			var items := []
-			var t := ""
-			for item in e.items:
-				var r := _rw(item)
-				if _held(r.t).is_empty() and not (r.cat == "null" and t != ""):
-					items.append(r.n)
-					continue
-				t = r.t
-				items.append(_element(r, item))
-			return _r(e.merged({"items": items}, true), "Array[%s]" % t if t != "" else "", "fresh")
+			var items: Array = e.items.map(_rw)
+			var t := _held_in(items)
+			for i in items.size():
+				items[i] = items[i].n if t == "" else _whole(items[i], e.items[i])
+			return _r(e.merged({"items": items}, true), "Array[%s]" % t if t != "" else "")
 		"dictionary":
+			var keys: Array = e.pairs.map(func(pair: Array) -> Dictionary: return _rw(pair[0]))
+			var values: Array = e.pairs.map(func(pair: Array) -> Dictionary: return _rw(pair[1]))
+			var t := _held_in(values)
 			var pairs := []
-			var t := ["", ""]
-			for pair in e.pairs:
-				var k := _rw(pair[0])
-				var r := _rw(pair[1])
-				if not _held(r.t).is_empty():
-					t = [k.t if k.t != "" else "int", r.t]
-				pairs.append([k.n, _element(r, pair[1]) if not _held(r.t).is_empty() else r.n])
-			return _r(e.merged({"pairs": pairs}, true), "Dictionary[%s, %s]" % t if t[1] != "" else "", "fresh")
+			for i in keys.size():
+				pairs.append([keys[i].n, values[i].n if t == "" else _whole(values[i], e.pairs[i][1])])
+			return _r(e.merged({"pairs": pairs}, true), "Dictionary[%s, %s]" % [keys[0].t if keys[0].t != "" else "int", t] if t != "" else "")
 		"lambda":
 			if not e.has("value"):
 				if _data != "":
@@ -975,25 +663,22 @@ func _rw(e: Dictionary, target := false) -> Dictionary:
 	return _r(e)
 
 
-# An object as an element of an array or a dictionary, which holds no null
-func _element(r: Dictionary, at: Dictionary) -> Dictionary:
-	if r.cat == "null":
-		_err(at, "PGD0124", "An element can't be null in the match. Leave it out, or keep a `var used := false` in the class.")
-	return _stored(r, at, false)
+# The type of a data class, or of what holds one, that a written array's elements have. "" for none
+func _held_in(items: Array) -> String:
+	for r in items:
+		if not _held(r.t).is_empty():
+			return r.t
+	return ""
 
 
 # A function given as a value, `func(s): return s.item == 3`, handed elements of the types `given`
-func _lambda(e: Dictionary, given: Array, path := "") -> Dictionary:
+func _lambda(e: Dictionary, given: Array) -> Dictionary:
 	if e.k != "lambda" or not e.has("value"):
 		return _rw(e).n
 	_scopes.append({})
 	for i in e.params.size():
 		var t := _canon(e.params[i].type, _cls)
-		if t == "" and i < given.size():
-			t = given[i]
-		var b := _bind(e.params[i].name, "plain" if _held(t).is_empty() else ("shared" if _changes(t) else "copy"), t, "")
-		if path != "":
-			b.path = path
+		_bind(e.params[i].name, given[i] if t == "" and i < given.size() else t, "")
 	var value := _rw(e.value)
 	_scopes.pop_back()
 	return e.merged({"value": value.n}, true)
@@ -1002,17 +687,14 @@ func _lambda(e: Dictionary, given: Array, path := "") -> Dictionary:
 # A condition: an object is true where there is one
 func _truth(e: Dictionary) -> Dictionary:
 	var r := _rw(e)
-	if not types.has(r.t):
-		return r.n
-	return _is_there(r, e, true)
+	return _is_there(r, e, true) if types.has(r.t) else r.n
 
 
 func _is_there(r: Dictionary, at: Dictionary, there: bool) -> Dictionary:
-	if r.cat in ["place", "own", "copy"] and r.has("bind") and r.bind.kind in ["param", "own", "copy"]:
-		if r.popped:
-			_err(at, "PGD0126", "`%s` came out of an array, which gives null where the array is empty. Ask first: `if not slots.is_empty():`." % r.bind.name)
-		elif "#" in r.bind.slot:
-			_fact("null:" + r.bind.slot)
+	if r.popped:
+		_err(at, "PGD0126", "`%s` came out of an array, which gives null where the array is empty. Ask first: `if not slots.is_empty():`." % r.n.get("id", "this"))
+	elif "#" in r.slot:   # A parameter that's asked can be null
+		_fact("null:" + r.slot)
 	if not r.none:
 		return {"k": "bool", "value": there, "line": at.line, "col": at.col}
 	return {"k": "data_there", "e": r.n, "there": there, "line": at.line, "col": at.col}
@@ -1023,38 +705,19 @@ func _binary(e: Dictionary) -> Dictionary:
 		return _r(e.merged({"l": _truth(e.l), "r": _truth(e.r)}, true), "bool")
 	var l := _rw(e.l)
 	if e.op == "as":
-		if types.has(l.t):
-			return l
-		return _r(e.merged({"l": l.n}, true), e.r.id if e.r.k == "name" else "", "place", l.path, l.via)
+		return l if types.has(l.t) else _r(e.merged({"l": l.n}, true), e.r.id if e.r.k == "name" else "")
 	if e.op == "is":
 		return _r(e.merged({"l": l.n}, true), "bool")
 	var r := _rw(e.r)
 	if e.op in ["==", "!="]:
-		if l.cat == "null" and types.has(r.t) or r.cat == "null" and types.has(l.t):
-			return _r(_is_there(r if l.cat == "null" else l, e, e.op == "!="), "bool")
+		if l.nil and types.has(r.t) or r.nil and types.has(l.t):
+			return _r(_is_there(r if l.nil else l, e, e.op == "!="), "bool")
 		if not _held(l.t).is_empty() and not _held(r.t).is_empty():
-			_err(e, "PGD0126", "This asks whether two names are one `%s`, and the match keeps values, which don't say. Compare what tells them apart: an `id` of their own, or their indexes." % _shown(l.t))
+			_err(e, "PGD0126", "This asks whether two names are one `%s`, which the match can't tell. Compare what tells them apart: an `id` of their own, or their indexes." % _shown(l.t))
 	elif e.op == "in" and not _held(l.t).is_empty():
-		_err(e, "PGD0126", "`in` looks for this very `%s`, and the match keeps values, which don't say which is which. Look for what tells it apart: `slots.any(func(s): return s.id == id)`." % _shown(l.t))
+		_err(e, "PGD0126", "`in` looks for this very `%s`, and the match can't tell which is which. Look for what tells it apart: `slots.any(func(s): return s.id == id)`." % _shown(l.t))
 	var t: String = "bool" if e.op in ["==", "!=", "<", ">", "<=", ">=", "in"] else ("float" if "float" in [l.t, r.t] else l.t)
-	var both := _r(e.merged({"l": l.n, "r": r.n}, true), t)
-	if e.op == "+" and not (_held(l.t).is_empty() and _held(r.t).is_empty()):
-		_joined(both, l, r)
-	return both
-
-
-# `a + b` is a new array of the very objects `a` and `b` have, as `a.duplicate()` is
-func _joined(both: Dictionary, l: Dictionary, r: Dictionary) -> void:
-	both.t = r.t if _held(l.t).is_empty() else l.t
-	var kept := [l, r].filter(func(side): return side.cat != "fresh")
-	var from := []
-	for side in kept:
-		from.append_array(_from(side).filter(func(path): return path != ""))
-	for path in from:
-		_effect("reads", path + "/[]")
-	both.cat = "copy" if not _changes(both.t) else ("fresh" if kept.is_empty() else "shared")
-	both.path = "" if from.is_empty() else from[0]
-	both.also = from.slice(1)
+	return _r(e.merged({"l": l.n, "r": r.n}, true), r.t if e.op == "+" and not _held(r.t).is_empty() else t)
 
 
 func _ternary(e: Dictionary) -> Dictionary:
@@ -1064,11 +727,8 @@ func _ternary(e: Dictionary) -> Dictionary:
 	var t: String = a.t if a.t != "" else b.t
 	if _held(t).is_empty():
 		return _r(e.merged({"cond": c, "a": a.n, "b": b.n}, true), t)
-	var none: bool = types.has(t) and (a.none or b.none or a.cat == "null" or b.cat == "null")
-	var cat := "copy"
-	if _changes(t):
-		cat = "fresh" if a.cat in ["fresh", "null"] and b.cat in ["fresh", "null"] else "picked"
-	var r := _r(e.merged({"cond": c, "a": _fits(a, e.a, none), "b": _fits(b, e.b, none), "data": t + ("?" if none else "")}, true), t, cat)
+	var none: bool = types.has(t) and (a.none or b.none or a.nil or b.nil)
+	var r := _r(e.merged({"cond": c, "a": _fits(a, e.a, none), "b": _fits(b, e.b, none), "data": t + ("?" if none else "")}, true), t)
 	r.none = none
 	return r
 
@@ -1076,29 +736,22 @@ func _ternary(e: Dictionary) -> Dictionary:
 func _name(e: Dictionary) -> Dictionary:
 	var b := _look(e.id)
 	if not b.is_empty():
-		if _gone.has(b.id):
-			var at: Dictionary = _gone[b.id]
-			if at.why == "stored":
-				_err(e, "PGD0124", "`%s` was put somewhere else on line %d, and the match keeps that one. Change it before that line, or name it where it is now: `slots[-1]`." % [e.id, at.line])
-			else:
-				_err(e, "PGD0125", "`%s` names a place that may hold another one since line %d. Use it before that line, or name it again after." % [e.id, at.line])
-		if b.kind == "alias":
-			var r := _r(b.node.duplicate(true), b.type, "place", b.path, b.via)
-			r.none = b.none
-			return r
-		var cat: String = {"own": "own", "copy": "copy", "shared": "shared", "param": "place"}.get(b.kind, "")
-		if b.kind == "param" and _facts.has("own:" + b.slot):
-			cat = "own"
-		var r := _r(e if e.id != "self" else e.merged({"id": "self__"}, true), b.type, cat, b.path, b.via)
-		r.none = _is_null(b)
+		var r := _placed(e if e.id != "self" else e.merged({"id": "self__"}, true), b.type, b.slot)
 		r.popped = b.popped
-		r["bind"] = b
 		return r
 	if _data != "" and types[_data].fields.has(e.id):
 		return _attr({"k": "attr", "obj": {"k": "name", "id": "self", "line": e.line, "col": e.col}, "name": e.id, "line": e.line, "col": e.col})
 	if e.id == "self":
-		return _r(e, _cls, "", "")
+		return _r(e, _cls)
 	return _field(e, _cls, e.id)
+
+
+# A place of the type `t`, which _facts names `slot`
+func _placed(e: Dictionary, t: String, slot: String) -> Dictionary:
+	var r := _r(e, t)
+	r.slot = slot
+	r.none = _nullable(t, slot)
+	return r
 
 
 # A field or a static variable of the class `cls`, read as `e`
@@ -1106,10 +759,7 @@ func _field(e: Dictionary, cls: String, name: String) -> Dictionary:
 	for c in _chain(cls):
 		for f in _scripts[c].fields + _scripts[c].get("statics", []):
 			if f.name == name:
-				var r := _r(e, f.get("of", f.type), "place", "%s.%s" % [c, name])
-				r.slot = "field:%s.%s" % [c, name]
-				r.none = types.has(r.t) and _facts.has("null:" + r.slot)
-				return r
+				return _placed(e, f.get("of", f.type), "field:%s.%s" % [c, name])
 	return _r(e)
 
 
@@ -1125,32 +775,10 @@ func _attr(e: Dictionary) -> Dictionary:
 		if f.is_empty():
 			_err(e, "PGD0123", "`%s` has no field `%s`. Declare it in the class: `var %s := 0`." % [types[o.t].name, e.name, e.name])
 			return _r(e)
-		var r := _r(e.merged({"obj": _fits(o, e, false)}, true), f.get("of", f.type), "place" if o.cat == "own" else o.cat, "%s/.%s" % [o.path, e.name] if o.path != "" else "", o.via + [o.t])
-		r.slot = "data:%s.%s" % [o.t, e.name]
-		r.none = types.has(r.t) and _facts.has("null:" + r.slot)
-		if o.cat == "place":
-			_effect("reads", r.path)
-		return r
+		return _placed(e.merged({"obj": _fits(o, e, false)}, true), f.get("of", f.type), "data:%s.%s" % [o.t, e.name])
 	if _scripts.has(o.t):
 		return _field(e.merged({"obj": o.n}, true), o.t, e.name)
-	return _r(e.merged({"obj": o.n}, true), "", "", o.path, o.via)
-
-
-func _index(e: Dictionary) -> Dictionary:
-	var o := _rw(e.obj)
-	var i := _rw(e.index)
-	var g := PurrLower.parse_generic(o.t)
-	return _at(e.merged({"obj": o.n, "index": i.n}, true), o, i.n, g[-1] if not g.is_empty() else "")
-
-
-# The element `n` of `o`, at `index`
-func _at(n: Dictionary, o: Dictionary, index: Dictionary, t: String) -> Dictionary:
-	var number := PurrLowerCtx._const_int(index)   # (By its value: `0x0` is `0`. One it doesn't work out may be any)
-	var which := "[%s]" % index.text.replace("/", "|") if index.k == "str" else "[%d]" % number if number >= 0 else "[]"
-	var r := _r(n, t, "place" if o.cat == "own" else o.cat, "%s/%s" % [o.path, which] if o.path != "" else "", o.via)
-	if o.cat == "place" and not _held(t).is_empty():
-		_effect("reads", r.path)
-	return r
+	return _r(e.merged({"obj": o.n}, true))
 
 
 # ---------------------------------------------------------------------------
@@ -1165,7 +793,7 @@ func _call(e: Dictionary) -> Dictionary:
 			if init.is_empty():
 				if not e.args.is_empty():
 					_err(e, "PGD0022", "`%s.new` takes no arguments: the class has no `_init`. Write one (`func _init(item: int) -> void:`), or set the fields after." % types[type].name)
-				return _r({"k": "data_make", "type": type, "fields": [], "line": e.line, "col": e.col}, type, "fresh")
+				return _r({"k": "data_make", "type": type, "fields": [], "line": e.line, "col": e.col}, type)
 			return _handed(e, type, init, [], e.args)
 	if callee.k == "attr":
 		var of := _named(callee.obj)
@@ -1263,97 +891,16 @@ func _handed(e: Dictionary, type: String, f: Dictionary, on: Array, args: Array)
 # A call of the game's functions `found`, the first of them for its types, with the objects it's handed
 func _given(e: Dictionary, callee: Dictionary, found: Array, on: Array, args: Array) -> Dictionary:
 	var f: Dictionary = found[0][1]
-	var key := "%s.%s" % [found[0][0], f.name]
 	var keys := found.map(func(one): return "%s.%s" % [one[0], one[1].name])
-	var rs := on.duplicate()
-	var ats := []
-	for i in on.size():
-		ats.append(e.callee.obj if e.callee.k == "attr" else e)
-	for a in args:
-		rs.append(_rw(a))
-		ats.append(a)
+	var rs := on + args.map(_rw)
 	var nodes := []
 	for i in rs.size():
-		var r: Dictionary = rs[i]
-		var p: Dictionary = f.params[i] if i < f.params.size() else {}
-		if not p.has("of"):
-			nodes.append(r.n)
-			continue
-		var slot := "%s#%d" % [key, i]
-		if r.cat == "null" and types.has(p.of):
+		var of: String = f.params[i].get("of", "") if i < f.params.size() else ""
+		if rs[i].nil and types.has(of):
 			for k in keys:
 				_fact("null:%s#%d" % [k, i])
-		var nullable: bool = types.has(p.of) and _facts.has("null:" + slot)
-		if keys.any(func(k): return _facts.has("own:%s#%d" % [k, i])):
-			nodes.append(_stored(r, ats[i], nullable))
-			continue
-		var writes: bool = keys.any(func(k): return _touches(k, "writes", "#%d" % i))
-		if writes and r.cat in ["shared", "picked"]:
-			_err(ats[i], "PGD0124", "`%s` changes the `%s` it's handed, and this one is a copy. Hand it the element itself: `%s(slots[i])`." % [f.get("shown", f.name), _shown(r.t), f.get("shown", f.name)])
-		nodes.append(_fits(r, ats[i], nullable))
-	_check_reach(f, keys, rs, ats)
-	for k in keys:
-		var does: Dictionary = _effects.get(k, {})
-		for kind in does:
-			for path in does[kind].keys():
-				var here := _from_here(path, rs)
-				if kind == "moves":
-					_moved(here, e.line)
-				elif kind == "writes" and here != "" and not here.begins_with("@"):
-					_effect(kind, here)
-					for scope in _scopes:
-						for b in scope.values():
-							if b.kind == "shared" and _from(b).any(func(from): return _covers(here, from) or _covers(from, here)):
-								_gone[b.id] = {"line": e.line, "why": "moved"}
-				else:
-					_effect(kind, here)
-	var r := _r(e.merged({"callee": callee, "args": nodes}, true), f.get("of", f.ret), "fresh")
-	if not _changes(r.t):
-		r.cat = "copy" if not _held(r.t).is_empty() else ""
-	r.none = types.has(r.t) and _facts.has("null:" + key)
-	return r
-
-
-# Whether the function does `kind` to what it's handed as `root`
-func _touches(key: String, kind: String, root: String) -> bool:
-	for path in _effects.get(key, {}).get(kind, {}):
-		if path == root or path.begins_with(root + "/"):
-			return true
-	return false
-
-
-# A place as a function names it, by what this call hands it; "" for what only the call has
-func _from_here(path: String, rs: Array) -> String:
-	if not path.begins_with("#"):
-		return path
-	var i := path.get_slice("/", 0).substr(1).to_int()
-	if i >= rs.size() or rs[i].path == "" or rs[i].cat == "fresh":
-		return ""
-	return rs[i].path + path.substr(path.get_slice("/", 0).length())
-
-
-# A function handed an element has it by itself while it runs, so it can't also reach it where it is
-func _check_reach(f: Dictionary, keys: Array, rs: Array, ats: Array) -> void:
-	for i in rs.size():
-		var r: Dictionary = rs[i]
-		if not _changes(r.t) or r.path == "" or not r.cat in ["place", "own"]:
-			continue
-		var root := "#%d" % i
-		for k in keys:
-			var writes := _touches(k, "writes", root)
-			var does: Dictionary = _effects.get(k, {})
-			for kind in ["reads", "writes", "moves"]:
-				if kind == "reads" and not writes:
-					continue
-				for path: String in does.get(kind, {}):
-					if path == root or path.begins_with(root + "/"):
-						continue
-					var here := _from_here(path, rs)
-					if here == "" or not (_covers(here, r.path) or _covers(r.path, here)):
-						continue
-					_err(ats[i], "PGD0125", "`%s` is handed a `%s` and also reaches where it is kept (`%s`), so in the match it would have two. Hand it the index and let it use `slots[index]`, or do both here." % [
-						f.get("shown", f.name), _shown(r.t), here.get_slice("/", 0).get_slice(".", 1)])
-					return
+		nodes.append(_fits(rs[i], args[i - on.size()] if i >= on.size() else e, _nullable(of, "%s#%d" % [keys[0], i])))
+	return _placed(e.merged({"callee": callee, "args": nodes}, true), f.get("of", f.ret), keys[0])
 
 
 # ---------------------------------------------------------------------------
@@ -1362,84 +909,30 @@ func _check_reach(f: Dictionary, keys: Array, rs: Array, ats: Array) -> void:
 func _of_list(e: Dictionary, o: Dictionary) -> Dictionary:
 	var name: String = e.callee.name
 	var g := PurrLower.parse_generic(o.t)
-	var map := g.size() == 3
 	var elem: String = g[-1]
-	var data := not _held(elem).is_empty()
-	var changed := _changes(elem)
-	if name in PurrLower.MUTATING_METHODS and not (name == "assign" and o.via.is_empty() and data):
-		_written(o, e)
-	if not data:
-		var plain := []
-		for a in e.args:
-			plain.append(_lambda(a, [g[1]]) if a.k == "lambda" else _rw(a).n)
-		var t: String = {"size": "int", "is_empty": "bool", "has": "bool", "find": "int", "count": "int"}.get(name, "")
-		if name in ["front", "back", "pick_random", "get", "max", "min"] or name in POPS:
-			t = elem
-		elif name in ["duplicate", "filter", "slice"]:
-			t = o.t
-		elif name in ["keys", "values"]:
-			t = "Array[%s]" % (g[1] if name == "keys" else elem)
-		return _r(e.merged({"callee": e.callee.merged({"obj": o.n}, true), "args": plain}, true), t)
-	var one: String = _shown(elem)
-	if name in SEARCHES and not (map and name in ["has", "erase"]):
-		_err(e, "PGD0126", "`%s` looks for this very `%s`, and the match keeps values, which don't say which is which. %s" % [name, one,
-			"Find its index by what tells it apart, then take that out: `slots.remove_at(slots.find_custom(func(s): return s.id == id))`." if name == "erase" \
-			else "Look for what tells it apart: `slots.find_custom(func(s): return s.id == id)`."])
-		return _r(e, "int")
-	if name == "resize" or (name == "fill" and changed):
-		_err(e, "PGD0124", "`%s` would %s. Add them one by one: `for i in 4: slots.append(%s.new())`." % [name, "leave nulls in the array" if name == "resize" else "put one `%s` in every place" % one, one])
-		return _r(e)
-	var call := func(given: Array) -> Dictionary:
-		return e.merged({"callee": e.callee.merged({"obj": o.n}, true), "args": given}, true)
-	if name in ["front", "back"] and e.args.is_empty():
-		var index := {"k": "num", "text": "0", "is_float": false, "line": e.line, "col": e.col}
-		if name == "back":
-			index = {"k": "binary", "op": "-", "l": _call_of(o.n.duplicate(true), "size", e), "r": index.merged({"text": "1"}, true), "line": e.line, "col": e.col}
-		return _at({"k": "index", "obj": o.n, "index": index, "line": e.line, "col": e.col}, o, index, elem)
-	if map and name == "get" and not e.args.is_empty():
-		var key: Dictionary = _rw(e.args[0]).n
-		if e.args.size() == 1 or e.args[1].k == "null":
-			var r := _at({"k": "data_get", "obj": o.n, "index": key, "type": elem, "line": e.line, "col": e.col}, o, key, elem)
-			r.none = types.has(elem)
-			return r
-		var other := _rw(e.args[1])
-		return _r(call.call([key, _fits(other, e.args[1], false)]), elem, "picked" if changed else "copy")
+	if not _held(elem).is_empty():
+		if name in SEARCHES and not (g.size() == 3 and name in ["has", "erase"]):
+			_err(e, "PGD0126", "`%s` looks for this very `%s`, and the match can't tell which is which. %s" % [name, _shown(elem),
+				"Find its index by what tells it apart, then take that out: `slots.remove_at(slots.find_custom(func(s): return s.id == id))`." if name == "erase" \
+				else "Look for what tells it apart: `slots.find_custom(func(s): return s.id == id)`."])
+			return _r(e, "int")
+		if name == "resize":
+			_err(e, "PGD0126", "`resize` would leave nulls in the array. Add them one by one: `for i in 4: slots.append(%s.new())`." % _shown(elem))
+			return _r(e)
+		if g.size() == 3 and name == "get" and not e.args.is_empty() and (e.args.size() == 1 or e.args[1].k == "null"):
+			var got := _r({"k": "data_get", "obj": o.n, "index": _rw(e.args[0]).n, "type": elem, "line": e.line, "col": e.col}, elem)
+			got.none = types.has(elem)
+			return got
 	var args := []
 	for i in e.args.size():
 		var a: Dictionary = e.args[i]
 		if a.k == "lambda" or (PurrLowerLists.TAKES_FUNCTION.has(name) and i == 0):
-			args.append(_lambda(a, ["", elem] if name == "reduce" else [elem, elem], o.path + "/[]" if o.path != "" else ""))
-			var named := _functions(_cls, a.id) if a.k == "name" else []
-			if named.any(func(f): return _touches("%s.%s" % [f[0], f[1].name], "writes", "#0")):
-				_err(a, "PGD0125", "`%s` changes the `%s` it's handed, and `%s` hands it copies. Loop over the array instead: `for %s in ...: %s(%s)`." % [a.id, one, name, one.to_snake_case(), a.id, one.to_snake_case()])
-			continue
-		var r := _rw(a)
-		args.append(r.n if _held(r.t).is_empty() and r.cat != "null" else (_element(r, a) if not r.t.begins_with("Array[") and not r.t.begins_with("Dictionary[") else _stored(r, a, false)))
-	if PurrLowerLists.TAKES_FUNCTION.has(name) and name != "sort_custom" or name in ["slice", "duplicate", "values", "merged", "pick_random"]:
-		if o.path != "":
-			_effect("reads", o.path + "/[]")
-	if name in MOVES:
-		_moved(o.path + "/[]" if o.path != "" else "", e.line)
-	var r := _r(call.call(args))
-	if name in POPS:
+			args.append(_lambda(a, ["", elem] if name == "reduce" else [elem, elem]))
+		else:
+			args.append(_whole(_rw(a), a) if types.has(elem) else _rw(a).n)
+	var r := _r(e.merged({"callee": e.callee.merged({"obj": o.n}, true), "args": args}, true), {"size": "int", "is_empty": "bool", "has": "bool", "find": "int",
+		"count": "int", "find_custom": "int", "duplicate": o.t, "filter": o.t, "slice": o.t, "merged": o.t, "keys": "Array[%s]" % g[1], "values": "Array[%s]" % elem}.get(name, ""))
+	if name in ["front", "back", "pick_random", "get", "get_or_add", "max", "min"] or name in POPS:
 		r.t = elem
-		r.cat = "fresh" if changed else "copy"
-		r.popped = true
-	elif name in ["filter", "slice", "duplicate", "merged"]:
-		r.t = o.t
-		r.cat = "shared" if changed and o.cat != "fresh" else ("fresh" if changed else "copy")
-		r.path = o.path
-		r.also = o.get("also", [])
-	elif name == "values":
-		r.t = "Array[%s]" % elem
-		r.cat = "shared" if changed else "copy"
-		r.path = o.path
-		r.also = o.get("also", [])
-	elif name == "keys":
-		r.t = "Array[%s]" % g[1]
-	elif name in ["pick_random", "get_or_add"]:
-		r.t = elem
-		r.cat = "picked" if changed else "copy"
-	elif name in ["size", "find_custom"]:
-		r.t = "int"
+	r.popped = name in POPS
 	return r

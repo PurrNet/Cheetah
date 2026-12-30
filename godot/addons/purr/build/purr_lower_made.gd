@@ -63,7 +63,7 @@ static func blocks_of(s: Dictionary) -> Array:
 	match s.k:
 		"if":
 			return s.branches.map(func(b: Array) -> Array: return b[1]) + ([s.else_body] if s.else_body != null else [])
-		"while", "for", "for_place":
+		"while", "for":
 			return [s.body]
 		"match":
 			return s.branches.map(func(b: Dictionary) -> Array: return b.get("body", []))
@@ -79,7 +79,7 @@ static func adds_in(stmts: Array, name: String) -> bool:
 static func leaves(stmts: Array, looped := false) -> bool:
 	return stmts.any(func(s: Dictionary) -> bool:
 		return s.k in ["return", "await"] or s.k in ["break", "continue"] and not looped \
-			or blocks_of(s).any(func(b: Array) -> bool: return leaves(b, looped or s.k in ["while", "for", "for_place"])))
+			or blocks_of(s).any(func(b: Array) -> bool: return leaves(b, looped or s.k in ["while", "for"])))
 
 
 # Whether what a node is added under is what it was before these lines
