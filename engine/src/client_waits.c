@@ -283,6 +283,18 @@ void purr_client_waits_keep(const purr_client_wait_game *g, purr_client_waits *l
     l->count = kept;
 }
 
+bool purr_client_waits_agreed(const purr_client_wait_game *g, const void *world, const uint32_t kind, const uint32_t row,
+                              const purr_player_id recipient, const uint8_t *apart, const uint32_t groups)
+{
+    const purr_client_wait_kind *k = &g->kinds[kind];
+    if (!k->told) return false;
+    const uint8_t *at = row_at(g, table_of(g, world, kind), kind, row);
+    const purr_client_wait w = {.kind = kind, .row = row, .owner = ((const purr_task *)(const void *)at)->owner,
+                                .born = number_at(at, k->born), .path = number_at(at, k->path)};
+    const uint32_t group = group_of(g, &w, groups);
+    return !(apart[group >> 3] >> (group & 7u) & 1u) && g->told(world, kind, row, recipient);
+}
+
 void purr_client_waits_keep_told(purr_client_waits *l)
 {
     uint32_t kept = 0;
