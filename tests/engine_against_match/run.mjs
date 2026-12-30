@@ -11,8 +11,9 @@
 //   --show     `known`: the table of each known difference too. `brief`: no tables, a line for each that is wrong
 //   --traces   Every scenario's two traces, written there as JSON
 //
-// A scenario that differs fails unless cases/<engine>/known.txt has a line of it, and a line whose scenario differs no
-// longer fails too, so the list is what differs, and all of it.
+// A scenario that differs fails unless cases/<engine>/known.txt has a line of it. A line whose scenario differs no longer
+// fails too, and the end of the output says which lines to take out: with its line left there, the scenario could break
+// again and the test would pass.
 //
 // A new engine is hosts/<engine>.mjs, cases/<engine>/ and its known.txt. The host exports (options) => adapter:
 //   async play(only)     The scenarios asked for: an array of names, where a * is any letters, or null for all. Returns
@@ -45,8 +46,8 @@ async function main() {
     mkdirSync(opts.work, { recursive: true });
     const only = opts.only?.split(",").map(p => p.trim()).filter(Boolean) ?? null;
 
-    const listed = join(here, "cases", opts.engine, "known.txt");
-    const known = readKnown(readFileSync(listed, "utf8"), "known.txt");
+    const listed = `tests/engine_against_match/cases/${opts.engine}/known.txt`;
+    const known = readKnown(readFileSync(join(here, "../..", listed), "utf8"), listed);
     const adapter = await (await import(`./hosts/${opts.engine}.mjs`)).default(opts);
     const { scenarios, engine, match } = await adapter.play(only);
     if (!scenarios.length) throw Error(`no scenario is named ${opts.only}`);
@@ -61,12 +62,12 @@ async function main() {
         }
     }
 
-    let wrong = 0, agree = 0;
-    const differ = [], close = [];
+    let agree = 0;
+    const differ = [], close = [], wrong = [], gone = [];
     for (const s of scenarios) {
         const its = known.get(s.name), [e, m] = [engine.get(s.name), match.get(s.name)];
-        const judged = judge(s, its, e, m), { why, apart, values } = judged;
-        if (why) wrong++;
+        const judged = judge(s, its, e, m), { why, now, apart, values } = judged;
+        if (why) (judged.gone ? gone : wrong).push(s.name);
         else if (its) differ.push([s, its]);
         else agree++;
         for (const v of values) if (v.share > 0.6 && v.share < 1.6) close.push([v.share, `${s.name} ${v.value}`]);
@@ -77,15 +78,15 @@ async function main() {
         }
         console.log(`${why ? "FAIL" : "known"} ${s.name}: ${why ?? `${its.kind}: ${its.why}`}\n    ${s.says}`);
         if (apart.length) console.log("\n" + show(s, judged, m.trace) + "\n");
-        if (why && !its && (apart.length || m?.refused || m?.broken))
-            console.log(`    If that is so, its line for cases/${opts.engine}/known.txt is \`${s.name}: ${m.refused ? `refused: ${m.refused[0].code}` : m.broken ? "broken: <issue>" : "differs: <issue>"}\`\n`);
+        if (why && now)
+            console.log(`    If it's to stay so, its line ${its ? `(${its.at})` : `in ${listed}`} is \`${s.name}: ${now}: ${now === "refused" ? m.refused[0].code : "<its issue, or what's different>"}\`\n`);
         if (m?.warned?.length && its && !its.why.startsWith(m.warned[0].code)) console.log(`    The build says of it: ${m.warned.map(w => `${w.code}: ${w.message}`).join("; ")}\n`);
     }
     if (!only) {
         for (const [name, its] of known) {
             if (names.has(name)) continue;
-            console.log(`FAIL known.txt:${its.line}: no scenario is named ${name}. Take the line out, or name the scenario it was`);
-            wrong++;
+            console.log(`FAIL ${name}: no scenario has that name. Give this line of known.txt the scenario's new name, or take it out: ${its.at}`);
+            wrong.push(name);
         }
     }
     if (close.length) {
@@ -94,8 +95,12 @@ async function main() {
     }
     const count = kind => differ.filter(([, its]) => its.kind === kind).length;
     console.log(`${opts.engine}: ${scenarios.length} scenarios, ${agree} the same in the match, ${count("differs")} known to differ, `
-        + `${count("refused")} refused as said, ${count("broken")} known to be broken, ${wrong} wrong, in ${Math.round((Date.now() - began) / 1000)} s`);
-    process.exitCode = wrong ? 1 : 0;
+        + `${count("refused")} refused as said, ${count("broken")} known to be broken, ${gone.length} listed and the same by now, ${wrong.length} wrong, in ${Math.round((Date.now() - began) / 1000)} s`);
+    const its = opts.engine[0].toUpperCase() + opts.engine.slice(1);
+    if (wrong.length) console.log(`\nFAIL These aren't as in ${its}, nor as known.txt has them. What's wrong with each is above, under its name:\n${wrong.map(name => `  ${name}\n`).join("")}`);
+    if (gone.length) console.log(`\nFAIL These do in the match what they do in ${its} now, so nothing is broken. Take their lines out of known.txt:\n`
+        + gone.map(name => `  ${known.get(name).at}: ${name}: ${known.get(name).kind}: ${known.get(name).why}\n`).join(""));
+    process.exitCode = wrong.length || gone.length ? 1 : 0;
 }
 
 await main().catch(e => { console.error("engine_against_match: " + (e.stack ?? e)); process.exitCode = 1; });

@@ -65,7 +65,18 @@ test("a known difference passes, and fails once it's gone", () => {
     const [goes, stands] = [over(t => [t, 0, 0]), over(() => [0, 0, 0])];
     assert.match(why(s, null, runs(goes), { trace: stands }), /at tick 1/);
     assert.equal(why(s, "differs: #7", runs(goes), { trace: stands }), null);
-    assert.match(why(s, "differs: #7", runs(goes), { trace: goes }), /no longer.*#7/);
+    const gone = judge(s, readKnown("# of places\n\n2d/a: differs: #7\n", "cases/known.txt").get("2d/a"), runs(goes), { trace: goes });
+    assert.match(gone.why, /Take this line out of known.txt: cases\/known.txt:3$/);
+    assert.equal(gone.gone, true);
+});
+
+test("a line that says the wrong thing of a scenario that still isn't the same is told to change, not to go", () => {
+    const s = scenario("place", { within: 0.1 }), engine = runs(over(t => [t, 0, 0])), stands = { trace: over(() => [0, 0, 0]) };
+    for (const [line, match, now] of [["refused: ABC0002", stands, "differs"], ["broken: #7", stands, "differs"], ["broken: #7", { refused: [{ code: "ABC0002", message: "It isn't there." }] }, "refused"], ["differs: #7", { broken: "a bad line" }, "broken"]]) {
+        const its = judge(s, readKnown(`2d/a: ${line}`, "known.txt").get("2d/a"), engine, match);
+        assert.deepEqual([its.now, its.gone], [now, false]);
+        assert.ok(its.why.includes(`known.txt:1 has it as "${line}"`), its.why);
+    }
 });
 
 test("a known difference the build warns of is warned of", () => {
@@ -78,8 +89,8 @@ test("a scenario the build refuses is said to be, by its code", () => {
     const s = scenario("place", { within: 0.1 }), engine = runs(over(() => [0, 0, 0])), refused = [{ code: "ABC0002", message: "It isn't there." }];
     assert.match(why(s, null, engine, { refused }), /ABC0002: It isn't there/);
     assert.equal(why(s, "refused: ABC0002", engine, { refused }), null);
-    assert.match(why(s, "refused: ABC0003", engine, { refused }), /ABC0003.*ABC0002/);
-    assert.match(why(s, "refused: ABC0002", engine, { trace: over(() => [0, 0, 0]) }), /takes it/);
+    assert.match(why(s, "refused: ABC0003", engine, { refused }), /ABC0002.*known.txt:1 has it as "refused: ABC0003"/);
+    assert.match(why(s, "refused: ABC0002", engine, { trace: over(() => [0, 0, 0]) }), /same in both now.*known.txt:1$/);
     assert.match(why(s, "differs: #7", engine, { refused }), /refuses/);
 });
 
@@ -87,7 +98,7 @@ test("a game that breaks is told apart from one that's refused", () => {
     const s = scenario("place", { within: 0.1 }), engine = runs(over(() => [0, 0, 0]));
     assert.match(why(s, null, engine, { broken: "a bad line" }), /a bad line/);
     assert.equal(why(s, "broken: #7", engine, { broken: "a bad line" }), null);
-    assert.match(why(s, "broken: #7", engine, { trace: over(() => [0, 0, 0]) }), /any more.*#7/);
+    assert.match(why(s, "broken: #7", engine, { trace: over(() => [0, 0, 0]) }), /same in both now.*known.txt:1$/);
     assert.match(why(s, null, engine, undefined), /match says nothing/);
     assert.match(why(s, null, { error: "it fell over" }, { trace: over(() => [0, 0, 0]) }), /it fell over/);
 });
@@ -103,9 +114,9 @@ test("a trace that isn't whole is the test's own fault, and is said", () => {
 
 test("the list says what is wrong with itself", () => {
     const known = readKnown("# of slopes\n\n3d/a: differs: #1\n3d/b: refused: ABC0001\n", "known.txt");
-    assert.deepEqual([...known], [["3d/a", { kind: "differs", why: "#1", line: 3 }], ["3d/b", { kind: "refused", why: "ABC0001", line: 4 }]]);
+    assert.deepEqual([...known], [["3d/a", { kind: "differs", why: "#1", at: "known.txt:3" }], ["3d/b", { kind: "refused", why: "ABC0001", at: "known.txt:4" }]]);
     assert.throws(() => readKnown("3d/a: differs", "known.txt"), /known.txt:1/);
-    assert.throws(() => readKnown("3d/a: differs: #1\n3d/a: differs: #2", "known.txt"), /known.txt:2.*line 1/);
+    assert.throws(() => readKnown("3d/a: differs: #1\n3d/a: differs: #2", "known.txt"), /known.txt:2.*known.txt:1/);
     assert.throws(() => readKnown("3d/a: refused: it isn't there", "known.txt"), /no code/);
 });
 

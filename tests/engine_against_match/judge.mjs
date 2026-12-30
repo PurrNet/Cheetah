@@ -18,6 +18,7 @@
 //                                  code of the warning the build gives of it, or what's different in a few words
 //   <scenario>: refused: <code>    The match doesn't have it, and the build says so by that code
 //   <scenario>: broken: <why>      The game doesn't build or stops, and the front end says nothing of it
+// The line of a scenario that's the same in both by now is to be taken out, and judge says which it is
 import assert from "node:assert/strict";
 
 const length = v => Math.hypot(...v);
@@ -114,7 +115,7 @@ export function compare(s, engine, match) {
     });
 }
 
-// known.txt: scenario => { kind: "differs", "refused" or "broken", why, line }
+// known.txt: scenario => { kind: "differs", "refused" or "broken", why, at }, `at` the line's file and number
 export function readKnown(text, file) {
     const known = new Map();
     text.replace(/\r/g, "").split("\n").forEach((line, i) => {
@@ -122,43 +123,44 @@ export function readKnown(text, file) {
         const m = /^([\w/]+): (differs|refused|broken): (\S.*)$/.exec(line.trimEnd());
         const at = `${file}:${i + 1}`;
         if (!m) throw Error(`${at}: "${line}" is no "<scenario>: differs: <why>", "<scenario>: refused: <code>" or "<scenario>: broken: <why>"`);
-        if (known.has(m[1])) throw Error(`${at}: ${m[1]} is there twice, the first time on line ${known.get(m[1]).line}`);
+        if (known.has(m[1])) throw Error(`${at}: ${m[1]} is there twice, the first time at ${known.get(m[1]).at}`);
         if (m[2] === "refused" && !isCode(m[3])) throw Error(`${at}: "${m[3]}" is no code of an error`);
-        known.set(m[1], { kind: m[2], why: m[3], line: i + 1 });
+        known.set(m[1], { kind: m[2], why: m[3], at });
     });
     return known;
 }
 const isCode = why => /^[A-Z]{3}\d{4}$/.test(why);
 const said = errors => errors.map(e => `${e.code}: ${e.message}`).join("; ");
 
-// What is wrong with a scenario: { why, apart, values, run }: `why` null where nothing is, `run` the engine's run that the
-// match is nearest to, `values` how far each is from it and `apart` those that are too far. `engine` is
-// { runs: [{ by, trace }] }, or { error }. `match` is { trace, warned: [{ code, message }] },
+// What is wrong with a scenario: { why, now, gone, apart, values, run }: `why` null where nothing is, `now` the kind of line it
+// is by this run ("differs", "refused", "broken", or null where it's the same in both), `gone` where its line of known.txt is
+// all that's wrong. `run` is the engine's run that the match is nearest to, `values` how far each is from it and `apart` those
+// that are too far. `engine` is { runs: [{ by, trace }] }, or { error }. `match` is { trace, warned: [{ code, message }] },
 // { refused: [{ code, message }] } where the build doesn't take it, or { broken: message } where it stopped with no word of
 // the front end's own
 export function judge(s, known, engine, match) {
-    let run = null, values = [], apart = [];
-    const is = why => ({ why, apart, values, run });
+    let run = null, values = [], apart = [], now = null, what = null;
+    const is = (why, gone = false) => ({ why, now, gone, apart, values, run });
     if (!engine) return is("the engine says nothing of it");
     if (engine.error) return is(`the engine's own run failed: ${engine.error}`);
     if (!match) return is("the match says nothing of it");
-    if (known?.kind === "broken") return is(match.broken ? null : `it isn't broken any more, and known.txt says it is (${known.why}). Take its line out`);
-    if (match.broken) return is(`the game doesn't build or play, and the front end said nothing of it: ${match.broken}`);
-    if (known?.kind === "refused") {
-        if (!match.refused) return is(`the build should refuse it by ${known.why}, and takes it. Take its line out of known.txt`);
-        return is(match.refused.some(e => e.code === known.why) ? null : `the build should refuse it by ${known.why}, and does by ${said(match.refused)}`);
+    if (match.broken) [now, what] = ["broken", `the game doesn't build or play, and the front end said nothing of it: ${match.broken}`];
+    else if (match.refused) [now, what] = ["refused", `the build refuses it by ${said(match.refused)}`];
+    else {
+        const far = list => [list.filter(v => v.first).length, Math.max(...list.map(v => Math.min(v.share, 1e6)))];
+        for (const one of engine.runs) {
+            const its = compare(s, one.trace, match.trace), [n, most] = far(its), [least, share] = run ? far(values) : [Infinity, 0];
+            if (n < least || (n === least && most < share)) [run, values] = [one, its];
+        }
+        apart = values.filter(v => v.first);
+        if (apart.length) [now, what] = ["differs", `the match parts from the engine at tick ${Math.min(...apart.map(v => v.first.tick))}`];
     }
-    if (match.refused) return is(`the build refuses it by ${said(match.refused)}`);
-    const far = list => [list.filter(v => v.first).length, Math.max(...list.map(v => Math.min(v.share, 1e6)))];
-    for (const one of engine.runs) {
-        const its = compare(s, one.trace, match.trace), [n, most] = far(its), [least, share] = run ? far(values) : [Infinity, 0];
-        if (n < least || (n === least && most < share)) [run, values] = [one, its];
-    }
-    apart = values.filter(v => v.first);
-    if (!known) return is(apart.length ? `the match parts from the engine at tick ${Math.min(...apart.map(v => v.first.tick))}` : null);
-    if (!apart.length) return is(`it differs no longer, and known.txt says it does (${known.why}). Take its line out`);
-    if (isCode(known.why) && !match.warned?.some(w => w.code === known.why))
-        return is(`it differs, and the build says no ${known.why} of it as known.txt has it`);
+    if (!known) return is(what);
+    if (!now) return is(`it's the same in both now. Take this line out of known.txt: ${known.at}`, true);
+    const listed = `${known.at} has it as "${known.kind}: ${known.why}"`;
+    if (known.kind !== now || (now === "refused" && !match.refused.some(e => e.code === known.why))) return is(`${what}, and ${listed}`);
+    if (now === "differs" && isCode(known.why) && !match.warned?.some(w => w.code === known.why))
+        return is(`it differs, and the build says no ${known.why} of it, but ${listed}`);
     return is(null);
 }
 
