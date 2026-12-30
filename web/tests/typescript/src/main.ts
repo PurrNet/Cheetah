@@ -10,6 +10,7 @@ import { Aim, Ball, Board, Hit, overlay, Seat, seen, Spark, Stride } from "./bal
 import { Thinker, thoughts } from "./thinker.js";
 import { Doze, Flight, type Dream } from "./dreams.js";
 import { Dreamer, dreamt } from "./dreamer.js";
+import { Locker, lockerSeen, type Thing } from "./locker.js";
 import { Cat, Dog, Pet, petSeen, Puppy } from "./pets.js";
 
 declare const __TEST_DEV__: boolean;
@@ -72,6 +73,7 @@ const models: Group[] = [];
 let given: unknown = null;
 sim.models(Thinker, () => new Group());
 sim.models(Dreamer, () => new Group());
+sim.models(Locker, () => new Group());
 sim.models(Ball, (ball) => {
     given = ball;
     const model = new Group();
@@ -122,6 +124,37 @@ try {
     dreamer.tell(null);
     await frames("...and null", () => dreamer.told === null);
     refused("...and refuses what is of none", "PWB0013", () => dreamer.tell({ age: 1, depth: 1 } as Dream), "Dream");
+    // What may be missing: undefined where its type says so, and null where it says null
+    const locker = sim.entities(Locker)[0]!;
+    const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+    const shown = (all: unknown[]) => all.map(String).join();
+    check("a field with no value is undefined or null, as its type says", same([locker.best, locker.none, locker.held, locker.other, locker.friend, Locker.opened, Locker.last],
+        [undefined, null, undefined, undefined, null, undefined, null]), shown([locker.best, locker.none, locker.held, locker.other, locker.friend, Locker.opened, Locker.last]));
+    const [key, coin] = locker.things as [Thing, Thing];
+    check("...and so is a struct's", same([key.count, key.from, key.by, coin.count, coin.from!.y], [undefined, null, undefined, 5, 1]), JSON.stringify(locker.things));
+    check("sim.get reads the same", sim.get(locker, Locker, "best") === undefined && sim.get(locker, Locker, "none") === null);
+    locker.put("rope");
+    await frames("a command with values left out", () => lockerSeen.views.length === 1);
+    check("a command's values left out are none, and a default is the match's", locker.said === "undefined true 2" && locker.held!.by === locker && locker.held!.count === undefined,
+        `${locker.said} ${String(locker.held!.count)}`);
+    check("a View copies each as its type says", same(lockerSeen.views[0]!, [undefined, null, undefined, null, undefined, null]), shown(lockerSeen.views[0]!));
+    check("a @viewCall is handed each as its type says", same(lockerSeen.called[0]!, [undefined, null]) && lockerSeen.called[1]![0] === 2 && (lockerSeen.called[1]![1] as Vec3).x === 1,
+        shown(lockerSeen.called.flat()));
+    locker.put("rope", 4, new Vec3(1, 2, 3), 9);
+    await frames("...and with all given", () => lockerSeen.views.length === 2);
+    check("each value given arrives", locker.said === "4 false 9" && locker.best === 4 && locker.held!.from!.z === 3 && same(lockerSeen.changed[0]!, [undefined, 4]),
+        `${locker.said} ${shown(lockerSeen.changed.flat())}`);
+    locker.keep({ name: "map", from: null });
+    await frames("a struct with fields left out", () => Locker.last === "map");
+    check("a struct's fields may be left out", locker.held!.count === undefined && locker.held!.by === undefined && Locker.opened === 1);
+    check("a static set to undefined isn't its starting value", Locker.until === undefined, String(Locker.until));
+    locker.keep();
+    await frames("...and the struct itself", () => Locker.last === null);
+    check("...as may the whole", locker.held === undefined && Locker.opened === 2);
+    let worked: unknown[] | null = null;
+    void Promise.all([Locker.half(), Locker.half(8), Locker.third(null), Locker.third(4), Locker.third(4, 5)]).then(all => { worked = all; }, e => { worked = [e]; });
+    await frames("workers with values left out", () => worked !== null);
+    check("a @worker takes and gives none too", same(worked!, [undefined, 4, null, 12, 20]), shown(worked!));
     function press(code: string, extra: KeyboardEventInit = {}) {
         window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code, bubbles: true, ...extra }));
     }

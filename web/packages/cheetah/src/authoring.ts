@@ -699,7 +699,7 @@ export type SimulatedClass<T extends Simulated = Simulated> = (abstract new () =
 /** @internal Install compiled worker calls on either an ordinary class or a simulated class. */
 export function bindWorkers(type: Function, info: Pick<SimulatedInfo, "workers" | "game" | "name">, standalone?: WorkerHost): void {
     // A @worker: the build left its body out of the bundle (the game has it), and its call starts it there
-    for (const { method, worker, values: named, priority } of info.workers ?? []) {
+    for (const { method, worker, values: named, loose = [], priority } of info.workers ?? []) {
         const values = Object.keys(named), sentAs = Object.values(named);
         const asking = `${info.name}.${method}`;
         const own = priority ? PRIORITIES.indexOf(priority) : 0;
@@ -713,8 +713,8 @@ export function bindWorkers(type: Function, info: Pick<SimulatedInfo, "workers" 
             }
             const sent: Record<string, unknown> = {};
             for (let i = 0; i < values.length; i++) {
-                if (given[i] === undefined) throw new PurrError("PWB0013", `${asking} needs ${values[i]}. It takes ${values.join(", ")}.`);
-                sent[sentAs[i]!] = given[i];
+                if (given[i] !== undefined) sent[sentAs[i]!] = given[i];
+                else if (!loose.includes(values[i]!)) throw new PurrError("PWB0013", `${asking} needs ${values[i]}. It takes ${values.join(", ")}.`);
             }
             if (given.length > values.length) {
                 throw new PurrError("PWB0013", `${asking} takes ${values.length ? values.join(", ") : "nothing"}, ` +
@@ -767,6 +767,8 @@ export interface SimulatedInfo {
         readonly method: string;
         readonly worker: string;
         readonly values: Readonly<Record<string, string>>;
+        /** Those a call may leave out: `seed?: i32`, `seed: i32 = 2`. */
+        readonly loose?: readonly string[];
         readonly priority?: "urgent" | "background";
     }[];
     /** Its `@on(...) @local` methods: the event's name in the game, and whether the method is static. */
@@ -1291,8 +1293,8 @@ export function bindSimulated(type: abstract new () => Simulated, info: Simulate
             configurable: true,
             get() {
                 const host = hosts.find(h => h.matchesGame(info.game));
-                const val = host && info.statics ? host.singleValues(info.statics)?.[purr] : undefined;
-                return val !== undefined ? val : fallback;
+                const all = host && info.statics ? host.singleValues(info.statics) : undefined;
+                return all && purr in all ? all[purr] : fallback;
             },
             set(_: unknown) {
                 throw new PurrError("PWB0015", `The page can't set ${info.name}.${field}. Change it in a @command method the page calls.`);

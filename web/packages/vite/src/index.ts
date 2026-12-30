@@ -642,9 +642,10 @@ export default function purr(options: PurrOptions = {}): Plugin {
             if (id.startsWith("\0")) return null;
             if (pathKey(id) === pathKey(join(out, "game.js"))) {
                 if (building) await building;
-                const families = Object.keys(lowered?.families ?? {}).length ? 'import { bindFamilies as __purrBindFamilies } from "@purrnet/cheetah/binding";\n' +
-                    `__purrBindFamilies(game, ${JSON.stringify(lowered!.families)});\n` : "";
-                return authenticator || families ? `${code}\n${families}${authenticator}` : null;
+                const { families = {}, unset = {} } = lowered ?? {};
+                const structs = Object.keys(families).length || Object.keys(unset).length ? 'import { bindStructs as __purrBindStructs } from "@purrnet/cheetah/binding";\n' +
+                    `__purrBindStructs(game, ${JSON.stringify(families)}, ${JSON.stringify(unset)});\n` : "";
+                return authenticator || structs ? `${code}\n${structs}${authenticator}` : null;
             }
             if (!/\.(m|c)?tsx?(\?|$)/.test(id) || /[\\/]node_modules[\\/]/.test(id)) return boundPackage(code, id, config.root);
             if (building) await building;

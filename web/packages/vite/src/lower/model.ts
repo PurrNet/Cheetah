@@ -2,6 +2,7 @@
 // that extends Simulated or Input, its fields, statics and methods, and what each method is.
 
 import ts from "@typescript/typescript6";
+import type { None } from "./maybe.js";
 import { BUILTIN, ENGINE, GENERIC, LEADING, WORDS } from "./words.g.js";
 
 /** A type the match holds. */
@@ -74,7 +75,9 @@ export type PType =
     /** A PurrNavMeshAgent or a PurrNavMeshObstacle: a reference to the entity it's on (agents.ts, obstacles.ts). */
     | { readonly k: NavKind }
     /** A handle to an entity of a `defineEntity` bundle. */
-    | { readonly k: "defined"; readonly of: SimEntity };
+    | { readonly k: "defined"; readonly of: SimEntity }
+    /** A value that may be missing, `aim?: Vec3`, `best: number | null`: Purr's `T?`. A place's type, and no value's: what is read of one is `of`, and may be missing (Value.optional). */
+    | { readonly k: "maybe"; readonly of: PType; readonly none: None };
 
 /** What an entity has one of on the match's ground: a PurrNavMeshAgent, a PurrNavMeshObstacle. */
 export type NavKind = "agent" | "obstacle";
@@ -217,6 +220,7 @@ export function purrType(type: PType): string {
     case "agent": return "Entity<Navigation.Agent>";
     case "obstacle": return "Entity<Navigation.Obstacle>";
     case "defined": return `Entity<${type.of.name}>`;
+    case "maybe": return `${purrType(type.of)}?`;
     }
 }
 
@@ -270,6 +274,7 @@ export function spoken(type: PType): string {
     case "agent": return "a PurrNavMeshAgent";
     case "obstacle": return "a PurrNavMeshObstacle";
     case "defined": return `a ${type.of.name}`;
+    case "maybe": return `${spoken(type.of)} or ${type.none === "undefined" ? "undefined" : "null"}`;
     }
 }
 
@@ -292,6 +297,7 @@ export function sameType(a: PType, b: PType): boolean {
     if (a.k === "rayHit" && b.k === "rayHit") return a.dim === b.dim && a.wheel === b.wheel;
     if (a.k === "physicsComp" && b.k === "physicsComp") return a.dim === b.dim && a.name === b.name;
     if (a.k === "defined" && b.k === "defined") return a.of === b.of;
+    if (a.k === "maybe" && b.k === "maybe") return sameType(a.of, b.of);
     return true;
 }
 
@@ -373,6 +379,7 @@ export function holdsText(type: PType, shared: ReadonlyMap<string, PType>): bool
     switch (type.k) {
     case "text": case "list": case "map": case "set": case "geoMesh": case "navMesh": case "navPath": return true;
     case "struct": return type.of.fields.some(f => holdsText(f.type, shared));
+    case "maybe": return holdsText(type.of, shared);
     case "shared": {
         for (const [field, of] of shared) if (field.startsWith(type.name + ".") && holdsText(of, shared)) return true;
         return false;
@@ -449,6 +456,12 @@ export interface SimParam {
      * keeps the part, `PurrWheel_frontLeft`, asked for by the name defineEntity gives it.
      */
     readonly part?: string;
+    /** Whether a call may leave it out: `by?: i32`, `by: i32 = 1`. */
+    readonly loose?: true;
+    /** What it is where a call leaves it out, worked out in the method: `at: Vec3 = this.position`. */
+    readonly start?: ts.Expression;
+    /** What a call hands it, of one with a `start`: a value or none. */
+    readonly given?: PType;
 }
 
 export interface SimMethod {
@@ -709,8 +722,8 @@ export interface Shown {
     readonly arrow: ts.ArrowFunction;
     /** `View(() => ..., { verified: true })`: run once the server confirmed the tick. */
     readonly verified: boolean;
-    /** What the lambda reads of the match, copied at the line: each a field of the event (a0). */
-    readonly fields: readonly { readonly name: string; readonly type: PType }[];
+    /** What the lambda reads of the match, copied at the line: each a field of the event (a0), and what it is in TypeScript where it has no value. */
+    readonly fields: readonly { readonly name: string; readonly type: PType; readonly none: None | null }[];
     /** Where the lambda's text reads them: each place written as the page reads the copy (`__purrV.a0`). */
     readonly reads: readonly { readonly start: number; readonly end: number; readonly text: string }[];
 }

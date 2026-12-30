@@ -47,7 +47,7 @@ import { f32, textAt, u32, utf8, type PageCalls, type PageHost, type PageWork } 
 import { ComponentRows } from "./rows.js";
 import { countMatch, transportOf, type Counts } from "./telemetry.js";
 import type { Command, Component, Entity, Game, Singleton } from "./types.js";
-import { hasClasses, keepFamilies, Values, type FieldAt, type SchemaEnum, type SchemaShape, type SchemaType } from "./values.js";
+import { hasClasses, keepStructs, Values, type FieldAt, type SchemaEnum, type SchemaShape, type SchemaType } from "./values.js";
 
 declare const __PURR_CONSOLE__: boolean;
 /** What the page may send of its match (telemetry.ts), null where the project turned it off. A page built without @purrnet/vite has none. */
@@ -891,7 +891,7 @@ export class Simulation implements SimulatedHost {
             this.endAsked("The game was built again before this was done. Try again.");
         }
         keepAuthenticator(this._game, nextGame);
-        keepFamilies(this._game, nextGame);
+        keepStructs(this._game, nextGame);
         this._game = nextGame;
         this.page = page;
         this.packet.hold(schema.typesHash === this.schema.typesHash);

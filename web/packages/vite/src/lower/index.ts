@@ -10,7 +10,7 @@ import { animatorAssets } from "./animator.js";
 import { Shared, editorShared } from "../shared.js";
 import { Classes, holdsSimulated, ownName } from "./classes.js";
 import {
-    Code, floatText, intText, madeOf, maker, purrText, SUPPORT, textOf, zeroOf, type Compile, type Context,
+    Code, floatText, intText, madeOf, maker, purrText, SUPPORT, textOf, maySkip, typedZero, zeroOf, type Compile, type Context,
 } from "./code.js";
 import {
     heardByEach, navSlot, OWN_ENUMS, ownEnumNames, problemAt, purrLocal, purrType, purrTypeName, purrWord, sameType, schemaName, viewCallEvent, viewCallRoot,
@@ -20,7 +20,10 @@ import {
 import { CARVING_OPTIONS } from "./obstacles.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
 import { markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
+import { namesNone, nothing } from "./maybe.js";
 import { Out, type Origin } from "./out.js";
+import { handedType, handsOf } from "./params.js";
+import { unsetOf, type Unset } from "./unset.js";
 import { packetsOf, type PacketBinding } from "./packets.js";
 import { Tree, type Dispatch, type Picked, type Region, type Variant } from "./tree.js";
 import { Helpers, MATCH_CLOCKS } from "./helpers.js";
@@ -107,10 +110,10 @@ export interface Binding {
     readonly nativeOnly?: boolean;
     /**
      * Its `@worker`s: the static method, the worker's name in the game, its values, TypeScript's name to Purr's, in
-     * order, and the priority `@worker({ priority })` gives its calls where that isn't normal.
+     * order, those a call may leave out (`loose`), and the priority `@worker({ priority })` gives its calls where that isn't normal.
      */
     readonly workers: readonly { readonly method: string; readonly worker: string; readonly values: Readonly<Record<string, string>>;
-                                 readonly priority?: "urgent" | "background" }[];
+                                 readonly loose?: readonly string[]; readonly priority?: "urgent" | "background" }[];
     /** Its `@on(...) @local` / `@onChanged(...) @local` methods: the event's name in Purr, the method's, whether it's static, and @verified. */
     readonly heard: readonly { readonly event: string; readonly method: string; readonly isStatic: boolean;
                                readonly components?: readonly Asked[]; readonly eventParam?: boolean; readonly verified: boolean; readonly changedParams?: 0 | 1 | 2 }[];
@@ -161,6 +164,8 @@ export interface Lowered {
     readonly texts: ReadonlyMap<string, string>;
     /** The families of plain classes by their structs' names: the field that says which class one is of, and each class, from 1, with the fields it has. */
     readonly families: Readonly<Record<string, { readonly tag: string; readonly kinds: readonly (readonly [name: string, fields: readonly string[]])[] }>>;
+    /** The fields the page reads as undefined where they have no value (unset.ts). */
+    readonly unset: Unset;
     /** The program had no simulated class or defined entity. */
     readonly empty: boolean;
     /** The page's `Simulation.load` calls. */
@@ -280,8 +285,8 @@ export class Frontend {
                 && p.code === late.code && p.message === late.message)) problems.push(late);
         }
         // Only of a game that lowered whole: a method refused above may be the one that sets it
-        const unset = problems.length ? null : classes.resultUnset();
-        if (unset) problems.push(unset);
+        const noResult = problems.length ? null : classes.resultUnset();
+        if (noResult) problems.push(noResult);
         for (const node of [...classes.enums, ...[...classes.structs].filter(([, struct]) => !struct.own).map(([node]) => node)]) {
             const file = node.getSourceFile();
             if (!withClasses.has(file)) {
@@ -407,7 +412,7 @@ export class Frontend {
         });
         const assets = animatorAssets(classes.animatorControllers, classes.playedAnimators(), [...classes.animatorUses.values()]);
         const assetSources = classes.animatorControllers.flatMap(ctrl => ctrl.sources);
-        return { purr: out.text(), assets, assetSources, map: out.map(), problems: each, files: bindings, texts, families,
+        return { purr: out.text(), assets, assetSources, map: out.map(), problems: each, files: bindings, texts, families, unset: unsetOf(checker, classes, writer.shown),
                  empty: classes.all.length === 0 && classes.entities.length === 0, loads: loadsOf(program),
                  opensRooms: opensRooms(program) };
     }
@@ -430,7 +435,7 @@ function holds(node: ts.Node, problem: Problem): boolean {
 
 function failed(file: string, code: string, message: string, line = 1, column = 1): Lowered {
     return { purr: "", assets: new Map(), assetSources: [], map: "", problems: [{ code, file, line, column, message }], files: new Map(),
-             texts: new Map(), families: {}, empty: true, loads: [], opensRooms: false };
+             texts: new Map(), families: {}, unset: {}, empty: true, loads: [], opensRooms: false };
 }
 
 /**
@@ -906,10 +911,11 @@ class Writer {
         const set = new Map<string, ts.Expression>();
         const run = (at: SimPlain | null, given: readonly ts.Expression[]): boolean => {
             if (!at) return true;
-            const args = new Map<string, ts.Expression>();
+            const args = new Map<string, ts.Expression | null>(); // (null: one it may be without, which is none)
+            const start = (field: string, from: ts.Expression | null) => { if (from) set.set(field, from); else set.delete(field); };
             const own = () => {
-                for (const [field, start] of at.starts) set.set(field, start);
-                for (const field of at.kept) set.set(field, args.get(field)!);
+                for (const [field, from] of at.starts) set.set(field, from);
+                for (const field of at.kept) start(field, args.get(field)!);
             };
             if (!at.maker) {
                 if (!run(at.above, given)) return false;
@@ -918,23 +924,26 @@ class Writer {
             }
             const no = (why: string) => { refuse(why); return false; };
             for (const [i, p] of at.maker.params.entries()) {
-                const from = given[i] ?? p.node.initializer;
-                if (!from) return no(`${p.name}, which new ${name}(...) needs`);
-                args.set(p.name, from);
+                const from = given[i] && !(p.start && nothing(given[i]) === "undefined") ? given[i] : p.node.initializer;
+                if (!from && !p.loose) return no(`${p.name}, which new ${name}(...) needs`);
+                args.set(p.name, from ?? null);
             }
-            const from = (e: ts.Expression) => ts.isIdentifier(e) ? args.get(e.text) ?? e : e;
+            const from = (e: ts.Expression) => ts.isIdentifier(e) && args.has(e.text) ? args.get(e.text)! : e;
             if (!at.above) own();
             for (const line of at.maker.node.body!.statements) {
                 const e = ts.isExpressionStatement(line) ? line.expression : undefined;
                 if (e && ts.isCallExpression(e) && e.expression.kind === ts.SyntaxKind.SuperKeyword) {
-                    if (!run(at.above, e.arguments.map(from))) return false;
+                    const passed = e.arguments.map(from);
+                    while (passed.length && !passed.at(-1)) passed.pop();
+                    if (passed.some(e => !e)) return no(`a value for each argument of super(...) in ${at.cls.name}`);
+                    if (!run(at.above, passed as ts.Expression[])) return false;
                     own();
                     continue;
                 }
                 const to = e && ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(e.left)
                     && e.left.expression.kind === ts.SyntaxKind.ThisKeyword ? e.left.name.text : undefined;
                 if (!to) return no(`${at.cls.name}'s constructor does more than set its fields, as this.speed = speed does`);
-                set.set(to, from((e as ts.BinaryExpression).right));
+                start(to, from((e as ts.BinaryExpression).right));
             }
             return true;
         };
@@ -985,6 +994,15 @@ class Writer {
             }
             return null;
         };
+        if (type.k === "maybe") { // It starts at none, or at what's written
+            if (nothing(node)) return null;
+            const before = this.problems.length, constant = this.constant(node, type.of) ?? typedZero(type.of);
+            if (constant === null && this.problems.length === before) {
+                this.problems.push(problemAt("PTS0002", node, `A field that may be null can't start at ${node.getText()}. Start it at null, and set ${node.getText()} in @on(Events.EarlySpawned).`));
+            }
+            return constant;
+        }
+        if (namesNone(type) && nothing(node) === "undefined") return null;
         const refuse = (why: string) => {
             this.problems.push(problemAt("PTS0002", node, `Expected a constant: ${why}. Set computed values in @on(Events.EarlySpawned) or spawn.`));
             return null;
@@ -1119,6 +1137,7 @@ class Writer {
             const parts: string[] = [];
             for (const field of struct.fields) {
                 const value = given.get(field.name);
+                if (!value && maySkip(field.node)) continue;
                 if (!value) return refuse(`a value for every field of ${struct.said}, and ${field.name} has none`);
                 const before = this.problems.length;
                 const constant = this.constant(value, field.type);
@@ -1247,9 +1266,9 @@ class Writer {
         if (cls.kind === "plain" && !method.isStatic && !method.makes) {
             params.push(`${method.inits || this.helpers.changesOwn(method.node) ? "mut " : ""}${this.classes.structs.get(cls.node)!.name} purrMe`);
         }
-        for (const p of method.params) {
+        for (const { type, of: p, name: more } of handsOf(this.tree, method)) {
             // A component of the entity's, which super.drive(body) hands on: one that is a part goes as its own entity
-            if (!p.component) params.push(`${purrType(p.type)} ${name(p.name)}`);
+            if (!p?.component) params.push(`${purrType(type)} ${p ? name(p.name) : more}`);
             else if (p.part) params.push(`${p.type.k === "physicsComp" ? `Entity<${purrType(p.type)}>` : purrType(p.type)} ${name(p.name)}`);
             else if (needs.paramAccess.get(p.name)) own.push(`${needs.paramAccess.get(p.name) === 2 ? "mut " : ""}${asked(p)} ${name(p.name)}`);
         }
@@ -1271,9 +1290,8 @@ class Writer {
         out.line(0, `${method.isAsync ? "async " : ""}${purrType(method.returns)} ${variant.purr}(${params.join(", ")})${needs.clause(cls, own)}`, at);
         out.line(0, "{", null);
         if (method.makes) {
-            const plain = method.makes.plain!, { kept } = plain;
+            const plain = method.makes.plain!;
             out.line(1, `mut ${method.makes.name} purrMe = ${this.started(plain, this.startsOf(plain)) ?? `${method.makes.name} { }`};`, at);
-            for (const p of method.params) if (kept.has(p.name)) out.line(1, `purrMe.${purrWord(p.name)} = ${name(p.name)};`, p.node);
         }
         out.append(body);
         if (method.makes) out.line(1, "return purrMe;", at);
@@ -1303,7 +1321,7 @@ class Writer {
         const run = this.tree.variant(method, by.cls, "function");
         if (!this.written.has(run.key)) this.pending.push(run);
         const at = by === plain ? method.node : cls.node.name!, out = this.out;
-        const params = method.params.map(p => ({ type: purrType(p.type), name: purrLocal(p.name, this.classes.all) }));
+        const params = method.params.map(p => ({ type: purrType(handedType(p)), name: purrLocal(p.name, this.classes.all) }));
         out.blank();
         out.doc(0, cls.doc, cls.node);
         out.name(key, `${cls.name}.constructor`, at);
@@ -1323,7 +1341,7 @@ class Writer {
         this.written.add(key);
         const { struct, method, changes, cases } = picked, { tag } = struct.family!, out = this.out, origin = method.node.name;
         for (const c of cases) if (!this.written.has(c.variant.key)) this.pending.push(c.variant);
-        const params = method.params.map(p => ({ type: purrType(p.type), name: purrLocal(p.name, this.classes.all) }));
+        const params = method.params.map(p => ({ type: purrType(handedType(p)), name: purrLocal(p.name, this.classes.all) }));
         const gives = method.returns.k !== "void";
         out.blank();
         out.line(0, `/// ${method.owner.name}.${method.name}: the body of the class it's of`, origin);
@@ -1332,7 +1350,8 @@ class Writer {
         out.line(0, "{", null);
         cases.forEach((c, i) => {
             const body = c.variant.method, tests = c.kinds.map(k => `purrMe.${tag} == ${k}`).join(" || ");
-            const call = `${c.variant.purr}(${["purrMe", ...params.slice(0, body.params.length).map(p => p.name)].join(", ")})`;
+            // (One with more than this has takes none of what the call can't give it: its own parameters may be left out)
+            const call = `${c.variant.purr}(${["purrMe", ...body.params.map((p, at) => params[at]?.name ?? zeroOf(handedType(p)))].join(", ")})`;
             out.line(1, `${i && !gives ? "else " : ""}if (${tests}) ${gives ? "return " : body.returns.k === "void" ? "" : "_ = "}${call};`, body.node.name);
         });
         if (gives) out.line(1, `return ${zeroOf(method.returns)};`, origin);
@@ -1357,7 +1376,7 @@ class Writer {
         out.name(method.purr, `${method.owner.name}.${method.name}`, method.node.name);
         out.line(0, native ? "[Native]" : "[Embed]", method.node.name);
         out.line(0, `${native ? "" : "local worker "}${purrType(method.returns)} ${method.purr}(` +
-            method.params.map(p => `${native && p.type.k === "list" ? "mut " : ""}${purrType(p.type)} ${code.purrName(p.name)}`).join(", ") + ")", method.node.name);
+            method.params.map(p => `${native && p.type.k === "list" ? "mut " : ""}${purrType(handedType(p))} ${code.purrName(p.name)}`).join(", ") + ")", method.node.name);
         out.line(0, "{", null);
         out.append(body);
         out.line(0, "}", null);
@@ -1383,8 +1402,8 @@ class Writer {
         const method = this.tree.method(dispatch.name, dispatch.on)!;
         const origin = method.node.name;
         const out = this.out;
-        const params = method.params.filter(p => !p.component || p.part).map(p => `${p.component && p.type.k === "physicsComp"
-            ? `Entity<${purrType(p.type)}>` : purrType(p.type)} ${purrLocal(p.name, this.classes.all)}`);
+        const params = handsOf(this.tree, method).filter(({ of: p }) => !p?.component || p.part).map(({ type, of: p, name }) => `${p?.component && type.k === "physicsComp"
+            ? `Entity<${purrType(type)}>` : purrType(type)} ${p ? purrLocal(name, this.classes.all) : name}`);
         if (method.sender) params.push(`PlayerID ${purrLocal(method.sender.name, this.classes.all)}`);
         for (const c of dispatch.cases) if (!this.written.has(c.variant.key)) this.pending.push(c.variant);
         const returns = purrType(method.returns);
@@ -1472,7 +1491,7 @@ class Writer {
                          method.node.name);
             }
         } else {
-            const values = method.params.filter(p => !p.component).map(p => `${purrType(p.type)} ${name(p.name)}`);
+            const values = method.params.filter(p => !p.component).map(p => `${purrType(handedType(p))} ${name(p.name)}`);
             if (method.withOwnership) params.push("with ownership");
             if (method.sender) params.push(`PlayerID ${name(method.sender.name)}`);
             out.line(0, `${method.dev ? "dev " : ""}command(${values.join(", ")}) ${purr}(${params.join(", ")})`, method.node.name);
@@ -1497,7 +1516,7 @@ class Writer {
         out.blank();
         out.doc(0, method.doc, method.node);
         if (method.secret) out.line(0, "[Secret]", method.node.name);
-        out.line(0, `${method.dev ? "dev " : ""}command(${values.map(p => `${purrType(p.type)} ${name(p.name)}`).join(", ")}) ` +
+        out.line(0, `${method.dev ? "dev " : ""}command(${values.map(p => `${purrType(handedType(p))} ${name(p.name)}`).join(", ")}) ` +
             `${method.purr}(${params.join(", ")})`, method.node.name);
         out.line(0, "{", null);
         out.line(1, `${any.purr}(${args.join(", ")});`, method.node.name);
@@ -1617,7 +1636,7 @@ class Writer {
 function plainFiles(types: readonly PType[]): string[] {
     const files = new Set<string>(), seen = new Set<SimStruct>();
     const visit = (type: PType): void => {
-        if (type.k === "list" || type.k === "set") visit(type.of);
+        if (type.k === "list" || type.k === "set" || type.k === "maybe") visit(type.of);
         else if (type.k === "map") visit(type.value);
         else if (type.k === "struct" && !seen.has(type.of)) {
             seen.add(type.of);
@@ -1683,10 +1702,11 @@ function bindingOf(cls: SimClass, all: readonly SimClass[], shown: readonly Show
         waits: cls.methods.filter(m => m.kind === "view" && !m.isStatic && m.isAsync).map(m => m.name),
         ...(cls.nativeOnly ? { nativeOnly: true } : {}),
         natives: cls.methods.filter(m => m.kind === "native").map(m => ({
-            method: m.name, name: m.purr, args: m.params.map(p => purrType(p.type)), result: purrType(m.returns)
+            method: m.name, name: m.purr, args: m.params.map(p => purrType(handedType(p))), result: purrType(m.returns)
         })),
         workers: cls.methods.filter(m => m.kind === "worker").map(m => ({
             method: m.name, worker: m.purr, values: Object.fromEntries(m.params.map(p => [p.name, schemaName(purrLocal(p.name, all))])),
+            ...(m.params.some(p => p.loose) ? { loose: m.params.filter(p => p.loose).map(p => p.name) } : {}),
             ...(m.priority === "urgent" || m.priority === "background" ? { priority: m.priority } : {}),
         })),
         heard: cls.methods.filter(m => m.kind === "local").map(m => ({

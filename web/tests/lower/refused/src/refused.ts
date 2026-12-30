@@ -41,7 +41,7 @@ export class Crate extends Simulated {
     badMap = new Map<number, i32>(); // expect: PTS0001
     frozen: readonly number[] = []; // expect: PTS0001
     tagged = "a\u0001b"; // expect: PTS0002
-    later?: number; // expect: PTS0001
+    later?: Date; // expect: PTS0001
     start = Math.random(); // expect: PTS0002
     @local glow = 0;
     @local static shared = 0; // expect: PTS0004
@@ -60,7 +60,6 @@ export class Crate extends Simulated {
         if (this.position === Vec3.zero) return; // expect: PTS0002
         switch (this.hp) { case 1: this.hp = 2; case 2: break; } // expect: PTS0002
         switch (this.speed) { default: break; } // expect: PTS0002
-        if (this.speed) this.hp = 1; // expect: PTS0002
         this.hp = this.hp || 5; // expect: PTS0002
         this.draw(); // expect: PTS0007
         View(this.draw); // expect: PTS0002
@@ -95,8 +94,6 @@ export class Crate extends Simulated {
 
     @on(Events.Hidden) @local static hiddenAll() {} // expect: PTS0004
 
-    @command @withOwnership cast(choice: i32, ballot?: Ballot) {} // expect: PTS0002 includes: put cast on Ballot
-    @command @withOwnership bid(amount?: i32) {} // expect: PTS0002 includes: caller supplies amount
     @command noSender(by: number) {} // expect: PTS0004
 
     @command @withOwnership static staticOwned() {} // expect: PTS0004

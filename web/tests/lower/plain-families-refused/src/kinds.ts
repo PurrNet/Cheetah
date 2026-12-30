@@ -40,7 +40,7 @@ export class Square extends Shape { side: f32 = 1; size(by: number): number { re
 export class Zoo extends Simulated {
     mood: Mood = new Calm();
     never: Never | null = null;
-    unused: Unused | null = null; // expect: PTS0001
+    unused: Unused | null = null;
     tool: Tool = new Rod();
     either: Left | Right = new Left(); // expect: PTS0001 includes: Declare one with what they share
     menu: Menu | null = null;
