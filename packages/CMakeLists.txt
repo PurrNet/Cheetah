@@ -524,6 +524,13 @@ target_include_directories(purr_box2d_switched PRIVATE "${PROJECT_SOURCE_DIR}/te
 target_link_libraries(purr_box2d_switched PRIVATE purr_box2d)
 add_test(NAME purr_box2d_switched COMMAND purr_box2d_switched)
 
+# A push given in the tick that changes what a body is, or puts it back in the world (box2d/test/pushes_test.c)
+purr_add_game(purr_box2d_pushes SOURCES box2d/bridge.c box2d/test/pushes.purr NAME pushes PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/pushes_test.c)
+target_include_directories(purr_box2d_pushes PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_pushes PRIVATE purr_box2d)
+add_test(NAME purr_box2d_pushes COMMAND purr_box2d_pushes)
+
 # A part turned off on its own, and with its body (box2d/test/parts_off_test.c)
 purr_add_game(purr_box2d_parts_off SOURCES box2d/bridge.c box2d/test/parts_off.purr NAME parts_off PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/parts_off_test.c)
@@ -962,6 +969,13 @@ target_include_directories(purr_box3d_switched PRIVATE "${PROJECT_SOURCE_DIR}/te
 target_link_libraries(purr_box3d_switched PRIVATE purr_box3d)
 add_test(NAME purr_box3d_switched COMMAND purr_box3d_switched)
 set_tests_properties(purr_box3d_switched PROPERTIES TIMEOUT 120)
+
+# A push given in the tick that changes what a body is, or puts it back in the world (box3d/test/pushes_test.c)
+purr_add_game(purr_box3d_pushes SOURCES box3d/bridge.c box3d/test/pushes.purr NAME pushes PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/pushes_test.c)
+target_include_directories(purr_box3d_pushes PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_pushes PRIVATE purr_box3d)
+add_test(NAME purr_box3d_pushes COMMAND purr_box3d_pushes)
 
 # A part turned off on its own, and with its body (box3d/test/parts_off_test.c)
 purr_add_game(purr_box3d_parts_off SOURCES box3d/bridge.c box3d/test/parts_off.purr NAME parts_off PACKAGES Box3D box3d/box3d.purr
