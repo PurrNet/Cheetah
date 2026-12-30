@@ -6,6 +6,7 @@ public partial class Gate : SimulatedRigidBody3D
 {
     [Export] public PackedScene Scene;
     public int Age, Shots;
+    public Vector3 Way;
 
     int Bump(int n)
     {
@@ -57,5 +58,23 @@ public partial class Gate : SimulatedRigidBody3D
         ApplyCentralImpulse(Vector3.Up * Bump(1));
         LinearVelocity = new Vector3(Bump(2), Bump(3), 0);
         GlobalPosition = new Vector3(Bump(4), Bump(5), Bump(6));
+    }
+
+    Gate Pick(int n)
+    {
+        Bump(n);
+        return this;
+    }
+
+    // ...and in what a node or a value of the engine's is asked, however often and in whatever order Purr's names it
+    [Simulate]
+    void Turn()
+    {
+        Way = Pick(1).GlobalPosition.DirectionTo(Vector3.Up * Bump(2));
+        if (Age > 1 && Pick(1).GlobalPosition.DirectionTo(Vector3.Up * Bump(2)).Y > 0)
+            Age = 1;
+        if (Age > 1 && new Rect2(Vector2.Up * Bump(1), Vector2.One * Bump(2)).Size.X > 0)
+            Age = 2;
+        Pick(1).GlobalRotation = Vector3.Up * Bump(2);
     }
 }

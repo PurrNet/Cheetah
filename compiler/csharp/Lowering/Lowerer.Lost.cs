@@ -40,7 +40,10 @@ namespace PurrNet.Cheetah.CSharp
             var (outer, said, lines) = (telling, because, own);
             reached.Add(node);
             (telling, because, nested, own) = (node, false, 0, null);
+            var whose = WhoseFirst(node, depth); // (Lowerer.Lost.Order.cs)
             write();
+            if (whose != null)
+                chainKept.Remove(whose);
             if (wrote - had > nested)
                 CameWith(node);
             else if (!because)

@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using PurrNet.Cheetah;
+using UnityEngine;
 
 public struct Main : IScene { }
 
@@ -26,6 +27,9 @@ public class Gate : SimulatedIdentity
     public int shots, age, last;
     public Gate other;
     public Pair pair;
+    public Vector3 way;
+    public Quaternion turn;
+    public Color tint;
     public List<int> list = new List<int> { 5, 6, 7 };
 
     public int? Best { get; set; }
@@ -83,6 +87,23 @@ public class Gate : SimulatedIdentity
         if (Found(1)?.Best == null) // expect: PCS0902
             last = 2;
         last = Found(1)?.Best ?? Bump(2); // expect: PCS0902
+    }
+
+    Vector3 Place(int by) => new Vector3(Bump(by), 0, 0);
+
+    // What Unity's own members are asked of and given, however often and in whatever order Purr's name it
+    [Simulate]
+    void Engine()
+    {
+        way = Pick(1).transform.forward; // expect: PCS0902
+        transform.localPosition = way;
+        turn = Quaternion.AngleAxis(Bump(1), Place(2));
+        if (age > 1 && Pick(1).transform.forward.y > 0) // expect: PCS0902
+            last = 1;
+        if (age > 1 && Color.Lerp(tint, new Color(Bump(1), 0, 0), Bump(2)).r > 0)
+            last = 2;
+        Pick(1).transform.Translate(Place(2), Pick(3).transform); // expect: PCS0902 PCS0903
+        Pick(1).transform.SetPositionAndRotation(Place(2), Quaternion.AngleAxis(Bump(3), Vector3.up)); // expect: PCS0903
     }
 
     [On<Events.EarlySpawned>, With<Main>]

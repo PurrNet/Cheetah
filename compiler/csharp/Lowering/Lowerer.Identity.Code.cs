@@ -405,11 +405,15 @@ namespace PurrNet.Cheetah.CSharp
         // `body`, is an Edit of the rest; and what a Spawn's next lines set of the new entity is set where it is made.
         void Statements(IReadOnlyList<StatementSyntax> statements, int depth)
         {
+            ExpressionSyntax whose = null; // (Lowerer.Lost.Order.cs)
             for (int i = 0; i < statements.Count; i++)
             {
                 // A line of a scene that is being made (Godot.Nodes)
                 int line = i;
+                if (whose != null)
+                    chainKept.Remove(whose);
                 From(statements[i]);
+                whose = WhoseFirst(statements[i], depth);
                 if (Together(statements, line, depth, () => GodotSpawnLine(statements[line], depth) ? 1 : 0) > 0)
                     continue;
                 // A shown line is no statement of the simulation's (Identity.Shown)
@@ -441,6 +445,8 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth, "}");
                 return;
             }
+            if (whose != null)
+                chainKept.Remove(whose);
         }
 
         // ---- Calls ----

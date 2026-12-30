@@ -86,7 +86,7 @@ namespace PurrNet.Cheetah.CSharp
         string ObjectEntity(ExpressionSyntax e)
         {
             e = Strip(e);
-            if (NamedByTest(e) is string kept) // (Lowerer.Maybe.cs)
+            if ((ChainValue(e) ?? NamedByTest(e)) is string kept) // (Lowerer.Forms.Chained.cs, Lowerer.Maybe.cs)
                 return kept;
             if (IsNull(e) || e.IsKind(SyntaxKind.DefaultLiteralExpression))
                 return "default";
@@ -99,7 +99,7 @@ namespace PurrNet.Cheetah.CSharp
             if (symbol is IPropertySymbol p && IsUnity(p.ContainingType) && (p.Name == "transform" || p.Name == "gameObject") || IsAbove(symbol)
                 || symbol is ILocalSymbol alias && code != null && code.TransformAliases.Contains(alias))
                 return EntityText(e);
-            return Plain(e);
+            return AsItLowers(e);
         }
 
         // `transform.parent == null`, `transform.parent == other.transform`, `transform.root != transform`: whether two

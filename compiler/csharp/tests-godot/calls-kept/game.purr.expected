@@ -8,6 +8,7 @@ component Gate
 {
     int Age;
     int Shots;
+    float3 Way;
 }
 
 [Tick]
@@ -77,6 +78,18 @@ system Gate_Push(mut Box3D.Body body, mut Gate gate)
     body.position = float3(Gate_Bump(4), Gate_Bump(5), Gate_Bump(6));
 }
 
+[Tick]
+system Gate_Turn(mut Gate gate, mut World world)
+{
+    float3 whose = world.Get<Box3D.Body>(Gate_Pick(1)).position;
+    float3 given = float3(0, 1, 0) * Gate_Bump(2);
+    gate.Way = Math.Normalize(given - whose);
+    if (gate.Age > 1 && OnceDirectionTo(world.Get<Box3D.Body>(Gate_Pick(1)).position, float3(0, 1, 0) * Gate_Bump(2)).y > 0) gate.Age = 1;
+    if (gate.Age > 1 && OnceRect2(float2(0, -1) * Gate_Bump(1), float2(1, 1) * Gate_Bump(2)).size.x > 0) gate.Age = 2;
+    var whose2 = Gate_Pick(1);
+    world.Edit<Box3D.Body>(whose2, purrEd) { purrEd.rotation = quaternion.Euler(float3(0, 1, 0) * Gate_Bump(2)); }
+}
+
 scene Main { }
 
 event(EarlySpawned) Setup_Begin(with Main)
@@ -90,11 +103,29 @@ int Gate_Bump(int n) given (mut Gate gate)
     return n;
 }
 
+Entity<Gate> Gate_Pick(int n) given (mut Gate gate, Entity self)
+{
+    Gate_Bump(n);
+    return Entity<Gate>(self);
+}
+
 Box3D.Body GodotScene0_Box3D_Body() { return Box3D.Body { }; } // @scene 0 Box3D.Body
 
 float3 GodotScene0__position() { return default; } // @scene 0 @position float3
 
 quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
+
+// `DirectionTo` of what code works out once.
+float3 OnceDirectionTo(float3 a, float3 b)
+{
+    return Math.Normalize(b - a);
+}
+
+// `Rect2` of what code works out once.
+Rect OnceRect2(float2 a, float2 b)
+{
+    return Rect(a.x, a.y, b.x, b.y);
+}
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
 component GodotScene { int scene; }

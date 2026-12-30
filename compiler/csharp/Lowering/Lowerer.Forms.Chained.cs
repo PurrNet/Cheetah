@@ -160,14 +160,14 @@ namespace PurrNet.Cheetah.CSharp
         {
             var kept = new List<ExpressionSyntax>();
             var values = given.SelectMany(ValuesIn).ToList();
-            if (values.Count < 2 || values.All(Calm))
+            if (values.Count < 2 && !values.Any(value => model.GetTypeInfo(value).Type?.IsReferenceType == true) || values.All(Calm))
                 return kept;
             foreach (var value in values.Where(value => !IsSteady(value)))
             {
                 string name = FormLocal(value, "given");
                 var type = model.GetTypeInfo(value).Type;
                 bool bits = type.SpecialType == SpecialType.System_UInt32; // (Godot's layers)
-                LineOf(depth, value, () => (bits ? "long" : TypeName(type, value)) + " " + name + " = " + (bits ? GodotQueryMask(value) : Expression(value)) + ";");
+                LineOf(depth, value, () => (bits ? "long" : type.IsReferenceType || type.Name == "Basis" ? "var" : TypeName(type, value)) + " " + name + " = " + (bits ? GodotQueryMask(value) : Expression(value)) + ";");
                 chainKept[value] = name;
                 kept.Add(value);
             }
@@ -188,6 +188,10 @@ namespace PurrNet.Cheetah.CSharp
             if (e is ExpressionSyntax value && model.GetTypeInfo(value).Type is ITypeSymbol { IsValueType: true } type
                 && (type.SpecialType != SpecialType.None || GodotValueTypes.ContainsKey(type.Name) && IsGodot(type as INamedTypeSymbol) && !IsGodotTransform(type) && type.Name != "Basis"))
                 return new[] { value };
+            // (a node or a basis the game's own code gives, of which several things are read)
+            if (e is InvocationExpressionSyntax call && !DoesNothing(call) && model.GetSymbolInfo(call).Symbol is IMethodSymbol { DeclaringSyntaxReferences: { Length: > 0 } } made
+                && (made.ReturnType.IsReferenceType || made.ReturnType.Name == "Basis"))
+                return new[] { (ExpressionSyntax)e };
             return e is TypeSyntax && !(e is NameSyntax) ? Enumerable.Empty<ExpressionSyntax>() : e.ChildNodes().SelectMany(ValuesIn);
         }
 

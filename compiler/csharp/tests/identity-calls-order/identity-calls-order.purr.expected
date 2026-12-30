@@ -7,6 +7,9 @@ component Gate
     int last;
     Entity<Gate> other;
     Pair pair;
+    float3 way;
+    quaternion turn;
+    Color tint;
     List<int> list = [5, 6, 7];
     int? Best;
 }
@@ -54,9 +57,39 @@ system Gate_Asked(mut Gate gate, mut World world)
     gate.last = (UnityKept(Gate_Found(1), out var gate4) && world.Has<Gate>(gate4) && world.Get<Gate>(gate4).Best != null ? world.Get<Gate>(gate4).Best! : Gate_Bump(2));
 }
 
+[Tick]
+system Gate_Engine(mut Transform transform, mut Gate gate, mut World world)
+{
+    var whose = Gate_Pick(1);
+    gate.way = Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(whose)), world.Get<Transform>(whose).localRotation));
+    transform.localPosition = gate.way;
+    int given = Gate_Bump(1);
+    float3 given2 = Gate_Place(2);
+    gate.turn = quaternion.AxisAngle(Math.Normalize(given2), given * 0.017453292);
+    if (gate.age > 1 && OnceForward(world, Gate_Pick(1)).y > 0) gate.last = 1;
+    if (gate.age > 1 && OnceLerp(gate.tint, Color(Gate_Bump(1), 0, 0), Gate_Bump(2)).r > 0) gate.last = 2;
+    var whose2 = Gate_Pick(1);
+    float3 given3 = Gate_Place(2);
+    var given4 = Gate_Pick(3);
+    world.Edit<Transform>(whose2, otherTransform)
+    {
+        otherTransform.position += Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(given4)), world.Get<Transform>(given4).localRotation), given3);
+    }
+    var whose3 = Gate_Pick(1);
+    float3 given5 = Gate_Place(2);
+    quaternion given6 = quaternion.AxisAngle(Math.Normalize(float3(0, 1, 0)), Gate_Bump(3) * 0.017453292);
+    world.Edit<Transform>(whose3, otherTransform)
+    {
+        var position = given5;
+        var rotation = given6;
+        otherTransform.position = position;
+        otherTransform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(whose3))), rotation);
+    }
+}
+
 event(EarlySpawned) Gate_Setup(with Main)
 {
-    Spawn(Gate);
+    Spawn(Gate, Transform);
 }
 
 struct Pair
@@ -104,6 +137,11 @@ Entity<Gate> Gate_Found(int by) given (mut Gate gate)
     return gate.other;
 }
 
+float3 Gate_Place(int by) given (mut Gate gate)
+{
+    return float3(Gate_Bump(by), 0, 0);
+}
+
 Pair Pair_New(int a, int b)
 {
     return Pair { a = a, b = b };
@@ -112,9 +150,43 @@ Pair Pair_New(int a, int b)
 // Works out a value where only that it's worked out matters.
 bool Done<T>(T value) { return true; }
 
+// `forward` of what code works out once.
+float3 OnceForward(World world, Entity<Gate> a)
+{
+    return Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(a)), world.Get<Transform>(a).localRotation));
+}
+
+// `Lerp` of what code works out once.
+Color OnceLerp(Color a, Color b, int c)
+{
+    return (a + (b - a) * UnityMathfClamp(c, 0, 1));
+}
+
+// Unity's Color.LerpUnclamped, for an `a` that is worked out: once.
+Color UnityColorLerpUnclamped(Color a, Color b, float t)
+{
+    return a + (b - a) * t;
+}
+
 // A value, named: what is asked of it and read of it is of the one it was worked out as.
 bool UnityKept<T>(T value, out T kept)
 {
     kept = value;
     return true;
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
 }

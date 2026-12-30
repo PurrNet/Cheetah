@@ -40,7 +40,8 @@ component Inflates
 system Inflates_Blow(mut Inflates inflates, Box3D.Physics physics, mut World world)
 {
     UnityBoxColliderSetSizeAdd(world, inflates.wall, float3(1, 1, 1));
-    UnityBoxColliderSetSizeTimesFloat(world, Inflates_Next(), 2);
+    var whose = Inflates_Next();
+    UnityBoxColliderSetSizeTimesFloat(world, whose, 2);
     UnitySphereColliderSetRadius(world, UnitySphereColliderOf(world, inflates.other), 3);
     if (UnityRaycast(physics, UnityRay { origin = float3(0, 0, 0), direction = float3(0, 0, 1) }, 10000, -5, true, out UnityRaycastHit hit) && UnityBoxColliderOfTried(world, hit.part, out var met)) UnityBoxColliderSetCenter(world, met, float3(0, 0, 0));
     mut var gate = hit.part;

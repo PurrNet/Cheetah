@@ -18,7 +18,8 @@ namespace PurrNet.Cheetah.CSharp
 
         string Condition(ExpressionSyntax e) => Expression(e);
 
-        string Expression(ExpressionSyntax e) => IsEffect(e) ? Effect(e, () => AsOperand(e, Converted(e))) : AsOperand(e, Converted(e)); // (Lowerer.Lost.Effects.cs, Lowerer.Expressions.Binds.cs)
+        string Expression(ExpressionSyntax e) => IsEffect(e) ? Effect(e, () => InTurn(e, () => AsOperand(e, Converted(e)))) // (Lowerer.Lost.Effects.cs, Lowerer.Lost.Order.cs)
+            : InTurn(e, () => AsOperand(e, Converted(e))); // (Lowerer.Expressions.Binds.cs)
 
         // `^n` of `items[^n]` as the number it is: `items.count - n`
         string FromEnd(ElementAccessExpressionSyntax el)

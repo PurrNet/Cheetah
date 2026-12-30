@@ -642,8 +642,9 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case "SetLocalPositionAndRotation":
                 {
+                    string position = Calm(arguments[1].Expression) ? null : Before(arguments[0].Expression, "position", depth);
                     string rotation = Before(arguments[1].Expression, "rotation", depth);
-                    Line(depth, t + ".localPosition = " + Expression(arguments[0].Expression) + ";");
+                    Line(depth, t + ".localPosition = " + (position ?? Expression(arguments[0].Expression)) + ";");
                     Line(depth, t + ".localRotation = " + rotation + ";");
                     return true;
                 }
@@ -651,8 +652,9 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     if (place.Other == null)
                         ReadsParents(call, name);
+                    string position = Calm(arguments[1].Expression) ? null : Before(arguments[0].Expression, "position", depth);
                     string rotation = Before(arguments[1].Expression, "rotation", depth);
-                    Line(depth, t + ".position = " + Expression(arguments[0].Expression) + ";");
+                    Line(depth, t + ".position = " + (position ?? Expression(arguments[0].Expression)) + ";");
                     Line(depth, t + ".localRotation = " + PlaceLocalRotation(place, call, rotation) + ";");
                     return true;
                 }

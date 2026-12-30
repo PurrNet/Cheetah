@@ -1245,6 +1245,7 @@ namespace PurrNet.Cheetah.CSharp
             var held = WriteOf(e);
             if (held == null || ChangingOf(held) != null)
                 return false;
+            var given = GivenFirst(e, depth); // (Lowerer.Lost.Order.cs)
             Edit(held, e, depth, inner =>
             {
                 // A second entity the same call changes: its Edit inside this one's (WriteOf)
@@ -1256,6 +1257,7 @@ namespace PurrNet.Cheetah.CSharp
                     Line(inner, ExpressionLine(e));
                 ShowPlace(e, inner); // (Unity.Physics.Snap)
             }, asked: Strip(e) is ConditionalAccessExpressionSyntax);
+            OrderDone(given);
             return true;
         }
 
