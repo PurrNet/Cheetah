@@ -1,7 +1,8 @@
 # What a scene does in the engine it's made in, and what it does in the match (run.mjs): the same scenes and scripts played
 # by both, held to each other tick by tick, and cases/<engine>/known.txt the list of what differs. One test an engine,
 # where the configure names one, with an installed purr (PURR_TEST_INSTALLATION). Labelled conformance, as the tests that
-# hold front ends to something are: Validate's machine for those has the engines.
+# hold front ends to something are: Validate's machine for those has Godot, so it plays Godot's. Unity's and Unreal's want
+# a machine with that engine.
 if(NOT PURR_NODE OR PURR_WEB OR PURR_ANDROID OR CMAKE_CROSSCOMPILING)
     return()
 endif()

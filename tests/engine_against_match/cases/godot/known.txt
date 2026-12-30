@@ -3,9 +3,7 @@
 # no issue is open of it, a line says what differs. "The page says so" is what docs/pages/physics.md tells players itself.
 
 # Characters on slopes
-2d/floor_max_angle_20: differs: is_on_floor() is no for some ticks as a character comes against a slope a little too steep, and never in Godot
-3d/floor_max_angle_20: differs: is_on_floor() is no for some ticks as a character comes against a slope a little too steep, and never in Godot
-2d/slides_with_stop_on_slope_off: differs: Stop On Slope off: Godot's character slides down slowly, and a 2D one stays in the match
+2d/floor_max_angle_20: differs: a 2D character stands still at the foot of a slope a little too steep for it, and Godot's creeps up it (12 px in two seconds)
 2d/over_a_ridge: differs: a 2D character keeps to the floor over a ridge and down, and Godot's leaves it (Floor Snap Length is 1 px)
 
 # Characters: settings that do nothing
@@ -21,7 +19,6 @@
 3d/platform_wall_layers: differs: PGD0092
 
 # Characters: the rest
-3d/walks_into_a_corner: differs: is_on_floor() is no for a tick as a character comes into a corner
 2d/stands_on_a_crate: differs: a 2D character that stands on a crate squeezes it out from under itself
 2d/feels_a_platform: differs: get_real_velocity() leaves out the platform's speed
 3d/feels_a_platform: differs: get_real_velocity() leaves out the platform's speed
