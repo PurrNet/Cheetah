@@ -57,7 +57,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // `GetParent()`, `GetParent<Course>()`, of a node the match has. null for any other expression
         InvocationExpressionSyntax GodotParentAsked(ExpressionSyntax e) =>
-            e != null && Uncast(e) is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "GetParent" } method && IsGodotHierarchyCall(method)
+            e != null && IsGodotGetParent(e, model) && Uncast(e) is InvocationExpressionSyntax call
                 && (SelfEntity(ReceiverOf(call), code) || IsGodotEntityValue(ReceiverOf(call))) ? call : null;
 
         // The node one a scene is made into goes to in the match: `AddChild` puts it under the node it's called on,
@@ -78,9 +78,8 @@ namespace PurrNet.Cheetah.CSharp
         // asked of the World); another's is asked of the World.
         void GodotLearnHierarchy(Facts f, InvocationExpressionSyntax call, IMethodSymbol method, bool self)
         {
-            if (method.Name is "AddSibling" or "AddChild" && call.ArgumentList.Arguments.Count > 0)   // (GodotAddedTo)
+            if (GodotAddedNode(call, method) is ExpressionSyntax node)   // (GodotAddedTo)
             {
-                var node = call.ArgumentList.Arguments[0].Expression;
                 var made = GodotInstantiates(node, f.Model, out var its) ? its : f.Model.GetTypeInfo(node).Type;
                 var of = self ? f.Identity : f.Model.GetTypeInfo(ReceiverOf(call)).Type;
                 bool under = !IsGodotBodyNode(made) && !IsGodotBodyNode(of) && !(method.Name == "AddSibling" && IsGodotComponent(of));
@@ -96,7 +95,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (self)
                     f.Entity = true;
-                if (method.Name == "AddChild" && call.ArgumentList.Arguments.Count > 0 && SelfEntity(call.ArgumentList.Arguments[0].Expression, f))
+                if (method.Name == "AddChild" && GodotAddedNode(call, method) is ExpressionSyntax added && SelfEntity(added, f))
                     f.Entity = true;
                 return;
             }
@@ -194,8 +193,27 @@ namespace PurrNet.Cheetah.CSharp
                         return GodotBodyMoved(call, call.ToString(), $"moves `{node}`", nodeType);
                     if (IsGodotBodyNode(receiverType))
                         return GodotBodyMoved(call, call.ToString(), $"puts `{node}` under a body", receiverType);
-                    string moved = SelfEntity(node, code) ? GodotHierarchyEntity(node, null, true) : EntityText(node);
-                    return moved + ".SetParent(" + GodotHierarchyEntity(call, receiver, false) + ", false)";
+                    // C# works out what it's called on first, then the node, then any other argument. SetParent is on the node, so
+                    // each is kept on a line before where one may change what another reads
+                    string under = GodotHierarchyEntity(call, receiver, false);
+                    bool own = SelfEntity(node, code), steady = own || IsGodotSteadyName(node);
+                    var more = call.ArgumentList.Arguments.Select(one => one.Expression).Where(one => one != node && GodotDoes(one)).ToList();
+                    if (!self && !IsGodotSteadyName(receiver) && (GodotDoes(node) || more.Count > 0 || GodotDoes(receiver) && !steady))
+                    {
+                        string kept = FormLocal(receiver, "parent");
+                        ahead.Add("Entity " + kept + " = " + under + ";");
+                        under = kept;
+                    }
+                    string moved = own ? GodotHierarchyEntity(node, null, true) : EntityText(node);
+                    if (!steady && more.Count > 0)
+                    {
+                        string kept = FormLocal(node, "child");
+                        ahead.Add("var " + kept + " = " + moved + ";");
+                        moved = kept;
+                    }
+                    foreach (var one in more)
+                        ahead.Add("_ = " + Expression(one) + ";");
+                    return moved + ".SetParent(" + under + ", false)";
                 }
             }
             return null;

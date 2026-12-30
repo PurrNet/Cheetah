@@ -437,6 +437,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (ChainedStatement(e, depth)) // `a = b = 0;` (Lowerer.Forms.Chained.cs)
                 return;
+            if (CoalesceStatement(e, depth)) // `lanes[Next()] ??= first;` (Lowerer.Maybe.cs)
+                return;
             if (GodotWritten(e, e, depth)) // `=> Other.LinearVelocity = v;` (a statement's is written before: StatementsAsWritten)
                 return;
             if (ArrayAssigned(e, depth))

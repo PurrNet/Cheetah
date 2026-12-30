@@ -819,6 +819,8 @@ namespace PurrNet.Cheetah.CSharp
             e = Strip(e);
             if (NamedByTest(e) is string kept) // (Lowerer.Maybe.cs)
                 return kept;
+            if (chainKept.Count > 0 && chainKept.TryGetValue(e, out var found)) // (Lowerer.Forms.Chained.cs)
+                return found;
             if (IsSimulatedInterface(model.GetTypeInfo(e).Type))
                 return InterfaceEntity(e);
             if (PhysicsEntityText(e) is string physical)

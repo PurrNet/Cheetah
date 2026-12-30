@@ -158,6 +158,12 @@ namespace PurrNet.Cheetah.CSharp
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression) && MakingCall(b.Left, out _) != null
                     && model.GetTypeInfo(b.Left).Type is ITypeSymbol made && Same(made, model.GetTypeInfo(b.Right).Type):
                     return Expression(b.Left);
+                // `Scene.Instantiate() as Box`: the node is said to be one where it's made (Godot.Prefabs, GodotMadeValue)
+                case BinaryExpressionSyntax b when IsGodotHost && b.IsKind(SyntaxKind.AsExpression) && IsGodotInstantiate(Uncast(b.Left), model):
+                    return Expression(b.Left);
+                // `Rare is PackedScene`: whether there is one (Godot.Prefabs)
+                case BinaryExpressionSyntax b when IsGodotHost && b.IsKind(SyntaxKind.IsExpression) && IsPrefabValue(b.Left, model) && IsGodotPackedScene(model.GetTypeInfo(b.Right).Type):
+                    return PrefabSide(b.Left, null) + " != default";
                 // Between classes, one under the other (Identity.Inherit)
                 case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression)) && (GodotShapeTest(b) ?? GodotShapeOf(b) ?? InterfaceAs(b) ?? InheritedAs(b) ?? GodotIsType(b)) is string classed:
                     return classed; // ...and to and from an interface (Identity.Interfaces) or Godot entity type test
@@ -1310,9 +1316,11 @@ namespace PurrNet.Cheetah.CSharp
             if (HasPrefabs && IsPrefabValue(pattern.Expression, model))
             {
                 if (pattern.Pattern is ConstantPatternSyntax none && IsNull(none.Expression))
-                    return PrefabText(pattern.Expression) + " == default";
+                    return PrefabSide(pattern.Expression, none.Expression) + " == default";
                 if (pattern.Pattern is UnaryPatternSyntax not && not.Pattern is ConstantPatternSyntax some && IsNull(some.Expression))
-                    return PrefabText(pattern.Expression) + " != default";
+                    return PrefabSide(pattern.Expression, some.Expression) + " != default";
+                if (GodotSceneTested(pattern) is string scene)
+                    return scene;
             }
             // `target is null`, `target is not null`: whether the reference names an entity
             if (!(Strip(pattern.Expression) is ConditionalAccessExpressionSyntax) && model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol reference && IsReference(reference))
@@ -1392,7 +1400,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             // Two prefabs: whether they are the same one, and against null whether there is one
             if (HasPrefabs && (IsPrefabValue(b.Left, model) || IsPrefabValue(b.Right, model)))
-                return (IsNull(b.Left) ? "default" : Expression(b.Left)) + " " + b.OperatorToken.Text + " " + (IsNull(b.Right) ? "default" : Expression(b.Right));
+                return PrefabSide(b.Left, b.Right) + " " + b.OperatorToken.Text + " " + PrefabSide(b.Right, b.Left);
             // The null guard of a PackedScene only a scene change is given (`if (NextLevel != null)`): the build says where the
             // Inspector sets none (Godot.Scenes). One that code instantiates is a value, tested above (Godot.Prefabs)
             if (IsGodotHost && IsNull(b.Left) != IsNull(b.Right)

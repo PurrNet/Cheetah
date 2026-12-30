@@ -1,0 +1,36 @@
+// What the bake writes of the game's scenes (godot/addons/purr/build)
+namespace GodotScenes
+{
+    prefab Scene_unit   // res://unit.tscn
+    {
+        Transform; Game.Unit; GodotScene { scene = 0 };
+    }
+    prefab Scene_tests__made__post   // res://tests/made/post.tscn
+    {
+        Transform; Game.Unit; GodotScene { scene = 1 };
+    }
+    prefab Scene_tests_x5f__x5f_made_x5f__x5f_post   // res://tests__made__post.tscn
+    {
+        Transform; Game.Unit; GodotScene { scene = 2 };
+    }
+    prefab Scene_coin_x2d_2   // res://coin-2.tscn
+    {
+        Transform; Game.Unit; GodotScene { scene = 3 };
+    }
+    prefab Scene_a_x5f_x2d   // res://a_x2d.tscn
+    {
+        Transform; Game.Unit; GodotScene { scene = 4 };
+    }
+    prefab Scene_player_x   // res://player_x.tscn
+    {
+        Transform; Game.Unit; GodotScene { scene = 5 };
+    }
+    prefab Scene_unit_x2e_scn   // res://unit.scn
+    {
+        Transform; Game.Unit; GodotScene { scene = 6 };
+    }
+    prefab Scene__x5f__xe9____x1d11e_   // res://_é/𝄞.tscn
+    {
+        Transform; Game.Unit; GodotScene { scene = 7 };
+    }
+}

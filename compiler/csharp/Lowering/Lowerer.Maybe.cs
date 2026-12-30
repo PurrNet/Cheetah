@@ -115,16 +115,26 @@ namespace PurrNet.Cheetah.CSharp
         {
             var value = MaybeAccess(maybe);
             var type = model.GetTypeInfo(maybe).Type;
-            if (value == null || value.Read == "default" || !IsReference(type))
+            bool prefab = HasPrefabs && IsPrefabValue(maybe, model);
+            if (value == null || value.Read == "default" || !IsReference(type) && !prefab)
                 return value;
             // (its Transform or its object is the entity itself)
             if (IsEntityObject(type) && LastAsked(maybe).WhenNotNull is MemberBindingExpressionSyntax own && model.GetSymbolInfo(own).Symbol?.Name is "transform" or "gameObject")
                 return value;
-            string there = IsEntityObject(type) ? ObjectThere(maybe, value.Read, true) : TheWorld(maybe) + ".Has<" + TypeText(new Held { Kind = Hold.Reference, Type = (INamedTypeSymbol)type, Entity = maybe }) + ">(" + value.Read + ")";
+            // (what does something to give it, `other?.Pick() ?? spare`, is worked out once: in the test, which names it)
+            string first = "";
+            if (code != null && !Calm(LastAsked(maybe).WhenNotNull))
+            {
+                string name = Fresh(char.ToLowerInvariant(type.Name[0]) + type.Name.Substring(1));
+                code.Taken.Add(name);
+                first = Keeps() + "(" + value.Read + ", out var " + name + ") && ";
+                value.Read = name;
+            }
+            string there = first + (prefab ? value.Read + " != default" : IsEntityObject(type) ? ObjectThere(maybe, value.Read, true) : TheWorld(maybe) + ".Has<" + TypeText(new Held { Kind = Hold.Reference, Type = (INamedTypeSymbol)type, Entity = maybe }) + ">(" + value.Read + ")");
             return new Maybe
             {
                 There = value.There == null ? there : value.There + " && " + there,
-                Missing = value.There != null ? "!(" + value.There + " && " + there + ")" : IsEntityObject(type) ? ObjectThere(maybe, value.Read, false) : "!" + there,
+                Missing = value.There != null || first != "" || prefab ? "!(" + (value.There == null ? "" : value.There + " && ") + there + ")" : IsEntityObject(type) ? ObjectThere(maybe, value.Read, false) : "!" + there,
                 Read = value.Read,
             };
         }
@@ -205,6 +215,8 @@ namespace PurrNet.Cheetah.CSharp
             var owner = symbol.ContainingType;
             if (GodotNodeMember(binding, symbol) is string node)
                 return node;
+            if (GodotLoaded(binding, model) is string path)
+                return GodotLoadedName(path);
             if (code != null && IsReference(model.GetTypeInfo(on).Type) && ReachedMember(binding, symbol) is string reached)
                 return reached;
             if (code != null && IsReference(model.GetTypeInfo(on).Type) && HeldOf(on, code) is Held held)
@@ -271,7 +283,7 @@ namespace PurrNet.Cheetah.CSharp
                 return "default";
             }
             // A reference read through another is the entity that is none where the first names nothing
-            if (IsReference(model.GetTypeInfo(maybe).Type) && MaybeAccess(maybe) is Maybe other)
+            if ((IsReference(model.GetTypeInfo(maybe).Type) || HasPrefabs && IsPrefabValue(maybe, model)) && MaybeAccess(maybe) is Maybe other)
                 return other.There == null ? other.Read : "(" + other.There + " ? " + other.Read + " : default)";
             // A method called for a component the code's own entity may lack: the test is one a method has at its top
             if (code != null && ComponentValue(on, code) is Presence own && First(maybe.WhenNotNull) is MemberBindingExpressionSyntax called
@@ -373,9 +385,15 @@ namespace PurrNet.Cheetah.CSharp
                 Report(a.OperatorToken, "PCS0103", $"`{a.Left}` is never `null` in simulated code. {(IsShared(type) ? $"The {CollectionKind(type)} starts empty, so remove this line." : "Remove this line, or store a `bool` for whether it was set.")}");
                 return "default";
             }
-            if (!AsStatement(a) || !IsPlace(a.Left) || !Calm(a.Left))
+            if (!AsStatement(a) || !IsPlace(a.Left))
             {
                 Report(a.OperatorToken, "PCS0132", $"`??=` must be its own statement: write `{a.Left} ??= ...;` on its own line, then read `{a.Left}`.");
+                return "default";
+            }
+            // (a call that gives data, which a local would copy: any other is kept by CoalesceStatement)
+            if (!Calm(a.Left))
+            {
+                Report(a.OperatorToken, "PCS0132", $"`??=` reads `{a.Left}` and then sets it, and working out where that is does something each time. Write `{FoundFrom(a.Left)}` on a line before, in a local, and use the local here.");
                 return "default";
             }
             string missing = scene ? PrefabText(a.Left) + " == default" : reference ? (Named(a.Left) is Maybe named ? named.There == null ? "false" : named.Missing : null) : Expression(a.Left) + " == null";
@@ -387,6 +405,63 @@ namespace PurrNet.Cheetah.CSharp
             string target = Expression(a.Left);
             // A reference a static keeps is typed (Identity.Statics)
             return "if (" + missing + ") " + target + " = " + (statics.Count > 0 ? StaticReferenceValue(a.Left, Expression(a.Right)) : Expression(a.Right));
+        }
+
+        // `lanes[Next()] ??= first;`, `Nearest().Target ??= other;`: C# works out once where the value goes, from the left, and
+        // both the test and what sets it are of that place. So what finds it is kept in locals first, where that does something
+        bool CoalesceStatement(ExpressionSyntax e, int depth)
+        {
+            if (!(e is AssignmentExpressionSyntax a) || !a.IsKind(SyntaxKind.CoalesceAssignmentExpression) || !AsStatement(a) || !IsPlace(a.Left) || Calm(a.Left))
+                return false;
+            var finds = FoundBy(a.Left).ToList();
+            var kept = new List<ExpressionSyntax>();
+            for (int i = 0; i < finds.Count; i++)
+            {
+                var find = finds[i];
+                // (what only reads is kept where something after it may change what it reads)
+                if (Calm(find) && (finds.Skip(i + 1).All(Calm) || IsSteady(find) || model.GetSymbolInfo(Strip(find)).Symbol is ILocalSymbol or IParameterSymbol { RefKind: RefKind.None }))
+                    continue;
+                bool of = !(find.Parent is ArgumentSyntax);
+                string name = FormLocal(find, of ? "found" : "at");
+                LineOf(depth, find, () => "var " + name + " = " + (of ? EntityText(find) : Expression(find)) + ";");
+                kept.Add(find);
+                chainKept[find] = name;
+                foundOnce.Add(find);
+            }
+            if (kept.Count == 0)
+                return false;
+            ExpressionStatement(e, depth);
+            foreach (var find in kept)
+            {
+                chainKept.Remove(find);
+                foundOnce.Remove(find);
+            }
+            return true;
+        }
+
+        // What a `??=` has kept of its place, while it is written
+        readonly HashSet<ExpressionSyntax> foundOnce = new HashSet<ExpressionSyntax>();
+
+        // What finds a place, in the order C# works it out: the object each part is read from, where that is a reference, and
+        // each index
+        IEnumerable<ExpressionSyntax> FoundBy(ExpressionSyntax place)
+        {
+            switch (Strip(place))
+            {
+                case MemberAccessExpressionSyntax m when !(m.Expression is ThisExpressionSyntax || m.Expression is BaseExpressionSyntax) && !(model.GetSymbolInfo(m.Expression).Symbol is INamedTypeSymbol or INamespaceSymbol):
+                    if (IsReference(model.GetTypeInfo(m.Expression).Type))
+                        yield return Strip(m.Expression);
+                    else
+                        foreach (var find in FoundBy(m.Expression))
+                            yield return find;
+                    break;
+                case ElementAccessExpressionSyntax element:
+                    foreach (var find in FoundBy(element.Expression))
+                        yield return find;
+                    foreach (var argument in element.ArgumentList.Arguments)
+                        yield return argument.Expression;
+                    break;
+            }
         }
 
         // Whether an expression is a statement of its own: its value goes nowhere.
@@ -406,6 +481,9 @@ namespace PurrNet.Cheetah.CSharp
                 && !b.IsKind(SyntaxKind.GreaterThanExpression) && !b.IsKind(SyntaxKind.GreaterThanOrEqualExpression))
                 return null;
             ExpressionSyntax l = Strip(b.Left), r = Strip(b.Right);
+            // (`other?.prefab`: a prefab that may be none, as any other: Identity.Prefabs)
+            if (HasPrefabs && (IsPrefabValue(l, model) || IsPrefabValue(r, model)))
+                return null;
             if ((equal || unequal) && IsNull(l) != IsNull(r))
             {
                 var side = IsNull(r) ? l : r;
@@ -588,8 +666,11 @@ namespace PurrNet.Cheetah.CSharp
         // Whether working `e` out changes nothing and rolls nothing, so that it is the same worked out or not.
         bool Calm(ExpressionSyntax e)
         {
-            foreach (var node in e.DescendantNodesAndSelf())
+            // (what the line before a `??=` has worked out is a local's name here)
+            foreach (var node in e.DescendantNodesAndSelf(at => foundOnce.Count == 0 || !(at is ExpressionSyntax one && foundOnce.Contains(one))))
             {
+                if (foundOnce.Count > 0 && node is ExpressionSyntax kept && foundOnce.Contains(kept))
+                    continue;
                 switch (node)
                 {
                     case AssignmentExpressionSyntax _:

@@ -60,7 +60,11 @@ namespace PurrNet.Cheetah.CSharp
             // ChangeSceneToPacked: `GD.Load<PackedScene>("res://...")` (or ResourceLoader's), a name that is one and nothing else,
             // or a PackedScene field set in the Inspector
             if (GodotLoaded(given, model) is string said)
+            {
+                if (GodotLoadedDoes(given)) // (`Nearest().Known`, whose `Known` is always one scene)
+                    ahead.Add("_ = " + EntityText(((MemberAccessExpressionSyntax)Uncast(given)).Expression) + ";");
                 return GodotScenePath(given, said);
+            }
             if (given is InvocationExpressionSyntax load && model.GetSymbolInfo(load).Symbol is IMethodSymbol loader && loader.Name == "Load"
                 && (loader.ContainingType?.Name == "GD" || loader.ContainingType?.Name == "ResourceLoader") && IsGodot(loader.ContainingType)
                 && load.ArgumentList.Arguments.Count >= 1 && model.GetConstantValue(load.ArgumentList.Arguments[0].Expression) is { HasValue: true, Value: string loaded })
