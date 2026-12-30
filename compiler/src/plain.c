@@ -25,7 +25,7 @@ static bool make_type(program *prog, const type t, const making *outer)
     if (t.decl->is_box) return make_type(prog, t.decl->fields.items[0].type, outer);
     switch (t.kind) {
     case TY_STRUCT: return t.decl->is_shared && !t.decl->is_object ? true : make(prog, t.decl->is_object ? t.decl->value_of : t.decl, outer);
-    case TY_LIST: case TY_MAP: case TY_ARRAY: return make(prog, t.decl, outer);
+    case TY_LIST: case TY_MAP: case TY_SET: case TY_ARRAY: return make(prog, t.decl, outer);
     default: return true;
     }
 }
@@ -55,6 +55,11 @@ static bool for_engine;
 static bool make(program *prog, decl *d, const making *outer)
 {
     if (d->plain_made) return true;
+    if (d->placement_of) { // The same component's, on this machine alone
+        if (!make(prog, d->placement_of, outer)) return false;
+        d->plain = d->placement_of->plain;
+        return d->plain_made = true;
+    }
     for (const making *m = outer; m; m = m->outer) if (m->d == d) return false;
     const making here = {d, outer};
     const bool written = d->kind != DECL_LIST && d->kind != DECL_MAP && d->kind != DECL_ARRAY && !d->optional_of;

@@ -827,6 +827,7 @@ void purr_stores_beside(purr_store *to, const purr_store *from, purr_store *loca
     for (uint32_t s = 0; s < count; s++) {
         to[s].local = &local[s];
         to[s].heard = NULL;
+        to[s].between = NULL;
         if (to[s].chunks) to[s].wcols = blank_columns(&local[s], descs[s]->total_cols, to[s].chunks);
     }
 }
@@ -995,6 +996,32 @@ bool purr_store_lent_check(purr_store *own, const purr_store *match, const purr_
     }
     if (!gone && idle * 2u > own->lent_count) lent_again(own, 1u, false); // (Those of lists that were made and went as a frame ran)
     return lent_move(own, gone);
+}
+
+void purr_stores_between(purr_store *stores, const purr_store_desc *const *descs, const uint32_t count)
+{
+    for (uint32_t s = 0; s < count; s++) stores[s].between = descs[s];
+}
+
+uint32_t purr_store_shown_elsewhere(const purr_store *st, const uint32_t id)
+{
+    if (id & PURR_STORE_PAST) return 0u;
+    if (id & PURR_STORE_LOCAL) return st->local ? id : 0u;
+    if (id & PURR_STORE_HEARD) return st->heard ? id : 0u;
+    const purr_store_desc *const desc = st->between;
+    if (!desc) return purr_confirmed_stores ? id : 0u;
+    const purr_store *const from = id & PURR_STORE_CONFIRMED ? confirmed_beside(st) : st;
+    const uint32_t at = id & ~PURR_STORE_ELSEWHERE;
+    if (!from || !purr_store_is_alive(from, desc, at)) return 0u;
+    if (!st->local || !st->local->lent_count) return id;
+    const purr_store_lent *const one = &st->local->lent[lent_at(st->local, id)]; // (Its place may have another by now)
+    return !one->id || one->unread || one->made == made_when(from, desc, at) ? id : 0u;
+}
+
+bool purr_store_writes(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+{
+    if (!st->local) return id && !(id & PURR_STORE_ELSEWHERE);
+    return id & PURR_STORE_LOCAL && made_when(st->local, desc, id) != PURR_STORE_FIXED;
 }
 
 bool purr_store_lent_heard(purr_store *st, const purr_store_desc *desc)

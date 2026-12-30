@@ -1333,6 +1333,17 @@ static void gen_let_go_check(const gen *g, sb *o, const bool heard, const char *
     sb_printf(o, "%s    }\n%s}\n", pad, pad);
 }
 
+static void gen_local_lent(gen *g)
+{
+    if (!keeps_theirs(g->prog)) return;
+    sb *o = &g->c;
+    sb_put(o, "void purr_local_lent(purr_local *local, const purr_world *w, const purr_world *verified)\n{\n"
+              "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const own = purr_world_heaps[PURR_IN_LOCAL];\n"
+              "    purr_text_use(NULL, &local->heap);\n");
+    gen_let_go_check(g, o, false, "local", "    ");
+    sb_put(o, "    purr_text_use(match, own);\n}\n\n");
+}
+
 // What the match has of the game's constants (objects_constants.inc): made as it starts, and as a world comes that has none, from
 // before the game's code had such a constant. And what this machine's own code reads with no match, or in a match's event
 static void gen_constant_objects(gen *g)
@@ -1355,7 +1366,9 @@ static void gen_constant_objects(gen *g)
     sb_printf(o, ";\n    purr_own_%s(&purr_made, PURR_IN_LOCAL);\n    purr_scratch_reset(purr_mark);\n}\n\n", name);
     sb_printf(o, "PURR_HELPER void purr_local_constants_start(purr_local *l)\n{\n    purr_store *const stores = purr_active_stores;\n"
                  "    purr_store beside[%d];\n    purr_stores_beside(beside, NULL, l->purr_stores, purr_store_descs, %du);\n    purr_stores_use(beside);\n"
-                 "    purr_constants_beside();\n    purr_stores_use(stores);\n}\n\n", stores, stores);
+                 "    for (uint32_t i = 0; i < %du; i++) l->purr_stores[i].now = PURR_STORE_FIXED;\n"
+                 "    purr_constants_beside();\n"
+                 "    for (uint32_t i = 0; i < %du; i++) l->purr_stores[i].now = 0u;\n    purr_stores_use(stores);\n}\n\n", stores, stores, stores, stores);
     sb_printf(o, "PURR_HELPER void purr_constants_alone(purr_stores_alone *alone)\n{\n    purr_constants_beside();\n    alone->stores[%d] = alone->local[%d];\n}\n\n", s, s);
 }
 
@@ -1386,8 +1399,7 @@ static void gen_shared_rebuild_refs(gen *g, const bool local)
     }
     const decl *const fixed = prog->object_constants;
     if (fixed) {
-        sb_printf(o, "    const bool purr_fixed = purr_store_is_alive(&w->purr_stores[%du], &purr_store_desc_%s, 1u);\n"
-                     "    if (purr_fixed && !purr_store_add_ref_checked(&w->purr_stores[%du], &purr_store_desc_%s, 1u)) return false;\n",
+        sb_printf(o, "    if (purr_store_is_alive(&w->purr_stores[%du], &purr_store_desc_%s, 1u)\n        && !purr_store_add_ref_checked(&w->purr_stores[%du], &purr_store_desc_%s, 1u)) return false;\n",
                   fixed->shared_index, type_cname(fixed), fixed->shared_index, type_cname(fixed));
     }
     // Singletons
@@ -1518,19 +1530,25 @@ static void gen_shared_rebuild_refs(gen *g, const bool local)
         }
         sb_put(o, "      }\n    }\n");
     }
-    if (fixed) sb_printf(o, "    if (!purr_fixed) purr_%sconstants_start(w);\n", side);
     sb_put(o, "    return true;\n}\n\n");
-    // Another world can be the one in use: what a scene is prepared in, whose copies are unpacked beside it as it goes
-    sb_printf(o, "static bool purr_rebuild_%srefs(%s *w)\n{\n    purr_store *const stores = purr_active_stores;\n", local ? "local_" : "store_", world);
-    if (prog->uses_heap) sb_printf(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const local = purr_world_heaps[PURR_IN_LOCAL];\n"
-                                      "    purr_text_use(%s);\n", local ? "NULL, &w->heap" : "&w->heap, NULL");
-    if (!local) {
-        sb_put(o, "    purr_stores_use(w->purr_stores);\n");
-        gen_store_clock(g, o, "    ");
+    // Another world can be the one in use: what a scene is prepared in, whose copies are unpacked beside it as it goes. And
+    // its constants, for one that comes from a build that had none, or others (platform's migrate.c)
+    for (int again = 0; again < (fixed ? 2 : 1); again++) {
+        if (again) sb_printf(o, "static bool purr_%sconstants_again(%s *w)\n{\n    if (purr_store_is_alive(&w->purr_stores[%du], &purr_store_desc_%s, 1u)) return true;\n",
+                             side, world, fixed->shared_index, type_cname(fixed));
+        else sb_printf(o, "static bool purr_rebuild_%srefs(%s *w)\n{\n", local ? "local_" : "store_", world);
+        sb_put(o, "    purr_store *const stores = purr_active_stores;\n");
+        if (prog->uses_heap) sb_printf(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const local = purr_world_heaps[PURR_IN_LOCAL];\n"
+                                          "    purr_text_use(%s);\n", local ? "NULL, &w->heap" : "&w->heap, NULL");
+        if (!local) {
+            sb_put(o, "    purr_stores_use(w->purr_stores);\n");
+            gen_store_clock(g, o, "    ");
+        }
+        if (again) sb_printf(o, "    purr_%sconstants_start(w);\n    purr_stores_use(stores);\n", side);
+        else sb_printf(o, "    const bool ok = purr_count_%srefs(w);\n    purr_stores_use(stores);\n", local ? "local_" : "store_");
+        if (prog->uses_heap) sb_put(o, "    purr_text_use(match, local);\n");
+        sb_printf(o, "    return %s;\n}\n\n", again ? "true" : "ok");
     }
-    sb_printf(o, "    const bool ok = purr_count_%srefs(w);\n    purr_stores_use(stores);\n", local ? "local_" : "store_");
-    if (prog->uses_heap) sb_put(o, "    purr_text_use(match, local);\n");
-    sb_put(o, "    return ok;\n}\n\n");
 }
 
 // The text and lists of a world's objects, the match's or the local state's

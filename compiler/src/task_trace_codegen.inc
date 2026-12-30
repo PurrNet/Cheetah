@@ -309,7 +309,7 @@ static void gen_task_trace(gen *g)
                 sb_put(o, "    }\n");
             }
         }
-        for (int i = 0; !local && i < p->shared_structs.count; i++) {
+        for (int i = 0; (!local || p->local_objects) && i < p->shared_structs.count; i++) { // (This machine's has its own of them)
             const decl *d = p->shared_structs.items[i];
             const char *name = type_cname(d);
             bool any = false;

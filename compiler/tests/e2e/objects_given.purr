@@ -1,0 +1,133 @@
+// Objects another program reads and writes as values: this machine's own, two places of which have the same, and the match's that
+// it keeps. A place that has an object keeps it when that program writes, and shows what's said of it wherever else it is
+struct Row
+{
+    int count;
+    string name;
+    List<int> marks;
+}
+
+const List<int> PATH = [1, 2, 3];
+
+singleton Bag
+{
+    int ticks;
+    List<Row> rows;
+    Row? best;
+    Map<string, Row> named;
+}
+
+component Unit
+{
+    int hp;
+    Row row;
+    local Row mine;
+    local Row? pick;
+}
+
+struct Slot
+{
+    int at;
+    Row? row;
+    string tag;
+    List<int> more;
+}
+
+local singleton Seen
+{
+    int n;
+    Row last;
+    Row twin;
+    Row? pick;
+    Row? none;
+    List<Row> kept;
+    Row? alias;
+    Map<string, Row> named;
+    Slot slot;
+    Slot? maybe;
+    List<Slot> slots;
+    Row[2] pair;
+    List<int> path;
+    List<int> nums;
+    string text;
+    bool ready;
+    Row? gone;
+}
+
+// What a view sees of them after the other program wrote
+local singleton Found
+{
+    int last;
+    int twin;
+    int alias;
+    int kept;
+    int named;
+    int slots;
+    int pair;
+    int path;
+    int fixed;
+    int mine;
+    int best;
+}
+
+[Tick]
+system Fill(mut Bag bag)
+{
+    bag.ticks += 1;
+    if (bag.rows.count > 0) return;
+    Row first = Row { count = 1, name = "first of the rows", marks = [1] };
+    bag.rows.Add(first);
+    bag.rows.Add(Row { count = 2, name = "second", marks = [2, 2] });
+    bag.rows.Add(Row { count = 3, name = "third" });
+    bag.best = first;
+    bag.named["one"] = first;
+    Spawn(Unit { hp = 5, row = first });
+}
+
+view Look(mut Seen seen, mut Found found, Bag bag)
+{
+    if (!seen.ready)
+    {
+        seen.ready = true;
+        seen.last = Row { count = 10, name = "last of its own", marks = [7, 8] };
+        seen.twin = seen.last;
+        seen.pick = bag.rows[0];
+        seen.gone = bag.rows[2];
+        Row a = Row { count = 20, name = "a" };
+        Row b = Row { count = 21, name = "b" };
+        Row c = Row { count = 22, name = "c" };
+        seen.kept = [a, b, c, bag.rows[1]];
+        seen.alias = b;
+        seen.named["b"] = b;
+        seen.named["d"] = Row { count = 23, name = "d" };
+        seen.slot = Slot { at = 1, row = c, tag = "a tag that is longer than in place", more = [6, 7] };
+        seen.maybe = Slot { at = 4, row = b, tag = "another tag that is longer than that", more = [8] };
+        seen.slots = [Slot { at = 2, row = a, tag = "the first of them, with a long tag" }, Slot { at = 3 }];
+        seen.pair[0] = a;
+        seen.path = PATH;
+        seen.nums = [4, 5];
+        seen.text = "a text longer than what is kept in place";
+    }
+    found.last = seen.last.count * 100 + seen.last.marks.count;
+    found.twin = seen.twin.count * 100 + seen.twin.marks.count;
+    found.alias = seen.alias!.count;
+    found.kept = 0;
+    foreach (var one in seen.kept) found.kept = found.kept * 100 + one.count;
+    found.named = 0;
+    foreach (var one in seen.named) found.named = found.named * 100 + one.value.count;
+    found.slots = seen.slots.count * 100;
+    if (seen.slots.count > 0 && seen.slots[0].row != null) found.slots += seen.slots[0].row!.count;
+    found.pair = seen.pair[0].count * 100 + seen.pair[1].count;
+    found.path = seen.path.count;
+    found.fixed = PATH.count;
+    found.best = bag.best!.count * 100 + bag.best!.marks.count;
+}
+
+view Own(mut Unit unit, mut Found found)
+{
+    if (unit.pick == null) unit.pick = unit.row;
+    found.mine = unit.mine.count;
+}
+
+scene Main;
+// plain values:

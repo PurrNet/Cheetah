@@ -18,6 +18,8 @@ PURR_TEST(objects_workers)
     PURR_CHECK(local.Land.given == 2 * 100 + 8); // What it was given is as it was
     PURR_CHECK(local.Land.raised == 101 * 10 + 1);
     PURR_CHECK(local.Land.none == 1);
+    for (int i = 0; i < 20 && !local.Loads.total; i++) purr_frame(&world, NULL, 1, NULL, NULL, 1, &local, &views);
+    PURR_CHECK(local.Loads.total == 10 * 100 + 14);
     PURR_CHECK(purr_world_hash(&world) == hash);
     purr_local_free(&local);
     purr_world_free(&world);

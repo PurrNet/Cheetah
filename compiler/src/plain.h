@@ -17,6 +17,9 @@
 // (field.plain_left)
 void plain_settle(program *prog, bool engine);
 
+// The one of `d` that has the functions of its plain value: a component's, for the same one on this machine alone
+static inline const decl *plain_owner(const decl *d) { return d->placement_of ? d->placement_of : d; }
+
 // `d` as another program has it
 static inline const decl *plain_decl(const decl *d) { return d->plain ? d->plain : d; }
 type plain_type(type t);

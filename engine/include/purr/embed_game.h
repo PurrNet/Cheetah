@@ -222,6 +222,11 @@ void purr_packet_begin(purr_packet *p);
 void purr_packet_begin_kept(purr_packet *p, uint64_t build);
 // `size` more bytes at the end, zeroed, from an 8-byte boundary when `align8`: where they go.
 uint8_t *purr_packet_grow(purr_packet *p, uint32_t size, bool align8);
+// Another program gave a list of `count` elements where there were `had`: which of those each is, in `at`, or -1 for one that's
+// new. One as it was, by `same` (element `i` of what there was, and `n` of what's given), is itself wherever it is now; one that's
+// not is the one that was after the one before it, or before the one after it, where that's none of the others.
+typedef bool (*purr_embed_same_fn)(const void *of, int32_t i, int32_t n);
+void purr_embed_pairs(int32_t *at, int32_t count, int32_t had, purr_embed_same_fn same, const void *of);
 // A section of `count` values of `stride` bytes, and for components their rows, at the end: where its values go.
 // As for entity rows, fill every row index and value before publishing. Only padding is cleared.
 uint8_t *purr_packet_section(purr_packet *p, purr_packet_kind kind, uint32_t type, uint32_t count, uint32_t stride,
@@ -655,6 +660,10 @@ typedef struct purr_embed_game {
     const purr_embed_field *accumulates;
     // Adds who is in the match in `world` to `out`: the PurrEmbedPlayers every game built for another program has
     void (*players)(const void *world, purr_player_set *out);
+    // The match this machine's state is beside (NULL: none) and the one the server has confirmed, for the next call of
+    // write_local, write_local_field or read_local_field: that state can have objects of the match's (purr/store.h). NULL
+    // for a game where it has none.
+    void (*beside)(const void *world, const void *verified);
 } purr_embed_game;
 
 // The schema another program binds a game by, as JSON: the layout's types with their fields' offsets, what each

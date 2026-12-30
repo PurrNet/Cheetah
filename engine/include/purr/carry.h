@@ -51,6 +51,9 @@ typedef struct purr_carry_api {
     uint32_t (*size)(purr_carry *c);
     // ...and those bytes into `bytes` (NULL: not wanted), and everything let go of
     void (*end)(purr_carry *c, void *bytes);
+    // Local state being carried, whose places can have objects of the match's: that match's heaps, packed, for this thread
+    // until `end`. What a handle of the match's names is read there while something is copied. False: not heaps.
+    bool (*beside)(purr_carry *c, const void *heaps, uint32_t size);
 } purr_carry_api;
 
 extern const purr_carry_api purr_carry_heaps;

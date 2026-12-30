@@ -58,7 +58,7 @@ static void gen_inspect_apply(gen *g)
         const char *cname = type_cname(d);
         if (d->plain) {
             sb_printf(o, "    case %d: { // " STR_FMT "\n        %s v;\n        if (!purr_load_%s(w, target, &v)) return;\n"
-                         "        uint8_t *const at = purr_plain_at_%s(w, &v, offset);\n        if (at) memcpy(at, bytes, size);\n"
+                         "        uint8_t *const at = purr_plain_at_%s(w->purr_stores, &v, offset);\n        if (at) memcpy(at, bytes, size);\n"
                          "        purr_store_%s(w, target, &v);\n        return;\n    }\n",
                       layout_index(&types, d), STR_ARG(d->qualified), cname, cname, cname, cname);
             continue;
@@ -72,7 +72,7 @@ static void gen_inspect_apply(gen *g)
         if (d->is_local || layout_index(&types, d) < 0) continue;
         if (d->plain) {
             const char *cname = type_cname(d);
-            sb_printf(o, "    case %d: { // " STR_FMT "\n        uint8_t *const at = purr_entity_is_null(target) ? purr_plain_at_%s(w, &w->%s, offset) : NULL;\n"
+            sb_printf(o, "    case %d: { // " STR_FMT "\n        uint8_t *const at = purr_entity_is_null(target) ? purr_plain_at_%s(w->purr_stores, &w->%s, offset) : NULL;\n"
                          "        if (at) memcpy(at, bytes, size);\n        return;\n    }\n",
                       layout_index(&types, d), STR_ARG(d->qualified), cname, cname);
             continue;
@@ -120,8 +120,16 @@ static void gen_inspect(gen *g)
 
     // The local world's packet: its entities, their components, and its singletons (the match's singletons' local
     // fields among them)
-    sb_put(o, "static void purr_inspect_local(const purr_local *l, purr_packet *out)\n{\n    purr_packet_begin(out);\n");
-    if (world_heap(prog, true)) sb_put(o, "    purr_text_use(NULL, (purr_heaps *)(uintptr_t)&l->heap);\n");
+    // ...read where it has objects of the match's in the match it's beside, `w`
+    sb_printf(o, "static void purr_inspect_local(%sconst purr_local *l, purr_packet *out)\n{\n    purr_packet_begin(out);\n",
+              prog->local_objects ? "const purr_world *w, " : "");
+    if (world_heap(prog, true)) sb_printf(o, "    purr_text_use(%s, (purr_heaps *)(uintptr_t)&l->heap);\n",
+                                          prog->local_objects && world_heap(prog, false) ? "w ? (purr_heaps *)(uintptr_t)&w->heap : NULL" : "NULL");
+    if (prog->local_objects) sb_printf(o, "    purr_store beside[%d];\n    purr_stores_with(beside, w ? w->purr_stores : NULL, (purr_local *)(uintptr_t)l);\n"
+                                          "    purr_stores_between(beside, purr_store_descs, %du);\n", prog->shared_structs.count, prog->shared_structs.count);
+    const bool confirms = prog->local_objects && confirms_objects(g); // It's shown one world, for what a view kept of the confirmed one too
+    if (confirms) sb_put(o, "    purr_stores_use_confirmed(w ? w->purr_stores : NULL);\n");
+    if (confirms && world_heap(prog, false)) sb_put(o, "    purr_text_use_verified(w ? &w->heap : NULL);\n");
     sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n    uint32_t n = 0;\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (!arch_local(g, a)) continue;
@@ -164,12 +172,13 @@ static void gen_inspect(gen *g)
         sb_printf(o, "        memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON, %du, 1, (uint32_t)sizeof %s, NULL), &%s, sizeof %s);\n    }\n",
                   layout_index(&types, d), made, made, made);
     }
+    if (prog->local_objects) sb_put(o, "    purr_stores_use(w ? (purr_store *)(uintptr_t)w->purr_stores : NULL);\n");
     sb_printf(o, "    purr_scratch_reset(mark);\n    purr_packet_end(out, 0x%016llXull, false, 0, 0, 1.0f, n);\n}\n\n",
               (unsigned long long)g->game_hash);
 
-    sb_put(o, "static void purr_inspect_view(const void *world, const void *local_state, purr_packet *match, purr_packet *local)\n{\n"
-              "    purr_inspect_match(world, NULL, 1.0f, local_state, 0u, match);\n"
-              "    purr_inspect_local(local_state, local);\n}\n\n");
+    sb_printf(o, "static void purr_inspect_view(const void *world, const void *local_state, purr_packet *match, purr_packet *local)\n{\n"
+                 "    purr_inspect_match(world, NULL, 1.0f, local_state, 0u, match);\n"
+                 "    purr_inspect_local(%slocal_state, local);\n}\n\n", prog->local_objects ? "world, " : "");
 
     // A change of the match's, to the server
     const char *name = type_cname(set);
@@ -190,11 +199,21 @@ static void gen_inspect(gen *g)
               "    purr_local *l = local_state;\n    (void)l;\n    (void)target;\n"
               "    if (!purr_inspect_writable(&");
     sb_put(o, plain_layout(prog));
-    sb_put(o, ", &purr_game_shapes, type, offset, bytes, size)) return false;\n    switch (type) {\n");
+    sb_put(o, ", &purr_game_shapes, type, offset, bytes, size)) return false;\n");
+    if (prog->local_objects) sb_printf(o, "    purr_store beside[%d];\n    purr_stores_beside(beside, NULL, l->purr_stores, purr_store_descs, %du);\n    (void)beside;\n",
+                                       prog->shared_structs.count, prog->shared_structs.count);
+    sb_put(o, "    switch (type) {\n");
     for (int c = 0; c < prog->components.count; c++) {
         const decl *d = prog->components.items[c];
         if (!d->is_local || layout_index(&types, d) < 0) continue;
         const char *cname = type_cname(d);
+        if (d->plain) {
+            sb_printf(o, "    case %d: { // " STR_FMT "\n        %s v;\n        if (!purr_load_%s(l, target, &v)) return false;\n"
+                         "        uint8_t *const at = purr_plain_at_%s(beside, &v, offset);\n        if (!at) return false;\n"
+                         "        memcpy(at, bytes, size);\n        return purr_store_%s(l, target, &v);\n    }\n",
+                      layout_index(&types, d), STR_ARG(d->qualified), cname, cname, type_cname(plain_owner(d)), cname);
+            continue;
+        }
         sb_printf(o, "    case %d: { // " STR_FMT "\n        %s v;\n        if (!purr_load_%s(l, target, &v)) return false;\n"
                      "        memcpy((uint8_t *)&v + offset, bytes, size);\n        return purr_store_%s(l, target, &v);\n    }\n",
                   layout_index(&types, d), STR_ARG(d->qualified), cname, cname, cname);
@@ -203,6 +222,13 @@ static void gen_inspect(gen *g)
         const decl *part = prog->local_parts.items[i];
         if (part->kind != DECL_COMPONENT || !part->part_of || layout_index(&types, part) < 0) continue;
         const char *owner = type_cname(part->part_of), *pname = type_cname(part);
+        if (part->plain) {
+            sb_printf(o, "    case %d: { // " STR_FMT "'s local fields\n        if (purr_entity_is_null(target)) return false;\n"
+                         "        %s v = purr_get_%s_local(l, target);\n        uint8_t *const at = purr_plain_at_%s(beside, &v, offset);\n"
+                         "        if (!at) return false;\n        memcpy(at, bytes, size);\n        purr_set_%s_local(l, target, v);\n        return true;\n    }\n",
+                      layout_index(&types, part), STR_ARG(part->part_of->qualified), pname, owner, pname, owner);
+            continue;
+        }
         sb_printf(o, "    case %d: { // " STR_FMT "'s local fields\n        if (purr_entity_is_null(target)) return false;\n"
                      "        %s v = purr_get_%s_local(l, target);\n        memcpy((uint8_t *)&v + offset, bytes, size);\n"
                      "        purr_set_%s_local(l, target, v);\n        return true;\n    }\n",
@@ -211,6 +237,12 @@ static void gen_inspect(gen *g)
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
         if (!d->is_local || layout_index(&types, d) < 0) continue;
+        if (d->plain) {
+            sb_printf(o, "    case %d: { // " STR_FMT "\n        uint8_t *const at = purr_entity_is_null(target) ? purr_plain_at_%s(beside, &l->%s, offset) : NULL;\n"
+                         "        if (at) memcpy(at, bytes, size);\n        return at != NULL;\n    }\n",
+                      layout_index(&types, d), STR_ARG(d->qualified), type_cname(d), type_cname(d));
+            continue;
+        }
         sb_printf(o, "    case %d: // " STR_FMT "\n        if (!purr_entity_is_null(target)) return false;\n"
                      "        memcpy((uint8_t *)&l->%s + offset, bytes, size);\n        return true;\n",
                   layout_index(&types, d), STR_ARG(d->qualified), type_cname(d));

@@ -48,6 +48,9 @@ event(Spawned) Open(mut Shop s)
         s.gems.Add(Gem { name = $"gem {i}", count = i, marks = ["a", "b"], item = Item { count = i * 10 } });
         s.owned.Add(i + 5);
     }
+    s.coins.Add(Coin { name = "a coin whose name is in a block of its own", count = 3, marks = ["x", "a mark that is in one too"] });
+    s.gems.Add(Gem { name = "a gem whose name is in a block of its own", count = 3, marks = ["a", "a mark that is in one too"] });
+    s.byCoin["long"] = s.coins[3];
     s.owned.Add(8);
     s.lent = [5, 6, 7, 8];
     s.left = [1, 2, 3];
@@ -89,6 +92,58 @@ string Stone(Gem c)
     return $"{c.name} {int(c.count)} {c.marks.count} {c.marks[0]}{c.marks[1]} {int(c.item.count)}";
 }
 
+// This machine's own state, whose places have objects of its own and of the match's
+view Keep(mut Shop s, mut Mine m)
+{
+    if (s.noted == null)
+    {
+        s.noted = s.rows[s.number % 3];
+        s.seen = [s.best, RowOf(s.number, Mood.Cross), s.best];
+        s.seen.Add(s.seen[1]);
+    }
+    s.seen[1].count += 1;
+    if (s.number != 1) return;
+    if (m.turns == 0)
+    {
+        m.own = RowOf(2000, Mood.Calm);
+        m.same = m.own;
+        m.theirs = s.found;
+        m.rows = [m.own, s.best, RowOf(2001, Mood.Cross)];
+        m.rows[2].near.Add(m.own);
+        m.own.near.Add(m.rows[2]); // Each names the other
+        m.own.near.Add(s.best);
+        m.named["own"] = m.rows[2];
+        m.named["theirs"] = s.rows[0];
+        m.steps = STEPS;
+        m.counted = [1];
+        Pay(m, s);
+    }
+    m.turns += 1;
+    m.same.count += 2;
+    m.same.notes.Add($"look {int(m.turns)}");
+    m.named["own"].item.count += 1;
+    m.counted.Add(int(m.turns));
+}
+
+view TellMine(Mine m)
+{
+    Say($"mine at {int(m.turns)}: {Line(m.own)}; {Line(m.same)}; {m.nobody == null}");
+    if (m.theirs is Row one) Say($"  theirs {Line(one)}");
+    if (m.left is Row left) Say($"  left {Line(left)}");
+    foreach (var r in m.rows)
+    {
+        Say($"  {Line(r)}");
+        foreach (var n in r.near) Say($"    near {Line(n)}");
+    }
+    foreach (var e in m.named) Say($"  by {e.key}: {Line(e.value)}");
+    Say($"  {Money(m.coin)}; {Money(m.twin)}");
+    if (m.lent is Coin lent) Say($"  lent {Money(lent)}");
+    foreach (var c in m.purse) Say($"  {Money(c)}");
+    Say($"  {Stone(m.gem)}");
+    foreach (var c in m.gems) Say($"  {Stone(c)}");
+    Say($"  {m.steps.count} {m.steps[2]} {m.counted.count} {m.counted[m.counted.count - 1]} {Steps()}");
+}
+
 view Tell(Shop s, Turns t)
 {
     Say($"shop {s.number} at {t.turn}, {s.rows.count} rows, {Added(s)}");
@@ -109,6 +164,8 @@ view Tell(Shop s, Turns t)
     foreach (var e in s.byCoin) Say($"  {e.key}: {Money(e.value)}");
     foreach (var c in s.gems) Say($"  {Stone(c)}");
     Say($"  gem {Stone(s.gem)}");
+    if (s.noted is Row noted) Say($"  noted {Line(noted)}");
+    foreach (var r in s.seen) Say($"  seen {Line(r)}");
     Say($"  tied {int(s.knot.number)} {s.knot.ends.count} {int(s.tied.number)} {s.tied.ends.count}");
     Say($"  {s.owned.count} {s.owned[3]} {s.lent.count} {s.lent[3]} {s.left.count} {s.left[2]} {s.right.count} {s.right[2]}");
 }

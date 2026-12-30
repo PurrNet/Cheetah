@@ -74,6 +74,32 @@ component Shop
     Knot knot;
     Knot tied;
     Row old; // The next build has none
+    local Row? noted; // The match's, by this machine
+    local List<Row> seen;
+}
+
+const List<int> STEPS = [1, 2, 3];
+
+// What this machine keeps alone: objects of its own, some in two places, the match's, and a constant's
+local singleton Mine
+{
+    int turns;
+    Row own;
+    Row same;
+    Row? theirs;
+    Row? left; // The match's, which it lets go of as the next build has no place for it
+    Row? nobody;
+    List<Row> rows;
+    Map<string, Row> named;
+    Coin coin; // Its own, then the match's
+    Coin twin;
+    Coin? lent;
+    List<Coin> purse;
+    Gem gem;
+    List<Gem> gems;
+    List<int> steps;
+    List<int> counted;
+    string gone;
 }
 
 string Named(Mood m)
@@ -97,6 +123,7 @@ void Share(mut Shop s)
     s.byCoin["two"].marks.Clear();
     s.byCoin["two"].marks.Add("x");
     s.byCoin["one"].marks.Add("y");
+    s.coins.Add(s.coins[0]); // One coin twice in a list, which is a plain value too in the next build
     s.lent = s.owned;
     s.lent[3] = 8;
     s.rows[0].dropped = s.rows[1].dropped;
@@ -109,9 +136,28 @@ void Share(mut Shop s)
     s.old = RowOf(1000, Mood.Calm);
 }
 
+// Two places of this machine's that have one coin, which are two in the next build
+void Pay(mut Mine m, Shop s)
+{
+    m.coin = Coin { name = "a coin of this machine's own", count = 5, marks = ["own", "coin"], item = Item { count = 50 } };
+    m.twin = m.coin;
+    m.twin.count = 6;
+    m.lent = s.byCoin["two"];
+    m.purse = [m.coin, s.coins[2]];
+    m.gem = Gem { name = "a gem of its own", count = 7, marks = ["a", "gem"], item = Item { count = 70 } };
+    m.gems = [m.gem, s.gems[2]];
+    m.left = s.old;
+    m.gone = "what this machine kept, which the next build has no place for";
+}
+
+string Steps()
+{
+    return $"{STEPS.count == 3}";
+}
+
 string Added(Shop s)
 {
     return "9 5 4 4 7";
 }
 
-// plain values: Slot
+// plain values: Slot,Gem

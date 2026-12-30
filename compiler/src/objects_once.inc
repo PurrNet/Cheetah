@@ -265,6 +265,7 @@ static void once_find(gen *g, const expr *field, const bool writes, const char *
     sb_put(o, ");\n");
     if (writes) line(g, o, "%s *%s = NULL;", ct, w);
     line(g, o, "(void)%s;", r);
+    if (writes) line(g, o, "(void)%s;", w); // (What it writes can be by way of an object the loop finds itself)
     vec_push(g->once, ((once_place){key, r, w, d, field->field, g->routine, g->code, g->frame, g->par_loop, g->rows_task}));
 }
 

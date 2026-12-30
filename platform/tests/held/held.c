@@ -168,9 +168,11 @@ PURR_TEST(held_goes_on_in_a_build_whose_elements_changed)
     PURR_REQUIRE(purr_world_unpack(&world, bytes, size));
     free(bytes);
     free(again);
-    bytes = carried(from, &from->local, &now->local, parts[2], sizes[2], &size);
-    PURR_REQUIRE(bytes != NULL && purr_local_unpack(&local, bytes, size));
-    free(bytes);
+    void *mine = NULL;
+    purr_migration m;
+    if (!purr_migrate_local(from, parts[2], sizes[2], parts[1], sizes[1], now, &mine, &size, &m)) printf("refused: %s\n", m.failed);
+    PURR_REQUIRE(mine != NULL && purr_local_unpack(&local, mine, size));
+    free(mine);
     PURR_CHECK(nothing_left());
 
     tell();

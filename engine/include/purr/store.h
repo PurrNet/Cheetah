@@ -95,6 +95,7 @@ typedef struct purr_store {
     uint32_t was_room;
     struct purr_store *local;  // In what this machine's own code is given for the match's (purr_stores_beside): its own store
     const struct purr_store *heard; // ...and the one with the objects of the events being delivered
+    const purr_store_desc *between; // ...and in what's read between two frames, the type: some it keeps may be gone since the last
     // In this machine's own: the match's objects its places refer to, by their hash, and how many there are
     purr_store_lent *lent;
     uint32_t lent_count, lent_room;
@@ -235,6 +236,24 @@ static inline bool purr_store_let_go(const purr_store *own, uint32_t *id)
     if (to) *id = to;
     return to != 0u;
 }
+
+// Another program that's given values where the game has objects (purrc's plain.h). What a place that says `id` shows it: 0,
+// an empty object, for one of the match's that isn't there to read. A frame's places were checked as it started; for what
+// that program reads or writes between two frames, purr_stores_between says so of the stores in use.
+uint32_t purr_store_shown_elsewhere(const purr_store *st, uint32_t id);
+void purr_stores_between(purr_store *stores, const purr_store_desc *const *descs, uint32_t count);
+
+static inline uint32_t purr_store_shown(const purr_store *st, const uint32_t id)
+{
+    if (__builtin_expect(!(id & PURR_STORE_ELSEWHERE) && !st->between, 1)) return id <= st->count ? id : 0u;
+    return purr_store_shown_elsewhere(st, id);
+}
+
+// Whether what that program says of the object is put in the object itself: in the match, any; in this machine's own state,
+// those of its own that aren't its copies of the game's constants, which say they were made at PURR_STORE_FIXED. Another
+// place's is another object from then on.
+#define PURR_STORE_FIXED 0xFFFFFFFFu
+bool purr_store_writes(const purr_store *st, const purr_store_desc *desc, uint32_t id);
 
 // Object `id` of a store with an event's is a copy of the match's `of`, made then.
 void purr_store_copy_of(purr_store *st, uint32_t id, uint32_t of, uint32_t made);

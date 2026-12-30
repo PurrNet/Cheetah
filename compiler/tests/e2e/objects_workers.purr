@@ -100,5 +100,47 @@ view Begin(mut Land land)
     }
 }
 
+// A finished task's result is kept for as long as something has its handle, and here only objects of this machine's do
+struct Load
+{
+    LocalTask<int> run;
+    int got;
+}
+
+local singleton Loads
+{
+    Load one;
+    Load same;
+    List<Load> all;
+    int frames;
+    int total;
+}
+
+async int Weigh(int n)
+{
+    await Wait.Frames(2);
+    return n * 2;
+}
+
+async void Take(mut Loads loads)
+{
+    var one = await loads.same.run;
+    var two = await loads.all[1].run;
+    loads.total = one * 100 + two;
+}
+
+view Fetch(mut Loads loads)
+{
+    loads.frames += 1;
+    if (loads.frames == 1)
+    {
+        loads.one = Load { run = Weigh(5) };
+        loads.same = loads.one;
+        loads.all.Add(loads.one);
+        loads.all.Add(Load { run = Weigh(7) });
+    }
+    if (loads.frames == 12) Take(loads);
+}
+
 scene Main;
 // plain values: 

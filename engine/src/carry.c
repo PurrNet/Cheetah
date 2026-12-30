@@ -9,21 +9,79 @@
 
 // See purr/carry.h.
 
+// Heaps that values are copied out of, each block named once by one copy (and by each in that one)
+typedef struct copied_from {
+    const purr_heaps *heaps;
+    purr_intake in;
+    // Those of the owners the new build hasn't, by themselves: a type whose objects it has as plain values
+    purr_heaps_other *others;
+    purr_intake *others_in;
+    uint32_t others_count;
+} copied_from;
+
 struct purr_carry {
     purr_heaps was; // The old world's, read alone
     purr_heaps now; // ...and a copy to change, which shares the pages nothing changes
     purr_intake in; // Over `was`: each block named once
-    purr_intake over; // The same for what's copied, once something is: each named once by one copy
+    copied_from over; // The same for what's copied, once something is
+    purr_heaps match; // The match's beside it, for local state (carry_beside), and what's copied out of those
+    copied_from theirs;
     uint32_t copying; // How many copies are being made, one in another
+    uint32_t *named;  // ...and what each of those intakes had named as each began 
+    uint32_t named_room;
     uint32_t there;   // ...and whose
     purr_heaps *kept[PURR_WORLD_HEAPS]; // This thread's, given back at the end
 };
+
+static void copies_begin(copied_from *f, const purr_heaps *heaps)
+{
+    f->heaps = heaps;
+    purr_intake_begin(&f->in, heaps);
+    f->in.keeps = true;
+    f->others_in = purr_alloc_zeroed(f->others_count + 1u, sizeof *f->others_in);
+    for (uint32_t i = 0; i < f->others_count; i++) {
+        purr_intake_begin(&f->others_in[i], &f->others[i].heaps);
+        f->others_in[i].keeps = true;
+    }
+}
+
+// How many intakes that is; what each has named, into `named`; and back to that
+static uint32_t copies_intakes(const copied_from *f)
+{
+    return f->heaps ? 1u + f->others_count : 0u;
+}
+
+static uint32_t *copies_named(const copied_from *f, uint32_t *named)
+{
+    for (uint32_t i = 0; i < copies_intakes(f); i++) *named++ = i ? f->others_in[i - 1u].names_count : f->in.names_count;
+    return named;
+}
+
+static const uint32_t *copies_forget(copied_from *f, const uint32_t *named)
+{
+    for (uint32_t i = 0; i < copies_intakes(f); i++) purr_intake_forget(i ? &f->others_in[i - 1u] : &f->in, *named++);
+    return named;
+}
+
+static void copies_end(copied_from *f)
+{
+    if (f->heaps) (void)purr_intake_end(&f->in, NULL);
+    for (uint32_t i = 0; i < f->others_count; i++) {
+        if (f->heaps) (void)purr_intake_end(&f->others_in[i], NULL);
+        purr_heaps_free(&f->others[i].heaps);
+    }
+    free(f->others_in);
+    free(f->others);
+}
 
 static void let_go(purr_carry *c)
 {
     purr_text_put_back(c->kept);
     (void)purr_intake_end(&c->in, NULL);
-    if (c->over.heaps) (void)purr_intake_end(&c->over, NULL);
+    copies_end(&c->over);
+    copies_end(&c->theirs);
+    free(c->named);
+    purr_heaps_free(&c->match);
     purr_heaps_free(&c->now);
     purr_heaps_free(&c->was);
     free(c);
@@ -34,7 +92,7 @@ static purr_carry *carry_begin(const void *heaps, const uint32_t size)
     purr_carry *c = purr_alloc_zeroed(1, sizeof *c);
     purr_text_keep(c->kept);
     purr_reader r = {heaps, size, 0, false};
-    if (!purr_heaps_unpack(&c->was, &r) || r.at != size) {
+    if (!purr_heaps_unpack_others(&c->was, &r, &c->over.others, &c->over.others_count) || r.at != size) {
         let_go(c);
         return NULL;
     }
@@ -62,32 +120,69 @@ static uint32_t made_where(const purr_carry *c, const purr_handle at, const uint
     return at && purr_handle_where(at) != PURR_IN_SCRATCH ? purr_handle_where(at) : where;
 }
 
-static purr_intake *reads(purr_carry *c)
+// Where the value at `at` is read, a field of the owner `where`: which heaps, and what it's called there
+typedef struct old_place {
+    const purr_heaps *heaps;
+    purr_intake *in;
+    purr_handle at;
+    uint32_t where;
+} old_place;
+
+static old_place read_at(purr_carry *c, const purr_handle at, const uint32_t where)
 {
-    return c->copying ? &c->over : &c->in;
+    old_place p = {&c->was, &c->in, at, where};
+    if (!c->copying) return p;
+    copied_from *f = c->theirs.heaps && at && purr_handle_world(at) == PURR_IN_MATCH ? &c->theirs : &c->over;
+    p.heaps = f->heaps;
+    p.in = &f->in;
+    const uint32_t id = where >> PURR_WHERE_HEAP_SHIFT & (PURR_HEAP_IDS - 1u);
+    for (uint32_t i = 0; i < f->others_count; i++) {
+        if (f->others[i].id != id || !at || purr_pack_holds(at)) continue;
+        p.heaps = &f->others[i].heaps;
+        p.in = &f->others_in[i];
+        p.at = at ^ id; // It's the first heap there. (A handle with another id is refused, as anywhere)
+        p.where = where & ~((PURR_HEAP_IDS - 1u) << PURR_WHERE_HEAP_SHIFT);
+    }
+    return p;
+}
+
+static bool carry_beside(purr_carry *c, const void *heaps, const uint32_t size)
+{
+    purr_reader r = {heaps, size, 0, false};
+    if (c->theirs.heaps || !purr_heaps_unpack_others(&c->match, &r, &c->theirs.others, &c->theirs.others_count) || r.at != size) return false;
+    copies_begin(&c->theirs, &c->match);
+    return c->theirs.in.ok;
 }
 
 static uint32_t carry_copies(purr_carry *c, const bool on, const uint32_t there)
 {
     const uint32_t before = c->there;
     c->there = there;
-    if (on && !c->over.heaps) {
-        purr_intake_begin(&c->over, &c->was);
-        c->over.keeps = true;
+    if (on && !c->over.heaps) copies_begin(&c->over, &c->was);
+    const uint32_t intakes = copies_intakes(&c->over) + copies_intakes(&c->theirs);
+    if (!on) {
+        c->copying--;
+        (void)copies_forget(&c->theirs, copies_forget(&c->over, c->named + (size_t)c->copying * intakes));
+        return before;
     }
-    c->copying += on ? 1u : (uint32_t)-1;
-    if (!c->copying) purr_intake_forget(&c->over);
+    if (c->copying == c->named_room) {
+        c->named = purr_realloc(c->named, (size_t)c->named_room * intakes * sizeof *c->named, ((size_t)c->named_room * 2u + 8u) * intakes * sizeof *c->named);
+        c->named_room = c->named_room * 2u + 8u;
+    }
+    (void)copies_named(&c->theirs, copies_named(&c->over, c->named + (size_t)c->copying * intakes));
+    c->copying++;
     return before;
 }
 
 static bool carry_text(purr_carry *c, purr_handle *at, const uint32_t where)
 {
-    purr_intake *in = reads(c);
-    purr_intake_text(in, *at, where);
-    if (!in->ok) return false;
-    purr_text t = {*at};
-    if (t.at && !purr_pack_holds(t.at)) purr_text_own(&t, c->there);
-    *at = t.at;
+    const old_place p = read_at(c, *at, where);
+    purr_intake_text(p.in, p.at, p.where);
+    if (!p.in->ok) return false;
+    if (!*at || purr_pack_holds(*at)) return true;
+    purr_text made = {0};
+    purr_text_set(&made, purr_text_read(p.heaps, (purr_text){p.at}), c->there);
+    *at = made.at;
     return true;
 }
 
@@ -95,9 +190,10 @@ static bool carry_list(purr_carry *c, purr_handle *at, const uint32_t where, con
                        const bool plain, const purr_carry_each each, void *context)
 {
     if (!*at) return true;
-    purr_intake *in = reads(c);
+    const old_place p = read_at(c, *at, where);
+    purr_intake *in = p.in;
     purr_intake_list_at v;
-    uint32_t n = purr_intake_list(in, *at, where, from, &v);
+    uint32_t n = purr_intake_list(in, p.at, p.where, from, &v);
     if (!in->ok) return false;
     if (v.where == PURR_IN_SCRATCH && !plain) n = 0;
     const uint32_t there = made_where(c, *at, where);
@@ -121,9 +217,13 @@ static bool carry_list(purr_carry *c, purr_handle *at, const uint32_t where, con
 static bool carry_map(purr_carry *c, purr_map *m, const uint32_t where, const uint32_t from, const purr_map_kind *to,
                       const bool text, const bool plain, const purr_carry_each each, void *context)
 {
-    purr_intake *in = reads(c);
+    const old_place p = read_at(c, m->entries.at, where), index = read_at(c, m->index.at, where);
+    purr_intake *in = p.in;
+    purr_map read = *m;
+    read.entries.at = p.at;
+    read.index.at = index.at;
     purr_intake_list_at v;
-    uint32_t n = purr_intake_map(in, m, where, from, &v);
+    uint32_t n = purr_intake_map(in, &read, p.where, from, &v);
     if (!in->ok) return false;
     if (v.where == PURR_IN_SCRATCH && !plain) n = 0;
     const uint32_t there = made_where(c, m->entries.at, where);
@@ -169,16 +269,17 @@ static bool carry_grid(purr_carry *c, purr_handle *at, const uint32_t where, con
                        const purr_grid_shape *to, const purr_carry_each each, void *context)
 {
     if (!*at) return true;
-    purr_intake *in = reads(c);
-    purr_intake_grid(in, *at, where, from);
+    const old_place p = read_at(c, *at, where);
+    purr_intake *in = p.in;
+    purr_intake_grid(in, p.at, p.where, from);
     if (!in->ok) return false;
     if (purr_pack_holds(*at)) { // The pack's, which a world's field doesn't keep (purr_grid_own)
         *at = 0;
         return true;
     }
     const uint32_t there = made_where(c, *at, where);
-    const purr_heap *heap = purr_heaps_read(&c->was, *at);
-    const purr_grid_dir *d = (const purr_grid_dir *)(const void *)(purr_heap_block(heap, purr_handle_offset(*at)) + 1);
+    const purr_heap *heap = purr_heaps_read(p.heaps, p.at);
+    const purr_grid_dir *d = (const purr_grid_dir *)(const void *)(purr_heap_block(heap, purr_handle_offset(p.at)) + 1);
     const uint64_t mark = purr_scratch_mark();
     purr_grid made = purr_grid_new(to->dims, d->size[0], d->size[1], d->size[2]);
     purr_grid_own(&made, to, there);
@@ -225,4 +326,4 @@ static void carry_end(purr_carry *c, void *bytes)
     let_go(c);
 }
 
-const purr_carry_api purr_carry_heaps = {carry_begin, carry_copies, carry_text, carry_list, carry_map, carry_grid, carry_size, carry_end};
+const purr_carry_api purr_carry_heaps = {carry_begin, carry_copies, carry_text, carry_list, carry_map, carry_grid, carry_size, carry_end, carry_beside};

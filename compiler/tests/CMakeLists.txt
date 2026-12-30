@@ -2553,6 +2553,11 @@ add_test(NAME purrc_map_layout
     COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}"
         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/map_layout"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/map_layout.cmake")
+# A constant whose list a match keeps as an object is in the game's hash, as a world from before it changed has the old one
+add_test(NAME purrc_constant_objects_hash
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}"
+        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/constant_objects_hash"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/constant_objects_hash.cmake")
 # An Entity<Enemy> field is an Entity in the layout: one game hash, and a reload carries its handles by name
 add_test(NAME purrc_entity_of_layout
     COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}"
@@ -2757,6 +2762,11 @@ purr_e2e_test(objects_own)     # This machine's own objects: its state, componen
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_same)    # ...and which of all of them are one
 purr_e2e_test(objects_placed)  # A prefab with objects of the match's placed on this machine alone, and tasks that wait with one
+# ...as another program, an engine's, reads and writes them: each place a value of its own
+purr_add_game(purrc_e2e_objects_given EMBED SOURCES e2e/objects_given.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_given_test.c")
+target_include_directories(purrc_e2e_objects_given PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_objects_given COMMAND purrc_e2e_objects_given)
 purr_e2e_test(objects_parallel) # Parallel loops whose steps look at objects, change them and make some
 purr_e2e_test(objects_once)    # What a loop finds once before it runs, where another name, a call or a longer list could move it
 # Systems that change their entities' own objects on threads, and one after another where two entities have one

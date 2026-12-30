@@ -156,6 +156,8 @@ typedef struct purr_host_game {
     // Optional: a dev build's inspector (purr/inspect.h, purrc's purr_game_inspect), which reads the match's and this
     // machine's state and changes them, and has the layout checkpoints are saved with; NULL for none
     const struct purr_inspect_api *(*inspect)(void);
+    // Optional: purr_local_lent, for a game whose local state keeps objects of the match's: around local_pack and local_unpack
+    void (*local_lent)(void *local, const void *world, const void *verified);
 } purr_host_game;
 
 // A game's library exports this function, which returns its table.

@@ -65,8 +65,9 @@ void purr_intake_begin(purr_intake *in, const purr_heaps *heaps);
 // After a complete successful walk of a private migrated world only. Release every block with no
 // remaining owner and rewrite the heap suffix of its packed bytes. Always finish with purr_intake_end.
 bool purr_intake_reclaim(purr_intake *in, uint8_t *bytes, uint32_t *size, uint32_t heap_at);
-// With `keeps`: no block it went through is named any more, so a value it read can be read again.
-void purr_intake_forget(purr_intake *in);
+// With `keeps`: no block it went through since it had named `kept` of them (names_count) is named any more, so a value it
+// read can be read again.
+void purr_intake_forget(purr_intake *in, uint32_t kept);
 // Ends it, the marks freed: whether nothing was refused. `counts` (or NULL) gets what the heaps hold.
 bool purr_intake_end(purr_intake *in, purr_intake_counts *counts);
 void purr_intake_refuse(purr_intake *in, const char *why, uint64_t at);

@@ -87,6 +87,8 @@ typedef struct purr_layout_place {
     bool sparse;
 } purr_layout_place;
 
+#define PURR_LAYOUT_STORE 1u // The `offset` of one of a world's `attached` that is a store of objects
+
 // An archetype's columns (purr/table.h): the entity, the scene each is in
 // (`scenes`), then its components' lanes (after a presence byte, for a sparse one).
 typedef struct purr_layout_archetype {
@@ -147,7 +149,8 @@ typedef struct purr_layout_world {
     // fields of the match's components (purr/attached.h). Each is a table of
     // two columns: the entity, and a value of the place's type, "<Component>
     // local", which carries over by that name.
-    // The match: its stores of objects (purr/store.h), each the type past `type_count` that says what one has.
+    // Then either world's stores of objects (purr/store.h), each the type past `type_count` that says what one has, with
+    // PURR_LAYOUT_STORE for its `offset`.
     uint32_t attached_count;
     const purr_layout_place *attached;
     // The match: its singletons' Resident fields (purr/resident.h), in the order
@@ -190,8 +193,8 @@ typedef struct purr_layout {
     uint32_t type_count;
     // Past `type_count`, for carrying over alone, one for each kind of list, array, map, set and grid its fields hold:
     // what an element takes and has, as one field `item`, or a map's entry's `key` and `value`; then one for each kind
-    // of object the match keeps in a store. No tool that goes through the game's types meets them;
-    // purr_layout_types_all counts them, by the fields and the match's stores that name them
+    // of object a world keeps in a store. No tool that goes through the game's types meets them;
+    // purr_layout_types_all counts them, by the fields and the worlds' stores that name them
     const purr_layout_type *types;
     uint32_t enum_count;
     const purr_layout_enum *enums;
@@ -207,8 +210,11 @@ typedef struct purr_layout {
 static inline uint32_t purr_layout_types_all(const purr_layout *l)
 {
     uint32_t n = l->type_count;
-    for (uint32_t i = 0; i < l->match.attached_count; i++) {
-        if (l->match.attached[i].type >= 0 && (uint32_t)l->match.attached[i].type >= n) n = (uint32_t)l->match.attached[i].type + 1u;
+    for (int k = 0; k < 2; k++) {
+        const purr_layout_world *w = k ? &l->local : &l->match;
+        for (uint32_t i = 0; i < w->attached_count; i++) {
+            if (w->attached[i].type >= 0 && (uint32_t)w->attached[i].type >= n) n = (uint32_t)w->attached[i].type + 1u;
+        }
     }
     for (uint32_t i = 0; i < n; i++) {
         for (uint32_t k = 0; k < l->types[i].field_count; k++) {

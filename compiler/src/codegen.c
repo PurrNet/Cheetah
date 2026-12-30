@@ -303,6 +303,7 @@ typedef struct gen {
     VEC(once_place) once; // The fields of objects found before the loops the code is in, once for each (objects_once.inc)
     bool stores_active; // The code has no name for the match's stores: they're the ones in use (gen_store_ptr)
     bool no_objects; // What it writes a default of has none of the objects a new one makes (gen_missing)
+    bool no_match;   // ...nor one of the game's constants', for there is no match to have it
     int layout_objects; // It writes a default whose objects purr/layout.h's `make` makes: the type there of the first store's
     const decl *routine; // The method or function being generated: a mut method's fields are purr_self->
     const borrow_variant *borrow;
@@ -921,6 +922,7 @@ static void gen_frame_beside(gen *g, bool begin);
 static bool keeps_theirs(const program *prog);
 static void gen_store_runs(gen *g, sb *o, const decl *d);
 static void gen_store_clock(const gen *g, sb *o, const char *pad);
+static bool keeps_theirs(const program *prog);
 static void gen_let_go_check(const gen *g, sb *o, bool heard, const char *l, const char *pad);
 static bool confirms_objects(const gen *g);
 static const char *same_objects(const gen *g, const decl *d);
@@ -6822,6 +6824,10 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
     case E_MEMBER: {
         if (g->layout_objects && g->prog->object_constants && e->object->type.decl == g->prog->object_constants) {
             gen_value_of(g, o, e->field->default_value, e->field->type); // There's no match to have it
+            break;
+        }
+        if (g->no_match && g->prog->object_constants && e->object->type.decl == g->prog->object_constants) {
+            sb_printf(o, "(%s){0}", elem_ctype(e->type));
             break;
         }
         if (stored_field(e)) {
@@ -13367,6 +13373,13 @@ static void gen_header(gen *g)
     sb_put(o, "uint32_t purr_local_pack(const purr_local *local, uint8_t *out, uint32_t capacity);\n");
     sb_put(o, "bool purr_local_unpack(purr_local *local, const uint8_t *data, uint32_t size);\n");
     sb_put(o, "bool purr_local_intake(const purr_local *local, struct purr_intake_counts *counts);\n\n");
+    if (keeps_theirs(prog)) {
+        sb_put(o, "// What this machine keeps of the match's objects is as `w`, and `verified`, have it: a frame says so as it starts, and\n"
+                  "// a program that packs the local state before it does, as the bytes don't say which object a number was, and once it\n"
+                  "// has unpacked them, before either world goes on. `verified` can be NULL.\n"
+                  "#define PURR_HAS_LOCAL_LENT 1\n"
+                  "void purr_local_lent(purr_local *local, const purr_world *w, const purr_world *verified);\n\n");
+    }
     sb_put(o, "// Runs every view once, in declaration order, then applies the local changes they\n");
     sb_put(o, "// made. Call once per frame, after purr_views_begin (purr/views.h), which works out\n");
     sb_put(o, "// the devices the views read. Outside a match `w` is NULL, and views that read the\n");
@@ -17210,9 +17223,10 @@ static void gen_local_fields(gen *g)
         if (paths.count) sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
         sb_put(o, "    *v = ");
         const bool no_objects = g->no_objects;
-        g->no_objects = true;
+        g->no_objects = g->no_match = true;
         gen_value(g, o, part, NULL, 0);
         g->no_objects = no_objects;
+        g->no_match = false;
         sb_put(o, ";\n");
         for (int k = 0; k < paths.count; k++) sb_printf(o, "    memset(&v->%s, 0, sizeof v->%s);\n", paths.items[k].path, paths.items[k].path);
         if (paths.count) sb_put(o, "    purr_scratch_reset(mark);\n");
@@ -36779,6 +36793,7 @@ static void gen_world_bytes(gen *g, const bool local)
     // Every handle it holds names what its field can hold, once (purr/intake.h): before anything reads one
     sb_printf(o, "    ok = ok && %sintake(w, NULL);\n", prefix);
     if (world_stores(prog, local)) sb_printf(o, "    ok = ok && purr_rebuild_%s_refs(w);\n", local ? "local" : "store");
+    if (world_stores(prog, local) && prog->object_constants) sb_printf(o, "    ok = ok && purr_%sconstants_again(w);\n", local ? "local_" : "");
     if (!local && parents_checked(prog)) { // (hierarchy_codegen.inc)
         sb_put(o, "#ifdef PURR_PARENT_STATS\n    const uint64_t purr_held_at = purr_time_now_ns();\n#endif\n"
                   "    ok = ok && purr_parents_fit(w, true);\n"
@@ -37112,6 +37127,7 @@ static void gen_world_copy(gen *g)
     gen_world_intake(g, true);
     gen_shared_rebuild_refs(g, false);
     gen_shared_rebuild_refs(g, true);
+    gen_local_lent(g);
     gen_world_bytes(g, false);
     gen_world_bytes(g, true);
     gen_world_delta(g);
@@ -38890,6 +38906,12 @@ static void gen_layout_world(gen *g, const layout_refs *refs, const bool local)
         if (attached++ == 0) sb_put(o, "static const purr_layout_place purr_layout_local_attached[] = {\n");
         sb_printf(o, "    {%d, 0, false},\n", layout_index(types, part));
     }
+    // ...then its stores of this machine's own objects
+    const bool stores = world_stores(prog, local), heap = world_heap(prog, local);
+    for (int i = 0; local && stores && i < prog->shared_structs.count; i++) {
+        if (attached++ == 0) sb_put(o, "static const purr_layout_place purr_layout_local_attached[] = {\n");
+        sb_printf(o, "    {%d, PURR_LAYOUT_STORE, false},\n", layout_object(refs, prog->shared_structs.items[i]));
+    }
     if (attached) sb_put(o, "};\n\n");
 
     {
@@ -38903,10 +38925,9 @@ static void gen_layout_world(gen *g, const layout_refs *refs, const bool local)
             sb_put(o, "};\n\n");
         }
     }
-    const bool stores = !local && prog->uses_shared, heap = world_heap(prog, local);
-    if (stores) { // The match's stores of objects, each the type that says what one has
+    if (stores && !local) { // The match's stores of objects, each the type that says what one has
         sb_put(o, "static const purr_layout_place purr_layout_match_stores[] = {\n");
-        for (int i = 0; i < prog->shared_structs.count; i++) sb_printf(o, "    {%d, 0, false},\n", layout_object(refs, prog->shared_structs.items[i]));
+        for (int i = 0; i < prog->shared_structs.count; i++) sb_printf(o, "    {%d, PURR_LAYOUT_STORE, false},\n", layout_object(refs, prog->shared_structs.items[i]));
         sb_put(o, "};\n\n");
     }
     // Only on a migration that dropped tasks or objects. Walk surviving handles in a temporary world and
@@ -38919,16 +38940,26 @@ static void gen_layout_world(gen *g, const layout_refs *refs, const bool local)
         // The objects nothing names first, once every handle and number is known to be one: what they hold goes with
         // them, and the world is packed again, its heaps last
         if (stores) {
-            sb_put(o, "    ok = ok && purr_world_intake(w, NULL) && purr_rebuild_store_refs(w);\n"
-                      "    if (ok) {\n");
+            // (With the constants it came with, if any: those of a build it's new to are made where it's unpacked)
+            sb_printf(o, "    ok = ok && %s_intake(w, NULL) && purr_rebuild_%s_refs(w);\n"
+                         "    if (ok) {\n", world, local ? "local" : "store");
             for (int i = 0; i < prog->shared_structs.count; i++) {
                 sb_printf(o, "        purr_store_unnamed(&w->purr_stores[%du], &purr_store_desc_%s);\n", i, type_cname(prog->shared_structs.items[i]));
             }
-            sb_put(o, "        purr_reclaim_all_stores(w);\n");
+            if (local) {
+                sb_put(o, "        purr_reclaim_local_stores(w);\n");
+            } else { // What an object that goes held is let go of in the world at hand, which is this one meanwhile
+                sb_put(o, "        purr_store *const stores = purr_active_stores;\n        purr_stores_use(w->purr_stores);\n");
+                if (heap) sb_put(o, "        purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const beside = purr_world_heaps[PURR_IN_LOCAL];\n"
+                                    "        purr_text_use(&w->heap, NULL);\n");
+                sb_put(o, "        purr_reclaim_all_stores(w);\n");
+                if (heap) sb_put(o, "        purr_text_use(match, beside);\n");
+                sb_put(o, "        purr_stores_use(stores);\n");
+            }
             if (heap) sb_put(o, "        purr_heaps_flush(&w->heap);\n        purr_heaps_settle(&w->heap);\n");
-            sb_put(o, "        const uint32_t packed = purr_world_pack(w, NULL, 0);\n"
-                      "        ok = packed <= *size && purr_world_pack(w, bytes, *size) == packed;\n"
-                      "        *size = packed;\n");
+            sb_printf(o, "        const uint32_t packed = %s_pack(w, NULL, 0);\n"
+                         "        ok = packed <= *size && %s_pack(w, bytes, *size) == packed;\n"
+                         "        *size = packed;\n", world, world);
             sb_put(o, heap ? "        heap_at = packed - purr_heaps_packed_size(&w->heap);\n    }\n" : "        (void)heap_at;\n    }\n");
         }
         if (heap) sb_printf(o, "    if (ok) {\n"
@@ -38950,8 +38981,9 @@ static void gen_layout_world(gen *g, const layout_refs *refs, const bool local)
     sb_printf(o, "%s, %s, %s};\n\n", heap ? "&purr_carry_heaps" : "NULL", heap && layout_helds_in_heap(helds) ? "purr_layout_ways" : "NULL",
               stores ? "purr_layout_whole" : "NULL");
     // (What a tool is given names no stores: gen_plain_layout)
-    if (stores) sb_printf(o, "#define PURR_LAYOUT_MATCH PURR_LAYOUT_MATCH_OF(%d, purr_layout_match_stores)\n", prog->shared_structs.count);
-    sb_printf(o, "#define PURR_LAYOUT_%s%s {sizeof(%s), %d, ", local ? "LOCAL" : "MATCH", stores ? "_OF(stores, places)" : "", world, singletons);
+    if (stores) sb_printf(o, "#define PURR_LAYOUT_%s PURR_LAYOUT_%s_OF(%d, purr_layout_%s)\n", local ? "LOCAL" : "MATCH", local ? "LOCAL" : "MATCH",
+                          local ? attached : prog->shared_structs.count, local ? "local_attached" : "match_stores");
+    sb_printf(o, "#define PURR_LAYOUT_%s%s {sizeof(%s), %d, ", local ? "LOCAL" : "MATCH", stores ? "_OF(kept, places)" : "", world, singletons);
     if (singletons) sb_printf(o, "purr_layout_%s_singletons, ", side);
     else sb_put(o, "NULL, ");
     sb_printf(o, "%d, ", archetypes);
@@ -38970,8 +39002,9 @@ static void gen_layout_world(gen *g, const layout_refs *refs, const bool local)
     } else {
         sb_put(o, "0, NULL, 0, 0, ");
     }
-    if (attached) sb_printf(o, "%d, purr_layout_local_attached, ", attached);
-    else sb_put(o, stores ? "stores, places, " : "0, NULL, ");
+    if (stores) sb_put(o, "kept, places, ");
+    else if (attached) sb_printf(o, "%d, purr_layout_local_attached, ", attached);
+    else sb_put(o, "0, NULL, ");
     resident_field residents[RESIDENTS_MOST];
     const int resident_count = local ? 0 : resident_fields(prog, residents, RESIDENTS_MOST);
     if (resident_count) sb_printf(o, "%d, purr_layout_match_residents, ", resident_count);
@@ -39097,9 +39130,13 @@ static void gen_plain_layout(gen *g, const layout_refs *of, const int enum_count
         if (count) sb_printf(o, "%s%d, NULL},\n", d->plain ? "purr_plain_fields" : "purr_layout_fields", i);
         else sb_put(o, "NULL, NULL},\n");
     }
+    int parts = 0; // This machine's fields of the match's components: a tool is given no stores
+    for (int i = 0; i < g->prog->local_parts.count; i++) parts += g->prog->local_parts.items[i]->kind == DECL_COMPONENT;
+    sb own = {0};
+    if (g->prog->local_objects) sb_printf(&own, "PURR_LAYOUT_LOCAL_OF(%d, %s)", parts, parts ? "purr_layout_local_attached" : "NULL");
     sb_printf(o, "};\n\nstatic const purr_layout purr_plain_layout = {.type_count = %d, .types = purr_plain_types, .enum_count = %d, .enums = %s,\n"
-                 "    .match = PURR_LAYOUT_MATCH_OF(0, NULL), .local = PURR_LAYOUT_LOCAL};\n\n",
-              refs.types.count, enum_count, enum_count ? "purr_layout_enums" : "NULL");
+                 "    .match = PURR_LAYOUT_MATCH_OF(0, NULL), .local = %s};\n\n",
+              refs.types.count, enum_count, enum_count ? "purr_layout_enums" : "NULL", own.data ? own.data : "PURR_LAYOUT_LOCAL");
 }
 
 // `purr_layout_defaults<i>`, a value of `d` with its declared defaults (purr_layout_type). Text and lists start empty:
@@ -39117,10 +39154,10 @@ static void gen_layout_defaults(gen *g, const layout_refs *refs, const decl *d, 
     sb_printf(o, "    *(%s *)value = ", name);
     // There's no world to make objects in
     if (whole) g->layout_objects = refs->types.count + refs->helds.count;
-    else g->no_objects = g->prog->uses_shared;
+    else g->no_objects = g->no_match = g->prog->uses_shared;
     g->shared_literal_data = d->is_shared;
     gen_value(g, o, d, NULL, 0);
-    g->no_objects = g->shared_literal_data = false;
+    g->no_objects = g->no_match = g->shared_literal_data = false;
     g->layout_objects = 0;
     sb_put(o, ";\n");
     for (int k = 0; k < paths.count; k++) {
@@ -39830,6 +39867,13 @@ bool codegen(program *prog, const codegen_options *opts)
     const char *types = strchr(g.h.data, '\n');
     g.game_hash = 0xCBF29CE484222325ull;
     for (const char *p = types ? types : g.h.data; *p; p++) g.game_hash = (g.game_hash ^ (uint8_t)*p) * 0x100000001B3ull;
+    // ...and what the match has of the game's constants, which a world keeps: a build where one says something else makes them
+    // again, as it carries the world over
+    if (prog->object_constants) {
+        sb constants = {0};
+        gen_value(&g, &constants, prog->object_constants, NULL, 0);
+        for (const char *p = constants.data; p && *p; p++) g.game_hash = (g.game_hash ^ (uint8_t)*p) * 0x100000001B3ull;
+    }
     // ...and its types' alone: the same of the header up to its archetypes
     const char *types_end = g.h.data + (g.types_end ? g.types_end : g.h.len);
     g.types_hash = 0xCBF29CE484222325ull;
