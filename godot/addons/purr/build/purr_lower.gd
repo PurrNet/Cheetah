@@ -5365,8 +5365,8 @@ func _shapes_2d(n: Dictionary) -> Array:
 		var way := ["Box2D.OneWay { angle = %s, arc = 3.1 }" % _float(s.one_way)] if s.has("one_way") else []
 		if s.has("linked"):
 			linked.append([s, [text] + way])
-		elif kinds.has(s.kind) or (not way.is_empty() and ways.size() > 1):
-			extra.append([text] + way + [PurrLowerLayers.part(body)])
+		elif kinds.has(s.kind) or (not way.is_empty() and ways.size() > 1) or s.has("layer"):
+			extra.append([text] + way + [PurrLowerLayers.part(body, s)])
 		else:
 			if own.is_empty():
 				own.append_array(way)

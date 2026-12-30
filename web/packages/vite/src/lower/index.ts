@@ -1715,7 +1715,7 @@ function entityBindingOf(ent: SimEntity): Binding {
         : s.kind === "agent" || s.kind === "obstacle"
             ? { key: s.key, kind: "component" as const, componentName: NAV_PARTS[s.kind].component }
             : {
-                key: s.key, kind: "component" as const, componentName: s.part && s.tsName === "TilemapCollider" ? s.purr : s.schemaName, ...(s.part ? { part: s.part.kept } : {}),
+                key: s.key, kind: "component" as const, componentName: s.part?.kept && s.tsName === "TilemapCollider" ? s.purr : s.schemaName, ...(s.part ? { part: s.part.kept } : {}),
             });
     const entityViews = ent.slots
         .filter((s): s is Extract<typeof s, { kind: "simulated" }> => s.kind === "simulated")

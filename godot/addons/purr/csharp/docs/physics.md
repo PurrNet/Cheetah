@@ -500,7 +500,8 @@ public partial class Coin : SimulatedArea3D
 ```
 
 Use `[On<Events.Touched>]` and `[On<Events.Parted>]` for the start and end of a physics contact or
-area overlap. A solid contact requires at least one dynamic body. The other node, `t.Other`,
+area overlap. Each comes once for each other node, however many collision shapes the two have, as Godot's `body_entered`
+does. A solid contact requires at least one dynamic body. The other node, `t.Other`,
 can be a floor baked from a `StaticBody3D` with no script. In simulation, test for a simulated script
 such as `t.Other is Crate`. Use `t.Trigger` to distinguish an area contact from a solid one. A solid
 contact alone doesn't tell you whether the other body is static.
@@ -527,7 +528,7 @@ public partial class Skiff : SimulatedRigidBody3D
 }
 ```
 
-Both bodies hear a hit, on every tick they go on meeting that fast.
+Both bodies hear a hit, on every tick they go on meeting that fast: one for the two bodies, where their shapes met fastest.
 
 A `SimulatedCharacterBody3D` is kinematic. When it walks into a `StaticBody3D`, `MoveAndSlide()`
 can stop it just short of the wall. Even if their shapes touch, this pair sends no solid contact

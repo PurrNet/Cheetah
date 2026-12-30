@@ -177,7 +177,10 @@ component Off { }
 
 
 // Two bodies started touching, or stopped: sent to each body's entity, with
-// the other's, once for each pair of their shapes. A shape that's a sensor
+// the other's, once for each pair of their colliders: a shape, or all of a
+// Chain's or of one that's several (PieceOf), which starts touching as the
+// first of its shapes does and stops as the last. With Physics.touchesPerBody,
+// once for the two bodies and, apart, for their sensors. A shape that's a sensor
 // stops nothing, and sends them for what comes into it and leaves it, to its
 // own body's entity and to the other's; two sensors say nothing of each other.
 //
@@ -300,6 +303,9 @@ singleton Physics
     float bounceSpeed = 1; // Shapes with `bounce` only bounce when they meet faster than this
     float hitSpeed = 1; // Bodies that meet faster than this send Hit
     bool sleeping = true; // Bodies at rest fall asleep, and cost nothing until something wakes them
+    // Touched, Parted and Hit are sent once for each pair of bodies, whatever colliders they have, not of colliders (for
+    // a host whose engine says it so: Godot, whose `body_entered` names a node, and Unreal, whose overlap names an Actor)
+    bool touchesPerBody;
     [Native] int bodies; // Made so far
     [Native] int shapes;
     [Native] long stamp; // Which state `image` is, by all that was ever done to the world: what C's world is told apart by
@@ -412,15 +418,17 @@ singleton Physics
         return true;
     }
 
-    // All-hit queries return each collider's first hit, nearest first. Sensors
-    // are optional; the ignored body includes every shape attached to it.
-    bool AllHits(List<Met> found, out List<RayHit> hits)
+    // All-hit queries return each collider's first hit, nearest first, a Chain
+    // being one whichever of its segments is met, but for a filter that asks
+    // for `pieces`. Sensors are optional; the ignored body includes every shape
+    // attached to it.
+    bool AllHits(List<Met> found, out List<RayHit> hits, QueryFilter filter = default)
     {
         hits = [];
         foreach (var met in found)
         {
             Told(met, out var hit);
-            if (pieces.count > 0 && pieces.Has(hit.part) && HasPart(hits, hit.part)) continue;
+            if (pieces.count > 0 && !filter.pieces && pieces.Has(hit.part) && HasPart(hits, hit.part)) continue;
             hits.Add(hit);
         }
         return hits.count > 0;
@@ -428,9 +436,9 @@ singleton Physics
 
     // ...and what the shapes of a collider or a body met as they were cast: each of its colliders' first touch of each
     // other collider. `own` is whose the shapes are that aren't a part's
-    bool CastHits(List<Met> found, Entity own, out List<RayHit> hits)
+    bool CastHits(List<Met> found, Entity own, out List<RayHit> hits, QueryFilter filter = default)
     {
-        if (pieces.count == 0 || found.count == 0) return AllHits(found, out hits);
+        if (pieces.count == 0 || found.count == 0 || filter.pieces) return AllHits(found, out hits, filter);
         hits = [];
         Casters(out var casters);
         mut List<Pairing> met = [];
@@ -457,9 +465,9 @@ singleton Physics
     {
         hits = [];
         if (!Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastRayAll(out var found, from, to, ignore.id, includeSensors);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     bool CastAll(Box shape, float2 from, float angle, float2 to, out List<RayHit> hits, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
@@ -471,9 +479,9 @@ singleton Physics
     {
         hits = [];
         if (!Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastBoxAll(out var found, shape, from, angle, to, ignore.id, includeSensors, skin);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     bool CastAll(Circle shape, float2 from, float angle, float2 to, out List<RayHit> hits, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
@@ -485,9 +493,9 @@ singleton Physics
     {
         hits = [];
         if (!Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastCircleAll(out var found, shape, from, angle, to, ignore.id, includeSensors, skin);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     // The first thing a ray from one place to another meets, if anything. Sensors
@@ -500,7 +508,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastRay(from, to, 0, false), out hit);
     }
 
@@ -512,7 +520,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastRay(from, to, ignore.id, false), out hit);
     }
 
@@ -525,7 +533,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastRay(from, to, ignore.id, includeSensors), out hit);
     }
 
@@ -538,6 +546,10 @@ singleton Physics
     // two meet there, so faces that meet flat meet at the middle of where they're
     // across, a polygon's and a segment's outline grown by `skin` (Unity's 2D has
     // 0.01, its Default Contact Offset); and so of every cast and CastAll below.
+    // With a skin, as Unity's: a shape in the place of a body passes by what the
+    // body only rests on, on the way along it or away from it, the next box of a
+    // floor too, and one that starts in something has the way out as its normal
+    // (rests.inc).
     bool Cast(Box shape, float2 from, float angle, float2 to, out RayHit hit, QueryFilter filter = default, float skin = 0)
     {
         if (!Ask())
@@ -545,7 +557,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastBox(shape, from, angle, to, 0, false, skin), out hit);
     }
 
@@ -556,7 +568,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastBox(shape, from, angle, to, ignore.id, false, skin), out hit);
     }
 
@@ -567,7 +579,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastBox(shape, from, angle, to, ignore.id, includeSensors, skin), out hit);
     }
 
@@ -578,7 +590,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastCircle(shape, from, angle, to, 0, false, skin), out hit);
     }
 
@@ -589,7 +601,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastCircle(shape, from, angle, to, ignore.id, false, skin), out hit);
     }
 
@@ -600,7 +612,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastCircle(shape, from, angle, to, ignore.id, includeSensors, skin), out hit);
     }
 
@@ -651,7 +663,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapBox(shape, at, angle, includeSensors, false, out List<long> bodies);
         return Owners(bodies, out found);
     }
@@ -669,7 +681,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapCircle(shape, at, angle, includeSensors, false, out List<long> bodies);
         return Owners(bodies, out found);
     }
@@ -684,7 +696,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapAt(at, includeSensors, false, out List<long> bodies);
         return Owners(bodies, out found);
     }
@@ -713,9 +725,9 @@ singleton Physics
     {
         hits = [];
         if (!Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastCapsuleAll(out var found, shape, from, angle, to, ignore.id, includeSensors, skin);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     bool Cast(Capsule shape, float2 from, float angle, float2 to, out RayHit hit, QueryFilter filter = default, float skin = 0)
@@ -725,7 +737,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastCapsule(shape, from, angle, to, 0, false, skin), out hit);
     }
 
@@ -736,7 +748,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastCapsule(shape, from, angle, to, ignore.id, false, skin), out hit);
     }
 
@@ -747,7 +759,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastCapsule(shape, from, angle, to, ignore.id, includeSensors, skin), out hit);
     }
 
@@ -764,7 +776,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapCapsule(shape, at, angle, includeSensors, false, out List<long> bodies);
         return Owners(bodies, out found);
     }
@@ -778,9 +790,9 @@ singleton Physics
     {
         hits = [];
         if (!Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastPolygonAll(out var found, PolygonShape(shape), from, angle, to, ignore.id, includeSensors, skin);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     bool Cast(Polygon shape, float2 from, float angle, float2 to, out RayHit hit, QueryFilter filter = default, float skin = 0)
@@ -790,7 +802,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastPolygon(PolygonShape(shape), from, angle, to, 0, false, skin), out hit);
     }
 
@@ -801,7 +813,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastPolygon(PolygonShape(shape), from, angle, to, ignore.id, false, skin), out hit);
     }
 
@@ -812,7 +824,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastPolygon(PolygonShape(shape), from, angle, to, ignore.id, includeSensors, skin), out hit);
     }
 
@@ -829,7 +841,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapPolygon(PolygonShape(shape), at, angle, includeSensors, false, out List<long> bodies);
         return Owners(bodies, out found);
     }
@@ -843,9 +855,9 @@ singleton Physics
     {
         hits = [];
         if (!Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastSegmentAll(out var found, shape, from, angle, to, ignore.id, includeSensors, skin);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     bool Cast(Segment shape, float2 from, float angle, float2 to, out RayHit hit, QueryFilter filter = default, float skin = 0)
@@ -855,7 +867,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastSegment(shape, from, angle, to, 0, false, skin), out hit);
     }
 
@@ -866,7 +878,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastSegment(shape, from, angle, to, ignore.id, false, skin), out hit);
     }
 
@@ -877,7 +889,7 @@ singleton Physics
             hit = default;
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         return Told(CastSegment(shape, from, angle, to, ignore.id, includeSensors, skin), out hit);
     }
 
@@ -894,7 +906,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapSegment(shape, at, angle, includeSensors, false, out List<long> bodies);
         return Owners(bodies, out found);
     }
@@ -910,7 +922,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapBox(shape, at, angle, includeSensors, true, out List<long> met);
         return PartsFound(met, out found);
     }
@@ -922,7 +934,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapCircle(shape, at, angle, includeSensors, true, out List<long> met);
         return PartsFound(met, out found);
     }
@@ -934,7 +946,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapCapsule(shape, at, angle, includeSensors, true, out List<long> met);
         return PartsFound(met, out found);
     }
@@ -946,7 +958,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapPolygon(PolygonShape(shape), at, angle, includeSensors, true, out List<long> met);
         return PartsFound(met, out found);
     }
@@ -958,7 +970,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapSegment(shape, at, angle, includeSensors, true, out List<long> met);
         return PartsFound(met, out found);
     }
@@ -970,7 +982,7 @@ singleton Physics
             found = [];
             return false;
         }
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         OverlapAt(at, includeSensors, true, out List<long> met);
         return PartsFound(met, out found);
     }
@@ -1043,7 +1055,8 @@ singleton Physics
         return points.count > 0;
     }
 
-    // What touches a collider, as the last step left it: each other shape that
+    // What touches a collider, as the last step left it: each other collider (a
+    // shape, or all of a Chain's or of one that's several, PieceOf) that
     // one of the entity's own shapes (its Box, its Circle and the rest, not its
     // parts') touches, has in it where it's a sensor, or is in where the other
     // is one, once each, in the order of the other shape's handle. Unlike
@@ -1061,8 +1074,9 @@ singleton Physics
         {
             TouchedShape each = touched[i];
             Entity other = OwnerOf(each.other);
-            touches.Add(Touch { other = other, part = collider, otherPart = PartOf(parts, each.otherShape, other), layers = each.layers,
-                                sensor = each.sensor });
+            Entity otherPart = PartOf(parts, each.otherShape, other);
+            if (pieces.count > 0 && pieces.Has(otherPart) && HasTouch(touches, otherPart)) continue; // By another of its pieces
+            touches.Add(Touch { other = other, part = collider, otherPart = otherPart, layers = each.layers, sensor = each.sensor });
         }
         return touches.count > 0;
     }
@@ -1082,13 +1096,15 @@ singleton Physics
         {
             TouchedShape each = touched[i];
             Entity other = OwnerOf(each.other);
-            touches.Add(Touch { other = other, part = PartOf(parts, each.shape, entity), otherPart = PartOf(parts, each.otherShape, other),
-                                layers = each.layers, sensor = each.sensor });
+            Entity otherPart = PartOf(parts, each.otherShape, other);
+            if (pieces.count > 0 && pieces.Has(otherPart) && HasTouch(touches, otherPart)) continue;
+            touches.Add(Touch { other = other, part = PartOf(parts, each.shape, entity), otherPart = otherPart, layers = each.layers,
+                                sensor = each.sensor });
         }
         return touches.count > 0;
     }
 
-    // What overlaps a collider, as the last step left it: each other shape one
+    // What overlaps a collider, as the last step left it: each other collider one
     // of the entity's own shapes (its Box, its Circle and the rest, not its
     // parts') is in, has in it or touches, once each, in the order of the other
     // shape's handle, sensors too (`sensor` says the other is one), but none of
@@ -1106,8 +1122,9 @@ singleton Physics
         {
             TouchedShape each = found[i];
             Entity other = OwnerOf(each.other);
-            touches.Add(Touch { other = other, part = collider, otherPart = PartOf(parts, each.otherShape, other), layers = each.layers,
-                                sensor = each.sensor });
+            Entity otherPart = PartOf(parts, each.otherShape, other);
+            if (pieces.count > 0 && pieces.Has(otherPart) && HasTouch(touches, otherPart)) continue; // By another of its pieces
+            touches.Add(Touch { other = other, part = collider, otherPart = otherPart, layers = each.layers, sensor = each.sensor });
         }
         return touches.count > 0;
     }
@@ -1126,8 +1143,10 @@ singleton Physics
         {
             TouchedShape each = found[i];
             Entity other = OwnerOf(each.other);
-            touches.Add(Touch { other = other, part = PartOf(parts, each.shape, entity), otherPart = PartOf(parts, each.otherShape, other),
-                                layers = each.layers, sensor = each.sensor });
+            Entity otherPart = PartOf(parts, each.otherShape, other);
+            if (pieces.count > 0 && pieces.Has(otherPart) && HasTouch(touches, otherPart)) continue;
+            touches.Add(Touch { other = other, part = PartOf(parts, each.shape, entity), otherPart = otherPart, layers = each.layers,
+                                sensor = each.sensor });
         }
         return touches.count > 0;
     }
@@ -1228,9 +1247,9 @@ singleton Physics
         hits = [];
         var shapes = ShapesOf(collider);
         if (shapes.count == 0 || !Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         CastShapes(out var found, 0, shapes, shapes.count, way, siblings, includeSensors, skin);
-        return CastHits(found, collider, out hits);
+        return CastHits(found, collider, out hits, filter);
     }
 
     // ...and of every shape of a body, passing over its own (Rigidbody2D.Cast)
@@ -1238,21 +1257,22 @@ singleton Physics
     {
         hits = [];
         if (body.id == 0 || !Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         List<long> none = [];
         CastShapes(out var found, body.id, none, 0, way, false, includeSensors, skin);
-        return CastHits(found, OwnerOf(body.id), out hits);
+        return CastHits(found, OwnerOf(body.id), out hits, filter);
     }
 
     // ...from anywhere: as if the body were at `at`, turned by `angle`, moved along `way` from there. Each shape meets
     // what it collides with, by its own layers, or what a `filter` says. The body's own sensors aren't cast unless
     // `castSensors`. What it's in where it starts is met there, with a fraction of 0 and no normal, or passed by with
-    // `includeStart` false. A chain or an edge on the body is cast as a line.
+    // `includeStart` false. The next body of a floor it goes along is no wall. A chain or an edge on the body is cast as a
+    // line.
     bool CastAll(Body body, float2 at, float angle, float2 way, out List<RayHit> hits, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
     {
         hits = [];
         if (body.id == 0 || !Ask()) return false;
-        SetQueryFilter(1, -1, false);
+        SetQueryFilter(1, -1, false, false);
         SweepBody(out var found, body.id, at, angle, way, includeSensors, includeStart, castSensors, false);
         return CastHits(found, OwnerOf(body.id), out hits);
     }
@@ -1261,9 +1281,9 @@ singleton Physics
     {
         hits = [];
         if (body.id == 0 || !Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         SweepBody(out var found, body.id, at, angle, way, includeSensors, includeStart, castSensors, true);
-        return CastHits(found, OwnerOf(body.id), out hits);
+        return CastHits(found, OwnerOf(body.id), out hits, filter);
     }
 
     // ...and the first of them alone
@@ -1292,10 +1312,10 @@ singleton Physics
         hits = [];
         var shapes = ShapesOf(collider);
         if (shapes.count == 0 || !Ask()) return false;
-        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay, filter.pieces);
         var from = MiddleOfShapes(0, shapes, shapes.count);
         RayPast(out var found, 0, shapes, shapes.count, from, from + way, includeSensors);
-        return AllHits(found, out hits);
+        return AllHits(found, out hits, filter);
     }
 
     // Where the body a collider's own shapes are on is, as the last step left it: where
@@ -1415,6 +1435,8 @@ struct Contact
     long b;
     long shapeA;
     long shapeB;
+    Entity wholeA; // The collider of several shapes (PieceOf) the shape is a piece of, or none
+    Entity wholeB;
     bool began;
     bool sensor;
 }
@@ -1474,7 +1496,7 @@ extern void HoldStep();
 extern void RestoreWorld(List<byte> image, int size, long stamp);
 
 [NativeName("b2t_gone")]
-extern void RemoveBodies(List<long> bodies, int count);
+extern void RemoveBodies(List<long> bodies, int count, bool whole);
 
 [NativeName("b2t_shed")]
 extern void RemoveShapes(List<long> shapes, int count);
@@ -1497,7 +1519,13 @@ extern long StepWorld(float dt, int substeps, float2 gravity, float contactStiff
 extern int WriteImage(out List<byte> image);
 
 [NativeName("b2t_touches")]
-extern int CountTouches(long stamp);
+extern int CountTouches();
+
+[NativeName("b2t_piece_gone")]
+extern void PieceGone(long shape, Entity collider);
+
+[NativeName("b2t_pieces_gone")]
+extern int PiecesGone();
 
 [NativeName("b2t_touch")]
 extern Contact ReadTouch(int index);
@@ -1660,14 +1688,21 @@ system Begin(Time time, mut Physics physics, World world, query (with Part) part
     KeepStarts();
 #endif
     physics.dropped = physics.gone.count;
-    RemoveBodies(physics.gone, physics.gone.count);
+    bool whole = physics.touchesPerBody || physics.pieces.count > 0;
+    if (physics.pieces.count > 0) foreach (long shape in physics.shed)
+    {
+        if (!physics.parts.TryGet(shape, out var collider)) continue;
+        PieceGone(shape, collider);
+        physics.parts.Remove(shape);
+    }
+    RemoveBodies(physics.gone, physics.gone.count, whole);
     physics.gone.Clear();
     // Component removal and replacement follow the same path as despawning.
     if (physics.topologyChanged && !OwnersWhole(physics.owners.count)) foreach (var owner in physics.owners)
     {
         if (!world.TryGet<Body>(owner.value, out var body) || body.id != owner.key || !Shards.Owns(owner.value))
         {
-            RemoveBodies([owner.key], 1);
+            RemoveBodies([owner.key], 1, whole);
             physics.owners.Remove(owner.key);
             physics.dropped += 1;
         }
@@ -1777,12 +1812,20 @@ extern void CopySegment(long body, in Segment shape);
 [NativeName("b2t_copy_chain")]
 extern void CopyChain(long body, List<float2> points, int count, float friction, float bounce, bool loop);
 
+// How many shapes a copy has, and those it got since it had `had`
+[NativeName("b2t_copy_shapes")]
+extern int CountCopied(long body);
+
+[NativeName("b2t_copied")]
+extern void CopiedShapes(long body, int had, out List<long> shapes);
+
 // ...and a part whose shapes are on a copy, and when it was last seen
 struct CopyPart
 {
     Entity of;
     long body;
     int tick;
+    List<long> shapes;
 }
 
 // The shapes an entity has, on a copy
@@ -1843,9 +1886,28 @@ system CopyParts(World world, Time time, mut Physics physics, query (Part part) 
     foreach (var row in parts)
     {
         if (Shards.Owns(row.entity) || !physics.copies.TryGet(row.part.of, out var copy) || copy.body == 0) continue;
-        if (!physics.copiedParts.TryGet(row.entity, out var on) || on.body != copy.body) CopyShapes(world, row.entity, copy.body);
-        physics.copiedParts[row.entity] = CopyPart { of = row.part.of, body = copy.body, tick = time.tick };
+        if (physics.copiedParts.TryGet(row.entity, out var on))
+        {
+            if (on.body == copy.body)
+            {
+                if (on.of == row.part.of) physics.copiedParts[row.entity].tick = time.tick;
+                else physics.copiedParts[row.entity] = CopyPart { of = row.part.of, body = on.body, tick = time.tick, shapes = on.shapes };
+                continue;
+            }
+            LoseCopied(row.entity, on, physics);
+        }
+        int had = CountCopied(copy.body);
+        CopyShapes(world, row.entity, copy.body);
+        CopiedShapes(copy.body, had, out var shapes);
+        AddParts(shapes, row.entity, world, physics);
+        physics.copiedParts[row.entity] = CopyPart { of = row.part.of, body = copy.body, tick = time.tick, shapes = shapes };
     }
+}
+
+// A copied part whose copy goes: its shapes are its no longer
+void LoseCopied(Entity part, CopyPart copied, mut Physics physics)
+{
+    foreach (long shape in copied.shapes) RemovePart(shape, part, physics);
 }
 
 // A copy whose ghost went last tick, or that this shard owns now, goes, once
@@ -1865,6 +1927,7 @@ system DropCopies(Time time, mut Physics physics)
             physics.copyOf.Remove(copy.body);
             physics.copies.Remove(entry.value.of);
         }
+        LoseCopied(entry.key, entry.value, physics);
         physics.copiedParts.Remove(entry.key);
     }
     foreach (var entry in physics.copies)
@@ -2444,15 +2507,52 @@ Entity AddParts(List<long> shapes, Entity part, World world, mut Physics physics
     return collider;
 }
 
-// A shape that goes from an entity: whose it was
-Entity RemovePart(long shape, Entity entity, mut Physics physics)
+// A shape that goes from an entity: whose it was. The step still says what a collider that is several touched, by the
+// shape alone: C is told whose it was, or where that is before the tick's world is open (`later`) Begin does, from
+// `parts`. So one that has no piece left goes from `pieces` after the step (DropPieces)
+Entity RemovePart(long shape, Entity entity, mut Physics physics, bool later = false)
 {
     Entity collider = PartOf(physics.parts, shape, entity);
-    physics.parts.Remove(shape);
-    if (collider == entity || !physics.pieces.Has(collider)) return collider;
-    physics.pieces[collider].shapes.Remove(shape);
-    if (physics.pieces[collider].shapes.count == 0) physics.pieces.Remove(collider);
+    if (physics.pieces.count == 0 || !physics.pieces.Has(collider))
+    {
+        physics.parts.Remove(shape);
+        return collider;
+    }
+    if (later) physics.parts[shape] = collider;
+    else
+    {
+        physics.parts.Remove(shape);
+        PieceGone(shape, collider);
+    }
+    if (collider != entity) physics.pieces[collider].shapes.Remove(shape);
     return collider;
+}
+
+// The colliders whose pieces all went this tick are several no longer, but for one a handler of the step's touches
+// destroyed since: the next step tells what that one touched
+void DropPieces(mut Physics physics)
+{
+    foreach (var entry in physics.pieces)
+    {
+        if (entry.value.shapes.count > 0) continue;
+        mut bool waits = false;
+        foreach (long shape in physics.shed) waits = waits || PartOf(physics.parts, shape, default) == entry.key;
+        if (!waits) physics.pieces.Remove(entry.key);
+    }
+}
+
+// Whose a touch was, as it's told: a piece that went names its collider, while that has a shape
+Entity TouchPart(Physics physics, long shape, Entity whole, Entity body)
+{
+    if (shape == 0 && whole != default && body != default && physics.fixtures.Has(whole)) return whole;
+    return PartOf(physics.parts, shape, body);
+}
+
+// Whether a collider is among what touches already
+bool HasTouch(List<Touch> touches, Entity otherPart)
+{
+    foreach (var touch in touches) if (touch.otherPart == otherPart) return true;
+    return false;
 }
 
 // Whether a query has met a collider already
@@ -2470,18 +2570,24 @@ bool Pushing(World world, Entity a, Entity b)
     return world.Get<Body>(a).type == BodyType.Dynamic && world.Get<Body>(b).type == BodyType.Dynamic;
 }
 
+// What the step says started touching, stopped and met fast, for Report: once for each pair of colliders, or of bodies
+// (pairs.inc). In C, which reads whose each shape is in the match's maps
+[Stage(PhysicsStages.Step, 21)]
+[NativeName("b2t_tell")]
+extern system Tell(mut Physics physics);
+
 [Stage(PhysicsStages.Step, 21)]
 system Report(Physics physics, World world)
 {
     if (!physics.moved) return;
-    int count = CountTouches(physics.stamp);
+    int count = CountTouches();
     for (int i = 0; i < count; i++)
     {
         Contact contact = ReadTouch(i);
         Entity a = BodyOwner(physics, contact.a);
         Entity b = BodyOwner(physics, contact.b);
-        Entity partA = PartOf(physics.parts, contact.shapeA, a);
-        Entity partB = PartOf(physics.parts, contact.shapeB, b);
+        Entity partA = TouchPart(physics, contact.shapeA, contact.wholeA, a);
+        Entity partB = TouchPart(physics, contact.shapeB, contact.wholeB, b);
         // In a sharded world each side of a border tells its own entities, of a copy too: the copy's own shard tells it
         if (contact.began)
         {
@@ -2519,6 +2625,8 @@ event(Destroyed) Remove(Body body, mut Physics physics)
         if (physics.owners.TryGet(body.id, out var owner) && owner != this) Orphan(body.id);
         physics.gone.Add(body.id);
         physics.owners.Remove(body.id);
+        // The first shape of a collider that is several, on the body's own entity: whose it was, as a part's
+        if (physics.pieces.count > 0 && physics.pieces.Has(this)) ShedShapes(this, physics);
     }
     if (physics.sensors.count > 0) physics.sensors.Remove(this);
 }
@@ -2542,17 +2650,22 @@ event(ShapesKept) KeepsShapes(query (Part part) parts, World world)
 // Stored shape handles also hide despawned parts from queries before the step.
 event(Destroyed) Shed(with Part, mut Physics physics)
 {
-    if (!physics.fixtures.TryGet(this, out var held)) return;
+    ShedShapes(this, physics);
+    physics.sensors.Remove(this);
+}
+
+void ShedShapes(Entity entity, mut Physics physics)
+{
+    if (!physics.fixtures.TryGet(entity, out var held)) return;
     for (int kind = 0; kind < 6; kind++)
     {
         foreach (long shape in held.shapes[kind].shapes)
         {
             physics.shed.Add(shape);
-            Entity collider = RemovePart(shape, this, physics);
-            if (collider != this) RemoveSensor(shape, collider, physics);
+            Entity collider = RemovePart(shape, entity, physics, true);
+            if (collider != entity) RemoveSensor(shape, collider, physics);
         }
     }
-    physics.sensors.Remove(this);
 }
 
 // ---------------------------------------------------------------------------
@@ -2631,7 +2744,9 @@ struct Query
     bool CastAll(Box shape, float2 from, float angle, float2 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
     {
         mut List<SceneHit> found = [];
-        foreach (var index in Candidates(BoxBounds(shape, angle, from, to)))
+        var near = Candidates(BoxBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestBox(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -2648,7 +2763,9 @@ struct Query
     bool CastAll(Circle shape, float2 from, float angle, float2 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
     {
         mut List<SceneHit> found = [];
-        foreach (var index in Candidates(CircleBounds(shape, angle, from, to)))
+        var near = Candidates(CircleBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestCircle(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -2723,7 +2840,9 @@ struct Query
         hit = default;
         mut bool any = false;
         mut long nearestShape = 0;
-        foreach (var index in Candidates(BoxBounds(shape, angle, from, to)))
+        var near = Candidates(BoxBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestBox(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -2783,7 +2902,9 @@ struct Query
         hit = default;
         mut bool any = false;
         mut long nearestShape = 0;
-        foreach (var index in Candidates(CircleBounds(shape, angle, from, to)))
+        var near = Candidates(CircleBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestCircle(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -2886,7 +3007,9 @@ struct Query
     bool CastAll(Capsule shape, float2 from, float angle, float2 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
     {
         mut List<SceneHit> found = [];
-        foreach (var index in Candidates(CapsuleBounds(shape, angle, from, to)))
+        var near = Candidates(CapsuleBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestCapsule(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -2910,7 +3033,9 @@ struct Query
         hit = default;
         mut bool any = false;
         mut long nearestShape = 0;
-        foreach (var index in Candidates(CapsuleBounds(shape, angle, from, to)))
+        var near = Candidates(CapsuleBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestCapsule(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -2963,7 +3088,9 @@ struct Query
     bool CastAll(Polygon shape, float2 from, float angle, float2 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
     {
         mut List<SceneHit> found = [];
-        foreach (var index in Candidates(PolygonBounds(PolygonShape(shape), angle, from, to)))
+        var near = Candidates(PolygonBounds(PolygonShape(shape), angle, from, to));
+        if (skin > 0) SceneRestPolygon(colliders, colliders.count, near, near.count, PolygonShape(shape), from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -2987,7 +3114,9 @@ struct Query
         hit = default;
         mut bool any = false;
         mut long nearestShape = 0;
-        foreach (var index in Candidates(PolygonBounds(PolygonShape(shape), angle, from, to)))
+        var near = Candidates(PolygonBounds(PolygonShape(shape), angle, from, to));
+        if (skin > 0) SceneRestPolygon(colliders, colliders.count, near, near.count, PolygonShape(shape), from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -3040,7 +3169,9 @@ struct Query
     bool CastAll(Segment shape, float2 from, float angle, float2 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
     {
         mut List<SceneHit> found = [];
-        foreach (var index in Candidates(SegmentBounds(shape, angle, from, to)))
+        var near = Candidates(SegmentBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestSegment(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -3064,7 +3195,9 @@ struct Query
         hit = default;
         mut bool any = false;
         mut long nearestShape = 0;
-        foreach (var index in Candidates(SegmentBounds(shape, angle, from, to)))
+        var near = Candidates(SegmentBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestSegment(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -3114,11 +3247,11 @@ struct Query
 
 
 // Temporary query results retain the collider key while sorting.
-struct SceneHit { long shape; bool several; RayHit hit; }
+struct SceneHit { long shape; bool several; bool chain; RayHit hit; }
 void AddSceneHit(mut List<SceneHit> found, Collider collider, Met met)
 {
     if (!met.any) return;
-    var value = SceneHit { shape = met.shape, several = collider.several, hit = RayHit { entity = collider.entity, part = collider.part,
+    var value = SceneHit { shape = met.shape, several = collider.several, chain = collider.kind == 4, hit = RayHit { entity = collider.entity, part = collider.part,
         point = met.point, normal = met.normal, fraction = met.fraction } };
     var last = found.count - 1;
     if (last >= 0 && found[last].shape == met.shape)
@@ -3133,9 +3266,19 @@ bool FinishSceneHits(mut List<SceneHit> found, out List<RayHit> hits)
     found.Sort(a, b) { return a.hit.fraction < b.hit.fraction || (a.hit.fraction == b.hit.fraction &&
         (a.shape & 0xFFFF_FFFFL) < (b.shape & 0xFFFF_FFFFL)); }
     hits = [];
+    mut List<Entity> chains = []; // Each entity whose Chain a segment was met of: it has one
     foreach (var value in found)
     {
-        if (!value.several || !HasPart(hits, value.hit.part)) hits.Add(value.hit);
+        if (value.several)
+        {
+            if (HasPart(hits, value.hit.part)) continue;
+        }
+        else if (value.chain)
+        {
+            if (chains.Contains(value.hit.part)) continue;
+            chains.Add(value.hit.part);
+        }
+        hits.Add(value.hit);
     }
     return hits.count > 0;
 }
@@ -3215,10 +3358,16 @@ extern Collider BlendCollider(in Collider before, in Collider current, float alp
 extern Met SceneRay(in Collider collider, float2 from, float2 to);
 [NativeName("b2t_scene_touch")]
 extern bool SceneTouch(in Collider a, in Collider b);
+[NativeName("b2t_scene_rest_box")]
+extern void SceneRestBox(List<Collider> colliders, int count, List<int> near, int nearCount, in Box shape, float2 from, float angle, long ignore);
+
 [NativeName("b2t_scene_cast_box")]
 extern Met SceneCastBox(in Collider collider, in Box shape, float2 from, float angle, float2 to, float skin);
 [NativeName("b2t_scene_overlap_box")]
 extern bool SceneOverlapBox(in Collider collider, in Box shape, float2 at, float angle);
+[NativeName("b2t_scene_rest_circle")]
+extern void SceneRestCircle(List<Collider> colliders, int count, List<int> near, int nearCount, in Circle shape, float2 from, float angle, long ignore);
+
 [NativeName("b2t_scene_cast_circle")]
 extern Met SceneCastCircle(in Collider collider, in Circle shape, float2 from, float angle, float2 to, float skin);
 [NativeName("b2t_scene_overlap_circle")]
@@ -3229,6 +3378,7 @@ extern bool SceneOverlapPoint(in Collider collider, float2 at);
 [Stage(PhysicsStages.Step, 22)]
 system BeginHistory(Time time, mut Physics physics)
 {
+    if (PiecesGone() > 0) DropPieces(physics);
     if (!(time.maxRewind > 0))
     {
         if (physics.historyLimit > 0)
@@ -3721,6 +3871,9 @@ extern int OverlapCapsule(in Capsule shape, float2 at, float angle, bool include
 [NativeName("b2t_capsule_bounds")]
 extern SceneBounds CapsuleBounds(in Capsule shape, float rotation, float2 from, float2 to);
 
+[NativeName("b2t_scene_rest_capsule")]
+extern void SceneRestCapsule(List<Collider> colliders, int count, List<int> near, int nearCount, in Capsule shape, float2 from, float angle, long ignore);
+
 [NativeName("b2t_scene_cast_capsule")]
 extern Met SceneCastCapsule(in Collider collider, in Capsule shape, float2 from, float angle, float2 to, float skin);
 
@@ -3743,6 +3896,9 @@ extern int OverlapPolygon(in Hull shape, float2 at, float angle, bool includeSen
 
 [NativeName("b2t_polygon_bounds")]
 extern SceneBounds PolygonBounds(in Hull shape, float rotation, float2 from, float2 to);
+
+[NativeName("b2t_scene_rest_polygon")]
+extern void SceneRestPolygon(List<Collider> colliders, int count, List<int> near, int nearCount, in Hull shape, float2 from, float angle, long ignore);
 
 [NativeName("b2t_scene_cast_polygon")]
 extern Met SceneCastPolygon(in Collider collider, in Hull shape, float2 from, float angle, float2 to, float skin);
@@ -3767,6 +3923,9 @@ extern int OverlapSegment(in Segment shape, float2 at, float angle, bool include
 [NativeName("b2t_segment_bounds")]
 extern SceneBounds SegmentBounds(in Segment shape, float rotation, float2 from, float2 to);
 
+[NativeName("b2t_scene_rest_segment")]
+extern void SceneRestSegment(List<Collider> colliders, int count, List<int> near, int nearCount, in Segment shape, float2 from, float angle, long ignore);
+
 [NativeName("b2t_scene_cast_segment")]
 extern Met SceneCastSegment(in Collider collider, in Segment shape, float2 from, float angle, float2 to, float skin);
 
@@ -3778,18 +3937,22 @@ extern FixtureState SyncSegment(in FixtureState previous, Entity owner, long bod
 
 // `oneWay`: a ray or a cast goes through a OneWay's shapes from where they let bodies through, and through one it starts
 // in, as a body moved by casts needs; otherwise it meets them from anywhere. Overlaps, and the rewound Query's, don't ask.
+// `pieces`: an all-hit query gives each segment of a Chain and each piece of a collider that is several (PieceOf), not the
+// collider once at the nearest of them: a body moved by casts goes along a floor, whose wall is of the same outline. The
+// rewound Query's don't ask that either.
 struct QueryFilter
 {
     long category = 1; // -1, every category, asks nothing of a shape's own mask
     long mask = -1;
     bool oneWay;
+    bool pieces;
     bool Matches(Collider collider)
     {
         return (mask & collider.category) != 0 && (category == -1 || (category & collider.mask) != 0);
     }
 }
 [NativeName("b2t_query_filter")]
-extern void SetQueryFilter(long category, long mask, bool oneWay);
+extern void SetQueryFilter(long category, long mask, bool oneWay, bool pieces);
 
 // Existing Body settings follow later writes, as position and velocity do: its locks among them, and `paused`, which
 // takes the body out of the world here and keeps it out (off.inc) for as long as it says so.

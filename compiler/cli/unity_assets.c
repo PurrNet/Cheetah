@@ -332,6 +332,7 @@ typedef struct project {
     int parts_3d, parts_2d;     // The second colliders of a kind baked, each a part of its own (physics_part_begin)
     bool parts_hear_3d, parts_hear_2d; // A part whose object has a script that hears touches baked (physics_hears): the
                                        // package's "partsSource" is in its glue (parts_glue)
+    bool bodies_carried_3d, bodies_carried_2d; // A body under an object that may go with no line that writes its place (body_carried)
     bool parts_moved_3d, parts_moved_2d; // A collider that code may move on its body, or size: its "partsMovedSource" (unity_moved.inc)
     bool parts_offset_2d;                // ...one in 2D whose Offset code may set: its "partsOffsetSource" too
     bool parts_sized_3d, parts_sized_2d; // ...and one whose own size code may set (codes_size): its "partsSizedSource" too

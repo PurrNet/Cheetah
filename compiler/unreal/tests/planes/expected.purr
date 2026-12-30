@@ -416,6 +416,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.touchesPerBody = true;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -465,25 +466,16 @@ component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identit
 float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
 
 // A component that stops some kinds of object and lets others come into it has a sensor beside its shape (PurrBodies.cpp):
-// on that sensor what kind of object it is, and on the shape which come into it
-component UnrealTwin { long kind; }
-component UnrealSees { long kinds; }
-
-// Two of those, each in the other's sensor, are told of it by both. Each takes it from its own
-bool UnrealSaysTwice(World world, Entity part, Entity otherPart)
-{
-    return world.TryGet<UnrealTwin>(otherPart, out var its) && world.TryGet<UnrealSees>(part, out var ours) && (ours.kinds & its.kind) != 0;
-}
+// on that sensor
+component UnrealTwin { }
 
 event(Box3D.Touched heard) UnrealTouched(World world, with ASimulatedActor)
 {
-    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;
     this.Send(FTouched { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });
 }
 
 event(Box3D.Parted heard) UnrealParted(World world, with ASimulatedActor)
 {
-    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;
     this.Send(FParted { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });
 }
 

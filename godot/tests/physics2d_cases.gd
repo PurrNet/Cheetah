@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_speeds()
 	_spawned()
 	_spawned_tiles()
+	_tiles_of_two_layers()
 	_scaled_root()
 	_mirrored()
 	_spawned_character_masks()
@@ -237,7 +238,7 @@ func _bodies() -> void:
 	_shape(world, _rect(Vector2(10, 10)))
 	_case("a 2D game's world: Box2D, told a meter is 100 pixels before each step, Godot's gravity and speeds in pixels", _lower(_root([world])),
 		["[Before(Box2D.PhysicsStages.Step)]\nsystem Godot_Pixels()\n{\n    Box2D.UseLengthUnits(100.0);\n}",
-			"event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics, mut GodotBuilt built)\n{\n    physics.gravity = float2(0.0, 980.0);\n    physics.contactSpeed = 300.0;\n    physics.bounceSpeed = 100.0;\n    physics.hitSpeed = 100.0;"])
+			"event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics, mut GodotBuilt built)\n{\n    physics.gravity = float2(0.0, 980.0);\n    physics.touchesPerBody = true;\n    physics.contactSpeed = 300.0;\n    physics.bounceSpeed = 100.0;\n    physics.hitSpeed = 100.0;"])
 
 
 # A TileMapLayer's physics layer: its tiles' collision polygons, the full squares merged into boxes
@@ -497,6 +498,50 @@ func _spawned() -> void:
 		[{"path": "res://tests/layer2d.gd", "text": text}, {"path": "res://tests/slab2d.gd", "text": slab_text}]),
 		["Box2D.Target", "system Godot_Animate2D(", "body.position = body.stepPosition;", "body.angle = body.stepAngle;",
 			"loose entity more_0 // .\n        {\n            Box2D.Part { of = this.root };\n            Box2D.Box {"])
+
+
+# A TileSet of two physics layers: the TileMapLayer is one body, as Godot has one node to touch and to leave, and the
+# shapes of the second say its collision layer and mask, whatever code does with the layers of bodies
+func _tiles_of_two_layers() -> void:
+	var set := TileSet.new()
+	set.tile_size = Vector2i(64, 64)
+	var source := TileSetAtlasSource.new()
+	source.texture = load("res://addons/purrnet/icons/purricon.png")
+	source.texture_region_size = Vector2i(32, 32)
+	set.add_source(source, 0)
+	for l in 2:
+		set.add_physics_layer()
+		set.set_physics_layer_collision_layer(l, 1 << (2 * l))
+		source.create_tile(Vector2i(l, 0))
+		var data: TileData = source.get_tile_data(Vector2i(l, 0), 0)
+		data.add_collision_polygon(l)
+		data.set_collision_polygon_points(l, 0, PackedVector2Array([Vector2(-32, -32), Vector2(32, -32), Vector2(32, 32), Vector2(-32, 32)]))
+	var text := "extends SimulatedRigidBody2D\n\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tcollision_layer = 2\n"
+	_write("res://tests/ghost2d.gd", text)
+	for code_sets in [false, true]:
+		var layer := TileMapLayer.new()
+		layer.name = "Ground"
+		layer.tile_set = set
+		for x in 4:
+			layer.set_cell(Vector2i(x, 0), 0, Vector2i(x / 2, 0))
+		var nodes: Array[Node] = [layer]
+		if code_sets:
+			var ghost := _body(RigidBody2D)
+			ghost.set_script(load("res://tests/ghost2d.gd"))
+			ghost.name = "Ghost"
+			_shape(ghost, _rect(Vector2(10, 10)))
+			nodes.append(ghost)
+		var lower := _lower(_root(nodes), [{"path": "res://tests/ghost2d.gd", "text": text}] if code_sets else [])
+		_case("a TileMapLayer of two physics layers: one body, whose second layer's shapes have their own%s" % (", code setting others'" if code_sets else ""), lower,
+			["type = Box2D.BodyType.Static, position = float2(0.0, 0.0) }, Box2D.CollisionFilter { category = 0x1, mask = 0x100000000 }%s, Box2D.Box { size = float2(96.0, 32.0), offset = float2(64.0, 32.0)" \
+					% (", Godot.Layers { layer = 0x1, mask = 0x1 }" if code_sets else ""),
+				"Box2D.Box { size = float2(96.0, 32.0), offset = float2(192.0, 32.0), friction = 1.0 }, Box2D.CollisionFilter { category = 0x4, mask = 0x400000000 });",
+				"Box2D.Chain { points = [float2(128.0, 0.0), float2(256.0, 0.0), float2(256.0, 64.0), float2(128.0, 64.0)], loop = true, friction = 1.0 }, Box2D.CollisionFilter { category = 0x4, mask = 0x400000000 });"],
+			[], ["Ground#1"])
+		cases += 1
+		if lower.text.get_slice("system Godot_Refill", 0).count("type = Box2D.BodyType.Static") != 1:
+			failed += 1
+			printerr("FAIL a TileMapLayer of two physics layers should be one body")
 
 
 # A TileMapLayer in a scene: its tiles collide where the scene is an instance in the main scene, and where code

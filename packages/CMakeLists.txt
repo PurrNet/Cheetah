@@ -433,6 +433,14 @@ target_include_directories(purr_box2d_shape_casts PRIVATE "${PROJECT_SOURCE_DIR}
 target_link_libraries(purr_box2d_shape_casts PRIVATE purr_box2d)
 add_test(NAME purr_box2d_shape_casts COMMAND purr_box2d_shape_casts)
 
+# Casts and sweeps from where a body rests: along a floor made of boxes they meet the wall on it, neither the floor nor
+# its next box, as Unity's and Godot's do
+purr_add_game(purr_box2d_resting SOURCES box2d/bridge.c box2d/test/resting.purr NAME resting PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/resting_test.c)
+target_include_directories(purr_box2d_resting PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_resting PRIVATE purr_box2d)
+add_test(NAME purr_box2d_resting COMMAND purr_box2d_resting)
+
 # One-way platforms (OneWay, Unity's PlatformEffector2D): through from below, held off while a touch lasts, solid from
 # above, sides with no friction, through a world made again from the match's image
 purr_add_game(purr_box2d_one_way SOURCES box2d/bridge.c box2d/test/one_way.purr NAME oneway PACKAGES Box2D box2d/box2d.purr
@@ -526,6 +534,15 @@ purr_add_game(purr_box2d_pieces SOURCES box2d/bridge.c box2d/test/pieces.purr NA
 target_include_directories(purr_box2d_pieces PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_pieces PRIVATE purr_box2d)
 add_test(NAME purr_box2d_pieces COMMAND purr_box2d_pieces)
+
+# ...and what one touches: once for each other collider, from the first of its pieces that touches it to the last. A
+# ball that crosses it, a piece or the whole of it destroyed, turned off, ignored or made a sensor while two are touched,
+# a sensor and a chain of several, how fast one is met, a match set back to a snapshot; and of two bodies where a host asks so
+purr_add_game(purr_box2d_whole_touches SOURCES box2d/bridge.c box2d/test/whole_touches.purr NAME whole_touches PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/whole_touches_test.c)
+target_include_directories(purr_box2d_whole_touches PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_whole_touches PRIVATE purr_box2d)
+add_test(NAME purr_box2d_whole_touches COMMAND purr_box2d_whole_touches)
 
 # The game's own layer matrix (UseLayerMatrix, Unity's Physics2D.IgnoreLayerCollision as a game runs): a box on the
 # floor whose layer and the floor's are set apart falls through, one set back while it's in the floor is pushed out, one
@@ -764,6 +781,14 @@ target_include_directories(purr_box3d_touching PRIVATE "${PROJECT_SOURCE_DIR}/te
 target_link_libraries(purr_box3d_touching PRIVATE purr_box3d)
 add_test(NAME purr_box3d_touching COMMAND purr_box3d_touching)
 set_tests_properties(purr_box3d_touching PROPERTIES TIMEOUT 300)
+
+# ...told once for each pair of bodies, whatever colliders they have, where a host asks so (Physics.touchesPerBody): a
+# ball that crosses three, one destroyed, all of them destroyed or turned off, two sensors, a landing on two
+purr_add_game(purr_box3d_body_touches SOURCES box3d/bridge.c box3d/test/body_touches.purr NAME body_touches PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/body_touches_test.c)
+target_include_directories(purr_box3d_body_touches PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_body_touches PRIVATE purr_box3d)
+add_test(NAME purr_box3d_body_touches COMMAND purr_box3d_body_touches)
 
 # A match in centimeters (Unreal's): Box3D told how many make a meter
 purr_add_game(purr_box3d_units SOURCES box3d/bridge.c box3d/test/units.purr NAME units PACKAGES Box3D box3d/box3d.purr
@@ -1206,6 +1231,13 @@ target_include_directories(purr_godot_steady PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_godot_steady PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_steady COMMAND purr_godot_steady)
 set_tests_properties(purr_godot_steady PROPERTIES TIMEOUT 120)
+# ...and on a tilemap's outline, whose floor and walls are one collider
+purr_add_game(purr_godot_tiles SOURCES box2d/bridge.c godot/test/tiles.purr NAME tiles
+    PACKAGES Box2D box2d/box2d.purr Godot godot/character2d.purr godot/filters.purr godot/math.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/tiles_test.c)
+target_include_directories(purr_godot_tiles PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_tiles PRIVATE purr_box2d)
+add_test(NAME purr_godot_tiles COMMAND purr_godot_tiles)
 # ...and off a lift, by each Platform On Leave
 purr_add_game(purr_godot_leaving SOURCES box2d/bridge.c box3d/bridge.c godot/test/leaving.purr NAME leaving
     PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
@@ -1623,6 +1655,17 @@ foreach(dimension 2 3)
     target_compile_definitions(purr_box${dimension}d_unity_flipped PRIVATE UNITY_GLUE_${dimension}D=1)
     target_link_libraries(purr_box${dimension}d_unity_flipped PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_flipped COMMAND purr_box${dimension}d_unity_flipped)
+    # ...and one whose code moves what bodies of every kind are under (unity_carried.purr)
+    purr_add_game(purr_box${dimension}d_unity_carried
+        SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_carried.purr
+        NAME unity_carried PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr" "${moved_glue}"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_carried_test.c)
+    target_include_directories(purr_box${dimension}d_unity_carried PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_carried PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_carried PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_carried COMMAND purr_box${dimension}d_unity_carried)
+    set_tests_properties(purr_box${dimension}d_unity_carried PROPERTIES TIMEOUT 120)
     # ...and one whose code turns off objects under Rigidbodies too, some of them sized (unity_parts_off.purr)
     purr_add_game(purr_box${dimension}d_unity_parts_off
         SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_parts_off.purr

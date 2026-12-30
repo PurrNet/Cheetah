@@ -1,8 +1,8 @@
 // Objects with physics on them that the game's code moves or sizes by their Transforms (the facts' "movesTransforms" and
 // its like: Lowerer.Unity.Physics.Moved.cs). Included by unity_assets.c.
 //
-// - A Rigidbody's object takes its body along: the package's "movedSource" does it, in a game whose code moves any. A body
-//   under another entity's object has the package's LeftAt, by which it tells its own object's move from one above it.
+// - A Rigidbody's object takes its body along, and so does an object above it: the package's "movedSource" does it, in a
+//   game where any may go. A body under another entity's object has the package's LeftAt, where that left it.
 // - A collider under a Rigidbody's goes where its object goes on the body, and any is as large as its object is: its shape
 //   is baked where and as the scene or the prefab has it (physics_place_on), and beside it where that is on its own object,
 //   and how large before any scale (the package's BoxAt, SphereAt...), from which "partsMovedSource" works the shape out
@@ -434,11 +434,23 @@ static void wheel_resizes(emitter *e, const node *n, const node *body, const int
     part_at_put(e, "Box3D.WheelAt", &values, depth);
 }
 
-// Whether an entity's body tells its own object's moves from those of what is above it (the package's LeftAt): it's
-// under another entity's object, which a scene's own entity isn't, and the code moves some
+// Whether an object above a body's may go with no line of the code's that writes its place or its turn: it's a
+// CharacterController's (Move), an animator's (root motion), or sized
+static bool body_carried(const node *n)
+{
+    for (const node *at = n->parent; at; at = at->parent) {
+        if (physics_owned(at, PHYSICS_CONTROLLER) || animator_owned(at) || (moves.scales_any && moved_by_code(at, true))) return true;
+    }
+    return false;
+}
+
+// A body under another entity's object, which a scene's own entity isn't, goes where that does (the package's LeftAt), in a
+// game where one may
 static void body_left_at(emitter *e, const node *n, const char *package, const int depth)
 {
-    if (!moves.any || !entity_above(e, n)) return;
+    const bool carried = body_carried(n);
+    if ((!moves.any && !moves.parents && !carried) || !entity_above(e, n)) return;
+    if (carried) *(strcmp(package, "Box3D") == 0 ? &e->p->bodies_carried_3d : &e->p->bodies_carried_2d) = true;
     indent(&e->out, depth);
     putf(&e->out, "%s.LeftAt;\n", package);
 }

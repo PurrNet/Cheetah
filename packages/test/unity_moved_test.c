@@ -71,14 +71,23 @@ NAMED_TEST(NAME(a_body_goes_where_code_puts_its_transform))
     const float quarter = 1.5707964f;
     purr_world_init(&world, 1.0f / 60.0f);
     BODY was = {0};
+    Transform own = {0};
     int carried = 0, awake = 0;
     for (int tick = 0; tick < TICKS; tick++) {
         purr_world_tick(&world);
         Transform t;
         const BODY child = body_Child(&t);
-        // The cart above it went and turned, which takes no body along: its place is the world's
+        // The cart above it goes and turns every tick, which takes it along
         if (tick > 2 && memcmp(&child.position, &was.position, sizeof child.position) != 0) carried++;
+        PURR_CHECK(tick < 2 || (near("the body on the cart, its Transform's x", t.localPosition.x, 5) && near("...and y", t.localPosition.y, 3)));
         was = child;
+        // ...and another, which its own Transform moved once, from where that put it
+        const BODY nested = body_Nested(&t);
+        if (tick == MOVED + 1) {
+            PURR_CHECK(fabsf(nested.position.x - 120) < 0.6f && fabsf(nested.position.y - 30) < 0.6f);
+            own = t;
+        }
+        if (tick > MOVED + 1) PURR_CHECK(near("the nested body's own x", t.localPosition.x, own.localPosition.x) && near("...and y", t.localPosition.y, own.localPosition.y));
         if (tick == MOVED - 5) {
             const BODY kin = body_Kin(&t);
             PURR_CHECK(near("the kinematic body before", kin.position.y, 5) && near("...its turn", turn_of(&kin), 0));
@@ -96,8 +105,6 @@ NAMED_TEST(NAME(a_body_goes_where_code_puts_its_transform))
             PURR_CHECK(near("the late body's place", late.position.y, 15) && near("...its turn", turn_of(&late), quarter));
             const BODY both = body_Both(&t);
             PURR_CHECK(near("where code put a body itself", both.position.y, 7) && near("...its turn", turn_of(&both), quarter));
-            const BODY nested = body_Nested(&t);
-            PURR_CHECK(near("the nested body's x", nested.position.x, 120) && near("...its y", nested.position.y, 30));
         }
         if (tick == LIFTED - 5) {
             const BODY rest = body_Rest(&t);
@@ -109,12 +116,11 @@ NAMED_TEST(NAME(a_body_goes_where_code_puts_its_transform))
         }
     }
     Transform t;
-    const BODY rest = body_Rest(&t), nested = body_Nested(&t);
+    const BODY rest = body_Rest(&t);
     printf("    in %d ticks after it was lifted the sleeping body was up and awake; it came to rest at %g\n", awake, (double)rest.position.y);
     PURR_CHECK(awake >= 7);
     PURR_CHECK(fabsf(rest.position.y - FLOOR_REST) < 0.02f); // It fell again
-    PURR_CHECK(near("the nested body in the end", nested.position.y, 30));
-    PURR_CHECK(carried == 0);
+    PURR_CHECK(carried == TICKS - 3);
     // In the physics world too: rays down meet each where it was put, turned as it was
     printf("    rays down met them at %g, %g, %g and %g\n", (double)world.Rays.dyn, (double)world.Rays.kin, (double)world.Rays.turner, (double)world.Rays.late);
     PURR_CHECK(near("the ray at the dynamic one", world.Rays.dyn, 15 + LONG_TOP) && near("the ray at the kinematic one", world.Rays.kin, 15 + LONG_TOP));

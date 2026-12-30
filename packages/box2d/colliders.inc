@@ -63,14 +63,7 @@ void b2t_drop_fixture(const fixture *f)
     const int count = b2Chain_GetSegmentCount(id);
     b2ShapeId *segments = purr_alloc((size_t)count * sizeof *segments);
     const int got = b2Chain_GetSegments(id, segments, count);
-    for (int i = 0; i < got; i++) {
-        if (shed_count == shed_room) {
-            const int32_t room = shed_room ? shed_room * 2 : 16;
-            sheds = purr_realloc(sheds, (size_t)shed_room * sizeof *sheds, (size_t)room * sizeof *sheds);
-            shed_room = room;
-        }
-        sheds[shed_count++] = (shed_shape){shape_handle(segments[i]), f->body};
-    }
+    for (int i = 0; i < got; i++) shed_add(shape_handle(segments[i]), f->body, f->id);
     free(segments);
     b2DestroyChain(id);
     note('H', &f->id, sizeof f->id);
@@ -563,6 +556,13 @@ int32_t b2t_overlap_capsule(const capsule *shape, purr_float2 at, float angle, b
     if (!asked || !real2(at) || !capsule_proxy(shape, angle, &proxy)) return 0;
     return overlap(&proxy, at, include_sensors, parts, out);
 }
+void b2t_scene_rest_capsule(const collider *colliders, const int32_t count, const int32_t *near_way, const int32_t near_count,
+                        const capsule *shape, const purr_float2 from, const float angle, const int64_t ignore)
+{
+    b2ShapeProxy proxy;
+    if (capsule_proxy(shape, angle, &proxy)) scene_rest(colliders, count, near_way, near_count, &proxy, from, ignore);
+}
+
 met b2t_scene_cast_capsule(const collider *c, const capsule *shape, purr_float2 from, float angle, purr_float2 to, float skin)
 {
     b2ShapeProxy proxy;
@@ -601,6 +601,13 @@ int32_t b2t_overlap_polygon(const polygon_shape *shape, purr_float2 at, float an
     if (!asked || !real2(at) || !polygon_proxy(shape, angle, &proxy)) return 0;
     return overlap(&proxy, at, include_sensors, parts, out);
 }
+void b2t_scene_rest_polygon(const collider *colliders, const int32_t count, const int32_t *near_way, const int32_t near_count,
+                        const polygon_shape *shape, const purr_float2 from, const float angle, const int64_t ignore)
+{
+    b2ShapeProxy proxy;
+    if (polygon_proxy(shape, angle, &proxy)) scene_rest(colliders, count, near_way, near_count, &proxy, from, ignore);
+}
+
 met b2t_scene_cast_polygon(const collider *c, const polygon_shape *shape, purr_float2 from, float angle, purr_float2 to, float skin)
 {
     b2ShapeProxy proxy;
@@ -639,6 +646,13 @@ int32_t b2t_overlap_segment(const segment_shape *shape, purr_float2 at, float an
     if (!asked || !real2(at) || !segment_proxy(shape, angle, &proxy)) return 0;
     return overlap(&proxy, at, include_sensors, parts, out);
 }
+void b2t_scene_rest_segment(const collider *colliders, const int32_t count, const int32_t *near_way, const int32_t near_count,
+                        const segment_shape *shape, const purr_float2 from, const float angle, const int64_t ignore)
+{
+    b2ShapeProxy proxy;
+    if (segment_proxy(shape, angle, &proxy)) scene_rest(colliders, count, near_way, near_count, &proxy, from, ignore);
+}
+
 met b2t_scene_cast_segment(const collider *c, const segment_shape *shape, purr_float2 from, float angle, purr_float2 to, float skin)
 {
     b2ShapeProxy proxy;

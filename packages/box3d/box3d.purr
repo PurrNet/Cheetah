@@ -282,7 +282,9 @@ component Part
 // Two bodies started touching, or stopped: sent to each, with the other, once
 // for each pair of their shapes. `part` is whose shape of this entity's it
 // was, and `otherPart` whose of the other's: the entity itself, for a shape of
-// its own, or the part the shape is on.
+// its own, or the part the shape is on. With Physics.touchesPerBody, once for
+// the two bodies, from the first pair of their shapes to the last, and apart
+// for their sensors.
 //
 // A shape that's a sensor stops nothing, and sends them for what comes into it
 // and leaves it, to its own entity and to the other's; two sensors say nothing
@@ -395,6 +397,9 @@ singleton Physics
     // add, times 1 - damping * dt. Box3D damps in each of its substeps, which comes to less where there's much of it.
     // Kinematic bodies, which Box3D damps too, then go as fast as they're told
     bool dampOnce;
+    // Touched, Parted and Hit are sent once for each pair of bodies, whatever colliders they have, not of shapes (for a
+    // host whose engine says it so: Godot, whose `body_entered` names a node, and Unreal, whose overlap names an Actor)
+    bool touchesPerBody;
     [Native] int bodies; // Made so far
     [Native] int shapes;
     [Native] long stamp; // Which state `state` is, by all that was ever done to the world: what C's world is told apart by
@@ -1057,7 +1062,7 @@ extern void HoldStep();
 
 
 [NativeName("b3t_gone")]
-extern void RemoveBodies(List<long> bodies, int count);
+extern void RemoveBodies(List<long> bodies, int count, bool perBody);
 
 [NativeName("b3t_gone_shapes")]
 extern void RemoveShapes(List<long> shapes, int count);
@@ -1103,13 +1108,13 @@ extern long StepWorld(mut Resident state, float dt, int substeps, float3 gravity
 
 
 [NativeName("b3t_touches")]
-extern int CountTouches(long stamp);
+extern int CountTouches(bool perBody);
 
 [NativeName("b3t_touch")]
 extern Contact ReadTouch(int index);
 
 [NativeName("b3t_hits")]
-extern int CountHits();
+extern int CountHits(bool perBody);
 
 [NativeName("b3t_hit")]
 extern Strike ReadHit(int index);
@@ -1232,7 +1237,7 @@ system Begin(Time time, World world, mut Physics physics)
     }
     RemoveShapes(physics.goneShapes, physics.goneShapes.count);
     physics.goneShapes.Clear();
-    RemoveBodies(physics.gone, physics.gone.count);
+    RemoveBodies(physics.gone, physics.gone.count, physics.touchesPerBody);
     physics.gone.Clear();
 }
 
@@ -1620,7 +1625,7 @@ bool Pushing(World world, Entity a, Entity b)
 [Stage(PhysicsStages.Step, 21)]
 system Report(Physics physics, World world)
 {
-    int count = physics.moved ? CountTouches(physics.stamp) : 0;
+    int count = physics.moved ? CountTouches(physics.touchesPerBody) : 0;
     for (int i = 0; i < count; i++)
     {
         Contact contact = ReadTouch(i);
@@ -1642,7 +1647,7 @@ system Report(Physics physics, World world)
             if (Shards.Owns(b)) b.Send(Parted { other = a, part = partB, otherPart = partA, sensor = contact.sensor });
         }
     }
-    int hits = physics.moved ? CountHits() : 0;
+    int hits = physics.moved ? CountHits(physics.touchesPerBody) : 0;
     for (int i = 0; i < hits; i++)
     {
         Strike strike = ReadHit(i);

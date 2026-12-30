@@ -6308,7 +6308,6 @@ export class Code {
         // 2. Pose & Body (Body + CollisionFilter + BodySettings, CharacterController + kinematic Body + Capsule, OR Transform)
         const bodySlot = ent.slots.find((s): s is Extract<SimEntitySlot, { kind: "physics" }> => s.kind === "physics" && s.tsName === "Body");
         const controllerSlot = ent.slots.find((s): s is Extract<SimEntitySlot, { kind: "physics" }> => s.kind === "physics" && s.tsName === "CharacterController");
-        const attached = new Set<string>();
         const bodyOptions = new Map<string, ts.Expression>(bodySlot?.options);
         if (bodySlot) {
             const merged = new Map<string, ts.Expression>(bodySlot.options);
@@ -6374,7 +6373,6 @@ export class Code {
                 if (f.target === "capsule") capsuleFields.push(`${f.purr} = ${rendered}`);
                 else ctrlFields.push(`${f.purr} = ${rendered}`);
             }
-            attached.add("Capsule");
             parts.push(capsuleFields.length ? `${PACKAGE}Capsule { ${capsuleFields.join(", ")} }` : `${PACKAGE}Capsule`);
             parts.push(ctrlFields.length ? `${PACKAGE}CharacterController { ${ctrlFields.join(", ")} }` : `${PACKAGE}CharacterController`);
         } else {
@@ -6398,29 +6396,21 @@ export class Code {
                             `${ent.name}. Set it in defineEntity, or give ${slot.key} only enabled here.`);
                     }
                 }
-                if (slot.part) {
+                if (slot.part?.kept) {
                     const off = given?.get("enabled") ?? slot.options.get("enabled");
-                    parts.push(this.keptPart(slot, slot.part.kept!, this.renderPhysicsComponent(slot.dim, slot.tsName, slot.purr, new Map(off ? [["enabled", off]] : [])), kept));
+                    parts.push(this.keptPart(slot, slot.part.kept, this.renderPhysicsComponent(slot.dim, slot.tsName, slot.purr, new Map(off ? [["enabled", off]] : [])), kept));
                     hasExtraParts = true;
                     continue;
                 }
                 const { boxes, chains } = this.tilemapShapes(ent, slot);
-                if (chains.length) hasExtraParts = true;
-                for (const box of boxes) {
-                    if (!attached.has("Box")) {
-                        attached.add("Box");
-                        parts.push(box);
-                    } else {
-                        hasExtraParts = true;
-                    }
-                }
+                if (!slot.part && boxes.length) parts.push(boxes[0]!);
+                if (boxes.length + chains.length > (slot.part || !boxes.length ? 0 : 1)) hasExtraParts = true;
                 continue;
             }
             const merged = new Map<string, ts.Expression>(slot.options);
             const ov = slotOverrides.get(slot.key);
             if (ov && !isWheel(slot)) for (const [k, v] of ov) merged.set(k, v);
             if (!slot.part) {
-                attached.add(slot.purr);
                 parts.push(this.renderPhysicsComponent(slot.dim, slot.tsName, slot.purr, merged));
                 continue;
             }
@@ -6971,30 +6961,32 @@ export class Code {
             else if (this.classes.usesLayers) filterStr = `, ${PACKAGE}CollisionFilter`;
             if (this.classes.setsLayers) filterStr += `, ${PACKAGE}FiltersAsBody`;
         }
-        const attached = new Set<string>();
         const params: string[] = [];
         const lines: string[] = [];
+        let tilemaps = 0;
         for (const slot of ent.slots) {
             if (slot.kind !== "physics" || slot.tsName === "Body" || slot.tsName === "CharacterController") continue;
             if (slot.tsName === "TilemapCollider") {
+                // One collider to whatever meets it, by one entity: what the code's name for it is, the first of its shapes, or the
+                // entity's own (PieceOf)
                 const { boxes, chains } = this.tilemapShapes(ent, slot);
-                if (slot.part) {
-                    const tiles = purrLocal(slot.key, this.classes.all);
-                    params.push(`Entity<${PACKAGE}${slot.purr}> ${tiles}`);
-                    lines.push(`${tiles}.Add(${PACKAGE}Part { of = owner });`);
-                    for (const shape of [...boxes, ...chains]) lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${shape}, PurrTile { of = ${tiles} }${filterStr});`);
-                    continue;
-                }
-                for (const box of boxes) {
-                    if (!attached.has("Box")) attached.add("Box");
-                    else lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${box}${filterStr});`);
-                }
-                for (const chain of chains) lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${chain}${filterStr});`);
+                const shapes = [...boxes, ...chains];
+                let of = "owner";
+                if (slot.part?.kept) {
+                    of = purrLocal(slot.key, this.classes.all);
+                    params.push(`Entity<${PACKAGE}${slot.purr}> ${of}`);
+                    lines.push(`${of}.Add(${PACKAGE}Part { of = owner });`);
+                } else if (slot.part && shapes.length > 1) {
+                    of = `purrTiles${++tilemaps}`;
+                    lines.push(`var ${of} = Spawn(${PACKAGE}Part { of = owner }, ${shapes.shift()}${filterStr});`);
+                } else if (!slot.part && boxes.length) shapes.shift();
+                const tile = slot.part?.kept ? `, PurrTile { of = ${of} }` : "";
+                const piece = slot.part && of === "owner" ? "" : `, ${PACKAGE}PieceOf { collider = ${of} }`;
+                for (const shape of shapes) lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${shape}${tile}${piece}${filterStr});`);
                 continue;
             }
-            if (!slot.part) {
-                attached.add(slot.purr);
-            } else if (slot.part.kept) {
+            if (!slot.part) continue;
+            if (slot.part.kept) {
                 const part = purrLocal(slot.key, this.classes.all);
                 params.push(`Entity<${isWheel(slot) ? WHEEL_COMPONENT : PACKAGE + slot.purr}> ${part}`);
                 lines.push(`${part}.Add(${PACKAGE}Part { of = owner });`);

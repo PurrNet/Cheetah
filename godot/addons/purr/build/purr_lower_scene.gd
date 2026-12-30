@@ -533,13 +533,13 @@ static func pixels(lower: RefCounted) -> String:
 	return PIXELS.replace("\r", "") % [meter, meter]
 
 
-## What the main scene's fill says to the world: Godot's gravity (a Vector2's already in pixels), and in 2D the world's
-## speeds, Box2D's own a meter
+## What the main scene's fill says to the world: Godot's gravity (a Vector2's already in pixels), that a touch is a node's,
+## once whatever CollisionShapes it has, as `body_entered` is, and in 2D the world's speeds, Box2D's own a meter
 static func world(lower: RefCounted, gravity: Variant) -> PackedStringArray:
 	if gravity is Vector3:
-		return ["physics.gravity = %s;" % lower._float3(gravity)]
+		return ["physics.gravity = %s;" % lower._float3(gravity), "physics.touchesPerBody = true;"]
 	var meter: String = lower._float(lower.PIXELS_PER_METER)
-	return ["physics.gravity = %s;" % lower._float2(gravity), "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER),
+	return ["physics.gravity = %s;" % lower._float2(gravity), "physics.touchesPerBody = true;", "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER),
 		"physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter]
 
 

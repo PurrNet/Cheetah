@@ -6791,21 +6791,21 @@ static void put_wheels_rescale(lowering *l)
     if (l->resizes) PUT_LINES(l, follows);
 }
 
+// Whether the match's code hears an event of its physics
+static bool said_of_touch(lowering *l, const char *event)
+{
+    const decl *d = cpp_find(&l->prog, str_from(event));
+    return d && d->used;
+}
+
 // A match with bodies: Box3D in Unreal's centimeters, each Actor's body where its Actor is put, and the Actor where the
 // step leaves its body
 static void put_physics(lowering *l)
 {
     static const char *const twins[] = {
         "// A component that stops some kinds of object and lets others come into it has a sensor beside its shape (PurrBodies.cpp):",
-        "// on that sensor what kind of object it is, and on the shape which come into it",
-        "component UnrealTwin { long kind; }",
-        "component UnrealSees { long kinds; }",
-        "",
-        "// Two of those, each in the other's sensor, are told of it by both. Each takes it from its own",
-        "bool UnrealSaysTwice(World world, Entity part, Entity otherPart)",
-        "{",
-        "    return world.TryGet<UnrealTwin>(otherPart, out var its) && world.TryGet<UnrealSees>(part, out var ours) && (ours.kinds & its.kind) != 0;",
-        "}",
+        "// on that sensor",
+        "component UnrealTwin { }",
         "",
     };
     static const char *const breaks[] = {
@@ -7081,6 +7081,8 @@ static void put_physics(lowering *l)
     put(l, (loc){0}, "    physics.contactSpeed = 300;");
     put(l, (loc){0}, "    physics.bounceSpeed = 100;");
     put(l, (loc){0}, "    physics.hitSpeed = 100;");
+    // An Actor hears of another once, as its own begin overlap does, whatever components of the two touch
+    if (said_of_touch(l, "FTouched") || said_of_touch(l, "FParted") || said_of_touch(l, "FHit")) put(l, (loc){0}, "    physics.touchesPerBody = true;");
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
     PUT_LINES(l, always);
@@ -7088,20 +7090,17 @@ static void put_physics(lowering *l)
     bool touches = false;
     for (int i = 0; i < 2; i++) {
         const char *name = i ? "Parted" : "Touched";
-        const decl *d = cpp_find(&l->prog, str_from(text("F%s", name)));
-        if (!d || !d->used) continue;
+        if (!said_of_touch(l, text("F%s", name))) continue;
         if (!touches) PUT_LINES(l, twins);
         if (!touches && l->said) sb_put(&l->held, "touches\n");
         touches = true;
         put(l, (loc){0}, "event(Box3D.%s heard) Unreal%s(World world, with ASimulatedActor)", name, name);
         put(l, (loc){0}, "{");
-        put(l, (loc){0}, "    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;");
         put(l, (loc){0}, "    this.Send(F%s { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });", name);
         put(l, (loc){0}, "}");
         put(l, (loc){0}, "");
     }
-    const decl *hit = cpp_find(&l->prog, str_from("FHit"));
-    if (hit && hit->used) {
+    if (said_of_touch(l, "FHit")) {
         put(l, (loc){0}, "event(Box3D.Hit heard) UnrealHit(World world, with ASimulatedActor)");
         put(l, (loc){0}, "{");
         put(l, (loc){0}, "    this.Send(FHit { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, ImpactPoint = heard.point,");
