@@ -226,6 +226,7 @@ typedef struct val {
     const expr *lent_from; // ...all of one list's, each once: where that is
     const expr *lent_by;   // ...and the line that put them in
     set late;       // A name: where something else was put, or a list grew, since. Whether that's where it is may be the calls' to say
+    set old;        // An argument that's a value: ...since it was one, for what the call reads in it
     uint64_t whose;
     uint64_t kept;  // Parameters a task has kept
     set via;        // A name: the locals it goes through, by slot. Only in the last round, as the next
@@ -1659,7 +1660,7 @@ static val inside_value(ctx *c, const val o, const use how, const loc at)
 {
     sharing *const s = c->s;
     val v = o;
-    v.own = v.entry = v.value = v.early = false; // (What a list has room for is in the list's own memory)
+    v.own = v.entry = v.early = false; // (A value's elements are the list's own until one is written, which may give that a list of its own)
     v.made = -1;
     v.path = NULL;
     v.put = (set){0};
@@ -1692,6 +1693,7 @@ static val inside_value(ctx *c, const val o, const use how, const loc at)
         if (v.copy && how == U_EDIT) twice(s, v.to.items[i], because(c, F_THROUGH, at), 0);
     }
     v.object = object;
+    if (v.value) late_now(c, &v);
     if (how == U_EDIT) changed_elsewhere(c, v.by, v.to);
     followed(c, &v, how);
     if (!object) v.to = o.to; // What it was read from
@@ -2277,6 +2279,14 @@ static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
         c->editor = through >= 0 ? h.v[through].through : 0;
         val seen = {.object = true, .to = to, .whose = whose, .through = c->editor};
         followed(c, &seen, U_READ);
+        if (x->does & READS && through >= 0 && h.v[through].old.count) { // Edited since it was handed
+            const set late = seen.late = h.v[through].old;
+            seen.by = set_both(h.v[through].by, to);
+            late_now(c, &seen);
+            for (int k = 0; k < to.count; k++) for (int n = 0; n < late.count; n++) {
+                if (first(s, late.items[n]) == first(s, to.items[k])) twice(s, to.items[k], because(c, F_CALL, e->at), 0);
+            }
+        }
         if (x->does & (EDITS | REPLACES | GROWS) && through >= 0 && h.v[through].copy) all_twice(s, to, because(c, h.v[through].given ? F_GIVEN : F_THROUGH, e->at)); // (It's the copy that would change)
         for (int k = 0; k < to.count; k++) {
             if (x->does & READS) place_read(c, whose, to.items[k]);
@@ -2367,6 +2377,15 @@ static val plain_place(ctx *c, const expr *a)
     return v;
 }
 
+// An argument that's only read, worked out before those after it: what changed before is in what it hands
+static void handed_early(val *v)
+{
+    v->early = true;
+    if (v->value) return;
+    v->old = v->late;
+    v->late = (set){0};
+}
+
 // Where a local that's an `out` argument gets what it's given: at its own declaration, or at the argument
 static loc made_at(const expr *a) { return a->out_local ? a->out_local->at : a->at; }
 
@@ -2426,6 +2445,7 @@ static val call_routine(ctx *c, const expr *e, const decl *d, const use how)
         if (e->object && !names_no_value(e->object)) *self = value(c, e->object, d->is_mut_method ? U_EDIT : U_READ);
         else if (c->code->own[c->code->params] >= 0) *self = slot_value(c, c->code->params, c->code->own[c->code->params], U_READ, e->at);
         else *self = whole_value(c, (type){d->owner->kind == DECL_SINGLETON ? TY_SINGLETON : TY_COMPONENT, d->owner}, BY_THIS);
+        if (!d->is_mut_method) handed_early(self);
         hold(c, &held[holding++], self);
     }
     for (int i = 0; i < d->params.count; i++) {
@@ -2437,12 +2457,17 @@ static val call_routine(ctx *c, const expr *e, const decl *d, const use how)
         const expr *path = path_of(c, a);
         vals[i] = mut && !holds(s, p->type) ? plain_place(c, a) : value(c, a, mut ? U_EDIT : U_READ);
         vals[i].path = path;
-        vals[i].early = !mut;
+        if (!mut) handed_early(&vals[i]);
         if (p->type.kind == TY_QUERY) vals[i].whose = BY_WORLD;
         hold(c, &held[holding++], &vals[i]);
     }
     while (holding--) let_go(c);
-    for (int i = 0; i < count; i++) vals[i].value = vals[i].early = false;
+    for (int i = 0; i < count; i++) {
+        const set before = vals[i].old, since = vals[i].late;
+        vals[i].old = vals[i].value || vals[i].early ? since : (set){0};
+        vals[i].late = set_both(before, since);
+        vals[i].value = vals[i].early = false;
+    }
     for (int i = 0; i < count; i++) if (vals[i].gone || vals[i].late.count) used(c, &vals[i], U_READ, e->at);
     const handed h = {vals, count};
     if (e->block) { // It runs this code's lines somewhere among its own

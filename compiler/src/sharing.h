@@ -27,7 +27,8 @@
 //     itself or through a call, and until the code waits. Used after that, the place it names counts as kept twice.
 //     A name for one of several places can be read, and changed only if all but one are objects just made (`a ?? Item { }`).
 //  7. An argument is a passing name for as long as the call takes, a component and a method's own value too. One that is only
-//     read is handed as a value: used after another name changed it, or what it's in was replaced, it counts as kept twice.
+//     read is handed as a value, a list's elements with it: used after another name changed what is used, or what it's in was
+//     replaced, that counts as kept twice.
 //  8. Put back where it came from: `var x = bag[i]; x.n++; bag[i] = x;`, where nothing the place is said with has changed.
 //  9. Taken out: `var x = bag[i]; bag.RemoveAt(i);`, Clear, Remove, or something else put there. `x` has it alone after, if it
 //     is the one name for it.

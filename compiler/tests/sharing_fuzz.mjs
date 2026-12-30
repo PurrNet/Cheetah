@@ -47,8 +47,8 @@ function make(seed) {
         if (env.c) for (const [f, ft] of Object.entries(FIELDS)) if (ft === t) out.push({ k: "field", f, t, mut: env.c === true, read: env.c !== true });
         if (depth < 2) {
             const holderT = { I: "LI", L: "LL", V: "LV" }[t];
-            if (holderT) for (const h of places(env, holderT, depth + 1)) out.push({ k: "at", of: h, i: rnd(3) ? 0 : rnd(2) + 1, t, mut: h.mut });
-            if (t === "I") for (const h of places(env, "MI", depth + 1)) out.push({ k: "at", of: h, i: rnd(3), t, mut: h.mut });
+            if (holderT) for (const h of places(env, holderT, depth + 1)) out.push({ k: "at", of: h, i: rnd(3) ? 0 : rnd(2) + 1, t, mut: h.mut, read: h.read });
+            if (t === "I") for (const h of places(env, "MI", depth + 1)) out.push({ k: "at", of: h, i: rnd(3), t, mut: h.mut, read: h.read });
             if (t === "L") for (const h of [...places(env, "I", depth + 1), ...places(env, "V", depth + 1)]) out.push({ k: "mods", of: h, t, mut: h.mut, read: h.read });
         }
         return out;
@@ -130,7 +130,7 @@ function make(seed) {
         if (r === 24) { const of = place(env, "I", "handed"); return of && !(calm && rnd(40)) && { k: "take", of, v: expr(env, "L", 1) }; }
         if (r === 25 && depth < 2) {
             const of = place(env, "MI"), id = "v" + names++;
-            return of && { k: "tryget", id, of, i: rnd(3), body: block({ ...env, vars: [...env.vars, { id, t: "I", mut: false, param: true }] }, depth + 1) };
+            return of && { k: "tryget", id, of, i: rnd(3), body: block({ ...env, vars: [...env.vars, { id, t: "I", mut: false, read: read(of), param: true }] }, depth + 1) };
         }
         if (r < 5) { const t = type(), id = "v" + names++, s = { k: "var", id, t, v: expr(env, t) }; env.vars.push({ id, t, mut: !read(s.v), read: read(s.v) }); return s; }
         if (r < 8) return edit(env);
@@ -148,7 +148,7 @@ function make(seed) {
             const of = place(env, rnd(4) ? "LI" : "LV"), t = inner[of?.t];
             if (!of) return null;
             const id = "v" + names++;
-            return { k: "each", id, of, t, body: block({ ...env, vars: [...env.vars, { id, t, mut: false, param: true }] }, depth + 1) };
+            return { k: "each", id, of, t, body: block({ ...env, vars: [...env.vars, { id, t, mut: false, read: read(of), param: true }] }, depth + 1) };
         }
         if (r < 23) { const c = call(env); return c && { k: "do", c }; }
         const p = place(env, pick(["L", "I", "LI", "V"]));
@@ -305,8 +305,9 @@ function play({ fns, main }, flag, twice, does) {
         }
         }
     }
-    // How a parameter that is only read has it: what a list has room for is where it was
-    const value = o => (o.t === "I" || o.t === "V" ? { t: o.t, n: o.n, mods: mods(o) ? o.mods : value(o.mods) } : { ...o, v: [...o.v] });
+    // How a parameter that is only read has it: as it was. (Writing one of a list's own elements may give the list, and not
+    // what was handed before, others of its own)
+    const value = o => (o.t === "I" || o.t === "V" ? { t: o.t, n: o.n, mods: mods(o) ? o.mods : value(o.mods) } : { ...o, v: o.v.map(e => (e?.t && !o.by ? value(e) : e)) });
     // ...and a component. (A number of its own, or a handle, that has two names is another matter, which the proof lists by itself)
     const asGiven = f => {
         if (c[f].t !== "V") return is("C." + f) ? { get: () => c[f] } : { value: value(c[f]) };
