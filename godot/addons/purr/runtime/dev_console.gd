@@ -327,9 +327,11 @@ func _line(line: String, mode: int) -> String:
 	return reply if mode == 6 else reply.substr(1)
 
 
-func setup(game: Object) -> void:
+## `opener` is the key that opens the console, which takes no shortcut
+func setup(game: Object, opener: int = KEY_NONE) -> void:
 	_revision = -1
 	_game = game
+	_line(OS.get_keycode_string(opener as Key), 14)
 	if FileAccess.file_exists(_path):
 		var file := FileAccess.open(_path, FileAccess.READ)
 		if file and file.get_length() < 4096:

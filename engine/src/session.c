@@ -15084,6 +15084,10 @@ static void commit_client(purr_client *c, const purr_game *g, client_migration *
     free_world(c->game, c->replay_work);
     free(c->replay_work);
     c->replay_work = NULL;
+    free_world(c->game, c->near_kept);
+    free(c->near_kept);
+    c->near_kept = NULL;
+    drop_differences(c);
     c->skipped_from = c->skipped_to = 0u;
     c->miss_streak = 0u;
     c->stale_pending = false;

@@ -1,0 +1,12 @@
+// expect: 'Add' takes 1 argument, not 2
+// expect: 'Add' is Bag's own method here, not the function of that name outside it. Give one of them another name to call both
+scene Main { }
+int Add(int a, int b) { return a + b; }
+struct Bag
+{
+    int x;
+    int Add(int a) { return a + x; }
+    int Uses() { return Add(1, 2); }
+}
+singleton Log { int total; }
+system Run(mut Log log) { log.total = Bag { x = 1 }.Uses(); }
