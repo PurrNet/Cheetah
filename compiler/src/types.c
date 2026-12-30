@@ -588,3 +588,21 @@ const char *type_c_name(const type t)
     }
     return "void";
 }
+
+static bool default_makes_in(const type t, type_walk *been)
+{
+    if (!t.decl) return false;
+    if (t.kind == TY_ARRAY) return default_makes_in(t.decl->fields.items[0].type, been);
+    if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON) return false;
+    if (t.decl->is_object) return true;
+    if (t.decl->is_shared || t.decl->optional_of) return false;
+    if (!type_walk_new(been, t.decl)) return false;
+    for (int i = 0; i < t.decl->fields.count; i++) if (default_makes_in(t.decl->fields.items[i].type, been)) return true;
+    return false;
+}
+
+bool default_makes(const type t)
+{
+    type_walk been = {0};
+    return default_makes_in(t, &been);
+}

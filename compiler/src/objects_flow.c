@@ -21,6 +21,7 @@ typedef struct level {
     bool kept;  // An object in them is kept twice
     int code;   // The function whose parameter or result one of them is, -1 for none
     int group;  // Its number there (objects.h)
+    bool own;   // They're this machine's own (flow_own)
 } level;
 
 // The objects of a type: its own, and those of what it holds. A class's fields are places of their own
@@ -47,7 +48,8 @@ typedef struct flow {
     int count, room;
     VEC(pair) links; // A generic struct's type parameter in its own code, and the argument somewhere it's written
     VEC(const decl *) codes; // As their text has them: a generic's instances are one
-    VEC(int) own; // The levels of what this machine's own code made, that it has more names than one of
+    bool own;  // What is gone through is this machine's own code (flow_own)
+    bool more; // ...which needs a place of the match's kept that isn't
     bool changed;
 } flow;
 
@@ -96,6 +98,11 @@ static void join(flow *f, const int a, const int b)
     const int into = first(f, a), from = first(f, b);
     if (into == from) return;
     level *const x = &f->levels.items[into], *const y = &f->levels.items[from];
+    if (f->own && !(x->own && y->own)) {
+        level *const own = x->own ? x : y;
+        if (own->own && !own->kept && (own == x ? y : x)->kept) f->changed = own->kept = true;
+        return;
+    }
     y->up = into;
     x->fixed |= y->fixed || (x->code >= 0 && y->code >= 0 && x->code != y->code);
     x->kept |= y->kept;
@@ -117,6 +124,7 @@ typedef struct placing {
     const void *of; // What it's the type of
     loc at;         // The name of a `var`, or no line for what nobody writes
     bool fixed;
+    bool own;                  // This machine's: its state's, or a function's that only it runs
     int code;
     const type_ref *fails;     // The E of a `T fails E`
     const decl *in[2];         // Whose type parameters its text can name: the function's, and its type's
@@ -145,7 +153,7 @@ static int level_at(flow *f, const placing *p, const loc at, const int path)
     uint64_t key = at.line ? hash_in(hash_in(hash_in(11, (uint64_t)at.file), (uint64_t)at.line), (uint64_t)at.col) : hash_in(13, (uint64_t)(uintptr_t)p->of);
     entry *const e = entry_of(f, hash_in(key, (uint64_t)path));
     if (!e->value) {
-        const level one = {.up = f->levels.count, .at = at, .path = path, .fixed = p->fixed, .code = p->code};
+        const level one = {.up = f->levels.count, .at = at, .path = path, .fixed = p->fixed, .code = p->code, .own = p->own || (f->own && !p->fixed && p->code < 0)};
         vec_push(f->levels, one);
         e->value = (void *)(uintptr_t)f->levels.count;
     }
@@ -295,12 +303,19 @@ static int number_of(flow *f, const decl *code)
     return (int)(uintptr_t)e->value - 1;
 }
 
+// Whose places a function's parameters and result are: each version's of it, or, as this machine's own has one, the game's
+static void placed_by(flow *f, placing *at, const decl *code)
+{
+    at->own = at->fixed = local_side(code);
+    at->code = at->own ? -1 : number_of(f, code);
+}
+
 static shape *param_shape(flow *f, const decl *code, const int index)
 {
     const param *p = &code->params.items[index];
     placing at = within(f, code);
     at.of = p;
-    at.code = number_of(f, code);
+    placed_by(f, &at, code);
     return cached(f, hash_in(23, (uint64_t)(uintptr_t)p), p->type, p->type_ref, &at);
 }
 
@@ -308,7 +323,7 @@ static shape *result_shape(flow *f, const decl *code)
 {
     placing at = within(f, code);
     at.of = &code->result;
-    at.code = number_of(f, code);
+    placed_by(f, &at, code);
     const bool fails = code->result.kind == TY_FAILABLE;
     at.fails = fails ? code->fails_ref : NULL;
     return cached(f, hash_in(29, (uint64_t)(uintptr_t)code), fails ? code->result : code->return_type, code->return_type_ref, &at);
@@ -327,7 +342,7 @@ static shape *field_shape(flow *f, const decl *owner, const field *x, const shap
 {
     if (!owner) return NULL;
     if (map_entry(f->prog, owner)) return in && in->count && str_eq_c(x->name, "value") ? in->in[0] : NULL;
-    placing at = {.of = x, .at = x->at, .fixed = true, .code = -1};
+    placing at = {.of = x, .at = x->at, .fixed = true, .own = local_state(owner), .code = -1};
     at.in[0] = owner->generic_of ? owner : NULL;
     at.args[0] = in && in->t.decl == owner && in->count == owner->type_args.count ? in->in : own_args(f, owner);
     if (!at.args[0]) at.in[0] = NULL;
@@ -382,14 +397,18 @@ static void hand(pairs *all, const shape *own, const shape *theirs)
     for (int i = 0; i < own->count && i < theirs->count; i++) hand(all, own->in[i], theirs->in[i]);
 }
 
-// What the function does to its own places, done to those a call hands it
-static void do_again(flow *f, const pairs *all)
+// What the function does to its own places, done to those a call hands it: the first `handed` are its arguments'
+static void do_again(flow *f, const pairs *all, const int handed)
 {
     for (int i = 0; i < all->count; i++) {
         const pair *const p = &all->items[i];
         const int set = first(f, p->own);
         const level *const own = &f->levels.items[set];
         if (own->fixed || own->kept) join(f, p->own, p->theirs);
+        if (f->own && i < handed && own->fixed && !own->own && !own->kept && f->levels.items[first(f, p->theirs)].kept) {
+            keep(f, p->own);
+            f->more = true;
+        }
         for (int k = 0; k < i; k++) {
             if (first(f, all->items[k].own) != set) continue;
             join(f, all->items[k].theirs, p->theirs);
@@ -431,6 +450,7 @@ static shape *flow_call(ctx *c, const expr *e, const decl *d)
         const shape *theirs = a->out_local ? local_shape(c, a->out_local) : flow_expr(c, a);
         hand(&all, param_shape(f, d, i), theirs);
     }
+    const int handed = all.count;
     shape *const gives = made_shape(c, e, e->type);
     hand(&all, result_shape(f, d), gives);
     // A task holds what its function gave until the match reads it: that is one object, whoever awaits it
@@ -448,7 +468,7 @@ static shape *flow_call(ctx *c, const expr *e, const decl *d)
             hand(&all, own[i], shape_of(f, d->type_args.items[i], e->type_args.items[i], &at, 0));
         }
     }
-    do_again(f, &all);
+    do_again(f, &all, handed);
     if (e->block) flow_stmt(c, e->block);
     return gives;
 }
@@ -688,20 +708,9 @@ static void flow_stmt(ctx *c, const stmt *s)
 // ---------------------------------------------------------------------------
 // The game
 
-// Whether its code is this machine's: it reads the match's objects as the plain values they are then. (A worker has a match
-// of its own, for its objects)
-static bool local_code(const decl *d) { return (d->is_local && !d->is_worker) || d->is_view || d->listens; }
-
 static void flow_code(flow *f, const decl *d, const stmt *body)
 {
-    if (!body || local_code(d)) return;
-    ctx c = {f, d};
-    flow_stmt(&c, body);
-}
-
-static void flow_local(flow *f, const decl *d, const stmt *body)
-{
-    if (!body || !local_code(d)) return;
+    if (!body || local_side(d) != f->own) return;
     ctx c = {f, d};
     flow_stmt(&c, body);
 }
@@ -760,35 +769,9 @@ static void no_expr(const expr *e, void *with)
     (void)with;
 }
 
-// The same of this machine's own code: which names of what it made itself are more than one of an object that changes
-static void note_local(const stmt *l, void *with)
-{
-    const in_code *const in = with;
-    if ((l->kind != S_VAR && l->kind != S_FOREACH) || l->query || !l->type.decl) return;
-    ctx c = {in->f, in->d};
-    const shape *s = local_shape(&c, l);
-    for (int depth = 0; s && depth < 31; depth++, s = inside(s)) {
-        if (s->level >= 0 && sharing_local(in->f->prog->found, in->d, l, depth)) vec_push(in->f->own, s->level);
-    }
-}
-
-static void note_own(flow *f, const decl *d, const stmt *body)
-{
-    if (!body || !local_code(d)) return;
-    each_in_stmt(body, &(each_in){.expr = no_expr, .stmt = note_local, .with = &(in_code){f, d}});
-    if (d->kind != DECL_FUNCTION && d->kind != DECL_METHOD) return;
-    for (int i = -1; i < d->params.count; i++) {
-        const shape *s = i < 0 ? result_shape(f, d) : param_shape(f, d, i);
-        while (goes_through(s)) s = s->in[0];
-        for (int depth = 0; s && depth < 31; depth++, s = inside(s)) {
-            if (s->level >= 0 && sharing_param(f->prog->found, d, i, depth)) vec_push(f->own, s->level);
-        }
-    }
-}
-
 static void keep_code(flow *f, const decl *d, const stmt *body)
 {
-    if (!body || local_code(d)) return;
+    if (!body || local_side(d) != f->own) return;
     each_in_stmt(body, &(each_in){.expr = no_expr, .stmt = keep_local, .with = &(in_code){f, d}});
     if (d->kind != DECL_FUNCTION && d->kind != DECL_METHOD) return;
     for (int i = -1; i < d->params.count; i++) {
@@ -834,21 +817,31 @@ static void mark_level(const flow *f, object_marks *marks, const int id, const i
     vec_push(marks->places, one);
 }
 
-// The places of the match's code
-static void flow_match(flow *f, object_marks *marks)
+static void flow_defaults_of(flow *f, const decl *d)
 {
-    const program *const prog = f->prog;
+    for (int k = 0; with_fields(d) && local_state(d) == f->own && k < d->fields.count; k++) {
+        const field *x = &d->fields.items[k];
+        ctx c = {f, NULL};
+        if (x->default_value) unite(f, field_shape(f, d, x, NULL), flow_expr(&c, x->default_value));
+    }
+}
+
+// What the fields start with: the match's, or this machine's
+static void flow_defaults(flow *f)
+{
+    for (int i = 0; i < f->prog->decls.count; i++) flow_defaults_of(f, f->prog->decls.items[i]);
+    for (int i = 0; i < f->prog->local_parts.count; i++) flow_defaults_of(f, f->prog->local_parts.items[i]);
+}
+
+// The places of the match's code
+static void flow_match(flow *f)
+{
+    f->own = f->more = false;
+    for (int i = 0; i < f->levels.count; i++) f->levels.items[i].group = 0;
     int *groups = NULL; // A function's sets that go with what a call hands it, by number
     for (int round = 0; round < 1000; round++) {
         f->changed = false;
-        for (int i = 0; i < prog->decls.count; i++) {
-            const decl *d = prog->decls.items[i];
-            for (int k = 0; with_fields(d) && k < d->fields.count; k++) {
-                const field *x = &d->fields.items[k];
-                ctx c = {f, NULL};
-                if (x->default_value) unite(f, field_shape(f, d, x, NULL), flow_expr(&c, x->default_value));
-            }
-        }
+        flow_defaults(f);
         flow_constants(f);
         each_code(f, flow_code);
         for (int i = 0; i < f->links.count; i++) {
@@ -866,24 +859,22 @@ static void flow_match(flow *f, object_marks *marks)
         }
         if (!f->changed) break;
     }
-    for (int i = 0; i < f->levels.count; i++) {
-        const level *const set = &f->levels.items[first(f, i)];
-        mark_level(f, marks, i, set->kept ? OBJECT_SHARED : set->group);
-    }
 }
 
-// ...and those of this machine's, whose names can't have one object: marked, they are refused as that (cant_keep). What it
-// reads of the match is the match's object, which it can't change
-static void mark_own(flow *f, object_marks *marks)
+// This machine's own places, its state's and its code's, after the match's code: what a view reads is no reason for the match
+// to keep an object, and what it makes is its own. So a place of the match's says what one here has, and never the other
+// way (join), but for one: an object that goes into a function by a place that keeps none, and which a place of the game's
+// shares, might come back as another. That place is kept then, and the match's code gone through again
+static bool flow_own(flow *f)
 {
-    each_code(f, note_own);
-    if (!f->own.count) return;
+    f->own = true;
     for (int round = 0; round < 1000; round++) {
         f->changed = false;
-        each_code(f, flow_local);
+        flow_defaults(f);
+        each_code(f, flow_code);
         if (!f->changed) break;
     }
-    for (int i = 0; i < f->own.count; i++) if (!f->levels.items[first(f, f->own.items[i])].fixed) mark_level(f, marks, f->own.items[i], OBJECT_SHARED);
+    return !f->more;
 }
 
 object_marks *objects_flow(program *prog)
@@ -892,11 +883,17 @@ object_marks *objects_flow(program *prog)
     for (int i = 0; i < prog->decls.count; i++) if (with_fields(prog->decls.items[i])) keep_fields(f, prog->decls.items[i]);
     for (int i = 0; i < prog->local_parts.count; i++) keep_fields(f, prog->local_parts.items[i]);
     each_code(f, keep_code);
+    f->own = true;
+    each_code(f, keep_code);
     bool any = false;
     for (int i = 0; i < f->levels.count && !any; i++) any = f->levels.items[i].kept;
+    if (!any) return NULL;
+    do flow_match(f); while (!flow_own(f));
     object_marks *const marks = NEW(object_marks);
-    if (any) flow_match(f, marks);
-    mark_own(f, marks);
+    for (int i = 0; i < f->levels.count; i++) {
+        const level *const set = &f->levels.items[first(f, i)];
+        mark_level(f, marks, i, set->kept ? OBJECT_SHARED : set->group);
+    }
     if (!marks->places.count) return NULL;
     object_marks_sort(marks);
     return marks;
@@ -936,7 +933,8 @@ static void lost_in_expr(const expr *e, void *with)
 {
     (void)with;
     if (e->kind == E_LIST) for (int i = 0; i < e->args.count; i++) lost(e->args.items[i]);
-    if (e->kind == E_LITERAL && !e->of_value && !(e->type_decl && e->type_decl->values_of)) for (int i = 0; i < e->inits.count; i++) lost(e->inits.items[i].value);
+    // (What a command carries goes to the server: plain values)
+    if (e->kind == E_LITERAL && !e->of_value && !(e->type_decl && (e->type_decl->values_of || e->type_decl->is_command))) for (int i = 0; i < e->inits.count; i++) lost(e->inits.items[i].value);
     const bool grows = str_eq_c(e->name, "Add") || str_eq_c(e->name, "Insert") || str_eq_c(e->name, "Set") || str_eq_c(e->name, "Fill") || str_eq_c(e->name, "Resize");
     if (grows && (e->call == CALL_LIST || e->call == CALL_MAP || e->call == CALL_GRID)) for (int i = 0; i < e->args.count; i++) lost(e->args.items[i]);
 }
@@ -952,7 +950,7 @@ static void lost_in_stmt(const stmt *s, void *with)
 
 static void lost_in(flow *f, const decl *d, const stmt *body)
 {
-    if (!body || local_code(d) || d->is_operator || (d->generic_of && (d->generic_of == f->prog->object_remake || d->generic_of == f->prog->object_remake_or))) return;
+    if (!body || d->is_operator || (d->generic_of && (d->generic_of == f->prog->object_remake || d->generic_of == f->prog->object_remake_or))) return;
     each_in_stmt(body, &(each_in){.expr = lost_in_expr, .stmt = lost_in_stmt, .with = (void *)d});
 }
 

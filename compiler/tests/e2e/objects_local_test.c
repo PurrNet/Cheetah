@@ -19,7 +19,7 @@ PURR_TEST(objects_local)
     PURR_CHECK(local.Seen.total == 7);
     PURR_CHECK(local.Seen.own == 34);
     PURR_CHECK(local.Seen.listed == 3 * 1000 + 5 * 100 + 9 * 10 + 3);
-    PURR_CHECK(local.Seen.last.count == 31);
+    PURR_CHECK(local.Seen.kept_count == 31);
     PURR_CHECK(local.Seen.waited == 9);
     purr_local_free(&local);
     purr_world_free(&world);

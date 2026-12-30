@@ -154,6 +154,9 @@ static inline bool type_walk_new(type_walk *w, const decl *d)
     return true;
 }
 
+// Whether a value of type `t` made with nothing said of it makes objects: a class's own, or those its fields start with
+bool default_makes(type t);
+
 // Suffix of the purr/math.h functions for a type: f3, i2, q, f4x4, ...
 const char *type_suffix(type t);
 

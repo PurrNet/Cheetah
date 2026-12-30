@@ -2761,11 +2761,17 @@ purr_e2e_test(tasks_local_fields) # Local tasks that read and write their entity
 purr_e2e_test(local_workers)
 purr_e2e_test(objects_workers) # A worker's objects are in stores of its own, and what goes in and out has plain values
 purr_e2e_test(objects_constants) # A constant and a row of data that a component has too: the match has an object of each
-purr_e2e_test(objects_local)   # ...as has what this machine's own code makes and keeps
+purr_e2e_test(objects_local)   # ...which this machine's own code reads as they are
 purr_e2e_test(objects_lists)   # A list two places have, whose methods run code that puts another there
 purr_e2e_test(objects_outside) # ...and what JSON, a function that can fail and rows with nothing in some give
 purr_e2e_test(objects_fails) # ...and an error that is one, and a plain struct's list through a T?
 purr_e2e_test(objects_prefabs) # ...and a constant a prefab gives to more than one place
+purr_e2e_test(objects_helpers) # The match's functions, called by this machine's own code
+purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
+purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
+purr_e2e_test(objects_same)    # ...and which of all of them are one
+purr_e2e_test(objects_placed)  # A prefab with objects of the match's placed on this machine alone, and tasks that wait with one
+purr_e2e_test(objects_parallel) # Parallel loops whose steps look at objects, change them and make some
 purr_e2e_test(task_handles LAYOUT)
 # What tasks cost a tick, printed: handles kept in a list, and a system whose rows may start a task (e2e/task_costs_test.c);
 # the times are said, and how many times the handles' collector went through them is checked

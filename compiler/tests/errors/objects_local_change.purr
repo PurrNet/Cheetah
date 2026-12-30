@@ -1,0 +1,70 @@
+// expect: a view can't change the Row here: it's an object of the match's, which only the match's own code changes
+// expect: a view can't change this List<int> here
+// expect: 'Up' does on line 17
+// expect: 'Age' does on line 33
+// expect: do it in a system, or where a command arrives, or give it one of its own with '.Copy()'
+// expect: a local handler can't change the Row here
+struct Row
+{
+    int count;
+    List<int> marks;
+
+    mut void Up()
+    {
+        // What a method and a function do is said where this machine's code calls them
+        if (count < 100)
+        {
+            count += 1;
+        }
+    }
+}
+
+singleton Bag { List<Row> rows; Row? best; List<int> spare; }
+local singleton Fx { List<Row> all; Row? best; int n; }
+event Hit { Row row; }
+
+[Tick]
+system Fill(mut Bag bag)
+{
+    if (bag.rows.count > 0) { mut Row b = bag.best!; Age(b, 1); Send(Hit { row = b }); return; }
+    bag.rows.Add(Row { count = 1 }); bag.best = bag.rows[0]; bag.spare = bag.rows[0].marks;
+}
+
+void Age(mut Row row, int by) { row.count += by; }
+void Outer(mut Row row) { Age(row, 2); }
+Row Pick(Bag bag, int i) { return bag.rows[i]; }
+
+view Changes(Bag bag)
+{
+    mut Row best = bag.best!;
+    best.count = 3;
+    best.marks.Add(2);
+    foreach (var row in bag.rows) { mut Row it = row; it.count++; }
+    Outer(best);
+    mut Row picked = Pick(bag, 0);
+    picked.Up();
+}
+
+local event(Hit hit) OnHit()
+{
+    mut Row it = hit.row;
+    it.count = 3;
+}
+
+// Nothing's wrong here: it reads and keeps the match's, and changes its own
+view Fine(Bag bag, mut Fx fx)
+{
+    mut Row mine = Row { count = 2 };
+    Outer(mine);
+    mine.Up();
+    fx.best = bag.best;
+    fx.all = bag.rows;
+    fx.all = bag.rows.Copy();
+    fx.all.Add(mine);
+    mut Row other = bag.best!;
+    if (fx.n == 3) other = mine;
+    other.count += 1;
+}
+
+scene Main;
+// plain values:

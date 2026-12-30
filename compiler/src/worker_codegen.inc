@@ -9,6 +9,7 @@ static bool worker_has_storage(const type t)
     if (t.kind == TY_STRING || t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET) return true;
     if (t.kind != TY_STRUCT && t.kind != TY_EVENT && t.kind != TY_ARRAY
         && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
+    if (t.kind == TY_STRUCT && t.decl->is_shared) return false; // Which object: what it holds is in its store
     for (int i = 0; i < t.decl->fields.count; i++)
         if (worker_has_storage(t.decl->fields.items[i].type)) return true;
     return false;

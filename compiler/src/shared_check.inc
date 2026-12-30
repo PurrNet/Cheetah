@@ -338,6 +338,10 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
     for (int i = 0; i < 2; i++) shared_walk_stmt(fn, e->compare[i]);
 }
 
+// The parallel loop whose steps are gone through on their own (rows_change_objects): what one writes of the loop's own
+// list or grid goes into its task's copy, which the loop's thread puts back, so a step changes no object by it
+static const stmt *shared_steps;
+
 static void shared_walk_stmt(decl *fn, const stmt *s)
 {
     if (!s) return;
@@ -345,7 +349,9 @@ static void shared_walk_stmt(decl *fn, const stmt *s)
         fn->shared_locals = mask_or(fn->shared_locals, shared_type_mask(s->type));
     }
     if (s->operator_decl) shared_note_call(fn, s->operator_decl, false);
-    if (s->kind == S_ASSIGN) {
+    if (s->kind == S_ASSIGN && shared_steps && shared_steps->windowed && s->target->window && !mask_any(shared_type_mask(s->target->type))) {
+        shared_walk_expr(fn, s->target, false, false);
+    } else if (s->kind == S_ASSIGN) {
         shared_walk_expr(fn, s->target, true, s->op != T_ASSIGN || s->property_set);
         const decl *owner = shared_member_owner(fn, s->target);
         if (owner && (type_in_heap(s->target->type) || decl_holds_text(owner))) shared_add_match_heap(fn);
@@ -1089,106 +1095,6 @@ static void plan_shared_alloc_gather(const program *prog, decl *sys)
     }
 }
 
-// A task of this machine's has an object of the match's over ticks, which may let go of it meanwhile
-static void shared_holder(const stmt *s, void *with)
-{
-    const stmt **found = with;
-    if (!*found && (s->kind == S_VAR || s->kind == S_FOREACH) && mask_any(shared_type_mask(s->type))) *found = s;
-}
-
-static void shared_no_expr(const expr *e, void *with)
-{
-    (void)e;
-    (void)with;
-}
-
-static void shared_task_error(const decl *d)
-{
-    loc at = d->at;
-    type t = d->return_type;
-    const stmt *held = NULL;
-    for (int i = 0; i < d->params.count && !mask_any(shared_type_mask(t)); i++) {
-        const param *p = &d->params.items[i];
-        if (p->type.kind == TY_COMPONENT || p->type.kind == TY_SINGLETON) continue;
-        t = p->type;
-        at = p->name_at;
-    }
-    if (!mask_any(shared_type_mask(t)) && d->body) {
-        each_in_stmt(d->body, &(each_in){.expr = shared_no_expr, .stmt = shared_holder, .with = &held});
-        if (held) t = held->type, at = held->at;
-    }
-    const program *const prog = shared_prog;
-    if (!prog->objects || !mask_any(shared_type_mask(t))) {
-        diag_error(at, "a local async task can't hold a shared struct");
-        return;
-    }
-    diag_error(at, "this %s is an object the match has in another place too, and a task of this machine's can't keep one while it waits", type_name(t));
-    diag_note("read it again after each 'await', or give the task one of its own with '.Copy()'");
-}
-
-// What `d`'s code makes or changes objects with: the first line that does, and the smallest part of it
-typedef struct shared_touch {
-    const decl *code;
-    const expr *at;
-    comp_mask what;
-} shared_touch;
-
-static comp_mask shared_touched_by(const decl *code, const expr *e, const bool written)
-{
-    decl one = {.kind = code->kind, .owner = code->owner, .is_view = code->is_view, .is_local = code->is_local};
-    shared_walk_expr(&one, e, written, false);
-    if (written && is_world_stored_place(e)) shared_hands_out(&one, e);
-    shared_take_calls(&one);
-    return mask_or(one.shared_writes, mask_or(one.shared_allocs, one.shared_rcs));
-}
-
-static bool shared_is_expr(const expr *e, const void *with) { return e == with; }
-
-static void shared_touch_expr(const expr *e, void *with)
-{
-    shared_touch *const t = with;
-    if (t->at && !find_in_expr(t->at, shared_is_expr, e)) return;
-    const comp_mask what = shared_touched_by(t->code, e, false);
-    if (!mask_any(what)) return;
-    t->at = e;
-    t->what = what;
-}
-
-static void shared_touch_stmt(const stmt *s, void *with)
-{
-    shared_touch *const t = with;
-    if (t->at || s->kind != S_ASSIGN) return;
-    const comp_mask what = shared_touched_by(t->code, s->target, true);
-    if (!mask_any(what)) return;
-    t->at = s->target;
-    t->what = what;
-}
-
-static void shared_check_local_access(const decl *d)
-{
-    const bool input = d && d->kind == DECL_INPUT; // Its code has no match to read either
-    if (!d || d->is_worker || (!d->is_local && !d->is_view && !input)) return; // (A worker's are in stores of its own: gen_workers)
-    const comp_mask all = mask_or(input ? d->shared_reads : mask_none(), mask_or(d->shared_writes, mask_or(d->shared_allocs, d->shared_rcs)));
-    if (!mask_any(all)) return;
-    shared_touch t = {.code = d};
-    const stmt *const all_of[] = {d->body, input ? d->sanitize : NULL, input ? d->extrapolate : NULL};
-    for (int i = 0; i < 3 && !t.at; i++) {
-        if (all_of[i]) each_in_stmt(all_of[i], &(each_in){.expr = shared_touch_expr, .stmt = shared_touch_stmt, .with = &t});
-    }
-    if (!t.at) t.what = all;
-    int which = 0;
-    while (which < shared_prog->shared_structs.count - 1 && !mask_has(t.what, which)) which++;
-    const decl *of = shared_prog->shared_structs.items[which];
-    const loc at = t.at ? t.at->at : d->at;
-    if (!of->is_object) {
-        diag_error(at, "local code or a view can't create or change a shared struct");
-        return;
-    }
-    diag_error(at, "%s can't make or change the %s here: it's an object the match has in more than one place, which only its own code changes",
-               d->is_view ? "a view" : input ? "an input's code" : "local code", type_name((type){TY_STRUCT, (decl *)of}));
-    diag_note("do it in a system, or where a command arrives. What only this machine has needs a component or a struct of its own");
-}
-
 // ---------------------------------------------------------------------------
 // Statement-level backward liveness for immediate-free (`stmt.shared_free_now`)
 //
@@ -1666,15 +1572,39 @@ static bool changes_any_object(const decl *m)
     return mask_any(m->shared_allocs) || mask_any(m->shared_rcs) || mask_any(m->shared_writes);
 }
 
+static bool reads_any_object(const decl *m) { return mask_any(m->shared_reads); }
+
 // Whether a loop's steps change an object, make one, or change which places have one: each is counted by all of them,
 // so its rows are gone through one after another
 static bool rows_change_objects(const decl *code, const stmt *loop)
 {
     if (!shared_prog || !shared_prog->uses_shared) return false;
-    decl steps = {.kind = code->kind, .owner = code->owner};
+    decl steps = {.kind = code->kind, .owner = code->owner, .is_view = code->is_view, .is_local = code->is_local};
+    shared_steps = loop;
     shared_walk_stmt(&steps, loop->then_stmt);
+    shared_steps = NULL;
     shared_take_calls(&steps);
     return changes_any_object(&steps);
+}
+
+// Which parallel loops of `code` have steps that do (stmt.changes_objects). A foreach over a grid is a plain one then.
+static void settle_object_loops(program *prog, const decl *code, stmt *s)
+{
+    if (!s) return;
+    if (s->parallel) s->changes_objects = rows_change_objects(code, s);
+    if (s->changes_objects && s->kind == S_FOREACH) {
+        s->parallel = false;
+        prog->uses_text = true; // In order, it keeps where it is in the scratch area
+    }
+    for (int i = 0; i < s->stmts.count; i++) settle_object_loops(prog, code, s->stmts.items[i]);
+    for (int i = 0; i < s->cases.count; i++) {
+        for (int k = 0; k < s->cases.items[i].body.count; k++) settle_object_loops(prog, code, s->cases.items[i].body.items[k]);
+    }
+    settle_object_loops(prog, code, s->init);
+    settle_object_loops(prog, code, s->step);
+    settle_object_loops(prog, code, s->then_stmt);
+    settle_object_loops(prog, code, s->else_stmt);
+    if (s->value) settle_object_loops(prog, code, s->value->block);
 }
 
 // A frame shows objects of `d` by their field `f` (or by all of them, NULL): between the match's last two ticks where that
@@ -1701,6 +1631,28 @@ static void shared_glides(decl *d, const field *f)
     }
 }
 
+// Whether this machine's own state keeps objects, or code of its own makes or changes some, or reads the game's constants,
+// which are the match's where there is one
+static bool shared_local_code(const program *prog, const decl *d)
+{
+    return local_side(d) && (changes_any_object(d) || (prog->object_constants && mask_has(d->shared_reads, prog->object_constants->shared_index)));
+}
+
+static bool shared_has_local(const program *prog)
+{
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        const bool state = d->is_local && (d->kind == DECL_COMPONENT || d->kind == DECL_SINGLETON || d->kind == DECL_EVENT);
+        if (state && mask_any(shared_decl_fields_mask(d))) return true;
+        if (shared_local_code(prog, d)) return true;
+        for (int k = 0; k < d->methods.count; k++) if (shared_local_code(prog, d->methods.items[k])) return true;
+    }
+    for (int i = 0; i < prog->local_parts.count; i++) if (mask_any(shared_decl_fields_mask(prog->local_parts.items[i]))) return true;
+    return false;
+}
+
+#include "objects_apart.inc"
+
 typedef VEC(const decl *) shared_walked;
 
 // What `code`, which a frame runs, reads of objects, with the functions it calls
@@ -1717,6 +1669,12 @@ static void analyze_shared_structs(program *prog)
 {
     shared_effects(prog);
     if (!prog->uses_shared) return;
+    prog->local_objects = shared_has_local(prog);
+    for (int i = 0; i < prog->decls.count; i++) {
+        decl *d = prog->decls.items[i];
+        settle_object_loops(prog, d, d->body);
+        for (int k = 0; k < d->methods.count; k++) settle_object_loops(prog, d->methods.items[k], d->methods.items[k]->body);
+    }
 
     // What frames show between two ticks: what the views read, and all another program is given (purrc --embed)
     shared_walked walked = {0};
@@ -1773,24 +1731,14 @@ static void analyze_shared_structs(program *prog)
                 d->shared_locals = mask_or(d->shared_locals, shared_type_mask(pa->type));
             }
         }
-        if (d->is_async && (d->is_local || d->task_side == TASK_LOCAL)
-            && (mask_any(d->shared_locals) || mask_any(shared_type_mask(d->return_type)))) {
-            shared_task_error(d);
-        }
         for (int m = 0; m < d->methods.count; m++) {
             decl *md = d->methods.items[m];
             for (int p = 0; p < md->params.count; p++) {
                 md->shared_locals = mask_or(md->shared_locals, shared_type_mask(md->params.items[p].type));
             }
-            if (md->is_async && (md->is_local || md->task_side == TASK_LOCAL)
-                && (mask_any(md->shared_locals) || mask_any(shared_type_mask(md->return_type)))) {
-                shared_task_error(md);
-            }
         }
     }
-    for (int i = 0; i < prog->decls.count; i++) {
-        shared_check_local_access(prog->decls.items[i]);
-    }
+    whose_check(prog);
     // Interprocedural backward liveness for `stmt.shared_free_now`.
     bool lchanged = true;
     while (lchanged) {

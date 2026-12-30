@@ -9,6 +9,7 @@
 #include "purr/jobs.h"
 #include "purr/net.h"
 #include "purr/page.h"
+#include "purr/text.h"
 
 // Shared object store: columnar (SoA), paged, copy-on-write storage for
 // `shared struct` instances, laid out like an archetype's purr_table.
@@ -40,12 +41,34 @@
 #define PURR_STORE_MASK (PURR_STORE_CHUNK - 1u)
 #define PURR_STORE_BITMAP_WORDS (PURR_STORE_CHUNK / 64u)
 
+#if defined(__GNUC__) || defined(__clang__)
+#define PURR_STORE_COLD __attribute__((noinline, cold))
+#else
+#define PURR_STORE_COLD
+#endif
+
 typedef struct purr_store_desc {
     uint32_t data_cols;
     const uint32_t *col_sizes;
     uint32_t total_cols; // data_cols + 2 (alive bitmap, refcounts), + 2 in a marked one
     bool marked;         // Frames show its objects between the match's last two ticks
+    uint32_t made;       // 1 + the lane that says when each was made (purr_store.now), where this machine keeps some; or 0
+    const char *name;    // The type's, as the game calls it: for what's said of one
 } purr_store_desc;
+
+// An object of the match's that places of this machine's own refer to: how many, and when the match had made it
+typedef struct purr_store_lent {
+    uint32_t id, refs, made;
+    uint32_t to;  // What its places are to say instead, once `gone`
+    uint32_t was; // What it was in the match, for one that has none of it any more (PURR_STORE_PAST)
+    bool unread;  // `made` isn't known yet: the places came from bytes
+    bool gone;    // The places that say `id` are to say something else (purr_store_let_go)
+} purr_store_lent;
+
+// Which of the match's objects one of an event's is a copy of
+typedef struct purr_store_origin {
+    uint32_t id, made;
+} purr_store_origin;
 
 typedef struct purr_store {
     uint32_t count;            // 1 + highest alive slot (0 when empty)
@@ -66,6 +89,16 @@ typedef struct purr_store {
     uint32_t zct_room;
     uint32_t collect_at;       // Live objects past which rings are looked for again (store.c). Hashed, packed, delta'd
     uint32_t stamp;            // The mark of what's made now: counted up as a tick starts and as it ends
+    uint32_t now;              // What the objects made now say of when they were (purr_store_desc.made): the match's clock
+    struct purr_store *local;  // In what this machine's own code is given for the match's (purr_stores_beside): its own store
+    const struct purr_store *heard; // ...and the one with the objects of the events being delivered
+    // In this machine's own: the match's objects its places refer to, by their hash, and how many there are
+    purr_store_lent *lent;
+    uint32_t lent_count, lent_room;
+    uint32_t past;             // ...and the last number given to one the match has no more
+    purr_store_origin *origins; // In one with an event's objects: what each is a copy of
+    uint32_t origin_room;
+    struct purr_store_blank *blank; // ...and what the one beside it has for `wcols`, as it changes none
 } purr_store;
 
 // Thread-local active world's stores array, for generated own/release/list helpers that don't take `purr_world *`.
@@ -103,6 +136,134 @@ static inline bool purr_store_same(const uint32_t a, const uint32_t b)
 {
     return ((a ^ b) & ~PURR_STORE_CONFIRMED) == 0u;
 }
+
+// An object of this machine's own, which the match knows nothing of, is in the stores of the local state, and a reference to
+// it says so in the bit below that one. The code that runs for this machine alone (a frame's views and handlers, an input's)
+// has the match's stores with those beside them, in `local`: what it makes goes there, and a function the match has too
+// reads and changes either by what a reference says. No store of a match's own has a `local`.
+//
+// That code reads the match's objects, and can keep a reference to one, but not change it. A place of this machine's own that
+// has one counts for nothing in the match, which may let it go: `lent` says which ones there are, and as a frame starts,
+// the places that had one the match has no more say PURR_STORE_PAST instead. The objects of an event are as they were when
+// it was sent for as long as its handlers run (PURR_STORE_HEARD), and one that's kept is the match's own from then on, as it
+// is now. What can't be told while the game is compiled is said as it runs: an error, once for each line it's of
+// (purr_debug_error_at), and the code goes on with an empty object.
+#define PURR_STORE_LOCAL 0x40000000u
+#define PURR_STORE_HEARD 0x20000000u // One of the objects of an event being delivered, in `heard`
+#define PURR_STORE_PAST 0x10000000u  // One the match has no more: its number among those (purr_store.past)
+#define PURR_STORE_ELSEWHERE (PURR_STORE_CONFIRMED | PURR_STORE_LOCAL | PURR_STORE_HEARD | PURR_STORE_PAST)
+
+// The code of this machine's own that runs, for what's said of it
+typedef struct purr_store_code {
+    const char *what, *file;
+    int line;
+    const int32_t *from; // What `line` is counted from, where the build has that apart; or NULL
+} purr_store_code;
+
+extern PURR_THREAD_LOCAL const purr_store_code *purr_store_runs;
+
+// `count` stores for that code: `from`, the match's or a frame's, or none where it's NULL, beside `local`. `local` keeps
+// something for them for as long as it lasts.
+void purr_stores_beside(purr_store *to, const purr_store *from, purr_store *local, const purr_store_desc *const *descs, uint32_t count);
+
+// The store object `*id` is in, where `st` is the one in use: `*id` is its number there from here on.
+static inline purr_store *purr_store_of(purr_store *st, uint32_t *id)
+{
+    if (__builtin_expect(!(*id & PURR_STORE_LOCAL), 1)) return st;
+    if (!st->local) {
+        *id = 0u;
+        return st;
+    }
+    *id &= ~PURR_STORE_LOCAL;
+    return st->local;
+}
+
+// (The rest of purr_store_beside, and what's said where this machine's own code can't do what it does)
+PURR_STORE_COLD purr_store *purr_store_elsewhere(const purr_store *st, uint32_t *idx, const purr_store_desc *desc, bool change);
+PURR_STORE_COLD void purr_store_refused(const purr_store_desc *desc);
+
+// ...for one the store in use has no place for: the store beside it, `*idx`, the number less one, being its place there from
+// here on. NULL where it's in none, or where `change` and it's not this machine's to change.
+static inline purr_store *purr_store_beside(const purr_store *st, uint32_t *idx, const purr_store_desc *desc, const bool change)
+{
+    const uint32_t id = *idx + 1u;
+    if (!st->local || !id) return NULL;
+    if (!(id & PURR_STORE_LOCAL)) return purr_store_elsewhere(st, idx, desc, change);
+    *idx = (id & ~PURR_STORE_LOCAL) - 1u;
+    return *idx < st->local->count ? st->local : NULL;
+}
+
+// Where an object keeps its text and lists (purr/text.h).
+static inline uint32_t purr_store_where(const uint32_t id)
+{
+    return id & PURR_STORE_LOCAL ? PURR_IN_LOCAL : PURR_IN_MATCH;
+}
+
+// Whether a place in `where` counts as one that holds `id`: the match's do of the match's, and this machine's of its own.
+static inline bool purr_store_holds(const uint32_t where, const uint32_t id)
+{
+    return id && where != PURR_IN_SCRATCH && ((where & PURR_WHERE_WORLD) == PURR_IN_LOCAL) == ((id & PURR_STORE_LOCAL) != 0u);
+}
+
+// ...and whether it's this machine's with one of the match's.
+static inline bool purr_store_borrows(const uint32_t where, const uint32_t id)
+{
+    return id && (where & PURR_WHERE_WORLD) == PURR_IN_LOCAL && where != PURR_IN_SCRATCH && !(id & PURR_STORE_LOCAL);
+}
+
+// A place of this machine's has object `id` of the match's from here on, or has it no more. `st` is the store in use; and
+// `own`, this machine's, for places that came from bytes.
+void purr_store_lend(purr_store *st, const purr_store_desc *desc, uint32_t id);
+void purr_store_lend_again(purr_store *own, uint32_t id);
+void purr_store_give_back(purr_store *st, uint32_t id);
+
+// Which of the objects `own`'s places have of the match's are gone: as a frame starts, those `match` hasn't, or `confirmed`,
+// for one of the world the server has confirmed. And once events are delivered, with the stores their handlers had, theirs,
+// which are the match's own from then on. Whether there are any: every place that has one says so then (purr_store_let_go),
+// before purr_store_lent_end.
+bool purr_store_lent_check(purr_store *own, const purr_store *match, const purr_store *confirmed, const purr_store_desc *desc);
+bool purr_store_lent_heard(purr_store *st, const purr_store_desc *desc);
+uint32_t purr_store_lent_to(const purr_store *own, uint32_t id);
+void purr_store_lent_end(purr_store *own);
+
+static inline bool purr_store_let_go(const purr_store *own, uint32_t *id)
+{
+    const uint32_t to = !*id || *id & (PURR_STORE_LOCAL | PURR_STORE_PAST) ? 0u : purr_store_lent_to(own, *id);
+    if (to) *id = to;
+    return to != 0u;
+}
+
+// Object `id` of a store with an event's is a copy of the match's `of`, made then.
+void purr_store_copy_of(purr_store *st, uint32_t id, uint32_t of, uint32_t made);
+
+// Whether two references are to one object, whatever each says it is in: for the types this machine keeps some of
+// (purr_store_desc.made). `st` is the store in use, or NULL.
+PURR_STORE_COLD bool purr_store_alike_slow(const purr_store *st, const purr_store_desc *desc, uint32_t a, uint32_t b);
+PURR_STORE_COLD uint32_t purr_store_key_slow(const purr_store *st, const purr_store_desc *desc, uint32_t id);
+
+static inline bool purr_store_alike(const purr_store *st, const purr_store_desc *desc, const uint32_t a, const uint32_t b)
+{
+    return a == b || (__builtin_expect(((a | b) & PURR_STORE_ELSEWHERE) != 0u, 0) && purr_store_alike_slow(st, desc, a, b));
+}
+
+// What a map's or a set's key that is `id` is hashed by: the same for all that are alike, and as a place comes to say one
+// some other way.
+static inline uint32_t purr_store_key(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+{
+    return __builtin_expect((id & PURR_STORE_ELSEWHERE) != 0u, 0) ? purr_store_key_slow(st, desc, id) : id;
+}
+
+// Stores for an input's code where there's no local state to run beside (its Sanitize runs in the match's tick, on the server
+// too): this machine's own, with a heap, gone at the end.
+typedef struct purr_stores_alone {
+    purr_store *stores, *local, *was;
+    purr_heaps heap, *was_heap;
+    const purr_store_desc *const *descs;
+    uint32_t count;
+} purr_stores_alone;
+
+void purr_stores_alone_begin(purr_stores_alone *alone, uint32_t count, const purr_store_desc *const *descs);
+void purr_stores_alone_end(purr_stores_alone *alone);
 
 // The objects a value going into bytes refers to, or one read back from them: each once, in the order it's first met, so
 // a value says one by its number there (1 and up) and two names for one object stay that. `done` is how many of them had
@@ -143,16 +304,20 @@ static inline uint32_t purr_store_chunk_cap(const purr_store *st, const uint32_t
     return chunk + 1u == st->chunks ? st->last_room : PURR_STORE_CHUNK;
 }
 
+PURR_STORE_COLD void purr_store_settle_slow(purr_store *st, const purr_store_desc *desc);
+
+// From here on the addresses of an object's fields stay as the store grows: its first chunk, which starts small and moves as
+// it grows, is made as large as all others. For code that holds one while it runs what makes objects.
+static inline void purr_store_settle(purr_store *st, const purr_store_desc *desc)
+{
+    if (st && st->local) st = st->local; // This machine's own code makes and changes only its own
+    if (st && st->chunks == 1u && st->last_room < PURR_STORE_CHUNK) purr_store_settle_slow(st, desc);
+}
+
 // Makes chunk `chunk`'s column `col` owned by this store (COW if shared) and dirty, returning its data pointer.
 // Safe to call concurrently from multiple threads as long as each thread owns a disjoint set of chunks!
 // Taking only the three per-chunk pointers lets the compiler keep `st->count`, `st->rcols`, and `st->wcols`
 // loop-invariant in registers across hot loops.
-#if defined(__GNUC__) || defined(__clang__)
-#define PURR_STORE_COLD __attribute__((noinline, cold))
-#else
-#define PURR_STORE_COLD
-#endif
-
 PURR_STORE_COLD uint8_t *purr_store_own_page(purr_page **page_slot, uint8_t **rcol_slot, uint8_t **wcol_slot);
 
 static inline uint8_t *purr_store_own_col(purr_store *st, const purr_store_desc *desc, const uint32_t col,

@@ -1,6 +1,5 @@
 // What goes into the match or out of it has plain values: a command, what a worker takes and gives, what C takes and gives.
-// The number of an object in a store means nothing there. So it is of what this machine keeps from one frame to the next, the
-// local state, and of what its own code makes: the stores are the match's, and that code only reads them.
+// The number of an object in a store means nothing there.
 //
 // So a class with a field that keeps an object (objects_check.inc) has a second struct there: the same fields, by the same
 // names, with a plain value in each place (decl.values_of). A value goes from one to the other where the two meet: a worker
@@ -66,10 +65,10 @@ static type valued(const checker *c, const type t, const loc at)
 }
 
 // The type `t` with each class in it as the match has it, where `t` is of a value from outside: what a local that takes its
-// type from one is. (Not in this machine's own code, whose values stay plain)
+// type from one is
 static type whole(const checker *c, const type t, const loc at)
 {
-    if (!t.decl || plain_code(c)) return t;
+    if (!t.decl) return t;
     if (t.kind == TY_STRUCT) return t.decl->values_of ? (type){TY_STRUCT, t.decl->values_of, t.of} : t;
     if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL) return t;
     const type held = type_inside(t, t.decl->fields.items[t.kind == TY_MAP ? 1 : 0].type), now = whole(c, held, at);
@@ -78,48 +77,15 @@ static type whole(const checker *c, const type t, const loc at)
         : t.kind == TY_ARRAY ? array_of(c->prog, now, t.decl->array_length, at) : optional_type(c, now, at);
 }
 
-static void outside_fields_of(const checker *c, decl *d)
-{
-    for (int k = 0; k < d->fields.count; k++) d->fields.items[k].type = valued(c, d->fields.items[k].type, d->fields.items[k].at);
-}
-
-// Once every field has its type: those of a command, which goes into the match, and of what is this machine's
+// Once every field has its type: those of a command, which goes into the match
 static void outside_fields(checker *c)
 {
     if (!c->prog->objects) return;
     for (int i = 0; i < c->prog->decls.count; i++) {
         decl *d = c->prog->decls.items[i];
-        const bool local = d->is_local && (d->kind == DECL_COMPONENT || d->kind == DECL_SINGLETON || d->kind == DECL_EVENT);
-        if (local || (d->kind == DECL_EVENT && d->is_command)) outside_fields_of(c, d);
+        if (d->kind != DECL_EVENT || !d->is_command) continue;
+        for (int k = 0; k < d->fields.count; k++) d->fields.items[k].type = valued(c, d->fields.items[k].type, d->fields.items[k].at);
     }
-    for (int i = 0; i < c->prog->local_parts.count; i++) outside_fields_of(c, c->prog->local_parts.items[i]);
-}
-
-// Whether this is a task of this machine's: one that has a part of the local state, or waits as its code does
-static bool local_task(const checker *c)
-{
-    const decl *d = c->method ? c->method : c->system;
-    if (!d || !d->is_async) return false;
-    if (d->is_local || d->is_view) return true;
-    for (int i = 0; i < d->params.count; i++) {
-        const param *p = &d->params.items[i];
-        if (p->placement_local) return true;
-        if ((p->type.kind == TY_COMPONENT || p->type.kind == TY_SINGLETON) && p->type.decl && p->type.decl->is_local) return true;
-    }
-    return false;
-}
-
-// Whether what this code makes has plain values: it runs on this machine alone, which only reads the match's objects
-static bool plain_code(const checker *c)
-{
-    return c->prog->objects && (local_code(c) || local_task(c)) && !(c->method && c->method->is_worker);
-}
-
-// What a local of such code is, that is written with the type `t` and starts with `value`, unchecked: what's made for it,
-// a plain value, and what it reads elsewhere as that is
-static bool plain_local(const checker *c, const type t, const expr *value)
-{
-    return plain_code(c) && holds_objects(t) && (value->kind == E_LITERAL || value->kind == E_LIST || value->kind == E_DEFAULT || value->kind == E_NULL);
 }
 
 // `Row { count = 1 }`, unchecked, where a value with no objects goes: made as that

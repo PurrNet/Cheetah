@@ -173,9 +173,6 @@ static bool holds_objects(type t);
 static void outside_fields(checker *c);
 static void result_values(checker *c);
 static void literal_of_values(checker *c, expr *e, type want);
-static bool local_task(const checker *c);
-static bool plain_code(const checker *c);
-static bool plain_local(const checker *c, type t, const expr *value);
 static void objects_on_entry(checker *c, decl *code, stmt *body, bool command);
 static bool local_code(const checker *c);
 
@@ -242,11 +239,9 @@ static bool keeps_objects(const checker *c, const type_place place)
     if (place == PLACE_CONST || place == PLACE_ASSET || place == PLACE_ALIAS || place == ARG_KEY || place == ARG_CELL) return false;
     if (c->on_entry) return true;
     if (outside_match(c)) return false;
-    const decl *d = c->declaring;
-    if (d && (d->kind == DECL_INPUT || d->part_of || (d->is_local && (d->kind != DECL_FUNCTION || d->is_async)))) return false;
+    if (!c->system && c->declaring && c->declaring->kind == DECL_INPUT) return false; // (Its fields go to the match: values)
     const decl *m = object_code(c); // (An operator works on values and gives one)
-    if (m && (m->is_operator || str_eq_c(m->name, "Interpolate") || native_code(m))) return false;
-    return !local_code(c) && !local_task(c) && !c->in_input;
+    return !m || !(m->is_operator || str_eq_c(m->name, "Interpolate") || native_code(m));
 }
 
 // `place` has an object other places have too, and is one that can't: what it is that can't, and what to write
@@ -256,12 +251,9 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
     const decl *m = object_code(c);
     const char *what = d && d->kind == DECL_INPUT ? "an input" : place == PLACE_ASSET ? "an asset" : place == ARG_KEY ? "a map's key"
         : place == ARG_CELL ? "a grid"
-        : m && m->is_operator ? "an operator" : native_code(m) ? "[Native] code" : local_code(c) || local_task(c) || (d && (d->is_local || d->part_of)) ? "local code" : "this";
-    const bool here = plain_code(c) && !(d && d->part_of);
-    diag_error(at, here ? "this %s has another name too, one of which changes it, and %s can't have two names for one object yet"
-                        : "this %s is an object the match has in another place too, and %s can't hold one of those yet", type_name(t), what);
-    diag_note(here ? "use one name for it, or give this one its own with '.Copy()' if it isn't to change with the other"
-                   : "give it one of its own with '.Copy()', or keep the index of the one it means");
+        : m && m->is_operator ? "an operator" : native_code(m) ? "[Native] code" : "this";
+    diag_error(at, "this %s is an object the match has in another place too, and %s can't hold one of those yet", type_name(t), what);
+    diag_note("give it one of its own with '.Copy()', or keep the index of the one it means");
     return T_ERR;
 }
 
@@ -387,36 +379,6 @@ static type made_again(checker *c, expr *e, type want);
 static bool same_but_kept(type a, type b);
 static type open_object(checker *c, expr *e);
 
-// The first field in a `t`, or in what it holds, that keeps an object
-static const field *kept_field(const type t, const int depth)
-{
-    for (int i = 0; t.decl && depth < 8 && i < t.decl->fields.count; i++) {
-        const field *f = &t.decl->fields.items[i];
-        const type held = is_stored_optional(f->type) ? f->type.decl->fields.items[0].type : f->type;
-        if (is_kept(held)) return is_collection(t) || t.kind == TY_OPTIONAL ? NULL : f;
-        const field *in = held.decl && !held.decl->is_shared && !held.decl->task_handle ? kept_field(held, depth + 1) : NULL;
-        if (in) return in;
-    }
-    return NULL;
-}
-
-// Whether the checked expression `e`, a `t` with objects of the match's in it, goes where this machine's own code would have
-// a copy of them: said, as in the game's language it has those
-static bool local_copy(const checker *c, const expr *e, const type t)
-{
-    if (!plain_code(c) || c->goes_out || e->taken) return false;
-    const field *f = kept_field(t, 0);
-    if (f) {
-        diag_error(e->at, "the '" STR_FMT "' of this %s is an object the match has in another place too, and local code can't keep one of those yet",
-                   STR_ARG(f->name), type_name(t));
-        diag_note("make one of its own here, with a copy of what it needs: '" STR_FMT " = value." STR_FMT ".Copy()'", STR_ARG(f->name), STR_ARG(f->name));
-    } else {
-        diag_error(e->at, "what is in this %s are objects the match has in other places too, and local code can't keep one of those yet", type_name(t));
-        diag_note("read them where the match has them, or keep a '.Copy()' of each");
-    }
-    return true;
-}
-
 // The checked expression `e`, a plain `t`, for a place of the type `want`, which is the same but for what of it is kept as
 // objects: made again as that
 static type plain_again(checker *c, expr *e, type t, type want)
@@ -429,7 +391,7 @@ static type plain_again(checker *c, expr *e, type t, type want)
         if (same_value(t, want)) return t;
     }
     if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_ARRAY && t.kind != TY_STRUCT && t.kind != TY_OPTIONAL) return t;
-    if (holds_objects(want) ? lost_object(c, e) : local_copy(c, e, t)) return T_ERR;
+    if (holds_objects(want) && lost_object(c, e)) return T_ERR;
     const bool line = c->method || c->system || c->in_input; // A field's default and a constant have no line for a loop to be in
     return t.kind == TY_STRUCT || t.kind == TY_OPTIONAL || !line ? remade(c, e, want) : made_again(c, e, want);
 }
@@ -538,16 +500,6 @@ static bool assign_operator(checker *c, stmt *s, const type target, type value)
 static type check_conditional(checker *c, expr *e, type want_list, bool checked);
 static bool untyped_list_side(const expr *e);
 
-// Whether `e` is a place that this machine's code, which only reads the match, may give a name with a written type. That
-// name then has what the place has: which places keep objects is worked out from the match's code alone (objects_flow.h).
-// `declared` is that type
-static bool names_match_object(const checker *c, const expr *e, type declared)
-{
-    if (declared.kind == TY_OPTIONAL) declared = declared.decl->fields.items[0].type;
-    const bool holds = is_value_of_object(declared) || is_kept(declared) || (declared.kind == TY_STRUCT && declared.decl->generic_of);
-    return holds && c->prog->objects == OBJECTS_MARKED && local_code(c) && (e->kind == E_NAME || e->kind == E_MEMBER || e->kind == E_INDEX);
-}
-
 // What has the checked expression `e` for good, which every line that names it means: NULL when nothing has
 static const char *lasting_place(const expr *e)
 {
@@ -577,7 +529,7 @@ static bool lost_object(const checker *c, const expr *e)
             return true;
         }
     }
-    if (c->prog->objects != OBJECTS_MARKED) return false;
+    if (c->prog->objects != OBJECTS_MARKED || local_code(c) || c->in_input) return false; // (This machine's own code makes one of it: flow_own)
     const bool named = (e->kind == E_NAME && (e->bind == BIND_LOCAL || e->bind == BIND_PARAM || e->bind == BIND_FIELD))
         || (e->kind == E_MEMBER && e->field && !e->property) || e->kind == E_INDEX;
     if (!named || e->copied || e->taken) return false;
@@ -714,9 +666,7 @@ static bool object_to_c(const decl *m, const param *p, const expr *arg)
 static type kept_value(checker *c, expr *e, const type t, const loc at)
 {
     if (!c->prog->objects) return t;
-    // (A place of the match's, read by this machine's code, is read as the match has it)
-    const bool made = plain_code(c) && (local_task(c) || !(e->kind == E_NAME || e->kind == E_MEMBER || e->kind == E_INDEX)) && !e->copied;
-    const type kept = kept_here(c, made ? valued(c, t, e->at) : whole(c, t, e->at), PLACE_LOCAL, at, e->at);
+    const type kept = kept_here(c, whole(c, t, e->at), PLACE_LOCAL, at, e->at);
     if (kept.kind == TY_ERROR || same_type(kept, t)) return kept;
     return is_value_of_object(t) && is_kept(kept) && same_value(unkept(kept), t) ? new_object(c, e, kept) : check_expr_want_checked(c, e, kept, true);
 }

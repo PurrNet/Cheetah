@@ -1871,8 +1871,9 @@ static void gen_embed_match_edit(gen *g)
         if (prog->assets.count) sb_put(o, "        purr_pack_use();\n");
         if (prog->uses_heap) sb_put(o, "        purr_text_use(&w->heap, NULL);\n");
         sb_put(o, "        purr_react(w);\n"
-                  "        if (++w->purr_identity_clock == 0u) { fputs(\"purr: entity identity clock exhausted\\n\", stderr); abort(); }\n"
-                  "    }\n    purr_text_use(was[0], was[1]);\n");
+                  "        if (++w->purr_identity_clock == 0u) { fputs(\"purr: entity identity clock exhausted\\n\", stderr); abort(); }\n");
+        gen_store_clock(g, o, "        ");
+        sb_put(o, "    }\n    purr_text_use(was[0], was[1]);\n");
     }
     if (watches) sb_put(o, "    if (ok && events) purr_changes_end(w);\n");
     if (hears) {

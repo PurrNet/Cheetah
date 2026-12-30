@@ -242,8 +242,8 @@ static void gen_heard_capture(gen *g, sb *o, const decl *event, const decl *d, c
             sb_printf(o, "    { const uint8_t present = purr_read_u8(&in);\n"
                          "      if (present > 1u || (write ? ((%s) && !present) : present != (uint8_t)(%s))) return false;\n",
                       when.data, when.data);
-            sb_printf(o, "      if (present && !purr_client_get%d(&in, &%s.%s, PURR_IN_MATCH, 0u, budget)) return false; }\n",
-                      codec, value, p->path);
+            sb_printf(o, "      if (present && !purr_client_get%d(&in, &%s.%s, %s, 0u, budget)) return false; }\n",
+                      codec, value, p->path, heard_where(g));
         } else {
             sb_printf(o, "    purr_write_u8(&purr_captured, (uint8_t)(%s));\n", when.data);
             sb_printf(o, "    if (%s) purr_client_put%d(&purr_captured, &%s.%s, 0u);\n", when.data, codec, value, p->path);

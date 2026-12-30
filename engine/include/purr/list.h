@@ -819,6 +819,7 @@ typedef struct purr_par_list {
     uint32_t tasks;
     uint8_t **copies;   // Each task's copy of its blocks' elements, once it's run
     uint64_t steps;     // Blocks in all: how much work it is
+    bool apart;         // The steps may change the list by another of its names (purr_par_list_next)
 } purr_par_list;
 
 // Sets `l` up to go over a world's list `list` of elements of `size` bytes, in
@@ -835,3 +836,9 @@ void *purr_par_list_task(purr_par_list *l, uint32_t task, int32_t *from, int32_t
 
 // Puts what the steps changed into the list and lets the copies go.
 void purr_par_list_end(purr_par_list *l);
+
+// For a loop whose steps run one after another, as they change objects several places have (`l->apart`), its list maybe
+// among them: the first element past `at` (-1: of all) that a step wrote and the list still has, or -1, and what it wrote.
+// The code puts each in the list as any element, before the loop's end, which then puts none.
+int32_t purr_par_list_next(const purr_par_list *l, int32_t at);
+const void *purr_par_list_made(const purr_par_list *l, int32_t at);

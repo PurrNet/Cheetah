@@ -3705,7 +3705,10 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "view")) d = parse_system(&p, true);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "struct")) {
             d = parse_data_decl(&p, DECL_STRUCT, false);
-            if (shared) d->is_shared = true;
+            if (shared) {
+                d->is_shared = true;
+                vec_room(d->fields); // (whose_keeps)
+            }
         }
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "event")) d = parse_data_decl(&p, DECL_EVENT, false);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "command")) {

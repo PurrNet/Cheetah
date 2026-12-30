@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "purr/debug.h"
 #include "purr/jobs.h"
 #include "purr/store.h"
 #include "purr/text.h"
@@ -17,7 +18,7 @@
 #endif
 
 static const uint32_t slot_sizes[3] = {4u, 4u, 4u};
-static const purr_store_desc slot_desc = {3u, slot_sizes, 5u, false};
+static const purr_store_desc slot_desc = {.data_cols = 3u, .col_sizes = slot_sizes, .total_cols = 5u};
 
 static void slot_set(purr_store *st, const uint32_t id, const int32_t item, const int32_t count, const float wear)
 {
@@ -345,7 +346,7 @@ PURR_TEST(store_parallel_sharded_gather_matches_serial)
 // Cycle collection tests: 2-node ring, 50,000-node ring (stack safety), cross-type ring A <-> B,
 // ring holding a non-cyclic child, and live ring with external ref kept alive.
 static const uint32_t node_sizes[2] = {4u, 4u}; // [0]=next_id (same or partner store), [1]=child_id (non-cyclic store)
-static const purr_store_desc node_desc = {2u, node_sizes, 4u, false};
+static const purr_store_desc node_desc = {.data_cols = 2u, .col_sizes = node_sizes, .total_cols = 4u};
 
 typedef struct cycle_ctx {
     purr_store stores[3]; // 0: NodeA (can_cycle, scc=0), 1: NodeB (can_cycle, scc=0), 2: Leaf (acyclic, scc=-1)
@@ -588,7 +589,7 @@ PURR_TEST(store_objects_of_a_value_are_numbered_once)
 
 PURR_TEST(store_objects_a_frame_shows_between_two_ticks)
 {
-    static const purr_store_desc desc = {3u, slot_sizes, 7u, true};
+    static const purr_store_desc desc = {.data_cols = 3u, .col_sizes = slot_sizes, .total_cols = 7u, .marked = true};
     const uint64_t mark = purr_scratch_mark();
     purr_store before = {0}, now = {0};
     now.stamp = 7u;
@@ -637,4 +638,161 @@ PURR_TEST(store_objects_a_frame_shows_between_two_ticks)
     purr_store_free(&now, &desc);
     purr_store_free(&before, &desc);
     purr_scratch_reset(mark);
+}
+
+PURR_TEST(store_objects_of_this_machine_beside_the_matchs)
+{
+    static const purr_store_desc desc = {.data_cols = 3u, .col_sizes = slot_sizes, .total_cols = 7u, .marked = true}, *const descs[1] = {&desc};
+    purr_store match[1] = {0}, mine[1] = {0}, beside[1];
+    purr_heaps heap = {0}, local = {0};
+    match[0].stamp = 1u;
+    const uint32_t first = purr_store_alloc_owned(&match[0], &desc);
+    slot_set(&match[0], first, 1, 10, 0.f);
+    const uint32_t made = purr_store_alloc_owned(&mine[0], &desc);
+    slot_set(&mine[0], made, 2, 20, 0.f);
+    PURR_CHECK(made == first); // The same number, in another store
+    const uint32_t hash = (uint32_t)purr_store_hash(1u, &match[0], &desc);
+
+    purr_stores_beside(beside, match, mine, descs, 1u);
+    uint32_t id = first;
+    PURR_CHECK(purr_store_of(&beside[0], &id) == &beside[0] && id == first);
+    PURR_CHECK(slot_count_of(&beside[0], id) == 10);
+    id = made | PURR_STORE_LOCAL;
+    PURR_CHECK(!purr_store_same(first, id));
+    PURR_CHECK(purr_store_of(&beside[0], &id) == &mine[0] && id == made && slot_count_of(&mine[0], id) == 20);
+    id = made | PURR_STORE_LOCAL; // In the match's own there's none of those
+    PURR_CHECK(purr_store_of(&match[0], &id) == &match[0] && id == 0u);
+
+    PURR_CHECK(purr_store_where(first) == PURR_IN_MATCH && purr_store_where(made | PURR_STORE_LOCAL) == PURR_IN_LOCAL);
+    PURR_CHECK(purr_store_holds(PURR_IN_MATCH, first) && !purr_store_holds(PURR_IN_LOCAL, first));
+    PURR_CHECK(purr_store_holds(PURR_IN_LOCAL, made | PURR_STORE_LOCAL) && !purr_store_holds(PURR_IN_SCRATCH, made | PURR_STORE_LOCAL));
+    PURR_CHECK(!purr_store_holds(PURR_IN_MATCH, 0u) && !purr_store_holds(PURR_IN_LOCAL, purr_store_confirmed(first)));
+
+    // An input's code, meanwhile: nothing of either
+    purr_stores_use(beside);
+    purr_text_use(&heap, &local);
+    purr_stores_alone alone;
+    purr_stores_alone_begin(&alone, 1u, descs);
+    PURR_CHECK(purr_active_stores[0].count == 0u && purr_active_stores[0].local != &mine[0]);
+    PURR_CHECK(purr_world_heaps[PURR_IN_MATCH] == &heap && purr_world_heaps[PURR_IN_LOCAL] == &alone.heap);
+    PURR_CHECK(purr_store_alloc(purr_active_stores[0].local, &desc) == 1u);
+    purr_text text = {0};
+    purr_text_set(&text, purr_str_from_cstr("words of its own, too many of them to be kept in the place itself"), PURR_IN_LOCAL);
+    purr_stores_alone_end(&alone);
+    PURR_CHECK(purr_active_stores == beside && purr_world_heaps[PURR_IN_LOCAL] == &local);
+
+    PURR_CHECK(slot_count_of(&mine[0], made) == 20 && (uint32_t)purr_store_hash(1u, &match[0], &desc) == hash);
+    purr_stores_use(NULL);
+    purr_text_use(NULL, NULL);
+    purr_store_free(&match[0], &desc);
+    purr_store_free(&mine[0], &desc);
+    purr_heaps_free(&heap);
+    purr_heaps_free(&local);
+}
+
+static int store_said;
+
+static void store_hears(const int kind, const char *text, const char *file, const int line)
+{
+    (void)text;
+    store_said += kind == PURR_DEBUG_ERROR && file && line == 7;
+}
+
+// The match's objects a machine keeps: two places of its own have `kept`, one has `other`, and each is told apart from
+// whatever has its number later (the second lane says when it was made)
+PURR_TEST(store_the_matchs_objects_this_machine_keeps)
+{
+    static const purr_store_desc desc = {.data_cols = 3u, .col_sizes = slot_sizes, .total_cols = 5u, .made = 2u, .name = "Slot"};
+    static const purr_store_desc *const descs[1] = {&desc};
+    purr_store match[1] = {0}, mine[1] = {0}, beside[1], heard[1] = {0};
+    const uint32_t kept = purr_store_alloc_owned(&match[0], &desc), other = purr_store_alloc_owned(&match[0], &desc);
+    slot_set(&match[0], kept, 10, 1, 0.f);
+    slot_set(&match[0], other, 20, 1, 0.f);
+    purr_stores_beside(beside, match, mine, descs, 1u);
+    purr_stores_use(beside);
+    PURR_CHECK(purr_store_borrows(PURR_IN_LOCAL, kept) && !purr_store_borrows(PURR_IN_MATCH, kept) && !purr_store_borrows(PURR_IN_SCRATCH, kept));
+    PURR_CHECK(!purr_store_borrows(PURR_IN_LOCAL, 1u | PURR_STORE_LOCAL) && !purr_store_borrows(PURR_IN_LOCAL, 0u));
+
+    uint32_t a = kept, b = kept, c = other;
+    purr_store_lend(&beside[0], &desc, a);
+    purr_store_lend(&beside[0], &desc, b);
+    purr_store_lend(&beside[0], &desc, c);
+    PURR_CHECK(!purr_store_lent_check(&mine[0], &match[0], NULL, &desc));
+    PURR_CHECK(!purr_store_let_go(&mine[0], &a) && a == kept);
+
+    // It goes, and another gets its number: the places that had it say so, and the other one's don't
+    purr_store_release_now(&match[0], &desc, kept);
+    PURR_REQUIRE(purr_store_alloc_owned(&match[0], &desc) == kept);
+    slot_set(&match[0], kept, 90, 5, 0.f);
+    PURR_CHECK(purr_store_lent_check(&mine[0], &match[0], NULL, &desc));
+    PURR_CHECK(purr_store_let_go(&mine[0], &a) && purr_store_let_go(&mine[0], &b) && !purr_store_let_go(&mine[0], &c));
+    purr_store_lent_end(&mine[0]);
+    PURR_CHECK(a & PURR_STORE_PAST && a == b && c == other);
+    PURR_CHECK(!purr_store_lent_check(&mine[0], &match[0], NULL, &desc));
+    purr_stores_beside(beside, match, mine, descs, 1u);
+
+    // An event has a copy of that one, of the other, and of one with its number now
+    const uint32_t copies[3] = {purr_store_alloc_raw(&heard[0], &desc, false), purr_store_alloc_raw(&heard[0], &desc, false), purr_store_alloc_raw(&heard[0], &desc, false)};
+    slot_set(&heard[0], copies[0], 11, 1, 0.f);
+    purr_store_copy_of(&heard[0], copies[0], kept, 1u);
+    purr_store_copy_of(&heard[0], copies[1], other, 1u);
+    purr_store_copy_of(&heard[0], copies[2], kept, 5u);
+    beside[0].heard = &heard[0];
+    uint32_t old = copies[0] | PURR_STORE_HEARD, still = copies[1] | PURR_STORE_HEARD, new = copies[2] | PURR_STORE_HEARD;
+    const purr_store *const st = &beside[0];
+    PURR_CHECK(purr_store_alike(st, &desc, old, a) && !purr_store_alike(st, &desc, old, kept) && !purr_store_alike(st, &desc, old, new));
+    PURR_CHECK(purr_store_alike(st, &desc, still, c) && purr_store_alike(st, &desc, new, kept) && !purr_store_alike(st, &desc, a, kept));
+    PURR_CHECK(!purr_store_alike(st, &desc, still, 0u) && !purr_store_alike(st, &desc, still, other | PURR_STORE_LOCAL));
+    PURR_CHECK(purr_store_key(st, &desc, old) == purr_store_key(st, &desc, a) && purr_store_key(st, &desc, still) == purr_store_key(st, &desc, c));
+    PURR_CHECK(purr_store_key(st, &desc, kept | PURR_STORE_LOCAL) != purr_store_key(st, &desc, kept));
+
+    // Kept as its handlers run, each is the match's own from then on, where there still is one
+    uint32_t idx = old - 1u;
+    const purr_store *const in = purr_store_beside(st, &idx, &desc, false);
+    PURR_REQUIRE(in == &heard[0] && idx == copies[0] - 1u);
+    purr_store_lend(&beside[0], &desc, old);
+    purr_store_lend(&beside[0], &desc, still);
+    PURR_CHECK(purr_store_lent_heard(&beside[0], &desc));
+    PURR_CHECK(purr_store_let_go(&mine[0], &old) && purr_store_let_go(&mine[0], &still) && !purr_store_let_go(&mine[0], &c));
+    purr_store_lent_end(&mine[0]);
+    beside[0].heard = NULL;
+    PURR_CHECK(old & PURR_STORE_PAST && still == other);
+    PURR_CHECK(purr_store_alike(st, &desc, old, a) && !purr_store_alike(st, &desc, old, kept));
+    purr_store_give_back(&beside[0], c);
+    purr_store_release_now(&match[0], &desc, other); // `still` has it yet
+    PURR_CHECK(purr_store_lent_check(&mine[0], &match[0], NULL, &desc) && purr_store_let_go(&mine[0], &still));
+    purr_store_lent_end(&mine[0]);
+
+    // What can't be done with one is said, once for each code and type
+    static const purr_store_code code = {.what = "view 'Test'", .file = "test.purr", .line = 7};
+    purr_store_runs = &code;
+    purr_debug_log_to(store_hears);
+    idx = a - 1u;
+    for (int i = 0; i < 3; i++) PURR_CHECK(!purr_store_beside(st, &idx, &desc, false));
+    PURR_CHECK(store_said == 1);
+    for (int i = 0; i < 3; i++) purr_store_refused(&desc);
+    PURR_CHECK(store_said == 2);
+    purr_debug_log_to(NULL);
+    purr_store_runs = NULL;
+
+    // Many of them, kept and given back as code runs
+    for (uint32_t i = 0; i < 300u; i++) PURR_REQUIRE(purr_store_alloc_owned(&match[0], &desc));
+    for (uint32_t id = 1u; id <= match[0].count; id++) slot_set(&match[0], id, (int)id, (int)id, 0.f);
+    purr_stores_beside(beside, match, mine, descs, 1u);
+    for (uint32_t id = 1u; id <= match[0].count; id++) purr_store_lend(&beside[0], &desc, id);
+    for (uint32_t id = 1u; id <= match[0].count; id++) if (id % 3u) purr_store_give_back(&beside[0], id);
+    for (uint32_t id = 6u; id <= match[0].count; id += 6u) purr_store_release_now(&match[0], &desc, id);
+    PURR_CHECK(purr_store_lent_check(&mine[0], &match[0], NULL, &desc));
+    for (uint32_t id = 1u; id <= match[0].count; id++) {
+        uint32_t place = id;
+        const bool gone = purr_store_let_go(&mine[0], &place);
+        if (id % 3u == 0u) PURR_CHECK(gone == (id % 6u == 0u) && (gone ? (place & PURR_STORE_PAST) != 0u : place == id));
+    }
+    purr_store_lent_end(&mine[0]);
+    PURR_CHECK(!purr_store_lent_check(&mine[0], &match[0], NULL, &desc));
+
+    purr_stores_use(NULL);
+    purr_store_free(&match[0], &desc);
+    purr_store_free(&mine[0], &desc);
+    purr_store_free(&heard[0], &desc);
 }

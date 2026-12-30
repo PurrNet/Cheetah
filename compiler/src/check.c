@@ -3840,7 +3840,6 @@ static type check_literal(checker *c, expr *e)
         for (int i = 0; i < e->inits.count; i++) check_expr_want(c, e->inits.items[i].value, T_ERR);
         return T_ERR;
     }
-    if (d->kind == DECL_STRUCT && plain_code(c)) d = valued(c, (type){TY_STRUCT, d}, e->at).decl;
     e->type_decl = d;
     if (d->kind == DECL_COMPONENT && !e->authored_unit) d->code_makes = true;
     if (str_eq_c(d->qualified, "Box3D.MeshCollider") || str_eq_c(d->qualified, "Box3D.HeightFieldCollider"))
@@ -4167,20 +4166,6 @@ static decl *component_placement(program *prog, decl *d, const bool local, const
             }
         }
         return d;
-    }
-    for (int i = 0; i < d->fields.count; i++) {
-        const field *f = &d->fields.items[i];
-        if (prog->objects && holds_shared(f->type)) {
-            diag_error(at, "'" STR_FMT "' can't be placed on this machine alone yet: its '" STR_FMT "' is %s that the match has in another place too",
-                       STR_ARG(d->name), STR_ARG(f->name), type_name(f->type));
-            diag_note("give what only this machine shows a component of its own, or give that place one of its own with '.Copy()'");
-            return d;
-        }
-        if (holds_shared(f->type)) {
-            diag_error(at, "'" STR_FMT "' holds a shared struct, so it can't be placed in local storage",
-                       STR_ARG(d->name));
-            return d;
-        }
     }
     if (!d->local_placement) {
         decl *placed = NEW(decl);
@@ -6172,10 +6157,11 @@ static void put_type_args_suffix(sb *out, const decl *d)
     for (int k = 0; k < d->type_args.count; k++) {
         sb_put(out, "_");
         put_kept_letters(out, d->type_args.items[k]);
-        for (const char *text = type_name(d->type_args.items[k]); *text; text++) {
+        char before = 0;
+        for (const char *text = type_name(d->type_args.items[k]); *text; before = *text++) {
             if (isalnum((unsigned char)*text)) sb_putn(out, text, 1);
             else if (*text == '?') sb_put(out, "_opt");
-            else if (*text == '[') sb_put(out, "_of");
+            else if (*text == '[') sb_put(out, before == '>' ? "_all_of" : "_of"); // List<string>[2], and List<string[2]>
             else if (*text != ' ' && *text != '>' && *text != ']') sb_put(out, "_");
         }
     }
@@ -6666,6 +6652,7 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
     d->is_dev = g->is_dev;
     d->dev_at = g->dev_at;
     d->is_shared = g->is_shared || value_of;
+    if (d->is_shared) vec_room(d->fields); // (whose_keeps)
     d->is_object = g->is_object || value_of;
     d->is_box = g->is_box;
     d->is_class = g->is_class && !values_of;
@@ -14452,11 +14439,7 @@ static bool check_step_write(checker *c, const expr *target, const param *arg_of
         }
     }
     for (const expr *part = target; part->kind == E_MEMBER || part->kind == E_INDEX; part = part->object) {
-        if (!is_kept(part->object->type) || is_box(part->object->type)) continue;
-        diag_error(target->at, "this %s is an object the match has in another place too, and a parallel loop can't change one of those yet",
-                   type_name(part->object->type));
-        diag_note("do it in a 'for' loop, which runs in order");
-        return false;
+        if (is_kept(part->object->type)) return true; // An object other places have: the steps go one after another then (stmt.changes_objects)
     }
     if (root && root->bind == BIND_LOCAL && root->local == loop && loop->query) {
         diag_error(target->at, "query row '" STR_FMT "' is read-only in a parallel loop", STR_ARG(root->name));
@@ -17693,7 +17676,6 @@ static void check_var(checker *c, stmt *s)
             s->type = T_ERR;
         }
         if (optional) s->type = optional_type(c, s->type, at);
-        if (plain_local(c, s->type, s->value) || (local_task(c) && c->prog->objects)) s->type = valued(c, s->type, at);
         if (s->value->kind == E_DEFAULT || s->value->kind == E_NULL || (optional && s->value->kind == E_LIST)) {
             value = check_expr_want(c, s->value, s->type);
         } else if (s->value->kind == E_LIST && !is_box(s->type)) {
@@ -17707,10 +17689,6 @@ static void check_var(checker *c, stmt *s)
                 else diag_note("use a list: 'List<int> " STR_FMT " = [1, 2];'", STR_ARG(s->name));
             }
             value = check_list_literal(c, s->value, s->type, false);
-        } else if (names_match_object(c, s->value, s->type)) { // `Row b = c.best;` in a view: as with `var`, whichever way the match keeps it
-            value = check_expr_any(c, s->value);
-            if (same_but_kept(s->type, value)) s->type = value;
-            else value = check_expr_want_checked(c, s->value, s->type, true);
         } else {
             value = check_expr_want(c, s->value, s->type);
             if (s->value->kind == E_NAME && s->value->bind == BIND_TYPE) value = T_ERR;
@@ -17994,8 +17972,7 @@ static void check_stmt(checker *c, stmt *s)
             if (copies && c->prog->objects == OBJECTS_MARKED) {
                 diag_error(s->type_at, "'" STR_FMT "' is an object the match has in another place too, and this list has plain values", STR_ARG(s->name));
                 diag_note("give it one of its own: 'var mine = " STR_FMT ".Copy();'", STR_ARG(s->name));
-            } else if (!copies && declared.kind != TY_ERROR && element.kind != TY_ERROR && !same_type(declared, element)
-                       && !(names_match_object(c, s->value, declared) && same_but_kept(declared, element))) {
+            } else if (!copies && declared.kind != TY_ERROR && element.kind != TY_ERROR && !same_type(declared, element)) {
                 diag_error(s->type_at, "the %s holds %s, not %s", list.kind == TY_STRING ? "text" : "list", type_name(element), type_name(declared));
                 diag_note("write 'foreach (var " STR_FMT " in ...)'", STR_ARG(s->name));
             }
@@ -20484,8 +20461,6 @@ static void check_fields(checker *c, const decl *d)
                 diag_error(at, "a command can't hold a shared struct");
             } else if (d->kind == DECL_INPUT) {
                 diag_error(at, "an input can't hold a shared struct");
-            } else if (d->is_local || d->part_of) {
-                diag_error(at, "local state can't hold a shared struct");
             }
         }
         if (d->is_command && holds_map_or_grid(f->type)) {
@@ -22949,6 +22924,24 @@ static void warn_dropped_values(checker *c)
         diag_note("use it, like 'value = value." STR_FMT "(...);', or write '_ = ...;' to ignore it",
                   STR_ARG(e->method->name));
     }
+}
+
+// The parameters code has no use for, or doesn't write where it says it does
+static void warn_unwritten(checker *c)
+{
+    for (int i = 0; i < c->access_warnings.count; i++) {
+        decl *d = c->access_warnings.items[i];
+        for (int k = 0; k < d->params.count; k++) {
+            param *p = &d->params.items[k];
+            if (p->type.kind != TY_COMPONENT || p->mode != PARAM_MUT) continue;
+            for (int j = 0; j < d->world_uses.count; j++) {
+                const world_use *u = &d->world_uses.items[j];
+                if (u->through_world && u->writes && u->component == p->type.decl) p->written = true;
+            }
+        }
+        warn_unused_params(c, d);
+    }
+    warn_unused_edits(c);
 }
 
 static void warn_unused_locals(checker *c)
@@ -26982,6 +26975,17 @@ static void check_roll_calls(const checker *c)
     }
 }
 
+// Whether what the fields of `d` start with can make objects
+static bool starts_with_objects(const decl *d)
+{
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        if (default_makes(f->type) || (f->default_value && f->default_value->kind != E_DEFAULT && holds_shared(f->type))) return true;
+        if (f->type.kind == TY_STRUCT && !f->type.decl->is_shared && !f->type.decl->optional_of && starts_with_objects(f->type.decl)) return true;
+    }
+    return false;
+}
+
 // A function that uses a component's or singleton's local fields through a parameter is
 // given them with it, and so is one that passes the parameter on to it. So
 // only code that has them calls it: views, local handlers of Forgotten and
@@ -26996,7 +27000,7 @@ static void mark_query_fields(decl *code, const bool shared)
             if (!p->local_use || p->type.kind != TY_COMPONENT) continue;
             q->local_use = true;
             code->query_fields = mask_or(code->query_fields, bit(p->type.decl));
-            if (p->mode == PARAM_MUT) code->query_mut_fields = mask_or(code->query_mut_fields, bit(p->type.decl));
+            if (p->mode == PARAM_MUT || p->type.decl->local_part->starts_objects) code->query_mut_fields = mask_or(code->query_mut_fields, bit(p->type.decl));
         }
         if (shared) q->local_shared = q->type.kind == TY_COMPONENT && q->local_use
             && (q->mode == PARAM_MUT ? mask_has(code->query_fields, q->type.decl->index)
@@ -27161,6 +27165,10 @@ static void check_local_field_calls(const checker *c)
                 if (to->is_async) bound->task_fields = true;
             }
         }
+    }
+    for (int i = 0; i < c->prog->local_parts.count; i++) {
+        decl *part = c->prog->local_parts.items[i];
+        part->starts_objects = part->kind == DECL_COMPONENT && starts_with_objects(part);
     }
     // Queries retain local-field capability through forwarding. Overlapping
     // field borrows share storage, including before their first write.
@@ -29064,19 +29072,7 @@ bool check(program *prog)
     check_frame_calls(&c);
     check_world_passing(&c);
     check_local_field_calls(&c);
-    for (int i = 0; i < c.access_warnings.count; i++) {
-        decl *d = c.access_warnings.items[i];
-        for (int k = 0; k < d->params.count; k++) {
-            param *p = &d->params.items[k];
-            if (p->type.kind != TY_COMPONENT || p->mode != PARAM_MUT) continue;
-            for (int j = 0; j < d->world_uses.count; j++) {
-                const world_use *u = &d->world_uses.items[j];
-                if (u->through_world && u->writes && u->component == p->type.decl) p->written = true;
-            }
-        }
-        warn_unused_params(&c, d);
-    }
-    warn_unused_edits(&c);
+    if (!prog->objects_proved) warn_unwritten(&c);
     mark_c_callers(&c);
     for (int i = 0; i < prog->decls.count; i++) {
         if (prog->decls.items[i]->kind == DECL_SYSTEM || prog->decls.items[i]->is_worker)
@@ -29089,7 +29085,7 @@ bool check(program *prog)
         if (runs_once_a_tick(d) || rows_function(d)) settle_row_loops(prog, d, d->body);
     }
     settle_row_callers(&c);
-    if (!prog->objects_proved) warn_unused_locals(&c); // Once it's known which calls draw and call C
+    if (!prog->objects_proved) warn_unused_locals(&c); // (Once it's known which calls draw and call C)
     warn_dropped_values(&c);
     settle_c_lends(&c);
     plan_loop_indexes(prog);
@@ -29115,7 +29111,10 @@ bool check(program *prog)
         if (prog->objects_proved) {
             prog->names_found = names_find(prog);
             prog->objects_found = objects_flow(prog);
-            warn_unused_locals(&c); // ...and which are names for a place that has what's set through them
+            if (!prog->objects_found) { // Where the match keeps objects, what's changed through a local or a parameter is known as the game is read again
+                warn_unwritten(&c);
+                warn_unused_locals(&c); // ...and which are names for a place that has what's set through them
+            }
         }
     }
     if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {

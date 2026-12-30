@@ -34,6 +34,16 @@ static inline int object_part(const int part, const int inner) { return part * 5
 // are marked (program.marks); or that's to be found out, and the game compiled again where some are
 enum { OBJECTS_VALUES, OBJECTS_STORED, OBJECTS_MARKED, OBJECTS_PROVED };
 
+// Whether the code `d` is this machine's own, or an input's, and none of the match's. (A worker has a match of its own, for its
+// objects)
+static inline bool local_side(const decl *d)
+{
+    return !d->is_worker && (d->is_local || d->is_view || d->listens || d->kind == DECL_INPUT || (d->is_async && d->task_side == TASK_LOCAL));
+}
+
+// ...and whether the state `d` is, a component say, or the local part of one
+static inline bool local_state(const decl *d) { return d->is_local || d->part_of; }
+
 // Whether the instances of the struct are objects in the language it's written in
 bool object_class(const program *prog, const decl *d);
 

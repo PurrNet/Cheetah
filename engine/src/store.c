@@ -1,6 +1,8 @@
 #include "purr/store.h"
+#include "purr/debug.h"
 #include "purr/text.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -8,6 +10,7 @@
 
 PURR_THREAD_LOCAL purr_store *purr_active_stores;
 PURR_THREAD_LOCAL const purr_store *purr_confirmed_stores;
+PURR_THREAD_LOCAL const purr_store_code *purr_store_runs;
 
 void purr_object_refs_add(purr_object_refs *refs, const uint32_t store, const uint32_t id)
 {
@@ -174,37 +177,47 @@ void purr_store_zct_push_slow(purr_store *st, const uint32_t slot)
     st->zct[st->zct_count++] = slot;
 }
 
+// Room for `new_cap` objects in the store's only chunk, in pages of that size: every column's address changes
+static void grow_first(purr_store *st, const purr_store_desc *desc, const uint32_t new_cap)
+{
+    const uint32_t tc = desc->total_cols, old_cap = st->last_room;
+    for (uint32_t k = 0; k < tc; k++) {
+        purr_page *old_p = st->pages[k];
+        const uint32_t new_bytes = col_page_bytes(desc, k, new_cap);
+        purr_page *new_p = purr_page_new(new_bytes);
+        const uint32_t keep = col_page_bytes(desc, k, old_cap);
+        memcpy(purr_page_data(new_p), purr_page_data(old_p), keep);
+        purr_page_release(old_p, 1u);
+        st->pages[k] = new_p;
+        uint8_t *data = (uint8_t *)purr_page_data(new_p);
+        st->rcols[k][0] = data;
+        st->wcols[k][0] = data;
+    }
+    st->last_room = new_cap;
+    const uint32_t words = (new_cap + 63u) >> 6;
+    const uint64_t *bits = (const uint64_t *)(const void *)st->rcols[desc->data_cols][0];
+    uint16_t mask = 0u;
+    for (uint32_t w = 0; w < words; w++) {
+        const uint32_t wcap = new_cap - (w << 6);
+        const uint64_t full = wcap >= 64u ? UINT64_MAX : (UINT64_C(1) << wcap) - 1u;
+        if ((bits[w] & full) != full) mask |= (uint16_t)(1u << w);
+    }
+    st->chunk_free_mask[0] = mask;
+    st->has_free[0] |= 1u;
+    st->first_free_chunk = 0u;
+}
+
+void purr_store_settle_slow(purr_store *st, const purr_store_desc *desc)
+{
+    grow_first(st, desc, PURR_STORE_CHUNK);
+}
+
 static void grow_store(purr_store *st, const purr_store_desc *desc)
 {
     const uint32_t tc = desc->total_cols;
     // Grow the sole small chunk before adding a second chunk.
     if (st->chunks == 1u && st->last_room < PURR_STORE_CHUNK) {
-        const uint32_t old_cap = st->last_room;
-        const uint32_t new_cap = old_cap * 2u;
-        for (uint32_t k = 0; k < tc; k++) {
-            purr_page *old_p = st->pages[k];
-            const uint32_t new_bytes = col_page_bytes(desc, k, new_cap);
-            purr_page *new_p = purr_page_new(new_bytes);
-            const uint32_t keep = col_page_bytes(desc, k, old_cap);
-            memcpy(purr_page_data(new_p), purr_page_data(old_p), keep);
-            purr_page_release(old_p, 1u);
-            st->pages[k] = new_p;
-            uint8_t *data = (uint8_t *)purr_page_data(new_p);
-            st->rcols[k][0] = data;
-            st->wcols[k][0] = data;
-        }
-        st->last_room = new_cap;
-        const uint32_t words = (new_cap + 63u) >> 6;
-        const uint64_t *bits = (const uint64_t *)(const void *)st->rcols[desc->data_cols][0];
-        uint16_t mask = 0u;
-        for (uint32_t w = 0; w < words; w++) {
-            const uint32_t wcap = new_cap - (w << 6);
-            const uint64_t full = wcap >= 64u ? UINT64_MAX : (UINT64_C(1) << wcap) - 1u;
-            if ((bits[w] & full) != full) mask |= (uint16_t)(1u << w);
-        }
-        st->chunk_free_mask[0] = mask;
-        st->has_free[0] |= 1u;
-        st->first_free_chunk = 0u;
+        grow_first(st, desc, st->last_room * 2u);
         return;
     }
 
@@ -331,6 +344,13 @@ void purr_store_reclaim_slow(purr_store *st, const purr_store_desc *desc,
     if (freed_any) purr_store_trim_slow(st, desc);
 }
 
+// Columns with no chunk of its own to write, for a store nothing changes: `cols` of them, all of one row of `chunks`
+typedef struct purr_store_blank {
+    struct purr_store_blank *before; // Smaller ones, which stores in use may still have
+    uint32_t cols, chunks;
+    uint8_t **rows[];
+} purr_store_blank;
+
 void purr_store_free(purr_store *st, const purr_store_desc *desc)
 {
     const uint32_t tc = desc->total_cols;
@@ -347,6 +367,13 @@ void purr_store_free(purr_store *st, const purr_store_desc *desc)
     free(st->chunk_free_mask);
     free(st->has_free);
     free(st->zct);
+    free(st->lent);
+    free(st->origins);
+    while (st->blank) {
+        purr_store_blank *const before = st->blank->before;
+        free(st->blank);
+        st->blank = before;
+    }
     memset(st, 0, sizeof *st);
 }
 
@@ -407,6 +434,7 @@ void purr_store_copy(purr_store *to, const purr_store *from, const purr_store_de
     to->live_count = from->live_count;
     to->collect_at = from->collect_at;
     to->stamp = from->stamp;
+    to->now = from->now;
     to->first_free_chunk = from->first_free_chunk;
     if (from->zct_count) {
         if (to->zct_room < from->zct_count) {
@@ -708,6 +736,288 @@ uint8_t *purr_store_between_col(purr_store *to, const purr_store *now, const pur
     memcpy(own, now->rcols[col][c], bytes);
     to->rcols[col][c] = own;
     return own;
+}
+
+static uint8_t ***blank_columns(purr_store *local, const uint32_t cols, const uint32_t chunks)
+{
+    if (!local->blank || local->blank->cols < cols || local->blank->chunks < chunks) {
+        uint32_t room = local->blank ? local->blank->chunks * 2u : 16u;
+        while (room < chunks) room *= 2u;
+        purr_store_blank *const made = purr_alloc_zeroed(1, sizeof *made + cols * sizeof *made->rows + room * sizeof(uint8_t *));
+        uint8_t **const none = (uint8_t **)(made->rows + cols);
+        for (uint32_t k = 0; k < cols; k++) made->rows[k] = none;
+        made->cols = cols;
+        made->chunks = room;
+        made->before = local->blank;
+        local->blank = made;
+    }
+    return local->blank->rows;
+}
+
+void purr_stores_beside(purr_store *to, const purr_store *from, purr_store *local, const purr_store_desc *const *descs, const uint32_t count)
+{
+    if (from) memcpy(to, from, count * sizeof *to);
+    else memset(to, 0, count * sizeof *to);
+    for (uint32_t s = 0; s < count; s++) {
+        to[s].local = &local[s];
+        to[s].heard = NULL;
+        if (to[s].chunks) to[s].wcols = blank_columns(&local[s], descs[s]->total_cols, to[s].chunks);
+    }
+}
+
+typedef enum { WRONG_GONE, WRONG_NOWHERE, WRONG_CHANGE } wrong_use;
+
+// What this machine's own code did with an object of the match's that it can't, once for each code and type
+static void said_wrong(const wrong_use what, const purr_store_desc *desc)
+{
+    const purr_store_code *const code = purr_store_runs;
+    const char *who = code ? code->what : "this machine's own code", *name = desc->name ? desc->name : "a class";
+    char text[640];
+    if (what == WRONG_GONE) {
+        snprintf(text, sizeof text, "%s uses an object of the match's (%s) that this machine kept, and the match has it no more: it's empty from "
+                 "here on. Keep a copy, made with '.Copy()', of one that can go", who, name);
+    } else if (what == WRONG_NOWHERE) {
+        snprintf(text, sizeof text, "%s uses an object of the match's (%s) where there's no match to read it in, so it's empty: an input's code "
+                 "runs before the tick. Read it in a view, and keep what's needed of it", who, name);
+    } else {
+        snprintf(text, sizeof text, "%s changes an object of the match's (%s), which only the match's own code can: it's left as it was. Do it in a "
+                 "system, or where a command arrives, or change a copy, made with '.Copy()'", who, name);
+    }
+    purr_debug_error_at(text, code ? code->file : NULL, code ? code->line + (code->from ? *code->from : 0) : 0);
+}
+
+void purr_store_refused(const purr_store_desc *desc) { said_wrong(WRONG_CHANGE, desc); }
+
+purr_store *purr_store_elsewhere(const purr_store *st, uint32_t *idx, const purr_store_desc *desc, const bool change)
+{
+    const uint32_t id = *idx + 1u;
+    if (id & PURR_STORE_PAST) {
+        said_wrong(WRONG_GONE, desc);
+        return NULL;
+    }
+    if (change) {
+        said_wrong(WRONG_CHANGE, desc);
+        return NULL;
+    }
+    if (id & PURR_STORE_CONFIRMED) return NULL; // (Read in the confirmed world's: what asks goes there next)
+    if (!(id & PURR_STORE_HEARD)) {
+        said_wrong(WRONG_NOWHERE, desc);
+        return NULL;
+    }
+    *idx = (id & ~PURR_STORE_HEARD) - 1u;
+    return st->heard && *idx < st->heard->count ? (purr_store *)(uintptr_t)st->heard : NULL;
+}
+
+// Where `id` is among those lent, or the free place it would have
+static uint32_t lent_at(const purr_store *own, const uint32_t id)
+{
+    uint32_t at = (id * 0x9E3779B1u) >> 7 & (own->lent_room - 1u);
+    while (own->lent[at].id && own->lent[at].id != id) at = (at + 1u) & (own->lent_room - 1u);
+    return at;
+}
+
+// Moves them to a table with room for `more`, `all` of them or those some place has. (As code runs, a local can have one no
+// place does and put it back in one, so none goes until it's done.)
+static void lent_again(purr_store *own, const uint32_t more, const bool all)
+{
+    purr_store_lent *const had = own->lent;
+    const uint32_t had_room = own->lent_room;
+    uint32_t live = more;
+    for (uint32_t i = 0; i < had_room; i++) live += had[i].id && (all || (had[i].refs && !had[i].gone));
+    uint32_t room = 16u;
+    while (room < live * 3u) room *= 2u;
+    own->lent = purr_alloc_zeroed(room, sizeof *own->lent);
+    own->lent_room = room;
+    own->lent_count = 0u;
+    for (uint32_t i = 0; i < had_room; i++) {
+        if (!had[i].id || !(all || (had[i].refs && !had[i].gone))) continue;
+        own->lent[lent_at(own, had[i].id)] = had[i];
+        own->lent_count++;
+    }
+    free(had);
+}
+
+static bool lent_full(const purr_store *own, const uint32_t more) { return !own->lent_room || (own->lent_count + more) * 2u > own->lent_room; }
+
+static purr_store_lent *lent_one(purr_store *own, const uint32_t id)
+{
+    if (lent_full(own, 1u)) lent_again(own, 1u, true);
+    purr_store_lent *const one = &own->lent[lent_at(own, id)];
+    if (!one->id) {
+        *one = (purr_store_lent){.id = id};
+        own->lent_count++;
+    }
+    return one;
+}
+
+static uint32_t made_when(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+{
+    const uint8_t *const at = desc->made ? purr_store_read_at(st, desc->made - 1u, 4u, id & ~PURR_STORE_ELSEWHERE) : NULL;
+    uint32_t made = 0u;
+    if (at) memcpy(&made, at, sizeof made);
+    return made;
+}
+
+// The world the server has confirmed's, where `st` is of the stores in use
+static const purr_store *confirmed_beside(const purr_store *st)
+{
+    return purr_confirmed_stores ? &purr_confirmed_stores[st - purr_active_stores] : NULL;
+}
+
+void purr_store_lend(purr_store *st, const purr_store_desc *desc, const uint32_t id)
+{
+    if (!st || !st->local) return;
+    purr_store_lent *const one = lent_one(st->local, id);
+    if (one->refs++ || id & (PURR_STORE_HEARD | PURR_STORE_PAST)) return;
+    const purr_store *const from = id & PURR_STORE_CONFIRMED ? confirmed_beside(st) : st;
+    one->made = from ? made_when(from, desc, id) : 0u;
+    one->unread = !one->made; // (Code that has no match can move one from place to place)
+}
+
+void purr_store_lend_again(purr_store *own, const uint32_t id)
+{
+    purr_store_lent *const one = lent_one(own, id);
+    if (one->refs++) return;
+    if (!(id & PURR_STORE_PAST)) one->unread = true;
+    else if (own->past < (id & ~PURR_STORE_PAST)) own->past = id & ~PURR_STORE_PAST;
+}
+
+void purr_store_give_back(purr_store *st, const uint32_t id)
+{
+    if (!st || !st->local || !st->local->lent_count) return;
+    purr_store_lent *const one = &st->local->lent[lent_at(st->local, id)];
+    if (one->id && one->refs) one->refs--;
+}
+
+// The places that have one of the `gone` ones say another from here on: its `to`, or that the match has it no more
+static bool lent_move(purr_store *own, const uint32_t gone)
+{
+    if (!gone) return false;
+    if (lent_full(own, gone)) lent_again(own, gone, true); // (What's added below moves none)
+    for (uint32_t i = 0; i < own->lent_room; i++) {
+        purr_store_lent *const one = &own->lent[i];
+        if (!one->gone) continue;
+        if (!one->to) one->to = PURR_STORE_PAST | ++own->past;
+        purr_store_lent *const to = lent_one(own, one->to);
+        to->refs += one->refs;
+        to->made = one->made;
+        to->unread = false;
+        if (one->to & PURR_STORE_PAST) to->was = one->was;
+    }
+    return true;
+}
+
+bool purr_store_lent_check(purr_store *own, const purr_store *match, const purr_store *confirmed, const purr_store_desc *desc)
+{
+    if (!own->lent_count) return false;
+    uint32_t gone = 0u, idle = 0u;
+    for (uint32_t i = 0; i < own->lent_room; i++) {
+        purr_store_lent *const one = &own->lent[i];
+        if (!one->id) continue;
+        idle += !one->refs;
+        if (!one->refs || one->id & PURR_STORE_PAST) continue;
+        const purr_store *const from = one->id & PURR_STORE_CONFIRMED ? confirmed : match;
+        const uint32_t id = one->id & ~PURR_STORE_ELSEWHERE;
+        const uint32_t made = from && purr_store_is_alive(from, desc, id) ? made_when(from, desc, id) : 0u;
+        if (one->unread) one->made = made;
+        one->unread = false;
+        if (made && made == one->made) continue;
+        one->gone = true;
+        one->to = 0u;
+        one->was = id;
+        gone++;
+    }
+    if (!gone && idle * 2u > own->lent_count) lent_again(own, 1u, false); // (Those of lists that were made and went as a frame ran)
+    return lent_move(own, gone);
+}
+
+bool purr_store_lent_heard(purr_store *st, const purr_store_desc *desc)
+{
+    purr_store *const own = st->local;
+    if (!own->lent_count) return false;
+    uint32_t gone = 0u;
+    for (uint32_t i = 0; i < own->lent_room; i++) {
+        purr_store_lent *const one = &own->lent[i];
+        if (!(one->id & PURR_STORE_HEARD)) continue;
+        const uint32_t at = (one->id & ~PURR_STORE_ELSEWHERE) - 1u;
+        const purr_store_origin of = at < st->heard->origin_room ? st->heard->origins[at] : (purr_store_origin){0};
+        one->gone = true;
+        one->was = of.id;
+        one->made = of.made;
+        one->to = of.id && purr_store_is_alive(st, desc, of.id) && made_when(st, desc, of.id) == of.made ? of.id : 0u;
+        gone++;
+    }
+    return lent_move(own, gone);
+}
+
+uint32_t purr_store_lent_to(const purr_store *own, const uint32_t id)
+{
+    const purr_store_lent *const one = own->lent_count ? &own->lent[lent_at(own, id)] : NULL;
+    return one && one->gone ? one->to : 0u;
+}
+
+void purr_store_lent_end(purr_store *own)
+{
+    if (own->lent_count) lent_again(own, 1u, false);
+}
+
+void purr_store_copy_of(purr_store *st, const uint32_t id, const uint32_t of, const uint32_t made)
+{
+    if (id > st->origin_room) {
+        uint32_t room = st->origin_room ? st->origin_room * 2u : 16u;
+        while (room < id) room *= 2u;
+        purr_store_origin *const more = purr_alloc_zeroed(room, sizeof *more);
+        if (st->origins) memcpy(more, st->origins, st->origin_room * sizeof *more);
+        free(st->origins);
+        st->origins = more;
+        st->origin_room = room;
+    }
+    st->origins[id - 1u] = (purr_store_origin){of, made};
+}
+
+// Which of the match's objects `id` is or was, and when that was made
+static purr_store_origin origin_of(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+{
+    const uint32_t in = id & ~PURR_STORE_ELSEWHERE;
+    if (id & PURR_STORE_PAST) {
+        const purr_store_lent *const one = st->local && st->local->lent_count ? &st->local->lent[lent_at(st->local, id)] : NULL;
+        return one && one->id ? (purr_store_origin){one->was, one->made} : (purr_store_origin){0};
+    }
+    if (id & PURR_STORE_HEARD) return st->heard && in <= st->heard->origin_room ? st->heard->origins[in - 1u] : (purr_store_origin){0};
+    const purr_store *const from = id & PURR_STORE_CONFIRMED ? confirmed_beside(st) : st;
+    return (purr_store_origin){in, from ? made_when(from, desc, in) : 0u};
+}
+
+bool purr_store_alike_slow(const purr_store *st, const purr_store_desc *desc, const uint32_t a, const uint32_t b)
+{
+    if (!st || !a || !b || (a | b) & PURR_STORE_LOCAL) return false;
+    const purr_store_origin one = origin_of(st, desc, a), other = origin_of(st, desc, b);
+    return one.id && one.id == other.id && one.made == other.made;
+}
+
+uint32_t purr_store_key_slow(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+{
+    return !st || id & PURR_STORE_LOCAL ? id : origin_of(st, desc, id).id;
+}
+
+void purr_stores_alone_begin(purr_stores_alone *alone, const uint32_t count, const purr_store_desc *const *descs)
+{
+    purr_store *const stores = purr_alloc_zeroed((size_t)count * 2u, sizeof *stores);
+    *alone = (purr_stores_alone){.stores = stores, .local = stores + count, .was = purr_active_stores,
+                                 .was_heap = purr_world_heaps[PURR_IN_LOCAL], .descs = descs, .count = count};
+    purr_stores_beside(stores, NULL, alone->local, descs, count);
+    purr_stores_use(stores);
+    purr_text_use(purr_world_heaps[PURR_IN_MATCH], &alone->heap);
+}
+
+void purr_stores_alone_end(purr_stores_alone *alone)
+{
+    purr_stores_use(alone->was);
+    purr_text_use(purr_world_heaps[PURR_IN_MATCH], alone->was_heap);
+    for (uint32_t s = 0; s < alone->count; s++) purr_store_free(&alone->local[s], alone->descs[s]);
+    free(alone->stores);
+    purr_heaps_free(&alone->heap);
+    *alone = (purr_stores_alone){0};
 }
 
 void purr_store_reset_refs(purr_store *st, const purr_store_desc *desc)

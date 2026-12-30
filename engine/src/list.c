@@ -1139,16 +1139,46 @@ void *purr_par_list_task(purr_par_list *l, const uint32_t task, int32_t *from, i
     *to = *from + l->per_task < l->hi ? *from + l->per_task : l->hi;
     const int32_t first = l->offset + *from * l->block;
     const int32_t count = (*to - *from) * l->block;
-    uint8_t *copy = purr_alloc((size_t)count * l->size);
-    for (int32_t i = 0; i < count;) {
+    const size_t bytes = (size_t)count * l->size;
+    uint8_t *copy = purr_alloc(l->apart ? bytes * 2u : bytes);
+    int32_t here = count; // Of them, those the list still has: a step may have taken some out by another name
+    if (l->apart) {
+        const int32_t left = purr_list_count(*l->list) - first;
+        if (here > left) here = left > 0 ? left : 0;
+        memset(copy + (size_t)here * l->size, 0, (size_t)(count - here) * l->size);
+    }
+    for (int32_t i = 0; i < here;) {
         int32_t run;
         const uint8_t *now = list_run(*l->list, first + i, l->size, &run);
-        if (run > count - i) run = count - i;
+        if (run > here - i) run = here - i;
         memcpy(copy + (size_t)i * l->size, now, (size_t)run * l->size);
         i += run;
     }
+    if (l->apart) memcpy(copy + bytes, copy, bytes); // What they were, to tell which the steps write
     l->copies[task] = copy;
     return copy;
+}
+
+int32_t purr_par_list_next(const purr_par_list *l, const int32_t at)
+{
+    const int32_t each = l->per_task * l->block, had = l->tasks ? l->offset + (l->hi - l->lo) * l->block : 0;
+    const int32_t now = purr_list_count(*l->list), end = now < had ? now : had;
+    for (int32_t i = at < l->offset ? l->offset : at + 1; i < end; i++) {
+        const uint32_t task = (uint32_t)((i - l->offset) / each);
+        const uint8_t *copy = l->copies[task];
+        if (!copy) continue;
+        const int32_t blocks = l->hi - l->lo - (int32_t)task * l->per_task;
+        const size_t bytes = (size_t)(blocks < l->per_task ? blocks : l->per_task) * (size_t)l->block * l->size;
+        const uint8_t *mine = copy + (size_t)((i - l->offset) % each) * l->size;
+        if (memcmp(mine, mine + bytes, l->size) != 0) return i;
+    }
+    return -1;
+}
+
+const void *purr_par_list_made(const purr_par_list *l, const int32_t at)
+{
+    const int32_t each = l->per_task * l->block;
+    return l->copies[(at - l->offset) / each] + (size_t)((at - l->offset) % each) * l->size;
 }
 
 void purr_par_list_end(purr_par_list *l)
@@ -1157,6 +1187,10 @@ void purr_par_list_end(purr_par_list *l)
     for (uint32_t task = 0; task < l->tasks; task++) {
         uint8_t *copy = l->copies[task];
         if (!copy) continue;
+        if (l->apart) { // purr_par_list_next has said what they changed
+            free(copy);
+            continue;
+        }
         const int32_t from = l->lo + (int32_t)task * l->per_task;
         const int32_t to = from + l->per_task < l->hi ? from + l->per_task : l->hi;
         const int32_t first = l->offset + from * l->block;

@@ -142,7 +142,15 @@ static void gen_client_codec_value(gen *g, const client_codec *codec, const int 
         sb_printf(o, "    for (uint32_t i = 0; i < %du; i++) purr_client_put%d(out, &v->at[i], depth + 1u);\n",
                   t.decl->array_length, client_codec_id(codec, (type){TY_RECORD, t.decl->array_of}));
     } else if (t.kind == TY_STRUCT && t.decl->is_shared) {
-        sb_printf(o, "    purr_write_varint(out, v->id ? purr_object_refs_number(&purr_value_objects, %du, v->id) : 0u);\n", t.decl->shared_index);
+        const int s = t.decl->shared_index;
+        if (!t.decl->made_field) sb_printf(o, "    purr_write_varint(out, v->id ? purr_object_refs_number(&purr_value_objects, %du, v->id) : 0u);\n", s);
+        else { // ...with which of the match's it is, as this machine's code can keep it (purr_store_origin)
+            const field *made = &t.decl->fields.items[t.decl->made_field - 1];
+            sb_printf(o, "    const uint32_t met = purr_value_objects.count, number = v->id ? purr_object_refs_number(&purr_value_objects, %du, v->id) : 0u;\n"
+                         "    purr_write_varint(out, number);\n    if (number <= met) return;\n"
+                         "    purr_write_u32(out, v->id);\n    purr_write_u32(out, (uint32_t)purr_sget_%s_%s(purr_store_active(%du), *v));\n",
+                      s, type_cname(t.decl), field_cname(made), s);
+        }
     } else if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD) {
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];
@@ -238,18 +246,23 @@ static void gen_client_codec_value(gen *g, const client_codec *codec, const int 
         sb_printf(o, "    for (uint32_t i = 0; i < %du; i++) if (!purr_client_get%d(in, &v->at[i], where, depth + 1u, budget)) return false;\n",
                   t.decl->array_length, client_codec_id(codec, (type){TY_RECORD, t.decl->array_of}));
     } else if (t.kind == TY_STRUCT && t.decl->is_shared) {
-        // One met before, of the same type, or the next, which is made here and gets its fields after (purr_client_get_objects)
+        // One met before, of the same type, or the next, which is made here and gets its fields after (purr_client_get_objects).
+        // This machine's own code tells it from one of its own, and from one of the match's that it kept
+        const char *heard = g->prog->local_objects ? " | PURR_STORE_HEARD" : "";
         sb_printf(o, "    const uint32_t number = purr_read_varint(in);\n"
                      "    v->id = 0u;\n"
                      "    if (!number) return !in->failed;\n"
                      "    if (number <= purr_value_objects.count) {\n"
                      "        if (purr_value_objects.items[number - 1u].store != %du) return false;\n"
-                     "        v->id = purr_value_objects.items[number - 1u].id;\n"
+                     "        v->id = purr_value_objects.items[number - 1u].id%s;\n"
                      "        return true;\n    }\n"
                      "    if (number != purr_value_objects.count + 1u || !purr_client_budget(budget, sizeof(purr_shared_data_%s) + 64u)) return false;\n"
                      "    v->id = purr_store_alloc_raw(purr_store_active(%du), &purr_store_desc_%s, false);\n"
-                     "    purr_object_refs_add(&purr_value_objects, %du, v->id);\n", t.decl->shared_index, type_cname(t.decl), t.decl->shared_index,
-                  type_cname(t.decl), t.decl->shared_index);
+                     "    purr_object_refs_add(&purr_value_objects, %du, v->id);\n", t.decl->shared_index, heard, type_cname(t.decl),
+                  t.decl->shared_index, type_cname(t.decl), t.decl->shared_index);
+        if (t.decl->made_field) sb_printf(o, "    const uint32_t of = purr_read_u32(in), made = purr_read_u32(in);\n    if (in->failed) return false;\n"
+                                             "    purr_store_copy_of(purr_store_active(%du), v->id, of, made);\n", t.decl->shared_index);
+        if (g->prog->local_objects) sb_put(o, "    v->id |= PURR_STORE_HEARD;\n");
     } else if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD) {
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];
@@ -465,8 +478,8 @@ static void gen_client_codec_objects(gen *g, const client_codec *codec)
     if (!client_codec_objects(codec)) return;
     sb *o = &g->c;
     for (int get = 0; get < 2; get++) {
-        sb_put(o, get ? "PURR_HELPER bool purr_client_get_objects(purr_reader *in, uint64_t *budget)\n{\n"
-                      : "PURR_HELPER void purr_client_put_objects(purr_writer *out)\n{\n");
+        sb_put(o, get ? "PURR_HELPER bool purr_client_get_objects(purr_reader *in, uint64_t *budget)\n{\n    (void)in; (void)budget;\n"
+                      : "PURR_HELPER void purr_client_put_objects(purr_writer *out)\n{\n    (void)out;\n");
         sb_put(o, "    for (; purr_value_objects.done < purr_value_objects.count; purr_value_objects.done++) {\n"
                   "        const purr_object_ref one = purr_value_objects.items[purr_value_objects.done];\n"
                   "        switch (one.store) {\n");
@@ -482,8 +495,8 @@ static void gen_client_codec_objects(gen *g, const client_codec *codec)
                 any = true;
                 const int id = client_codec_id(codec, f->type);
                 const char *name = type_cname(d), *fn = field_cname(f);
-                if (get) sb_printf(o, "            { %s v = {0}; if (!purr_client_get%d(in, &v, PURR_IN_MATCH, 0u, budget)) return false; *purr_smut_%s_%s(st, (%s){one.id}) = v; }\n",
-                                   shared_column_type(f->type), id, name, fn, name);
+                if (get) sb_printf(o, "            { %s v = {0}; if (!purr_client_get%d(in, &v, %s, 0u, budget)) return false; *purr_smut_%s_%s(st, (%s){one.id}) = v; }\n",
+                                   shared_column_type(f->type), id, heard_where(g), name, fn, name);
                 else sb_printf(o, "            purr_client_put%d(out, purr_sref_%s_%s(st, (%s){one.id}), 0u);\n", id, name, fn, name);
             }
             if (any) sb_put(o, "            break;\n        }\n");

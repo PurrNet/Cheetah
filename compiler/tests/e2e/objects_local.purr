@@ -1,4 +1,4 @@
-// This machine's own code makes plain values of the classes whose objects the match has in several places
+// This machine's own code reads the objects the match has in several places, and makes and keeps some of its own
 struct Row
 {
     int count;
@@ -30,6 +30,7 @@ local singleton Seen
     int listed;
     int waited;
     int waiting;
+    int kept_count;
 }
 
 [Tick]
@@ -68,6 +69,7 @@ view Look(mut Seen seen, Bag bag)
     Row own = Row { count = 3, marks = [4] };
     seen.own = own.count * 10 + own.marks[0];
     seen.last = Row { count = read.count, marks = read.marks.Copy() };
+    seen.kept_count = seen.last.count;
     List<Row> all = [Row { count = 2, marks = bag.rows[1].marks.Copy() }, Row { count = 9 }];
     seen.kept = all;
     seen.kept.Add(own);

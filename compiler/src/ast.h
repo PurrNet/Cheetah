@@ -391,6 +391,7 @@ typedef struct field {
     bool native;
     bool gather;         // [Gather], on a local singleton's: what another program writes between two samples is kept for the next one
     bool glides; // An object's: a frame shows it between the match's last two ticks (objects_glide)
+    uint8_t own_holds; // An object's or this machine's state's: whose objects its own code puts in it (objects_apart.inc)
     // `since.Snap()` somewhere: it counts its own snaps in a hidden int after the fields, purr_snaps_<name>,
     // and views see it as it is between two ticks whose counts differ
     bool snap_counted;
@@ -862,6 +863,7 @@ typedef struct decl {
     bool can_cycle;   // `shared struct` can reach itself in the shared-reference graph
     int cycle_scc;    // Strongly connected component ID among `shared_structs` (-1 if !can_cycle)
     bool glides;      // A frame shows its objects between the match's last two ticks: some field of theirs that blends
+    int made_field;   // 1 + the field that says when each was made, where this machine's state may keep one of the match's; or 0
     bool leads_to_gliding; // ...or those of a type its own can come to
     comp_mask shared_reads;  // Systems/functions: shared stores whose fields are read
     comp_mask shared_writes; // Systems/functions: shared stores whose fields are written
@@ -907,6 +909,7 @@ typedef struct decl {
     // something was written for; a singleton's is a local singleton.
     struct decl *local_part; // Its local fields, or NULL when it has none
     struct decl *part_of;    // A local part: the component or singleton it's of
+    bool starts_objects;     // ...whose defaults can make objects, so an entity a view reads one of keeps its own (attaches_first)
     struct decl *sent_in;    // One of a game's several inputs: program.input, a field of which holds it
     bool is_extern;   // `extern float Noise(float x);`: a DECL_FUNCTION written in C, with no body
     // `virtual` before a declaration with a body (a system, view, handler,
@@ -2166,6 +2169,9 @@ struct stmt {
     // S_PARALLEL
     int block[3];
     bool parallel;
+    // ...whose steps make objects more than one place has, change them or change which places have one: every step
+    // counts those together, so they run one after another on the loop's thread (settle_object_loops in shared_check.inc)
+    bool changes_objects;
     // A parallel loop whose steps read and write the cells near their places
     // through a window: each task copies the cells its blocks reach, from
     // window_lo to window_hi cells around a block's place, once, and its
@@ -2581,6 +2587,7 @@ typedef struct program {
     VEC(decl *) plains; // Every decl.plain, each after those it holds (plain.h)
     bool uses_cycles; // True iff at least one `shared struct` has `can_cycle == true`.
     bool objects_glide; // True iff at least one `glides`
+    bool local_objects; // This machine's own code or state has objects of its own, beside the match's (purr_stores_beside)
     VEC(pending_rule) pending_rules; // `where` rules a struct's operators meet or not, said once every signature is known
     int instance_step; // How far the checker has taken every struct: a generic struct's instantiation made later is taken as far (check.c, INSTANCE_)
     int ready_step;    // ...and the step an instantiation is being taken now (check.c, take_step), 0 for none

@@ -1,0 +1,221 @@
+// What this machine keeps of the match's objects: each reads as the match has it, for as long as the match does. One an event
+// said is as it was then while its handlers run, and the match's from then on. Another in its place is another, one the match
+// has no more is empty, and nothing here changes one
+struct Row
+{
+    int id;
+    int hp;
+    string name;
+    List<int> log;
+}
+
+component Unit
+{
+    int number;
+    Row row;
+    local Row? last;
+}
+
+component Mark
+{
+    Row row;
+    int since;
+}
+
+singleton Bag
+{
+    int ticks;
+    List<Row> rows;
+    Row? top;
+}
+
+event Hit
+{
+    Row row;
+    int hp;
+}
+
+event Lost
+{
+    Row row;
+    List<Row> left;
+}
+
+local event Told
+{
+    Row? row;
+}
+
+struct Entry
+{
+    int at;
+    Row? row;
+}
+
+local singleton Fx
+{
+    int frames;
+    Row? selected;
+    List<Row> seen;
+    Map<string, Row> named;
+    List<Entry> entries;
+    Row own = Row { id = 7, name = "own" };
+    Row? heard;
+    Row? told;
+    bool ours;
+    int id;
+    int hp;
+    string name;
+    int logged;
+    bool any;
+    int seenHp;
+    int mapHp;
+    int entryHp;
+    int units;
+    int marks;
+    int waited;
+    int heardHp;
+    int heardLater;
+    int toldHp;
+    Row? sure;
+    int sureHp;
+    int heardKept;
+    string keptName;
+    Row? lost;
+    int lostHp;
+    int lostLater;
+    List<Row> left;
+    int leftHp;
+}
+
+[Tick]
+system Play(mut Bag bag)
+{
+    bag.ticks += 1;
+    if (bag.ticks == 1)
+    {
+        for (int i = 0; i < 4; i++) bag.rows.Add(Row { id = i + 1, name = $"row {i + 1}" });
+        bag.top = bag.rows[2];
+        Spawn(Unit { number = 1, row = bag.rows[0] });
+        Spawn(Unit { number = 2, row = bag.rows[3] });
+    }
+    foreach (var row in bag.rows)
+    {
+        row.hp += row.id;
+        row.log.Add(bag.ticks);
+    }
+    if (bag.ticks == 8)
+    {
+        Row lost = bag.rows[1];
+        bag.rows.RemoveAt(1);
+        Send(Lost { row = lost, left = bag.rows });
+    }
+    if (bag.ticks == 9) bag.rows.Add(Row { id = 90, name = "new" }); // It has the slot of the one that went
+    if (bag.ticks == 12) bag.rows.RemoveAt(2);
+    Send(Hit { row = bag.rows[0], hp = bag.rows[0].hp });
+}
+
+async void Follow(mut Fx fx, Row row)
+{
+    int before = row.hp;
+    await Wait.Frames(3);
+    fx.waited = row.id * 1000 + row.hp - before;
+}
+
+view Pick(mut Fx fx, Bag bag)
+{
+    fx.frames += 1;
+    fx.ours = fx.frames % 2 == 0;
+    if (bag.ticks != 3 || fx.selected != null) return;
+    Row row = bag.rows[1];
+    fx.selected = row;
+    foreach (var one in bag.rows) fx.seen.Add(one);
+    fx.named["second"] = row;
+    fx.named["top"] = bag.rows[2];
+    fx.entries.Add(Entry { at = 1, row = bag.rows[3] });
+    fx.entries.Add(Entry { at = 2, row = row });
+    fx.entries.Add(Entry { at = 3, row = fx.own });
+    Follow(fx, bag.rows[0]);
+    local Spawn(Mark { row = bag.rows[3], since = 3 });
+    Send(Told { row = bag.rows[3] });
+}
+
+view Show(mut Fx fx)
+{
+    if (fx.selected is Row row)
+    {
+        fx.any = true;
+        fx.id = row.id;
+        fx.hp = row.hp;
+        fx.name = row.name;
+        fx.logged = row.log.count;
+    }
+    fx.seenHp = 0;
+    foreach (var one in fx.seen) fx.seenHp = fx.seenHp * 100 + one.hp;
+    if (fx.named.count == 2) fx.mapHp = fx.named["second"].hp * 100 + fx.named["top"].hp;
+    fx.entryHp = 0;
+    foreach (var entry in fx.entries) if (entry.row is Row at) fx.entryHp = fx.entryHp * 100 + at.hp;
+}
+
+view Sure(mut Fx fx, verified Bag bag)
+{
+    if (bag.ticks == 3 && fx.sure == null) fx.sure = bag.rows[1];
+    if (fx.sure is Row row) fx.sureHp = row.id * 1000 + row.hp;
+}
+
+view Units(mut Unit unit, mut Fx fx)
+{
+    if (unit.last is Row last && last.hp == unit.row.hp) fx.units += 1;
+    unit.last = unit.row;
+}
+
+view Marks(local Mark mark, mut Fx fx)
+{
+    fx.marks = mark.row.id * 1000 + mark.row.hp;
+}
+
+view Heal(Fx fx, Bag bag)
+{
+    if (fx.selected == null) return;
+    mut Row one = fx.ours ? fx.own : bag.rows[0];
+    one.hp += 5;
+    one.log.Add(1);
+    one.name = "healed";
+}
+
+local event(Hit hit) OnHit(mut Fx fx)
+{
+    fx.heardHp = hit.row.hp == hit.hp && hit.row.log.count > 0 ? hit.hp : -1;
+    fx.heard = fx.ours ? fx.own : hit.row;
+    fx.heardKept = 0;
+    foreach (var one in fx.seen) if (one.id != 0 && one.id != 2) fx.heardKept = fx.heardKept * 100 + one.hp + one.log.count;
+    if (fx.seen.count > 0) fx.keptName = fx.seen[0].name;
+}
+
+local event(Lost lost) OnLost(mut Fx fx)
+{
+    fx.lost = lost.row;
+    fx.lostHp = lost.row.hp;
+    fx.left = lost.left;
+}
+
+view Later(mut Fx fx)
+{
+    if (fx.heard is Row row) fx.heardLater = row.hp;
+    if (fx.lost is Row lost) fx.lostLater = lost.hp + 1;
+    fx.leftHp = 0;
+    foreach (var one in fx.left) fx.leftHp = fx.leftHp * 100 + one.hp;
+}
+
+local event(Told told) OnTold(mut Fx fx)
+{
+    fx.told = told.row;
+}
+
+view Tell(mut Fx fx)
+{
+    if (fx.told is Row row) fx.toldHp = row.id * 1000 + row.hp;
+}
+
+scene Main;
+// plain values: 

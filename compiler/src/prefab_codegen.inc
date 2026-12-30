@@ -616,6 +616,8 @@ static void gen_prefab_recorders(gen *g)
         const prefab_instance *p = site->prefab;
         const bool local = site->local_world;
         const int count = p->entities.count;
+        const bool active = g->stores_active;
+        g->stores_active = local; // Its objects are this machine's own, made with the stores the code that spawns it has
         sb name = {0}, below = {0};
         prefab_recorder_name(g, &name, s);
         prefab_recorder_name(g, &below, r->rows);
@@ -640,6 +642,7 @@ static void gen_prefab_recorders(gen *g)
         else sb_printf(o, "    %scmd_push(w, PURR_CMD_PREFAB_READY, %d, purr_nodes[0], PURR_COMMAND_HEAD);\n", world_prefix(local), a);
         if (large) sb_put(o, "    const purr_entity root = purr_nodes[0];\n    purr_scratch_reset(mark);\n    return root;\n}\n\n");
         else sb_put(o, "    return purr_nodes[0];\n}\n\n");
+        g->stores_active = active;
     }
     // Spawn(value, ...) (check_prefab_choice): the recorder of the prefab the value names, of those it can name.
     // For any other number it makes nothing and gives the null entity: no prefab, and a value past its set, which
