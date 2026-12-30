@@ -203,7 +203,6 @@ static void gen_wait_frame(gen *g, const task_info *ti)
     sb *o = &g->c;
     const decl *fn = ti->fn;
     const char *frame = type_cname(ti->frame);
-    const uint32_t counts = causal_room(fn);
     sb_printf(o, "// " STR_FMT "'s waits\n", STR_ARG(fn->qualified));
     for (int step = 0; step < 3; step++) {
         const bool put = step == 1;
@@ -212,13 +211,11 @@ static void gen_wait_frame(gen *g, const task_info *ti)
                          "    (void)w;\n    (void)owner;\n    (void)recipient;\n", frame, frame);
         } else if (put) {
             sb_printf(o, "PURR_HELPER void purr_wait_put_%s(purr_writer *out, const %s *f, const int32_t now)\n{\n"
-                         "    (void)now;\n    purr_write_varint(out, (uint32_t)f->purr_state);\n    purr_client_waits_put_counts(out, &f->purr_cause_count0, %uu);\n",
-                      frame, frame, counts);
+                         "    (void)now;\n    purr_write_varint(out, (uint32_t)f->purr_state);\n", frame, frame);
             if (fn->rolls) sb_printf(o, "    purr_client_put%d(out, &f->purr_dice, 0);\n", client_codec_id(&g->value_codec, (type){TY_STRUCT, g->prog->random}));
         } else {
             sb_printf(o, "PURR_HELPER bool purr_wait_get_%s(purr_reader *in, %s *f, const int32_t now, uint64_t *budget, int32_t *wake)\n{\n"
-                         "    (void)now;\n    (void)budget;\n    (void)wake;\n    f->purr_state = (int32_t)purr_read_varint(in);\n"
-                         "    if (!purr_client_waits_get_counts(in, &f->purr_cause_count0, %uu)) return false;\n", frame, frame, counts);
+                         "    (void)now;\n    (void)budget;\n    (void)wake;\n    f->purr_state = (int32_t)purr_read_varint(in);\n", frame, frame);
             if (fn->rolls) sb_printf(o, "    if (!purr_client_get%d(in, &f->purr_dice, PURR_IN_MATCH, 0, budget)) return false;\n",
                                      client_codec_id(&g->value_codec, (type){TY_STRUCT, g->prog->random}));
         }

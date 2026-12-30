@@ -2879,6 +2879,7 @@ purr_e2e_test(match_clock_costs) # ...and what ten thousand waits and a paused s
 set_tests_properties(purrc_e2e_match_clock_costs PROPERTIES TIMEOUT 600)
 purr_e2e_test(tasks_local)
 purr_e2e_test(tasks_local_fields) # Local tasks that read and write their entity's local fields, after a worker
+purr_e2e_test(tasks_same_line) # Tasks one line starts again and again, each of which makes things of its own, and what a told wait says
 purr_e2e_test(local_workers)
 purr_e2e_test(objects_workers) # A worker's objects are in stores of its own, and what goes in and out has plain values
 purr_e2e_test(objects_constants) # A constant and a row of data that a component has too: the match has an object of each
@@ -3013,7 +3014,7 @@ purr_e2e_test(constant_flow) # Known bool conditions agree for returns, switch e
 purr_e2e_test(strings)
 # char: literals, a text's characters by index and by foreach, switch, keys, where they're kept, inputs and commands
 purr_e2e_test(chars)
-target_compile_definitions(purrc_e2e_chars PRIVATE CHARS_HASH=1185612214163706362ull)
+target_compile_definitions(purrc_e2e_chars PRIVATE CHARS_HASH=1290003964389138451ull)
 purr_e2e_test(show_values)
 purr_e2e_test(text_fields)
 purr_e2e_test(text_order) # `a.CompareTo(b)`: ordinal by code point, a sort by it, case ignored, text from bytes and the scratch area
@@ -3045,7 +3046,7 @@ target_compile_definitions(purrc_e2e_json PRIVATE JSON_HASH=9747776051619718582u
 purr_e2e_test(json_vectors) # ...vectors, quaternions and colors as arrays, sets as arrays, and maps by a number or an enum
 target_compile_definitions(purrc_e2e_json_vectors PRIVATE JSON_VECTORS_CHECKS=46 JSON_VECTORS_HASH=3213805059950208566ull)
 purr_e2e_test(optional_fields) # T? fields: in structs, components, singletons, scenes, events, commands, the input and data rows
-target_compile_definitions(purrc_e2e_optional_fields PRIVATE OPTIONAL_FIELDS_HASH=15522944294881089236ull)
+target_compile_definitions(purrc_e2e_optional_fields PRIVATE OPTIONAL_FIELDS_HASH=2905589359786270794ull)
 purr_e2e_test(grids SOURCES e2e/grids.purr e2e/grids_c.c) # Grids
 purr_e2e_test(grid_values) # Grids code owns: locals, mut parameters, returns and Copy
 purr_e2e_test(grid_bytes) # cells.ToBytes() and Grid3<T>.FromBytes(bytes): round trips, repairs, refusals, the bytes pinned
