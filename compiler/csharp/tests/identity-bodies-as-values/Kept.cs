@@ -66,6 +66,14 @@ public class Kept : SimulatedIdentity
     [Simulate]
     void Handed() => asked = Heavy(rb) && Driven(own);
 
+    // What is beside the own body is on this object
+    [Simulate]
+    void Beside()
+    {
+        if (own.TryGetComponent(out PurrRigidbody there)) // expect: PCS0901
+            asked = there.mass > 1;
+    }
+
     static bool Heavy(PurrRigidbody of) => of.mass > 1;
 
     static bool Driven(PurrWheelCollider of) => of.motorTorque > 0;

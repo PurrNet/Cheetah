@@ -19,18 +19,18 @@ input Controls
     bool Map;
     float Draw;
 
-    Sample(Devices devices)
+    Sample(Devices devices, GodotActions purrActions)
     {
-        Move = Godot.Vector(float2(Godot.Actions.move_right.Raw(devices) - Godot.Actions.move_left.Raw(devices), Godot.Actions.move_down.Raw(devices) - Godot.Actions.move_up.Raw(devices)), 0.2);
-        Turn = (Godot.Actions.move_right.Strength(devices) - Godot.Actions.move_left.Strength(devices));
-        Pull = Godot.Actions.pull.Strength(devices);
-        Dash = Godot.Actions.dash.Down(devices);
-        Zap = Godot.Actions.zap__0020wide.Held(devices);
-        Accept = Godot.Actions.ui_accept.Up(devices);
+        Move = purrActions.action0;
+        Turn = purrActions.action1;
+        Pull = purrActions.action2;
+        Dash = (purrActions.action3 > 0);
+        Zap = purrActions.action4;
+        Accept = (purrActions.action5 > 0);
         Sprint = (devices.keyboard.leftShift.pressed || devices.keyboard.rightShift.pressed);
         Aim = devices.mouse.right.pressed;
         Map = devices.keyboard.m.pressed;
-        Draw = Godot.Actions.pull.Raw(devices);
+        Draw = purrActions.action6;
     }
 }
 
@@ -52,82 +52,23 @@ system Hero_Go(mut Hero hero, Controls input, Time time)
     if (input.Dash || input.Zap || input.Accept || input.Sprint || input.Aim || input.Map) hero.At.y = 0.0;
 }
 
-// The project's InputMap action "dash", as Godot's Input reads it
-namespace Godot.Actions.dash
+// The Input Map's actions the simulation's code reads, as Godot's Input has them on the player's machine each frame (the
+// runner asks it, godot.json's `actions`) and sent as the player's input. A [Gather] field keeps a press between two ticks
+// for the next one.
+local singleton GodotActions
 {
-    bool Held(Devices devices) { return devices.keyboard.j.pressed || devices.gamepad.buttonSouth.pressed; }
-    bool Down(Devices devices) { return devices.keyboard.j.down || devices.gamepad.buttonSouth.down; }
-    bool Up(Devices devices) { return devices.keyboard.j.up || devices.gamepad.buttonSouth.up; }
-    float Strength(Devices devices) { return Held(devices) ? 1.0 : 0.0; }
-    float Raw(Devices devices) { return devices.keyboard.j.pressed || devices.gamepad.buttonSouth.pressed ? 1.0 : 0.0; }
-}
-
-// The project's InputMap action "move_down", as Godot's Input reads it
-namespace Godot.Actions.move_down
-{
-    bool Held(Devices devices) { return devices.keyboard.g.pressed; }
-    bool Down(Devices devices) { return devices.keyboard.g.down; }
-    bool Up(Devices devices) { return devices.keyboard.g.up; }
-    float Strength(Devices devices) { return Held(devices) ? 1.0 : 0.0; }
-    float Raw(Devices devices) { return devices.keyboard.g.pressed ? 1.0 : 0.0; }
-}
-
-// The project's InputMap action "move_left", as Godot's Input reads it
-namespace Godot.Actions.move_left
-{
-    bool Held(Devices devices) { return devices.keyboard.f.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.x, 0.2); }
-    bool Down(Devices devices) { return devices.keyboard.f.down; }
-    bool Up(Devices devices) { return devices.keyboard.f.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.f.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.x, 0.2)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.f.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.x, 0.0, 1.0)); }
-}
-
-// The project's InputMap action "move_right", as Godot's Input reads it
-namespace Godot.Actions.move_right
-{
-    bool Held(Devices devices) { return devices.keyboard.h.pressed || Godot.AxisHeld(devices.gamepad.leftStick.x, 0.2); }
-    bool Down(Devices devices) { return devices.keyboard.h.down; }
-    bool Up(Devices devices) { return devices.keyboard.h.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.h.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.x, 0.2)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.h.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.x, 0.0, 1.0)); }
-}
-
-// The project's InputMap action "move_up", as Godot's Input reads it
-namespace Godot.Actions.move_up
-{
-    bool Held(Devices devices) { return devices.keyboard.t.pressed; }
-    bool Down(Devices devices) { return devices.keyboard.t.down; }
-    bool Up(Devices devices) { return devices.keyboard.t.up; }
-    float Strength(Devices devices) { return Held(devices) ? 1.0 : 0.0; }
-    float Raw(Devices devices) { return devices.keyboard.t.pressed ? 1.0 : 0.0; }
-}
-
-// The project's InputMap action "pull", as Godot's Input reads it
-namespace Godot.Actions.pull
-{
-    bool Held(Devices devices) { return Godot.AxisHeld(devices.gamepad.rightTrigger, 0.3); }
-    bool Down(Devices devices) { return false; }
-    bool Up(Devices devices) { return false; }
-    float Strength(Devices devices) { return Math.Max(0.0, Godot.Axis(devices.gamepad.rightTrigger, 0.3)); }
-    float Raw(Devices devices) { return Math.Max(0.0, Math.Clamp(devices.gamepad.rightTrigger, 0.0, 1.0)); }
-}
-
-// The project's InputMap action "ui_accept", as Godot's Input reads it
-namespace Godot.Actions.ui_accept
-{
-    bool Held(Devices devices) { return devices.keyboard.enter.pressed || devices.keyboard.numpadEnter.pressed || devices.keyboard.space.pressed || devices.gamepad.buttonSouth.pressed; }
-    bool Down(Devices devices) { return devices.keyboard.enter.down || devices.keyboard.numpadEnter.down || devices.keyboard.space.down || devices.gamepad.buttonSouth.down; }
-    bool Up(Devices devices) { return devices.keyboard.enter.up || devices.keyboard.numpadEnter.up || devices.keyboard.space.up || devices.gamepad.buttonSouth.up; }
-    float Strength(Devices devices) { return Held(devices) ? 1.0 : 0.0; }
-    float Raw(Devices devices) { return devices.keyboard.enter.pressed || devices.keyboard.numpadEnter.pressed || devices.keyboard.space.pressed || devices.gamepad.buttonSouth.pressed ? 1.0 : 0.0; }
-}
-
-// The project's InputMap action "zap wide", as Godot's Input reads it
-namespace Godot.Actions.zap__0020wide
-{
-    bool Held(Devices devices) { return devices.mouse.right.pressed; }
-    bool Down(Devices devices) { return devices.mouse.right.down; }
-    bool Up(Devices devices) { return devices.mouse.right.up; }
-    float Strength(Devices devices) { return Held(devices) ? 1.0 : 0.0; }
-    float Raw(Devices devices) { return devices.mouse.right.pressed ? 1.0 : 0.0; }
+    // Input.GetVector("move_left", "move_right", "move_up", "move_down") (Hero.cs line 20)
+    float2 action0;
+    // Input.GetAxis("move_left", "move_right") (Hero.cs line 21)
+    float action1;
+    // Input.GetActionStrength("pull") (Hero.cs line 22)
+    float action2;
+    // Input.IsActionJustPressed("dash") (Hero.cs line 23)
+    [Gather] int action3;
+    // Input.IsActionPressed("zap wide") (Hero.cs line 24)
+    [Gather] bool action4;
+    // Input.IsActionJustReleased("ui_accept") (Hero.cs line 25)
+    [Gather] int action5;
+    // Input.GetActionRawStrength("pull") (Hero.cs line 29)
+    float action6;
 }

@@ -196,8 +196,13 @@ script, `PurrBodies.MakeSimulated(gameObject)`. What it leaves, each said in the
 `UnityOnlyPhysics` keeps, and a `Rigidbody` another component on the object requires (Unity's `ConstantForce`, a
 script with `[RequireComponent(typeof(Rigidbody))]`), which stays beside the `PurrRigidbody` until that component is
 gone or names the `PurrRigidbody`. It follows no field of a script: a `public Rigidbody target;` that named a body it
-replaced is left empty, and is written `public PurrRigidbody target;`. It reads objects, so a prefab is opened first,
-or converted from an editor script.
+replaced is left empty, and is written `public PurrRigidbody target;`.
+
+**For a prefab**, open it first, or convert it from an editor script. Its variants, the prefabs that contain it and the
+ones placed in your scenes keep the values they changed: a `Truck` you gave a mass of 2 in one level still has 2. This
+happens as the prefab is saved, in closed scenes too, and the Console lists the files it changed. A scene that is open
+only needs a save. A joint or a wheel that a variant or a scene added itself stays Unity's, and the Console says where:
+open it and use Make Bodies Simulated there too.
 
 **A `Rigidbody` of Unity's own is Unity's physics'.** Its object and everything under it stay Unity's: the match has
 no body for it and none of those colliders, and Unity's physics moves it as in any Unity project. Use it for what
@@ -1013,7 +1018,9 @@ and `PurrSpringJoint` carry Unity's numbers of its spring.
 A `PurrConfigurableJoint`'s drives and their targets are reached from code (above); its other members and
 `AddComponent<PurrConfigurableJoint>()` aren't yet: its motions are baked as the game is built. Set them in the
 Inspector, or on a prefab that's spawned. A joint in a field the Inspector shows isn't taken yet either: keep it
-private and give it in code (`door = GetComponent<PurrHingeJoint>();`). The build says each, with what to write.
+private and set it as the object spawns
+(`[On<Events.EarlySpawned>] void OnEarlySpawned() { door = GetComponent<PurrHingeJoint>(); }`). The build says each,
+with what to write.
 :::
 
 :::godot godot-csharp

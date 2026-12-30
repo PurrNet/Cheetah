@@ -69,6 +69,13 @@ namespace Godot
         public static Vector2 operator /(Vector2 a, Vector2 b) => default;
         public static bool operator ==(Vector2 a, Vector2 b) => a.X == b.X && a.Y == b.Y;
         public static bool operator !=(Vector2 a, Vector2 b) => !(a == b);
+        public static bool operator <(Vector2 a, Vector2 b) => a.X != b.X ? a.X < b.X : a.Y < b.Y;
+        public static bool operator >(Vector2 a, Vector2 b) => a.X != b.X ? a.X > b.X : a.Y > b.Y;
+        public static bool operator <=(Vector2 a, Vector2 b) => a.X != b.X ? a.X < b.X : a.Y <= b.Y;
+        public static bool operator >=(Vector2 a, Vector2 b) => a.X != b.X ? a.X > b.X : a.Y >= b.Y;
+        public float this[int index] { get => default; set { } }
+        public static Vector2 operator %(Vector2 a, float by) => default;
+        public static Vector2 operator %(Vector2 a, Vector2 by) => default;
         public bool Equals(Vector2 other) => this == other;
         public override bool Equals(object obj) => obj is Vector2 o && Equals(o);
         public override int GetHashCode() => 0;
@@ -137,6 +144,13 @@ namespace Godot
         public static Vector3 operator /(Vector3 a, Vector3 b) => default;
         public static bool operator ==(Vector3 a, Vector3 b) => a.X == b.X && a.Y == b.Y && a.Z == b.Z;
         public static bool operator !=(Vector3 a, Vector3 b) => !(a == b);
+        public static bool operator <(Vector3 a, Vector3 b) => a.X != b.X ? a.X < b.X : a.Y != b.Y ? a.Y < b.Y : a.Z < b.Z;
+        public static bool operator >(Vector3 a, Vector3 b) => a.X != b.X ? a.X > b.X : a.Y != b.Y ? a.Y > b.Y : a.Z > b.Z;
+        public static bool operator <=(Vector3 a, Vector3 b) => a.X != b.X ? a.X < b.X : a.Y != b.Y ? a.Y < b.Y : a.Z <= b.Z;
+        public static bool operator >=(Vector3 a, Vector3 b) => a.X != b.X ? a.X > b.X : a.Y != b.Y ? a.Y > b.Y : a.Z >= b.Z;
+        public float this[int index] { get => default; set { } }
+        public static Vector3 operator %(Vector3 a, float by) => default;
+        public static Vector3 operator %(Vector3 a, Vector3 by) => default;
         public bool Equals(Vector3 other) => this == other;
         public override bool Equals(object obj) => obj is Vector3 o && Equals(o);
         public override int GetHashCode() => 0;
@@ -165,6 +179,13 @@ namespace Godot
         public static Vector4 operator /(Vector4 a, float s) => default;
         public static bool operator ==(Vector4 a, Vector4 b) => a.X == b.X && a.Y == b.Y && a.Z == b.Z && a.W == b.W;
         public static bool operator !=(Vector4 a, Vector4 b) => !(a == b);
+        public static bool operator <(Vector4 a, Vector4 b) => a.X != b.X ? a.X < b.X : a.Y != b.Y ? a.Y < b.Y : a.Z != b.Z ? a.Z < b.Z : a.W < b.W;
+        public static bool operator >(Vector4 a, Vector4 b) => a.X != b.X ? a.X > b.X : a.Y != b.Y ? a.Y > b.Y : a.Z != b.Z ? a.Z > b.Z : a.W > b.W;
+        public static bool operator <=(Vector4 a, Vector4 b) => a.X != b.X ? a.X < b.X : a.Y != b.Y ? a.Y < b.Y : a.Z != b.Z ? a.Z < b.Z : a.W <= b.W;
+        public static bool operator >=(Vector4 a, Vector4 b) => a.X != b.X ? a.X > b.X : a.Y != b.Y ? a.Y > b.Y : a.Z != b.Z ? a.Z > b.Z : a.W >= b.W;
+        public float this[int index] { get => default; set { } }
+        public static Vector4 operator %(Vector4 a, float by) => default;
+        public static Vector4 operator %(Vector4 a, Vector4 by) => default;
         public bool Equals(Vector4 other) => this == other;
         public override bool Equals(object obj) => obj is Vector4 o && Equals(o);
         public override int GetHashCode() => 0;
@@ -193,6 +214,11 @@ namespace Godot
         public static Vector2I operator *(int s, Vector2I a) => default;
         public static bool operator ==(Vector2I a, Vector2I b) => a.X == b.X && a.Y == b.Y;
         public static bool operator !=(Vector2I a, Vector2I b) => !(a == b);
+        public static bool operator <(Vector2I a, Vector2I b) => a.X != b.X ? a.X < b.X : a.Y < b.Y;
+        public static bool operator >(Vector2I a, Vector2I b) => a.X != b.X ? a.X > b.X : a.Y > b.Y;
+        public static bool operator <=(Vector2I a, Vector2I b) => a.X != b.X ? a.X < b.X : a.Y <= b.Y;
+        public static bool operator >=(Vector2I a, Vector2I b) => a.X != b.X ? a.X > b.X : a.Y >= b.Y;
+        public int this[int index] { get => default; set { } }
         public bool Equals(Vector2I other) => this == other;
         public override bool Equals(object obj) => obj is Vector2I o && Equals(o);
         public override int GetHashCode() => 0;
@@ -223,6 +249,11 @@ namespace Godot
         public static Vector3I operator *(int s, Vector3I a) => default;
         public static bool operator ==(Vector3I a, Vector3I b) => a.X == b.X && a.Y == b.Y && a.Z == b.Z;
         public static bool operator !=(Vector3I a, Vector3I b) => !(a == b);
+        public static bool operator <(Vector3I a, Vector3I b) => a.X != b.X ? a.X < b.X : a.Y != b.Y ? a.Y < b.Y : a.Z < b.Z;
+        public static bool operator >(Vector3I a, Vector3I b) => a.X != b.X ? a.X > b.X : a.Y != b.Y ? a.Y > b.Y : a.Z > b.Z;
+        public static bool operator <=(Vector3I a, Vector3I b) => a.X != b.X ? a.X < b.X : a.Y != b.Y ? a.Y < b.Y : a.Z <= b.Z;
+        public static bool operator >=(Vector3I a, Vector3I b) => a.X != b.X ? a.X > b.X : a.Y != b.Y ? a.Y > b.Y : a.Z >= b.Z;
+        public int this[int index] { get => default; set { } }
         public bool Equals(Vector3I other) => this == other;
         public override bool Equals(object obj) => obj is Vector3I o && Equals(o);
         public override int GetHashCode() => 0;
@@ -235,6 +266,7 @@ namespace Godot
         public Quaternion(float x, float y, float z, float w) { X = x; Y = y; Z = z; W = w; }
         public Quaternion(Basis basis) { X = 0; Y = 0; Z = 0; W = 1; }
         public Quaternion(Vector3 axis, float angle) { X = 0; Y = 0; Z = 0; W = 1; }
+        public Quaternion(Vector3 arcFrom, Vector3 arcTo) { X = 0; Y = 0; Z = 0; W = 1; }
 
         public static Quaternion Identity => new Quaternion(0, 0, 0, 1);
 
@@ -324,7 +356,13 @@ namespace Godot
         public float R, G, B, A;
 
         public Color(float r, float g, float b, float a = 1f) { R = r; G = g; B = b; A = a; }
+        public Color(Color c, float a = 1f) { R = c.R; G = c.G; B = c.B; A = a; }
+        public Color(uint rgba) { R = G = B = A = 1f; }
+        public Color(ulong rgba) { R = G = B = A = 1f; }
+        public Color(string code) { R = G = B = A = 1f; }
+        public Color(string code, float alpha) { R = G = B = 1f; A = alpha; }
 
+        public static Color FromHtml(ReadOnlySpan<char> rgba) => default;
         public Color Lerp(Color to, float weight) => default;
 
         public static bool operator ==(Color a, Color b) => a.R == b.R && a.G == b.G && a.B == b.B && a.A == b.A;
@@ -344,8 +382,9 @@ namespace Godot
         public static Color Yellow => new Color(1, 1, 0, 1);
         public static Color Cyan => new Color(0, 1, 1, 1);
         public static Color Magenta => new Color(1, 0, 1, 1);
-        public static Color Gray => new Color(0.5f, 0.5f, 0.5f, 1);
-        public static Color Transparent => new Color(0, 0, 0, 0);
+        public static Color Gray => new Color(0.74509805f, 0.74509805f, 0.74509805f, 1);
+        public static Color Orange => new Color(1, 0.64705884f, 0, 1);
+        public static Color Transparent => new Color(1, 1, 1, 0);
     }
 
     public struct Rect2
@@ -354,6 +393,8 @@ namespace Godot
         public Vector2 Size;
 
         public Rect2(Vector2 position, Vector2 size) { Position = position; Size = size; }
+        public Rect2(Vector2 position, float width, float height) { Position = position; Size = new Vector2(width, height); }
+        public Rect2(float x, float y, Vector2 size) { Position = new Vector2(x, y); Size = size; }
         public Rect2(float x, float y, float width, float height) { Position = new Vector2(x, y); Size = new Vector2(width, height); }
         public Vector2 End { get => Position + Size; set => Size = value - Position; }
         public Vector2 GetCenter() => Position + Size * 0.5f;

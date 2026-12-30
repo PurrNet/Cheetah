@@ -877,7 +877,7 @@ namespace PurrNet.Cheetah
             info.Props.TryGetValue(name, out var prop);
             Type type = field?.FieldType ?? prop?.PropertyType;
             if (type == null && name == "process_mode") return TurnNode;
-            if (type == null || typeof(Resource).IsAssignableFrom(type)) return Ignore;
+            if (type == null || typeof(Resource).IsAssignableFrom(type) || Unmade(type)) return Ignore;
             if (RuntimeFeature.IsDynamicCodeSupported && field?.IsInitOnly != true)
             {
                 // Keep scalar writes unboxed. The shared conversion handles collections and references.
@@ -913,6 +913,28 @@ namespace PurrNet.Cheetah
                 else prop.SetValue(node, converted);
             };
         }
+
+        // What there is no way to make of the match's value yet: one of a family of classes (a state, whose class the match's
+        // value names by a number), a queue, a stack, a grid, and a collection of them. Such a field keeps what it was made
+        // with, as Unity's does, and the build says so where plain code reads it (PCS0601:
+        // compiler/csharp/Lowering/Lowerer.Identity.Unshown.cs).
+        static bool Unmade(Type type)
+        {
+            if (type.IsArray) return type.GetArrayRank() > 1 || Unmade(type.GetElementType());
+            if (type.IsValueType || type == typeof(string) || type.Assembly == typeof(GodotObject).Assembly || typeof(GodotObject).IsAssignableFrom(type)) return false;
+            var generic = type.IsGenericType ? type.GetGenericTypeDefinition() : null;
+            if (generic == typeof(List<>) || generic == typeof(HashSet<>) || generic == typeof(Dictionary<,>)) return Array.Exists(type.GetGenericArguments(), Unmade);
+            if (!UnmadeClasses.TryGetValue(type, out bool unmade))
+                UnmadeClasses[type] = unmade = type.Assembly == typeof(object).Assembly || typeof(System.Collections.IEnumerable).IsAssignableFrom(type) || IsOfFamily(type);
+            return unmade;
+        }
+
+        static readonly Dictionary<Type, bool> UnmadeClasses = new Dictionary<Type, bool>();
+
+        // Whether a class of the game's shares a base class or an interface of the game's with others, or could
+        static bool IsOfFamily(Type type) =>
+            type.IsAbstract || type.BaseType != typeof(object) || Array.Exists(type.GetInterfaces(), i => i.Assembly == type.Assembly)
+            || Array.Exists(type.Assembly.GetTypes(), other => other.BaseType == type);
 
         static void SetField(NodeDispatchInfo info, Node node, string name, Variant value, Presentation presentation)
         {
@@ -1878,6 +1900,7 @@ namespace PurrNet.Cheetah
                 return default(LocalEntity);
             }
             if (target.IsEnum) return Enum.ToObject(target, v.AsInt32());
+            if (Unmade(target)) return null;
             if (v.VariantType >= Variant.Type.PackedByteArray && v.VariantType < Variant.Type.Max) return FromPacked((Array)v.Obj, target, presentation);
             if (target.IsArray && v.Obj is Godot.Collections.Array srcArr)
             {
@@ -1933,10 +1956,9 @@ namespace PurrNet.Cheetah
                 return Activator.CreateInstance(target);
             }
             // A plain class of the game's, which comes field by field as a struct does
-            if (target.IsClass && !target.IsAbstract && !target.IsInstanceOfType(v.Obj) && v.Obj is Godot.Collections.Dictionary srcObject
-                && !typeof(System.Collections.IEnumerable).IsAssignableFrom(target))
+            if (v.Obj is Godot.Collections.Dictionary srcObject && !target.IsInstanceOfType(v.Obj))
                 return HydrateStruct(target, srcObject, presentation);
-            return v.Obj;
+            return target.IsInstanceOfType(v.Obj) ? v.Obj : null;
         }
 
         // A field's or a worker's list of numbers, vectors or colors, which comes whole: the array itself, or a List of it.

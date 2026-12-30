@@ -212,6 +212,8 @@ namespace PurrNet.Cheetah.CSharp
                     return text.Contains('.') || text.Contains('E') || text.Contains('N') || text.Contains('I') ? text : text + ".0";
                 }
                 case bool b: return b ? "true" : "false";
+                // An action's name (`Input.GetVector("left", ...)`), quoted as C# quotes it
+                case string s: return SymbolDisplay.FormatLiteral(s, true);
             }
             return Convert.ToString(value, CultureInfo.InvariantCulture);
         }

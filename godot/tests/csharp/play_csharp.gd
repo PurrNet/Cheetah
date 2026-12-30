@@ -3,12 +3,14 @@
 ## - Player spawns (IsOwner == true, Alive == true) via C# Match.FindAll<Player>()
 ## - 3 Targets sway and interpolate between ticks (alpha blending) with [Export] overrides
 ## - 2 Crates and 1 Arena are alive
-## - Space fires a Bullet (PackedScene spawning + Box3D sensor collider)
-## - Holding D steers the Player right (+X)
+## - an on-screen button (Input.action_press) fires a Bullet (PackedScene spawning + Box3D sensor collider)
+## - Holding L, which move_right is bound to as the match runs, steers the Player right (+X)
 ## - Hud.OnRestartPressed() sends C# Arena.Restart() [Command] via Roslyn interceptor
 ## - [View], [On<Restarted>, Local], and inline View(() => ...) all fire on the C# nodes
 ## - a [ViewCall] runs on its node and a static one on none, each handed the value its call sent
 extends SceneTree
+
+const Kit := preload("res://tests/test_kit.gd")
 
 var frames := 0
 var helper: Node
@@ -64,28 +66,32 @@ func _process(_delta: float) -> bool:
 		last_alpha = runner.packet.alpha
 		last_x = t1.global_position.x
 
-	# Hold Space from tick 30..50 to fire bullets
+	# An on-screen button held from tick 30..50 fires bullets
 	if runner != null and runner.simulation != null and tick >= 30 and fired_at < 0:
-		runner.simulation.input_key(KEY_SPACE, 0, true)
+		Input.action_press("fire")
 		fired_at = tick
 	if fired_at >= 0 and tick >= fired_at + 20 and not released_fire:
-		runner.simulation.input_key(KEY_SPACE, 0, false)
+		Input.action_release("fire")
 		released_fire = true
 	if helper != null and int(helper.call("BulletCount")) > 0:
 		saw_bullet = true
 
-	# Hold D from tick 55..85 to steer player right (+X)
+	# The player binds move_right to L, and holds it from tick 55..85 to steer right (+X)
 	if runner != null and runner.simulation != null and tick >= 55 and moved_at < 0:
 		var p := _find_player(scene)
 		if p != null:
 			move_start_x = p.global_position.x
-			runner.simulation.input_key(KEY_D, 0, true)
+			var bound := InputEventKey.new()
+			bound.physical_keycode = KEY_L
+			InputMap.action_erase_events("move_right")
+			InputMap.action_add_event("move_right", bound)
+			Kit.press(KEY_L, true)
 			moved_at = tick
 	if moved_at >= 0 and tick >= moved_at + 25 and move_end_x == 0.0:
 		var p := _find_player(scene)
 		if p != null:
 			move_end_x = p.global_position.x
-		runner.simulation.input_key(KEY_D, 0, false)
+		Kit.press(KEY_L, false)
 
 	# Trigger C# Hud.OnRestartPressed() -> Arena.Restart() [Command] at tick 95
 	if tick >= 95 and not restarted:
@@ -168,10 +174,10 @@ func _process(_delta: float) -> bool:
 			failures.append("Target2 [Export] overrides not preserved (Sway=%s, Pace=%s)" % [str(t2.get("Sway")), str(t2.get("Pace"))])
 
 	if not saw_bullet:
-		failures.append("Space held from tick %d but no Bullet spawned" % fired_at)
+		failures.append("the on-screen button held from tick %d but no Bullet spawned" % fired_at)
 
 	if move_end_x - move_start_x < 0.5:
-		failures.append("holding D did not move Player right (start=%.3f, end=%.3f)" % [move_start_x, move_end_x])
+		failures.append("holding L, which move_right was bound to as the match ran, did not move Player right (start=%.3f, end=%.3f)" % [move_start_x, move_end_x])
 
 	var arena := scene.get_node_or_null("Arena")
 	if arena == null:
@@ -222,7 +228,7 @@ func _process(_delta: float) -> bool:
 		failures.append("Target1 only blended on %d inter-tick frames (%d held)" % [blended, held])
 
 	if failures.is_empty():
-		print("ok: C# play tick %d, 1 owned player, 3 swaying targets (blended %d frames), 2 crates, bullet fired, D moved +%.2f, Arena.Restart() [Command] + [View] + [On<Restarted>, Local] + View(() => ...) + [ViewCall] verified" % [
+		print("ok: C# play tick %d, 1 owned player, 3 swaying targets (blended %d frames), 2 crates, bullet fired, L moved +%.2f, Arena.Restart() [Command] + [View] + [On<Restarted>, Local] + View(() => ...) + [ViewCall] verified" % [
 			tick, blended, move_end_x - move_start_x])
 		quit(0)
 	else:

@@ -1,14 +1,17 @@
-// Godot's InputMap in simulated C#: `Input.IsActionPressed("fire")` reads what the
-// project binds to the name in Project Settings > Input Map, which Godot keeps in project.godot's [input] section.
+// Godot's InputMap in simulated C#: `Input.IsActionPressed("fire")` reads the player's own bindings, which Godot asks of
+// the devices on their machine: the ones the project has in Project Settings > Input Map, those a settings menu gives the
+// action while the game runs, and a press of code's own (`Input.ActionPress`, an on-screen button).
 //
-// An action the code reads is functions of the devices (`Godot.Actions.fire.Held/Down/Up/Strength/Raw`), one part for
-// each event the action has: a key, a mouse button, a pad's button, or a stick's or trigger's direction past the
-// action's deadzone. A name the project has no action of is refused where it is read. The `ui_*` actions are Godot's
-// own, which project.godot only holds where the project changes them. C# with no project.godot above it (a test, an
-// example) has the usual names bound to the usual keys (ActionsWithNoProject), and any other name to nothing.
+// So an action's read is a field of the player's input, as one of Unity's Input System is (Identity.Actions, whose study
+// and hand-offs these go through): the runner asks Godot's Input every frame (godot.json's "actions") and keeps the answers
+// in a local singleton (`GodotActions`), the input's `Sample` copies them, and the simulation's code reads what the
+// object's owner sent. The GDScript front end does the same (godot/addons/purr/build/purr_lower.gd, action_fields).
 //
-// Which of the devices' an event is comes from the table the GDScript front end reads (purr_inputs.txt), and the
-// functions are the ones it writes (godot/addons/purr/build/purr_lower_inputs.gd): an action is one text in both.
+// An input of the game's own whose `Sample` reads actions puts what it read in its own fields, so that is all that is
+// sent: there and in what it calls, a read is the singleton's.
+//
+// Keys and mouse buttons (`Input.IsKeyPressed`) are the devices', by the table the GDScript front end reads too
+// (purr_inputs.txt).
 
 using System;
 using System.Collections.Generic;
@@ -22,93 +25,57 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace PurrNet.Cheetah.CSharp
 {
+    // What a call of Godot's Input asks of the Input Map's actions
+    internal sealed class GodotActionAsk
+    {
+        public string How;        // How the runner asks it (purr_runner.gd, _Asks): held, strength, raw, axis or vector
+        public string Edge = "";  // `.down` of IsActionJustPressed, `.up` of IsActionJustReleased
+        public string Purr;       // Its type
+        public string Of = "";    // The actions, and the deadzone or `true` for an exact match, as godot.json has them
+        public string Written;    // The call as the game has it, one that asks for a press as IsActionPressed
+        public readonly List<(SyntaxNode At, string Id, string Why)> Refused = new List<(SyntaxNode, string, string)>();
+    }
+
     public sealed partial class Lowerer
     {
-        enum GodotEventKind { Key, Mouse, PadButton, PadAxis, Other }
+        internal const string GodotActionSingleton = "GodotActions"; // (purr_lower.gd, ACTION_SINGLETON)
 
-        struct GodotInputEvent
+        static readonly Dictionary<string, (string How, int Names, string Edge, string Purr)> GodotActionCalls = new Dictionary<string, (string, int, string, string)>(StringComparer.Ordinal)
         {
-            public GodotEventKind Kind;
-            public int Code;        // A Godot.Key, MouseButton, JoyButton or JoyAxis
-            public int Side;        // A modifier key's KeyLocation: 0 either side's, 1 the left one, 2 the right one
-            public double Value;    // An axis's direction
-        }
-
-        sealed class GodotInputAction
-        {
-            public double Deadzone = 0.5; // Godot's where the action says none
-            public readonly List<GodotInputEvent> Events = new List<GodotInputEvent>();
-        }
-
-        const int GodotSpecialKey = 1 << 22; // Godot's keys with no character: KEY_SPECIAL
-
-        static GodotInputEvent KeyEvent(int code, int side = 0) => new GodotInputEvent { Kind = GodotEventKind.Key, Code = code, Side = side };
-        static GodotInputEvent MouseEvent(int button) => new GodotInputEvent { Kind = GodotEventKind.Mouse, Code = button };
-        static GodotInputEvent PadEvent(int button) => new GodotInputEvent { Kind = GodotEventKind.PadButton, Code = button };
-        static GodotInputEvent AxisEvent(int axis, double value) => new GodotInputEvent { Kind = GodotEventKind.PadAxis, Code = axis, Value = value };
-
-        static GodotInputAction ActionOf(params GodotInputEvent[] events)
-        {
-            var action = new GodotInputAction();
-            action.Events.AddRange(events);
-            return action;
-        }
-
-        // Godot's own actions, as every project has them (the text editing ones apart)
-        static readonly Dictionary<string, GodotInputAction> GodotOwnActions = new Dictionary<string, GodotInputAction>(StringComparer.Ordinal)
-        {
-            ["ui_accept"] = ActionOf(KeyEvent(GodotSpecialKey + 5), KeyEvent(GodotSpecialKey + 6), KeyEvent(32), PadEvent(0)),
-            ["ui_select"] = ActionOf(KeyEvent(32), PadEvent(3)),
-            ["ui_cancel"] = ActionOf(KeyEvent(GodotSpecialKey + 1), PadEvent(1)),
-            ["ui_focus_next"] = ActionOf(KeyEvent(GodotSpecialKey + 2)),
-            ["ui_left"] = ActionOf(KeyEvent(GodotSpecialKey + 15), PadEvent(13), AxisEvent(0, -1)),
-            ["ui_right"] = ActionOf(KeyEvent(GodotSpecialKey + 17), PadEvent(14), AxisEvent(0, 1)),
-            ["ui_up"] = ActionOf(KeyEvent(GodotSpecialKey + 16), PadEvent(11), AxisEvent(1, -1)),
-            ["ui_down"] = ActionOf(KeyEvent(GodotSpecialKey + 18), PadEvent(12), AxisEvent(1, 1)),
-            ["ui_page_up"] = ActionOf(KeyEvent(GodotSpecialKey + 19)),
-            ["ui_page_down"] = ActionOf(KeyEvent(GodotSpecialKey + 20)),
-            ["ui_home"] = ActionOf(KeyEvent(GodotSpecialKey + 13)),
-            ["ui_end"] = ActionOf(KeyEvent(GodotSpecialKey + 14)),
+            ["IsActionPressed"] = ("held", 1, "", "bool"),
+            ["IsActionJustPressed"] = ("held", 1, ".down", "bool"),
+            ["IsActionJustReleased"] = ("held", 1, ".up", "bool"),
+            ["GetActionStrength"] = ("strength", 1, "", "float"),
+            ["GetActionRawStrength"] = ("raw", 1, "", "float"),
+            ["GetAxis"] = ("axis", 2, "", "float"),
+            ["GetVector"] = ("vector", 4, "", "float2"),
         };
 
-        // The usual names where the C# is in no Godot project: a test's and an example's
-        static GodotInputAction ActionWithNoProject(string name)
-        {
-            switch (name)
-            {
-                case "left": case "move_left":
-                    return ActionOf(KeyEvent('A'), KeyEvent(GodotSpecialKey + 15));
-                case "right": case "move_right":
-                    return ActionOf(KeyEvent('D'), KeyEvent(GodotSpecialKey + 17));
-                case "up": case "move_up": case "move_forward":
-                    return ActionOf(KeyEvent('W'), KeyEvent(GodotSpecialKey + 16));
-                case "down": case "move_down": case "move_back":
-                    return ActionOf(KeyEvent('S'), KeyEvent(GodotSpecialKey + 18));
-                case "fire": case "shoot": case "attack":
-                    return ActionOf(KeyEvent(32), MouseEvent(1));
-                case "jump":
-                    return ActionOf(KeyEvent(32));
-                default:
-                    return new GodotInputAction();
-            }
-        }
+        static readonly HashSet<string> GodotActionWords = new HashSet<string>(GodotActionCalls.Keys, StringComparer.Ordinal);
 
-        // ---- The project's own ----
+        // ---- The project's actions ----
 
-        Dictionary<string, GodotInputAction> godotInputMap; // The project's actions; null where the C# is in no project
+        HashSet<string> godotInputMap; // Their names; null where the C# is in no project
+        bool? godotAddsActions;
 
         // The [input] of the project.godot the lowering was handed (GodotProjectFile)
-        Dictionary<string, GodotInputAction> GodotInputMap()
+        HashSet<string> GodotInputMap()
         {
             if (godotInputMap == null && inputManager != null)
                 godotInputMap = GodotInputSection(inputManager);
             return godotInputMap;
         }
 
+        // Whether the Input Map may have an action as the game runs: the project's, one the code adds (`InputMap.AddAction`),
+        // and Godot's own `ui_*`, which project.godot only holds where the project changes them. The runner says one it hasn't.
+        bool GodotHasAction(string name) =>
+            GodotInputMap() == null || GodotInputMap().Contains(name) || name.StartsWith("ui_", StringComparison.Ordinal)
+            || (godotAddsActions ??= GameTrees(new HashSet<string>(StringComparer.Ordinal) { "AddAction" }).Any());
+
         // `fire={ "deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode":32,...), ...] }`, as Godot writes it
-        static Dictionary<string, GodotInputAction> GodotInputSection(string text)
+        static HashSet<string> GodotInputSection(string text)
         {
-            var actions = new Dictionary<string, GodotInputAction>(StringComparer.Ordinal);
+            var actions = new HashSet<string>(StringComparer.Ordinal);
             var section = Regex.Match(text, @"^\[input\][ \t]*\r?$", RegexOptions.Multiline);
             if (!section.Success)
                 return actions;
@@ -131,9 +98,8 @@ namespace PurrNet.Cheetah.CSharp
                 string name = text.Substring(at, equals - at).Trim();
                 if (name.Length >= 2 && name[0] == '"')
                     name = Regex.Replace(name.Substring(1, name.Length - 2), @"\\(.)", "$1");
-                int end = ValueEnd(text, equals + 1);
-                actions[name] = GodotActionParsed(text.Substring(equals + 1, end - equals - 1));
-                at = end;
+                actions.Add(name);
+                at = ValueEnd(text, equals + 1);
             }
         }
 
@@ -171,51 +137,9 @@ namespace PurrNet.Cheetah.CSharp
             return at;
         }
 
-        static GodotInputAction GodotActionParsed(string value)
-        {
-            var action = new GodotInputAction();
-            int events = value.IndexOf("\"events\"", StringComparison.Ordinal);
-            action.Deadzone = NumberIn(events < 0 ? value : value.Substring(0, events), "deadzone", 0.5);
-            foreach (Match match in Regex.Matches(value, @"Object\(\s*(\w+)\s*,"))
-            {
-                string said = value.Substring(match.Index, ValueEnd(value, match.Index) - match.Index);
-                int field(string name) => (int)NumberIn(said, name, 0);
-                switch (match.Groups[1].Value)
-                {
-                    case "InputEventKey":
-                    {
-                        int key = field("physical_keycode");
-                        if (key == 0) key = field("keycode");
-                        if (key == 0) key = field("key_label");
-                        action.Events.Add(KeyEvent(key, field("location")));
-                        break;
-                    }
-                    case "InputEventMouseButton":
-                        action.Events.Add(MouseEvent(field("button_index")));
-                        break;
-                    case "InputEventJoypadButton":
-                        action.Events.Add(PadEvent(field("button_index")));
-                        break;
-                    case "InputEventJoypadMotion":
-                        action.Events.Add(AxisEvent(field("axis"), NumberIn(said, "axis_value", 0)));
-                        break;
-                    default:
-                        action.Events.Add(new GodotInputEvent { Kind = GodotEventKind.Other });
-                        break;
-                }
-            }
-            return action;
-        }
-
-        static double NumberIn(string value, string name, double otherwise)
-        {
-            var match = Regex.Match(value, "\"" + name + "\"\\s*:\\s*(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)");
-            return match.Success && double.TryParse(match.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : otherwise;
-        }
-
         // ---- What the simulation's devices have of Godot's ----
 
-        // By kind of input ("key", "mouse", "button", "axis") and Godot's number: what the devices have for it. The file
+        // By kind of input ("key", "mouse") and Godot's number: what the devices have for it. The file
         // is the GDScript lowering's too, embedded here (the projects' EmbeddedResource)
         static readonly Lazy<Dictionary<string, Dictionary<int, string[]>>> GodotInputs = new Lazy<Dictionary<string, Dictionary<int, string[]>>>(() =>
         {
@@ -236,172 +160,190 @@ namespace PurrNet.Cheetah.CSharp
         static string[] GodotInput(string kind, int number) =>
             GodotInputs.Value[kind].TryGetValue(number, out var parts) ? parts : Array.Empty<string>();
 
-        // A Godot key by its number, as Purr's keyboard has it: a modifier is either side's unless the event says one
-        static string[] GodotKeyParts(int key, int side = 0)
-        {
-            var parts = GodotInput("key", key);
-            return side != 0 && parts.Length == 2 ? new[] { parts[side - 1] } : parts;
-        }
+        // ---- What a call asks ----
 
-        // The buttons of the devices an event is
-        static IEnumerable<string> GodotButtons(GodotInputEvent e)
+        // `Input.IsActionPressed("fire")`: what it asks of the actions, with why it can't be asked; null for any other call
+        ActionRead GodotActionRead(ExpressionSyntax e, CachedModel m)
         {
-            switch (e.Kind)
-            {
-                case GodotEventKind.Key: return GodotKeyParts(e.Code, e.Side).Select(key => "devices.keyboard." + key);
-                case GodotEventKind.Mouse: return GodotInput("mouse", e.Code).Select(button => "devices.mouse." + button);
-                case GodotEventKind.PadButton: return GodotInput("button", e.Code).Select(button => "devices.gamepad." + button);
-                default: return Array.Empty<string>();
-            }
-        }
-
-        // ...or a stick's or a trigger's way, 0 to 1. Godot's stick y is down and Purr's up; a trigger is pulled one way
-        static string GodotAxisPart(GodotInputEvent e)
-        {
-            if (e.Kind != GodotEventKind.PadAxis || e.Value == 0)
+            if (!(e is InvocationExpressionSyntax call) || !GodotActionWords.Contains((call.Expression is MemberAccessExpressionSyntax on ? on.Name : call.Expression as SimpleNameSyntax)?.Identifier.ValueText ?? "")
+                || !(m.GetSymbolInfo(call).Symbol is IMethodSymbol method) || !IsGodotInput(method.ContainingType))
                 return null;
-            var ways = GodotInput("axis", e.Code);
-            int way = e.Value > 0 ? 0 : 1;
-            if (way >= ways.Length)
-                return null;
-            return ways[way][0] == '-' ? "-devices.gamepad." + ways[way].Substring(1) : "devices.gamepad." + ways[way];
-        }
-
-        // ---- The actions the code reads ----
-
-        GodotInputAction GodotActionNamed(string name)
-        {
-            var project = GodotInputMap();
-            if (project != null && project.TryGetValue(name, out var own) || GodotOwnActions.TryGetValue(name, out own))
-                return own;
-            return project == null ? ActionWithNoProject(name) : null;
-        }
-
-        // An action named by an argument: its functions' name, or null, with the refusal said, where it is none the
-        // simulation can read. `edge`: what is asked is the tick it goes down or up.
-        string GodotActionRead(ExpressionSyntax at, string what, bool edge = false)
-        {
-            if (!(model.GetConstantValue(at).Value is string name))
+            var (how, names, edge, purr) = GodotActionCalls[method.Name];
+            string what = "Input." + method.Name, arguments = OneSpaced(call.ArgumentList.Arguments.ToString());
+            var ask = new GodotActionAsk { How = how, Edge = edge, Purr = purr, Written = (how == "held" ? "Input.IsActionPressed" : what) + "(" + arguments + ")" };
+            // The argument of the method's i-th parameter, named or in its place; null where it isn't given
+            ExpressionSyntax at(int i) => call.ArgumentList.Arguments.FirstOrDefault(a => ParameterOf(a, method)?.Ordinal == i)?.Expression;
+            for (int i = 0; i < names; i++)
             {
-                RefuseAt(at, "PCS0522", $"`{what}` needs a constant action name in simulated code, like `\"fire\"` or a `const string`.");
-                return null;
-            }
-            var action = GodotActionNamed(name);
-            if (action == null)
-            {
-                var there = GodotInputMap().Keys.OrderBy(n => n, StringComparer.Ordinal).ToList();
-                RefuseAt(at, "PGC0006", $"The project's Input Map has no action \"{name}\""
-                    + (there.Count == 0 ? " (project.godot's [input] holds none)" : ": it has " + string.Join(", ", there.Take(20).Select(n => "\"" + n + "\"")) + (there.Count > 20 ? " and more" : ""))
-                    + ". Add it in Project Settings > Input Map, or use an existing one.");
-                return null;
-            }
-            bool buttons = action.Events.Any(e => GodotButtons(e).Any()), axes = action.Events.Any(e => GodotAxisPart(e) != null);
-            if (action.Events.Count > 0 && !buttons && !axes)
-            {
-                RefuseAt(at, "PGC0006", $"\"{name}\" isn't bound to an input the simulation can read. In Project Settings > Input Map, bind it to a key, a mouse button (not the wheel), or a gamepad button, stick or trigger.");
-                return null;
-            }
-            if (edge && axes && !buttons)
-            {
-                RefuseAt(at, "PGC0006", $"`{what}` needs a button, but \"{name}\" is only bound to a stick or trigger. Bind a button, or compare: `bool held = Input.IsActionPressed(\"{name}\"); if (held && !wasHeld) ...; wasHeld = held;`.");
-                return null;
-            }
-            godotActions.Add(name);
-            return "Godot.Actions." + GodotActionId(name) + ".";
-        }
-
-        double GodotActionDeadzone(ExpressionSyntax at) =>
-            model.GetConstantValue(at).Value is string name && GodotActionNamed(name) is GodotInputAction action ? action.Deadzone : 0.5;
-
-        // An action's functions, as the GDScript lowering writes them (purr_lower_inputs.gd, code)
-        void EmitGodotActionHelper(string name)
-        {
-            var action = GodotActionNamed(name);
-            var buttons = action.Events.SelectMany(GodotButtons).Distinct().ToList();
-            var axes = action.Events.Select(GodotAxisPart).Where(a => a != null).Distinct().ToList();
-            string deadzone = GodotDeadzone(action.Deadzone);
-            string any(string edge) => buttons.Count == 0 ? "false" : string.Join(" || ", buttons.Select(b => b + "." + edge));
-            string raw = buttons.Count == 0 ? "0.0" : any("pressed") + " ? 1.0 : 0.0"; // No deadzone, for GetVector's own
-            string strength = axes.Count == 0 ? "Held(devices) ? 1.0 : 0.0" : raw;
-            foreach (var axis in axes)
-            {
-                strength = $"Math.Max({strength}, Godot.Axis({axis}, {deadzone}))";
-                raw = $"Math.Max({raw}, Math.Clamp({axis}, 0.0, 1.0))";
-            }
-            var held = buttons.Select(b => b + ".pressed").Concat(axes.Select(a => $"Godot.AxisHeld({a}, {deadzone})")).ToList();
-            helpers["godot action " + GodotActionId(name)] =
-                $"// The project's InputMap action \"{new string(name.Select(c => char.IsControl(c) ? ' ' : c).ToArray())}\", as Godot's Input reads it\n" +
-                $"namespace Godot.Actions.{GodotActionId(name)}\n" +
-                "{\n" +
-                $"    bool Held(Devices devices) {{ return {(held.Count == 0 ? "false" : string.Join(" || ", held))}; }}\n" +
-                $"    bool Down(Devices devices) {{ return {any("down")}; }}\n" +
-                $"    bool Up(Devices devices) {{ return {any("up")}; }}\n" +
-                $"    float Strength(Devices devices) {{ return {strength}; }}\n" +
-                $"    float Raw(Devices devices) {{ return {raw}; }}\n" +
-                "}\n";
-        }
-
-        // A deadzone to four places, under 1: its axis has some way left
-        static string GodotDeadzone(double deadzone) => Number(Math.Min(Math.Round(deadzone, 4), 0.99), true);
-
-        // A name of its own for every action: what an identifier can't hold is its number
-        static string GodotActionId(string action)
-        {
-            var sb = new StringBuilder(action.Length + 1);
-            foreach (char c in action)
-                if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_')
-                    sb.Append(c);
+                var named = at(i);
+                if (named == null)
+                    return null;
+                if (!(m.GetConstantValue(named).Value is string name))
+                    ask.Refused.Add((named, "PCS0522", $"`{what}` needs a constant action name in simulated code, like `\"fire\"` or a `const string`."));
+                else if (!GodotHasAction(name))
+                {
+                    var there = GodotInputMap().OrderBy(n => n, StringComparer.Ordinal).ToList();
+                    ask.Refused.Add((named, "PGC0006", $"The project's Input Map has no action \"{name}\""
+                        + (there.Count == 0 ? " (project.godot's [input] holds none)" : ": it has " + string.Join(", ", there.Take(20).Select(n => "\"" + n + "\"")) + (there.Count > 20 ? " and more" : ""))
+                        + ". Add it in Project Settings > Input Map, or use an existing one."));
+                }
                 else
-                    sb.Append("__").Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
-            return sb.Length == 0 || char.IsDigit(sb[0]) ? "_" + sb : sb.ToString();
+                    ask.Of += ", " + JsonText(name);
+            }
+            if (at(names) is ExpressionSyntax last)
+            {
+                object value = m.GetConstantValue(last).Value;
+                if (how == "vector" && value == null)
+                    ask.Refused.Add((last, "PCS0522", "`Input.GetVector`'s deadzone must be a constant: `Input.GetVector(\"left\", \"right\", \"up\", \"down\", 0.2f)`."));
+                else if (how != "vector" && !(value is bool))
+                    ask.Refused.Add((last, "PCS0522", $"`{what}`'s `exactMatch` must be `true` or `false`, written there."));
+                // (one below 0 is none given, for which Godot takes the four actions' average)
+                else if (value is bool exact ? exact : Convert.ToDouble(value, CultureInfo.InvariantCulture) >= 0)
+                    ask.Of += ", " + (value is bool ? "true" : Convert.ToString(value, CultureInfo.InvariantCulture));
+            }
+            return new ActionRead { Action = at(0), Godot = ask };
         }
+
+        // ---- The fields ----
+
+        // The field a read is, one for all that ask the same
+        ActionField GodotActionField(GodotActionAsk ask, string how, ExpressionSyntax at)
+        {
+            string asks = "[" + JsonText(how) + ask.Of + "]";
+            var field = actionFields.FirstOrDefault(f => f.Godot == asks);
+            if (field == null)
+                actionFields.Add(field = new ActionField
+                {
+                    Name = "action" + actionFields.Count.ToString(CultureInfo.InvariantCulture), Purr = ask.Purr, Godot = asks, Sent = false, Written = ask.Written, Where = PlaceSaid(at),
+                    Kind = how == "held" ? ActionKind.Held : how == "pressed" ? ActionKind.Started : how == "released" ? ActionKind.Canceled : ActionKind.Value,
+                });
+            return field;
+        }
+
+        // What the simulation's code reads of its input, `\u0001` where the input's name goes. (A vector no longer than 1,
+        // whatever a cheat sent.)
+        string GodotActionSent(GodotActionAsk ask, ExpressionSyntax at)
+        {
+            var field = GodotActionField(ask, ask.How, at);
+            field.Reads ??= Reads(field.Written, field.Where);
+            field.Sent = true;
+            return ask.How == "vector" ? "Godot.Vector(" + InputHere + "." + field.Name + ", 0.0)" : InputHere + "." + field.Name + ask.Edge;
+        }
+
+        static string GodotActionBound(ActionField field) => field.Purr == "bool" ? "" : field.Godot.StartsWith("[\"strength\"", StringComparison.Ordinal) || field.Godot.StartsWith("[\"raw\"", StringComparison.Ordinal) ? "[Clamp(0.0, 1.0)] " : "[Clamp(-1.0, 1.0)] ";
+
+        /// <summary>
+        /// godot.json's "actions": what the runner asks Godot's Input for each field each frame, as the GDScript front end
+        /// writes it (purr_lower.gd, actions_read), as JSON; null where the code reads none.
+        /// </summary>
+        internal string GodotActionReads() =>
+            actionFields.Count == 0 ? null : "{\"singleton\": \"" + GodotActionSingleton + "\", \"reads\": [" + string.Join(", ", actionFields.Select(f => f.Godot)) + "]}";
+
+        // ---- An input's own `Sample` ----
+
+        const string SampledName = "purrActions";
+
+        // The actions' reads of an input's `Sample` and of what it calls: the singleton's fields
+        readonly Dictionary<ExpressionSyntax, string> sampledReads = new Dictionary<ExpressionSyntax, string>();
+        Facts sampledCopy; // The method written once more, for `Sample`
+
+        // Whether a method, as it is being written, reads the singleton: `Sample`, what only it calls, and the one written for
+        // it of what the simulation's code calls too
+        bool SampledNow(Facts f) => f.SampledReads && (!f.Match || sampledCopy == f);
+
+        void SettleSampled()
+        {
+            if (!IsGodotHost || !ActionsAny())
+                return;
+            void sampled(Facts f)
+            {
+                if (f.Sampled || f.Entry)
+                    return;
+                f.Sampled = true;
+                foreach (var callee in CalledBy(f))
+                    sampled(callee);
+            }
+            foreach (var f in facts.Values)
+                if (f.Method.Name == "Sample" && !f.Method.IsStatic && f.Method.ContainingType?.TypeKind == TypeKind.Struct && Implements(f.Method.ContainingType, "IInput"))
+                    sampled(f);
+            for (bool changed = true; changed;)
+            {
+                changed = false;
+                foreach (var f in facts.Values)
+                    if (f.Sampled && !f.SampledReads && (f.ReadsActions || CalledBy(f).Any(callee => callee.SampledReads)))
+                        f.SampledReads = changed = true;
+            }
+        }
+
+        IEnumerable<Facts> CalledBy(Facts f) => f.Calls.Select(site => facts.TryGetValue(site.Callee, out var callee) ? callee : null).Where(callee => callee != null);
+
+        void SampledScan(Dictionary<SyntaxTree, int> order)
+        {
+            foreach (var f in facts.Values.Where(f => f.SampledReads && f.ReadsActions && f.Syntax != null)
+                .OrderBy(f => order.TryGetValue(f.Syntax.SyntaxTree, out var i) ? i : int.MaxValue).ThenBy(f => f.Syntax.SpanStart))
+                foreach (var node in Seen(f))
+                {
+                    if (!(node is ExpressionSyntax e) || !IsScreenRoot(e, f.Model) || !Screened(e, f.Model).Mixed)
+                        continue;
+                    var ask = Screened(e, f.Model).Read.Godot;
+                    var at = ActionReadGiven(e, f.Model);
+                    // (a press and a release are counted, as one between two samples is over by the next)
+                    string how = ask.Edge == ".down" ? "pressed" : ask.Edge == ".up" ? "released" : ask.How;
+                    var field = GodotActionField(ask, how, at);
+                    if (ask.Edge.Length > 0)
+                        field.Written = OneSpaced(at.ToString());
+                    sampledReads[e] = SampledName + "." + field.Name;
+                    if (ask.Edge.Length > 0)
+                        sampledReads[e] = "(" + sampledReads[e] + " > 0)";
+                }
+        }
+
+        string SampledRead(ExpressionSyntax e, string what)
+        {
+            ScreenScan();
+            if (!sampledReads.TryGetValue(e, out var read))
+                return RefuseAt(e, "PCS0510", $"`{what}` can't be read here. Read it in the body of `{code.Method.Name}` and keep it in a local.");
+            ScreenDeclarations();
+            return read;
+        }
+
+        // A method both the simulation's code and an input's `Sample` call, and that reads an action, is two in Purr: the
+        // one reads the input that was sent, and the other what is sent
+        void SampledCopy(IMethodSymbol method, Action write)
+        {
+            if (sampledCopy != null || !facts.TryGetValue(method.OriginalDefinition, out var f) || !f.SampledReads || !f.Match)
+                return;
+            sampledCopy = f;
+            write();
+            sampledCopy = null;
+        }
+
+        // ...which `Sample` calls by a name of its own
+        string SampledSuffix(IMethodSymbol method) =>
+            code != null && SampledNow(code) && facts.TryGetValue((method.ReducedFrom ?? method).OriginalDefinition, out var f) && f.SampledReads && f.Match ? "Sampled" : "";
 
         // ---- Godot.Input lowering ----
 
         string GodotInputCall(InvocationExpressionSyntax call, IMethodSymbol method)
         {
             string what = "Input." + method.Name;
+            // An action the simulation's code can't read: any other is the input's (ScreenRead)
+            if (ActionReadOf(call, model) is ActionRead action)
+            {
+                foreach (var (where, id, why) in action.Godot.Refused)
+                    RefuseAt(where, id, why);
+                return action.Godot.Refused.Count > 0 ? "default" : RefuseAt(call, "PCS0510", $"`{what}` can't be read here. Read it in a [Simulate] method.");
+            }
             string dev = DevicesHere(call, what);
             if (dev == null) return "default";
             // The argument of the method's i-th parameter, named or in its place; null where it isn't given
             ExpressionSyntax at(int i) => call.ArgumentList.Arguments.FirstOrDefault(a => ParameterOf(a, method)?.Ordinal == i)?.Expression;
             switch (method.Name)
             {
-                case "IsActionPressed":
-                case "IsActionJustPressed":
-                case "IsActionJustReleased":
-                case "GetActionStrength":
-                case "GetActionRawStrength":
-                {
-                    string read = method.Name switch { "IsActionPressed" => "Held", "IsActionJustPressed" => "Down", "IsActionJustReleased" => "Up", "GetActionStrength" => "Strength", _ => "Raw" };
-                    return GodotActionRead(at(0), what, edge: read == "Down" || read == "Up") is string action ? $"{action}{read}({dev})" : "default";
-                }
-                case "GetAxis":
-                {
-                    string neg = GodotActionRead(at(0), what), pos = GodotActionRead(at(1), what);
-                    return neg == null || pos == null ? "default" : $"({pos}Strength({dev}) - {neg}Strength({dev}))";
-                }
-                case "GetVector":
-                {
-                    var names = Enumerable.Range(0, 4).Select(i => GodotActionRead(at(i), what)).ToArray();
-                    if (names.Contains(null))
-                        return "default";
-                    // One round deadzone for the whole stick: the one given, or the four actions' average
-                    double deadzone = -1;
-                    if (at(4) is ExpressionSyntax given)
-                    {
-                        if (!(model.GetConstantValue(given).Value is object number))
-                            return RefuseAt(given, "PCS0522", "`Input.GetVector`'s deadzone must be a constant: `Input.GetVector(\"left\", \"right\", \"up\", \"down\", 0.2f)`.");
-                        deadzone = Convert.ToDouble(number, CultureInfo.InvariantCulture);
-                    }
-                    if (deadzone < 0)
-                        deadzone = Enumerable.Range(0, 4).Sum(i => GodotActionDeadzone(at(i))) / 4;
-                    return $"Godot.Vector(float2({names[1]}Raw({dev}) - {names[0]}Raw({dev}), {names[3]}Raw({dev}) - {names[2]}Raw({dev})), {GodotDeadzone(deadzone)})";
-                }
                 case "IsKeyPressed":
                 case "IsPhysicalKeyPressed":
                 {
-                    var keys = GodotConstant(at(0), "Key") is int key ? GodotKeyParts(key) : Array.Empty<string>();
+                    var keys = GodotConstant(at(0), "Key") is int key ? GodotInput("key", key) : Array.Empty<string>();
                     if (keys.Length == 0)
                         return RefuseAt(at(0), "PCS0522", $"`{what}` needs a constant keyboard `Godot.Key`, like `Key.W` or `Key.Space`.");
                     string held = string.Join(" || ", keys.Select(k => $"{dev}.keyboard.{k}.pressed"));

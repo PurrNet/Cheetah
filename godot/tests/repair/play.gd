@@ -45,6 +45,18 @@ class Page extends PurrWebSimulation:
 	func input_mouse(_x: float, _y: float, _held: int, _captured: bool) -> void:
 		pass
 
+	func travel_status() -> Dictionary:
+		return here.travel_status()
+
+	func travel_keep(seconds: float) -> void:
+		here.travel_keep(seconds)
+
+	func pause(paused: bool) -> bool:
+		return here.pause(paused)
+
+	func show_tick(tick: int) -> bool:
+		return here.show_tick(tick)
+
 	func save_checkpoint() -> PackedByteArray:
 		return here.save_checkpoint()
 

@@ -160,7 +160,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsRaycastHit2D(type))
                 return Operand(e) + ".entity";
             if (IsCollider2D(type) && !(model.GetSymbolInfo(e).Symbol is ITypeSymbol))
-                return ColliderObject2D(Expression(e));
+                return ColliderObject2D(NamedByTest(e) ?? Expression(e));
             return Collision2DEntityText(e);
         }
 

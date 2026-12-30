@@ -7,13 +7,13 @@ public class Hinny : Mule
     public Hinny rival;
     int outpaced;
 
-    // Of another Hinny, whose Mount isn't at hand
-    void Outpace(Hinny other) => outpaced = other.Pace; // expect: PCS0522
+    // Of another Hinny, handed by `ref`: its Mount isn't at hand
+    void Outpace(ref Hinny other) => outpaced = other.Pace; // expect: PCS0522
 
     [Simulate]
     void Race()
     {
         if (rival != null) // expect: PCS0902
-            Outpace(rival); // expect: PCS0902
+            Outpace(ref rival); // expect: PCS0906
     }
 }

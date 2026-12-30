@@ -56,7 +56,7 @@ PCS0550 `Enumerable.Empty<T>()` isn't supported in simulated code. Use `new List
 PCS0550 This query can't sort here. Store the result first, then sort it: `var found = (from ... select ...).ToList(); found.Sort(...);`
 PCS0550 `more.Any(m => m == s)` is a query inside this query's `where`. Use two nested `foreach` loops, or move it to a method.
 PCS0550 The query's `let` changes something
-PCS0102 This query's result is never used. Add `.ToList()`, `.Count()`, `.Any()` or `.FirstOrDefault()`, or loop over it with `foreach`.
+PCS0102 Simulated code can't keep a query in `asked`. Keep its items instead with `.ToList()`, or write it in the loop that reads it: `foreach (var item in from s in scores where s > 2 select s)`.
 # GroupBy: a key and the rows, each group read where it is gone through
 PCS0550 This form of `GroupBy` isn't supported in simulated code. Use a `Select` after it: `.GroupBy(x => x.team).Select(g => (g.Key, g.Count()))`.
 PCS0550 `GroupBy` can't take a comparer in simulated code. Remove it. To ignore case, use `GroupBy(x => x.name.ToUpper())`.
@@ -95,9 +95,7 @@ PCS0551 `Array.Sort` needs a comparison to sort `Piece`: `Array.Sort(row, (a, b)
 PCS0550 `OrderBy` can't use `new ByHp()` in simulated code. Sort a copy instead: `var sorted = pieces.ToList(); sorted.Sort(new ByHp());`
 # A sort by a roll is a shuffle
 PCS0550 `OrderBy` with a random key doesn't work in simulated code. Shuffle in a loop: `var shuffled = pieces.Where(p => p.alive).ToList(); for (int i = shuffled.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (shuffled[i], shuffled[j]) = (shuffled[j], shuffled[i]); }`
-# A loop over a query that takes its item apart
-PCS0550 A loop over a query can't take each item apart with `var (key, price)` in simulated code. Name the item: `foreach (var item in prices.Where(p => p.Value > 3))`, and read its parts, like `item.Key`.
+# A dictionary's entries sorted, whose loop takes them apart
 PCS0300 A dictionary's entry can't be kept in simulated code. Go through the keys: `prices.Keys.OrderByDescending(key => prices[key])`, then `First()`, `Take(3)` or `ToList()`.
-PCS0550 A loop over a query can't take each item apart with `var (a, b)` in simulated code. Name the item: `foreach (var item in scores.Zip(more, (one, two) => (one, two)))`, and read its parts, like `item.one`.
 # Board.cs: a dictionary's entry kept
 PCS0300 A dictionary's entry can't be kept in simulated code. Go through the keys: `scores.Keys.OrderByDescending(key => scores[key])`, then `First()`, `Take(3)` or `ToList()`.

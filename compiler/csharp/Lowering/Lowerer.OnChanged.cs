@@ -234,6 +234,8 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 return null;
             }
+            if (report && isLocal && syntax != null)
+                UnshownChange(method, member, fieldType, valueParams, syntax.ParameterList.Parameters.FirstOrDefault());
 
             string purrOwner;
             if (member.IsStatic)
