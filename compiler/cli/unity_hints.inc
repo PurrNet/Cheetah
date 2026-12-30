@@ -45,8 +45,8 @@ static const char *const hints_becomes[PHYSICS_KINDS] = {
     [PHYSICS_SLIDER_2D] = "a joint that slides along its angle",
     [PHYSICS_WHEEL_2D] = "a wheel on a suspension",
     [PHYSICS_FRICTION_2D] = "a joint that slows two bodies against each other",
-    [PHYSICS_TILEMAP_2D] = "its tiles' shapes, exported by the editor in scenes: static polygons, or merged by its CompositeCollider2D",
-    [PHYSICS_COMPOSITE_2D] = "its merged shapes, exported by the editor in scenes: static polygons or edges, by its Geometry Type",
+    [PHYSICS_TILEMAP_2D] = "its tiles' shapes, exported by the editor: static polygons, or merged by its CompositeCollider2D",
+    [PHYSICS_COMPOSITE_2D] = "its merged shapes, exported by the editor: static polygons or edges, by its Geometry Type",
 };
 
 // What a kind of component is to the hint

@@ -2,13 +2,14 @@ using UnityEngine;
 
 namespace PurrNet.Cheetah.Unity
 {
-    // The simulation's 2D physics as Unity sees it, as PurrRunner.Physics.cs has the
-    // 3D: the match's 2D body is the package's PurrRigidbody2D (purr unity bakes it into the Box2D package's), no
-    // object of the match has a Rigidbody2D, and Unity's 2D physics is the project's, which the runner neither sets
-    // nor steps. The mirror (physicsMirror, the 3D's setting) says what Unity's 2D physics sees of the match's 2D
-    // colliders: Off, those of what the match moves are turned off and scenery's are left; WhenAsked and EveryFrame
-    // leave all on and keep Unity told where the moved ones are (a plain script's Physics2D.Raycast, the Physics
-    // Debugger), and which of them code turned off or made triggers (PurrRunner.Colliders.cs).
+    // The simulation's 2D physics as Unity sees it, as PurrRunner.Physics.cs has the 3D: the match's 2D body is
+    // the package's PurrRigidbody2D (purr unity bakes it into the Box2D package's), no object of the match has
+    // a Rigidbody2D but one a CompositeCollider2D requires (HoldsAComposite), and Unity's 2D physics is the
+    // project's, which the runner neither sets nor steps. The mirror (physicsMirror, the 3D's setting) says
+    // what Unity's 2D physics sees of the match's 2D colliders: Off, those of what the match moves are turned
+    // off and scenery's are left; WhenAsked and EveryFrame leave all on and keep Unity told where the moved
+    // ones are (a plain script's Physics2D.Raycast, the Physics Debugger), and which of them code turned off or
+    // made triggers (PurrRunner.Colliders.cs).
     public sealed unsafe partial class PurrRunner
     {
 #if PURR_UNITY_PHYSICS2D
@@ -47,18 +48,34 @@ namespace PurrNet.Cheetah.Unity
 
         static readonly System.Collections.Generic.List<Collider2D> bound2DColliders = new System.Collections.Generic.List<Collider2D>();
 
+        // Whether a Rigidbody2D is there only because a CompositeCollider2D is, which Unity requires one beside and lets
+        // no one remove: a Static one, which moves nothing, or one beside a PurrRigidbody2D, which has the object. The
+        // object is the match's (physics_unitys_own, compiler/cli/unity_physics.inc)
+        internal static bool HoldsAComposite(Rigidbody2D body)
+        {
+            if (!body.TryGetComponent<CompositeCollider2D>(out _)) return false;
+            return body.bodyType == RigidbodyType2D.Static || PurrBody2DClass != null && body.TryGetComponent(PurrBody2DClass, out _);
+        }
+
         // A GameObject shows an entity from now on: its 2D colliders the mirror's, or, Off, turned off where the match
         // moves them (a PurrRigidbody2D on the object or above it). `unitys`: UnitysPhysics
         void Physics2DBound(PurrEntity view, bool unitys)
         {
             view.Collides2D = false;
             if (unitys) return;
+            view.TryGetComponent<Rigidbody2D>(out var required); // (HoldsAComposite)
             if (physicsMirror != PhysicsMirror.Off)
             {
                 view.Collides2D = view.GetComponentInChildren<Collider2D>(true) != null;
+                if (required == null || required.bodyType != RigidbodyType2D.Dynamic) return;
+                // Its colliders go where its Transform does, and Unity moves neither
+                required.bodyType = RigidbodyType2D.Kinematic;
+                required.interpolation = RigidbodyInterpolation2D.None;
                 return;
             }
             if (PurrBody2DClass == null || view.GetComponentInParent(PurrBody2DClass, true) == null) return; // Scenery: Unity's physics' too
+            // (Unity keeps a composite on whatever its `enabled`, with the colliders under it that it merges)
+            if (required != null) required.simulated = false;
             view.GetComponents(bound2DColliders);
             foreach (var collider in bound2DColliders) collider.enabled = false;
             bound2DColliders.Clear();

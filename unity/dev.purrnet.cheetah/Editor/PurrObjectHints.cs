@@ -646,7 +646,7 @@ namespace PurrNet.Cheetah.Editor
             if (body != null) return body;
 #endif
 #if PURR_UNITY_PHYSICS2D
-            // ...but the Static Rigidbody2D a CompositeCollider2D requires, which keeps nothing Unity's
+            // ...but the Rigidbody2D that is there for a CompositeCollider2D alone, which keeps nothing Unity's
             for (var at = go.transform; at != null; at = at.parent)
             {
                 if (at.TryGetComponent<Rigidbody2D>(out var flat) && !PurrBodies.HoldsAComposite(flat)) return flat;
@@ -847,6 +847,10 @@ namespace PurrNet.Cheetah.Editor
                         row = new PurrHintRow { component = name, word = PurrHintWord.NotTaken, detail = note != null ? $"{note.what}, {note.why}" : $"{Article(name)}, {kind.why}" };
                         if (note != null) mine.Remove(note);
                     }
+                }
+                else if (PurrBodies.HoldsAComposite(c))
+                {
+                    row = new PurrHintRow { component = name, word = PurrHintWord.Unity, detail = "only here because CompositeCollider2D requires it. The match doesn't use it" };
                 }
                 else if (kind.word == "unity")
                 {
