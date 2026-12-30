@@ -25,6 +25,7 @@ typedef struct asset_usage {
     VEC(usage_node) pending;
     VEC(side_digest) sides; // The side files hashed so far
     bool server;
+    bool build; // For one that build code makes: what its code reads
     const program *prog;
     purr_sha256 *hash; // What the walk says, or NULL where it only finds what's used
     purr_sha256 *assets; // Where an asset's content goes (`content` set) instead, for a walk that keeps it apart
@@ -523,6 +524,10 @@ static void expression(asset_usage *w, const expr *e)
 {
     if (e->task_source) { queue(w, USAGE_EXPR, e->task_source); return; }
     number(w, e->kind);
+    if (w->build && e->kind == E_MEMBER && e->field && w->prog->object_constants && e->object->type.decl == w->prog->object_constants) {
+        queue(w, USAGE_EXPR, e->field->default_value); // A constant the match has an object of: that one, and none of the others
+        return;
+    }
     value_type(w, e->type);
     text(w, e->text);
     text(w, e->local && e->local->discard ? (str){0} : e->name);
@@ -815,7 +820,7 @@ void program_build_key(const program *prog, const decl *root, uint8_t out[32], c
     purr_sha256 hash;
     purr_sha256_init(&hash);
     uint8_t buffer[GRAPH_BUFFER];
-    asset_usage w = {.prog = prog, .hash = &hash, .buffer = buffer};
+    asset_usage w = {.prog = prog, .hash = &hash, .buffer = buffer, .build = true};
     ctext(&w, "Purr build code 3");
     ctext(&w, purr_version_text());
     ctext(&w, purr_simulation_runtime());

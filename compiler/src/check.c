@@ -130,6 +130,7 @@ typedef struct checker {
     struct checker *root;    // ...the checker of the whole program, which what it makes goes back to
     const decl *signing; // The function whose parameters and result are being read
     bool on_entry;       // The type being read is of a worker's or a command's own local, of what it's given (objects_on_entry)
+    bool fills_constants; // What's checked is filled in as a match starts, where a constant is the match's (constants_rest)
     bool keeps_constant; // The type being read is what the match has of a constant (constants_kept)
     bool keeps_all;      // ...or of an object that code of values is handed, to change it where it is (version_called)
     bool goes_out;       // The value being checked is a call's of a worker or of C, or a command's: a copy, whoever has the objects in it
@@ -20796,7 +20797,7 @@ static void check_signature(checker *c, decl *m)
     // A function can return a grid code made: the caller's, in the scratch area, as a list is
     c->grid_param = !m->is_extern && !m->is_async && !m->is_operator && !m->is_interpolate && !m->is_worker;
     m->return_type = method_type(c, type_ref_or_text(m->return_type_ref, m->return_type_name), m->return_type_qual_at, true);
-    if (outside_match(c)) m->return_type = valued(c, m->return_type, m->return_type_qual_at);
+    if (outside_match(c) || (m->build_owner && m->build_owner->build_fn == m)) m->return_type = valued(c, m->return_type, m->return_type_qual_at);
     else if (m->is_async) m->return_type = task_gives(c, m->return_type, m->return_type_qual_at);
     c->grid_param = false;
     if (holds_mesh(m->return_type) && (m->is_extern || m->is_async)) {
@@ -28652,6 +28653,7 @@ bool check(program *prog)
     c.prog = prog;
     c.root = &c;
     objects_begin(prog);
+    if (prog->object_constants) constants_note(prog);
 
     add_builtins(prog);
     builtins_use_io(NULL, NULL); // Another program's: this one's come with its first use of them
@@ -28894,8 +28896,8 @@ bool check(program *prog)
         check_local_part(&c, prog->local_parts.items[i]);
     }
     data_check_rows(&c);
-    constants_settle_rows(&c);
     data_check_cycles(&c);
+    constants_rest(&c);
     write_givens(&c); // Before any signature: what each function is given of its caller, as the parameters it is
     diag_memory("before prefab checking");
     // Every signature first, so bodies can call any method or function.
@@ -29176,6 +29178,7 @@ bool check(program *prog)
     collect_device_uses(&c);
     check_workers(&c);
     check_build_code(&c);
+    constants_made(&c);
     // Which functions are pure, once what each one does through its calls is known; then, in code that
     // builds, repeated calls of one with the same arguments become one (repeats.c). After the loops' indexes
     // are planned, from the code as written, and before the schedule, which goes by the code as it will run.

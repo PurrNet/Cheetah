@@ -2760,6 +2760,8 @@ purr_e2e_test(tasks_local_fields) # Local tasks that read and write their entity
 purr_e2e_test(local_workers)
 purr_e2e_test(objects_workers) # A worker's objects are in stores of its own, and what goes in and out has plain values
 purr_e2e_test(objects_constants) # A constant and a row of data that a component has too: the match has an object of each
+purr_e2e_test(objects_constants_inside) # ...and one with another's object in it
+purr_e2e_test(objects_constants_built) # ...and those that code makes
 purr_e2e_test(objects_local)   # ...which this machine's own code reads as they are
 purr_e2e_test(objects_lists)   # A list two places have, whose methods run code that puts another there
 purr_e2e_test(objects_copied SOURCES e2e/objects_copied.purr e2e/objects_copied_values.purr) # ...and Purr's own code, where '=' copies

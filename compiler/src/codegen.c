@@ -974,6 +974,7 @@ static void gen_shared_alloc_gather_types(gen *g, const decl *sys);
 static void gen_shared_alloc_replay_fn(gen *g, const decl *sys);
 static void gen_shared_store_helpers(gen *g);
 static void gen_constant_objects(gen *g);
+static void gen_constants_rest(gen *g, sb *o);
 static void gen_shared_store_accessors(gen *g);
 static void gen_whole(gen *g);
 static bool gen_whole_body(gen *g, const decl *m);
@@ -39906,6 +39907,7 @@ bool codegen(program *prog, const codegen_options *opts)
     if (prog->object_constants) {
         sb constants = {0};
         gen_value(&g, &constants, prog->object_constants, NULL, 0);
+        gen_constants_rest(&g, &constants);
         for (const char *p = constants.data; p && *p; p++) g.game_hash = (g.game_hash ^ (uint8_t)*p) * 0x100000001B3ull;
     }
     // ...and its types' alone: the same of the header up to its archetypes

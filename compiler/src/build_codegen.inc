@@ -103,6 +103,11 @@ static void gen_build_main(gen *g)
     sb_put(o, "    static purr_heaps purr_build_heap;\n    purr_text_use(&purr_build_heap, NULL);\n");
     if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
     sb_put(o, "    purr_build_out = fopen(argv[2], \"wb\");\n    if (!purr_build_out) return 2;\n");
+    if (prog->uses_shared) { // What its code makes objects in, and the game's constants' ones, each root's once it's made
+        sb_printf(o, "    static purr_stores_alone purr_alone;\n    purr_stores_alone_begin(&purr_alone, %du, purr_store_descs);\n"
+                     "    purr_store *const purr_stores = purr_active_stores;\n    (void)purr_stores;\n", prog->shared_structs.count);
+        if (prog->object_constants) sb_put(o, "    purr_constants_alone(&purr_alone);\n");
+    }
     for (int i = 0; i < prog->build_roots.count; i++) {
         const decl *d = prog->build_roots.items[i];
         const decl *fn = d->build_fn;
@@ -121,7 +126,16 @@ static void gen_build_main(gen *g)
                 sb_printf(o, "        %s purr_v;\n        memset(&purr_v, 0, sizeof purr_v);\n        purr_v = %s();\n"
                              "        purr_build_put(&purr_v, sizeof purr_v);\n", c_type(t), call);
             }
-            sb_printf(o, "        purr_const_%s = purr_v;\n    }\n", decl_cname(d));
+            sb_printf(o, "        purr_const_%s = purr_v;\n", decl_cname(d));
+            if (d->match_fill) {
+                const bool active = g->stores_active;
+                g->stores_active = true;
+                g->indent = 2;
+                gen_stmt(g, d->match_fill);
+                g->indent = 0;
+                g->stores_active = active;
+            }
+            sb_put(o, "    }\n");
             continue;
         }
         const char *global = asset_cname(d);

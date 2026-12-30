@@ -696,7 +696,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     prog->embedding = opts->embed || opts->embed_players;
     prog->calls_as_written = opts->no_call_merging;
     const sharing_options types = {0};
-    prog->sharing = prog->objects_proved ? &types : opts->sharing;
+    prog->sharing = opts->sharing || !prog->objects_proved ? opts->sharing : &types;
     prog->keep_transforms = opts->keep_transforms;
     compile_progress("Checking Purr", NULL, 0, 0);
     if (!check(prog)) return false;
@@ -706,6 +706,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         codegen_options again = *opts;
         again.objects = opts->objects == OBJECTS_STORED ? OBJECTS_STORED : OBJECTS_TYPES;
         again.stored_types = prog->stored;
+        again.sharing = NULL; // (Written already)
         again.again = true;
         return compile_inputs_impl(inputs, count, &again, schedule);
     }

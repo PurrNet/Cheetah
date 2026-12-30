@@ -1345,6 +1345,22 @@ static void gen_local_lent(gen *g)
     sb_put(o, "    purr_text_use(match, own);\n}\n\n");
 }
 
+// ...those that hold another's object, once that is there
+static void gen_constants_rest(gen *g, sb *o)
+{
+    const int indent = g->indent;
+    const sb code = g->c;
+    if (o != &g->c) g->c = *o;
+    g->indent = 1;
+    for (int i = 0; i < g->prog->constants_rest.count; i++) gen_stmt(g, g->prog->constants_rest.items[i]);
+    // (As build code makes them, in turn: gen_build_main)
+    for (int i = 0; !generating_build && i < g->prog->constants_made.count; i++) gen_stmt(g, g->prog->constants_made.items[i]->match_fill);
+    g->indent = indent;
+    if (o == &g->c) return;
+    *o = g->c;
+    g->c = code;
+}
+
 // What the match has of the game's constants (objects_constants.inc): made as it starts, and as a world comes that has none, from
 // before the game's code had such a constant. And what this machine's own code reads with no match, or in a match's event
 static void gen_constant_objects(gen *g)
@@ -1355,16 +1371,20 @@ static void gen_constant_objects(gen *g)
     const char *name = type_cname(d);
     sb_printf(o, "static void purr_constants_start(purr_world *purr_w)\n{\n    const uint64_t purr_mark = purr_scratch_mark();\n    %s purr_made = ", name);
     gen_value(g, o, d, NULL, 0);
-    sb_printf(o, ";\n    purr_own_%s(&purr_made, PURR_IN_MATCH);\n    purr_scratch_reset(purr_mark);\n}\n\n", name);
-    if (!g->prog->local_objects) return;
+    sb_printf(o, ";\n    purr_own_%s(&purr_made, PURR_IN_MATCH);\n", name);
+    gen_constants_rest(g, o);
+    sb_put(o, "    purr_scratch_reset(purr_mark);\n}\n\n");
+    if (!g->prog->local_objects && !generating_build) return;
     const int stores = g->prog->shared_structs.count, s = d->shared_index;
     sb_printf(o, "// ...in the stores in use, which have this machine's own beside them\n"
                  "static void purr_constants_beside(void)\n{\n    const uint64_t purr_mark = purr_scratch_mark();\n    %s purr_made = ", name);
     const bool active = g->stores_active;
     g->stores_active = true;
     gen_value(g, o, d, NULL, 0);
+    sb_printf(o, ";\n    purr_own_%s(&purr_made, PURR_IN_LOCAL);\n", name);
+    gen_constants_rest(g, o);
     g->stores_active = active;
-    sb_printf(o, ";\n    purr_own_%s(&purr_made, PURR_IN_LOCAL);\n    purr_scratch_reset(purr_mark);\n}\n\n", name);
+    sb_put(o, "    purr_scratch_reset(purr_mark);\n}\n\n");
     sb_printf(o, "PURR_HELPER void purr_local_constants_start(purr_local *l)\n{\n    purr_store *const stores = purr_active_stores;\n"
                  "    purr_store beside[%d];\n    purr_stores_beside(beside, NULL, l->purr_stores, purr_store_descs, %du);\n    purr_stores_use(beside);\n"
                  "    for (uint32_t i = 0; i < %du; i++) l->purr_stores[i].now = PURR_STORE_FIXED;\n"

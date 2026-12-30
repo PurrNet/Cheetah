@@ -1330,6 +1330,8 @@ typedef struct decl {
     bool is_build;        // `build`, or a function purrc made for an asset's or a constant's code
     loc build_at;         // ...the word, or the declaration it was made for
     struct decl *build_fn;    // An asset or a constant: the function that makes its value, or NULL
+    struct decl *match_fn;    // ...and the one the match makes its object of it with, where that has another constant's in it (objects_constants.inc)
+    struct stmt *match_fill;  // ...what puts that in the match's constants, or what the build made
     struct decl *build_owner; // That function: the asset or constant it makes
     struct build_value *built; // An asset or a constant: what its code made, once it has run (build_code.h)
     // A list constant written out, `const List<int> QUAD = [0, 1, 2];`, directly or through the constant it names: its
@@ -2361,6 +2363,18 @@ typedef struct data_row {
     decl *of;    // The data type, once it's found
 } data_row;
 
+// The value of a constant or of a row's field, which the checker changes as it checks it, and what was written
+typedef struct constant_written {
+    const expr *checked;
+    expr *written;
+} constant_written;
+
+// `by` reads the object the match has of a constant: which field of the constants' one (decl.kept_as)
+typedef struct constant_read {
+    decl *by;
+    int kept;
+} constant_read;
+
 typedef struct shared_gather_capture {
     const expr *value;
     int index;
@@ -2557,6 +2571,10 @@ typedef struct program {
     decl *object_whole;        // ...PurrWhole<T>, a copy of a value and of each object in it, which purrc writes in C (objects_whole_codegen.inc)
     decl *object_parts;        // ...PurrParts<T>, a component or an event with a copy of each object in it (objects_copied.inc)
     decl *object_entry;        // ...PurrEntry<Key, T>, the object a map has for a key, made where it has none (objects_copied.inc)
+    VEC(constant_written) constants_written; // Constants' and rows' values as they're written, those that name something
+    VEC(stmt *) constants_rest; // What a match fills in of its constants once it has made them: those that hold another's object
+    VEC(constant_read) constant_reads; // Which code reads the match's object of a constant
+    VEC(decl *) constants_made; // The constants whose code a match runs as it starts (decl.match_fn), each after those it reads
     decl *object_constants;    // ...PurrConstantObjects, what the match has of constants, or NULL when that's nothing (objects_constants.inc)
     VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
     const char *plain_values;  // The structs that are values in their language too, by name with commas between them
