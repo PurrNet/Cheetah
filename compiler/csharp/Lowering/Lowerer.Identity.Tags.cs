@@ -38,7 +38,8 @@ namespace PurrNet.Cheetah.CSharp
         // is 6 and 0.3 MB. A tag the code only asks about is
         // given by the build to the objects Unity has under it, and stays a component as any other: a search by it
         // goes straight to the entities that have it.
-        const string SetTagKept = "[Sparse] ";
+        // [TickEnd]: the tag an object is given and those it loses for it turn together, for the code that gives it too.
+        const string SetTagKept = "[Sparse, TickEnd] ";
 
         // Each tag the simulation's code names, and whether any of it sets the tag
         readonly SortedDictionary<string, bool> tags = new SortedDictionary<string, bool>(StringComparer.Ordinal);
@@ -516,7 +517,7 @@ namespace PurrNet.Cheetah.CSharp
         void SearchCost(InvocationExpressionSyntax call, IMethodSymbol method, bool first, string what, bool chained = false, bool picked = false)
         {
             // (a method that has an identity is no static one, and a [Simulate] one is run by the simulation itself)
-            if (first || !Has(code.Method, "Simulate") || code.Identity == null)
+            if (first || !RunsAsTick(code.Method) || code.Identity == null)
                 return;
             bool counted = Up(call) is MemberAccessExpressionSyntax length && length.Name.Identifier.ValueText == "Length";
             bool listed = !chained && !IsLoopSource(call) && !counted;

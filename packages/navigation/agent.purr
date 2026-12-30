@@ -6,7 +6,7 @@
 //     SetDestination(agent, this, target); // the path is found here, so the next line can ask it
 //     if (Remaining(agent) < 1.5) ...
 //
-// Agents pass through each other.
+// Agents go around each other (avoidance.purr).
 
 namespace Navigation;
 
@@ -27,6 +27,8 @@ component Agent
     float baseOffset; // how far above the ground its object's own place is, times the object's scale
     float radius = 0.5;
     float height = 2; // ground four times as far off as this, or 8 m, isn't the ground it stands on
+    Avoidance avoidance = Avoidance.High; // how well it goes around others: with None it's only kept from standing in them
+    int priority = 50; // from 0, who matters most, to 99: it goes around none that matter less
     bool updatePosition = true; // it moves its object
     bool updateRotation = true; // ...and turns it the way it goes
     bool stopped; // it stays on its path and doesn't walk
@@ -44,7 +46,12 @@ component Agent
     float3 shown; // where it last put its object
     quaternion turn = quaternion.identity; // ...and how far it turns it
     float lost; // how long it has wanted to go somewhere with no ground under it
+    float3 carried; // how fast its ground takes it along
+    bool leads; // its path is to be found again from where it stands now...
+    bool strayed; // ...or is still the one, once it's seen that it's on it
+    bool shoved; // others take it where it goes: it has nowhere to go itself, and doesn't turn that way
     bool refused; // it was said that its object isn't its to move
+    float within; // how near by it looks for others first (Look)
 }
 
 // ---------------------------------------------------------------- its object
@@ -101,15 +108,19 @@ event(EarlySpawned) SendNew(mut Agent agent, World world)
     if (agent.sent is float3 to) SetDestination(agent, this, to);
 }
 
-// ---------------------------------------------------------------- the walk
+// ---------------------------------------------------------------- the walk: where each stands, what the others see of that, and
+// then its step
 
 [Stage(AgentStages.Walk, 0)
 #if PACKAGE_BOX3D
 , Before(Box3D.PhysicsStages.Step)
 #endif
 ]
-system WalkAgents(mut Agent agent, Time time, World world, without Off)
+system StandAgents(mut Agent agent, Time time, without Off)
 {
+    agent.leads = false;
+    agent.strayed = false;
+    agent.carried = float3(0);
     if (!agent.enabled)
     {
         if (agent.way.placed || agent.way.wants) Forget(agent);
@@ -123,11 +134,11 @@ system WalkAgents(mut Agent agent, Time time, World world, without Off)
     agent.lift = Lift(agent, place);
     float3 feet = place.c3.xyz - float3(0, agent.lift, 0);
     mut SurfaceNear ground = GroundOf(agent.way);
-    mut bool strayed = false;
-    mut bool leads = false;
     if (ground.found)
     {
-        leads = Carry(agent.way, ground, out var by);
+        float3 was = agent.way.position;
+        agent.leads = Carry(agent.way, ground, out var by);
+        if (time.delta > 0) agent.carried = (agent.way.position - was) / time.delta;
         if (Math.LengthSq(by.value.xyz) > 1e-14)
         {
             agent.velocity = Math.Rotate(by, agent.velocity);
@@ -137,7 +148,7 @@ system WalkAgents(mut Agent agent, Time time, World world, without Off)
         // Something else moved its object
         if (agent.updatePosition && !agent.put && Math.LengthSq(place.c3.xyz - agent.shown) > 1e-8 && Math.LengthSq(feet - agent.way.position) > 1e-6)
         {
-            strayed = Settle(agent, feet);
+            agent.strayed = Settle(agent, feet);
             ground = GroundOf(agent.way);
         }
     }
@@ -152,25 +163,33 @@ system WalkAgents(mut Agent agent, Time time, World world, without Off)
         return;
     }
     agent.lost = 0;
+}
+
+[Stage(AgentStages.Walk, 1), After(AvoidanceStages.See)
+#if PACKAGE_BOX3D
+, Before(Box3D.PhysicsStages.Step)
+#endif
+]
+system WalkAgents(mut Agent agent, Time time, World world, without Off)
+{
+    if (!agent.enabled) return;
+    SurfaceNear ground = GroundWalked(agent.way);
+    if (!ground.found) return;
     if (time.delta > 0)
     {
-        leads |= agent.way.wants && !agent.way.route.any;
-        // (Standing with nowhere to go, all there is to do is to slow down)
-        if (leads || agent.way.route.any || agent.velocity != float3(0))
-        {
-            if (ground.index < 0) Stride(agent, ground, world.Get<Ground>(ground.entity).mesh, leads, strayed, time.delta);
-            else Stride(agent, ground, ground.baked.mesh, leads, strayed, time.delta);
-        }
-        // It turns the way it goes, about the world's up
+        if (ground.index < 0) Stride(agent, this, ground, world.Get<Ground>(ground.entity).mesh, time.delta);
+        else Stride(agent, this, ground, ground.baked.mesh, time.delta);
+        // It turns the way it goes, about the world's up, and not where others shove it
         float2 goes = agent.velocity.xz;
-        if (Math.LengthSq(goes) > 0.0025)
+        if (Math.LengthSq(goes) > 0.0025 && !agent.shoved)
         {
-            float3 faces = Math.Rotate(agent.turn, place.c2.xyz);
-            float most = Math.Radians(agent.angularSpeed) * time.delta;
-            float by = Math.Clamp(Math.DeltaAngle(Math.Atan2(faces.x, faces.z), Math.Atan2(goes.x, goes.y)), -most, most);
-            if (Math.Abs(by) > 1e-6)
+            float3 faces = Math.Rotate(agent.turn, ObjectAt(this).c2.xyz);
+            float across = goes.x * faces.z - goes.y * faces.x;
+            float along = goes.x * faces.x + goes.y * faces.z;
+            if (along <= 0 || Math.Abs(across) > along * 1e-6)
             {
-                agent.turn = Math.Mul(quaternion.AxisAngle(float3(0, 1, 0), by), agent.turn);
+                float most = Math.Radians(agent.angularSpeed) * time.delta;
+                agent.turn = Math.Mul(quaternion.AxisAngle(float3(0, 1, 0), Math.Clamp(Math.Atan2(across, along), -most, most)), agent.turn);
                 agent.moves = true;
             }
         }
@@ -178,16 +197,16 @@ system WalkAgents(mut Agent agent, Time time, World world, without Off)
     if (Goes(agent) != agent.shown || agent.put) agent.moves = true;
 }
 
-void Stride(mut Agent agent, SurfaceNear ground, NavMesh mesh, bool leads, bool strayed, float dt) given (World purrWorld)
+void Stride(mut Agent agent, Entity self, SurfaceNear ground, NavMesh mesh, float dt)
 {
-    if (leads) Lead(agent.way, ground, mesh);
-    if (strayed && agent.way.route.any && !Finds(agent.way.route, mesh, agent.way.at, ground.mask)) SearchAgain(agent.way, ground, mesh);
-    Step(agent, ground, mesh, dt);
+    if (agent.leads || (agent.way.wants && !agent.way.route.any)) Lead(agent.way, ground, mesh);
+    if (agent.strayed && agent.way.route.any && !Finds(agent.way.route, mesh, agent.way.at, ground.mask)) SearchAgain(agent.way, ground, mesh);
+    Step(agent, self, ground, mesh, dt);
     agent.way.position = OutOf(ground, agent.way.at);
 }
 
 // Its object is put where it got to: apart from the walk, whose agents all read where their ground is and so walk at once
-[Stage(AgentStages.Walk, 1)
+[Stage(AgentStages.Walk, 2)
 #if PACKAGE_BOX3D
 , Before(Box3D.PhysicsStages.Step)
 #endif
@@ -224,7 +243,7 @@ void Placed(mut Agent agent)
 #if PACKAGE_BOX3D
 // Its body is taken there by the step where that is its object's place, so it pushes what's in its way: by a Target, which it
 // has from its first step on
-[Stage(AgentStages.Walk, 2), Before(Box3D.PhysicsStages.Step)]
+[Stage(AgentStages.Walk, 3), Before(Box3D.PhysicsStages.Step)]
 system SendAgentBodies(mut Agent agent, mut Box3D.Body body, mut Box3D.Target target, World world, without Off)
 {
     if (!agent.moves || !IsBodys(this)) return;
@@ -245,7 +264,7 @@ system SendAgentBodies(mut Agent agent, mut Box3D.Body body, mut Box3D.Target ta
     Placed(agent);
 }
 
-[Stage(AgentStages.Walk, 2), Before(Box3D.PhysicsStages.Step)]
+[Stage(AgentStages.Walk, 3), Before(Box3D.PhysicsStages.Step)]
 system PlaceAgentBodies(mut Agent agent, mut Box3D.Body body, World world, without Box3D.Target, without Off)
 {
     if (!agent.moves || !IsBodys(this)) return;
@@ -297,36 +316,135 @@ float Stops(float left, float acceleration, float dt)
     return Math.Min(left / dt, Math.Sqrt(share * share + 2 * acceleration * left) - share);
 }
 
-// A tick's step along its path, in its ground's space
-void Step(mut Agent agent, SurfaceNear ground, NavMesh mesh, float dt)
+// ---------------------------------------------------------------- the others
+
+// What they see of it. (One that looks ahead at nobody leaves nearly all of a meeting to the other)
+Presence SeenOf(Agent agent, float3 wish)
 {
-    float3 before = ground.turned ? Math.Rotate(Math.Inverse(ground.rotation), agent.velocity) : agent.velocity;
+    return Presence { at = agent.way.position, velocity = agent.velocity + agent.carried, wish = wish, radius = agent.radius, height = agent.height,
+        priority = float(-agent.priority), weight = agent.avoidance == Avoidance.None ? 0.9 : 0.5, ground = agent.way.on, carried = agent.carried };
+}
+
+// Which way it would go, straight on along its path
+float3 WayOn(Agent agent)
+{
+    return agent.way.route.any && !agent.stopped ? OutOf(agent.way, agent.way.route.corners[agent.way.route.next]) - agent.way.position : float3(0);
+}
+
+[Stage(AvoidanceStages.See, 2), After(StandAgents)]
+system SeeAgents(mut Avoided avoided, Agent agent, World world)
+{
+    if (agent.enabled && agent.way.placed) avoided.seen = Sane(SeenOf(agent, WayOn(agent)));
+    else
+    {
+#if PACKAGE_NAMED_Follower || PACKAGE_DECLARED
+        if (world.Has<Follower>(this)) return;
+#endif
+        if (!world.Has<Avoider>(this)) avoided.seen.layers = 0;
+    }
+}
+
+[Stage(AvoidanceStages.See, 2), After(StandAgents)]
+system SeeNewAgents(Agent agent, without Avoided) { if (agent.enabled && agent.way.placed) this.Add(Avoided { seen = Sane(SeenOf(agent, WayOn(agent))) }); }
+
+// Whom it goes around: the better, the more of them, from further off and longer ahead. With None it goes on until it would
+// stand in one of them, as the rest do only where they couldn't help it
+int MostOf(Avoidance avoidance)
+{
+    switch (avoidance)
+    {
+        case Avoidance.None: return 0;
+        case Avoidance.Low: return 3;
+        case Avoidance.Medium: return 5;
+        case Avoidance.Good: return 7;
+        default: return 10;
+    }
+}
+
+Sight SightOf(Agent agent)
+{
+    switch (agent.avoidance)
+    {
+        case Avoidance.None: return Sight { range = 0 };
+        case Avoidance.Low: return Sight { range = agent.radius * 6, horizon = 1 };
+        case Avoidance.Medium: return Sight { range = agent.radius * 8, horizon = 1.5 };
+        case Avoidance.Good: return Sight { range = agent.radius * 10 };
+        default: return Sight { range = agent.radius * 12 };
+    }
+}
+
+// Its way to a corner that someone stands at: past them on the outside, as the ground's edge is on the inside
+float2 Outside(List<Neighbor> near, Route route, float3 at, float2 wish)
+{
+    if (route.next >= route.corners.count - 1) return wish;
+    float2 corner = (route.corners[route.next] - at).xz;
+    float turns = Det(corner, (route.corners[route.next + 1] - route.corners[route.next]).xz);
+    float speed = Math.LengthSq(wish);
+    for (var i = 0; i < near.count; i++)
+    {
+        float2 off = near[i].off.xz;
+        float r = near[i].radius;
+        if (Math.LengthSq(corner - off) >= r * r || Math.LengthSq(near[i].velocity.xz) * 16 > speed) continue;
+        float dd = Math.LengthSq(off);
+        float leg = Math.Sqrt(Math.Max(dd - r * r, 0));
+        float2 past = turns > 0 ? float2(off.x * leg + off.y * r, off.y * leg - off.x * r) : float2(off.x * leg - off.y * r, off.y * leg + off.x * r);
+        return dd > 1e-8 ? Math.Normalize(past) * Math.Sqrt(speed) : wish;
+    }
+    return wish;
+}
+
+// A tick's step along its path, in its ground's space
+void Step(mut Agent agent, Entity self, SurfaceNear ground, NavMesh mesh, float dt)
+{
+    float3 before = Over(ground, agent.velocity);
     mut float2 wish = float2(0);
     bool goes = agent.way.route.any && !agent.stopped;
+    float3 to = goes ? agent.way.route.corners[agent.way.route.next] - agent.way.at : float3(0);
+    mut Sight sight = SightOf(agent);
     if (goes)
     {
-        float3 to = agent.way.route.corners[agent.way.route.next] - agent.way.at;
         float far = Math.Length(to.xz);
         // (Further off than it could need to stop, how far exactly is nothing to it)
-        float matters = agent.stoppingDistance + agent.speed * (dt + agent.speed / Math.Max(agent.acceleration, 0.001));
+        float matters = agent.stoppingDistance + agent.speed * Math.Max(dt + agent.speed / Math.Max(agent.acceleration, 0.001), sight.horizon);
         float left = Left(agent.way.route, agent.way.at, matters);
         mut float speed = left > agent.stoppingDistance ? agent.speed : 0;
         if (agent.autoBraking) speed = Math.Min(speed, Stops(left, agent.acceleration, dt));
         if (far > 0) wish = to.xz / far * speed;
+        // It looks no further ahead than to where it stops, so it finds its place among others who stand there
+        sight.horizon = Math.Min(sight.horizon, Math.Max(1.5 * left / Math.Max(agent.speed, 0.001), 0.25));
     }
-    mut float2 velocity = Math.MoveTowards(before.xz, wish, agent.acceleration * dt);
+    // (One with nowhere to go steps aside for those who come its way, and stays where that took it)
+    mut List<Neighbor> near = [];
+    mut AvoidWalls walls = AvoidWalls { triangle = agent.way.triangle };
+    Look(Sane(SeenOf(agent, ground.turned ? Math.Rotate(ground.rotation, to) : to)), sight, self, ground, agent.speed * dt * 2, agent.within, near, out var spot);
+    float2 straight = wish;
+    if (goes && near.count > 0) wish = Outside(near, agent.way.route, agent.way.at, wish);
+    bool round = wish != straight;
+    if (near.count > 0) wish = Clear(near, MostOf(agent.avoidance), before.xz, sight, mesh, agent.way.at, ground.mask, wish, agent.speed, dt, spot, walls);
+    // (...and stops dead once nobody shoves it: it isn't to slide on from there)
+    mut float2 velocity = !goes && agent.shoved && Math.LengthSq(wish) == 0 ? float2(0) : Math.MoveTowards(before.xz, wish, agent.acceleration * dt);
+    if (near.count > 0) velocity = Touches(near, before.xz, velocity, sight, mesh, agent.way.at, ground.mask, wish, agent.speed, dt, spot, walls);
+    if (goes || Math.LengthSq(velocity) == 0) agent.shoved = false;
+    else if (velocity != Math.MoveTowards(before.xz, float2(0), agent.acceleration * dt)) agent.shoved = true;
     float2 step = velocity * dt;
     float3 was = agent.way.at;
+    mut bool met = goes && (round || Shut(walls.all, to));
     if (Math.LengthSq(step) > 0)
     {
-        agent.way.at = mesh.Slide(was, was + float3(step.x, 0, step.y), ground.mask);
+        Steps(agent.way, mesh, was + float3(step.x, 0, step.y), ground.mask);
         float2 went = (agent.way.at - was).xz;
-        if (Math.LengthSq(went - step) > 1e-8) velocity = went / dt; // It met the ground's edge
+        if (Math.LengthSq(went - step) > 1e-8)
+        {
+            velocity = went / dt; // It met the ground's edge
+            met = true;
+        }
     }
     if (goes)
     {
         float3 end = agent.way.route.corners[agent.way.route.corners.count - 1];
-        if (Follow(agent.way, ground, mesh, was, agent.radius))
+        // (Others take it aside again and again: with no edge near, whether the way on from there is clear can wait a little. Round
+        // one at a corner it can't: the corner is behind it soon)
+        if (Follow(agent.way, ground, mesh, was, agent.radius, met ? 0.02 : Math.Max(agent.radius * 0.5, 0.02)))
         {
             agent.way.at = end;
             if (Ends(agent.way, ground, mesh))
@@ -336,6 +454,7 @@ void Step(mut Agent agent, SurfaceNear ground, NavMesh mesh, float dt)
             }
         }
     }
+    else if (agent.way.route.any && Strays(agent.way.route, agent.way.at) && !Finds(agent.way.route, mesh, agent.way.at, ground.mask)) SearchAgain(agent.way, ground, mesh);
     float3 climbs = float3(velocity.x, (agent.way.at.y - was.y) / dt, velocity.y);
     float3 desired = float3(wish.x, 0, wish.y);
     agent.velocity = ground.turned ? Math.Rotate(ground.rotation, climbs) : climbs;
@@ -451,7 +570,7 @@ void ShiftOn(mut Agent agent, SurfaceNear ground, float3 offset) given (World pu
 void Shift(mut Agent agent, SurfaceNear ground, NavMesh mesh, float3 offset)
 {
     float3 by = ground.turned ? Math.Rotate(Math.Inverse(ground.rotation), offset) : offset;
-    agent.way.at = mesh.Slide(agent.way.at, agent.way.at + by, ground.mask);
+    Steps(agent.way, mesh, agent.way.at + by, ground.mask);
     agent.way.position = OutOf(ground, agent.way.at);
     agent.put = true;
     if (agent.way.route.any && Strays(agent.way.route, agent.way.at) && !Finds(agent.way.route, mesh, agent.way.at, ground.mask)) SearchAgain(agent.way, ground, mesh);

@@ -176,6 +176,11 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 view.Event = heardType;
                 view.Verified = Has(m, "Verified");
+                if (TouchHeard(heardType) == VelocityComputed && (view.Verified || m.Parameters.Any(p => Has(p, "Verified"))))
+                {
+                    Report(syntax.Identifier, "PCS0553", $"`{m.Name}` runs every frame, as this machine shows the match, so there is nothing confirmed to wait for. Remove [Verified].");
+                    return;
+                }
             }
             for (int i = 0; i < m.Parameters.Length; i++)
             {
@@ -236,7 +241,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (IsPurrApi(view.Event) && EmbeddedEvents.Contains(view.Event.Name))
                     EmbedTap(view.Event.Name, view.Verified, EntityLifecycleEvents.Contains(view.Event.Name) ? Qualified(m.ContainingType) : null);
-                HeardNow(syntax, m, view);
+                if (TouchHeard(view.Event) != VelocityComputed) // (every frame's, with what the frame shows)
+                    HeardNow(syntax, m, view);
             }
             plainViews.Add(view);
         }

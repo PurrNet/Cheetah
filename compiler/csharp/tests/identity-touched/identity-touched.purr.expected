@@ -215,8 +215,8 @@ Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
 // Unity's tags that the code names: an entity has a tag's component while it has the tag
 namespace UnityEngine.Tags
 {
-    [Sparse] component Ground { }
-    [Sparse] component Player { }
+    [Sparse, TickEnd] component Ground { }
+    [Sparse, TickEnd] component Player { }
 }
 
 // `tag = "..."`: an object has one tag, so every other is taken off the entity

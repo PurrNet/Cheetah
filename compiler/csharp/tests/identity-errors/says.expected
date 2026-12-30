@@ -473,9 +473,6 @@ PCS0542 This sets the simulated field `volume` based on `PlayerPrefs.GetFloat("V
 PCS0506 `n` is simulation state, and an [On<T>, Local] method can't change it >> If `n` is only for display, mark it [Local]
 PCS0925 `Shown` may read `n` a few ticks after `Tapped` happened
 
-# A component added and used in one tick: where what it needs is done, the moments it hears being the entity's
-PCS0512 `AddComponent<Shield>()` adds it at the end of the tick, so it can't be used yet. Set its values with `AddComponent(new Shield { ... })`, and do the rest in its own [Simulate] method.
-
 # The devices read where a method's aren't handed (Readers.cs): a chain's lambda, a local function, a lambda kept
 PCS0550 `Where`'s lambda can't read player input (`Input.GetKey(KeyCode.W)`). Read it on the line before, `var held = Input.GetKey(KeyCode.W);`, and use `held`.
 PCS0550 `Find`'s lambda can't read player input (`Input.GetKey(KeyCode.F)`). Read it on the line before, `var held = Input.GetKey(KeyCode.F);`, and use `held`.

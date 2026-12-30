@@ -1,0 +1,386 @@
+// Code that adds a component to an entity reads and changes it through the World for the rest of its run, before the
+// tick's end gives the entity a row that has it. What it sees is what the entity has once the tick's changes are done:
+// the last value added, and nothing where the code took it away again. added_test.c drives it a tick at a time.
+
+component Shield
+{
+    int power = 1;
+    int boosts;
+    string name;
+    List<int> hits;
+}
+
+component Plain { int n; }          // One the entities have from the start
+component Mark { }
+[TickEnd] component Off { }        // Seen when the tick's changes are done, by the code that adds it too
+[Sparse] component Rare { int worth; }
+component Kid { int n; }
+
+// Worked out from another as it's made, by the function that says so for a spawned one
+component Size { int of; }
+component Weight { int kilos; int scale = 2; }
+
+component Post                      // What the tests act on
+{
+    int which;
+    Entity other;
+}
+
+component Loose { int n; int seen; bool had; }
+
+component Runner { int seen; int later; int last; Entity made; int started; int held; int row; }
+
+singleton Board
+{
+    List<int> failed;               // The numbers of the checks that didn't hold
+    int checks;
+    Entity a;
+    Entity b;
+    Entity runner;
+    Entity made;
+    Entity dead;
+    int step;
+    int othersSaw;                  // What another system saw of what Act added, the same tick
+    int heard;
+    int many;
+    int total;
+}
+
+local singleton Shed { LocalEntity tool; int uses; bool had; bool gone; bool made; }
+component Tool { int uses = 3; }
+component Handle { int grip = 5; }
+
+event Go { }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    board.b = Spawn(Post { which = 2 }, Plain { n = 20 }, Transform { localPosition = float3(10, 0, 0) });
+    board.a = Spawn(Post { which = 1, other = board.b }, Plain { n = 10 });
+    board.runner = Spawn(Runner);
+    for (var i = 0; i < 300; i++) Spawn(Loose { n = i });
+}
+
+[Made] void Weigh(mut Weight weight, Size size) { weight.kilos = size.of * weight.scale; }
+event(EarlySpawned) Weighed(mut Weight weight, Size size) { Weigh(weight, size); }
+
+void Check(mut Board board, int number, bool held)
+{
+    board.checks++;
+    if (!held) board.failed.Add(number);
+}
+
+PlayerID OwnerOf(World world, Entity entity)
+{
+    if (world.TryGet<Owner>(entity, out var owner)) return owner.player;
+    return default;
+}
+
+int PowerOf(World world, Entity entity) { return world.TryGet<Shield>(entity, out var shield) ? shield.power : -1; }
+
+void Boost(int by) given (mut Shield self) { self.power += by; self.boosts++; }
+int Power() given (Shield self) { return self.power; }
+
+void Arm(Entity entity, int power) { entity.Add(Shield { power = power, name = $"arm {power}" }); }
+
+bool Shielded() given (World world, Entity self) { return world.Has<Shield>(self); }
+
+float3 WhereIs(World world, Entity entity)
+{
+    var at = world.LocalToWorld(entity);
+    return float3(at.c3.x, at.c3.y, at.c3.z);
+}
+
+// The same of the object's own entity, of another and of one the run spawned. `from` numbers the checks
+void Act(mut Board board, mut World world, Entity on, int from, bool had)
+{
+    Check(board, from + 0, world.Has<Shield>(on) == had);
+    on.Add(Shield { power = 7, name = "first" });
+    Check(board, from + 1, world.Has<Shield>(on));
+    Check(board, from + 2, world.Get<Shield>(on).power == 7 && world.Get<Shield>(on).name == "first");
+    Check(board, from + 3, world.TryGet<Shield>(on, out var tried) && tried.power == 7);
+    world.Edit<Shield>(on, shield)
+    {
+        shield.power++;
+        shield.name = $"{shield.name} edited";
+        for (var i = 0; i < 20; i++) shield.hits.Add(i);
+    }
+    Check(board, from + 4, world.Get<Shield>(on).power == 8 && world.Get<Shield>(on).hits.count == 20);
+    Boost(3) at Entity<Shield>(on);
+    Check(board, from + 5, Power() at Entity<Shield>(on) == 11 && world.Get<Shield>(on).boosts == 1);
+    Check(board, from + 6, Shielded() at on && PowerOf(world, on) == 11);
+
+    // As an entity that must have one
+    Entity<Shield> typed = Entity<Shield>(on);
+    Check(board, from + 7, world.Exists(typed) && world.Has<Post>(typed) == world.Has<Post>(on));
+    typed.Add(Mark);
+    Check(board, from + 8, world.Has<Mark>(on) && world.Has<Mark>(typed));
+    typed.Remove(Mark);
+    Check(board, from + 9, !world.Has<Mark>(on));
+
+    // A second one replaces the first, as it does when the tick's changes are done
+    on.Add(Shield { power = 40 });
+    Check(board, from + 10, world.Get<Shield>(on).power == 40 && world.Get<Shield>(on).boosts == 0 && world.Get<Shield>(on).hits.count == 0);
+    // A Set, which reads back whole
+    world.Set<Shield>(on, Shield { power = 50, name = "set", hits = [1, 2, 3] });
+    Check(board, from + 11, world.Get<Shield>(on).power == 50 && world.Get<Shield>(on).hits.count == 3);
+
+    // Taken away again: gone, and what is asked of it is asked of none
+    on.Remove(Shield);
+    Check(board, from + 12, !world.Has<Shield>(on) && PowerOf(world, on) == -1 && world.Get<Shield>(on).power == 0);
+    Check(board, from + 13, !world.Exists(typed) && !world.Has<Mark>(typed));
+    typed.Add(Mark);
+    Check(board, from + 14, !world.Has<Mark>(on));
+    world.Edit<Shield>(on, shield) { shield.power = 1000; }
+    // ...and added after that: there
+    Arm(on, 60);
+    Check(board, from + 15, world.Get<Shield>(on).power == 60 && world.Get<Shield>(on).name == "arm 60");
+
+    // One stored beside the entities' rows
+    on.Add(Rare { worth = 6 });
+    world.Edit<Rare>(on, rare) { rare.worth *= 7; }
+    Check(board, from + 16, world.Has<Rare>(on) && world.Get<Rare>(on).worth == 42);
+
+    // One that is [TickEnd]
+    on.Add(Off);
+    Check(board, from + 18, world.Has<Off>(on) == had);
+
+    // One a [Made] function works out as an entity is spawned is what the Add says it is
+    on.Add(Size { of = 4 }, Weight { kilos = 1 });
+    Check(board, from + 17, world.Get<Weight>(on).kilos == 1 && world.Get<Size>(on).of == 4);
+}
+
+[Tick]
+system Play(mut Board board, mut World world, with Main)
+{
+    board.step++;
+    if (board.step == 1)
+    {
+        Act(board, world, board.a, 100, false);
+        Act(board, world, board.b, 200, false);
+        board.made = Spawn(Post { which = 3 }, Kid { n = 1 });
+        Act(board, world, board.made, 300, false);
+        // What it was spawned with, replaced
+        board.made.Add(Kid { n = 2 });
+        world.Edit<Kid>(board.made, kid) { kid.n += 5; }
+        Check(board, 350, world.Get<Kid>(board.made).n == 7);
+        board.dead = Spawn(Post { which = 4 });
+        Send(Go);
+        return;
+    }
+    if (board.step == 2)
+    {
+        // What the rows start with is what the code saw last
+        for (var i = 0; i < 3; i++)
+        {
+            var on = i == 0 ? board.a : i == 1 ? board.b : board.made;
+            Check(board, 400 + i * 10, world.Get<Shield>(on).power == 60 && world.Get<Shield>(on).name == "arm 60");
+            Check(board, 401 + i * 10, world.Get<Rare>(on).worth == 42 && !world.Has<Mark>(on));
+            Check(board, 403 + i * 10, world.Has<Off>(on));
+            on.Remove(Off);
+            Check(board, 402 + i * 10, world.Get<Size>(on).of == 4 && world.Get<Weight>(on).kilos == 1);
+        }
+        Check(board, 430, world.Get<Kid>(board.made).n == 7);
+        // One it has already, replaced: the row's own is as it was until the tick's end, and the code sees the new one
+        Act(board, world, board.a, 500, true);
+        world.Edit<Plain>(board.a, plain) { plain.n++; }
+        board.a.Add(Plain { n = 70 });
+        world.Edit<Plain>(board.a, plain) { plain.n++; }
+        Check(board, 550, world.Get<Plain>(board.a).n == 71);
+        // Taken away and given back: the one given back
+        board.b.Remove(Shield);
+        board.b.Add(Shield { power = 90 });
+        Check(board, 551, world.Get<Shield>(board.b).power == 90);
+        // Destroyed after: what was added is there until the tick's end, as the rest of it is
+        board.dead.Add(Shield { power = 5 });
+        board.dead.Destroy();
+        Check(board, 552, world.Exists(board.dead) && world.Get<Shield>(board.dead).power == 5 && world.Has<Post>(board.dead));
+        // By a function called where there is one, and where there isn't
+        board.made.Remove(Shield);
+        board.made.Add(Shield { power = 1 });
+        board.made.Remove(Shield);
+        Boost(100) at Entity<Shield>(board.made);
+        Check(board, 553, !world.Has<Shield>(board.made));
+        return;
+    }
+    if (board.step == 3)
+    {
+        Check(board, 600, world.Get<Shield>(board.a).power == 60 && world.Get<Plain>(board.a).n == 71);
+        Check(board, 601, world.Get<Shield>(board.b).power == 90 && !world.Has<Shield>(board.made));
+        // One that is gone gets nothing
+        board.dead.Add(Shield { power = 5 });
+        Check(board, 602, !world.Exists(board.dead) && !world.Has<Shield>(board.dead));
+        Entity none = default;
+        none.Add(Shield { power = 5 });
+        Check(board, 603, !world.Has<Shield>(none));
+        // What is recorded through one just added, and one just taken away
+        board.made.Add(Shield { power = 3 });
+        Entity<Shield> shielded = Entity<Shield>(board.made);
+        shielded.Add(Rare { worth = 8 });
+        board.b.SetParent(shielded, false);
+        shielded.SetParent(board.a, false);
+        return;
+    }
+    if (board.step == 4)
+    {
+        Check(board, 700, world.Get<Rare>(board.made).worth == 8 && world.Parent(board.b) == board.made && world.Parent(board.made) == board.a);
+        // A place given to what had none, under one that has one, and moved
+        board.b.SetParent(default, false);
+        Check(board, 701, WhereIs(world, board.made).x == 0);
+        board.made.Add(Transform { localPosition = float3(1, 2, 3) });
+        Check(board, 702, WhereIs(world, board.made).y == 2);
+        world.Edit<Transform>(board.made, transform) { transform.position = float3(4, 5, 6); }
+        Check(board, 703, WhereIs(world, board.made).x == 4 && world.Get<Transform>(board.made).position.z == 6);
+        board.a.Add(Transform { localPosition = float3(100, 0, 0) });
+        Check(board, 704, WhereIs(world, board.made).x == 104 && world.Get<Transform>(board.made).position.x == 104);
+        var under = Spawn(Transform { localPosition = float3(0, 0, 1) });
+        under.SetParent(board.made, false);
+        Check(board, 705, WhereIs(world, under).x == 104 && WhereIs(world, under).z == 7);
+        under.Add(Transform { localPosition = float3(0, 0, 2) });
+        Check(board, 706, WhereIs(world, under).z == 8);
+        return;
+    }
+    if (board.step == 5)
+    {
+        Check(board, 800, WhereIs(world, board.made).x == 104 && WhereIs(world, board.made).y == 5);
+        // Its owner, as a front end gives it and asks for it
+        board.a.Add(Owner { player = PlayerID(1) });
+        Check(board, 801, world.Get<Owner>(board.a).player == PlayerID(1) && OwnerOf(world, board.a) == PlayerID(1));
+        board.a.Remove(Owner);
+        Check(board, 802, !world.Has<Owner>(board.a) && OwnerOf(world, board.a) == default);
+        board.made.Destroy();
+        board.a.Destroy();
+        board.b.Destroy();
+    }
+}
+
+// Another system sees none of it until the tick's changes are done, and a query neither
+[After(Play)]
+[Tick]
+system Others(mut Board board, World world, query (with Shield) shielded, with Main)
+{
+    if (board.step != 1) return;
+    foreach (var row in shielded) board.othersSaw++;
+    if (world.Has<Shield>(board.a) || world.Has<Shield>(board.b) || world.Has<Shield>(board.made)) board.othersSaw++;
+}
+
+// An object's own, in its own run
+[Tick]
+system Own(mut Loose loose, mut World world)
+{
+    if (loose.seen == 0) this.Add(Kid { n = loose.n });
+    loose.had = world.Has<Kid>(this);
+    world.Edit<Kid>(this, kid) { kid.n++; }
+    loose.seen = world.Get<Kid>(this).n;
+}
+
+[After(Own)]
+[Tick]
+system Count(mut Board board, query (Loose loose) all, query (with Kid) kids, with Main)
+{
+    foreach (var row in all) board.total += row.loose.had ? row.loose.seen : 1000000;
+    foreach (var row in kids) board.many++;
+}
+
+// One run that adds to many: each is found, and the ones it left are not
+[Tick]
+system Crowd(mut Board board, mut World world, query (Loose loose) all, with Main)
+{
+    if (board.step != 2) return;
+    foreach (var row in all)
+    {
+        if (row.loose.n % 3 != 0) row.entity.Add(Size { of = row.loose.n });
+        if (row.loose.n % 3 == 1) row.entity.Remove(Size);
+    }
+    foreach (var row in all)
+    {
+        Check(board, 900 + row.loose.n % 3, world.Has<Size>(row.entity) == (row.loose.n % 3 == 2));
+        if (world.TryGet<Size>(row.entity, out var size)) Check(board, 903, size.of == row.loose.n);
+        world.Edit<Size>(row.entity, sized) { sized.of += 1; }
+    }
+    foreach (var row in all) if (row.loose.n % 3 == 2) Check(board, 904, world.Get<Size>(row.entity).of == row.loose.n + 1);
+}
+
+event(Go) Heard(mut Board board, World world)
+{
+    // (The tick's changes so far are done, so it finds what Play added in a row)
+    Check(board, 1000, world.Get<Shield>(board.a).power == 60);
+    board.a.Add(Plain { n = 33 });
+    board.heard = world.Get<Plain>(board.a).n;
+}
+
+// A task's own, up to where it waits, and from there on what the entity has
+async void Work(Entity it, mut Runner runner, mut World world)
+{
+    it.Add(Kid { n = 5 });
+    world.Edit<Kid>(it, kid) { kid.n++; }
+    runner.seen = world.Get<Kid>(it).n;
+    await Wait.Ticks(1);
+    runner.later = world.Get<Kid>(it).n;
+    it.Add(Kid { n = 50 });
+    runner.last = world.Get<Kid>(it).n;
+    runner.made = Spawn(Mark);
+    runner.made.Add(Kid { n = 8 });
+    runner.last += world.Get<Kid>(runner.made).n;
+}
+
+[Tick]
+system Start(mut Runner runner, mut World world)
+{
+    if (runner.started != 0) return;
+    runner.started = 1;
+    Work(this, runner, world);
+    // A task started with what was just added has it from its first step on
+    this.Add(Size { of = 3 });
+    Grow(4) at Entity<Size>(this);
+    runner.started = world.Get<Size>(this).of;
+}
+
+// ...also where the entity has a row with one, and an Edit holds the new one as the task starts
+[After(Start)]
+[Tick]
+system StartHeld(mut Runner runner, mut World world)
+{
+    if (runner.held != 0 || !world.Has<Size>(this) || runner.last == 0) return;
+    this.Add(Size { of = 1 });
+    world.Edit<Size>(this, size)
+    {
+        size.of += 1;
+        Swell(size, 4);
+        runner.held = size.of;
+        size.of += 10;
+    }
+    runner.held = runner.held * 100 + world.Get<Size>(this).of;
+}
+
+[After(StartHeld)]
+[Tick]
+system SeeRow(mut Runner runner, Size size) { if (runner.held != 0 && runner.row == 0) runner.row = size.of; }
+
+async void Grow(int by) given (mut Size self)
+{
+    self.of += by;
+    await Wait.Ticks(2);
+    self.of *= 10;
+}
+
+async void Swell(mut Size size, int by)
+{
+    size.of += by;
+    await Wait.Ticks(2);
+    size.of *= 10;
+}
+
+view Use(mut Shed shed, mut World world)
+{
+    if (shed.made) return;
+    shed.made = true;
+    shed.tool = local Spawn(Tool);
+    shed.tool.Add(Handle { grip = 6 });
+    world.Edit<Handle>(shed.tool, handle) { handle.grip++; }
+    shed.had = world.Has<Handle>(shed.tool);
+    shed.uses = world.Get<Handle>(shed.tool).grip;
+    shed.tool.Remove(Handle);
+    shed.gone = !world.Has<Handle>(shed.tool);
+}

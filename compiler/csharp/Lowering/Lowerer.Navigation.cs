@@ -24,6 +24,8 @@ namespace PurrNet.Cheetah.CSharp
         static bool IsNavigationNavMesh(ITypeSymbol type) =>
             type is INamedTypeSymbol n && n.Name == "NavMesh" && n.ContainingType != null && IsNavigationType(n.ContainingType);
 
+        static bool IsUnityNavMesh(INamedTypeSymbol type) => type?.Name == "NavMesh" && NamespaceEquals(type.ContainingNamespace, "UnityEngine.AI");
+
         static bool IsNavigationPathStatus(ITypeSymbol type) =>
             type is INamedTypeSymbol n && n.Name == "PathStatus" && n.ContainingType != null && IsNavigationType(n.ContainingType);
 
@@ -97,6 +99,10 @@ namespace PurrNet.Cheetah.CSharp
             {
                 return "Navigation.AgentType";
             }
+            if (IsObstacleAvoidanceType(named)) // (Unity.Agents)
+            {
+                return "int";
+            }
             return null;
         }
 
@@ -138,6 +144,16 @@ namespace PurrNet.Cheetah.CSharp
             if (IsNavigationPathStatus(symbol.ContainingType))
             {
                 return "Navigation.PathStatus." + symbol.Name;
+            }
+            // A quality of Unity's (Unity.Agents), and `NavMesh.AllAreas`, are Unity's numbers for them
+            bool unitys = IsUnityNavMesh(symbol.ContainingType);
+            if (symbol is IFieldSymbol { HasConstantValue: true } number && (unitys || IsObstacleAvoidanceType(number.ContainingType)))
+            {
+                return Convert.ToInt32(number.ConstantValue, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
+            }
+            if (unitys && symbol is IPropertySymbol)
+            {
+                return RefuseAt(m, "PCS0510", NavigationWords(symbol.ContainingType, $"`NavMesh.{symbol.Name}`", symbol.Name));
             }
             if (IsNavigationNavMesh(symbol.ContainingType))
             {
@@ -280,6 +296,7 @@ namespace PurrNet.Cheetah.CSharp
             var json = new StringBuilder();
             if (asksForAgents)
                 json.Append(",\n  \"navigation_agents\": true"); // The match's agents walk them (Unity.Agents)
+            json.Append(VelocitiesFacts(path));
             if (groundBy.Count > 0)
                 json.Append(",\n  \"navigation_ground\": [").Append(string.Join(", ", groundBy.Select(BakedFor).Distinct().OrderBy(by => by, StringComparer.Ordinal).Select(by => by == "" ? "null" : Json(by)))).Append("]"); // ...or the ground the code makes, so one that isn't baked is no fault
             if (navigationAsks.Count == 0)

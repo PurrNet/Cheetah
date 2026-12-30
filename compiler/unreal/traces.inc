@@ -206,7 +206,7 @@ static value overlap_call(lowering *l, const expr *call, const str n, const char
     put(l, call->at, "foreach (var %s in UnrealOverlap(%s, %s%s))", one, past ? past : "purrPhysics", is, at);
     put(l, (loc){0}, "{");
     l->depth++;
-    put(l, call->at, "if (%s && %s.Has<" STR_FMT ">(%s)) %s.Add(%s);", several ? text("!%s.Contains(%s)", ignore, one) : text("%s != %s", one, ignore), world(l, false), STR_ARG(found.type->item->of->name), one, its, one);
+    put(l, call->at, "if (%s && %s.Has<%s>(%s)) %s.Add(%s);", several ? text("!%s.Contains(%s)", ignore, one) : text("%s != %s", one, ignore), world(l, false), part_name(found.type->item->of), one, its, one);
     l->depth--;
     put(l, (loc){0}, "}");
     put_change(l, call->at, found, "", text(" = %s", its));

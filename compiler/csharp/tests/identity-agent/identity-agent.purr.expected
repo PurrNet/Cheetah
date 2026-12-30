@@ -45,9 +45,14 @@ component Chaser
     bool waits;
     int turns;
     Navigation.PathStatus how;
+    int rank;
+    int minds;
+    int quality;
     local float shown;
     local float left;
     local int drawn;
+    local int order;
+    local int avoids;
 }
 
 [Tick]
@@ -73,6 +78,20 @@ system Chaser_Ask(mut Chaser chaser, Navigation.Agent agent)
     chaser.how = Navigation.StatusOf(agent);
     chaser.turns = Navigation.CornersOf(agent).count;
     foreach (var corner in Navigation.CornersOf(agent)) chaser.end = corner;
+    chaser.rank = agent.priority;
+    chaser.quality = int(agent.avoidance);
+    switch (int(agent.avoidance))
+    {
+        case 0:
+            chaser.minds = 0;
+            break;
+        case 1:
+            chaser.minds = 1;
+            break;
+        default:
+            chaser.minds = 2;
+            break;
+    }
     chaser.waits = agent.stopped || !agent.enabled || Navigation.Remaining(agent) >= 3.4028235E+38;
 }
 
@@ -92,7 +111,13 @@ system Chaser_Tune(mut Chaser chaser, mut Navigation.Agent agent)
     agent.updateRotation = agent.updatePosition;
     Navigation.SetMask(agent.way, agent.way.mask | (1 << 3));
     Navigation.SetMask(agent.way, agent.way.mask & (~(1 << 4)));
+    Navigation.SetMask(agent.way, agent.way.mask & -1);
     Navigation.SetType(agent.way, "");
+    agent.priority = agent.stopped ? 0 : 60;
+    agent.priority = Math.Clamp(agent.priority + chaser.turns, 0, 99);
+    agent.priority = Math.Clamp(agent.priority - 1, 0, 99);
+    agent.avoidance = Navigation.Avoidance(chaser.quality);
+    if (int(agent.avoidance) != 0) agent.avoidance = Navigation.Avoidance.Low;
     float3 destinationNext = Navigation.NextPosition(agent, this);
     Navigation.SetDestination(agent, this, destinationNext);
     chaser.goes = destinationNext;
@@ -108,6 +133,7 @@ component Den
     bool opens;
     bool sends;
     bool asks;
+    int rank = 150;
     Entity<Navigation.Agent> wolf;
     Entity<Navigation.Agent> sent;
     Entity<Navigation.Agent> asked;
@@ -137,7 +163,7 @@ system Den_Send(Transform transform, mut Den den, mut World world)
 {
     if (!den.sends) return;
     den.sends = false;
-    var made = Spawn(den.wolfPrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity }, ifPresent: Navigation.Agent { speed = 8, stoppingDistance = 1 });
+    var made = Spawn(den.wolfPrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity }, ifPresent: Navigation.Agent { speed = 8, stoppingDistance = 1, priority = 10, avoidance = Navigation.Avoidance.Good });
     den.sent = Entity<Navigation.Agent>(made);
     world.Edit<Navigation.Agent>(den.sent, sent)
     {
@@ -151,6 +177,10 @@ system Den_Send(Transform transform, mut Den den, mut World world)
     world.Edit<Navigation.Agent>(resting, purrNavMeshAgent)
     {
         purrNavMeshAgent.stopped = true;
+    }
+    world.Edit<Navigation.Agent>(resting, purrNavMeshAgent)
+    {
+        purrNavMeshAgent.priority = Math.Clamp(den.rank, 0, 99);
     }
 }
 
@@ -229,6 +259,39 @@ event(Spawned) Lent_Hand(Lent lent, mut World world, with Navigation.Agent)
     }
 }
 
+component Meeting
+{
+    Prefab walkerPrefab;
+    int rank = 50;
+    bool starts;
+    Entity<Navigation.Agent> one;
+    Entity<Navigation.Agent> other;
+}
+
+event(Spawned) Meeting_Lays(with Meeting)
+{
+    Navigation.SetGround(this, Navigation.NavMesh { vertices = [float3(0, 0, -3), float3(0, 0, 3), float3(12, 0, 3), float3(12, 0, -3)], indices = [0, 1, 2, 0, 2, 3] });
+}
+
+[Tick]
+system Meeting_Starts(Transform transform, mut Meeting meeting, mut World world)
+{
+    if (!meeting.starts) return;
+    meeting.starts = false;
+    float3 here = transform.position;
+    float3 there = here + float3(1, 0, 0) * 12;
+    meeting.one = Entity<Navigation.Agent>(Spawn(meeting.walkerPrefab, Transform { localPosition = here, localRotation = quaternion.identity }, ifPresent: Navigation.Agent { priority = Math.Clamp(meeting.rank, 0, 99) }));
+    world.Edit<Navigation.Agent>(meeting.one, one)
+    {
+        Navigation.SetDestination(one, meeting.one, there);
+    }
+    meeting.other = Entity<Navigation.Agent>(Spawn(meeting.walkerPrefab, Transform { localPosition = there, localRotation = quaternion.identity }));
+    world.Edit<Navigation.Agent>(meeting.other, other)
+    {
+        Navigation.SetDestination(other, meeting.other, here);
+    }
+}
+
 component Prey
 {
     float runs;
@@ -289,8 +352,29 @@ system Shepherd_Sends(mut Shepherd shepherd, mut World world)
         {
             dog.speed = 6;
         }
+        world.Edit<Navigation.Agent>(shepherd.dog, dog)
+        {
+            dog.priority = Math.Clamp(shepherd.flock.count, 0, 99);
+        }
+        world.Edit<Navigation.Agent>(shepherd.dog, dog)
+        {
+            dog.avoidance = Navigation.Avoidance(dog.priority < 10 ? 4 : 0);
+        }
     }
     shepherd.was = Navigation.Remaining(world.GetPrevious<Navigation.Agent>(shepherd.dog));
+}
+
+command(int to, int quality) Shepherd_Rank(Shepherd shepherd, mut World world, with ownership)
+{
+    if (!world.Has<Navigation.Agent>(shepherd.dog)) return;
+    world.Edit<Navigation.Agent>(shepherd.dog, dog)
+    {
+        dog.priority = Math.Clamp(to, 0, 99);
+    }
+    world.Edit<Navigation.Agent>(shepherd.dog, dog)
+    {
+        dog.avoidance = Navigation.Avoidance(quality);
+    }
 }
 
 [Tick]

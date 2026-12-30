@@ -33,6 +33,21 @@ PURR_TEST(value_helpers_a_color_with_another_alpha_and_its_rgb)
     purr_world_free(&world);
 }
 
+PURR_TEST(value_helpers_a_part_set_where_a_list_a_map_or_an_array_has_it)
+{
+    purr_world world = {0};
+    purr_world_init(&world, 1.0f / 60.0f);
+    purr_world_tick(&world);
+    PURR_CHECK(same_color(world.Parts.second, (purr_color){2.0f, 1.0f, 0.75f, 1.0f}));
+    PURR_CHECK(same_color(world.Parts.tint, (purr_color){1.0f, 1.0f, 1.0f, 0.5f}));
+    PURR_CHECK(world.Parts.width == -2.0f);
+    PURR_CHECK(same_color(world.Parts.inner, (purr_color){0.25f, 0.5f, 1.5f, 1.0f}));
+    PURR_CHECK(same_color(world.Parts.one, (purr_color){0.25f, 3.0f, 0.75f, 1.0f}));
+    PURR_CHECK(same_rect(world.Parts.rect, (purr_rect){10.0f, 9.0f, 100.0f, 50.0f}));
+    PURR_CHECK(same_color(world.Parts.last, (purr_color){0.0f, 0.0f, 4.0f, 0.0f}));
+    purr_world_free(&world);
+}
+
 PURR_TEST(value_helpers_a_rect_moved_inside_another)
 {
     purr_world world = {0};

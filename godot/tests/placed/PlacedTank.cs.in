@@ -1,0 +1,21 @@
+using Godot;
+using PurrNet.Cheetah;
+using PurrNet.Cheetah.Game.Duel;
+
+// Test-only: tank.gd in C#, a .purr component and more
+[GlobalClass]
+public partial class PlacedTank : DuelPlayer
+{
+    [Export] public int Fuel = 10;
+    [Local] public int Before, Now;
+
+    [Simulate]
+    void Tick()
+    {
+        Fuel -= 1;
+        stats.armor += 0.5f;
+    }
+
+    [OnChanged(nameof(health)), Local]
+    void OnHurt(int old, int now) => (Before, Now) = (old, now);
+}

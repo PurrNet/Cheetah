@@ -1,0 +1,131 @@
+component Boss
+{
+    int Rage = 3;
+}
+
+[Tick]
+system Boss_Tick(mut Boss boss, mut Duel.Player duelPlayer)
+{
+    if (duelPlayer.health < 50) boss.Rage++;
+    Duel.Harden(duelPlayer, 1.0);
+    duelPlayer.stats.inner.small = boss.Rage;
+}
+
+component Hunter
+{
+    Entity<Duel.Player> Target;
+    Entity<Boss> Enemy;
+    List<Entity<Duel.Player>> Others = [];
+    int Left;
+    float Armor;
+    Duel.Team Side;
+}
+
+[Tick]
+system Hunter_Tick(mut Hunter hunter, query (with Duel.Player) everyDuelPlayer, mut World world)
+{
+    if (!world.Has<Duel.Player>(hunter.Target)) return;
+    world.Edit<Duel.Player>(hunter.Target, Target)
+    {
+        Target.health -= 1;
+    }
+    world.Edit<Duel.Player>(hunter.Target, Target)
+    {
+        Target.stats.armor = Target.stats.armor * 2.0;
+    }
+    world.Edit<Duel.Player>(hunter.Target, Target)
+    {
+        Target.points["hits"] = 3;
+    }
+    hunter.Armor = world.Get<Duel.Player>(hunter.Target).stats.armor + world.GetPrevious<Duel.Player>(hunter.Target).stats.armor;
+    hunter.Side = world.Get<Duel.Player>(hunter.Target).team;
+    if (Duel.Alive(world.Get<Duel.Player>(hunter.Target))) hunter.Left++;
+    world.Edit<Duel.Player>(hunter.Target, Target)
+    {
+        Duel.Harden(Target, 1.5);
+    }
+    world.Edit<Duel.Player>(hunter.Target, Target)
+    {
+        Duel.Heal(Target, 2, Duel.Team.Red);
+    }
+    foreach (var other in everyDuelPlayer)
+    {
+        if (other.entity == hunter.Target) continue;
+        world.Edit<Duel.Player>(other.entity, duelPlayer)
+        {
+            duelPlayer.health++;
+        }
+        world.Edit<Duel.Player>(other.entity, duelPlayer)
+        {
+            Duel.Harden(duelPlayer, 1.0);
+        }
+        hunter.Others.Add(other.entity);
+    }
+    foreach (var other in hunter.Others)
+    {
+        if (world.Has<Duel.Player>(other))
+        {
+            world.Edit<Duel.Player>(other, duelPlayer)
+            {
+                duelPlayer.stats.inner.small++;
+            }
+        }
+    }
+    world.Edit<Duel.Player>(hunter.Target, Target)
+    {
+        Hunter_Hurt(Target, 3);
+    }
+    this.Add(Duel.Shield { left = 4.0 });
+    if (hunter.Others.count > 0 && world.Has<Duel.Player>(hunter.Others[0])) hunter.Armor += Duel.Between(world.Get<Duel.Player>(hunter.Target), world.Get<Duel.Player>(hunter.Others[0]), Duel.Stats { armor = 1.0 });
+}
+
+[Tick]
+system Hunter_Own(mut Hunter hunter, mut Duel.Player own)
+{
+    hunter.Left += Duel.Heal(own, 1, Duel.Team.Blue);
+    own.target = hunter.Target;
+}
+
+[Tick]
+system Hunter_Fight(mut Hunter hunter, query (Boss boss) everyBoss, mut World world)
+{
+    if (!world.Has<Boss>(hunter.Enemy)) return;
+    world.Edit<Boss>(hunter.Enemy, Enemy)
+    {
+        Enemy.Rage++;
+    }
+    world.Edit<Duel.Player>(hunter.Enemy, duelPlayer)
+    {
+        duelPlayer.health--;
+    }
+    world.Edit<Duel.Player>(hunter.Enemy, duelPlayer)
+    {
+        Duel.Harden(duelPlayer, 2.0);
+    }
+    if (Duel.Alive(world.Get<Duel.Player>(hunter.Enemy))) hunter.Left--;
+    foreach (var boss in everyBoss)
+    {
+        if (Duel.Alive(world.Get<Duel.Player>(boss.entity)))
+        {
+            world.Edit<Duel.Player>(boss.entity, duelPlayer)
+            {
+                Duel.Heal(duelPlayer, boss.boss.Rage, Duel.Team.Red);
+            }
+        }
+    }
+    if (hunter.Left == 100) Spawn(Boss, Duel.Player { health = 3 }, Hunter, Spin { speed = 2.0 });
+}
+
+[Tick]
+system Hunter_Rest(mut Duel.Player p, Spin s)
+{
+    if (s.speed > 0.0) p.seen.Clear();
+}
+
+scene Main { }
+
+void Hunter_Hurt(mut Duel.Player p, int by)
+{
+    p.health -= by;
+    Duel.Harden(p, by);
+}

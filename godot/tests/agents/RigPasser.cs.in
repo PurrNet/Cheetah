@@ -1,0 +1,43 @@
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+// passer.gd in C#: goes straight to a place by the velocity its agent hands back, over nothing it could walk
+public partial class RigPasser : SimulatedIdentity
+{
+    [Export] public Vector3 To;
+    [Export] public float Speed = 3f;
+    public int Ticks;
+    public float Step;
+    public Vector3 Wanted;
+    public int Late;
+    public List<Vector3> Trail = new List<Vector3>();
+
+    PurrNavigationAgent3D agent;
+
+    public override void _Ready() => agent = GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
+
+    public Godot.Collections.Array Listed(string name)
+    {
+        var all = new Godot.Collections.Array();
+        foreach (var one in Trail) all.Add(one);
+        return all;
+    }
+
+    [Simulate]
+    void Pass()
+    {
+        Ticks++;
+        Step = Match.DeltaTime;
+        Wanted = (To - Position).LimitLength(Mathf.Min(Speed, Ticks * 0.1f));
+        agent.Velocity = Wanted;
+    }
+
+    [On<Events.VelocityComputed>]
+    void Safe(Events.VelocityComputed e)
+    {
+        if (!agent.AvoidanceEnabled && e.SafeVelocity != Wanted) Late++;
+        Position += e.SafeVelocity * Step;
+        Trail.Add(Position);
+    }
+}

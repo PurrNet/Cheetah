@@ -4,6 +4,7 @@
 // (nav-agent.ts).
 
 import type { SimulatedHost } from "./authoring.js";
+import { ObstacleAvoidanceType } from "./avoidance.js";
 import { PurrError } from "./errors.js";
 import { Quat, Vec3 } from "./math.js";
 import { PurrNavMeshAgent } from "./nav-agent.js";
@@ -26,8 +27,9 @@ interface Walker {
 }
 interface Row {
     readonly way: Walker; readonly speed: number; readonly angularSpeed: number; readonly acceleration: number; readonly stoppingDistance: number;
-    readonly autoBraking: boolean; readonly baseOffset: number; readonly radius: number; readonly height: number; readonly updatePosition: boolean;
-    readonly updateRotation: boolean; readonly stopped: boolean; readonly enabled: boolean; readonly velocity: Vec3; readonly desired: Vec3;
+    readonly autoBraking: boolean; readonly baseOffset: number; readonly radius: number; readonly height: number;
+    readonly avoidance: ObstacleAvoidanceType; readonly priority: number; readonly updatePosition: boolean; readonly updateRotation: boolean;
+    readonly stopped: boolean; readonly enabled: boolean; readonly velocity: Vec3; readonly desired: Vec3;
 }
 
 /** The largest f32: how far it is to where no way leads. */
@@ -85,6 +87,8 @@ const READS: Readonly<Record<string, readonly [(row: Row, agent: PageAgent) => u
     radius: [row => row.radius, 0.5],
     height: [row => row.height, 2],
     areaMask: [row => row.way.mask, -1],
+    obstacleAvoidanceType: [row => row.avoidance, ObstacleAvoidanceType.HighQualityObstacleAvoidance],
+    avoidancePriority: [row => row.priority, 50],
     updatePosition: [row => row.updatePosition, true],
     updateRotation: [row => row.updateRotation, true],
     enabled: [row => row.enabled, false],

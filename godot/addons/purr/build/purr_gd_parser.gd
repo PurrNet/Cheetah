@@ -169,7 +169,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 			_error(t, "PGD0033", "Unexpected `%s`." % t.text)
 			return c
 	if c.name == "":
-		c.name = _pascal(file.get_file().get_basename())
+		c.name = PurrSchema.class_of_file(file)
 		if not c.name.is_valid_ascii_identifier():
 			_error({"line": c.extends_line}, "PGD0035", ("This script has no `class_name`, and its file's name, `%s`, can't be one in a simulated script. "
 				+ "Give it a `class_name` with only the letters a to z, digits and `_`, e.g. `class_name Player`.") % file.get_file())
@@ -455,13 +455,6 @@ static func _worker_ref(source: String, kind: String, at: int, line: int, col: i
 		end += 1
 	return {"kind": kind, "line": line, "col": col, "names": names if plain else PackedStringArray(),
 		"text": source.substr(at, end - at).strip_edges()}
-
-
-static func _pascal(s: String) -> String:
-	var out := ""
-	for part in s.replace("-", "_").split("_", false):
-		out += part.substr(0, 1).to_upper() + part.substr(1)
-	return out
 
 
 ## The first only: what follows a line the parser couldn't read would be guesses
@@ -858,6 +851,11 @@ static func read_header(source: String) -> Dictionary:
 	return h
 
 
+## Under this, `known` has the components of the project's .purr files by each name a script has for one, `Duel.Player`
+## and Godot's own `DuelPlayer`: the match's name for it
+const COMPONENTS := "purr components"
+
+
 ## A text's tokens, which nobody writes to: `known`'s where it has them, kept there otherwise. A text that can't be read
 ## isn't kept, as each reader says what is wrong with it.
 func read(source: String, known: Dictionary) -> Array:
@@ -865,8 +863,36 @@ func read(source: String, known: Dictionary) -> Array:
 		return known[source]
 	var toks := _tokens(source)
 	if errors.is_empty():
+		if known.has(COMPONENTS):
+			toks = _components_named(toks, known[COMPONENTS])
 		known[source] = toks
 	return toks
+
+
+# With the name of a .purr component as one name, the match's: a class like the scripts' own from here on
+static func _components_named(toks: Array, names: Dictionary) -> Array:
+	var starts := {}   # what one starts with: how many names the longest has
+	for name: String in names:
+		var parts := name.split(".")
+		starts[parts[0]] = maxi(starts.get(parts[0], 0), parts.size())
+	var out := []
+	var i := 0
+	while i < toks.size():
+		var t: Dictionary = toks[i]
+		var found := 0
+		if t.k == "ident" and starts.has(t.text) and (out.is_empty() or out[-1].text != "."):
+			var whole: String = t.text
+			for n in range(1, starts[t.text] + 1):
+				if n > 1:
+					if i + 2 * n - 2 >= toks.size() or toks[i + 2 * n - 3].text != "." or toks[i + 2 * n - 2].k != "ident":
+						break
+					whole += "." + toks[i + 2 * n - 2].text
+				if names.has(whole):
+					found = 2 * n - 1
+					t = t.merged({"text": names[whole], "end": toks[i + found - 1].end}, true)
+		out.append(t)
+		i += maxi(found, 1)
+	return out
 
 
 # Whether the character at `at` has a `\` of its own before it
@@ -1794,7 +1820,7 @@ func _type_named() -> Dictionary:
 		return _postfix()
 	var type := _type_written()
 	var made := {"k": "name", "id": type, "line": t.line, "col": t.col}
-	if "." in type and not "[" in type:   # as an expression has it
+	if "." in type and not "[" in type and t.text != type:   # as an expression has it (a .purr component's is one name)
 		var names := type.split(".")
 		made = {"k": "name", "id": names[0], "line": t.line, "col": t.col}
 		for name in names.slice(1):
@@ -1818,6 +1844,11 @@ func _postfix() -> Dictionary:
 		elif _is(t, "."):
 			_i += 1
 			var name := _expect_ident()
+			var whose := e
+			while whose.k == "paren":
+				whose = whose.e
+			if whose.k == "binary" and whose.op == "as":
+				whose.asked = true   # `(body as Player).hp`: a member of it at once, so it's one by the script's word
 			e = {"k": "attr", "obj": e, "name": name.text, "line": name.line, "col": name.col}
 		elif _is(t, "["):
 			_i += 1

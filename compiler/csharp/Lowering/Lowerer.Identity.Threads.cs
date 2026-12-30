@@ -64,6 +64,9 @@ namespace PurrNet.Cheetah.CSharp
         // entity, and what it reads of Health reaches code that ...", "..., and calls Aim, which reads Health ...".
         string ReadsKeep(Held held) => "it edits *through its World*reads *" + InSchedule(held);
 
+        // ...and for one that changes a component it may have just added
+        string AddedKeeps(Held held) => "it edits *" + InSchedule(held) + "*through its World*components it has just added";
+
         // A component as the schedule names it for the method being written: by its own name in the method's namespace
         string InSchedule(Held held)
         {
@@ -103,7 +106,7 @@ namespace PurrNet.Cheetah.CSharp
                 found.Add(QualifiedMethod(method));
                 return found;
             }
-            foreach (var entry in facts.Values.Where(f => f.Entry && Has(f.Method, "Simulate")).ToList())
+            foreach (var entry in facts.Values.Where(f => f.Entry && RunsAsTick(f.Method)).ToList())
                 if (Reaches(entry, method, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default)))
                     found.AddRange(Regions(entry.Method)?.Select(r => QualifiedIn(entry.Method, r.Root)) ?? new[] { QualifiedMethod(entry.Method) });
             found.Sort(StringComparer.Ordinal);

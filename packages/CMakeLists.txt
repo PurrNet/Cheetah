@@ -84,13 +84,26 @@ target_include_directories(purr_navigation_baked PRIVATE "${PROJECT_SOURCE_DIR}/
 add_test(NAME purr_navigation_baked COMMAND purr_navigation_baked)
 # ...and who walks them by itself, on what was baked, on ground that moves and on what code made
 purr_add_game(purr_navigation_agent SOURCES navigation/test/agent.purr navigation/test/levels.purrbake NAME agent
-    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/agent.purr navigation/follower.purr Geometry geometry/geometry.purr
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr Geometry geometry/geometry.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/agent_test.c)
 target_include_directories(purr_navigation_agent PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_navigation_agent COMMAND purr_navigation_agent)
+# ...going around each other, with followers and avoiders
+purr_add_game(purr_navigation_avoid SOURCES navigation/test/avoid.purr NAME avoid
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/avoid_test.c)
+target_include_directories(purr_navigation_avoid PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+if(TARGET purr_platform)
+    # A crowd on the tick's threads
+    target_compile_definitions(purr_navigation_avoid PRIVATE NAVIGATION_TEST_JOBS)
+    target_link_libraries(purr_navigation_avoid PRIVATE purr_platform)
+endif()
+add_test(NAME purr_navigation_avoid COMMAND purr_navigation_avoid)
+# (Its crowds are quick, but not under a sanitizer)
+set_tests_properties(purr_navigation_avoid PROPERTIES TIMEOUT 300)
 # ...in a game with bodies, which are their objects' places
 purr_add_game(purr_navigation_agent_bodies SOURCES box3d/bridge.c navigation/test/agent_bodies.purr NAME agent_bodies
-    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/agent.purr Geometry geometry/geometry.purr
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr Geometry geometry/geometry.purr
         Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/agent_bodies_test.c)
 target_include_directories(purr_navigation_agent_bodies PRIVATE "${PROJECT_SOURCE_DIR}/tests")
@@ -1325,9 +1338,10 @@ foreach(dimension 2 3)
     target_link_libraries(purr_box${dimension}d_unity_made_csharp PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_made_csharp COMMAND purr_box${dimension}d_unity_made_csharp)
 endforeach()
-# ...and two more of Unity's C#: one that reads and calls an object it has just spawned (compiler/csharp/tests/
-# identity-made-uses), and one whose prefabs are held by a body, a collider or an agent of theirs (identity-part-prefabs)
-foreach(made made_uses part_prefabs)
+# ...and three more of Unity's C#: one that reads and calls an object it has just spawned (compiler/csharp/tests/
+# identity-made-uses), one that does so with a component it has just added (identity-added-uses), and one whose prefabs
+# are held by a body, a collider or an agent of theirs (identity-part-prefabs)
+foreach(made made_uses added_uses part_prefabs)
     string(REPLACE "_" "-" made_csharp "identity-${made}")
     set(made_from "${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${made_csharp}")
     set(made_to "${CMAKE_CURRENT_BINARY_DIR}/unity_made_csharp/${made}")
@@ -1339,7 +1353,7 @@ foreach(made made_uses part_prefabs)
         NAME game
         PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr"
             Box2D box2d/box2d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box2D.purr"
-            Navigation navigation/navigation.purr navigation/walker.purr navigation/agent.purr Geometry geometry/geometry.purr
+            Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr Geometry geometry/geometry.purr
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_${made}_test.c)
     target_include_directories(purr_unity_${made} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_link_libraries(purr_unity_${made} PRIVATE purr_box3d purr_box2d)

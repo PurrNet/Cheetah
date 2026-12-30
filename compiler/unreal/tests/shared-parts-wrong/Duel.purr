@@ -1,0 +1,22 @@
+namespace Duel;
+
+component Player
+{
+    int health = 100;
+    List<List<int>> rows;
+    bool isActive;
+    int Health;
+    local float glow;
+
+    bool Alive() { return health > 0; }
+}
+
+component Functions { int x; }
+
+void Hurt(mut Player player, int by) { player.health -= by; }
+
+Player Fresh() { return Player { health = 3 }; }
+
+void Made(out Player player) { player = default; }
+
+struct Two { int one; int One; }

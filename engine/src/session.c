@@ -3914,7 +3914,9 @@ static uint8_t copies_for(const uint32_t lost, const uint32_t sent)
 // time, ticks go in as many datagrams as their share lost takes; and in more
 // at once where what's lost of the last LOSS_SOON or fewer (but for the last
 // CLIENT's, which may come yet) already takes more, as when a network turns
-// bad. Whatever a peer says, that's between FRAME_COPIES and FRAME_COPIES_MOST.
+// bad. One lost alone says nothing of how many are, and the ticks it had are in
+// another one too, so it changes nothing. Whatever a peer says, that's between
+// FRAME_COPIES and FRAME_COPIES_MOST.
 static const said_mark *find_said_mark(const connection *c, const uint16_t echo)
 {
     if (!c->said_marks) return NULL;
@@ -3954,7 +3956,7 @@ static void servers_read(connection *c, const uint16_t echo, const uint8_t read)
         c->loss_counted = true;
         if (c->frame_copies <= FRAME_COPIES) c->copies_most = 0; // Counted, and none to speak of lost (chunk_copies_for)
     }
-    const uint8_t soon = copies_for(c->soon_lost, LOSS_SOON);
+    const uint8_t soon = c->soon_lost > 1u ? copies_for(c->soon_lost, LOSS_SOON) : (uint8_t)FRAME_COPIES;
     if (soon > c->frame_copies) c->frame_copies = soon;
     if (c->soon_sent >= LOSS_SOON) c->soon_sent = c->soon_lost = 0;
 }

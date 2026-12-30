@@ -13,8 +13,8 @@ import {
 import { AGENT_COMPONENT } from "./agents.js";
 import { Families, isNull, type Declared, type Runs } from "./families.js";
 import {
-    ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
-    articled, CARRIED, docOf, PACKAGE, FunctionNames, problemAt, purrType, purrWord, sameType, schemaName, spoken,
+    ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
+    articled, CARRIED, docOf, isEnum, OWN_ENUMS, ownEnumNamed, PACKAGE, FunctionNames, problemAt, purrType, purrWord, sameType, schemaName, spoken,
     AGENT, holdsText, holdsPart, WHEEL,
     type MethodKind, type PType, type Problem, type SimTreeNode, type SimClass, type SimEntity, type SimEntitySlot, type SimPlain, type SimStruct,
     type SimField, type SimMethod, type SimParam,
@@ -30,7 +30,7 @@ const reservedType = (name: string) => BUILTIN.has(name) || ENGINE.has(name) || 
 
 /** What a struct declared in TypeScript holds: values, references, containers and other structs. */
 const STRUCT_HOLDS: readonly string[] = ["float", "int", "bool", "vec2", "vec3", "int3", "quat", "player", "enum", "text", "list", "map", "set",
-                                        "entity", "defined", "struct", "shared"];
+                                        "entity", "defined", "struct", "shared", ...Object.keys(OWN_ENUMS)];
 
 /** What an input's field can be marked, as Purr writes it, and what a late player's guessed input does with it. */
 const GUESSES: ReadonlyMap<string, { readonly purr: NonNullable<SimField["guess"]>; readonly does: string }> = new Map([
@@ -43,7 +43,7 @@ const GUESSES: ReadonlyMap<string, { readonly purr: NonNullable<SimField["guess"
 const ADDS_UP: ReadonlySet<string> = new Set(["float", "int", "bool", "vec2", "vec3", "int3"]);
 
 /** Where @purrnet/cheetah's own declarations are: what a name of the game's code is checked against. */
-const OWN_FILE = /[\\/]cheetah[\\/](?:dist|src)[\\/](authoring|types|math|physics3d|physics2d|simulation|geometry|chunks|behavior-trees|animator|visibility|navigation|nav-agent)\.(?:d\.ts|ts)$/;
+const OWN_FILE = /[\\/]cheetah[\\/](?:dist|src)[\\/](authoring|types|math|physics3d|physics2d|simulation|geometry|chunks|behavior-trees|animator|visibility|navigation|nav-agent|avoidance)\.(?:d\.ts|ts)$/;
 
 /** Whether `node` is in a file of the game's own. */
 function isGames(node: ts.Node): boolean {
@@ -2068,7 +2068,8 @@ export class Classes {
             const symbol = this.checker.getSymbolAtLocation(node.typeName);
             const shared = this.shared.types.get(this.shared.name(this.checker, symbol));
             if (shared) return shared;
-            const own = ownName(this.checker, symbol);
+            const own = ownName(this.checker, symbol), named = ownEnumNamed(own);
+            if (named) return named;
             switch (own) {
             case "f32": return FLOAT;
             case "i32": return INT;
@@ -2082,7 +2083,6 @@ export class Classes {
             case "Geometry.Mesh": return GEO_MESH;
             case "Geometry.Bounds": return GEO_BOUNDS;
             case "Navigation.NavMesh": return NAV_MESH;
-            case "PathStatus": case "NavPathStatus": case "Navigation.PathStatus": return NAV_PATH_STATUS;
             case "Navigation.Path": return NAV_PATH;
             case "Navigation.Hit": return NAV_HIT;
             case "Navigation.NearestPoint": return NAV_NEAREST;
@@ -2091,7 +2091,6 @@ export class Classes {
             case "Chunk": case "Chunks.Loading": case "Chunks.Unloading": return CHUNK;
             case "Audience": return AUDIENCE;
             case "VisibilityGroup": return VISIBILITY_GROUP;
-            case "BehaviorStatus": return BEHAVIOR_STATUS;
             case "PurrAnimator": this.usesAnimator = true; return ANIMATOR;
             case "AnimatorStateInfo": this.usesAnimator = true; return ANIM_STATE_INFO;
             case "AnimatorTransitionInfo": this.usesAnimator = true; return ANIM_TRANSITION_INFO;
@@ -2205,7 +2204,8 @@ export class Classes {
         if (own === "Geometry.Mesh") return GEO_MESH;
         if (own === "Geometry.Bounds") return GEO_BOUNDS;
         if (own === "Navigation.NavMesh") return NAV_MESH;
-        if (own === "PathStatus" || own === "NavPathStatus" || own === "Navigation.PathStatus") return NAV_PATH_STATUS;
+        const named = ownEnumNamed(own);
+        if (named) return named;
         if (own === "Navigation.Path") return NAV_PATH;
         if (own === "Navigation.Hit") return NAV_HIT;
         if (own === "Navigation.NearestPoint") return NAV_NEAREST;
@@ -2214,7 +2214,6 @@ export class Classes {
         if (own === "Chunk") return CHUNK;
         if (own === "Audience") return AUDIENCE;
         if (own === "VisibilityGroup") return VISIBILITY_GROUP;
-        if (own === "BehaviorStatus") return BEHAVIOR_STATUS;
         const cls = this.classOf(type.getSymbol());
         if (cls) return typeOfClass(cls);
         if (type.flags & ts.TypeFlags.Null) {
@@ -2251,7 +2250,7 @@ export class Classes {
     }
 
     private isKey(type: PType): boolean {
-        return ["int", "enum", "text", "player", "entity", "defined"].includes(type.k) || (type.k === "shared" && this.shared.enums.has(type.name));
+        return isEnum(type) || ["int", "text", "player", "entity", "defined"].includes(type.k) || (type.k === "shared" && this.shared.enums.has(type.name));
     }
 
     /** A Map<K, V>: K is an i32, enum, string, PlayerID or entity. V is a value or list. */
@@ -3114,7 +3113,7 @@ function typeOfClass(cls: SimClass): PType {
 function notWorkerValue(type: PType, shared: Shared, asked = new Set<SimStruct>()): string | null {
     switch (type.k) {
     case "float": case "int": case "bool": case "vec2": case "vec3": case "int3": case "quat": case "player": case "enum":
-    case "text":
+    case "text": case "navPathStatus": case "navAvoidance": case "behaviorStatus":
         return null;
     case "shared":
         return shared.components.has(type.name)

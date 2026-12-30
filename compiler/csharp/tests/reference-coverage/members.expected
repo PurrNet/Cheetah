@@ -173,17 +173,19 @@ PurrJoint: 7 members, 50 cases
 PurrMeshCollider: 0 members, 0 cases
   enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
-PurrNavMeshAgent: 16 members, 207 cases
+PurrNavMeshAgent: 18 members, 219 cases
   acceleration: 17
   angularSpeed: 17
-  areaMask: 4
+  areaMask: 6
   autoBraking: 12
+  avoidancePriority: 6
   baseOffset: 17
   destination: 8
   enabled: 12
   height: 17
   isStopped: 12
   nextPosition: 8
+  obstacleAvoidanceType: 4
   radius: 17
   speed: 17
   stoppingDistance: 17

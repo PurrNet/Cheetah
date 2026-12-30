@@ -3,9 +3,9 @@ using UnityEngine;
 
 // What of Unity's joints a simulated class's code is refused, each with what to write instead
 // (Lowerer.Unity.Physics.Joints.Code.cs): a joint the Inspector may name, TryGetComponent, the kind the code doesn't
-// make yet, a line that sets a joint made this tick after another line, the members the simulation has nothing for, a
-// joint set inside a larger expression (a PurrConfigurableJoint's drive's target too), a delayed Destroy and a joint
-// made as an object, and a part of a joint's value the simulation never acts on, set to what would act in Unity
+// make yet, the members the simulation has nothing for, a joint set inside a larger expression (a
+// PurrConfigurableJoint's drive's target too), a delayed Destroy and a joint made as an object, and a part of a joint's
+// value the simulation never acts on, set to what would act in Unity
 public class Joins : SimulatedIdentity
 {
     public PurrHingeJoint shown; // expect: PCS0533
@@ -21,15 +21,6 @@ public class Joins : SimulatedIdentity
     void Kinds()
     {
         gameObject.AddComponent<PurrConfigurableJoint>(); // expect: PCS0533
-    }
-
-    [Simulate]
-    void Makes()
-    {
-        var joint = gameObject.AddComponent<PurrHingeJoint>();
-        joint.useMotor = true;
-        speed = 1;
-        joint.axis = Vector3.up; // expect: PCS0533
     }
 
     [Simulate]

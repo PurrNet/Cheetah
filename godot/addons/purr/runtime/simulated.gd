@@ -430,9 +430,7 @@ static func _worker_plan(script: Script, method: StringName) -> Array:
 	var returns := {}
 	var at := script
 	while at != null:
-		var cname := at.get_global_name()
-		if cname == &"":
-			cname = at.resource_path.get_file().get_basename().to_pascal_case()
+		var cname := PurrSchema.class_of(at)
 		names.append("%s_%s" % [cname, method])
 		if returns.is_empty():
 			for m in at.get_script_method_list():

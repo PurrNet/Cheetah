@@ -1,0 +1,8 @@
+// Two that walk at each other
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, -50) }, Box3D.Box { size = float3(4000, 4000, 100) });
+    for (var i = -1; i < 2; i += 2)
+        Spawn(ASimulatedActor, AZombie { Way = i }, UPurrCharacterMovement { bUseRVOAvoidance = true }, Transform { localPosition = float3(-500 * i, 0, 91) }, Box3D.Body { type = Box3D.BodyType.Kinematic },
+            Box3D.Target, Box3D.Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) });
+}

@@ -404,6 +404,50 @@ void Seeker_Found(mut Seeker seeker, World world)
     seeker.kept = world.Get<Health>(found).hp;
 }
 
+// What the code has just given an object, that has it from there on: by a name, by the object, and as a method gives it
+[Tick] system Seeker_Adds(mut Seeker seeker, mut World world, with Changes)
+{
+    if (!world.Has<Health>(seeker.target)) return;
+    seeker.target.Add(Armor);
+    var armor = Entity<Armor>(seeker.target);
+    seeker.read += world.Get<Armor>(armor).value + world.Get<Armor>(seeker.target).value;
+    world.Edit<Armor>(armor, found) { found.value += 1; }
+    seeker.read += world.Get<Armor>(Seeker_Arms(seeker, world)).value;
+}
+
+Entity<Armor> Seeker_Arms(Seeker seeker, World world)
+{
+    if (world.Has<Armor>(seeker.target)) return Entity<Armor>(seeker.target);
+    seeker.target.Add(Armor);
+    return Entity<Armor>(seeker.target);
+}
+
+// ...where it had none, by a method that adds it, and by one that adds it where there is none
+[Tick] system Seeker_Ensures(mut Seeker seeker, World world, with Changes)
+{
+    if (!world.Has<Health>(seeker.target) || !world.Has<Health>(seeker.spare) || !world.Has<Health>(seeker.plain)) return;
+    if (!world.Has<Armor>(seeker.target)) seeker.target.Add(Armor);
+    seeker.read += world.Get<Armor>(seeker.target).value;
+    Seeker_Arm(seeker.spare);
+    seeker.read += world.Get<Armor>(seeker.spare).value;
+    Seeker_ArmBare(seeker.plain, world);
+    seeker.read += world.Get<Armor>(seeker.plain).value;
+}
+
+void Seeker_Arm(Entity who) { who.Add(Armor); }
+
+void Seeker_ArmBare(Entity who, World world) { if (!world.Has<Armor>(who)) who.Add(Armor); }
+
+// ...and one that adds it on some of its ways only, which is said
+[Tick] system Seeker_Some(mut Seeker seeker, World world, with Watching)
+{
+    if (!world.Has<Health>(seeker.target)) return;
+    Seeker_ArmSome(seeker, seeker.target);
+    seeker.read = world.Get<Armor>(seeker.target).value;
+}
+
+void Seeker_ArmSome(Seeker seeker, Entity who) { if (seeker.read > 1000) who.Add(Armor); }
+
 // A new object given a value of a component its prefab has, and one whose prefab has none
 prefab Stocked { Health { hp = 5 }; }
 

@@ -1,6 +1,6 @@
 ## A project's languages (MODE=lower, in the demo's project, whose simulation is GDScript): simulated C# beside it is
 ## said, naming both sets of files, and not left out quietly; .purr libraries get bindings for each language the project
-## has; what's said where purr-cs isn't beside purr; and the runner of a script's run whose build failed stays quiet.
+## has, and their components' nodes are in the simulation's; what's said where purr-cs isn't beside purr; and the runner of a script's run whose build failed stays quiet.
 extends SceneTree
 
 var _failed := 0
@@ -60,11 +60,24 @@ func _mixed() -> void:
 func _bindings() -> void:
 	var build := PurrBuild.new()
 	var bindings: Dictionary = build._bindings()
-	_check("a GDScript project's libraries get GDScript bindings alone", bindings.gd and not bindings.cs, str(bindings))
+	_check("a GDScript project's libraries get GDScript bindings alone", bindings.gd and not bindings.cs and not bindings.nodes, str(bindings))
 	# A C# HUD over the GDScript simulation (astra's ctf): the .NET project's C# reaches the libraries too
 	_put("res://Mixed.csproj", "<Project Sdk=\"Godot.NET.Sdk/4.7.2\" />\n")
 	bindings = build._bindings()
 	_check("a .NET project with GDScript of its own gets both bindings", bindings.gd and bindings.cs, str(bindings))
+	_check("...and its .purr components' nodes are GDScript, as its simulation is", not bindings.nodes, str(bindings))
+	bindings = build._bindings({"gd": PackedStringArray(), "cs": PackedStringArray()})
+	_check("a .NET project with no simulated GDScript has them in C#", bindings.nodes and bindings.cs, str(bindings))
+	# What purr wrote for them is no simulated script of the project's: alone it would make any project a C# one
+	var folder := ProjectSettings.globalize_path(PurrSchema.NODES)
+	DirAccess.make_dir_recursive_absolute(folder.path_join("Duel"))
+	_put(PurrSchema.NODES.path_join("Duel/DuelPlayer.cs"), "using Godot;\nusing PurrNet.Cheetah;\npublic partial class DuelPlayer : SimulatedComponent { }\n")
+	var found := build.simulated_languages()
+	_check("a node purr wrote isn't the project's simulated C#", found.cs.is_empty() and "res://player.gd" in found.gd, str(found))
+	DirAccess.remove_absolute(folder.path_join("Duel/DuelPlayer.cs"))
+	DirAccess.remove_absolute(folder.path_join("Duel"))
+	if DirAccess.get_files_at(PurrSchema.NODES).is_empty() and DirAccess.get_directories_at(PurrSchema.NODES).is_empty():
+		DirAccess.remove_absolute(folder)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://Mixed.csproj"))
 
 
