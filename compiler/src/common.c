@@ -965,18 +965,12 @@ static void note_as_is(const char *text)
     else say_note_under(text);
 }
 
-#define CHEETAHS_OWN "That's a mistake of Cheetah's, not yours: "
-
-// `message`, purrc's of Purr that isn't right, where a front end wrote it: said as the front end's mistake. What the
+// `message`, purrc's of Purr that isn't right, where a front end wrote it: said as a line it didn't expect. What the
 // Purr is and what's wrong with it is for the report, and the developer's line is where to go around it.
 static void front_ends_mistake(const loc at, const char *message)
 {
-    const bool theirs = lowered_entry_at(at) != NULL;
-    const bool said_now = said_of_line(at, theirs
-        ? "PUR0002: Cheetah made this line into Purr that doesn't compile. " CHEETAHS_OWN
-          "write the line another way for now, and report it with what's below"
-        : "PUR0002: Cheetah wrote Purr here that doesn't compile, for no one line of the game's. " CHEETAHS_OWN
-          "undo the last change for now, and report it with what's below", false);
+    const bool said_now = said_of_line(at, "PUR0002: Unexpected line: it doesn't compile for the match. "
+        "Write it another way, and please report it with the text below.", false);
     if (said_now) {
         const source *src = diag_source(at.file);
         const char *p = src->text, *stop = p ? p + src->len : p;
@@ -1001,8 +995,8 @@ int diag_lost_lines(const int file)
         const char *next = end ? end + 1 : stop;
         if (str_eq_c(line_of(p, stop), DIAG_LOST)) {
             const loc at = {line, 1, file};
-            said_of_line(at, "PUR0001: this isn't in the match: Cheetah left it out, and doesn't say why. " CHEETAHS_OWN
-                             "write it another way for now, and report it with the line", true);
+            said_of_line(at, "PUR0001: Unexpected line: it can't go in the match as it's written. "
+                             "Write it another way, and please report it with this line.", true);
             lost++;
         }
         p = next;

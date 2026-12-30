@@ -37,7 +37,7 @@ void CheckLostNodes(UWorld* World)
 		Way.Say(Node, Name, TEXT("1"));
 		return Node;
 	};
-	auto Lost = [](const UEdGraphNode* Node) { return Node->bHasCompilerMessage && Node->ErrorType == EMessageSeverity::Error && Node->ErrorMsg.Contains(TEXT("isn't in the match: Cheetah left it out")); };
+	auto Lost = [](const UEdGraphNode* Node) { return Node->bHasCompilerMessage && Node->ErrorType == EMessageSeverity::Error && Node->ErrorMsg.Contains(TEXT("PUR0001: Unexpected line: it can't go in the match")); };
 
 	// A Sequence writes no line of its own, which is no mistake
 	UEdGraphNode* Tick = Way.Event(TEXT("SimulatedTick"));

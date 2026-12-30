@@ -354,7 +354,7 @@ bool FPurrBlueprints::Say(const FPurrSaid& Said) const
 		Why.Text = Own;
 		Why.Notes.Reset();
 	}
-	else if (Said.Code == TEXT("PUR0001") || Said.Code == TEXT("PUR0002")) // Cheetah's own mistake (compiler/src/common.c)
+	else if (Said.Code == TEXT("PUR0001") || Said.Code == TEXT("PUR0002")) // One to report (compiler/src/common.c)
 	{
 		if (const FString Is = Said.Source.TrimStartAndEnd(); !Is.IsEmpty() && Is != FPurrGraphWriter::LeftOut)
 		{

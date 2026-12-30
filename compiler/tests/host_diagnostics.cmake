@@ -64,7 +64,7 @@ expect(named out/game.purr
 # A statement the front end gave no Purr, no error and no reason for, which it marks `//purr:lost`: an error at the
 # developer's line, whichever front end it was, and nothing is said of what only echoes it (the `z` under it)
 expect(lost out/game.purr
-    "Scripts/Ball.cs(8,9): error: PUR0001: this isn't in the match: Cheetah left it out, and doesn't say why. That's a mistake of Cheetah's, not yours: write it another way for now, and report it with the line"
+    "Scripts/Ball.cs(8,9): error: PUR0001: Unexpected line: it can't go in the match as it's written. Write it another way, and please report it with this line."
     "Scripts/Ball.cs(9,22): error: PUR0001: "
     "Scripts/Ball.cs(10,13): error: PUR0001: " # Two of one line are two
     "Scripts/Ball.cs(10,22): error: PUR0001: ")
@@ -76,15 +76,15 @@ if(NOT count EQUAL 4)
 ${said}")
 endif()
 # ...and where the front end wrote no map of its lines, at the Purr's
-expect(unmapped out/game.purr "game.purr:6:1: error: PUR0001: this isn't in the match")
+expect(unmapped out/game.purr "game.purr:6:1: error: PUR0001: Unexpected line: it can't go in the match as it's written")
 
 # Purr of a front end's that isn't right is its own mistake, said once for each line of the developer's, with what purrc
 # says of it for the report; what the game's own code did is said as it is
 expect(wrong out/game.purr
-    "Scripts/Ball.cs(8,9): error: PUR0002: Cheetah made this line into Purr that doesn't compile. That's a mistake of Cheetah's, not yours: write the line another way for now, and report it with what's below"
+    "Scripts/Ball.cs(8,9): error: PUR0002: Unexpected line: it doesn't compile for the match. Write it another way, and please report it with the text below."
     "= note: out/game.purr:9:14: can't assign float2 to int"
     "= note: its Purr: ball.x = float2(1.0, 2.0);"
-    "error: PUR0002: Cheetah wrote Purr here that doesn't compile, for no one line of the game's. That's a mistake of Cheetah's, not yours: undo the last change for now")
+    "out/game.purr:16:9: error: PUR0002: Unexpected line: it doesn't compile for the match. Write it another way, and please report it with the text below.")
 execute_process(COMMAND "${PURRC}" out/game.purr -o "${OUT}/wrong" WORKING_DIRECTORY "${SOURCE}/wrong" OUTPUT_QUIET ERROR_VARIABLE said)
 string(REGEX MATCHALL "Ball.cs\\(8,9\\): error: " errors "${said}")
 list(LENGTH errors count)

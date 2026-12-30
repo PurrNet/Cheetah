@@ -224,7 +224,7 @@ const source *diag_source(int file);
 int diag_source_count(void);
 void diag_set_sink(diag_sink sink, void *user); // NULL says them again (say.h).
 // Purr that isn't right as Purr: a name, a type, a word. In Purr a front end lowered no developer can have written that,
-// so there it's said as Cheetah's own mistake, at their line, with what Purr says of it for the report (PUR0002).
+// so there it's said as a line Cheetah didn't expect, at theirs, with what Purr says of it for the report (PUR0002).
 void diag_error(loc at, const char *fmt, ...);
 // What the game's own code did: a rule of the match's it breaks, a limit it goes over, an asset that isn't there. Every
 // front end passes these on as they're written, so it's said as it is wherever the code was lowered from.
