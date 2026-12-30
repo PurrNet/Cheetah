@@ -29,7 +29,7 @@ function check(ok, what) {
 
 // A run nobody watches, whoever runs the tests: a program that stops shows no dialog
 function run(args, game = program) {
-    const ran = spawnSync(game, args, { cwd: scratch, encoding: 'utf8', timeout: 100000, env: { ...process.env, PURR_HIDDEN: '1' } });
+    const ran = spawnSync(game, args, { cwd: scratch, encoding: 'utf8', timeout: 100000, maxBuffer: 1 << 26, env: { ...process.env, PURR_HIDDEN: '1' } });
     return { status: ran.status, out: ran.stdout || '', err: ran.stderr || '', error: ran.error };
 }
 
@@ -199,6 +199,25 @@ if (three.status === 0) {
         check(at.mine.join() === String(player - 1), `and its own is the ${['first', 'second', 'third'][player - 1]} to arrive (${at.mine.join()})`);
     }
 }
+
+// Four, whose processes share the run's stdout and stderr: each line comes out whole, whoever else writes one meanwhile.
+// What the game logs, then answers of `get` that no buffer holds, then a `get` that fails for all of them.
+const all = [1, 2, 3, 4], frames = [...Array(40).keys()].map(i => 80 + i);
+const four = run(['--players', '4', '--script', script('lines.txt', [
+    ...all.map(player => `40 player ${player} key l down`), ...all.map(player => `70 player ${player} key l up`),
+    ...frames.flatMap(frame => all.map(player => `${frame} player ${player} get Ledger`)),
+    ...all.map(player => `130 player ${player} get Nothing`), '200 quit',
+]), '--data-dir', 'four', '--size', '320', '200']);
+const greeting = /^tick \d+: the player of block [0-3] says hello to everyone in the match$/, failing = /^purr: player ([1-4]): frame 130: get: there's no class 'Nothing' in the simulation/;
+const lines = four.err.split(/\r?\n/).filter(line => line), torn = lines.filter(line => !greeting.test(line) && !line.startsWith('purr: '));
+check(lines.filter(line => greeting.test(line)).length >= 4 * 4 * 25 && !torn.length, `every line four players' games log is whole (${lines.length}, ${torn.length} torn: '${torn[0] ?? ''}')`);
+const answers = four.out.split(/\r?\n/).filter(line => line.includes('Ledger')).map(line => {
+    try { return JSON.parse(line.slice('purr: get '.length)); } catch { return null; }
+});
+check(all.every(player => answers.filter(answer => answer?.player === player).length === frames.length) && answers.length === 4 * frames.length,
+      `and so is each of their answers to a \`get\` (${answers.length}, ${answers.filter(answer => !answer).length} torn)`);
+check(four.status === 2 && all.every(player => lines.some(line => failing.exec(line)?.[1] === String(player))),
+      `a \`get\` that fails for all of them ends the run, and each says so with its number (${four.status}: ${lines.filter(line => line.includes('get: ')).join(' | ')})`);
 
 // One: a run of one, whose network is made up too. Its files are in the run's folder.
 const one = run(['--players', '1', '--frames', '30', '--data-dir', 'one', '--size', '320', '200']);

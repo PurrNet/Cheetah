@@ -1,10 +1,25 @@
+#if !defined(_WIN32) && !defined(__wasm__)
+#define _POSIX_C_SOURCE 200809L // fileno and flockfile, under strict C
+#endif
+
 #include "purr/debug.h"
 
+#include <stdarg.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <io.h>
+#elif !defined(__wasm__)
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 // See purr/debug.h.
 
@@ -16,11 +31,73 @@ void purr_debug_log_to(void (*heard)(int kind, const char *text, const char *fil
     log_heard = heard;
 }
 
+// Past the stream's buffer
+static void write_whole(FILE *stream, const char *text, const size_t size)
+{
+    fflush(stream); // What it holds was said before this
+#if defined(_WIN32)
+    // With a \r before each \n, as the stream itself writes text
+    size_t lines = 0, n = 0;
+    for (size_t i = 0; i < size; i++) lines += text[i] == '\n';
+    char *const out = malloc(size + lines + 1u);
+    if (!out) return;
+    for (size_t i = 0; i < size; i++) {
+        if (text[i] == '\n') out[n++] = '\r';
+        out[n++] = text[i];
+    }
+    const HANDLE to = (HANDLE)_get_osfhandle(_fileno(stream));
+    DWORD wrote = 0;
+    for (size_t at = 0; at < n && to != INVALID_HANDLE_VALUE; at += wrote) {
+        if (!WriteFile(to, out + at, (DWORD)(n - at), &wrote, NULL) || !wrote) break;
+    }
+    free(out);
+#elif defined(__wasm__)
+    fwrite(text, 1, size, stream);
+    fflush(stream);
+#else
+    // A full pipe takes a long text in parts, so other threads and processes wait until it's all in (macOS can't lock a pipe)
+    flockfile(stderr);
+    const int to = fileno(stream);
+    struct flock whole = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
+    const bool locked = fcntl(to, F_SETLKW, &whole) == 0;
+    for (size_t at = 0; at < size;) {
+        const ssize_t wrote = write(to, text + at, size - at);
+        if (wrote > 0) at += (size_t)wrote;
+        else if (errno != EINTR) break;
+    }
+    whole.l_type = F_UNLCK;
+    if (locked) fcntl(to, F_SETLK, &whole);
+    funlockfile(stderr);
+#endif
+}
+
+void purr_debug_print(const char *format, ...)
+{
+    char line[1024], *longer = NULL;
+    va_list values, again;
+    va_start(values, format);
+    va_copy(again, values);
+    int size = vsnprintf(line, sizeof line, format, values);
+    va_end(values);
+    if (size >= (int)sizeof line) {
+        longer = malloc((size_t)size + 1u);
+        if (longer) vsnprintf(longer, (size_t)size + 1u, format, again);
+        else size = (int)sizeof line - 1;
+    }
+    va_end(again);
+    if (size > 0) write_whole(stderr, longer ? longer : line, (size_t)size);
+    free(longer);
+}
+
+void purr_debug_answer(const char *text, const size_t size)
+{
+    write_whole(stdout, text, size);
+}
+
 static void said(const int kind, const char *text, const char *file, const int line)
 {
 #ifndef PURR_REPLAY_REACTOR
-    fprintf(stderr, "%s\n", text ? text : "");
-    fflush(stderr);
+    purr_debug_print("%s\n", text ? text : "");
 #endif
     const bool placed = file && file[0];
     if (log_heard) log_heard(kind, text ? text : "", placed ? file : NULL, placed ? line : 0);
@@ -124,8 +201,7 @@ void purr_debug_error_once(const char *key, const char *text)
 void purr_debug_assert(const bool ok, const char *source, const char *file, const int line, const char *message)
 {
     if (ok) return;
-    fprintf(stderr, "purr: assertion failed at %s:%d: %s\n", file, line, source);
-    if (message && message[0]) fprintf(stderr, "  %s\n", message);
-    fflush(stderr);
+    const bool more = message && message[0];
+    purr_debug_print("purr: assertion failed at %s:%d: %s\n%s%s%s", file, line, source, more ? "  " : "", more ? message : "", more ? "\n" : "");
     abort();
 }
