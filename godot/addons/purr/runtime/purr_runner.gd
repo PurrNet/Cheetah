@@ -246,6 +246,10 @@ func _after_build_frame() -> void:
 
 
 func _open_match() -> void:
+	var autoload := get_node_or_null(^"/root/Purr") as PurrRunner
+	if autoload != null and autoload != self and autoload.simulation != null and autoload.simulation.is_running():
+		_fail("Purr: the `Purr` autoload already runs the match. Delete the PurrRunner node from your scene (%s)." % get_path())
+		return
 	_animators.next_game()
 	_agents.next_game()
 	var copies := other_copies()
