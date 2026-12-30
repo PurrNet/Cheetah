@@ -20276,17 +20276,29 @@ static bool holds_list(const type t)
 
 static bool holds_text(const type t);
 
+typedef struct structs_been {
+    VEC(const decl *) all;
+} structs_been;
+
 // Whether a value of type `t` is or holds a map, a set or a grid, which a
 // command can't hold: in its fields, its structs, arrays and lists
-static bool holds_map_or_grid(const type t)
+static bool holds_map_or_grid_in(const type t, structs_been *been)
 {
     if (t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID) return true;
-    if (t.kind == TY_ARRAY || t.kind == TY_LIST) return holds_map_or_grid(t.decl->fields.items[0].type);
+    if (t.kind == TY_ARRAY || t.kind == TY_LIST) return holds_map_or_grid_in(t.decl->fields.items[0].type, been);
     if (t.kind != TY_STRUCT) return false;
+    for (int i = 0; i < been->all.count; i++) if (been->all.items[i] == t.decl) return false; // (A struct can have a list of its own kind)
+    vec_push(been->all, t.decl);
     for (int i = 0; i < t.decl->fields.count; i++) {
-        if (holds_map_or_grid(t.decl->fields.items[i].type)) return true;
+        if (holds_map_or_grid_in(t.decl->fields.items[i].type, been)) return true;
     }
     return false;
+}
+
+static bool holds_map_or_grid(const type t)
+{
+    structs_been been = {0};
+    return holds_map_or_grid_in(t, &been);
 }
 
 // Whether a value of type `t` holds a list a command can't: one whose elements
@@ -27223,6 +27235,8 @@ static void settle_c_lends(const checker *c)
 //   wherever its handle says (client_state_codegen.inc).
 // Two owners whose names make the same id share that heap, and so do those
 // with id 0: systems that change either's wait for each other.
+// Which owners have a heap for each run is worked out later, once it's settled
+// which systems' rows are independent (settle_heap_runs in parallel.c).
 static void assign_heaps(checker *c)
 {
     program *prog = c->prog;
@@ -27250,18 +27264,6 @@ static void assign_heaps(checker *c)
             for (int k = 0; k < d->qualified.len; k++) h = (h ^ (uint8_t)d->qualified.ptr[k]) * 16777619u;
             d->heap_id = (uint16_t)(1u + (h ^ h >> 16) % (PURR_HEAP_IDS - 1u));
             taken[d->heap_id] = true;
-        }
-    }
-    // The owners a system changes in runs: what code makes in their memory goes in the heap of the run it is on
-    for (int l = 0; l < 3; l++) {
-        for (int i = 0; i < counts[l]; i++) lists[l][i]->heap_runs = false;
-    }
-    for (int i = 0; i < prog->systems.count; i++) {
-        const decl *sys = prog->systems.items[i];
-        if (!system_heap_runs(sys)) continue;
-        // (NULL, the match's own heap: the visibility groups its rows log, system_logs_groups; it has no runs)
-        for (int k = 0; k < sys->heap_owners.count; k++) {
-            if (sys->heap_owners.items[k]) sys->heap_owners.items[k]->heap_runs = true;
         }
     }
     prog->heap_ids.count = 0;

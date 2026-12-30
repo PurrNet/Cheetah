@@ -166,6 +166,24 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_world_rows_held PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_world_rows_held PRIVATE PURR_ROWS_HELD_THREADS=1)
 endif()
+# Edits, systems, handlers, queries, views and a prefab of components that no entity ever has. Also as an engine's build has it
+foreach(name unstored unstored_embed)
+    set(embed)
+    if(name STREQUAL "unstored_embed")
+        set(embed EMBED)
+    endif()
+    purr_add_game(purrc_e2e_${name} ${embed} SOURCES e2e/unstored.purr NAME game
+        WARNINGS "system 'Steps' never runs: no entity matches its parameters"
+            "system 'Hands' never runs: no entity matches its parameters"
+            "system 'Packs' never runs: no entity matches its parameters"
+            "view 'Draw' never runs: no entity matches its parameters"
+            "view 'Confirms' never runs: no entity matches its parameters"
+            "event handler 'WhenPoked' never runs: no entity matches its parameters"
+            "event handler 'Slowly' never runs: no entity matches its parameters"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/unstored_test.c")
+    target_include_directories(purrc_e2e_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_${name} COMMAND purrc_e2e_${name})
+endforeach()
 purr_e2e_test(world_edit) # world.Edit<T>(e, name) { ... }: in place, put back however the block is left; Get/Set's results
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_world_edit PRIVATE purr_platform)
@@ -2928,10 +2946,12 @@ add_test(NAME purrc_text_order_codegen
 purr_e2e_test(lists)
 purr_e2e_test(lists_held) # Lists in structs, and what stands in for lists inside lists
 purr_e2e_test(lists_big SOURCES e2e/lists_big.purr e2e/lists_big_c.c) # Lists in chunks, and C reading them
+purr_e2e_test(lists_from_names) # A list, a map or an array written out from names has copies of what they name
 purr_e2e_test(lists_resize) # Resize: a list sized in one call, a few elements or chunks of them
 purr_e2e_test(inner_lists) # A list in a list's element or a map's value, handed to a function that changes it, and sorted
 purr_e2e_test(lists_in_place) # A list read where it is written, whose type is its values'
 purr_e2e_test(lists_own) # A function's own lists added to and removed from where they are
+purr_e2e_test(lists_two_names) # One thing by two `mut` names, and a list of it only read
 purr_e2e_test(lists_out SOURCES e2e/lists_out.purr e2e/lists_out_c.c) # `out List<T>`: lists C makes
 purr_e2e_test(resident SOURCES e2e/resident.purr e2e/resident_c.c) # A match singleton's Resident field: a C library's state as the world's pages
 purr_e2e_test(out_params SOURCES e2e/out_params.purr e2e/out_params_c.c) # `out` parameters and arguments, as C#'s
@@ -3054,6 +3074,21 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_row_heaps PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_row_heaps PRIVATE PURR_ROW_HEAPS_THREADS=1)
 endif()
+# ...and of the systems whose rows purrc finds out last can go to threads (position of their own entities, a component
+# read of entities that aren't theirs): each changes an owner no other system does. Built as a debugger's build too,
+# whose systems are worked out a second time
+purr_e2e_test(moving_heaps)
+purr_add_game(purrc_e2e_moving_heaps_debug SPLIT_PLUMBING SOURCES e2e/moving_heaps.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/moving_heaps_test.c)
+target_include_directories(purrc_e2e_moving_heaps_debug PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_moving_heaps_debug COMMAND purrc_e2e_moving_heaps_debug)
+foreach(target purrc_e2e_moving_heaps purrc_e2e_moving_heaps_debug)
+    purr_test_parallel_work(${target} 1)
+    if(PURR_PLATFORM)
+        target_link_libraries(${target} PRIVATE purr_platform)
+        target_compile_definitions(${target} PRIVATE PURR_MOVING_HEAPS_THREADS=1)
+    endif()
+endforeach()
 purr_e2e_test(row_grids) # ...and its rows' grids: new chunks, cells set and zeroed, grids replaced and copied, a parallel loop, one thread's world
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_row_grids PRIVATE purr_platform)

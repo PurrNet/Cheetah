@@ -439,6 +439,8 @@ typedef struct gen {
     uint64_t *previous_lanes; // For each component, the lanes code reads of the tick's start (previous_wants): what a tick keeps
     VEC(const char *) ix_shared; // ...and, for a site of the tick's start, all its index is made from: loops with the same share it (ix_site_shared)
     VEC(held_loop) held_loops; // The loops around the statement being written that read their own row again (held_rows.inc)
+    const struct stmt *held_stmt; // ...the statement being written, and the call held_rows_call is writing
+    const expr *held_call;
     VEC(held_edit) held_edits; // Enclosing world.Edit<T> blocks (held_rows.inc)
     VEC(const struct stmt *) ix_used;   // Loops written through their index (ix_check)
     VEC(const struct stmt *) ix_locals; // Locals whose list a loop keeps its index of (loop_index.list_local)
@@ -535,6 +537,7 @@ static void gen_held_row_own(gen *g, const stmt *s, const char *name, unsigned w
 static void gen_held_row_direct_copy(gen *g, const stmt *s, const char *name, int i, const field *value,
                                      const struct held_copy *hc, const uint64_t *reads);
 static void gen_held_rows_changed(gen *g, const stmt *s);
+static bool gen_held_rows_call(gen *g, sb *o, const expr *e);
 static const char *held_put_bound(const gen *g, const decl *code, const param *p);
 static bool any_held_rows(const program *prog);
 
@@ -5673,11 +5676,15 @@ static place_owner owner_of_place(const expr *e, const decl *code)
 
 // Whether places `a` and `b` are in different parameters or locals of `code`, which calls: then no list of one
 // is a list of the other. A value's lists are its own; two parameters are the same lists only where the caller
-// handed them places of one thing, and a read-only one of those was handed over as a copy (this rule, there).
+// handed them places of one thing, and a read-only one of those was handed over as a copy (this rule, there). Two `mut`
+// ones can both be it: `Both(log.bag, log.bag)`, where one's type can hold the other's.
 static bool places_apart(const expr *a, const expr *b, const decl *code)
 {
     const place_owner x = owner_of_place(a, code), y = owner_of_place(b, code);
     if ((!x.param && !x.local) || (!y.param && !y.local)) return false;
+    if (x.param && y.param && x.param->mode == PARAM_MUT && y.param->mode == PARAM_MUT && x.param->function_param) {
+        if (value_contains_type(x.param->type, y.param->type, 0) || value_contains_type(y.param->type, x.param->type, 0)) return false;
+    }
     if (x.param && y.param) return x.param != y.param;
     if (x.local && y.local) return x.local != y.local;
     return true;
@@ -6119,6 +6126,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e);
 // A call that can take a match task's handle out of where it's kept runs purr_task_touch first (task_touch_call)
 static void gen_expr(gen *g, sb *o, const expr *e)
 {
+    if (g->held_loops.count && gen_held_rows_call(g, o, e)) return;
     if (!e->hoisted && task_touch_call(g, e)) {
         sb_put(o, "(purr_task_touch(), ");
         gen_expr_plain(g, o, e);
@@ -6302,7 +6310,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         gen_expr(g, o, e->lhs);
         sb_put(o, ")");
         break;
-    case E_LIST: { // [a, b, c], in the scratch area
+    case E_LIST: { // [a, b, c], in the scratch area: each has lists of its own, as what a variable is given has
         if (e->type.kind == TY_ARRAY) { // An array's values, all of them
             const type element = e->type.decl->fields.items[0].type;
             sb_printf(o, "((%s){{", c_type(e->type));
@@ -10626,7 +10634,10 @@ static void gen_stmt(gen *g, const stmt *s)
     const stmt *within = g->task ? g->task->within : NULL;
     if (g->task && !g->frame) g->task->within = s;
     if (s->kind == S_FOREACH || s->kind == S_PARALLEL) gen_held_rows_put(g, s);
+    const stmt *held_stmt = g->held_stmt;
+    g->held_stmt = s;
     gen_stmt_now(g, s);
+    g->held_stmt = held_stmt;
     if (g->held_loops.count) gen_held_rows_changed(g, s);
     if (g->task) g->task->within = within;
     // In a task of a row loop's rows: an assignment whose partial counts only once it's set (stmt.fold_set)
@@ -15134,12 +15145,15 @@ static const char *blend_worlds(const decl *d, const bool verified)
     return !blend_reads_heap(d) ? "" : verified ? ", purr_vprev, purr_verified" : ", purr_prev, purr_w";
 }
 
+static int comp_stored_count(const gen *g, int c);
+
 // Whether a view draws component `d` of a far entity (predictionRange, Prediction.Owned) from the confirmed worlds
 // (gen_far_drawn): every component with a value. The predicted world has it as an older confirmed tick had it, up to
 // FAR_STALE_SECONDS older (purr_game.near_same).
 static bool far_drawn(const gen *g, const decl *d)
 {
-    return predicts_near(g) && !d->is_local && d->fields.count > 0 && comp_lanes(d) > 0;
+    return predicts_near(g) && !d->is_local && d->fields.count > 0 && comp_lanes(d) > 0
+        && comp_stored_count(g, g->prog->predict_far->index); // (Only what has a position can be far)
 }
 
 static void gen_confirmed_copy(sb *o, const decl *d, const char *value, const char *pad);
@@ -15408,8 +15422,6 @@ static void gen_correction_leaves(gen *g, const decl *d, const char *path, const
         }
     }
 }
-
-static int comp_stored_count(const gen *g, int c);
 
 // What purr_local_correct passes over without reading a value: rows nothing has written, whose pages the four worlds
 // share (purr/page.h). The worlds of the ticks before count only where the views are drawn between two ticks.
@@ -31560,6 +31572,10 @@ static void gen_system_run(gen *g, const decl *sys)
             const uint32_t id = owner ? owner->heap_id : 0u;
             if (done[id]) continue;
             done[id] = true;
+            if (owner && !owner->heap_runs && system_heap_runs(sys)) { // Threads would take blocks from its one heap at once
+                diag_error(sys->at, "internal error in purrc: system '" STR_FMT "' goes to threads but the text and lists of '"
+                           STR_FMT "' have one heap; report it with this code", STR_ARG(sys->name), STR_ARG(owner->name));
+            }
             // One changed in runs: the run's own heap, which has what its rows let go of
             if (owner && owner->heap_runs) {
                 sb_printf(&flush, " purr_heap_flush(purr_heaps_of(&purr_w->heap, %uu | purr_heap_run_where >> PURR_WHERE_HEAP_SHIFT));", id);
