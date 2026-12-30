@@ -28871,6 +28871,92 @@ static void gen_movement(gen *g)
               "    memset(w->purr_inputs_given, 0, sizeof w->purr_inputs_given);\n}\n\n");
 }
 
+// Whether an input's field can be pressed, or hold what can: not where it says what is ([Absolute]), nor where it adds up,
+// which a late one is owed as (movements_of)
+static bool field_presses(const field *f)
+{
+    return !f->hidden && !f->last_of && !field_absolute(f) && !field_accumulates(f);
+}
+
+// How many bools a value of `t` in an input holds: its buttons. Inside a T? there are none, as it may have no value when
+// one is pressed again, nor in Purr's own structs
+static int type_presses(const type t)
+{
+    if (t.kind == TY_BOOL) return 1;
+    if (t.kind == TY_ARRAY) return t.decl->array_length * type_presses(t.decl->fields.items[0].type);
+    if (t.kind != TY_STRUCT || t.decl->builtin || t.decl->optional_of) return 0;
+    int n = 0;
+    for (int i = 0; i < t.decl->fields.count; i++) n += type_presses(t.decl->fields.items[i].type);
+    return n;
+}
+
+static int input_presses(const program *prog)
+{
+    int n = 0;
+    const sent_fields sent = sent_fields_of(prog);
+    for (int i = 0; i < sent.count; i++) {
+        if (field_presses(sent.items[i].f)) n += type_presses(sent.items[i].f->type);
+    }
+    for (int i = 0; prog->input && prog->match_devices && i < prog->device_leaves.count; i++) {
+        if ((prog->device_uses[i / 64] & ((uint64_t)1 << (i % 64))) && prog->device_leaves.items[i].field->type.kind == TY_RECORD) n++;
+    }
+    return n;
+}
+
+// The lines that read the buttons at `at` of an input (C, a value of `t`) into bits, or turn them over: the first of them
+// is number `first`, and, in an array, as many more as `more` comes to (C, empty for none)
+static void gen_pressed(sb *o, const bool turn, const type t, const char *at, const int first, const char *more, const char *indent, const int depth)
+{
+    if (t.kind == TY_BOOL && !*more) {
+        if (turn) sb_printf(o, "%sin->%s = in->%s != (bool)(turned[%d] >> %d & 1u);\n", indent, at, at, first / 64, first % 64);
+        else sb_printf(o, "%sdown[%d] |= (uint64_t)in->%s << %d;\n", indent, first / 64, at, first % 64);
+    } else if (t.kind == TY_BOOL) {
+        if (turn) sb_printf(o, "%sin->%s = in->%s != (bool)(turned[(%du%s) >> 6] >> ((%du%s) & 63u) & 1u);\n", indent, at, at, first, more, first, more);
+        else sb_printf(o, "%sdown[(%du%s) >> 6] |= (uint64_t)in->%s << ((%du%s) & 63u);\n", indent, first, more, at, first, more);
+    } else if (t.kind == TY_ARRAY && type_presses(t)) {
+        const type item = t.decl->fields.items[0].type;
+        sb inner = {0}, all = {0}, deeper = {0};
+        sb_printf(&inner, "%s.at[purr_b%d]", at, depth);
+        sb_printf(&all, "%s + %du * (uint32_t)purr_b%d", more, type_presses(item), depth);
+        sb_printf(&deeper, "%s    ", indent);
+        sb_printf(o, "%sfor (int32_t purr_b%d = 0; purr_b%d < %d; purr_b%d++) {\n", indent, depth, depth, t.decl->array_length, depth);
+        gen_pressed(o, turn, item, inner.data, first, all.data, deeper.data, depth + 1);
+        sb_printf(o, "%s}\n", indent);
+    } else if (t.kind == TY_STRUCT && type_presses(t)) {
+        int next = first;
+        for (int i = 0; i < t.decl->fields.count; i++) {
+            const field *f = &t.decl->fields.items[i];
+            sb inner = {0};
+            sb_printf(&inner, "%s.%s", at, field_cname(f));
+            gen_pressed(o, turn, f->type, inner.data, next, more, indent, depth);
+            next += type_presses(f->type);
+        }
+    }
+}
+
+// purr_game.pressed, or with `turn` its press
+static void gen_input_pressed(sb *o, const program *prog, const bool turn)
+{
+    const char *name = type_cname(prog->input);
+    if (turn) sb_printf(o, "static void purr_game_press(void *input, const uint64_t *turned)\n{\n    %s *in = input;\n", name);
+    else sb_printf(o, "static void purr_game_pressed(const void *input, uint64_t *down)\n{\n    const %s *in = input;\n", name);
+    int next = 0;
+    const sent_fields sent = sent_fields_of(prog);
+    for (int i = 0; i < sent.count; i++) {
+        if (!field_presses(sent.items[i].f)) continue;
+        gen_pressed(o, turn, sent.items[i].f->type, sent.items[i].at, next, "", "    ", 0);
+        next += type_presses(sent.items[i].f->type);
+    }
+    for (int i = 0; prog->match_devices && i < prog->device_leaves.count; i++) {
+        const device_leaf *leaf = &prog->device_leaves.items[i];
+        if (!(prog->device_uses[i / 64] & ((uint64_t)1 << (i % 64))) || leaf->field->type.kind != TY_RECORD) continue;
+        sb at = {0};
+        sb_printf(&at, "purr_dev.%s.pressed", leaf->path);
+        gen_pressed(o, turn, (type){.kind = TY_BOOL}, at.data, next++, "", "    ", 0);
+    }
+    sb_put(o, "}\n\n");
+}
+
 // Whether a guess of this input has anything to let go of: a field that isn't
 // [Absolute], the devices match code reads among them.
 static bool field_dont_extrapolate(const field *f);
@@ -38514,6 +38600,10 @@ static void gen_game_api(gen *g)
             }
             sb_put(o, "}\n\n");
         }
+        if (input_presses(prog)) {
+            gen_input_pressed(o, prog, false);
+            gen_input_pressed(o, prog, true);
+        }
         const sent_fields sent = sent_fields_of(prog);
         if (input_predicts(prog)) {
             sb_put(o, "static bool purr_game_predict_inputs(void *world, const purr_player_set *keep)\n{\n"
@@ -38704,6 +38794,7 @@ static void gen_game_api(gen *g)
             sb_put(o, "    .spend_input = purr_game_spend_input,\n    .owe_input = purr_game_owe_input,\n");
             if (inputs_sanitize(prog)) sb_put(o, "    .clear_movement = purr_game_clear_movement,\n");
         }
+        if (input_presses(prog)) sb_printf(o, "    .presses = %du,\n    .pressed = purr_game_pressed,\n    .press = purr_game_press,\n", input_presses(prog));
         if (input_lets_go(prog)) sb_put(o, "    .let_go_inputs = purr_game_let_go_inputs,\n");
         if (input_predicts(prog)) sb_put(o, "    .predict_inputs = purr_game_predict_inputs,\n");
     }

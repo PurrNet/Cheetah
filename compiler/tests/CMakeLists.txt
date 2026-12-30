@@ -3375,6 +3375,11 @@ foreach(variant HIDDEN SANITIZED) # ...in a game that hides state, and one whose
     target_compile_definitions(${target} PRIVATE ${variant})
     add_test(NAME ${target} COMMAND ${target})
 endforeach()
+purr_e2e_test(late_press) # A press whose ticks all came too late is in a later one, once: in a game that hides state too
+purr_add_game(purrc_e2e_late_press_hidden SOURCES e2e/late_press.purr NAME game DEFINES HIDDEN
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/late_press_test.c)
+target_include_directories(purrc_e2e_late_press_hidden PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_late_press_hidden COMMAND purrc_e2e_late_press_hidden)
 purr_e2e_test(sanitize_input) # What Sanitize made of an input, on every machine: in rooms with no server and matches with one
 foreach(variant MOVES HIDDEN) # ...where it goes by movement and makes some, and in a game that hides state
     string(TOLOWER "purrc_e2e_sanitize_input_${variant}" target)

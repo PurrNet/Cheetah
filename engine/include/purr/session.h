@@ -391,6 +391,14 @@ typedef struct purr_game {
     // Adds the movement in `missed` to `input`'s: what a client whose input came too late for its tick does with the
     // next one it samples, so no movement is lost and none counts twice. NULL with spend_input.
     void (*owe_input)(const void *missed, void *input);
+    // What a player can press: the bools of an input and the devices' buttons the game reads, each with a number under
+    // `presses`. Not the bools that add up, which are movement, nor those marked [Absolute], which say what is and not
+    // that it was pressed. A press that reached the match too late in all its ticks is made once more by the client that
+    // sampled it, for one tick. pressed() sets in `down` the bits of those that are down in `input`, 64 to a number, and
+    // press() turns those of `turned` over: up where they're down, and down where they're up. 0 and NULL: none.
+    uint32_t presses;
+    void (*pressed)(const void *input, uint64_t *down);
+    void (*press)(void *input, const uint64_t *turned);
     // What a client's guess comes to once it has gone on long enough
     // (purr_client_desc.guess_seconds): every slot's input but `keep`'s as if
     // its player had let go, each field back to its default but those the
