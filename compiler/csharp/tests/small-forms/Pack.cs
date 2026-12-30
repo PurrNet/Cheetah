@@ -15,6 +15,12 @@ public class Pack : SimulatedIdentity
     public List<int> needs = new List<int>();
     public Pack friend, stranger;
     public Vector3? aim, goal;
+    public int asked, named, parted, unnamed;
+    public int? best;
+    public Side side;
+    public enum Side { Left, Right }
+    public struct Slot { public int count; public Vector3 at; }
+    public Slot slot;
 
     [On<Events.Spawned>]
     void OnSpawned()
@@ -22,6 +28,48 @@ public class Pack : SimulatedIdentity
         Pairs();
         Kept();
         Friends();
+        Asked();
+    }
+
+    int Next() { asked++; return asked; }
+    static bool Odd(int v) => v is int k && k % 2 == 1;
+
+    // `is` with a value's own type, which it always is: what it names is what the value was there, worked out once
+    void Asked()
+    {
+        if (Next() is int first && first < 5) named += first;
+        while (Next() is int z && z < 4) named += z * 10;
+        if (asked is int k)
+        {
+            asked = 100;
+            k++;
+            named += k * 100;
+        }
+        if (!(asked is int h)) return;
+        named += h * 1000;
+        if (side is Side s && s == Side.Left) named += 1000000;
+        named += needs.Count(x => needs.Count > 2 && x is int id && id > 1);
+        if (Odd(3)) named += 10000000;
+
+        slot.count = 3;
+        slot.at = new Vector3(2, 5, 0);
+        if (slot is Slot { count: 3 } held)
+        {
+            slot.count = 4;
+            parted += held.count;
+        }
+        if (slot is { at: { x: > 1, y: var up } } && up > 4) parted += 10 * (int)up;
+        if (slot.count is > 3 and var many) parted += many * 100;
+        (int, int) pair = (7, 8);
+        if (pair is (7, var second)) parted += second * 1000;
+        if (transform.rotation is { w: > 0.5f }) parted += 10000;
+        if (needs.Count(x => x > 1) is > 1 and < 3) parted += 20000;
+        if (needs.Count(x => x > 1) is not (> 1 and < 3)) parted += 40000;
+
+        if (asked is int && Next() is int) unnamed += asked;
+        if (best is int) unnamed += 1000;
+        best = 2;
+        if (best is int && best is { } got) unnamed += got * 10000;
     }
 
     // Pairs taken apart in the loop's own head, from a query as from a list

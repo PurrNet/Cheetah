@@ -63,6 +63,10 @@ PURR_TEST(small_forms_answer_as_csharp_does)
         PURR_CHECK(p.twice == 2);
         PURR_CHECK(p.near == 111111);
         PURR_CHECK(p.far == 110);
+        PURR_CHECK(p.named == 11100000 + 2 + 500 + 50 + 1); // k is 4 as it's asked, and 5 after k++
+        PURR_CHECK(p.parted == 38453);
+        PURR_CHECK(p.unnamed == 20101);
+        PURR_CHECK(p.asked == 101);
     }
     PURR_CHECK(found);
     purr_world_free(&world);
