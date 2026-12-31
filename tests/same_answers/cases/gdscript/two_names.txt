@@ -1246,3 +1246,43 @@ func go() -> void:
 	last = made_path(2)
 	last.points.push_back(9)
 	print("packed_ones_filled_by_a_function ", paths[0].points.size(), paths[1].points.size(), last.points.size())
+
+### an_object_in_the_object
+class Leaf:
+	var cards: Array[int] = [1]
+class Inner:
+	var leaf: Leaf = null
+	var cards: Array[int] = [2]
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	var inner: Inner = null
+	func add_to_each(list: Array[int], other: Array[int]) -> int:
+		cards.append(9)
+		var n := list.size() * 10 + other.size()
+		if inner != null:
+			inner.cards.append(n)
+			if inner.leaf != null:
+				inner.leaf.cards.append(n)
+		return n
+var held := Box.new()
+func go() -> void:
+	held.inner = Inner.new()
+	held.inner.leaf = Leaf.new()
+	print("an_object_in_the_object ", held.add_to_each(held.cards, held.inner.cards), held.cards, held.inner.cards, held.inner.leaf.cards)
+	print("an_object_in_the_object ", held.add_to_each(held.inner.cards, held.inner.leaf.cards), held.cards, held.inner.cards, held.inner.leaf.cards)
+	print("an_object_in_the_object ", held.add_to_each(held.inner.leaf.cards, held.cards), held.cards, held.inner.cards, held.inner.leaf.cards)
+
+### a_parameter_that_is_never_read
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func put_on_top(list: Array[int], n: int) -> int:
+		var mine := cards
+		mine.append(n)
+		return cards.size()
+var held := Box.new()
+var turn := 0
+func next_turn() -> int:
+	turn += 1
+	return turn
+func go() -> void:
+	print("a_parameter_that_is_never_read ", held.put_on_top(held.cards, next_turn()), held.cards)

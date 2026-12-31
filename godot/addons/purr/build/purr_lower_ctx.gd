@@ -7919,13 +7919,15 @@ func _part(e: Dictionary, part: Dictionary, whole: Array) -> Array:
 
 
 # The argument `ai` handed itself. Where the function changes it only by another name it has for it, what was taken out isn't put
-# back, as that has the changes then. And what has no place, as a constant, has no other name: a copy does
+# back, nor what that was taken out of, as the place has the changes then. And what has no place, as a constant, has no other
+# name: a copy does
 func _handed_over(e: Dictionary, ai: int, f: Dictionary, cls: String, parts: Dictionary, given := []) -> Array:
 	var before: int = _put_backs.back().size()
 	var only := lower.shares(cls, f.name, ai, true)
 	var r := _handed_itself(e.args[ai], lower.param_ctx_type(cls, f.name, ai, f.params[ai].type), f, given, only and not _has_place(e.args[ai]))
-	if _put_backs.back().size() > before and only and not parts.values().any(func(part: Dictionary) -> bool: return part.object == ai and not (part.fields.is_empty() and lower.shares(cls, f.name, part.array, true))):
-		_put_backs.back().back().back = ""
+	if only and not parts.values().any(func(part: Dictionary) -> bool: return part.object == ai and not (part.fields.is_empty() and lower.shares(cls, f.name, part.array, true))):
+		for taken: Dictionary in _put_backs.back().slice(before):
+			taken.back = ""
 	return r
 
 

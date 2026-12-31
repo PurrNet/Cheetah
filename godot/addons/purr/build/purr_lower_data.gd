@@ -2362,11 +2362,12 @@ func _find_twice(keys: Array, i: int, rs: Array, whole: Dictionary) -> void:
 # parameter wouldn't have the 4, but where the two are surely one place (`whole`)
 func _check_renamed(found: Array, keys: Array, i: int, rs: Array, at: Dictionary, whole: Dictionary) -> void:
 	var f: Dictionary = found[0][1]
-	for k: String in keys:
+	for n in keys.size():
+		var k: String = keys[n]
 		if rs[i].path == "" or i >= f.params.size() or not whole.is_empty() and not _again.get(k, {}).has(f.params[i].name):
 			continue
 		for path: String in _effects.get(k, {}).get("renamed", {}):
-			if not path.begins_with("#%d/" % i) and _meets(_from_here(path, rs), rs[i].path):
+			if not path.begins_with("#%d/" % i) and _meets(_from_here(path, rs), rs[i].path) and PurrLowerOrder.names_in(found[n][1].body).has(found[n][1].params[i].name):
 				_err(at, "PGD0124", "`%s` is handed `%s` and may change it where it is kept too, which its `%s` wouldn't have in the match. Use one of the two in `%s`." % [
 					f.get("shown", f.name), PurrLowerOrder.text(PurrLowerLists.written(at)), f.params[i].name, f.get("shown", f.name)])
 				return
