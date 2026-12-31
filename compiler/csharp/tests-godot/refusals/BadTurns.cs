@@ -10,6 +10,7 @@ public partial class ItemData : Resource
 // (../refusal-fixes)
 public partial class BadTurns : SimulatedRigidBody3D
 {
+    [Signal] public delegate void StruckEventHandler(int left);
     [Export] public ItemData Item; // expect: PCS0910
     [Export] public BadTurns Other;
     public int Hp;
@@ -33,6 +34,8 @@ public partial class BadTurns : SimulatedRigidBody3D
         var near = ToLocal(Vector3.One); // expect: PCS0200
         EmitSignal("hit", Hp); // expect: PCS0200
         Other.EmitSignal("hit", Hp); // expect: PCS0200
+        EmitSignalStruck(Hp); // expect: PCS0200
+        EmitSignal(SignalName.Struck, Hp); // expect: PCS0548
         Other.RotateY(0.1f); // expect: PCS0200
         Hp = (int)(CollisionLayer >> 1); // expect: PCS0300
         Hp = (int)(Other.CollisionMask + 1); // expect: PCS0300

@@ -338,7 +338,7 @@ namespace PurrNet.Cheetah.CSharp
                 or "Transform3D" or "Transform2D")
                 return;
             if (GodotLearnVehicle(f, node, symbol, receiver, self) || receiver != null && GodotLearnShape(f, f.Model.GetTypeInfo(receiver).Type, IsWritten(node))
-                || GodotLearnRay(f, node, symbol, receiver) || GodotLearnGround(f, symbol, receiver, node))
+                || GodotLearnRay(f, node, symbol, receiver) || GodotLearnGround(f, symbol, receiver, node) || GodotLearnTiles(f, symbol, receiver, node))
                 return;
 
             LearnAngles(f, node, symbol, receiver);
@@ -468,7 +468,7 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             if (GodotLearnShapeSearch(f, call) || receiver != null && GodotLearnShape(f, f.Model.GetTypeInfo(receiver).Type, method.Name == "SetDeferred")
-                || GodotLearnRayCall(f, method, receiver, call) || GodotLearnGround(f, method, receiver, call))
+                || GodotLearnRayCall(f, method, receiver, call) || GodotLearnGround(f, method, receiver, call) || GodotLearnTiles(f, method, receiver, call))
                 return;
             if (receiver != null && IsGodotWheel(f.Model.GetTypeInfo(receiver).Type))
             {
@@ -891,6 +891,8 @@ namespace PurrNet.Cheetah.CSharp
                 return turned;
             if (GodotShapeSizeRead(m) is string sized)
                 return sized;
+            if (code != null && IsGodot(owner) && GodotTileRead(m, symbol) is string tiled) // (Godot.Tiles)
+                return tiled;
             if (GodotQueryPart(m) is string part)
                 return part;
             if (IsGodot(owner) && !symbol.IsStatic && code != null)
@@ -988,7 +990,7 @@ namespace PurrNet.Cheetah.CSharp
                 return GodotShapeSearch(call, method);
             if (receiver != null && code != null && IsGodot(owner) && IsGodotShape(model.GetTypeInfo(receiver).Type))
                 return GodotShapeCall(call, method, receiver);
-            if (receiver != null && code != null && (GodotRayCall(call, method, receiver) ?? GodotGroundCall(call, method, receiver)) is string asked)
+            if (receiver != null && code != null && (GodotRayCall(call, method, receiver) ?? GodotGroundCall(call, method, receiver) ?? GodotTileCall(call, method)) is string asked)
                 return asked;
 
             // Reparent, GetParent, GetChildCount, GetChild, AddChild of a node there is (Godot.Hierarchy)
@@ -1858,22 +1860,26 @@ namespace PurrNet.Cheetah.CSharp
             return GodotNodeTypeTest(b, b.Left, asked) ?? GodotTypeUntested(b, b.Left, asked);
         }
 
+        // The component that says an entity is a node of a type. Null where none does
+        string GodotNodeComponent(ITypeSymbol type) => IsIdentity(type) ? ComponentName(type) : !IsGodot(type) ? null : type.Name switch
+        {
+            "RigidBody3D" => "Box3D.Body",
+            "RigidBody2D" => "Box2D.Body",
+            "VehicleBody3D" => "Vehicles.Vehicle",
+            "VehicleWheel3D" => "Vehicles.VehicleWheel",
+            "CollisionShape3D" or "CollisionShape2D" or "CollisionPolygon2D" when GodotShapesReached() => "Godot.CollisionShape",
+            "RayCast3D" or "RayCast2D" => "Godot.RayCast",
+            GodotObstacle or GodotRegion => GodotGroundComponent(type),
+            GodotLayer => "Godot.TileMapLayer",
+            "CharacterBody3D" => "Godot.Character3D",
+            "CharacterBody2D" => "Godot.Character2D",
+            _ => null,
+        };
+
         string GodotNodeTypeTest(ExpressionSyntax at, ExpressionSyntax value, ITypeSymbol targetType, ILocalSymbol named = null)
         {
             if (targetType == null) return null;
-            string component = IsIdentity(targetType) ? ComponentName(targetType) : !IsGodot(targetType) ? null : targetType.Name switch
-            {
-                "RigidBody3D" => "Box3D.Body",
-                "RigidBody2D" => "Box2D.Body",
-                "VehicleBody3D" => "Vehicles.Vehicle",
-                "VehicleWheel3D" => "Vehicles.VehicleWheel",
-                "CollisionShape3D" or "CollisionShape2D" or "CollisionPolygon2D" when GodotShapesReached() => "Godot.CollisionShape",
-                "RayCast3D" or "RayCast2D" => "Godot.RayCast",
-                GodotObstacle or GodotRegion => GodotGroundComponent(targetType),
-                "CharacterBody3D" => "Godot.Character3D",
-                "CharacterBody2D" => "Godot.Character2D",
-                _ => null,
-            };
+            string component = GodotNodeComponent(targetType);
             if (component == null)
                 return null;
             string entity = EntityText(value);
@@ -1970,7 +1976,7 @@ namespace PurrNet.Cheetah.CSharp
                 return Strip(set.Left) is MemberAccessExpressionSyntax body && !SelfEntity(body.Expression, code);
             if (!(written is IPropertySymbol p) || !IsGodot(p.ContainingType))
                 return false;
-            return p.Name is "CollisionLayer" or "CollisionMask" || IsGodotProcessMode(p) || IsGodotRay(p.ContainingType) || IsGodotGround(p.ContainingType)
+            return p.Name is "CollisionLayer" or "CollisionMask" || IsGodotProcessMode(p) || IsGodotRay(p.ContainingType) || IsGodotGround(p.ContainingType) || IsGodotLayer(p.ContainingType)
                 || (p.Name is "Position" or "GlobalPosition" or "Quaternion" or "LinearVelocity" or "AngularVelocity" or "Velocity" || IsAngles(p.Name))
                 && Strip(set.Left) is MemberAccessExpressionSyntax other && !SelfEntity(other.Expression, code) && !IsGodotWheel(model.GetTypeInfo(other.Expression).Type) && !IsGodotShape(model.GetTypeInfo(other.Expression).Type);
         }
@@ -2072,7 +2078,7 @@ namespace PurrNet.Cheetah.CSharp
             }
 
             if (!(e is AssignmentExpressionSyntax assign)) return false;
-            if (GodotProcessWritten(assign, at, depth) || GodotRayWritten(assign, at, depth) || GodotGroundWritten(assign, at, depth)) return true;
+            if (GodotProcessWritten(assign, at, depth) || GodotRayWritten(assign, at, depth) || GodotGroundWritten(assign, at, depth) || GodotTileWritten(assign, at, depth)) return true;
             // `CollisionLayer = expr;` / `this.CollisionLayer = expr;` / `other.CollisionLayer = expr;` (and `CollisionMask`)
             var assignLeftSym = model.GetSymbolInfo(Strip(assign.Left)).Symbol;
             // Another body's `Rewind`

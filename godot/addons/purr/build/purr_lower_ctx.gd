@@ -430,7 +430,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				s = _in_place(s)
 				if s.is_empty():
 					continue
-				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or PurrLowerObstacle.assign(self, s, pad, out) or PurrLowerAgent.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
+				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or PurrLowerObstacle.assign(self, s, pad, out) or PurrLowerTiles.assign(self, s, pad, out) or PurrLowerAgent.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
 					continue
 				var spawned := _spawn_assign(s, pad, out)
 				if spawned or _pixel_kept(s):
@@ -3483,6 +3483,8 @@ func _binary(e: Dictionary) -> Array:
 			l = ["-1", "PackedScene"]
 	if op in ["==", "!="] and l[0].ends_with(".there") and r[1] == "Null":
 		return [("!" if op == "==" else "") + l[0], "bool"]
+	if op in ["==", "!="] and [l[1], r[1]].has("Null") and [l[1], r[1]].has(PurrLowerTiles.DATA):
+		return ["%s %s %s" % [l[0], op, r[0]], "bool"]
 	if op in ["==", "!="] and [l[1], r[1]].has("Null") and (l[1].begins_with("Entity") or r[1].begins_with("Entity")):
 		return [("!" if op == "==" else "") + (_exists(l[0], l[1]) if r[1] == "Null" else _exists(r[0], r[1])), "bool"]
 	if op in ["==", "!="] and [l[1], r[1]].has("Null"):
@@ -3959,7 +3961,7 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		if l[1] == "Instance" or l[1].begins_with("Instance:"):
 			return [l[0], "Instance:" + cls]
 		if l[1].begins_with("Entity"):
-			return [_as_one(e, l, cls), "Entity:" + cls if lower._classes.has(cls) or cls == "VehicleWheel3D" or PurrLower.moving_body(cls) != "" or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES or cls in PurrLowerObstacle.TYPES else "Entity"]
+			return [_as_one(e, l, cls), "Entity:" + cls if lower._classes.has(cls) or cls == "VehicleWheel3D" or PurrLower.moving_body(cls) != "" or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES or cls in PurrLowerObstacle.TYPES or cls == PurrLowerTiles.LAYER else "Entity"]
 		return l
 	if not l[1].begins_with("Entity"):
 		if l[1] != "":
@@ -3982,6 +3984,9 @@ func _is_one(e: Dictionary, node: String, cls: String) -> String:
 	if cls in PurrLowerObstacle.TYPES:
 		lower.navigation.named[cls] = true
 		return "world.Has<Godot.%s>(%s)" % [cls.trim_suffix("3D"), node]
+	if cls == PurrLowerTiles.LAYER:
+		PurrLowerTiles.uses(lower)
+		return "world.Has<Godot.TileMapLayer>(%s)" % node
 	if cls in PurrLower.NODE_TYPES and cls.ends_with("D") and cls.ends_with("2D") != lower.flat_places:
 		return "false"
 	if cls == "VehicleWheel3D":
@@ -4205,7 +4210,7 @@ func _name(e: Dictionary, target: bool) -> Array:
 func _made_after(field: Dictionary, e: Dictionary) -> void:
 	var shape := PurrLowerShape.holds(field.type)
 	var ray := PurrLowerRay.holds(field.type)
-	var ground := PurrLowerObstacle.holds(field.type)
+	var ground := PurrLowerObstacle.holds(field.type) or PurrLowerTiles.holds(field.type)
 	if not shape and not ray and not ground and not field.type in PurrLowerVehicle.WHEEL_TYPES:
 		return
 	if not firsts.has("wheels"):
@@ -4906,6 +4911,10 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		return ["", ""]
 	if obj.k == "name" and obj.id == "Quaternion" and name == "IDENTITY":
 		return ["quaternion.identity", "Quaternion"]
+	if obj.k == "name" and not locals.has(obj.id):
+		var of_class := PurrLowerTiles.constant(obj.id, name)
+		if not of_class.is_empty():
+			return of_class
 	# GDScript enum member read: `EnumName.MEMBER` (in this class or ancestor) or `ClassName.EnumName.MEMBER`
 	if obj.k == "name" and not locals.has(obj.id):
 		var ek := lower.resolve_enum(obj.id, _ctx_cls())
@@ -5046,6 +5055,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		return _animator_attr(e, o[0], name, target)
 	if o[1] == PurrLowerAgent.TYPE:
 		return PurrLowerAgent.read(self, e, o[0], name, target)
+	var of_tiles := PurrLowerTiles.read(self, e, o, name, target)
+	if not of_tiles.is_empty():
+		return of_tiles
 	if o[1] == "PurrAnimatorStateInfo":
 		return _animator_state_attr(e, o[0], name, target)
 	if o[1] == "PurrAnimatorTransitionInfo":
@@ -5579,6 +5591,8 @@ func _called(e: Dictionary) -> Array:
 	if not lacks.is_empty():
 		return lacks
 	var from := _ahead.size()
+	if PurrLowerTiles.by_rid(self, e):
+		return ["", ""]
 	var args := _in_turn(e.args)
 	if callee.k == "attr" and _runs_code(e.args) and _late(callee.obj) != "":
 		var changes := lower.order.changed_by(e.args, fname)
@@ -5790,6 +5804,9 @@ func _called(e: Dictionary) -> Array:
 		return _animator_method(e, o[0], name, "")
 	if o[1] == PurrLowerAgent.TYPE:
 		return PurrLowerAgent.call_on(self, e, o[0], name)
+	var of_tiles := PurrLowerTiles.call_on(self, e, o, name, args)
+	if not of_tiles.is_empty():
+		return of_tiles
 	if o[1] == "PurrAnimatorStateInfo":
 		return _animator_state_method(e, o[0], name)
 	if o[1] == "PurrAnimatorTransitionInfo":
@@ -5831,7 +5848,7 @@ func _called(e: Dictionary) -> Array:
 			return turned
 		if name in ["to_global", "to_local"]:   # (asks the node for its place, then for its turn)
 			var of := _once(callee.obj, o[0], o[1], "node")
-			return _frame_call(asked, name, callee.obj if of == o[0] else _raw(callee.obj, of, o[1]), of)
+			return _frame_call(asked, name, callee.obj if of == o[0] else _raw(callee.obj, of, o[1]), of, PurrLowerTiles.is_one(o[1]))
 		if (MOVES_2D if lower.flat else MOVES_3D).has(name) and not lower._classes.get(o[1].substr(7), {}).get("chain", []).any(func(c): return lower._classes[c].funcs.any(func(f): return f.name == name)):
 			return _move_other(asked, o[0], name, o[1])
 		match name:
@@ -6089,8 +6106,8 @@ func _turn_by(name: String, a: Array) -> String:
 
 
 # `to_global(v)` and `to_local(v)`: a place from a node's own axes to the world's and back. `of` is the node, `self` or
-# what holds another; `entity` that one's, "" for this node
-func _frame_call(e: Dictionary, name: String, of: Dictionary, entity: String) -> Array:
+# what holds another; `entity` that one's, "" for this node, and `layer` whether it's a TileMapLayer, whose scale counts
+func _frame_call(e: Dictionary, name: String, of: Dictionary, entity: String, layer := false) -> Array:
 	var base: String = info.get("base", "")
 	if entity == "" and base in ["", "SimulatedComponent", "SimulatedIdentity2D"]:
 		return []
@@ -6101,16 +6118,19 @@ func _frame_call(e: Dictionary, name: String, of: Dictionary, entity: String) ->
 	if v[0] == "":
 		return ["", ""]
 	var given: Dictionary = e.args[0] if _ahead.size() == from else _raw(e.args[0], v[0], v[1])   # (as `asked` in _called)
-	if v[1] != ("Vector2" if lower.flat else "Vector3"):
-		err(e.args[0], "PGD0021", "`%s` takes a %s. This is a %s." % [name, "Vector2" if lower.flat else "Vector3", v[1]])
+	var flat := lower.flat or layer   # (a layer is in a game with no body of its own too)
+	if v[1] != ("Vector2" if flat else "Vector3"):
+		err(e.args[0], "PGD0021", "`%s` takes a %s. This is a %s." % [name, "Vector2" if flat else "Vector3", v[1]])
 		return ["", ""]
 	var at := {"line": e.line, "col": e.col}
 	var read := func(what: String) -> Dictionary: return at.merged({"k": "attr", "obj": of, "name": what})
-	if lower.flat:
+	if flat:
 		var place := expr(read.call("global_position"))
 		var angle := expr(read.call("global_rotation" if entity != "" else "rotation").merged({"angle": PurrLowerAngles.TURNS_BY}))
 		if place[0] == "" or angle[0] == "":
 			return ["", ""]
+		if layer:
+			return PurrLowerTiles.framed(self, name, entity, v[0], place[0], angle[0])
 		return ["(%s + Godot.Rotated(%s, %s))" % [place[0], v[0], angle[0]] if name == "to_global" else "Godot.Rotated(%s - %s, -%s)" % [v[0], place[0], angle[0]], "Vector2"]
 	if name == "to_global":
 		return _placed(at.merged({"k": "binary", "op": "*", "l": read.call("global_transform"), "r": given}))
@@ -6392,6 +6412,9 @@ func _truth(r: Array, inside := false) -> Array:
 		return ["(%s)" % text if inside else text, "bool"]
 	if r[0] != "" and (r[1].begins_with("Array[") or r[1].begins_with("Dictionary[")):   # `if tags:`, true where it holds anything
 		var text := "%s.count > 0" % _under(r[0], _ALONE)
+		return ["(%s)" % text if inside else text, "bool"]
+	if r[0] != "" and r[1] == PurrLowerTiles.DATA:
+		var text := "%s != default" % _under(r[0], _HOLDS["=="])
 		return ["(%s)" % text if inside else text, "bool"]
 	return _there(r)
 

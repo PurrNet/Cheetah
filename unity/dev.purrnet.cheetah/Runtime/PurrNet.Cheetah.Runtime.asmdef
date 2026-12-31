@@ -34,6 +34,11 @@
             "define": "PURR_UNITY_AI"
         },
         {
+            "name": "com.unity.modules.tilemap",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_TILEMAP"
+        },
+        {
             "name": "com.unity.modules.terrainphysics",
             "expression": "1.0.0",
             "define": "PURR_UNITY_TERRAIN_PHYSICS"

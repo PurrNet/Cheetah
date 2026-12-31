@@ -1378,6 +1378,7 @@ namespace PurrNet.Cheetah.CSharp
                 lowerer.Prefabs();
                 lowerer.Objects();
                 lowerer.DataFields();
+                lowerer.TileFields();
                 lowerer.Study();
             }).ScreenStudied();
         }

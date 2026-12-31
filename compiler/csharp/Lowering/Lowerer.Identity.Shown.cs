@@ -123,7 +123,7 @@ namespace PurrNet.Cheetah.CSharp
             symbol.DeclaringSyntaxReferences.Length > 0 && symbol.DeclaringSyntaxReferences.All(r => IsShownTree(r.SyntaxTree));
 
         // ...and what Godot's own generators write of each script, which reads and sets every field of it: the editor's
-        // compile has them (the analyzer), and purr-cs, which lowers the game's files, doesn't
+        // compile has them (the analyzer), and purr-cs, which lowers the game's files, has their names alone (GodotNames)
         static bool IsWrittenTree(SyntaxTree tree) => IsShownTree(tree) || tree.FilePath != null && tree.FilePath.IndexOf("Godot.SourceGenerators", StringComparison.Ordinal) >= 0;
 
         // The trees the game wrote, in the order its files are read in (Lowerer.Order)
@@ -172,6 +172,7 @@ namespace PurrNet.Cheetah.CSharp
                 lowerer.Prefabs();
                 lowerer.Objects();
                 lowerer.DataFields();
+                lowerer.TileFields();
                 if (needShown)
                     lowerer.Events();
                 lowerer.Study();
@@ -191,6 +192,7 @@ namespace PurrNet.Cheetah.CSharp
                 lowerer.Prefabs();
                 lowerer.Objects();
                 lowerer.DataFields();
+                lowerer.TileFields();
                 // What the simulation's code subscribes to (Identity.Events): the lowering's study has it, and a test of a
                 // list it keeps (`onDeath != null`) is no line of Unity's, so the runs are the same
                 lowerer.Events();
@@ -324,7 +326,7 @@ namespace PurrNet.Cheetah.CSharp
 
         static readonly HashSet<string> GodotSimulatedStatics = new HashSet<string>(StringComparer.Ordinal)
         {
-            "GD", "Mathf", "Input", "Time", "Colors",
+            "GD", "Mathf", "Input", "Time", "Colors", "TileSetAtlasSource",
             "PhysicsRayQueryParameters3D", "PhysicsRayQueryParameters2D",
             "PhysicsShapeQueryParameters3D", "PhysicsShapeQueryParameters2D",
             "PhysicsPointQueryParameters3D", "PhysicsPointQueryParameters2D",
@@ -357,7 +359,7 @@ namespace PurrNet.Cheetah.CSharp
             "Shape3D", "BoxShape3D", "SphereShape3D", "CapsuleShape3D", "CylinderShape3D",
             "Shape2D", "RectangleShape2D", "CircleShape2D", "CapsuleShape2D", "SegmentShape2D",
             "Transform3D", "Transform2D",
-            "PackedScene", "SceneTree", "SceneTreeTimer", "Variant", "KinematicCollision3D", "KinematicCollision2D",
+            "TileData", "TileSet", "TileMapPattern", "PackedScene", "SceneTree", "SceneTreeTimer", "Variant", "KinematicCollision3D", "KinematicCollision2D",
         };
 
         // Whether an expression is what the simulation cannot run: a Unity object or a plain one (but the entity's
@@ -744,6 +746,12 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (!(type is INamedTypeSymbol named))
                 return null;
+            // Unity's own Tilemap, which shows the match's: its color and what else is only how it looks are a View's
+            if (IsTiles(named))
+            {
+                reader = "Component<" + named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ">";
+                return "Entity";
+            }
             if (named.TypeKind == TypeKind.Enum && named.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(named))
             {
                 var stored = named.EnumUnderlyingType?.SpecialType;
@@ -804,6 +812,11 @@ namespace PurrNet.Cheetah.CSharp
             {
                 reader = "Player";
                 return "PlayerID";
+            }
+            if (IsTileAsset(named))
+            {
+                reader = "Row<" + named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ">";
+                return "Tiles.Tile";
             }
             if (IsAssetClass(named))
             {
@@ -1381,6 +1394,8 @@ namespace PurrNet.Cheetah.CSharp
                     return SavedAdvice(set, moved);
                 if (part is MemberAccessExpressionSyntax access && m.GetSymbolInfo(access).Symbol is ISymbol member && OnlyUnitys(member))
                     return Sentence($"`{member.Name}` {GameObjectRefused[member.Name]}{HandedUnitysWords(access.Expression, m)}"); // (Identity.Active.Handed)
+                if (IsGridLayout(m.GetTypeInfo(part).Type)) // (Unity.Tilemaps)
+                    return GridLayoutWords(part);
                 // The place of a node this machine shows (`mesh.GlobalPosition`): a field of the plain type has it (Godot.Math)
                 if (part is MemberAccessExpressionSyntax at && GodotPlaceAdvice(at, m) is string its)
                     return its;
@@ -1807,7 +1822,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (field != null && objectFields.Contains(field))
                 {
                     // The simulation's other lines read it as an entity (Identity.Objects), so no Unity object is in it
-                    Refuse(line, root, "PCS0544", $"`{what}` is a simulated entity, so {ShownWords.Of(line)} can't use it as Unity's object. Read the value you need on the line before (`var value = ...;`) and use `value` here. For Unity's object, use a separate field that only Views read.");
+                    Refuse(line, root, "PCS0544", $"`{what}` is a simulated entity, so {ShownWords.Of(line)} can't use it as {(IsGodotHost ? "Godot's node" : "Unity's object")}. Read the value you need on the line before (`var value = ...;`) and use `value` here. "
+                        + (IsGodotHost ? "To change how the node looks, do it in `_Process`, from what simulated code keeps in a field." : "For Unity's object, use a separate field that only Views read."));
                     return;
                 }
                 string before = "Read the value you need on the line before (`var value = ...;`) and use `value` here";

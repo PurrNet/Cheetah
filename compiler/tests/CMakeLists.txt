@@ -1126,6 +1126,13 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_tilemap_seams_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_seams_run/game.purr"
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
     target_link_libraries(purrc_e2e_web_tilemap_seams_run PRIVATE purr_box2d)
+    # ...and one whose tiles the match changes, with the Tiles package (web/tests/lower/tilemap-dug)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/tilemap-dug/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_dug_run/game.purr" COPYONLY)
+    purr_e2e_test(web_tilemap_dug_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_dug_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr" Tiles "${PROJECT_SOURCE_DIR}/packages/tiles/tiles.purr"
+        "${PROJECT_SOURCE_DIR}/packages/tiles/layout.purr" "${PROJECT_SOURCE_DIR}/packages/tiles/places.purr"
+        "${PROJECT_SOURCE_DIR}/packages/tiles/colliders.purr")
+    target_link_libraries(purrc_e2e_web_tilemap_dug_run PRIVATE purr_box2d)
     # Physics2D.IgnoreCollision from code, in Unity: a pair ignored falls through, and one said to meet again is pushed out
     # (compiler/csharp/tests/identity-ignore2d)
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-ignore2d/identity-ignore2d.purr.expected"
@@ -1331,6 +1338,18 @@ if(NOT PURR_TOOLS_ONLY)
         "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
         "${PROJECT_SOURCE_DIR}/packages/navigation/cut.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/obstacle.purr"
         Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
+    # ...and Unity's Tilemap, with the Tiles package: tiles dug from under a crate, a class of tiles of the game's own, blocks and
+    # boxes of them, and a cell's own color, matrix and collider (compiler/csharp/tests/identity-tilemap)
+    foreach(file identity-tilemap.purr.expected objects.tprefab)
+        string(REPLACE "identity-tilemap.purr.expected" "game.purr" to "${file}")
+        configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-tilemap/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_tilemap_run/${to}" COPYONLY)
+    endforeach()
+    purr_e2e_test(identity_tilemap_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/identity_tilemap_run/game.purr"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_tilemap_run/objects.tprefab" e2e/identity_tilemap_run_scene.purr
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr" Tiles "${PROJECT_SOURCE_DIR}/packages/tiles/tiles.purr"
+        "${PROJECT_SOURCE_DIR}/packages/tiles/layout.purr" "${PROJECT_SOURCE_DIR}/packages/tiles/places.purr"
+        "${PROJECT_SOURCE_DIR}/packages/tiles/colliders.purr")
+    target_link_libraries(purrc_e2e_identity_tilemap_run PRIVATE purr_box2d)
     # ...and Unity's NonAlloc queries into an array the class keeps: the corpus's separation, read to the count the call
     # returns, a ray into an array as long as what it meets and one shorter, and the other forms
     # (compiler/csharp/tests/identity-query-buffers)

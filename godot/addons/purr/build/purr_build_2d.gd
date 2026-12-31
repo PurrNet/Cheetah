@@ -26,8 +26,16 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed :=
 	if node != root and absf(node.rotation) > 3.14:
 		d["turned"] = node.rotation   # whole rounds and all, which `put` leaves out
 	var layers := _tiles(root, node as TileMapLayer) if node is TileMapLayer else []
-	if node is TileMapLayer and layers.is_empty() and not pointed.has(node) and not has_component:
-		return {}
+	if node is TileMapLayer:
+		var its := PurrBuildTiles.describe(node as TileMapLayer, _frame(root, node).affine_inverse() * world_of(root, node))
+		if not its.is_empty():
+			d["tilemap"] = its
+		if layers.is_empty() and its.get("collides", false):   # It has nothing to collide with till a tile is put in it
+			layers = [{"type": "Static", "layer": 1, "mask": 1, "shapes": [], "tiles": 0}]
+			if not pointed.has(node) and not has_component and cls == "":
+				d["only"] = true
+		if layers.is_empty() and not pointed.has(node) and not has_component and cls == "":
+			return {}
 	if not layers.is_empty():
 		d["body"] = layers[0]
 		d["carried"] = PurrLowerCarried.above(root, node, simulated, layers[0], pointed)
@@ -35,6 +43,7 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed :=
 		var more := []
 		for i in range(1, layers.size()):
 			var m := d.duplicate()
+			m.erase("tilemap")
 			m["path"] = "%s#%d" % [d.path, i]
 			m["body"] = layers[i]
 			more.append(m)

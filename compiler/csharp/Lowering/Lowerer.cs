@@ -267,6 +267,7 @@ namespace PurrNet.Cheetah.CSharp
             Objects(); Did?.Invoke("Objects");
             Actives(); Did?.Invoke("Actives"); // Whether the code turns objects off (Identity.Active)
             DataFields(); Did?.Invoke("DataFields");
+            TileFields();
             FamilyFieldsFilled(); Did?.Invoke("FamilyFieldsFilled"); // A family's value the Inspector or an asset fills, which the bake writes no class of yet (Lowerer.Values.Hierarchy.cs)
             Statics(); Did?.Invoke("Statics");
             MatchResults(); Did?.Invoke("MatchResults"); // The static that says what a match came to (Identity.MatchResult)

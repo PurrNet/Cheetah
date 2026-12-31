@@ -590,6 +590,7 @@ namespace PurrNet.Cheetah.CSharp
                     return $"`{Brief(set)}` turns the simulated `{script.Name}` on or off, which {view} can't do. Put it in {simulation}.";
                 // An agent's or an obstacle's setting, through a field (one handed to the view is OwnUnchanged's)
                 if (Strip(set.Left) is MemberAccessExpressionSyntax its && model.GetSymbolInfo(its).Symbol is ISymbol setting && AgentTypeOf(its, setting, model) is INamedTypeSymbol agent
+                    && (!IsTiles(agent) || TileMaps[agent.Name].Sets.ContainsKey(setting.Name)) // (its color is the view's to set)
                     && model.GetSymbolInfo(Strip(its.Expression)).Symbol is IFieldSymbol held && IsIdentity(held.ContainingType) && FieldKind(held) == "state")
                     return $"`{Brief(set)}` changes the match's {KeptNoun(agent)}, which {view} can't do. Put it in {simulation}.";
                 if (Strip(set.Left) is MemberAccessExpressionSyntax place && TransformPlaces.Contains(place.Name.Identifier.ValueText)
@@ -601,6 +602,10 @@ namespace PurrNet.Cheetah.CSharp
             if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol called))
                 return null;
             var method = (called.ReducedFrom ?? called).OriginalDefinition;
+            // The cells of a Tilemap of the match's, through a field (Unity.Tilemaps)
+            if (IsTilemap(method.ContainingType) && TileMaps["Tilemap"] is AgentWords tiles && tiles.Calls.ContainsKey(method.Name) && !tiles.Asks.Contains(method.Name)
+                && ReceiverOf(call) is ExpressionSyntax map && model.GetSymbolInfo(Strip(map)).Symbol is IFieldSymbol cells && IsIdentity(cells.ContainingType) && FieldKind(cells) == "state")
+                return $"`{Brief(call)}` changes the match's tilemap, which {view} can't do. Put it in {simulation}. For tiles that only show, use a Tilemap of their own.";
             // A load of the match's scenes, which would be this machine's alone (Identity.Scenes)
             if (IsSceneLoad(method))
                 return $"`{Brief(call)}` would change the scenes on this machine only, and {view} can't change the match's. Put it in {simulation}, or call a [Command] whose body loads it.";

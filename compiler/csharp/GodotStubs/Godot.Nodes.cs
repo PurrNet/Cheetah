@@ -119,6 +119,18 @@ namespace Godot
         public long[] AsInt64Array() => value as long[] ?? System.Array.Empty<long>();
         public static implicit operator Variant(byte[] v) => new Variant(v);
         public static Variant From<T>(in T v) => new Variant(v);
+        public static explicit operator double(Variant v) => v.AsDouble();
+        public static explicit operator Vector2(Variant v) => v.AsVector2();
+        public static explicit operator Vector2I(Variant v) => v.AsVector2I();
+        public static explicit operator Vector3(Variant v) => v.AsVector3();
+        public static explicit operator Vector3I(Variant v) => v.AsVector3I();
+        public static explicit operator Color(Variant v) => v.AsColor();
+        public static explicit operator GodotObject(Variant v) => v.AsGodotObject();
+        public double AsDouble() => value is double d ? d : value is float f ? f : 0d;
+        public Vector2I AsVector2I() => value is Vector2I v ? v : default;
+        public Vector3I AsVector3I() => value is Vector3I v ? v : default;
+        public Color AsColor() => value is Color v ? v : default;
+        public StringName AsStringName() => AsString();
         public T As<T>() => value is T t ? t : default;
         public object Obj => value;
         // Godot's numbers of the packed arrays, a Projection and a Dictionary, and Nil for all the others
@@ -199,6 +211,8 @@ namespace Godot
         public void Free() => freed = true;
         public static bool IsInstanceValid(GodotObject instance) => instance != null && !instance.freed;
         public class PropertyName { }
+        public class MethodName { }
+        public class SignalName { }
         public void Set(StringName property, Variant value) { }
         public void SetDeferred(StringName property, Variant value) { }
         public bool HasMethod(StringName method) => false;
@@ -242,7 +256,7 @@ namespace Godot
 
     public class SceneTreeTimer : RefCounted
     {
-        public static class SignalName
+        public new class SignalName
         {
             public static readonly StringName Timeout = "timeout";
         }
@@ -250,7 +264,7 @@ namespace Godot
 
     public class SceneTree : MainLoop
     {
-        public static class SignalName
+        public new class SignalName
         {
             public static readonly StringName PhysicsFrame = "physics_frame";
             public static readonly StringName ProcessFrame = "process_frame";
@@ -375,7 +389,7 @@ namespace Godot
         public Node GetOwner() => Owner;
         public T GetOwner<T>() where T : class => Owner as T;
         public T GetOwnerOrNull<T>() where T : class => Owner as T;
-        public class MethodName
+        public new class MethodName
         {
             public static readonly StringName AddChild = "add_child";
             public static readonly StringName AddSibling = "add_sibling";
@@ -414,6 +428,8 @@ namespace Godot
 
     public class CanvasItem : Node
     {
+        public Color Modulate { get; set; }
+        public int ZIndex { get; set; }
         public bool Visible { get; set; } = true;
         public void Show() => Visible = true;
         public void Hide() => Visible = false;
@@ -557,6 +573,12 @@ namespace Godot
         public World3D GetWorld3D() => new World3D();
     }
 
+    public class AudioStreamPlayer2D : Node2D
+    {
+        public void Play(float fromPosition = 0f) { }
+        public void Stop() { }
+    }
+
     public class AudioStreamPlayer3D : Node3D
     {
         public void Play(float fromPosition = 0f) { }
@@ -677,6 +699,8 @@ namespace Godot
         public void LookAt(Vector2 point) { }
         public void Rotate(float radians) { }
         public void Translate(Vector2 offset) { }
+        public Vector2 ToLocal(Vector2 globalPoint) => default;
+        public Vector2 ToGlobal(Vector2 localPoint) => default;
         public void GlobalTranslate(Vector2 offset) { }
         public void MoveLocalX(float delta, bool scaled = false) { }
         public void MoveLocalY(float delta, bool scaled = false) { }
@@ -844,12 +868,84 @@ namespace Godot
 
     // ---- Physics 2D ----
 
-    // (as far as simulated code is told of the tiles it sets: Lowerer.Unity.Tilemaps.cs)
+    public class TileMapPattern : Resource { }
+
+    // (which Godot keeps for older projects: Lowerer.Unity.Tilemaps.cs)
+    public class TileMap : Node2D
+    {
+        public void SetCell(int layer, Vector2I coords, int sourceId = -1, Vector2I? atlasCoords = null, int alternativeTile = 0) { }
+        public void EraseCell(int layer, Vector2I coords) { }
+    }
+
     public class TileMapLayer : Node2D
     {
+        public bool Enabled { get; set; } = true;
+        public bool CollisionEnabled { get; set; } = true;
+        public bool NavigationEnabled { get; set; } = true;
+        public bool OcclusionEnabled { get; set; } = true;
+        public bool UseKinematicBodies { get; set; }
+        public int YSortOrigin { get; set; }
+        public TileSet TileSet { get; set; }
         public void SetCell(Vector2I coords, int sourceId = -1, Vector2I? atlasCoords = null, int alternativeTile = 0) { }
         public void EraseCell(Vector2I coords) { }
         public void Clear() { }
+        public int GetCellSourceId(Vector2I coords, bool useProxies = false) => -1;
+        public Vector2I GetCellAtlasCoords(Vector2I coords, bool useProxies = false) => default;
+        public int GetCellAlternativeTile(Vector2I coords, bool useProxies = false) => -1;
+        public TileData GetCellTileData(Vector2I coords) => null;
+        public bool IsCellFlippedH(Vector2I coords) => false;
+        public bool IsCellFlippedV(Vector2I coords) => false;
+        public bool IsCellTransposed(Vector2I coords) => false;
+        public Collections.Array<Vector2I> GetUsedCells() => new Collections.Array<Vector2I>();
+        public Collections.Array<Vector2I> GetUsedCellsById(int sourceId = -1, Vector2I? atlasCoords = null, int alternativeTile = -1) => new Collections.Array<Vector2I>();
+        public Rect2I GetUsedRect() => default;
+        public Vector2 MapToLocal(Vector2I mapPosition) => default;
+        public Vector2I LocalToMap(Vector2 localPosition) => default;
+        public Vector2I GetNeighborCell(Vector2I coords, TileSet.CellNeighbor neighbor) => default;
+        public Collections.Array<Vector2I> GetSurroundingCells(Vector2I coords) => new Collections.Array<Vector2I>();
+        public TileMapPattern GetPattern(Collections.Array<Vector2I> coordsArray) => null;
+        public void SetPattern(Vector2I position, TileMapPattern pattern) { }
+        public void SetCellsTerrainConnect(Collections.Array<Vector2I> cells, int terrainSet, int terrain, bool ignoreEmptyTerrains = true) { }
+        public void SetCellsTerrainPath(Collections.Array<Vector2I> path, int terrainSet, int terrain, bool ignoreEmptyTerrains = true) { }
+        public bool HasBodyRid(Rid body) => false;
+        public Vector2I GetCoordsForBodyRid(Rid body) => default;
+        public void UpdateInternals() { }
+        public void NotifyRuntimeTileDataUpdate() { }
+        public void FixInvalidTiles() { }
+    }
+
+    public class TileData : GodotObject
+    {
+        public int Terrain { get; set; }
+        public int TerrainSet { get; set; }
+        public float Probability { get; set; } = 1f;
+        public Color Modulate { get; set; }
+        public int ZIndex { get; set; }
+        public bool FlipH { get; set; }
+        public Variant GetCustomData(string layerName) => default;
+        public bool HasCustomData(string layerName) => false;
+        public Variant GetCustomDataByLayerId(int layerId) => default;
+        public void SetCustomData(string layerName, Variant value) { }
+        public int GetCollisionPolygonsCount(int layerId) => 0;
+        public Vector2[] GetCollisionPolygonPoints(int layerId, int polygonIndex) => System.Array.Empty<Vector2>();
+    }
+
+    public class TileSet : Resource
+    {
+        public enum CellNeighbor : long
+        {
+            RightSide, RightCorner, BottomRightSide, BottomRightCorner, BottomSide, BottomCorner, BottomLeftSide, BottomLeftCorner,
+            LeftSide, LeftCorner, TopLeftSide, TopLeftCorner, TopSide, TopCorner, TopRightSide, TopRightCorner,
+        }
+        public Vector2I TileSize { get; set; }
+        public int GetSourceCount() => 0;
+    }
+
+    public class TileSetAtlasSource : Resource
+    {
+        public const long TransformFlipH = 4096;
+        public const long TransformFlipV = 8192;
+        public const long TransformTranspose = 16384;
     }
 
     public class CollisionShape2D : Node2D
@@ -1033,6 +1129,35 @@ namespace Godot
 
         public class Dictionary<TKey, TValue> : System.Collections.Generic.Dictionary<TKey, TValue> { }
         public class Array : List<Variant> { }
-        public class Array<T> : List<T> { }
+        // (apart from .NET's List, as Godot's own is: what the lowering has of that isn't found of this)
+        public class Array<T> : IList<T>, IReadOnlyList<T>, ICollection, IDisposable
+        {
+            readonly List<T> data = new List<T>();
+            public Array() { }
+            public Array(IEnumerable<T> collection) { data.AddRange(collection); }
+            public void Dispose() { }
+            public T this[int index] { get => data[index]; set => data[index] = value; }
+            public int Count => data.Count;
+            public bool IsReadOnly => false;
+            bool ICollection.IsSynchronized => false;
+            object ICollection.SyncRoot => false;
+            public void Add(T item) => data.Add(item);
+            public void AddRange(IEnumerable<T> collection) => data.AddRange(collection);
+            public void Clear() => data.Clear();
+            public bool Contains(T item) => data.Contains(item);
+            public void CopyTo(T[] array, int arrayIndex) => data.CopyTo(array, arrayIndex);
+            void ICollection.CopyTo(System.Array array, int index) => ((ICollection)data).CopyTo(array, index);
+            public int IndexOf(T item) => data.IndexOf(item);
+            public void Insert(int index, T item) => data.Insert(index, item);
+            public bool Remove(T item) => data.Remove(item);
+            public void RemoveAt(int index) => data.RemoveAt(index);
+            public Array<T> Duplicate(bool deep = false) => new Array<T>(data);
+            public T PickRandom() => default;
+            public void Reverse() => data.Reverse();
+            public void Shuffle() { }
+            public void Sort() => data.Sort();
+            public IEnumerator<T> GetEnumerator() => data.GetEnumerator();
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        }
     }
 }

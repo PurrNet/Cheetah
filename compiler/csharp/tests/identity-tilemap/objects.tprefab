@@ -1,0 +1,17 @@
+data Tiles.Layout Squares
+{
+    outline = [float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 1)], lattice = true, anchor = float2(0.5, 0.5), middle = float3(0.5, 0.5, 0)
+}
+data Tiles.Tile Dirt { name = "Dirt", classes = ["UnityEngine.Tilemaps.Tile"], collider = Tiles.TileCollider.Cell }
+data Tiles.Tile Wall { name = "Wall", classes = ["UnityEngine.Tilemaps.Tile"], collider = Tiles.TileCollider.Cell, flags = 1 }
+data Tiles.Tile Rubble { name = "Rubble", classes = ["UnityEngine.Tilemaps.Tile"] }
+data Tiles.Tile Floor { name = "Floor", classes = ["UnityEngine.Tilemaps.Tile"], collider = Tiles.TileCollider.Cell }
+data Tiles.Tile Gold { name = "Gold", classes = ["OreTile", "UnityEngine.Tilemaps.Tile"], collider = Tiles.TileCollider.Cell }
+data OreTile GoldOre { name = "Gold", tileItIs = Tiles.Tile.Gold, hardness = 2, leaves = Tiles.Tile.Dirt, worth = 5 }
+prefab Mine
+{
+    offered Transform { };
+    Miner { tile = Tiles.Tile.Wall, ores = [Tiles.Tile.Gold] };
+    Tiles.Tilemap { layout = Tiles.Layout.Squares };
+    Tiles.CellGrid { layout = Tiles.Layout.Squares };
+}
