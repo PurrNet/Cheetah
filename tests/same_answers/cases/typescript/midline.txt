@@ -157,7 +157,7 @@ export class It extends Simulated {
     }
 }
 
-### SpreadStepMutate: refused PTS0002
+### SpreadStepMutate
 export class It extends Simulated {
     out: string[] = [];
     a: i32[] = [1, 2];
@@ -168,7 +168,7 @@ export class It extends Simulated {
     }
 }
 
-### SpreadAssignMutate: refused PTS0002
+### SpreadAssignMutate
 export class It extends Simulated {
     out: string[] = [];
     a: i32[] = [1, 2];

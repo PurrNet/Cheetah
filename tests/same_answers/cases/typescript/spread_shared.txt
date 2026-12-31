@@ -1,0 +1,101 @@
+Objects put in a second place by a spread, `push(...list)` and `{ ...bag, n: 2 }`, or while the same literal runs what changes them.
+
+### PushSpreadChanged: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; list: ItGem[] = [{ v: 1 }, { v: 2 }]; more: ItGem[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1] }; k: i32 = 0;
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    @on(Events.Spawned) run() { this.more.push(...this.list); this.more[1]!.v = 26; this.out.push(`${this.vs(this.list)} ${this.vs(this.more)}`); }
+}
+
+### PushSpreadFromChanged: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; list: ItGem[] = [{ v: 1 }, { v: 2 }]; more: ItGem[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1] }; k: i32 = 0;
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    @on(Events.Spawned) run() { this.more.push(...this.list); this.list[1]!.v = 26; this.out.push(`${this.vs(this.list)} ${this.vs(this.more)}`); }
+}
+
+### PushSpreadSelf: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; list: ItGem[] = [{ v: 1 }, { v: 2 }]; more: ItGem[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1] }; k: i32 = 0;
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    @on(Events.Spawned) run() { this.list.push(...this.list); this.list[3]!.v = 27; this.out.push(`${this.vs(this.list)}`); }
+}
+
+### PushSpreadLater: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; list: ItGem[] = [{ v: 1 }, { v: 2 }]; more: ItGem[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1] }; k: i32 = 0;
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    @on(Events.Spawned) run() { this.more.push(...this.list); this.hit(); this.out.push(`${this.vs(this.list)} ${this.vs(this.more)}`); }
+    hit() { this.list[0]!.v = 9; }
+}
+
+### PushSpreadAndOne: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; list: ItGem[] = [{ v: 1 }, { v: 2 }]; more: ItGem[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1] }; k: i32 = 0;
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    @on(Events.Spawned) run() { this.more.push(...this.list, { v: 5 }); this.more[0]!.v = 26; this.out.push(`${this.vs(this.list)} ${this.vs(this.more)}`); }
+}
+
+### PushSpreadLocal: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; list: ItGem[] = [{ v: 1 }, { v: 2 }]; more: ItGem[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1] }; k: i32 = 0;
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    @on(Events.Spawned) run() { const mine: ItGem[] = [{ v: 4 }]; this.more.push(...mine); mine[0]!.v = 5; this.out.push(`${this.vs(this.more)}`); }
+}
+
+### PushOneChanged: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; list: ItGem[] = [{ v: 1 }, { v: 2 }]; more: ItGem[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1] }; k: i32 = 0;
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    @on(Events.Spawned) run() { this.more.push(this.list[1]!); this.more[0]!.v = 26; this.out.push(`${this.vs(this.list)} ${this.vs(this.more)}`); }
+}
+
+### JoinedChanged: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; list: ItGem[] = [{ v: 1 }, { v: 2 }]; more: ItGem[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1] }; k: i32 = 0;
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    @on(Events.Spawned) run() { this.more = [...this.list, { v: 5 }]; this.more[0]!.v = 26; this.out.push(`${this.vs(this.list)} ${this.vs(this.more)}`); }
+}
+
+### SpreadInnerChangedIn: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; list: ItGem[] = [{ v: 1 }, { v: 2 }]; more: ItGem[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1] }; k: i32 = 0;
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    @on(Events.Spawned) run() { const c: ItBag = { ...this.bag, n: this.grow() }; this.out.push(`${c.items.length} ${c.gem.v} ${c.n}`); }
+    grow(): i32 { this.bag.items.push(5); this.bag.gem.v = 4; return 2; }
+}
+
+### SpreadInnerChangedAfter: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; list: ItGem[] = [{ v: 1 }, { v: 2 }]; more: ItGem[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1] }; k: i32 = 0;
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    @on(Events.Spawned) run() { const c: ItBag = { ...this.bag, n: 2 }; this.bag.items.push(5); this.out.push(`${c.items.length} ${c.gem.v} ${c.n}`); }
+}
+
+### SpreadInnerChangedByCall: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; list: ItGem[] = [{ v: 1 }, { v: 2 }]; more: ItGem[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1] }; k: i32 = 0;
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    @on(Events.Spawned) run() { const c: ItBag = { ...this.bag, n: 2 }; this.grow(); this.out.push(`${c.items.length} ${c.gem.v} ${c.n}`); }
+    grow() { this.bag.items.push(5); this.bag.gem.v = 4; }
+}
+
+### LiteralInnerChangedIn: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; list: ItGem[] = [{ v: 1 }, { v: 2 }]; more: ItGem[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1] }; k: i32 = 0;
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    @on(Events.Spawned) run() { const c: ItBag = { gem: this.bag.gem, items: this.bag.items, n: this.grow() }; this.out.push(`${c.items.length} ${c.gem.v} ${c.n}`); }
+    grow(): i32 { this.bag.items.push(5); this.bag.gem.v = 4; return 2; }
+}

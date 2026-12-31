@@ -46,6 +46,8 @@ import {
  */
 export const saysCopies = globalThis.process?.env?.PURR_SAY_COPIES === "1";
 const saidCopy = saysCopies ? ".Copy()" : "";
+/** The kinds a second name shares: an object of the game's own, a list, a Map, a Set. */
+const KEPT: ReadonlySet<PType["k"]> = new Set(["struct", "list", "map", "set"] as const);
 
 function localPose(name: string): boolean {
     return name === "localPosition" || name === "localRotation" || name === "localScale";
@@ -621,7 +623,7 @@ export class Code {
                 }
             }
             if (method.begins && !method.begins.written) continue; // It hands on what it's given
-            if (saysCopies ? !p.component && this.replaced(p.node.name as ts.Identifier)
+            if (saysCopies ? !p.component && (this.replaced(p.node.name as ts.Identifier) || p.type.k === "maybe" && KEPT.has(p.type.of.k) && this.assigned(p.node.name as ts.Identifier))
                 : p.type.k === "struct" && p.type.of.plain && this.ctx.helpers.keeps(method.node, i) && this.assigned(p.node.name as ts.Identifier)) {
                 // changeState(next) { next.enter(this); this.state = next; }: its caller gave it up, so it's this method's to change
                 const local = this.find(p.name)!;
@@ -630,7 +632,7 @@ export class Code {
             } else if (p.given || this.opened(i) || this.setsOwn(p)) { // Its value once its default is given it (body), and one of its own to change
                 const { given, ...local } = this.find(p.name)!;
                 this.taken.set(p.name, local.purr);
-                this.scopes[0]!.set(p.name, { ...local, ...(given && !this.setsOwn(p) ? { given } : {}), purr: `purrOwn_${p.name}` });
+                this.scopes[0]!.set(p.name, { ...local, ...(given && !this.setsOwn(p) && !(saysCopies && KEPT.has(valueOf(p.type).k) && this.assigned(p.node.name as ts.Identifier)) ? { given } : {}), purr: `purrOwn_${p.name}` });
             }
         }
         if (method.sender) this.declare(method.sender.name, PLAYER, method.sender.node.name);
@@ -1183,7 +1185,9 @@ export class Code {
             if (value.type.k === "void") throw this.refuse("PTS0002", d.initializer, "This returns nothing, so it can't be stored");
             if (value.row) throw this.refuse("PTS0002", d.initializer, "A loop's entity can't be stored in a variable. Use the loop variable directly.");
             if (value.missing && !type) value = this.settled(value, d.initializer, value.type.k !== "bool" || this.asksOf(d.name, asksWhich));
-            if (value.optional && !type && !isConst && !["struct", "list", "map", "set"].includes(value.type.k) && this.assigned(d.name)) {
+            if (value.optional && !type && saysCopies && KEPT.has(value.type.k) && this.assigned(d.name)) { // const l = this.map.get(1); if (l) l.push(4);
+                type = { k: "maybe", of: value.type, none: noneIn(this.checker.getTypeAtLocation(d.name)) ?? noneOf(value) };
+            } else if (value.optional && !type && !isConst && !KEPT.has(value.type.k) && this.assigned(d.name)) {
                 type = orNone(value.type, noneIn(this.checker.getTypeAtLocation(d.name)) ?? noneOf(value)); // let best = this.best; best = 3;
             }
             if (value.optional && !(type && (type.k === "maybe" || namesNone(type)))) {
@@ -1554,6 +1558,7 @@ export class Code {
         const kept = this.placeName(from);
         const given = kept && (this.ctx.helpers.changesIn(node.statement, kept, 0)[0] ?? this.ctx.helpers.naming.movesIn(node.statement, from));
         if (!given) return value;
+        if (saysCopies) return hold();
         const also = this.ctx.helpers.changesIn(node.statement, kept, 1).find(n => n !== given || ts.isAwaitExpression(n));
         if (also) {
             const by = (n: ts.Node, least: number) => fileLine(ts.isAwaitExpression(n) ? this.ctx.helpers.whileWaiting(kept, least)! : n);
@@ -1565,15 +1570,16 @@ export class Code {
 
     /** A loop that changes its elements, as it's written with PURR_SAY_COPIES: by number, each a name for the list's own. */
     private forOfNamed(node: ts.ForOfStatement, name: ts.Identifier, indent: number): boolean {
-        if (this.replaced(name)) return false;
         const list = this.iterated(this.expression(node.expression), node.expression, node, indent);
         if (list.type.k !== "list") return false;
         const of = list.type.of, n = ++this.temps;
         let from = list.code;
-        if (!this.classes.isPlace(node.expression)) this.out.line(indent, `mut ${purrType(list.type)} ${from = `purrFrom${n}`} = ${list.code};`, node);
+        // (JavaScript's loop finds its list once)
+        if (!this.classes.isPlace(node.expression) || /[[(]/.test(from)) this.out.line(indent, `mut ${purrType(list.type)} ${from = `purrFrom${n}`} = ${list.code};`, node);
+        const upTo = this.noFurther(node, from, indent);
         this.scoped(() => {
             const purr = this.declare(name.text, of, name, list.rounded);
-            this.out.line(indent, `for (mut int purrAt${n} = 0; purrAt${n} < ${from}.count; purrAt${n}++)`, node);
+            this.out.line(indent, `for (mut int purrAt${n} = 0; purrAt${n} < ${upTo ? `Math.Min(${from}.count, ${upTo})` : `${from}.count`}; purrAt${n}++)`, node);
             this.out.line(indent, "{", null);
             this.out.line(indent + 1, `mut ${purrType(of)} ${purr} = ${from}[purrAt${n}];`, name);
             if (ts.isBlock(node.statement)) {
@@ -1763,7 +1769,7 @@ export class Code {
 
     /** Whether a loop over a Map changes the object that `name` is a name for, which PURR_SAY_COPIES writes as one. */
     private changesValue(name: ts.Identifier, type: PType): boolean {
-        return saysCopies && ["list", "map", "set", "struct"].includes(type.k) && this.assigned(name) && !this.replaced(name);
+        return saysCopies && KEPT.has(type.k) && this.assigned(name) && !this.replaced(name);
     }
 
     private nameValue(name: ts.Identifier, value: string, type: PType, indent: number): void {
@@ -2513,6 +2519,12 @@ export class Code {
             return local.target ?? { kind: "plain", code: local.purr, type: local.type, ...(local.element ? { element: "is" as const } : {}) };
         }
         if (!ts.isPropertyAccessExpression(node)) {
+            if (saysCopies && this.classes.isKept(this.checker.getTypeAtLocation(node))) { // this.best().hp = 3; (this.a || this.b).push(4);
+                if (!this.first(node)) throw this.inConstFirst(node);
+                const { code, type, optional } = this.expression(node), of = `purrOf${++this.temps}`, is: PType = optional && type.k !== "maybe" ? { k: "maybe", of: type, none: "either" } : type;
+                this.ahead(`mut ${purrType(is)} ${of} = ${code};`);
+                return { kind: "plain", code: of, type: is };
+            }
             if (this.classes.isKept(this.checker.getTypeAtLocation(node))) {
                 const from = ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "filter" ? node.expression.expression : null;
                 throw this.refuse("PTS0002", node, `${node.getText()} gives the match a copy, so changing that would change nothing the match keeps. ` +
@@ -2940,7 +2952,7 @@ export class Code {
         while (ts.isElementAccessExpression(root) || ts.isPropertyAccessExpression(root)) root = skipOuter(root.expression);
         const symbol = ts.isIdentifier(root) ? this.checker.getSymbolAtLocation(root) : undefined;
         const param = symbol && this.method.params.find(p => ["list", "map", "set", "struct"].includes(p.type.k) && this.checker.getSymbolAtLocation(p.node.name) === symbol);
-        if (param) this.handedBack.add(param.name);
+        if (param && !this.taken.has(param.name)) this.handedBack.add(param.name); // (One of its own is a name for the same object)
         return !!param;
     }
 
@@ -4242,7 +4254,6 @@ export class Code {
         const type = want?.k === "list" ? want : this.spreadList(elements.find(ts.isSpreadElement)!).type;
         // A first list is read before what's joined to it: `[...this.all, this.grow()]` has the items from before `grow` ran
         const rest = elements.slice(1), to = rest.findIndex(ts.isSpreadElement), next = to < 0 ? rest : rest.slice(0, Math.max(to, 1));
-        const calls = (n: ts.Node): boolean => ts.isCallExpression(n) || ts.isNewExpression(n) || !!ts.forEachChild(n, calls);
         const parts: string[] = [];
         let run: string[] = [];
         const ended = (): void => {
@@ -4253,7 +4264,7 @@ export class Code {
             if (ts.isSpreadElement(e)) {
                 const value = this.spreadList(e, want);
                 ended();
-                parts.push(this.listAs(value, type, e.expression) + (e === elements[0] && next.some(calls) ? saidCopy : ""));
+                parts.push(this.listAs(value, type, e.expression) + (e === elements[0] && (elements.length === 1 || next.some(callsIn)) ? saidCopy : ""));
             } else run.push(this.stored(e, type.of));
         }
         ended();
@@ -4719,7 +4730,7 @@ export class Code {
             if (!args.length) throw this.refuse("PTS0002", node!, "push needs a value");
             if (args.some(ts.isSpreadElement)) { // push(...more): every item there is by then, whichever list it's from
                 const more = this.listJoined(args, target.type);
-                this.notHalved(target.type, () => args.reduce<Halved | null>((found, a) => found ?? this.ctx.sharing.halvedBy(node!, ts.isSpreadElement(a) ? a.expression : a), null));
+                this.notHalved(target.type, () => args.reduce<Halved | null>((found, a) => found ?? this.ctx.sharing.halvedBy(node!, a), null));
                 lines.push(`List<${purrType(of)}> purrMore${n} = ${more.code};`, `foreach (${purrType(of)} purrItem in purrMore${n}) ${list}.Add(purrItem);`);
                 break;
             }
@@ -5219,7 +5230,7 @@ export class Code {
         if (this.steadily(node.expression) && !after.some(callsIn)) return { code: held(from, STRENGTH["."]), type: from.type };
         if (!this.first(node.expression)) throw this.inConstFirst(node.expression);
         const kept = `purrFrom${++this.temps}`;
-        this.ahead(`${purrType(from.type)} ${kept} = ${from.code};`);
+        this.ahead(`${purrType(from.type)} ${kept} = ${from.code}${from.code.endsWith(saidCopy) ? "" : saidCopy};`);
         return { code: kept, type: from.type };
     }
 
@@ -6760,7 +6771,7 @@ export class Code {
             return this.listAs(v, { k: "list", of: type }, a);
         });
         // In the order they're written: a call among them may change a list after it
-        const parts = codes.map((code, i) => values[i]!.type.k === "list" ? code : `[${code}]`), rounded = type.k === "float" && values.every(isWhole);
+        const parts = codes.map((code, i) => values[i]!.type.k !== "list" ? `[${code}]` : !i && args[1] && callsIn(args[1]) ? code + saidCopy : code), rounded = type.k === "float" && values.every(isWhole);
         if (!args.some(ts.isSpreadElement)) return { code: codes.reduce((a, b) => `${purr}(${a}, ${b})`), type, ...(rounded ? { rounded } : {}) };
         this.support.add("purrJoined");
         const of = name === "max" ? "purrMostOf" : "purrLeastOf";
@@ -9122,14 +9133,14 @@ export class Code {
         }
         if (or) {
             const given = this.truthy(left, want && valueOf(want));
-            if (isKept(given.type)) throw this.refuse("PTS0002", node, `|| doesn't work on ${spoken(given.type)}. Use ??.`); // (Which it is the same as there)
+            if (!saysCopies && isKept(given.type)) throw this.refuse("PTS0002", node, `|| doesn't work on ${spoken(given.type)}. Use ??.`); // (Which it is the same as there)
             return this.otherwise(node, given, want);
         }
         const asked = this.asItIs(left, want && valueOf(want)), first = asked.missing ? this.settled(asked, left, true) : asked, { type } = first;
         const second = (as: PType | undefined) => {
             const then = this.expression(right, want ?? as);
             if (then.type.k === "void") throw this.refuse("PTS0002", node, `${right.getText()} gives nothing. Call it on a line of its own.`);
-            if (isKept(then.type)) throw this.refuse("PTS0002", node, `&& can't give ${spoken(then.type)}. Use ${left.getText()} ? ${right.getText()} : null.`);
+            if (!saysCopies && isKept(then.type)) throw this.refuse("PTS0002", node, `&& can't give ${spoken(then.type)}. Use ${left.getText()} ? ${right.getText()} : null.`);
             return then;
         };
         if (!isAsked(type)) {
@@ -9551,7 +9562,7 @@ export class Code {
                 || ts.isIdentifier(on) && ownName(this.checker, this.checker.getSymbolAtLocation(on)) === "Match")) throw alone();
         const target = only ? this.place(at) : this.target(at), edit = target.kind === "edit" ? target : null;
         if (given && target.element && (!target.in || target.in.list.includes("["))) throw alone(); // (A `++` is Purr's own, there too)
-        if (target.guard || target.not || target.asLong || target.set || !VALUES.has(valueOf(target.type).k) || edit && !(/^\w+$/.test(edit.component) && /^[\w.]+$/.test(edit.field))) throw alone();
+        if (target.guard || target.not || target.asLong || target.set || !VALUES.has(valueOf(target.type).k) && !(saysCopies && KEPT.has(valueOf(target.type).k)) || edit && !(/^\w+$/.test(edit.component) && /^[\w.]+$/.test(edit.field))) throw alone();
         if (target.kind === "plain" && target.type.k === "maybe" && on && (on.kind !== ts.SyntaxKind.ThisKeyword || !this.plain && this.instanceField(this.owner, (place as ts.PropertyAccessExpression).name.text, place).owner !== this.owner)) throw alone();
         // (What it was is read beside it, which finds the place again)
         if (!only && (given || edit) && !this.placed(place)) throw alone();
