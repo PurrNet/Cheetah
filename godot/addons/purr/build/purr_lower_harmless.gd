@@ -55,10 +55,10 @@ const LIST := {
 	"CollisionObject3D": "get_collision_layer_value get_collision_mask_value get_rid",
 	"PhysicsBody2D": "get_gravity test_move",
 	"PhysicsBody3D": "get_axis_lock get_gravity test_move",
-	"CharacterBody2D": "get_floor_angle get_floor_normal get_last_motion get_platform_velocity get_position_delta get_real_velocity get_slide_collision_count get_wall_normal is_on_ceiling "
-			+ "is_on_ceiling_only is_on_floor is_on_floor_only is_on_wall is_on_wall_only",
-	"CharacterBody3D": "get_floor_angle get_floor_normal get_last_motion get_platform_angular_velocity get_platform_velocity get_position_delta get_real_velocity get_slide_collision_count "
-			+ "get_wall_normal is_on_ceiling is_on_ceiling_only is_on_floor is_on_floor_only is_on_wall is_on_wall_only",
+	"CharacterBody2D": "get_floor_angle get_floor_normal get_last_motion get_last_slide_collision get_platform_velocity get_position_delta get_real_velocity get_slide_collision "
+			+ "get_slide_collision_count get_wall_normal is_on_ceiling is_on_ceiling_only is_on_floor is_on_floor_only is_on_wall is_on_wall_only",
+	"CharacterBody3D": "get_floor_angle get_floor_normal get_last_motion get_last_slide_collision get_platform_angular_velocity get_platform_velocity get_position_delta get_real_velocity "
+			+ "get_slide_collision get_slide_collision_count get_wall_normal is_on_ceiling is_on_ceiling_only is_on_floor is_on_floor_only is_on_wall is_on_wall_only",
 	"RigidBody2D": "get_colliding_bodies get_contact_count",
 	"RigidBody3D": "get_colliding_bodies get_contact_count get_inverse_inertia_tensor",
 	"Area2D": "get_overlapping_areas get_overlapping_bodies has_overlapping_areas has_overlapping_bodies overlaps_area overlaps_body",
