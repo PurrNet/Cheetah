@@ -1493,6 +1493,61 @@ Floating) and the platforms' **Floor** and **Wall Layers** do nothing in the mat
 default (PGD0092).
 :::
 
+:::unity
+## A character
+
+Add a **Purr Character Controller 2D** to an object with a Collider2D. Set its Purr Rigidbody 2D's **Body Type** to
+Kinematic, and call `SimpleMove` each tick with how fast it runs along the ground:
+
+```csharp unity file=Runner2D.cs
+public class Runner2D : SimulatedIdentity
+{
+    public float topSpeed = 14, acceleration = 20, jump = 8;
+
+    [Simulate]
+    void Run(PurrCharacterController2D controller)
+    {
+        float wanted = Input.GetAxisRaw("Horizontal") * topSpeed;
+        float speed = Mathf.MoveTowards(controller.groundSpeed, wanted, acceleration * Match.deltaTime);
+        if (Input.GetButtonDown("Jump") && controller.isGrounded)
+            controller.velocity += controller.groundNormal * jump;
+        controller.SimpleMove(speed);
+    }
+}
+```
+
+It follows slopes and stops at walls. Run fast enough and it goes up walls and around loops. Off the ground it falls, and
+`SimpleMove` steers it left and right. A tick that doesn't call `SimpleMove` leaves it where it is.
+
+| Setting | What it does |
+|---|---|
+| **Slope Limit** | The steepest ground it stands on, and the sharpest corner it runs over. A sharper one sends it into the air |
+| **Stick Speed** | How fast it has to run to stay on steeper ground, like a loop. Slower, it falls off |
+| **Gravity Scale** | How much gravity pulls it in the air |
+| **Layer Mask** | The layers it walks on and is stopped by |
+
+Code reads and sets each of them, and `velocity`. `isGrounded`, `groundNormal` and `groundSpeed` say how the last tick left
+it. Its object turns with the ground. To keep it upright, turn on **Freeze Rotation** on its Purr Rigidbody 2D.
+
+A loop crosses itself, so put its two halves on two layers and switch **Layer Mask** at the top, with a trigger there. Let the halves overlap a little at the top:
+
+```csharp unity file=LoopTop.cs
+public class LoopTop : SimulatedIdentity
+{
+    public LayerMask leaving;
+
+    [On<Events.Touched2D>]
+    void OnTriggerEnter2D(Collider2D other)
+    {
+        if (other.TryGetComponent(out PurrCharacterController2D controller))
+            controller.layerMask = leaving;
+    }
+}
+```
+
+It doesn't push the bodies it runs into, and a moving platform doesn't carry it.
+:::
+
 ## Hitting what a player saw
 
 As in [3D](physics.md): keep a history of the bodies that can be shot, and cast the shot in the world as its owner saw

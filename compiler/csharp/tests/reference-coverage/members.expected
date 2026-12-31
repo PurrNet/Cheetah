@@ -379,6 +379,13 @@ PurrAnchoredJoint2D: 4 members, 26 cases
   breakAction left out: PCS0533: `PurrJoint2D.breakAction` can't be used in simulated code. Set it in the Inspector.
   connectedAnchor left out: PCS0533: `PurrAnchoredJoint2D.connectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
   hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PurrCharacterController2D: 4 members, 31 cases
+  gravityScale: 9
+  slopeLimit: 9
+  stickSpeed: 9
+  velocity: 4
+  enabled left out: PCS0510: `Behaviour.enabled` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 PurrDistanceJoint2D: 6 members, 51 cases
   breakForce: 8
     a.breakForce *= a.breakForce; refused: PCS0533: Set all of `a.GetComponent<PurrDistanceJoint2D>().breakForce` at once, in its own statement: `a.GetComponent<PurrDistanceJoint2D>().breakForce = ...;`

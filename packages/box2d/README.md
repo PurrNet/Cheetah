@@ -309,6 +309,23 @@ rollback in the middle of a pass plays it again the same. Unity's
 - Taking the `OneWay` away leaves the shapes one-way until they're made again:
   set `arc` to a whole turn in its place.
 
+## A character that runs along the ground
+
+`CharacterController`, beside a kinematic `Body`, its shapes and a `Target`, runs
+where `SimpleMove(character, speed)` says each tick, in meters a second along the
+ground, right above 0. It's Unity's `PurrCharacterController2D`.
+
+- It follows ground that turns under it by up to `slopeLimit` at a time, so one
+  faster than `stickSpeed` goes up walls and around loops. Ground that turns more
+  sharply sends it into the air, and ground that rises more steeply is a wall.
+- Off the ground it falls by the world's gravity times `gravityScale`. Adding to
+  `velocity` along `groundNormal` is a jump.
+- `layerMask` is what it meets, of what its `CollisionFilter` meets. A loop's two
+  halves are on two layers, switched at its top.
+- `isGrounded`, `groundNormal` and `groundSpeed` are as the last step left them.
+- The body turns with the ground, unless it's `fixedRotation`.
+- It doesn't push bodies, and what it stands on doesn't carry it.
+
 ## A body sent to a place
 
 `Target` sends a body somewhere over the next step, as Unity's 2D `MovePosition`
