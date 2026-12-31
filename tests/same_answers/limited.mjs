@@ -9,7 +9,8 @@ const windows = process.platform === "win32";
 
 // Windows holds a job to a limit itself: a process that goes over gets no more memory. What Node has no call for is asked
 // of one PowerShell: `hold <pid> <bytes>`, `begin <pid> <bytes>` (from here on, for all it has started too), `peak <pid>`
-// (the most a process of it had, since it began where it did, and it's let go) and `stop <pid>`
+// (the most a process of it had, since it began where it did and 0 where what built it had more, and it's let go) and
+// `stop <pid>`
 const KEEPER = `Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices;
 public static class Keeper
@@ -28,6 +29,13 @@ public static class Keeper
     [DllImport("kernel32")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32")] static extern bool CloseHandle(IntPtr handle);
     static readonly Dictionary<int, IntPtr> held = new Dictionary<int, IntPtr>(), begun = new Dictionary<int, IntPtr>();
+    static readonly Dictionary<int, ulong> built = new Dictionary<int, ulong>();
+    static ulong Peak(IntPtr job)
+    {
+        var limits = new Limits();
+        QueryInformationJobObject(job, 9, ref limits, Marshal.SizeOf(typeof(Limits)), IntPtr.Zero);
+        return (ulong)limits.Peak;
+    }
     static IntPtr Job(uint flags, ulong most)
     {
         var limits = new Limits { Flags = flags | 0x100, Memory = (UIntPtr)most }; // (so many bytes a process)
@@ -50,6 +58,7 @@ public static class Keeper
         if (what == "stop") return TerminateJobObject(job, 1) ? 1u : 0u;
         if (what == "begin")
         {
+            built[pid] = Peak(job); // (a process takes the most it ever had into the next job)
             // A job within the job. What it starts from here on is in it too, and what it had started is put there
             Put(begun[pid] = Job(0, most), pid);
             IntPtr ids = Marshal.AllocHGlobal(8 + 8 * 256);
@@ -58,12 +67,13 @@ public static class Keeper
             Marshal.FreeHGlobal(ids);
             return 1;
         }
-        var limits = new Limits();
-        QueryInformationJobObject(begun.TryGetValue(pid, out inner) ? inner : job, 9, ref limits, Marshal.SizeOf(typeof(Limits)), IntPtr.Zero);
+        ulong peak = Peak(begun.TryGetValue(pid, out inner) ? inner : job), before;
+        if (built.TryGetValue(pid, out before) && peak <= before) peak = 0;
+        built.Remove(pid);
         if (begun.Remove(pid)) CloseHandle(inner);
         CloseHandle(job);
         held.Remove(pid);
-        return (ulong)limits.Peak;
+        return peak;
     }
     public static void Run()
     {
