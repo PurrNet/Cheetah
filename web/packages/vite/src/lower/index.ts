@@ -19,6 +19,7 @@ import {
     type SimPlain, type SimStruct, type SimTreeNode,
 } from "./model.js";
 import { Constants } from "./constants.js";
+import { Errors } from "./errors.js";
 import { addConstructors, definesFields } from "./making.js";
 import { CARVING_OPTIONS } from "./obstacles.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
@@ -210,6 +211,9 @@ export class Frontend {
     private parsedAs = "";
     /** What the imports of the last program are. */
     private finds: ts.ModuleResolutionCache | undefined;
+    private readonly errors = new Errors();
+    /** The files that were last read as others, as TypeScript parsed what they're read as. */
+    private readonly others = new Map<string, ts.SourceFile>();
 
     /** `root`: the project's folder, where its tsconfig.json is. */
     constructor(root: string) {
@@ -235,7 +239,7 @@ export class Frontend {
         const as = JSON.stringify(options);
         const last = as === this.parsedAs ? this.parsed : new Map<string, Parsed>();
         const now = new Map<string, Parsed>();
-        const host = ts.createCompilerHost(options);
+        const host = ts.createIncrementalCompilerHost(options);
         this.finds = foundBy(host, options);
         const parse = host.getSourceFile;
         host.getSourceFile = (name, how, onError, again) => {
@@ -249,6 +253,7 @@ export class Frontend {
             return file;
         };
         const program = ts.createProgram({ rootNames, options, host });
+        if (as !== this.parsedAs) this.others.clear();
         this.parsed = now;
         this.parsedAs = as;
         return program;
@@ -259,8 +264,11 @@ export class Frontend {
         const options = program.getCompilerOptions(), host = ts.createCompilerHost(options), parse = host.getSourceFile;
         foundBy(host, options, this.finds);
         host.getSourceFile = (name, how, onError, again) => {
-            const as = written.get(name);
-            return as ? ts.createSourceFile(name, as.text, how) : program.getSourceFile(name) ?? parse(name, how, onError, again);
+            const as = written.get(name), last = this.others.get(name);
+            if (!as) return program.getSourceFile(name) ?? parse(name, how, onError, again);
+            const file = last?.text === as.text && last.impliedNodeFormat === (typeof how === "object" ? how.impliedNodeFormat : undefined) ? last : ts.createSourceFile(name, as.text, how);
+            this.others.set(name, file);
+            return file;
         };
         return ts.createProgram({ rootNames: program.getRootFileNames(), options, host, oldProgram: program });
     }
@@ -288,7 +296,7 @@ export class Frontend {
         const sourcesOf = (of: ts.Program) => of.getSourceFiles().filter(f => !f.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(f.fileName));
         const ownSources = sourcesOf(own), ownFiles = ownSources.filter(f => holdsSimulated(ownChecker, f));
         // What the lowering reads is what the developer wrote, but for lines that are read as others: what it says is said of the developer's
-        const { files: written, said: unread, members } = rewritten(own, ownFiles, ownSources), program = written.size ? this.programWith(written, own) : own;
+        const { files: written, said: unread } = rewritten(own, ownFiles, ownSources), program = written.size ? this.programWith(written, own) : own;
         const said = new Places(written, program);
         const checker = oneEach(program.getTypeChecker()), sources = written.size ? sourcesOf(program) : ownSources;
         const files = written.size ? ownFiles.map(f => program.getSourceFile(f.fileName)!) : ownFiles;
@@ -299,10 +307,8 @@ export class Frontend {
         for (const { node, message } of refusals) classes.problems.push(problemAt("PTS0099", node, message));
         const problems: Problem[] = [...classes.problems];
         // TypeScript's own errors in a file with simulated classes or defined entities: the lowering reads what TypeScript worked out
-        const typeScripts = new Set<Problem>(), addTypeScriptErrors = ({ fileName }: ts.SourceFile) => {
-            // (Of a file read as it is, by what has worked its types out for the lowering: a getter that is read as a method has another)
-            const by = written.has(fileName) || members ? own : program, file = by.getSourceFile(fileName);
-            for (const d of [...by.getSyntacticDiagnostics(file), ...by.getSemanticDiagnostics(file)]) {
+        const typeScripts = new Set<Problem>(), errors = this.errors.in(own), addTypeScriptErrors = ({ fileName }: ts.SourceFile) => {
+            for (const d of errors(own.getSourceFile(fileName)!)) {
                 if (d.category !== ts.DiagnosticCategory.Error || d.start === undefined || !d.file) continue;
                 const { line, character } = d.file.getLineAndCharacterOfPosition(d.start);
                 // Where the lowering said what to write, its word is the one said

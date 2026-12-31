@@ -93,8 +93,6 @@ export class Written {
 export interface Rewritten {
     readonly files: Map<string, Written>;
     readonly said: readonly Said[];
-    /** Whether a class of the game has a getter or a setter, which are read as methods: a type that has it is another then. */
-    readonly members: boolean;
 }
 
 /** What `from` and the files of `sources` they import are read as, by their names: only those that are read otherwise. */
@@ -120,7 +118,7 @@ export function rewritten(program: ts.Program, from: readonly ts.SourceFile[], s
         const written = !asked.has(file) && [...members.all].some(name => file.text.includes(name)) ? new Rewriter(checker, file, members, true).written() : null;
         if (written) files.set(file.fileName, written);
     }
-    return { files, said: members.said, members: members.all.size > 0 };
+    return { files, said: members.said };
 }
 
 class Rewriter {
