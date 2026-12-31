@@ -1407,6 +1407,12 @@ static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const pur
     wrong("drawn", v->verified_tick, "views saw otherwise than the packet has it", more);
 }
 
+// Only the birth position decides admission in Range. On later ticks the tag records it.
+static bool made_far(const seen *guess, const seen *sure, const void *ahead, const purr_entity e)
+{
+    return e.birth >= sure->clock && (KEPT_OWNED || e.birth + 1u == guess->clock) && purr_has_purr_far(ahead, e);
+}
+
 // What a client draws, held against where each thing of it has to come from, and by what each thing is, as the packet's places
 // are its own: what is near, just as the predicted worlds alone have it, and what is far, just as the confirmed ones alone.
 // Nothing twice, nothing more, and nothing less but
@@ -1441,7 +1447,7 @@ static void check_drawn(const seen *d, const purr_view_worlds *v, const purr_pla
             continue;
         }
         if (!d->far[i] && guess.far[at]) wrong(what, d->tick, "a far entity as near", name);
-        if (!d->far[i] && e.birth >= sure.clock && purr_has_purr_far(ahead, e)) wrong(what, d->tick, "made far away, and not confirmed", name);
+        if (!d->far[i] && made_far(&guess, &sure, ahead, e)) wrong(what, d->tick, "made far away, and not confirmed", name);
         if (d->far[i] && ahead_at != UINT32_MAX && !guess.far[ahead_at]) wrong(what, d->tick, "a near entity as far", name);
         if (d->far[i] && ahead_at == UINT32_MAX && !sure.far[at]) wrong(what, d->tick, "a near entity gone in the predicted world", name);
         how[d->far[i]][i] = 1;
@@ -1458,7 +1464,7 @@ static void check_drawn(const seen *d, const purr_view_worlds *v, const purr_pla
             const purr_entity e = purr_packet_entity(from->match.bytes, from->match.size, i, NULL);
             if (place_in(d, e) != UINT32_MAX) continue;
             const uint32_t there = n ? place_in(&guess, e) : i;
-            const bool made_out = !n && e.birth >= sure.clock && purr_has_purr_far(ahead, e);
+            const bool made_out = !n && e.birth >= sure.clock && (guess.far[i] || made_far(&guess, &sure, ahead, e));
             const bool wanted = there == UINT32_MAX ? sure.far[i] != 0 : n ? guess.far[there] != 0 : !guess.far[i] && !made_out;
             char name[64];
             snprintf(name, sizeof name, "entity %llu/%llu", (unsigned long long)e.birth, (unsigned long long)e.lineage);
@@ -1516,7 +1522,14 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     purr_client *const ck = kept->clients[c], *const ca = again->clients[c];
     const purr_client_status k = purr_client_status_of(ck), a = purr_client_status_of(ca);
     // Also where the two are apart now: what is far may be of that tick once they no longer are
-    for (uint32_t i = 0; k.state == PURR_SESSION_CONNECTED && i < began->count; i++) note_sure(w, began->worlds[i], began->ticks[i], k.player);
+    for (uint32_t i = 0; k.state == PURR_SESSION_CONNECTED && i < began->count; i++) {
+#if KEPT_SHARDS
+        // Home can change during the update. The old shard also had a world at this tick.
+        const purr_world *home = purr_client_verified_world(ck), *start = began->worlds[i];
+        if (!home || start->purr_shard_state.shard != home->purr_shard_state.shard) continue;
+#endif
+        note_sure(w, began->worlds[i], began->ticks[i], k.player);
+    }
     if (k.state == a.state && k.player.id == a.player.id && (k.verified_tick != a.verified_tick || k.predicted_tick != a.predicted_tick)
         && ++w->apart < 60u) {
         all.apart++;
@@ -1851,7 +1864,7 @@ static void play(const uint64_t seed)
                     s->reaches[i].player = i;
                     s->players[i] = purr_shard_client_create(&(purr_shard_client_desc){
                         .client = {.game = &s->game, .transport = purr_loopback_endpoint(s->net, 100u + i * 100u), .server = purr_loopback_address(1),
-                                   .sample = press, .user = &bots[i], .lead = lead, .jobs = jobs},
+                                   .sample = press, .user = &bots[i], .lead = lead, .jobs = jobs, .resim_budget = spreads && !n ? -1.0 : 0.0},
                         .reach = shard_reach, .user = &s->reaches[i]}, now);
                     MUST(s->players[i]);
                 }

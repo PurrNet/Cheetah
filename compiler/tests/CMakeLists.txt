@@ -2571,7 +2571,7 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
     set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each
-    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT)
+    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS)
         foreach(mode IN ITEMS ALL RANGE OWNED)
             set(target purr_perf_predict_${kind}_${mode})
             set(bridge)
@@ -2586,9 +2586,14 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
                 set(bridge "${PROJECT_SOURCE_DIR}/packages/box${dimension}d/bridge.c")
                 set(package PACKAGES Box${dimension}D "${PROJECT_SOURCE_DIR}/packages/box${dimension}d/box${dimension}d.purr")
             endif()
-            purr_add_game(${target} SOURCES ${bridge} e2e/perf_predict.purr NAME game DEFINES ${kind} ${mode} ${package}
+            set(source e2e/perf_predict.purr)
+            if(kind STREQUAL "SHARDS")
+                set(source e2e/perf_predict_shards.purr)
+            endif()
+            purr_add_game(${target} SOURCES ${bridge} ${source} NAME game DEFINES ${kind} ${mode} ${package}
                 HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_predict.c")
-            target_compile_definitions(${target} PRIVATE "KIND=\"${kind}\"" "MODE=\"${mode}\"" $<$<STREQUAL:${kind},COMMANDS>:BENCH_COMMANDS>)
+            target_compile_definitions(${target} PRIVATE "KIND=\"${kind}\"" "MODE=\"${mode}\"" $<$<STREQUAL:${kind},COMMANDS>:BENCH_COMMANDS>
+                $<$<STREQUAL:${kind},SHARDS>:BENCH_SHARDS>)
             target_link_libraries(${target} PRIVATE purr_platform ${physics})
             set_target_properties(${target} PROPERTIES EXCLUDE_FROM_ALL TRUE)
         endforeach()
@@ -3614,6 +3619,14 @@ foreach(mode IN ITEMS RANGE OWNED)
     endif()
     add_test(NAME ${parity} COMMAND ${parity})
 endforeach()
+foreach(mode IN ITEMS RANGE MARKER OWNED)
+    set(flight purrc_e2e_predict_flight_${mode})
+    purr_add_game(${flight} EMBED SOURCES e2e/predict_flight.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_flight_test.c)
+    target_include_directories(${flight} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${flight} PRIVATE DRAW_${mode})
+    add_test(NAME ${flight} COMMAND ${flight})
+endforeach()
 purr_e2e_test(predict_menu)
 purr_e2e_test(predict_rows)
 purr_e2e_test(predict_state)
@@ -3697,7 +3710,10 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
             target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
         endif()
         add_test(NAME ${target} COMMAND ${target})
-        if(NOT kind STREQUAL "shards") # Nearly every tick has something from another shard, and those are never kept
+        if(kind STREQUAL "shards")
+            # With ghost-only frames eligible, ignoring a near change must break this seed.
+            add_test(NAME ${target}_finds COMMAND ${target} --broken --seeds 1 --frames 200)
+        else()
             add_test(NAME ${target}_finds COMMAND ${target} --broken)
         endif()
         if(kind MATCHES "^(crowd|owners|balls)$") # Run again for their age a few an update, with seeds where that once went wrong

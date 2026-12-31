@@ -462,7 +462,8 @@ static void gen_near_same(gen *g)
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
         if (d->is_local || (d->builtin && str_eq_c(d->name, "purr_command_state"))) continue;
-        const bool selected = d != prog->visibility_state && d != prog->time;
+        // Shard routing and handovers are inputs to the runtime itself.
+        const bool selected = d != prog->visibility_state && d != prog->time && d != prog->shard_state;
         if (selected) gen_prediction_singleton_guard(g, d);
         char a[256], b[256];
         snprintf(a, sizeof a, "p->%s", type_cname(d));
@@ -778,7 +779,7 @@ static void gen_far_bounds(gen *g)
 {
     const program *p = g->prog;
     sb *o = &g->c;
-    sb_put(o, "typedef struct purr_far_bounds { purr_player_id player; double lo[3], hi[3]; bool placed; } purr_far_bounds;\n"
+    sb_put(o, "typedef struct purr_far_bounds { purr_player_id player; double lo[3], hi[3]; uint64_t since; bool placed; } purr_far_bounds;\n"
               "PURR_HELPER purr_far_bounds purr_far_bounds_of(const purr_world *w, purr_player_id player)\n{\n"
               "    purr_far_bounds box = {.player = player};\n    (void)w;\n");
     if (!p->owned_prediction) {
@@ -786,10 +787,15 @@ static void gen_far_bounds(gen *g)
         sb_put(o, "    memcpy(box.lo, lo, sizeof lo);\n    memcpy(box.hi, hi, sizeof hi);\n    box.placed = owned != 0;\n");
     }
     sb_put(o, "    return box;\n}\n\n"
+              "PURR_HELPER purr_far_bounds purr_far_ahead_of(const purr_world *w, const purr_world *q, purr_player_id player)\n{\n"
+              "    purr_far_bounds box = purr_far_bounds_of(w, player);\n"
+              "    box.since = q->purr_identity_clock;\n    return box;\n}\n\n"
               "// The prediction set, for row walks and individual lookups alike.\n"
               "PURR_HELPER bool purr_predict_row(const purr_world *w, purr_entity e, const purr_far_bounds *box, const double *at)\n{\n");
     if (p->owned_prediction) sb_put(o, "    (void)at;\n    return purr_predict_owned(w, e, box->player);\n");
-    else sb_put(o, "    (void)w; (void)e;\n    if (!box->placed || !at) return true;\n"
+    else sb_put(o, "    if (!box->placed || !at) return true;\n"
+                   "    // Test a birth at its first position. Once admitted, it has no confirmed row to replace it yet.\n"
+                   "    if (box->since && e.birth >= box->since && e.birth + 1u < w->purr_identity_clock && !purr_has_purr_far(w, e)) return true;\n"
                    "    for (uint32_t k = 0; k < 3u; k++) if (!(at[k] >= box->lo[k] && at[k] <= box->hi[k])) return false;\n"
                    "    return true;\n");
     sb_put(o, "}\n\nPURR_HELPER bool purr_beyond(const purr_world *w, purr_entity e, const purr_far_bounds *box)\n{\n");
@@ -882,6 +888,35 @@ static void gen_predict_far(gen *g)
     sb_put(o, "    w->purr_predicting = true;\n");
     if (globals || prog->owned_prediction) sb_put(o, "    (void)any;\n    return true; // Work can be excluded even without a far entity.\n}\n\n");
     else sb_put(o, "    return any;\n}\n\n");
+    if (stored && !prog->owned_prediction) {
+        // The lane loops don't know about pending births. Use the row predicate only while there are any.
+        sb_put(o, "static bool purr_game_predict_ahead(void *world, const void *confirmed, purr_player_id player, purr_player_set *near)\n{\n"
+                  "    purr_world *w = world;\n    const purr_world *q = confirmed;\n"
+                  "    if (w->entities.key_clock < q->purr_identity_clock) return purr_game_predict_far(w, player, near);\n"
+                  "    // Fix the set at the first pending birth even if nothing else is far. Its next tick may leave range.\n"
+                  "    if (w->purr_identity_clock <= q->purr_identity_clock + 1u) {\n"
+                  "        purr_game_predict_far(w, player, near);\n        return true;\n    }\n"
+                  "    const purr_far_bounds box = purr_far_ahead_of(w, q, player);\n"
+                  "    for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {\n"
+                  "        const purr_entity_slot *s = purr_entity_slot_of(&w->entities, i);\n"
+                  "        if (s->state != PURR_ENTITY_ALIVE || s->archetype >= PURR_ARCHETYPE_COUNT) continue;\n"
+                  "        const uint32_t a = s->archetype, col = purr_comp_col_purr_far[a];\n"
+                  "        if (col != UINT16_MAX) {\n"
+                  "            const bool far = purr_beyond(w, s->entity, &box);\n"
+                  "            if (far != purr_has_purr_far_at(w, (purr_location){a, s->row}))\n"
+                  "                *(uint8_t *)purr_table_cell(purr_arch_table(w, a), purr_arches[a].columns, s->row, col - 1u) = far;\n"
+                  "            if (far) continue;\n        }\n");
+        if (prog->owner && prog->owner->index >= 0 && comp_stored_count(g, prog->owner->index)) {
+            const char *name = type_cname(prog->owner);
+            sb_printf(o, "        if (near && purr_has_%s(w, s->entity)) {\n"
+                         "            const int32_t who = purr_player_index(purr_get_%s(w, s->entity).%s);\n"
+                         "            if (who >= 0) purr_players_add(near, (uint32_t)who);\n        }\n",
+                      name, name, field_cname(&prog->owner->fields.items[0]));
+        }
+        sb_put(o, "    }\n");
+        if (asks_any_input(prog)) sb_put(o, "    for (uint32_t i = 0; near && i < PURR_GAME_PLAYERS; i++) purr_players_add(near, i);\n");
+        sb_put(o, "    w->purr_predicting = true;\n    return true;\n}\n\n");
+    }
     if (stored || globals) {
         sb_put(o, "static bool purr_game_predict_born(void *world, const void *prev, purr_player_id player, purr_player_set *near)\n{\n"
                   "    purr_world *w = world;\n    (void)prev; (void)near; (void)player;\n"
@@ -1108,7 +1143,7 @@ static void gen_far_reads(gen *g)
                   "{\n");
         if (sparse) sb_put(o, "    purr_draw_presence(draw, w, q);\n");
         sb_put(o, "    const purr_far_bounds box = purr_far_bounds_of(q, player);\n"
-                  "    const purr_far_bounds ahead = purr_far_bounds_of(draw, player);\n"
+                  "    const purr_far_bounds ahead = purr_far_ahead_of(draw, q, player);\n"
                   "    purr_entities *all = &draw->entities;\n"
                   "    for (uint32_t i = 0; i < purr_entity_slots_used(all); i++) {\n"
                   "        if (purr_draw_shared(w, q, i)) { i += (1u << PURR_ENTITY_PAGE_SHIFT) - 1u; continue; }\n"
@@ -1220,7 +1255,7 @@ static void gen_far_reads(gen *g)
         sb_printf(o, "    const purr_player_id player = local->%s.%s;\n", type_cname(p->session), field_cname(&p->session->fields.items[1]));
     }
     if (draw_rows_only(g)) sb_put(o, "    if (!packet && purr_draw_subset(w, q, player)) {\n"
-                                      "        purr_draw_filtered = w;\n        purr_draw_ahead = purr_far_bounds_of(w, player);\n        return NULL;\n    }\n");
+                                      "        purr_draw_filtered = w;\n        purr_draw_ahead = purr_far_ahead_of(w, q, player);\n        return NULL;\n    }\n");
     sb_put(o, "    purr_draw_cache *cache = local->purr_draw[side];\n"
               "    if (!cache) local->purr_draw[side] = cache = purr_alloc_zeroed(1, sizeof *cache);\n"
               "    purr_world *draw = &cache->draw;\n    purr_world_copy(draw, w);\n");
