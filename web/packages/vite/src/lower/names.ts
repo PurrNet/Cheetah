@@ -144,7 +144,7 @@ export class Names {
         if (!ts.isVariableDeclaration(made) || ts.isIdentifier(bare(named.of)) && !named.each) return found;
         const visit = (n: ts.Node): void => {
             const out = ts.isStatement(n) && n.pos >= made.end ? this.takesOut(n) : null;
-            const line = out?.made === made ? out.line : !named.each && ts.isExpressionStatement(n) && n.pos >= made.end && once(made, n) && this.takes(n, named.of, false) && this.stays(made, named.of, n) ? n : null;
+            const line = out?.made === made ? out.line : !named.each && ts.isExpressionStatement(n) && n.pos >= made.end && once(made, n) && this.takes(n, named.of, null) && this.stays(made, named.of, n) ? n : null;
             const before = out && line && out.whole !== line ? linesOf(line.parent)?.filter(l => l.end <= line.pos) ?? [] : [];
             if (line && !this.alsoHad(line, named.of, name) && before.every(l => !this.helpers.looks(l, kept, counts) && !this.helpers.doing(l, c => this.does(c, holders).changes, kept).length)) {
                 found.push(out?.whole ?? line);
@@ -359,7 +359,7 @@ export class Names {
                 for (const line of lines?.slice(0, lines.indexOf(n as ts.Statement)) ?? []) {
                     if (line.pos < made.end) continue;
                     const out = this.takesOut(line);
-                    if (out?.made === made || !named.each && this.takes(line, named.of, swaps) && this.stays(made, named.of, line)) return !this.alsoHad(out?.line ?? line, named.of, but);
+                    if (out?.made === made || !named.each && this.takes(line, named.of, swaps ? made : null) && this.stays(made, named.of, line)) return !this.alsoHad(out?.line ?? line, named.of, but);
                 }
                 if (lines?.some(line => line.pos <= made.pos && line.end >= made.end)) return false;
             }
@@ -385,7 +385,7 @@ export class Names {
                 const out = copy ? null : this.takesOut(line);
                 if (out?.made === made) return !this.alsoHad(out.line, of, name);
                 // (What a `find` looks for may be what changed)
-                if (!isFind(of) && (copy ? this.puts(line, of, name) : this.takes(line, of, false))) return this.stays(made, of, line) && (!!copy || !this.alsoHad(line, of, name));
+                if (!isFind(of) && (copy ? this.puts(line, of, name) : this.takes(line, of, null))) return this.stays(made, of, line) && (!!copy || !this.alsoHad(line, of, name));
                 if (jumps(line) || this.helpers.looks(line, kept, counts)) return false;
             }
         }
@@ -441,7 +441,7 @@ export class Names {
     }
 
     /** Whether the statement `n` takes the object out of `place`: `this.bag.splice(0, 1)`, `this.bag[0] = other`, `this.bag = []`, `this.byId.delete(id)`. */
-    private takes(n: ts.Statement, place: ts.Expression, swaps: boolean): boolean {
+    private takes(n: ts.Statement, place: ts.Expression, swaps: ts.Node | null): boolean {
         if (this.takesOutOf(n, [written(place)])) return true;
         if (!ts.isExpressionStatement(n)) return false;
         const line = bare(n.expression), texts = [written(place)];
@@ -475,7 +475,7 @@ export class Names {
                 return ts.isVariableDeclaration(made) && !!made.initializer && mentions(made.initializer)
                     || this.helpers.changesIn(root, name, 1).some(c => this.helpers.leaves(c) || (ts.isCallExpression(c) ? c.arguments.some(mentions) : ts.isBinaryExpression(c) && mentions(c.right)));
             };
-            return !mentions(line.right) || swaps && left === text && !!this.classes.heldAt(line.right) && !this.classes.named(value);
+            return !mentions(line.right) || !!swaps && left === text && !!this.classes.heldAt(line.right) && (!this.classes.named(value) || this.isAnother(value, swaps));
         }
         if (!ts.isCallExpression(line) || !ts.isPropertyAccessExpression(line.expression)) return false;
         const on = written(line.expression.expression), [first, count] = line.arguments;
@@ -491,6 +491,15 @@ export class Names {
         }
         }
         return false;
+    }
+
+    /** Whether the variables `value` and `made` name what two places had at one time: `const a = this.bag[j]!, b = this.bag[i]!;`. */
+    private isAnother(value: ts.Node, made: ts.Node): boolean {
+        const isConst = (n: ts.Node) => (ts.getCombinedNodeFlags(n as ts.Declaration) & ts.NodeFlags.Const) !== 0;
+        const all = [this.checker.getSymbolAtLocation(value)?.valueDeclaration, made].map(n => n && ts.isVariableDeclaration(n) && isConst(n) ? { n, named: this.classes.named(n.name) } : null);
+        const [a, b] = all.sort((p, q) => (p?.n.pos ?? 0) - (q?.n.pos ?? 0));
+        if (!a?.named || !b?.named || a.named.each || b.named.each || written(a.named.of) === written(b.named.of)) return false;
+        return [a, b].every(p => !ts.isIdentifier(bare(p.named!.of)) && this.stays(a.n, p.named!.of, b.n));
     }
 
     /** The line by which the statement `n` takes what is in one of `places` out, by another variable that names it (`takesOut`). */
