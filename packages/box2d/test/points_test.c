@@ -21,7 +21,7 @@ void b2t_check(bool on, bool whenever);
 #define DT (1.0f / 50.0f)
 
 // The match after its ticks, on every platform and in every configuration
-#define POINTS_HASH UINT64_C(0x147510ae66e3b416)
+#define POINTS_HASH UINT64_C(0xc8d6e4f64b17d843)
 
 enum { TICKS = 3 };
 

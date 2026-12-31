@@ -1,6 +1,6 @@
 ## The debugger's side of Purr: two tabs in each session, Purr (purr_profile_tab.gd), which
 ## hears the game's profiler, and Time Travel (purr_travel_tab.gd). A played game's host's
-## edits (purr_edits.gd) come over it too.
+## edits (purr_edits.gd) come over it too, and so do the values changed in the Inspector (purr_remote_values.gd).
 @tool
 class_name PurrDebugger
 extends EditorDebuggerPlugin
@@ -10,10 +10,15 @@ var _travels := {}   # ...and to its Time Travel tab
 var edits: RefCounted   # purr_edits.gd, whose games speak here too
 var told := ""   # Whether the last Play's match went on from where Play was stopped, or why not (purr_resume.gd)
 const Resume := preload("res://addons/purr/build/purr_resume.gd")
+var values := preload("res://addons/purr/build/purr_remote_values.gd").new()   # The Inspector's plugin, which plugin.gd adds
+
+
+func _init() -> void:
+	values.debugger = self
 
 
 func _has_capture(capture: String) -> bool:
-	return capture == PurrProfile.NAME or capture == PurrTravel.NAME or capture == PurrConsensus.NAME or capture == Resume.NAME or (edits != null and capture == edits.CAPTURE)
+	return capture == PurrProfile.NAME or capture == PurrTravel.NAME or capture == PurrConsensus.NAME or capture == PurrInspected.NAME or capture == Resume.NAME or (edits != null and capture == edits.CAPTURE)
 
 
 func _capture(message: String, data: Array, session_id: int) -> bool:
@@ -23,6 +28,8 @@ func _capture(message: String, data: Array, session_id: int) -> bool:
 	if message == PurrConsensus.NAME + ":register" and data.size() == 3:
 		_register(session_id, str(data[0]), str(data[1]), int(data[2]))
 		return true
+	if message.begins_with(PurrInspected.NAME + ":"):
+		return values.heard(message, data, session_id)
 	if message == Resume.NAME + ":told" and data.size() == 1:
 		told = str(data[0])
 		EditorInterface.get_editor_toaster().push_toast(told, EditorToaster.SEVERITY_INFO)
@@ -68,6 +75,7 @@ func _setup_session(session_id: int) -> void:
 	travel.session = session
 	session.add_session_tab(travel)
 	_travels[session_id] = travel
+	values.follow(session_id, tab)
 	session.stopped.connect(travel.stopped)
 	session.stopped.connect(func() -> void:
 		if edits != null:

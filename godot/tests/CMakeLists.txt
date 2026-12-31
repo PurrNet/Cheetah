@@ -19,8 +19,8 @@
 #     built in a fresh project, played alone and by two Godots on this machine, and tested by the testing page's
 #     scripts (docs/testing.md: the build, a test without a window, two machines) (first_game.mjs)
 #   purr_godot_consensus_rooms: Consensus rooms (rooms/): a new project's Hosting Mode, a room of the editor's Play whose
-#     build the editor registers, a second game that plays on in it, and an export's build registered as it's made; the
-#     relay and purrnet.dev are this machine's (consensus_rooms.mjs)
+#     build the editor registers, a second game that plays on in it, an export's build registered as it's made, and two
+#     editors that change values in it; the relay and purrnet.dev are this machine's (consensus_rooms.mjs)
 #   purr_godot_start_flags, purr_godot_csharp_start_flags: two games that host or join by themselves as they start, and the
 #     dedicated server Play runs asking the game's own check of who joins (start_flags.mjs)
 #   purr_godot_headless: a project set up with no editor (the plugin on in project.godot, no autoload), built by a script,
@@ -30,6 +30,8 @@
 #     build and the running game say (menu_scene.mjs)
 #   purr_godot_resume, purr_godot_csharp_resume: Play stopped and pressed again in a real editor goes on with its match, or
 #     starts over and says why (resume.mjs)
+#   purr_godot_inspect, purr_godot_csharp_inspect: values of a played game's nodes changed in a real editor's Inspector: each
+#     kind goes into the match, one it can't have is refused, and another machine's match is read only, with why (inspect.mjs)
 #   purr_godot_port: "Make Simulated" over a game written the ordinary way: what it changes, what it lists as left, and the
 #     same keys ending the same way before and after (port.mjs)
 #   purr_godot_docs_shooter: the shooter of docs/pages/shooter.md, imported, built, tested and played by the commands of
@@ -223,6 +225,12 @@ if(PURR_TEST_INSTALLATION)
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/resume")
         set_tests_properties(purr_godot_resume PROPERTIES TIMEOUT 900 LABELS godot)
+        # Values changed in the editor's Inspector while it plays
+        add_test(NAME purr_godot_inspect
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/inspect.mjs" --godot "${PURR_GODOT}"
+                --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/inspect")
+        set_tests_properties(purr_godot_inspect PROPERTIES TIMEOUT 900 LABELS godot)
         add_test(NAME purr_godot_port
             COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/port.mjs" --godot "${PURR_GODOT}"
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
@@ -384,6 +392,11 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/resume_csharp")
         set_tests_properties(purr_godot_csharp_resume PROPERTIES TIMEOUT 900 LABELS "godot;godot-csharp")
+        add_test(NAME purr_godot_csharp_inspect
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/inspect.mjs" --csharp --godot "${PURR_GODOT_DOTNET}"
+                --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/inspect_csharp")
+        set_tests_properties(purr_godot_csharp_inspect PROPERTIES TIMEOUT 900 LABELS "godot;godot-csharp")
         add_test(NAME purr_godot_csharp_start_flags
             COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/start_flags.mjs" --csharp --godot "${PURR_GODOT_DOTNET}"
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"

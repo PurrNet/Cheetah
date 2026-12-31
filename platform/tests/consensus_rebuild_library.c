@@ -8,6 +8,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "game.h"
 #include "purr/run.h"
@@ -28,6 +29,18 @@ void Seen(const int ticks, const int players, const int held, const int bumps, c
     char text[96];
     snprintf(text, sizeof text, "%d %d %d %d %d %d %d", ticks, players, held, bumps, level, began, placer);
     say("PURR_TEST_SEEN", text);
+    static bool placed; // Once a build: where each field of its Tally is
+    if (placed) return;
+    placed = true;
+    for (uint32_t t = 0; t < purr_game_layout.type_count; t++) {
+        const purr_layout_type *type = &purr_game_layout.types[t];
+        for (uint32_t i = 0; !strcmp(type->name, "Tally") && i < type->field_count; i++) {
+            char name[64];
+            snprintf(name, sizeof name, "PURR_TEST_AT_%s", type->fields[i].name);
+            snprintf(text, sizeof text, "%u %u %u", (unsigned)t, (unsigned)type->fields[i].offset, (unsigned)type->fields[i].size);
+            say(name, text);
+        }
+    }
 }
 
 int Bumping(void)

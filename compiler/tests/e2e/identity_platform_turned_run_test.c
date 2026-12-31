@@ -90,7 +90,7 @@ PURR_TEST(identity_platform_turned_run_a_ledge_dropped_through_and_held_again)
     PURR_REQUIRE(find_ledge(&ledge, &one_way, &effector));
     PURR_CHECK(ledge.ticks == 200 && ledge.offset == 0);
     const uint64_t hash = purr_world_hash(&world);
-    if (hash != 0x1C8F5E15E777A5A5ull) printf("    the world's hash at tick %d is 0x%016llXull\n", tick, (unsigned long long)hash);
-    PURR_CHECK(hash == 0x1C8F5E15E777A5A5ull);
+    if (hash != 0xa1d83260784898c1ull) printf("    the world's hash at tick %d is 0x%016llXull\n", tick, (unsigned long long)hash);
+    PURR_CHECK(hash == 0xa1d83260784898c1ull);
     purr_world_free(&world);
 }

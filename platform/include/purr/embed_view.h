@@ -621,6 +621,12 @@ typedef struct purr_view_command_builder {
 bool purr_view_cmd_begin(purr_view_command_builder *b, const purr_view_schema *schema, uint32_t type_id);
 bool purr_view_cmd_begin_named(purr_view_command_builder *b, const purr_view_schema *schema, const char *command_name);
 
+// Starts a value for purr_embed_match_field or purr_embed_local_field: of a component, a singleton or the local fields of
+// one, of which the program then writes the field it changes, as it writes a command's. purr_view_cmd_finish_field, in
+// place of purr_view_cmd_finish, gives that field's bytes alone, as those calls take them.
+bool purr_view_cmd_begin_change(purr_view_command_builder *b, const purr_view_schema *schema, uint32_t type_id);
+bool purr_view_cmd_finish_field(purr_view_command_builder *b, uint32_t field_index, const uint8_t **out_bytes, uint32_t *out_size);
+
 // The value's own bytes, zeros or its defaults: they stay where they are until the builder begins again. And bytes added
 // to what follows the value, whose handle a text, list, map or set field holds in its first four bytes with the rest
 // zero. 0 for no bytes, which is an empty one, and for a builder that failed (purr_view_cmd_finish says). A program that

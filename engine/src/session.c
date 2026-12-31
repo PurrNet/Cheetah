@@ -7919,6 +7919,8 @@ typedef struct pending_frame {
     uint32_t events_digest;
     bool invalid;
     bool has_report; // A historical consensus tick may have a comparison hash.
+    const uint8_t *edits; // In Consensus, what developers changed in it (consensus_edits.h): in `data`, once it's kept
+    uint32_t edits_size;
 } pending_frame;
 
 static void drop_frame(pending_frame *f)
@@ -9893,6 +9895,7 @@ static bool same_predicted_input(const purr_game *g, uint8_t *theirs, const uint
 // theirs stays, unless what came of it early was something else.
 static bool as_predicted(const purr_client *c, const pending_frame *f)
 {
+    if (f->edits_size) return false;
     purr_reader r = {f->data, f->size, 0, false};
     purr_read_u64(&r);
     const uint8_t parts = purr_read_u8(&r);
@@ -10221,6 +10224,7 @@ static bool journal_known(purr_client *c, pending_frame *f)
 static void consensus_retain(purr_client *c, uint32_t boundary, uint64_t hash);
 static uint64_t consensus_hash(const purr_client *c, uint64_t actual);
 static bool consensus_changes(const purr_client *c);
+static void consensus_apply_edits(purr_client *c, void *world, const pending_frame *f, bool record);
 
 static inline bool check_endpoint(purr_client *c, const pending_frame *f, uint64_t expected, uint64_t actual)
 {
@@ -10374,6 +10378,7 @@ static int apply_frame_to(purr_client *c, void *world, const pending_frame *f, c
     if (r.failed || r.at != r.size) return -1;
     if (record) run_tick(c, world, f->tick);
     else g->tick(world, c->desc.jobs);
+    if (f->edits_size) consensus_apply_edits(c, world, f, record);
     const uint64_t actual = g->client_hash ? g->client_hash(world, purr_player_from_index(c->player))
                                           : hash_of(g, world, c->desc.jobs);
     if (computed) *computed = actual;
@@ -11890,7 +11895,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
             } else if (tick + 1u < c->ahead) {
                 stale = true;
                 stale_count++;
-                if (own_was_late || (parts & (FRAME_EVENTS | FRAME_COMMANDS | FRAME_SHARD))) urgent = true;
+                if (own_was_late || (parts & (FRAME_EVENTS | FRAME_COMMANDS | FRAME_SHARD)) || f->edits_size) urgent = true;
             }
             c->ran_now++;
         }
@@ -12738,6 +12743,7 @@ void purr_client_destroy(purr_client *c)
         free(c->consensus->pieces);
         free(c->consensus->past);
         consensus_early_free(c->consensus);
+        consensus_edits_free(c->consensus);
         free(c->consensus);
     }
     early_free(c);
@@ -14070,6 +14076,7 @@ static void join_session(purr_session *s, purr_transport network, const purr_add
         .guess_seconds = s->desc.guess_seconds,
         .correct_views = s->desc.correct_views,
         .events = &s->heard,
+        .edits = &s->desc.edits,
     };
     if (s->desc.game->shards && !migrating) { // A sharded world, joined at its front: its root shard
         s->shard_nonce = purr_hash(&server, sizeof server) ^ (uint64_t)(now * 1e6);
@@ -14976,6 +14983,33 @@ purr_rebuild_wait purr_session_rebuild_wait_of(const purr_session *s)
             && !(room->offers && !memcmp(room->readied[p], room->offer, 32))) wait.with |= bit;
     }
     return wait;
+}
+
+purr_room_edits_state purr_session_room_edits(const purr_session *s, uint64_t *without)
+{
+    if (without) *without = 0;
+    if (!purr_session_hostless(s) || s->desc.edits.as != PURR_ROOM_EDITS_MADE || !s->desc.edits.apply) return PURR_ROOM_EDITS_NONE;
+    const purr_client *c = s->client;
+    const consensus_client *room = c->consensus;
+    if (!c->welcomed || !c->loaded || c->state != PURR_SESSION_CONNECTED || room->finished || room->agreed) return PURR_ROOM_EDITS_WAIT;
+    const uint64_t mine = consensus_bit((uint32_t)c->player), missing = room->active & ~room->edits->told;
+    if (without) *without = missing & ~mine;
+    if (missing & ~mine) return PURR_ROOM_EDITS_OTHERS;
+    return (room->active & mine) && !missing ? PURR_ROOM_EDITS_OPEN : PURR_ROOM_EDITS_WAIT;
+}
+
+bool purr_session_room_edit(purr_session *s, const uint64_t key, const uint8_t *data, const uint32_t size)
+{
+    return data && size && size <= PURR_ROOM_EDIT_BYTES && purr_session_room_edits(s, NULL) == PURR_ROOM_EDITS_OPEN &&
+           consensus_edit_add(s->client, key, data, size);
+}
+
+const uint8_t *purr_session_room_edit_waits(const purr_session *s, const uint32_t index, uint32_t *size)
+{
+    if (!purr_session_hostless(s) || index >= s->client->consensus->edits->count) return NULL;
+    const consensus_edit *edit = &s->client->consensus->edits->mine[index];
+    *size = edit->size;
+    return edit->data;
 }
 
 void purr_session_set_game(purr_session *s, const purr_game *game)
