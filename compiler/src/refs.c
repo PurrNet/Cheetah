@@ -238,6 +238,7 @@ typedef struct telling {
     uint64_t changed; // The place was, on some way here. Where nothing comes, it wasn't
     uint64_t left;    // ...on some way out of the loop this is in
     uint64_t told;    // It was read after
+    loc at, change;   // What's being gone through, and where the place first may have changed
 } telling;
 
 static void tell_expr(const expr *e, void *with);
@@ -269,6 +270,7 @@ static void meets(const change *c, void *with)
 {
     telling *t = with;
     for (int i = 0; i < t->of->all.count && !t->changed; i++) t->changed = can_be_in(t, c, &t->of->all.items[i]);
+    if (t->changed && !t->change.line) t->change = t->at;
 }
 
 static void tell_expr(const expr *e, void *with)
@@ -298,6 +300,7 @@ static void tell_expr(const expr *e, void *with)
         t->changed |= resized(t->lists, e);
         return;
     }
+    t->at = e->at;
     changes_of_expr(e, meets, t); // Handed on, it's read by that one's own name of it
     for (int i = 0; m && i < m->params.count && i < e->args.count; i++) if (m->params.items[i].ref && named(t, e->args.items[i])) t->told |= t->changed;
 }
@@ -359,7 +362,10 @@ static void tell_stmt(const stmt *s, void *with)
     default:
         each_part_of_stmt(s, &parts);
         if (t->lists) t->changed |= resized_by(t->lists, s);
-        else changes_of_stmt(s, meets, t);
+        else {
+            t->at = s->at;
+            changes_of_stmt(s, meets, t);
+        }
     }
 }
 
@@ -606,8 +612,8 @@ static void renames(const renamed *r, const stmt *s)
 static bool is_told(const stmt *s, const telling *t)
 {
     if (!t->told || !t->of->gave) return t->told != 0;
-    diag_error(s->name_at, "'" STR_FMT "' is another name of what '" STR_FMT "' gives, and is read after that can change", STR_ARG(s->name), STR_ARG(t->of->gave->name));
-    diag_note("read what you need of '" STR_FMT "' before the change", STR_ARG(s->name));
+    diag_error(t->change, "'" STR_FMT "' may be gone after this change", STR_ARG(s->name));
+    diag_note("read what you need of it first");
     return false;
 }
 
@@ -760,15 +766,18 @@ static void left_behind(const expr *e)
     const decl *const m = e->method;
     for (int i = 0; i < m->params.count && i < e->args.count; i++) {
         way element, list;
-        bool told = false;
+        bool told = false, map = false;
         if (!hands(&m->params.items[i], e->args.items[i]) || !find_way(e->args.items[i], &element)) continue;
         for (int k = 0; k < m->resizes->lists.count; k++) {
             if (!(m->resizes->after[i] >> k & 1u) || !by_caller(e, &m->resizes->lists.items[k], &list) || !one_name(&list, &element)) continue;
-            told |= list.count < element.count && !element.step[list.count] && !memcmp(list.step, element.step, sizeof *list.step * (size_t)list.count);
+            if (list.count >= element.count || element.step[list.count] || memcmp(list.step, element.step, sizeof *list.step * (size_t)list.count)) continue;
+            told = true;
+            const field *const in = list.count ? list.step[list.count - 1] : NULL; // (An element's: a list)
+            map = list.count ? in && in->type.kind == TY_MAP : list.name->type.kind == TY_MAP;
         }
         if (!told) continue;
-        diag_error(e->args.items[i]->at, "'" STR_FMT "' adds to or removes from what this is in, and then uses '" STR_FMT "'", STR_ARG(m->name), STR_ARG(m->params.items[i].name));
-        diag_note("use '" STR_FMT "' before that", STR_ARG(m->params.items[i].name));
+        diag_error(e->args.items[i]->at, "'" STR_FMT "' changes the %s this is in, and then uses '" STR_FMT "'", STR_ARG(m->name), map ? "map" : "list", STR_ARG(m->params.items[i].name));
+        diag_note("use '" STR_FMT "' first", STR_ARG(m->params.items[i].name));
     }
 }
 

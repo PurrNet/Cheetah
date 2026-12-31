@@ -72,7 +72,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (MayMove(ran, holders, none, none, reachable: ran.Calls == null || RunsThrough(ran.Calls, names, null) != null) || ran.Calls != null && RunsThrough(ran.Calls, replaces, null) != null)
                 {
                     var whole = OutOfLambdas(call, after.First(e => e.Span.Contains(call.Span)));
-                    RefuseAt(call, "PCS0536", $"`{Brief(whole)}` can move `{Brief(on)}` while this statement uses it. " + CallFirst(whole));
+                    RefuseAt(call, "PCS0536", $"`{Brief(whole)}` can move `{Brief(on)}` while this line uses it. " + CallFirst(whole));
                     return true;
                 }
             }
@@ -99,7 +99,7 @@ namespace PurrNet.Cheetah.CSharp
         static ExpressionSyntax OutOfLambdas(ExpressionSyntax call, ExpressionSyntax within) =>
             call.Ancestors().TakeWhile(n => within.Span.Contains(n.Span)).OfType<AnonymousFunctionExpressionSyntax>().LastOrDefault()?.Ancestors().OfType<InvocationExpressionSyntax>().FirstOrDefault(n => within.Span.Contains(n.Span)) ?? call;
 
-        static string CallFirst(ExpressionSyntax call) => call is InvocationExpressionSyntax ? $"Put it on its own line first, `var kept = {Short(call)};`, and use `kept` here." : "Read it into a local first.";
+        static string CallFirst(ExpressionSyntax call) => call is InvocationExpressionSyntax ? $"Store it on the line before: `var kept = {Short(call)};`" : "Read it into a local first.";
 
         // The objects a call is handed as copies, changed by what is worked out after them. (Its lists: HandedBefore)
         void HandedAfter(ArgumentListSyntax arguments, IMethodSymbol method, List<DataEvent> events)
