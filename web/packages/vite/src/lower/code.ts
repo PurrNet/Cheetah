@@ -9613,7 +9613,10 @@ export class Code {
         if (skipOuter(node.left).kind === ts.SyntaxKind.ThisKeyword) {
             throw this.refuse("PTS0002", node, `this instanceof ${cls.name} isn't supported. Override a method in ${cls.name} instead.`);
         }
-        const value = this.expression(node.left);
+        let value = this.expression(node.left);
+        if (value.optional && value.type.k === "entity") { // Nothing is of no class
+            value = { code: value.there ? `(${value.there} ? ${value.code} : default)` : `(${held(value, STRENGTH["??"] + 1)} ?? default)`, type: value.type };
+        }
         if (value.type.k === "entity" && !value.type.of) {
             this.needs.world = Math.max(this.needs.world, 1) as Access;
             return { code: `purrWorld.Has<${cls.name}>(${value.code})`, type: BOOL };
