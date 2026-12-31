@@ -173,7 +173,7 @@ static func _named(ctx: PurrLowerCtx, e: Dictionary) -> String:
 # What a value is
 static func _type(ctx: PurrLowerCtx, e: Dictionary) -> String:
 	var type: String = ctx.locals.get(e.id, "") if e.k == "name" else ""
-	if not type in ["Ray", "Collision", "Space", "Waypoint", "Crossing"]:   # (whose names say whether there is one, or what it has)
+	if not type in ["Ray", "Collision", "Space", "Waypoint", "Crossing", "ShapeHits"]:   # (whose names say whether there is one, or what it has)
 		type = ctx._quietly(e)[1].trim_suffix("?")
 	if type == "":
 		type = {"viewport": "Viewport", "camera_3d": "Camera3D", "camera_2d": "Camera2D"}.get(ctx._screenish(e).get("object", ""), "")
@@ -184,7 +184,7 @@ static func _type(ctx: PurrLowerCtx, e: Dictionary) -> String:
 			return sort
 	if type.begins_with("Query:"):
 		return "Array"
-	return {"Ray": "Dictionary", "Waypoint": "Dictionary", "Crossing": "Dictionary", "Collision": "KinematicCollision3D", "Space": "PhysicsDirectSpaceState3D", "StringName": "String", "Geometry.Mesh": "Geometry.MeshData", "PurrAnimatorStateInfo": "PurrAnimator.StateInfo", "PurrAnimatorTransitionInfo": "PurrAnimator.TransitionInfo"}.get(type, type)
+	return {"ShapeHits": "Array", "Ray": "Dictionary", "Waypoint": "Dictionary", "Crossing": "Dictionary", "Collision": "KinematicCollision3D", "Space": "PhysicsDirectSpaceState3D", "StringName": "String", "Geometry.Mesh": "Geometry.MeshData", "PurrAnimatorStateInfo": "PurrAnimator.StateInfo", "PurrAnimatorTransitionInfo": "PurrAnimator.TransitionInfo"}.get(type, type)
 
 
 # What a value is that the match has no type for, as Godot says it: `get_viewport().get_camera_3d()` is a Camera3D

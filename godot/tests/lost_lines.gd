@@ -22,7 +22,7 @@ const BREAKS := {
 	"gives_up": ["func _expr(e: Dictionary, target := false) -> Array:\n",
 		"func _expr(e: Dictionary, target := false) -> Array:\n\tif e.k == \"call\" and e.callee.k == \"name\" and e.callee.id == \"int\":\n\t\treturn [\"\", \"\"]\n"],
 	# A side of an `and` that is worked out and then left out of the line, with a call in it that does something
-	"one_side": ["\t\tr = _truth(expr(e.r), true)\n", "\t\tr = _truth(expr(e.r), true)\n\t\tif op == \"&&\":\n\t\t\treturn l\n"],
+	"one_side": ["\t\tr = _yes(e.r, true)\n", "\t\tr = _yes(e.r, true)\n\t\tif op == \"&&\":\n\t\t\treturn l\n"],
 	# A scene that is made and added, whose Spawn isn't written
 	"unspawned": ["\t\tPurrLowerMade.after(self, s, pad, out)\n", "\t\tpass\n"],
 	# Purr that doesn't compile

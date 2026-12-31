@@ -52,6 +52,9 @@ func look(_delta: float) -> void:
 		query.motion = Vector3.UP
 	var above := space.intersect_shape(query)
 	age += above.size()
+	marks.append(1 if above.size() > 0 else 0)
+	if above.is_empty() or age > max(shots, above.size()):
+		age = 0
 
 
 # The arguments are worked out before what they're given to, and a place after the value that goes in it
