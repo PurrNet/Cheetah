@@ -2242,6 +2242,8 @@ if(PURR_PLATFORM)
         PURR_CLIENT_PART_PIECES=1u PURR_CLIENT_CHECK_DIGEST PURR_VISIBILITY_WALKS_POOL)
     add_test(NAME purrc_e2e_visibility_walks_pool COMMAND purrc_e2e_visibility_walks_pool)
 endif()
+purr_e2e_test(shards_workers)
+purr_test_parallel_work(purrc_e2e_shards_workers 1u)
 purr_e2e_test(shards) # One world split across shards: moving, ghosts, waiting on borders, checkpoints and splits
 # ...and the same with its C in several files, as a large game's is
 purr_add_game(purrc_e2e_shards_split SPLIT_PLUMBING SPLIT_CODE SOURCES e2e/shards.purr NAME game

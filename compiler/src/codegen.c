@@ -38637,6 +38637,7 @@ static void gen_api(gen *g)
     }
     // What each thread does before its first task: text finds the match's heap, and the pack its slots.
     sb_put(o, "static void purr_prepare(void *w)\n{\n");
+    if (sharded(g)) sb_put(o, "    purr_shard_use(w, purr_shard_owns_world, purr_shard_moves_world);\n");
     if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
     if (prog->uses_heap) sb_put(o, "    purr_text_use(&((purr_world *)w)->heap, NULL);\n");
     if (prog->uses_shared) sb_put(o, "    purr_stores_use(((purr_world *)w)->purr_stores);\n");
