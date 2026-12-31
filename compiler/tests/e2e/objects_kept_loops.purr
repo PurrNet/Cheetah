@@ -48,7 +48,8 @@ local singleton Ui
     List<int> list;
     Map<int, int> map;
     int[2] two;
-    int[37] sums;
+    int[38] sums;
+    Box? none;   // There's never one
 }
 
 event(EarlySpawned) Setup(with Main, mut State state)
@@ -451,3 +452,12 @@ int Turns(Box r, bool go) fails Why
 [After(Keep)] view TryBound(mut Ui ui) { if (ui.kept is Box r) ui.sums[36] = Turns(r, ui.go) ?? 0; }
 
 scene Main { }
+
+// ...as what's written where there's nothing to write it to, which outside of a loop says it too
+[After(Keep)] view Writes(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        for (int i = 0; i < 2; i++) { if (ui.go) ui.none!.x = r.x; }
+    }
+}

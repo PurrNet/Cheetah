@@ -1784,9 +1784,14 @@ static void gen_shared_assign(gen *g, sb *o, const stmt *s, expr *left, const ex
         indent(g, o);
         sb_put(o, "{ ");
         once_own(g, o, found, sm);
+        if (s->op == T_ASSIGN) { // What it reads is read where there's nothing to write it to, too: that can be what's wrong
+            sb_printf(o, "const %s purr_put = ", c_type(sm->field->type));
+            gen_value_of(g, o, s->value, sm->field->type);
+            sb_printf(o, "; if (%s) *%s = purr_put; }\n", found->write, found->write);
+            return;
+        }
         sb_printf(o, "if (%s) *%s = ", found->write, found->write);
-        if (s->op == T_ASSIGN) gen_value_of(g, o, s->value, sm->field->type);
-        else gen_binary(g, o, compound_op(s->op), left, s->value, s->target->type, operator_by(g, s));
+        gen_binary(g, o, compound_op(s->op), left, s->value, s->target->type, operator_by(g, s));
         sb_put(o, "; }\n");
         return;
     }
