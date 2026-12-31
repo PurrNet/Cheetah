@@ -1,5 +1,5 @@
-Bare_Give (per entity): on one thread: it edits Box2D.Box through its World, on any entity, and Box2D.Polygon holds text, lists or grids
-Bouncer_Bounce (per entity): on one thread: it edits Box2D.Box through its World, on any entity, and Box2D.Polygon holds text, lists or grids
+Bare_Give (per entity): on one thread: it edits Box2D.Box through its World, on any entity, and it looks at components it has just added
+Bouncer_Bounce (per entity): on one thread: it edits Box2D.Box through its World, on any entity, and it looks at components it has just added
 Box2D.AttachBoxes (per entity, in C)
 Box2D.AttachCapsules (per entity, in C)
 Box2D.AttachChain (per entity, in C)
@@ -40,8 +40,10 @@ Box2D.DropPushes (per entity): across threads
 Box2D.EndHistory (once)
 Box2D.Enter (per entity, in C)
 Box2D.FilterPartsAsBodies (per entity): on one thread: it edits Box2D.CollisionFilter through its World, on any entity, and takes Box2D.CollisionFilter as a parameter: read it with 'world.Get<Box2D.CollisionFilter>(this)' in the statement that writes, or with 'world.GetPrevious<Box2D.CollisionFilter>(this)' anywhere, as the tick started
+Box2D.ForgetMixing (once)
 Box2D.GivePushes (per entity, in C)
 Box2D.HoldFar (per entity, in C)
+Box2D.KeepMixing (per entity, in C)
 Box2D.KeepOneWay (per entity, in C)
 Box2D.Leave (per entity, in C)
 Box2D.MoveTargets (per entity, in C)
@@ -61,8 +63,9 @@ Box2D.Tell (once, in C)
 Box2D.TurnOff (per entity): on one thread: it changes the singleton Box2D.Physics
 Box2D.TurnOn (once)
 Box2D.Weigh (per entity): on one thread: it changes the singleton Box2D.Physics
+Combiner_Slide (per entity): on one thread: it edits Box2D.Box through its World, on any entity, and it looks at components it has just added
 Lifter_Lift (per entity): on one thread: it edits UnityCollider2DShape through its World, on any entity, and Box2D.Polygon holds text, lists or grids
 Mover_Move (per entity): on one thread: it edits UnityCollider2DShape through its World, on any entity, and Box2D.Polygon holds text, lists or grids
 Shifter_Shift (per entity): on one thread: it edits Box2D.Box through its World, on any entity, and Box2D.Polygon holds text, lists or grids
-Skater_Skate (per entity): on one thread: it edits Box2D.Box through its World, on any entity, and Box2D.Polygon holds text, lists or grids
-Wild_Go (per entity): on one thread: it edits Box2D.Box through its World, on any entity, and Box2D.Polygon holds text, lists or grids
+Skater_Skate (per entity): on one thread: it edits Box2D.Box through its World, on any entity, and it looks at components it has just added
+Wild_Go (per entity): on one thread: it edits Box2D.Box through its World, on any entity, and it looks at components it has just added

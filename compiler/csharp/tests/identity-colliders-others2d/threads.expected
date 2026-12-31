@@ -38,8 +38,10 @@ Box2D.DropPushes (per entity): across threads
 Box2D.EndHistory (once)
 Box2D.Enter (per entity, in C)
 Box2D.FilterPartsAsBodies (per entity): on one thread: it edits Box2D.CollisionFilter through its World, on any entity, and takes Box2D.CollisionFilter as a parameter: read it with 'world.Get<Box2D.CollisionFilter>(this)' in the statement that writes, or with 'world.GetPrevious<Box2D.CollisionFilter>(this)' anywhere, as the tick started
+Box2D.ForgetMixing (once)
 Box2D.GivePushes (per entity, in C)
 Box2D.HoldFar (per entity, in C)
+Box2D.KeepMixing (per entity, in C)
 Box2D.KeepOneWay (per entity, in C)
 Box2D.Leave (per entity, in C)
 Box2D.MoveTargets (per entity, in C)
@@ -59,4 +61,4 @@ Box2D.Tell (once, in C)
 Box2D.TurnOff (per entity): on one thread: it changes the singleton Box2D.Physics
 Box2D.TurnOn (once)
 Box2D.Weigh (per entity): on one thread: it changes the singleton Box2D.Physics
-Keeper2D_Keep (per entity): on one thread: it edits Box2D.CollisionFilter through its World, on any entity, and Box2D.Polygon holds text, lists or grids
+Keeper2D_Keep (per entity): on one thread: it edits Box2D.CollisionFilter through its World, on any entity, and it looks at components it has just added

@@ -51,7 +51,7 @@ static partial class Program
     static readonly string[] Physics2DTypes =
     {
         "Rigidbody2D", "ForceMode2D", "RigidbodyType2D", "RigidbodyConstraints2D", "RigidbodyInterpolation2D",
-        "RigidbodySleepMode2D", "CollisionDetectionMode2D", "PhysicsMaterial2D", "Collider2D", "ContactFilter2D",
+        "RigidbodySleepMode2D", "CollisionDetectionMode2D", "PhysicsMaterial2D", "PhysicsMaterialCombine2D", "Collider2D", "ContactFilter2D",
         "RaycastHit2D", "ContactPoint2D", "ColliderDistance2D", "Collision2D", "Physics2D", "CapsuleDirection2D",
         "BoxCollider2D",
         // A one-way platform's effector, whose rotationalOffset the simulation's code sets (Lowerer.Unity.Physics2D.Platform)

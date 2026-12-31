@@ -197,7 +197,7 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | `CapsuleCollider2D` (Vertical or Horizontal) | A capsule, its **Size** by the object's scale; one no longer than it's wide is a circle, as in Unity |
 | `PolygonCollider2D` | Its paths, with its **Offset** and the object's scale and turn, cut into convex pieces of up to eight corners, as Unity cuts them: a path inside another is a hole, a path inside a hole an island. Each piece is one more part of the body |
 | `EdgeCollider2D` | A segment from each point to the next, solid from both sides, as Unity's; with an **Edge Radius**, a capsule of that radius on each. It weighs nothing, as in Unity: a body of edges alone falls by its **Mass** |
-| A **Physics Material 2D**, the collider's, or else its `PurrRigidbody2D`'s | Its **Friction** and **Bounciness**. Two colliders mix as Unity's defaults have them: friction as **Mean** (the square root of the two multiplied), bounciness as **Maximum** (the larger) |
+| A **Physics Material 2D**, the collider's, or else its `PurrRigidbody2D`'s | Its **Friction** and **Bounciness**, and its **Friction Combine** and **Bounce Combine**: how it mixes with the other collider's, as in Unity. Unity's defaults are **Mean** for friction (the square root of the two multiplied) and **Maximum** for bounciness |
 | Several colliders of one kind on an object | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
 | A collider of several shapes: a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a tilemap's, a composite | One collider to your code, as in Unity: a query gives it once, at the nearest of its shapes, `hit.collider` is the same whichever of them it met, and what slides along it or falls through it hears one Enter and one Exit |
 | **Is Trigger** | A sensor: bodies pass through it. Beside a solid collider it weighs nothing, as in Unity |
@@ -247,7 +247,6 @@ and plays):
 | A `TargetJoint2D` | Nothing pulls the body to its Target. In its place, in a `[Simulate]` method: `rb.AddForce((target - rb.position) * pull - rb.linearVelocity * damping)` |
 | A `RelativeJoint2D` | The two bodies aren't held at their offset. Use a `PurrFixedJoint2D`, whose **Frequency** holds their turn softly |
 | A `SurfaceEffector2D`, `AreaEffector2D`, `BuoyancyEffector2D` or `PointEffector2D` | It does nothing to the bodies it touches. In its place, give the object a class that adds `other.gameObject` to a `List<GameObject>` in `OnTriggerEnter2D` (a surface: `collision.gameObject` in `OnCollisionEnter2D`), removes it in the Exit message, and in a `[Simulate]` method pushes each one's `PurrRigidbody2D` (`var rb = go.GetComponent<PurrRigidbody2D>();` then `rb.AddForce(...)`; a surface sets its `linearVelocity` along it) |
-| A Physics Material 2D whose **Friction Combine** isn't Mean, or whose **Bounce Combine** isn't Maximum | The pair mixes as Mean and Maximum. Set them so for what the simulation does |
 | A Physics Material 2D that isn't in the project (a package's) | The collider is as one with none |
 | A `BoxCollider2D` with **Auto Tiling** whose **Size** covers only part of its sprite | One box around all the tiles, where Unity has gaps between them. Set its Size to the whole sprite's, or turn Auto Tiling off and set its Size and Offset yourself |
 | A `PolygonCollider2D` with **Auto Tiling** | Its own path alone, not tiled or stretched with its sprite. Turn Auto Tiling off and draw its path around the whole sprite |
@@ -481,10 +480,11 @@ public class Skater : SimulatedIdentity
 }
 ```
 
-A `PhysicsMaterial2D` field holds the **Friction** and **Bounciness** of the material the Inspector gives it, Unity's
-default (0.4 and 0) where it gives none (it is then `null`, as in Unity); `new PhysicsMaterial2D { friction = 0, bounciness = 1 }` makes one. A collider
+A `PhysicsMaterial2D` field holds the **Friction**, the **Bounciness** and how each combines of the material the Inspector gives it, Unity's
+default (0.4 and 0) where it gives none (it is then `null`, as in Unity); `new PhysicsMaterial2D { friction = 0, bounciness = 1 }` makes one, and
+`frictionCombine = PhysicsMaterialCombine2D.Minimum` says how it combines. A collider
 given one meets others with it from the next step, mixed as above, and any code reads `collider.sharedMaterial` and
-its `friction` and `bounciness`. `collider.sharedMaterial == ice` says whether it is that material, as Unity's compares two
+its `friction`, `bounciness`, `frictionCombine` and `bounceCombine`. `collider.sharedMaterial == ice` says whether it is that material, as Unity's compares two
 objects: each `new` is a material of its own. `collider.sharedMaterial = null;` gives a collider its `Rigidbody2D`'s **Material**
 again, or Unity's default where that has none. An offset moves the collider on its body from the next step, through its object's
 scale and turn: what it touches and the body's center of mass follow, as in Unity, and its mass stays. As in Unity, a
@@ -496,7 +496,6 @@ nothing. An offset that is not a number is 0, and one past a million either way 
 |---|---|
 | `ice.friction = 0;`, a material's friction or bounciness set (PCS0533) | In Unity it changes every collider that has the material. Give the collider one made where it's set: `own.sharedMaterial = new PhysicsMaterial2D { friction = 0, bounciness = ice.bounciness };` |
 | `ice = rubber;`, a material field set (PCS0533) | Keep the materials in fields the Inspector sets, and give the collider the one it needs |
-| A `frictionCombine` other than Mean or a `bounceCombine` other than Maximum (PCS0533) | Leave them out: every two colliders mix as Mean and Maximum |
 | An offset or a size set inside an expression (PCS0533) | Set it on a line of its own: `own.offset += v;` |
 
 ### A collider's size

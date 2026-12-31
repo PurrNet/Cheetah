@@ -1531,6 +1531,8 @@ static bool physics2d_material_at(project *p, const char *guid, const int64_t id
     m->bounce = strtod(yaml_text(d->body, "bounciness", "0"), NULL);
     m->friction_combine = (int)strtol(yaml_text(d->body, "m_FrictionCombine", "1"), NULL, 10);
     m->bounce_combine = (int)strtol(yaml_text(d->body, "m_BounceCombine", "4"), NULL, 10);
+    if (m->friction_combine < 0 || m->friction_combine > PHYSICS2D_MAXIMUM) m->friction_combine = PHYSICS2D_MEAN;
+    if (m->bounce_combine < 0 || m->bounce_combine > PHYSICS2D_MAXIMUM) m->bounce_combine = PHYSICS2D_MAXIMUM;
     m->name = yaml_text(d->body, "m_Name", "");
     m->which = physics2d_material_which(guid, id);
     return true;
@@ -1565,7 +1567,7 @@ static physics2d_material physics2d_material_of(project *p, const node *n, const
 static const char *physics2d_mix(const int combine, const int usual)
 {
     static const char *const ways[] = {"Average", "Mean", "Multiply", "Minimum", "Maximum"};
-    return combine != usual && combine >= 0 && combine < 5 ? ways[combine] : NULL;
+    return combine != usual && combine >= 0 ? ways[combine] : NULL;
 }
 
 // The two modes of a collider's material as one number, 0 for Unity's defaults; -1 for a trigger, which stops nothing (but
@@ -1653,6 +1655,9 @@ static void physics2d_shape_need_put(emitter *e, const node *n, const physics2d_
     if (without.friction != PHYSICS2D_FRICTION) physics_put(&values, "friction", without.friction);
     if (without.bounce != 0) physics_put(&values, "bounce", without.bounce);
     physics2d_put_modes(&values, &without);
+    const physics2d_material now = physics2d_material_of(e->p, n, s->o);
+    if (physics2d_mix(now.friction_combine, PHYSICS2D_MEAN) || physics2d_mix(now.bounce_combine, PHYSICS2D_MAXIMUM))
+        physics_put(&values, "combines", now.friction_combine | now.bounce_combine << 3);
     if (physics2d_material_named(e->p, s->o, &own, &missing)) physics2d_put_which(&values, "material", own.which);
     indent(&e->out, depth);
     if (values.n) putf(&e->out, "UnityCollider2DShape { %s };\n", values.s);

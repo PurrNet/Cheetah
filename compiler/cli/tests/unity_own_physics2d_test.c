@@ -1401,10 +1401,10 @@ PURR_TEST(unity_own_physics2d_a_class_that_shapes_its_collider)
     // with null; one that has a material says which, by the number a field of the same asset has
     PURR_CHECK(has(text_of(&s, "Assets/Slab.prefab"), "    Box2D.Box { friction = 0, bounce = 0.5 };\n"
                                                       "    Box2D.Mixing { friction = Box2D.Mix.Multiply };\n"
-                                                      "    UnityCollider2DShape { friction = 0, bounce = 0.5, frictionCombine = 2 };\n"));
+                                                      "    UnityCollider2DShape { friction = 0, bounce = 0.5, frictionCombine = 2, combines = 34 };\n"));
     PURR_CHECK(has(text_of(&s, "Assets/Icy.prefab"), "    Box2D.Box { friction = 0, bounce = 0.5 };\n"
                                                      "    Box2D.Mixing { friction = Box2D.Mix.Multiply };\n"
-                                                     "    UnityCollider2DShape { material = 0x3388d9b8f0e3f537 };\n"));
+                                                     "    UnityCollider2DShape { combines = 34, material = 0x3388d9b8f0e3f537 };\n"));
     PURR_CHECK(lacks(said, "(\"\") has Kicker.none"));
     PURR_CHECK(has(text_of(&s, "Assets/Rink.unity"),
                    "Kicker { ice = UnityPhysicsMaterial2D { friction = 1, bounciness = 0.25, which = 0x2210427670a9e305 }, "
