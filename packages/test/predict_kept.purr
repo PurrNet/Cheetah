@@ -1,0 +1,42 @@
+// A client that predicts what's near its player keeps its predicted ticks once
+// the server's say the same of what's near, whatever moved far away
+// (predict_kept_test.c): the physics world and its rewind history have the far
+// ball in them too, and differ every tick.
+#if IN_3D
+using Box3D;
+#else
+using Box2D;
+#endif
+settings { maxPlayers = 2; predictionRange = 10; maxRewind = 0.25; }
+
+input Controls { float push; }
+component Ball { int id; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+#if IN_3D
+    physics.gravity = float3(0);
+    Spawn(Body { position = float3(4, 0, 0), velocity = float3(0, 0.2, 0), rewind = true }, Sphere { radius = 0.5 }, Ball { id = 1 });
+    Spawn(Body { position = float3(60, 0, 0), velocity = float3(3, 0, 0), rewind = true }, Sphere { radius = 0.5 }, Ball { id = 2 });
+#else
+    physics.gravity = float2(0);
+    Spawn(Body { position = float2(4, 0), velocity = float2(0, 0.2), rewind = true }, Circle { radius = 0.5 }, Ball { id = 1 });
+    Spawn(Body { position = float2(60, 0), velocity = float2(3, 0), rewind = true }, Circle { radius = 0.5 }, Ball { id = 2 });
+#endif
+}
+
+event(PlayerJoined joined) Join()
+{
+#if IN_3D
+    Spawn(Body { type = BodyType.Kinematic, position = float3(0, joined.player == PlayerID(0) ? 3 : -3, 0) }, Box { size = float3(0.5) }, Owner { player = joined.player });
+#else
+    Spawn(Body { type = BodyType.Kinematic, position = float2(0, joined.player == PlayerID(0) ? 3 : -3) }, Box { size = float2(0.5) }, Owner { player = joined.player });
+#endif
+}
+
+system Drive(Controls controls, mut Body body, with Owner)
+{
+    body.velocity.y = controls.push;
+}

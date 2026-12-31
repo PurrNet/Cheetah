@@ -1680,9 +1680,9 @@ static void tune(const world *w, const float stiffness, const float damping, con
 
 // The bodies far from this client's player in a predicted tick (`with Far`,
 // predictionRange), which HoldFar gives the step to hold where they are
-// (b2World_HoldBodies): each island or sleeping set of them alone doesn't move,
-// and a near body meets it as a static one. Only predicted worlds are tagged,
-// so a server's tick and a confirmed one give none. Each run of predicted ticks
+// (b2World_HoldBodies): they don't move, but for the ones a near body moves, and
+// a near body meets them as static ones. Only predicted worlds are tagged, so a
+// server's tick and a confirmed one give none. Each run of predicted ticks
 // starts from a confirmed world, which holds nothing, and holds them once: the
 // ticks after it find the world holding, and give none either.
 static b2BodyId *far_bodies;

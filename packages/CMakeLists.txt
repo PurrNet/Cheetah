@@ -1651,6 +1651,30 @@ foreach(dimension 2 3)
     set_tests_properties(purr_box${dimension}d_predict_near PROPERTIES TIMEOUT 120)
 endforeach()
 
+# ...and keep their predicted ticks, whatever moved far away.
+foreach(dimension 2 3)
+    purr_add_game(purr_box${dimension}d_predict_kept
+        SOURCES box${dimension}d/bridge.c test/predict_kept.purr
+        NAME predict_kept DEFINES IN_${dimension}D PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/predict_kept_test.c)
+    target_include_directories(purr_box${dimension}d_predict_kept PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_predict_kept PRIVATE PREDICT_KEPT_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_predict_kept PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_predict_kept COMMAND purr_box${dimension}d_predict_kept)
+    set_tests_properties(purr_box${dimension}d_predict_kept PROPERTIES TIMEOUT 120)
+endforeach()
+
+# Which bodies a hold holds, on Box2D and Box3D alone.
+foreach(dimension 2 3)
+    add_executable(purr_box${dimension}d_hold "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/hold_test.c)
+    target_include_directories(purr_box${dimension}d_hold PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_include_directories(purr_box${dimension}d_hold SYSTEM PRIVATE box${dimension}d/box${dimension}d/src)
+    target_compile_definitions(purr_box${dimension}d_hold PRIVATE HOLD_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_hold PRIVATE purr purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_hold COMMAND purr_box${dimension}d_hold)
+    set_tests_properties(purr_box${dimension}d_hold PROPERTIES TIMEOUT 120)
+endforeach()
+
 # In a Unity project: each package's Purr for one (its unity.json's "source", which purr compiles there as a source of
 # the package's own: compiler/cli/unity_mapping.c), taken from the file as it is and built into a game with bodies on
 # entities that have a Transform, as a GameObject's has. A Transform is where its body is in the tick that moved it
