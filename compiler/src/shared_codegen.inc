@@ -1722,13 +1722,17 @@ static bool stored_place(gen *g, sb *o, const expr *place, stored_places *out, c
     sb_printf(&through, "(*%s)", at);
     sm->hoisted = through.data;
     sm->hoisted_where = where;
+    sm->hoisted_once = found && found->write;
     vec_push(*out, sm);
     return true;
 }
 
 static void stored_place_done(const stored_places *of)
 {
-    for (int i = 0; i < of->count; i++) of->items[i]->hoisted = of->items[i]->hoisted_where = NULL;
+    for (int i = 0; i < of->count; i++) {
+        of->items[i]->hoisted = of->items[i]->hoisted_where = NULL;
+        of->items[i]->hoisted_once = false;
+    }
 }
 
 // What the call `e` changes of objects in a store, each taken by its address before it runs. Whether there was any;

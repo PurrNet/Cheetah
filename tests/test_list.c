@@ -459,31 +459,64 @@ PURR_TEST(list_add_zeros_leaves_what_adding_one_by_one_does)
     purr_scratch_reset(mark);
 }
 
-// Adding where there's room finds the list once (add_in_room): it leaves the bytes the whole way does, as inserting at the
-// end goes, and the kept world's as they were
-static void *grow_one(purr_list *l, const uint32_t size, const bool insert)
+// Adding where there's room finds the list once (add_in_place), and through a cache once for as long as nothing moves
+// (purr_list_cached_add): both leave the bytes the whole way does, as inserting at the end goes, and the kept world's as
+// they were
+typedef enum grown_by { BY_INSERTING, BY_ADDING, BY_CACHE } grown_by;
+
+static purr_list_cache ends[2]; // The caches of world.scores and world.other
+
+static void *grow_one(purr_list *l, const uint32_t size, const grown_by how)
 {
-    return insert ? purr_list_insert(l, purr_list_count(*l), size, PURR_IN_MATCH) : purr_list_add(l, size, PURR_IN_MATCH);
+    return how == BY_INSERTING ? purr_list_insert(l, purr_list_count(*l), size, PURR_IN_MATCH)
+         : how == BY_ADDING    ? purr_list_add(l, size, PURR_IN_MATCH)
+                               : purr_list_cached_add(&ends[l == &world.other], l, size, PURR_IN_MATCH);
 }
 
-static uint64_t grown_hash(const uint32_t size, const bool insert, bool *kept)
+// What a system does to a list between two it adds: reads and writes elements in any chunk through the same cache, and
+// empties, shortens and lengthens it past the cache
+static bool between_adds(const uint32_t i, purr_list *l, const uint32_t size)
+{
+    purr_list_cache *const c = &ends[l == &world.other];
+    const int32_t count = purr_list_count(*l), at = count ? (int32_t)(i * 7919u % (uint32_t)count) : 0;
+    bool same = true;
+    if (i % 5u == 0u) same &= purr_list_cached_at(c, *l, at, size) == purr_list_at(*l, at, size) && !purr_list_cached_at(c, *l, count, size);
+    if (i % 13u == 0u && count) memset(purr_list_cached_at_mut(c, *l, at, size), (int)(i & 0x7fu), size);
+    if (i % 17u == 0u) same &= purr_list_cached_count(c, *l, size) == count;
+    if (i % 501u == 0u) purr_list_clear(l, size);
+    if (i % 211u == 0u) purr_list_resize(l, count / 2, size, PURR_IN_MATCH);
+    if (i % 307u == 0u) purr_list_resize(l, count + 9, size, PURR_IN_MATCH);
+    return same;
+}
+
+static uint64_t grown_hash(const uint32_t size, const grown_by how, bool *kept)
 {
     start();
     uint64_t hash = 0;
     for (uint32_t i = 0; i < 4000u; i++) {
         purr_list *const l = i % 7u ? &world.scores : &world.other;
-        const uint8_t *const at = grow_one(l, size, insert);
+        const uint8_t *const at = grow_one(l, size, how);
         for (uint32_t k = 0; k < size; k++) *kept &= at && at[k] == 0u;
         if (at) memset((void *)(uintptr_t)at, (int)(i & 0xffu) | 1, size);
         if (i % 11u == 0u) purr_list_remove_at(l, purr_list_count(*l) / 2, size);
+        *kept &= between_adds(i, l, size);
+        if (i % 401u == 0u) { // Its first chunk alone, and as long again: the last one is another now
+            const int32_t many = purr_list_count(*l);
+            purr_list_resize(l, 1, size, PURR_IN_MATCH);
+            purr_list_resize(l, many, size, PURR_IN_MATCH);
+            *kept &= grow_one(l, size, how) != NULL;
+        }
         if (i % 97u) continue;
-        // One more, with a world kept from before it and nothing else written since the last hash
+        // One more, with a world kept from before it and nothing else written since the last hash. It's another tick, so
+        // the function's caches are another's
+        memset(ends, 0, sizeof ends);
         purr_heaps was = {0};
         hash = purr_heaps_hash(hash, &world.heap);
         purr_heaps_copy(&was, &world.heap);
         const purr_list then = *l;
         const int32_t count = purr_list_count(then);
-        *kept &= grow_one(l, size, insert) && purr_list_count(*l) == count + 1 && purr_list_read_count(&was, then) == count;
+        *kept &= grow_one(l, size, how) && grow_one(l, size, how) && purr_list_count(*l) == count + 2 && purr_list_read_count(&was, then) == count;
+        memset(ends, 0, sizeof ends);
         hash = purr_heaps_hash(hash, &world.heap);
         purr_heaps_free(&was);
     }
@@ -496,8 +529,9 @@ PURR_TEST(list_adding_where_there_is_room_leaves_what_the_whole_way_does)
     static const uint32_t sizes[] = {1, 4, 12, 40, 700};
     for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
         bool kept = true;
-        const uint64_t whole = grown_hash(sizes[i], true, &kept);
-        PURR_CHECK(whole && grown_hash(sizes[i], false, &kept) == whole);
+        const uint64_t whole = grown_hash(sizes[i], BY_INSERTING, &kept);
+        PURR_CHECK(whole && grown_hash(sizes[i], BY_ADDING, &kept) == whole);
+        PURR_CHECK(grown_hash(sizes[i], BY_CACHE, &kept) == whole);
         PURR_CHECK(kept);
     }
     start();

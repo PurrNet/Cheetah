@@ -463,6 +463,9 @@ typedef struct purr_list_cache {
     // written where they are, as long as the cache holds: nothing takes a page back but a snapshot, between
     // ticks, and a page copied to be another's own moves the heap
     bool writable;
+    // ...and its header's page is too, and the run is the one new elements go in, `count` all it has room for
+    // (purr_list_cache_add), so they're added where they are as well
+    bool adds;
 } purr_list_cache;
 
 // A function's caches as it starts, holding nothing.
@@ -501,7 +504,7 @@ static inline void *purr_list_scratch_fill(purr_list_cache *c, const purr_list l
 {
     purr_block *b = (purr_block *)(void *)purr_scratch_at(purr_handle_offset(l.at));
     if ((uint32_t)i >= b->a) return NULL;
-    *c = (purr_list_cache){l.at, purr_scratch_moves, &purr_scratch_moves, NULL, b, 0, b->a, (const uint8_t *)(b + 1), true};
+    *c = (purr_list_cache){l.at, purr_scratch_moves, &purr_scratch_moves, NULL, b, 0, b->a, (const uint8_t *)(b + 1), true, false};
     return (uint8_t *)(b + 1) + (size_t)(uint32_t)i * size;
 }
 
@@ -606,6 +609,24 @@ static inline __attribute__((always_inline)) void *purr_list_append(purr_list *l
         return at;
     }
     return purr_list_add(l, size, where);
+}
+
+// purr_list_add, filling the cache with the run the new element is in, for the ones after it.
+void *purr_list_cache_add(purr_list_cache *c, purr_list *l, uint32_t size, uint32_t where);
+
+// purr_list_add, through a cache: a loop that adds to a world's list finds its block and its chunk once, and again
+// where the list grows. (What's past a world's list's count is zeros: purr_list_resize.)
+static inline __attribute__((always_inline)) void *purr_list_cached_add(purr_list_cache *c, purr_list *l, const uint32_t size, const uint32_t where)
+{
+    if (__builtin_expect(c->adds && c->at == l->at && purr_handle_in(l->at, where) && __atomic_load_n(c->moved, __ATOMIC_RELAXED) == c->moves, 1)) {
+        purr_block *b = (purr_block *)(uintptr_t)c->header;
+        const uint32_t i = b->a - c->first;
+        if (__builtin_expect(i < c->count, 1)) {
+            b->a++;
+            return (uint8_t *)(uintptr_t)c->elements + (size_t)i * size;
+        }
+    }
+    return purr_list_cache_add(c, l, size, where);
 }
 
 // purr_list_remove_at on a list's block from purr_list_scratch_block, `i`

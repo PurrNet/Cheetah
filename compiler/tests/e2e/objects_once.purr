@@ -30,6 +30,51 @@ void Add(mut Row row, int by) { row.hp += by; }
 void Fill(mut List<int> nums, int count) { for (int i = 0; i < count; i++) nums.Add(i); }
 Row Next(Row row) { return Row { hp = row.hp + 1 }; }
 
+int Of(List<int> log)
+{
+    mut int sum = 0;
+    foreach (int n in log) sum = (sum * 31 + n) % 1000003;
+    return sum;
+}
+
+// Adds to a list, whose end is found once too, as it grows into chunks, is taken from, shortened and lengthened again
+int Adds(mut Row a)
+{
+    a.log.Clear();
+    for (int i = 0; i < 9000; i++)
+    {
+        a.log.Add(i);
+        if (i % 3 == 2) a.log.RemoveAt(a.log.count - 2);
+        if (i == 7000) // Its first chunk alone, then another second one
+        {
+            int many = a.log.count;
+            a.log.Resize(1);
+            a.log.Resize(many);
+        }
+        if (i % 1000 == 0) a.log.Add(a.log.count);
+    }
+    return Of(a.log); // 598113
+}
+
+// ...by another name of its object, and read between
+int AddsBy(mut Row a, mut Row b)
+{
+    a.log.Clear();
+    for (int i = 0; i < 9000; i++)
+    {
+        a.log.Add(i);
+        if (i % 3 == 2) b.log.RemoveAt(b.log.count - 2);
+        if (i == 7000)
+        {
+            int many = a.log.count;
+            b.log.Resize(1);
+            b.log.Resize(many);
+        }
+        if (i % 1000 == 0) a.log.Add(-b.log[a.log.count / 2]);
+    }
+    return Of(b.log); // 595263
+}
+
 // Changed by another name of the same object, each turn
 int Named(mut Row a, mut Row b)
 {
@@ -268,6 +313,8 @@ system Play(mut Match match)
         case 16: Say(match, Changed(match.bag.row.log, match.bag.row.log)); break;
         case 17: Say(match, Cleared(match.bag.row.log, match.bag.row.log)); break;
         case 18: Say(match, Beside(match.rows, match.bag)); break;
+        case 19: Say(match, Adds(match.a)); break;
+        case 20: Say(match, AddsBy(match.a, match.rows[3])); break;
         default: break;
     }
 }

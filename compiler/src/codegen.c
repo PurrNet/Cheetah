@@ -8173,7 +8173,10 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                                                                                                             : str_to_cstr(e->name));
             for (char *c = lower; *c; c++) *c = (char)(*c >= 'A' && *c <= 'Z' ? *c - 'A' + 'a' : *c);
             const bool slot = !reads && is_slot(e->object); // rows[i].Add(x): the element's slot (gen_slot)
-            sb_printf(o, "purr_list%d_%s(%s", k, lower, reads || slot ? "" : "&(");
+            // An object's list that the loop around this adds to, the object found once: its block and its chunk are too
+            if (str_eq_c(e->name, "Add") && g->list_caches && e->object->hoisted_once) {
+                sb_printf(o, "purr_list%d_cadd(&purr_lc[%d], &(", k, cache_slot(g, e->object, NULL));
+            } else sb_printf(o, "purr_list%d_%s(%s", k, lower, reads || slot ? "" : "&(");
             if (slot) gen_slot(g, o, e->object);
             else gen_expr(g, o, e->object);
             if (!reads && !slot) sb_put(o, ")");
@@ -14998,6 +15001,7 @@ static void gen_list_helpers(gen *g, const bool bodies)
             sb_printf(o, "PURR_HELPER void purr_list%d_set(purr_list *l, int32_t i, %s v, uint32_t where);\n", k, vc);
             sb_printf(o, "PURR_HELPER void purr_list%d_cset(purr_list_cache *cache, purr_list *l, int32_t i, %s v, uint32_t where);\n", k, vc);
             sb_printf(o, "PURR_HELPER void purr_list%d_add(purr_list *l, %s v, uint32_t where);\n", k, vc);
+            if (g->prog->uses_shared) sb_printf(o, "PURR_HELPER void purr_list%d_cadd(purr_list_cache *cache, purr_list *l, %s v, uint32_t where);\n", k, vc);
             sb_printf(o, "PURR_HELPER void purr_list%d_insert(purr_list *l, int32_t i, %s v, uint32_t where);\n", k, vc);
             sb_printf(o, "PURR_HELPER void purr_list%d_remove_at(purr_list *l, int32_t i, uint32_t where);\n", k);
             sb_printf(o, "PURR_HELPER void purr_list%d_clear(purr_list *l, uint32_t where);\n", k);
@@ -15145,6 +15149,11 @@ static void gen_list_helpers(gen *g, const bool bodies)
         sb_printf(o, "PURR_HELPER void purr_list%d_add(purr_list *l, const %s v, const uint32_t where)\n{\n"
                      "    %s *p = %spurr_list_append(l, sizeof(%s), where)%s;\n    if (p) purr_list%d_put(p, v, where);\n}\n\n",
                   k, vc, ec, has, sz, or_none, k);
+        if (g->prog->uses_shared) {
+            sb_printf(o, "PURR_HELPER void purr_list%d_cadd(purr_list_cache *cache, purr_list *l, const %s v, const uint32_t where)\n{\n"
+                         "    %s *p = %spurr_list_cached_add(cache, l, sizeof(%s), where)%s;\n    if (p) purr_list%d_put(p, v, where);\n}\n\n",
+                      k, vc, ec, has, sz, or_none, k);
+        }
         sb_printf(o, "PURR_HELPER void purr_list%d_insert(purr_list *l, const int32_t i, const %s v, const uint32_t where)\n{\n"
                      "    %s *p = %spurr_list_insert(l, i, sizeof(%s), where)%s;\n    if (p) purr_list%d_put(p, v, where);\n}\n\n",
                   k, vc, ec, has, sz, or_none, k);

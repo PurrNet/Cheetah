@@ -2041,6 +2041,7 @@ struct expr {
     const char *hoisted;  // Spawns, and calls, units and operators that keep their order: the temporary codegen ran it into, before the statement
     bool kept;            // ...or any value read before a call that writes: `hoisted` is its copy, as it was then
     const char *hoisted_where; // ...or a field of an object in a store that's being changed: `hoisted` is that field, by its address, and this where it is (purr/text.h)
+    bool hoisted_once;    // ...and a loop around it found its object once (stored_place)
     bool stored;          // BIND_FIELD of a method of a class kept as objects: the field is in a store (stored_field)
     unsigned arg_mut;     // A built-in call: a bit per argument the call changes, which it takes by address
     unsigned arg_out;     // ...and per argument it makes, for an `out` parameter: its bit in arg_mut is set too
