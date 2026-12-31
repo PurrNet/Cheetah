@@ -2759,12 +2759,12 @@ export class Classes {
         return own === "PurrNavMeshObstacleOptions" ? OBSTACLE_SETTINGS : own === "PurrNavMeshLinkOptions" ? LINK_SETTINGS : null;
     }
 
-    /** A list of `element`: of a value, not of another list. */
+    /** A list of `element`: of a value, or of lists. */
     listOf(element: PType | null, node: ts.Node, at: ts.Node): PType | null {
         if (!element) return null;
-        if (element.k === "list" || element.k === "map" || element.k === "set" || element.k === "event" || element.k === "input" || element.k === "devices"
+        if (element.k === "map" || element.k === "set" || element.k === "event" || element.k === "input" || element.k === "devices"
             || element.k === "void" || element.k === "physicsComp" || element.k === "obstacleSettings" || element.k === "maybe") {
-            this.problems.push(problemAt("PTS0001", node, element.k === "maybe" ? noneInside("A list", element) : element.k === "list" ? "Nested lists aren't supported. Store one list per entity." : `Lists can't hold ${spoken(element)}. Store values or entity references.`));
+            this.problems.push(problemAt("PTS0001", node, element.k === "maybe" ? noneInside("A list", element) : `Lists can't hold ${spoken(element)}. Store values or entity references.`));
             return null;
         }
         void at;

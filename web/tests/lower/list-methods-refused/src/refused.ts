@@ -17,7 +17,7 @@ export class Squad extends Simulated {
         const a = this.scores.filter(isBig); // expect: PTS0002 includes: Write filter's function where it's given: filter(x => isBig(x))
         const b = this.scores.some(this.big); // expect: PTS0002 includes: some(x => this.big(x))
         const d = this.scores.map((s, i, all) => all.length); // expect: PTS0002 includes: Name the list itself instead
-        const e = this.scores.map(s => [s]); // expect: PTS0002
+        const e = this.scores.map(s => new Map([[s, s]])); // expect: PTS0002
         const f = this.slots.map(s => s); // expect: PTS0002 includes: Say the copy with { ...s }
 
         // The list's own struct: read or changed where it is, or a copy written as one
@@ -38,7 +38,12 @@ export class Squad extends Simulated {
 
         // A list with no type, a part of one, and one as text
         const none = []; // expect: PTS0001 includes: Give this list a type, like const none: i32[] = [];
-        const grid = [[0, 1], [1, 0]]; // expect: PTS0001 includes: Nested lists aren't supported
+        const grid = [this.scores, [1, 0]]; // expect: PTS0002 includes: grid gets a copy of this.scores here
+        grid[0]!.push(1);
+        const rows = grid.map(r => r); // expect: PTS0002 includes: Copy it with [...r], or use r directly.
+        const at = grid.indexOf(this.scores); // expect: PTS0002 includes: indexOf can't look for a list. Use findIndex, and ask for what the list has.
+        const all = [this.slots].flat(); // expect: PTS0002 includes: flat can't put objects in a second list. Loop over the lists, one in the other.
+        const flat = this.scores.flat(); // expect: PTS0002 includes: flat needs a list of lists. Use this.scores itself.
         const own = [0, 0];
         own[0] = this.best.weight;
         this.scores[0] = own[0]; // expect: PTS0005 includes: own[0] may be a fraction

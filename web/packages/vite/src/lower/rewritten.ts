@@ -598,7 +598,13 @@ class Rewriter {
 
     private cutAt(node: ts.VariableStatement): Cut | null {
         const cut = cutOf(node);
-        return cut && this.checker.isArrayType(this.checker.getTypeAtLocation(cut.list)) && this.stays(cut.list) && (cut.one || ts.isIdentifier(cut.made.name) || this.canRead(cut.made.name)) ? cut : null;
+        return cut && this.checker.isArrayType(this.checker.getTypeAtLocation(cut.list)) && this.isFound(cut.list) && (cut.one || ts.isIdentifier(cut.made.name) || this.canRead(cut.made.name)) ? cut : null;
+    }
+
+    /** Whether `e` is a place that is the same one once its indexes are worked out: `this.hands[i++]!.cards`. */
+    private isFound(e: ts.Expression): boolean {
+        while (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isElementAccessExpression(e) && !e.questionDotToken) e = e.expression;
+        return this.stays(e) || ts.isPropertyAccessExpression(e) && !e.questionDotToken && !this.asksGetter(e) && this.isFound(e.expression);
     }
 
     /**
@@ -627,8 +633,18 @@ class Rewriter {
             all.push(...this.put(`${name} = `, e), ...this.bare(e));
             return this.put(name, e);
         };
+        // (`this.hands[i]!.splice(i++, 1)`: which list it is comes before all of them)
+        const held = (e: ts.Expression): Piece[] => {
+            if (ts.isNonNullExpression(e) || ts.isParenthesizedExpression(e)) return held(e.expression);
+            if (ts.isPropertyAccessExpression(e)) return [...held(e.expression), ...this.own(e.name.getStart(this.file) - 1, e.name.end)];
+            if (!ts.isElementAccessExpression(e) || isLiteral(e.argumentExpression)) return this.bare(e);
+            const of = held(e.expression), name = this.name(e.argumentExpression);
+            begins();
+            all.push(...this.put(`${name} = `, e.argumentExpression), ...this.bare(e.argumentExpression));
+            return [...of, ...this.put(`[${name}]!`, e.argumentExpression)];
+        };
         const isCount = (e: ts.Expression | undefined): boolean => !!e && ts.isNumericLiteral(e) && Number.isInteger(Number(e.text));
-        const first = keeps(from!), count = some && keeps(some), puts = more.map(keeps), on = this.bare(list);
+        const on = lastRun < 0 && this.stays(list) ? this.bare(list) : held(list), first = keeps(from!), count = some && keeps(some), puts = more.map(keeps);
         let place = first;
         if (!isCount(from)) {
             const name = this.name(from!), near = ts.isBinaryExpression(from!) || ts.isConditionalExpression(from!) ? [...this.put("(", from!), ...first, ...this.put(")", from!)] : first;
@@ -905,8 +921,15 @@ class Rewriter {
         const pattern = this.turned(node);
         if (!pattern || node.awaitModifier || this.makes(node.statement, namesIn(pattern))) return false;
         if (ts.isObjectBindingPattern(pattern)) return this.canRead(pattern);
+        if (this.isOfLists(node)) return this.canRead(pattern);
         const [, second] = pattern.elements, apart = second && ts.isBindingElement(second) && !ts.isIdentifier(second.name) ? second.name : null;
         return this.isPair(pattern) && !!this.forms.entries(node) && (!apart || this.canRead(apart)) || this.isPair(pattern) && (!apart || this.canRead(apart)) && (!!apart && this.kindOf(this.mapOf(node.expression)) === "map" || !!this.entriesOf(node.expression));
+    }
+
+    /** Whether a loop goes over lists, each with what `[a, b]` names in it. */
+    private isOfLists(node: ts.ForOfStatement): boolean {
+        const each = this.kindOf(node.expression) === "list" ? this.checker.getTypeArguments(this.typeOf(node.expression) as ts.TypeReference)[0] : undefined;
+        return !!each && this.checker.isArrayType(each);
     }
 
     /** `[key, value]`, both or one of them. */
@@ -944,7 +967,7 @@ class Rewriter {
             return [...count.before, ...this.own(start, at), ...value.name, ...this.ends(at, pattern.end), ...this.own(pattern.end, node.expression.getStart(this.file)), ...this.bare(list), ...this.ends(list.end, node.expression.end),
                     ...this.own(node.expression.end, node.statement.getStart(this.file)), ...this.turn(node.statement, [...count.first, ...value.first]), ...count.after];
         }
-        const apart = ts.isArrayBindingPattern(pattern) ? (pattern.elements[1] as ts.BindingElement).name as ts.BindingPattern : pattern, from = apart.getStart(this.file), name = this.name(apart);
+        const apart = ts.isArrayBindingPattern(pattern) && !this.isOfLists(node) ? (pattern.elements[1] as ts.BindingElement).name as ts.BindingPattern : pattern, from = apart.getStart(this.file), name = this.name(apart);
         return [...this.own(start, from), ...this.put(name, apart), ...this.ends(from, apart.end), ...this.own(apart.end, node.expression.pos), ...this.of(node.expression),
                 ...this.own(node.expression.end, node.statement.getStart(this.file)), ...this.turn(node.statement, this.starts(apart, name, node.statement))];
     }

@@ -53,6 +53,7 @@ export class Forms {
         if (!ts.isPropertyAccessExpression(on) || on.questionDotToken) return null;
         const filled = this.filled(node);
         if (filled) return filled;
+        if (on.name.text === "flatMap" && first && given.length === 1 && this.isList(on.expression)) return [on.expression, ".map(", first, ").flat()"];
         const of = this.objectIn(node, "values"), values = of && this.valuesOf(of);
         if (values) return [values];
         if (of && this.isConstant(of)) return ["Object.keys(", of, `).map(${NAME} => `, of, `[${NAME} as keyof typeof `, of, "])"];

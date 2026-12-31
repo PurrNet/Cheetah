@@ -63,22 +63,33 @@ export class Whole {
         });
     }
 
-    /** ...and all that is put in the list `name`: `own[0] = 1`, `own.push(this.level)`. */
+    /** ...and all that is put in the list `name`, or in one that it has: `own[0] = 1`, `own.push(this.level)`, `rows[y]![x] = 1`. */
     isListKept(name: ts.Identifier): boolean {
         const symbol = this.checker.getSymbolAtLocation(name);
         return this.everyUse(name, use => {
-            const by = use.parent;
-            if (ts.isVariableDeclaration(by)) return by.name === name; // (Another name for it, which may put more in it)
-            if (ts.isBinaryExpression(by) && by.left === use && isAssignment(by.operatorToken.kind)) return this.list(by.right, symbol);
-            if (ts.isPropertyAccessExpression(by) && ts.isCallExpression(by.parent) && by.parent.expression === by) {
-                const { text } = by.name, given = by.parent.arguments;
-                const put = text === "push" || text === "unshift" ? given : text === "splice" ? given.slice(2) : text === "fill" ? given.slice(0, 1) : [];
-                return put.every(e => ts.isSpreadElement(e) ? this.list(e.expression, symbol) : this.number(e, symbol));
+            for (let at = use; ;) {
+                const by = at.parent, isList = (): boolean => at === use || this.isList(at);
+                if (ts.isVariableDeclaration(by)) return at === use ? by.name === name : !isList() || ts.isIdentifier(by.name) && this.isListKept(by.name); // (Another name for it, which may put more in it)
+                if (ts.isForOfStatement(by) && by.expression === at) return !ts.isVariableDeclarationList(by.initializer) || by.initializer.declarations.every(d => !this.isList(d.name) || ts.isIdentifier(d.name) && this.isListKept(d.name));
+                if (ts.isBinaryExpression(by) && by.left === at && isAssignment(by.operatorToken.kind)) return isList() ? this.list(by.right, symbol) : KEPT.has(by.operatorToken.kind) && this.number(by.right, symbol);
+                if (ts.isPropertyAccessExpression(by) && ts.isCallExpression(by.parent) && by.parent.expression === by) {
+                    const { text } = by.name, given = by.parent.arguments;
+                    const put = text === "push" || text === "unshift" ? given : text === "splice" ? given.slice(2) : text === "fill" ? given.slice(0, 1) : [];
+                    return put.every(e => ts.isSpreadElement(e) ? this.list(e.expression, symbol) : this.item(e, symbol));
+                }
+                if (!ts.isElementAccessExpression(by) || by.expression !== at) return true;
+                at = around(by);
             }
-            if (!ts.isElementAccessExpression(by) || by.expression !== use) return true;
-            const place = around(by), sets = place.parent;
-            return !(ts.isBinaryExpression(sets) && sets.left === place && isAssignment(sets.operatorToken.kind)) || KEPT.has(sets.operatorToken.kind) && this.number(sets.right, symbol);
         });
+    }
+
+    private isList(e: ts.Node): boolean {
+        return this.checker.isArrayType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(e)));
+    }
+
+    /** Whether `e`, an item of a list, is a whole number, or a list of those. */
+    private item(e: ts.Expression, self?: ts.Symbol): boolean {
+        return !ts.isNumericLiteral(e) && this.isList(e) ? this.list(e, self) : this.number(e, self);
     }
 
     /** Whether `e` is a whole number by what it says, where it's there at all. `self`, the variable that is asked about, is one. */
@@ -189,16 +200,22 @@ export class Whole {
         return !on && this.kindOf(e) === "map" ? this.isI32(this.heldNode(e, 0)) : undefined;
     }
 
-    /** Whether each item of the list `e` is, as `self`'s are. */
+    /** Whether each item of the list `e` is, as `self`'s are. Of a list of lists: all that is in those. */
     list(e: ts.Expression, self?: ts.Symbol): boolean {
         e = bare(e);
         const held = this.heldIn(e);
         if (held !== undefined) return held;
-        if (ts.isArrayLiteralExpression(e)) return e.elements.every(x => ts.isSpreadElement(x) ? !!countOf(x.expression) || this.list(x.expression, self) : this.number(x, self));
+        if (ts.isArrayLiteralExpression(e)) return e.elements.every(x => ts.isSpreadElement(x) ? !!countOf(x.expression) || this.list(x.expression, self) : this.item(x, self));
+        if (ts.isElementAccessExpression(e)) { // rows[y]
+            let of = bare(e.expression);
+            while (ts.isElementAccessExpression(of)) of = bare(of.expression);
+            // (A field with no type of its own may get more in one of its lists than it's asked of)
+            return ts.isPropertyAccessExpression(of) ? this.isListOfI32(typeOf(this.checker.getSymbolAtLocation(of.name)?.valueDeclaration)) : this.list(of, self);
+        }
         if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression)) {
             const made = this.mapped(e), runs = made ? undefined : this.checker.getResolvedSignature(e)?.declaration;
             if (runs && !ts.isJSDocSignature(runs) && !runs.getSourceFile().isDeclarationFile) return this.givesList(runs);
-            return made ? made.length > 0 && made.every(x => this.number(x, self)) : ["filter", "slice", "sort", "toSorted", "reverse", "toReversed"].includes(e.expression.name.text) && this.list(e.expression.expression, self);
+            return made ? made.length > 0 && made.every(x => this.item(x, self)) : ["filter", "slice", "sort", "toSorted", "reverse", "toReversed", "flat"].includes(e.expression.name.text) && this.list(e.expression.expression, self);
         }
         if (ts.isCallExpression(e)) {
             const runs = this.checker.getResolvedSignature(e)?.declaration;
@@ -224,14 +241,14 @@ export class Whole {
         if (ts.isBindingElement(made)) {
             const from = this.takenFrom(made), { name } = made;
             if (from && from !== "place" && !("escapedName" in from) && ts.isTypeNode(from)) return !list && this.isI32(from) && this.isKept(name);
-            return !!from && this.found(symbol, () => (from === "place" ? !list : "escapedName" in from ? this.isField(from, list) : !list && this.list(from)) && (list ? this.isListKept(name) : this.isKept(name)));
+            return !!from && this.found(symbol, () => (from === "place" ? !list : "escapedName" in from ? this.isField(from, list) : this.list(from)) && (list ? this.isListKept(name) : this.isKept(name)));
         }
         if (isSaidWhole(made.type) || (list ? this.isListOfI32(made.type) : this.isI32(made.type))) return true;
         const given = ts.isParameter(made) && !list ? this.given(made) : null;
-        if (ts.isParameter(made) && !given) return !list && (this.isItem(made, l => this.list(l)) || this.isSum(made, symbol));
-        if (made.type && !/^(number|f32)(\[\])?$/.test(made.type.getText())) return false;
+        if (ts.isParameter(made) && !given) return this.isItem(made, l => this.list(l)) || !list && this.isSum(made, symbol);
+        if (made.type && !/^(number|f32)(\[\])*$/.test(made.type.getText())) return false;
         const of = made.parent.parent, { name, initializer } = made;
-        return this.found(symbol, () => given ? given.every(g => g === "place" || ("itemOf" in g ? this.list(g.itemOf) : this.number(g))) && this.isKept(name) : ts.isForOfStatement(of) ? !list && this.list(of.expression)
+        return this.found(symbol, () => given ? given.every(g => g === "place" || ("itemOf" in g ? this.list(g.itemOf) : this.number(g))) && this.isKept(name) : ts.isForOfStatement(of) ? this.list(of.expression) && (!list || this.isListKept(name))
             : !!initializer && (list ? this.list(initializer) && this.isListKept(name) : this.number(initializer) && this.isKept(name)));
     }
 
@@ -339,7 +356,8 @@ export class Whole {
     }
 
     private isListOfI32(type: ts.TypeNode | undefined): boolean {
-        return !!type && this.isI32(listed(type));
+        const of = type && listed(type);
+        return !!of && (this.isI32(of) || this.isListOfI32(of));
     }
 
     private everyUse(name: ts.Identifier, holds: (use: ts.Expression) => boolean): boolean {

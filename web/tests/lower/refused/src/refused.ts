@@ -36,10 +36,10 @@ export class Crate extends Simulated {
     name = "crate";
     list: number[] = [];
     other: number[] = [];
-    grid: number[][] = []; // expect: PTS0001
+    grid: any[][] = []; // expect: PTS0001
     looseAny: any[] = []; // expect: PTS0001
     badMap = new Map<number, i32>(); // expect: PTS0001
-    frozen: readonly number[][] = []; // expect: PTS0001
+    frozen: readonly any[][] = []; // expect: PTS0001
     pair: readonly [number, number] = [1, 2]; // expect: PTS0001
     tagged = "a\u0001b"; // expect: PTS0002
     later?: Date; // expect: PTS0001

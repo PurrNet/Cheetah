@@ -43,6 +43,14 @@ export function takesOne({ arguments: given }: ts.CallExpression): boolean {
     return given.length === 2 && ts.isNumericLiteral(given[1]!) && given[1].text === "1";
 }
 
+/** Of `value`, what the line `const hand = this.deck.splice(0, 3);` keeps: the statement after it, which takes that out. Null for any other. */
+export function takenBy(value: ts.Node): ts.Statement | null {
+    const line = ts.findAncestor(value, ts.isVariableStatement), around = line?.parent;
+    if (!line || !(ts.isBlock(around!) || ts.isCaseOrDefaultClause(around!))) return null;
+    const next = around.statements[around.statements.indexOf(line) + 1];
+    return next && ts.isExpressionStatement(next) && next.getText().includes(`.splice(${CUT}`) ? next : null;
+}
+
 /** What the `splice` with `given` was given in the developer's line, where that keeps what it takes out. */
 export function givenToCut(given: readonly ts.Expression[]): readonly ts.Expression[] {
     const [first] = given, line = first && ts.findAncestor(first, ts.isExpressionStatement), around = line?.parent;

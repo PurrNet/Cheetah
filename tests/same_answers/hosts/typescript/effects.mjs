@@ -24,7 +24,7 @@ export class It extends ItBase {
     s = ""; b = false; f: f32 = 0; kind: ItKind = ItKind.None;
     pair: ItPair = { a: 0, b: 0 }; at = new Vec3(0, 0, 0); cell = new ItCell();
     list: i32[] = []; map = new Map<i32, i32>(); set = new Set<i32>();
-    age: i32 = 0; shots: i32 = 0; open = false; marks: i32[] = []; other: It | null = null; near: It | null = null;
+    age: i32 = 0; shots: i32 = 0; open = false; marks: i32[] = []; rows: i32[][] = []; other: It | null = null; near: It | null = null;
     bump(k: i32): i32 { this.trace = this.trace % 10000000 * 10 + k; this.n += 1; return k; }
     fire(k: i32): boolean { this.bump(k); return k % 2 === 1; }
     text(k: i32): string { this.bump(k); return "n" + k; }
@@ -56,7 +56,7 @@ ${places.map(({ name, members, lines }) => `${members && members.replace(/^(?=.)
         this.s = ""; this.b = false; this.f = 0; this.kind = ItKind.None;
         this.pair = { a: 0, b: 0 }; this.at = new Vec3(0, 0, 0); this.cell.a = 0; this.cell.b = 0;
         this.list = [5, 6, 7]; this.map.clear(); this.map.set(1, 10); this.map.set(2, 20); this.map.set(3, 30); this.set.clear(); this.set.add(1); this.set.add(2);
-        this.age = 2; this.shots = 3; this.open = false; this.marks = [6, 5, 4]; this.other = null; this.near = this;
+        this.age = 2; this.shots = 3; this.open = false; this.marks = [6, 5, 4]; this.rows = [[5, 6, 7], [8, 9], [3, 4]]; this.other = null; this.near = this;
         this.low = 4; this.ups = 0; this.#left = 3; this.cell.of = this;
     }
     tell(name: string, got: i32) {
@@ -65,6 +65,7 @@ ${places.map(({ name, members, lines }) => `${members && members.replace(/^(?=.)
         let all: i32 = this.list.length, some: i32 = this.marks.length, pairs: i32 = this.map.size * 10 + this.set.size;
         for (const x of this.list) all = (all * 11 + x) % 99991;
         for (const x of this.marks) some = (some * 11 + x) % 99991;
+        for (const row of this.rows) { some = (some * 11 + row.length) % 99991; for (const x of row) some = (some * 11 + x) % 99991; }
         for (let i: i32 = 0; i < 20; i++) pairs = (pairs * 11 + (this.map.get(i) ?? 0) * 2 + (this.set.has(i) ? 1 : 0)) % 99991;
         this.out.push(\`\${name} \${all} \${some} \${pairs} \${this.low} \${this.ups} \${this.#left}\`);
     }
@@ -127,6 +128,11 @@ const places = {
         "(this.other?.map.get(#int) ?? -1)", "(this.near?.map.get(#int) ?? -1)", "(#found?.map.get(#int) ?? #int)",
         "(this.n++ + #int)", "(this.age = this.shots = #int)", "(#gate.cell.b += #int)", "?#gate.cell.a++", "(this.age ||= #int)", "(this.list[(#int & 3) % 3] ??= #int)", "(#int || #int)", "(#int && #int)", "?(this.n, #int)", "Math.max(...this.list, #int)",
         "Math.min(9, ...[#int, #int])", "Math.max(0, ...#gate.marks)", "[#int, ...#gate.marks, #int][1]!", "(#bool && #bool ? #int : #int)", "[#gate.pair, #gate.pair].map(({ a, b }) => a * b + #int)[1]!", "this.list.map((x, i) => x * i + #int)[1]!",
+        // A list of lists
+        "this.rows[#int & 1]![#int & 1]!", "#gate.rows[#int & 1]![#int & 1]!", "(this.rows[#int & 3]?.[#int & 3] ?? #int)", "this.rows[#int & 1]!.length", "(this.rows[#int & 3]?.length ?? #int)",
+        "this.rows.map(r => r[#int & 1] ?? 0)[1]!", "this.rows.map(r => r.length + #int)[1]!", "?(this.rows[#int & 1]![#int & 1]! += #int)", "?(this.rows[#int & 1]![#int & 1] = #int)", "this.rows[#int & 1]![#int & 1]!++",
+        "this.rows[#int & 1]!.indexOf(#int)", "this.rows.flat()[#int & 3]!", "this.rows.flatMap(r => [...r, #int]).length", "[...this.rows[#int & 1]!, #int][2]!", "Math.max(...this.rows[#int & 1]!, #int)",
+        "[[#int, #int], [#int]][#int & 1]![0]!", "this.rows.findIndex(r => r.length === #int)", "this.rows.reduce((n, r) => n + r.length * #int, #int)", "this.rows[this.n++ & 1]![this.n++ & 1]!", "this.rows[this.n & 1]![this.n++ & 1]!",
     ],
     bool: [
         "#gate.ready", "(#found?.ready ?? #bool)", "#found?.hp === #int", "#found?.next === null", "(this.ready && #bool)", "(#bool || this.ready)", "!this.ready",
@@ -135,10 +141,14 @@ const places = {
         "this.list.includes(#int)", "this.map.has(#int)", "this.map.delete(#int)", "this.set.has(#int)", "this.set.delete(#int)", "this.list.some(x => x === #int)", "this.list.every(x => x > #int)", "#gate.marks.includes(#int)", "#vector.equals(#vector)", "?Number.isInteger(#float)", "Boolean(#int)", "?#int === 1 && 1 in this.list",
         "this.list.includes(this.map.delete(#int) ? 5 : 6)", "this.other?.map.get(#int) === undefined", "this.other?.age === this.near?.bump(#int)", "this.near?.bump(#int) === this.other?.age", "this.other?.map.get(#int) === #int", "#int === this.other?.map.get(#int)", "this.other?.pick(#int) == null", "this.near?.pick(#int) == null",
         "(this.b = #bool)", "(this.b ||= #bool)", "(this.b &&= #bool)", "!(this.n++ > #int)", "(#int && #bool ? true : false)",
+        // A list of lists
+        "this.rows[#int & 1]!.includes(#int)", "this.rows.some(r => r.includes(#int))", "this.rows[#int & 3]?.[#int & 3] === undefined",
     ],
     text: [
         "(#text + #text)", "(#text + #int)", "`${#int}-${#text}`", "`${#bool ? #int : 2}`", "(#int).toString()", "String(#int)", "(#int).toFixed(1)", "#text.slice(#int % 2)", "?#text.substring(#int % 2)", "?#text.toUpperCase()", "?#text.replace(\"n\", #text)", "[#text, #text].join(\",\")", "[#int, #int].join(\"-\")", "(#bool ? #text : #text)", "(this.s = #text)", "(this.s += #text)", "#text.trim()", "#text.charAt(#int % 2)", "#text[#int % 2]!", "?#text.padStart(#int, \"0\")", "?#text.repeat(#int)", "?#text.concat(#text)", "?ItKind[#kind]!",
         "(#text || #text)", "(#text && #text)", "[...#gate.marks, #int].join(\"-\")",
+        // A list of lists
+        "this.rows[#int & 1]!.join(#text)", "this.rows.map(r => r.join(#text)).join(\"|\")", "`${this.rows[#int & 3]?.[#int & 3]}`",
     ],
     kind: ["((#int % 4) as ItKind)", "(#bool ? #kind : #kind)"],
     float: ["(#float + #float)", "#float * #int", "-#float", "Math.sqrt(#float * 0)", "#vector.y", "Math.max(#float, #float)", "#int / 4", "Math.min(#float, #float)", "?Math.fround(#float)"],
@@ -221,6 +231,16 @@ const places = {
         ["boxed~(on: boolean) { return on ? { v: #int } : null; }", "const o = this.boxed~(#bool); this.r = o ? o.v : #int;"], ["duo~() { return { v: #int, w: #int }; }", "const { w, v } = this.duo~(); this.r = v * 10 + w;"],
         ["at~(p: { x: i32; y?: i32 }): i32 { return p.x * 10 + (p.y ?? #int); }", "this.r = this.at~({ x: #int }) + this.at~({ y: #int, x: #int });"], ["box~ = { v: 1, w: 2 };", "this.box~.v = #int; this.box~.w += #int; this.r = this.box~.v * this.box~.w;"],
         ["last~: { by: i32; text: string } | undefined;", "this.last~ = { text: #text, by: #int }; this.r = this.last~.by; this.s = this.last~.text;"],
+        // A list of lists
+        "this.rows[#int & 1]![#int & 1] = #int;", "this.rows[#int & 1]![#int & 1]! += #int;", "this.rows[#int & 1]![#int & 1]!--;", "this.rows[this.n & 1]![this.n & 1] = #int;", "this.rows[this.n & 1]![this.n & 1]! += #int;",
+        "#gate.rows[#int & 1]![#int & 1] = #int;", "#gate.rows[#int & 1]!.push(#int);", "this.rows[#int & 1]!.push(#int, #int);", "this.rows[this.n & 1]!.push(#int);", "this.rows.push([#int, #int]);",
+        "this.rows[#int & 1] = [#int];", "this.rows[#int & 1] = [...this.rows[#int & 1]!, #int];", "this.rows[#int & 1]!.unshift(#int);", "this.rows[#int & 1]!.splice(#int & 1, 1, #int);", "this.rows.splice(#int & 1, 1, [#int]);",
+        "{ const [one] = this.rows[#int & 1]!.splice(#int & 1, 1); this.r = one ?? #int; }", "{ const [row] = this.rows.splice(#int & 1, 1); this.r = row?.length ?? #int; }", "{ const cut = this.rows.splice(#int & 1, #int & 1); cut[0]?.push(#int); this.r = cut[0]?.length ?? #int; }", "for (const r of this.rows) for (const x of r) this.r += x * #int;", "for (const r of this.rows) r.push(#int);",
+        "for (const r of this.rows) r[#int & 1] = #int;", "for (const x of this.rows[#int & 1]!) this.r += x;", "for (const [a, b] of this.rows) this.r += a! + (b ?? #int);", "{ const row = this.rows[#int & 1]!; row.push(#int); row[#int & 1] = #int; this.r = row.length; }", "{ const row = [...this.rows[#int & 1]!]; row.push(#int); this.r = row.length; }",
+        "this.rows[#int & 1]!.fill(#int);", "this.rows[#int & 1]!.pop();", "this.rows[#int & 1]!.length = 0;", "this.rows.forEach(r => { r.push(#int); });", "this.rows = this.rows.map(r => r.map(x => x + #int));",
+        "this.rows = #gate.rows.map(r => [...r, #int]);", "[this.rows[0]![0], this.rows[1]![0]] = [#int, #int];", "this.rows[#int & 1]![#int & 1] ??= #int;", "this.rows[#int & 1]![#int & 1] ||= #int;", "this.rows[#int & 1]!.sort((a, b) => b - a);",
+        "this.rows.sort((a, b) => a.length - b.length);", "{ const grid: i32[][] = [[#int], []]; grid[1]!.push(#int); this.r = grid.flat().length; }", "{ const grid = Array.from({ length: 2 }, () => [#int, 1]); grid[#int & 1]![0]! += #int; this.r = grid[1]![0]!; }", "{ const row = this.rows[#int & 3]; this.r = row ? row[#int & 1] ?? #int : 0; }", "this.near?.rows[#int & 1]!.push(#int);",
+        "#found?.rows[#int & 1]?.push(#int);",
     ],
 };
 
