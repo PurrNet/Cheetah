@@ -122,11 +122,15 @@ static inline __attribute__((always_inline)) void purr_lane_cow_1(purr_page **sl
     purr_lane_cow_own(slot, bytes, in, out, row, val, 1u);
 }
 
-// Owned-prediction eligibility scan.
-void purr_owned_arch_flags(const purr_table *t, const purr_columns *cols, uint32_t far_col, bool *has_near,
-                           bool *has_far);
+// Per-table near/far eligibility scan for purr_predict_select (Range and Owned).
+// When `need_far` is false, stops as soon as any near row is found.
+void purr_predict_arch_flags(const purr_table *t, const purr_columns *cols, uint32_t far_col, bool need_far,
+                             bool *has_near, bool *has_far);
 
-// Far tagging helpers for Prediction.Owned and predictionRange.
+// Chunk-wise far tagging helpers for Prediction.Owned and predictionRange.
+// Each computes the exact same answer per row as generated `purr_predict_row`
+// (box bounds for Range, direct Owner column or unowned archetype for Owned)
+// and is only emitted when no custom per-object filter overrides `purr_predict_row`.
 bool purr_predict_far_all(purr_table *t, const purr_columns *cols, uint32_t far_col);
 bool purr_predict_far_owned_col(purr_table *t, const purr_columns *cols, uint32_t far_col, uint32_t own_col,
                                 uint32_t own_sp, purr_player_id player, purr_player_set *near);

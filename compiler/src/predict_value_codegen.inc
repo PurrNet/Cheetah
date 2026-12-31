@@ -112,21 +112,6 @@ static void gen_near_values(gen *g, const client_codec *types)
     }
 }
 
-// An entity's own task is local to it only if its code cannot write
-// elsewhere. The scheduler still runs tasks in predicted ticks.
-static bool near_task_local(const program *p, const decl *fn)
-{
-    owned_uses uses = {0};
-    owned_code(p, &uses, fn);
-    if (uses.writes_all || uses.reaches_others || p->task_slots[0]) return false;
-    for (int i = 0; i < uses.writes.count; i++) if (uses.writes.items[i]->kind == DECL_SINGLETON) return false;
-    for (int i = 0; i < uses.visited.count; i++) {
-        const decl *d = uses.visited.items[i];
-        if (d->world_uses.count || d->event) return false;
-    }
-    return true;
-}
-
 static void gen_near_tasks(gen *g, const client_codec *types, bool stored_far)
 {
     sb *o = &g->c;
@@ -134,7 +119,7 @@ static void gen_near_tasks(gen *g, const client_codec *types, bool stored_far)
         const decl *fn = g->tasks.items[i].fn, *frame = g->tasks.items[i].frame;
         if (!task_table_in(fn, false)) continue;
         const char *id = task_id(fn);
-        const bool local = stored_far && near_task_local(g->prog, fn);
+        const bool local = stored_far && prediction_plan_of(g)->private_tasks[i];
         sb_printf(o, "    {\n        const purr_table *x = &p->purr_tasks_%s, *y = &q->purr_tasks_%s;\n"
                      "        const purr_columns *cols = &purr_columns_tasks_%s;\n"
                      "        uint32_t i = 0, j = 0;\n"

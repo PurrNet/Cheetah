@@ -338,7 +338,7 @@ typedef struct gen {
     // plumbing's stays as it was
     VEC(size_t) code_at;
     bool reserved_send;   // A pure one-Send system fills a queue item reserved by its entity loop.
-    struct owned_plan *owned_plan;
+    struct prediction_plan *prediction_plan;
     const decl *blending;  // The view whose run function is being generated: its blended parameters are copies
     bool row_guarded;      // In a system's rows function: its rows are tested by purr_guard_<System> first (row_lanes_codegen.inc)
     prefab_recorder *prefab_recorders; // For each of the program's prefab sites, what records it (share_prefab_recorders)
@@ -1354,6 +1354,7 @@ static bool task_touch_call(const gen *g, const expr *e);
 static void gen_task_touch(gen *g);
 
 static bool far_reads(const gen *g);
+static bool far_singleton(const gen *g, const decl *d);
 static bool draw_rows_only(const gen *g);
 
 // Whether a game's clients predict only what's near their player
@@ -13493,7 +13494,7 @@ static void gen_header(gen *g)
     if (extern_system_count(prog)) sb_put(o, "    struct purr_tick_completion *purr_completions; // Tick-local, never saved\n");
     if (scattered_count(prog)) sb_put(o, "    struct purr_run_keys *purr_run_keys; // Tick-local: the keys of systems in runs by identity, by run; never saved\n");
     if (world_has_live_keys(g)) sb_put(o, "    struct purr_live_keys *purr_live_keys; // Tick-local: the keys of the few rows a system's guard lets through; never saved\n");
-    if (prog->owned_prediction) sb_printf(o, "    bool purr_owned_predicting; // Private execution selection, not simulation state\n    bool purr_owned_selected[%d];\n", prog->systems.count ? prog->systems.count : 1);
+    if (prog->owned_prediction) sb_printf(o, "    bool purr_predicting; // Private execution selection, not simulation state\n    bool purr_selected[%d];\n", prog->systems.count ? prog->systems.count : 1);
     if (prog->shard_state) sb_put(o, "    struct purr_shard_tick *purr_shard_now; // What its tick's run noted (purr/shard.h): tick-local, never saved\n");
     gen_time_world(g, o);
     sb_put(o, "    purr_queue commands; // Of purr_command\n");
@@ -13516,6 +13517,9 @@ static void gen_header(gen *g)
     }
     if (g->ix_any) sb_put(o, "    struct purr_index_cache *purr_index_cache; // Indexes of loops: derived, never hashed or packed; a copy takes its source's\n");
     if (prog->keeps_previous) sb_put(o, "    struct purr_previous *purr_previous; // Components as the tick started, for `previous` bindings, while its systems run: never copied, hashed or packed\n");
+    // Keep both existing snapshot headers intact. Range's new fields follow its old header.
+    if (predicts_near(g) && !prog->owned_prediction)
+        sb_printf(o, "    _Alignas(uint64_t) bool purr_predicting;\n    bool purr_selected[%d];\n", prog->systems.count ? prog->systems.count : 1);
     sb_put(o, "} purr_world;\n\n");
     if (g->ix_any) sb_put(o, "// Lets go of the indexes indexed loops keep outside the worlds, before the game's library is unloaded\n"
                              "#define PURR_HAS_LOOP_INDEXES 1\nvoid purr_loop_indexes_free(void);\n\n");
@@ -16538,12 +16542,14 @@ static void gen_correction_state(gen *g)
             if (side) {
                 sb_printf(o, "PURR_HELPER void purr_correct_view_%s(purr_local *l, const purr_world *w, %s *v)\n{\n"
                              "    purr_correction_%s *s = &l->purr_correction_%s;\n", n, n, n, n);
+                if (d->snapped && far_singleton(g, d)) sb_printf(o, "    if (purr_far_verified && !purr_predicts_%s(w)) w = purr_far_verified;\n", n);
                 if (d->snapped) sb_printf(o, "    if (s->valid && s->snaps != (uint32_t)w->%s.purr_snaps) memset(s, 0, sizeof *s);\n", n);
                 else sb_put(o, "    (void)w;\n");
                 sb_printf(o, "    if (s->valid) purr_correction_apply_%s(v, &s->error);\n}\n\n", n);
                 // The same for the packet another program reads (embed_codegen.inc), which has the local world read-only
                 sb_printf(o, "PURR_HELPER void purr_correct_packet_%s(const purr_local *l, const purr_world *w, %s *v)\n{\n"
                              "    if (!l || !l->purr_correction_%s.valid) return;\n", n, n, n);
+                if (d->snapped && far_singleton(g, d)) sb_printf(o, "    if (purr_far_verified && !purr_predicts_%s(w)) w = purr_far_verified;\n", n);
                 if (d->snapped) sb_printf(o, "    if (l->purr_correction_%s.snaps != (uint32_t)w->%s.purr_snaps) return;\n", n, n);
                 else sb_put(o, "    (void)w;\n");
                 sb_printf(o, "    purr_correction_apply_%s(v, &l->purr_correction_%s.error);\n}\n\n", n, n);
@@ -16668,6 +16674,11 @@ static void gen_correction_state(gen *g)
         const decl *d = prog->singletons.items[i];
         if (!decl_corrects(d) || !d->snapped) continue;
         const char *n = type_cname(d);
+        if (far_singleton(g, d)) {
+            sb_printf(o, "    if (w && l->purr_correction_%s.valid && l->purr_correction_%s.snaps != (uint32_t)(verified && !purr_predicts_%s(w) ? verified : w)->%s.purr_snaps)\n"
+                         "        memset(&l->purr_correction_%s, 0, sizeof l->purr_correction_%s);\n", n, n, n, n, n, n);
+            continue;
+        }
         sb_printf(o, "    if (w && l->purr_correction_%s.valid && l->purr_correction_%s.snaps != (uint32_t)w->%s.purr_snaps)\n"
                      "        memset(&l->purr_correction_%s, 0, sizeof l->purr_correction_%s);\n", n, n, n, n, n);
     }
@@ -16688,16 +16699,25 @@ static void gen_correction_state(gen *g)
             const char *n = type_cname(d);
             if (side) {
                 sb_printf(o, "    %s{\n        purr_correction_%s *s = &l->purr_correction_%s;\n", sharded(g) ? "if (!c->beside) " : "", n, n);
-                if (d->snapped) sb_printf(o, "        if (before->%s.purr_snaps != after->%s.purr_snaps) { memset(s, 0, sizeof *s); } else {\n", n, n);
-                else sb_put(o, "        {\n");
-                sb_printf(o, "            %s old_value = before->%s, new_value = after->%s;\n", n, n, n);
-                sb_printf(o, "            if (c->alpha < 1.0f) {\n"
-                             "                purr_blend_%s(&old_value, before_previous ? &before_previous->%s : NULL, c->alpha);\n"
-                             "                purr_blend_%s(&new_value, after_previous ? &after_previous->%s : NULL, c->alpha);\n            }\n", n, n, n, n);
-                if (d->snapped) sb_printf(o, "            if (s->valid && s->snaps != (uint32_t)after->%s.purr_snaps) memset(s, 0, sizeof *s);\n", n);
+                if (far_singleton(g, d)) {
+                    sb_printf(o, "        %s old_value = purr_presented_%s(c, before, before_previous);\n"
+                                 "        %s new_value = purr_presented_%s(c, after, after_previous);\n", n, n, n, n);
+                    if (d->snapped) sb_put(o, "        if (old_value.purr_snaps != new_value.purr_snaps) { memset(s, 0, sizeof *s); } else {\n"
+                                             "            if (s->valid && s->snaps != (uint32_t)new_value.purr_snaps) memset(s, 0, sizeof *s);\n");
+                    else sb_put(o, "        {\n");
+                } else {
+                    if (d->snapped) sb_printf(o, "        if (before->%s.purr_snaps != after->%s.purr_snaps) { memset(s, 0, sizeof *s); } else {\n", n, n);
+                    else sb_put(o, "        {\n");
+                    sb_printf(o, "            %s old_value = before->%s, new_value = after->%s;\n", n, n, n);
+                    sb_printf(o, "            if (c->alpha < 1.0f) {\n"
+                                 "                purr_blend_%s(&old_value, before_previous ? &before_previous->%s : NULL, c->alpha);\n"
+                                 "                purr_blend_%s(&new_value, after_previous ? &after_previous->%s : NULL, c->alpha);\n            }\n", n, n, n, n);
+                    if (d->snapped) sb_printf(o, "            if (s->valid && s->snaps != (uint32_t)after->%s.purr_snaps) memset(s, 0, sizeof *s);\n", n);
+                }
                 sb_printf(o, "            purr_correction_accumulate_%s(&s->error, s->gone, &old_value, &new_value);\n"
                              "            s->valid = !purr_correction_empty_%s(&s->error);\n", n, n);
-                if (d->snapped) sb_printf(o, "            s->snaps = (uint32_t)after->%s.purr_snaps;\n", n);
+                if (d->snapped && far_singleton(g, d)) sb_put(o, "            s->snaps = (uint32_t)new_value.purr_snaps;\n");
+                else if (d->snapped) sb_printf(o, "            s->snaps = (uint32_t)after->%s.purr_snaps;\n", n);
                 sb_put(o, "        }\n    }\n");
             } else {
                 // What nothing wrote is in the very same pages in all four worlds: its slot, so it is the same entity in
@@ -28262,6 +28282,8 @@ static void gen_task_pass(gen *g, const bool local)
         sb_printf(o, "            purr_release_%s(&purr_gone->frame, %s);\n", type_cname(ti->frame), where);
         sb_put(o, "            purr_gone->task.wake = PURR_TASK_DONE;\n");
         sb_put(o, "        } else if (purr_t->task.wake >= 0 && purr_t->task.wake <= purr_now) {\n");
+        if (!local && predicts_near(g) && comp_stored_count(g, g->prog->predict_far->index) && prediction_plan_of(g)->private_tasks[i])
+            sb_put(o, "            if (purr_w->purr_predicting && purr_has_purr_far(purr_w, purr_owner)) continue;\n");
         sb_printf(o, "            purr_due *due = &purr_due_list[purr_count++];\n"
                      "            *due = (purr_due){.order = purr_t->task.order, .kind = %du, .row = purr_i, .slot = -1, .waiting_slot = -1};\n", i);
         if (g->prog->task_slots[0] || g->prog->task_slots[1]) {
@@ -34166,7 +34188,7 @@ static void gen_system_run(gen *g, const decl *sys)
             ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_MASKED, &rows_made) : -1;
         rows[a].place_cached = rows_cacheable(g, sys, a)
             ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_CACHED, &rows_made) : -1;
-        rows[a].place_cached_cow = rows_cache_cowable(g, sys, a)
+        rows[a].place_cached_cow = rows_cache_cowable(g, sys, a) && (!canonical || (!system_splits_in_order(sys) && !part))
             ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_CACHED_COW, &rows_made) : -1;
         fast_task |= rows_task_fastable(g, sys, a);
         rows[a].live = canonical && rows_live(g, sys, a) ? gen_rows_live(g, sys, a, &live_made) : -1;
@@ -36624,26 +36646,26 @@ static void gen_api(gen *g)
     if (prog->uses_prepared) sb_put(o, "    if (!purr_defer_preparation) purr_world_prepare(w, NULL);\n");
     sb_put(o, "}\n\n");
 
-    gen_owned_selection(g);
-    if (prog->owned_prediction) {
+    gen_prediction_selection(g);
+    if (predicts_near(g)) {
         for (int i = 0; i < prog->systems.count; i++) {
             const decl *sys = prog->systems.items[i];
             const char *name = decl_cname(sys);
-            sb_printf(o, "static uint32_t purr_owned_count_%s(const void *world, uint64_t *work)\n{\n"
-                         "    const purr_world *w = world;\n    if (w->purr_owned_predicting && !w->purr_owned_selected[%d]) { *work = 0; return 1; }\n"
+            sb_printf(o, "static uint32_t purr_predict_count_%s(const void *world, uint64_t *work)\n{\n"
+                         "    const purr_world *w = world;\n    if (w->purr_predicting && !w->purr_selected[%d]) { *work = 0; return 1; }\n"
                          "    return purr_tasks_%s(world, work);\n}\n"
-                         "static void purr_owned_run_%s(void *world, uint32_t task, uint32_t pieces)\n{\n"
-                         "    purr_world *w = world;\n    if (!w->purr_owned_predicting || w->purr_owned_selected[%d]) purr_task_%s(world, task, pieces);\n}\n",
+                         "static void purr_predict_run_%s(void *world, uint32_t task, uint32_t pieces)\n{\n"
+                         "    purr_world *w = world;\n    if (!w->purr_predicting || w->purr_selected[%d]) purr_task_%s(world, task, pieces);\n}\n",
                       name, i, name, name, i, name);
             const bool owns = (system_splits(sys) || system_splits_in_order(sys)) && system_owns(g, sys);
             if (owns || system_heap_runs_scattered(sys) || shares_live_rows(g, sys)) { // (One in runs by identity sorts its keys there; one that shares out its live rows finds them)
-                sb_printf(o, "static void purr_owned_own_%s(void *world)\n{\n    purr_world *w = world;\n"
-                             "    if (!w->purr_owned_predicting || w->purr_owned_selected[%d]) purr_own_%s(world);\n}\n", name, i, name);
+                sb_printf(o, "static void purr_predict_own_%s(void *world)\n{\n    purr_world *w = world;\n"
+                             "    if (!w->purr_predicting || w->purr_selected[%d]) purr_own_%s(world);\n}\n", name, i, name);
             }
             // (One that gathers has its log to run, whether or not it changes a component)
             if ((owns && !sys->extern_system) || (system_splits_in_order(sys) && (sys->gathers || system_heap_runs(sys)))) {
-                sb_printf(o, "static void purr_owned_done_%s(void *world)\n{\n    purr_world *w = world;\n"
-                             "    if (!w->purr_owned_predicting || w->purr_owned_selected[%d]) purr_done_%s(world);\n}\n", name, i, name);
+                sb_printf(o, "static void purr_predict_done_%s(void *world)\n{\n    purr_world *w = world;\n"
+                             "    if (!w->purr_predicting || w->purr_selected[%d]) purr_done_%s(world);\n}\n", name, i, name);
             }
         }
     }
@@ -36668,7 +36690,7 @@ static void gen_api(gen *g)
         // Builds that check (PURR_HEAP_CHECKS, purr/heap.h): each system's task
         // says whose heaps it may change, the owners the schedule keeps other
         // systems off, and the runtime ends the program at any other
-        const char *run = prog->owned_prediction ? "purr_owned_run" : "purr_task";
+        const char *run = predicts_near(g) ? "purr_predict_run" : "purr_task";
         if (prog->uses_heap) {
             sb_put(o, "#ifdef PURR_HEAP_CHECKS\n");
             for (int i = 0; i < prog->systems.count; i++) {
@@ -36706,7 +36728,7 @@ static void gen_api(gen *g)
         for (int i = 0; i < prog->systems.count; i++) {
             const decl *sys = prog->systems.items[i];
             const char *name = decl_cname(sys);
-            sb_printf(o, "    {%s_%s, ", prog->owned_prediction ? "purr_owned_count" : "purr_tasks", name);
+            sb_printf(o, "    {%s_%s, ", predicts_near(g) ? "purr_predict_count" : "purr_tasks", name);
             if (prog->uses_heap && !sys->starts_tasks) {
                 sb_printf(o, "PURR_CHECKED(%s_%s, purr_checked_%s), ", run, name, name);
             }
@@ -36714,10 +36736,10 @@ static void gen_api(gen *g)
             const bool ordered = system_splits_in_order(sys);
             const bool owns = (system_splits(sys) || ordered) && system_owns(g, sys);
             // (One in runs by identity sorts its keys by run there: system_heap_runs_scattered)
-            if (owns || system_heap_runs_scattered(sys) || shares_live_rows(g, sys)) sb_printf(o, "purr_%sown_%s, ", prog->owned_prediction ? "owned_" : "", name);
+            if (owns || system_heap_runs_scattered(sys) || shares_live_rows(g, sys)) sb_printf(o, "purr_%sown_%s, ", predicts_near(g) ? "predict_" : "", name);
             else sb_put(o, "NULL, ");
-            if (owns && !sys->extern_system) sb_printf(o, "purr_%sdone_%s, ", prog->owned_prediction ? "owned_" : "", name); // One written in C made them the world's own
-            else if (ordered && (sys->gathers || system_heap_runs(sys))) sb_printf(o, "purr_%sdone_%s, ", prog->owned_prediction ? "owned_" : "", name); // Its log, run in order
+            if (owns && !sys->extern_system) sb_printf(o, "purr_%sdone_%s, ", predicts_near(g) ? "predict_" : "", name); // One written in C made them the world's own
+            else if (ordered && (sys->gathers || system_heap_runs(sys))) sb_printf(o, "purr_%sdone_%s, ", predicts_near(g) ? "predict_" : "", name); // Its log, run in order
             else sb_put(o, "NULL, ");
             int own_waits = 0;
             for (int k = 0; k < sys->waits.count; k++) own_waits += !sys->waits.items[k].through;
@@ -36787,7 +36809,7 @@ static void gen_api(gen *g)
     if (input_moves(prog)) sb_put(o, "    purr_inputs_spend(w);\n");
     if (prog->match_devices) sb_put(o, "    purr_device_edges(w);\n");
     if (rows_cache_count(g)) sb_put(o, "    purr_rows_cache_prepare(w); // Serial: publish immutable plans before worker dispatch\n");
-    if (prog->owned_prediction && prog->systems.count) sb_put(o, "    if (w->purr_owned_predicting) purr_owned_select(w);\n");
+    if (predicts_near(g) && prog->systems.count) sb_put(o, "    if (w->purr_predicting) purr_predict_select(w);\n");
     if (g->ix_any) sb_put(o, "    purr_index_cache_prepare(&w->purr_index_cache); // Serial: the tick's run, for the loops' indexes\n");
     if (prog->keeps_previous) sb_put(o, "    purr_previous_keep(w); // Serial: what `previous` bindings read, as the tick starts\n");
     if (prog->systems.count) {
@@ -36807,7 +36829,7 @@ static void gen_api(gen *g)
                 const decl *sys = prog->systems.items[i];
                 const char *name = decl_cname(sys);
                 sb guard = {0};
-                if (prog->owned_prediction) sb_printf(&guard, "if (!w->purr_owned_predicting || w->purr_owned_selected[%d]) ", i);
+                if (predicts_near(g)) sb_printf(&guard, "if (!w->purr_predicting || w->purr_selected[%d]) ", i);
                 const char *og = guard.data ? guard.data : "";
                 sb run_fn = {0};
                 if (prog->uses_heap && !sys->starts_tasks) sb_printf(&run_fn, "PURR_CHECKED(purr_task_%s, purr_checked_%s)", name, name);
@@ -36846,8 +36868,8 @@ static void gen_api(gen *g)
     // (A game whose handlers read the tick's start keeps it until the tick's changes are in, below)
     if (prog->keeps_previous && !prog->keeps_previous_entities) sb_put(o, "    purr_previous_release(w, false); // The systems have joined: nothing reads the tick's start any more\n");
     sb_put(o, "    const uint64_t purr_ran = purr_profile_now(purr_p);\n");
-    if (prog->owned_prediction) sb_put(o, "    w->purr_owned_predicting = false;\n");
     sb_put(o, "    purr_apply_commands(w);\n");
+    if (predicts_near(g)) sb_put(o, "    w->purr_predicting = false;\n");
     if (prog->keeps_previous_entities) sb_put(o, "    purr_previous_release(w, false); // The tick's handlers have run: nothing reads its start any more\n");
     if (prog->task_slots[0]) sb_put(o, "    purr_task_match_collect(w);\n");
     if (completions) sb_printf(o, "    purr_rows_finish_tick(purr_completions, %du, &w->entities);\n    w->purr_completions = NULL;\n", completions);
@@ -38260,7 +38282,9 @@ static void gen_world_bytes(gen *g, const bool local)
     sb_put(o, "}\n\n");
 
     sb_printf(o, "uint32_t %spack(const %s *w, uint8_t *out, const uint32_t capacity)\n{\n", prefix, world);
-    sb_put(o, "    uint64_t size = sizeof *w + purr_entities_packed_size(&w->entities);\n");
+    const bool tail = !local && predicts_near(g) && !prog->owned_prediction;
+    const char *packed = tail ? "offsetof(purr_world, purr_predicting)" : "sizeof *w";
+    sb_printf(o, "    uint64_t size = %s + purr_entities_packed_size(&w->entities);\n", packed);
     if (side_arches > 0) {
         sb_printf(o, "    for (uint32_t purr_ai = 0u; purr_ai < %s; purr_ai++) {\n"
                      "        const uint32_t purr_a = %s[purr_ai];\n"
@@ -38289,7 +38313,7 @@ static void gen_world_bytes(gen *g, const bool local)
     sb_put(o, "    if (!out || size > capacity) return (uint32_t)size;\n");
     sb_printf(o, "    %s *header = malloc(sizeof *header); // Storage pointers are cleared before serialization\n    if (!header) purr_out_of_memory();\n    memcpy(header, w, sizeof *header);\n", world);
     if (!local && rows_cache_count(g)) sb_put(o, "    header->purr_rows_cache = NULL;\n");
-    if (!local && prog->owned_prediction) sb_put(o, "    header->purr_owned_predicting = false;\n    memset(header->purr_owned_selected, 0, sizeof header->purr_owned_selected);\n");
+    if (!local && prog->owned_prediction) sb_put(o, "    header->purr_predicting = false;\n    memset(header->purr_selected, 0, sizeof header->purr_selected);\n");
     if (g->ix_any) sb_put(o, "    header->purr_index_cache = NULL;\n");
     if (!local && prog->keeps_previous) sb_put(o, "    header->purr_previous = NULL;\n");
     if (!local && scattered_count(prog)) sb_put(o, "    header->purr_run_keys = NULL;\n");
@@ -38338,7 +38362,7 @@ static void gen_world_bytes(gen *g, const bool local)
         }
     }
     sb_put(o, "    purr_writer bytes = {out, capacity, 0, false, false};\n");
-    sb_put(o, "    purr_write_bytes(&bytes, header, sizeof *header);\n    free(header);\n");
+    sb_printf(o, "    purr_write_bytes(&bytes, header, %s);\n    free(header);\n", tail ? packed : "sizeof *header");
     if (local && prog->command_types.count) {
         sb_put(o, "    purr_write_varint(&bytes, w->purr_outgoing_count);\n"
                   "    for (uint32_t i = 0; i < w->purr_outgoing_count; i++) {\n"
@@ -38400,12 +38424,12 @@ static void gen_world_bytes(gen *g, const bool local)
     if (reclaim) sb_printf(o, "static bool %sread_packed(%s *w, const uint8_t *data, const uint32_t size)\n{\n", prefix, world);
     else sb_printf(o, "bool %sunpack(%s *w, const uint8_t *data, const uint32_t size)\n{\n", prefix, world);
     sb_printf(o, "    %sfree(w);\n", prefix);
-    sb_put(o, "    if (size < sizeof *w) return false;\n");
+    sb_printf(o, "    if (size < %s) return false;\n", packed);
     if (local) sb_put(o, "    const purr_io *io = w->purr_io;\n");
-    sb_put(o, "    memcpy(w, data, sizeof *w);\n");
+    sb_printf(o, "    memcpy(w, data, %s);\n", packed);
     if (local && far_reads(g)) sb_put(o, "    memset(w->purr_draw, 0, sizeof w->purr_draw);\n");
     if (!local && rows_cache_count(g)) sb_put(o, "    w->purr_rows_cache = NULL; // Never trust a pointer from a raw header, including rejected input\n");
-    if (!local && prog->owned_prediction) sb_put(o, "    w->purr_owned_predicting = false;\n    memset(w->purr_owned_selected, 0, sizeof w->purr_owned_selected);\n");
+    if (!local && predicts_near(g)) sb_put(o, "    w->purr_predicting = false;\n    memset(w->purr_selected, 0, sizeof w->purr_selected);\n");
     if (g->ix_any) sb_put(o, "    w->purr_index_cache = NULL; // ...nor this one\n");
     if (!local && prog->keeps_previous) sb_put(o, "    w->purr_previous = NULL;\n");
     if (!local && scattered_count(prog)) sb_put(o, "    w->purr_run_keys = NULL;\n");
@@ -38447,7 +38471,7 @@ static void gen_world_bytes(gen *g, const bool local)
         sb_printf(o, "    w->%s.%s.pages = NULL;\n", type_cname(residents[i].singleton), field_cname(residents[i].f));
     }
     if (world_heap(prog, local)) sb_put(o, "    memset(&w->heap, 0, sizeof w->heap);\n");
-    sb_put(o, "    purr_reader bytes = {data, size, sizeof *w, false};\n");
+    sb_printf(o, "    purr_reader bytes = {data, size, %s, false};\n", packed);
     if (local && prog->command_types.count) { // The commands waiting, each checked as the session would
         sb_put(o, "    w->purr_outgoing = NULL;\n    w->purr_outgoing_count = w->purr_outgoing_room = 0;\n"
                   "    bool ok;\n"
@@ -38712,7 +38736,7 @@ static void gen_world_copy(gen *g)
     }
     if (prog->time_scale) sb_put(o, "    to->purr_step_time = from->purr_step_time;\n    to->purr_ticking = from->purr_ticking;\n");
     sb_put(o, "    to->purr_identity_clock = from->purr_identity_clock;\n    memcpy(to->purr_lifecycle_occurrences, from->purr_lifecycle_occurrences, sizeof to->purr_lifecycle_occurrences);\n    to->purr_main_occurrence = from->purr_main_occurrence;\n    purr_entities_copy(&to->entities, &from->entities);\n");
-    if (prog->owned_prediction) sb_put(o, "    to->purr_owned_predicting = from->purr_owned_predicting;\n    memcpy(to->purr_owned_selected, from->purr_owned_selected, sizeof to->purr_owned_selected);\n");
+    if (predicts_near(g)) sb_put(o, "    to->purr_predicting = from->purr_predicting;\n    memcpy(to->purr_selected, from->purr_selected, sizeof to->purr_selected);\n");
     if (arch_side_count(g, false) > 0) {
         sb_put(o, "    for (uint32_t purr_ai = 0u; purr_ai < PURR_MATCH_ARCHETYPES; purr_ai++) {\n"
                   "        const uint32_t purr_a = purr_match_arches[purr_ai];\n"
@@ -40166,8 +40190,7 @@ static void gen_game_api(gen *g)
         if (input_predicts(prog)) sb_put(o, "    .predict_inputs = purr_game_predict_inputs,\n");
     }
     if (predicts_near(g)) sb_put(o, "    .predict_far = purr_game_predict_far,\n    .near_same = purr_game_near_same,\n");
-    if (prog->owned_prediction) sb_put(o, "    .predict_continue = purr_game_predict_continue,\n");
-    if (predicts_near(g) && comp_stored_count(g, prog->predict_far->index))
+    if (predicts_near(g) && (comp_stored_count(g, prog->predict_far->index) || prediction_plan_of(g)->skips_globals))
         sb_put(o, "    .predict_born = purr_game_predict_born,\n");
     sb_put(o, "    .ended = purr_game_ended,\n");
     if (g->opts->dev) sb_put(o, "    .endless = purr_endless_why,\n");
@@ -40585,7 +40608,9 @@ static void gen_layout_world(gen *g, const layout_decls *types, const layout_hel
     else sb_put(o, "NULL, ");
     if (world_heap(prog, local)) sb_printf(o, "%s_reclaim, %s};\n\n", world, layout_helds_in_heap(helds) ? "&purr_carry_heaps, purr_layout_ways" : "NULL, NULL");
     else sb_put(o, "NULL, NULL, NULL};\n\n");
-    sb_printf(o, "#define PURR_LAYOUT_%s {sizeof(%s), %d, ", local ? "LOCAL" : "MATCH", world, singletons);
+    if (!local && predicts_near(g) && !prog->owned_prediction)
+        sb_printf(o, "#define PURR_LAYOUT_MATCH {offsetof(purr_world, purr_predicting), %d, ", singletons);
+    else sb_printf(o, "#define PURR_LAYOUT_%s {sizeof(%s), %d, ", local ? "LOCAL" : "MATCH", world, singletons);
     if (singletons) sb_printf(o, "purr_layout_%s_singletons, ", side);
     else sb_put(o, "NULL, ");
     sb_printf(o, "%d, ", archetypes);

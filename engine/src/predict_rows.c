@@ -276,10 +276,10 @@ void purr_lane_cow_own(purr_page **slot, const uint32_t bytes, const uint8_t **i
     memcpy(dst + (size_t)row * width, val, width);
 }
 
-void purr_owned_arch_flags(const purr_table *t, const purr_columns *cols, const uint32_t far_col, bool *has_near,
-                           bool *has_far)
+void purr_predict_arch_flags(const purr_table *t, const purr_columns *cols, const uint32_t far_col,
+                             const bool need_far, bool *has_near, bool *has_far)
 {
-    bool near = false, far = false;
+    bool near = false, far = !need_far;
     for (uint32_t chunk = 0u; !(near && far) && chunk < t->chunks; chunk++) {
         const uint32_t n = purr_table_rows(t, cols->shift, chunk);
         const uint8_t *f = purr_table_column(t, cols, chunk, far_col);
@@ -296,7 +296,7 @@ void purr_owned_arch_flags(const purr_table *t, const purr_columns *cols, const 
         }
     }
     *has_near = near;
-    *has_far = far;
+    *has_far = need_far && far;
 }
 
 bool purr_predict_far_all(purr_table *const t, const purr_columns *const cols, const uint32_t far_col)

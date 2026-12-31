@@ -412,33 +412,21 @@ typedef struct purr_game {
     // so confirmation replays that tick instead of reusing its guess.
     // NULL: guesses keep their previous values until let_go_inputs.
     bool (*predict_inputs)(void *world, const purr_player_set *keep);
-    // A client predicting near its player alone (the predictionRange
-    // setting): tags each entity whose position is farther than that from
-    // all of `player`'s own as one its predicted ticks don't run, a hidden
-    // sparse component only predicted worlds ever have, and takes the tag
-    // from the rest. True if anything is tagged: the ticks run from that
-    // world are never as the server's (play), and run again as each tick is
-    // confirmed. Only ever on a predicted world, before its tick. NULL: a
-    // client predicts everything. Owned uses the same callback to mark
-    // unowned entities and select its dependency closure. It returns true
-    // even without a tagged entity when singleton work may be excluded.
+    // Mark the rows left to confirmation with purr_far and select the work
+    // needed by the rest. Range uses positions, Owned uses ownership. True
+    // when the predicted tick can omit rows or whole systems, so the client
+    // runs it again at confirmation. NULL predicts everything.
     // `near`, unless it's NULL, gets the players who own something that isn't
     // tagged: nobody else's input can change what those ticks run. Everyone,
     // in a game whose code asks for any player's.
     bool (*predict_far)(void *world, purr_player_id player, purr_player_set *near);
-    // Optional, for Prediction.Owned: carries over purr_far tags from `prev`
-    // (the world the previous predicted tick started from) when no Owner page,
-    // parent page, or tagged table's row layout differs; returns true and marks
-    // the world predicting if tags stand, false to re-tag in whole with predict_far.
-    bool (*predict_continue)(void *world, const void *prev);
     // Whether a confirmed world is the predicted one of the same tick but for
     // what that left out as far. Compare live rows by key, the effects of
     // commands, singletons, tasks, the inputs of the server and of
     // the players in `near` (predict_far's), and reachable heap values. Skip
     // far rows' private tasks and anchors, and packages'
     // [Native] fields, which are C's own. Then the predicted ticks after it
-    // can stand (play). Owned also ignores singleton values unused by its
-    // selected code. NULL with predict_far.
+    // can stand (play). Ignore singleton values unused by selected code. NULL with predict_far.
     bool (*near_same)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
     // Commands are bounded, copied wire values. Checking only decodes them,
     // and says which channel the command's type is in: 0, the default, one
@@ -539,8 +527,10 @@ typedef struct purr_game {
     // sets for that code to find goes through it (purr/engine.h, purr_engine_of). NULL for a handwritten table, whose
     // code is in the program itself.
     const struct purr_engine *engine;
-    // Add the entities a predicted tick just made to its prediction set.
-    void (*predict_born)(void *world, purr_player_id player, purr_player_set *near);
+    // Add new entities and carry prediction into a tick reusing this set.
+    // Returns true when existing tags stay valid for the following tick (Owned
+    // returns false when `prev` is NULL or an Owner, parent, or row page changed).
+    bool (*predict_born)(void *world, const void *prev, purr_player_id player, purr_player_set *near);
 } purr_game;
 
 // Whether players hear each other's inputs before their ticks run. Only who predicts the others has a use for them.

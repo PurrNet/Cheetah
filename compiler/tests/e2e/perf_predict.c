@@ -159,7 +159,7 @@ static cost play(const int32_t units, const float apart, const int frames, const
 int main(const int argc, char **argv)
 {
     static const struct { const char *kind; int32_t units; } sizes[] = {{"CROWD", 800}, {"SHOTS", 1000}, {"PHYSICS", 600},
-        {"PHYSICS2D", 600}, {"LOOT", 600}, {"LISTS", 1000}, {"TASKS", 1000}, {"HIDDEN", 80}, {"COMMANDS", 1000}};
+        {"PHYSICS2D", 600}, {"LOOT", 600}, {"LISTS", 1000}, {"TASKS", 1000}, {"CENSUS", 1000}, {"HIDDEN", 80}, {"COMMANDS", 1000}};
     int32_t units = argc > 1 ? atoi(argv[1]) : 0;
     for (uint32_t i = 0; units <= 0 && i < sizeof sizes / sizeof *sizes; i++) if (!strcmp(sizes[i].kind, KIND)) units = sizes[i].units;
     if (units <= 0) units = 10000;

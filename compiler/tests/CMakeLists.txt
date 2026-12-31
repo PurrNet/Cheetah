@@ -2571,7 +2571,7 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
     set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each
-    foreach(kind WALK CROWD MANAGER SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT)
+    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT)
         foreach(mode IN ITEMS ALL RANGE OWNED)
             set(target purr_perf_predict_${kind}_${mode})
             set(bridge)
@@ -3599,6 +3599,14 @@ foreach(mode range owned shards spawn)
     target_compile_definitions(${draw} PRIVATE DRAW_${mode})
     add_test(NAME ${draw} COMMAND ${draw})
 endforeach()
+foreach(mode IN ITEMS RANGE OWNED)
+    set(plan purrc_e2e_predict_plan_${mode})
+    purr_add_game(${plan} SOURCES e2e/predict_plan.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_plan_test.c)
+    target_include_directories(${plan} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME ${plan} COMMAND ${plan})
+endforeach()
+purr_e2e_test(predict_menu)
 purr_e2e_test(predict_rows)
 purr_e2e_test(predict_state)
 purr_add_game(purrc_e2e_predict_state_owned SOURCES e2e/predict_state.purr NAME game DEFINES OWNED
