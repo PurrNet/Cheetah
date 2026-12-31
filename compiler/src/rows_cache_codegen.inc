@@ -3,9 +3,22 @@
 // unchanged membership. Only the tick's caller changes references or plans.
 static bool rows_cache_fits(const gen *g, const decl *sys, const int a)
 {
-    return sys->per_entity && !sys->extern_system && !arch_local(g, a) && runs_on(g, sys, a)
-        && !rows_batched(g, sys, a) && rows_selectable(g, sys, a) && !scene_filtered(g, sys, a)
-        && arch_shift(g, a) <= 11;
+    if (!sys->per_entity || sys->extern_system || arch_local(g, a) || !runs_on(g, sys, a)
+        || rows_batched(g, sys, a) || scene_filtered(g, sys, a) || arch_shift(g, a) > 11) return false;
+    if (rows_selectable(g, sys, a)) return true;
+    // Partial prediction also caches canonical/query systems (e.g. world_reads_own_writes):
+    // sparse presence columns (including purr_far) never change during a system's loop.
+    return predicts_near(g) && rows_filtered(g, sys, a) && !sys->calls_c && !filters_owner(g, sys, a) && !sys->starts_tasks;
+}
+
+static bool rows_cache_same_filters(const gen *g, const decl *s1, const decl *s2, const int a)
+{
+    for (int c = 0; c < g->prog->components.count; c++) {
+        if (!comp_sparse(g, c) || !arch_stores(g, a, c)) continue;
+        if (mask_has(s1->need_mask, c) != mask_has(s2->need_mask, c)) return false;
+        if (mask_has(s1->without_mask, c) != mask_has(s2->without_mask, c)) return false;
+    }
+    return true;
 }
 
 // Numbers the plans, before anything is generated: each lookup names its own, and counting to it again was
@@ -14,14 +27,56 @@ static bool rows_cache_fits(const gen *g, const decl *sys, const int a)
 static void rows_cache_number(gen *g)
 {
     const int systems = g->prog->systems.count, archetypes = g->prog->archetypes.count;
-    g->rows_cache_ids = arena_alloc(sizeof *g->rows_cache_ids * (size_t)(systems * archetypes + 1));
+    const size_t total = (size_t)(systems * archetypes + 1);
+    g->rows_cache_ids = arena_alloc(sizeof *g->rows_cache_ids * total);
+    g->rows_cache_plan_sys = predicts_near(g) ? arena_alloc(sizeof *g->rows_cache_plan_sys * total) : NULL;
+    g->rows_cache_plan_arch = predicts_near(g) ? arena_alloc(sizeof *g->rows_cache_plan_arch * total) : NULL;
     g->rows_cache_plans = 0;
     for (int s = 0; s < systems; s++) {
+        const decl *sys = g->prog->systems.items[s];
         for (int a = 0; a < archetypes; a++) {
-            const bool fits = rows_cache_fits(g, g->prog->systems.items[s], a);
-            g->rows_cache_ids[s * archetypes + a] = fits ? g->rows_cache_plans++ : -1;
+            if (!rows_cache_fits(g, sys, a)) {
+                g->rows_cache_ids[s * archetypes + a] = -1;
+                continue;
+            }
+            int id = -1;
+            if (predicts_near(g)) {
+                for (int p = 0; p < g->rows_cache_plans; p++) {
+                    if (g->rows_cache_plan_arch[p] == a
+                        && rows_cache_same_filters(g, g->prog->systems.items[g->rows_cache_plan_sys[p]], sys, a)) {
+                        id = p;
+                        break;
+                    }
+                }
+            }
+            if (id < 0) {
+                id = g->rows_cache_plans++;
+                if (predicts_near(g)) {
+                    g->rows_cache_plan_sys[id] = s;
+                    g->rows_cache_plan_arch[id] = a;
+                }
+            }
+            g->rows_cache_ids[s * archetypes + a] = id;
         }
     }
+}
+
+// Plan id for archetype `a` filtered solely by `without purr_far`, or -1.
+static int rows_cache_far_plan(const gen *g, const int a)
+{
+    if (!predicts_near(g) || !g->rows_cache_plan_arch) return -1;
+    const int far = g->prog->predict_far->index;
+    for (int p = 0; p < g->rows_cache_plans; p++) {
+        if (g->rows_cache_plan_arch[p] != a) continue;
+        const decl *sys = g->prog->systems.items[g->rows_cache_plan_sys[p]];
+        bool ok = mask_has(sys->without_mask, far) && !mask_has(sys->need_mask, far);
+        for (int c = 0; ok && c < g->prog->components.count; c++) {
+            if (c == far || !comp_sparse(g, c) || !arch_stores(g, a, c)) continue;
+            if (mask_has(sys->need_mask, c) || mask_has(sys->without_mask, c)) ok = false;
+        }
+        if (ok) return p;
+    }
+    return -1;
 }
 
 // The plan of `sys`'s rows of archetype `a`, or -1 (a handler or a view is no system, and keeps none).
@@ -56,7 +111,7 @@ static bool gen_rows_cache_prefetchable(const gen *g, const decl *sys, const int
     return writes && bytes >= 32;
 }
 
-static void gen_rows_cache_prefetch(gen *g, const decl *sys, const int a, const bool warm)
+static void gen_rows_cache_prefetch(gen *g, const decl *sys, const int a, const bool warm, const bool cow)
 {
     sb *o = &g->c;
     sb_put(o, "#if !defined(__wasm__)\n");
@@ -70,14 +125,15 @@ static void gen_rows_cache_prefetch(gen *g, const decl *sys, const int a, const 
         const decl *d = g->prog->components.items[c];
         const lane_mask used = system_comp_lanes(g, sys, a, c); // (row_lanes_codegen.inc)
         // Where the loop finds each (gen_rows_columns): of a component it changes, purr_col_ has those written alone,
-        // and purr_in_ the ones its rows only read
+        // and purr_in_ the ones its rows only read (in COW mode, purr_col_ may be NULL until owned, so prefetch purr_in_)
         const bool changed = changes_component(sys, c, false), apart = changed && !world_reads_own_writes(sys);
         const lane_mask written = changed ? written_lanes(g, sys, c) : (lane_mask){{0}};
         for (int k = 0; k < comp_lanes(d); k++) {
             if (!lane_has(&used, k)) continue;
-            const bool read = apart && !lane_has(&written, k);
+            const bool read = cow ? changed : (apart && !lane_has(&written, k));
             sb_printf(o, "%s__builtin_prefetch(purr_%s_%s[%d] + (size_t)purr_prefetch_i * %du, %d, 3);\n",
-                      warm ? "        " : "            ", read ? "in" : "col", type_cname(d), k, comp_width(d), changed && !read ? 1 : 0);
+                      warm ? "        " : "            ", read ? "in" : "col", type_cname(d), k, comp_width(d),
+                      changed && (cow ? lane_has(&written, k) : !read) ? 1 : 0);
         }
     }
     sb_printf(o, "%s}\n#endif\n", warm ? "    " : "        ");
@@ -105,10 +161,87 @@ static void gen_rows_cache_filters(gen *g, const decl *sys, const int a)
 
 // Generic owned payloads contain neither executable addresses nor pointers to
 // static descriptors. Keep this layout stable within PURR_ROWS_CACHE_ABI.
+static void gen_rows_cache_helpers_near(gen *g)
+{
+    const int plans = rows_cache_count(g);
+    sb *o = &g->c;
+    sb_put(o, "static void purr_rows_cache_prepare(purr_world *w)\n{\n");
+    sb_put(o, "    static const struct { uint16_t arch, filters; } purr_plans[] = {\n");
+    for (int id = 0; id < plans; id++) {
+        const decl *sys = g->prog->systems.items[g->rows_cache_plan_sys[id]];
+        const int a = g->rows_cache_plan_arch[id];
+        const int filters = rows_cache_filter_count(g, sys, a);
+        sb_printf(o, "%s{%d, %d},%s", id % 16 ? " " : "        ", a, filters, id % 16 == 15 ? "\n" : "");
+    }
+    sb_put(o, "\n    };\n    static const purr_rows_filter purr_filters[] = { // ...one plan's after another's\n");
+    for (int id = 0; id < plans; id++) {
+        const decl *sys = g->prog->systems.items[g->rows_cache_plan_sys[id]];
+        const int a = g->rows_cache_plan_arch[id];
+        sb_put(o, "        ");
+        gen_rows_cache_filters(g, sys, a);
+        sb_put(o, ",\n");
+    }
+    sb_printf(o, "    };\n"
+                 "    if (w->purr_rows_cache && (w->purr_rows_cache->abi != PURR_ROWS_CACHE_ABI || w->purr_rows_cache->plans != %du)) {\n"
+                 "        purr_rows_cache_free(w->purr_rows_cache);\n        w->purr_rows_cache = NULL;\n    }\n"
+                 "    if (w->purr_rows_cache) {\n"
+                 "        bool purr_same = true;\n"
+                 "        const purr_rows_filter *purr_cf = purr_filters;\n"
+                 "        for (uint32_t purr_id = 0u; purr_same && purr_id < %du; purr_cf += purr_plans[purr_id++].filters) {\n"
+                 "            const uint32_t purr_a = purr_plans[purr_id].arch, purr_count = purr_plans[purr_id].filters;\n"
+                 "            const purr_table *const purr_t = purr_arch_table_c(w, purr_a);\n"
+                 "            const purr_rows_plan *const purr_plan = &w->purr_rows_cache->plan[purr_id];\n"
+                 "            if (!purr_t->chunks && !purr_plan->chunks) continue;\n"
+                 "            if (purr_plan->chunks != purr_t->chunks || purr_plan->archetype != purr_a || purr_plan->filters != purr_count) { purr_same = false; break; }\n"
+                 "            const purr_columns *const purr_cols = purr_arches[purr_a].columns;\n"
+                 "            for (uint32_t purr_c = 0u; purr_same && purr_c < purr_t->chunks; purr_c++) {\n"
+                 "                const purr_rows_chunk *const purr_e = &purr_plan->chunk[purr_c];\n"
+                 "                if (!purr_e->ready || purr_e->rows != purr_table_rows(purr_t, purr_cols->shift, purr_c)) { purr_same = false; break; }\n"
+                 "                purr_page *const *const purr_h = purr_plan->pages + (size_t)purr_c * purr_count;\n"
+                 "                purr_page *const *const purr_tp = purr_t->pages + (size_t)purr_c * purr_cols->count;\n"
+                 "                for (uint32_t f = 0u; f < purr_count; f++) if (purr_h[f] != purr_tp[purr_cf[f].column]) { purr_same = false; break; }\n"
+                 "            }\n        }\n"
+                 "        if (purr_same) return;\n"
+                 "        if (__atomic_load_n(&w->purr_rows_cache->holders, __ATOMIC_ACQUIRE) > 1u) {\n"
+                 "            struct purr_rows_cache *purr_old = w->purr_rows_cache;\n"
+                 "            w->purr_rows_cache = purr_rows_cache_clone(purr_old);\n"
+                 "            purr_rows_cache_free(purr_old);\n        }\n    }\n"
+                 "    if (!w->purr_rows_cache) {\n        w->purr_rows_cache = purr_alloc_zeroed(1u, sizeof *w->purr_rows_cache);\n"
+                 "        w->purr_rows_cache->abi = PURR_ROWS_CACHE_ABI;\n        w->purr_rows_cache->plans = %du;\n"
+                 "        w->purr_rows_cache->holders = 1u;\n"
+                 "        w->purr_rows_cache->plan = purr_alloc_zeroed(%du, sizeof *w->purr_rows_cache->plan);\n    }\n",
+              plans, plans, plans, plans);
+    sb_printf(o, "    const purr_rows_filter *purr_filter = purr_filters;\n"
+                 "    for (uint32_t purr_id = 0u; purr_id < %du; purr_filter += purr_plans[purr_id++].filters) {\n"
+                 "        const uint32_t purr_a = purr_plans[purr_id].arch, purr_count = purr_plans[purr_id].filters;\n"
+                 "        const purr_table *const purr_t = purr_arch_table_c(w, purr_a);\n"
+                 "        purr_rows_plan *const purr_plan = &w->purr_rows_cache->plan[purr_id];\n"
+                 "        if (!purr_t->chunks && !purr_plan->chunks) { purr_plan->total_pass = 0u; purr_plan->active_chunks = 0u; purr_plan->all_ready = true; continue; }\n"
+                 "        const purr_columns *const purr_cols = purr_arches[purr_a].columns;\n"
+                 "        bool purr_dirty = purr_plan->chunks != purr_t->chunks || !purr_plan->all_ready;\n"
+                 "        purr_rows_plan_prepare(purr_plan, purr_a, purr_t, purr_cols, purr_filter, purr_count);\n"
+                 "        for (uint32_t purr_c = 0u; purr_c < purr_t->chunks; purr_c++) {\n"
+                 "            if (!purr_rows_chunk_hold(purr_plan, purr_t, purr_cols, purr_c)) continue;\n"
+                 "            purr_dirty = true;\n"
+                 "            purr_rows_plan_scan_chunk(purr_plan, purr_t, purr_cols, purr_c);\n        }\n"
+                 "        if (purr_dirty) {\n"
+                 "            uint32_t purr_tot = 0u, purr_act = 0u;\n            bool purr_ok = true;\n"
+                 "            for (uint32_t purr_c = 0u; purr_c < purr_plan->chunks; purr_c++) {\n"
+                 "                purr_ok &= purr_plan->chunk[purr_c].ready;\n"
+                 "                purr_tot += purr_plan->chunk[purr_c].pass;\n"
+                 "                purr_act += purr_plan->chunk[purr_c].pass != 0u;\n            }\n"
+                 "            purr_plan->total_pass = purr_tot;\n            purr_plan->active_chunks = purr_act;\n            purr_plan->all_ready = purr_ok;\n        }\n    }\n}\n\n",
+              plans);
+}
+
 static void gen_rows_cache_helpers(gen *g)
 {
     const int plans = rows_cache_count(g);
     if (!plans) return;
+    if (predicts_near(g)) {
+        gen_rows_cache_helpers_near(g);
+        return;
+    }
     sb *o = &g->c;
     sb_put(o,
         "typedef struct purr_rows_filter { uint32_t column, need; } purr_rows_filter;\n"
@@ -246,7 +379,8 @@ static void gen_rows_cache_helpers(gen *g)
 static void gen_rows_cache_lookup(gen *g, const decl *sys, const int a, const char *pad, const sys_arch_table *sat)
 {
     sb *o = &g->c;
-    sb_printf(o, "%sconst purr_rows_chunk *purr_cached = !purr_table_whole(purr_t, purr_c) ? NULL : purr_rows_cache_find(purr_w->purr_rows_cache, ", pad);
+    sb_printf(o, "%sconst purr_rows_chunk *purr_cached = %spurr_rows_cache_find(purr_w->purr_rows_cache, ", pad,
+              predicts_near(g) ? "" : "!purr_table_whole(purr_t, purr_c) ? NULL : ");
     if (sat) {
         sb_printf(o, "purr_sa->plan, purr_sa->arch, purr_t, purr_cols, purr_c, purr_sa->pres, %du);\n", sat->pres_count);
         return;

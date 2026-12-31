@@ -425,7 +425,10 @@ typedef struct purr_game {
     // commands, singletons, tasks, the inputs of the server and of
     // the players in `near` (predict_far's), and reachable heap values. Skip
     // far rows' private tasks and anchors, and packages'
-    // [Native] fields, which are C's own. Then the predicted ticks after it
+    // [Native] fields, which are C's own. With predictionRange, values of
+    // what is in the outermost tenth of the range in both may differ: they
+    // are put right as the predicted ticks run again for their age, within
+    // a quarter of a second. Then the predicted ticks after it
     // can stand (play). Ignore singleton values unused by selected code. NULL with predict_far.
     bool (*near_same)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
     // Brings the singletons near_same ignored up to date in `later`, a predicted tick after `predicted` that stands. False
@@ -531,7 +534,9 @@ typedef struct purr_game {
     // code is in the program itself.
     const struct purr_engine *engine;
     // Add new entities and carry prediction into a tick reusing this set.
-    void (*predict_born)(void *world, purr_player_id player, purr_player_set *near);
+    // Returns true when existing tags stay valid for the following tick (Owned
+    // returns false when `prev` is NULL or an Owner, parent, or row page changed).
+    bool (*predict_born)(void *world, const void *prev, purr_player_id player, purr_player_set *near);
 } purr_game;
 
 // Whether players hear each other's inputs before their ticks run. Only who predicts the others has a use for them.

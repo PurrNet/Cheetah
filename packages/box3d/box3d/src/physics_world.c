@@ -693,6 +693,27 @@ void b3DestroyWorld( b3WorldId worldId )
 	// b3Log( "Destroyed world %d", worldId.index1 - 1 );
 }
 
+// Purr: see box3d.h
+void b3World_Abandon( b3WorldId worldId )
+{
+	b3World* world = b3GetWorldFromId( worldId );
+	b3ScratchMirror* m = b3_scratch + world->worldId;
+	if ( m->valid )
+	{
+		for ( int i = 0; i < m->workers; ++i )
+		{
+			b3DestroyArena( m->arenas + i );
+		}
+		b3DestroyStack( &m->stack );
+		b3DestroyMutex( m->mutex );
+		m->valid = false;
+	}
+	b3AtomicFetchAddInt( &b3_worldCount, -1 );
+	uint16_t generation = world->generation;
+	memset( world, 0, sizeof( b3World ) );
+	world->generation = generation + 1;
+}
+
 int b3GetWorldCount( void )
 {
 	return b3AtomicLoadInt( &b3_worldCount );

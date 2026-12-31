@@ -12,7 +12,8 @@
 // calls (a physics world), kept by the world instead of serialized into it.
 //
 // The library allocates everything it owns from an arena the engine keeps at
-// a fixed address for the whole process, and says what it may have written
+// a fixed address for the whole process (or from one of several: Several
+// arenas of a kind, below), and says what it may have written
 // (purr_arena_touch). When its tick is done it commits (purr_arena_commit):
 // every touched page is copied into the purr_resident of the world that
 // ticked, pages the world shares with its snapshots like every other page,
@@ -129,6 +130,52 @@ void purr_residents_release(purr_residents *table);
 purr_arena *purr_resident_arena(uint64_t kind);
 
 // ---------------------------------------------------------------------------
+// Several arenas of a kind.
+//
+// A client that predicts goes to and fro between two states, the last
+// confirmed one and the one furthest ahead, and a server in its process has a
+// third. With one arena each turn copies whatever the ticks between them
+// wrote, both ways. With one for each, a state is found where its last tick
+// left it. That's for a library that can take its state to another address:
+// where a page was made in another arena, it sets the pointers in it
+// (purr_arena_restore, purr_arena_others). One that can't has the one arena
+// purr_resident_arena gives.
+//
+// Each more is the memory of one more state, so there's one until a state
+// is asked for again that was just put out for another, at a cost worth the
+// memory, and one nothing has asked for in a while is let go of.
+
+enum {
+#if defined(__wasm__) || defined(__ANDROID__) || defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
+    PURR_ARENAS_MOST = 3,
+#else
+    PURR_ARENAS_MOST = 8,
+#endif
+};
+
+// The arena to have the state `r` in: the one that holds it (purr_arena_is),
+// or the one to restore it into. By one thread at a time, as a restore is.
+purr_arena *purr_resident_arena_for(uint64_t kind, const purr_resident *r);
+// Which of its kind's arenas it is, from 1 to PURR_ARENAS_MOST.
+uint32_t purr_arena_number(const purr_arena *a);
+// The memory of the kind's other arenas, PURR_ARENAS_MOST - 1 at the most: how
+// many. What's at one's `base` is at this arena's own (purr_arena_page_at 0)
+// in a page restored from it.
+typedef struct purr_arena_range {
+    const void *base;
+    size_t bytes;
+} purr_arena_range;
+uint32_t purr_arena_others(const purr_arena *a, purr_arena_range *out);
+// Lets go of what every arena of the kind holds, as when a program starts.
+void purr_resident_arenas_drop(uint64_t kind);
+// How many hold a state or are kept for one, and the memory they take.
+uint32_t purr_resident_arenas(uint64_t kind, size_t *bytes);
+// For tests: `most` arenas a kind at the most (0: as many as there can be). With
+// `turns` a state goes to another one each time it's asked for, and the memory
+// of the one it was in is given back, so nothing can still point there.
+void purr_resident_arenas_test(uint32_t most, bool turns);
+
+// ---------------------------------------------------------------------------
 // The arena. Its first page holds the allocator's own state and
 // PURR_ARENA_USER bytes for the library (purr_arena_user), which commits and
 // restores carry like any page.
@@ -177,11 +224,14 @@ bool purr_arena_is(const purr_arena *a, const purr_resident *r);
 
 // Makes the arena the state `r` holds: the pages that differ from what it
 // holds are copied in, discarding any touched, uncommitted writes. A resident
-// with no pages empties the arena.
-void purr_arena_restore(purr_arena *a, const purr_resident *r);
+// with no pages empties the arena. True when a page copied in was made in
+// another arena of the kind: its pointers are to that one's memory
+// (purr_arena_others), and the library has to set them.
+bool purr_arena_restore(purr_arena *a, const purr_resident *r);
 
 // For tests: whether every page `r` has is what the arena holds there,
-// byte for byte, and which page differs first (-1 for none).
+// byte for byte, and which page differs first (-1 for none). Pages another
+// arena made aren't looked at.
 int64_t purr_arena_differs(const purr_arena *a, const purr_resident *r);
 
 // What's been handed out, in bytes, and the arena's pages in use; how many of

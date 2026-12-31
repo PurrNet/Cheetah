@@ -3289,6 +3289,242 @@ bool b3World_TouchChanged( b3WorldId worldId )
 }
 
 // A mix of 64-bit words, the same everywhere: what b3World_Digest is made with
+// Where the pointers of a world's state are, all of them (b3World_Rebase): what b3World_TouchChanged marks and
+// b3World_Describe names, by the pointers that lead there. The scratch isn't the state's, and what a step points into it
+// (a color's constraints, the broad phase's moved siblings) nothing reads after the step.
+typedef struct b3Moves
+{
+	const b3MovedRange* ranges;
+	int count;
+} b3Moves;
+
+static void* b3Moved( const b3Moves* moves, const void* p )
+{
+	for ( int i = 0; i < moves->count; ++i )
+	{
+		const b3MovedRange* range = moves->ranges + i;
+		uintptr_t offset = (uintptr_t)p - (uintptr_t)range->from;
+		if ( offset < range->size )
+		{
+			return (void*)( (const char*)range->to + offset );
+		}
+	}
+	return (void*)p;
+}
+
+#define B3_MOVE( p ) ( ( p ) = b3Moved( moves, ( p ) ) )
+
+static void b3MoveTree( const b3Moves* moves, b3DynamicTree* tree )
+{
+	B3_MOVE( tree->nodes );
+	B3_MOVE( tree->parents );
+	B3_MOVE( tree->proxies );
+	B3_MOVE( tree->swapNodes );
+	B3_MOVE( tree->leafIndices );
+	B3_MOVE( tree->leafNodes );
+	B3_MOVE( tree->leafBoxes );
+	B3_MOVE( tree->leafCenters );
+	B3_MOVE( tree->binIndices );
+}
+
+static void b3MoveShapes( const b3Moves* moves, b3World* world )
+{
+	B3_MOVE( world->shapes.data );
+	for ( int i = 0; i < world->shapes.count; ++i )
+	{
+		b3Shape* shape = world->shapes.data + i;
+		if ( shape->id == B3_NULL_INDEX )
+		{
+			continue;
+		}
+		B3_MOVE( shape->materials );
+		switch ( shape->type )
+		{
+			case b3_hullShape:
+				B3_MOVE( shape->hull );
+				break;
+			case b3_meshShape:
+				B3_MOVE( shape->mesh.data );
+				break;
+			case b3_heightShape:
+				B3_MOVE( shape->heightField );
+				break;
+			default:
+				// A compound's bytes hold a tree with its pointers: no image has one, and no world of the package's
+				B3_ASSERT( shape->type != b3_compoundShape );
+				break;
+		}
+	}
+}
+
+static void b3MoveContacts( const b3Moves* moves, b3World* world )
+{
+	B3_MOVE( world->contacts.data );
+	for ( int i = 0; i < world->contacts.count; ++i )
+	{
+		b3Contact* contact = world->contacts.data + i;
+		if ( contact->contactId == B3_NULL_INDEX )
+		{
+			continue;
+		}
+		B3_MOVE( contact->manifolds );
+		if ( contact->flags & b3_simMeshContact )
+		{
+			B3_MOVE( contact->meshContact.triangleCache.data );
+		}
+	}
+	B3_MOVE( world->manifoldAllocators.data );
+	for ( int i = 0; i < world->manifoldAllocators.count; ++i )
+	{
+		b3BlockAllocator* allocator = world->manifoldAllocators.data + i;
+		B3_MOVE( allocator->freeList ); // The links after it are distances (b3FreeElement)
+		B3_MOVE( allocator->blocks.data );
+		for ( int k = 0; k < allocator->blocks.count; ++k )
+		{
+			B3_MOVE( allocator->blocks.data[k].memory );
+		}
+	}
+}
+
+static void b3MoveSets( const b3Moves* moves, b3World* world )
+{
+	B3_MOVE( world->solverSets.data );
+	for ( int i = 0; i < world->solverSets.count; ++i )
+	{
+		b3SolverSet* set = world->solverSets.data + i;
+		B3_MOVE( set->bodySims.data );
+		B3_MOVE( set->bodyStates.data );
+		B3_MOVE( set->jointSims.data );
+		B3_MOVE( set->contactIndices.data );
+		B3_MOVE( set->islandSims.data );
+	}
+	B3_MOVE( world->islands.data );
+	for ( int i = 0; i < world->islands.count; ++i )
+	{
+		b3Island* island = world->islands.data + i;
+		B3_MOVE( island->bodies.data );
+		B3_MOVE( island->contacts.data );
+		B3_MOVE( island->joints.data );
+	}
+	B3_MOVE( world->sensors.data );
+	for ( int i = 0; i < world->sensors.count; ++i )
+	{
+		b3Sensor* sensor = world->sensors.data + i;
+		B3_MOVE( sensor->hits.data );
+		B3_MOVE( sensor->overlaps1.data );
+		B3_MOVE( sensor->overlaps2.data );
+	}
+	for ( int i = 0; i < B3_GRAPH_COLOR_COUNT; ++i )
+	{
+		b3GraphColor* color = world->constraintGraph.colors + i;
+		B3_MOVE( color->bodySet.bits );
+		B3_MOVE( color->jointSims.data );
+		B3_MOVE( color->convexContacts.data );
+		B3_MOVE( color->contacts.data );
+	}
+}
+
+static void b3MoveGeometry( const b3Moves* moves, b3World* world )
+{
+	B3_MOVE( world->hullDatabase );
+	b3HullMap* hulls = world->hullDatabase;
+	if ( hulls != NULL && hulls->buckets_mask != 0 )
+	{
+		B3_MOVE( hulls->buckets );
+		B3_MOVE( hulls->metadata );
+		// The map finds a hull by its content: where its buckets are stays
+		for ( size_t i = 0; i <= hulls->buckets_mask; ++i )
+		{
+			if ( hulls->metadata[i] != 0 )
+			{
+				B3_MOVE( hulls->buckets[i].key );
+			}
+		}
+	}
+	b3NameCacheMove( &world->names, moves->ranges, moves->count );
+	B3_MOVE( world->snapGeometry );
+	b3SnapGeometry* geometry = world->snapGeometry;
+	if ( geometry != NULL )
+	{
+		B3_MOVE( geometry->entries );
+		B3_MOVE( geometry->buckets );
+		for ( int i = 0; i < geometry->count; ++i )
+		{
+			B3_MOVE( geometry->entries[i].bytes );
+			B3_MOVE( geometry->entries[i].source );
+		}
+		for ( int i = 0; i < 3; ++i )
+		{
+			B3_MOVE( geometry->lastData[i] );
+		}
+	}
+}
+
+static void b3MoveTasks( const b3Moves* moves, b3World* world )
+{
+	B3_MOVE( world->taskContexts.data );
+	for ( int i = 0; i < world->taskContexts.count; ++i )
+	{
+		b3TaskContext* context = world->taskContexts.data + i;
+		B3_MOVE( context->sensorHits.data );
+		B3_MOVE( context->pairKeys.data );
+		B3_MOVE( context->contactStateBitSet.bits );
+		B3_MOVE( context->jointStateBitSet.bits );
+		B3_MOVE( context->hitEventBitSet.bits );
+		B3_MOVE( context->awakeIslandBitSet.bits );
+	}
+	B3_MOVE( world->sensorTaskContexts.data );
+	for ( int i = 0; i < world->sensorTaskContexts.count; ++i )
+	{
+		B3_MOVE( world->sensorTaskContexts.data[i].eventBits.bits );
+	}
+}
+
+void b3World_Rebase( b3WorldId worldId, const b3MovedRange* moved, int count )
+{
+	b3World* world = b3GetWorldFromId( worldId );
+	const b3Moves all = { moved, count };
+	const b3Moves* moves = &all;
+	b3MoveShapes( moves, world );
+	b3MoveContacts( moves, world );
+	b3MoveSets( moves, world );
+	b3MoveGeometry( moves, world );
+	b3MoveTasks( moves, world );
+	for ( int i = 0; i < b3_bodyTypeCount; ++i )
+	{
+		b3MoveTree( moves, world->broadPhase.trees + i );
+	}
+	B3_MOVE( world->broadPhase.pairSet.items );
+	B3_MOVE( world->bodies.data );
+	B3_MOVE( world->joints.data );
+	B3_MOVE( world->fatAABBs.data );
+	B3_MOVE( world->bodyIdPool.freeArray.data );
+	B3_MOVE( world->solverSetIdPool.freeArray.data );
+	B3_MOVE( world->jointIdPool.freeArray.data );
+	B3_MOVE( world->contactIdPool.freeArray.data );
+	B3_MOVE( world->islandIdPool.freeArray.data );
+	B3_MOVE( world->shapeIdPool.freeArray.data );
+	B3_MOVE( world->bodyMoveEvents.data );
+	B3_MOVE( world->contactBeginEvents.data );
+	B3_MOVE( world->contactHitEvents.data );
+	B3_MOVE( world->sensorBeginEvents.data );
+	B3_MOVE( world->jointEvents.data );
+	for ( int i = 0; i < 2; ++i )
+	{
+		B3_MOVE( world->contactEndEvents[i].data );
+		B3_MOVE( world->sensorEndEvents[i].data );
+	}
+	B3_MOVE( world->debugBodySet.bits );
+	B3_MOVE( world->debugJointSet.bits );
+	B3_MOVE( world->debugContactSet.bits );
+	B3_MOVE( world->debugIslandSet.bits );
+	B3_MOVE( world->snapTrack.bodies.bits );
+	B3_MOVE( world->snapTrack.shapes.bits );
+	B3_MOVE( world->snapTrack.contacts.bits );
+	B3_MOVE( world->snapTrack.sets.bits );
+	B3_ASSERT( world->snapTrack.parts == NULL ); // An image's, which a world that keeps its state in an arena writes none of
+}
+
 static uint64_t b3DigestWords( uint64_t h, const void* data, size_t size )
 {
 	const uint8_t* p = data;

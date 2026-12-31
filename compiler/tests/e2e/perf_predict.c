@@ -13,8 +13,11 @@
 // `threads`, but for 0: the client's ticks run on the machine's threads, as an engine's do. `check`, but for 0: with no clock,
 // so nothing goes by the machine's speed. Only then are the hashes the same each time, and the times are not to be read.
 //
-// `apart`: the field is this many times as wide (1). Fewer of the same units are within the range: with 2400 of PHYSICS at 2,
-// a tenth of them.
+// `apart`: the field is this many times as wide. Fewer of the same units are within the range. It's 1 but for the two of
+// physics, which have 2400 bodies at 2: about a tenth of them are near. With `600 3 200 40 0 0 1` nearly all are.
+//
+// A machine too slow for a case stops at it and says so: ticks that take longer than a client may spend on them give it input
+// delay (purr_prediction), and with enough of that it predicts nothing, which is another thing than what's measured.
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -48,7 +51,7 @@ typedef struct machine {
 } machine;
 
 static bool restless;
-static float wide = 1.0f;
+static float wide;
 
 static void sample(void *user, const uint32_t tick, void *input)
 {
@@ -91,6 +94,7 @@ static cost play(const int32_t units, const float apart, const int frames, const
     }
     purr_client_status from = {0};
     cost out = {0};
+    uint64_t slowest = 0;
     for (int f = -WARMUP; f < frames; f++) {
         now += 1.0 / 60.0;
         purr_loopback_set_time(net, now);
@@ -127,6 +131,7 @@ static cost play(const int32_t units, const float apart, const int frames, const
         purr_client_mark_presented(clients[0]);
         if (f < 0) continue;
         times[f] = updated - began;
+        if (times[f] > slowest) slowest = times[f];
         out.mean += (double)times[f];
         out.drawn += (double)(purr_time_now_ns() - updated);
         if (!check) continue;
@@ -134,8 +139,14 @@ static cost play(const int32_t units, const float apart, const int frames, const
         out.sure = out.sure * 0x9e3779b97f4a7c15u + purr_world_hash(purr_client_verified_world(clients[0]));
     }
     const purr_client_status to = purr_client_status_of(clients[0]);
-    MUST(to.state == PURR_SESSION_CONNECTED && !to.resyncs && to.predicted_tick > to.verified_tick);
-    MUST(purr_client_status_of(clients[1]).resyncs == 0);
+    MUST(to.state == PURR_SESSION_CONNECTED);
+    MUST(!to.resyncs && purr_client_status_of(clients[1]).resyncs == 0);
+    if (to.predicted_tick <= to.verified_tick) {
+        printf("%s %s with %d units: the client predicts no tick at the end, with %u ticks of input delay, for a slow update of %.1f ms.%s\n",
+               KIND, MODE, (int)units, (unsigned)to.delay_ticks, (double)slowest * 1e-6,
+               check ? "" : " This machine is too slow for it, or was busy: run it again, or with fewer units.");
+        exit(1);
+    }
     qsort(times, (size_t)frames, sizeof *times, by_size);
     const double ticks = to.verified_tick - from.verified_tick;
     out.mean *= 1e-6 / frames;
@@ -158,10 +169,16 @@ static cost play(const int32_t units, const float apart, const int frames, const
 
 int main(const int argc, char **argv)
 {
-    static const struct { const char *kind; int32_t units; } sizes[] = {{"CROWD", 800}, {"SHOTS", 1000}, {"PHYSICS", 600},
-        {"PHYSICS2D", 600}, {"LOOT", 600}, {"LISTS", 1000}, {"TASKS", 1000}, {"CENSUS", 1000}, {"HIDDEN", 80}, {"COMMANDS", 1000}};
+    static const struct { const char *kind; int32_t units; float wide; } sizes[] = {{"CROWD", 800, 1.0f}, {"SHOTS", 1000, 1.0f},
+        {"PHYSICS", 2400, 2.0f}, {"PHYSICS2D", 2400, 2.0f}, {"LOOT", 600, 1.0f}, {"LISTS", 1000, 1.0f}, {"TASKS", 1000, 1.0f},
+        {"CENSUS", 1000, 1.0f}, {"HIDDEN", 80, 1.0f}, {"COMMANDS", 1000, 1.0f}};
     int32_t units = argc > 1 ? atoi(argv[1]) : 0;
-    for (uint32_t i = 0; units <= 0 && i < sizeof sizes / sizeof *sizes; i++) if (!strcmp(sizes[i].kind, KIND)) units = sizes[i].units;
+    wide = 1.0f;
+    for (uint32_t i = 0; i < sizeof sizes / sizeof *sizes; i++) {
+        if (strcmp(sizes[i].kind, KIND)) continue;
+        if (units <= 0) units = sizes[i].units;
+        wide = sizes[i].wide;
+    }
     if (units <= 0) units = 10000;
     const int rounds = argc > 2 ? atoi(argv[2]) : 3, frames = argc > 3 ? atoi(argv[3]) : 200;
     const double latency = (argc > 4 ? atof(argv[4]) : 40.0) * 1e-3;

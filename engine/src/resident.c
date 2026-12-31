@@ -42,6 +42,13 @@ typedef struct free_run {
     uint32_t page, pages;
 } free_run;
 
+// A state an arena held until another was put in its place
+typedef struct evicted {
+    uint64_t stamp, when;
+} evicted;
+
+enum { EVICTED = 8 };
+
 // The first page.
 typedef struct arena_header {
     uint32_t magic;
@@ -63,6 +70,14 @@ struct purr_arena {
     uint32_t lock;
     uint8_t *touched;  // A byte a page, written from any thread
     purr_page **live;  // The page last committed or restored at each place, a reference each
+    uint32_t number;   // Which of its kind's arenas, from 1: what pages copied out of it have in `first`
+    bool idle;         // Let go of: it holds nothing, and its address waits for the next time one more is needed
+    uint64_t used;     // When it was last asked for, by the kind's `asked`
+    // The kind's other arenas after this one (purr_resident_arena_for). What follows is the first's alone
+    purr_arena *next;
+    uint64_t asked;
+    evicted gone[EVICTED];
+    uint32_t gone_next;
 };
 
 _Static_assert(sizeof(arena_header) <= PURR_ARENA_PAGE, "the allocator's state fits the first page");
@@ -160,12 +175,16 @@ static purr_arena *arena_new(const uint64_t kind, const char *name, const size_t
     a->bytes = (bytes + PURR_ARENA_PAGE - 1u) / PURR_ARENA_PAGE * PURR_ARENA_PAGE;
     a->pages = (uint32_t)(a->bytes / PURR_ARENA_PAGE);
     a->base = reserve(a->bytes);
-    if (!a->base) purr_out_of_memory();
+    if (!a->base) { // No address free for it
+        free(a);
+        return NULL;
+    }
     a->touched = calloc(a->pages, 1);
     a->live = calloc(a->pages, sizeof *a->live);
     if (!a->touched || !a->live) purr_out_of_memory();
     a->kind = kind;
     snprintf(a->name, sizeof a->name, "%s", name);
+    a->number = 1;
     fresh(a);
     return a;
 }
@@ -492,7 +511,7 @@ static uint32_t commit_pages(purr_arena *a, purr_resident *r, const uint64_t sta
             a->touched[i] = 0;
         } else {
             purr_page *p = purr_page_take(PURR_ARENA_PAGE);
-            purr_page_start(p, 1, PURR_ARENA_PAGE, 0, 0);
+            purr_page_start(p, 1, PURR_ARENA_PAGE, a->number, 0);
             purr_page_release(t->page[i], 1);
             t->page[i] = p;
             copied++;
@@ -536,10 +555,11 @@ bool purr_arena_is(const purr_arena *a, const purr_resident *r)
     return true;
 }
 
-void purr_arena_restore(purr_arena *a, const purr_resident *r)
+bool purr_arena_restore(purr_arena *a, const purr_resident *r)
 {
     const purr_resident_pages *t = r->pages;
     const uint32_t count = t ? t->count : 0;
+    bool others = false;
     uint32_t copies = 0, last = 0;
     for (uint32_t i = 0; i < count; i++) {
         purr_page *p = t->page[i];
@@ -547,6 +567,7 @@ void purr_arena_restore(purr_arena *a, const purr_resident *r)
         a->touched[i] = differs;
         set_live(a, i, p);
         if (!differs) continue;
+        others |= p->first != a->number;
         copies++;
         last = i + 1u;
     }
@@ -559,9 +580,24 @@ void purr_arena_restore(purr_arena *a, const purr_resident *r)
         fresh(a);
         a->touched[0] = 0;
         a->stamp = 0;
-        return;
+        return false;
     }
     a->stamp = r->stamp;
+    return others;
+}
+
+uint32_t purr_arena_number(const purr_arena *a)
+{
+    return a->number;
+}
+
+uint32_t purr_arena_others(const purr_arena *a, purr_arena_range *out)
+{
+    uint32_t n = 0;
+    for (const purr_arena *o = purr_resident_arena(a->kind); o; o = o->next) {
+        if (o != a) out[n++] = (purr_arena_range){o->base, o->bytes};
+    }
+    return n;
 }
 
 int64_t purr_arena_differs(const purr_arena *a, const purr_resident *r)
@@ -569,7 +605,7 @@ int64_t purr_arena_differs(const purr_arena *a, const purr_resident *r)
     const purr_resident_pages *t = r->pages;
     const uint32_t count = t ? t->count : 0;
     for (uint32_t i = 0; i < count; i++) {
-        if (!t->page[i]) continue;
+        if (!t->page[i] || t->page[i]->first != a->number) continue; // Another arena's has its pointers
         if (!purr_same_bytes(a->base + ((size_t)i << PURR_ARENA_PAGE_SHIFT), purr_page_data(t->page[i]), PURR_ARENA_PAGE)) return i;
     }
     return -1;
@@ -671,6 +707,7 @@ purr_arena *purr_resident_arena(const uint64_t kind)
         snprintf(name, sizeof name, "%s", k ? k->name : "resident");
         own_table.kind[i] = kind;
         own_table.arena[i] = arena_new(kind, name, k && k->arena_bytes ? k->arena_bytes : PURR_ARENA_DEFAULT);
+        if (!own_table.arena[i]) purr_out_of_memory();
         if (table != &own_table) *table = own_table;
         if (under) *under = own_table;
         relinked[i] = true;
@@ -679,6 +716,132 @@ purr_arena *purr_resident_arena(const uint64_t kind)
         if (k && k->relink) k->relink(k->context, own_table.arena[i]);
     }
     return own_table.arena[i];
+}
+
+// ---------------------------------------------------------------------------
+// Several arenas of one kind.
+
+static uint32_t arenas_most = PURR_ARENAS_MOST; // purr_resident_arenas_test
+static bool arenas_turn;
+
+enum {
+    ASKED_AGAIN = 64,  // A state is missed if it's asked for within this many of the kind's asks after it was put out
+    ASKED_LONG = 2048, // An arena nothing asked for in this many is let go of: some seconds of a match that predicts
+    TURNS = 3,         // purr_resident_arenas_test's go round so many
+    WORTH = 8,         // One more arena is worth its memory where at least one page in this many is copied without it
+};
+
+static bool page_differs(const purr_arena *a, const purr_resident *r, const uint32_t i)
+{
+    return r->pages->page[i] && (a->live[i] != r->pages->page[i] || a->touched[i]);
+}
+
+// Whether the state was here a moment ago, and putting it back costs a good part of it
+static bool missed(purr_arena *first, const purr_arena *into, const purr_resident *r)
+{
+    if (!r->pages) return false;
+    for (uint32_t k = 0; k < EVICTED; k++) {
+        evicted *e = &first->gone[k];
+        if (!e->when || e->stamp != r->stamp || first->asked - e->when > ASKED_AGAIN) continue;
+        *e = (evicted){0};
+        uint32_t copies = 0;
+        for (uint32_t i = 0; i < r->pages->count; i++) copies += page_differs(into, r, i) ? 1u : 0u;
+        return copies * WORTH >= r->pages->count;
+    }
+    return false;
+}
+
+// The arena holds nothing, and the system has its memory back. Its address stays its own: pages that were copied out of
+// it have pointers into it
+static void let_go(purr_arena *a)
+{
+    const uint32_t end = reached(a);
+    for (uint32_t i = 0; i < end; i++) set_live(a, i, NULL);
+    memset(a->touched, 0, end);
+#if defined(_WIN32)
+    if (VirtualFree(a->base, a->committed, MEM_DECOMMIT)) a->committed = 0;
+#elif !defined(__wasm__)
+    if (mmap(a->base, a->committed, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) != MAP_FAILED) {
+        a->committed = 0;
+    }
+#endif
+    fresh(a);
+    a->touched[0] = 0;
+    a->stamp = 0;
+    a->idle = true;
+}
+
+// NULL if there's no address for one
+static purr_arena *one_more(purr_arena *first)
+{
+    purr_arena *last = first, *idle = NULL;
+    for (purr_arena *a = first; a; last = a, a = a->next) {
+        if (a->idle && (!idle || a->used < idle->used)) idle = a;
+    }
+    if (idle && (!arenas_turn || last->number >= TURNS)) {
+        idle->idle = false;
+        return idle;
+    }
+    last->next = arena_new(first->kind, first->name, first->bytes);
+    if (last->next) last->next->number = last->number + 1u;
+    return last->next;
+}
+
+purr_arena *purr_resident_arena_for(const uint64_t kind, const purr_resident *r)
+{
+    purr_arena *const first = purr_resident_arena(kind);
+    const uint64_t now = ++first->asked;
+    purr_arena *found = NULL, *oldest = NULL;
+    uint32_t awake = 0;
+    for (purr_arena *a = first; a; a = a->next) {
+        if (a->idle) continue;
+        awake++;
+        if (!found && r->pages && a->stamp == r->stamp && purr_arena_is(a, r)) found = a;
+        if (!oldest || a->used < oldest->used) oldest = a;
+    }
+    if (arenas_turn) {
+        found = one_more(first);
+        for (purr_arena *a = first; a; a = a->next) if (a != found && !a->idle) let_go(a);
+        found->used = now;
+        return found;
+    }
+    if (!found) {
+        if (awake < arenas_most && missed(first, oldest, r)) found = one_more(first);
+        if (!found) {
+            found = oldest;
+            if (found->stamp && found->stamp != r->stamp && !purr_arena_touched(found)) {
+                first->gone[first->gone_next++ % EVICTED] = (evicted){found->stamp, now};
+            }
+        }
+    }
+    found->used = now;
+    if (oldest != found && now - oldest->used > ASKED_LONG) let_go(oldest);
+    return found;
+}
+
+void purr_resident_arenas_drop(const uint64_t kind)
+{
+    purr_arena *const first = purr_resident_arena(kind);
+    for (purr_arena *a = first; a; a = a->next) if (!a->idle) let_go(a);
+    first->idle = false;
+}
+
+uint32_t purr_resident_arenas(const uint64_t kind, size_t *bytes)
+{
+    uint32_t awake = 0;
+    if (bytes) *bytes = 0;
+    for (const purr_arena *a = purr_resident_arena(kind); a; a = a->next) {
+        if (a->idle) continue;
+        awake++;
+        if (bytes) *bytes += a->committed;
+    }
+    return awake;
+}
+
+void purr_resident_arenas_test(const uint32_t most, const bool turns)
+{
+    arenas_most = most && most < PURR_ARENAS_MOST ? most : PURR_ARENAS_MOST;
+    arenas_turn = turns;
 }
 
 // ---------------------------------------------------------------------------

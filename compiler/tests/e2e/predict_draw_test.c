@@ -330,7 +330,7 @@ PURR_TEST(draw_unowned_spawn)
     change(&p, 8, mine);
     purr_event_log events = {0};
     purr_world_tick_events(&p, NULL, &events);
-    purr_game_api.predict_born(&p, me, &near);
+    purr_game_api.predict_born(&p, NULL, me, &near);
     purr_local_events(&local, &events);
     PURR_CHECK(drawn_count() == 2 && local.Drawn.count == 2);
     PURR_CHECK(local.Drawn.born == 1);
