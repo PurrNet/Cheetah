@@ -148,15 +148,6 @@ uint32_t purr_near_collect(const purr_entity *ent, const uint8_t *tags, uint32_t
                            uint32_t cap);
 bool purr_table_chunk_diff(const purr_table *s, const purr_table *t, const purr_columns *cols, uint32_t chunk,
                            uint32_t skip_col);
-static inline bool purr_table_ent_same(const purr_table *a, const purr_table *b, const purr_columns *cols)
-{
-    if (a->count != b->count || a->chunks != b->chunks) return false;
-    const uint32_t stride = cols->count;
-    for (uint32_t c = 0u; c < a->chunks; c++) {
-        if (a->pages[(size_t)c * stride] != b->pages[(size_t)c * stride]) return false;
-    }
-    return true;
-}
 uint32_t purr_near_filter_same_ent(const purr_entity *ent, const purr_entity *ent2, uint32_t n2, const uint8_t *tags,
                                    const uint16_t *idx, uint32_t count, bool whole, uint16_t *out, uint32_t cap);
 uint32_t purr_near_union(const uint16_t *a, uint32_t na, const uint16_t *b, uint32_t nb, uint16_t *out);

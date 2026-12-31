@@ -1,16 +1,9 @@
 settings { predictionRange = 10; }
 local singleton Drawn { float total; }
-singleton Op { int kind; Entity target; float x; int owner; }
 scene Main { }
 event(EarlySpawned) Setup(with Main)
 {
     for (var i = 0; i < 4; i++)
         Spawn(Transform { localPosition = float3(i, 0, 0) }, Owner { player = PlayerID(0) });
-}
-system ApplyOp(mut Op op, World world)
-{
-    if (op.kind == 1) Spawn(Transform { localPosition = float3(op.x, 0, 0) }, Owner { player = PlayerID(op.owner) });
-    else if (op.kind == 2 && world.Exists(op.target)) op.target.Destroy();
-    op.kind = 0;
 }
 view Look(Transform transform, mut Drawn drawn) { drawn.total += transform.localPosition.x; }

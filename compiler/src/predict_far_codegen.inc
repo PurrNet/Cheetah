@@ -1243,28 +1243,6 @@ static bool draw_rows_only(const gen *g)
     return true;
 }
 
-// Rows-only games whose per-entity match views only read plain dense components:
-// views read near rows directly from `w` and far rows directly from `verified`
-// without copying `w` or running `purr_draw_members` on non-packet frames.
-static bool draw_rows_direct(const gen *g)
-{
-    if (!draw_rows_only(g)) return false;
-    const program *p = g->prog;
-    for (int i = 0; i < p->views.count; i++) {
-        const decl *v = p->views.items[i];
-        if (v->embed_pass) return false;
-        if (!v->per_entity || v->entity_local) continue;
-        if (view_guarded(g, v) || asks_scenes(&v->scenes)) return false;
-        for (int k = 0; k < v->params.count; k++) {
-            const param *u = &v->params.items[k];
-            if (u->type.kind == TY_INPUT) return false;
-            if (u->type.kind != TY_COMPONENT) continue;
-            if (u->mode != PARAM_READ || has_fields_ptr(u) || decl_has_text(u->type.decl)) return false;
-        }
-    }
-    return true;
-}
-
 static void gen_far_reads(gen *g)
 {
     if (!far_reads(g)) return;
@@ -1390,13 +1368,7 @@ static void gen_far_reads(gen *g)
                   "}\n"
                   "\n");
     }
-    if (draw_rows_direct(g)) {
-        sb_put(o, "static bool purr_draw_split __attribute__((unused));\n"
-                  "static purr_far_bounds purr_draw_box __attribute__((unused)), purr_draw_ahead __attribute__((unused));\n"
-                  "#ifdef PURR_TEST_DRAW_PARITY\n"
-                  "bool purr_test_draw_force_members;\n"
-                  "#endif\n\n");
-    } else if (draw_rows_only(g)) {
+    if (draw_rows_only(g)) {
         sb_put(o, "static const purr_world *purr_draw_filtered;\n"
                   "static purr_far_bounds purr_draw_ahead;\n\n"
                   "PURR_HELPER bool purr_draw_subset(const purr_world *w, const purr_world *q, purr_player_id player)\n{\n"
@@ -1453,20 +1425,8 @@ static void gen_far_reads(gen *g)
         sb_printf(o, "    if (!changed%s) return NULL;\n", (lookups || far_cameras(p)) ? " && packet" : "");
         sb_printf(o, "    const purr_player_id player = local->%s.%s;\n", type_cname(p->session), field_cname(&p->session->fields.items[1]));
     }
-    if (draw_rows_direct(g)) {
-        sb_put(o, "    if (!packet\n"
-                  "#ifdef PURR_TEST_DRAW_PARITY\n"
-                  "        && !purr_test_draw_force_members\n"
-                  "#endif\n"
-                  "    ) {\n"
-                  "        purr_draw_split = true;\n"
-                  "        purr_draw_box = purr_far_bounds_of(q, player);\n"
-                  "        purr_draw_ahead = purr_far_bounds_of(w, player);\n"
-                  "        return NULL;\n    }\n");
-    } else if (draw_rows_only(g)) {
-        sb_put(o, "    if (!packet && purr_draw_subset(w, q, player)) {\n"
-                  "        purr_draw_filtered = w;\n        purr_draw_ahead = purr_far_bounds_of(w, player);\n        return NULL;\n    }\n");
-    }
+    if (draw_rows_only(g)) sb_put(o, "    if (!packet && purr_draw_subset(w, q, player)) {\n"
+                                      "        purr_draw_filtered = w;\n        purr_draw_ahead = purr_far_bounds_of(w, player);\n        return NULL;\n    }\n");
     sb_put(o, "    purr_draw_cache *cache = local->purr_draw[side];\n"
               "    if (!cache) local->purr_draw[side] = cache = purr_alloc_zeroed(1, sizeof *cache);\n"
               "    purr_world *draw = &cache->draw;\n    purr_world_copy(draw, w);\n");
@@ -1557,8 +1517,7 @@ static void gen_draw_end(gen *g, bool more)
 {
     if (!far_reads(g)) return;
     (void)more;
-    if (draw_rows_direct(g)) sb_put(&g->c, "    purr_draw_split = false;\n    (void)purr_draw_box;\n    (void)purr_draw_ahead;\n");
-    else if (draw_rows_only(g)) sb_put(&g->c, "    purr_draw_filtered = NULL;\n");
+    if (draw_rows_only(g)) sb_put(&g->c, "    purr_draw_filtered = NULL;\n");
     if (sharded(g)) sb_put(&g->c, "    if (draw) purr_shard_use(purr_draw_origin, purr_shard_owns_world, purr_shard_moves_world);\n");
     if (g->prog->uses_heap) sb_put(&g->c, "    purr_text_put_back(purr_draw_heaps);\n");
     sb_put(&g->c, "    purr_scratch_reset(purr_draw_mark);\n");
