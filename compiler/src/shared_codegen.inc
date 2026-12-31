@@ -2042,7 +2042,7 @@ static void gen_shared_alloc_replay_fn(gen *g, const decl *sys)
                  "        for (const uint8_t *purr_gat; (purr_gat = purr_gather_next(&purr_gk));) {\n"
                  "            uint32_t purr_gtag;\n"
                  "            memcpy(&purr_gtag, purr_gat, sizeof purr_gtag);\n"
-                 "            const uint8_t *const purr_gv = purr_gat + 8u;\n"
+                 "            const uint8_t *const purr_gv = purr_gat + 8u;\n            (void)purr_gv;\n"
                  "            switch (purr_gtag) {\n",
               name);
     for (int s = 0; s < g->prog->shared_structs.count; s++) {

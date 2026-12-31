@@ -22592,6 +22592,12 @@ static void find_sorts_stmt(const stmt *s, gen *g)
     find_sorts_stmt(s->else_stmt, g);
 }
 
+// Whether a function's code names the stores of objects by `purr_stores`, which it finds once (gen_store_ptr)
+static bool names_stores(const gen *g, const decl *fn)
+{
+    return g->prog->uses_shared && (mask_any(fn->shared_reads) || mask_any(fn->shared_writes) || mask_any(fn->shared_allocs) || mask_any(fn->shared_rcs));
+}
+
 // What a comparison gets from the code around it: the system's (g->code) or
 // the function's (g->routine) parameters as the body has them, and the locals
 // it reads, by the C names the body uses, so its code generates the same way.
@@ -22611,6 +22617,7 @@ static capture_list sort_captures(gen *g, const expr *sort)
         } else if (sys->is_handler) {
             capture(&out, ptr_type("", world_type(sys->is_local)), sys->is_local ? "purr_l" : "purr_w");
             capture(&out, ptr_type("const ", type_cname(sys->event)), trigger_cname(g, sys));
+            if (g->prog->uses_shared && !has_world(g)) capture(&out, "purr_store *", "purr_stores");
         } else {
             capture(&out, "purr_world *", "purr_w");
         }
@@ -22633,6 +22640,7 @@ static capture_list sort_captures(gen *g, const expr *sort)
     } else if (fn) {
         if (takes_local(fn)) capture(&out, "purr_local *", "purr_l");
         if (takes_world(fn)) capture(&out, changes_world(fn) ? "purr_world *" : "const purr_world *", "purr_w");
+        if (names_stores(g, fn)) capture(&out, "purr_store *", "purr_stores");
         if (takes_world_bindings(fn)) capture(&out, "const purr_component_binding *", "purr_bindings");
         if (fn->reads_seed) capture(&out, "int32_t", "purr_match_seed");
         if (fn->reads_tweaks) capture(&out, "const PurrTweakValues *", "purr_tw");
@@ -28436,8 +28444,7 @@ static void gen_routine(gen *g, const decl *m)
     sb_put(o, "\n{\n");
     g->indent = 1;
     g->routine = m;
-    if (g->prog->uses_shared && (mask_any(m->shared_reads) || mask_any(m->shared_writes)
-                                 || mask_any(m->shared_allocs) || mask_any(m->shared_rcs))) {
+    if (names_stores(g, m)) {
         line(g, o, "purr_store *const purr_stores = purr_active_stores;");
         line(g, o, "(void)purr_stores;");
     }
