@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_whose()
 	_under_what_moves()
 	_under_what_stays()
+	_where_code_moves_others()
 	_made_scene()
 	_level()
 	_left_out()
@@ -211,6 +212,48 @@ func _under_what_stays() -> void:
 	_case("one under a node nothing moves is the scene's, joined to the rest", _lower(_root([_region("Ground"), house, _node(Node3D.new(), "Asker", s, [])]), [s, stays]),
 		["this.Add(%s);" % _row()], [], [_row("|House")])
 	_held("...where the scene has it", written.meshes.size() == 1 and written.meshes[0].regions.size() == 2 and 4.0 in written.meshes[0].vertices, written)
+
+
+# A region stays part of the ground around it, though code moves other nodes: it goes with those that code can move, by the
+# field they're in or by their class, or with any where the code doesn't say which
+func _where_code_moves_others() -> void:
+	var crate := _script("class_name CaseNavCrate\nextends SimulatedIdentity\n\nvar pushes := 0\n")
+	var cart := _script("class_name CaseNavCart\nextends SimulatedIdentity\n\nvar pushes := 0\n\n\nfunc lift() -> void:\n\tposition.y += 1.0\n")
+	var lever := _script("extends SimulatedIdentity\n\n@onready var way: NavigationRegion3D = $\"../Bridge\"\n@export var door: Node3D\n@export var house: Node3D\n@export var walls: Array[Node3D]\n@export var spare: Node3D\n@export var crate: Node3D\n@export var cart: Node3D\nvar seen := 0\n")
+	var text: String = lever.text
+	for case: Array in [
+			["door.position.y += 1.0", []],
+			["door.rotate_y(0.1)\n\tdoor.reparent(house)", []],
+			["walls[0].position.y += 1.0\n\tfor one in walls:\n\t\tone.position.y += 1.0", []],
+			["var one := door\n\tone.position.y += 1.0", []],
+			["door.queue_free()", []],
+			["(crate as CaseNavCrate).position.y += 1.0", ["Crate"]],
+			["(cart as CaseNavCart).lift()", ["Cart"]],
+			["(crate as CaseNavCrate).queue_free()", []],
+			["house.position.y += 1.0", ["House"]],
+			["var one := house\n\tone.position.y += 1.0", ["House"]],
+			["house.queue_free()", []],
+			["way.position.y += 1.0", ["Bridge"]],
+			["for one in walls:\n\t\tone.position.y += 1.0\n\twalls.append(house)", ["Bridge", "Cart", "Crate", "House"]],
+			["spare.position.y += 1.0\n\tspare = house", ["Bridge", "Cart", "Crate", "House"]],
+			["raise(house)\n\n\nfunc raise(node: Node3D) -> void:\n\tnode.position.y += 1.0", ["Bridge", "Cart", "Crate", "House"]]]:
+		lever.text = text + TICKS.trim_prefix("\n") + "\tvar corners: Array[Vector3] = []\n\tseen = int(Navigation.find_path(Vector3.ZERO, position, corners))\n\tway.enabled = not way.enabled\n\t%s\n" % case[0]
+		var by := _node(Node3D.new(), "Lever", lever, [])
+		var nodes := {}
+		for name: String in ["Door", "Wall", "Spare", "House", "Crate", "Cart"]:
+			var script: Dictionary = {"Crate": crate, "Cart": cart}.get(name, {})
+			nodes[name] = _node(Node3D.new(), name, script, [_region("Floor", Vector3(0, 0, 2))] if name in ["House", "Crate", "Cart"] else [])
+			if name != "Wall":
+				by.set(name.to_lower(), nodes[name])
+		by.set("walls", [nodes.Wall] as Array[Node3D])
+		var scripts := [lever, crate] + ([cart] if "Cart" in case[0] else [])
+		if scripts.size() == 2:
+			nodes.Cart.set_script(null)
+		var lower := _lower(_root([_region("Ground"), _region("Bridge", Vector3(2, 0, 0))] + nodes.values() + [by]), scripts)
+		_case("ground where code does `%s`" % case[0].c_escape(), lower, case[1].map(func(name: String) -> String: return _row("|" + name)))
+		var joined: Array = written.meshes.map(func(mesh: Dictionary) -> int: return mesh.regions.size())
+		joined.sort()
+		_held("...is one" + (" but for " + ", ".join(case[1]) if not case[1].is_empty() else ""), joined == range(case[1].size()).map(func(_i: int) -> int: return 1) + [5 - case[1].size()], joined)
 
 
 func _made_scene() -> void:
