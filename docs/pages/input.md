@@ -461,6 +461,43 @@ input manager of your own that holds it (`InputManager.Instance.Controls.Player.
 **Refused, with what to write instead:** `Enable()` in simulated code (write it in `Awake`), `context.time` and
 `context.control`, another object's action, and PlayerInput's messages (`void OnMove(InputValue value)`).
 
+## Typing in a chat box
+
+The match reads the keyboard while a player types too, so a "w" in a chat message also walks. Let go of the keys while
+the text field has the focus. Put this on an object in the match's scene, beside the chat box:
+
+```csharp unity file=ChatFocus.cs project=chat
+using PurrNet.Cheetah.Unity;
+using UnityEngine.UI;
+
+public class ChatFocus : MonoBehaviour
+{
+    public InputField field;                            // or a TMP_InputField
+    PurrRunner runner;
+
+    void Start()                                        // in OnEnable the runner may not be there yet
+    {
+        runner = PurrRunner.current;
+        if (runner != null) runner.editInput += LetGo;
+    }
+
+    void OnDestroy()
+    {
+        if (runner != null) runner.editInput -= LetGo;
+    }
+
+    void LetGo(ref PurrEmbedInput input)
+    {
+        if (!field.isFocused) return;
+        foreach (string key in PurrInputReader.Keys) input.Hold(key, false);
+    }
+}
+```
+
+This is for `Input`, `Keyboard.current` and `Devices`. The mouse and the gamepad still work. With the Input System's
+actions, turn their map off in your UI's code as the field gets the focus
+(`InputSystem.actions.FindActionMap("Player").Disable()`), and `Enable()` it as the field loses it.
+
 ## A pad without the Input System package
 
 With the Input System package, the simulation reads the pad itself. Without it (Project Settings > Player > Active

@@ -144,6 +144,13 @@ Unity's own `Awake`, `Start`, `OnEnable`, `OnDisable` and `OnDestroy` stay Unity
 `[On<Events.EarlySpawned>]`, `Spawned`, `Enabled`, `Disabled` and `Destroyed`, on a method of your own name
 (`PCS0584` says so, with a quick fix).
 
+`EarlySpawned`, `Spawned` and `Destroyed` are about the whole object, not one script:
+
+- **A script added later with `AddComponent` doesn't hear `Spawned`**, as its object was made before. Set it up on the
+  lines after `AddComponent`.
+- **A script removed with `Destroy(this)` doesn't hear `Destroyed`**, as its object is still there. Clean up on the line
+  before.
+
 **A plain script**, such as a menu's, isn't simulated, so none of these reach it. `Session` tells it who joined and left:
 [Show who is in the match](network.md#show-who-is-in-the-match).
 
