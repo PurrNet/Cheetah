@@ -2942,8 +2942,8 @@ export class Code {
         if (!root) return;
         const { local, at } = root, itself = at === skipOuter(object);
         if (local.given && ["struct", "list", "map", "set"].includes(valueOf(local.type).k)) {
-            throw this.refuse("PTS0002", node, struct?.plain ? `${object.getText()} is a copy the match made of ${of}, so ${name} would change nothing where it came from. ` +
-                `Call ${name} where the match keeps it, like this.brain.${name}, or pass its place in a list.`
+            throw this.refuse("PTS0002", node, struct?.plain ? `${object.getText()} is a copy the match made of ${of}, so what this changes would be lost. ` +
+                `Change the ${struct.said} where the match keeps it, by a method of its own: this.list[at].change(1).`
                 : itself && struct ? `${object.getText()} is a copy the match made of ${of}, so changing it changes nothing where it came from. ` +
                     `Copy it to a variable and change that: const mine = { ...${object.getText()} }; mine.${name} = ...;`
                 : `${at.getText()} is a copy the match made, so changing ${object.getText()} changes nothing where it came from. Change it where the match keeps it.`);
