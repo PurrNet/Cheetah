@@ -74,26 +74,47 @@ export interface TravelInfo {
     readonly last: number;
     /** The tick on screen. */
     readonly shown: number;
+    /** Ticks a second. */
     readonly tickRate: number;
+    /** Whether the match is paused, with a kept tick on screen. */
     readonly paused: boolean;
+    /** Whether a recording is on screen, not a match. */
     readonly replaying: boolean;
+    /** Whether the recording goes on by itself. */
     readonly playing: boolean;
     /** Replayed ticks checked against the recording. */
     readonly checked: number;
     /** The first replayed tick this build gives another result for than the recording has, 0 for none. */
     readonly differs: number;
+    /** The first tick of the recording this build couldn't replay, 0 for none. */
     readonly unreadable: number;
+    /**
+     * Which build made the recording. 0: this one. 1: another, with the same fields. 2: another, with other fields, so
+     * its hashes no longer apply.
+     */
     readonly otherBuild: number;
+    /** Whether the match goes on behind what's shown, since others play in it. */
     readonly background: boolean;
+    /**
+     * 0 for a match this machine runs alone. Else it's followed: 1 for another machine's or a Consensus room's, 2 for a
+     * sharded one, 3 for another machine's that can still be recorded here.
+     */
     readonly followed: number;
     /** Hash of the world at `shown`, in hex. Set when paused, replaying or after a check. */
     readonly hash: string;
+    /** The hash the recording has for the tick at `differs`, in hex. */
     readonly expected: string;
+    /** The hash this build got there, in hex. */
     readonly got: string;
+    /** Why the match can't be paused now, or "". */
     readonly why: string;
+    /** Why the last recording wasn't replayed, or "". */
     readonly refused: string;
+    /** For a recording of another build: how many fields changed type, and start at their defaults. */
     readonly fieldsReset: number;
+    /** For a recording of another build: how many entities this one has no place for. */
     readonly entitiesDropped: number;
+    /** For a recording of another build: how many waiting tasks were dropped, as their code changed. */
     readonly tasksDropped: number;
 }
 
@@ -201,9 +222,13 @@ export interface LoadOptions {
 
 /** Payload of the `purr:reload` custom event dispatched during Vite live hot reload. */
 export interface HotReloadDetail {
+    /** The address of the game module that was built again. */
     readonly module?: string;
+    /** The new build of the game. */
     readonly game?: Game;
+    /** Identifies the new build. */
     readonly typesHash?: string;
+    /** Counts the builds since the dev server started. */
     readonly revision?: number;
 }
 
@@ -244,7 +269,9 @@ export type DisconnectReason = typeof DISCONNECT_REASONS[number];
 
 /** What `Session.onDisconnected` gets. `message` is "" if there is nothing to add. */
 export interface Disconnected {
+    /** Why, for code to test. */
     readonly reason: DisconnectReason;
+    /** Why, in words to show the player, or "". */
     readonly message: string;
 }
 
@@ -566,9 +593,14 @@ export interface SimulationKind<T extends Simulation, O extends LoadOptions> {
     create(game: Game, page: PurrPage, schema: Schema, options: O): T;
 }
 
+/**
+ * A running game: reads what the match shows this frame, hears its events and sends it commands. `Simulation.load`
+ * starts one.
+ */
 export class Simulation implements SimulatedHost {
     /** The game this runs. */
     private _game: Game;
+    /** The game it runs. */
     get game(): Game { return this._game; }
     /** Each simulated class's objects, one an entity, made as the page first asks for it. */
     private readonly objects = new Map<Function, WeakMap<PacketEntity, Simulated>>();
@@ -2438,12 +2470,15 @@ export class Simulation implements SimulatedHost {
         this.sentAll = false;
     }
 
+    /** @internal */
     startWork(...args: Parameters<WorkerHost["startWork"]>): object {
         this.check();
         return this.workQueue.startWork(...args);
     }
 
+    /** @internal */
     endWork(work: object): void { this.workQueue.endWork(work); }
+    /** @internal */
     workPriority(work: object, priority: number): void { this.workQueue.workPriority(work, priority); }
 
     /** @internal SimulatedHost's: whether `game` is this simulation's current or pre-HMR game. */
