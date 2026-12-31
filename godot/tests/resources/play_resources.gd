@@ -36,7 +36,7 @@ func _process(_delta: float) -> bool:
 		0:
 			var built: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PurrBuild.OUT.path_join("godot.json")))
 			_check("what an export must have for the code's paths", ", ".join(PurrExport.loaded_in(built)),
-				"%sknife.tres, %smore/axe.tres, %ssword.tres" % [DATA, DATA, DATA])
+				"%sknife.tres, %smore/axe.tres, %ssaber.tres, %ssword.tres" % [DATA, DATA, DATA, DATA])
 			_check("the sword's damage and its upgrade", _of(fighter, "first"), 9)
 			_check("what the shop is worth", _of(fighter, "worth"), 8)
 			_check("the heat of the scene the sword holds", _of(fighter, "heat"), 8)
@@ -47,6 +47,11 @@ func _process(_delta: float) -> bool:
 			_check("the damage of one found by its path", _of(fighter, "found"), 9)
 			var shop: Array = _of(fighter, "shop")
 			_check("the shop's titles", ", ".join(shop.map(func(b: Resource) -> String: return _of(b, "title") if b != null else "-")), "Knife, -, Twig")
+			_check("what a class of its own makes of one", _of(fighter, "strong"), 46)
+			_check("...and the class it extends", _of(fighter, "plain"), 5)
+			_check("a field of its own", _of(fighter, "keen"), 6)
+			_check("whether another is of its class", _of(fighter, "other"), false)
+			_check("the one found by its path, as its class", _of(fighter, "saber"), load(DATA + "saber.tres"))
 			_check("nothing asked yet", _of(fighter, "asked"), null)
 			fighter.call(_name("ask"), DATA + "more/axe.tres")
 			step = 1

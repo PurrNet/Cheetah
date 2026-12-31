@@ -12,3 +12,7 @@ extends Resource
 
 func damage_at(level: int) -> int:
 	return damage + upgrades[level] if level < upgrades.size() else damage
+
+
+func strength() -> int:
+	return damage

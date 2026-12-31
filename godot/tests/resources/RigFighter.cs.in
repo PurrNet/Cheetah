@@ -11,6 +11,7 @@ public partial class RigFighter : SimulatedIdentity
 {
     [Export] public RigBlade Weapon;
     [Export] public RigBlade[] Shop;
+    [Export] public RigBlade Kin; // A RigSaber, which is a RigBlade too
     public int Ticks;
     public int First;
     public int Worth;
@@ -19,6 +20,11 @@ public partial class RigFighter : SimulatedIdentity
     public int Found;
     public int Heat;
     public RigBlade Asked;
+    public int Strong;
+    public int Keen;
+    public int Plain;
+    public RigSaber Saber;
+    public bool Other;
     public int Extra;
     [Local] public RigBlade Heard; // What this machine heard of
 
@@ -34,6 +40,10 @@ public partial class RigFighter : SimulatedIdentity
             Heat = spark.Heat;
             foreach (var one in Shop)
                 if (one != null) Worth += one.Damage;
+            Strong = Kin.Strength();
+            Plain = Weapon.Strength();
+            if (Kin is RigSaber saber) Keen = saber.Edge;
+            Other = Weapon is RigSaber || Weapon as RigSaber != null || FindSaber("knife") != null;
             Weapon = Weapon.Next;
         }
         if (Ticks == 10)
@@ -41,6 +51,7 @@ public partial class RigFighter : SimulatedIdentity
             Sharp = GD.Load<RigBlade>("res://tests/resources/data/sword.tres");
             None = Find("nothing") == null;
             Found = Find("more/axe").Damage;
+            Saber = Find("saber") as RigSaber;
         }
         if (Extra == 0 && Ticks % 30 == 0)
         {
@@ -50,6 +61,8 @@ public partial class RigFighter : SimulatedIdentity
     }
 
     RigBlade Find(string id) => GD.Load<RigBlade>($"res://tests/resources/data/{id}.tres");
+
+    RigSaber FindSaber(string id) => GD.Load<RigSaber>($"res://tests/resources/data/{id}.tres");
 
     [Command]
     public void Pick(RigBlade blade, [Sender] PlayerID by = default)

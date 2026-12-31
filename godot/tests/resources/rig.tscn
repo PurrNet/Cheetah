@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://tests/resources/blade.gd" id="blade"]
 [ext_resource type="Resource" path="res://tests/resources/data/sword.tres" id="sword"]
 [ext_resource type="Resource" path="res://tests/resources/data/knife.tres" id="knife"]
+[ext_resource type="Resource" path="res://tests/resources/data/saber.tres" id="saber"]
 
 [sub_resource type="Resource" id="twig"]
 script = ExtResource("blade")
@@ -16,3 +17,4 @@ title = "Twig"
 script = ExtResource("fighter")
 weapon = ExtResource("sword")
 shop = [ExtResource("knife"), null, SubResource("twig")]
+kin = ExtResource("saber")

@@ -163,7 +163,8 @@ public:
 - **Field types**: exported numbers and `bool`, `string`, Godot's vectors, quaternions and colors, enums, arrays (`float[]`,
   `int[]`), a `PackedScene` of a simulated class, and other Resources of yours. A texture or a sound can be there too, for a
   view to read. Use an array in place of a `Godot.Collections.Array`.
-- **A class simulated code reads derives directly from `Resource`**: one that extends another of yours is refused (PCS0565).
+- **A class can extend another**: `Bow : Weapon`, and `Weapon` can be abstract. A `Weapon` field holds either, its virtual methods
+  are each one's own, and `is Bow`, `as Bow` and `OfType<Bow>()` ask which it is. A generic class is refused (PCS0565).
 - **A field without `[Export]`** isn't saved in the file, so simulated code can't read it (PCS0566).
 - **A Resource only your views read** has none of these limits: it stays Godot's own.
 

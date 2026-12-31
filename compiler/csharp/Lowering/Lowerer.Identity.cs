@@ -1780,7 +1780,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // An asset of a ScriptableObject of the game's: which row of the build's data (Lowerer.ScriptableObjects.cs)
                 shape.Form = "data";
-                shape.Type = Qualified(asset);
+                shape.Type = Qualified(AssetRoot(asset));
                 string cs = MetadataName(asset);
                 shape.Cs = cs == shape.Type ? null : cs;
             }

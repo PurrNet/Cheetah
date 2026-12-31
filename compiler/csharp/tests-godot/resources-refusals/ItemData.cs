@@ -9,9 +9,11 @@ public partial class ItemData : Resource
     public int Seen;
 }
 
-public abstract partial class Part : Resource { [Export] public int Weight; }
+public abstract partial class Part<T> : Resource { [Export] public T Weight; }
 
-public partial class Wheel : Part // expect: PCS0565
+public partial class Wheel : Part<int> // expect: PCS0565
 {
     [Export] public int Size;
 }
+
+public abstract partial class Paint : Resource { } // expect: PCS0565
