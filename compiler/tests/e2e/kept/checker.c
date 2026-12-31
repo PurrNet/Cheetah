@@ -1044,6 +1044,7 @@ static void check_drawn(const seen *d, const purr_view_worlds *v, const purr_pla
             continue;
         }
         if (!d->far[i] && guess.far[at]) wrong(what, d->tick, "a far entity as near", name);
+        if (!d->far[i] && e.birth >= sure.clock && purr_has_purr_far(ahead, e)) wrong(what, d->tick, "made far away, and not confirmed", name);
         if (d->far[i] && ahead_at != UINT32_MAX && !guess.far[ahead_at]) wrong(what, d->tick, "a near entity as far", name);
         if (d->far[i] && ahead_at == UINT32_MAX && !sure.far[at]) wrong(what, d->tick, "a near entity gone in the predicted world", name);
         how[d->far[i]][i] = 1;
