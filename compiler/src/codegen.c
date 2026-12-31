@@ -16794,6 +16794,7 @@ static void gen_prelude(gen *g)
     sb_put(o, "#ifndef PURR_GENERATED_C\n#define PURR_GENERATED_C 1\n#endif\n");
     sb_printf(o, "#include \"%s.h\"\n\n", g->opts->name);
     if (g->prog->assets.count) sb_put(o, "#include \"purr/pack.h\"\n");
+    if (g->prog->hierarchy[0] || g->prog->hierarchy[1]) sb_put(o, "#include \"purr/refused.h\"\n"); // A SetParent that can't be done
     if (g->prog->skinned_types.count) sb_put(o, "#include \"purr/skinned_data.h\"\n");
     if (g->prog->humanoid_rig) sb_put(o, "#include \"purr/retarget.h\"\n#include \"purr/retarget_bake.h\"\n");
     sb_put(o, "#include <stddef.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n");
@@ -39239,12 +39240,13 @@ static void gen_match_result(gen *g)
     sb_put(o, "    purr_scratch_reset(mark);\n    return size;\n}\n\n");
 }
 
-// The game's own components of each archetype, for what a package's C says of an entity (purr/rows.h). A build of the
+// The game's own components of each archetype, for what a package's C says of an entity (purr/rows.h), and a SetParent
+// that can't be done (purr/refused.h). A build of the
 // declarations alone has no systems, and has the packages' C all the same
 static void gen_archetype_words(gen *g)
 {
     const program *prog = g->prog;
-    if (!extern_system_count(prog) && !g->opts->declarations_only) return;
+    if (!extern_system_count(prog) && !g->opts->declarations_only && !prog->hierarchy[0] && !prog->hierarchy[1]) return;
     sb *o = &g->c;
     sb_put(o, "const char *purr_archetype_words(const uint32_t archetype)\n{\n    static const char *const words[] = {");
     for (int a = 0; a < prog->archetypes.count; a++) {

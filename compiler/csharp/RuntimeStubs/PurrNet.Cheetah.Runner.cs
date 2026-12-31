@@ -44,6 +44,12 @@ namespace PurrNet.Cheetah.Unity
         public bool Hold(string key, bool held = true) => key != null;
     }
 
+    // The names `Hold` takes
+    public static class PurrInputReader
+    {
+        public static readonly string[] Keys = { "a", "space", "enter" };
+    }
+
     public sealed class PurrRunner : UnityEngine.MonoBehaviour
     {
         public static PurrRunner current { get; private set; }
