@@ -26671,18 +26671,26 @@ static const char *rows_body_call(const gen *g, const decl *sys, const int a, co
     return b.data;
 }
 
-// A system's code as its root form has it: each place that differs put in (decl.root_sites), and what was there
-// handed back for a second call to put back, as gen_root_forms does for a function's
-static expr *root_rows_swap(const decl *sys, expr *back)
+// A function's or a system's code as its root form has it: each place that differs put in (decl.root_sites), and what was
+// there handed back for a second call to put back. What's put in has the numbers of the place it stands in (causal_own):
+// the checker made it before there were any, and what a call makes is the same thing in either form.
+static expr *root_form_swap(const decl *code, expr *back)
 {
     if (back) {
-        for (int i = sys->root_sites.count - 1; i >= 0; i--) *sys->root_sites.items[i].at = back[i];
+        for (int i = code->root_sites.count - 1; i >= 0; i--) *code->root_sites.items[i].at = back[i];
         return NULL;
     }
-    expr *written = arena_alloc(sizeof(expr) * (size_t)(sys->root_sites.count ? sys->root_sites.count : 1));
-    for (int i = 0; i < sys->root_sites.count; i++) {
-        written[i] = *sys->root_sites.items[i].at;
-        *sys->root_sites.items[i].at = *sys->root_sites.items[i].as;
+    expr *written = arena_alloc(sizeof(expr) * (size_t)(code->root_sites.count ? code->root_sites.count : 1));
+    for (int i = 0; i < code->root_sites.count; i++) {
+        expr *const at = code->root_sites.items[i].at;
+        written[i] = *at;
+        *at = *code->root_sites.items[i].as;
+        at->placed_in = written[i].placed_in;
+        at->causal_site = written[i].causal_site;
+        at->made_site = written[i].made_site;
+        at->copy_match = written[i].copy_match;
+        at->copy_keyed = written[i].copy_keyed;
+        at->copy_heard = written[i].copy_heard;
     }
     return written;
 }
@@ -26726,7 +26734,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     const char *name = decl_cname(sys);
     // (The lanes its rows copy are reckoned from the code as it is written, which every row's copies go by)
     if (rooted) lanes_prime(sys);
-    expr *const unrooted = rooted ? root_rows_swap(sys, NULL) : NULL;
+    expr *const unrooted = rooted ? root_form_swap(sys, NULL) : NULL;
     const struct gather_plan *gathering = !guard && sys->gathers ? system_gather_plan(g->prog, sys) : NULL;
     if (gathering && variant == BODY_SYSTEM) gen_gather_types(g, gathering);
     if (!guard && sys->gathers_shared_store && variant == BODY_SYSTEM) gen_shared_gather_types(g, sys);
@@ -27018,7 +27026,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     g->direct_lanes = false;
     g->code = NULL;
     sb_put(o, "\n");
-    if (rooted) (void)root_rows_swap(sys, unrooted);
+    if (rooted) (void)root_form_swap(sys, unrooted);
 }
 
 // The most C a system's code may be for a second form of it: past it, its searches are little of what it does, and the
@@ -30072,11 +30080,7 @@ static void gen_root_prototypes(gen *g, const decl *m)
 // the form is written, and the function's own code put back after
 static void gen_root_forms(gen *g, const decl *m)
 {
-    expr *written = arena_alloc(sizeof(expr) * (size_t)(m->root_sites.count ? m->root_sites.count : 1));
-    for (int i = 0; i < m->root_sites.count; i++) {
-        written[i] = *m->root_sites.items[i].at;
-        *m->root_sites.items[i].at = *m->root_sites.items[i].as;
-    }
+    expr *const written = root_form_swap(m, NULL);
     g->root_form = true;
     gen_routine(g, m);
     if (m->puts_off) {
@@ -30085,7 +30089,7 @@ static void gen_root_forms(gen *g, const decl *m)
         g->put_off = false;
     }
     g->root_form = false;
-    for (int i = m->root_sites.count - 1; i >= 0; i--) *m->root_sites.items[i].at = written[i];
+    root_form_swap(m, written);
 }
 
 static uint32_t inline_split_bucket(const char *s)

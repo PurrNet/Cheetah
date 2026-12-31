@@ -448,6 +448,8 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_position_typed PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_position_typed PRIVATE PURR_POSITION_TYPED_THREADS=1)
 endif()
+# ...what a function's root form makes, by itself or through another, is what the function as it's written makes
+purr_e2e_test(position_makes)
 # ...and position in the functions and the method a system hands its own Transform is that entity's, to the schedule
 # and to the code: turrets under hulls wait for the hulls' system alone and split, buoys under nothing call the
 # functions' root forms, links under links stay on one thread, and a function that also writes through the World has
