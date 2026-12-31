@@ -34,6 +34,9 @@ SimulatedPlayerIdentity<1>: only Unity's
 ## PurrNet's in Unity, the addon's in Godot, which has no PurrNet
 PlayerID: only Godot's
 
+## Godot's own MultiplayerPeer, for a game that has @rpc code: Unity has no such class
+CheetahMultiplayerPeer: only Godot's
+
 ## UnityEngine's own in Unity, the addon's in Godot, whose AnimationTree has none
 AnimatorStateInfo: only Godot's
 AnimatorTransitionInfo: only Godot's
