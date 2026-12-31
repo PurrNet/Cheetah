@@ -111,6 +111,11 @@ func _rig() -> void:
 	for name: String in way:
 		var at: Array = way[name]
 		_region(toll, name, _flat(Vector3(at[0], 0, at[1]), Vector3(at[2], 0, at[3]))).enter_cost = 20 if name == "Gate" else 0
+	# ...and a shorter one past it, under a simulated node that the asker frees
+	var pier := _add(Node3D.new(), "Pier", toll)
+	pier.set_script(load(HERE + "island.gd"))
+	pier.position = Vector3(0, 0, -2)
+	_region(pier, "Planks", _flat(Vector3(0, 0, 0), Vector3(6, 0, 2)))
 	# Ground on a body that moves, off its middle and turned
 	var ferry := _add(AnimatableBody3D.new(), "Ferry", _root) as AnimatableBody3D
 	ferry.set_script(load(HERE + "ferry.gd"))
@@ -126,6 +131,8 @@ func _rig() -> void:
 	asker.set_script(load(HERE + "asker.gd"))
 	asker.ferry = ferry
 	asker.island = load(HERE + "island.tscn")
+	asker.door = _add(Node3D.new(), "Door", _root)
+	asker.pier = pier
 	# Places on the ground, by Godot's own server
 	var map := NavigationServer3D.map_create()
 	NavigationServer3D.map_set_active(map, true)

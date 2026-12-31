@@ -3887,6 +3887,7 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 				return true
 			var value: String = v[0]
 			lower._helpers_used["Set" + place] = true
+			_note_type(o[0], o[1])
 			needs.world = 2
 			if part != "":
 				lower._helpers_used[place] = true
@@ -3906,6 +3907,7 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 	if not of_body.is_empty() and not _is_me(o[0]):
 		if of_body[2] == "Transform":
 			lower.note_place(o[1].substr(7), s, info.get("file", ""), true)
+			_note_type(o[0], o[1])
 		var given := expr(s.value)
 		if given[0] != "":
 			needs.world = 2
@@ -4029,6 +4031,12 @@ func _indexed_first(e: Dictionary, field: Dictionary, first: Callable) -> Dictio
 	if e.k == "index":
 		its["index"] = first.call(e.index)
 	return e.merged(its, true)
+
+
+# Notes the type of a node that a line moves or frees, by the words that line names it by: the Purr has none (PurrLowerWho)
+func _note_type(entity: String, type: String) -> void:
+	var cls := type.get_slice(":", 1) if type.begins_with("Entity:") else ""
+	lower.typed.get_or_add(entity, {})[cls if lower._classes.has(cls) else "body" if PurrLower.moving_body(cls) != "" else ""] = true
 
 
 # Whether another node of this type has what `name` says for code to set: its place, its body's, its layers or a field
@@ -4519,6 +4527,7 @@ func _angles_assign(s: Dictionary, pad: String, out: Array) -> bool:
 			return false
 		if not _is_me(o[0]):
 			other = o[0]
+			_note_type(o[0], o[1])
 	if other == "" and (base in PurrLower.FLAT_BASES or base in ["", "SimulatedComponent"]):
 		return false
 	var flat: bool = other == "" and base == "SimulatedIdentity2D"
@@ -5856,9 +5865,10 @@ func _called(e: Dictionary) -> Array:
 			var of := _once(callee.obj, o[0], o[1], "node")
 			return _frame_call(asked, name, callee.obj if of == o[0] else _raw(callee.obj, of, o[1]), of, PurrLowerTiles.is_one(o[1]))
 		if (MOVES_2D if lower.flat else MOVES_3D).has(name) and not lower._classes.get(o[1].substr(7), {}).get("chain", []).any(func(c): return lower._classes[c].funcs.any(func(f): return f.name == name)):
-			return _move_other(asked, o[0], name)
+			return _move_other(asked, o[0], o[1], name)
 		match name:
 			"queue_free":
+				_note_type(o[0], o[1])
 				return _freed(o[0], o[1])
 			"reparent":
 				return _reparent_call(e, o[0], o[1], false, callee.obj, args)
@@ -6042,7 +6052,7 @@ func _move_call(e: Dictionary, name: String) -> Array:
 
 
 # ...of another node, through the World
-func _move_other(e: Dictionary, entity: String, name: String) -> Array:
+func _move_other(e: Dictionary, entity: String, type: String, name: String) -> Array:
 	var a = _move_values(e, name, lower.flat)
 	if a == null:
 		return ["", ""]
@@ -6050,6 +6060,7 @@ func _move_other(e: Dictionary, entity: String, name: String) -> Array:
 		err(e, "PGD0105", "Reparenting overwrites what `%s` changes. Use `reparent(parent, false)` to keep local coordinates." % name)
 		return ["", ""]
 	entity = _once(e.callee.obj, entity, "Entity", "node")
+	_note_type(entity, type)
 	needs.world = 2
 	var read := func(helper: String, more := "") -> String:
 		lower._helpers_used[helper] = true
@@ -6634,6 +6645,7 @@ func _reparent_call(e: Dictionary, target_expr: String, target_type: String, is_
 		_reparented_keep[target_expr] = true
 	else:
 		_reparented_keep.erase(target_expr)
+	_note_type(target_expr, target_type)
 	return ["%s.SetParent(%s%s)" % [target_expr, p[0], keep_arg], "void"]
 
 
