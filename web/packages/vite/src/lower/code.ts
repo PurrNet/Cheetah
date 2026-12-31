@@ -8,6 +8,8 @@ import { copyOf, ownName, type Classes, type NamedPlace } from "./classes.js";
 import { isHarmless } from "./harmless.js";
 import { LINK_DATA_FIELDS, LINK_DATA_REFUSED, LINK_ENDS, LINK_PART, LINK_SUPPORT, linkFrom, linkInfo } from "./links.js";
 import { isAll } from "./literals.js";
+import { isShown } from "./asks.js";
+import { givenToCut, takesOne } from "./cuts.js";
 import { Effects, holdsChain, isAssignment, isEffect, readsState, skipOuter } from "./lost.js";
 import type { Runs } from "./families.js";
 import {
@@ -1460,7 +1462,7 @@ export class Code {
     /** Whether code asks if the variable `name` has a value, which TypeScript may be sure of and wrong: `const slot = this.slots[i]; if (slot)`. */
     private asksOf(name: ts.Identifier, asks: (node: ts.Expression) => boolean = asksWhether): boolean {
         const symbol = this.checker.getSymbolAtLocation(name);
-        const visit = (n: ts.Node): boolean => ts.isIdentifier(n) && n !== name && this.checker.getSymbolAtLocation(n) === symbol && (asks(n) || asks === asksWhether && this.isForNone(n)) || !!ts.forEachChild(n, visit);
+        const visit = (n: ts.Node): boolean => ts.isIdentifier(n) && n !== name && this.checker.getSymbolAtLocation(n) === symbol && (asks(n) || asks === asksWhether && (this.isForNone(n) || isShown(this.checker, n))) || !!ts.forEachChild(n, visit);
         return visit(this.root);
     }
 
@@ -2579,7 +2581,7 @@ export class Code {
         let before = was?.code ?? null;
         if (runs && !was && operator !== "=" && target.kind === "edit") before = `purrWorld.Get<${target.component}>(${target.entity}).${target.field}`;
         const moved = target.kind === "plain" && this.acts(right) ? placesIn(left).filter(p => !this.done.has(p) && this.mayMove(p, [right])) : [], from = this.out.at;
-        const value = operator === "+=" && target.type.k === "text" && this.eitherText(right) || this.expression(right, target.type);
+        const value = operator === "+=" && target.type.k === "text" ? this.joinedOn(right, target.type) : this.expression(right, target.type);
         if ((moved.length || changed && !was) && this.out.at[0] > from[0]) {
             // `this.marks[this.n] = { ...this.next() }.a`: what the value is made of is on lines before, so what the place is, and had, is on lines before those
             const ahead = this.out.cut(from);
@@ -4520,6 +4522,11 @@ export class Code {
         return this.eitherText(node) ?? this.asText(this.asItIs(node), node);
     }
 
+    /** `node` beside a + or a += that joins text: an item that isn't there is undefined there too. */
+    private joinedOn(node: ts.Expression, want?: PType): Value {
+        return this.eitherText(node) ?? this.asItIs(node, want);
+    }
+
     /** `this.best ?? "none"`, `armed ? this.hp : "-"` as text shows it: each side by itself, where the two are of no one type. null for any other. */
     private eitherText(node: ts.Expression): Value | null {
         const either = eitherShown(this.checker, node);
@@ -4909,7 +4916,9 @@ export class Code {
             this.support.add(by);
             return { code: `${by}<${purrType(type.of)}>(${target.code})`, type: type.of, ...(none ? {} : { optional: "undefined" }), ...(list.rounded ? { rounded: true } : {}) };
         }
-        case "push": case "unshift": case "splice": case "fill":
+        case "splice":
+            throw this.refuse("PTS0002", node, `Keep what splice gives in a variable first: const ${takesOne(node) ? "[item]" : "cut"} = ${node.getText()};`);
+        case "push": case "unshift": case "fill":
             throw this.refuse("PTS0002", node, `Put ${node.getText()}; on its own line because it changes the list`);
         }
         if (ORDERS.has(name) && ts.isPropertyAccessExpression(node.expression)) {
@@ -5199,7 +5208,7 @@ export class Code {
     /** A statement that changes a list where it is: push, pop, splice, sort, `length = 0`. */
     private listChange(node: ts.CallExpression | null, place: ts.Expression, name: string, statement: ts.Node,
                        indent: number, into?: string, args: readonly ts.Expression[] = node?.arguments ?? []): void {
-        this.staysDuring(place, args);
+        this.staysDuring(place, name === "splice" ? givenToCut(args) : args);
         const target = this.target(place);
         if (target.type.k !== "list") throw this.refuse("PTS0002", place, `${spoken(target.type)} isn't a list`);
         const of = target.type.of;
@@ -9877,8 +9886,8 @@ export class Code {
         if (equality) for (const side of [node.left, node.right]) this.ask(side);
         // "best: " + (this.best ?? "none")
         const joins = op === ts.SyntaxKind.PlusToken && (this.checker.getTypeAtLocation(node).flags & ts.TypeFlags.StringLike) !== 0;
-        const left = joins && this.eitherText(node.left) || this.expression(node.left, whole);
-        const right = joins && this.eitherText(node.right) || this.expression(node.right, isNumber(left.type) ? whole : left.type);
+        const left = joins ? this.joinedOn(node.left) : this.expression(node.left, whole);
+        const right = joins ? this.joinedOn(node.right, isNumber(left.type) ? undefined : left.type) : this.expression(node.right, isNumber(left.type) ? whole : left.type);
         if (equality && (left.missing || right.missing || left.optional || right.optional)) {
             return this.equalOnce(node, left, right) ?? this.chainsEqual(node, this.asked(left, node.left), this.asked(right, node.right));
         }
@@ -10355,7 +10364,7 @@ export class Code {
     private assignedIn(node: ts.BinaryExpression): Value {
         const { left, right } = node, operator = node.operatorToken.getText(), place = this.writtenIn(node, left), { type } = place;
         if (operator === "??=" || operator === "||=" || operator === "&&=") return this.settledIn(node, operator, place);
-        const text = operator === "+=" && type.k === "text", value = text && this.eitherText(right) || this.expression(right, type);
+        const text = operator === "+=" && type.k === "text", value = text ? this.joinedOn(right, type) : this.expression(right, type);
         if (operator === "=") {
             return this.read(node, { code: this.setIn(place, type.k === "entity" ? this.arm(value, type, right) : this.coerce(value, type, right)), type, ...(type.k === "float" && isWhole(value) ? { rounded: true } : {}) });
         }
@@ -10520,7 +10529,7 @@ export class Code {
             if (value.rounded) return `int(${value.code})`;
             if (value.type.k === "float") {
                 // A variable: it can be declared whole, which says what it holds where it's made
-                const named = ts.isIdentifier(node) && this.find(node.text) ? node.text : null;
+                const named = ts.isIdentifier(node) && !/^given\d+$/.test(node.text) && this.find(node.text) ? node.text : null;
                 throw this.refuse("PTS0005", node, `${node.getText()} may be a fraction, and an i32 is needed. Use Math.trunc(${node.getText()}), or floor, round or ceil` +
                     (named ? `, or make ${named} an i32 where it's declared (let ${named}: i32)` : "") + ".");
             }

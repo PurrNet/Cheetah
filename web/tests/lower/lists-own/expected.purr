@@ -57,7 +57,7 @@ system Bag_shown(mut Bag purrSelf)
     string next = ((purrSelf.at >= 0 && purrSelf.at < purrSelf.text.length) ? ("" + purrSelf.text[purrSelf.at]) : "-");
     if (first != null)
     {
-        purrSelf.text = first! + next;
+        purrSelf.text = (first != null ? first! : "undefined") + next;
     }
     foreach (var letter in purrLetters(purrSelf.text))
     {

@@ -155,7 +155,7 @@ export class Shelf extends Simulated {
         this.label = this.label.toUpperCase(); // expect: PTS0002
         const loose = []; // expect: PTS0001
         for (const n of []) this.items.push(n); // expect: PTS0001
-        const gone = this.items.splice(0, 2); // expect: PTS0002
+        this.fill(this.items.splice(0, 2)); // expect: PTS0002 includes: Keep what splice gives in a variable first: const cut = this.items.splice(0, 2);
         const n = this.items.push(2); // expect: PTS0002
         this.label = `at ${this.position}`; // expect: PTS0002
         this.items.length = 3; // expect: PTS0002

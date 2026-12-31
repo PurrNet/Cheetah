@@ -173,7 +173,7 @@ event(Spawned) Words_fill(mut Words purrSelf)
 {
     Holder holder = purrSelf.bag;
     purrSelf.said = (Words_first(3) ?? "none");
-    purrSelf.said += Words_first(0)! + ((Bag_pick(holder, 1) ?? "no"));
+    purrSelf.said += purrTextOr(Words_first(0), "undefined") + ((Bag_pick(holder, 1) ?? "no"));
     Words_say(Words_first(1));
     if (Words_last() == null)
     {
@@ -211,6 +211,8 @@ event PurrShown_Den_0
     Entity self;
     int line;
 }
+
+string purrTextOr<T>(T? x, string none) { return x == null ? none : $"{x!}"; }
 
 enum Mood
 {

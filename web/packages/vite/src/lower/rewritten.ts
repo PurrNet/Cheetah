@@ -11,6 +11,7 @@
 import ts from "@typescript/typescript6";
 import { Accessors, decorated, marked, unmarked, type Accessor, type Said } from "./accessors.js";
 import { oneField } from "./again.js";
+import { CUT, cutOf, type Cut } from "./cuts.js";
 import { writesIn } from "./effects.js";
 import { Forms, goesOn, hides, NAME, type Form } from "./forms.js";
 import { Gives } from "./gives.js";
@@ -281,7 +282,7 @@ class Rewriter {
         const is = ts.isVariableDeclaration(node) ? !ts.isIdentifier(node.name) && !!node.initializer && ts.isVariableStatement(node.parent.parent) && this.canRead(node.name)
             : ts.isForOfStatement(node) ? this.canLoop(node)
             : ts.isExpressionStatement(node) ? !!this.eachOf(node) || this.canSet(node)
-            : ts.isVariableStatement(node) ? this.putIn(node).length > 0
+            : ts.isVariableStatement(node) ? this.putIn(node).length > 0 || !!this.cutAt(node)
             : ts.isFunctionDeclaration(node) ? !!this.functions?.of(node)
             : ts.isCallExpression(node) ? !!this.functions?.called(node) || !!this.forms.of(node)
             : ts.isDoStatement(node) ? true
@@ -382,6 +383,8 @@ class Rewriter {
             if (ts.isForInStatement(node)) return [...this.own(node.getStart(this.file), node.initializer.end), ...this.put(" of Object.keys(", node.expression), ...this.ends(node.initializer.end, node.expression.getStart(this.file)),
                 ...this.bare(node.expression), ...this.put(")", node.expression), ...this.own(node.expression.end, node.statement.pos), ...this.of(node.statement)];
             if (ts.isBinaryExpression(node)) return typeAsked(node) ? this.isUndefined(node, typeAsked(node)!) : this.there(node);
+            const cut = ts.isVariableStatement(node) && this.cutAt(node);
+            if (cut) return this.cuts(node as ts.VariableStatement, cut);
             if (ts.isVariableStatement(node)) return this.declaresLess(node);
             // `void this.later();` is the call, and `return void this.later();` and `return this.lose();` the call and a return
             if (ts.isVoidExpression(node)) return [...this.ends(node.getStart(this.file), node.expression.getStart(this.file)), ...this.bare(node.expression)];
@@ -593,6 +596,69 @@ class Rewriter {
         return [...all, ...this.own(at, node.end)];
     }
 
+    private cutAt(node: ts.VariableStatement): Cut | null {
+        const cut = cutOf(node);
+        return cut && this.checker.isArrayType(this.checker.getTypeAtLocation(cut.list)) && this.stays(cut.list) && (cut.one || ts.isIdentifier(cut.made.name) || this.canRead(cut.made.name)) ? cut : null;
+    }
+
+    /**
+     * `const [card] = this.deck.splice(i, 1);` as `const card = this.deck[i]; this.deck.splice(i, 1);`, and `const hand = this.deck.splice(i, 3);`
+     * as `const hand = this.deck.slice(i, i + 3); this.deck.splice(i, 3);`. A place under 0 counts from the end, and what runs something is worked out first, once.
+     */
+    private cuts(node: ts.VariableStatement, { made, call, list, one, or, isSure }: Cut): Piece[] {
+        const [from, some, ...more] = call.arguments, all: Piece[] = [];
+        let at = node.getStart(this.file), begun = false;
+        const goes = (to: number): void => {
+            all.push(...this.ends(at, to));
+            at = Math.max(at, to);
+        };
+        const begins = (): void => {
+            all.push(...this.put(begun ? ", " : `${node.declarationList.flags & ts.NodeFlags.Const ? "const" : "let"} `, node));
+            begun = true;
+        };
+        // (Each in the order it's given in: `given1 = this.roll()`. And what one after it could change)
+        const lastRun = call.arguments.map(e => this.runs(e)).lastIndexOf(true);
+        const keeps = (e: ts.Expression): Piece[] => {
+            goes(e.getStart(this.file));
+            at = e.end;
+            if (isLiteral(e) || call.arguments.indexOf(e) > lastRun) return this.bare(e);
+            const name = this.name(e);
+            begins();
+            all.push(...this.put(`${name} = `, e), ...this.bare(e));
+            return this.put(name, e);
+        };
+        const isCount = (e: ts.Expression | undefined): boolean => !!e && ts.isNumericLiteral(e) && Number.isInteger(Number(e.text));
+        const first = keeps(from!), count = some && keeps(some), puts = more.map(keeps), on = this.bare(list);
+        let place = first;
+        if (!isCount(from)) {
+            const name = this.name(from!), near = ts.isBinaryExpression(from!) || ts.isConditionalExpression(from!) ? [...this.put("(", from!), ...first, ...this.put(")", from!)] : first;
+            begins();
+            all.push(...this.put(`${name}: ${COUNT} = `, from!), ...near, ...this.put(" < 0 ? Math.max(", from!), ...on, ...this.put(".length + ", from!), ...near, ...this.put(", 0) : ", from!), ...first);
+            place = this.put(name, from!);
+        }
+        begins();
+        const { name } = made, type = made.type ? flat(made.type.getText(this.file)) : ts.isIdentifier(name) ? this.typeOfOwn(made) : null, kept = one ?? (ts.isIdentifier(name) ? name : null);
+        let end = count ? [...place, ...this.put(" + ", some!), ...count] : null;
+        if (count && !isCount(some)) {
+            const name = this.name(some!);
+            all.push(...this.put(`${name}: ${COUNT} = `, some!), ...place, ...this.put(" + Math.min(Math.max(", some!), ...count, ...this.put(", 0), ", some!), ...on, ...this.put(".length)", some!));
+            begins();
+            end = this.put(name, some!);
+        }
+        const items = one ? [...on, ...this.put("[", call), ...place, ...this.put(`]${isSure ? "!" : ""}`, call)]
+            : [...on, ...this.put(".slice(", call), ...place, ...end ? [...this.put(", ", call), ...end] : [], ...this.put(")", call)];
+        if (kept) all.push(...this.own(kept.getStart(this.file), kept.end), ...this.put(`${type && kept === name ? `: ${type}` : ""} = `, kept), ...or ? this.or(items, or) : items);
+        else {
+            const whole = this.name(call), parts = this.list(this.parts(name as ts.BindingPattern, this.put(whole, call)));
+            all.push(...this.put(`${whole} = `, call), ...items, ...this.put(parts.length ? ", " : "", call), ...parts);
+        }
+        const takes = [...on, ...this.put(`.splice(${CUT}`, call), ...place, ...count ? [...this.put(", ", call), ...count] : [], ...puts.flatMap(p => [...this.put(", ", call), ...p]), ...this.put(")", call)];
+        this.lines.push({ of: made.initializer!, as: items }, { of: call, as: takes });
+        all.push(...this.put("; ", call), ...takes);
+        goes(made.end);
+        return [...all, ...this.own(made.end, node.end)];
+    }
+
     /** `twice(3)` as `this.run_twice(w, 3)`: what the function reads of the variables around it goes first. `add(1, 2, 3)` as `add(1, [2, 3])`, where that is how it takes them. */
     private callsMade(node: ts.CallExpression | ts.NewExpression, l: Lifted | null): Piece[] {
         const rest = this.rests?.in(node), args = node.arguments, start = node.getStart(this.file), begins = args?.pos ?? node.expression.end;
@@ -736,6 +802,15 @@ class Rewriter {
         if (ts.isElementAccessExpression(e)) return !e.questionDotToken && this.stays(e.expression) && this.stays(e.argumentExpression);
         return ts.isPropertyAccessExpression(e) && !e.questionDotToken && this.stays(e.expression)
             && !((this.checker.getSymbolAtLocation(e.name)?.flags ?? 0) & ts.SymbolFlags.Accessor);
+    }
+
+    /** Whether working `node` out runs something, a getter too. */
+    private runs(node: ts.Node): boolean {
+        return runsIn(node) || this.asksGetter(node);
+    }
+
+    private asksGetter(node: ts.Node): boolean {
+        return ts.isPropertyAccessExpression(node) && !!((this.checker.getSymbolAtLocation(node.name)?.flags ?? 0) & ts.SymbolFlags.Accessor) || !!ts.forEachChild(node, n => this.asksGetter(n));
     }
 
     /** `const { x, y: up = 1 } = this.at`, a variable for each. */
