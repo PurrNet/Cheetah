@@ -1394,6 +1394,7 @@ typedef struct decl {
     // (`world_asks`: it asks its World about entities and no component of theirs, which is no use of one: Exists,
     // ChildCount, Child, FirstChild and NextSibling. 1 the match's, 2 this machine's)
     unsigned world_asks;
+    bool reads_shard; // Reads the current thread's shard or border delay
     bool world_match;
     bool world_local;
     bool world_sets;

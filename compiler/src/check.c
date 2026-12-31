@@ -10805,6 +10805,7 @@ static type check_method(checker *c, expr *e)
                        STR_ARG(e->name));
             return T_ERR;
         }
+        if (c->prog->shards && str_eq_c(owner, "Shards") && reading_code(c)) reading_code(c)->reads_shard = true;
         if (str_eq_c(owner, "Shards") && str_eq_c(e->name, "Of") && c->system && !local_code(c)) {
             diag_error_rule(e->at, "only views and local handlers can call Shards.Of");
             return T_ERR;
@@ -12220,6 +12221,8 @@ static type check_member(checker *c, expr *e)
         if (str_eq_c(e->object->name, "Application") && str_eq_c(e->member, "title")) c->prog->uses_title = true;
         if (str_eq_c(e->object->name, "Frame") && refuse_frame_clock(c, e->at, e->member, false)) return T_ERR;
         const type member = resolve_builtin_member(e->object->name, e);
+        if (c->prog->shards && str_eq_c(e->object->name, "Shards") && str_eq_c(e->member, "delay") && reading_code(c))
+            reading_code(c)->reads_shard = true;
         if (str_eq_c(e->object->name, "Frame") && member.kind == TY_ERROR) {
             diag_note("use 'Frame.dt', the seconds since this machine's previous frame");
         } else if (str_eq_c(e->object->name, "Frame")) {
