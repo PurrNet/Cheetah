@@ -4861,7 +4861,8 @@ static const expr *in_turn(lowering *l, const expr *e)
     for (int i = 0; i < e->args.count; i++) {
         expr *const one = is->args.items[i] = e->args.items[i];
         if (i >= last || (one->kind == E_MAKE && !one->type) || one->kind == E_LAMBDA || looked_at(l, one, NULL).type->kind == K_BAD) continue;
-        const value v = kept_before(l, lower_expr(l, one), put_so_far(l), one->at);
+        const value now = lower_expr(l, one); // (Not in the call: which argument C works out first is up to its compiler)
+        const value v = kept_before(l, now, put_so_far(l), one->at);
         if (v.simple && !v.is_constant && !is_literal(v)) is->args.items[i] = named_value(l, v, one->at);
     }
     return is;
