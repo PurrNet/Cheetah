@@ -1,5 +1,5 @@
 // What a simulated class's constructor can't do, or can't be handed, each with what to write
-import { defineEntity, Events, Input, local, MatchEvent, on, Physics3D, simulate, Simulated, Vec3, type f32, type i32, type PlayerID } from "@purrnet/cheetah";
+import { defineEntity, Events, Input, local, Match, MatchEvent, on, Physics3D, simulate, Simulated, Vec3, type f32, type i32, type PlayerID } from "@purrnet/cheetah";
 
 type Options = { hp: i32; speed: f32 };
 
@@ -99,5 +99,19 @@ export class Counts extends Simulated {
     @simulate count() {
         this.many = Filled.findAll().length; // expect: PTS0002 includes: Count them: let count = 0; for (const one of Filled.findAll()) count++;
         const full = Filled.findAll().filter(f => f.fourth.length > 0); // expect: PTS0002 includes: Gather them first: const all: Filled[] = []; for (const one of Filled.findAll()) all.push(one);
+    }
+}
+
+// An event sent to the whole match is heard by static methods: one object's own hears what is sent to it
+export class Struck extends MatchEvent { by: i32 = 1; }
+export class Rang extends MatchEvent { times: i32 = 1; }
+export class Hull extends Simulated {
+    hp: i32 = 10;
+    @on(Struck) struck(e: Struck) { this.hp -= e.by; }
+    @on(Rang) static rang(e: Rang, hull: Hull) { hull.hp -= e.times; }
+    @simulate ram() {
+        Match.send(Struck, { by: 2 }); // expect: PTS0002 includes: Hull.struck hears a Struck sent to its own Hull, and this one is sent to the whole match. Send it to one, hull.send(Struck, { ... }), or make struck static.
+        Match.send(Rang); // expect: PTS0002 includes: Hull.rang hears a Rang sent to its own Hull, and this one is sent to the whole match. Send it to one, hull.send(Rang, { ... }), or take only the event in rang.
+        this.send(Struck, { by: 1 });
     }
 }

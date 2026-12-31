@@ -7191,6 +7191,12 @@ export class Code {
                 ? "Match.send needs the event class first: Match.send(Round, { number: 2 })"
                 : "send needs the event class first: target.send(Hit, { damage: 2 })");
         }
+        const hears = target !== null ? undefined : this.classes.all.flatMap(c => c.methods).find(m => m.eventOf === named && (!m.isStatic || m.params.some(p => p.component !== undefined)));
+        if (hears) {
+            const { name: cls } = hears.owner, one = cls.charAt(0).toLowerCase() + cls.slice(1);
+            throw this.refuse("PTS0002", node, `${cls}.${hears.name} hears a ${named.name} sent to its own ${cls}, and this one is sent to the whole match. ` +
+                `Send it to one, ${one}.send(${named.name}, { ... }), or ${hears.isStatic ? `take only the event in ${hears.name}` : `make ${hears.name} static`}.`);
+        }
         const given = args[1];
         const fields: string[] = [];
         if (given) {
