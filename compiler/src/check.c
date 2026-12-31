@@ -3010,7 +3010,7 @@ static type resolve_named(const checker *c, const type_ref *r, const type_place 
     }
     if (routine_place(place) || place == PLACE_ALIAS) {
         if ((place == PLACE_RETURN || place == PLACE_ALIAS) && str_eq_c(name, "void")) return T_VOID_;
-        for (int i = 0; i < c->prog->records.count; i++) { // Devices, Keyboard, ..., Button
+        for (int i = 0; !d && i < c->prog->records.count; i++) { // Devices, Keyboard, ..., Button, but for a type of the game's called so
             if (str_eq(c->prog->records.items[i]->name, name)) return (type){TY_RECORD, c->prog->records.items[i]};
         }
     }
