@@ -77,3 +77,56 @@ public class It { List<ItRoom> rooms = new() { new(), new() }; Dictionary<int, i
         if (rooms[1].Take(out int second)) Say($"more {second}");
         Say($"{first} {second} {rooms[0].N} {rooms[1].N}");
     } }
+### IsAConstant
+public enum ItPhase { Wait, Play, End }
+public static class ItNames
+{
+    public const string Boss = "boss";
+    public const float Half = 0.5f;
+}
+public class ItRoom : object
+{
+    public ItPhase Phase = ItPhase.End;
+}
+public class It
+{
+    const int Most = 3;
+    ItPhase phase = ItPhase.Play;
+    int hp = 2;
+    string name = "imp";
+    float share = 0.5f;
+    ItRoom room = new();
+    ItPhase Next() { phase++; return phase; }
+    void Run()
+    {
+        const char Mark = 'x';
+        char c = 'x';
+        Say($"{(phase is ItPhase.Wait ? 1 : 0)} {(phase is ItPhase.Play ? 1 : 0)} {(hp is Most ? 1 : 0)} {(c is Mark ? 1 : 0)}");
+        Say($"{(name is ItNames.Boss ? 1 : 0)} {(share is ItNames.Half ? 1 : 0)} {(room.Phase is ItPhase.Play ? 1 : 0)}");
+        if (phase is ItPhase.End || hp is Most) Say($"over");
+        if (!(phase is ItPhase.End) && hp is not Most) Say($"on");
+        bool last = Next() is ItPhase.End;
+        bool same = last == phase is ItPhase.End, other = phase is ItPhase.Play != last;
+        Say($"{(last ? 1 : 0)} {(int)phase} {(same ? 1 : 0)} {(other ? 1 : 0)}");
+        while (phase is ItPhase.End) phase = ItPhase.Wait;
+        Say($"{(int)phase}");
+    }
+}
+### IsAConstantOrNone
+public enum ItGem { Red, Green, Blue }
+public class It
+{
+    public ItGem? Gem;
+    public int? Left = 3;
+    const int Most = 3;
+    int Count(ItGem? of) => of is ItGem.Green ? 1 : of is ItGem.Red ? 2 : 3;
+    void Run()
+    {
+        Say($"{(Gem is ItGem.Red ? 1 : 0)} {(Gem is ItGem.Green ? 1 : 0)} {(Left is Most ? 1 : 0)}");
+        Gem = ItGem.Green;
+        Left = 4;
+        Say($"{(Gem is ItGem.Red ? 1 : 0)} {(Gem is ItGem.Green ? 1 : 0)} {(Left is Most ? 1 : 0)}");
+        if (Gem is ItGem.Red || Left is Most) Say($"wrong");
+        Say($"{Count(null)} {Count(ItGem.Green)} {Count(ItGem.Red)} {Count(ItGem.Blue)}");
+    }
+}
