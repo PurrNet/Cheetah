@@ -21,6 +21,7 @@ PCS0038 `Dépôt` can't name a namespace in simulated code. Use ASCII letters, d
 # UnityEngine's type where the API has one of its name (Mistakes.cs): which is which, and how to name the API's
 PCS0017 Replace `UnityEngine.Transform` with `PurrNet.Cheetah.Builtins.Transform`.
 PCS0017 `Stats stats` is invalid for a [Simulate] method. Store the value in an IComponent or ISingleton struct and pass that.
+PCS0017 Remove `float delta`. Use `Match.deltaTime` inside the method, which is the tick's length.
 
 # Flags.cs: what an enum of flags is refused for, and what to write (`a >> b`: parts of one message, in their order)
 PCS0023 `Signed` can't be stored as a `sbyte` in simulated code. Its members fit an `int`, so use `enum Signed : int`.

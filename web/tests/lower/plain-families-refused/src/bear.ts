@@ -56,7 +56,7 @@ export class Bear extends Simulated {
     }
     @simulate make() {
         this.state = { timer: 0, tick() {}, enter() {}, label() { return ""; }, again() { return 0; } }; // expect: PTS0002
-        const kinds = [Sleep, Eat]; // expect: PTS0001
+        const kinds = [Sleep, Eat]; // expect: PTS0003
     }
     @simulate loop() {
         for (const state of this.states) state.tick(this);

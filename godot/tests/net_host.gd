@@ -34,8 +34,11 @@ var result := {}            # the client's, once it said it was done: then it's 
 var left_by := 0
 var relay := []             # relay mode: [node, relay_local.mjs, relay.mjs, port]
 var relay_pid := -1
+var answered := false       # it sent a packet back in the last frame
 var relay_up := false       # it took a connection
 var probe: StreamPeerTCP
+var first: CheetahMultiplayerPeer
+var game := preload("res://tests/peer_game.gd").new()   # Godot's own @rpc beside the match (CheetahMultiplayerPeer)
 
 
 func _initialize() -> void:
@@ -62,10 +65,17 @@ func _initialize() -> void:
 	Session.player_left.connect(func(p: int) -> void: told.append("left %d of %d" % [p, Session.players.size()]))
 	Session.room_changed.connect(func(room: String) -> void: told.append("room " + room))
 	Session.subscribe(NetPacket, func(sender: int, packet: NetPacket) -> void: Session.send_packet(packet, sender))
+	game.name = "PeerGame"
+	root.add_child(game)
+	set_multiplayer(SceneMultiplayer.new(), ^"/root/PeerGame/Spawns")
+	first = CheetahMultiplayerPeer.new()   # The newer one takes its place, though it's still in use
+	get_multiplayer(^"/root/PeerGame/Spawns").multiplayer_peer = first
+	get_multiplayer().multiplayer_peer = CheetahMultiplayerPeer.new()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(RESULT))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(READY))
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	Session.start()
+	Session.subscribe(NetPacket, func(_sender: int, _packet: NetPacket) -> void: answered = true)
 
 
 func _process(_delta: float) -> bool:
@@ -73,6 +83,10 @@ func _process(_delta: float) -> bool:
 	var runner := root.get_node_or_null("Purr") as PurrRunner
 	if runner == null or current_scene == null:
 		return false
+	# An answer on Godot's UDP goes in the frame it's said in, though the match's own datagrams went before it
+	if answered and relay.is_empty() and not runner.simulation.network_out().is_empty():
+		return _finish(["host: a packet sent after the match's frame waited for the next one"])
+	answered = false
 	if runner.error != "":
 		return _finish(["the host's runner failed: " + runner.error])
 	# Relay mode: the relay is up once it takes a connection on its port
@@ -139,7 +153,7 @@ func _process(_delta: float) -> bool:
 			return _finish(["the client said nothing in %d ms (the host %s)" % [LIMIT_MS, "left" if left_match else "never left: the client never said it was playing"]])
 		return false
 	if not result.is_empty():
-		if (not left.is_empty() and told.size() > 2) or Time.get_ticks_msec() > left_by:
+		if (not left.is_empty() and told.size() > 2 and game.events.size() > 1) or Time.get_ticks_msec() > left_by:
 			return _check(runner, result)
 		return false
 	if FileAccess.file_exists(RESULT):
@@ -176,6 +190,8 @@ func _check(runner: PurrRunner, r: Dictionary) -> bool:
 		var should := ["room " + str(runner.status.get("room", "")), "joined %d of 2" % left[0], "left %d of 1" % left[0]]
 		if told != should:
 			failures.append("host: Session's events said %s, and should have said %s" % [told, should])
+	if not left.is_empty() and (not game.multiplayer.is_server() or game.events != ["peer %d" % left[0], "peer %d gone" % left[0]] or not [left[0], "hello"] in game.heard):
+		failures.append("host: beside the match, Godot's multiplayer said %s, and its RPCs %s" % [game.events, game.heard])
 	if bodies[0] != 2:
 		failures.append("host: the match has %d bodies, and two players are in it" % bodies[0])
 	if bodies[1] != 1:

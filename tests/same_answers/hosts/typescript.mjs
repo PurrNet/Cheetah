@@ -21,6 +21,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import * as expressions from "../expressions.mjs";
 import { FIELDS, writer } from "../generate.mjs";
 import { limited } from "../limited.mjs";
 import * as loops from "../loops.mjs";
@@ -63,6 +64,7 @@ function whole(node) {
     return node.k === "binary" && node.op === "/" && node.type === "int" ? { k: "whole", of: made, type: "int" } : made;
 }
 
+const GAME = 400; // Programs a game has: its kinds of component are 1024 at most (MAX_COMPONENTS)
 const LOOPS = { over: ["all", "few", "by", "tags"], sized: "live", mapSized: "live", given: "another", ordered: true, emptyMaps: true };
 const types = { int: "i32", float: "f32", bool: "boolean", text: "string", ints: "i32[]" };
 const members = `    out: string[] = [];
@@ -109,6 +111,7 @@ class Vec2 {}
 class Quat {}
 class Simulated {
     static spawn(values) { return Object.assign(new this(), values); }
+    get alive() { return true; } // (No case destroys one)
 }
 `;
 
@@ -179,6 +182,7 @@ export default async function typescript(options) {
 
     // Lowered and played together. One that is refused, or the game stops at, is said and left out of another go
     async function match(list) {
+        if (list.length > GAME) return new Map([...await match(list.slice(0, GAME)), ...await match(list.slice(GAME))]);
         const answers = new Map();
         let left = list;
         const without = found => {
@@ -234,7 +238,17 @@ export default async function typescript(options) {
         return answers;
     }
 
+    // Every expression in every place, but for those that TypeScript can't read or the front end refuses
+    function inPlaces() {
+        const parses = line => !ts.createSourceFile("line.ts", `async () => { ${line} }`, ts.ScriptTarget.ES2022).parseDiagnostics.length;
+        const programs = expressions.made(parses, source => new Set(lower([{ name: "X", source }]).problems.map(p => p.line - 2)));
+        const lines = programs.reduce((sum, p) => sum + p.body.length, 0);
+        if (lines < 2500) throw Error(`the front end takes ${lines} lines of expressions.mjs, which holds too little`);
+        return programs;
+    }
+
     return { traits: { wraps: false, ordered: true, shifts: true, hides: true }, source, host, match,
         also: [{ made: (seed, count) => objects.named(seed, count), source: objects.typescript, smaller: body => objects.smaller(body), refusable: 0.8 },
-            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.typescript, smaller: body => loops.smaller(body, LOOPS), refusable: 0.8 }], effects };
+            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.typescript, smaller: body => loops.smaller(body, LOOPS), refusable: 0.8 },
+            { made: (_, count) => (count < 100 ? [] : inPlaces()), source: expressions.source, smaller: expressions.smaller, refusable: 0 }], effects };
 }

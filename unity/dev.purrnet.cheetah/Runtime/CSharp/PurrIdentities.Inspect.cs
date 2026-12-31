@@ -80,7 +80,7 @@ namespace PurrNet.Cheetah.Unity
                 case PlayerID player: return host.Place(player);
                 case Entity entity: return new PurrEntityId { birth = entity.birth, lineage = entity.lineage };
                 case global::UnityEngine.ScriptableObject asset:
-                    var row = host.Assets(type) is { } assets ? Array.IndexOf(assets, asset) : -1;
+                    var row = type.IsInstanceOfType(asset) && host.Assets(type) is { } assets ? Array.IndexOf(assets, asset) : -1;
                     return row >= 0 ? (object)row : null;
                 default: return value;
             }

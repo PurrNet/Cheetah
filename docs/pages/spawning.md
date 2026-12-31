@@ -16,8 +16,18 @@ alongside those objects.
 
 In Unity, the **Player Spawner** component does this without code: give it a player prefab and, if you like, spawn
 points. In Godot, add a **PurrPlayerSpawner3D** node (**PurrPlayerSpawner2D** in a 2D game) to the main scene and drag
-the player's `.tscn` into its **Player Scene**. Its **Spawn Points** can be `Marker3D` nodes. To do more than that,
-write your own.
+the player's `.tscn` into its **Player Scene**. Its **Spawn Points** can be `Marker3D` nodes. In Unreal, drag a **Purr
+Player Spawner** into the level from **Place Actors > PurrNet Cheetah**. To do more than that, write your own.
+
+:::unreal
+In the Purr Player Spawner's Details:
+
+- **Player Class**: what each player gets, a simulated class or a Blueprint of one. They own it.
+- **Spawn Points**: where players appear, in turn. Drag each mark in the level; they move with the spawner. With none,
+  players appear at the level's Player Starts, and with none of those, at the spawner.
+- **Despawn On Leave** (on): a player's Actor is destroyed when they leave. Turn it off to keep it for them until they
+  come back.
+:::
 
 Hear each player join, make their object, and give it to them. A player who comes back, or who joins a match loaded
 from a checkpoint, may still have theirs ([A player who comes back](events.md#a-player-who-comes-back)), so look for it
@@ -286,6 +296,31 @@ when you override only its position. If you override only the rotation, its loca
 :::godot
 A scene with nothing to set is added in one line: `add_child(crate_scene.instantiate() as Crate)`.
 
+The scene is an `@export var crate_scene: PackedScene` set in the Inspector, or named by its path: `preload("res://crate.tscn")`.
+The path can also be worked out as the game runs, so items can be made by their ids with no list of scenes to keep:
+
+```gdscript
+func give(id: String) -> void:
+	var scene: PackedScene = load("res://items/%s.tscn" % id)
+	if scene == null:
+		return   # no such item
+	add_child(scene.instantiate() as Item)
+```
+
+The build finds the project's scenes for this: every one whose root is an `Item`, or a class that extends it. Each is loaded
+the first time a match makes it. `Simulated.scenes(Item)` lists them all, in their paths' order, on every machine the same:
+
+```gdscript
+func give_any() -> void:
+	var scene: PackedScene = Simulated.scenes(Item).pick_random()
+	add_child(scene.instantiate() as Item)
+```
+
+A view can call it too, for a shop's list of items, where simulated code asks for scenes in one of these two ways.
+
+The path is the scene's `res://` path; for any other, `load` gives null and the log names it.
+An export must have these scenes: with a preset that exports only some, the export fails with an error that names those it leaves out.
+
 For the rest of its run, the code that made a node can use it as any other: its fields, its functions, its place, its body
 (`p.linear_velocity = Vector3.UP`) and the nodes in its exported fields (`p.gun.ammo = 3`). All of that is part of the spawn.
 Its own `#@on(early_spawned)` runs at the end of the tick, after those lines.
@@ -298,8 +333,35 @@ entity (for example, a clue with separate visibility), make it a `SimulatedIdent
 and reassign the exported field in the Inspector.
 
 The scene is an `[Export] public PackedScene` field set in the Inspector, or named in the code by its path:
-`GD.Load<PackedScene>("res://player.tscn")`, with the path written out (PGC0003). It's a value like any other: keep scenes in a
+`GD.Load<PackedScene>("res://player.tscn")`. It's a value like any other: keep scenes in a
 `PackedScene[]`, pass one to a method, pick one (`rare ? Rare : Usual`), or read another node's (`arena.PlayerScene`).
+
+The path can also be worked out as the game runs, so items can be made by their ids with no list of scenes to keep:
+
+```csharp
+void Give(string id)
+{
+    var scene = GD.Load<PackedScene>($"res://items/{id}.tscn");
+    if (scene == null) return; // no such item
+    AddChild(scene.Instantiate<Item>());
+}
+```
+
+The build finds the project's scenes for this: every one whose root is an `Item`, or a class that extends it. Each is loaded
+the first time a match makes it. `Match.Scenes<Item>()` lists them all, in their paths' order, on every machine the same:
+
+```csharp
+void GiveAny()
+{
+    var scenes = Match.Scenes<Item>();
+    AddChild(scenes[GD.RandRange(0, scenes.Count - 1)].Instantiate<Item>());
+}
+```
+
+Plain C# can call it too, for a shop's list of items, where simulated code asks for scenes in one of these two ways.
+
+The path is the scene's `res://` path; for any other, `GD.Load` gives null and the log names it. An export must have these
+scenes: with a preset that exports only some, the export fails with an error that names those it leaves out.
 
 Every way through the code after `Instantiate<T>()` adds the node, or frees it with `QueueFree()`, before anything waits
 (PGC0003).

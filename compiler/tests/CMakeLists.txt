@@ -282,6 +282,7 @@ add_test(NAME purrc_world_points_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_world_points/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/world_points_codegen.cmake")
 purr_e2e_test(children) # What is under an entity, in the order its children were given their parent
+purr_e2e_test(parent_refused) # A SetParent the match can't do: said once as an error, and nothing changes
 purr_e2e_test(destroy_alone) # What is under an entity as it is destroyed: who has the component stays, where it is
 # Whether an entity is there (world.Exists), of one spawned in the same tick by a row on a thread too
 purr_e2e_test(exists)
@@ -1347,6 +1348,13 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_car_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_car_run PRIVATE purr_box3d)
+    # ...and 2D characters run through PurrCharacterController2D (compiler/csharp/tests/identity-character2d)
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-character2d/identity-character2d.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_character2d_run/game.purr" COPYONLY)
+    purr_e2e_test(identity_character2d_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_character2d_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
+    target_link_libraries(purrc_e2e_identity_character2d_run PRIVATE purr_box2d)
     # ...and the package's PurrNavMeshAgent: one that chases by its own object's class, one its class moves, three another
     # object sends through its references, and one whose maker keeps it in the tick that makes it, on ground the game's code makes (compiler/csharp/tests/identity-agent)
     foreach(file identity-agent.purr.expected objects.tprefab)
@@ -2571,7 +2579,7 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
     set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each
-    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT)
+    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS)
         foreach(mode IN ITEMS ALL RANGE OWNED)
             set(target purr_perf_predict_${kind}_${mode})
             set(bridge)
@@ -2586,9 +2594,14 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
                 set(bridge "${PROJECT_SOURCE_DIR}/packages/box${dimension}d/bridge.c")
                 set(package PACKAGES Box${dimension}D "${PROJECT_SOURCE_DIR}/packages/box${dimension}d/box${dimension}d.purr")
             endif()
-            purr_add_game(${target} SOURCES ${bridge} e2e/perf_predict.purr NAME game DEFINES ${kind} ${mode} ${package}
+            set(source e2e/perf_predict.purr)
+            if(kind STREQUAL "SHARDS")
+                set(source e2e/perf_predict_shards.purr)
+            endif()
+            purr_add_game(${target} SOURCES ${bridge} ${source} NAME game DEFINES ${kind} ${mode} ${package}
                 HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_predict.c")
-            target_compile_definitions(${target} PRIVATE "KIND=\"${kind}\"" "MODE=\"${mode}\"" $<$<STREQUAL:${kind},COMMANDS>:BENCH_COMMANDS>)
+            target_compile_definitions(${target} PRIVATE "KIND=\"${kind}\"" "MODE=\"${mode}\"" $<$<STREQUAL:${kind},COMMANDS>:BENCH_COMMANDS>
+                $<$<STREQUAL:${kind},SHARDS>:BENCH_SHARDS>)
             target_link_libraries(${target} PRIVATE purr_platform ${physics})
             set_target_properties(${target} PROPERTIES EXCLUDE_FROM_ALL TRUE)
         endforeach()
@@ -3613,6 +3626,23 @@ foreach(mode IN ITEMS RANGE OWNED)
         target_compile_definitions(${parity} PRIVATE OWNED)
     endif()
     add_test(NAME ${parity} COMMAND ${parity})
+    set(live_parity purrc_e2e_predict_same_live_parity_${mode})
+    purr_add_game(${live_parity} SOURCES e2e/predict_same_live_parity.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_same_live_parity_test.c)
+    target_include_directories(${live_parity} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${live_parity} PRIVATE PURR_TEST_SAME_LIVE)
+    if(mode STREQUAL "OWNED")
+        target_compile_definitions(${live_parity} PRIVATE OWNED)
+    endif()
+    add_test(NAME ${live_parity} COMMAND ${live_parity})
+endforeach()
+foreach(mode IN ITEMS RANGE MARKER OWNED)
+    set(flight purrc_e2e_predict_flight_${mode})
+    purr_add_game(${flight} EMBED SOURCES e2e/predict_flight.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_flight_test.c)
+    target_include_directories(${flight} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${flight} PRIVATE DRAW_${mode})
+    add_test(NAME ${flight} COMMAND ${flight})
 endforeach()
 purr_e2e_test(predict_menu)
 purr_e2e_test(predict_rows)
@@ -3663,6 +3693,15 @@ purr_add_game(purrc_e2e_predict_range_control SOURCES e2e/predict_owned.purr NAM
 target_include_directories(purrc_e2e_predict_range_control PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_compile_definitions(purrc_e2e_predict_range_control PRIVATE PURR_TEST_RANGE=1)
 add_test(NAME purrc_e2e_predict_range_control COMMAND purrc_e2e_predict_range_control)
+foreach(mode IN ITEMS ALL RANGE OWNED)
+    set(target purrc_e2e_predict_ghost_${mode})
+    purr_add_game(${target} SOURCES e2e/predict_ghost.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_ghost_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${target} PRIVATE GHOST_${mode})
+    purr_test_parallel_work(${target} 1u)
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
 foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
@@ -3678,7 +3717,11 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         set(package PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
         set(bridge "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c")
     endif()
-    foreach(mode IN ITEMS RANGE OWNED)
+    set(modes RANGE OWNED)
+    if(kind STREQUAL "shards")
+        list(APPEND modes ALL)
+    endif()
+    foreach(mode IN LISTS modes)
         string(TOLOWER "${mode}" mode_name)
         set(target purrc_kept_ticks_${kind}_${mode_name})
         purr_add_game(${target} EMBED SOURCES e2e/kept/base.purr e2e/kept/${game}.purr ${bridge} NAME game DEFINES ${mode} ${defines}
@@ -3697,7 +3740,18 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
             target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
         endif()
         add_test(NAME ${target} COMMAND ${target})
-        if(NOT kind STREQUAL "shards") # Nearly every tick has something from another shard, and those are never kept
+        if(mode STREQUAL "ALL")
+            target_compile_definitions(${target} PRIVATE KEPT_ALL=1)
+            continue()
+        endif()
+        if(kind STREQUAL "shards")
+            if(mode STREQUAL "RANGE")
+                # A handover during the run must not reclassify the other rows from guessed positions.
+                add_test(NAME ${target}_handover COMMAND ${target} --seed 270031 --tell 4)
+            endif()
+            # With ghost-only frames eligible, ignoring a near change must break this seed.
+            add_test(NAME ${target}_finds COMMAND ${target} --broken --seeds 1 --frames 200)
+        else()
             add_test(NAME ${target}_finds COMMAND ${target} --broken)
         endif()
         if(kind MATCHES "^(crowd|owners|balls)$") # Run again for their age a few an update, with seeds where that once went wrong
@@ -3744,6 +3798,21 @@ purr_add_game(purrc_e2e_player_camera_z_up EMBED SOURCES e2e/player_camera.purr 
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/player_camera_z_up_test.c")
 target_include_directories(purrc_e2e_player_camera_z_up PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_player_camera_z_up COMMAND purrc_e2e_player_camera_z_up)
+# ...and what a match doesn't read of it, given to ticks that ran: where it reads none, and where it reads one part
+purr_add_game(purrc_e2e_player_camera_unread EMBED SOURCES e2e/player_camera_unread.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/player_camera_unread_test.c")
+purr_add_game(purrc_e2e_player_camera_unread_turn EMBED SOURCES e2e/player_camera_unread.purr e2e/player_camera_unread_turn.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/player_camera_unread_test.c")
+target_compile_definitions(purrc_e2e_player_camera_unread_turn PRIVATE TURNS)
+foreach(game player_camera_unread player_camera_unread_turn)
+    target_include_directories(purrc_e2e_${game} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_${game} COMMAND purrc_e2e_${game})
+endforeach()
+# ...and near ticks stand through it too, and are given it, whatever someone far off pressed
+purr_add_game(purrc_e2e_predict_camera EMBED SOURCES e2e/predict_camera.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/predict_camera_test.c")
+target_include_directories(purrc_e2e_predict_camera PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_predict_camera COMMAND purrc_e2e_predict_camera)
 purr_e2e_test(big_world)
 purr_e2e_test(crlf) # Windows line endings, kept by .gitattributes
 purr_e2e_test(directives) # #if and the rest: what other versions of purr read is left out

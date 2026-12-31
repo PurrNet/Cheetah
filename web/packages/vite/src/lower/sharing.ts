@@ -151,7 +151,7 @@ export class Sharing {
         }
         if (ts.isSpreadElement(e)) return this.kept(e.expression, bare(e.expression));
         if (ts.isObjectLiteralExpression(e)) {
-            return e.properties.flatMap(p => ts.isSpreadAssignment(p) ? this.parts(p.expression, e)
+            return e.properties.flatMap(p => ts.isSpreadAssignment(p) ? this.parts(p.expression, e).filter(s => !isReplaced(p, s.path[0]!))
                 : ts.isPropertyAssignment(p) && !ts.isComputedPropertyName(p.name) ? under(p.name.text, this.shared(p.initializer))
                 : ts.isShorthandPropertyAssignment(p) ? under(p.name.text, this.shared(p.name)) : []);
         }
@@ -669,7 +669,8 @@ export class Sharing {
 
     /** What changes an object that `to` and what it shares it with both have, and so would be two in the match. */
     private changed(s: Shared, to: Place, whole: Place, value: ts.Expression): ts.Node | null {
-        const { from } = s;
+        const { from } = s, struct = this.classes.structOfType(this.typeOf(s.said));
+        if (struct && this.helpers.isSettled(struct)) return null;
         // this.cells = this.cells.filter(...): out of the one as it goes into the other
         if (from.name === to.name && same(from.path, to.path) && whole.exact !== undefined && from.texts.includes(whole.exact)) return null;
         // Once a place gives it up, what may still have it (`const slot = this.bag[0]!`), and what changes it by that
@@ -1102,7 +1103,7 @@ function copyOfPart(type: PType, of: string, within: readonly SimStruct[]): stri
 }
 
 function isLocal(place: Place): boolean {
-    return !!(place.name.flags & ts.SymbolFlags.Variable);
+    return !!(place.name.flags & ts.SymbolFlags.Variable) && !ts.isSourceFile(rootOf(place.name)); // (One outside the classes is there for all of them, as a field is)
 }
 
 /** Where a variable is: what declares it, and all that can name it. A loop's, which each turn has its own of: what the loop runs. */
@@ -1126,6 +1127,12 @@ export function bare(node: ts.Expression): ts.Expression {
 /** An expression's code, the same for each way to write one place. */
 export function written(e: ts.Expression): string {
     return bare(e).getText().replace(/\s+|!(?!=)/g, "");
+}
+
+/** Whether the object that `...of` is in writes the field `name` after it: `{ ...slot, count: 1 }` has nothing of slot's count. */
+export function isReplaced(of: ts.SpreadAssignment, name: string): boolean {
+    const { properties } = of.parent;
+    return properties.slice(properties.indexOf(of) + 1).some(p => !ts.isSpreadAssignment(p) && p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === name);
 }
 
 /** What a function gives: each `return`'s value, and none of a function's in it. */

@@ -273,6 +273,8 @@ export class Boat extends Simulated {
 ```
 
 - The match keeps fields. A getter is worked out each time it's read, so `@onChanged` watches the field it reads.
+- One that only gives a field's list, `Map` or object is that field: with `get items() { return this.#items; }`,
+  `this.items.push(3)` changes `#items`.
 - The page reads a getter as it reads a field: `boat.sinking`. One that changes the match, or uses what only the match has,
   is refused there (`PTS0007`, or `PWB0015` as it runs), and so is setting one: the page [sends a command](commands.md).
 - Set one on a line of its own: `a = boat.hull = 5` is refused (`PTS0002`).
@@ -663,9 +665,42 @@ export class Weather extends Simulated {
 }
 ```
 
-Use `Math.PI` directly in simulated methods. To share a module-level constant with the page,
-write a literal such as `const TAU = 6.2831853;`. A module-level `const TAU = Math.PI * 2;`
-is computed on the page and reading it from the match gives `PTS0003`.
+### Constants outside the class
+
+Simulated code reads a constant from the top of a file, or one it imports, as TypeScript does:
+
+```ts web file=waves.ts
+import { Events, Match, on, simulate, Simulated, type i32 } from "@purrnet/cheetah";
+
+const TURN = Math.PI * 2;
+const RULES = { lives: 3, gem: { value: 5, sizes: [1, 1.5, 2] } };
+const WAVES = [{ count: 3, name: "scouts" }, { count: 8, name: "raiders" }];
+
+export class Waves extends Simulated {
+    wave: i32 = 0;
+    left: i32 = RULES.lives;
+    angle = 0;
+    banner = "";
+
+    @on(Events.Started) static start() { Waves.spawn(); }
+
+    @simulate next() {
+        this.angle = (this.angle + Match.deltaTime) % TURN;
+        this.banner = `${WAVES[this.wave]!.name}, ${RULES.gem.sizes[this.wave]}`;
+    }
+}
+```
+
+It can be a number, a text or a boolean worked out of other constants, a vector, an enum's member, or an
+object or a list of those. The objects of a list have the same fields, so that the match can read it by a changing place.
+
+- An object can be read by a key that changes too: `STATS[this.kind]`, of `const STATS = { rat: { hp: 3 }, orc: { hp: 9 } }`.
+- What the page works out, like `const WIDTH = window.innerWidth;`, gives `PTS0003`. So does a constant that any
+  line changes: a value that changes belongs in a field or a static field. The page can still change what the match doesn't
+  read: `SETTINGS.volume` where the match reads only `SETTINGS.speed`.
+- What the match reads can't change on the page either. Where a library tries, that line throws an error as it runs.
+- A field can start at one, `current = WAVES[0]!`, and a method can return one, as long as nothing changes it. To
+  change it, copy it: `{ ...WAVES[0]! }`.
 
 Instance and static helpers called from simulated code can loop over `Enemy.findAll()`.
 Count in the loop if you need the total. Keep `await` outside the loop. A match-wide event
@@ -907,6 +942,28 @@ does as it goes belongs in the method that hears it destroyed ([When it is made,
 A method of a member component's is called through it, `Health->Heal(1)`.
 :::
 
+:::web
+A helper can sit inside the method that uses it, and reads that method's variables:
+
+```ts web file=purse.ts
+import { Simulated, simulate, type i32 } from "@purrnet/cheetah";
+
+export class Purse extends Simulated {
+    gold: i32 = 10;
+    prices: i32[] = [3, 2, 9];
+
+    @simulate shop() {
+        const most = 5;
+        const cheap = (price: i32) => price <= most && price <= this.gold;
+        const buy = (price: i32) => { this.gold -= price; };
+        this.prices.filter(cheap).forEach(buy);
+    }
+}
+```
+
+It can't set those variables: have it return the new value, `sum = add(sum, 1)`.
+:::
+
 :::unity godot-csharp
 A helper can sit inside the method that uses it. It may use the class's fields and change the method's locals:
 
@@ -1016,6 +1073,7 @@ A HUD, or any other plain C#, reads them as the match has them now. The one thin
   Use `ZoneKind` for a helper that takes or returns a zone. Where the signature says `int`, pass or return
   `int(ZoneKind.REPAIR)` to use its number.
 - Other simulated nodes, `SimulatedIdentity` for one of any script.
+- A `Resource` class of yours (see [Read-only data assets](scriptable-objects.md)).
 - Data classes: a `class Slot:` written in a simulated script (see [Collections](collections.md)), with its functions
   (see [Logic that several scripts share](modules.md)).
 - Typed arrays (`Array[Player]`), `Packed*Array`s and typed dictionaries (`Dictionary[String, int]`) of those (see
@@ -1045,6 +1103,7 @@ A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.
   `Transform.Basis * direction`. `Quaternion * direction` turns it without the node's scale. A whole `Basis`
   or `Transform` can't be kept in a variable (PCS0510): keep `Quaternion` and `Position`.
 - `PlayerID` (see [Spawning](spawning.md)), and another simulated node, `SimulatedIdentity` for one of any script.
+- A `Resource` class of yours (see [Read-only data assets](scriptable-objects.md)).
 - `List<T>`, arrays, `Dictionary<K, V>` and `HashSet<T>` of those (see [Collections](collections.md)), and LINQ over
   them ([LINQ](linq.md)).
 - Your own structs, kept as values, with their methods (see [Logic that several scripts share](modules.md)).
@@ -1055,7 +1114,8 @@ A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.
 :::
 
 :::web
-- `number` (a 32-bit float), `i32` for whole numbers, `boolean`, `string` (see [Text](text.md)) and `const enum`s.
+- `number` (a 32-bit float), `i32` for whole numbers, `boolean`, `string` (see [Text](text.md)) and enums.
+- A type that says which values there are: `"idle" | "run"` and `keyof typeof SPEEDS` are a `string`, `-1 | 0 | 1` is an `i32`.
 - `Vec2`, `Vec3` and `Quat`, which never change in place: each method gives a new one.
 - `PlayerID`, and another simulated object (`Enemy | null`, or `Simulated | null` for one of any script).
 - `T[]`, `Map<K, V>` and `Set<T>` of those (see [Collections](collections.md)).

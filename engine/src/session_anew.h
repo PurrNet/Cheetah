@@ -24,6 +24,7 @@ struct anew {
     void **worlds;
     anew_heard *heard;
     uint32_t *sent;    // arrivals.sent
+    bool *pulled;      // arrivals.pulled
     // purr_client's, by their names there
     uint32_t ahead, far_from, far_carry, far_since, let_go, input_guessed;
     purr_player_set near_players;
@@ -52,6 +53,7 @@ static void anew_free(purr_client *c)
     free(b->worlds);
     free(b->heard);
     free(b->sent);
+    free(b->pulled);
     free(b);
     c->anew = NULL;
 }
@@ -86,7 +88,16 @@ static void anew_turn(purr_client *c)
     ANEW_SWAP(c->input_guessed, b->input_guessed);
     ANEW_SWAP(c->near_players, b->near_players);
     if (c->early) c->early->run ^= 1u;
-    if (c->arrivals) ANEW_SWAP(c->arrivals->sent, b->sent);
+    if (c->arrivals) {
+        ANEW_SWAP(c->arrivals->sent, b->sent);
+        ANEW_SWAP(c->arrivals->pulled, b->pulled);
+    }
+}
+
+// The last confirmed tick's world, whichever the client's predicted ticks are now
+static const void *confirmed_world(const purr_client *c)
+{
+    return anew_turned(c) ? c->anew->worlds[c->verified % c->anew->ring] : world_at(c, c->verified);
 }
 
 // Whether running the predicted ticks again is more than an update may lose. A few an update are more of them in all, as the
@@ -125,9 +136,11 @@ static void anew_start(purr_client *c)
     b->near_players = (purr_player_set){0};
     g->copy_world(b->worlds[c->verified % c->ring], world_at(c, c->verified));
     if (c->arrivals) {
-        const size_t sent = c->arrivals->sent_room * sizeof *b->sent;
-        if (!b->sent) b->sent = purr_alloc(sent);
-        memcpy(b->sent, c->arrivals->sent, sent);
+        const uint32_t room = c->arrivals->sent_room;
+        if (!b->sent) b->sent = purr_alloc(room * sizeof *b->sent);
+        if (!b->pulled) b->pulled = purr_alloc(room * sizeof *b->pulled);
+        memcpy(b->sent, c->arrivals->sent, room * sizeof *b->sent);
+        memcpy(b->pulled, c->arrivals->pulled, room * sizeof *b->pulled);
     }
     if (c->early) c->early->from[c->early->run ^ 1u] = UINT32_MAX;
 }
@@ -217,6 +230,7 @@ static void anew_go_on(purr_client *c, const uint32_t ran)
     c->rerunning = c->desc.now_ns != NULL;
     c->rerun_tick = 1u; // What a rollback's first tick costs is another thing
     c->rerun_at = c->now;
+    ghosts_timed(c);
     anew_turn(c);
     if (c->ahead > to) c->ahead = to; // The clock went back
     // What came of the others' inputs since, and who's back within the guess, has ticks run again here too (keep_guessing)

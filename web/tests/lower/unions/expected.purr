@@ -1,0 +1,182 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "unions";
+    rightHanded = true;
+}
+
+scene Main { }
+
+input Keys
+{
+    int turn;
+    Walk walk;
+
+    Sample(Devices devices)
+    {
+        turn = devices.keyboard.a.pressed ? -1 : 0;
+    }
+}
+
+component Runner
+{
+    string mode = "idle";
+    string kind = "rat";
+    string side = "left";
+    int turn;
+    float half = 1.0;
+    int seed = 3;
+    Walk walk = Walk.Slow;
+    string? last;
+    string? best;
+    Spot? found;
+    List<Entity<Runner>> group;
+    string key = "orc";
+    List<string> modes;
+    Map<string, int> count;
+    Set<string> seen;
+    int hp = 1;
+    float speed;
+    string name;
+}
+
+event(EarlySpawned) Runner_start(with Main)
+{
+    Spawn(Runner { mode = "run", kind = "orc" }, Transform);
+}
+
+command(string kind, string side) Runner_become(mut Runner purrSelf, PlayerID sender)
+{
+    purrSelf.kind = kind;
+    purrSelf.side = side;
+}
+
+[Tick]
+system Runner_tick(Keys input, mut Runner purrSelf)
+{
+    purrSelf.turn = input.turn;
+    purrSelf.mode = Runner_next(purrSelf.mode);
+    Send(PurrShown_Runner_c0 { self = this, line = 0, a0 = purrSelf.mode });
+    purrSelf.hp = purrConst_STATS_by(purrSelf.kind).hp + ((purrConst_PRICES_find(purrSelf.hp) ?? 0));
+    purrSelf.speed = purrConst_SPEEDS_by(purrSelf.key) * ((purrConst_DAMAGE_find(purrSelf.kind, Runner_other()) ?? 1.0)) + purrConst_STATS_by(purrSelf.kind).gaps.count;
+    purrSelf.name = purrConst_NAMES_by(purrSelf.walk);
+    purrSelf.turn = purrConst_CONFIG_turns_by(purrSelf.side == "left" ? "left" : "right");
+    purrSelf.seed += purrConst_STATS_by(purrSelf.kind).hp;
+    Stat stat = purrConst_STATS_by(Runner_other());
+    var at = stat.at;
+    if (at != null)
+    {
+        purrSelf.speed += at!.y;
+    }
+    purrSelf.found = Spot { kind = purrSelf.kind, mode = "run", turn = -1 };
+    purrSelf.count[purrSelf.kind] = 1;
+    purrSelf.seen.Add(purrSelf.side);
+    purrSelf.modes.Add(purrSelf.mode);
+    purrSelf.best = purrSelf.modes.Contains("run") ? "rat" : null;
+    string mode = purrSelf.mode;
+    Send(PurrShown_Runner_0 { self = this, line = 0, a0 = mode });
+}
+
+string Runner_other() given (Runner purrSelf)
+{
+    return purrSelf.kind == "rat" ? "orc" : "rat";
+}
+
+string Runner_next(string mode)
+{
+    string purrOf1 = mode;
+    switch (purrOf1 == "idle" ? 0 : purrOf1 == "run" ? 1 : -1)
+    {
+        case 0:
+            return "run";
+        case 1:
+            return "idle";
+    }
+    return "";
+}
+
+/// Runner's View(() => ...) in tick: sent at its line, heard by the page
+[Shown]
+event PurrShown_Runner_0
+{
+    Entity self;
+    int line;
+    string a0;
+}
+
+/// Runner's @viewCall say: sent where simulated code calls it, played by the page
+[Shown]
+event PurrShown_Runner_c0
+{
+    Entity self;
+    int line;
+    string a0;
+}
+
+int purrConst_CONFIG_turns_by(string k0)
+{
+    if (k0 == "left") return -1;
+    if (k0 == "right") return 1;
+    return 0;
+}
+
+float? purrConst_DAMAGE_find(string k0, string k1)
+{
+    if (k0 == "rat") if (k1 == "orc") return 0.5;
+    if (k0 == "orc")
+    {
+        if (k1 == "rat") return 2.0;
+        if (k1 == "orc") return 1.0;
+    }
+    return null;
+}
+
+string purrConst_NAMES_by(Walk k0)
+{
+    if (k0 == Walk.Slow) return "slow";
+    if (k0 == Walk.Fast) return "fast";
+    return "";
+}
+
+int? purrConst_PRICES_find(int k0)
+{
+    if (k0 == 1) return 10;
+    if (k0 == 2) return 25;
+    return null;
+}
+
+float purrConst_SPEEDS_by(string k0)
+{
+    if (k0 == "rat") return 1.5;
+    if (k0 == "orc") return 3.0;
+    return 0.0;
+}
+
+Stat purrConst_STATS_by(string k0)
+{
+    if (k0 == "rat") return Stat { hp = 1, name = "Rat", gaps = [1.0] };
+    if (k0 == "orc") return Stat { hp = 2, name = "Orc", at = float3(0.0, 1.0, 0.0) };
+    return default;
+}
+
+enum Walk
+{
+    Slow = 0,
+    Fast = 1
+}
+
+struct Spot
+{
+    string kind;
+    string? mode;
+    int turn;
+}
+
+struct Stat
+{
+    int hp;
+    string name;
+    List<float> gaps;
+    float3? at;
+}

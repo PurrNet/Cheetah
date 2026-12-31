@@ -1421,8 +1421,8 @@ are null where this machine shows none or can't say which collider.
 :::godot
 A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)` by `#@on(body_entered)`
 and `#@on(body_exited)`, as in 3D: once for each other body, however many shapes the two have. An `Area2D` with no
-script is in the match only where a simulated field is set to it; a simulated one's **Monitoring** and **Monitorable**
-are off in Godot, which the match does the work of.
+script is in the match only where a simulated field is set to it. Its **Monitoring** works as in 3D, and **Monitorable**
+does nothing, as no area hears another.
 :::
 
 :::godot-csharp
@@ -1430,8 +1430,8 @@ A body or an area hears `[On<Events.Touched2D>]` and `[On<Events.Parted2D>]`: `t
 `Node2D`), `t.Trigger` whether an area's. Each comes once for each other node, however many shapes the two have, as in
 3D. `[On<Events.Hit2D>]` is for two bodies that meet faster than 100 pixels a second, as in 3D: `h.Other`, `h.Point`,
 `h.Speed`, and `h.Normal`, which in 2D is the way from this body to the other. An `Area2D` with no script is in the
-match only where a simulated field is set to it; a simulated one's **Monitoring** and **Monitorable** are off in Godot,
-which the match does the work of.
+match only where a simulated field is set to it. Its **Monitoring** works as in 3D, and **Monitorable** does nothing, as
+no area hears another.
 :::
 
 :::web
@@ -1496,6 +1496,61 @@ refused (PGD0093), as are `move_and_slide()` and the others on another class, an
 rectangle, circle or capsule. **Constant Speed**, **Block On Wall**, **Slide On Ceiling**, **Wall Min Slide Angle** (but in
 Floating) and the platforms' **Floor** and **Wall Layers** do nothing in the match; the build warns where one isn't Godot's
 default (PGD0092).
+:::
+
+:::unity
+## A character
+
+Add a **Purr Character Controller 2D** to an object with a Collider2D. Set its Purr Rigidbody 2D's **Body Type** to
+Kinematic, and call `SimpleMove` each tick with how fast it runs along the ground:
+
+```csharp unity file=Runner2D.cs
+public class Runner2D : SimulatedIdentity
+{
+    public float topSpeed = 14, acceleration = 20, jump = 8;
+
+    [Simulate]
+    void Run(PurrCharacterController2D controller)
+    {
+        float wanted = Input.GetAxisRaw("Horizontal") * topSpeed;
+        float speed = Mathf.MoveTowards(controller.groundSpeed, wanted, acceleration * Match.deltaTime);
+        if (Input.GetButtonDown("Jump") && controller.isGrounded)
+            controller.velocity += controller.groundNormal * jump;
+        controller.SimpleMove(speed);
+    }
+}
+```
+
+It follows slopes and stops at walls. Run fast enough and it goes up walls and around loops. Off the ground it falls, and
+`SimpleMove` steers it left and right. A tick that doesn't call `SimpleMove` leaves it where it is.
+
+| Setting | What it does |
+|---|---|
+| **Slope Limit** | The steepest ground it stands on, and the sharpest corner it runs over. A sharper one sends it into the air |
+| **Stick Speed** | How fast it has to run to stay on steeper ground, like a loop. Slower, it falls off |
+| **Gravity Scale** | How much gravity pulls it in the air |
+| **Layer Mask** | The layers it walks on and is stopped by |
+
+Code reads and sets each of them, and `velocity`. `isGrounded`, `groundNormal` and `groundSpeed` say how the last tick left
+it. Its object turns with the ground. To keep it upright, turn on **Freeze Rotation** on its Purr Rigidbody 2D.
+
+A loop crosses itself, so put its two halves on two layers and switch **Layer Mask** at the top, with a trigger there. Let the halves overlap a little at the top:
+
+```csharp unity file=LoopTop.cs
+public class LoopTop : SimulatedIdentity
+{
+    public LayerMask leaving;
+
+    [On<Events.Touched2D>]
+    void OnTriggerEnter2D(Collider2D other)
+    {
+        if (other.TryGetComponent(out PurrCharacterController2D controller))
+            controller.layerMask = leaving;
+    }
+}
+```
+
+It doesn't push the bodies it runs into, and a moving platform doesn't carry it.
 :::
 
 ## Hitting what a player saw

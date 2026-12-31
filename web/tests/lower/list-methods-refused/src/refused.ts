@@ -2,7 +2,7 @@ import { simulate, Simulated, type i32 } from "@purrnet/cheetah";
 
 type Slot = { id: i32; weight: number };
 
-const isBig = (n: number) => n > 5;
+let isBig = (n: number) => n > 5;
 
 export class Squad extends Simulated {
     scores: i32[] = [];
@@ -17,7 +17,7 @@ export class Squad extends Simulated {
         const a = this.scores.filter(isBig); // expect: PTS0002 includes: Write filter's function where it's given: filter(x => isBig(x))
         const b = this.scores.some(this.big); // expect: PTS0002 includes: some(x => this.big(x))
         const d = this.scores.map((s, i, all) => all.length); // expect: PTS0002 includes: Name the list itself instead
-        const e = this.scores.map(s => [s]); // expect: PTS0001
+        const e = this.scores.map(s => [s]); // expect: PTS0002
         const f = this.slots.map(s => s); // expect: PTS0002 includes: Say the copy with { ...s }
 
         // The list's own struct: read or changed where it is, or a copy written as one
@@ -36,9 +36,29 @@ export class Squad extends Simulated {
         this.scores.push(...ids); // (which has no type)
         this.slots.some(s => { s.weight = 1; return false; }); // expect: PTS0002 includes: s can't be changed
 
+        // A list with no type, a part of one, and one as text
+        const none = []; // expect: PTS0001 includes: Give this list a type, like const none: i32[] = [];
+        const grid = [[0, 1], [1, 0]]; // expect: PTS0001 includes: Nested lists aren't supported
+        const own = [0, 0];
+        own[0] = this.best.weight;
+        this.scores[0] = own[0]; // expect: PTS0005 includes: own[0] may be a fraction
+        const late = this.slots.slice(1);
+        late[0]!.weight = 1; // expect: PTS0002 includes: so changing it wouldn't change this.slots
+        this.scores = this.scores.slice(this.best.weight); // expect: PTS0005 includes: this.best.weight may be a fraction
+        const text = this.slots.join(); // expect: PTS0002 includes: join can't write a list of Slots as text. Loop over this.slots and add the text of each.
+
         // One that may not be there, and a fraction where a whole number goes
         const found: i32 = this.scores.find(s => s > 1); // expect: PTS0010
         const halves: i32[] = this.scores.map(s => s * 0.5); // expect: PTS0005
         this.scores.forEach(this.big); // expect: PTS0002 includes: Use indexing or a for...of loop
+
+        // What a `set`, an `add` or a method gives, used where it's written
+        this.names.set("a", 1).set("b", 2); // expect: PTS0002 includes: Put each on a line of its own: this.names.set("a", 1); this.names.set("b", 2);
+        this.seen.add(1).add(2).add(3); // expect: PTS0002 includes: this.seen.add(1); this.seen.add(2); this.seen.add(3);
+        const made = new Map<string, i32>().set("c", 3); // expect: PTS0002 includes: Put const made = new Map<string, i32>(); made.set("c", 3); on its own line
+        Squad.all().push({ id: 2, weight: 1 }); // expect: PTS0002 includes: Keep what Squad.all() gives in a variable first
     }
+
+    names = new Map<string, i32>();
+    static all(): Slot[] { return [{ id: 1, weight: 2 }]; }
 }

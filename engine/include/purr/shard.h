@@ -281,6 +281,14 @@ typedef struct purr_shard_game {
     void (*taken)(const void *world, void (*each)(void *context, uint32_t shard, uint32_t number), void *context);
     // Through which number it has sent messages of its own.
     uint32_t (*sent)(const void *world);
+    // All held ghosts, including children. The coordinator's ghosts() visits only roots.
+    void (*held)(const void *world, void (*each)(void *, purr_entity, int32_t), void *context);
+    // A held ghost and its owner: -1 when unavailable, 0 if equal, 1 if different. Copy only when 'to' is set.
+    int (*pull)(void *to, const void *here, const void *home, purr_entity e, uint32_t source);
+    // Compare the predicted endpoint with the hash already computed by the confirmed tick, when predicting all rows.
+    uint64_t (*predicted_hash)(const void *world);
+    // A handover in a tick with a fixed range: classify just what came across.
+    void (*tag_arrivals)(void *world, const void *previous, purr_player_id player, purr_player_set *near);
 } purr_shard_game;
 
 

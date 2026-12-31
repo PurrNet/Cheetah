@@ -1873,4 +1873,6 @@ void purr_shard_coordinator_set_match(purr_shard_coordinator *c, const uint32_t 
     // The map says where each region's shard is, for machines watching an
     // area: sent again at the next step, once for all that changed
     if (c->shards[shard].used && c->shards[shard].region) c->map_due = true;
+    // A route told before then names it with the match it had: every route told again
+    for (uint32_t p = 0; p < c->player_count; p++) c->players[p].route = 0;
 }

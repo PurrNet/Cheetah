@@ -18,7 +18,9 @@ settings
 #if OWNED
     prediction = Prediction.Owned;
 #else
+#if !ALL
     predictionRange = 20;
+#endif
 #endif
 }
 

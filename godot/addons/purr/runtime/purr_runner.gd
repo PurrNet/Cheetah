@@ -127,6 +127,7 @@ var _animators := preload("res://addons/purr/runtime/animator_shown.gd").new(sel
 ## ...and a PurrNavigationAgent3D
 var _agents := preload("res://addons/purr/runtime/agent_shown.gd").new(self)
 var _tiles := preload("res://addons/purr/runtime/tiles_shown.gd").new(self)
+var _resources := preload("res://addons/purr/runtime/resources_shown.gd").new(self)
 ## The packets of Session.send_packet and Session.subscribe, GDScript's and C#'s
 var _packets := preload("res://addons/purr/runtime/purr_packets.gd").new(self)
 var _guest_frame_us := -1
@@ -511,6 +512,7 @@ var _parents: Array[int] = []
 var _index := {}
 ## The scenes simulated code instantiates, by GodotScene.scene: {path, class, packed, parts (the nodes under its root
 ## the match has, by Godot.ScenePart.node: {path, class, parent}), components ([{path, class, part_node}])}
+var _finds_scenes := false   # The build looked for the scenes code may make (godot.json's `finds`)
 var _scenes: Array = []
 ## Main scene SimulatedComponent children, keyed by parent _nodes index: [{node: Node, class: String}]
 var _node_components := {}
@@ -731,14 +733,14 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_index_level(scene, data)
 	if changing_level:
 		_index_survivors(old_classes, old_parents, old_components)
+	_finds_scenes = data.get("finds", false)
 	for s in data.get("scenes", []):
-		var packed := load(s.path) as PackedScene if ResourceLoader.exists(s.path) else null
-		if packed == null:
-			push_error("Purr: can't load %s. Build the game again after moving or renaming a scene." % s.path)
 		_scenes.append({
 			"path": s.path,
 			"class": s["class"],
-			"packed": packed,
+			"packed": null if s.get("found", false) else _load_scene(s.path),
+			"of": s.get("of", []),
+			"late": s.get("scripts", []) if s.get("found", false) else null,
 			"parts": s.get("parts", []),
 			"components": s.get("components", []),
 		})
@@ -772,6 +774,7 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_data.write = _write_field
 	_data.key = _convert_val
 	_data.component = _component_of
+	_data.resource = _resource_of
 	_data.read(data.get("data", {}))
 	for event: String in _shared_heard:
 		if not _system_signals.has(event):
@@ -785,6 +788,8 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_pixels = float(data.get("pixels", 0))
 	_load_screen(data.get("screen", {}))
 	_tiles.next_build(data)
+	_resources.next_build(data.get("rows", {}))
+	_lose_csharp_types()   # (which has the last build's Resources)
 	_load_actions(data.get("actions", {}))
 	_collect_watched_classes()
 
@@ -1261,6 +1266,9 @@ func _collect_watched_classes() -> void:
 				var ccls: String = str(comp.get("class", ""))
 				if ccls != "":
 					_watched_set[ccls] = true
+		if s.get("late") != null:   # not loaded yet
+			for path: String in s.late:
+				_add_script_chain(load(path) as Script)
 		var packed: PackedScene = s.get("packed")
 		if packed != null:
 			var st := packed.get_state()
@@ -1270,6 +1278,42 @@ func _collect_watched_classes() -> void:
 						var sc = st.get_node_property_value(ni, pi)
 						if sc is Script:
 							_add_script_chain(sc as Script)
+
+
+func _load_scene(path: String) -> PackedScene:
+	var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
+	if packed == null:
+		push_error("Purr: can't load %s. Build the game again after moving or renaming a scene." % path)
+	return packed
+
+
+# The project's Resource that the match has as row `number` of `type`, for C#'s views
+func _resource_of(type: String, number: int) -> Resource:
+	return _resources.shown(type, number)
+
+
+# What Simulated.scenes, and C#'s Match.Scenes, give this machine's code. `cls` is the class's name in the match
+func _scenes_of(cls: String) -> Array[PackedScene]:
+	var out: Array[PackedScene] = []
+	if not _finds_scenes:
+		push_error("Simulated.scenes (Match.Scenes in C#): the build looks for the project's scenes only where simulated code calls it or loads a scene by a path worked out as the game runs. Call it in simulated code too.")
+		return out
+	var its := range(_scenes.size()).filter(func(i: int) -> bool: return cls in _scenes[i].get("of", []))
+	its.sort_custom(func(a: int, b: int) -> bool: return _scenes[a].path < _scenes[b].path)
+	for i: int in its:
+		var packed := _packed(i)
+		if packed != null:
+			out.append(packed)
+	return out
+
+
+# A scene code makes. One that it names only by a path worked out as the game runs is loaded the first time it's asked for
+func _packed(scene_id: int) -> PackedScene:
+	var s: Dictionary = _scenes[scene_id]
+	if s.get("late") != null:
+		s.late = null
+		s.packed = _load_scene(s.path)
+	return s.packed
 
 
 func _add_script_chain(script: Script) -> void:
@@ -2161,7 +2205,7 @@ func _hide_unbound() -> void:
 # A part of a scene code made, freed alone: from another copy of its scene
 func _make_part(root_slot: int, scene_id: int, part: int) -> Node:
 	var parts: Array = _scenes[scene_id].parts
-	var packed: PackedScene = _scenes[scene_id].packed
+	var packed := _packed(scene_id)
 	var root: Node = _slot_node[root_slot]
 	if packed == null:
 		return null
@@ -2188,7 +2232,7 @@ func _make_part(root_slot: int, scene_id: int, part: int) -> Node:
 # parts under it, which come by themselves
 func _make_alone(scene_id: int, part: int) -> Node:
 	var parts: Array = _scenes[scene_id].parts
-	var packed: PackedScene = _scenes[scene_id].packed
+	var packed := _packed(scene_id)
 	if packed == null or _scene_root == null:
 		return null
 	var path: String = parts[part].path
@@ -2441,8 +2485,8 @@ func _apply_step(step: Array) -> void:
 				var existing = _slot_node[s]
 				if existing != null and is_instance_valid(existing):
 					node = existing
-				elif _scenes[scene_id].packed != null and _scene_root != null:
-					node = _scenes[scene_id].packed.instantiate()
+				elif _scene_root != null and _packed(scene_id) != null:
+					node = _packed(scene_id).instantiate()
 					_drop_parts(node, scene_id, parts_came.get(s, {}), late)
 					_freeze_bodies(node)
 					_scene_root.add_child(node)
@@ -4079,7 +4123,10 @@ func command_raw(cmd_name: String, birth: int, lineage: int, values: Array = [])
 	if simulation == null or schema == null:
 		push_error("Purr: can't send `%s`. The game isn't running: %s" % [cmd_name, error if error != "" else "it hasn't started yet"])
 		return false
-	if not simulation.send_command(cmd_name, birth, lineage, values):
+	var sent: Variant = _resources.sent(schema.type_at(schema.type_named(cmd_name)).get("fields", []), values) if _resources.any() else values
+	if sent == null:
+		return false
+	if not simulation.send_command(cmd_name, birth, lineage, sent):
 		push_error(simulation.last_error())
 		return false
 	return true
@@ -4176,7 +4223,10 @@ func _give_input(input_name: String) -> bool:
 		_no_movement(input_name, _given_inputs[input_name])
 		if waited != null:
 			_no_movement(input_name, waited)
-	var became: int = simulation.set_input(input_name, _given_inputs[input_name])
+	var given: Dictionary = _given_inputs[input_name]
+	if _resources.any():
+		given = _resources.sent_named(schema.type_at(schema.input_named(input_name)).get("fields", []), given)
+	var became: int = simulation.set_input(input_name, given)
 	if became == 1:
 		_inputs_wait[input_name] = waited
 		return true
@@ -4234,7 +4284,13 @@ func _send(cmd_name: String, to: Dictionary, values: Array, cls: String, method:
 		if enc is Dictionary and enc.has("_purr_err"):
 			return false
 		encoded_values[i] = enc
-	encoded_values = schema.with_nobody(schema.type_at(schema.type_named(cmd_name)), encoded_values)
+	var type := schema.type_at(schema.type_named(cmd_name))
+	if _resources.any():
+		var sent: Variant = _resources.sent(type.get("fields", []), encoded_values)
+		if sent == null:
+			return false
+		encoded_values = sent
+	encoded_values = schema.with_nobody(type, encoded_values)
 	if not simulation.send_command(cmd_name, to.birth, to.lineage, encoded_values):
 		push_error(simulation.last_error())
 		return false
@@ -4265,6 +4321,8 @@ func _encode_cmd_val(v, cls: String, method: StringName):
 				return item
 			out[j] = item
 		return out
+	if v is Resource:   # (its row's number, as _send has the command's fields for)
+		return v
 	if v is RefCounted and v.get_script() is GDScript:   # an object of a .purr struct, or of a data class
 		var fields := {}
 		for p: Dictionary in v.get_script().get_script_property_list():
@@ -4574,6 +4632,23 @@ func _renumber() -> void:
 			if place >= 0:
 				parts.append_array([was * PART_SCENE + i, to * PART_SCENE + place])
 	simulation._renumber(scenes, parts)
+
+
+# A packet the game sends once this frame's datagrams went goes at the frame's end, not with the next one's. (A step that
+# runs beside the frame has them until it ends)
+var _flushes := false
+
+
+func _flush_soon() -> void:
+	if _network and not _flushes:
+		_flushes = true
+		_flush.call_deferred()
+
+
+func _flush() -> void:
+	_flushes = false
+	if _network and not _stepping and simulation != null and simulation.is_running():
+		_network.flush(simulation)
 
 
 # What a frame left is taken and shown

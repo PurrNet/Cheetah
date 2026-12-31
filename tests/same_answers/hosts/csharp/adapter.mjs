@@ -217,7 +217,7 @@ export function csharp(options, { engine, print, nodes }) {
         if (built.status !== 0 || !existsSync(lowerer)) throw Error(`compiler/csharp/Cli doesn't build:\n${built.said.slice(-3000)}`);
     }
 
-    const makes = c => nodes !== undefined && /\bclass ItCrate\b/.test(c.source); // ...nodes of the two scenes it has
+    const makes = c => nodes !== undefined && c.source.includes(`"res://ItOne.tscn"`); // ...nodes of the two scenes it has
     const spelled = engine === "godot" ? godotSpelled : text => text;
     const plain = join(options.work, "plain"), game = join(options.work, "game"), src = join(options.work, "src");
     const fresh = folder => {

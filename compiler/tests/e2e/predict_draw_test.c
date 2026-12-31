@@ -368,6 +368,20 @@ PURR_TEST(draw_hidden)
 #endif
 
 #ifdef DRAW_shards
+PURR_TEST(draw_shard_guards)
+{
+    purr_local_init(&local);
+    purr_world_init(&q, 1.0f / 60.0f);
+    purr_world_tick(&q);
+    purr_world_copy(&p, &q);
+    purr_game_api.predict_far(&p, purr_player_from_index(0), NULL);
+    PURR_REQUIRE(same());
+    // The shard runtime reads this even when no system takes it as a parameter.
+    q.purr_shard_state.into++;
+    PURR_CHECK(!same());
+    finish();
+}
+
 PURR_TEST(draw_away)
 {
     purr_local_init(&local);
@@ -441,6 +455,8 @@ PURR_TEST(draw_owner)
     purr_set_Owner(&q, other, (Owner){.player = me});
     purr_frame(&p, NULL, 1, &q, &prev, 0.25f, &local, &views);
     PURR_CHECK(local.Drawn.claimed == 9);
+    purr_game_api.hash_world(&p); // As a session does with each confirmed tick: a packet keeps parts by its pages' hashes
+    purr_game_api.hash_world(&q);
     purr_game_embed.view(&p, NULL, 1, &local, 0, &packet);
     uint32_t flags = 0;
     bool found = false;
@@ -451,5 +467,13 @@ PURR_TEST(draw_owner)
         }
     }
     PURR_CHECK(found && (flags & 3u) == 3u);
+    // Given away in a confirmed tick, and nothing else changed: the next packet can't keep the last one's entities
+    purr_set_Owner(&q, other, (Owner){.player = purr_player_from_index(1)});
+    purr_game_api.hash_world(&q);
+    purr_game_embed.view(&p, NULL, 1, &local, 0, &packet);
+    found = false;
+    for (uint32_t i = 0; !found && i < purr_entity_slots_used(&q.entities); i++)
+        found = purr_entity_equal(other, purr_packet_entity(packet.bytes, packet.size, i, &flags));
+    PURR_CHECK(found && (flags & 3u) == 2u);
     finish();
 }
