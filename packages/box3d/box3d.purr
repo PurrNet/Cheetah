@@ -10,7 +10,7 @@
 // body to move writes its component.
 
 // How fast bodies may spin: a limit of the world's, which an engine's bake writes, and one of a body's own
-#if PACKAGE_NAMED_engineOwnSpinLimit || PACKAGE_NAMED_LimitLaterSpins
+#if PACKAGE_NAMED_engineOwnSpinLimit
 #define OWN_SPINS
 #endif
 #if OWN_SPINS || PACKAGE_NAMED_engineSpinLimit || PACKAGE_NAMED_SpinLimitOf
@@ -459,14 +459,6 @@ singleton Physics
         if (body.engineOwnSpinLimit >= 0) return body.engineOwnSpinLimit;
 #endif
         return engineSpinLimit;
-    }
-#endif
-#if PACKAGE_NAMED_LimitLaterSpins
-    // Sets the world's for the bodies made from here on: the ones there are keep what they were made with (KeepSpinLimit), as
-    // Unity's do of Physics.defaultMaxAngularSpeed
-    void LimitLaterSpins(float limit)
-    {
-        engineSpinLimit = Math.Abs(limit);
     }
 #endif
 
@@ -1661,14 +1653,6 @@ float SpinLimit(Physics physics)
 [Stage(PhysicsStages.Step, 19)]
 [NativeName("b3t_limit_spins")]
 extern system LimitSpins(Body body, mut Physics physics);
-#endif
-
-#if PACKAGE_NAMED_LimitLaterSpins
-// The world's limit as a body is made is its own from then on, where code can set another for the ones after it
-event(EarlySpawned) KeepSpinLimit(mut Body body, Physics physics)
-{
-    if (!(body.engineOwnSpinLimit >= 0)) body.engineOwnSpinLimit = physics.engineSpinLimit;
-}
 #endif
 
 [Stage(PhysicsStages.Step, 20)]

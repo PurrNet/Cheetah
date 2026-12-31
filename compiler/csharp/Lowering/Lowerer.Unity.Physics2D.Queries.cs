@@ -187,9 +187,11 @@ namespace PurrNet.Cheetah.CSharp
             if (code == null || !(model.GetSymbolInfo(Strip(a.Left)).Symbol is IPropertySymbol { Name: "maxRotationSpeed" } property) || !IsUnityPhysics2D(property.ContainingType)
                 || !a.IsKind(SyntaxKind.SimpleAssignmentExpression) && CompoundOperator(a) == null)
                 return null;
-            string limit = code.Physics2DName + ".engineTurnLimit", value = Expression(a.Right);
-            return limit + " = Math.Max(0.0001, " + (CompoundOperator(a) is string worked ? limit + " " + worked + " (" + value + ")" : value) + ")";
+            string value = Expression(a.Right);
+            return SetTurn2D(CompoundOperator(a) is string worked ? code.Physics2DName + ".engineTurnLimit " + worked + " (" + value + ")" : value);
         }
+
+        string SetTurn2D(string value) => code.Physics2DName + ".engineTurnLimit = Math.Max(0.0001, " + value + ")";
 
         const string Unitys2DSolver = "isn't supported in simulated physics. Remove this line.";
         const string Projects2DQueries = "isn't supported in simulated code.";

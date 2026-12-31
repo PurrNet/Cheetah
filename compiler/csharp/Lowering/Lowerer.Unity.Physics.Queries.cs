@@ -109,7 +109,14 @@ namespace PurrNet.Cheetah.CSharp
             if (symbol is IMethodSymbol method && PhysicsQueries.Contains(method.Name))
                 Raise(ref f.Physics, Access.Read);
             else if (symbol is IPropertySymbol property && PhysicsSettings.ContainsKey(property.Name))
+            {
                 Raise(ref f.Physics, IsWritten(node) ? Access.Write : Access.Read);
+                if (IsSpinDefault(property) && IsWritten(node))
+                {
+                    Raise(ref f.World, Access.Write);
+                    SpinDefaultBodies(f);
+                }
+            }
             return true;
         }
 
@@ -488,29 +495,79 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // `Physics.defaultMaxAngularSpeed = value`, `*= 2`: what the bodies made from here on may spin at, as in Unity, where the
-        // ones there are keep theirs (Box3D.Physics.LimitLaterSpins). Null for any other assignment
+        // ones there are keep theirs. Null for any other assignment
         string SpinDefaultAssignment(AssignmentExpressionSyntax a)
         {
-            if (code == null || !(model.GetSymbolInfo(Strip(a.Left)).Symbol is IPropertySymbol { Name: "defaultMaxAngularSpeed" } property) || !IsUnityPhysics(property.ContainingType)
+            if (code == null || !(model.GetSymbolInfo(Strip(a.Left)).Symbol is IPropertySymbol property) || !IsSpinDefault(property)
                 || !IsStatementOfItsOwn(a) || !a.IsKind(SyntaxKind.SimpleAssignmentExpression) && CompoundOperator(a) == null)
                 return null;
-            // An object made in this method is in the match once it's done, and would take the value it has by then
+            // One made in this method is among the match's bodies once it's done, too late to keep what it was made with
             if (InstantiatesBefore(a))
-                return RefuseAt(a, "PCS0533", "`Physics.defaultMaxAngularSpeed` can't be set after an `Instantiate` in the same method. Set the new body's `maxAngularVelocity` instead.");
+                return SpinDefaultTooLate(a);
             string value = Expression(a.Right);
-            return code.PhysicsName + ".LimitLaterSpins(" + (CompoundOperator(a) is string worked ? code.PhysicsName + ".engineSpinLimit " + worked + " (" + value + ")" : value) + ")";
+            return SetSpinDefault(CompoundOperator(a) is string worked ? code.PhysicsName + ".engineSpinLimit " + worked + " (" + value + ")" : value);
         }
 
-        // Whether the method a line is in makes an object before it: above it, or anywhere in a loop around both
+        string SetSpinDefault(string value)
+        {
+            var bodies = SpinDefaultBodies(code);
+            string rows = QueryParameter(bodies);
+            return UnityDefaultSpin(rows.Substring(0, rows.Length - bodies.Name.Length) + "rows", bodies.Binding) + "(" + code.WorldName + ", " + code.PhysicsName + ", " + bodies.Name + ", " + value + ")";
+        }
+
+        // `Physics.defaultMaxAngularSpeed++;`, `rb.maxAngularVelocity--;`, `Physics2D.maxRotationSpeed++;`, statements of their own: as
+        // `+= 1` is. Null for any other
+        string SpinStep(ExpressionSyntax step)
+        {
+            if (!IsStep(step) || !IsStepOfItsOwn(step)
+                || !(Strip(step is PrefixUnaryExpressionSyntax pre ? pre.Operand : ((PostfixUnaryExpressionSyntax)step).Operand) is MemberAccessExpressionSyntax m)
+                || !(model.GetSymbolInfo(m).Symbol is IPropertySymbol property))
+                return null;
+            string by = step.IsKind(SyntaxKind.PostIncrementExpression) || step.IsKind(SyntaxKind.PreIncrementExpression) ? " + 1" : " - 1";
+            if (IsSpinDefault(property))
+                return InstantiatesBefore(step) ? SpinDefaultTooLate(step) : SetSpinDefault(code.PhysicsName + ".engineSpinLimit" + by);
+            if (property.Name == "maxRotationSpeed" && IsUnityPhysics2D(property.ContainingType))
+                return SetTurn2D(code.Physics2DName + ".engineTurnLimit" + by);
+            if (property.Name != "maxAngularVelocity" || !IsRigidbody(property.ContainingType))
+                return null;
+            string body = RigidbodyOn(m.Expression, m, true);
+            return body == null ? "default" : body + ".engineOwnSpinLimit = Math.Abs(" + SpinLimitRead(body) + by + ")";
+        }
+
+        string SpinDefaultTooLate(SyntaxNode line) =>
+            RefuseAt(line, "PCS0533", "`Physics.defaultMaxAngularSpeed` can't be set after an `Instantiate` in the same method. Set the new body's `maxAngularVelocity` instead.");
+
+        // Whether the method a line is in has made an object by then: above it, or anywhere in a loop around both. One in a branch
+        // the line isn't in doesn't count, as it's mostly another tick's (`if (ticks == 1) ... if (ticks == 3) ...`)
         bool InstantiatesBefore(SyntaxNode line)
         {
-            var method = line.Ancestors().FirstOrDefault(n => n is MemberDeclarationSyntax || n is LocalFunctionStatementSyntax);
-            int until = line.Ancestors().TakeWhile(n => n != method)
-                .Where(n => n is ForStatementSyntax || n is ForEachStatementSyntax || n is WhileStatementSyntax || n is DoStatementSyntax)
+            var around = line.AncestorsAndSelf().TakeWhile(n => !(n is MemberDeclarationSyntax || n is LocalFunctionStatementSyntax || n is AnonymousFunctionExpressionSyntax)).ToList();
+            if (around.Count == 0)
+                return false;
+            int until = around.Where(n => n is ForStatementSyntax || n is ForEachStatementSyntax || n is WhileStatementSyntax || n is DoStatementSyntax)
                 .Select(n => n.Span.End).DefaultIfEmpty(line.SpanStart).Max();
-            return method != null && method.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(call => call.SpanStart < until
-                && model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "Instantiate" } making && IsUnity(making.ContainingType));
+            bool Branches(SyntaxNode n) => n is IfStatementSyntax || n is ElseClauseSyntax || n is SwitchSectionSyntax || n is SwitchExpressionArmSyntax || n is ConditionalExpressionSyntax
+                                           || n is CatchClauseSyntax || n is LocalFunctionStatementSyntax || n is AnonymousFunctionExpressionSyntax;
+            return around[around.Count - 1].DescendantNodes().OfType<InvocationExpressionSyntax>().Any(call => call.SpanStart < until
+                && model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "Instantiate" } making && IsUnity(making.ContainingType)
+                && !call.Ancestors().TakeWhile(n => !around.Contains(n)).Any(Branches));
         }
+
+        static bool IsSpinDefault(ISymbol symbol) => symbol is IPropertySymbol { Name: "defaultMaxAngularSpeed" } property && IsUnityPhysics(property.ContainingType);
+
+        // The bodies there are as the default is set, the ones that are off too
+        FoundQuery SpinDefaultBodies(Facts f) => QueryOf(f, compilation.GetTypeByMetadataName("PurrNet.Cheetah.PurrRigidbody"), null, LeavesOff);
+
+        string UnityDefaultSpin(string rows, string body) => Use("UnityDefaultMaxAngularSpeed",
+            "// Unity's Physics.defaultMaxAngularSpeed, set: each body there is keeps what it was made with, and the ones made from here on\n" +
+            "// have the new one\n" +
+            $"void UnityDefaultMaxAngularSpeed(mut World world, mut Box3D.Physics physics, {rows}, float limit)\n" +
+            "{\n" +
+            "    foreach (var row in rows)\n" +
+            $"        if (!(row.{body}.engineOwnSpinLimit >= 0))\n" +
+            "            world.Edit<Box3D.Body>(row.entity, body) { body.engineOwnSpinLimit = physics.engineSpinLimit; }\n" +
+            "    physics.engineSpinLimit = Math.Abs(limit);\n" +
+            "}\n");
 
         // ---- Calls ----
 

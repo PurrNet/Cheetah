@@ -533,3 +533,6 @@ PCS0009 Use [Dev, Command, Local] alone. Local commands aren't sent, and have no
 PCS0132 `pick` may have no value, so `pick += 2` can't change it in place. Write `pick = pick + 2;` on its own line.
 PCS0132 `pick` may have no value, so `pick++` can't change it in place. Write `pick = pick + 1;` on its own line.
 PCS0132 `pick + 1` may have no value, which `? :` can't give in simulated code. Use `if` and `else` with an assignment in each
+
+# How fast a body made from here on may spin, set where one made above would have it too (Spins.cs)
+PCS0533 `Physics.defaultMaxAngularSpeed` can't be set after an `Instantiate` in the same method. Set the new body's `maxAngularVelocity` instead.
