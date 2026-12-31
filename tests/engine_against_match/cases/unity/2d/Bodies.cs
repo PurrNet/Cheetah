@@ -8,6 +8,7 @@ public class Bodies2D : Cases2D
     {
         Falls();
         Materials();
+        Pairs();
         Damping();
         Masses();
         Pushed();
@@ -114,6 +115,43 @@ public class Bodies2D : Cases2D
         var average = Made("Average", 0.4f, 0.8f);
         average.bounceCombine = PhysicsMaterialCombine2D.Average;
         Watch(Of(Body(Ball("Ball", V(0, 2.5f))), average), "place");
+    }
+
+    // Every pair of materials by how they combine, and none: what slides or falls has one, and six floors have the others
+    void Pairs()
+    {
+        var ways = new PhysicsMaterialCombine2D?[] { null, PhysicsMaterialCombine2D.Average, PhysicsMaterialCombine2D.Mean, PhysicsMaterialCombine2D.Multiply, PhysicsMaterialCombine2D.Minimum, PhysicsMaterialCombine2D.Maximum };
+        PhysicsMaterial2D Mixed(string name, float friction, float bounce, PhysicsMaterialCombine2D frictions, PhysicsMaterialCombine2D bounces)
+        {
+            var made = Made(name, friction, bounce);
+            made.frictionCombine = frictions;
+            made.bounceCombine = bounces;
+            return made;
+        }
+        foreach (var its in ways)
+        {
+            var called = its?.ToString() ?? "None";
+            Scenario($"materials/slides_pairs_{called.ToLower()}", 2.5f, $"Boxes with a Friction of 0.8 and a Friction Combine of {called} slide at 5 m/s on floors of 0.2 with each and with no material.", Place(0.12f, 2), Turn(6, 2));
+            for (var i = 0; i < ways.Length; i++)
+            {
+                var name = "On" + (ways[i]?.ToString() ?? "None");
+                var floor = Box("Floor" + name, V(0, -0.5f - 5 * i), P(40, 1));
+                if (ways[i] is { } how) Of(floor, Mixed("Floor" + name, 0.2f, 0, how, PhysicsMaterialCombine2D.Maximum));
+                var box = Body(Box(name, V(0, 0.27f - 5 * i), P(1.5f, 0.5f)));
+                if (its is { } way) Of(box, Mixed("Skid", 0.8f, 0, way, PhysicsMaterialCombine2D.Maximum));
+                Watch(Script(box, "Spinner2D", "speed", P(5, 0)), "place");
+            }
+            Scenario($"materials/bounces_pairs_{called.ToLower()}", 2, $"Balls with a Bounciness of 0.8 and a Bounce Combine of {called} fall on floors of 0.4 with each and with no material.", Place(0.15f, 3));
+            for (var i = 0; i < ways.Length; i++)
+            {
+                var name = "On" + (ways[i]?.ToString() ?? "None");
+                var floor = Box("Floor" + name, V(3 * i, -0.5f), P(2, 1));
+                if (ways[i] is { } how) Of(floor, Mixed("Floor" + name, 0.4f, 0.4f, PhysicsMaterialCombine2D.Mean, how));
+                var ball = Body(Ball(name, V(3 * i, 2.5f)));
+                if (its is { } way) Of(ball, Mixed("Bouncy", 0.4f, 0.8f, PhysicsMaterialCombine2D.Mean, way));
+                Watch(ball, "place");
+            }
+        }
     }
 
     void Damping()
