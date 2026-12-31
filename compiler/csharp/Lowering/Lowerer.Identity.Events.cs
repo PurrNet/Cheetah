@@ -1100,7 +1100,11 @@ namespace PurrNet.Cheetah.CSharp
                 return lambda.Refused;
             // The devices this code is handed are its own entity's owner's, and the method's object has another's
             if (callee.Devices || callee.Screen)
-                return $"{said} reads player input, which it can't do when `{h.Event.Name}` calls it. Do that in a [Simulate] method of `{c.ContainingType.Name}`, and store what it needs in a field.";
+            {
+                string reads = $"{said} reads player input, which it can't do when `{h.Event.Name}` calls it. Do that in a [Simulate] method of `{c.ContainingType.Name}`, and store what it needs in a field.";
+                CantSayBelow(callee, new LoweringDiagnostic(c.Locations[0], "PCS0946", reads), f => f.Devices || f.Screen); // (Lowerer.Text.Own.cs)
+                return reads;
+            }
             if (c.Parameters.Length != invoke.Parameters.Length && !OnlyInspector(h, c))
                 return $"{said} takes {c.Parameters.Length} values, but `{h.Event.Name}` passes {invoke.Parameters.Length}.";
             if (h.Single && c.Parameters.Any(p => p.RefKind != RefKind.None))

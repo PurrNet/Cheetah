@@ -332,7 +332,7 @@ void b3PreparePrismaticJoint( b3JointSim* base, b3StepContext* context )
 	joint->frameB.p = b3RotateVector( bodySimB->transform.q, b3Sub( base->localFrameB.p, bodySimB->localCenter ) );
 
 	joint->deltaCenter = b3SubPos( bodySimB->center, bodySimA->center );
-	joint->rotationMass = b3InvertMatrix( invInertiaSum );
+	joint->rotationMass = b3InvertSymmetric( invInertiaSum );
 
 	// Initial joint axes in world space
 	b3Matrix3 matrixA = b3MakeMatrixFromQuat( joint->frameA.q );

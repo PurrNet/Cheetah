@@ -228,8 +228,19 @@ namespace PurrNet.Cheetah.CSharp
                 return worked;
             if (IsBuilder(owner))
                 return BuilderCall(call, method, target);
-            if (name == "ToString" && args.Count == 0 && receiver != null)
-                return MissingText(receiver) != null ? TextPart(receiver) : "$\"{" + target() + "}\"";
+            // (One that is no override hides C#'s, and is called as any method of the value's is)
+            if (name == "ToString" && args.Count == 0 && receiver != null && !(IsGames(method) && !method.IsOverride && (owner.TypeKind == TypeKind.Struct || IsDataClass(owner))))
+            {
+                var says = OwnToString(owner, call);
+                if (inDefault && ItsToString(owner) != null) // (a constant, which runs no method and takes no `$"..."`)
+                {
+                    if (says != null)
+                        SaysItsFields(says, call);
+                    return "(\"\" + " + target() + ")";
+                }
+                if (says == null)
+                    return MissingText(receiver) != null ? TextPart(receiver) : "$\"{" + target() + "}\"";
+            }
             // `x.ToString("F1")`: the simulation's own format, the same characters on every machine (Lowerer.Text.cs)
             if (receiver != null && FormattedNumber(call, method, target) is string formatted)
                 return formatted;
