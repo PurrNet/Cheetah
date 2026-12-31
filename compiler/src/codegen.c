@@ -10789,9 +10789,9 @@ static void gen_array_foreach(gen *g, const stmt *s)
     const int mark = task_mark(g);
     line(g, o, "{");
     g->indent++;
-    expr *const element = NEW(expr), *const at = NEW(expr);
-    *at = (expr){.kind = E_NAME, .at = s->at, .type = (type){TY_INT, NULL}, .hoisted = made_up(g, "i"), .kept = true};
-    *element = (expr){.kind = E_INDEX, .at = s->at, .type = s->type, .object = (expr *)foreach_place(g, s->value), .lhs = at};
+    expr *const element = NEW(expr), *const at = NEW(expr); // (With no line, as the code has neither: check_mentioned)
+    *at = (expr){.kind = E_NAME, .type = (type){TY_INT, NULL}, .hoisted = made_up(g, "i"), .kept = true};
+    *element = (expr){.kind = E_INDEX, .type = s->type, .object = (expr *)foreach_place(g, s->value), .lhs = at};
     const bool borrows = !type_has_list(s->type) || foreach_borrows(g, s, s->type);
     const int once_before = g->once.count;
     (void)once_open(g, s, false);
