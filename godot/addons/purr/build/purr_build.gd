@@ -597,6 +597,9 @@ func lower_project(plain := {}) -> PurrLower:
 	lower.pedals_finder = _scenes_have_pedals
 	lower.kind_finder = _kind_in_scenes
 	lower.tile_sets_finder = tile_sets
+	lower.resource_scripts = resource_scripts(all)
+	lower.resource_reader = _resource_class
+	lower.resource_finder = func(types: Array, literal: Callable) -> PurrBuildResources: return PurrBuildResources.new(types, literal)
 	_project_settings(lower)
 	lower.events_scripts = _events_scripts(all)
 	lower.actions_added = _adds_actions(all)
@@ -636,6 +639,8 @@ func lower_project(plain := {}) -> PurrLower:
 			func(file: String, name: String, sig: String, own: bool) -> String: return lower.sides.wired(lower, file, name, sig, own)))
 	diagnostics.append_array(_navigation.problems(false, lower.met.get("scenes")))
 	diagnostics.append_array(lower.tiles.problems)
+	if lower.resources.rows != null:
+		diagnostics.append_array(lower.resources.rows.problems)
 	if not lower.errors.is_empty() or _errors() > errors_before:   # or a scene's node in the wrong place
 		return null
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SOURCE))
@@ -674,6 +679,15 @@ func lower_project(plain := {}) -> PurrLower:
 			its.scripts = _scripts_in(load(its.path))
 	if lower.finds_scenes():
 		shown.finds = true
+	var resources := lower.resources.rows
+	if resources == null:
+		if FileAccess.file_exists(SOURCE.path_join(PurrBuildResources.FILE)):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(SOURCE.path_join(PurrBuildResources.FILE)))
+	else:
+		shown.rows = resources.paths
+		shown.rows_loaded = resources.loaded(lower.resources.loads, lower.resources.found.keys())
+		if not _write(SOURCE.path_join(PurrBuildResources.FILE), resources.text(lower.resources.found.keys())):
+			return null
 	shown.removed = removed_in(lower.text, shown)
 	_write(OUT.path_join("godot.json"), JSON.stringify(shown, "  "))
 	return lower
@@ -764,6 +778,8 @@ func lower_texts(given: Dictionary) -> PurrLower:
 	lower.tile_sets_finder = tile_sets
 	_project_settings(lower)
 	lower.events_scripts = _events_scripts(all)
+	lower.resource_scripts = resource_scripts(all)
+	lower.resource_reader = _resource_class
 	lower.actions_added = _adds_actions(all)
 	lower.lower(scripts, [], _input_actions(), "Game")
 	return lower
@@ -868,6 +884,33 @@ static func _sort_scripts(all: Array, out: Array, plain: Variant) -> void:
 		elif plain != null and (s.text.contains("worker") or s.text.contains("native") or PurrGDAttributes.may_have(s.text) or PurrLower.has_physics_read(s.text)
 				or simulated_names.any(func(name: String) -> bool: return s.text.contains(name))):
 			plain.append(s)
+
+
+## The project's own Resource classes, of its scripts (as `_find_scripts` read them): those with a `class_name` that extend
+## Resource, or another of these
+static func resource_scripts(all: Array) -> Array:
+	var names := {}   # class name: path
+	for s: Dictionary in all:
+		if s.header.name != "":
+			names[s.header.name] = s.path
+	var out := {}     # path: the script
+	var found := true
+	while found:
+		found = false
+		for s: Dictionary in all:
+			if s.header.name != "" and not out.has(s.path) and (s.header.extends == "Resource" or out.has(_parent_path(s.header, names))):
+				out[s.path] = s
+				found = true
+	return all.filter(func(s: Dictionary) -> bool: return out.has(s.path))
+
+
+# The class of the Resource at a path: the project's own by its name, or Godot's, "" where there's none
+static func _resource_class(path: String) -> String:
+	var its := load(path) as Resource if ResourceLoader.exists(path) else null
+	if its == null:
+		return ""
+	var script := its.get_script() as Script
+	return str(script.get_global_name()) if script != null and script.get_global_name() != &"" else its.get_class()
 
 
 # The project's events autoloads: each script that extends SimulatedEvents, with the name Project Settings' Autoload

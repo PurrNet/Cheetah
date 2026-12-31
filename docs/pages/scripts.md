@@ -1074,6 +1074,7 @@ A HUD, or any other plain C#, reads them as the match has them now. The one thin
   Use `ZoneKind` for a helper that takes or returns a zone. Where the signature says `int`, pass or return
   `int(ZoneKind.REPAIR)` to use its number.
 - Other simulated nodes, `SimulatedIdentity` for one of any script.
+- A `Resource` class of yours (see [Read-only data assets](scriptable-objects.md)).
 - Data classes: a `class Slot:` written in a simulated script (see [Collections](collections.md)), with its functions
   (see [Logic that several scripts share](modules.md)).
 - Typed arrays (`Array[Player]`), `Packed*Array`s and typed dictionaries (`Dictionary[String, int]`) of those (see

@@ -1,0 +1,15 @@
+archer.gd:5:13 `long` can't be a `LongBow`: it extends `Bow`, and the match has the Resources whose class extends `Resource` itself
+archer.gd:12:6 `bow.damage` is a `Bow`'s, which is the same file for every player, so the match only reads it
+archer.gd:14:6 `icon` of `Bow` is a `Texture2D`, which is for this machine's code
+archer.gd:15:14 `by_name` of `Bow` is a Dictionary, which the match can't read of a Resource. Use an Array
+archer.gd:16:14 `loose` of `Bow` has no type that says what is in it. Write one, such as `Array[int]`
+archer.gd:17:12 `kin` of `Bow` is a `LongBow`, which the match can't have: it extends `Bow`
+archer.gd:18:14 `warm` of `Bow` has a getter
+archer.gd:19:14 `worn` of `Bow` isn't exported, so its files don't have it. Write `@export` before it
+archer.gd:21:14 `Bow` has no exported variable `nothing`
+archer.gd:25:12 Simulated code can't make a `Bow`: the match has those that are saved
+archer.gd:26:12 `Bow` has no function `duplicate`
+archer.gd:27:8 There's no res://bow/missing.tres to load
+archer.gd:28:8 res://sound/one.tres is a `Sound`
+archer.gd:30:10 Say which Resource this loads
+bow.gd:21:2 `damage` is a `Bow`'s

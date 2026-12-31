@@ -57,6 +57,18 @@ func _initialize() -> void:
 		["deep/bow", "great_sword", "sword", "wrong"], ["return [0, 1, 2];"], ["PGD0087 "])
 	_case("...as is one whose shapes the match hasn't", MAKES, ["deep/bow", "great_sword", "sword", "wrong"], ["damage = 9"], ["PGD0087 "], ["(path == \"res://tests/found_case/wrong.tscn\")"])
 
+	# A field may hold a Resource of a class that extends the one it names, which the match has no row for
+	_write(DIR + "blade.gd", "extends Resource\n\n@export var damage := 1\n")
+	_write(DIR + "long_blade.gd", "extends \"%sblade.gd\"\n" % DIR)
+	var rows := PurrBuildResources.new([{"name": "Blade", "file": DIR + "blade.gd", "fields": []}], func(_value: Variant, _shape: int) -> String: return "")
+	for script: String in ["blade", "long_blade"]:
+		var blade := Resource.new()
+		blade.set_script(load(DIR + script + ".gd"))
+		blade.take_over_path(DIR + script + ".tres")
+		_check("the row of a " + script, rows.row(blade), "default" if script == "long_blade" else "Blade.Row_tests__found_case__blade")
+	_check("...and one of a class that extends it is said", rows.problems.size(), 1)
+	_check("...with what to do", rows.problems.size() == 1 and rows.problems[0].message.contains("long_blade.tres") and rows.problems[0].message.contains("extends Blade"), true)
+
 	var scenes := ["res://a/sword.tscn", "res://b/bow.tscn"]
 	_check("an export of everything has them", PurrExport.left_out(scenes, 0, [], "", ""), [])
 	_check("one of chosen scenes lacks the others", PurrExport.left_out(scenes, 1, ["res://a/sword.tscn"], "", ""), ["res://b/bow.tscn"])

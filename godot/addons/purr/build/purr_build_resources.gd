@@ -17,11 +17,11 @@ var _rows := {}                        # a data type's name -> {a row's name: it
 var _literal: Callable                 # (value, shape) -> its Purr, "" for one the type's own default stands for
 
 
-## `types`: the manifest's `data`, {name, file, fields: [{name, shape}]}
+## `types`: the manifest's `data`, {name, file, fields: [{name, shape}]}, a field with `said` where the match has another name for it
 func _init(types: Array, literal: Callable) -> void:
 	_literal = literal
 	for type: Dictionary in types:
-		_types[("res://" + str(type.file).replace("\\", "/").trim_prefix("/")).to_lower()] = type
+		_types[("res://" + str(type.file).replace("\\", "/").trim_prefix("res://").trim_prefix("/")).to_lower()] = type
 		paths[type.name] = {}
 		_rows[type.name] = {}
 
@@ -37,6 +37,11 @@ func find() -> void:
 				row(its)
 
 
+## Lets go of what made the values, once every row is read
+func let_go() -> void:
+	_literal = Callable()
+
+
 ## The project's Resource files, in one order on every machine
 static func files() -> Array:
 	var out := []
@@ -50,13 +55,17 @@ func row(its: Resource) -> String:
 	var script := its.get_script() as Script if its != null else null
 	var type: Dictionary = _types.get(script.resource_path.to_lower(), {}) if script != null else {}
 	if type.is_empty():
+		var base := script.get_base_script() if script != null else null
+		while base != null and not _types.has(base.resource_path.to_lower()):
+			base = base.get_base_script()
+		if base != null:
+			var of: String = _short(_types[base.resource_path.to_lower()])
+			_problem("Purr: a field holds %s, whose class (%s) extends %s, and the match only has Resources of the class the field names. Give it one of class %s, or put what both classes have in %s, with an enum that says which kind each is." % [
+				its.resource_path if its.resource_path != "" else "a Resource", script.resource_path.get_file(), of, of, of])
 		return "default"
 	if its.resource_path == "":
-		var said := {"file": "", "line": 0, "col": 0, "severity": "error", "code": "", "notes": [],
-			"message": ("Purr: a field holds a %s that is in no file, so the match can't name it. Save it as a .tres file, or turn off Local to Scene "
-			+ "under its Resource section in the Inspector, and build again.") % str(type.name).get_slice(".", str(type.name).get_slice_count(".") - 1)}
-		if not problems.has(said):
-			problems.append(said)
+		_problem(("Purr: a field holds a %s that is in no file, so the match can't name it. Save it as a .tres file, or turn off Local to Scene "
+			+ "under its Resource section in the Inspector, and build again.") % _short(type))
 		return "default"
 	var called := PurrLowerScene.name_of(its.resource_path, "Row_", ".tres")
 	var of := "%s.%s" % [type.name, called]
@@ -76,9 +85,20 @@ func row(its: Resource) -> String:
 			holds.get_or_add("%s.%s" % [type.name, f.name], []).append([its.resource_path.get_file(), its.resource_path, scenes])
 		var said: String = _literal.call(value, int(f.shape))
 		if said != "":
-			fields.append("%s = %s" % [f.name, said])
+			fields.append("%s = %s" % [f.get("said", f.name), said])
 	_rows[type.name][called] = "data %s %s { %s }" % [type.name, called, ", ".join(fields)] if not fields.is_empty() else "data %s %s { }" % [type.name, called]
 	return of
+
+
+# A type's name as its script has it
+static func _short(type: Dictionary) -> String:
+	return str(type.name).get_slice(".", str(type.name).get_slice_count(".") - 1)
+
+
+func _problem(message: String) -> void:
+	var said := {"file": "", "line": 0, "col": 0, "severity": "error", "code": "", "notes": [], "message": message}
+	if not problems.has(said):
+		problems.append(said)
 
 
 static func _scenes_in(value: Variant) -> PackedStringArray:

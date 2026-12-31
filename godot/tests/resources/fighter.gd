@@ -1,6 +1,8 @@
 class_name RigFighter
 extends SimulatedIdentity
 
+signal picked(blade: RigBlade)
+
 @export var weapon: RigBlade
 @export var shop: Array[RigBlade]
 var ticks := 0
@@ -12,7 +14,7 @@ var found := 0
 var heat := 0
 var asked: RigBlade
 var extra := 0
-var heard: RigBlade   # What this machine heard of
+var _heard: RigBlade  # What this machine heard of
 
 
 #@simulate
@@ -29,21 +31,27 @@ func _step(_delta: float) -> void:
 		weapon = weapon.next
 	if ticks == 10:
 		sharp = load("res://tests/resources/data/sword.tres")
-		none = _find("nothing") == null
-		found = _find("more/axe").damage
+		none = find_blade("nothing") == null
+		found = find_blade("more/axe").damage
 	if extra == 0 and ticks % 30 == 0:
-		var added := _find("added")
+		var added := find_blade("added")
 		if added != null:
 			extra = added.damage
 
 
-func _find(id: String) -> RigBlade:
+func find_blade(id: String) -> RigBlade:
 	return load("res://tests/resources/data/%s.tres" % id)
 
 
 #@command @sender
-func pick(blade: RigBlade) -> void:
+func pick(_sender: int, blade: RigBlade) -> void:
 	asked = blade
+	picked.emit(blade)
+
+
+#@on(picked) @local
+func _hears(blade: RigBlade) -> void:
+	_heard = blade
 
 
 # This machine's code

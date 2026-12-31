@@ -185,9 +185,13 @@ var structs := {"classes": {}, "held": {}}
 
 
 ## Whether a value of `type` is one the runner has an object for, beside the scripts' data classes: a .purr struct, a class
-## in its namespace's file (Combat.purr.gd, `Rules.Stats`), or a SimulatedComponent, which its node's entity stands for
+## in its namespace's file (Combat.purr.gd, `Rules.Stats`), a Resource of the project's, which its row stands for, or a
+## SimulatedComponent, which its node's entity does
 func object_of(type: String) -> bool:
 	if structs.classes.has(type):
+		return true
+	if lower.resources.is_one(type):
+		structs.classes[type] = {"path": lower.resources.types[type].file, "name": "", "resource": true}
 		return true
 	if type.begins_with("Entity:"):
 		var c: Dictionary = lower._classes.get(type.trim_prefix("Entity:"), {})

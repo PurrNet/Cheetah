@@ -16,6 +16,8 @@ var write := Callable()
 var key := Callable()
 ## ...and the component of an entity's node, by its class in the match: `component.call(value, class)`
 var component := Callable()
+## ...and the project's Resource that is a row of the match's: `resource.call(class, the row's number)`
+var resource := Callable()
 
 var _scripts := {}   # a class's name in the match: {script, path, name}
 var _held := {}      # a script, or a class: the variables of its own that hold one, by name, and the type of each
@@ -46,6 +48,8 @@ func read(data: Dictionary) -> void:
 			_scripts[type] = {"script": script, "path": path, "name": classes[type].name.replace(".", "/")}
 			if type.begins_with("Entity:"):
 				_scripts[type].component = StringName(type.trim_prefix("Entity:"))
+			elif classes[type].get("resource", false):
+				_scripts[type].resource = true
 		else:
 			_missing[type] = true
 			push_error("Purr: %s has no `class %s`, which the game was built with. Build the game again." % [path, classes[type].name])
@@ -117,6 +121,8 @@ func made(type: String, v: Variant, kept: Variant = null) -> Variant:
 		return null if _missing.has(type) else key.call(v) if key.is_valid() else v
 	if _scripts[type].has("component"):
 		return component.call(v, _scripts[type].component) if component.is_valid() else v
+	if _scripts[type].has("resource"):   # (its row's number, 0 for none)
+		return resource.call(type, v) if resource.is_valid() and v is int else null
 	if not v is Dictionary:
 		return null
 	var known: Dictionary = _scripts[type]
