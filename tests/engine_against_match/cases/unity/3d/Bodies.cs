@@ -183,8 +183,8 @@ public class Bodies3D : Cases3D
         Scenario("tops/default_changed", 1, "A script sets Physics.defaultMaxAngularSpeed to 20 as it plays: the box made after has it, and those there keep theirs.");
         Script(Thing("World"), "TopDefault", "standard", 20f, "when", 10);
         Watch(SlowTops3D.Maker(), "placedMay firstMay secondMay placedSpin firstSpin secondSpin");
-        Scenario("tops/default_changed_twice", 1, "The same, with the default changed to 90 and again to 8 before the second box is made.");
-        Script(Thing("World"), "TopDefault", "standard", 90f, "when", 3);
+        Scenario("tops/default_changed_twice", 1, "The same, with the default changed to 70 and again to 8 before the second box is made.");
+        Script(Thing("World"), "TopDefault", "standard", 70f, "when", 3);
         Script(Thing("World again"), "TopDefault", "standard", 8f, "when", 12);
         Watch(SlowTops3D.Maker(), "placedMay firstMay secondMay placedSpin firstSpin secondSpin");
     }
