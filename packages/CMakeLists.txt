@@ -1500,6 +1500,15 @@ endif()
 add_test(NAME purr_box3d_breaks COMMAND purr_box3d_breaks)
 set_tests_properties(purr_box3d_breaks PROPERTIES TIMEOUT 120)
 
+# What a joint says it holds, against the weight and the torque each kind of joint holds a box at rest by; which of it breaks
+# one of Unity's; and how hard a wheel's motor turns it
+purr_add_game(purr_box3d_holds SOURCES box3d/bridge.c box3d/test/holds.purr NAME holds PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/holds_test.c)
+target_include_directories(purr_box3d_holds PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_holds PRIVATE purr_box3d)
+add_test(NAME purr_box3d_holds COMMAND purr_box3d_holds)
+set_tests_properties(purr_box3d_holds PROPERTIES TIMEOUT 120)
+
 purr_add_game(purr_box3d_breaks_join SOURCES box3d/bridge.c box3d/test/breaks.purr NAME breaks PACKAGES Box3D box3d/box3d.purr
     HOST box3d/test/join_test.c)
 target_compile_definitions(purr_box3d_breaks_join PRIVATE BOX3D_JOIN_HEADER="breaks.h")

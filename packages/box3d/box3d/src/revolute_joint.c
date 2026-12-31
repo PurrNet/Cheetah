@@ -232,10 +232,7 @@ b3Vec3 b3GetRevoluteJointForce( b3World* world, b3JointSim* base )
 
 b3Vec3 b3GetRevoluteJointTorque( b3World* world, b3JointSim* base )
 {
-	b3WorldTransform transformA = b3GetBodyTransform( world, base->bodyIdA );
 	b3RevoluteJoint* joint = &base->revoluteJoint;
-	b3Vec3 axis = b3RotateVector( base->localFrameA.q, b3Vec3_axisZ );
-	axis = b3RotateVector( transformA.q, axis );
 
 	b3Quat relQ = b3InvMulQuat( joint->frameA.q, joint->frameB.q );
 
@@ -252,11 +249,8 @@ b3Vec3 b3GetRevoluteJointTorque( b3World* world, b3JointSim* base )
 		b3Add( b3MulSV( joint->perpImpulse.x, perpAxisX ), b3MulSV( joint->perpImpulse.y, perpAxisY ) );
 	angularImpulse = b3MulAdd( angularImpulse, axialImpulse, joint->rotationAxisZ );
 
-	// todo add pivot torque
-	b3Vec3 impulse = b3MulAdd( angularImpulse,
-							   joint->springImpulse + joint->motorImpulse + joint->lowerImpulse - joint->upperImpulse, axis );
-	b3Vec3 torque = b3MulSV( world->inv_h, impulse );
-	return torque;
+	// Purr: once (see ../CHANGES.md, What a joint says it holds)
+	return b3MulSV( world->inv_h, angularImpulse );
 }
 
 void b3PrepareRevoluteJoint( b3JointSim* base, b3StepContext* context )

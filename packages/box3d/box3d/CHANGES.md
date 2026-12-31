@@ -11,6 +11,24 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### What a joint says it holds (2026-12-30)
+
+`b3Joint_GetConstraintForce`, `b3Joint_GetConstraintTorque` and the start of a wheel's solve as upstream has them since
+`31d0e3133` (22 November 2026):
+
+- **A hinge's torque** has what its limit, motor and spring give about its axis once. It had it twice: 19.62 newton meters
+  for a kilogram a meter aside.
+- **A slider's force**, and a wheel's, have what holds along the joint on its x, which it moves along, where they had it on
+  its z, and what an upper limit gives with its own sign. A wheel's lower limit is what it gives, not where it is.
+- **A slider's torque** is turned once: the solver has it in world space already.
+- **A ball's torque** has its cone's with its own sign, and its twist's about the axis the solver twists it about.
+- **A wheel's torque** has its steering's and its locked axis' too, beside its motor's.
+- **`b3WarmStartWheelJoint`** gives a wheel that isn't steered its motor's impulse once. It gave it twice, so the motor turned
+  the wheel twice as hard as it was told.
+
+What it must keep: a joint that's none of those, and every body, gives the same bits as before. `purr_box3d_holds` holds
+each kind of joint to what a box at rest needs.
+
 ### The spin that a hard hit gives (2026-12-30)
 
 Upstream cuts a spin past its cap (`B3_MAX_ROTATION`, an eighth of a turn a step) as it moves the body, in the middle of
@@ -128,6 +146,9 @@ a step can be asked to measure some joints:
   read a joint's sim (`b3GetSimConstraintForce`, `b3GetSimConstraintTorque`),
   with the old two over them.
 - `b3StepContext.measures` carries the request to the solver's tasks.
+- **`undriven`** (2026-12-30) leaves out what a hinge's, a slider's or a ball's motor and spring give
+  (`b3GetSimDrive`), for the joints it's set for. PhysX has none of that in a joint's force and torque: Unity's
+  motors, springs and drives never break their joint, and a limit they push into holds what they push with too.
 
 What it must keep: nothing is read or written for a joint that isn't
 measured, and nothing of a world's state changes, so every image and every

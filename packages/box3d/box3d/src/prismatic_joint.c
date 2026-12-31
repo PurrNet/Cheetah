@@ -270,10 +270,11 @@ b3Vec3 b3GetPrismaticJointForce( b3World* world, b3JointSim* base )
 	b3PrismaticJoint* joint = &base->prismaticJoint;
 
 	// impulse in joint space
+	// Purr: which slides along x (see ../CHANGES.md, What a joint says it holds)
 	b3Vec3 impulse = {
+		joint->motorImpulse + joint->lowerImpulse - joint->upperImpulse + joint->springImpulse,
 		joint->perpImpulse.x,
 		joint->perpImpulse.y,
-		joint->motorImpulse + joint->lowerImpulse + joint->upperImpulse + joint->springImpulse,
 	};
 
 	// convert impulse to force
@@ -289,13 +290,8 @@ b3Vec3 b3GetPrismaticJointForce( b3World* world, b3JointSim* base )
 
 b3Vec3 b3GetPrismaticJointTorque( b3World* world, b3JointSim* base )
 {
-	b3WorldTransform transformA = b3GetBodyTransform( world, base->bodyIdA );
-	b3PrismaticJoint* joint = &base->prismaticJoint;
-
-	b3Vec3 torque = b3MulSV( world->inv_h, joint->angularImpulse );
-	torque = b3RotateVector( base->localFrameA.q, torque );
-	torque = b3RotateVector( transformA.q, torque );
-	return torque;
+	// Purr: of the world already (see ../CHANGES.md, What a joint says it holds)
+	return b3MulSV( world->inv_h, base->prismaticJoint.angularImpulse );
 }
 
 void b3PreparePrismaticJoint( b3JointSim* base, b3StepContext* context )

@@ -356,10 +356,11 @@ b3Vec3 b3GetWheelJointForce( b3World* world, b3JointSim* base )
 	b3WheelJoint* joint = &base->wheelJoint;
 
 	// impulse in joint space
+	// Purr: whose suspension is along x (see ../CHANGES.md, What a joint says it holds)
 	b3Vec3 impulse = {
+		joint->suspensionSpringImpulse + joint->lowerSuspensionImpulse - joint->upperSuspensionImpulse,
 		joint->linearImpulse.x,
 		joint->linearImpulse.y,
-		joint->lowerSuspensionLimit + joint->upperSuspensionImpulse + joint->suspensionSpringImpulse,
 	};
 
 	// convert impulse to force
@@ -377,27 +378,47 @@ b3Vec3 b3GetWheelJointTorque( b3World* world, b3JointSim* base )
 {
 	B3_ASSERT( base->type == b3_wheelJoint );
 
-	// chase body id to the solver set where the body lives
-	int idA = base->bodyIdA;
-	// int idB = base->bodyIdB;
+	// Purr: all that turns it, as b3WarmStartWheelJoint has it (see ../CHANGES.md, What a joint says it holds)
+	b3WheelJoint* joint = &base->wheelJoint;
 
-	b3Body* bodyA = b3Array_Get( world->bodies, idA  );
-	// b3Body* bodyB = b3Array_Get( world->bodies, idB  );
+	b3WorldTransform transformA = b3GetBodyTransform( world, base->bodyIdA );
+	b3WorldTransform transformB = b3GetBodyTransform( world, base->bodyIdB );
+	b3Quat quatA = b3MulQuat( transformA.q, base->localFrameA.q );
+	b3Quat quatB = b3MulQuat( transformB.q, base->localFrameB.q );
+	if ( b3DotQuat( quatA, quatB ) < 0.0f )
+	{
+		quatB = b3NegateQuat( quatB );
+	}
 
-	b3SolverSet* setA = b3Array_Get( world->solverSets, bodyA->setIndex  );
-	// b3SolverSet* setB = b3Array_Get( world->solverSets, bodyB->setIndex  );
+	b3Matrix3 matrixA = b3MakeMatrixFromQuat( quatA );
+	b3Matrix3 matrixB = b3MakeMatrixFromQuat( quatB );
+	b3Vec3 spinAxis = matrixB.cz;
 
-	int localIndexA = bodyA->localIndex;
-	// int localIndexB = bodyB->localIndex;
+	b3Vec3 impulse;
+	if ( joint->enableSteering )
+	{
+		float cs = b3Dot( matrixB.cz, matrixA.cz );
+		float ss = -b3Dot( matrixB.cz, matrixA.cy );
+		float den = cs * cs + ss * ss;
+		den = den > 0.0f ? 1.0f / den : 0.0f;
+		b3Vec3 steeringAxis =
+			b3MulSV( den, b3Cross( matrixB.cz, b3Sub( b3MulSV( -cs, matrixA.cy ), b3MulSV( ss, matrixA.cz ) ) ) );
 
-	b3BodySim* bodySimA = b3Array_Get( setA->bodySims, localIndexA  );
-	// b3BodySim* bodySimB = b3Array_Get( setB->bodySims, localIndexB  );
+		b3Vec3 perpAxis = b3Cross( spinAxis, matrixA.cx );
+		float steeringImpulse = joint->steeringSpringImpulse + joint->lowerSteeringImpulse - joint->upperSteeringImpulse;
+		impulse = b3Blend3( joint->angularImpulse.x, perpAxis, joint->spinImpulse, spinAxis, steeringImpulse, steeringAxis );
+	}
+	else
+	{
+		b3Quat relQ = b3InvMulQuat( quatA, quatB );
+		b3Vec3 perpAxisX = b3MulSV(
+			0.5f, b3RotateVector( quatA, b3Add( b3MulSV( relQ.s, b3Vec3_axisX ), b3Cross( relQ.v, b3Vec3_axisX ) ) ) );
+		b3Vec3 perpAxisY = b3MulSV(
+			0.5f, b3RotateVector( quatA, b3Add( b3MulSV( relQ.s, b3Vec3_axisY ), b3Cross( relQ.v, b3Vec3_axisY ) ) ) );
+		impulse = b3Blend3( joint->angularImpulse.x, perpAxisX, joint->angularImpulse.y, perpAxisY, joint->spinImpulse, spinAxis );
+	}
 
-	b3Quat qA = b3MulQuat( bodySimA->transform.q, base->localFrameA.q );
-
-	b3Matrix3 matrixA = b3MakeMatrixFromQuat( qA );
-
-	return b3MulSV( world->inv_h * base->wheelJoint.spinImpulse, matrixA.cz );
+	return b3MulSV( world->inv_h, impulse );
 }
 
 // See constraints.pdf
@@ -552,7 +573,7 @@ void b3WarmStartWheelJoint( b3JointSim* base, b3StepContext* context )
 	b3Vec3 linearImpulse = b3Blend3( suspensionImpulse, matrixA.cx, linearImpulseY, matrixA.cy, linearImpulseZ, matrixA.cz );
 	b3Vec3 angularImpulseA = b3Blend3( suspensionImpulse, sAx, linearImpulseY, sAy, linearImpulseZ, sAz );
 	b3Vec3 angularImpulseB = b3Blend3( suspensionImpulse, sBx, linearImpulseY, sBy, linearImpulseZ, sBz );
-	b3Vec3 angularImpulse = b3MulSV( joint->spinImpulse, matrixA.cz );
+	b3Vec3 angularImpulse;
 
 	b3Vec3 spinAxis = matrixB.cz;
 
@@ -577,9 +598,8 @@ void b3WarmStartWheelJoint( b3JointSim* base, b3StepContext* context )
 			0.5f, b3RotateVector( quatA, b3Add( b3MulSV( relQ.s, b3Vec3_axisX ), b3Cross( relQ.v, b3Vec3_axisX ) ) ) );
 		b3Vec3 perpAxisY = b3MulSV(
 			0.5f, b3RotateVector( quatA, b3Add( b3MulSV( relQ.s, b3Vec3_axisY ), b3Cross( relQ.v, b3Vec3_axisY ) ) ) );
-		angularImpulse = b3Add(
-			angularImpulse,
-			b3Blend3( angularImpulseX, perpAxisX, angularImpulseY, perpAxisY, joint->spinImpulse, spinAxis ) );
+		// Purr: the spin's once (see ../CHANGES.md, What a joint says it holds)
+		angularImpulse = b3Blend3( angularImpulseX, perpAxisX, angularImpulseY, perpAxisY, joint->spinImpulse, spinAxis );
 	}
 
 	if ( stateA->flags & b3_dynamicFlag )

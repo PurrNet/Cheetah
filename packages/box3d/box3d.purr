@@ -2588,7 +2588,8 @@ system ReadJoints(mut Joint joint, Physics physics)
 // entity is destroyed: the step it broke in held, as PhysX's does, and the next holds nothing. Not in the first
 // SETTLE_STEPS steps of the joint the world made for it, while Box3D's joint settles: a hinge holding 9.81 newton
 // meters reads 7.0, 13.2, 9.4 over its first steps and is within 1% from its sixth. A limit that isn't a number
-// never breaks the joint; one below zero breaks it as soon as it's tested.
+// never breaks the joint; one below zero breaks it as soon as it's tested. What the joint's motor, spring and
+// JointDrive give counts too, except for one that's `own`: in Unity it doesn't.
 component Measured
 {
     float breakForce = 3.4028235e38;
@@ -2597,7 +2598,8 @@ component Measured
     float3 torque;
     long joint; // The world's joint those were measured of (Joint.id), whose steps `steps` counts
     int steps;  // ...up to SETTLE_STEPS + 1
-    bool own;   // `b`'s own joint, as Unity has one on the object it holds: `b` alone is sent JointBroke
+    bool own;   // `b`'s own joint, as Unity has one on the object it holds: `b` alone is sent JointBroke, and a hinge's,
+                // a slider's or a ball's motor, spring and drive don't count
 }
 
 // The steps a joint the world made is measured in before it can break (Measured)
@@ -2622,7 +2624,7 @@ event JointBroke
 struct JointMeasure { float3 force; float3 torque; bool solved; }
 
 [NativeName("b3t_measure_joint")]
-extern void MeasureJoint(long id, mut Resident state);
+extern void MeasureJoint(long id, bool own, mut Resident state);
 [NativeName("b3t_read_measure")]
 extern JointMeasure ReadMeasure(long id);
 
@@ -2630,9 +2632,9 @@ extern JointMeasure ReadMeasure(long id);
 // and its step is handed nothing to measure. Its C changes no world, only what the step is asked for, which
 // Simulate's C takes
 [Stage(PhysicsStages.Step, 19)]
-system MeasureJoints(Joint joint, mut Physics physics, with Measured)
+system MeasureJoints(Joint joint, Measured measured, mut Physics physics)
 {
-    if (joint.id != 0) MeasureJoint(joint.id, physics.state);
+    if (joint.id != 0) MeasureJoint(joint.id, measured.own, physics.state);
 }
 
 // After the step, what it measured, and the joints that broke. Its C reads what the step left and changes nothing

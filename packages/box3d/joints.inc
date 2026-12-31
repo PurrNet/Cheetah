@@ -1074,26 +1074,30 @@ bool b3t_sync_wheel_joint(joint_component *c, int64_t a, int64_t b, const wheel_
 static int64_t *measure_asked; // The joints asked for this tick, by their ids
 static int32_t measure_asked_count, measure_asked_room;
 static uint32_t *measure_marks; // By a joint's index, the asking it was last asked in
+static bool *measure_owns;      // ...and whether as its body's own (Measured.own)
 static int32_t measure_marks_room;
 static uint32_t measure_asking = 1; // This asking, which the next step takes
 static int64_t *measure_ids; // The last step's, by slot: the joint, and what it held added up over the substeps
 static b3Vec3 *measure_forces, *measure_torques;
-static bool *measure_solved;
+static bool *measure_solved, *measure_undriven;
 static int32_t measure_count, measure_room;
 static int *measure_slots; // By a joint's index in the world, its slot in the last step's, or -1
 static int32_t measure_top, measure_slots_room;
 static int32_t measure_substeps;
 
-void b3t_measure_joint(const int64_t id, purr_resident *state)
+void b3t_measure_joint(const int64_t id, const bool own, purr_resident *state)
 {
     (void)state;
     if (!active || id == 0 || !b3Joint_IsValid(joint_of(id))) return;
     const int32_t index = (int32_t)(uint32_t)id - 1;
     while (measure_marks_room <= index) {
         const int32_t room = measure_marks_room;
+        int32_t same = room;
+        measure_owns = grown(measure_owns, room, &same, sizeof *measure_owns);
         measure_marks = grown(measure_marks, room, &measure_marks_room, sizeof *measure_marks);
         memset(measure_marks + room, 0, (size_t)(measure_marks_room - room) * sizeof *measure_marks);
     }
+    measure_owns[index] = own;
     if (measure_marks[index] == measure_asking) return;
     measure_marks[index] = measure_asking;
     measure_asked = grown(measure_asked, measure_asked_count, &measure_asked_room, sizeof *measure_asked);
@@ -1134,6 +1138,8 @@ static void measure_ask(world *w, const int32_t substeps)
         measure_torques = grown(measure_torques, room, &same, sizeof *measure_torques);
         same = room;
         measure_solved = grown(measure_solved, room, &same, sizeof *measure_solved);
+        same = room;
+        measure_undriven = grown(measure_undriven, room, &same, sizeof *measure_undriven);
     }
     for (int32_t i = 0; i < asked; i++) {
         const int64_t id = measure_asked[i];
@@ -1144,10 +1150,11 @@ static void measure_ask(world *w, const int32_t substeps)
         measure_forces[measure_count] = b3Vec3_zero;
         measure_torques[measure_count] = b3Vec3_zero;
         measure_solved[measure_count] = false;
+        measure_undriven[measure_count] = measure_owns[index];
         measure_count++;
     }
     measure_substeps = substeps > 1 ? substeps : 1;
-    const b3JointMeasures measures = {measure_slots, measure_top, measure_forces, measure_torques, measure_solved};
+    const b3JointMeasures measures = {measure_slots, measure_top, measure_forces, measure_torques, measure_solved, measure_undriven};
     b3World_MeasureJoints(w->id, &measures);
 }
 
