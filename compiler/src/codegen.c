@@ -21722,6 +21722,59 @@ static const char *watched_place(const decl *event, const char *w, const char *h
     return place.data;
 }
 
+// Code that puts what `from` has, a value of `t` in the world `w`, into `to`, which is zero before: a value of `plain`, the same type
+// with what its objects have in their places
+static void gen_as_plain(sb *o, const type t, const type plain, const char *w, const char *from, const char *to, const char *pad, const int depth)
+{
+    if (t.decl == plain.decl) {
+        sb_printf(o, "%s%s = %s;\n", pad, to, from);
+        return;
+    }
+    sb in = {0}, out = {0}, deeper = {0};
+    sb_printf(&deeper, "%s    ", pad);
+    if (t.kind == TY_ARRAY) {
+        sb_printf(o, "%sfor (int32_t purr_i%d = 0; purr_i%d < %d; purr_i%d++) {\n", pad, depth, depth, t.decl->array_length, depth);
+        sb_printf(&in, "%s.at[purr_i%d]", from, depth);
+        sb_printf(&out, "%s.at[purr_i%d]", to, depth);
+        gen_as_plain(o, t.decl->fields.items[0].type, plain.decl->fields.items[0].type, w, in.data, out.data, deeper.data, depth + 1);
+        sb_printf(o, "%s}\n", pad);
+        return;
+    }
+    const bool shared = t.kind == TY_STRUCT && t.decl->is_shared, optional = t.kind == TY_OPTIONAL;
+    if (shared) sb_printf(o, "%sif (%s.id) {\n", pad, from);
+    if (optional) sb_printf(o, "%sif (%s.ok) {\n%s    %s.ok = true;\n", pad, from, pad, to);
+    if (shared && t.decl->is_box) { // An array that more than one place has
+        const field *const of = &t.decl->fields.items[0];
+        sb_printf(&in, "(*purr_sref_%s_%s(&%s->purr_stores[%du], %s))", type_cname(t.decl), field_cname(of), w, t.decl->shared_index, from);
+        gen_as_plain(o, of->type, plain, w, in.data, to, deeper.data, depth + 1);
+        sb_printf(o, "%s}\n", pad);
+        return;
+    }
+    for (int i = 0; i < plain.decl->fields.count; i++) {
+        const field *const f = &plain.decl->fields.items[i];
+        const field *of = NULL;
+        for (int k = 0; k < t.decl->fields.count && !of; k++) if (str_eq(t.decl->fields.items[k].name, f->name)) of = &t.decl->fields.items[k];
+        if (!of || (optional && i > 0)) continue;
+        in.len = out.len = 0;
+        if (shared) sb_printf(&in, "(*purr_sref_%s_%s(&%s->purr_stores[%du], %s))", type_cname(t.decl), field_cname(of), w, t.decl->shared_index, from);
+        else sb_printf(&in, "%s.%s", from, optional ? "value" : field_cname(of));
+        sb_printf(&out, "%s.%s", to, optional ? "value" : field_cname(f));
+        gen_as_plain(o, of->type, f->type, w, in.data, out.data, shared || optional ? deeper.data : pad, depth + 1);
+    }
+    if (shared || optional) sb_printf(o, "%s}\n", pad);
+}
+
+// What a Changed<...> event compares of its field, which is at `place` in the world `w`: that, or of objects a local with what they
+// have, `name`
+static const char *watched_plain(sb *o, const decl *event, const char *w, const char *place, const char *name, const char *pad)
+{
+    const type t = event->watch_path.items[event->watch_path.count - 1]->type;
+    if (t.decl == event->watch_plain.decl) return place;
+    sb_printf(o, "%s%s %s;\n%smemset(&%s, 0, sizeof %s);\n", pad, c_type(event->watch_plain), name, pad, name, name);
+    gen_as_plain(o, t, event->watch_plain, w, place, name, pad, 0);
+    return name;
+}
+
 // A dev build's tweaks as purr/tweaks.h describes them: each one's place in PurrTweakValues (tweaks.purr), the code's
 // values, this machine's copy, and sending it to the match (PurrSetTweaks). A build without dev has none.
 static void gen_tweaks_api(gen *g)
@@ -21843,16 +21896,15 @@ static void gen_changes(gen *g)
     for (int k = 0; k < prog->changed.count; k++) {
         const decl *e = prog->changed.items[k];
         if (!e->listeners.count && !change_reacts(e)) continue;
-        const field *last = e->watch_path.items[e->watch_path.count - 1];
         sb_printf(o, "// " STR_FMT "\n", STR_ARG(e->name));
         if (e->watches->kind == DECL_COMPONENT) {
             sb_printf(o, "typedef struct purr_was%d { purr_entity entity; uint32_t present; %s value; } purr_was%d;\n"
                          "static PURR_THREAD_LOCAL purr_was%d *purr_was%d_rows;\n"
                          "static PURR_THREAD_LOCAL uint32_t purr_was%d_room;\n"
                          "static PURR_THREAD_LOCAL uint32_t purr_was%d_count;\n\n",
-                      k, c_type(last->type), k, k, k, k, k);
+                      k, c_type(e->watch_plain), k, k, k, k, k);
         } else {
-            sb_printf(o, "static PURR_THREAD_LOCAL %s purr_was%d_value;\n\n", c_type(last->type), k);
+            sb_printf(o, "static PURR_THREAD_LOCAL %s purr_was%d_value;\n\n", c_type(e->watch_plain), k);
         }
     }
     // 0: purr_changes_begin, 1: purr_changes_end, 2: purr_reacts_begin, 3: purr_reacts_round
@@ -21867,24 +21919,26 @@ static void gen_changes(gen *g)
             const char *name = type_cname(e);
             sb_printf(o, "    { // " STR_FMT "\n", STR_ARG(e->name));
             // The same but for which of the CPUs' NaNs it holds is no change (purr/nan.h)
-            const int runs = end ? gen_floats(o, e->watch_path.items[e->watch_path.count - 1]->type, "        ", "purr_floats_at") : 0;
+            const int runs = end ? gen_floats(o, e->watch_plain, "        ", "purr_floats_at") : 0;
             if (e->watches->kind == DECL_SINGLETON) {
                 sb held = {0};
                 sb_printf(&held, "w->%s", type_cname(e->watches));
                 const char *place = watched_place(e, "w", held.data);
-                if (!end) sb_printf(o, "        memcpy(&purr_was%d_value, &%s, sizeof purr_was%d_value);\n", k, place, k);
+                const char *now = watched_plain(o, e, "w", place, "purr_now", "        ");
+                if (!end) sb_printf(o, "        memcpy(&purr_was%d_value, &%s, sizeof purr_was%d_value);\n", k, now, k);
                 else {
-                    sb_printf(o, "        if (memcmp(&purr_was%d_value, &%s, sizeof purr_was%d_value) != 0", k, place, k);
+                    sb_printf(o, "        if (memcmp(&purr_was%d_value, &%s, sizeof purr_was%d_value) != 0", k, now, k);
                     if (runs) sb_printf(o, "\n            && !purr_nan_same(&purr_was%d_value, &%s, sizeof purr_was%d_value, purr_floats_at, %du)",
-                                        k, place, k, runs);
+                                        k, now, k, runs);
                     sb_printf(o, ") {\n"
                                  "            %s purr_v;\n            memset(&purr_v, 0, sizeof purr_v);\n"
                                  "            memcpy(&purr_v.old, &purr_was%d_value, sizeof purr_v.old);\n"
                                  "            memcpy(&purr_v.value, &%s, sizeof purr_v.value);\n",
                               name, k, place);
                     if (reacts) {
-                        sb_printf(o, "            memcpy(&purr_was%d_value, &purr_v.value, sizeof purr_was%d_value);\n"
-                                     "            purr_cmd_send_%s(w, (purr_entity){0, 0}, purr_v);\n            purr_sent = true;\n", k, k, name);
+                        sb_printf(o, "            memcpy(&purr_was%d_value, &%s, sizeof purr_was%d_value);\n"
+                                     "            purr_cmd_send_%s(w, (purr_entity){0, 0}, purr_v);\n            purr_sent = true;\n",
+                                  k, now == place ? "purr_v.value" : now, k, name);
                     } else sb_printf(o, "            purr_hear_%s(w, (purr_entity){0, 0}, &purr_v);\n", name);
                     sb_put(o, "        }\n");
                 }
@@ -21926,22 +21980,24 @@ static void gen_changes(gen *g)
                 sb_printf(o, "            %s purr_c;\n"
                              "            purr_table_gather(&w->%s, %s, purr_row, %d, %du, %du, (uint8_t *)&purr_c + %d);\n",
                           comp, arch_name(g, a), arch_columns(g, a), arch_column(g, a, c) + first, lanes, width, first * width);
+                const char *now = watched_plain(o, e, "w", place, "purr_now", "            ");
                 if (!end) {
                     sb_printf(o, "            purr_was%d *purr_was_at = &purr_was%d_rows[purr_entity_slot_index(&w->entities, purr_e)];\n"
                                  "            purr_was_at->entity = purr_e;\n            purr_was_at->present = 1u;\n"
-                                 "            memcpy(&purr_was_at->value, &%s, sizeof purr_was_at->value);\n", k, k, place);
+                                 "            memcpy(&purr_was_at->value, &%s, sizeof purr_was_at->value);\n", k, k, now);
                 } else {
-                    sb_printf(o, "            if (memcmp(&purr_was_at->value, &%s, sizeof purr_was_at->value) == 0", place);
+                    sb_printf(o, "            if (memcmp(&purr_was_at->value, &%s, sizeof purr_was_at->value) == 0", now);
                     if (runs) sb_printf(o, "\n                || purr_nan_same(&purr_was_at->value, &%s, sizeof purr_was_at->value, purr_floats_at, %du)",
-                                        place, runs);
+                                        now, runs);
                     sb_printf(o, ") continue;\n"
                                  "            %s purr_v;\n            memset(&purr_v, 0, sizeof purr_v);\n"
                                  "            memcpy(&purr_v.old, &purr_was_at->value, sizeof purr_v.old);\n"
                                  "            memcpy(&purr_v.value, &%s, sizeof purr_v.value);\n",
                               name, place);
                     if (reacts) {
-                        sb_printf(o, "            memcpy(&purr_was_at->value, &purr_v.value, sizeof purr_was_at->value);\n"
-                                     "            purr_cmd_send_%s(w, purr_e, purr_v);\n            purr_sent = true;\n", name);
+                        sb_printf(o, "            memcpy(&purr_was_at->value, &%s, sizeof purr_was_at->value);\n"
+                                     "            purr_cmd_send_%s(w, purr_e, purr_v);\n            purr_sent = true;\n",
+                                  now == place ? "purr_v.value" : now, name);
                     } else sb_printf(o, "            purr_hear_%s(w, purr_e, &purr_v);\n", name);
                 }
                 sb_put(o, "        }\n");
@@ -22118,11 +22174,11 @@ static void gen_hear_changed(gen *g)
         if (!e->listeners.count) continue;
         const char *name = type_cname(e), *of = type_cname(e->watches);
         sb_printf(o, "    { // " STR_FMT "\n", STR_ARG(e->name));
-        const int runs = gen_floats(o, e->watch_path.items[e->watch_path.count - 1]->type, "        ", "purr_floats_at");
+        const int runs = gen_floats(o, e->watch_plain, "        ", "purr_floats_at");
         const bool component = e->watches->kind == DECL_COMPONENT;
         const int tables = component ? prog->archetypes.count : 1;
         for (int a = 0; a < tables; a++) {
-            const char *in = "        ", *now, *was;
+            const char *in = "        ", *now, *was, *place;
             if (component) {
                 const int c = e->watches->index;
                 if (arch_local(g, a) || !arch_stores(g, a, c)) continue;
@@ -22134,15 +22190,17 @@ static void gen_hear_changed(gen *g)
                              "            if (!purr_load_%s(w, purr_e, &purr_now) || !purr_load_%s(had, purr_e, &purr_was)) continue;\n",
                           arch_name(g, a), arch_columns(g, a), of, of, of);
                 in = "            ";
-                now = watched_place(e, "w", "purr_now");
+                place = watched_place(e, "w", "purr_now");
                 was = watched_place(e, "had", "purr_was");
             } else {
                 sb held = {0}, before = {0};
                 sb_printf(&held, "w->%s", of);
                 sb_printf(&before, "had->%s", of);
-                now = watched_place(e, "w", held.data);
+                place = watched_place(e, "w", held.data);
                 was = watched_place(e, "had", before.data);
             }
+            now = watched_plain(o, e, "w", place, "purr_plain_now", in);
+            was = watched_plain(o, e, "had", was, "purr_plain_was", in);
             sb_printf(o, "%sif (memcmp(&%s, &%s, sizeof %s) != 0", in, was, now, now);
             if (runs) sb_printf(o, "\n%s    && !purr_nan_same(&%s, &%s, sizeof %s, purr_floats_at, %du)",
                                 in, was, now, now, runs);
@@ -22150,7 +22208,7 @@ static void gen_hear_changed(gen *g)
                          "%s    memcpy(&purr_v.old, &%s, sizeof purr_v.old);\n"
                          "%s    memcpy(&purr_v.value, &%s, sizeof purr_v.value);\n"
                          "%s    purr_hear_%s((purr_world *)(uintptr_t)w, %s, &purr_v);\n%s}\n",
-                      in, name, in, in, was, in, now, in, name,
+                      in, name, in, in, was, in, place, in, name,
                       component ? "purr_e" : "(purr_entity){0, 0}", in);
             if (component) sb_put(o, "        }\n");
         }

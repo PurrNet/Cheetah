@@ -22282,12 +22282,15 @@ static void check_changed(checker *c)
         }
         const field *last = fields.items[fields.count - 1];
         if (last->type.kind == TY_ERROR) continue;
-        if (holds_shared(last->type) && !(last->type.kind == TY_STRUCT && last->type.decl->is_box)) {
+        // Of an object, a change of what it has
+        const type plain = valued(c, last->type, p->type_at);
+        if (plain.kind == TY_ERROR) continue;
+        if (holds_shared(plain)) {
             diag_error_rule(p->type_at, "'Changed' can't watch '" STR_FMT "', because it's an object", STR_ARG(last->name));
             diag_note("watch one of its fields");
             continue;
         }
-        if (holds_heap(last->type) || (last->type.kind == TY_STRUCT && last->type.decl->is_box) || last->type.kind == TY_RESIDENT) {
+        if (holds_heap(plain) || last->type.kind == TY_RESIDENT) {
             diag_error_rule(p->type_at, "'Changed' can't watch '" STR_FMT "', which is %s", STR_ARG(last->name),
                        type_name(last->type));
             diag_note("watch a number that changes with it, like a count or a version");
@@ -22322,9 +22325,11 @@ static void check_changed(checker *c)
             event->world_event = of->kind == DECL_SINGLETON;
             event->watches = of;
             for (int n = 0; n < fields.count; n++) vec_push(event->watch_path, fields.items[n]);
+            event->watch_plain = plain;
             static const char *const names[] = {"old", "value"};
             for (int n = 0; n < 2; n++) {
                 field f = *last;
+                if (n == 0) f.type = plain; // An object as it was is no object of the match's
                 f.name = str_from(names[n]);
                 f.at = f.type_at = f.type_qual_at = (loc){0, 0, 0}; // The engine's: no place in the code to go to or rename
                 f.type_ref = NULL;

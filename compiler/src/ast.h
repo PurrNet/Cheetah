@@ -1117,6 +1117,7 @@ typedef struct decl {
     // whose field changed over the tick, and the field, through the structs it's in, outermost first
     struct decl *watches;
     VEC(const struct field *) watch_path;
+    type watch_plain; // ...and what is kept of its value to tell a change by: its own type, or of objects what they have, as plain values
 
     // Structs and components: their methods
     VEC(struct decl *) methods;

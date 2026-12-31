@@ -1,0 +1,69 @@
+// Changed<...> of a field that keeps an object: what the object has is watched, at any depth, by whichever name it's changed. A
+// handler is told an object as it was, a copy, and the one there is
+struct Coin { int worth; }
+struct Bag { int gold; float weight; Coin coin; }
+struct Purse { int count; Bag bag; }
+component Hero
+{
+    int id; Bag bag = Bag { gold = 1 }; Purse purse; Bag[2] both; Bag? maybe;
+    int heard; int was; int now; int purses; int pairs; int maybes; int last;
+}
+component Chest { Bag bag; }
+singleton Bank { Bag vault = Bag { gold = 3 }; int heard; int sum; int same; }
+local singleton Seen { int bags; int sum; int coins; int vaults; int vault; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Hero { id = 1 });
+    Spawn(Hero { id = 2 });
+    Spawn(Chest);
+}
+
+[Tick]
+system Share(mut Chest chest, query(Hero hero) heroes, Time time)
+{
+    if (time.tick != 2) return;
+    foreach (var h in heroes) if (h.hero.id == 1) chest.bag = h.hero.bag; // Two places have it now: no change of what it has
+}
+
+[Tick, After(Share)]
+system Fill(mut Chest chest, Time time)
+{
+    if (time.tick == 4) chest.bag.gold += 5; // The hero's, by the chest's name
+    if (time.tick == 5) chest.bag.coin.worth = 7;
+}
+
+[Tick, After(Fill)]
+system Go(mut Hero hero, mut Bank bank, Time time)
+{
+    if (time.tick == 6 && hero.id == 2) hero.bag = Bag { gold = 1 }; // Another object that has the same
+    if (time.tick == 7 && hero.id == 2) hero.purse.bag.gold = 2;
+    if (time.tick == 8 && hero.id == 2) hero.both[1].coin.worth = 3;
+    if (time.tick == 9 && hero.id == 2) hero.maybe = Bag { };
+    if (time.tick == 10 && hero.id == 2) hero.maybe = null;
+    if (time.tick == 11) bank.vault.gold += 1;
+    if (time.tick == 12) bank.vault = Bag { gold = bank.vault.gold, weight = bank.vault.weight, coin = bank.vault.coin };
+}
+
+event(Changed<Hero.bag> c) Heard(mut Hero hero)
+{
+    hero.heard++;
+    hero.was = hero.was * 100 + c.old.gold * 10 + c.old.coin.worth;
+    mut Bag bag = c.value;
+    hero.now = hero.now * 100 + bag.gold * 10 + bag.coin.worth;
+    if (bag.coin.worth == 7) bag.gold = 2; // The hero's own: heard in the next round
+}
+event(Changed<Hero.purse> c) HeardPurse(mut Hero hero) { hero.purses = hero.purses * 10 + c.old.bag.gold + c.value.bag.gold; }
+event(Changed<Hero.both> c) HeardBoth(mut Hero hero) { hero.pairs = hero.pairs * 10 + c.old[1].coin.worth + c.value[1].coin.worth; }
+event(Changed<Hero.maybe> c) HeardMaybe(mut Hero hero) { hero.maybes = hero.maybes * 10 + (c.old == null ? 1 : 2) + (c.value == null ? 4 : 8); }
+event(Changed<Bank.vault> c) HeardVault(mut Bank bank) { bank.heard++; bank.sum += c.value.gold * 10 + c.old.gold; }
+
+local event(Changed<Hero.bag> c) See(mut Seen seen)
+{
+    seen.bags++;
+    seen.sum = seen.sum * 100 + c.old.gold * 10 + c.value.gold;
+    seen.coins += c.value.coin.worth;
+}
+local event(Changed<Bank.vault> c) SeeVault(mut Seen seen) { seen.vaults++; seen.vault = c.old.gold * 10 + c.value.gold; }
+// plain values:
