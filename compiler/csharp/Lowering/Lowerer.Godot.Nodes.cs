@@ -494,8 +494,12 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (method.Name is "ApplyCentralImpulse" or "ApplyImpulse" or "ApplyCentralForce" or "ApplyForce" or "ApplyTorque" or "ApplyTorqueImpulse")
             {
-                bool needsTime = method.Name is "ApplyCentralForce" or "ApplyForce" or "ApplyTorque";
-                if (needsTime) f.Time = true;
+                if (method.Name is "ApplyImpulse" or "ApplyForce") // By where its weight is (Godot.PushAt)
+                {
+                    if (method.ContainingType.Name.EndsWith("2D", StringComparison.Ordinal)) Raise(ref f.Physics2D, Access.Read);
+                    else Raise(ref f.Physics, Access.Read);
+                }
+                f.Time = true; // A force lasts a tick, and an impulse is damped by its length
                 if (self && nodeType != null)
                 {
                     if (IsGodot3DBody(nodeType)) f.GodotBody3D = Access.Write;
@@ -694,21 +698,21 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // A node's rotation in the world: a body's is its own; a Transform's is what is above it (world.ParentToWorld),
-        // then its own localRotation, as Unity's transform.rotation is lowered (Identity.Places).
+        // then its own, as Godot tells a turn from the whole (packages/godot/math.purr).
         string GodotWorldRotationExpr(ExpressionSyntax receiver, SyntaxNode at)
         {
             if (SelfEntity(receiver, code))
             {
                 if (code.GodotBody3D != Access.None) return "body.rotation";
                 if (code.Transform == Access.None) return "quaternion.identity";
-                return "Math.Mul(" + UnityRotationOf() + "(" + TheWorld(at) + ".ParentToWorld(" + OwnEntity(at) + ")), " + code.TransformName + ".localRotation)";
+                return "Godot.GlobalTurn(" + TheWorld(at) + ".ParentToWorld(" + OwnEntity(at) + "), " + code.TransformName + ")";
             }
             if (receiver != null)
             {
                 var rtype = model.GetTypeInfo(receiver).Type;
                 string ent = EntityText(receiver);
                 if (HasBody3D(rtype)) return GodotRead("Box3D.Body", receiver, at, ent) + ".rotation";
-                return "Math.Mul(" + UnityRotationOf() + "(" + TheWorld(at) + ".ParentToWorld(" + ent + ")), " + GodotTransformRead(receiver, at, ent) + ".localRotation)";
+                return "Godot.GlobalTurn(" + TheWorld(at) + ".ParentToWorld(" + ent + "), " + GodotTransformRead(receiver, at, ent) + ")";
             }
             return null;
         }
@@ -757,7 +761,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             string turned = (flat ? "Godot.Turn" : "quaternion.Euler") + "(" + value + ")";
             if (p.Name == "GlobalRotation" && !body)
-                turned = flat ? "Godot.TurnUnder(" + TheWorld(a) + ".ParentToWorld(" + OwnEntity(a) + "), " + value + ")" : "Math.Mul(Math.Inverse(" + UnityRotationOf() + "(" + TheWorld(a) + ".ParentToWorld(" + OwnEntity(a) + "))), " + turned + ")";
+                turned = "Godot.TurnUnder(" + TheWorld(a) + ".ParentToWorld(" + OwnEntity(a) + "), " + (flat ? value : turned) + ")";
             return target + " = " + turned;
         }
 
@@ -1785,7 +1789,7 @@ namespace PurrNet.Cheetah.CSharp
             "// A turn in the world as a node put under another has it\n" +
             "quaternion GodotTurnUnder(World world, Entity above, quaternion turn)\n" +
             "{\n" +
-            "    return world.Has<Transform>(above) ? Math.Mul(Math.Inverse(" + UnityRotationOf() + "(world.LocalToWorld(above))), turn) : turn;\n" +
+            "    return world.Has<Transform>(above) ? Godot.TurnUnder(world.LocalToWorld(above), turn) : turn;\n" +
             "}\n");
 
         string GodotTurnUnder2D() => Use("GodotTurnUnder2D",
@@ -1871,59 +1875,42 @@ namespace PurrNet.Cheetah.CSharp
                 .Select(a => Expression(a.Expression)).FirstOrDefault();
             bool is2d = method.ContainingType.Name.EndsWith("2D", StringComparison.Ordinal);
             bool turns = method.Name.StartsWith("ApplyTorque", StringComparison.Ordinal);
-            string push = Given(0), at = turns ? null : Given(1);
-            if (method.Name is "ApplyCentralForce" or "ApplyForce" or "ApplyTorque") // A tick's worth of it, at once
-                push = "(" + push + ") * " + (code?.TimeName ?? "time") + ".dt";
+            // A push that isn't central is where the body is if no place is given
+            bool placed = method.Name is "ApplyImpulse" or "ApplyForce";
+            string push = Given(0), at = !placed ? null : Given(1) ?? (is2d ? "float2(0, 0)" : "float3(0, 0, 0)");
+            string dt = (code?.TimeName ?? "time") + ".dt";
+            // A force is a tick's worth of it, at once, which the step's damping leaves whole. It takes its share of an impulse
+            bool force = method.Name is "ApplyCentralForce" or "ApplyForce" or "ApplyTorque";
+            if (force) push = "(" + push + ") * " + dt;
             if (self)
-                return at != null ? GodotPushAt(is2d) + "(body, " + push + ", " + at + ")"
-                    : "body." + (!turns ? "impulse" : is2d ? "turn" : "angularImpulse") + " += " + push;
+                return at != null ? "Godot." + (force ? "PushAt" : "ImpulseAt") + "(" + (is2d ? code.Physics2DName : code.PhysicsName) + ", body, " + push + ", " + at + (force ? "" : ", " + dt) + ")"
+                    : "body." + (!turns ? "impulse" : is2d ? "turn" : "angularImpulse") + " += " + (force ? push : "(" + push + ") * " + GodotKept(turns, dt));
             if (ParallelEditRefused(call, is2d ? "Box2D.Body" : "Box3D.Body"))
                 return "";
-            string helper = at != null ? GodotPushOtherAt(is2d) : turns ? GodotTurnOther(is2d) : GodotPushOther(is2d);
-            return helper + "(" + TheWorld(call) + ", " + EntityText(receiver) + ", " + push + (at != null ? ", " + at : "") + ")";
+            string helper = at != null ? GodotPushOtherAt(is2d, force) : GodotPushOther(is2d, turns, force);
+            return helper + "(" + (at != null ? (is2d ? code.Physics2DName : code.PhysicsName) + ", " : "") + TheWorld(call) + ", " + EntityText(receiver) + ", " + push + (at != null ? ", " + at : "") + (force ? "" : ", " + dt) + ")";
         }
 
-        string GodotPushAt(bool is2d) => is2d
-            ? Use("GodotPushAt2D",
-                "// Godot's ApplyImpulse (ApplyForce: a tick's worth) beside the body's middle: the push, and the turn it makes\n" +
-                "void GodotPushAt2D(mut Box2D.Body body, float2 push, float2 at)\n" +
-                "{\n" +
-                "    body.impulse += push;\n" +
-                "    body.turn += at.x * push.y - at.y * push.x;\n" +
-                "}\n")
-            : Use("GodotPushAt3D",
-                "// Godot's ApplyImpulse (ApplyForce: a tick's worth) beside the body's middle: the push, and the turn it makes\n" +
-                "void GodotPushAt3D(mut Box3D.Body body, float3 push, float3 at)\n" +
-                "{\n" +
-                "    body.impulse += push;\n" +
-                "    body.angularImpulse += Math.Cross(at, push);\n" +
-                "}\n");
+        // What Godot's damping leaves of an impulse given to `body` (packages/godot)
+        static string GodotKept(bool turns, string dt) => "Godot.Kept(body." + (turns ? "angularDamping" : "linearDamping") + ", " + dt + ")";
 
-        string GodotPushOtherAt(bool is2d)
+        string GodotPushOtherAt(bool is2d, bool force)
         {
-            GodotPushAt(is2d);
-            string d = is2d ? "2" : "3";
-            return Use("GodotPushOtherAt" + d + "D",
-                $"// ...of another entity's body\nvoid GodotPushOtherAt{d}D(mut World world, Entity other, float{d} push, float{d} at)\n" +
-                $"{{\n    world.Edit<Box{d}D.Body>(other, body) {{ GodotPushAt{d}D(body, push, at); }}\n}}\n");
+            string d = is2d ? "2" : "3", name = "Godot" + (force ? "Push" : "Impulse") + "OtherAt" + d + "D";
+            return Use(name,
+                $"// Godot's {(force ? "ApplyForce (a tick's worth)" : "ApplyImpulse")} of another entity's body\n" +
+                $"void {name}(Box{d}D.Physics physics, mut World world, Entity other, float{d} push, float{d} at{(force ? "" : ", float dt")})\n" +
+                $"{{\n    world.Edit<Box{d}D.Body>(other, body) {{ Godot.{(force ? "PushAt(physics, body, push, at)" : "ImpulseAt(physics, body, push, at, dt)")}; }}\n}}\n");
         }
 
-        string GodotPushOther(bool is2d)
+        string GodotPushOther(bool is2d, bool turns, bool force)
         {
-            string d = is2d ? "2" : "3";
-            return Use("GodotPushOther" + d + "D",
-                $"// Godot's ApplyCentralImpulse (ApplyCentralForce: a tick's worth) of another entity's body\n" +
-                $"void GodotPushOther{d}D(mut World world, Entity other, float{d} push)\n" +
-                $"{{\n    world.Edit<Box{d}D.Body>(other, body) {{ body.impulse += push; }}\n}}\n");
-        }
-
-        string GodotTurnOther(bool is2d)
-        {
-            string d = is2d ? "2" : "3";
-            return Use("GodotTurnOther" + d + "D",
-                $"// Godot's ApplyTorqueImpulse (ApplyTorque: a tick's worth) of another entity's body\n" +
-                $"void GodotTurnOther{d}D(mut World world, Entity other, {(is2d ? "float" : "float3")} push)\n" +
-                $"{{\n    world.Edit<Box{d}D.Body>(other, body) {{ body.{(is2d ? "turn" : "angularImpulse")} += push; }}\n}}\n");
+            string d = is2d ? "2" : "3", what = turns ? "Torque" : "Central", kind = turns && force ? "" : force ? "Force" : "Impulse";
+            string name = "Godot" + (turns ? "Turn" : "Push") + (force ? "" : "Impulse") + "Other" + d + "D";
+            return Use(name,
+                $"// Godot's Apply{what}{kind}{(force ? " (a tick's worth)" : "")} of another entity's body\n" +
+                $"void {name}(mut World world, Entity other, {(turns && is2d ? "float" : "float" + d)} push{(force ? "" : ", float dt")})\n" +
+                $"{{\n    world.Edit<Box{d}D.Body>(other, body) {{ body.{(!turns ? "impulse" : is2d ? "turn" : "angularImpulse")} += push{(force ? "" : " * " + GodotKept(turns, "dt"))}; }}\n}}\n");
         }
 
         // A statement GodotWritten writes its own way, in an Edit or as several lines: another node's place,
@@ -2129,7 +2116,7 @@ namespace PurrNet.Cheetah.CSharp
                         if (under)
                         {
                             string above = TheWorld(assign) + ".ParentToWorld(" + ent + ")";
-                            rhs = IsGodotFlat(rtype) ? "Godot.TurnUnder(" + above + ", " + rhs + ")" : "Math.Mul(Math.Inverse(" + UnityRotationOf() + "(" + above + ")), quaternion.Euler(" + rhs + "))";
+                            rhs = "Godot.TurnUnder(" + above + ", " + (IsGodotFlat(rtype) ? rhs : "quaternion.Euler(" + rhs + ")") + ")";
                         }
                         else if (angles)
                             rhs = (IsGodotFlat(rtype) ? "Godot.Turn" : "quaternion.Euler") + "(" + rhs + ")";

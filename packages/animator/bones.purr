@@ -168,7 +168,9 @@ void PutBonesBody(OnBone on, mut Box3D.Body body, Animated a, World world)
     }
     var place = world.LocalToWorld(on.animated);
     body.position = Math.Transform(place, at);
-    body.rotation = Math.Normalize(Math.Mul(quaternion(float3x3(Math.Normalize(place.c0.xyz), Math.Normalize(place.c1.xyz), Math.Normalize(place.c2.xyz))), turn));
+    // (one that's flipped has no turn that is its axes: as Godot tells it, it's flipped all round)
+    var way = Math.Dot(Math.Cross(place.c0.xyz, place.c1.xyz), place.c2.xyz) < 0 ? -1.0 : 1.0;
+    body.rotation = Math.Normalize(Math.Mul(quaternion.LookRotation(place.c2.xyz * way, place.c1.xyz * way), turn));
 }
 
 [After(AnimatorStages.Step), Before(AnimatorStages.Taken), Before(Box3D.PhysicsStages.Step)]

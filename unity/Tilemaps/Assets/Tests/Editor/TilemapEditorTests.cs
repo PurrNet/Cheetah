@@ -49,6 +49,7 @@ public class TilemapEditorTests
         public Look alone = new Look();
         public List<Look> looks = new List<Look>();
         public int[] around;
+        public bool drawn;
 
         public Exported(string file)
         {
@@ -56,6 +57,7 @@ public class TilemapEditorTests
             foreach (var words in File.ReadLines(file).Select(line => line.Split(' ')))
             {
                 if (words[0] == "look") looks.Add(look = new Look());
+                if (words[0] == "drawn") drawn = words[1] == "1";
                 if (words[0] == "around") around = words.Skip(1).Select(int.Parse).ToArray();
                 look.Read(words);
             }
@@ -73,7 +75,7 @@ public class TilemapEditorTests
     // The pieces of every cell of a map, on the map's own plane, as packages/tiles puts them
     static List<Vector2[]> Pieces(string text, Tilemap map)
     {
-        float[] steps = null, anchor = null;
+        float[] steps = null, anchor = null, aside = { 0, 0 };
         var outline = new Vector2[0];
         var axes = new[] { 0, 1, 2 };
         var depth = 0f;
@@ -86,6 +88,7 @@ public class TilemapEditorTests
             {
                 case "layout": steps = Numbers(words, 1); break;
                 case "outline": outline = Points(words, 2); break;
+                case "aside": aside = Numbers(words, 1); break;
                 case "anchor": anchor = Numbers(words, 1); break;
                 case "depth": depth = Numbers(words, 1)[0]; break;
                 case "axes": axes = words.Skip(1).Select(int.Parse).ToArray(); break;
@@ -129,8 +132,9 @@ public class TilemapEditorTests
             if ((cell.x & 1) != 0) (place[0], place[1]) = (place[0] + steps[8], place[1] + steps[9]);
             var about = new Vector2(anchor[0], anchor[1]);
             var from = new Vector2(place[axes[0]], place[axes[1]]) + about;
-            if (collider == 2 && axes[2] == 2) pieces = new List<Vector2[]> { outline.Select(p => p - about).ToArray() };
+            if (collider == 2 && axes[2] == 2) pieces = new List<Vector2[]> { outline.Select(p => p + new Vector2(aside[0], aside[1]) - about).ToArray() };
             else if (collider != 1) return;
+            if (collider == 2 && !tile.drawn && (kind.own & 1) == 0) turn = new float[] { 1, 0, 0, 1, 0, 0, 0 };
             foreach (var piece in pieces)
                 all.Add(piece.Select(p => from + new Vector2(turn[0] * p.x + turn[2] * p.y + turn[4], turn[1] * p.x + turn[3] * p.y + turn[5])).ToArray());
         }
@@ -172,7 +176,7 @@ public class TilemapEditorTests
     {
         if (Directory.Exists(Folder)) Directory.Delete(Folder, true);
         Directory.CreateDirectory(Folder);
-        var tiles = new[] { "Block", "Slope", "Red", "Gold", "Fence", "Air" }.Select(Tile).ToArray();
+        var tiles = new[] { "Block", "Slope", "Red", "Gold", "Fence", "Air", "Unseen" }.Select(Tile).ToArray();
         var random = new System.Random(5);
         var wrong = new List<string>();
         foreach (GridLayout.CellLayout layout in Enum.GetValues(typeof(GridLayout.CellLayout)))
@@ -259,6 +263,8 @@ public class TilemapEditorTests
         Assert.IsFalse(PurrBuild.Stale(), "nothing changed since");
         var had = File.ReadAllText(Scene);
         var block = (Tile)Tile("Block");
+        var builds = PurrSettings.instance.buildWhileEditing;
+        PurrSettings.instance.buildWhileEditing = false; // (or a slow frame starts the build it owes before it's asked)
         try
         {
             var scene = EditorSceneManager.OpenScene(Scene, OpenSceneMode.Single);
@@ -279,6 +285,7 @@ public class TilemapEditorTests
         }
         finally
         {
+            PurrSettings.instance.buildWhileEditing = builds;
             block.colliderType = UnityEngine.Tilemaps.Tile.ColliderType.Grid;
             EditorUtility.SetDirty(block);
             AssetDatabase.SaveAssets();

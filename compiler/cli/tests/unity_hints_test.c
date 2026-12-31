@@ -334,7 +334,7 @@ PURR_TEST(unity_kinds_and_the_record_hold_to_the_bake)
     for (size_t i = 0; i < sizeof maps / sizeof maps[0]; i++) {
         char path[512];
         snprintf(path, sizeof path, KINDS_SCRATCH "/Library/Purr/meshes/4b1d5000000000000000000000000001_%s.tiles", maps[i]);
-        sys_write_text(path, "PURRTILES 1\nlayout 1 0 0 1 0 0 0 0 0 0\noutline 4 0 0 1 0 1 1 0 1\nlattice 1\nanchor 0.5 0.5\nmiddle 0.5 0.5 0\n"
+        sys_write_text(path, "PURRTILES 2\nlayout 1 0 0 1 0 0 0 0 0 0\noutline 4 0 0 1 0 1 1 0 1\nlattice 1\nanchor 0.5 0.5\nmiddle 0.5 0.5 0\n"
                              "depth 1\naxes 0 1 2\nsize 1 1 0\ngap 0 0 0\nbounds 0 0 0 0 0 1\n");
     }
     // Its code sends agents, over ground it makes, and uses tilemaps

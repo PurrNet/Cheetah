@@ -51,6 +51,7 @@ namespace PurrNet.Cheetah.Unity
         internal bool KeptAcross;
         // What it was made for: its entity's UnityEngine.Source (-1: none), and the prefab it's an instance of (null: a scene's)
         internal int SourceAsset = -1, SourceNode = -1;
+        [NonSerialized] internal PurrUnityMap SourceMap; // ...the map whose numbers those are (PurrRunner.SourceIn)
         [NonSerialized] internal string Path; // An Authored object's, in its prefab or scene (PurrRunner.Repair.cs)
         [NonSerialized] internal UnityEngine.SceneManagement.Scene FromScene; // ...and the scene a scene's object is of, wherever it is now
         internal GameObject MadeFrom;

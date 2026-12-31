@@ -59,6 +59,10 @@ enum b2BodyFlags
 	// b2BodySim, and only until b2ClearUnstableBodies has seen it, so no image has it.
 	b2_isUnstable = 0x00002000,
 
+	// Purr: damped for this step already, before what pushed it was added (b2Body_DampFirst). Only on b2BodyState, and
+	// only until the step is over, so no image has it.
+	b2_dampedFirst = 0x00004000,
+
 	// All lock flags
 	b2_allLocks = b2_lockAngularZ | b2_lockLinearX | b2_lockLinearY,
 
@@ -66,7 +70,7 @@ enum b2BodyFlags
 	b2_fixedRotation = b2_lockAngularZ,
 
 	// These flags are transient per time step. These may be different across b2Body, b2BodySim, and b2BodyState.
-	b2_bodyTransientFlags = b2_isSpeedCapped | b2_hadTimeOfImpact,
+	b2_bodyTransientFlags = b2_isSpeedCapped | b2_hadTimeOfImpact | b2_dampedFirst,
 };
 
 // Body organizational details that are not used in the solver.

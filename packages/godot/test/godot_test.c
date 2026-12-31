@@ -118,6 +118,69 @@ PURR_TEST(godot_a_turns_angles_are_godots)
     purr_world_free(&w);
 }
 
+// global_rotation of a Node3D under a parent that is turned by (0.3, 0.7, -0.4) and scaled, in Godot 4.7.2. Under each parent:
+// what one is turned by for a global_rotation of (0.9, -0.5, 1.1), and by look_at. And the global_rotation of one turned by
+// (0.2, 0.4, 0.6) at three scales of its own
+static const struct {
+    const char *said;
+    float above[3][3]; // Its global_basis
+    struct { float turn[4], local[4]; } set[2];
+    struct { float scale[3], turn[4]; } read[3];
+} parents[] = {
+    {"twice as large", {{1.260658f, -0.744051f, -1.362765f}, {0.946389f, 1.759846f, -0.085372f}, {1.230889f, -0.59104f, 1.461363f}},
+     {{{0.24285f, -0.410204f, 0.547763f, 0.687541f}, {0.069319f, -0.5214f, 0.770732f, 0.359596f}},
+      {{0.012113f, -0.741748f, 0.670436f, 0.013401f}, {-0.057389f, -0.622573f, 0.663074f, -0.411632f}}},
+     {{{1.0f, 1.0f, 1.0f}, {0.337069f, 0.427057f, -0.021203f, 0.838783f}}, {{-1.0f, 1.0f, 1.0f}, {-0.838783f, 0.021203f, 0.427057f, 0.337069f}}, {{1.0f, 1.5f, 1.0f}, {0.337069f, 0.427057f, -0.021203f, 0.838783f}}}},
+    {"flipped along x", {{-0.630329f, 0.372026f, 0.681383f}, {0.473195f, 0.879923f, -0.042686f}, {0.615445f, -0.29552f, 0.730682f}},
+     {{{0.24285f, -0.410204f, 0.547763f, 0.687541f}, {-0.359596f, 0.770732f, 0.5214f, 0.069319f}},
+      {{0.327653f, -0.381576f, 0.146783f, 0.851762f}, {0.617812f, -0.476883f, -0.56303f, -0.271825f}}},
+     {{{1.0f, 1.0f, 1.0f}, {0.827587f, -0.528357f, -0.176948f, -0.068036f}}, {{-1.0f, 1.0f, 1.0f}, {0.068036f, 0.176948f, -0.528357f, 0.827587f}}, {{1.0f, 1.5f, 1.0f}, {0.827587f, -0.528357f, -0.176948f, -0.068036f}}}},
+    {"flipped along x and y", {{-0.630329f, 0.372026f, 0.681383f}, {-0.473195f, -0.879923f, 0.042686f}, {0.615445f, -0.29552f, 0.730682f}},
+     {{{0.24285f, -0.410204f, 0.547763f, 0.687541f}, {-0.5214f, -0.069319f, -0.359596f, 0.770732f}},
+      {{-0.479364f, 0.245817f, 0.141894f, 0.830452f}, {0.18041f, -0.598618f, 0.769081f, -0.132753f}}},
+     {{{1.0f, 1.0f, 1.0f}, {-0.210448f, -0.011462f, -0.975324f, 0.065751f}}, {{-1.0f, 1.0f, 1.0f}, {0.065751f, -0.975324f, 0.011462f, 0.210448f}}, {{1.0f, 1.5f, 1.0f}, {-0.210448f, -0.011462f, -0.975324f, 0.065751f}}}},
+    {"scaled (3, 1, 0.5)", {{1.890987f, -1.116077f, -2.044147f}, {0.473195f, 0.879923f, -0.042686f}, {0.307722f, -0.14776f, 0.365341f}},
+     {{{0.24285f, -0.410204f, 0.547763f, 0.687541f}, {0.106966f, -0.628514f, 0.464075f, 0.61495f}},
+      {{0.125621f, 0.85436f, -0.441942f, 0.24285f}, {0.003638f, 0.702288f, -0.150827f, 0.695722f}}},
+     {{{1.0f, 1.0f, 1.0f}, {0.168759f, 0.361573f, -0.151871f, 0.904279f}}, {{-1.0f, 1.0f, 1.0f}, {0.904279f, -0.151871f, -0.361573f, -0.168759f}}, {{1.0f, 1.5f, 1.0f}, {0.168759f, 0.361573f, -0.151871f, 0.904279f}}}},
+    {"scaled (3, 1, -0.5)", {{1.890987f, -1.116077f, -2.044147f}, {0.473195f, 0.879923f, -0.042686f}, {-0.307722f, 0.14776f, -0.365341f}},
+     {{{0.24285f, -0.410204f, 0.547763f, 0.687541f}, {0.628514f, 0.106965f, 0.614949f, -0.464075f}},
+      {{0.07551f, 0.88913f, -0.422484f, 0.158913f}, {0.71172f, 0.015253f, -0.682152f, -0.167004f}}},
+     {{{1.0f, 1.0f, 1.0f}, {0.33722f, -0.050456f, 0.93314f, 0.11396f}}, {{-1.0f, 1.0f, 1.0f}, {-0.11396f, -0.93314f, -0.050456f, 0.33722f}}, {{1.0f, 1.5f, 1.0f}, {0.33722f, -0.050456f, 0.93314f, 0.11396f}}}},
+};
+
+static bool same_turn(const purr_float4 q, const float e[4])
+{
+    return fabsf(fabsf(q.x * e[0] + q.y * e[1] + q.z * e[2] + q.w * e[3]) - 1.0f) < 1e-5f;
+}
+
+PURR_TEST(godot_a_turn_under_a_scaled_parent_is_godots)
+{
+    purr_world_init(&w, 1.0f / 60.0f);
+    for (int i = 0; i < (int)(sizeof parents / sizeof parents[0]); i++) {
+        const float(*c)[3] = parents[i].above;
+        w.Asked.above = (purr_float4x4){{c[0][0], c[0][1], c[0][2], 0}, {c[1][0], c[1][1], c[1][2], 0}, {c[2][0], c[2][1], c[2][2], 0}, {1, 2, 3, 1}};
+        for (int k = 0; k < 2; k++) {
+            const float *q = parents[i].set[k].turn;
+            w.Asked.turn.value = (purr_float4){q[0], q[1], q[2], q[3]};
+            purr_world_tick(&w);
+            const bool right = same_turn(w.Asked.under.value, parents[i].set[k].local);
+            if (!right) printf("    turned to the world's %s, under one %s, isn't as Godot has it\n", k ? "look_at" : "global_rotation", parents[i].said);
+            PURR_CHECK(right);
+        }
+        for (int k = 0; k < 3; k++) {
+            const float *s = parents[i].read[k].scale;
+            w.Asked.own.value = (purr_float4){0.151891f, 0.159933f, 0.269235f, 0.937477f};
+            w.Asked.scale = (purr_float3){s[0], s[1], s[2]};
+            purr_world_tick(&w);
+            const bool right = same_turn(w.Asked.facing.value, parents[i].read[k].turn);
+            if (!right) printf("    the global_rotation of one scaled (%g, %g, %g), under one %s, isn't Godot's\n", (double)s[0], (double)s[1], (double)s[2], parents[i].said);
+            PURR_CHECK(right);
+        }
+    }
+    purr_world_free(&w);
+}
+
 PURR_TEST(godot_layers_and_masks_meet_as_godots_do)
 {
     purr_world_init(&w, 1.0f / 60.0f);

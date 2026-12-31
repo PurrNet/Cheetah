@@ -25,8 +25,8 @@ component Late { }   // ...moved after the step, as a method that only writes it
 component Both { }   // ...whose body code puts elsewhere in the same tick
 component Rest { }   // ...asleep on the floor
 component Cart { }   // An object that goes and turns every tick
-component Nested { } // A Rigidbody under it, moved by its own Transform once, after the step
-component Child { }  // ...and one that isn't
+component Nested { } // A Rigidbody under it, moved by its own Transform too, once, after the step
+component Child { }  // ...and one that goes with it alone
 
 component Player { } // A Rigidbody that goes and turns, twice the size
 component Pivot { }  // An object under it, turned and three times the size

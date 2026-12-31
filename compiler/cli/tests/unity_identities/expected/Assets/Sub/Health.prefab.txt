@@ -1,6 +1,7 @@
 // From Assets/Sub/Health.prefab, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.Prefabs.Sub;
 
+[Numbered("UnityEngine.Source", 7, "a0000000000000000000000000000006", "Assets/Sub/Health.prefab", "3314182388594005649", "")]
 prefab Health
 {
     UnityEngine.Source { asset = 7, node = 0 };

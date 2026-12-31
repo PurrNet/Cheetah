@@ -81,16 +81,25 @@ step, `v = (v + dt * a) * (1 - dt * c)`, and a Unity game's Linear Damping is a
 number for that: with a damping of 20, a body that's pushed is a third faster in
 Box3D, and one that's thrown goes half as far again.
 
-- **`b3World_DampOnce( worldId )`** (`box3d.h`, `physics_world.c`) says it of a
-  world's next step, and of no other: none of the world's state, as
-  `b3World_MeasureJoints` isn't, and no image has it.
+- **`b3World_DampOnce( worldId, first )`** (`box3d.h`, `physics_world.c`) says it
+  of a world's next step, and of no other: none of the world's state, as
+  `b3World_MeasureJoints` isn't, and no image has it. With `first` it's Godot's
+  order, `v = v * (1 - dt * c) + dt * a` (measured in 4.7.2, by both of its
+  engines).
 - **`b3IntegrateVelocitiesTask`** (`solver.c`) then damps what a body had for
   the whole step in the first substep, and by the same what forces and gravity
-  add in each. Kinematic bodies aren't damped, as PhysX's aren't.
-- `b3StepContext.dampOnce` and `subStep` carry it to the solver's tasks.
+  add in each, or by nothing with `first`. Kinematic bodies aren't damped, as
+  PhysX's and Godot's aren't.
+- `b3StepContext.dampOnce`, `dampFirst` and `subStep` carry it to the solver's
+  tasks.
+- **`b3Body_DampFirst( bodyId, timeStep )`** (`box3d.h`, `body.c`) damps one body
+  ahead of a step with `first`, which passes it by, so that an impulse given
+  after it is whole, as a force of the step is. The body's state says so
+  (`b3_dampedFirst`, one of `b3_bodyTransientFlags`) until the step is over.
 
 What it must keep: a step that isn't told gives the same results (every pinned test passed
-untouched). `purr_box3d_damping` holds it to what Unity did.
+untouched). `purr_box3d_damping` holds it to what Unity did, and `purr_godot_damping` to what Godot
+did.
 
 ### Joints measured over a step (2026-12-06)
 

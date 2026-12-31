@@ -247,8 +247,14 @@ B3_API void b3World_MeasureJoints( b3WorldId worldId, const b3JointMeasures* mea
 
 /// Purr: the next step, and no other, damps the world's dynamic bodies once, as PhysX does, and not in each substep: the
 /// velocity a body has, and what the step's forces and gravity add to it, times 1 - damping * timeStep, 0 at the least.
+/// With `first`, what a body has as the step starts alone, and what the step adds to it whole, as Godot does.
 /// Kinematic bodies aren't damped then. None of the world's state, as b3World_MeasureJoints isn't.
-B3_API void b3World_DampOnce( b3WorldId worldId );
+B3_API void b3World_DampOnce( b3WorldId worldId, bool first );
+
+/// Purr: damps a dynamic body now, for the step that follows, which has to be one damped `first` (b3World_DampOnce) and
+/// leaves this one as it is. For impulses the step isn't to damp: given after this, they're whole, as its forces are. Wakes
+/// the body.
+B3_API void b3Body_DampFirst( b3BodyId bodyId, float timeStep );
 
 /// Get the current world performance profile
 B3_API b3Profile b3World_GetProfile( b3WorldId worldId );

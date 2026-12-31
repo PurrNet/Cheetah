@@ -99,6 +99,7 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 	// Purr: damped once a step (b3World_DampOnce)
 	bool dampOnce = context->dampOnce;
 	bool dampNow = context->subStep == 0;
+	bool dampFirst = context->dampFirst;
 	float dt = context->dt;
 
 	float maxAngularSpeed = B3_MAX_ROTATION * context->inv_dt;
@@ -128,16 +129,22 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 		b3Vec3 angularVelocityDelta = b3MulSV( h, b3MulMV( sim->invInertiaWorld, sim->torque ) );
 
 		// Purr: what the body had is damped for the whole step in its first substep, and what each substep adds as it
-		// does, so the step ends at (v + dt * a) * (1 - c * dt). A kinematic body goes as fast as it's told.
+		// does, so the step ends at (v + dt * a) * (1 - c * dt). With dampFirst what's added isn't, so it ends at
+		// v * (1 - c * dt) + dt * a. A kinematic body goes as fast as it's told.
 		if ( dampOnce )
 		{
 			bool damped = sim->invMass > 0.0f;
 			float linearKept = damped ? b3MaxFloat( 0.0f, 1.0f - dt * sim->linearDamping ) : 1.0f;
 			float angularKept = damped ? b3MaxFloat( 0.0f, 1.0f - dt * sim->angularDamping ) : 1.0f;
-			linearVelocityDelta = b3MulSV( linearKept, linearVelocityDelta );
-			angularVelocityDelta = b3MulSV( angularKept, angularVelocityDelta );
-			linearDamping = dampNow ? linearKept : 1.0f;
-			angularDamping = dampNow ? angularKept : 1.0f;
+			if ( dampFirst == false )
+			{
+				linearVelocityDelta = b3MulSV( linearKept, linearVelocityDelta );
+				angularVelocityDelta = b3MulSV( angularKept, angularVelocityDelta );
+			}
+			// One b3Body_DampFirst damped has its impulses since
+			bool rest = dampNow && ( state->flags & b3_dampedFirst ) == 0;
+			linearDamping = rest ? linearKept : 1.0f;
+			angularDamping = rest ? angularKept : 1.0f;
 		}
 
 		v = b3MulAdd( linearVelocityDelta, linearDamping, v );

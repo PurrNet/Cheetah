@@ -240,12 +240,14 @@ private:
 		}
 	}
 
-	// They work out what's greyed as they're filled, so they're filled again once that is otherwise
-	bool FollowGreyed(float)
+	// They work out what's greyed as they're filled, so they're filled again once that is otherwise: a little later, as a
+	// player who joins is in no editor until their machine says so
+	bool FollowGreyed(float DeltaSeconds)
 	{
 		const UPurrMatch* Match = MatchOf(GEditor->PlayWorld);
-		const int32 Now = !Match || !Match->IsRunning() ? 0 : Match->CanChange() ? 1 : 2;
-		if (Now != Greyed)
+		const int32 Now = !Match || !Match->IsRunning() ? 0 : Match->WhyFixed().IsEmpty() ? 1 : 2;
+		GreyedFor = Now == Greyed ? 0 : GreyedFor + DeltaSeconds;
+		if (Now != Greyed && (Now != 2 || Greyed != 1 || GreyedFor >= 0.5f))
 		{
 			Greyed = Now;
 			Selected(nullptr);
@@ -456,6 +458,7 @@ private:
 	FTSTicker::FDelegateHandle Ticker, Greys;
 	FDelegateHandle Edited;
 	int32 Greyed = 0; // As FollowGreyed last found it
+	float GreyedFor = 0; // Seconds it has been otherwise since
 	FProgressNotificationHandle Bar;
 	bool bBegan = false;
 	bool bFailed = false;

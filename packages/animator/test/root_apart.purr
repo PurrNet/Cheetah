@@ -1,0 +1,74 @@
+// Root motion under what is scaled and flipped, in a game of Unity's, whose bake writes RootMovesApart beside each animator
+// (root_motion.purr), with Box3D's glue for one, so a body is where its Transform is. root_apart_test.c has what Unity
+// gives for the same objects, and ticks the world 16 times a second.
+
+using Animator;
+
+scene Main;
+
+asset List<byte> WalkSamples = "clips/Walk.clip"; // The root goes 1 forward (z) a loop, of a second
+asset List<byte> TurnSamples = "clips/Turn.clip"; // ...1 right (x) as it turns a quarter, left
+
+data Clip Walk { length = 1, loop = true, rate = 4, frames = 5, tracks = 0, samples = WalkSamples, rooted = true }
+data Clip Turn { length = 1, loop = true, rate = 4, frames = 5, tracks = 0, samples = TurnSamples, rooted = true }
+data Controller Walker { layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.Walk }] }
+data Controller Turner { layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.Turn }] }
+
+// What it has: nothing, a kinematic body, a dynamic one, a collider alone or a CharacterController; and turning, nothing or
+// a kinematic body
+component Case
+{
+    int kind;
+    int has;
+    float3 told; // How far a step of (0.05, 0.025, 0.2) takes it in the world: Unity's Animator.deltaPosition
+    float3 x; // ...and one of 1 along each axis
+    float3 y;
+    float3 z;
+    float3 due; // ...and this tick's
+    float3 from; // Where it was before the tick, and is after it
+    float3 at;
+}
+
+quaternion Turned(float x, float y, float z) { return quaternion.Euler(Math.Radians(float3(x, y, z))); } // As Unity's Quaternion.Euler
+
+event(EarlySpawned) Setup(with Main)
+{
+    List<float3> above = [float3(1, 1, 1), float3(-1, 1, 1), float3(-1, -1, 1), float3(3, 1, -0.5), float3(1, 1, 1), float3(2, -1, 1)];
+    List<float3> own = [float3(1, 1, 1), float3(1, 1, 1), float3(1, 1, 1), float3(1, 1, 1), float3(-1, 1, 1), float3(1, 1, -1.5)];
+    for (var i = 0; i < above.count; i++)
+    {
+        for (var has = 0; has < 7; has++)
+        {
+            var under = Spawn(Transform { localPosition = float3(100 * i, 30 * has, 0), localRotation = Turned(10, 40, -20), localScale = above[i] });
+            var place = Transform { localPosition = float3(1, 2, 3), localRotation = Turned(10, 20, 30), localScale = own[i] };
+            var animated = Animated { controller = has >= 5 ? Controller.Turner : Controller.Walker, applyRootMotion = true };
+            var it = Make(place, animated, Case { kind = i, has = has });
+            it.SetParent(under, false);
+        }
+    }
+}
+
+Entity Make(Transform place, Animated animated, Case c)
+{
+    if (c.has == 0 || c.has == 5) return Spawn(place, animated, RootMovesApart, c);
+    if (c.has == 4) return Spawn(place, animated, RootMovesApart, c, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Capsule { radius = 0.4, height = 1.8 }, Box3D.CharacterController);
+    if (c.has == 3) return Spawn(place, animated, RootMovesApart, c, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Sphere);
+    if (c.has == 2) return Spawn(place, animated, RootMovesApart, c, Box3D.Body { gravityScale = 0 }, Box3D.Sphere);
+    return Spawn(place, animated, RootMovesApart, c, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Sphere);
+}
+
+[Before(AnimatorStages.Step)]
+system Before(mut Case c, Transform at, World world)
+{
+    c.from = at.position;
+    c.told = RootMoves(world, this, Animated { rootPosition = float3(0.05, 0.025, 0.2) }, at);
+    c.x = RootMoves(world, this, Animated { rootPosition = float3(1, 0, 0) }, at);
+    c.y = RootMoves(world, this, Animated { rootPosition = float3(0, 1, 0) }, at);
+    c.z = RootMoves(world, this, Animated { rootPosition = float3(0, 0, 1) }, at);
+}
+
+[After(AnimatorStages.Step), Before(Box3D.PhysicsStages.Step)]
+system Due(mut Case c, Animated a) { c.due = c.x * a.rootPosition.x + c.y * a.rootPosition.y + c.z * a.rootPosition.z; }
+
+[After(Box3D.PhysicsStages.Step)]
+system After(mut Case c, Transform at) { c.at = at.position; }

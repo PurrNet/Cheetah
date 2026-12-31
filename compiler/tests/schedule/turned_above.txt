@@ -1,0 +1,23 @@
+turned_above: 3 systems each tick, 1 stage deep; 3 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Turns  (per entity)
+         reads Spin, Time
+         writes Transform
+         world.ParentFlips(this) reads the Transform of the entities above its own, which can be (Spin, Transform): one of its own is given a parent here (turned_above.purr:15)
+         alongside Grows, Aims
+stage 1  Grows  (per entity)
+         reads Grow, Time
+         writes Transform
+         world.ParentFlips(this) reads the Transform of the entities above its own, which can be (Grow, Transform): one of its own is given a parent here (turned_above.purr:18)
+         on one thread: it changes Transform, and its entities can be under one another, where world.ParentFlips(this) of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Grow, Transform) can be under a (Grow, Transform), by the parent given here (turned_above.purr:18)
+         alongside Turns, Aims
+stage 1  Aims  (per entity)
+         reads Aim
+         writes Transform
+         world.ParentTurn(this) reads the Transform of the entities above its own, which can be (Aim, Transform): one of its own is given a parent here (turned_above.purr:21)
+         on one thread: it changes Transform, and its entities can be under one another, where world.ParentTurn(this) of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Aim, Transform) can be under a (Aim, Transform), by the parent given here (turned_above.purr:21)
+         alongside Turns, Grows
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

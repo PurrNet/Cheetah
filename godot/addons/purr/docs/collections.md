@@ -96,8 +96,12 @@ its keys. An untyped `Array` or `Dictionary` is refused (`PGD0005`, `PGD0008`): 
 
 The methods that take a function take one `return` written there, `items.filter(func(i: int) -> bool: return i > 3)`, or a
 function of your script by name, `items.filter(is_heavy)`, or one a local keeps (below). `pick_random` and `shuffle`
-give every machine the same. `max`, `min`, `pop_front`, `pop_at` and `pick_random` of an empty array give the type's zero
-(`0`, `""`), never `null`.
+give every machine the same.
+
+What a dictionary's `get` and an array's `front`, `back`, `max`, `min`, `pick_random`, `pop_front`, `pop_back` and `pop_at`
+give where there's nothing can be compared with `null`, as in Godot: `if bag.get(id) == null:`, or
+`var next = line.pop_front()` and then `while next != null:`. Used as a value without asking, it's the type's zero
+(`0`, `""`).
 
 An array can be written right where it's read: `if hp in [1, 2]:`, `[10, 20, 30][level]`. As in Godot, an array tells an `int`
 from a `float`, so `speed in [1, 2]` of a `float` is refused (`PGD0014`): write `speed in [1.0, 2.0]`. `level in range(1, 5)`

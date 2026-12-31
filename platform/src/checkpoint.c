@@ -276,13 +276,13 @@ bool purr_checkpoint_unpack(void *data, const uint32_t size, const char *path, c
     void *world = calloc(1, game->world_size);
     bool ok = world != NULL;
     if (!ok) snprintf(failed, failed_size, "there wasn't enough memory");
-    if (ok && h.hash == game->hash) {
+    const purr_layout *old = ok ? purr_layout_unpack(bytes + h.layout, h.layout_size) : NULL;
+    if (ok && h.hash == game->hash && !(old && layout && purr_layout_numbers_differ(old, layout))) {
         // The same layout: its bytes are a world of this build as they are
         loaded->same = true;
         ok = game->unpack_world(world, bytes + h.world, h.world_size);
         if (!ok) snprintf(failed, failed_size, "%s has a world this build can't read", path);
     } else if (ok) {
-        const purr_layout *old = purr_layout_unpack(bytes + h.layout, h.layout_size);
         void *carried = NULL;
         uint32_t carried_size = 0;
         if (!old) {
@@ -398,7 +398,7 @@ uint32_t purr_checkpoint_list_of(const char *folder, const char *extension, char
 void purr_checkpoint_lost(const purr_checkpoint_loaded *loaded, char *out, const size_t size)
 {
     const purr_migration *m = &loaded->carried;
-    char fields[64] = "", entities[256] = "", tasks[256] = "";
+    char fields[64] = "", entities[256] = "", tasks[256] = "", gone[224] = "";
     if (!loaded->same) {
         const unsigned f = (unsigned)loaded->fields_reset, e = (unsigned)m->entities_dropped, w = (unsigned)m->tasks_dropped;
         if (f) snprintf(fields, sizeof fields, "%u field%s reset", f, f == 1u ? "" : "s");
@@ -406,8 +406,9 @@ void purr_checkpoint_lost(const purr_checkpoint_loaded *loaded, char *out, const
                         m->scene_dropped[0] ? " with the scene " : "", m->scene_dropped);
         if (w) snprintf(tasks, sizeof tasks, "%s%u waiting task%s%s%s dropped", f || e ? "; " : "", w, w == 1u ? "" : "s",
                         m->tasks_named[0] ? " of " : "", m->tasks_named);
+        if (m->gone_named[0]) snprintf(gone, sizeof gone, "%sgone from this build, so not shown: %s", f || e || w ? "; " : "", m->gone_named);
     }
-    snprintf(out, size, "%s%s%s", fields, entities, tasks);
+    snprintf(out, size, "%s%s%s%s", fields, entities, tasks, gone);
 }
 
 void purr_checkpoint_words(const purr_checkpoint_loaded *loaded, const char *name, char *out, const size_t size)

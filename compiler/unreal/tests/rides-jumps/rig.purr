@@ -1,0 +1,26 @@
+// Each lane twice: 1, 3 and 5 on a raft that's put elsewhere before its passenger moves, and 2, 4 and 6 on one after them
+event(EarlySpawned) Rig(with Main)
+{
+    Floats(0); // Teleported
+    Floats(1); // Snapped onto a truck
+    Floats(2); // Let go of at the place it had on a truck
+}
+
+void Floats(int way)
+{
+    for (int late = 0; late < 2; late++)
+    {
+        int lane = way * 2 + late + 1;
+        float y = 1000 * lane;
+        Spawn(ASimulatedActor, APassenger { Lane = lane }, UPurrCharacterMovement, Transform { localPosition = float3(50, y, 211) },
+              Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+              Box3D.Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) });
+        mut Entity truck = default;
+        if (way == 1) truck = Spawn(ASimulatedActor, Transform { localPosition = float3(300, y, 150), localRotation = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(90)) });
+        else truck = Spawn(ASimulatedActor, Transform { localPosition = float3(-300, 0, 0) });
+        if (late == 1) Spawn(ASimulatedActor, ARaft { Truck = truck, Way = way }, ALateRaft, Transform { localPosition = float3(0, y, 100) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+                             Box3D.Box { size = float3(400, 400, 40) });
+        else Spawn(ASimulatedActor, ARaft { Truck = truck, Way = way }, AEarlyRaft, Transform { localPosition = float3(0, y, 100) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+                   Box3D.Box { size = float3(400, 400, 40) });
+    }
+}

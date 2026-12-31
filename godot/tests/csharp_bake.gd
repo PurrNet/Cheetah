@@ -745,6 +745,11 @@ func _bodies_2d() -> void:
 	var deck := AnimatableBody2D.new()
 	_shape(deck, Vector2(120, 10))
 	_has("an animatable deck moves through the step", deck, ["Box2D.BodyType.Kinematic", "Box2D.Target"])
+	var held := RigidBody2D.new()
+	held.name = "Held"
+	held.freeze = true
+	held.freeze_mode = RigidBody2D.FREEZE_MODE_KINEMATIC
+	_has("a frozen body whose Freeze Mode is Kinematic does too, and says how fast", held, ["Box2D.BodyType.Kinematic", "Box2D.Target", "Godot.Frozen2D"])
 	var crate := RigidBody2D.new()
 	crate.mass = 4.0
 	crate.linear_velocity = Vector2(30, -560)
@@ -1268,7 +1273,7 @@ func _levels() -> void:
 	_check("levels: calls numbered", b._level_text.count("SceneLoads.To(1)") == 1 and b._level_text.contains("Godot.Levels.Packed(portal.NextLevel)") and b._level_text.contains("SceneLoads.To(0)") \
 		and b._level_text.contains("SceneLoads.Again()") and not b._level_text.contains("Named("), b._level_text)
 	var purr := b._emit_scene_purr("component GodotSource { int node; }\n", [], [], [], [], [], "none", levels)
-	_check("levels: scenes declared", purr.contains("[SceneNumber(1)] scene GodotLevel1 { }") and purr.contains("this.Add(GodotSource { node = -2 })") \
+	_check("levels: scenes declared", purr.contains("[SceneNumber(1, \"") and purr.contains(", \"res://bullet.tscn\")] scene GodotLevel1 { }") and purr.contains("this.Add(GodotSource { node = -2 })") \
 		and purr.contains("this.Add(GodotSource { node = -3 })"), purr)
 	_check("levels: a value is told by its prefab", purr.contains("    int OfScene(Prefab scene)\n    {\n        if (scene == GodotScenes.Scene_main) return 0;\n"
 		+ "        if (scene == GodotScenes.Scene_bullet) return 1;\n        if (scene == GodotScenes.Scene_tests__enemy) return 2;\n        return -1;") and purr.contains("void Packed(Prefab scene)")

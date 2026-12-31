@@ -29,7 +29,7 @@ void b3t_share_from(int32_t bodies);
 int32_t b3t_shared_steps(void);
 
 // The ticks mover_snapshot_replay hashes, from the 4th
-#define MOVER_HASH UINT64_C(0xfcbb07866bc1d7da)
+#define MOVER_HASH UINT64_C(0xaef20ce6ffd0c9ab)
 
 enum { SIDES = 1, ABOVE = 2, BELOW = 4 };
 enum { OPEN, WALL, GENTLE, STEEP, LOW_STEP, HIGH_STEP, LEDGE, PUSHED, BOXED, BROKEN, NO_RADIUS, SHORT, SIMPLE, OFF, THROUGH, STANDS, AIRBORNE, HOPS, WALKERS };
@@ -126,8 +126,8 @@ PURR_TEST(box3d_mover_walks)
     PURR_CHECK(along(&w, WALL) & SIDES);
     // Up the ground at 30 degrees at full speed along x, its lower sphere on it
     PURR_CHECK(near(at(&w, GENTLE).x, 6, 1e-4f) && near(at(&w, GENTLE).y, 0.8625f, 0.003f) && (flags(&w, GENTLE) & BELOW));
-    // ...and at the foot of the ground at 60, which is a wall
-    PURR_CHECK(near(at(&w, STEEP).x, 4.549f, 0.003f) && near(at(&w, STEEP).y, 0.08f, 0.002f) && (along(&w, STEEP) & SIDES));
+    // ...and at the foot of the ground at 60, which is a wall: the skin from it along its way, as PhysX's
+    PURR_CHECK(near(at(&w, STEEP).x, 4.5615f, 0.003f) && near(at(&w, STEEP).y, 0.08f, 0.002f) && (along(&w, STEEP) & SIDES));
     // Up the step 0.25 high and along it; at the one 0.5 high, the round of its lower sphere on its edge
     PURR_CHECK(near(at(&w, LOW_STEP).x, 6, 1e-4f) && near(at(&w, LOW_STEP).y, 0.33f, 0.002f));
     PURR_CHECK(near(at(&w, HIGH_STEP).x, 1.4255f, 0.003f) && near(at(&w, HIGH_STEP).y, 0.08f, 0.002f) && (along(&w, HIGH_STEP) & SIDES));

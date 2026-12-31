@@ -221,7 +221,7 @@ namespace Identities.EditorTests
                 File.WriteAllText(path, file.Value);
                 scripts |= file.Key.EndsWith(".cs");
             }
-            foreach (var asset in new[] { Broken, Extra, Reach, Veteran })
+            foreach (var asset in new[] { Broken, Extra, Reach, Veteran, First })
             {
                 var path = Path.Combine(Project, asset);
                 scripts |= asset.EndsWith(".cs") && File.Exists(path);
@@ -800,6 +800,51 @@ namespace Identities.EditorTests
                 Remove(script);
             }
             Write(Handler, handler);
+        }
+
+        const string First = "Assets/AAA.prefab"; // The first of the project's prefabs and scenes, by path
+
+        // An asset more gives those after it other numbers, which the match and its saves know them by. The match goes on
+        // with each entity's own GameObject, one made after is of its own prefab, and a match saved before the asset came
+        // shows the prefabs it was saved with
+        [UnityTest, Timeout(900000)]
+        public IEnumerator AnAssetAddedInPlayLeavesEachEntityItsPrefab()
+        {
+            NeedsPlayToGoOn();
+            var play = InPlay(AnAssetIsAdded());
+            while (play != null && play.MoveNext()) yield return play.Current;
+            if (HintTests.Compiling) yield return new WaitForDomainReload();
+            Ended();
+        }
+
+        IEnumerator AnAssetIsAdded()
+        {
+            yield return Play();
+            int Number(string path) => Array.FindIndex(runner.map.assets, a => a.path == path);
+            launcher.Fire(new Vector3(0, 0, 1));
+            Ball ball = null;
+            yield return Until(() => (ball = Object.FindAnyObjectByType<Ball>()) != null, 30, "a Ball to be made for the shot");
+            Assert.IsTrue(runner.Pause(), "the match stands still with the ball in flight");
+            var saved = runner.SaveCheckpoint(out var why);
+            Assert.IsNotNull(saved, why);
+            var number = Number(Prefab);
+            var had = launcher;
+
+            Assert.IsTrue(AssetDatabase.CopyAsset("Assets/Prefabs/Gauge.prefab", First));
+            yield return Until(() => runner.buildsTaken == 1 && !PurrBuild.Building && Number(First) >= 0, Limit, "the match to take in the prefab");
+            for (var i = 0; i < 5; i++) yield return Frame();
+            Assert.AreEqual(0, runner.buildsStartedOver, "the match goes on");
+            Assert.AreEqual(number + 1, Number(Prefab), "the ball's prefab has another number than it had");
+            Assert.IsTrue(ball != null && ball.isActiveAndEnabled && ball.GetComponent<PurrEntity>().showing, "the ball in flight is the GameObject it was");
+            Assert.IsTrue(had != null && had.isActiveAndEnabled && had.entity != default, "...and so is an object of the scene");
+            Assert.AreEqual(1, SceneObjects.All<Ball>().Length);
+            Assert.IsTrue(runner.Resume());
+            yield return Shot();
+            Reached(1.6f, "a ball fired after it is one");
+
+            Assert.IsTrue(runner.LoadCheckpoint(saved, out why), why);
+            yield return Until(() => (ball = Object.FindAnyObjectByType<Ball>()) != null, 30, "the saved match to show its ball");
+            Assert.IsTrue(Launches(), "...and its launcher");
         }
 
         // What a change in Play has run, whatever this editor's user has Unity do with scripts while playing

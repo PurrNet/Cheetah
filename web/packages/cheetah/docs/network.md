@@ -119,8 +119,9 @@ Until it joins, opens or starts one, the page is `"offline"`. A page playing sol
 Use `sim.status.state` to decide whether the page is connected. `sim.status.reason` defaults to `"left"`
 even while connected. Read it when the page goes offline.
 
-After `Session.leave()` or a refused join, the page goes offline and both `sim.status.room` and
-`Session.room` clear. Stop drawing the match when the page goes offline. The last displayed entities
+After `Session.leave()` or a refused join, the page goes offline, and `Session.room` and `Session.region`
+([where a Consensus room is](consensus.md#show-the-rooms-region)) clear, as they do in `sim.status`. Stop drawing the match
+when the page goes offline. The last displayed entities
 can still be present until a later frame. Keep calling `sim.frame()` and use `Session.onDisconnected`
 to show the reason. To test cleanup, wait with a deadline for the callback and for the old player
 to disappear from `sim.entities(...)`. Call `Session.start()` to play solo.

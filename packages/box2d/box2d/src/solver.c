@@ -66,6 +66,11 @@ static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* conte
 	float h = context->h;
 	float maxAngularSpeed = B2_MAX_ROTATION * context->inv_dt;
 
+	// Purr: damped as the step starts (b2World_DampFirst)
+	bool dampFirst = context->dampFirst;
+	bool dampNow = context->subStep == 0;
+	float dt = context->dt;
+
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
 		b2BodySim* sim = sims + i;
@@ -84,6 +89,16 @@ static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* conte
 		// v2 = v1 * 1 / (1 + c * dt)
 		float linearDamping = 1.0f / ( 1.0f + h * sim->linearDamping );
 		float angularDamping = 1.0f / ( 1.0f + h * sim->angularDamping );
+
+		// Purr: for the whole step in its first substep, so it ends at v * (1 - c * dt) + dt * a. A kinematic body goes as
+		// fast as it's told.
+		if ( dampFirst )
+		{
+			// One b2Body_DampFirst damped has its impulses since
+			bool damped = dampNow && sim->invMass > 0.0f && ( state->flags & b2_dampedFirst ) == 0;
+			linearDamping = damped ? b2MaxFloat( 0.0f, 1.0f - dt * sim->linearDamping ) : 1.0f;
+			angularDamping = damped ? b2MaxFloat( 0.0f, 1.0f - dt * sim->angularDamping ) : 1.0f;
+		}
 
 		// Gravity scale will be zero for kinematic bodies
 		float gravityScale = sim->invMass > 0.0f ? sim->gravityScale : 0.0f;
@@ -1346,6 +1361,9 @@ static void b2SolverTask( void* taskContext )
 		int subStepCount = context->subStepCount;
 		for ( int subStepIndex = 0; subStepIndex < subStepCount; ++subStepIndex )
 		{
+			// Purr: no stage runs here, so no worker reads it meanwhile
+			context->subStep = subStepIndex;
+
 			// stage index restarted each iteration
 			// syncBits still increases monotonically because the upper bits increase each iteration
 			int iterationStageIndex = stageIndex;

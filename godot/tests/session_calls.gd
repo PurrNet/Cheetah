@@ -67,7 +67,7 @@ func _play() -> void:
 	var room := "127.0.0.1:%d" % PORT
 	_is("a match opened", [opened.ok, opened.message, opened.room], [true, "", room])
 	_is("...whose room is told", told, ["room " + room])
-	_is("...and read", Session.room, room)
+	_is("...and read", [Session.room, Session.region], [room, ""])
 	_is("...and is counted once", Telemetry.kept.map(func(e: Dictionary) -> Array: return [e.event_type, e.metadata.transport, e.metadata.player_count]), [["cheetah_connection", "Godot", 1]])
 
 	told.clear()

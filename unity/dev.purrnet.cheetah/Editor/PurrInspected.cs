@@ -8,7 +8,7 @@ namespace PurrNet.Cheetah.Editor
     // The objects an Inspector shows in Play have the match's values in every field of their simulated classes, whether
     // plain C# reads them or not (PurrIdentities.Inspect). An object no Inspector shows costs nothing. A value changed
     // there is written into the match (PurrInspectedEdits); where this machine can't change the match, the component is
-    // greyed, as any Unity won't have edited is.
+    // greyed, as any Unity won't have edited is, and why is under the object's name.
     [InitializeOnLoad]
     static class PurrInspected
     {
@@ -19,6 +19,9 @@ namespace PurrNet.Cheetah.Editor
         static readonly HashSet<UnityEditor.Editor> editors = new HashSet<UnityEditor.Editor>();
         static double lookedAt;
         static int editedAt = -1; // The frame a value was changed in: the packet in hand is from before it
+        // A Consensus room has a change a moment later, and what plain C# reads is the value from before it till then: the
+        // objects are filled every frame meanwhile, so that no Inspector draws that one
+        static double editedTill;
 
         // The components greyed here, and those the last look left so
         static HashSet<Component> greyed = new HashSet<Component>(), greying = new HashSet<Component>();
@@ -31,6 +34,7 @@ namespace PurrNet.Cheetah.Editor
             EditorApplication.playModeStateChanged += change =>
             {
                 editedAt = -1; // Frames are counted from the start in each Play
+                fixedSince = editedTill = 0;
                 if (change != PlayModeStateChange.ExitingPlayMode) return;
                 editors.Clear();
                 owners.Clear();
@@ -39,7 +43,11 @@ namespace PurrNet.Cheetah.Editor
             };
         }
 
-        internal static void Edited() => editedAt = Time.frameCount;
+        internal static void Edited()
+        {
+            editedAt = Time.frameCount;
+            editedTill = EditorApplication.timeSinceStartup + 1;
+        }
 
         static void Drawn(UnityEditor.Editor editor)
         {
@@ -50,13 +58,14 @@ namespace PurrNet.Cheetah.Editor
 
         // Who owns the object and its entity's ID, under its name, as a NetworkIdentity's Inspector says them. Decided as
         // the layout is
-        static readonly Dictionary<UnityEditor.Editor, (string owner, string id)> owners = new Dictionary<UnityEditor.Editor, (string, string)>();
+        static readonly Dictionary<UnityEditor.Editor, (string owner, string id, string why)> owners = new Dictionary<UnityEditor.Editor, (string, string, string)>();
 
         static void Owned(UnityEditor.Editor editor)
         {
             if (!Application.isPlaying) return;
-            if (Event.current.type == EventType.Layout) owners[editor] = editor.targets.Length == 1 ? (Owner(editor.target as GameObject), Id(editor.target as GameObject)) : default;
+            if (Event.current.type == EventType.Layout) owners[editor] = editor.targets.Length == 1 ? (Owner(editor.target as GameObject), Id(editor.target as GameObject), Held(editor.target as GameObject)) : default;
             if (!owners.TryGetValue(editor, out var said)) return;
+            if (said.why != null) EditorGUILayout.HelpBox("These values can't be changed now: " + said.why, MessageType.None);
             if (said.owner != null) EditorGUILayout.LabelField("Owner", said.owner);
             if (said.id == null) return;
             using (new EditorGUILayout.HorizontalScope())
@@ -81,11 +90,27 @@ namespace PurrNet.Cheetah.Editor
             return view.local ? view.entity.localId.ToString() : view.entity.id.ToString();
         }
 
+        /// <summary>Why the match's values on the object can't be changed now, null where they can, or where it has none.</summary>
+        internal static string Fixed(GameObject go)
+        {
+            if (go == null || !go.TryGetComponent<PurrEntity>(out var view) || !view.showing || view.local) return null;
+            return PurrInspection.MatchEditable(view.runner, out var why) ? null : why;
+        }
+
+        // The same once the match has been so for half a second: a player who joins is in no editor until their machine
+        // says so
+        static string Held(GameObject go) => fixedSince != 0 && EditorApplication.timeSinceStartup - fixedSince >= 0.5 ? Fixed(go) : null;
+
+        static double fixedSince; // 0 while it can be changed
+
         static void Update()
         {
-            if ((editors.Count == 0 && greyed.Count == 0) || !Application.isPlaying || EditorApplication.timeSinceStartup - lookedAt < Every) return;
+            var now = EditorApplication.timeSinceStartup;
+            if ((editors.Count == 0 && greyed.Count == 0) || !Application.isPlaying || (now >= editedTill && now - lookedAt < Every)) return;
             if (editedAt == Time.frameCount) return;
-            lookedAt = EditorApplication.timeSinceStartup;
+            lookedAt = now;
+            if (PurrRunner.current == null || PurrInspection.MatchEditable(PurrRunner.current, out _)) fixedSince = 0;
+            else if (fixedSince == 0) fixedSince = now;
             if (editors.RemoveWhere(editor => editor == null) > 0) owners.Clear();
             foreach (var editor in editors) Fill(editor);
             Greyed();

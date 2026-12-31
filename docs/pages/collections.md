@@ -403,8 +403,12 @@ its keys. An untyped `Array` or `Dictionary` is refused (`PGD0005`, `PGD0008`): 
 
 The methods that take a function take one `return` written there, `items.filter(func(i: int) -> bool: return i > 3)`, or a
 function of your script by name, `items.filter(is_heavy)`, or one a local keeps (below). `pick_random` and `shuffle`
-give every machine the same. `max`, `min`, `pop_front`, `pop_at` and `pick_random` of an empty array give the type's zero
-(`0`, `""`), never `null`.
+give every machine the same.
+
+What a dictionary's `get` and an array's `front`, `back`, `max`, `min`, `pick_random`, `pop_front`, `pop_back` and `pop_at`
+give where there's nothing can be compared with `null`, as in Godot: `if bag.get(id) == null:`, or
+`var next = line.pop_front()` and then `while next != null:`. Used as a value without asking, it's the type's zero
+(`0`, `""`).
 
 An array can be written right where it's read: `if hp in [1, 2]:`, `[10, 20, 30][level]`. As in Godot, an array tells an `int`
 from a `float`, so `speed in [1, 2]` of a `float` is refused (`PGD0014`): write `speed in [1.0, 2.0]`. `level in range(1, 5)`
@@ -508,9 +512,8 @@ line).
 :::web
 In simulated code, `pop()` on an empty list gives the element type's zero. TypeScript still checks the standard
 array signature, so `todo.pop()` on an `i32[]` can have type `i32 | undefined` (`PTS0010` when used as an `i32`).
-Write `const at: i32 = todo.pop()!;` in simulated code. The `!` only affects type checking. If zero is a valid
-item and you need to distinguish an empty list, check `todo.length` before popping. In ordinary JavaScript an
-empty array's `pop()` returns `undefined`.
+Write `const at: i32 = todo.pop()!;` in simulated code. The `!` only affects type checking. Where the list may be
+empty, ask as in JavaScript: `const at = todo.pop(); if (at === undefined) return;`. `shift()` works the same way.
 
 An item that isn't there is `undefined` where you ask for it, compare it or show it, as in JavaScript:
 `this.items[i] === undefined`, `this.items[i] ?? 0`, `` `${this.items[i]}` ``. Kept in a field or worked with, it is the

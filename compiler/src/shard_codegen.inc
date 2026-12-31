@@ -282,6 +282,12 @@ static void gen_shard_views(gen *g)
             sb_printf(o, "PURR_SHARD_FN %s purr_view_%s(const purr_world *w, const purr_entity e)\n{\n"
                          "    return purr_%s(purr_view_world_of(w, e), e);\n}\n\n", types[i], reads[i], reads[i]);
         }
+        if (prog->turns_asked[0]) {
+            sb_put(o, "PURR_SHARD_FN purr_quaternion purr_view_parent_turn(const purr_world *w, const purr_entity e)\n{\n"
+                      "    return purr_parent_turn(purr_view_world_of(w, e), e);\n}\n\n"
+                      "PURR_SHARD_FN purr_float3 purr_view_parent_flips(const purr_world *w, const purr_entity e)\n{\n"
+                      "    return purr_parent_flips(purr_view_world_of(w, e), e);\n}\n\n");
+        }
         // ...and of where a point beside it is (Transform.position)
         sb_put(o, "PURR_SHARD_FN purr_float3 purr_view_parent_point(const purr_world *w, const purr_entity e, const purr_float3 point)\n{\n"
                   "    return purr_parent_point(purr_view_world_of(w, e), e, point);\n}\n\n");

@@ -45,15 +45,17 @@ static const char *placed(const lowering *l, const char *line)
 static char *turn_of(lowering *l, const char *e)
 {
     l->uses_rotation = true;
-    if (e) return text("UnrealRotationOf(%s.LocalToWorld(%s))", world(l, false), e);
-    return text("Math.Mul(UnrealRotationOf(%s.ParentToWorld(%s)), %s.localRotation)", world(l, false), me(l), place(l, false));
+    const char *const who = e ? e : me(l);
+    return text("UnrealTurned(%s.ParentTurn(%s), %s.ParentFlips(%s), %s.localRotation)", world(l, false), who, world(l, false), who,
+                e ? text("%s.Get<Transform>(%s)", world(l, false), e) : place(l, false));
 }
 
 // ...as one of its own, which counts from what it's attached to
 static char *turn_to(lowering *l, const char *e, const char *turn)
 {
     l->uses_rotation = true;
-    return text("Math.Mul(Math.Inverse(UnrealRotationOf(%s.ParentToWorld(%s))), %s)", world(l, false), e ? e : me(l), turn);
+    const char *const who = e ? e : me(l);
+    return text("UnrealTurnedUnder(%s.ParentTurn(%s), %s.ParentFlips(%s), %s)", world(l, false), who, world(l, false), who, turn);
 }
 
 static const char *location_of(lowering *l, const char *e)
@@ -93,7 +95,7 @@ static void put_edit(lowering *l, const loc at, const char *of, const char *e, c
 // `to`, a `type` by a name where it asks what an Edit of another's Transform changes, which can't be asked inside it
 static const char *ahead(lowering *l, const loc at, const char *e, const char *type, const char *to)
 {
-    if (!e || (!strstr(to, "ToWorld(") && !strstr(to, "UnrealScale"))) return to;
+    if (!e || (!strstr(to, "ToWorld(") && !strstr(to, ".ParentTurn(") && !strstr(to, "UnrealScale"))) return to;
     const char *name = text("purrTo%d", ++l->made);
     put(l, at, "%s %s = %s;", type, name, to);
     return name;
@@ -108,7 +110,7 @@ static void put_place(lowering *l, const loc at, const char *e, const char *type
 
 // It's seen where it is and not on the way there, and its body is there without pushing what's between: Unreal's
 // TeleportPhysics. It keeps its speed. `links`: what it's attached to changes at the tick's end, to `to`, or to nothing
-// where that's NULL
+// where that's NULL, and then its body goes there over the step, as Unreal's DetachFromActor has it
 static void put_jump(lowering *l, const loc at, const char *e, const bool links, const char *to)
 {
     const char *who = e ? e : me(l);
@@ -123,12 +125,28 @@ static void put_jump(lowering *l, const loc at, const char *e, const bool links,
             const char *on = text("%s.LocalToWorld(%s)", world(l, false), to);
             l->uses_on = true;
             there = text("UnrealOn(%s, %s)", on, there);
-            turn = text("Math.Normalize(Math.Mul(UnrealRotationOf(%s), %s))", on, turn);
+            turn = text("Math.Normalize(UnrealTurned(%s, UnrealFlips(UnrealScaleIn(%s, %s)), %s))", turn_of(l, to), world(l, false), to, turn);
         }
         l->grew |= !l->relinks;
         l->relinks = true;
         reach(l, N_TIME);
         put(l, at, "UnrealRelink(%s, %s, purrTime);", world(l, true), who);
+    }
+    if (l->attaches) {
+        const char *its = e ? text("%s.Get<Transform>(%s)", world(l, false), e) : place(l, false);
+        l->carries = l->uses_rotation = true;
+        const char *const own = text("UnrealFlips(%s.localScale)", its);
+        put(l, at, "UnrealPutCarried(%s, %s, %s, %s, %s, %s);", world(l, true), who,
+            !links ? text("%s.LocalToWorld(%s)", world(l, false), who)
+                   : !to ? text("UnrealMatrixOf(%s)", its) : text("Math.Mul(%s.LocalToWorld(%s), UnrealMatrixOf(%s))", world(l, false), to, its),
+            turn,
+            !links ? text("%s.ParentFlips(%s) * %s", world(l, false), who, own)
+                   : !to ? own : text("UnrealFlips(UnrealScaleIn(%s, %s)) * %s", world(l, false), to, own),
+            links && !to ? "false" : "true");
+    }
+    if (links && !to) {
+        put(l, at, "UnrealSendBody(%s, %s, %s, %s);", world(l, true), who, there, turn);
+        return;
     }
     if (!e && has_body(l->m)) { // Its own row's, which this method has
         put(l, at, "%s.position = %s;", body(l, true), there);
@@ -252,14 +270,14 @@ static bool rules_of(lowering *l, const expr *e, const bool lets_go, int rules[3
 // Its own place, turn and scale, as `rules` leave them under `to`, or in the level where that's NULL
 static void put_rules(lowering *l, const loc at, const char *e, const char *to, const int rules[3])
 {
-    const char *const in = to ? text("%s.LocalToWorld(%s)", world(l, false), to) : NULL, *const size = to ? text("UnrealScaleIn(%s, %s)", world(l, false), to) : NULL;
+    const char *const size = to ? text("UnrealScaleIn(%s, %s)", world(l, false), to) : NULL, *const its = to && (rules[0] == RULE_WORLD || rules[1] == RULE_WORLD) ? turn_of(l, to) : NULL;
     if (rules[0] == RULE_SNAP) put_place(l, at, e, "float3", "localPosition", "float3(0, 0, 0)");
     else if (rules[0] == RULE_WORLD) {
         l->uses_under |= to != NULL;
-        put_place(l, at, e, "float3", "localPosition", to ? text("UnrealUnder(%s, %s, %s)", in, size, location_of(l, e)) : location_of(l, e));
+        put_place(l, at, e, "float3", "localPosition", to ? text("UnrealUnder(%s, %s, %s, %s)", location_of(l, to), its, size, location_of(l, e)) : location_of(l, e));
     }
     if (rules[1] == RULE_SNAP) put_place(l, at, e, "quaternion", "localRotation", "quaternion.identity");
-    else if (rules[1] == RULE_WORLD) put_place(l, at, e, "quaternion", "localRotation", to ? text("Math.Mul(Math.Inverse(UnrealRotationOf(%s)), %s)", in, turn_of(l, e)) : turn_of(l, e));
+    else if (rules[1] == RULE_WORLD) put_place(l, at, e, "quaternion", "localRotation", to ? text("UnrealTurnedUnder(%s, UnrealFlips(%s), %s)", its, size, turn_of(l, e)) : turn_of(l, e));
     if (rules[2] == RULE_SNAP) put_place(l, at, e, "float3", "localScale", "float3(1, 1, 1)");
     else if (rules[2] == RULE_WORLD) put_place(l, at, e, "float3", "localScale", to ? text("UnrealOver(%s, %s)", scale_of(l, e), size) : scale_of(l, e));
 }
@@ -581,16 +599,13 @@ static void put_attached(lowering *l)
         "// The turn an Actor has in the level, its own to the bit where it's attached to nothing",
         "quaternion UnrealTurnOf(World world, Entity e, Transform at)",
         "{",
-        "    return world.Parent(e) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(e)), at.localRotation));",
+        "    return world.Parent(e) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(e), world.ParentFlips(e), at.localRotation));",
         "}",
         "",
     };
     static const char *const under[] = {
         "// A place in the level, as one on what stands there, turned so and that large",
-        "float3 UnrealUnder(float4x4 on, float3 scale, float3 at)",
-        "{",
-        "    return UnrealOver(Math.Rotate(Math.Inverse(UnrealRotationOf(on)), at - on.c3.xyz), scale);",
-        "}",
+        "float3 UnrealUnder(float3 there, quaternion turn, float3 scale, float3 at) { return UnrealOver(Math.Rotate(Math.Inverse(turn), at - there), scale); }",
         "",
     };
     static const char *const on[] = {
@@ -641,10 +656,46 @@ static void put_attached(lowering *l)
     };
     static const char *const relink[] = {
         "// Its place is already the one on what it's attached to from the tick's end on, and what it's attached to isn't yet: the",
-        "// two make a place it's never at, so its body, which is where it's to be, isn't sent there in this tick (UnrealToBody)",
+        "// two make a place it's never at, so its body, which is where it's to be or on its way, isn't sent there in this tick, and",
+        "// neither are those of what it carries (UnrealToBody)",
         "void UnrealRelink(mut World world, Entity e, Time time)",
         "{",
         "    if (world.Has<ASimulatedActor>(e)) world.Edit<ASimulatedActor>(e, its) { its.Relinked = time.tick; }",
+        "}",
+        "",
+        "bool UnrealRelinks(World world, Entity e, Time time)",
+        "{",
+        "    for (mut var up = e; up != default; up = world.Parent(up))",
+        "        if (world.TryGet<ASimulatedActor>(up, out var its) && its.Relinked == time.tick) return true;",
+        "    return false;",
+        "}",
+        "",
+    };
+    static const char *const carried[] = {
+        "// Its body, where it has one, goes there over the step, pushing what's in its way",
+        "void UnrealSendBody(mut World world, Entity e, float3 at, quaternion turn)",
+        "{",
+        "    if (world.Has<Box3D.Target>(e)) world.Edit<Box3D.Target>(e, to) { to = Box3D.Target { position = at, rotation = turn, moves = true, turns = true }; }",
+        "}",
+        "",
+        "float4x4 UnrealMatrixOf(Transform at) { return float4x4.TRS(at.localPosition, Math.Normalize(at.localRotation), at.localScale); }",
+        "",
+        "// The bodies of what's attached to one that's put `there`, turned so and flipped along `signs`, go with it, at any depth:",
+        "// `jump`, they're there already, or over the step",
+        "void UnrealPutCarried(mut World world, Entity on, float4x4 there, quaternion turn, float3 signs, bool jump)",
+        "{",
+        "    for (var one = world.FirstChild(on); one != default; one = world.NextSibling(one))",
+        "    {",
+        "        if (!world.TryGet<Transform>(one, out var at)) continue;",
+        "        float4x4 its = Math.Mul(there, UnrealMatrixOf(at));",
+        "        quaternion turned = Math.Normalize(UnrealTurned(turn, signs, at.localRotation));",
+        "        if (world.TryGet<Box3D.Body>(one, out var body) && body.type == Box3D.BodyType.Kinematic)",
+        "        {",
+        "            if (jump) UnrealJumpBody(world, one, its.c3.xyz, turned);",
+        "            else UnrealSendBody(world, one, its.c3.xyz, turned);",
+        "        }",
+        "        UnrealPutCarried(world, one, its, turned, signs * UnrealFlips(at.localScale), jump);",
+        "    }",
         "}",
         "",
     };
@@ -668,6 +719,7 @@ static void put_attached(lowering *l)
     if (l->uses_under) PUT_LINES(l, under);
     if (l->uses_on) PUT_LINES(l, on);
     if (l->uses_attached) PUT_LINES(l, attached);
-    if (l->uses_jump && l->physics) PUT_LINES(l, jump);
+    if ((l->uses_jump || l->carries) && l->physics) PUT_LINES(l, jump);
+    if (l->carries) PUT_LINES(l, carried);
     if (l->relinks) PUT_LINES(l, relink);
 }

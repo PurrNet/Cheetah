@@ -31,7 +31,7 @@ static void put_numbered(const program *prog, sb *out, const char *call, const b
         const attribute *a = NULL;
         for (int k = 0; d->is_scene && k < d->attributes.count; k++)
             if (str_eq_c(d->attributes.items[k].name, "SceneNumber")) a = &d->attributes.items[k];
-        if (!a || a->values.count != 1 || a->values.items[0]->kind != E_INT) continue; // check_attributes says it
+        if (!a || a->values.count < 1 || a->values.items[0]->kind != E_INT) continue; // check_attributes says it
         sb_printf(out, "        if (scene == %lld) return %s(", (long long)a->values.items[0]->int_value, call);
         if (d->unit->ns.len) sb_printf(out, STR_FMT ".", STR_ARG(d->unit->ns));
         sb_printf(out, STR_FMT ");\n", STR_ARG(d->name));
@@ -46,9 +46,9 @@ static bool add_scene_loads(program *prog, const unsigned wanted)
         "namespace SceneLoads\n{\n"
         "    // The scenes the match has loaded, by their numbers\n"
         "    singleton Scenes\n    {\n"
-        "        int current;    // The one opened last. 0: the one it began in\n"
+        "        [Number(\"SceneLoads\")] int current; // The one opened last. 0: the one it began in\n"
         "        float loadedAt; // The match's time as that one was opened\n"
-        "        Map<int, Entity> loaded; // Each loaded since the match began: the one opened, and those beside it\n"
+        "        [Number(\"SceneLoads\")] Map<int, Entity> loaded; // Each loaded since the match began: the one opened, and those beside it\n"
         "        PlayerID starter; // Who started the match, whose word it is which scene it begins in\n"
         "        bool started;\n\n"
         "        // Whether `player` is who started the match: the first it hears of, by a command of its opening or as it joins\n"

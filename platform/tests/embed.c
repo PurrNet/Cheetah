@@ -2761,11 +2761,17 @@ PURR_TEST(embed_match_fields_are_written)
     for (uint32_t tick = t.first; tick <= t.last; tick++) PURR_REQUIRE(purr_embed_show(e, tick));
     purr_embed_travel_of(e, &t);
     PURR_CHECK(t.differs == 0u && t.unreadable == 0u && t.checked == t.last);
-    // ...and no field is written while a recording shows
+    // ...and no field is written while a recording shows, which a debugger is told before it asks
+    PURR_CHECK(!strncmp(purr_embed_match_fixed(e), "a recording is showing", 22));
     const int32_t ticks = 5;
     PURR_CHECK(!purr_embed_match_field(e, (uint32_t)type_named("Counter"), offsetof(Counter, ticks), counter.birth,
                                        counter.lineage, &ticks, sizeof ticks));
+    PURR_CHECK(!strcmp(purr_embed_refused(e), purr_embed_match_fixed(e)));
     purr_embed_replay_end(e);
+    PURR_CHECK(purr_embed_match_fixed(e)[0] == '\0');
+    PURR_REQUIRE(purr_embed_request(e, PURR_REQUEST_LEAVE, NULL, 0));
+    frames(e, 1, NULL);
+    PURR_CHECK(!strcmp(purr_embed_match_fixed(e), "this machine is in no match."));
     free(copy);
     purr_embed_destroy(e);
 }

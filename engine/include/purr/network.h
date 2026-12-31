@@ -31,6 +31,8 @@
 // printable ASCII character (0x20 to 0x7E). What `address` writes is cut
 // there by the engine, at the first byte that's neither.
 #define PURR_NETWORK_ADDRESS_BYTES 64u
+// The name of the region a Consensus room is in, like "france", with its NUL.
+#define PURR_REGION_BYTES 64u
 // Where a match's players meet again when its host goes, with its NUL: up to
 // 32 letters and digits (the session sends it to every player, see
 // purr_session_set_room). Anything else `place` writes counts as none.

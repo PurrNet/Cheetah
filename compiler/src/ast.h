@@ -625,6 +625,8 @@ enum {
     ABOVE_POSITION = 1, // position of its own Transform
     ABOVE_MATRIX = 2,   // world.ParentToWorld(this)
     ABOVE_LINK = 4,     // world.Parent(this)
+    ABOVE_TURN = 8,     // world.ParentTurn(this)
+    ABOVE_FLIPS = 16,   // world.ParentFlips(this)
 };
 
 // Whose a code's calls through its World can be, of one component: what it reads of it, or what it writes
@@ -1173,7 +1175,11 @@ typedef struct decl {
     // A system whose asks of what is above the entity it runs for, in its own text, are one walk up a row
     // (check.c, settle_position_walks): position of its own Transform, read and set, and world.ParentToWorld(this).
     // And of Transform's rowPosition accessors, `row_above`: they are handed the row's walk (purr_above_row).
-    bool row_walk, row_above;
+    // `row_turns`: the walk keeps the turn of what is above too (world.ParentTurn(this), world.ParentFlips(this)).
+    // `row_scales`: all it asks is world.ParentFlips(this), and its code leaves localScale as it is. Its walk loads the
+    // scales alone (purr_row_scales), so the schedule holds it against what writes those and no more, its own rows
+    // among them (parallel.c), whichever entities are above which.
+    bool row_walk, row_above, row_turns, row_scales;
     // ...but not where its code puts an entity that has a row under one it has just spawned (made.h): what is above the
     // row's own can then change as it runs
     bool made_over_own;
@@ -2307,9 +2313,17 @@ typedef struct entity_give {
     const struct decl *code;
 } entity_give;
 
-// A call, in the own text of code that runs for an entity, of what is above that entity: world.ParentToWorld(this)
-// or world.Parent(this) (check.c, above_call). Where nothing can put the code's entities under a Transform the
-// first is the identity, and is compiled as one (settle_position_roots).
+// The World calls that read the Transforms above an entity, and not its own: their matrix, ParentToWorld, their
+// rotation, ParentTurn, and which axes their scales flip, ParentFlips (check.c, check_world_call)
+static inline bool reads_above_alone(const str name)
+{
+    return str_eq_c(name, "ParentToWorld") || str_eq_c(name, "ParentTurn") || str_eq_c(name, "ParentFlips");
+}
+
+// A call, in the own text of code that runs for an entity, of what is above that entity: world.ParentToWorld(this),
+// world.ParentTurn(this) or world.ParentFlips(this) (check.c, above_call). Where nothing can put the code's entities
+// under a Transform the first two are the identity and the third 1 for each axis, and they are compiled as those
+// (settle_position_roots).
 typedef struct above_ask {
     struct decl *from;
     struct expr *call;
@@ -2527,6 +2541,7 @@ typedef struct program {
     decl *hierarchy_node;
     bool exists_asked[2]; // world.Exists is called, of the match's entities or the local world's
     bool under_asked[2];    // world.NextUnder is called (children_asked is then true too)
+    bool turns_asked[2];    // world.ParentTurn or world.ParentFlips is called: their helpers are written
     bool children_asked[2]; // world.ChildCount, Child, FirstChild or NextSibling is called: their helpers are written
     decl *visibility, *visibility_group, *audience;
     bool patches_visibility; // Deferred edits to individual policies on pending entities.
@@ -2741,6 +2756,8 @@ typedef struct data_bytes {
 data_bytes system_param_bytes(const program *prog, const decl *sys, int param);
 // Of `component`, through the loops over its queries (never written): all of it where its World reaches it too
 data_bytes system_query_bytes(const program *prog, const decl *sys, const decl *component);
+// Whether the code of a system can change localScale of the Transform it takes, or that can't be said
+bool system_writes_scales(const program *prog, const decl *sys);
 // Where field `f` of `d` is in its layout; false where that can't be said
 bool field_bytes(const decl *d, const struct field *f, int *off, int *size);
 // Before the first of those for a program: what they worked out for the last one is gone
@@ -2926,3 +2943,28 @@ int switch_choice(const expr *e); // A constant switch's selected arm, or -1 for
 // A field's key in JSON: what its [Json("key")] says, as written between the quotes, or its name.
 str json_field_key(const field *f);
 const attribute *input_reads(const field *f); // [Reads("...")], NULL for none
+
+// What the numbers of a front end's assets, scenes and objects stand for (numberings.c)
+typedef struct numbered_thing {
+    int number, declared;   // `declared`: how many were before it
+    const decl *scene;      // Its own, or NULL
+    str key, name;
+    const attribute *parts; // The [Numbered] whose values from the fourth on are its parts' keys and names, or NULL
+} numbered_thing;
+
+typedef struct numbering {
+    str name;
+    int of;       // Of parts: which of the list numbers their things. Of things: -1
+    int64_t step; // ...and what a thing's number counts for in a part's, 0 for nothing. Of things: -1
+    bool kept;    // Of things: a number is a thing's for good
+    VEC(numbered_thing) things;
+} numbering;
+
+typedef VEC(numbering) numbering_list;
+
+void check_numbered_attribute(const attribute *a);
+void check_number_attribute(const decl *d, const field *f, const attribute *a);
+numbering_list numberings_of(const program *prog, decl *const *types, int count); // Those the types' fields name
+int field_numbering(const numbering_list *all, const field *f); // Which its [Number] names, or -1
+// `h` and what every number stands for that could be another thing's in another build
+uint64_t numberings_hash(const numbering_list *all, uint64_t h);

@@ -899,8 +899,12 @@ namespace Purr
 
 	/** Whether this tick has the physics step, which under a time scale not each does: what the plugin's own simulated classes ask. */
 	inline bool StepsNow() { return Outside<bool>(TEXT("Purr::StepsNow")); }
-	/** Match::FloorMotion, and the weight in kilograms of who asks presses down on a body there: UPurrCharacterMovement's. */
-	inline FVector FloorMotion(float Weight) { return Outside<FVector>(TEXT("Purr::FloorMotion")); }
+	/**
+	 * How far what a character stands on goes this tick, as far as that has been moved by now: the rest carries it on after the
+	 * tick's last method, held to the plane Across is the normal of, or is taken off its speed where it only lands. Its weight in
+	 * kilograms presses down on a body there. UPurrCharacterMovement's.
+	 */
+	inline FVector FloorMotion(float Weight, const FVector& Across, bool bLands) { return Outside<FVector>(TEXT("Purr::FloorMotion")); }
 	/** An Actor's own capsule: its radius, half its height, and how far its feet are under the Actor's place. All 0 for one with none. UPurrPathFollowing's. */
 	inline FVector CapsuleOf(const AActor* Actor) { return Outside<FVector>(TEXT("Purr::CapsuleOf")); }
 	/** Says why a UPurrPathFollowing has no way: the match's ground, and how far off it stands. */
@@ -1484,7 +1488,8 @@ namespace Match
 	}
 	/**
 	 * How far what this Actor's capsule stands on goes this tick, where it touches it, in cm: a lift that code moves, a disc
-	 * that turns, a body the physics moves. Zero on what stands still, and in the air.
+	 * that turns, a body the physics moves. Zero on what stands still, and in the air. Where a later method moves the lift, the
+	 * next tick gives that way, so a movement that asks in each tick is one tick behind it and never left.
 	 */
 	inline FVector FloorMotion() { return Purr::Outside<FVector>(TEXT("Match::FloorMotion")); }
 	/** Half of how tall this Actor's capsule is, its round ends included. 0 with no capsule. */

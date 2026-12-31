@@ -151,6 +151,7 @@ static void character_resizes(emitter *e, const node *n, int depth);
 static void wheel_resizes(emitter *e, const node *n, const node *body, int depth);
 static void body_left_at(emitter *e, const node *n, const char *package, int depth);
 static bool body_at_bone(emitter *e, const node *n, const char *package, int depth);
+static void body_shaped_at(emitter *e, const node *n, const char *package, bool still, int depth);
 
 // Where `component` is among its GameObject's in the Inspector (the document's m_Component), or -1
 static int physics_place(const yaml_document *game_object, const int64_t component)
@@ -459,13 +460,11 @@ static const node *physics_unitys_body(const node *n)
 
 // An object's placement as Unity has it in its file's world: `m`, its localToWorldMatrix's 3x3 (row-major; its
 // columns where its own x, y and z go, scaled), `p` its origin, and `turn` its rotation (Transform.rotation, which has
-// none of the scale, but mirrors a turn under a flipped object). `q` is how a body of its own is turned, by the package's
-// glue (TurnUnder): the same but under a flipped entity, where a body's shapes are then turned back
+// none of the scale, but mirrors a turn under a flipped object), which a body of its own has too (the glue's TurnUnder)
 typedef struct physics_frame {
-    double m[3][3], p[3], q[4], turn[4];
+    double m[3][3], p[3], turn[4];
     double flips[3]; // Each axis -1 where the object and those above it flip it, or 1
 } physics_frame;
-static const node *moved_above(const node *n, const node *top); // (unity_moved.inc)
 static void anim_mul(const double a[4], const double b[4], double out[4]);
 
 static void physics_rotation_matrix(const double q[4], double r[3][3])
@@ -488,35 +487,6 @@ static void physics_unit(double q[4])
         return;
     }
     for (int a = 0; a < 4; a++) q[a] /= length;
-}
-
-// The turn LookRotation gives of a matrix's z and y, as the glue has one of what is above an entity
-static void physics_look(const double m[3][3], double q[4])
-{
-    double r[3][3], length = 0;
-    for (int i = 0; i < 3; i++) length += m[i][2] * m[i][2];
-    for (int i = 0; i < 3; i++) r[i][2] = m[i][2] / sqrt(length);
-    for (int i = 0; i < 3; i++) r[i][0] = m[(i + 1) % 3][1] * r[(i + 2) % 3][2] - m[(i + 2) % 3][1] * r[(i + 1) % 3][2];
-    length = r[0][0] * r[0][0] + r[1][0] * r[1][0] + r[2][0] * r[2][0];
-    for (int i = 0; i < 3; i++) r[i][0] /= sqrt(length);
-    for (int i = 0; i < 3; i++) r[i][1] = r[(i + 1) % 3][2] * r[(i + 2) % 3][0] - r[(i + 2) % 3][2] * r[(i + 1) % 3][0];
-    const double trace = r[0][0] + r[1][1] + r[2][2];
-    int is = 3; // The largest of its four
-    for (int i = 0; i < 3; i++) {
-        if (r[i][i] > (is == 3 ? trace : r[is][is])) is = i;
-    }
-    const int j = (is + 1) % 3, k = (is + 2) % 3;
-    if (is == 3) {
-        for (int i = 0; i < 3; i++) q[i] = r[(i + 2) % 3][(i + 1) % 3] - r[(i + 1) % 3][(i + 2) % 3];
-        q[3] = 1 + trace;
-    } else {
-        q[is] = 1 + r[is][is] - r[j][j] - r[k][k];
-        q[j] = r[j][is] + r[is][j];
-        q[k] = r[k][is] + r[is][k];
-        q[3] = r[k][j] - r[j][k];
-    }
-    const double whole = sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
-    for (int i = 0; i < 4; i++) q[i] /= whole;
 }
 
 // An object's own scale along an axis, as its colliders are sized by it. Where it's none and code sizes the object, they are
@@ -543,7 +513,6 @@ static physics_frame physics_frame_of(const node *n)
     if (!n->parent) {
         memcpy(f.m, local, sizeof f.m);
         memcpy(f.p, n->pos, sizeof f.p);
-        memcpy(f.q, q, sizeof f.q);
         memcpy(f.turn, q, sizeof f.turn);
         return f;
     }
@@ -555,8 +524,7 @@ static physics_frame physics_frame_of(const node *n)
             f.p[i] += up.m[i][j] * n->pos[j];
         }
     }
-    const bool flipped = up.flips[0] < 0 || up.flips[1] < 0 || up.flips[2] < 0;
-    if (flipped) mirrored(up.flips, q);
+    mirrored(up.flips, q);
     for (int a = 0; a < 3; a++) f.flips[a] *= up.flips[a];
     const double *a = up.turn, *b = q;
     f.turn[0] = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1];
@@ -564,17 +532,6 @@ static physics_frame physics_frame_of(const node *n)
     f.turn[2] = a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3];
     f.turn[3] = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2];
     physics_unit(f.turn);
-    memcpy(f.q, f.turn, sizeof f.q);
-    const node *above = flipped ? moved_above(n, NULL) : NULL;
-    if (above) {
-        trs t = trs_of(n);
-        for (const node *between = n->parent; between != above; between = between->parent) t = compose(trs_of(between), t);
-        const physics_frame on = physics_frame_of(above);
-        double look[4];
-        physics_look(on.m, look);
-        if (isfinite(look[0] + look[1] + look[2] + look[3])) anim_mul(look, t.rot, f.q); // (one of no size has none)
-        physics_unit(f.q);
-    }
     return f;
 }
 
@@ -628,7 +585,7 @@ static physics_placed physics_place_on(const node *n, const owned *o, const node
         world[i] = at.p[i] + at.m[i][0] * center[0] + at.m[i][1] * center[1] + at.m[i][2] * center[2];
         from[i] = world[i] - frame.p[i];
     }
-    conjugate(frame.q, back);
+    conjugate(frame.turn, back);
     rotate(back, from, placed.offset);
     // To the shape's floats: a turn there and back isn't a place, nor is what's below a float's last bits of the
     // offset's largest axis
@@ -903,9 +860,10 @@ static bool physics_hears(const node *n, const unsigned touches)
 
 // The package's glue as the game has it: `glue` (its own, with what the time scale adds), and its "partsSource" where
 // a part of that package's hears touches (physics_hears), its "movedSource" where the code moves objects by their
-// Transforms, its "partsMovedSource" where a collider may go on its body or be sized (unity_moved.inc), its
-// "partsOffsetSource" where code sets such a one's Offset, its "partsSizedSource" where code sets one's own size, and its
-// "boneSource" where a body is on an animated bone (body_at_bone). A game with none has the glue it always had, byte for byte
+// Transforms or gives them a parent, or a body is under one that goes another way (body_carried), its "partsMovedSource"
+// where a collider may go on its body or be sized (unity_moved.inc), its "partsOffsetSource" where code sets such a one's
+// Offset, its "partsSizedSource" where code sets one's own size, and its "boneSource" where a body is on an animated bone
+// (body_at_bone). A game with none has the glue it always had, byte for byte
 static char *parts_glue(const project *p, const unity_glue *g, char *glue)
 {
     if (!g->package) return glue;
@@ -914,7 +872,8 @@ static char *parts_glue(const project *p, const unity_glue *g, char *glue)
     const bool three = strcmp(lower, "box3d") == 0;
     const char *hears = (three ? p->parts_hear_3d : strcmp(lower, "box2d") == 0 && p->parts_hear_2d) ? g->parts : NULL;
     const char *switched = three && p->parts_switch_3d ? g->switched : NULL;
-    const char *moved = moves.any ? g->moved : NULL;
+    const bool carried = three ? p->bodies_carried_3d : strcmp(lower, "box2d") == 0 && p->bodies_carried_2d;
+    const char *moved = moves.any || moves.parents || carried ? g->moved : NULL;
     const char *parts_moved = (three ? p->parts_moved_3d : strcmp(lower, "box2d") == 0 && p->parts_moved_2d) ? g->parts_moved : NULL;
     const char *offset = !three && p->parts_offset_2d ? g->parts_offset : NULL;
     const char *own_size = parts_moved && (three ? p->parts_sized_3d : p->parts_sized_2d) ? g->parts_sized : NULL;
@@ -1765,7 +1724,10 @@ static void physics_write(emitter *e, node *n, const int depth)
         }
         indent(&e->out, depth);
         putf(&e->out, "Box3D.Body { %s };\n", values.s);
-        if (!body_at_bone(e, n, "Box3D", depth)) body_left_at(e, n, "Box3D", depth); // Under another's object, which code may move (unity_moved.inc)
+        if (!body_at_bone(e, n, "Box3D", depth)) { // Under another's object, which code may move (unity_moved.inc)
+            body_left_at(e, n, "Box3D", depth);
+            body_shaped_at(e, n, "Box3D", false, depth);
+        }
         active_body(e, n, depth, "Box3D"); // Out of the physics where its object is off (unity_active.inc)
         const owned *car = purr_extra_owned(n, &car_component);
         if (car) physics_car_write(e, car, depth);
@@ -1810,6 +1772,7 @@ static void physics_write(emitter *e, node *n, const int depth)
         }
         indent(&e->out, depth);
         putf(&e->out, "Box3D.Body { %s };\n", values.s);
+        body_shaped_at(e, n, "Box3D", true, depth); // (unity_moved.inc)
         physics_collider_only(e, n, PHYSICS_ONLY_NEED, depth);
         active_body(e, n, depth, "Box3D"); // Out of the physics where its object is off (unity_active.inc)
     } else if (body && (shaped || wheel)) {
