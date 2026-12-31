@@ -47,6 +47,7 @@ import {
     FRICTION_DEFAULTS, isWheel, SPRING_FIELDS, WHEEL_CHANGES, WHEEL_COMPONENT, WHEEL_HIT_FIELDS, WHEEL_MEMBERS, WHEEL_METHODS, WHEEL_REFUSED,
     WHEEL_SUPPORT, type PhysicsSlot, type WheelMember,
 } from "./wheels.js";
+import { countOf } from "./loops.js";
 
 function localPose(name: string): boolean {
     return name === "localPosition" || name === "localRotation" || name === "localScale";
@@ -396,7 +397,9 @@ const componentValue = (made: string) => /^[\w.]+$/.test(made) ? `${made} { }` :
 const keyCode = (raw: string, type: PType): string => (type.k === "entity" || type.k === "defined") && type.of ? `Entity<${type.of.name}>(${raw})` : raw;
 
 /** A list's methods that change it, each a statement of its own. */
-const LIST_CHANGES = new Set(["push", "pop", "shift", "splice", "sort"]);
+const LIST_CHANGES = new Set(["push", "pop", "shift", "splice", "sort", "reverse", "fill"]);
+/** ...that put it in another order, and those that give a new one so. */
+const ORDERS: ReadonlySet<string> = new Set(["sort", "reverse"]), ORDERED: ReadonlySet<string> = new Set(["toSorted", "toReversed"]);
 /** A list's methods that take a function, as they're written: each is a block of Purr's list. */
 const LIST_BLOCKS: Readonly<Record<string, string>> = {
     filter: "items.filter(x => x > 0)", some: "items.some(x => x > 0)", every: "items.every(x => x > 0)",
@@ -1157,7 +1160,7 @@ export class Code {
             : ts.isThrowStatement(node) || ts.isTryStatement(node) ? "throw and try aren't supported in simulated code. Use if and return."
             : ts.isForInStatement(node) ? "for ... in isn't supported. Use for ... of or a counted for."
             : ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) ? "Functions and classes can't be declared inside a simulated method. Use a class method."
-            : ts.isLabeledStatement(node) ? "Labels aren't supported. Put the loops in a method of their own and leave them with return."
+            : ts.isLabeledStatement(node) ? "Only a loop can have a label. Put these lines in a method and leave it with return."
             : "This statement isn't supported in simulated code";
         throw this.refuse("PTS0002", node, what);
     }
@@ -1410,8 +1413,8 @@ export class Code {
         const e = skipOuter(node);
         if (!ts.isCallExpression(e) || !ts.isPropertyAccessExpression(e.expression) || !this.isList(e.expression.expression)) return null;
         const { name: { text }, expression: list } = e.expression, on = skipOuter(list);
-        const fresh = ts.isArrayLiteralExpression(on) || ts.isCallExpression(on) && !(ts.isPropertyAccessExpression(on.expression) && on.expression.name.text === "sort" && !this.sortOfCopy(on));
-        return text === "toSorted" || text === "sort" && fresh ? { call: e, list } : null;
+        const fresh = ts.isArrayLiteralExpression(on) || ts.isCallExpression(on) && !(ts.isPropertyAccessExpression(on.expression) && ORDERS.has(on.expression.name.text) && !this.sortOfCopy(on));
+        return ORDERED.has(text) || ORDERS.has(text) && fresh ? { call: e, list } : null;
     }
 
     /** Whether code asks if the variable `name` has a value, which TypeScript may be sure of and wrong: `const slot = this.slots[i]; if (slot)`. */
@@ -4593,6 +4596,13 @@ export class Code {
 
     /** What `[...set]`, `[...map.keys()]` and `[...map.values()]` go over, as a list, in the order that TypeScript has it. Null where `e` is none of those. */
     private listedFrom(e: ts.Expression): Value | null {
+        const count = countOf(e);
+        if (count) {
+            this.support.add("purrPlaces");
+            this.effects?.wrote(e);
+            this.effects?.wrote(count.parent as ts.CallExpression);
+            return { code: `purrPlaces(${this.index(count)})`, type: { k: "list", of: INT } };
+        }
         const from = this.iteratedContainer(e);
         if (!from) return null;
         const { target } = from, { code, type } = this.expression(target), isValues = from.kind === "map" && from.mode === "values";
@@ -4752,11 +4762,11 @@ export class Code {
             return this.listFunction(list, name, node, want);
         case "at":
             throw this.notAt(node);
-        case "sort": case "toSorted": {
+        case "sort": case "toSorted": case "reverse": case "toReversed": {
             const sorted = this.sortOfCopy(node);
             if (!sorted) break;
             if (!this.first(node)) {
-                throw this.refuse("PTS0002", node, `Keep the sorted list in a variable on a line before, and use that: const sorted = ${node.getText()};`);
+                throw this.refuse("PTS0002", node, `Keep the ${sorts(name) ? "sorted" : "reversed"} list in a variable on a line before, and use that: const ${sorts(name) ? "sorted" : "reversed"} = ${node.getText()};`);
             }
             const kept = `purrSorted${++this.temps}`;
             this.ahead(`mut ${purrType(type)} ${kept} = ${list.code};`);
@@ -4774,12 +4784,12 @@ export class Code {
             this.support.add(by);
             return { code: `${by}<${purrType(type.of)}>(${target.code})`, type: type.of, ...(none ? {} : { optional: "undefined" }), ...(list.rounded ? { rounded: true } : {}) };
         }
-        case "push": case "splice":
+        case "push": case "unshift": case "splice": case "fill":
             throw this.refuse("PTS0002", node, `Put ${node.getText()}; on its own line because it changes the list`);
         }
-        if (name === "sort" && ts.isPropertyAccessExpression(node.expression)) {
+        if (ORDERS.has(name) && ts.isPropertyAccessExpression(node.expression)) {
             const from = node.expression.expression.getText();
-            throw this.refuse("PTS0002", node, `sort changes ${from} itself. Put ${node.getText()}; on its own line, or sort a copy: [...${from}].sort(${node.arguments.map(a => a.getText()).join(", ")})`);
+            throw this.refuse("PTS0002", node, `${name} changes ${from} itself. Copy it first: [...${from}].${name}(${node.arguments.map(a => a.getText()).join(", ")})`);
         }
         if (name === "clear" && ts.isPropertyAccessExpression(node.expression)) {
             throw this.refuse("PTS0002", node.expression,
@@ -4923,7 +4933,7 @@ export class Code {
     private listsOf(node: ts.Expression): ts.Expression[] {
         const e = skipOuter(node);
         if (ts.isCallExpression(e)) {
-            if (ts.isPropertyAccessExpression(e.expression) && ["filter", "slice", "sort", "toSorted"].includes(e.expression.name.text)) return this.listsOf(e.expression.expression);
+            if (ts.isPropertyAccessExpression(e.expression) && ["filter", "slice", "sort", "toSorted", "reverse", "toReversed"].includes(e.expression.name.text)) return this.listsOf(e.expression.expression);
             return this.listsGiven(e);
         }
         if (ts.isArrayLiteralExpression(e)) return e.elements.flatMap(x => ts.isSpreadElement(x) ? this.listsOf(x.expression) : []);
@@ -5024,7 +5034,7 @@ export class Code {
             const spread = e.elements.find(ts.isSpreadElement);
             return spread ? this.sharedFrom(spread.expression) ?? spread.expression.getText() : null;
         }
-        if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ["filter", "slice", "sort", "toSorted"].includes(e.expression.name.text)) {
+        if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ["filter", "slice", "sort", "toSorted", "reverse", "toReversed"].includes(e.expression.name.text)) {
             const from = e.expression.expression;
             return this.sharedFrom(from) ?? (ts.isCallExpression(skipOuter(from)) ? null : from.getText());
         }
@@ -5033,6 +5043,11 @@ export class Code {
 
     /** The line that puts the list `list`, of `of`, in the order the call `node` gives. */
     private sortLine(list: string, of: PType, node: ts.CallExpression): string {
+        if (!sorts((node.expression as ts.PropertyAccessExpression).name.text)) {
+            this.args(node, 0);
+            const n = ++this.temps, other = `${list}[${list}.count - 1 - purrTurn${n}]`;
+            return `for (mut int purrTurn${n} = 0; purrTurn${n} < ${list}.count / 2; purrTurn${n}++) { ${purrType(of)} purrOne${n} = ${list}[purrTurn${n}]; ${list}[purrTurn${n}] = ${other}; ${other} = purrOne${n}; }`;
+        }
         const [by] = node.arguments;
         if (!by && of.k === "text") return `${list}.Sort(purrA, purrB) { return purrA.CompareTo(purrB) < 0; }`;
         if (node.arguments.length !== 1 || !by || !ts.isArrowFunction(by) || by.parameters.length !== 2
@@ -5125,11 +5140,34 @@ export class Code {
                 lines.push(`${list}.Insert(${at(args[0]!)}, ${this.stored(args[2]!, of)});`);
                 this.notHalved(of, () => this.ctx.sharing.halvedBy(node!, args[2]!));
             } else {
-                throw this.refuse("PTS0002", node!, "splice can only remove one item, items.splice(i, 1), or insert one, items.splice(i, 0, x)");
+                const [from, some, ...put] = args;
+                if (!from || args.some(ts.isSpreadElement)) throw this.refuse("PTS0002", node!, "splice can't take ... here. Insert each item with items.splice(i, 0, x).");
+                if (put.length > 1 && valueOf(of).k === "struct") throw this.refuse("PTS0002", node!, "Only one object can be inserted at a time. Write a line for each.");
+                // (All that it's given is worked out before the list changes)
+                lines.push(`int purrAt${n} = ${this.index(from)};`, ...some ? [`int purrSome${n} = ${this.index(some)};`] : []);
+                put.forEach((e, i) => {
+                    lines.push(`${purrType(of)} purrPut${n}_${i} = ${this.stored(e, of)};`);
+                    this.notHalved(of, () => this.ctx.sharing.halvedBy(node!, e));
+                });
+                lines.push(`int purrFrom${n} = purrAt${n} < 0 ? Math.Max(${list}.count + purrAt${n}, 0) : Math.Min(purrAt${n}, ${list}.count);`);
+                if (count?.whole !== 0) lines.push(`for (mut int purrGone${n} = ${some ? `Math.Min(purrSome${n}, ${list}.count - purrFrom${n})` : `${list}.count - purrFrom${n}`}; purrGone${n} > 0; purrGone${n}--) ${list}.RemoveAt(purrFrom${n});`);
+                put.forEach((_, i) => lines.push(`${list}.Insert(purrFrom${n}${i ? ` + ${i}` : ""}, purrPut${n}_${i});`));
             }
             break;
         }
-        case "sort":
+        case "fill": {
+            const [value, from, to] = args, place = (e: ts.Expression | undefined, named: string, or: string): string => {
+                if (e) lines.push(`int ${named} = ${this.index(e)};`);
+                return e ? `(${named} < 0 ? ${list}.count + ${named} : ${named})` : or;
+            };
+            if (!value || args.some(ts.isSpreadElement)) throw this.refuse("PTS0002", node!, "fill needs a value, like items.fill(0)");
+            if (!VALUES.has(valueOf(of).k)) throw this.refuse("PTS0002", node!, "fill puts one object in every place. Set each place in a loop.");
+            lines.push(`${purrType(of)} purrPut${n} = ${this.stored(value, of)};`);
+            const start = place(from, `purrFrom${n}`, "0"), end = place(to, `purrTo${n}`, `${list}.count`);
+            lines.push(`for (mut int purrPlace${n} = ${from ? `Math.Max(${start}, 0)` : start}; purrPlace${n} < ${to ? `Math.Min(${end}, ${list}.count)` : end}; purrPlace${n}++) ${list}[purrPlace${n}] = purrPut${n};`);
+            break;
+        }
+        case "sort": case "reverse":
             lines.push(this.sortLine(list, of, node!));
             break;
         case "clear":
@@ -10513,7 +10551,7 @@ export class Code {
 
 /** What to write for a list JavaScript's Array would make: `new Array(4)`, `Array(4).fill(0)`, `Array.from(...)`. */
 function noArray(written: string): string {
-    return `${written} doesn't work here. Write [] or [1, 2], or push to [] in a loop: for (let i = 0; i < 4; i++) list.push(0).`;
+    return `${written} doesn't work here. Push each item to [] in a loop.`;
 }
 
 /** What to write for a `findAll()` outside a loop's head. `gathers`: whether a list can hold what it finds. */
@@ -10551,6 +10589,11 @@ function constructorCant({ said, local }: Use, cls: string): string {
     if (local?.sets && what === local.name) return `A constructor can't set ${what}, it's this machine's. Set it ${where}.`;
     if (local && what === local.name) return `A constructor can't use ${what}, it's this machine's. ${instead(local.holds, `Use it ${where}.`)}`;
     return `A constructor can't ${does} ${what}. ${does![0]!.toUpperCase()}${does!.slice(1)} it ${where}.`;
+}
+
+/** Whether a list's method `name` sorts it: `sort`, `toSorted`. The others turn it round. */
+function sorts(name: string): boolean {
+    return name === "sort" || name === "toSorted";
 }
 
 /** `node` without the `!`s that say it has a value: in `this.best! ?? 3` it's asked for it all the same. */
@@ -10826,6 +10869,15 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
         "    int from = start < 0 ? Math.Max(count + start, 0) : Math.Min(start, count);",
         "    int to = end < 0 ? Math.Max(count + end, 0) : Math.Min(end, count);",
         "    return text.Substring(from, Math.Max(to - from, 0));",
+        "}",
+    ],
+    purrPlaces: [
+        "/// 0, 1 and on to count - 1, as TypeScript's Array(count).keys().",
+        "List<int> purrPlaces(int count)",
+        "{",
+        "    mut List<int> all = [];",
+        "    for (mut int i = 0; i < count; i++) all.Add(i);",
+        "    return all;",
         "}",
     ],
     purrNoNames: ["List<string> purrNoNames() { return []; }"],

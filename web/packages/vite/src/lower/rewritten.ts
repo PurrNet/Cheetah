@@ -15,6 +15,7 @@ import { writesIn } from "./effects.js";
 import { Forms, goesOn, hides, NAME, type Form } from "./forms.js";
 import { Gives } from "./gives.js";
 import { functionOf, LocalFunctions, madeText, onOneLine, type Lifted } from "./lifted.js";
+import { isApart, isLeft, isLoopStep, loopNamed, loopOf, partsOf } from "./loops.js";
 import { functionIn, isOutside, ModuleFunctions, type Outer } from "./modules.js";
 import { Objects } from "./objects.js";
 import { Overrides } from "./overrides.js";
@@ -187,6 +188,9 @@ class Rewriter {
     private readonly made = new Map<ts.Node, Lifted[]>();
     /** The type that is written after a name, or before a method's body. */
     private readonly typed = new Map<ts.Node, string>();
+    /** What is after a loop or a `switch` that a `continue outer;` in it leaves, and what that is itself: `{ given1 = true; break; }`. */
+    private readonly leftBy = new Map<ts.Node, string[]>();
+    private readonly jumps = new Map<ts.Node, string>();
     private count = 0;
     private readonly forms: Forms;
 
@@ -266,6 +270,9 @@ class Rewriter {
             : ts.isFunctionDeclaration(node) ? !!this.functions?.of(node)
             : ts.isCallExpression(node) ? !!this.functions?.called(node) || !!this.forms.of(node)
             : ts.isDoStatement(node) ? true
+            : ts.isForStatement(node) ? isApart(this.checker, node)
+            : ts.isLabeledStatement(node) ? !!loopOf(node)
+            : ts.isBreakOrContinueStatement(node) ? !!loopNamed(node)
             : ts.isForInStatement(node) ? this.forms.isOver(node)
             : ts.isIdentifier(node) || ts.isPropertyAccessExpression(node) ? !!this.functions?.handed(node)
             : ts.isBinaryExpression(node) ? !!typeAsked(node) || this.isThere(node) || !!this.forms.has(node)
@@ -328,6 +335,8 @@ class Rewriter {
         if (this.turns.has(node)) return this.turnEnds(node as ts.ReturnStatement);
         const all = this.changed(node) ?? this.within(node), made = ts.isStatement(node) ? this.made.get(node) : undefined;
         for (let i = 0; made && i < made.length; i++) all.push(...this.madeMethod(made[i]!)); // (Which may make more)
+        const left = this.leftBy.get(node);
+        if (left) return [...this.put("{ ", node), ...all, ...this.close(` ${left.join(" ")} }`, node)];
         if (this.isSure(node)) all.push(...this.close("!", node));
         return all;
     }
@@ -371,6 +380,9 @@ class Rewriter {
             const form = ts.isCallExpression(node) ? this.forms.of(node) : null;
             if (form) return this.formed(node as ts.Expression, form);
             if (ts.isDoStatement(node)) return this.again(node);
+            if (ts.isForStatement(node)) return this.steps(node);
+            if (ts.isLabeledStatement(node)) return this.leaving(node, loopOf(node)!);
+            if (ts.isBreakOrContinueStatement(node)) return this.put(this.jumps.get(node)!, node);
             if (ts.isCallExpression(node) || ts.isNewExpression(node)) return this.callsMade(node, ts.isCallExpression(node) ? this.functions!.called(node) : null);
             if (ts.isExpressionStatement(node)) return this.eachOf(node) ? this.each(node, this.eachOf(node)!) : this.sets(node);
         }
@@ -437,6 +449,62 @@ class Rewriter {
         }
         const stop = asks.kind === ts.SyntaxKind.TrueKeyword ? [] : asks.kind === ts.SyntaxKind.FalseKeyword ? this.put(" break;", asks) : [...this.put(" if (!(", asks), ...this.bare(asks), ...this.put(")) break;", asks)];
         return [...this.put("while (true) { ", node), ...this.ends(start, from), ...lines(), ...this.ends(body.end, to), ...stop, ...this.put(" }", node), ...this.ends(asks.end, node.end)];
+    }
+
+    /**
+     * `for (let i = 0, j = 9; i < j; i++, j--) { body }` as `{ let i = 0, j = 9; for (; i < j; j--) { body i++; } }`. With a `continue`
+     * in it, each turn but the first begins with the steps: `while (true) { if (first) first = false; else { i++; j--; } if (!(i < j)) break; body }`.
+     */
+    private steps(node: ts.ForStatement): Piece[] {
+        const { initializer: first, condition: asks, statement: body } = node, steps = partsOf(node.incrementor), last = steps.at(-1), start = node.getStart(this.file);
+        const isStepped = !!last && isLoopStep(this.checker, last), before = isStepped ? steps.slice(0, -1) : steps, turns = before.length > 0 && goesOn(body);
+        const isOut = !!first && (turns || !(ts.isVariableDeclarationList(first) && first.declarations.length === 1));
+        const gaps: Piece[] = [], lines = (all: readonly ts.Expression[]): Piece[] => all.flatMap(s => [...this.bare(s), ...this.put("; ", s)]);
+        let at = start;
+        for (const n of [first, asks, ...steps, body]) {
+            if (!n) continue;
+            gaps.push(...this.ends(at, n.getStart(this.file)));
+            at = n.end;
+        }
+        const begins = [...this.put("{ ", node), ...gaps, ...first ? [...this.bare(first), ...this.put("; ", first)] : []];
+        if (turns) {
+            const one = this.name(node.incrementor!);
+            return [...begins, ...this.put(`let ${one} = true; while (true) { if (${one}) ${one} = false; else { `, node), ...lines(steps), ...this.put("} ", node),
+                ...asks ? [...this.put("if (!(", asks), ...this.bare(asks), ...this.put(")) break; ", asks)] : [], ...this.bare(body), ...this.put(" } }", node)];
+        }
+        const all = isOut ? [...begins, ...this.put("for (; ", node)] : [...this.put("for (", node), ...gaps, ...first ? this.bare(first) : [], ...this.put("; ", node)];
+        all.push(...asks ? this.bare(asks) : [], ...this.put("; ", node), ...isStepped ? this.bare(last) : [], ...this.put(") ", node));
+        const ended = ts.isBlock(body) ? body.statements.at(-1) : body, isOver = !!ended && (ts.isReturnStatement(ended) || ts.isBreakStatement(ended) || ts.isThrowStatement(ended));
+        all.push(...!before.length || isOver ? this.bare(body) : [...this.put("{ ", body), ...this.bare(body), ...this.put(" ", body), ...lines(before), ...this.put("}", body)]);
+        return [...all, ...isOut ? this.put(" }", node) : []];
+    }
+
+    /**
+     * `outer: for (...) { for (...) { continue outer; } }` with no name: what goes on with it, or leaves it, sets a variable and leaves the
+     * loop it's in, and after each of those that is asked: `{ given1 = true; break; } ... if (given1) { given1 = false; continue; }`.
+     */
+    private leaving(node: ts.LabeledStatement, loop: ts.IterationStatement): Piece[] {
+        const flags = new Map<ts.SyntaxKind, string>(), visit = (n: ts.Node): void => {
+            if (ts.isFunctionLike(n) || ts.isClassLike(n)) return;
+            if (ts.isBreakOrContinueStatement(n) && n.label && loopNamed(n) === loop) {
+                const isNext = ts.isContinueStatement(n), word = isNext ? "continue" : "break", around: ts.Node[] = [];
+                for (let up: ts.Node = n.parent; up !== loop; up = up.parent) if (isLeft(up)) around.push(up);
+                if (!around.length || isNext && !around.some(a => !ts.isSwitchStatement(a))) this.jumps.set(n, `${word};`);
+                else {
+                    let flag = flags.get(n.kind);
+                    if (!flag) flags.set(n.kind, flag = this.name(n));
+                    this.jumps.set(n, `{ ${flag} = true; break; }`);
+                    around.forEach((a, i) => {
+                        const line = i < around.length - 1 ? `if (${flag}) break;` : `if (${flag}) { ${flag} = false; ${word}; }`, had = this.leftBy.get(a) ?? [];
+                        if (!had.includes(line)) this.leftBy.set(a, [...had, line]);
+                    });
+                }
+            }
+            ts.forEachChild(n, visit);
+        };
+        visit(loop.statement);
+        const names = [...flags.values()], all = [...this.ends(node.getStart(this.file), loop.getStart(this.file)), ...this.bare(loop)];
+        return names.length ? [...this.put(`{ ${names.map(n => `let ${n} = false;`).join(" ")} `, node), ...all, ...this.put(" }", node)] : all;
     }
 
     // ---------------------------------------------------------------------------------------------------- functions made in a method

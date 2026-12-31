@@ -20,6 +20,6 @@ export class BadValues extends Simulated {
     }
 
     @simulate search() {
-        rows: for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (i * j > 1) break rows; // expect: PTS0002 includes: Labels aren't supported. Put the loops in a method of their own and leave them with return.
+        rows: { if (this.owner) break rows; this.suit = Suit.Hearts; } // expect: PTS0002 includes: Only a loop can have a label. Put these lines in a method and leave it with return.
     }
 }

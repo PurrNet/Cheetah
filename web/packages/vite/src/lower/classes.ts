@@ -3647,7 +3647,7 @@ export class Classes {
 }
 
 /** What changes a list, a Map, a Set, a mesh or an audience in place, by the methods' names. */
-export const CONTAINER_CHANGES = new Set(["push", "pop", "shift", "splice", "sort", "set", "add", "delete", "clear", "remove", "build",
+export const CONTAINER_CHANGES = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "set", "add", "delete", "clear", "remove", "build",
     "addBox", "addGrid", "addSphere", "addCylinder", "append", "weld", "recalculateNormals", "recalculateTangents", "transform", "flipWinding"]);
 
 /** What `[...this.bag]` or `this.bag.slice()` copies. */

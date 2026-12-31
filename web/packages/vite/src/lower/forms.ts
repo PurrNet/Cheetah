@@ -5,6 +5,7 @@
  */
 import ts from "@typescript/typescript6";
 import { isAll } from "./literals.js";
+import { isArrayOf, loopNamed } from "./loops.js";
 import { isAssignment } from "./lost.js";
 import { isOutside } from "./modules.js";
 
@@ -20,7 +21,7 @@ export function isConcat(list: ts.ArrayLiteralExpression): boolean {
 }
 
 /** What a call is read as: text, and the arguments between, each by its place in the call. */
-export type Form = readonly (string | ts.Expression)[];
+export type Form = readonly (string | ts.Expression | ts.Block)[];
 
 export class Forms {
     /** `stays`: whether an expression is the same each time it's worked out, where nothing runs in between. */
@@ -37,6 +38,9 @@ export class Forms {
         }
         if (ts.isPropertyAccessExpression(on) && on.name.text === "at" && first && given.length === 1) return this.at(on, first);
         if (!ts.isPropertyAccessExpression(on) || on.questionDotToken) return null;
+        if (on.name.text === "unshift" && first && ts.isExpressionStatement(node.parent) && this.isList(on.expression)) return [on.expression, ".splice(0, 0, ", ...given.flatMap((g, i) => i ? [", ", g] : [g]), ")"];
+        const filled = this.filled(node);
+        if (filled) return filled;
         const of = this.objectIn(node, "values"), values = of && this.valuesOf(of);
         if (values) return [values];
         if (of && this.isConstant(of)) return ["Object.keys(", of, `).map(${NAME} => `, of, `[${NAME} as keyof typeof `, of, "])"];
@@ -45,6 +49,30 @@ export class Forms {
         }
         if (on.name.text !== "from" || !ts.isIdentifier(on.expression) || on.expression.text !== "Array" || !this.isOwn(on.expression) || !first || given.length > 2 || !this.isListed(first)) return null;
         return given[1] ? ["[...", first, "].map(", given[1], ")"] : ["[...", first, "]"];
+    }
+
+    /** `new Array(9).fill(0)` as `[...Array(9).keys()].map(() => 0)`, and `Array.from({ length: 9 }, (_, i) => i * 2)` as `[...Array(9).keys()].map((i) => i * 2)`. */
+    private filled({ expression: on, arguments: given }: ts.CallExpression): Form | null {
+        if (!ts.isPropertyAccessExpression(on)) return null;
+        const { expression: list, name: { text } } = on, [first, made] = given;
+        if (text === "fill" && isArrayOf(list) && this.isOwn(list.expression as ts.Identifier) && first && !made && (isValue(first) || this.stays(first)) && !this.isObject(first)) {
+            return ["[...Array(", list.arguments![0]!, ").keys()].map(() => ", first, ")"];
+        }
+        if (text !== "from" || !ts.isIdentifier(list) || list.text !== "Array" || !this.isOwn(list) || !first || !ts.isObjectLiteralExpression(first) || !made || !ts.isArrowFunction(made) || given.length > 2) return null;
+        const [size] = first.properties, [none, at] = made.parameters;
+        if (first.properties.length !== 1 || !size || !ts.isPropertyAssignment(size) && !ts.isShorthandPropertyAssignment(size) || size.name.getText() !== "length" || made.parameters.length > 2
+            || none && (!ts.isIdentifier(none.name) || this.reads(made.body, none.name)) || at && !ts.isIdentifier(at.name)) return null;
+        return ["[...Array(", ts.isPropertyAssignment(size) ? size.initializer : size.name, `).keys()].map((${at ? at.getText() : ""})${made.type ? `: ${made.type.getText()}` : ""} => `, made.body, ")"];
+    }
+
+    /** Whether `e` is an object of a class or a type, a list, a Map or a Set, which `fill` puts itself in each place. */
+    private isObject(e: ts.Expression): boolean {
+        return !!(this.checker.getTypeAtLocation(e).flags & ts.TypeFlags.Object);
+    }
+
+    private reads(body: ts.Node, name: ts.Identifier): boolean {
+        const symbol = this.checker.getSymbolAtLocation(name), visit = (n: ts.Node): boolean => ts.isIdentifier(n) && this.checker.getSymbolAtLocation(n) === symbol || !!ts.forEachChild(n, visit);
+        return visit(body);
     }
 
     /** `list.at(-1)` as `list[list.length - 1]`, and that of a list which is made there as `made.slice(-1)[0]`. Of a text too. */
@@ -142,10 +170,17 @@ export class Forms {
     }
 }
 
+/** Whether `e` is a number, a text or a yes or no as it's written. */
+function isValue(e: ts.Expression): boolean {
+    return ts.isNumericLiteral(e) || ts.isStringLiteralLike(e) || e.kind === ts.SyntaxKind.TrueKeyword || e.kind === ts.SyntaxKind.FalseKeyword || e.kind === ts.SyntaxKind.NullKeyword
+        || ts.isPrefixUnaryExpression(e) && ts.isNumericLiteral(e.operand);
+}
+
 /** Whether `body`, a loop's, has a `continue` of that loop. */
 export function goesOn(body: ts.Node): boolean {
-    if (ts.isContinueStatement(body)) return !body.label;
-    return !ts.isIterationStatement(body, false) && !ts.isFunctionLike(body) && !ts.isClassLike(body) && !!ts.forEachChild(body, goesOn);
+    const visit = (n: ts.Node, isIn: boolean): boolean => ts.isContinueStatement(n) ? n.label ? loopNamed(n) === body.parent : !isIn
+        : !ts.isFunctionLike(n) && !ts.isClassLike(n) && !!ts.forEachChild(n, c => visit(c, isIn || ts.isIterationStatement(n, false)));
+    return visit(body, false);
 }
 
 /** Whether what is after the lines of `body`, put with them, would read one of their variables for another by the name. */

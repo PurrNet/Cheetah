@@ -85,7 +85,7 @@ export interface Halved {
     readonly said: string;
 }
 
-const METHODS_KEEPING = new Set(["filter", "slice", "values", "sort", "toSorted"]);
+const METHODS_KEEPING = new Set(["filter", "slice", "values", "sort", "toSorted", "reverse", "toReversed"]);
 /** A struct of more fields than these is long to write out. */
 const FEW = 4;
 /** How often a variable's values are asked again for what they share: `at = at.next` finds another place each time. */

@@ -27,6 +27,13 @@ component Squad
     Slot best;
 }
 
+component Turned
+{
+    List<int> marks;
+    List<int> squares;
+    string said;
+}
+
 void Unit_heal() given (mut Unit purrSelf)
 {
     purrSelf.hp += 1;
@@ -144,12 +151,71 @@ local worker int Squad_largest(List<int> values)
     return values.Where(v) { return v > 0; }.Reduce(a, b) { return a > b ? a : b; };
 }
 
+event(EarlySpawned) Turned_start(with Main)
+{
+    Turned_spawn(Spawn(Turned, Transform));
+}
+
+event(Spawned) Turned_turn(mut Turned purrSelf)
+{
+    for (mut int purrTurn2 = 0; purrTurn2 < purrSelf.marks.count / 2; purrTurn2++) { int purrOne2 = purrSelf.marks[purrTurn2]; purrSelf.marks[purrTurn2] = purrSelf.marks[purrSelf.marks.count - 1 - purrTurn2]; purrSelf.marks[purrSelf.marks.count - 1 - purrTurn2] = purrOne2; }
+    purrSelf.marks.Insert(0, 3);
+    int purrAt4 = 1;
+    int purrSome4 = 2;
+    int purrPut4_0 = 7;
+    int purrPut4_1 = 8;
+    int purrPut4_2 = 9;
+    int purrFrom4 = purrAt4 < 0 ? Math.Max(purrSelf.marks.count + purrAt4, 0) : Math.Min(purrAt4, purrSelf.marks.count);
+    for (mut int purrGone4 = Math.Min(purrSome4, purrSelf.marks.count - purrFrom4); purrGone4 > 0; purrGone4--) purrSelf.marks.RemoveAt(purrFrom4);
+    purrSelf.marks.Insert(purrFrom4, purrPut4_0);
+    purrSelf.marks.Insert(purrFrom4 + 1, purrPut4_1);
+    purrSelf.marks.Insert(purrFrom4 + 2, purrPut4_2);
+    int purrAt5 = 4;
+    int purrFrom5 = purrAt5 < 0 ? Math.Max(purrSelf.marks.count + purrAt5, 0) : Math.Min(purrAt5, purrSelf.marks.count);
+    for (mut int purrGone5 = purrSelf.marks.count - purrFrom5; purrGone5 > 0; purrGone5--) purrSelf.marks.RemoveAt(purrFrom5);
+    int purrPut6 = 1;
+    int purrFrom6 = 2;
+    for (mut int purrPlace6 = Math.Max((purrFrom6 < 0 ? purrSelf.squares.count + purrFrom6 : purrFrom6), 0); purrPlace6 < purrSelf.squares.count; purrPlace6++) purrSelf.squares[purrPlace6] = purrPut6;
+    mut List<int> last = purrSelf.squares;
+    for (mut int purrTurn7 = 0; purrTurn7 < last.count / 2; purrTurn7++) { int purrOne7 = last[purrTurn7]; last[purrTurn7] = last[last.count - 1 - purrTurn7]; last[last.count - 1 - purrTurn7] = purrOne7; }
+    purrSelf.said = purrJoinText(",", purrSelf.marks.Select<string>(purrItem) { return "" + (purrItem); }) + purrJoinText(",", last.Select<string>(purrItem) { return "" + (purrItem); });
+}
+
+void Turned_constructor() given (mut Turned purrSelf)
+{
+    purrSelf.marks = purrPlaces(4).Select<int>(purrUnused1) { return 0; };
+    purrSelf.squares = purrPlaces(4).Select<int>(i) { return i * i; };
+    purrSelf.said = "";
+}
+
+/// TypeScript's all.join(between).
+string purrJoinText(string between, List<string> all)
+{
+    mut string text = "";
+    for (mut int i = 0; i < all.count; i++) text = i == 0 ? all[i] : text + between + all[i];
+    return text;
+}
+
 /// TypeScript's [...all, ...more].
 List<purrItem> purrJoined<purrItem>(List<purrItem> all, List<purrItem> more)
 {
     mut List<purrItem> joined = all;
     foreach (var item in more) joined.Add(item);
     return joined;
+}
+
+/// 0, 1 and on to count - 1, as TypeScript's Array(count).keys().
+List<int> purrPlaces(int count)
+{
+    mut List<int> all = [];
+    for (mut int i = 0; i < count; i++) all.Add(i);
+    return all;
+}
+
+Entity<Turned> Turned_spawn(Entity<Turned> purrMade)
+{
+    Turned_constructor() at purrMade;
+    return purrMade;
 }
 
 struct Slot

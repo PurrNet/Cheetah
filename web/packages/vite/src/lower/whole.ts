@@ -4,6 +4,7 @@
 import ts from "@typescript/typescript6";
 import { listed } from "./literals.js";
 import { returnsOf } from "./sharing.js";
+import { countOf } from "./loops.js";
 
 const KEPT: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.EqualsToken, ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.AsteriskEqualsToken]);
 /** A list's methods that give their function an item and its place. */
@@ -193,11 +194,11 @@ export class Whole {
         e = bare(e);
         const held = this.heldIn(e);
         if (held !== undefined) return held;
-        if (ts.isArrayLiteralExpression(e)) return e.elements.every(x => ts.isSpreadElement(x) ? this.list(x.expression, self) : this.number(x, self));
+        if (ts.isArrayLiteralExpression(e)) return e.elements.every(x => ts.isSpreadElement(x) ? !!countOf(x.expression) || this.list(x.expression, self) : this.number(x, self));
         if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression)) {
             const made = this.mapped(e), runs = made ? undefined : this.checker.getResolvedSignature(e)?.declaration;
             if (runs && !ts.isJSDocSignature(runs) && !runs.getSourceFile().isDeclarationFile) return this.givesList(runs);
-            return made ? made.length > 0 && made.every(x => this.number(x, self)) : ["filter", "slice", "sort", "toSorted"].includes(e.expression.name.text) && this.list(e.expression.expression, self);
+            return made ? made.length > 0 && made.every(x => this.number(x, self)) : ["filter", "slice", "sort", "toSorted", "reverse", "toReversed"].includes(e.expression.name.text) && this.list(e.expression.expression, self);
         }
         if (ts.isCallExpression(e)) {
             const runs = this.checker.getResolvedSignature(e)?.declaration;
