@@ -217,8 +217,11 @@ public partial class Pack : SimulatedIdentity
     }
 
     partial void Weighed(Slot[] slots, Sack sack, int? most, List<int> all, int now);
+    partial void Held(Sack sack);
+    partial void Paid(float gold);
+    partial void Told(string text);
 
-    // ...whatever it holds
+    // ...whatever it holds, and whatever makes of it what the method takes
     void Handed()
     {
         var slots = new[] { new Slot { count = loud } };
@@ -226,6 +229,19 @@ public partial class Pack : SimulatedIdentity
         int? most = loud;
         var all = new List<int> { loud };
         Weighed(slots, sack, most, all, ++loud);
+        const int few = 2;
+        Heard(few * Next());
+        var purse = new Purse(5);
+        Heard((int)purse);
+        Paid(purse);
+        Told($"{purse} left");
+        Told("at least " + purse);
+        var keys = bag.Keys;
+        Heard(keys.Count + Next());
+        var full = new Sack();
+        Held(full); // A sack that other lines use is no copy for this
+        full.Fill(1);
+        Held(full);
     }
 
     void Hushed(int by) => Heard(by--);

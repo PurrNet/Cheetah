@@ -100,6 +100,8 @@ typedef struct checker {
     int parallel_locals;      // ...and how many locals were in scope before it: the rest are the step's own
     const expr *compare;      // Checking a Sort's comparison block: the call
     int compare_locals;       // ...and how many locals were in scope before its own
+    const expr *camera_object; // The input's camera, about to be checked for a part of it alone...
+    int camera_part;           // ...and which part (CAMERA_PLACE and so on)
     const expr *member_object; // a.b's a, about to be checked: a Forgotten handler's component is only named for its local fields
     const expr *property_target; // The final member of an assignment: no getter for plain '='.
     bool step_assignment;
@@ -7687,10 +7689,35 @@ static type refuse_lambda_method(checker *c, const expr *e, const decl *own)
     return T_ERR;
 }
 
+// `object` is about to be checked for what `reader` says of it: a field of the camera an input carries, or one of the
+// helpers that take that camera (add_player_camera). Any other use of it is of all of it (note_camera).
+static void camera_part_of(checker *c, const expr *object, const str reader)
+{
+    static const struct { const char *reader; int part; } parts[] = {
+        {"position", CAMERA_PLACE}, {"PurrCameraPlace", CAMERA_PLACE}, {"angles", CAMERA_TURN}, {"PurrCameraDegrees", CAMERA_TURN},
+        {"PurrCameraTurn", CAMERA_TURN}, {"lens", CAMERA_LENS}, {"PurrCameraFieldOfView", CAMERA_LENS}, {"PurrCameraAspect", CAMERA_LENS},
+        {"PurrCameraNear", CAMERA_LENS}, {"PurrCameraFar", CAMERA_LENS}, {"PurrCameraSize", CAMERA_LENS},
+        {"PurrCameraOrthographic", CAMERA_LENS},
+    };
+    if (object->kind != E_MEMBER || !str_eq_c(object->member, "purrCamera")) return;
+    for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
+        if (!str_eq_c(reader, parts[i].reader)) continue;
+        c->camera_object = object;
+        c->camera_part = parts[i].part;
+    }
+}
+
+// The camera an input carries is read in `e`. In a view or a local handler that's no part of how the match goes.
+static void note_camera(checker *c, const expr *e)
+{
+    if (!is_local_code(reading_code(c))) c->prog->camera_goes_by |= e == c->camera_object ? c->camera_part : CAMERA_WHOLE;
+}
+
 static type check_call(checker *c, expr *e)
 {
     const type define_want = c->define_want; // A define(NAME, default)'s, if this is one: no call checked after it
     c->define_want = (type){0};
+    if (e->args.count == 1) camera_part_of(c, e->args.items[0], e->name);
     const stmt *call_local = find_local(c, e->name);
     const param *call_param = find_param(c, e->name);
     const field *call_field = field_in_scope(c, e->name);
@@ -12243,6 +12270,7 @@ static type check_member(checker *c, expr *e)
     c->device_whole_ok = e->object; // devices.gamepad reads what it names, not all of devices
     c->in_place_ok = e->object;     // state.tail reads its field where the state is
     c->member_object = e->object;
+    camera_part_of(c, e->object, e->member);
     const type obj = check_read(c, e->object, false);
     if (obj.kind == TY_ERROR) return T_ERR;
     if (is_data_value(obj)) return check_data_read(c, e, obj);
@@ -12487,6 +12515,7 @@ static type check_member(checker *c, expr *e)
             // (The input's camera, hidden as the engine's, is read by the front ends' camera reads: PurrCameraPlace(input.purrCamera))
             const bool camera = f->hidden && c->prog->camera_read && f->type.kind == TY_STRUCT && f->type.decl == c->prog->camera_sent;
             if (str_eq(f->name, e->member) && (!f->hidden || camera)) {
+                if (camera) note_camera(c, e);
                 if (f->typed) { // keyboard.text: made into text where it's read, so no field of text
                     e->typed_text = true;
                     return check_typed_use(c, e->at) ? f->type : T_ERR;
@@ -12531,6 +12560,7 @@ static type check_member(checker *c, expr *e)
         }
         field *beside = obj.kind == TY_INPUT ? sent_beside(c, obj.decl, e->member) : NULL;
         if (beside) {
+            if (beside->hidden) note_camera(c, e);
             expr *whole = NEW(expr);
             whole->kind = E_MEMBER;
             whole->object = e->object;
@@ -29596,6 +29626,7 @@ bool check(program *prog)
         decl *owner = prog->decls.items[i];
         for (int k = -1; k < owner->methods.count; k++) {
             decl *code = k < 0 ? owner : owner->methods.items[k];
+            if (code->reads_cameras && !is_local_code(code)) prog->camera_goes_by = CAMERA_WHOLE;
             if ((code->preparation_reads & 1u) && code->kind == DECL_SYSTEM && code->is_local
                 && !code->is_view && !code->is_async)
                 diag_error_rule(code->at, "a local handler can't call Scene.IsPrepared: call it in a view");

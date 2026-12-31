@@ -1,0 +1,259 @@
+What a line picks or a method hands back is the array, the list or the map itself: `(open ? doors : gates)[2] = 50`,
+`Doors()[2]++`, a loop over either whose lines change it. Each is asked for once, in C#'s order (`Next()` counts). Where values
+are copied, a line that would change or miss a change of the copy is refused.
+
+### PickSet: refused PCS0403
+public class It
+{
+    int[] mine = { 1, 2, 3 }; int[] more = { 4, 5, 6 }; int turns; int Next() => ++turns;
+    int[] Mine() { turns++; return mine; } int[] Which(bool first) { if (first) return mine; return more; }
+    string All() => $"{turns} | {string.Join(",", mine)} | {string.Join(",", more)}";
+    void Run()
+    {
+        (Next() > 1 ? mine : more)[2] = 50; Say($"{All()}");
+        (Next() > 1 ? mine : more)[2] += 5; Say($"{All()}");
+        (Next() > 3 ? mine : more)[1]++; Say($"{All()}");
+        int was = (Next() > 1 ? mine : more)[2]++; Say($"{was} {All()}");
+        was = ++(Next() > 9 ? mine : more)[2]; Say($"{was} {All()}");
+        was = (Next() > 1 ? mine : more)[0] = 9; Say($"{was} {All()}");
+        (turns == 9 ? mine : Next() == 7 ? more : mine)[1] = 70; Say($"{All()}");
+        (Next() switch { 1 => more, _ => mine })[2] = 80; Say($"{All()}");
+        (Next() > 99 ? Mine() : Which(false))[2] = 90; Say($"{All()}");
+    }
+}
+
+### PickSetOrder: refused PCS0403
+public class It
+{
+    int[] mine = { 1, 2, 3 }; int[] more = { 4, 5, 6 }; int turns; int Next() => ++turns; int Again() { turns = 0; return 2; }
+    int Swap() { var was = mine; mine = more; more = was; return 9; }
+    string All() => $"{turns} | {string.Join(",", mine)} | {string.Join(",", more)}";
+    void Run()
+    {
+        (Next() > 1 ? mine : more)[Next() - 1] = Next(); Say($"{All()}");
+        (Next() > 9 ? mine : more)[Next() - 5] += Next(); Say($"{All()}");
+        (turns == 6 ? mine : more)[Again()] = Swap(); Say($"{All()}");
+        (turns == 0 ? mine : more)[1] += Swap(); Say($"{All()}");
+    }
+}
+
+### PickOwn: refused PCS0403
+public class It
+{
+    int[] mine = { 1, 2, 3 }; int turns; int Next() => ++turns;
+    void Run() { int[] own = { 7, 8, 9 }; (Next() > 1 ? mine : own)[2] = 50; (Next() > 1 ? mine : own)[1] = 60; Say($"{turns} {own[1]} {own[2]} {mine[1]} {mine[2]}"); }
+}
+
+### GotSet: refused PCS0403
+public class It
+{
+    int[] mine = { 1, 2, 3 }; int[] more = { 4, 5, 6 }; int turns; int Next() => ++turns;
+    int[] Mine() { turns++; return mine; } int[] Which(bool first) { if (first) return mine; return more; } int[] Picks(bool first) => first ? mine : more; int[] Prop => mine;
+    int Swap() { var was = mine; mine = more; more = was; return 9; }
+    string All() => $"{turns} | {string.Join(",", mine)} | {string.Join(",", more)}";
+    void Run()
+    {
+        Mine()[2] = 50; Mine()[2] += 5; Mine()[2]++; Say($"{All()}");
+        int was = Mine()[1]++; Say($"{was} {All()}");
+        Mine()[Next() - 5] = Next(); Say($"{All()}");
+        Which(false)[1] = 7; Which(true)[1] += 8; Picks(false)[0] = 11; Picks(true)[0] += 8; Say($"{All()}");
+        Prop[1] = 7; Prop[2] += 8; Prop[0]++; Say($"{All()}");
+        Mine()[2] = Swap(); Say($"{All()}");
+        Mine()[2] += Swap(); Say($"{All()}");
+    }
+}
+
+### PickHanded: refused PCS0403
+public class It
+{
+    int[] mine = { 1, 2, 3 }; int[] more = { 4, 5, 6 }; int turns; int Next() => ++turns; int[] Mine() { turns++; return mine; } int[] Prop => mine;
+    void Put(int[] a) { a[1] += 9; } void Up(ref int a) { a += 40; }
+    string All() => $"{turns} | {string.Join(",", mine)} | {string.Join(",", more)}";
+    void Run()
+    {
+        Put(Next() > 1 ? mine : more); Put(Mine()); Put(Prop); Say($"{All()}");
+        Up(ref (Next() > 1 ? mine : more)[2]); Up(ref Mine()[0]); Say($"{All()}");
+        System.Array.Reverse(Next() > 9 ? mine : more); System.Array.Reverse(Mine()); Say($"{All()}");
+        var a = Next() > 1 ? mine : more; a[2] = 50; var b = Mine(); b[1] = 60; Say($"{All()}");
+    }
+}
+
+### PickList: refused PCS0403
+public class It
+{
+    List<int> mine = new List<int> { 1, 2, 3 }; List<int> more = new List<int> { 4, 5, 6 }; int turns; int Next() => ++turns;
+    List<int> Mine() { turns++; return mine; }
+    string All() => $"{turns} | {string.Join(",", mine)} | {string.Join(",", more)}";
+    void Run()
+    {
+        (Next() > 1 ? mine : more)[2] = 50; (Next() > 1 ? mine : more).Add(7); (Next() > 9 ? mine : more).Add(Next()); Say($"{All()}");
+        (Next() > 1 ? mine : more).Insert(0, 8); (Next() > 1 ? mine : more).RemoveAt(1); Say($"{All()}");
+        bool gone = (Next() > 99 ? mine : more).Remove(5); Say($"{(gone ? 1 : 0)} {All()}");
+        if ((Next() > 99 ? mine : more).Remove(5)) Say($"gone");
+        while ((Next() > 99 ? mine : more).Remove(4)) Say($"{All()}");
+        (Next() > 99 ? mine : more).AddRange(mine); (Next() > 1 ? mine : more).Sort((a, b) => b - a); Say($"{All()}");
+        (Next() switch { 1 => more, _ => mine }).Add(50); Say($"{All()}");
+        foreach (int x in new List<int>(mine)) (x > 7 ? mine : more).Add(x);
+        Say($"{All()}"); (Next() > 1 ? mine : more).Clear(); Say($"{All()}");
+    }
+}
+
+### GotList: refused PCS0403
+public class It
+{
+    List<int> mine = new List<int> { 1, 2, 3 }; List<int> more = new List<int> { 4, 5, 6 }; int turns; int Next() => ++turns;
+    List<int> Mine() { turns++; return mine; } List<int> Which(bool first) { if (first) return mine; return more; } List<int> Prop => mine;
+    int Swap() { var was = mine; mine = more; more = was; return 9; } void Put(List<int> a) { a.Add(9); }
+    string All() => $"{turns} | {string.Join(",", mine)} | {string.Join(",", more)}";
+    void Run()
+    {
+        Mine().Add(7); Mine()[0] = 5; Mine()[1] += 5; Mine().RemoveAt(2); Say($"{All()}");
+        Which(false).Add(7); Which(true).Insert(0, 8); Say($"{All()}");
+        Prop.Add(7); Prop[1]++; Prop.Reverse(); Say($"{All()}");
+        Put(Next() > 1 ? mine : more); Put(Mine()); Put(Prop); Say($"{All()}");
+        var a = Next() > 1 ? mine : more; a.Add(50); var b = Mine(); b.Add(60); Say($"{All()}");
+        Mine().Add(Swap()); Say($"{All()}"); (turns == 0 ? mine : more).Add(Swap()); Say($"{All()}");
+    }
+}
+
+### PickMap: refused PCS0403
+public class It
+{
+    Dictionary<int, int> mine = new Dictionary<int, int> { { 1, 10 }, { 2, 20 } }; Dictionary<int, int> more = new Dictionary<int, int> { { 3, 30 } }; int turns; int Next() => ++turns;
+    Dictionary<int, int> Mine() { turns++; return mine; } Dictionary<int, int> Prop => mine;
+    string All() { string s = $"{turns} |"; foreach (var p in mine) s += $" {p.Key}:{p.Value}"; s += " |"; foreach (var p in more) s += $" {p.Key}:{p.Value}"; return s; }
+    void Run()
+    {
+        (Next() > 1 ? mine : more)[2] = 50; (Next() > 1 ? mine : more)[2] += 3; Say($"{All()}");
+        (Next() > 1 ? mine : more).Add(7, 70); (Next() > 9 ? mine : more).Remove(3); Say($"{All()}");
+        bool ok = (Next() > 1 ? mine : more).TryAdd(7, 71); Say($"{(ok ? 1 : 0)} {All()}");
+        Mine()[3] = 5; Mine()[1] += 5; Mine().Add(9, 9); Prop[4] = 5; Prop[1]++; Say($"{All()}"); Mine().Remove(9); Prop.Remove(4); Say($"{All()}");
+    }
+}
+
+### PickStruct: refused PCS0403
+public struct ItCell { public int x; public int y; public void Grow(int by) { x += by; } }
+public class It
+{
+    ItCell[] mine = { new ItCell { x = 1 }, new ItCell { x = 2 } }; ItCell[] more = { new ItCell { x = 3 }, new ItCell { x = 4 } }; int turns; int Next() => ++turns;
+    ItCell[] Mine() { turns++; return mine; }
+    string All() => $"{turns} | {mine[0].x},{mine[0].y} {mine[1].x},{mine[1].y} | {more[0].x},{more[0].y} {more[1].x},{more[1].y}";
+    void Run()
+    {
+        (Next() > 1 ? mine : more)[1].x = 5; (Next() > 1 ? mine : more)[1].y += 3; Say($"{All()}");
+        (Next() > 9 ? mine : more)[1].Grow(5); (Next() > 1 ? mine : more)[Next() - 4].x = Next(); Say($"{All()}");
+        Mine()[1].x = 9; Mine()[0].x += 2; Mine()[0].y++; Mine()[1].Grow(3); Say($"{All()}");
+        Mine()[1] = new ItCell { x = 8 }; Mine()[0] = Mine()[1]; Say($"{All()}");
+        ref ItCell c = ref Mine()[1]; c.x = 6; c.y = 7; Say($"{All()}");
+    }
+}
+
+### PickLoop: refused PCS0403
+public class It
+{
+    int[] mine = { 1, 2, 3 }; int[] more = { 4, 5, 6 }; bool first = true; int turns; bool Next() { turns++; return first; } int k;
+    void Set() { mine[2] = 40; }
+    void Run()
+    {
+        int sum = 0; foreach (int x in Next() ? mine : more) { mine[2] = 50; sum = sum * 100 + x; } Say($"{turns} {sum}");
+        sum = 0; foreach (int x in Next() ? mine : more) { first = false; mine[2] = 60; more[2] = 70; sum = sum * 100 + x; } Say($"{turns} {sum}");
+        sum = 0; foreach (int x in Next() ? more : mine) { Set(); sum = sum * 100 + x; } Say($"{turns} {sum}");
+        sum = 0; foreach (int x in k++ switch { 0 => mine, _ => more }) { mine[1] = 20; mine[2] = 30; sum = sum * 100 + x; } Say($"{k} {sum}");
+        sum = 0; foreach (int x in (Next() ? mine : more).Where(v => v > 5)) { more[1] = 1; more[2] = 80; sum = sum * 100 + x; } Say($"{turns} {sum}");
+        int[] a = { 1, 2, 3 }; int[] b = { 4, 5, 6 }; sum = 0; foreach (int x in Next() ? b : a) { a[2] = 50; sum = sum * 100 + x; } Say($"{turns} {sum}");
+    }
+}
+
+### GotLoop: refused PCS0403
+public struct ItBag { public int[] items; public int[] Items() => items; }
+public class It
+{
+    int[] mine = { 1, 2, 3 }; int turns; int[] Mine() { turns++; return mine; } List<int[]> rows = new List<int[]> { new int[] { 1, 2, 3 } }; List<int[]> Rows() { turns++; return rows; }
+    ItBag bag = new ItBag { items = new int[] { 1, 2, 3 } }; ItBag Bag() => bag; void Fill(int[] a) { a[2]++; } void Set() { Fill(mine); }
+    void Run()
+    {
+        int sum = 0; foreach (int x in Mine()) { mine[2] = 50; sum = sum * 100 + x; } Say($"{turns} {sum}");
+        sum = 0; foreach (int x in Mine()) { Fill(mine); Set(); sum = sum * 100 + x; } Say($"{turns} {sum}");
+        var named = mine; sum = 0; foreach (int x in Mine().Select(v => v + 1)) { named[2] = 60; sum = sum * 100 + x; } Say($"{turns} {sum}");
+        sum = 0; foreach (int x in Rows()[0]) { rows[0][2] = 50; sum = sum * 100 + x; } Say($"{turns} {sum}");
+        sum = 0; foreach (int x in Bag().items) { bag.items[2] = 50; sum = sum * 100 + x; } Say($"{sum}");
+        sum = 0; foreach (int x in bag.Items()) { bag.items[2] = 60; sum = sum * 100 + x; } Say($"{sum}");
+    }
+}
+
+### GotLoopMap: refused PCS0403
+public class It
+{
+    Dictionary<int, int> by = new Dictionary<int, int> { { 1, 10 }, { 2, 20 } }; HashSet<int> set = new HashSet<int> { 1, 2 }; int turns; Dictionary<int, int> By() { turns++; return by; } HashSet<int> Set() { turns++; return set; }
+    void Run()
+    {
+        int sum = 0; foreach (var p in By()) { by[2] = 60; sum = sum * 100 + p.Value; } Say($"{turns} {sum}");
+        sum = 0; foreach (int x in Set()) { set.Remove(2); sum = sum * 10 + x; } Say($"{turns} {sum}");
+        sum = 0; foreach (int k in By().Keys) { by.Remove(2); sum = sum * 10 + k; } Say($"{turns} {sum}");
+    }
+}
+
+### PickLoopApart
+public class It
+{
+    int[] mine = { 1, 2, 3 }; int[] more = { 4, 5, 6 }; int[] other = { 7 }; bool first = true; int turns; int[] Mine() { turns++; return mine; }
+    void Run()
+    {
+        int sum = 0; foreach (int x in first ? mine : more) { other[0] += x; first = false; sum = sum * 100 + x; } Say($"{sum} {other[0]}");
+        sum = 0; foreach (int x in Mine()) { more[0]++; sum += x; } Say($"{turns} {sum} {more[0]}");
+        sum = 0; foreach (int x in Mine()) { if (x == 2) { mine[2] = 50; break; } sum = sum * 100 + x; } Say($"{sum} {mine[2]}");
+        sum = 0; foreach (int x in Mine().ToList()) { mine[2]++; sum = sum * 100 + x; } Say($"{turns} {sum} {mine[2]}");
+        sum = 0; foreach (int x in Mine().OrderBy(v => -v)) { mine[2]++; sum = sum * 100 + x; } Say($"{turns} {sum} {mine[2]}");
+        sum = 0; for (int i = 0; i < Mine().Length; i++) { mine[2] = 5; sum = sum * 100 + Mine()[i]; } Say($"{turns} {sum}");
+    }
+}
+
+### GotLoopOther
+public class ItChest { public Dictionary<int, int> stock = new Dictionary<int, int> { { 1, 10 }, { 2, 20 } }; public Dictionary<int, int> Stock() => stock; }
+public class It
+{
+    ItChest chest; Dictionary<int, int> stock = new Dictionary<int, int> { { 2, 5 } };
+    void Run() { chest = Match.Spawn(new ItChest()).GetComponent<ItChest>(); int sum = 0; foreach (var p in chest.Stock()) { stock[p.Key] = p.Value; sum += p.Value; } Say($"{sum} {stock.Count} {stock[2]}"); }
+}
+
+### PickCopied
+public class It
+{
+    List<int> a = new List<int> { 1 }, b = new List<int> { 2 }; int i; int Next() => ++i; List<int> Mine() { i++; return a; }
+    void Run() { var c = new List<int>(Next() > 1 ? a : b); c.Add(5); Say($"{a.Count} {b.Count} {c.Count}"); c = (Next() > 1 ? a : b).ToList(); c.Add(6); Say($"{a.Count} {b.Count} {c[0]}"); c = new List<int>(Mine()); c.Add(7); c = Mine().ToList(); c.Add(8); Say($"{i} {a.Count} {b.Count} {c[0]}"); }
+}
+
+### PickCopiedMap
+public class It
+{
+    Dictionary<int, int> a = new Dictionary<int, int> { { 1, 1 } }, b = new Dictionary<int, int> { { 2, 2 } }; HashSet<int> s = new HashSet<int> { 1 }, t = new HashSet<int> { 2 }; int i; int Next() => ++i;
+    void Run() { var c = new Dictionary<int, int>(Next() > 1 ? a : b); c[5] = 5; Say($"{a.Count} {b.Count} {c.Count}"); var d = new HashSet<int>(Next() > 9 ? s : t); d.Add(7); Say($"{s.Count} {t.Count} {d.Count}"); }
+}
+
+### PickLoopHeld
+public class It
+{
+    List<int> a = new List<int> { 1, 2 }, b = new List<int> { 3, 4 }; int i, n; int Next() => ++i; List<int> Mine() { i++; return a; }
+    void Run() { foreach (int x in (Next() > 1 ? a : b).ToList()) { b.Add(x); n = n * 10 + x; } Say($"{n} {b.Count}"); foreach (int x in Mine().ToArray()) { a[1] = 9; n = n * 10 + x; } Say($"{n} {i}"); foreach (int x in (Next() > 9 ? a : b).OrderBy(v => -v)) { b[0] = 0; n = n * 10 + x; } Say($"{n} {i}"); }
+}
+
+### PickQueue: refused PCS0403
+public class It
+{
+    Queue<int> a = new Queue<int>(), b = new Queue<int>(); Stack<int> s = new Stack<int>(), t = new Stack<int>(); int i; int Next() => ++i; Queue<int> Mine() { i++; return a; }
+    void Run() { (Next() > 1 ? a : b).Enqueue(4); Mine().Enqueue(5); (Next() > 1 ? a : b).Enqueue(6); Say($"{a.Count} {b.Count}"); Say($"{(Next() > 1 ? a : b).Dequeue()} {Mine().Peek()} {a.Count}"); (Next() > 9 ? s : t).Push(1); (Next() > 1 ? s : t).Push(2); Say($"{s.Count} {t.Count} {(Next() > 9 ? s : t).Pop()} {t.Count} {i}"); }
+}
+
+### PickObject: refused PCS0536
+public class ItRow : object { public int x; public int[] list = { 1, 2 }; public List<int> few = new List<int> { 1 }; public void Up() { x += 4; } }
+public class It
+{
+    ItRow a = new ItRow(), b = new ItRow(); int turns; int Next() => ++turns;
+    string All() => $"{turns} | {a.x} {string.Join(",", a.list)} {a.few.Count} | {b.x} {string.Join(",", b.list)} {b.few.Count}";
+    void Run()
+    {
+        (Next() > 1 ? a : b).x = 5; (Next() > 1 ? a : b).x += 3; (Next() > 9 ? a : b).x++; Say($"{All()}");
+        (Next() > 1 ? a : b).list[1] = 5; (Next() > 9 ? a : b).few.Add(6); (Next() > 1 ? a : b).Up(); Say($"{All()}");
+        (Next() switch { 7 => b, _ => a }).x -= 2; Say($"{All()}");
+    }
+}

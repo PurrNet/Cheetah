@@ -135,6 +135,37 @@ static inline void heard_tick_moving(void *world, const purr_jobs *jobs)
     heard_tick(world, jobs);
 }
 
+// ...or one whose last byte no tick reads, as nobody's match reads the camera an input carries: the world only has it
+static inline void heard_tick_unread(void *world, const purr_jobs *jobs)
+{
+    heard_world *w = world;
+    uint8_t unread[HEARD_PLAYERS + 1];
+    for (uint32_t p = 0; p <= HEARD_PLAYERS; p++) {
+        uint8_t *in = p < HEARD_PLAYERS ? w->inputs[p] : w->server;
+        unread[p] = in[2];
+        in[2] = 0;
+    }
+    heard_tick(world, jobs);
+    for (uint32_t p = 0; p < HEARD_PLAYERS; p++) w->inputs[p][2] = w->before[p][2] = unread[p];
+    w->server[2] = unread[HEARD_PLAYERS];
+}
+
+static inline uint64_t heard_hash_unread(const void *world)
+{
+    const heard_world *w = world;
+    uint64_t h = w->mix;
+    for (uint32_t p = 0; p < HEARD_PLAYERS; p++) h = ((h ^ w->inputs[p][2]) * 1099511628211ull ^ w->before[p][2]) * 1099511628211ull;
+    return (h ^ w->server[2]) * 1099511628211ull;
+}
+
+static inline void heard_give_unread(void *world, uint32_t slot, const void *input)
+{
+    heard_world *w = world;
+    const uint8_t unread = ((const uint8_t *)input)[2];
+    if (slot < HEARD_PLAYERS) w->inputs[slot][2] = w->before[slot][2] = unread;
+    else w->server[2] = unread;
+}
+
 static inline void heard_get(const void *world, uint32_t slot, void *input)
 {
     memset(input, 0, HEARD_INPUT);
