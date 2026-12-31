@@ -288,7 +288,7 @@ export class It extends Simulated {
     }
 }
 
-### ListTurnedMadeOfLists: refused PTS0002
+### ListTurnedMadeOfLists
 enum ItK { A, B } type ItS = { hp: i32; name: string };
 const SIZE = 3;
 export class It extends Simulated {

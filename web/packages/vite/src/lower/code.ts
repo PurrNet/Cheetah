@@ -2320,7 +2320,7 @@ export class Code {
         // (this.near?.rows[this.next()]?.push(2): next runs only where there is a near)
         let inner: ts.Expression | null = null;
         for (let at: ts.Expression = e; ts.isPropertyAccessExpression(at) || ts.isCallExpression(at) || ts.isElementAccessExpression(at); at = skipOuter(at.expression)) {
-            if (ts.isElementAccessExpression(at) && !this.guarding.has(at) && this.leavesOut(at)) inner = at;
+            if ((ts.isElementAccessExpression(at) || this.isGotten(at)) && !this.guarding.has(at) && this.leavesOut(at)) inner = at;
         }
         const before = inner ?? (on && struct && !struct.family ? on : null), asks = before ?? e;
         if (before && (this.guarding.has(before) || !ts.isOptionalChain(before) || !hands)) {
@@ -2468,7 +2468,7 @@ export class Code {
                 calls.push(n as ts.Expression);
                 return;
             }
-            const own = ts.isCallExpression(n) && !(ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "get" && this.isMap(n.expression.expression));
+            const own = ts.isCallExpression(n) && !this.isGotten(n);
             if (own || ts.isNewExpression(n) || writes(n) || n !== left && ts.isPropertyAccessExpression(n) && runsAsRead(n)) calls.push(n as ts.Expression);
             else ts.forEachChild(n, visit);
         };
@@ -2688,9 +2688,10 @@ export class Code {
     private placeFirst(left: ts.Expression, right: ts.Expression, node: ts.Node, indent: number): void {
         const parts: ts.Expression[] = [];
         let at = skipOuter(left), another = false;
-        while (!another && (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at))) {
+        while (!another && (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at) || this.isGotten(at))) {
             if (ts.isElementAccessExpression(at)) parts.unshift(at.argumentExpression);
-            at = skipOuter(at.expression);
+            else if (this.isGotten(at)) parts.unshift(at.arguments[0]!);
+            at = skipOuter(this.isGotten(at) ? at.expression.expression : at.expression);
             another = this.classes.isReference(at) && !this.ownReceiver(at);
         }
         another ||= ts.isIdentifier(at) && this.find(at.text)?.target?.kind === "edit";
@@ -3191,11 +3192,7 @@ export class Code {
         } else {
             if (list.type.k !== "map") throw this.refuse("PTS0002", on, `${spoken(list.type)} isn't a Map`);
             type = list.type.value;
-            index = this.typed(node.arguments[0]!, list.type.key);
-            if (!this.stays(node.arguments[0]!)) {
-                this.ahead(`${purrType(list.type.key)} purrKey${n} = ${index};`);
-                index = `purrKey${n}`;
-            }
+            index = this.keptKey(node.arguments[0]!, list.type.key);
             guard = there = `${list.code}.Has(${index})`;
         }
         const code = `${list.code}[${index}]`, more = { type, element: "is" as const, ...(guard ? { guard } : {}) };
@@ -3203,6 +3200,21 @@ export class Code {
         this.places.set(node, kept);
         this.done.set(node, { code, type });
         return kept;
+    }
+
+    /** The key `key` of a Map, of the type `type`, worked out on a line before where it may be another later. */
+    private keptKey(key: ts.Expression, type: PType): string {
+        const code = this.typed(key, type);
+        if (this.done.has(key) || this.stays(key)) return code;
+        const kept = `purrKey${++this.temps}`;
+        this.ahead(`${purrType(type)} ${kept} = ${code};`);
+        this.done.set(key, { code: kept, type });
+        return kept;
+    }
+
+    /** `this.byId.get(id)`: what a Map has. */
+    private isGotten(e: ts.Expression): e is ts.CallExpression & { readonly expression: ts.PropertyAccessExpression } {
+        return ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "get" && e.arguments.length === 1 && this.isMap(e.expression.expression);
     }
 
     /** Works out on a line before what `e` finds its place by, where it may be another later: its indexes and keys, the entity it's of. */
@@ -3225,6 +3237,10 @@ export class Code {
                 this.done.set(of, { ...value, code: kept, strength: undefined });
                 if (of === on) return;
             }
+        } else if (this.isGotten(at)) {
+            this.holdStill(at.expression.expression);
+            const map = this.receiver(at.expression.expression).type;
+            if (map.k === "map") this.keptKey(at.arguments[0]!, map.key);
         } else if (ts.isCallExpression(at) && this.classes.heldAt(at) === at) this.foundPlace(at);
     }
 
@@ -4998,7 +5014,8 @@ export class Code {
         const item = { type: type.of, given: true, ...(list.rounded ? { rounded: true } : {}) };
         const yes = (e: ts.Expression) => this.condition(e).code;
         const [written, start] = this.args(node, name === "reduce" ? [1, 2] : 1);
-        if (start) list = this.foundFirst(list, (node.expression as ts.PropertyAccessExpression).expression, [start]);
+        const from = (node.expression as ts.PropertyAccessExpression).expression; // (A call alone runs in its turn, `reduce(add, this.next())`)
+        if (start && (readsState(start) || this.setsVariableOf(start, from))) list = this.foundFirst(list, from, [start]);
         switch (name) {
         case "filter":
             return { code: `${list.code}.Where${this.listBlock(written!, name, [item], yes)}`, type, ...(list.rounded ? { rounded: true } : {}) };
@@ -6676,6 +6693,10 @@ export class Code {
                 else this.holdStill(e);
                 continue;
             }
+            if (this.isGotten(e) && !this.mayNotRun(e)) { // `this.byId.get(this.next())?.hp`: by its key
+                this.holdStill(e);
+                continue;
+            }
             const value = this.expression(e);
             if (!value.optional && value.type.k !== "entity" && value.type.k !== "defined" && value.type.k !== "struct" || value.there || value.missing) continue;
             this.keptOnce(e, value);
@@ -7381,7 +7402,7 @@ export class Code {
         const before = (code: string, more = 0) => this.out.line(line.indent + more, code, line.node);
         // Worked out once: the method may change what it's found by (this.brains[this.current]!.tick(this))
         const keep = (code: string, of: PType) => {
-            if (/^\d+$/.test(code)) return code;
+            if (/^(purrKey)?\d+$/.test(code)) return code;
             const kept = `purrKey${++this.temps}`;
             before(`${purrType(of)} ${kept} = ${code};`);
             return kept;
