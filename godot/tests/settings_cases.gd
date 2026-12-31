@@ -662,6 +662,12 @@ func _texts() -> void:
 	var script := _once("extends SimulatedRigidBody3D" + TICKS + "\tpass\n")
 	var first := _node(_body("RigidBody3D"), "First", script, [])
 	first.process_physics_priority = -1
+	var csharp := PurrBuild.new()   # (as PurrBuildCSharp walks a scene)
+	csharp.fields_held = func(_node: Node) -> Array: return []
+	var own := _root([first.duplicate()])
+	csharp._walk(own, own, {script.path: true}, [])
+	_held("a C# node's tick order", csharp.diagnostics.size() == 1 and csharp.diagnostics[0].message.ends_with("Order its tick with `[Before]` or `[After]` instead."), csharp.diagnostics)
+	own.free()
 	says.call("a simulated node's tick order", [_root([first]), null, [script]], ["First has Process Physics Priority set, which does nothing in the match. Order its tick with `#@before` or `#@after` instead."])
 	var space := func(mode: int) -> Array:
 		var its := _animated()
@@ -676,3 +682,10 @@ func _texts() -> void:
 	says.call("a Project Setting", [_root([_node(_body("RigidBody2D"), "Ball", {}, []), _node(_body("RigidBody2D"), "Other", {}, [])], true), null, []],
 		["Project Settings has Physics > 2D > Time Before Sleep changed, which does nothing in the match. Reset it."])
 	ProjectSettings.set_setting(sleep, was)
+	var up := "navigation/3d/default_up"
+	ProjectSettings.set_setting(up, Vector3.BACK)
+	var asks := _once(ASKS)
+	var made := _built([_root([_region("Ground"), _node(Node3D.new(), "Asker", asks, [])]), null, [asks]])
+	var codes: Array = build._navigation.problems(false).map(func(d: Dictionary) -> String: return d.code)
+	_held("one of navigation's", made[1] == ["Project Settings has Navigation > 3D > Default Up changed, which does nothing in the match. Reset it."] and codes == ["PGD0092"], [made[1], codes])
+	ProjectSettings.set_setting(up, Vector3.UP)
