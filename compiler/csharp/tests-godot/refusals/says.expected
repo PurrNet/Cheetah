@@ -7,7 +7,7 @@ PCS0587 isOwner >> [View]
 PCS0588 differs between machines >> Match.DeltaTime
 PCS0553 `Match.Finish()` ends the match for everyone, which a [View] can't do >> [Simulate]
 PCS0506 Score >> simulation state
-PCS0506 `AsAButton` changes simulation state (`Score = 0`, BadNode.cs line 68), and `_ExitTree` runs only on this machine. Make `AsAButton` a command: `[Command] void AsAButton(..., [Sender] PlayerID sender = default)`.
+PCS0506 `AsAButton` changes simulation state (`Score = 0`, BadNode.cs line 66), and `_ExitTree` runs only on this machine. Make `AsAButton` a command: `[Command] void AsAButton(..., [Sender] PlayerID sender = default)`.
 PCS0506 `_PhysicsProcess` runs only on this machine >> [Simulate] void Tick()
 PCS0586 OwnerId.Id >> OwnerId == default
 PCS0553 Match.TimeScale >> Engine.TimeScale
@@ -85,8 +85,6 @@ PCS0200 `Godot.Node2D.MoveLocalY()` >> `Position += Vector2.Down.Rotated(Rotatio
 PCS0200 `Godot.Node2D.MoveLocalY()` >> Write `Position += Vector2.Down.Rotated(Rotation) * delta;`.
 PCS0200 `EmitSignalStruck()` isn't supported in simulated code >> `View(() => EmitSignalStruck(...));`
 PCS0200 `Vector3[...]` can't use an index in simulated code. Use named components like `.X` or `.R`
-PCS0200 Wrap each part on its own, like `Mathf.PosMod(Speed.X, 2f)`
-PCS0200 Wrap each part on its own, like `Mathf.PosMod(Flat.X, 2f)`
 PCS0200 only where that is a constant, like `new Color("ff8800")`. Use `new Color(r, g, b)`
 PCS0200 `oringe` isn't a color
 PCS0200 can't use a whole `Transform3D` here. To move a point by it, write its parts: `position + rotation * point`

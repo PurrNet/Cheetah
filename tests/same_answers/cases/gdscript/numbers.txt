@@ -36,6 +36,14 @@ var a := -7
 var b := 3
 print("divmod ", a / b, " ", a % b, " ", posmod(a, b), " ", fmod(-7.5, 2.0), " ", fposmod(-7.5, 2.0))
 
+### remainders
+func go() -> void:
+	var step := 8388609.0 / 8388608.0
+	var far := 1099511627776.0
+	print("remainders ", int(fmod(far, step) * 8388608.0), " ", int(fmod(-far, step) * 8388608.0), " ", int(fposmod(-far, step) * 8388608.0))
+	print("remainders ", fmod(5.5, 1.0e30), " ", fmod(-5.5, -1.0e30), " ", fmod(-4.0, 2.0) == 0.0, " ", 1.0 / fmod(-4.0, 2.0) < 0.0)
+	print("remainders ", fmod(5.5, -2.0), " ", fmod(725.25, 360.0))
+
 ### shifts
 var a := -8
 print("shifts ", a >> 1, " ", 1 << 4 + 1, " ", 5 & 3 == 1, " ", ~5 + 1, " ", -a >> 1)

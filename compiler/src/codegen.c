@@ -5409,9 +5409,10 @@ static void gen_binary(gen *g, sb *o, const tok_kind op, expr *l, expr *r, const
     }
     if (lt.kind == TY_DOUBLE || rt.kind == TY_DOUBLE) {
         const type wide = {TY_DOUBLE, NULL};
-        sb_put(o, "(");
+        sb_put(o, op == T_PERCENT ? "purr_mod_d(" : "(");
         gen_as(g, o, l, wide);
-        sb_printf(o, " %s ", c_op(op));
+        if (op == T_PERCENT) sb_put(o, ", ");
+        else sb_printf(o, " %s ", c_op(op));
         gen_as(g, o, r, wide);
         sb_put(o, ")");
         return;

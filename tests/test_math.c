@@ -277,6 +277,28 @@ PURR_TEST(math_mod)
     PURR_CHECK(wrong == 0);
 }
 
+PURR_TEST(math_mod_of_doubles)
+{
+    const double inf = __builtin_inf();
+    PURR_CHECK(purr_mod_d(5.5, 2.0) == 1.5);
+    PURR_CHECK(purr_mod_d(-5.5, 2.0) == -1.5);
+    PURR_CHECK(purr_mod_d(-4.0, 2.0) == 0.0 && signbit(purr_mod_d(-4.0, 2.0)));
+    PURR_CHECK(purr_mod_d(1.0, inf) == 1.0);
+    PURR_CHECK(isnan(purr_mod_d(1.0, 0.0)) && isnan(purr_mod_d(inf, 2.0)) && isnan(purr_mod_d((double)NAN, 2.0)) && isnan(purr_mod_d(1.0, (double)NAN)));
+    uint64_t seed = 1;
+    int wrong = 0;
+    for (int i = 0; i < 20000; i++) {
+        double of[2];
+        for (int k = 0; k < 2; k++) {
+            seed = seed * UINT64_C(6364136223846793005) + UINT64_C(1442695040888963407);
+            memcpy(&of[k], &seed, sizeof seed);
+        }
+        const double is = purr_mod_d(of[0], of[1]), want = fmod(of[0], of[1]);
+        if (isnan(want) ? !isnan(is) : memcmp(&is, &want, sizeof is) != 0) wrong++;
+    }
+    PURR_CHECK(wrong == 0);
+}
+
 PURR_TEST(math_rounding)
 {
     PURR_CHECK(purr_round_f(2.5f) == 2.0f);   // Ties to even
