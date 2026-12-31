@@ -5506,13 +5506,16 @@ static func _dynamic_settings_3d(body: Dictionary, b: Array) -> void:
 		b.append(["asleep", "true"])
 
 
-## The Box3D.BodySettings a 3D body needs: its locked axes, and Can Sleep off. "" where it needs none
+## The Box3D.BodySettings a 3D body needs: its locked axes, Can Sleep off, and how slow the project lets one sleep. "" where it needs none
 static func body_controls_3d(body: Dictionary) -> String:
 	var l := PackedStringArray()
 	for k in body.get("locks", []):
 		l.append("%s = true" % k)
-	if body.type == "Dynamic" and not body.get("can_sleep", true):
+	var slow: float = body.get("sleep_speed", -1.0)
+	if body.type == "Dynamic" and (not body.get("can_sleep", true) or slow == 0.0):
 		l.append("sleeping = false")
+	elif body.type == "Dynamic" and slow > 0.0:
+		l.append("sleepSpeed = %s" % _float(slow))
 	return "Box3D.BodySettings { %s }" % ", ".join(l) if not l.is_empty() else ""
 
 

@@ -2015,11 +2015,13 @@ static func _joint(root: Node, j: Joint3D) -> Dictionary:
 	var t := _world_of(root, j)
 	var d := {"kind": "", "a": _joint_end(root, j, j.node_a), "b": _joint_end(root, j, j.node_b),
 		"position": t.origin, "rotation": t.basis.get_rotation_quaternion(), "collide": not j.exclude_nodes_from_collision}
-	# A joint of one body, whichever slot it's in: GodotPhysics takes it for A, Jolt for B
+	# A joint of one body, whichever slot it's in: GodotPhysics takes it for A, and Jolt has the world where the project says, at A
+	# unless it does
 	if (d.a == "") != (d.b == ""):
 		var body: String = d.a + d.b
-		d.a = "" if is_jolt() else body
-		d.b = body if is_jolt() else ""
+		var second := is_jolt() and int(ProjectSettings.get_setting("physics/jolt_physics_3d/joints/world_node", 0)) == 0
+		d.a = "" if second else body
+		d.b = body if second else ""
 	if j is PinJoint3D:
 		d.kind = "Pin"
 	elif j is HingeJoint3D:
@@ -2145,6 +2147,22 @@ static func is_jolt() -> bool:
 	return str(ProjectSettings.get_setting("physics/3d/physics_engine", "")).containsn("jolt")
 
 
+## How slow a 3D body is that may fall asleep, in meters a second, where the project doesn't leave that as Godot has it; -1 where it
+## does, and 0 where it lets none sleep. One going straight sleeps in Jolt at up to twice the project's speed: Jolt asks whether it
+## stayed in a ball that has that speed for its radius
+static func sleep_speed_3d() -> float:
+	if is_jolt() and not ProjectSettings.get_setting("physics/jolt_physics_3d/simulation/allow_sleep", true):
+		return 0.0
+	var name := "physics/jolt_physics_3d/simulation/sleep_velocity_threshold" if is_jolt() else "physics/3d/sleep_threshold_linear"
+	var speed := float(ProjectSettings.get_setting(name, -1.0))
+	return speed * (2.0 if is_jolt() else 1.0) if speed >= 0.0 and not is_equal_approx(speed, float(ProjectSettings.property_get_revert(name))) else -1.0
+
+
+## How fast two 3D bodies meet that bounce, in meters a second: Box3D's own, which is Jolt's too, unless the project says another
+static func bounce_speed_3d() -> float:
+	return float(ProjectSettings.get_setting("physics/jolt_physics_3d/simulation/bounce_velocity_threshold", 1.0)) if is_jolt() else 1.0
+
+
 ## How fast the project lets a 3D body spin, in radians a second (Project Settings > Physics > Jolt Physics 3D > Limits), or
 ## -1 with GodotPhysics, which has no limit
 static func top_spin_3d() -> float:
@@ -2171,7 +2189,7 @@ static func _body(node: Node) -> Dictionary:
 		var damp := dampings(r, "3d", 0.1)
 		b = {"type": "Dynamic", "mass": r.mass, "gravity_scale": r.gravity_scale, "linear_damp": damp[0],
 			"angular_damp": damp[1], "velocity": r.linear_velocity, "spin": r.angular_velocity, "can_sleep": r.can_sleep,
-			"sleeping": r.sleeping, "continuous": r.continuous_cd, "inertia": r.inertia.length(),
+			"sleep_speed": sleep_speed_3d(), "sleeping": r.sleeping, "continuous": r.continuous_cd, "inertia": r.inertia.length(),
 			"pushed": r.constant_force != Vector3.ZERO or r.constant_torque != Vector3.ZERO}
 		if r.center_of_mass_mode == RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM:
 			b["center"] = r.center_of_mass
