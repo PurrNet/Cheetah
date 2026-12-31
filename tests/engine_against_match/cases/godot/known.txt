@@ -97,3 +97,17 @@
 # What Node2D has and simulated code doesn't
 2d/to_global_of_a_node: refused: PGD0021
 2d/goes_along_transform_x: refused: PGD0015
+
+# The back of a mesh and of a height map
+3d/ball_at_both_sides_from_below: differs: PGD0092
+3d/character_at_both_sides_from_below: differs: PGD0092
+3d/ray_all_at_both_sides_from_below: differs: PGD0092
+3d/ray_inside_at_both_sides_from_below: differs: PGD0092
+3d/raycast_node_backs_at_both_sides_from_below: differs: PGD0092
+3d/shape_at_both_sides_from_below: differs: PGD0092
+3d/ball_at_height_map_from_below: differs: a height map is met from above only
+3d/character_at_height_map_from_below: differs: a height map is met from above only
+3d/ray_all_at_height_map_from_below: differs: a height map is met from above only
+3d/ray_inside_at_height_map_from_below: differs: a height map is met from above only
+3d/raycast_node_backs_at_height_map_from_below: differs: a height map is met from above only
+3d/shape_at_height_map_from_below: differs: a height map is met from above only
