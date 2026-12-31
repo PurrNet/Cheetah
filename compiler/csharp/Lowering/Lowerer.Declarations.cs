@@ -250,7 +250,7 @@ namespace PurrNet.Cheetah.CSharp
                 value = DefaultValue(member, type, def, syntax);
             else if (initializer != null)
             {
-                value = TagFieldDefault(member, initializer) ?? DefaultExpression(initializer);
+                value = TagFieldDefault(member, initializer) ?? (StartsInConstructor(member.ContainingType) ? null : WorkedOut(member, initializer)) ?? DefaultExpression(initializer);
                 if (StartsInConstructor(member.ContainingType)) // (said where one is made: Lowerer.Small.cs)
                     value = null;
             }
@@ -528,7 +528,7 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             Begin(syntax, "constant");
-            Line(0, "const " + TypeName(field.Type, syntax) + " " + PurrName(field) + " = " + DefaultExpression(syntax.Initializer.Value) + ";");
+            Line(0, "const " + TypeName(field.Type, syntax) + " " + PurrName(field) + " = " + (WorkedOut(field, syntax.Initializer.Value) ?? DefaultExpression(syntax.Initializer.Value)) + ";");
         }
 
         void Asset(VariableDeclaratorSyntax syntax, IFieldSymbol field)

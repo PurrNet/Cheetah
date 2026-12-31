@@ -230,7 +230,8 @@ if(PURR_NODE)
     add_test(NAME purr_docs_web COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/docs.mjs" --check-web)
     set_tests_properties(purr_docs_web PROPERTIES LABELS "docs;web" SKIP_REGULAR_EXPRESSION "SKIPPED:")
     # What the test harnesses run programs with, and the server every engine's fetch of purr is held to
-    add_test(NAME purr_test_program COMMAND "${PURR_NODE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_program.test.mjs")
+    add_test(NAME purr_test_program COMMAND "${PURR_NODE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_program.test.mjs"
+        "${CMAKE_CURRENT_SOURCE_DIR}/unreal/tests/program.test.mjs")
     add_test(NAME purr_fetch_conformance COMMAND "${PURR_NODE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tools/fetch_conformance.test.mjs")
     # How a run on real projects is sorted and held to its baseline; the run itself is tests/real_projects/linux.sh
     add_test(NAME purr_real_projects_compare COMMAND "${PURR_NODE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/real_projects/real_projects.test.mjs")
