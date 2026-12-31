@@ -1,0 +1,45 @@
+A line that says the element it changes more than once: `rooms[i].N < 1 && rooms[i].Up()`.
+
+### SameElementAgain
+public class ItRoom : object { public int N; public List<int> Done = new(); public bool Up() { N++; Done.Add(N); return true; } public bool Down() { if (N == 0) return false; N--; Done.Add(-1); return true; } public int Add(int n) { N += n; Done.Add(n); return N; } }
+public class It
+{
+    List<ItRoom> rooms = new() { new(), new() }; ItRoom[,] grid = new ItRoom[2, 2]; Dictionary<string, ItRoom> named = new() { ["a"] = new() { N = 2 } }; int at;
+    bool Go(ItRoom[] all, int i) { bool ok = all[i].N < 2 && all[i].Up() && all[i].Done.Count > 0; return ok; }
+    void Run()
+    {
+        for (int i = 0; i < rooms.Count; i++)
+        {
+            if (rooms[i].N < 1 && rooms[i].Up()) Say($"up {i}");
+            if (rooms[i].Down() && rooms[i].Down() || rooms[i].Up()) Say($"{rooms[i].N}");
+        }
+        bool ok = at > 0 ? rooms[at].Up() : rooms[at].Down();
+        Say($"{(ok ? 1 : 0)} {rooms[0].N}");
+        int sum = rooms[1].N * 2 + (rooms[1].Up() ? rooms[1].N : 0) + rooms[1].Add(rooms[1].Done.Count);
+        Say($"{sum} {rooms[1].N}");
+        rooms[at].N = rooms[at].Up() ? rooms[at].Add(5) + rooms[at].N : 3;
+        Say($"{rooms[at].N} {rooms[at].Done.Count}");
+        int worth = named["a"].N + (named["a"].Up() ? named["a"].N : 0);
+        for (int x = 0; x < 2; x++) for (int y = 0; y < 2; y++) grid[x, y] = new ItRoom();
+        bool set = grid[1, at].N == 0 && grid[1, at].Up();
+        Say($"{worth} {named["a"].N} {named.Count} {(set ? 1 : 0)} {grid[1, 0].N} {grid[0, 1].N}");
+        var own = new ItRoom[] { new(), new() { N = 5 } };
+        Say($"{(Go(own, 0) ? 1 : 0)}{(Go(own, 1) ? 1 : 0)} {own[0].N} {own[1].N}");
+        var first = rooms[0]; bool both = first.Up() && first.Up() && rooms[0].N > first.Done.Count;
+        Say($"{(both ? 1 : 0)} {first.N}");
+    }
+}
+### AnotherElement: refused PCS0536
+public class ItRoom : object { public int N; public List<int> Done = new(); public bool Up() { N++; Done.Add(N); return true; } }
+public class It
+{
+    List<ItRoom> rooms = new() { new(), new() };
+    void Run() { bool ok = rooms[0].Up() && rooms[1].Up(); Say($"{(ok ? 1 : 0)}"); }
+}
+### AnotherElementAfter: refused PCS0536
+public class ItRoom : object { public int N; public List<int> Done = new(); public bool Up(It by) { N++; Done.Add(N); by.at = 1; return true; } }
+public class It
+{
+    public int at; List<ItRoom> rooms = new() { new(), new() };
+    void Run() { bool ok = rooms[at].Up(this) && rooms[at].N > 0; Say($"{(ok ? 1 : 0)}"); }
+}
