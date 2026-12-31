@@ -96,7 +96,8 @@ export function readTypeScript(root, packages) {
         else if (made.kind === 'function') made.signatures = callable(nodes.filter(n => ts.isFunctionDeclaration(n))).map(n => written(n, name));
         else if (made.kind === 'type') {
             if (ts.isTypeLiteralNode(node.type)) made.members = members([...checker.getTypeAtLocation(node).getProperties()], false);
-            else made.signatures = [`type ${made.name} = ${of(node.type)}`];
+            // With a comment on a line, as it's written: in one line the rest would be part of the comment
+            else made.signatures = [`type ${made.name} =${/\/\/ /.test(node.type.getText()) ? `\n${node.type.getText().split('\n').map(l => `    ${l.trim()}`).join('\n')}` : ` ${of(node.type)}`}`];
         }
         if (made.kind === 'constant') {
             const shown = checker.getTypeOfSymbolAtLocation(symbol, node), calls = shown.getCallSignatures();
