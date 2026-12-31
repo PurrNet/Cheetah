@@ -210,6 +210,8 @@ class Rewriter {
             : ts.isCallExpression(node) ? !!this.functions?.called(node)
             : ts.isIdentifier(node) || ts.isPropertyAccessExpression(node) ? !!this.functions?.handed(node)
             : ts.isBinaryExpression(node) ? !!typeAsked(node) || this.isThere(node)
+            : ts.isVoidExpression(node) ? ts.isCallExpression(bare(node.expression))
+            : ts.isReturnStatement(node) ? !!node.expression && !!unasked(node.expression)
             : ts.isParameter(node) && !ts.isIdentifier(node.name) && this.canTake(node);
         return is && this.isMatchs(node);
     }
@@ -280,6 +282,12 @@ class Rewriter {
             if (ts.isParameter(node)) return this.parameter(node);
             if (ts.isBinaryExpression(node)) return typeAsked(node) ? this.isUndefined(node, typeAsked(node)!) : this.there(node);
             if (ts.isVariableStatement(node)) return this.declaresLess(node);
+            // `void this.later();` is the call, and `return void this.later();` the call and a return
+            if (ts.isVoidExpression(node)) return [...this.ends(node.getStart(this.file), node.expression.getStart(this.file)), ...this.bare(node.expression)];
+            if (ts.isReturnStatement(node)) {
+                const call = unasked(node.expression!)!;
+                return [...this.put("{ ", node), ...this.ends(node.getStart(this.file), call.getStart(this.file)), ...this.bare(call), ...this.close("; return; }", node), ...this.ends(call.end, node.end)];
+            }
             if (ts.isFunctionDeclaration(node)) {
                 this.lifts(node);
                 return this.ends(node.getStart(this.file), node.end);
@@ -1093,6 +1101,12 @@ class Rewriter {
 function bare(e: ts.Expression): ts.Expression {
     while (ts.isParenthesizedExpression(e)) e = e.expression;
     return e;
+}
+
+/** The call that `void this.later()` is, whose answer is nobody's. */
+function unasked(e: ts.Expression): ts.CallExpression | null {
+    const at = bare(e), call = ts.isVoidExpression(at) ? bare(at.expression) : at;
+    return call !== at && ts.isCallExpression(call) ? call : null;
 }
 
 /** `this.n = 1` in a pattern that sets: where it goes, and what that is for undefined. */

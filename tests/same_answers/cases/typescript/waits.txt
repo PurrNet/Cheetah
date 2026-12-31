@@ -253,3 +253,16 @@ export class It extends Simulated {
     }
     @on(Events.Spawned) run() { this.go(1); }
 }
+
+### VoidCall
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [1, 2];
+    count(): i32 { return ++this.n; }
+    async later(by: i32) { await Match.nextTick(); this.n += by; this.out.push(`later ${this.n}`); }
+    go(by: i32): void { if (by > 3) return void this.later(by); if (by === 3) { return void (this.out.push("three")); } void this.count(); }
+    @on(Events.Spawned) run() {
+        void this.later(5); void (this.count()); if (this.n === 1) void this.count(); this.go(1); this.go(3); this.go(4);
+        this.l.forEach(x => void this.count()); this.l.forEach(x => { if (x === 1) return void this.out.push("one"); this.out.push("other"); });
+        this.n > 2 && void this.later(3); for (const x of this.l) void this.later(x); this.out.push(`now ${this.n}`);
+    }
+}
