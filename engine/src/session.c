@@ -10822,6 +10822,14 @@ static purr_player_set unguessed(const purr_client *c, const uint32_t tick)
     return known;
 }
 
+static bool tag_predicted(const purr_client *c, void *world, uint32_t tick, purr_player_set *near)
+{
+    const purr_game *g = c->game;
+    const purr_player_id me = purr_player_from_index(c->player);
+    if (tick > c->verified && g->predict_ahead) return g->predict_ahead(world, world_at(c, c->verified), me, near);
+    return g->predict_far(world, me, near);
+}
+
 // Runs predicted tick `tick`: the snapshot after it is the one before it, run
 // with this machine's input. With a clock, it measures what the tick cost,
 // for the input delay to go by (adjust_delay).
@@ -10853,7 +10861,7 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
             purr_player_set near = {0};
             const purr_engine *const engine = purr_engine_of(g);
             const purr_jobs *const loops = engine->loops_enter(c->desc.jobs);
-            const bool tagged = g->predict_far(world, purr_player_from_index(c->player), &near);
+            const bool tagged = tag_predicted(c, world, tick, &near);
             engine->loops_leave(loops);
             if (tagged && c->far_from == UINT32_MAX) {
                 c->far_from = tick;
@@ -10901,7 +10909,7 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
     // A handover can replace a ghost or bring an entire tree, with old birth keys.
     if (arrivals_take(c, world, tick + 1u, false) && g->predict_far) {
         purr_player_set near = {0};
-        g->predict_far(world, purr_player_from_index(c->player), &near);
+        tag_predicted(c, world, tick + 1u, &near);
         purr_players_union(&c->near_players, &near);
     }
     arrivals_note(c, world, tick + 1u);
