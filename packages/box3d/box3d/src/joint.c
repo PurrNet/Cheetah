@@ -1394,6 +1394,41 @@ static b3Vec3 b3GetJointConstraintTorque( b3World* world, b3Joint* joint )
 	return b3GetSimConstraintTorque( world, b3GetJointSim( world, joint ) );
 }
 
+// Purr: what of that a hinge's, a slider's and a ball's motor and spring give, by which Unity's motors, springs and
+// drives push (../CHANGES.md, Joints measured over a step)
+static void b3GetSimDrive( b3World* world, b3JointSim* base, b3Vec3* force, b3Vec3* torque )
+{
+	*force = b3Vec3_zero;
+	*torque = b3Vec3_zero;
+	switch ( base->type )
+	{
+		case b3_prismaticJoint:
+		{
+			b3PrismaticJoint* joint = &base->prismaticJoint;
+			b3Quat q = b3MulQuat( b3GetBodyTransform( world, base->bodyIdA ).q, base->localFrameA.q );
+			*force = b3MulSV( world->inv_h * ( joint->motorImpulse + joint->springImpulse ), b3RotateVector( q, b3Vec3_axisX ) );
+			break;
+		}
+
+		case b3_revoluteJoint:
+		{
+			b3RevoluteJoint* joint = &base->revoluteJoint;
+			*torque = b3MulSV( world->inv_h * ( joint->motorImpulse + joint->springImpulse ), joint->rotationAxisZ );
+			break;
+		}
+
+		case b3_sphericalJoint:
+		{
+			b3SphericalJoint* joint = &base->sphericalJoint;
+			*torque = b3MulSV( world->inv_h, b3Add( joint->motorImpulse, joint->springImpulse ) );
+			break;
+		}
+
+		default:
+			break;
+	}
+}
+
 // Purr: run by the thread that solved the joint, after each substep's relax solve, so a joint's sums are added in
 // the order of its substeps on any number of threads (../CHANGES.md, Joints measured over a step). It reads the
 // joint's impulses and the bodies' transforms as the step began, which no stage writes before the step's end, and
@@ -1410,8 +1445,17 @@ void b3MeasureJoint( b3World* world, b3JointSim* sim, const b3JointMeasures* mea
 	{
 		return;
 	}
-	measures->forces[slot] = b3Add( measures->forces[slot], b3GetSimConstraintForce( world, sim ) );
-	measures->torques[slot] = b3Add( measures->torques[slot], b3GetSimConstraintTorque( world, sim ) );
+	b3Vec3 force = b3GetSimConstraintForce( world, sim );
+	b3Vec3 torque = b3GetSimConstraintTorque( world, sim );
+	if ( measures->undriven != NULL && measures->undriven[slot] )
+	{
+		b3Vec3 driveForce, driveTorque;
+		b3GetSimDrive( world, sim, &driveForce, &driveTorque );
+		force = b3Sub( force, driveForce );
+		torque = b3Sub( torque, driveTorque );
+	}
+	measures->forces[slot] = b3Add( measures->forces[slot], force );
+	measures->torques[slot] = b3Add( measures->torques[slot], torque );
 	measures->solved[slot] = true;
 }
 

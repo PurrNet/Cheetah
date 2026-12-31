@@ -1,0 +1,115 @@
+{
+  "host": "godot-csharp",
+  "physics": "3d",
+  "prefabFields": [
+    { "class": "Game.Turret", "field": "BoltScene", "of": "Game.Bolt", "shape": "one", "needed": true, "made": "BoltScene.Instantiate<Bolt>()", "file": "Turret.cs", "line": 60 }
+  ],
+  "loaded": [],
+  "loadedAs": [],
+  "angles": {
+    "kept": ["Game.Bolt", "Game.Door", "Game.Gun", "Game.Hero", "Game.Raft", "Game.Turret", "Game.Turret.Gun", "Game.Turret.Guns", "Game.Turret.Raise()0", "Game.Wheel"],
+    "found": {
+      "Game.Bolt": {"sets": {"x": false, "y": false, "z": false}, "raw": {"y": true}, "clamped": {}, "asks": true, "to": {}, "own": true, "lets": false},
+      "Game.Door": {"sets": {"y": false}, "raw": {"y": true}, "clamped": {}, "asks": true, "to": {}, "own": true, "lets": false},
+      "Game.Gun": {"sets": {"x": false}, "raw": {"x": true, "y": true, "z": true}, "clamped": {}, "asks": true, "to": {}, "own": false, "lets": false},
+      "Game.Hero": {"sets": {"x": false}, "raw": {"x": true, "y": true, "z": true}, "clamped": {}, "asks": true, "to": {}, "own": true, "lets": true},
+      "Game.Looker": {"sets": {"y": false}, "raw": {}, "clamped": {}, "asks": true, "to": {}, "own": true, "lets": false},
+      "Game.Looker.Head": {"sets": {"x": true, "y": true, "z": true}, "raw": {}, "clamped": {"x": true}, "asks": true, "to": {"Game.Looker.Head": true}, "own": false, "lets": false},
+      "Game.Raft": {"sets": {"z": false}, "raw": {"z": true}, "clamped": {}, "asks": true, "to": {}, "own": true, "lets": true},
+      "Game.Turret": {"sets": {"x": false, "y": false, "z": false}, "raw": {"x": true, "y": true, "z": true}, "clamped": {}, "asks": true, "to": {"Game.Turret": true}, "own": true, "lets": true},
+      "Game.Turret.Gun": {"sets": {"x": false}, "raw": {}, "clamped": {}, "asks": true, "to": {}, "own": false, "lets": true},
+      "Game.Turret.Raise()0": {"sets": {"x": false, "y": false, "z": false}, "raw": {"x": true, "y": true, "z": true}, "clamped": {}, "asks": true, "to": {}, "own": false, "lets": false},
+      "Game.Wheel": {"sets": {"x": false}, "raw": {}, "clamped": {}, "asks": true, "to": {}, "own": true, "lets": false}
+    },
+    "given": {
+      "Game.Turret.Guns": {"from": {"Game.Turret.Gun": true}, "type": ""},
+      "Game.Turret.Raise()0": {"from": {"Game.Turret.Gun": true}, "type": "@Node3D"}
+    },
+    "classes": {"Game.Bolt": "Node3D", "Game.Door": "Node3D", "Game.Gun": "Node3D", "Game.Hero": "CharacterBody3D", "Game.Looker": "Node3D", "Game.Raft": "AnimatableBody3D", "Game.Turret": "Node3D", "Game.Wheel": "Node3D"}
+  },
+  "identities": { "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Game.Bolt", "class": "Game.Bolt", "file": "Bolt.cs", "line": 8, "transform": true,
+      "fields": [
+        { "name": "Heading", "key": "Heading", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "place": { "file": "Bolt.cs", "line": 12 },
+      "methods": [{ "purr": "Game.Bolt_Fly", "method": "Fly", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Game.Door", "class": "Game.Door", "file": "Door.cs", "line": 8, "transform": true,
+      "fields": [
+        { "name": "Rounds", "key": "Rounds", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "place": { "file": "Door.cs", "line": 15 },
+      "methods": [{ "purr": "Game.Door_Turn", "method": "Turn", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Game.Gun", "class": "Game.Gun", "file": "Gun.cs", "line": 8, "transform": true,
+      "fields": [
+        { "name": "Shots", "key": "Shots", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "place": { "file": "Turret.cs", "line": 27 },
+      "methods": [],
+      "commands": [] },
+    { "name": "Game.Hero", "class": "Game.Hero", "file": "Hero.cs", "line": 8, "body": true, "transform": false,
+      "fields": [
+        { "name": "Seen", "key": "Seen", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Hero_Walk", "method": "Walk", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Game.Looker", "class": "Game.Looker", "file": "Looker.cs", "line": 8, "transform": true,
+      "fields": [
+        { "name": "Head", "key": "Head", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "Speed", "key": "Speed", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "place": { "file": "Looker.cs", "line": 16 },
+      "methods": [{ "purr": "Game.Looker_Look", "method": "Look", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "Game.Raft", "class": "Game.Raft", "file": "Raft.cs", "line": 8, "body": true, "transform": false,
+      "fields": [
+        { "name": "Tilt", "key": "Tilt", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Raft_Rock", "method": "Rock", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Game.Turret", "class": "Game.Turret", "file": "Turret.cs", "line": 9, "transform": true,
+      "fields": [
+        { "name": "Gun", "key": "Gun", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "BoltScene", "key": "BoltScene", "kind": "prefab", "serialized": true, "spawned": { "file": "Turret.cs", "line": 60 }, "shape": 5 },
+        { "name": "Guns", "key": "Guns", "kind": "state", "serialized": true, "shape": 6, "default": "[]" },
+        { "name": "Seen", "key": "Seen", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "place": { "file": "Turret.cs", "line": 31 },
+      "methods": [{ "purr": "Game.Turret_Aim", "method": "Aim", "kind": "simulate", "line": 25 }, { "purr": "Game.Turret_Swing", "method": "Swing", "kind": "simulate", "line": 47 }, { "purr": "Game.Turret_Begin", "method": "Begin", "kind": "on", "line": 57 }],
+      "commands": [] },
+    { "name": "Game.Wheel", "class": "Game.Wheel", "file": "Wheel.cs", "line": 8, "transform": true,
+      "fields": [],
+      "requires": [],
+      "place": { "file": "Wheel.cs", "line": 10 },
+      "methods": [{ "purr": "Game.Wheel_Roll", "method": "Roll", "kind": "simulate", "line": 10 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "float3", "type": "float3", "cs": "Godot.Vector3" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "entity", "type": "Entity", "of": "Game.Gun" },
+    { "form": "prefab", "type": "Prefab<Game.Bolt>", "of": "Game.Bolt" },
+    { "form": "list", "type": "List<Entity>", "element": 4 }
+  ],
+  "enums": [],
+  "changes": [
+    { "class": "Game.Hero", "method": "Stop", "file": "Hero.cs", "line": 22 }
+  ],
+  "classes": [
+    { "name": "Game.Setup", "class": "Game.Setup", "file": "Setup.cs", "line": 21, "methods": [{ "purr": "Game.Setup_Begin", "method": "Begin", "kind": "on", "line": 24 }], "commands": [] },
+    { "name": "Game.Tower", "class": "Game.Tower", "file": "Setup.cs", "line": 11, "methods": [{ "purr": "Game.Tower_Lean", "method": "Lean", "kind": "simulate", "line": 14 }], "commands": [] }
+  ] }
+
+}

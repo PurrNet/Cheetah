@@ -270,10 +270,11 @@ b3Vec3 b3GetPrismaticJointForce( b3World* world, b3JointSim* base )
 	b3PrismaticJoint* joint = &base->prismaticJoint;
 
 	// impulse in joint space
+	// Purr: which slides along x (see ../CHANGES.md, What a joint says it holds)
 	b3Vec3 impulse = {
+		joint->motorImpulse + joint->lowerImpulse - joint->upperImpulse + joint->springImpulse,
 		joint->perpImpulse.x,
 		joint->perpImpulse.y,
-		joint->motorImpulse + joint->lowerImpulse + joint->upperImpulse + joint->springImpulse,
 	};
 
 	// convert impulse to force
@@ -289,13 +290,8 @@ b3Vec3 b3GetPrismaticJointForce( b3World* world, b3JointSim* base )
 
 b3Vec3 b3GetPrismaticJointTorque( b3World* world, b3JointSim* base )
 {
-	b3WorldTransform transformA = b3GetBodyTransform( world, base->bodyIdA );
-	b3PrismaticJoint* joint = &base->prismaticJoint;
-
-	b3Vec3 torque = b3MulSV( world->inv_h, joint->angularImpulse );
-	torque = b3RotateVector( base->localFrameA.q, torque );
-	torque = b3RotateVector( transformA.q, torque );
-	return torque;
+	// Purr: of the world already (see ../CHANGES.md, What a joint says it holds)
+	return b3MulSV( world->inv_h, base->prismaticJoint.angularImpulse );
 }
 
 void b3PreparePrismaticJoint( b3JointSim* base, b3StepContext* context )
@@ -323,7 +319,7 @@ void b3PreparePrismaticJoint( b3JointSim* base, b3StepContext* context )
 	base->invIB = bodySimB->invInertiaWorld;
 
 	b3Matrix3 invInertiaSum = b3AddMM( base->invIA, base->invIB );
-	base->fixedRotation = b3Det( invInertiaSum ) < 1000.0f * FLT_MIN;
+	base->fixedRotation = b3CantTurn( invInertiaSum );
 
 	b3PrismaticJoint* joint = &base->prismaticJoint;
 	joint->indexA = bodyA->setIndex == b3_awakeSet ? localIndexA : B3_NULL_INDEX;
@@ -354,6 +350,11 @@ void b3PreparePrismaticJoint( b3JointSim* base, b3StepContext* context )
 		joint->springImpulse = 0.0f;
 		joint->lowerImpulse = 0.0f;
 		joint->upperImpulse = 0.0f;
+	}
+	// Purr: no torque on bodies that can't turn (see ../CHANGES.md, Joints past half a turn, or that can't turn)
+	else if ( base->fixedRotation )
+	{
+		joint->angularImpulse = b3Vec3_zero;
 	}
 }
 
@@ -456,8 +457,10 @@ void b3SolvePrismaticJoint( b3JointSim* base, b3StepContext* context, bool useBi
 	float ka = mA + mB + b3Dot( sAx, b3MulMV( iA, sAx ) ) + b3Dot( sBx, b3MulMV( iB, sBx ) );
 	float axialMass = ka > 0.0f ? 1.0f / ka : 0.0f;
 
+	// Purr: the spring, the motor and the limit slide and hold bodies that can't turn too (see ../CHANGES.md, Joints past
+	// half a turn, or that can't turn)
 	// Solve spring
-	if ( joint->enableSpring && joint->enableDrive == false && fixedRotation == false )
+	if ( joint->enableSpring && joint->enableDrive == false )
 	{
 		// Get the substep relative rotation
 		float c = jointTranslation - targetTranslation;
@@ -481,7 +484,7 @@ void b3SolvePrismaticJoint( b3JointSim* base, b3StepContext* context, bool useBi
 		wB = b3Add( wB, b3MulMV( iB, LB ) );
 	}
 
-	// Purr: the drive, in the spring's place (see ../CHANGES.md, Drives), which slides bodies that can't turn too
+	// Purr: the drive, in the spring's place (see ../CHANGES.md, Drives)
 	if ( joint->enableDrive )
 	{
 		b3Vec3 vRel = b3Sub( b3Sub( b3Add( vB, b3Cross( wB, rB ) ), vA ), b3Cross( wA, b3Add( rA, d ) ) );
@@ -499,7 +502,7 @@ void b3SolvePrismaticJoint( b3JointSim* base, b3StepContext* context, bool useBi
 		wB = b3Add( wB, b3MulMV( iB, LB ) );
 	}
 
-	if ( joint->enableMotor && fixedRotation == false )
+	if ( joint->enableMotor )
 	{
 		b3Vec3 vRel = b3Sub( b3Sub( b3Add( vB, b3Cross( wB, rB ) ), vA ), b3Cross( wA, b3Add( rA, d ) ) );
 		float cdot = b3Dot( vRel, jointAxis ) - joint->motorSpeed;
@@ -521,7 +524,7 @@ void b3SolvePrismaticJoint( b3JointSim* base, b3StepContext* context, bool useBi
 		wB = b3Add( wB, b3MulMV( iB, LB ) );
 	}
 
-	if ( joint->enableLimit && fixedRotation == false )
+	if ( joint->enableLimit )
 	{
 		float speculativeDistance = 0.25f * ( joint->upperTranslation - joint->lowerTranslation );
 

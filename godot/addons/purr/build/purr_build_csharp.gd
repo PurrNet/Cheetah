@@ -9,6 +9,9 @@ const CS_SIMULATED := "(?m):\\s*(SimulatedIdentity|SimulatedIdentity2D|Simulated
 
 var diagnostics: Array[Dictionary] = []
 var output := ""
+var _compiled := []   # what compile_scripts was called with
+var _kept: Variant = null   # whose angles the bake found the match keeps, null before it has
+var _lower_again := false   # ...which isn't what the C# was lowered with
 var _unmet := {}   # [class, field]: what's said of a `GetNodeOrNull` that finds none in the scenes so far; {} once one has
 
 
@@ -127,6 +130,7 @@ func compile_scripts(purr_cs: String, purr_path: String, out_dir: String, src_di
 		diagnostics.append({"file": "", "line": 0, "col": 0, "severity": "error", "code": "",
 			"message": missing_purr_cs(purr_path), "notes": []})
 		return false
+	_compiled = [purr_cs, purr_path, out_dir, src_dir]
 	var root := ProjectSettings.globalize_path("res://")
 	var src_abs := ProjectSettings.globalize_path(src_dir)
 	var out_abs := ProjectSettings.globalize_path(out_dir)
@@ -147,6 +151,10 @@ func compile_scripts(purr_cs: String, purr_path: String, out_dir: String, src_di
 		"--line-map", line_map,
 		"--godot-manifest", manifest_path,
 	]))
+	# Whose angles the match keeps, as this build found, or the last one: the bake lowers them again where it finds others
+	var kept: Array = _kept if _kept != null else _manifest(out_dir).get("angles", {}).get("kept", [])
+	if not kept.is_empty():
+		args.append_array(PackedStringArray(["--godot-angles", ",".join(kept)]))
 	# The scripts are lowered as the assembly Godot loads: a [ViewCall]'s number says its assembly, its class and its
 	# name, and the part the C# build writes of the class has the same only when the two are one assembly
 	var assembly := assembly_name(root)
@@ -189,19 +197,21 @@ func _compiler_result(res: Dictionary, cmd: String) -> bool:
 	return true
 
 
+# What purr-cs said of the game beside its Purr, {} before there is any
+static func _manifest(out_dir: String) -> Dictionary:
+	var path := out_dir.path_join("godot_csharp.json")
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	return parsed if parsed is Dictionary else {}
+
+
 # `data`: the objects that GDScript is given of the match's values, by the .purr files' types (PurrData)
 func bake(out_dir: String, src_dir: String, data := {}) -> bool:
 	var game_purr := src_dir.path_join("game.purr")
 	var scene_purr := src_dir.path_join("scene.purr")
-	var manifest_path := out_dir.path_join("godot_csharp.json")
 	# purr adds the built-in packages the match names; an older version of the addon listed them here
 	if FileAccess.file_exists(src_dir.path_join("purr.packages")):
 		DirAccess.remove_absolute(src_dir.path_join("purr.packages"))
-	var manifest: Dictionary = {}
-	if FileAccess.file_exists(manifest_path):
-		var parsed = JSON.parse_string(FileAccess.get_file_as_string(manifest_path))
-		if typeof(parsed) == TYPE_DICTIONARY:
-			manifest = parsed
+	var manifest := _manifest(out_dir)
 	var game_text := FileAccess.get_file_as_string(game_purr) if FileAccess.file_exists(game_purr) else ""
 	_level_text = ""
 	_turns = false
@@ -214,6 +224,9 @@ func bake(out_dir: String, src_dir: String, data := {}) -> bool:
 	var godot_json := _bake_scenes(manifest, game_text, scene_purr)
 	if _errors() > said:
 		return false
+	if _lower_again:   # with the angles kept that its scenes need (_angles_kept)
+		_lower_again = false
+		return compile_scripts.callv(_compiled) and bake(out_dir, src_dir, data)
 	# A project containing only native methods has no simulation scene to bake.
 	if (game_text.contains("[Native]") or game_text.contains("local worker ")) and not FileAccess.file_exists(scene_purr) and not RegEx.create_from_string("(?m)^scene\\s+").search(game_text):
 		if not _write_out(scene_purr, "scene Main { }\n"):
@@ -493,6 +506,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		return godot_json
 
 	var shapes: Array = idents_root.get("shapes", []) if typeof(idents_root) == TYPE_DICTIONARY else []
+	_rays_asked = PurrLowerRay.asked_in(game_text)
 	var moves := PurrLowerCarried.moves(game_text)
 	_gives = moves.gives
 	_navigation.moves = moves
@@ -517,15 +531,17 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			_scenes_held(root, scene_nodes, level_paths, made, holds)
 			_check_unresolved_links(packed, scene_nodes)
 			_link_shapes(scene_nodes + fixed_nodes, main_path, true)
-			_link_rays(scene_nodes, main_path)
-			_navigation.read(root, main_path, PurrBuild._world_of)
+			_link_rays(root, scene_nodes, fixed_nodes, main_path)
 			_build().free_instance(root))
 	_settle(scene_nodes, fixed_nodes, {}, moves, main_path)
 	_navigation.settle(main_path, scene_nodes + fixed_nodes)
 
+	var in_scenes: Array[Array] = [scene_nodes + fixed_nodes]
 	# If main.tscn has no C# simulated nodes (e.g. pure Purr ECS project), leave scene.purr absent and godot.json empty;
 	# unless simulated code changes the scene, which the scenes it changes to are declared for
 	if scene_nodes.is_empty() and not _names_scenes(game_text):
+		if not _angles_kept(manifest, by_name, in_scenes, []):
+			return godot_json
 		_remove_if_exists(scene_purr_path)
 		# A menu with nothing of the match in it, and the match's nodes in a scene only plain code opens
 		if RegEx.create_from_string("\\bscene\\s+Main\\b").search(game_text) == null:
@@ -599,6 +615,9 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	for k in range(1, levels.size()):
 		_settle(levels[k].nodes, levels[k].fixed, {}, moves, levels[k].path)
 		_navigation.settle(levels[k].path, levels[k].nodes + levels[k].fixed)
+		in_scenes.append(levels[k].nodes + levels[k].fixed)
+	if not _angles_kept(manifest, by_name, in_scenes, resolved_scenes):
+		return godot_json
 
 	var spawned := _spawners(scene_nodes, main_path, resolved_scenes)
 	for k in range(1, levels.size()):
@@ -698,6 +717,42 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			diagnostics.append({"file": "", "line": 0, "col": 0, "severity": "error", "code": "", "message": unwritten, "notes": []})
 	_mesh_files.clear()
 	return godot_json
+
+
+# Marks the nodes of the match's scenes that keep the angles code sets on them (PurrLowerAngles.settle, with what purr-cs found
+# the code does with each's), and says whether the C# is lowered as those need: where not, it's lowered again first
+func _angles_kept(manifest: Dictionary, by_name: Dictionary, in_scenes: Array[Array], made: Array) -> bool:
+	var angles: Dictionary = manifest.get("angles", {})
+	if angles.is_empty():
+		return true
+	var nodes := []
+	var add := func(n: Dictionary, scene: int, path: String, of: Dictionary) -> void:
+		if not n.has("wheel"):
+			nodes.append({"n": n, "scene": scene, "path": path, "classes": _classes_on(n), "links": _links_on(n), "native": of.get("body", {}).get("native_class", ""), "flat": of.get("flat", false)})
+	for i in in_scenes.size():
+		for n: Dictionary in in_scenes[i]:
+			add.call(n, i, n.path, n)
+	for i in made.size():
+		add.call(made[i].root, in_scenes.size() + i, ".", made[i])
+		for n: Dictionary in made[i].nodes + made[i].fixed:
+			add.call(n, in_scenes.size() + i, n.path, n)
+	for cls: String in angles.classes:   # one that code makes with no scene
+		var native: String = angles.classes[cls]
+		var chain := []
+		var of := cls
+		while by_name.has(of) and not chain.has(of):
+			chain.append(of)
+			of = str(by_name[of].get("base", ""))
+		nodes.append({"n": {}, "scene": -1, "path": cls, "classes": chain, "links": {}, "native": "" if native in ["Node2D", "Node3D"] else native, "flat": native.ends_with("2D")})
+	var kept := PurrLowerAngles.settle(angles.found, angles.given, nodes).keys()
+	kept.sort()
+	var lowered: Array = angles.kept.duplicate()
+	lowered.sort()
+	if kept == lowered or _compiled.is_empty() or _kept != null and kept == _kept:
+		return true
+	_kept = kept
+	_lower_again = true
+	return false
 
 
 # What the game's code says of how an agent's node goes (Lowerer.Unity.Agents), with its files as the project has them
@@ -824,8 +879,7 @@ func _made_scene(path: String, by_path: Dictionary, by_name: Dictionary, shapes:
 			"components": sdesc.root.get("components", [])}] + sdesc.nodes + sdesc.fixed, path)
 		if sdesc.root.has("tilemap"):   # Its body is one its tiles are in
 			sdesc["body"] = sdesc.root.body
-		_link_rays(sdesc.nodes, path, sdesc.root.merged({"path": "."}, true))
-		_navigation.read(sroot, path, PurrBuild._world_of)
+		_link_rays(sroot, sdesc.nodes, sdesc.fixed, path, sdesc.root)
 		_build().free_instance(sroot))
 	_settle(sdesc.nodes, sdesc.fixed, sdesc.root.merged({"path": ".", "body": sdesc.body, "animator_desc": sdesc.get("animator_desc", {})}, true), moves, path)
 	_navigation.settle(path, sdesc.nodes + sdesc.fixed, sdesc.root)
@@ -865,6 +919,7 @@ static func _spawned_root(s: Dictionary) -> String:
 	return "return Spawn(GodotScenes.%s, %s, Owner { player = owner });" % [PurrLowerScene.prefab_of(s.path), put]
 
 
+var _rays_asked := false   # Whether the game's code asks a RayCast (PurrLowerRay)
 # The game's text with each scene change named in the code made a level's number (SceneLoads.To), set by
 # _levels_of; "" where the game changes no scene
 var _level_text := ""
@@ -934,8 +989,7 @@ func _levels_of(game_text: String, main_path: String, values: Array, by_path: Di
 					_read_scene(root, by_path, by_name, shapes, lv.nodes, lv.fixed, lv.joints)
 					_check_unresolved_links(packed, lv.nodes)
 					_link_shapes(lv.nodes + lv.fixed, lv.path, true)
-					_link_rays(lv.nodes, lv.path)
-					_navigation.read(root, path, PurrBuild._world_of)
+					_link_rays(root, lv.nodes, lv.fixed, lv.path)
 					_build().free_instance(root))
 		# A node's number is the main scene's path's hash there; a level's, its scene's and its path's
 		for n in lv.nodes + lv.fixed:
@@ -1062,12 +1116,13 @@ func _link_shapes(nodes: Array, file: String, once := false) -> void:
 	PurrLowerShape.mark(nodes, wanted, file if once else "")
 
 
-# Leaves out of `nodes`, a scene's, the rays, the obstacles, the regions and the links that no code of the match names (PurrLowerRay.settle),
-# and says each path of `GetNode<RayCast3D>("Ground")` that finds none at its line. `root`: what they're under, where it isn't
-# one of them
-func _link_rays(nodes: Array, file: String, root := {}) -> void:
+# Reads what a scene has for navigation, leaves out of its `nodes`, as described, the rays, the obstacles, the regions and the links
+# that no code of the match names (PurrLowerRay.settle), and says each path of `GetNode<RayCast3D>("Ground")` that finds none at its
+# line. `fixed`: its static bodies. `above`: what they're under, where it isn't one of them
+func _link_rays(root: Node, nodes: Array, fixed: Array, file: String, above := {}) -> void:
+	_navigation.read(root, file, PurrBuild._world_of)   # (first, as what's named is noted there)
 	var named := {}
-	for n: Dictionary in ([root] if not root.is_empty() else []) + nodes:
+	for n: Dictionary in ([above.merged({"path": "."}, true)] if not above.is_empty() else []) + nodes:
 		for holder: Dictionary in [n] + n.get("components", []):
 			for comp: Dictionary in holder.get("chain_comps", []):
 				for field: String in comp.links:
@@ -1083,9 +1138,13 @@ func _link_rays(nodes: Array, file: String, root := {}) -> void:
 					if maybe:
 						_unmet.get_or_add([comp["class"], r.name], problem)
 					else:
-						diagnostics.append(problem)
-	PurrLowerRay.settle(nodes, named, _say, _navigation, file)
-	_tiles.take(nodes, file, root)
+						_say(problem)
+	for one: Dictionary in above.get("ray", {}).get("said", []):
+		_say(one)
+	PurrLowerRay.settle(nodes, named, _say, _navigation, file, fixed)
+	if not _rays_asked:
+		PurrLowerRay.unasked(nodes + [above])
+	_tiles.take(nodes, file, above.merged({"path": "."}, true) if not above.is_empty() else {})
 
 
 # `GetNodeOrNull` is null in a scene that has none, but it was meant to find one in some scene
@@ -1817,15 +1876,17 @@ func _link_name(cc: Dictionary, field: String, path: String, names: Dictionary, 
 
 
 static func _body_physics(nodes: Array, scenes: Array, fixed: Array) -> String:
-	# A plain identity may cast rays against only unscripted scenery, and its RayCast nodes look with none there
-	for group in [nodes, scenes, fixed]:
+	for group in [nodes, scenes, fixed] + scenes.map(func(scene: Dictionary) -> Array: return scene.fixed):
 		for n in group:
-			if not (n.body as Dictionary).is_empty() or n.has("ray"):
-				return "2d" if n.flat else "3d"
-	for scene in scenes:
-		for n in scene.fixed:
 			if not (n.body as Dictionary).is_empty():
 				return "2d" if n.flat else "3d"
+	# A plain identity may cast rays against only unscripted scenery, and its RayCast nodes look with none there
+	for n in nodes:
+		if n.has("ray"):
+			return "2d" if n.flat else "3d"
+	for scene in scenes:
+		if scene.get("root", {}).has("ray"):
+			return "2d" if scene.flat else "3d"
 	return "none"
 
 
@@ -1851,6 +1912,8 @@ func _prefab(idx: int, s: Dictionary) -> PackedStringArray:
 	var parts: Array = lower._place(root, lower._float2(s.position) if flat else lower._float3(s.position), lower._float(s.angle) if flat else lower._quat(s.rotation))
 	parts.append_array(_values(root))
 	parts.append_array(_navigation.of_made_root(s.path))
+	if root.has("ray"):
+		parts.append(PurrLowerRay.component(lower, root.ray, {}))
 	parts.append_array(_tiles.components(lower, root))
 	parts.append_array(PurrLowerScene.owner(lower, root, {}))
 	parts.append("GodotScene { scene = %d }" % idx)

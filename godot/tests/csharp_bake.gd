@@ -68,6 +68,7 @@ func _initialize() -> void:
 	_nav_links()
 	_tile_layers()
 	_said_once()
+	_own_rays()
 	quit(1 if _failed > 0 else 0)
 
 
@@ -100,7 +101,7 @@ func _baked_ground() -> void:
 	bake._navigation.asked = true
 	bake._navigation.read(root, main, PurrBuild._world_of)
 	bake._navigation.read(raft, "res://raft.tscn", PurrBuild._world_of)
-	bake._link_rays(nodes, main)
+	bake._link_rays(root, nodes, [], main)
 	bake._settle(nodes, [], {}, moves, main)
 	bake._navigation.settle(main, nodes)
 	bake._navigation.settle("res://raft.tscn", [], {"class": "Raft", "chain_comps": []})
@@ -209,7 +210,7 @@ func _ground_where_others_move() -> void:
 		bake._navigation.links_on = PurrBuildCSharp._links_on
 		bake._navigation.moves = PurrLowerCarried.moves(game % case[0])
 		bake._navigation.read(root, main, PurrBuild._world_of)
-		bake._link_rays(found, main)
+		bake._link_rays(root, found, [], main)
 		bake._settle(found, [], {}, bake._navigation.moves, main)
 		bake._navigation.settle(main, found)
 		var apart: Array = bake._navigation._of.keys().map(func(key: String) -> String: return key.trim_prefix(main + "|"))
@@ -314,6 +315,13 @@ func _obstacles() -> void:
 	door.set_script(_script("res://Door.cs", "extends Node3D\n@export var Walls: Array[Node]\n# GetNode<NavigationRegion3D>(\"../Way\").Enabled = true;\n"))
 	root.add_child(door)
 	door.add_child(obstacle.call("Wall", {"radius": 1.0, "affect_navigation_mesh": true}))
+	var frame: NavigationObstacle3D = obstacle.call("Frame", {})   # (of no size, so in nobody's way)
+	door.add_child(frame)
+	var sill := StaticBody3D.new()
+	sill.name = "Sill"
+	sill.add_child(CollisionShape3D.new())
+	sill.get_child(0).shape = BoxShape3D.new()
+	frame.add_child(sill)
 	var post: NavigationObstacle3D = obstacle.call("Post", {"radius": 0.5, "velocity": Vector3.RIGHT})
 	root.add_child(post)
 	door.Walls = [post, null] as Array[Node]
@@ -342,15 +350,17 @@ func _obstacles() -> void:
 	bake._navigation.links_on = PurrBuildCSharp._links_on
 	var before := bake.diagnostics.size()
 	var nodes := []
-	bake._read_scene(root, by_path, by_name, [{"form": "list", "of": 1}, {"form": "entity"}], nodes, [], [])
-	bake._link_rays(nodes, main)
-	bake._navigation.read(root, main, PurrBuild._world_of)
+	var fixed := []
+	bake._read_scene(root, by_path, by_name, [{"form": "list", "of": 1}, {"form": "entity"}], nodes, fixed, [])
+	var frames := func() -> Array: return [nodes.any(func(n: Dictionary) -> bool: return n.path == "Door/Frame")] + fixed.map(PurrLowerCarried.up)
+	_check("obstacles: a static body is under one", frames.call() == [true, "Door/Frame"], str(frames.call()))
+	bake._link_rays(root, nodes, fixed, main)
+	_check("obstacles: ...and under what that was, where it's in nobody's way", frames.call() == [false, "Door"], str(frames.call()))
 	bake._navigation.settle(main, nodes)
 	var its := {"path": "res://crate.tscn", "class": "Crate", "flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": {}}
 	bake._read_scene(made_root, by_path, by_name, [], its.nodes, [], [])
 	bake._from_root(made_root, its)
-	bake._link_rays(its.nodes, "res://crate.tscn", its.root.merged({"path": "."}, true))
-	bake._navigation.read(made_root, "res://crate.tscn", PurrBuild._world_of)
+	bake._link_rays(made_root, its.nodes, [], "res://crate.tscn", its.root.merged({"path": "."}, true))
 	bake._navigation.settle("res://crate.tscn", its.nodes, its.root)
 	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Door\n{\n    List<Entity> Walls;\n    Entity godot_obstacle_0;\n    Entity godot_region_0;\n    Entity godot_obstacle_1;\n}\n", nodes, [], [], [its], [], "none")
 	for one: Array in [["one code finds by its path, a node of its own under the class'", "Godot.Obstacle { radius = 1.0, affect_navigation_mesh = true }"],
@@ -363,6 +373,8 @@ func _obstacles() -> void:
 	_check("obstacles: a region of a scene code makes, whose ground its root has", purr.find("Godot.NavigationRegion { enabled = false, navigation_layers = 1, on = this.root, index = 0, area = 0 }", at) > at, purr)
 	_check("obstacles: the class' fields are theirs", purr.contains("godot_obstacle_0 = ") and purr.contains("godot_region_0 = ") and purr.contains("Walls = ["), purr)
 	var said := bake.diagnostics.slice(before).map(func(d: Dictionary) -> String: return "%s:%d %s %s" % [d.file, d.line, d.code, d.message])
+	var idle := bake._navigation.problems(true).map(func(d: Dictionary) -> String: return d.message)
+	_check("obstacles: nobody goes around Post, which code may see to", not idle.any(func(one: String) -> bool: return "Post" in one), "\n".join(idle))
 	_check("obstacles: a path that finds a region where an obstacle is asked for", said.size() == 1
 		and said[0].begins_with("res://Door.cs:11 PGC0097 `GetNode(\"../Way\")` names no NavigationObstacle3D"), "\n".join(said))
 	bake._navigation = PurrBuildNavigation.new()
@@ -431,14 +443,12 @@ func _nav_links() -> void:
 	var before := bake.diagnostics.size()
 	var nodes := []
 	bake._read_scene(root, by_path, by_name, [{"form": "list", "of": 1}, {"form": "entity"}], nodes, [], [])
-	bake._link_rays(nodes, main)
-	bake._navigation.read(root, main, PurrBuild._world_of)
+	bake._link_rays(root, nodes, [], main)
 	bake._navigation.settle(main, nodes)
 	var its := _made("res://crate.tscn", false, {"class": "Crate", "typed_body": false, "scale": made_root.scale})
 	bake._read_scene(made_root, by_path, by_name, [], its.nodes, [], [])
 	bake._from_root(made_root, its)
-	bake._link_rays(its.nodes, "res://crate.tscn", its.root.merged({"path": "."}, true))
-	bake._navigation.read(made_root, "res://crate.tscn", PurrBuild._world_of)
+	bake._link_rays(made_root, its.nodes, [], "res://crate.tscn", its.root.merged({"path": "."}, true))
 	bake._navigation.settle("res://crate.tscn", its.nodes, its.root)
 	bake._say_unmet()
 	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Gate\n{\n    List<Entity> Ways;\n    Entity godot_link_0;\n    Entity godot_link_1;\n    Entity godot_link_2;\n}\ncomponent Crate\n{\n    Entity godot_link_0;\n}\n", nodes, [], [], [its], [], "none")
@@ -525,12 +535,12 @@ func _tile_layers() -> void:
 		var nodes := []
 		var fixed := []
 		bake._read_scene(root, by_path, by_name, [{"form": "entity"}], nodes, fixed, [])
-		bake._link_rays(nodes, main)
+		bake._link_rays(root, nodes, fixed, main)
 		var its := {"path": "res://chunk.tscn", "class": "Chunk", "flat": true, "position": Vector2.ZERO, "angle": 0.0, "scale": Vector2.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": {}}
 		bake._read_scene(made_root, by_path, by_name, [], its.nodes, its.fixed, [])
 		bake._from_root(made_root, its)
 		its.body = its.root.get("body", {})
-		bake._link_rays(its.nodes, "res://chunk.tscn", its.root.merged({"path": "."}, true))
+		bake._link_rays(made_root, its.nodes, its.fixed, "res://chunk.tscn", its.root)
 		var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Digger\n{\n    Entity Ground;\n    Entity godot_tilemap_0;\n    Entity godot_tilemap_1;\n}\n", nodes, fixed, [], [its], [], "2d")
 		var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s:%d %s %s" % [d.file, d.line, d.code, d.message])
 		if not used:   # The one with no tiles is a place, which the class' field is set to
@@ -545,7 +555,7 @@ func _tile_layers() -> void:
 	made_root.free()
 
 
-# A scene that several classes make is read for each, and what's wrong with a ray in it is said once
+# A scene that several classes make is read for each, and what's wrong with its rays is said once
 func _said_once() -> void:
 	var eye := RayCast3D.new()
 	eye.name = "Eye"
@@ -555,17 +565,51 @@ func _said_once() -> void:
 	gun.set_meta(PurrBuild.MADE_BY_CODE, true)
 	gun.set_script(_script("res://Gun.cs", "extends Node3D\n# GetNode<RayCast3D>(\"Eye\")\n"))
 	gun.add_child(eye)
-	var by_path := {"res://gun.cs": {"name": "Gun", "file": "Gun.cs", "requires": [], "fields": [], "rays": [{"name": "godot_ray_0", "path": "Eye", "file": "Gun.cs", "line": 2}]}}
+	var by_path := {"res://gun.cs": {"name": "Gun", "file": "Gun.cs", "requires": [], "fields": [], "rays": [{"name": "godot_ray_0", "path": "Eye", "file": "Gun.cs", "line": 2},
+		{"name": "godot_ray_1", "path": "Nose", "file": "Gun.cs", "line": 3}]}}
 	var bake := PurrBuildCSharp.new()
 	bake._navigation = PurrBuildNavigation.new()
 	for k in 2:
 		var its := {"path": "res://gun.tscn", "class": "Gun", "flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": {}}
 		bake._read_scene(gun, by_path, {"Gun": by_path["res://gun.cs"]}, [], its.nodes, [], [])
 		bake._from_root(gun, its)
-		bake._link_rays(its.nodes, its.path, its.root.merged({"path": "."}, true))
+		bake._link_rays(gun, its.nodes, [], its.path, its.root.merged({"path": "."}, true))
 	var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s %s" % [d.code, d.message])
-	_check("a ray's Top Level is said once, though two classes make its scene", said.size() == 1 and "Eye has Top Level on" in said[0], "\n".join(said))
+	_check("a ray's Top Level and a path to none are said once, though two classes make their scene", said.size() == 2
+		and "PGD0130 `GetNode(\"Nose\")` names no RayCast" in said[0] and "Eye has Top Level on" in said[1], "\n".join(said))
 	gun.free()
+
+
+# A ray with a class of its own, which code can ask with no path to it (`GetParent<RayCast3D>()` under it): it's one where the
+# game asks any, of the main scene or the root of one that code makes, and a node like any other where it asks none
+func _own_rays() -> void:
+	for asks: bool in [true, false]:
+		var bake := PurrBuildCSharp.new()
+		bake._navigation = PurrBuildNavigation.new()
+		bake._rays_asked = PurrLowerRay.asked_in("near = Godot.RayOf(world, up.parent).colliding;" if asks else "component RayOfLight\n{\n}\n")
+		var by_path := {"res://eye.cs": {"name": "Eye", "file": "Eye.cs", "requires": [], "fields": [], "rays": []}}
+		var eye := RayCast3D.new()
+		eye.name = "Eye"
+		eye.set_script(_script("res://Eye.cs", "extends RayCast3D\n"))
+		var root := Node3D.new()
+		root.add_child(eye)
+		var nodes := []
+		bake._read_scene(root, by_path, {"Eye": by_path["res://eye.cs"]}, [], nodes, [], [])
+		bake._link_rays(root, nodes, [], "res://main.tscn")
+		var its := {"path": "res://eye.tscn", "class": "Eye", "flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": {}}
+		root.remove_child(eye)
+		eye.set_meta(PurrBuild.MADE_BY_CODE, true)
+		eye.top_level = true
+		bake._read_scene(eye, by_path, {"Eye": by_path["res://eye.cs"]}, [], its.nodes, [], [])
+		bake._from_root(eye, its)
+		bake._link_rays(eye, its.nodes, [], its.path, its.root)
+		var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Eye\n{\n}\n", nodes, [], [], [its], [], "none")
+		_check("a ray with a class of its own %s" % ["is one, placed or made by code" if asks else "that no code asks is a node like any other"],
+			nodes.size() == 1 and purr.count("Godot.RayCast {") == (2 if asks else 0), purr)
+		var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s %s" % [d.code, d.message])
+		_check("...whose Top Level is said where it's the root of a scene that code makes", said.size() == 1 and "Eye has Top Level on" in said[0], "\n".join(said))
+		root.free()
+		eye.free()
 
 
 # A game with no Settings attribute ticks at the project's Physics Ticks per Second, as GDScript's does
@@ -622,6 +666,9 @@ func _static_physics() -> void:
 	_check("ray against main scene wall", PurrBuildCSharp._body_physics([plain], [], [wall]) == "3d", "")
 	_check("only prefab scenery", PurrBuildCSharp._body_physics([], [{"body": {}, "fixed": [floor_2d]}], []) == "2d", "")
 	_check("no physics bodies", PurrBuildCSharp._body_physics([plain], [], []) == "none", "")
+	var ray_2d := {"body": {}, "flat": true, "ray": {}}
+	_check("a ray where there's no body", PurrBuildCSharp._body_physics([plain, ray_2d], [], []) == "2d" and PurrBuildCSharp._body_physics([], [{"body": {}, "flat": true, "fixed": [], "root": ray_2d}], []) == "2d", "")
+	_check("...and beside bodies of the other kind", PurrBuildCSharp._body_physics([ray_2d], [{"body": {}, "fixed": [wall]}], []) == "3d", "")
 
 
 # A body with a simulated node under it: its Transform is written by the step's last system, so that a tick after the step

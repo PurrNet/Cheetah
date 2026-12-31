@@ -232,12 +232,17 @@ b3Vec3 b3GetRevoluteJointForce( b3World* world, b3JointSim* base )
 
 b3Vec3 b3GetRevoluteJointTorque( b3World* world, b3JointSim* base )
 {
-	b3WorldTransform transformA = b3GetBodyTransform( world, base->bodyIdA );
 	b3RevoluteJoint* joint = &base->revoluteJoint;
-	b3Vec3 axis = b3RotateVector( base->localFrameA.q, b3Vec3_axisZ );
-	axis = b3RotateVector( transformA.q, axis );
 
-	b3Quat relQ = b3InvMulQuat( joint->frameA.q, joint->frameB.q );
+	// Purr: the nearer of the two ways round, as the solver takes it (see ../CHANGES.md, Joints past half a turn, or
+	// that can't turn)
+	b3Quat quatB = joint->frameB.q;
+	if ( b3DotQuat( joint->frameA.q, quatB ) < 0.0f )
+	{
+		quatB = b3NegateQuat( quatB );
+	}
+
+	b3Quat relQ = b3InvMulQuat( joint->frameA.q, quatB );
 
 	// Purr: the two axes are worked out here and not written into the joint (see ../CHANGES.md, The same bytes
 	// whatever is in memory): a read of a joint between steps leaves the world as the step left it. The
@@ -252,11 +257,8 @@ b3Vec3 b3GetRevoluteJointTorque( b3World* world, b3JointSim* base )
 		b3Add( b3MulSV( joint->perpImpulse.x, perpAxisX ), b3MulSV( joint->perpImpulse.y, perpAxisY ) );
 	angularImpulse = b3MulAdd( angularImpulse, axialImpulse, joint->rotationAxisZ );
 
-	// todo add pivot torque
-	b3Vec3 impulse = b3MulAdd( angularImpulse,
-							   joint->springImpulse + joint->motorImpulse + joint->lowerImpulse - joint->upperImpulse, axis );
-	b3Vec3 torque = b3MulSV( world->inv_h, impulse );
-	return torque;
+	// Purr: once (see ../CHANGES.md, What a joint says it holds)
+	return b3MulSV( world->inv_h, angularImpulse );
 }
 
 void b3PrepareRevoluteJoint( b3JointSim* base, b3StepContext* context )
@@ -284,7 +286,7 @@ void b3PrepareRevoluteJoint( b3JointSim* base, b3StepContext* context )
 	base->invIB = bodySimB->invInertiaWorld;
 
 	b3Matrix3 invInertiaSum = b3AddMM( base->invIA, base->invIB );
-	base->fixedRotation = b3Det( invInertiaSum ) < 1000.0f * FLT_MIN;
+	base->fixedRotation = b3CantTurn( invInertiaSum );
 
 	b3RevoluteJoint* joint = &base->revoluteJoint;
 	joint->indexA = bodyA->setIndex == b3_awakeSet ? localIndexA : B3_NULL_INDEX;
@@ -310,7 +312,15 @@ void b3PrepareRevoluteJoint( b3JointSim* base, b3StepContext* context )
 		joint->rotationAxisZ = rotationAxisZ;
 	}
 
-	b3Quat relQ = b3InvMulQuat( joint->frameA.q, joint->frameB.q );
+	// Purr: the nearer of the two ways round, as the solver takes it (see ../CHANGES.md, Joints past half a turn, or
+	// that can't turn)
+	b3Quat quatB = joint->frameB.q;
+	if ( b3DotQuat( joint->frameA.q, quatB ) < 0.0f )
+	{
+		quatB = b3NegateQuat( quatB );
+	}
+
+	b3Quat relQ = b3InvMulQuat( joint->frameA.q, quatB );
 
 	{
 		// These are needed for warm starting
@@ -325,6 +335,15 @@ void b3PrepareRevoluteJoint( b3JointSim* base, b3StepContext* context )
 	if ( context->enableWarmStarting == false )
 	{
 		joint->linearImpulse = b3Vec3_zero;
+		joint->perpImpulse = (b3Vec2){ 0.0f, 0.0f };
+		joint->motorImpulse = 0.0f;
+		joint->springImpulse = 0.0f;
+		joint->lowerImpulse = 0.0f;
+		joint->upperImpulse = 0.0f;
+	}
+	// Purr: no torque on bodies that can't turn (see ../CHANGES.md, Joints past half a turn, or that can't turn)
+	else if ( base->fixedRotation )
+	{
 		joint->perpImpulse = (b3Vec2){ 0.0f, 0.0f };
 		joint->motorImpulse = 0.0f;
 		joint->springImpulse = 0.0f;
