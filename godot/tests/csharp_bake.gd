@@ -62,6 +62,7 @@ func _initialize() -> void:
 	_tick_rate()
 	_settings_in_code()
 	_baked_ground()
+	_ground_where_others_move()
 	_agents()
 	_obstacles()
 	_nav_links()
@@ -99,6 +100,7 @@ func _baked_ground() -> void:
 	bake._navigation.asked = true
 	bake._navigation.read(root, main, PurrBuild._world_of)
 	bake._navigation.read(raft, "res://raft.tscn", PurrBuild._world_of)
+	bake._link_rays(nodes, main)
 	bake._settle(nodes, [], {}, moves, main)
 	bake._navigation.settle(main, nodes)
 	bake._navigation.settle("res://raft.tscn", [], {"class": "Raft", "chain_comps": []})
@@ -128,7 +130,8 @@ func _baked_ground() -> void:
 	_check("baked ground: none where no code asks", not bake._emit_scene_purr("", nodes, [], [], [], [], "3d").contains("Navigation"), "")
 	var adds := PurrLowerCarried.moves("event(EarlySpawned) A_Go(with A)\n{\n    Entity<B> made = Spawn(B, GodotScene { scene = 0 });\n    Godot.PutUnder(world, made, world.Parent(this));\n}\n")
 	var puts := PurrLowerCarried.moves("event(EarlySpawned) A_Go(A a)\n{\n    Entity<B> made = Spawn(B, GodotScene { scene = 0 });\n    a.held.SetParent(made, false);\n}\n")
-	_check("a node put under another as it's made moves no other", adds.under and not adds.others and puts.others, "%s %s" % [adds, puts])
+	var others := func(moves: Dictionary) -> bool: return moves.moved != PurrLowerCarried.nobody()
+	_check("a node put under another as it's made moves no other", adds.under and not others.call(adds) and others.call(puts), "%s %s" % [adds, puts])
 	var start := "event(EarlySpawned) A_Go(A a, mut World world)\n{\n    Entity<B> made = Spawn(B, GodotScene { scene = 0 });\n    a.held = made;\n"
 	var placing := PurrLowerCarried.moves(start + "    world.Edit<Box3D.Body>(made, purrEd)\n    {\n    }\n    Godot.SetPositionOf(world, made, float3(0));\n    made.SetParent(world.Parent(this), false);\n}\n")
 	var later := PurrLowerCarried.moves(start + "}\n\nsystem B_Go(A a, mut World world)\n{\n    world.Edit<Transform>(made, purrEd) { }\n}\n")
@@ -143,13 +146,75 @@ func _baked_ground() -> void:
 	var waited := PurrLowerCarried.moves(start + "    while (true)\n    {\n        Godot.SetPositionOf(world, made, float3(0));\n        await Tick();\n    }\n}\n")
 	var under := PurrLowerCarried.moves("system B_Go(B b, mut World world)\n{\n    var made__ent = GodotScenes.SpawnB(0);\n    Godot.PutUnder(world, made__ent, a.held);\n}\n")
 	var other := PurrLowerCarried.moves(start + "    foreach (var made in rows)\n    {\n        Godot.SetPositionOf(world, made.entity, float3(0));\n    }\n}\n")
-	_check("...nor does one placed on any line of the code that made it", not placing.others and later.others and given.others and flat.others and waited.others
-		and not under.others and not under.gives and under.under and other.others, "%s %s %s %s %s %s %s" % [placing, later, given, flat, waited, under, other])
-	_check("...one in a field too, up to the end of the block that made it, or a call that may give the field another", not in_field.others and not in_field.gives and in_field.under
-		and past.others and past.gives and maybe.others and called.others, "%s %s %s %s" % [in_field, past, maybe, called])
+	_check("...nor does one placed on any line of the code that made it", not others.call(placing) and others.call(later) and others.call(given) and others.call(flat) and others.call(waited)
+		and not others.call(under) and not under.gives and under.under and others.call(other), "%s %s %s %s %s %s %s" % [placing, later, given, flat, waited, under, other])
+	_check("...one in a field too, up to the end of the block that made it, or a call that may give the field another", not others.call(in_field) and not in_field.gives and in_field.under
+		and others.call(past) and past.gives and others.call(maybe) and others.call(called), "%s %s %s %s" % [in_field, past, maybe, called])
 	bake._navigation = PurrBuildNavigation.new()
 	root.free()
 	raft.free()
+
+
+# A region stays part of the ground around it, though code moves other nodes, as a GDScript game's does (navigation_cases.gd): it
+# goes with those the Purr names by their field or their class, in a namespace too, or with any where it doesn't tell which
+func _ground_where_others_move() -> void:
+	var game := "namespace Game\n{\n    component Crate\n    {\n        int Pushes;\n    }\n\n    component Lever\n    {\n        Entity Way;\n        Entity Door;\n        Entity House;\n        List<Entity> Walls;\n        Entity<Crate> Load;\n        Entity Spare;\n    }\n\n" \
+		+ "    [Tick]\n    system Lever_Run(mut Lever lever, mut World world, query (with Crate) everyCrate)\n    {\n        %s\n    }\n}\n"
+	var up := "world.Edit<Transform>(%s, purrEd) { purrEd.localPosition += float3(0, 1, 0); }"
+	var root := Node3D.new()
+	var nodes := {}
+	for name: String in ["Way", "Door", "House", "Wall", "Load", "Crate", "Spare", "Lever"]:
+		var node := NavigationRegion3D.new() if name == "Way" else Node3D.new()
+		nodes[name] = node
+		node.name = name
+		root.add_child(node)
+		var ground: Node = node if name == "Way" else NavigationRegion3D.new() if name in ["House", "Load", "Crate"] else null
+		if ground != null:
+			ground.navigation_mesh = NavigationMesh.new()
+			ground.navigation_mesh.vertices = PackedVector3Array([Vector3.ZERO, Vector3(2, 0, 0), Vector3(2, 0, 2), Vector3(0, 0, 2)])
+			ground.navigation_mesh.add_polygon(PackedInt32Array([0, 1, 2, 3]))
+		if ground != null and ground != node:
+			node.add_child(ground)
+	var crate_script := _script("res://Crate.cs", "extends Node3D\n")
+	for name: String in ["Load", "Crate"]:
+		nodes[name].set_script(crate_script)
+	nodes.Lever.set_script(_script("res://Lever.cs", "extends Node3D\n@export var Way: Node3D\n@export var Door: Node3D\n@export var House: Node3D\n@export var Walls: Array[Node]\n@export var Load: Node3D\n@export var Spare: Node3D\n"))
+	for field: String in ["Way", "Door", "House", "Load", "Spare"]:
+		nodes.Lever.set(field, nodes[field])
+	nodes.Lever.Walls = [nodes.Wall] as Array[Node]
+	var fields := ["Way", "Door", "House", "Load", "Spare", "Walls"].map(func(field: String) -> Dictionary: return {"name": field, "kind": "state", "serialized": true, "shape": 1 if field == "Walls" else 0})
+	var by_path := {"res://lever.cs": {"name": "Game.Lever", "file": "Lever.cs", "requires": [], "fields": fields}, "res://crate.cs": {"name": "Game.Crate", "file": "Crate.cs", "requires": [], "fields": []}}
+	var by_name := {"Game.Lever": by_path["res://lever.cs"], "Game.Crate": by_path["res://crate.cs"]}
+	var main := PurrLower.main_scene_path()
+	for case: Array in [
+			[up % "lever.Door", []],
+			["lever.Door.SetParent(lever.House);\n        lever.Door.Destroy();", []],
+			["Entity one = lever.Door;\n        Godot.SetRotationOf(world, one, quaternion.identity);", []],
+			["foreach (var wall in lever.Walls)\n        {\n            %s\n        }\n        %s" % [up % "wall", up % "lever.Walls[0]"], []],
+			[up % "lever.Load", ["Load"]],
+			["Entity<Crate> one = lever.Load;\n        one.Destroy();", []],
+			["foreach (var crate in everyCrate)\n        {\n            %s\n        }" % up % "crate.entity", ["Load", "Crate"]],
+			["Crate_Lift() at lever.Load;\n    }\n\n    void Crate_Lift() given (mut Transform transform)\n    {\n        transform.localPosition += float3(0, 1, 0);", ["Load", "Crate"]],
+			[up % "lever.House", ["House"]],
+			["lever.House.Destroy();", []],
+			[up % "lever.Way", ["Way"]],
+			["%s\n        lever.Spare = lever.House;" % up % "lever.Spare", ["Way", "House", "Load", "Crate"]],
+			["Lever_Raise(lever.House);\n    }\n\n    void Lever_Raise(Entity node) given (mut World world)\n    {\n        %s" % up % "node", ["Way", "House", "Load", "Crate"]]]:
+		var bake := PurrBuildCSharp.new()
+		var found := []
+		bake._read_scene(root, by_path, by_name, [{"form": "entity"}, {"form": "list", "of": 0}], found, [], [])
+		bake._navigation = PurrBuildNavigation.new()
+		bake._navigation.asked = true
+		bake._navigation.classes_on = PurrBuildCSharp._classes_on
+		bake._navigation.links_on = PurrBuildCSharp._links_on
+		bake._navigation.moves = PurrLowerCarried.moves(game % case[0])
+		bake._navigation.read(root, main, PurrBuild._world_of)
+		bake._link_rays(found, main)
+		bake._settle(found, [], {}, bake._navigation.moves, main)
+		bake._navigation.settle(main, found)
+		var apart: Array = bake._navigation._of.keys().map(func(key: String) -> String: return key.trim_prefix(main + "|"))
+		_check("ground where code does `%s`" % case[0].c_escape(), apart.size() == case[1].size() + (0 if case[1].size() == 4 else 1) and case[1].all(func(name: String) -> bool: return name in apart), str(apart))
+	root.free()
 
 
 # PurrNavigationAgent3Ds in a C# game: a node's, one of a scene code makes, and one a field holds, which is the entity of the node

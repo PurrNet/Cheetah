@@ -64,6 +64,59 @@ PURR_TEST(navigation_an_area_left_out_or_dear_is_gone_around)
 }
 
 #ifndef NAVIGATION_CALLS // (the package before it searched such ground by points along its edges)
+PURR_TEST(navigation_a_path_past_a_gate_doesnt_cut_its_corner)
+{
+    run(19); // a corner on its edge isn't in it: straight on from there is into it
+    PURR_CHECK(w.Fixture.status == Navigation_PathStatus_Complete);
+    PURR_CHECK(corners() == 4 && at(corner(1), 2, 2) && at(corner(2), 4, 2) && at(corner(3), 5, 3));
+}
+
+// What the path costs that has these corners, by the cells of the patchwork (game.purr) that each piece of it is over. One along the line
+// between two cells is over either
+static double by_cells(const purr_list *all, int first, int count)
+{
+    static const double METRE[] = {1, 5, 2}, INTO[] = {0, 0, 1};
+    double cost[3] = {-1, -1, -1}; // of having come over each kind of ground, below 0 for none
+    for (int c = first + 1; c < first + count; c++) {
+        const purr_float3 a = *(const purr_float3 *)purr_list_at(*all, c - 1, sizeof a), b = *(const purr_float3 *)purr_list_at(*all, c, sizeof b);
+        const double dx = (double)b.x - (double)a.x, dz = (double)b.z - (double)a.z, far = hypot(dx, dz);
+        double cuts[128];
+        int n = 0;
+        cuts[n++] = 0, cuts[n++] = 1;
+        for (int line = 0; line <= 30; line++) {
+            const double x = dx ? (line - (double)a.x) / dx : -1, z = dz ? (line - (double)a.z) / dz : -1;
+            if (x > 0 && x < 1) cuts[n++] = x;
+            if (z > 0 && z < 1) cuts[n++] = z;
+        }
+        for (int i = 1; i < n; i++)
+            for (int k = i; k > 0 && cuts[k - 1] > cuts[k]; k--) { const double t = cuts[k]; cuts[k] = cuts[k - 1], cuts[k - 1] = t; }
+        for (int i = 1; i < n; i++) {
+            const double length = (cuts[i] - cuts[i - 1]) * far, on = (cuts[i] + cuts[i - 1]) / 2;
+            if (length < 0.002) continue; // (which is no more than touching it)
+            const double x = (double)a.x + dx * on, z = (double)a.z + dz * on;
+            bool over[3] = {0};
+            for (int side = 0; side < 4; side++) {
+                const int cx = (int)floor(x + (side % 2 ? 1e-4 : -1e-4)), cz = (int)floor(z + (side / 2 ? 1e-4 : -1e-4));
+                if (cx < 0 || cz < 0 || cx >= 30 || cz >= 30) continue;
+                over[(cx * 7 + cz * 13 + cx * cz * 5) % 11 < 4 ? 1 : (cx / 4 + cz / 3) % 3 == 0 ? 2 : 0] = true;
+            }
+            const bool begins = cost[0] < 0 && cost[1] < 0 && cost[2] < 0;
+            double next[3] = {-1, -1, -1};
+            for (int into = 0; into < 3; into++)
+                for (int from = 0; from < 3 && over[into]; from++) {
+                    if (!begins && cost[from] < 0) continue;
+                    const double all_of_it = (begins ? 0 : cost[from] + (from != into ? INTO[into] : 0)) + length * METRE[into];
+                    if (next[into] < 0 || all_of_it < next[into]) next[into] = all_of_it;
+                }
+            memcpy(cost, next, sizeof cost);
+        }
+    }
+    double least = -1;
+    for (int k = 0; k < 3; k++)
+        if (cost[k] >= 0 && (least < 0 || cost[k] < least)) least = cost[k];
+    return least;
+}
+
 // What going from (1, 1) to (9, 8) costs through (5, z), where it's three times as dear past x 5
 static double bent(double z) { return sqrt(16 + (z - 1) * (z - 1)) + 3 * sqrt(16 + (8 - z) * (8 - z)); }
 
@@ -85,8 +138,8 @@ PURR_TEST(navigation_a_path_bends_where_it_goes_into_dearer_ground)
 PURR_TEST(navigation_paths_over_a_patchwork_of_areas_cost_no_more_than_going_straight)
 {
     run(16);
-    double walked = 0, straight = 0;
-    int dearer = 0;
+    double walked = 0, straight = 0, cells = 0;
+    int dearer = 0, wrong = 0, first = 0;
     const int count = purr_list_count(w.Fixture.spent) / 2;
     for (int i = 0; i < count; i++)
     {
@@ -95,11 +148,16 @@ PURR_TEST(navigation_paths_over_a_patchwork_of_areas_cost_no_more_than_going_str
         walked += ours;
         straight += line;
         if (ours > line * 1.0001f) dearer++;
+        const int its = *(const int32_t *)purr_list_at(w.Fixture.routes, i, sizeof(int32_t));
+        const double cost = by_cells(&w.Fixture.all, first, its);
+        if (fabs(cost - (double)ours) > cost * 0.0005 + 0.002 && wrong++ < 5) printf("    walk %d costs %.4f, and it says %.4f\n", i, cost, (double)ours);
+        cells += cost;
+        first += its;
     }
     uint64_t hash = hash_of(w.Fixture.all);
-    printf("    %d walks cost %.1f, straight there %.1f; %d dearer than straight, %d corners, hash %016llx\n", count, walked, straight, dearer,
+    printf("    %d walks cost %.1f (%.1f by the cells), straight there %.1f; %d dearer than straight, %d corners, hash %016llx\n", count, walked, cells, straight, dearer,
         purr_list_count(w.Fixture.all), (unsigned long long)hash);
-    PURR_CHECK(count == 200 && dearer == 0 && !w.Fixture.hit && hash == 0x4dc5c71f6653d2a4ull);
+    PURR_CHECK(count == 200 && dearer == 0 && wrong == 0 && !w.Fixture.hit && hash == 0x0dbc544fb725f4e9ull);
 }
 
 #endif
