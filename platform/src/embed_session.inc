@@ -25,6 +25,7 @@ static struct {
     char room[PURR_NETWORK_ADDRESS_BYTES];
     uint32_t *players;  // ...and who is in it, by number, rising
     uint32_t player_count, player_room;
+    uint32_t tick;      // ...as of this tick of the confirmed world's
     purr_embed_session_event *events; // To be told, from `next` on
     uint32_t event_count, event_room, next;
     session_ask asks[ASKS_MOST];
@@ -75,11 +76,41 @@ static bool player_told(const uint32_t player)
     return false;
 }
 
-// Reads who is in the match by its confirmed world. False where there's no such world yet
-static bool look_at_players(void)
+// Tells of each player who came and went up to the tick `until` of the confirmed world, in order: a frame can have many
+// ticks, and the world it ends with has nobody who came and left within it, nor that a place has somebody else
+static void tell_changes(const uint32_t until)
+{
+    if (!purr_run_game->embed || !purr_run_game->embed->players) return;
+    purr_player_change change;
+    for (uint32_t i = 0; purr_session_player_change(purr_run_session, i, &change); i++) {
+        const uint32_t player = change.player.id;
+        if (change.tick <= tells.tick || change.tick > until || player_told(player) == change.joined) continue;
+        uint32_t at = 0;
+        while (at < tells.player_count && tells.players[at] < player) at++;
+        if (change.joined) {
+            if (tells.player_count == tells.player_room) {
+                const uint32_t room = tells.player_room ? tells.player_room * 2u : 8u;
+                uint32_t *players = realloc(tells.players, room * sizeof *players);
+                if (!players) return;
+                tells.players = players;
+                tells.player_room = room;
+            }
+            memmove(&tells.players[at + 1u], &tells.players[at], (tells.player_count++ - at) * sizeof *tells.players);
+            tells.players[at] = player;
+        } else {
+            memmove(&tells.players[at], &tells.players[at + 1u], (--tells.player_count - at) * sizeof *tells.players);
+        }
+        tell(change.joined ? PURR_EMBED_SESSION_JOINED : PURR_EMBED_SESSION_LEFT, player, NULL);
+    }
+}
+
+// Reads who is in the match by its confirmed world, and which tick's that is. False where there's no such world yet
+static bool look_at_players(uint32_t *tick)
 {
     const purr_embed_game *embed = purr_run_game->embed;
-    const void *world = purr_session_view(purr_run_session).verified;
+    const purr_view_worlds view = purr_session_view(purr_run_session);
+    const void *world = view.verified;
+    *tick = view.verified_tick;
     memset(tells_present.bits, 0, tells_present.words * sizeof *tells_present.bits);
     tells_present.words = 0u;
     if (!world) return false;
@@ -144,7 +175,8 @@ static void look_at_session(void)
         tells.in = false;
         tells.player_count = 0u;
     }
-    if (connected && !tells.in && look_at_players()) {
+    uint32_t tick;
+    if (connected && !tells.in && look_at_players(&tick)) {
         // Once its own player is in it, so who is there is whole from the first
         const int32_t own = purr_player_index(s.client.player);
         const bool counts = purr_run_game->embed && purr_run_game->embed->players;
@@ -152,6 +184,7 @@ static void look_at_session(void)
             tells.in = true;
             tells.match = match;
             tells.connects = purr_run_connects;
+            tells.tick = tick;
             take_players(false);
             tell(PURR_EMBED_SESSION_CONNECTED, s.client.player.id, NULL);
         }
@@ -166,7 +199,13 @@ static void look_at_session(void)
             tells.match = match;
             tell(PURR_EMBED_SESSION_HOST, s.server, NULL);
         }
-        if (look_at_players()) take_players(true);
+        if (look_at_players(&tick)) {
+            if (tick > tells.tick) { // (Never back: what it showed before was told)
+                tell_changes(tick);
+                tells.tick = tick;
+            }
+            take_players(true); // What came as a whole world, with no word of who came and went
+        }
     }
 
     for (uint32_t i = 0; i < tells.ask_count;) {

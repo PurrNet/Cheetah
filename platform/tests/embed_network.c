@@ -677,6 +677,103 @@ PURR_TEST(embed_network_leaving_a_guest_for_solo_forgets_the_room_immediately)
     bench_end();
 }
 
+// A line between the match's host and a player beside the embed, which the carrier has no way for
+static struct {
+    struct {
+        uint32_t size;
+        uint8_t data[PURR_NET_MTU];
+    } waiting[2][256];
+    uint32_t from[2], to[2];
+} beside;
+static uint32_t beside_ends[2] = {0, 1};
+
+static void beside_send(void *self, const purr_address to, const void *data, const uint32_t size)
+{
+    (void)to;
+    const uint32_t other = 1u - *(const uint32_t *)self;
+    if (size > PURR_NET_MTU || beside.to[other] - beside.from[other] == 256u) return;
+    const uint32_t at = beside.to[other]++ % 256u;
+    beside.waiting[other][at].size = size;
+    memcpy(beside.waiting[other][at].data, data, size);
+}
+
+static uint32_t beside_receive(void *self, purr_address *from, void *data, const uint32_t capacity)
+{
+    const uint32_t end = *(const uint32_t *)self;
+    if (beside.from[end] == beside.to[end]) return 0u;
+    const uint32_t at = beside.from[end]++ % 256u, size = beside.waiting[end][at].size;
+    if (size > capacity) return 0u;
+    memcpy(data, beside.waiting[end][at].data, size);
+    *from = (purr_address){.kind = PURR_ADDRESS_NETWORK, .host = 5000u + (1u - end)};
+    return size;
+}
+
+static purr_transport beside_transport(const uint32_t end)
+{
+    return (purr_transport){.self = &beside_ends[end], .send = beside_send, .receive = beside_receive};
+}
+
+// The host's match and the player beside the embed go on while the embed's program shows no frame, until so many joined
+// and left by the host's own world
+static void hitch_until(purr_client *player, const int joined, const int left)
+{
+    for (uint32_t i = 0; i < 60u; i++) {
+        carrier.now += 1.0 / 60.0;
+        if (player) purr_client_update(player, carrier.now);
+        purr_server_update(bench.server, carrier.now);
+        const purr_world *world = purr_server_world(bench.server);
+        if (world->Tally.joined == joined && world->Tally.left == left) return;
+    }
+    PURR_CHECK(false);
+}
+
+// Who comes and goes between two frames of the other program is told too, in order: a frame after a hitch has many
+// ticks, and a place can have had several players by its end
+PURR_TEST(embed_network_tells_of_players_who_came_and_went_between_two_frames)
+{
+    char network[] = "--network", bytes[] = "1023";
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    memset(&beside, 0, sizeof beside);
+    bench.server = purr_server_create(&(purr_server_desc){.game = &purr_game_api, .tick_rate = 60,
+                                                          .transports = {end_transport(SERVER_END, 0u), beside_transport(0u)}},
+                                      carrier.now);
+    PURR_REQUIRE(bench.server != NULL);
+    PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_JOIN, "over-there", 0u));
+    step();
+    PURR_REQUIRE(purr_embed_network_peer(bench.e, bench.state.serial, 0u, true));
+    RUN_UNTIL(2.0, status().state == PURR_SESSION_CONNECTED);
+    run(0.5);
+    (void)told(bench.e);
+    PURR_REQUIRE(strcmp(told_players(bench.e), "1") == 0);
+
+    // (Somebody new has a place nobody had, while there is one)
+    static const char *const want[] = {"", "joined 2\nleft 2\n", "joined 3\nleft 3\njoined 4\nleft 4\n",
+                                       "joined 2\nleft 2\njoined 3\nleft 3\njoined 4\nleft 4\n"};
+    int went = 0;
+    for (int times = 1; times <= 3; times++) {
+        for (int i = 0; i < times; i++, went++) {
+            purr_client *player = purr_client_create(&(purr_client_desc){.game = &purr_game_api, .transport = beside_transport(1u),
+                                                                         .server = {.kind = PURR_ADDRESS_NETWORK, .host = 5000u},
+                                                                         .lead = 2}, carrier.now);
+            PURR_REQUIRE(player != NULL);
+            hitch_until(player, went + 2, went);
+            purr_client_destroy(player);
+            hitch_until(NULL, went + 2, went + 1);
+        }
+        char all[512] = "";
+        for (uint32_t frames = 0; frames < 60u; frames++) {
+            step();
+            strncat(all, told(bench.e), sizeof all - strlen(all) - 1u);
+        }
+        if (strcmp(all, want[times]) != 0) printf("told of %d who came and went: %s\n", times, all);
+        PURR_CHECK(strcmp(all, want[times]) == 0);
+        PURR_CHECK(strcmp(told_players(bench.e), "1") == 0);
+    }
+    bench_end();
+}
+
 PURR_TEST(embed_network_joins_a_match_through_the_program)
 {
     joined(0.0, 0.0, 0.0);

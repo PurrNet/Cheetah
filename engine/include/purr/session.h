@@ -1582,6 +1582,16 @@ const void *purr_session_world(const purr_session *s);
 // beside the frame (purr_session_desc.alongside), as of the update it was last
 // called after; calls between two updates give the same.
 purr_view_worlds purr_session_view(const purr_session *s);
+// Who came to the match this machine is in and who left it, as each tick with it was confirmed: an update can confirm
+// many, and a player who came and went within it is in no world a host sees. The `i`th of the last PURR_PLAYER_CHANGES,
+// oldest first: false past the last. None of a tick that came as a whole world, nor in a sharded match.
+#define PURR_PLAYER_CHANGES 64u
+typedef struct purr_player_change {
+    uint32_t tick; // The first world that has it, by purr_view_worlds.verified_tick
+    purr_player_id player;
+    bool joined;
+} purr_player_change;
+bool purr_session_player_change(const purr_session *s, uint32_t i, purr_player_change *out);
 // The world the last match left, once this session is in none: until its next match, in a game that marks what a match
 // comes to (purr_game.match_result, which reads it), and NULL in any other. However the match ended for this machine.
 const void *purr_session_over(const purr_session *s);

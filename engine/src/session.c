@@ -8435,7 +8435,32 @@ struct purr_client {
     // What each tick it ran and hasn't had confirmed told its local handlers,
     // so a tick it runs again tells them nothing twice (purr/events.h)
     purr_hearing hearing;
+
+    purr_player_change confirmed_changes[PURR_PLAYER_CHANGES]; // purr_session_player_change's, by their count
+    uint32_t confirmed_change_count;
 };
+
+// A join or leave of the tick just confirmed, whose world is `tick`'s
+static void note_change(purr_client *c, const uint32_t tick, const uint8_t kind, const uint32_t player)
+{
+    if (kind == EVENT_NUMBER) return;
+    c->confirmed_changes[c->confirmed_change_count++ % PURR_PLAYER_CHANGES] = (purr_player_change){
+        .tick = tick, .player = purr_player_from_index((int32_t)player), .joined = kind != EVENT_LEAVE};
+}
+
+// ...all of a frame's, which ran and so reads well
+static void note_changes(purr_client *c, const uint32_t tick, const uint8_t *data, const uint32_t size)
+{
+    purr_reader r = {data, size, 0, false};
+    purr_read_u64(&r); // Its hash
+    const uint32_t events = purr_read_u8(&r) & FRAME_EVENTS ? purr_read_varint(&r) : 0u;
+    for (uint32_t i = 0; i < events; i++) {
+        uint32_t player, number;
+        const uint8_t kind = read_event(&r, &player, &number);
+        if (r.failed) return;
+        note_change(c, tick, kind, player);
+    }
+}
 
 // A packet that came, where this machine hears its type: from another player, as a changed server could say anything
 static void take_packet(purr_client *c, const purr_player_id sender, const uint32_t type, const uint8_t *data, const uint32_t size)
@@ -10258,6 +10283,9 @@ static void mirror_tick(purr_server *s, const uint32_t tick, const bool heard)
     preserve_view_slot(c, tick + 1u);
     s->game->copy_world(world_at(c, tick + 1u), s->world);
     c->verified = c->ahead = tick + 1u;
+    uint32_t first = s->change_count;
+    while (first > 0u && s->changes[first - 1u].tick == tick) first--;
+    for (uint32_t i = first; i < s->change_count; i++) note_change(c, tick + 1u, s->changes[i].kind, s->changes[i].player);
     if (c->sampled < c->ahead) skip_inputs(c, c->ahead);
 }
 
@@ -12027,6 +12055,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
         if (c->game->tick_client_events) hear_authoritative_events(c, &f->events, tick);
         hear_visibility_tick(c, world_at(c, tick + 1u), world_at(c, tick), f, tick);
         if (c->journal) client_journal(c, tick, f, hash);
+        if (parts & FRAME_EVENTS) note_changes(c, tick + 1u, f->data, f->size);
         drop_frame(f);
         purr_hearing_confirm(&c->hearing, tick); // What it sent is certain now
         c->verified++;
@@ -14746,6 +14775,16 @@ purr_view_worlds purr_session_view(const purr_session *session)
     if (s->stale) return (purr_view_worlds){.current = purr_client_world(s->stale), .alpha = 1.0f,
         .verified = purr_client_verified_world(s->stale), .verified_alpha = 1.0f, .verified_tick = s->stale->verified};
     return (purr_view_worlds){0};
+}
+
+bool purr_session_player_change(const purr_session *s, const uint32_t i, purr_player_change *out)
+{
+    const purr_client *c = s && !s->shard_client ? s->client : NULL;
+    if (!c) return false;
+    const uint32_t kept = c->confirmed_change_count < PURR_PLAYER_CHANGES ? c->confirmed_change_count : PURR_PLAYER_CHANGES;
+    if (i >= kept) return false;
+    *out = c->confirmed_changes[(c->confirmed_change_count - kept + i) % PURR_PLAYER_CHANGES];
+    return true;
 }
 
 const void *purr_session_over(const purr_session *s)
