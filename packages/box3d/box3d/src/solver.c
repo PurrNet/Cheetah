@@ -62,6 +62,24 @@ typedef struct b3WorkerContext
 	void* userTask;
 } b3WorkerContext;
 
+// Purr: a velocity held to a body's top speed. One that isn't a number, or is too large to square, is none.
+static inline b3Vec3 b3LimitSpeed( b3Vec3 v, float maxSpeed, uint32_t* flags )
+{
+	if ( b3Dot( v, v ) <= maxSpeed * maxSpeed )
+	{
+		return v;
+	}
+
+	*flags |= b3_isSpeedCapped;
+	b3Vec3 limited = b3MulSV( maxSpeed / b3Length( v ), v );
+	return b3IsValidVec3( limited ) ? limited : b3Vec3_zero;
+}
+
+static inline b3Vec3 b3LimitSpin( b3Vec3 w, float maxSpeed, uint32_t* flags )
+{
+	return ( *flags & b3_allowFastRotation ) != 0 && b3IsValidVec3( w ) ? w : b3LimitSpeed( w, maxSpeed, flags );
+}
+
 // Integrate velocities, apply damping, and gyroscopic torque
 static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* context )
 {
@@ -80,14 +98,17 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 	bool dampNow = context->subStep == 0;
 	bool dampFirst = context->dampFirst;
 	float dt = context->dt;
+	float maxLinearSpeed = context->maxLinearVelocity;
+	float maxAngularSpeed = B3_MAX_ROTATION * context->inv_dt;
 
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
 		b3BodySim* sim = sims + i;
 		b3BodyState* state = states + i;
 
-		b3Vec3 v = state->linearVelocity;
-		b3Vec3 w = state->angularVelocity;
+		// Purr: held to the top speeds here, where the substep before is solved (b3IntegratePositionsTask)
+		b3Vec3 v = b3LimitSpeed( state->linearVelocity, maxLinearSpeed, &state->flags );
+		b3Vec3 w = b3LimitSpin( state->angularVelocity, maxAngularSpeed, &state->flags );
 
 		// Damping math
 		// Differential equation: dv/dt + c * v = 0
@@ -205,8 +226,6 @@ static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* contex
 	float h = context->h;
 	float maxLinearSpeed = context->maxLinearVelocity;
 	float maxAngularSpeed = B3_MAX_ROTATION * context->inv_dt;
-	float maxLinearSpeedSquared = maxLinearSpeed * maxLinearSpeed;
-	float maxAngularSpeedSquared = maxAngularSpeed * maxAngularSpeed;
 
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
@@ -223,29 +242,17 @@ static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* contex
 		w.y = ( state->flags & b3_lockAngularY ) ? 0.0f : w.y;
 		w.z = ( state->flags & b3_lockAngularZ ) ? 0.0f : w.z;
 
-		// Clamp to max linear speed
-		// Purr: written so that a speed that isn't a number is caught too. Such a body stops, where the step would have asserted
-		if ( !( b3Dot( v, v ) <= maxLinearSpeedSquared ) )
-		{
-			float ratio = maxLinearSpeed / b3Length( v );
-			v = b3MulSV( ratio, v );
-			v = b3IsValidVec3( v ) ? v : b3Vec3_zero;
-			state->flags |= b3_isSpeedCapped;
-		}
+		// Purr: the top speeds limit how far the body goes and not the velocity it has, which isn't solved yet: warm
+		// starting put the last substep's impulses on it once more, and relaxing takes the ones that were too many off
+		// again. Off a velocity that was cut short they'd take too much, and turned a ball that bounced the wrong way
+		// (box3d/CHANGES.md). One that isn't a number stops, where the step would have asserted.
+		b3Vec3 goes = b3LimitSpeed( v, maxLinearSpeed, &state->flags );
+		b3Vec3 turns = b3LimitSpin( w, maxAngularSpeed, &state->flags );
 
-		// Clamp to max angular speed
-		if ( !( b3Dot( w, w ) <= maxAngularSpeedSquared ) && ( ( state->flags & b3_allowFastRotation ) == 0 || !b3IsValidVec3( w ) ) )
-		{
-			float ratio = maxAngularSpeed / b3Length( w );
-			w = b3MulSV( ratio, w );
-			w = b3IsValidVec3( w ) ? w : b3Vec3_zero;
-			state->flags |= b3_isSpeedCapped;
-		}
-
-		state->linearVelocity = v;
-		state->angularVelocity = w;
-		state->deltaPosition = b3MulAdd( state->deltaPosition, h, v );
-		state->deltaRotation = b3IntegrateRotation( state->deltaRotation, b3MulSV( h, w ) );
+		state->linearVelocity = b3IsValidFloat( b3Dot( v, v ) ) ? v : goes;
+		state->angularVelocity = b3IsValidFloat( b3Dot( w, w ) ) ? w : turns;
+		state->deltaPosition = b3MulAdd( state->deltaPosition, h, goes );
+		state->deltaRotation = b3IntegrateRotation( state->deltaRotation, b3MulSV( h, turns ) );
 	}
 
 	b3TracyCZoneEnd( integrate_positions );

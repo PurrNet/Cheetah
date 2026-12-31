@@ -37,6 +37,31 @@ typedef struct b2WorkerContext
 	void* userTask;
 } b2WorkerContext;
 
+// Purr: a velocity held to a body's top speed. One that isn't a number, or is too large to square, is none.
+static inline b2Vec2 b2LimitSpeed( b2Vec2 v, float maxSpeed, uint32_t* flags )
+{
+	if ( b2Dot( v, v ) <= maxSpeed * maxSpeed )
+	{
+		return v;
+	}
+
+	*flags |= b2_isSpeedCapped;
+	b2Vec2 limited = b2MulSV( maxSpeed / b2Length( v ), v );
+	return b2IsValidVec2( limited ) ? limited : b2Vec2_zero;
+}
+
+static inline float b2LimitSpin( float w, float maxSpeed, uint32_t* flags )
+{
+	if ( w * w <= maxSpeed * maxSpeed || ( ( *flags & b2_allowFastRotation ) != 0 && b2IsValidFloat( w ) ) )
+	{
+		return w;
+	}
+
+	*flags |= b2_isSpeedCapped;
+	float limited = w * ( maxSpeed / b2AbsFloat( w ) );
+	return b2IsValidFloat( limited ) ? limited : 0.0f;
+}
+
 // Integrate velocities and apply damping
 static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* context )
 {
@@ -54,14 +79,17 @@ static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* conte
 	bool dampFirst = context->dampFirst;
 	bool dampNow = context->subStep == 0;
 	float dt = context->dt;
+	float maxLinearSpeed = context->maxLinearVelocity;
+	float maxAngularSpeed = B2_MAX_ROTATION * context->inv_dt;
 
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
 		b2BodySim* sim = sims + i;
 		b2BodyState* state = states + i;
 
-		b2Vec2 v = state->linearVelocity;
-		float w = state->angularVelocity;
+		// Purr: held to the top speeds here, where the substep before is solved (b2IntegratePositionsTask)
+		b2Vec2 v = b2LimitSpeed( state->linearVelocity, maxLinearSpeed, &state->flags );
+		float w = b2LimitSpin( state->angularVelocity, maxAngularSpeed, &state->flags );
 
 		// Apply forces, torque, gravity, and damping
 		// Apply damping.
@@ -111,8 +139,6 @@ static void b2IntegratePositionsTask( b2SolverBlock block, b2StepContext* contex
 	float h = context->h;
 	float maxLinearSpeed = context->maxLinearVelocity;
 	float maxAngularSpeed = B2_MAX_ROTATION * context->inv_dt;
-	float maxLinearSpeedSquared = maxLinearSpeed * maxLinearSpeed;
-	float maxAngularSpeedSquared = maxAngularSpeed * maxAngularSpeed;
 
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
@@ -126,29 +152,17 @@ static void b2IntegratePositionsTask( b2SolverBlock block, b2StepContext* contex
 		v.y = ( state->flags & b2_lockLinearY ) ? 0.0f : v.y;
 		w = ( state->flags & b2_lockAngularZ ) ? 0.0f : w;
 
-		// Clamp to max linear speed
-		// Purr: written so that a speed that isn't a number is caught too. Such a body stops, where the step would have asserted
-		if ( !( b2Dot( v, v ) <= maxLinearSpeedSquared ) )
-		{
-			float ratio = maxLinearSpeed / b2Length( v );
-			v = b2MulSV( ratio, v );
-			v = b2IsValidVec2( v ) ? v : b2Vec2_zero;
-			state->flags |= b2_isSpeedCapped;
-		}
+		// Purr: the top speeds limit how far the body goes and not the velocity it has, which isn't solved yet: warm
+		// starting put the last substep's impulses on it once more, and relaxing takes the ones that were too many off
+		// again. Off a velocity that was cut short they'd take too much, and turned a ball that bounced the wrong way
+		// (box2d/CHANGES.md). One that isn't a number stops, where the step would have asserted.
+		b2Vec2 goes = b2LimitSpeed( v, maxLinearSpeed, &state->flags );
+		float turns = b2LimitSpin( w, maxAngularSpeed, &state->flags );
 
-		// Clamp to max angular speed
-		if ( !( w * w <= maxAngularSpeedSquared ) && ( ( state->flags & b2_allowFastRotation ) == 0 || !b2IsValidFloat( w ) ) )
-		{
-			float ratio = maxAngularSpeed / b2AbsFloat( w );
-			w *= ratio;
-			w = b2IsValidFloat( w ) ? w : 0.0f;
-			state->flags |= b2_isSpeedCapped;
-		}
-
-		state->linearVelocity = v;
-		state->angularVelocity = w;
-		state->deltaPosition = b2MulAdd( state->deltaPosition, h, state->linearVelocity );
-		state->deltaRotation = b2IntegrateRotation( state->deltaRotation, h * state->angularVelocity );
+		state->linearVelocity = b2IsValidFloat( b2Dot( v, v ) ) ? v : goes;
+		state->angularVelocity = b2IsValidFloat( w * w ) ? w : turns;
+		state->deltaPosition = b2MulAdd( state->deltaPosition, h, goes );
+		state->deltaRotation = b2IntegrateRotation( state->deltaRotation, h * turns );
 	}
 
 	b2TracyCZoneEnd( integrate_positions );

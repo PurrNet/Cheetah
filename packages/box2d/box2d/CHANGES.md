@@ -27,6 +27,23 @@ grew until they weren't numbers, which ended the program.
 What it must keep: a joint within half a meter of where it holds its sides gives the same bits as before.
 `purr_box2d_stretched` tests it.
 
+### Top speeds that don't cut what's being solved (2026-12-31)
+
+A body turns 45 degrees a step at most (`B2_MAX_ROTATION`), and goes `maxLinearSpeed`. Upstream (still in December 2026)
+cut the velocity itself to that in `b2IntegratePositionsTask`, which is between warm starting and relaxing. A bounce with
+friction warm starts the next substep with its friction once more, for relaxing to take the half that's too much off
+again. Off a velocity that was cut in between it took too much, and the ball turned the wrong way: -9 instead of
+79 rad/s.
+
+- **`b2IntegratePositionsTask`** (`solver.c`) limits how far a body goes and turns in the substep, and leaves its velocity.
+  Only one that isn't a number, or is too large to square, stops there.
+- **`b2IntegrateVelocitiesTask`** holds the velocity to the top speeds, where the substep before is solved and before this
+  one adds to it. After the last substep it isn't held, as before: a motor's speed reads as what the motor reached, and
+  a bounce's spin is held from the next step on, as Unity's is.
+- **`b2LimitSpeed`** and **`b2LimitSpin`** do it for both.
+
+What it must keep: a body that never gets to a top speed gives the same bits as before. `purr_box2d_bounces` tests it.
+
 ### Bullets against bullets
 
 Upstream sweeps a bullet against every body but the other bullets, as they are swept on many threads and each writes
