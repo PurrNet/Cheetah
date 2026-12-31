@@ -5087,11 +5087,21 @@ export class Code {
 
     /** What `given` is, or is of: a field or a variable, and how deep in it a change is one of `given` (changesIn). */
     private placesOf(given: ts.Expression): { readonly place: ts.Expression; readonly kept: ts.Symbol; readonly least: number }[] {
-        const whole = ts.isPropertyAccessExpression(given) || ts.isIdentifier(given) ? given : null;
-        return [...whole ? [whole] : [], ...this.holdersOf(given).filter(p => p !== whole)].flatMap(place => {
+        const whole = this.wholesOf(given);
+        return [...whole, ...this.holdersOf(given).filter(p => !whole.includes(p))].flatMap(place => {
             const kept = this.placeName(place);
-            return kept ? [{ place, kept, least: place === whole ? 1 : 2 }] : [];
+            return kept ? [{ place, kept, least: whole.includes(place) ? 1 : 2 }] : [];
         });
+    }
+
+    /** The places that have `node` itself: a field, a variable, and what that names, `this.items` of `const items = this.items;`. */
+    private wholesOf(node: ts.Expression): ts.Expression[] {
+        const e = skipOuter(node);
+        if (ts.isConditionalExpression(e)) return [...this.wholesOf(e.whenTrue), ...this.wholesOf(e.whenFalse)];
+        if (ts.isPropertyAccessExpression(e)) return [e];
+        if (!ts.isIdentifier(e)) return [];
+        const made = this.checker.getSymbolAtLocation(e)?.valueDeclaration;
+        return [e, ...made && ts.isVariableDeclaration(made) && made.initializer && made.end <= e.pos ? this.wholesOf(made.initializer) : []];
     }
 
     /** The lists and Maps that an object, or the objects of a list, are in: `this.cells` of `this.cells[0]`, and of a const made of what it holds. */
