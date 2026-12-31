@@ -132,7 +132,11 @@ export class Wholes {
 
     /** The type written for a constant: `const STEPS: i32[] = ...`, `... satisfies i32[]`. */
     typeNode({ node, start }: Constant): ts.TypeNode | undefined {
-        if ((ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) && node.type) return node.type;
+        return (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) && node.type || this.saidOf(start);
+    }
+
+    /** ...for what is in one: `{ waves: [ ... ] as Wave[] }`. */
+    saidOf(start: ts.Expression): ts.TypeNode | undefined {
         for (let at = start; ts.isParenthesizedExpression(at) || ts.isAsExpression(at) || ts.isSatisfiesExpression(at); at = at.expression) {
             if (!ts.isParenthesizedExpression(at) && !ts.isConstTypeReference(at.type)) return at.type;
         }

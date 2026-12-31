@@ -7,6 +7,7 @@
 import ts from "@typescript/typescript6";
 import { writes } from "./effects.js";
 import { type ModuleFunctions, type Outer } from "./modules.js";
+import { type Objects } from "./objects.js";
 import { saysThis } from "./outside.js";
 import { returnsOf } from "./sharing.js";
 import { Whole, WHOLE, type Given } from "./whole.js";
@@ -78,7 +79,7 @@ export class LocalFunctions {
 
     /** `isTaken`: whether a method can't be named so. `modules`: the functions outside the classes, and `reached` those that simulated code calls. */
     constructor(private readonly checker: ts.TypeChecker, private readonly isTaken: (name: string) => boolean = () => false,
-                readonly modules: ModuleFunctions | null = null, readonly reached: ReadonlySet<Outer> = new Set()) {
+                readonly modules: ModuleFunctions | null = null, readonly reached: ReadonlySet<Outer> = new Set(), private readonly objects: Objects | null = null) {
         this.whole = new Whole(checker, undefined, p => this.givenTo(p), runs => this.givenBack(runs));
     }
 
@@ -434,7 +435,8 @@ export class LocalFunctions {
         }
         type = type.isLiteral() ? this.checker.getBaseTypeOfLiteralType(type) : type.isTypeParameter() ? this.checker.getBaseConstraintOfType(type) ?? type : type; // (const me = this;)
         const node = this.checker.typeToTypeNode(type, at, ts.NodeBuilderFlags.NoTruncation);
-        if (!node || ts.isTypeLiteralNode(node)) return null;
+        const has = (n: ts.Node): boolean => ts.isTypeLiteralNode(n) || !!ts.forEachChild(n, has);
+        if (!node || has(node)) return node && this.objects?.text(type, at) || null;
         return flat(ts.createPrinter({ removeComments: true }).printNode(ts.EmitHint.Unspecified, node, at.getSourceFile()));
     }
 

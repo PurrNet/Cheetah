@@ -40,6 +40,10 @@ export class Scoreboard extends Simulated {
 `const free = []; free.push(cell);`. An untyped `new Map()` or `new Set()`, `any[]`, a `readonly` list and a list of
 lists are refused (`PTS0001`).
 
+An object's type needs no name: `spots: { x: i32; y: i32 }[] = []`, `const best = { id: -1, far: 99 }`, `return { min, max };`.
+A number in one is whole where all that you give it is. Name the type where a field starts as `null` or `[]`, which don't say
+what comes later: `const slot: Slot = { item: null, count: 0 };`.
+
 | Collection | What works |
 |---|---|
 | `T[]` | `length`, `[i]`, `push`, `pop`, `shift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `slice(from, to)`, `join(", ")`, `[...items]`, `[...items, 3, ...more]`, `for...of` |

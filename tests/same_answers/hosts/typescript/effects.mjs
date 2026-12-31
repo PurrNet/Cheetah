@@ -118,7 +118,7 @@ const places = {
         "(#bool ? #int : #int)", "this.mix(#int, #int, #int)", "this.list[(#int & 3) % 3]!", "(this.list[#int] ?? #int)", "?this.list.at(-#int)!", "this.map.get((#int & 3) % 3 + 1)!", "(this.map.get(#int) ?? #int)",
         "(this.r = #int)", "(this.r += #int)", "(this.list[(#int & 3) % 3] = #int)", "this.list[(#int & 3) % 3]!++", "?#gate.age++", "?--#gate.age", "?(#gate.age += #int)",
         "#gate.age", "#gate.raise(#int)", "#gate.marks[(#int & 3) % 3]!", "#gate.marks.length", "#gate.cell.a", "this.cell.sum(#int)", "#gate.cell.sum(#int)", "#gate.pair.a",
-        "#pair.a", "?({ a: #int, b: #int }).b", "({ ...#gate.pair, a: #int }).a", "Math.trunc(#vector.x)", "Math.trunc(new Vec3(#int, #int, #int).y)", "Math.trunc(#vector.add(#vector).x)", "Math.trunc(#vector.scale(#float).x)",
+        "#pair.a", "({ a: #int, b: #int }).b", "({ ...#gate.pair, a: #int }).a", "Math.trunc(#vector.x)", "Math.trunc(new Vec3(#int, #int, #int).y)", "Math.trunc(#vector.add(#vector).x)", "Math.trunc(#vector.scale(#float).x)",
         "(#found?.age ?? #int)", "(#found?.raise(#int) ?? #int)", "(#found ?? #gate).age", "?(#found?.marks[(#int & 3) % 3] ?? 1)", "(#found?.pair.a ?? 1)", "(#found?.marks.length ?? 1)", "(#found?.cell.sum(#int) ?? #int)", "(#found ?? this).age",
         "#text.length", "#text.indexOf(#text)", "?Number.parseInt(\"4\" + #int)", "(#kind as i32)", "Math.max(#int, #int)", "Math.min(#int, #int, #int)", "Math.abs(#int)", "Math.sign(#int)", "Math.round(#float)", "Math.floor(#float)", "?Math.imul(#int, #int)",
         "[#int, #int].length", "[#int, #int][1]!", "?new Array<i32>(#int & 7).length", "this.list.indexOf(#int)", "?this.list.indexOf(#int, #int % 2)", "this.list.filter(x => x > #int).length", "this.list.map(x => x + #int)[0]!", "this.list.reduce((x, y) => x + y, #int)", "this.list.reduce((x, y) => x + y * #int, 0)", "this.list.findIndex(x => x > #int)", "(this.list.find(x => x > #int) ?? 1)", "this.list.slice(#int % 3).length", "?this.list.push(#int)", "(this.list.pop() ?? #int)", "((this.list.shift() ?? 0) + #int)", "?this.list.unshift(#int)", "?this.list.splice(#int % 3, #int).length",
@@ -209,6 +209,18 @@ const places = {
         "?const kept = this.other ??= #found; this.r = kept ? 1 : 2;", "const f = ({ a, b }: ItPair): i32 => a + b * 2; this.r = f(#pair);", "const { age: was } = this; this.r = this.raise(#int) + was;",
         "const { age } = this; this.age = #int; this.r = age;",
         ["def~({ a, b }: ItPair = { a: this.bump(7), b: 2 }): i32 { return a * 10 + b; }", "this.r = this.def~() + this.def~(#pair);"], ["with~(x: i32, { a, b }: ItPair): i32 { return x + a * b; }", "this.r = this.with~(#int, #pair);"], ["first~([x, y]: i32[]): i32 { return x! * 10 + y!; }", "this.r = this.first~([#int, #int]);"], ["fall~({ b, a = this.bump(3) }: ItPair): i32 { return a * 10 + b; }", "this.r = this.fall~(#pair);"], ["last~(x: i32, y: i32 = this.raise(x), z: i32 = this.bump(y)): i32 { return x + y * z; }", "this.r = this.last~(#int); this.r += this.last~(#int, #int);"],
+        // Objects whose type has no name
+        "const o = { x: #int, y: #int }; this.r = o.x * 10 + o.y;", "const o = { y: #int, x: #text }; this.r = o.y; this.s = o.x;", "const o = { ok: #bool, s: #text, k: #kind }; if (o.ok) this.s = o.s; else this.kind = o.k;",
+        "const p = { a: #int, b: 4 }, q = { ...p, b: #int, c: #int }; this.r = q.a + q.b * q.c;", "const q = { ...#pair, c: #int }; this.r = q.a + q.b * q.c;", "const q = { c: #int, ...#pair }; this.r = q.a + q.b * q.c;",
+        "const q = { ...#pair, a: #int, c: #bool }; this.r = q.a; this.b = q.c;", "const o = { t: #float, n: #int }; o.t += #float; o.n += #int; this.f = o.t; this.r = o.n;", "const o = { v: #vector, n: #int / 2 }; this.at = o.v; this.f = o.n;",
+        "let o = { x: #int }; o = { x: o.x + #int }; this.r = o.x;", "const o = #bool ? { x: #int } : { x: #int }; this.r = o.x;", "let o: { x: i32 } | null = null; if (#bool) o = { x: #int }; this.r = o ? o.x : #int;",
+        "const o = { at: { x: #int }, y: #int }; o.at.x += #int; this.r = o.at.x * o.y;", "const all = [{ x: #int, y: #int }, { y: #int, x: #int }]; for (const e of all) this.r = this.r * 10 + e.x - e.y;",
+        "const all = #gate.marks.map(x => ({ x, y: #int })); this.r = all.length + all[0]!.y;", "this.r = #gate.marks.map((x, i) => ({ x, i })).filter(e => e.x > #int).length;", "const o = { who: #found, n: #int }; this.r = o.who?.age ?? o.n;",
+        "const o = { l: [...#gate.marks], n: #int }; o.l.push(#int); this.r = o.l.length + o.n;", "const f = (x: i32) => ({ x, y: x + #int }); const o = f(#int); this.r = o.x + o.y;", "const { x, y } = { x: #int, y: #int }; this.r = x - y;",
+        "const p = { b: #int, a: #int }; this.pair = p;", "const p = { b: #int, a: #int }; this.pair = { ...p, a: #int };", "const o = { n: #int & 7 }; o.n++; o.n *= 2; this.r = this.list[o.n % 3]!;",
+        ["boxed~(on: boolean) { return on ? { v: #int } : null; }", "const o = this.boxed~(#bool); this.r = o ? o.v : #int;"], ["duo~() { return { v: #int, w: #int }; }", "const { w, v } = this.duo~(); this.r = v * 10 + w;"],
+        ["at~(p: { x: i32; y?: i32 }): i32 { return p.x * 10 + (p.y ?? #int); }", "this.r = this.at~({ x: #int }) + this.at~({ y: #int, x: #int });"], ["box~ = { v: 1, w: 2 };", "this.box~.v = #int; this.box~.w += #int; this.r = this.box~.v * this.box~.w;"],
+        ["last~: { by: i32; text: string } | undefined;", "this.last~ = { text: #text, by: #int }; this.r = this.last~.by; this.s = this.last~.text;"],
     ],
 };
 

@@ -17,6 +17,7 @@ import {
 import { alwaysThere, startOf, unsetAt } from "./always.js";
 import { asks, namesNone, noneIn, nothing, orNone, valueOf, type None } from "./maybe.js";
 import type { Plan } from "./names.js";
+import { whyNameless } from "./objects.js";
 import { Out } from "./out.js";
 import { eitherShown } from "./shown.js";
 import { handedOn } from "./handed.js";
@@ -36,7 +37,7 @@ import { isConstant, type Helpers, type Use } from "./helpers.js";
 import { instead, madeIn, notInMatch } from "./page-types.js";
 import { emptyUntilMade, makerOf, makersOf, setsPose, writerOf, writtenOf } from "./making.js";
 import { CARVING_OPTIONS, OBSTACLE_SIZES, OBSTACLE_SUPPORT } from "./obstacles.js";
-import { returnsOf, type Halved, type Sharing } from "./sharing.js";
+import { isReplaced, returnsOf, type Halved, type Sharing } from "./sharing.js";
 import type { Dispatch, Picked, Tree, Variant } from "./tree.js";
 import { functionOf, LocalFunctions } from "./lifted.js";
 import { isSaidWhole, Whole } from "./whole.js";
@@ -5446,15 +5447,15 @@ export class Code {
             if (of && !of.plain) type = { k: "struct", of };
         }
         if (!type) {
-            throw this.refuse("PTS0001", node, "An object literal is a struct's value in simulated code, and this one has no type. Declare one, like " +
-                "type Cell = { x: i32; y: i32 }, and write const cell: Cell = { x: 1, y: 2 }. To spawn or send, pass the literal itself: Runner.spawn({ ... }).");
+            throw this.refuse("PTS0001", node, whyNameless(this.checker, node));
         }
         const struct = type.of;
         const only = node.properties.length === 1 ? node.properties[0]! : null;
         if (struct.family && !(only && ts.isSpreadAssignment(only))) {
             throw this.refuse("PTS0002", node, `The match keeps which class ${articled(struct.said)} is of, so make one with new: new ${madeOf(struct)}(...)`);
         }
-        if (only && ts.isSpreadAssignment(only)) {
+        const from = only && ts.isSpreadAssignment(only) ? this.classes.structAt(only.expression) : undefined, isOther = from && from !== struct && !from.plain && !struct.plain && !struct.family;
+        if (only && ts.isSpreadAssignment(only) && !isOther) {
             return { code: this.coerce(this.expression(only.expression, type), type, only.expression), type }; // The match copies a struct wherever it's put
         }
         const given = new Map<string, string>();
@@ -5505,23 +5506,23 @@ export class Code {
             for (const [name, code] of parts) given.set(name, code);
             return;
         }
-        const from = this.spreadOnce(node);
+        const from = this.spreadOnce(node, given, name => purrType(struct.fields.find(f => f.name === name)!.type));
         if (from.type.k !== "struct" || from.type.of.family || !!from.type.of.plain && from.type.of !== struct) throw this.cantSpread(node, from);
         for (const f of from.type.of.fields) {
             const field = struct.fields.find(s => s.name === f.name), code = `${from.code}.${purrWord(f.name)}`;
-            if (!field) continue; // (No type of the game's can read it from there)
+            if (!field || isReplaced(node, f.name)) continue; // (No type of the game's can read it from there)
             if (maySkip(f.node) && given.has(f.name)) {
                 // An object without it leaves what was there, and one that has it as undefined doesn't: the match has both as one
                 const said = `${node.expression.getText()}.${f.name}`;
                 throw this.refuse("PTS0002", node, `${said} may be missing. Write ${f.name}: ${said} ?? ... after it.`);
             }
             given.set(f.name, sameType(f.type, field.type) || field.type.k === "maybe" && sameType(f.type, field.type.of) ? code
-                : this.coerce({ code, type: f.type }, field.type, node.expression));
+                : this.coerce({ code, type: f.type, ...(saysWhole(f.node) ? { rounded: true } : {}) }, field.type, node.expression));
         }
     }
 
-    /** What `...slot` spreads, which each of its fields is read from: in a variable where it's a call's, or what comes after it may change it. */
-    private spreadOnce(node: ts.SpreadAssignment): Value {
+    /** What `...slot` spreads, which each of its fields is read from: in a variable where it's a call's, or what comes after it may change it. `given`: what is before it, and `typeOf` what each of those is. */
+    private spreadOnce(node: ts.SpreadAssignment, given: Map<string, string>, typeOf: (name: string) => string): Value {
         const { properties } = node.parent, after = properties.slice(properties.indexOf(node) + 1), from = this.expression(node.expression);
         if (from.optional) throw this.mayBeMissing(from, node.expression);
         if (this.steadily(node.expression) && !after.some(callsIn)) return { code: held(from, STRENGTH["."]), type: from.type };
@@ -5531,15 +5532,24 @@ export class Code {
         }
         // (Those before it are on lines before, in their order: `{ ...this.low(), ...this.high(), n: this.next() }`)
         const before = properties.slice(0, properties.indexOf(node)), calm = this.steadily(node.expression);
-        const alone = before.every(p => this.spreadFirst.has(p) || calm && !callsIn(p)) ? node.parent : node.expression;
-        if (!this.first(alone)) throw this.inConstFirst(node.expression);
+        const isAlone = before.every(p => this.spreadFirst.has(p) || calm && !callsIn(p));
+        if (!this.first(node.parent)) throw this.inConstFirst(node.expression);
+        if (!isAlone) { // { id: this.next(), ...this.low() }
+            for (const [name, code] of given) {
+                if (/^(?:-?[\d.]+f?|"[^"]*"|true|false|null|default|purr(?:Once|From)\d+(?:\.\w+)?)$/.test(code)) continue;
+                const once = `purrOnce${++this.temps}`;
+                this.ahead(`${typeOf(name)} ${once} = ${code};`);
+                given.set(name, once);
+            }
+            for (const p of before) this.spreadFirst.add(p);
+        }
         const kept = `purrFrom${++this.temps}`;
         this.ahead(`${purrType(from.type)} ${kept} = ${from.code};`);
         this.spreadFirst.add(node);
         return { code: kept, type: from.type };
     }
     /** What `...slot` gives that has it before the line it's in: in a variable of the match's, or of the developer's. */
-    private readonly spreadFirst = new Set<ts.Node>();
+    private readonly spreadFirst = new Set<ts.Node>(); // (And what is before one, which is there too)
 
     /** Whether `e` is a const, or a parameter, that has an object of its own in the match, which nothing changes. */
     private isOwn(e: ts.Expression): boolean {
@@ -5561,7 +5571,7 @@ export class Code {
         let last = -1;
         for (const property of node.properties) {
             if (ts.isSpreadAssignment(property)) { // { ...stats.tint, a: 0.5 }
-                const from = this.spreadOnce(property);
+                const from = this.spreadOnce(property, given, () => purrType(of));
                 if (!sameType(from.type, type)) throw this.cantSpread(property, from);
                 for (const f of fields) given.set(f, `${from.code}.${f}`);
                 continue;
@@ -6062,7 +6072,7 @@ export class Code {
             }
             if (method && ts.isGetAccessor(method.node)) return this.plainCall(method, node, node);
             if (method) throw this.refuse("PTS0002", node.name, `${struct.said}.${name} is a method. Call it.`);
-            if (field) return { code: `${from.code}.${name}`, type: field.type };
+            if (field) return { code: `${from.code}.${name}`, type: field.type, ...(saysWhole(field.node) ? { rounded: true } : {}) };
             if (struct.broken) throw new Refused(); // Said where the struct is declared
             if (name === "constructor" && struct.family) throw this.refuse("PTS0002", node.name, `Ask which class it is of with instanceof: ${node.expression.getText()} instanceof ${madeOf(struct)}`);
             throw this.refuse("PTS0002", node.name, `${struct.said} has no field ${name}. It has ${struct.fields.map(f => f.name).join(", ")}.`);
@@ -10404,6 +10414,11 @@ function asksBefore(node: ts.Expression): boolean {
 /** `a ?? b`, `a || b` and `a && b`, which are one of the two. */
 function isEitherOf(node: ts.Expression): boolean {
     return ts.isBinaryExpression(node) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken].includes(node.operatorToken.kind);
+}
+
+/** Whether a struct's field has only whole numbers, by what all that make one give it (objects.ts). */
+function saysWhole(field: ts.Node): boolean {
+    return ts.isPropertySignature(field) && isSaidWhole(field.type);
 }
 
 /** Whether an object may be written without the field `node`: `aim?: Vec3`. */

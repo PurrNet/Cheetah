@@ -3,12 +3,12 @@ import { Simulated, simulate, type i32 } from "@purrnet/cheetah";
 
 interface Stat { hp: i32; name: string }
 const STATS: Stat[] = [{ hp: 3, name: "rat" }];
-const LIMITS = { low: 1, high: 4 };
-const ROWS = [{ low: 1 }, { low: 2 }];
+const LIMITS = { low: 1, high: 4, none: null };
+const ROWS = [{ low: 1 }, { low: 2, top: 3 }];
 const PAIR = ["a", 3] as const;
 type Key = "low" | "high";
 const MIXED = { low: 1, high: "two" };
-const LOOSE = { low: { hp: 1 }, high: { hp: 2 } };
+const LOOSE = { low: { hp: 1 }, high: { hp: 2, armor: 3 } };
 const DEEP: Partial<Record<Key, Partial<Record<Key, number>>>> = { low: { high: 2 } };
 const RATIO = window.devicePixelRatio;
 const ENDLESS = Infinity;

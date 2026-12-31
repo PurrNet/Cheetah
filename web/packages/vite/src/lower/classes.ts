@@ -16,6 +16,7 @@ import { NAV_PARTS, navNamed } from "./agents.js";
 import { isConstant } from "./helpers.js";
 import { Families, isNull, type Declared, type Runs } from "./families.js";
 import { Nones } from "./nones.js";
+import { whyNameless } from "./objects.js";
 import { Outside } from "./outside.js";
 import { isAll, literalType } from "./literals.js";
 import {
@@ -948,7 +949,10 @@ export class Classes {
     }
 
     private namedBy(made: ts.VariableDeclaration | ts.BindingElement): NamedPlace | null {
-        if (!ts.isIdentifier(made.name) || !this.isKept(this.checker.getTypeAtLocation(made.name))) return null;
+        if (!ts.isIdentifier(made.name)) return null;
+        // (A type that only a method's own variables have is read here, before the first of them is)
+        const type = this.checker.getTypeAtLocation(made.name);
+        if (!this.isKept(type) && !(this.typeQuietly(made.name, type) && this.isKept(type))) return null;
         // for (const [id, slot] of this.byId)
         const whole = ts.isBindingElement(made) ? made.parent.parent : made;
         if (!ts.isVariableDeclaration(whole)) return null;
@@ -2634,8 +2638,7 @@ export class Classes {
             }
         }
         if (ts.isTypeLiteralNode(node)) {
-            this.problems.push(problemAt("PTS0001", node, "Name this type so the game can declare it: write type Cell = { x: i32; y: i32 } " +
-                "on its own, and Cell here."));
+            this.problems.push(problemAt("PTS0001", node, whyNameless(this.checker, node)));
             return null;
         }
         const type = this.checker.getTypeAtLocation(node), picked = this.pickedOf(type, at); // "idle", keyof typeof SPEEDS, (typeof KINDS)[number]
@@ -2717,8 +2720,7 @@ export class Classes {
         const struct = this.structOf(type.aliasSymbol ?? type.getSymbol(), at);
         if (struct !== undefined) return struct;
         if (type.flags & ts.TypeFlags.Object && (type as ts.ObjectType).objectFlags & ts.ObjectFlags.ObjectLiteral) {
-            this.problems.push(problemAt("PTS0001", at, `Give ${at.getText()} its type, so the game can declare it: write type Cell = { x: i32; y: i32 } ` +
-                `outside the class, and ${at.getText()}: Cell = { ... } here.`));
+            this.problems.push(problemAt("PTS0001", at, whyNameless(this.checker, type.getSymbol()?.declarations?.[0] ?? at)));
             return null;
         }
         this.refuseType(type.flags & ts.TypeFlags.StringLike ? "string"
@@ -2787,6 +2789,11 @@ export class Classes {
         const body = bodyOf(this.checker.getNonNullableType(type));
         if (!body && this.checker.getNonNullableType(type).isUnion()) {
             this.problems.push(problemAt("PTS0001", at, `The match can't hold ${written.replace(/\s+/g, " ")}. Pick one type.`));
+            return;
+        }
+        const made = type.getSymbol()?.declarations?.[0];
+        if (made && (!type.aliasSymbol || written.startsWith("{")) && (ts.isMappedTypeNode(made) || ts.isTypeLiteralNode(made)) && isGames(made)) {
+            this.problems.push(problemAt("PTS0001", at, whyNameless(this.checker, made)));
             return;
         }
         const fix = /^Record</.test(written) ? "Use Map<K, V>." : body ? `Use ${body}.`

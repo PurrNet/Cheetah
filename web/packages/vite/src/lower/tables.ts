@@ -172,7 +172,7 @@ export class Tables {
 
     private fieldNode(e: ts.PropertyAccessExpression): ts.TypeNode | undefined {
         const field = this.checker.getSymbolAtLocation(e.name)?.valueDeclaration;
-        return field && ts.isPropertySignature(field) ? field.type : undefined;
+        return !field ? undefined : ts.isPropertySignature(field) ? field.type : ts.isPropertyAssignment(field) ? this.wholes.saidOf(field.initializer) : undefined;
     }
 
     /** What an object of the type `node` has for any key. */

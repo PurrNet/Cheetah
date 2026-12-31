@@ -44,8 +44,8 @@ export class Uses extends Simulated {
     size: "auto" | 3 = 3; // expect: PTS0001 includes: The match can't hold "auto" | 3. Pick one type.
     both: Both = { x: 0, y: 0 };
     boxed: Box<i32> = { value: 0 }; // expect: PTS0001
-    inline: { x: i32 } = { x: 0 }; // expect: PTS0001
-    untyped = { x: 0, y: 0 }; // expect: PTS0001
+    inline: { x: i32; on(): void } | null = null; // expect: PTS0001 includes: The match can't keep the function on in an object. Call a method instead.
+    untyped = { x: 0, y: null }; // expect: PTS0001 includes: The match can't tell the type of y. Give the object one: const spot: Spot = { ... }.
     keyed: Map<Cell, i32> = new Map(); // expect: PTS0001
 
     // A static field's starting value is a constant with every field
@@ -67,7 +67,7 @@ export class Uses extends Simulated {
     homeChanged() {}
 
     @simulate literals() {
-        const untyped = { x: 1, y: 2 }; // expect: PTS0001
+        const untyped = { x: 1, y: [] }; // expect: PTS0001 includes: The match can't tell the type of y. Give the object one: const spot: Spot = { ... }.
         const short = { x: 1 } as Cell; // expect: PTS0002
         const long = { x: 1, y: 2, z: 3 } as Cell; // expect: PTS0002
         const from: Cell = { x: 1, y: 2 };

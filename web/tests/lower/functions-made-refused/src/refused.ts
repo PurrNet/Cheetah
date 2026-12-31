@@ -29,7 +29,7 @@ export class Hero extends Simulated {
         this.n = typed(1);
         const own = function (this: Hero) { return this.n; }; // expect: PTS0002 includes: this isn't the object in own. Write const own = (...) => { ... }.
         this.n = own.call(this);
-        const made = (x: number) => ({ hp: x, name: "" }); // expect: PTS0002 includes: Give made a return type, like (): f32 => ...
+        const made = (x: number) => ({ hp: x, name: null }); // expect: PTS0002 includes: Give made a return type, like (): f32 => ...
         this.n = made(1).hp;
         const at = (i: number) => this.list[i]; // expect: PTS0002 includes: at may give undefined. Say so in its type, like (): number | undefined => ...
         if (at(3) === undefined) this.n = 1;
@@ -72,7 +72,7 @@ export class Hero extends Simulated {
             const high = 3;
             if (over(high)) this.n = 0; // expect: PTS0002 includes: over reads high, and another high is here. Rename one.
         }
-        const pick = { hp: 1, name: "" }; // expect: PTS0001
+        const pick = { hp: 1, name: null }; // expect: PTS0001
         const read = () => pick.hp;
         this.n = read();
     }
