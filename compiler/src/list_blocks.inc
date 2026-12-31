@@ -519,7 +519,7 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
     stmts_of all = {0}, round = {0}, run = {0};
     sb answer_text = {0}, place_text = {0}, said_text = {0}, returned_text = {0}, kept_text = {0};
     sb_printf(&answer_text, "purr_%s%d", list_forms[which].name, depth);
-    sb_printf(&place_text, "purr_i%d", depth);
+    sb_printf(&place_text, "purr_block_at%d", depth);
     sb_printf(&said_text, "purr_said%d", depth);
     sb_printf(&returned_text, "purr_returned%d", depth);
     sb_printf(&kept_text, "purr_kept%d", depth);
@@ -677,7 +677,7 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
         expr *start = lb_first(at, form, over);
         sb from_text = {0}, end_text = {0};
         sb_printf(&from_text, "purr_from%d", depth);
-        sb_printf(&end_text, "purr_end%d", depth);
+        sb_printf(&end_text, "purr_block_end%d", depth);
         const str begins = {from_text.data, (int)from_text.len}, ends = {end_text.data, (int)end_text.len};
         if (from && !down && !over_count && from->kind == E_INT) start = from; // (a number written is 0 or more)
         else if (from) { // A place outside the list is its nearest end
