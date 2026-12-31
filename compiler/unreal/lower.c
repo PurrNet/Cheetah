@@ -260,7 +260,7 @@ struct lowering {
     bool resizes; // ...or one in the match is given one: SetActorScale3D, or what it's attached to
     bool plains; // Its code reads a UPROPERTY that may hold an Actor of a class that isn't simulated (plain.inc)
     bool sizes; // ...and one's collision components are asked for their size, or given one (colliders.inc)
-    float gravity;
+    float gravity, top_spin;
     level_names levels; // What OpenLevel names, the 1st level is 1: the level Play opened, `level`, is 0
     const char *level;
     bool levels_open;             // Its code opens one
@@ -2236,6 +2236,8 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
         {"SetSimulatePhysics", "type", "%s", &t_bool, false},
         {"SetEnableRewind", "rewind", "%s", &t_bool, false}, {"WakeAllRigidBodies", "asleep", "false", NULL, false}, {"PutAllRigidBodiesToSleep", "asleep", "true", NULL, false},
     };
+    // How fast it spins at most, its own or else the project's
+    static const char *const spins[] = {"GetMaxAngularVelocityInRadians", "SetPhysicsMaxAngularVelocityInRadians", "SetPhysicsMaxAngularVelocityInDegrees"};
     l->physics = true;
     decl *const whose = (decl *)(uintptr_t)(e ? of : l->m->owner);
     // Whose body it is, asked once where what follows needs it again: Next()->Body->SetEnableGravity(true)
@@ -2247,6 +2249,23 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
     if (str_eq_c(n, "GetMass") && takes(l, call, 0, 0)) {
         reach(l, N_PHYSICS);
         return made(text("purrPhysics.MassOf(%s, true)", e ? text("%s.Get<Box3D.Body>(%s)", world(l, false), e) : body(l, false)), &t_float);
+    }
+    if (str_eq_c(n, spins[0]) && takes(l, call, 0, 0)) {
+        reach(l, N_PHYSICS);
+        return made(text("purrPhysics.SpinLimitOf(%s)", e ? text("%s.Get<Box3D.Body>(%s)", world(l, false), e) : body(l, false)), &t_float);
+    }
+    if (str_eq_c(n, spins[1]) || str_eq_c(n, spins[2])) {
+        if (!takes(l, call, 1, 2)) return lost(l);
+        const char *v = arg(l, call, 0, &t_float), *const also = flag_of(l, call, 1), *const b = e ? "purrOther" : body(l, true);
+        const bool sets = strcmp(also, "false") == 0, adds = strcmp(also, "true") == 0; // bAddToCurrent
+        if (!sets && !adds) v = asked_again(l, v, &t_float, call->at); // It's written either way
+        if (str_eq_c(n, spins[2])) v = text("(%s) * Math.Radians(1.0)", v);
+        const char *const more = text("purrPhysics.SpinLimitOf(%s) + %s", b, str_eq_c(n, spins[2]) ? v : text("(%s)", v));
+        if (!sets) reach(l, N_PHYSICS);
+        const char *const does = text("%s.maxAngularVelocity = Math.Abs(%s);", b, sets ? v : adds ? more : text("%s ? %s : %s", also, more, v));
+        if (e) put_edit(l, call->at, "Box3D.Body", e, does);
+        else put(l, call->at, "%s", does);
+        return made("", &t_void);
     }
     for (size_t i = 0; i < sizeof reads / sizeof *reads; i++) {
         if (!str_eq_c(n, reads[i].name)) continue;
@@ -2288,6 +2307,7 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
     suggestion near = suggest_start(n);
     for (size_t i = 0; i < sizeof reads / sizeof *reads; i++) suggest_consider(&near, str_from(reads[i].name));
     for (size_t i = 0; i < sizeof writes / sizeof *writes; i++) suggest_consider(&near, str_from(writes[i].name));
+    for (size_t i = 0; i < sizeof spins / sizeof *spins; i++) suggest_consider(&near, str_from(spins[i]));
     suggest_consider(&near, str_from("SetMesh"));
     suggest_consider(&near, str_from("ClearMesh"));
     suggest_consider(&near, str_from("SetCollisionResponseToChannel"));
@@ -7705,6 +7725,7 @@ static void put_physics(lowering *l)
     put(l, (loc){0}, "    physics.contactSpeed = 300;");
     put(l, (loc){0}, "    physics.bounceSpeed = 100;");
     put(l, (loc){0}, "    physics.hitSpeed = 100;");
+    put(l, (loc){0}, "    Box3D.SetSpinLimit(physics, %.9g);", (double)(l->top_spin * (3.14159265f / 180)));
     // An Actor hears of another once, as its own begin overlap does, whatever components of the two touch
     if (said_of_touch(l, "FTouched") || said_of_touch(l, "FParted") || said_of_touch(l, "FHit")) put(l, (loc){0}, "    physics.touchesPerBody = true;");
     put(l, (loc){0}, "    physics.dampOnce = true;"); // ...after what the step adds, as Unreal does
@@ -9273,7 +9294,7 @@ static void say_marked(const decl *d)
 
 bool unreal_lower(source *sources, const int count, const unreal_game *game, unreal_match *made)
 {
-    lowering l = {.sources = sources, .source_count = count, .physics = game->physics, .animator = game->animator, .lives = game->life_spans, .uses_center = game->centered, .gravity = game->gravity, .objects = game->objects,
+    lowering l = {.sources = sources, .source_count = count, .physics = game->physics, .animator = game->animator, .lives = game->life_spans, .uses_center = game->centered, .gravity = game->gravity, .top_spin = game->top_spin, .objects = game->objects,
         .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .level_parents = game->level_parents, .avoids = game->avoids, .obstacles = game->obstacles, .links = game->links};
     const int had = diag_error_count();
     // What every simulated class derives from is a component of each too, so a pointer to it is to any of them
