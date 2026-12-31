@@ -2144,7 +2144,7 @@ static func _body(node: Node) -> Dictionary:
 	elif node is StaticBody3D:
 		b = {"type": "Static"}
 	elif node is Area3D:
-		b = {"type": "Area"}
+		b = {"type": "Area", "deaf": not (node as Area3D).monitoring}
 	else:
 		return PurrBuildFloors.body(node)
 	var co := node as CollisionObject3D

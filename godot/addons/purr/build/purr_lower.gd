@@ -4582,7 +4582,7 @@ func _view_state(cls: String, path: PackedStringArray, names: Dictionary, inner:
 			return true
 		if base == PurrLowerVehicle.BASE and PurrLowerVehicle.SAID.has(field):
 			return true
-		if BASES[base] != "" and field in ["linear_velocity", "angular_velocity", "velocity", "collision_layer", "collision_mask", "rewind"]:
+		if BASES[base] != "" and field in ["linear_velocity", "angular_velocity", "velocity", "collision_layer", "collision_mask", "monitoring", "rewind"]:
 			return true
 		var kind := "local_fields" if field.begins_with("_") else "fields"
 		var owner := declaring(cls, kind, field)

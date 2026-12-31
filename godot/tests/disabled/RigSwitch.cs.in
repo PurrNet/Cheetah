@@ -12,6 +12,7 @@ public partial class RigSwitch : SimulatedIdentity
     [Export] public RigDozer Dozer;
     [Export] public RigDoor Door;
     [Export] public RigidBody3D Ball;
+    [Export] public RigTrap Trap;
     [Export] public RayCast3D Eye;
     [Export] public RayCast3D Watch;
     [Export] public PackedScene Guard;
@@ -22,11 +23,24 @@ public partial class RigSwitch : SimulatedIdentity
     public bool Could;
     public bool CouldAfter = true;
     public bool EyeSees, WatchSees;
+    public bool TrapWas = true, TrapIs;
 
     [Simulate]
     void Step()
     {
         Ticks++;
+        if (Ticks == 30)
+        {
+            TrapWas = Trap.Monitoring;
+            Trap.Monitoring = true;
+            TrapIs = Trap.Monitoring;
+        }
+        if (Ticks == 60)
+            Trap.SetDeferred("monitoring", false);
+        if (Ticks == 70)
+            Trap.SetCollisionMaskValue(2, true);
+        if (Ticks == 90)
+            Trap.Monitoring = !Trap.Monitoring;
         EyeSees = Eye.IsColliding();
         WatchSees = Watch.IsColliding();
         if (Ticks == 30)
