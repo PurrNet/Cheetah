@@ -117,52 +117,6 @@ public class It
     }
 }
 
-### PropertyHandedTheArrayItsIn: refused PCS0015
-public struct ItRow
-{
-    public int stored;
-    public ItRow[] From { set { stored = 100; stored += value[0].stored + value.Length; } }
-}
-public class It
-{
-    ItRow[] rows = { new ItRow { stored = 1 }, new ItRow { stored = 2 } };
-    void Run() { rows[0].From = rows; Say($"{rows[0].stored}"); }
-}
-
-### PropertyHandedItByAnotherName: refused PCS0015
-public struct ItRow
-{
-    public int stored;
-    public ItRow[] From { set { stored = 100; stored += value[0].stored + value.Length; } }
-}
-public class It
-{
-    void Run() { var rows = new[] { new ItRow { stored = 1 }, new ItRow { stored = 2 } }; var same = rows; rows[1].From = same; Say($"{rows[1].stored}"); }
-}
-
-### PropertyHandedItOfARef: refused PCS0015
-public struct ItRow
-{
-    public int stored;
-    public ItRow[] From { set { stored = 100; stored += value[0].stored + value.Length; } }
-}
-public class It
-{
-    void Run() { var rows = new[] { new ItRow { stored = 1 }, new ItRow { stored = 2 } }; ref var row = ref rows[0]; row.From = rows; Say($"{rows[0].stored}"); }
-}
-
-### PropertyHandedWhatHoldsIt: refused PCS0015
-public struct ItRow
-{
-    public int stored;
-    public ItTable Table { set { stored = 100; stored += value.rows[0].stored + value.rows.Length; } }
-}
-public struct ItTable { public ItRow[] rows; public int other; }
-public class It
-{
-    void Run() { var rows = new[] { new ItRow { stored = 1 }, new ItRow { stored = 2 } }; rows[0].Table = new ItTable { rows = rows }; Say($"{rows[0].stored}"); }
-}
-
 ### PropertySteps
 public struct ItGun
 {

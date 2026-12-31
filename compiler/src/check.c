@@ -17302,6 +17302,38 @@ static void share_property_place(expr *e)
     for (int i = 0; i < e->args.count; i++) share_property_place(e->args.items[i]);
 }
 
+// Whether a value of `t` can have a list, an array or a map of `item`s in it, or be one
+static bool holds_items(const type t, const type item, const resource_outer *outer)
+{
+    const bool items = t.kind == TY_LIST || t.kind == TY_ARRAY || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID;
+    if (!items && t.kind != TY_STRUCT && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
+    for (const resource_outer *p = outer; p; p = p->previous) if (p->type == t.decl) return false;
+    const resource_outer here = {t.decl, outer};
+    for (int i = 0; i < t.decl->fields.count; i++) {
+        const type part = t.decl->fields.items[i].type;
+        if ((items && same_type(part, item)) || holds_items(part, item, &here)) return true;
+    }
+    return false;
+}
+
+// A property of a list's element whose value can be the list itself: `rows[0].from = rows;`. In the languages the front ends
+// lower, the value is that very list, and shows what the setter changes. Here it's a copy from before, as Purr's values are,
+// and nothing would say so. An array's element, which a setter was always handed where it is, isn't asked.
+static bool handed_its_own(const expr *target, const type value)
+{
+    bool slot = false, own = false;
+    for (const expr *e = target->object; through_element(e); e = e->object) {
+        if (e->kind != E_INDEX) continue;
+        slot = slot || e->object->type.kind != TY_ARRAY;
+        own = own || holds_items(value, e->type, NULL);
+    }
+    if (!slot || !own || diag_host_of(target->at) == DIAG_HOST_PURR) return false;
+    diag_error_rule(target->at, "'" STR_FMT "' can't be set on this element where it is: what it's given may be the very list "
+                    "the element is in, and it would get that as it was before", STR_ARG(target->property->name));
+    diag_note("give it only what it needs of the list, or set it on a copy of the element and put that back");
+    return true;
+}
+
 static void check_assign(checker *c, const stmt *s)
 {
     // What an assignment writes through isn't read by it: the x of `x = 1`, `x.y += 2` and `x[i]++`
@@ -17345,7 +17377,7 @@ static void check_assign(checker *c, const stmt *s)
         set->object = s->target->object;
         // rows[i].half = v: the setter is handed the element's slot, or none past the end, which it does nothing for
         if (through_element(set->object)) {
-            if (!element_in_place(c, set->object)) return;
+            if (!element_in_place(c, set->object) || handed_its_own(s->target, target)) return;
             if (c->parallel && !check_step_write(c, s->target, NULL)) return; // As a field of it: a step writes its element whole
             c->prog->property_slots = true;
         }

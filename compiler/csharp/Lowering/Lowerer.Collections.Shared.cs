@@ -387,11 +387,8 @@ namespace PurrNet.Cheetah.CSharp
         // The stores of a body whose two places C# would have share a list, where code after it can tell.
         void SharedStores(SyntaxNode body)
         {
-            SetsOfItself(body); // (Lowerer.Collections.Itself.cs)
             foreach (var (value, store, into, at, least) in SharedStored(body).ToList())
             {
-                if (setItself.Count > 0 && store.AncestorsAndSelf().Any(setItself.Contains))
-                    continue;
                 var place = Strip(value);
                 bool whole = least == 0 && IsLastingPlace(place);
                 if (whole && SharedPlace(body, value, store, into, at))

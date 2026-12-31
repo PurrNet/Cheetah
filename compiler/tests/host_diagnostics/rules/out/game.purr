@@ -48,4 +48,19 @@ system Gun_Shoot(Gun gun, mut World world)
     var made = Spawn(gun.puck, Transform { localPosition = float3.zero }, ifPresent: Ball { x = 1 });
 }
 
+struct Row
+{
+    int stored;
+    int Worth { set { stored = value; } }
+    List<Row> From { set { stored = 100 + value[0].stored; } }
+}
+
+system Rack_Swap(mut Ball ball)
+{
+    mut List<Row> rows = [Row { stored = 1 }];
+    rows[0].Worth = 3;
+    rows[0].From = rows;
+    ball.x = rows[0].stored;
+}
+
 scene Main { }

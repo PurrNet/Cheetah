@@ -727,7 +727,7 @@ namespace PurrNet.Cheetah.CSharp
         // `a.items = b.items;`: C# makes two places share one list. Purr copies; so it's refused, with the copy as the fix.
         void SharesCollection(AssignmentExpressionSyntax assignment)
         {
-            if (!assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) || setItself.Contains(assignment))
+            if (!assignment.IsKind(SyntaxKind.SimpleAssignmentExpression))
                 return;
             var type = model.GetTypeInfo(assignment.Right).Type;
             // `pick = c ? xs : ys;` changed after (Lowerer.Collections.Methods.cs)
