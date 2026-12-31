@@ -85,7 +85,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (!dataWritten.Add(symbol))
                 return;
-            var parts = PartsOf(symbol);
+            var parts = DeclarationsInOrder(symbol);
             var outer = model;
             model = ModelOf((syntax = parts[0]).SyntaxTree);
             // (what a struct in parts does is written once code names it: Lowerer.Parts.cs)
@@ -145,7 +145,7 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var member in members.ToList())
                 {
                     var its = ModelOf(member.SyntaxTree).GetDeclaredSymbol(member);
-                    if (its is IMethodSymbol method && (IsAskedOfInput(method, kind) || IsObjectOverride(method)) || IsOnDemand(its) && queued.Contains(its))
+                    if (its is IMethodSymbol method && (IsAskedByName(method, kind) || IsObjectOverride(method)) || IsOnDemand(its) && queued.Contains(its))
                         continue;
                     members.Remove(member);
                     if (IsOnDemand(its))
@@ -397,10 +397,10 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             Begin(syntax, "method");
+            if (IsHalf(symbol))
+                HalfRefused(symbol);
             if (IsAskedOfInput(symbol, kind))
             {
-                if (IsHalf(symbol))
-                    HalfRefused(symbol);
                 Line(1, symbol.Name + "(" + ScreenSampled(owner, symbol, SampledDevices(symbol, Parameters(symbol.Parameters, syntax))) + ")");
                 int body = output.Length;
                 Body(syntax, 1);

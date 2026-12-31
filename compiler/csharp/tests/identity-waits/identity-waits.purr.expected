@@ -97,10 +97,14 @@ component Reader
     int wentOnAgain;
     int wentOnPast;
     int wentOnLast;
+    int wentOnOther;
+    int wentOnEither;
+    int wentOnBeats;
+    Entity<Reader> other;
 }
 
 [Tick]
-system Reader_OnTick(mut Reader reader)
+system Reader_OnTick(mut Reader reader, World world)
 {
     reader.age += 1;
     if (reader.age == 2) Reader_Waits();
@@ -275,7 +279,7 @@ async void Names_Either() given (mut Names names, Entity self)
     Names_Say(4);
 }
 
-async void Reader_Waits() given (mut Reader reader)
+async void Reader_Waits() given (mut Reader reader, World world, Entity self)
 {
     {
         mut bool waited = false;
@@ -321,6 +325,31 @@ async void Reader_Waits() given (mut Reader reader)
         if (!waited) await Wait.Ticks(1);
     }
     reader.wentOnLast = reader.age;
+    {
+        mut bool waited = false;
+        while (true)
+        {
+            if (world.Get<Reader>((UnityKept(Reader_Other(), out var reader2) && world.Has<Reader>(reader2) ? reader2 : Entity<Reader>(self))).age > reader.wentOnLast + 1 && !((UnityKept(Reader_Other(), out var reader3) && world.Has<Reader>(reader3) && world.Get<Reader>(reader3).age > 0))) break;
+            waited = true;
+            await Wait.Ticks(1);
+        }
+        if (!waited) await Wait.Ticks(1);
+    }
+    reader.wentOnOther = reader.age;
+    {
+        mut bool waited = false;
+        while (true)
+        {
+            if (ValueNamed(Reader_Past(), out int value) && (value == 2 || value == 3)) break;
+            waited = true;
+            await Wait.Ticks(1);
+        }
+        if (!waited) await Wait.Ticks(1);
+    }
+    reader.wentOnEither = reader.age;
+    await Wait.Seconds(0.1);
+    await Wait.Seconds(0.2);
+    reader.wentOnBeats = reader.age;
 }
 
 async void Rounds_Nothing() given (Rounds rounds)
@@ -591,6 +620,16 @@ bool Reader_Ready(out int left) given (mut Reader reader)
     return left <= 0;
 }
 
+Entity<Reader> Reader_Other() given (Reader reader)
+{
+    return reader.other;
+}
+
+int Reader_Past() given (Reader reader)
+{
+    return reader.age - reader.wentOnOther;
+}
+
 [Coroutine]
 async void Rounds_NothingInside() given (Rounds rounds)
 {
@@ -615,6 +654,13 @@ void Alls_StopAllCoroutines(mut Alls of)
 async void Names_EitherByName()
 {
     await Names_Either();
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
 }
 
 // `x is int k` of a plain value, which always is one: `k` is what it was there.

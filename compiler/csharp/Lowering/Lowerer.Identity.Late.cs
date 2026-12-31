@@ -43,7 +43,7 @@ namespace PurrNet.Cheetah.CSharp
             var names = new List<string>();
             if (identitiesRefused.Contains(target))
                 return names;
-            foreach (var m in target.GetMembers().OfType<IMethodSymbol>())
+            foreach (var m in MembersInOrder(target).OfType<IMethodSymbol>())
             {
                 if (m.IsStatic || !Has(m, "Simulate") || Entries.Count(k => Has(m, k)) != 1)
                     continue;

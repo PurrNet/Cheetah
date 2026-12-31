@@ -340,7 +340,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             }
             var bindings = new List<string>();
-            foreach (var field in row.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsImplicitlyDeclared))
+            foreach (var field in MembersInOrder(row).OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsImplicitlyDeclared))
             {
                 if (IsPurr(field.Type, "Entity") || IsPurr(field.Type, "LocalEntity"))
                 {

@@ -193,3 +193,80 @@ public class It
         Say($"{asked}");
     }
 }
+
+### InPartsElsewhere
+public partial struct ItPrice : IComparable<ItPrice> { public int gold; }
+public partial struct ItPrice
+{
+    public int Worth => gold * 10;
+    public bool Over(ItPrice other) => Worth > other.Worth;
+    public int CompareTo(ItPrice other) => gold.CompareTo(other.gold);
+    public static ItPrice Of(int gold) => new ItPrice { gold = gold };
+    public static bool operator <(ItPrice a, ItPrice b) => a.gold < b.gold;
+    public static bool operator >(ItPrice a, ItPrice b) => a.gold > b.gold;
+}
+public static class ItPrices
+{
+    public static int Highest => new ItPrice { gold = 9 }.Worth;
+    public static T Best<T>(List<T> all) where T : IComparable<T>
+    {
+        var best = all[0];
+        foreach (var one in all) if (one.CompareTo(best) > 0) best = one;
+        return best;
+    }
+}
+public class ItDearest : IComparer<ItPrice> { public int Compare(ItPrice a, ItPrice b) => a.Over(b) ? -1 : b.Over(a) ? 1 : 0; }
+public abstract class ItWare : object { public int count = 1; }
+public class ItBlade : ItWare { public int worth = new ItPrice { gold = 3 }.Worth; }
+public class ItShield : ItWare { public int size = 2; }
+public class It
+{
+    void Run()
+    {
+        var all = new List<ItPrice> { ItPrice.Of(4), ItPrice.Of(7), ItPrice.Of(2) };
+        Say($"{ItPrices.Highest} {ItPrices.Best(all).gold}");
+        all.Sort(new ItDearest());
+        ItWare ware = new ItBlade();
+        if (ware is ItBlade) Say($"{all[0].gold} {all[2].gold} {((ItBlade)ware).worth}");
+    }
+}
+
+### NoBodySteps
+public struct ItBlow { public int hurt; public bool last; }
+public class It
+{
+    int hp = 3, asked;
+    partial void Hurt(ItBlow blow);
+    partial void Died(bool died);
+    partial void Counted(int n);
+    partial void Seen(int a, int b);
+    int Next() { asked++; return asked; }
+    (int, int) Two() => (Next(), hp);
+    void Hit(int by)
+    {
+        hp -= by;
+        bool died = false;
+        if (hp <= 0) died = true;
+        Died(died);
+        var blow = new ItBlow();
+        blow.hurt = by;
+        blow.last = hp <= 0;
+        Hurt(blow);
+        int n = 0;
+        for (int i = 0; i < hp; i++) n++;
+        Counted(n);
+        int left;
+        left = hp - 1;
+        if (left > 0) Counted(left);
+        var (a, b) = Two();
+        Seen(a, b);
+        int at = 0;
+        foreach (int x in new List<int> { 4, 5 }) { Seen(at, x); at++; }
+    }
+    void Run()
+    {
+        Hit(1);
+        for (Counted(Next()); asked < 3; asked++) hp += 10;
+        Say($"{hp} {asked}");
+    }
+}

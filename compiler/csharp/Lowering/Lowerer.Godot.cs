@@ -336,11 +336,13 @@ namespace PurrNet.Cheetah.CSharp
         {
             foreach (var tree in GameTrees(forces.Name))
             {
+                if (tree.All<LiteralExpressionSyntax>().Any(text => text.Token.ValueText == forces.Name)) // `body.Call("_IntegrateForces", state)`
+                    return true;
                 var m = ModelOf(tree);
                 foreach (var name in m.Named(forces.Name))
                 {
                     var named = Definition(m.GetSymbolInfo(name).Symbol);
-                    bool runs = !(named is IMethodSymbol); // `MethodName._IntegrateForces`, any body's
+                    bool runs = !(named is IMethodSymbol { ContainingType.TypeKind: TypeKind.Class }); // `MethodName._IntegrateForces`, or an interface's: any body's
                     if (name.Parent is MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax })
                         runs = Same(named, forces) && !(name.FirstAncestorOrSelf<MethodDeclarationSyntax>() is MethodDeclarationSyntax by && by.Identifier.ValueText == forces.Name
                             && m.GetDeclaredSymbol(by) is IMethodSymbol from && !ForcesMayRun(from));

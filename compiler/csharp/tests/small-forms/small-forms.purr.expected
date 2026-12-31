@@ -552,6 +552,11 @@ struct Purse
         }
     }
 
+    Purse Interpolate(Purse from, Purse to, float t)
+    {
+        return t < 0.5 ? from : to;
+    }
+
     mut void Count()
     {
         paid += 1;

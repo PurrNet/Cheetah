@@ -70,6 +70,12 @@ PURR_TEST(identity_waits_a_test_that_declares_a_name_is_asked_as_often)
     PURR_CHECK(at_once.wentOnPast == 7 && at_once.wentOnLast == 9); // `is int past`, `is var now`: each two ticks on
     const Reader later = purr_get_Reader(&world, in_slot(READER + 1)); // In 2, 3, 4 and 5; then in 5, 6, 7 and 8
     PURR_CHECK(later.wentOn == 5 && later.wentOnAgain == 8 && later.asked == 4 + 4);
+    // A test that needs a name in the match (`(Other() ?? this).age`, `Past() is 2 or 3`): each two ticks on. Then the waits
+    // it keeps in fields, a tick and two
+    ticks(20 - TICKS);
+    const Reader first = purr_get_Reader(&world, in_slot(READER)), second = purr_get_Reader(&world, in_slot(READER + 1));
+    PURR_CHECK(first.wentOnOther == 11 && first.wentOnEither == 13 && first.wentOnBeats == 13 + 1 + 2);
+    PURR_CHECK(second.wentOnOther == 14 && second.wentOnEither == 16 && second.wentOnBeats == 16 + 1 + 2);
     purr_world_free(&world);
 }
 

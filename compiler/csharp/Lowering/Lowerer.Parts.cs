@@ -16,7 +16,7 @@ namespace PurrNet.Cheetah.CSharp
     {
         static bool InParts(INamedTypeSymbol type) => type.DeclaringSyntaxReferences.Length > 1;
 
-        List<TypeDeclarationSyntax> PartsOf(INamedTypeSymbol type) =>
+        List<TypeDeclarationSyntax> DeclarationsInOrder(INamedTypeSymbol type) =>
             type.DeclaringSyntaxReferences.OrderBy(part => PlaceOf(part.SyntaxTree)).ThenBy(part => part.Span.Start).Select(part => part.GetSyntax()).OfType<TypeDeclarationSyntax>().ToList();
 
         IEnumerable<ISymbol> MembersInOrder(INamedTypeSymbol type) =>
@@ -51,7 +51,7 @@ namespace PurrNet.Cheetah.CSharp
             member?.ContainingType is INamedTypeSymbol { TypeKind: TypeKind.Struct } type && InParts(type) && !IsGenerated(type)
             && (member is IPropertySymbol { IsStatic: false, IsIndexer: false } property ? !IsAutoProperty(property)
                 : member is IMethodSymbol method && !IsBodiless(method) && (method.MethodKind == MethodKind.UserDefinedOperator
-                    || method.MethodKind == MethodKind.Ordinary && !method.IsStatic && !IsObjectOverride(method) && !IsAskedOfInput(method, Kind(type))));
+                    || method.MethodKind == MethodKind.Ordinary && !method.IsStatic && !IsObjectOverride(method) && !IsAskedByName(method, Kind(type))));
 
         // The other of two operators that go together, in C# as in Purr: `>` beside `<`
         static IMethodSymbol PairOf(IMethodSymbol method)
@@ -75,14 +75,28 @@ namespace PurrNet.Cheetah.CSharp
             kind == "input" && (method.Name == "Sample" || method.Name == "Sanitize" || method.Name == "Extrapolate"
                 || method.Name == "Predict" && method.ReturnsVoid && method.Parameters.Length == 0); // Its old name, which purrc refuses with the new one
 
+        // ...and what it asks of any type, though no line of the game's names it: how a view blends two ticks' values is purrc's to find
+        static bool IsAskedByName(IMethodSymbol method, string kind) =>
+            IsAskedOfInput(method, kind) || method.Name == "Interpolate" && !method.IsStatic && kind is "struct" or "component";
+
         // Asks for what `code` names of the structs in parts
         void ReachParts(SyntaxNode code)
         {
             if (!AnyInParts())
                 return;
             foreach (var named in code.DescendantNodesAndSelf().OfType<ExpressionSyntax>())
-                if (Definition(model.GetSymbolInfo(named).Symbol) is ISymbol member && IsOnDemand(member) && !InViewLambda(named, model))
+            {
+                var symbol = model.GetSymbolInfo(named).Symbol;
+                if (symbol == null || InViewLambda(named, model))
+                    continue;
+                if (Definition(symbol) is ISymbol member && IsOnDemand(member))
                     Reach(member);
+                // `Best(prices)`, of a `T Best<T>(List<T> all) where T : IComparable<T>`: Purr compares by `<`
+                if (symbol is IMethodSymbol { IsGenericMethod: true } generic)
+                    foreach (var less in generic.TypeParameters.Zip(generic.TypeArguments, (asks, given) => asks.ConstraintTypes.Length == 0 ? null : given.OriginalDefinition as INamedTypeSymbol)
+                        .Where(given => given != null).SelectMany(given => given.GetMembers(WellKnownMemberNames.LessThanOperatorName)).Where(IsOnDemand))
+                        Reach(less);
+            }
         }
 
         bool? anyInParts;
@@ -99,9 +113,9 @@ namespace PurrNet.Cheetah.CSharp
         void HalfRefused(IMethodSymbol method) =>
             Report(method.Locations[0], "PCS0200", $"Simulated code can't use `{method.Name}`, which is a `partial` method. Write it in one place, without `partial`.");
 
-        // Whether a struct is written without `method`: a partial one, but for what the match asks of an input
+        // Whether a struct is written without `method`: a partial one, but for what the match asks of it by its name
         bool IsPartial(MethodDeclarationSyntax method, string kind) =>
-            method.Modifiers.Any(SyntaxKind.PartialKeyword) && !IsAskedOfInput((IMethodSymbol)ModelOf(method.SyntaxTree).GetDeclaredSymbol(method), kind);
+            method.Modifiers.Any(SyntaxKind.PartialKeyword) && !IsAskedByName((IMethodSymbol)ModelOf(method.SyntaxTree).GetDeclaredSymbol(method), kind);
 
         // One that has no body in any part
         static bool IsBodiless(IMethodSymbol method) =>
@@ -140,6 +154,28 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         bool IsLeftOut(ExpressionSyntax call) => CallsLeftOut().Contains(call);
+
+        // The locals that only such a call reads, though other lines set them: `died` in `bool died = false; if (hp <= 0) died =
+        // true; Killed(died);`. A line still has to read them, or purrc says that they're never used
+        IEnumerable<IdentifierNameSyntax> OnlyReadBy(ExpressionSyntax call) =>
+            call.Under<IdentifierNameSyntax>().Where(name => model.GetSymbolInfo(name).Symbol is ILocalSymbol { IsConst: false } local && (!NeverNamed(local) || IsTakenApart(local)) && !IsReadElsewhere(local))
+                .GroupBy(name => name.Identifier.ValueText).Select(same => same.First());
+
+        bool IsReadElsewhere(ILocalSymbol local) =>
+            ScopeOf(local).Under<IdentifierNameSyntax>().Any(name => name.Identifier.ValueText == local.Name && Same(model.GetSymbolInfo(name).Symbol, local) && !InCallLeftOut(name) && !IsOnlySet(name));
+
+        // `died = true;`, `info.amount = n;`, `at++;`
+        static bool IsOnlySet(ExpressionSyntax place)
+        {
+            while (place.Parent is MemberAccessExpressionSyntax of && of.Expression == place)
+                place = of;
+            return place.Parent is AssignmentExpressionSyntax set && set.Left == place && set.Parent is ExpressionStatementSyntax
+                || place.Parent is PostfixUnaryExpressionSyntax or PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PreIncrementExpression or (int)SyntaxKind.PreDecrementExpression } && place.Parent.Parent is ExpressionStatementSyntax or ForStatementSyntax;
+        }
+
+        // `var (a, b) = Two();`, which gives each a line of its own, also one that nothing else names
+        static bool IsTakenApart(ILocalSymbol local) =>
+            local.DeclaringSyntaxReferences[0].GetSyntax() is SingleVariableDesignationSyntax { Parent: ParenthesizedVariableDesignationSyntax or DeclarationExpressionSyntax { Parent: ArgumentSyntax { Parent: TupleExpressionSyntax } } };
 
         // Whether a name is only there for such a call
         bool InCallLeftOut(SyntaxNode name) => CallsLeftOut().Count > 0 && name.Ancestors().Any(CallsLeftOut().Contains);

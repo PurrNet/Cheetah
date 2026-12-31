@@ -36,6 +36,9 @@ public partial struct Half
 
     public partial void Fold(int times); // expect: PCS0200
     public partial void Fold(int times) => size /= times;
+
+    public partial Half Interpolate(Half from, Half to, float t); // expect: PCS0200
+    public partial Half Interpolate(Half from, Half to, float t) => to;
 }
 
 // Of a struct's other part, what the match calls is held to what a match can do, and the rest is plain C#'s

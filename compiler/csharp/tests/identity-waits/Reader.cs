@@ -2,10 +2,11 @@ using System.Collections;
 using PurrNet.Cheetah;
 using UnityEngine;
 
-// A test that declares names of its own is asked as any other is (Asker)
-public class Reader : SimulatedIdentity
+// A test that declares names of its own is asked as any other is (Asker), and so is one that needs a name in the match
+public partial class Reader : SimulatedIdentity
 {
-    public int age, readyAt, asked, wentOn, wentOnAgain, wentOnPast, wentOnLast;
+    public int age, readyAt, asked, wentOn, wentOnAgain, wentOnPast, wentOnLast, wentOnOther, wentOnEither, wentOnBeats;
+    public Reader other;
 
     [Simulate] public void OnTick()
     {
@@ -20,6 +21,9 @@ public class Reader : SimulatedIdentity
         return left <= 0;
     }
 
+    Reader Other() => other;
+    int Past() => age - wentOnOther;
+
     IEnumerator Waits()
     {
         yield return new WaitUntil(() => Ready(out int left) && left <= 0);
@@ -30,5 +34,12 @@ public class Reader : SimulatedIdentity
         wentOnPast = age;
         yield return new WaitWhile(() => age is var now && now < wentOnPast + 2);
         wentOnLast = age;
+        yield return new WaitUntil(() => (Other() ?? this).age > wentOnLast + 1 && !(Other()?.age > 0)); // expect: PCS0938
+        wentOnOther = age;
+        yield return new WaitUntil(() => Past() is 2 or 3);
+        wentOnEither = age;
+        yield return beat;
+        yield return Beats.Long;
+        wentOnBeats = age;
     }
 }

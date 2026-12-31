@@ -728,6 +728,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (value == null)
                         continue;
                     model = ModelOf(syntax);
+                    ReachParts(value);
                     sets.Add(new KeyValuePair<string, string>(member.Name, Expression(value)));
                 }
             }

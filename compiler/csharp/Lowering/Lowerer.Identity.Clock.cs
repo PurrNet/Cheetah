@@ -210,9 +210,9 @@ namespace PurrNet.Cheetah.CSharp
                         if (type.Name == "WaitWhile")
                             condition = Strip(test) is IdentifierNameSyntax || Strip(test) is MemberAccessExpressionSyntax || Strip(test) is InvocationExpressionSyntax ? "!" + condition : "!(" + condition + ")";
                         string stopped = StoppedCheck();
-                        // (a name the test declares, `Ready(out int left)` or `Next() is int k`, can be declared once: so the test is
-                        // written once)
-                        if (test.Under<SingleVariableDesignationSyntax>().Any())
+                        // (a name the test declares, the game's as in `Ready(out int left)` or one that `Other()?.hp > 3` needs here, can
+                        // be declared once: so the test is written once)
+                        if (condition.Contains("out "))
                         {
                             string waited = FreshLocal(y, "waited");
                             var once = new List<string> { "{", "    mut bool " + waited + " = false;", "    while (true)", "    {", "        if (" + condition + ") break;", "        " + waited + " = true;", "        " + OneTick };
@@ -296,7 +296,19 @@ namespace PurrNet.Cheetah.CSharp
 
         // `new WaitForSeconds(t)`: the match's seconds, as whole ticks, which follow the match's time scale. A tick at
         // least, whatever the number, as Unity waits a frame at least: `Wait.Seconds` does
-        List<string> Seconds(ExpressionSyntax seconds) => new List<string> { "await Wait.Seconds(" + Expression(seconds) + ");" };
+        List<string> Seconds(ExpressionSyntax seconds)
+        {
+            var outer = model;
+            model = ModelOf(seconds.SyntaxTree); // (a field's wait can be made in another file)
+            try
+            {
+                return new List<string> { "await Wait.Seconds(" + Expression(seconds) + ");" };
+            }
+            finally
+            {
+                model = outer;
+            }
+        }
 
         // A name nothing the code can name has: `wanted`, with a number where that's taken.
         string FreshLocal(SyntaxNode at, string wanted)

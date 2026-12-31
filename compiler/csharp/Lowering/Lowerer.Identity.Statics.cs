@@ -666,6 +666,7 @@ namespace PurrNet.Cheetah.CSharp
                 code.Model = model;
             try
             {
+                ReachParts(value);
                 string text = Expression(value);
                 // Inlining drops the property's declared type: without this, `X / 2` with `static float X => 9` divides ints
                 if (AsNumber(text, value, property.Type) is string number)

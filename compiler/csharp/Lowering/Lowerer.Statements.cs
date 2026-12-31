@@ -19,7 +19,11 @@ namespace PurrNet.Cheetah.CSharp
         {
             From(s);
             if (s is ExpressionStatementSyntax left && IsLeftOut(left.Expression)) // (Lowerer.Parts.cs)
+            {
+                foreach (var local in OnlyReadBy(left.Expression))
+                    Line(depth, "_ = " + Expression(local) + ";");
                 return;
+            }
             // A line of a scene that is being made, in a branch of one line (Godot.Nodes)
             if (GodotSpawnLine(s, depth))
                 return;
@@ -143,7 +147,7 @@ namespace PurrNet.Cheetah.CSharp
                     // or the condition (`i-- > 0`)
                     bool changed = f.Declaration != null && model.GetDeclaredSymbol(f.Declaration.Variables[0]) is ILocalSymbol stepped
                         && (AssignedIn(f.Statement, stepped, model) || f.Condition != null && AssignedIn(f.Condition, stepped, model));
-                    string init = f.Declaration != null ? Declaration(f.Declaration, allowMut: changed) : string.Join(", ", f.Initializers.Select(Expression));
+                    string init = f.Declaration != null ? Declaration(f.Declaration, allowMut: changed) : string.Join(", ", f.Initializers.Where(start => !IsLeftOut(start)).Select(Expression));
                     Embedded("for (" + init + "; " + (f.Condition != null ? Condition(f.Condition) : "") + "; " + string.Join(", ", f.Incrementors.Where(step => !IsLeftOut(step)).Select(Expression)) + ")", f.Statement, depth);
                     break;
                 // `foreach (Touch touch in Input.touches)`: a loop that counts the fingers (Identity.Touch)
