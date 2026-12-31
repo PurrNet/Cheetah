@@ -1356,6 +1356,7 @@ static void gen_task_touch(gen *g);
 static bool far_reads(const gen *g);
 static bool far_singleton(const gen *g, const decl *d);
 static bool draw_rows_only(const gen *g);
+static bool draw_rows_direct(const gen *g);
 
 // Whether a game's clients predict only what's near their player
 // (settings { predictionRange = 40; }, predict_far_codegen.inc)
@@ -16638,19 +16639,24 @@ static void gen_correct_comp_walk(gen *g, const decl *d, const int i, const bool
                      "                const uint16_t *idx = NULL;\n"
                      "                uint32_t lim = n;\n",
                   n, n);
-        sb_printf(o, "                if (tags_a && same_ent && (no_snaps || a->rows.count == 0u)%s) {\n"
-                     "                    if (plan_id >= 0) {\n"
-                     "                        const purr_rows_chunk *const rc_a = purr_rows_cache_find(after->purr_rows_cache, (uint32_t)plan_id, arch, ta, cols, ch, (const purr_rows_filter[]){{far_col, 0u}}, 1u);\n"
-                     "                        const purr_rows_chunk *const rc_b = purr_rows_cache_find(before->purr_rows_cache, (uint32_t)plan_id, arch, tb, cols, ch, (const purr_rows_filter[]){{far_col, 0u}}, 1u);\n"
-                     "                        if (rc_a && rc_b) {\n"
-                     "                            if (!rc_a->pass && !rc_b->pass) continue;\n"
-                     "                            if (rc_a->pass <= PURR_ROWS_CACHE_CAP && rc_b->pass <= PURR_ROWS_CACHE_CAP && rc_a->pass + rc_b->pass <= 2048u) {\n"
-                     "                                lim = purr_near_union(rc_a->selected, rc_a->pass, rc_b->selected, rc_b->pass, purr_corr_buf);\n"
-                     "                                idx = purr_corr_buf;\n"
-                     "                            }\n"
-                     "                        }\n"
-                     "                    }\n"
-                     "                    if (!idx && n <= 2048u) {\n"
+        sb_printf(o, "                if (tags_a && same_ent && (no_snaps || a->rows.count == 0u)%s) {\n",
+                  comp_sparse(g, i) ? " && ta->pages[(size_t)ch * cols->count + comp_col - 1u] == tb->pages[(size_t)ch * cols->count + comp_col - 1u]" : "");
+        if (rows_cache_count(g)) {
+            sb_put(o, "                    if (plan_id >= 0) {\n"
+                      "                        const purr_rows_chunk *const rc_a = purr_rows_cache_find(after->purr_rows_cache, (uint32_t)plan_id, arch, ta, cols, ch, (const purr_rows_filter[]){{far_col, 0u}}, 1u);\n"
+                      "                        const purr_rows_chunk *const rc_b = purr_rows_cache_find(before->purr_rows_cache, (uint32_t)plan_id, arch, tb, cols, ch, (const purr_rows_filter[]){{far_col, 0u}}, 1u);\n"
+                      "                        if (rc_a && rc_b) {\n"
+                      "                            if (!rc_a->pass && !rc_b->pass) continue;\n"
+                      "                            if (rc_a->pass <= PURR_ROWS_CACHE_CAP && rc_b->pass <= PURR_ROWS_CACHE_CAP && rc_a->pass + rc_b->pass <= 2048u) {\n"
+                      "                                lim = purr_near_union(rc_a->selected, rc_a->pass, rc_b->selected, rc_b->pass, purr_corr_buf);\n"
+                      "                                idx = purr_corr_buf;\n"
+                      "                            }\n"
+                      "                        }\n"
+                      "                    }\n");
+        } else {
+            sb_put(o, "                    (void)plan_id;\n");
+        }
+        sb_printf(o, "                    if (!idx && n <= 2048u) {\n"
                      "                        const uint8_t *const tags_b = purr_table_column(tb, cols, ch, far_col);\n"
                      "                        const uint32_t m = tags_a == tags_b ? purr_bytes_select(tags_a, n, false, purr_corr_buf, 2048u)\n"
                      "                            : purr_bytes_either_zero(tags_a, tags_b, n, purr_corr_buf, 2048u);\n"
@@ -16662,7 +16668,6 @@ static void gen_correct_comp_walk(gen *g, const decl *d, const int i, const bool
                      "                    const uint32_t r = idx ? (uint32_t)idx[k] : k;\n"
                      "                    if (!whole && purr_row_gone(&ent[r])) continue;\n"
                      "                    if (fast_same && purr_correction_same_%s(c, arch, ch, r)) continue;\n",
-                  comp_sparse(g, i) ? " && ta->pages[(size_t)ch * cols->count + comp_col - 1u] == tb->pages[(size_t)ch * cols->count + comp_col - 1u]" : "",
                   n);
         gen_correct_entity_body(g, d, "                    ", rows, true);
         sb_put(o, "                }\n            }\n        }\n        }\n    }\n");
@@ -16881,15 +16886,24 @@ static void gen_correction_state(gen *g)
                          "            const purr_entity e = purr_attached_entity(a, &purr_columns_correction_%s, row);\n"
                          "            const purr_correction_%s *s = purr_attached_get(a, &purr_columns_correction_%s, row);\n"
                          "            const uint32_t at = w ? purr_entity_slot_hinted(&w->entities, e, s->slot) : UINT32_MAX;\n"
-                         "            const purr_entity_slot *is = at != UINT32_MAX ? purr_entity_slot_of(&w->entities, at) : NULL;\n"
-                         "            if (is && purr_has_%s_at(w, (purr_location){is->archetype, is->row})) {\n"
+                         "            const purr_entity_slot *is = at != UINT32_MAX ? purr_entity_slot_of(&w->entities, at) : NULL;\n",
+                      n, n, n, n, n);
+            if (draw_rows_direct(g)) {
+                sb_printf(o, "            if (purr_draw_split && verified && is && purr_has_purr_far_at(w, (purr_location){is->archetype, is->row})) {\n"
+                             "                const uint32_t vat = purr_entity_slot_hinted(&verified->entities, e, s->slot);\n"
+                             "                const purr_entity_slot *vis = vat != UINT32_MAX ? purr_entity_slot_of(&verified->entities, vat) : NULL;\n"
+                             "                if (vis && s->snaps == vis->snaps && purr_has_%s_at(verified, (purr_location){vis->archetype, vis->row})) { row++; continue; }\n"
+                             "                purr_attached_remove(a, &purr_columns_correction_%s, row);\n"
+                             "                continue;\n            }\n", n, n);
+            }
+            sb_printf(o, "            if (is && purr_has_%s_at(w, (purr_location){is->archetype, is->row})) {\n"
                          "                if (s->snaps == is->snaps) {\n"
                          "                    uint32_t **ids = &index[is->archetype];\n"
                          "                    if (!*ids) *ids = purr_error_index(purr_arch_table_c(w, is->archetype)->count * sizeof **ids);\n"
                          "                    (*ids)[is->row] = ++row;\n                    continue;\n                }\n"
                          "            } else if (verified && purr_has_%s(verified, e)) { row++; continue; }\n"
                          "            purr_attached_remove(a, &purr_columns_correction_%s, row);\n"
-                         "        }\n    }\n", n, n, n, n, n, n, n, n);
+                         "        }\n    }\n", n, n, n);
             continue;
         }
         // The rows are mostly in their entities' order: the row before's slot, less one, is where the next one's is
@@ -16971,7 +16985,7 @@ static void gen_correction_state(gen *g)
     }
     sb_put(o, "}\n\n");
     if (predicts_near(g) && !sharded(g)) {
-        sb_put(o, "#ifdef PURR_TEST_CORRECT_PARITY\n"
+        sb_put(o, "#if defined(PURR_TEST_CORRECT_PARITY) || defined(PURR_TEST_SAME_LIVE)\n"
                   "void purr_test_local_correct_slow(purr_local *l, const purr_view_correction *c)\n{\n"
                   "    if (!c || c->reset || !c->before || !c->after) { purr_corrections_reset(l); return; }\n"
                   "    const purr_world *before = c->before, *after = c->after;\n"
@@ -26473,7 +26487,7 @@ static void gen_row_copies(gen *g, const decl *sys, const int a, const char *pad
                           param_blends(p) ? "purr_prev, purr_alpha" : "NULL, 1.0f");
                 if (g->row_shared) sb_printf(o, "%s, (purr_c << purr_cols->shift)", g->row_shared);
                 else sb_printf(o, "%du, (purr_c << %d)", a, arch_shift(g, a));
-                sb_printf(o, " + purr_i}, %s, &purr_v%d, %s);\n", draw_rows_only(g) && !arch_local(g, a) ? "&purr_draw_at" : "NULL", i, some.data);
+                sb_printf(o, " + purr_i}, %s, &purr_v%d, %s);\n", draw_rows_only(g) && !draw_rows_direct(g) && !arch_local(g, a) ? "&purr_draw_at" : "NULL", i, some.data);
             } else if (param_blends(p)) {
                 sb_printf(o, "%sif (purr_blend) { %s purr_p%d; purr_blend_some_%s(&purr_v%d, purr_prev_some_%s(purr_prev, purr_w, "
                              "purr_ent[purr_i], &purr_p%d, %s), purr_alpha, %s); }\n", pad, c, i, c, i, c, i, some.data, some.data);
@@ -30555,6 +30569,366 @@ static bool rows_batched(const gen *g, const decl *sys, const int a)
 // entities, or of a system's whose one Send fills a run of the queue: the
 // body called for each of them (its piece of them, `pieced`), with `clear`
 // after each. A view only changes the local world's lanes, which no snapshot
+// Direct hoisted loops for rows-only partial-prediction views (draw_rows_direct):
+// avoids copying `w` / running `purr_draw_members` on non-packet frames and hoists
+// chunk lane pointers for `w`, `verified`, `prev` and `verified_previous`.
+static void gen_view_direct_cols(gen *g, const decl *sys, const int a, const char *pad,
+                                 const char *tbl, const char *cond, const char *prefix, const bool blending_only)
+{
+    sb *o = &g->c;
+    const program *prog = g->prog;
+    const char *cols = arch_columns(g, a);
+    for (int c = 0; c < prog->components.count; c++) {
+        if (!arch_stores(g, a, c)) continue;
+        bool used = false;
+        lane_mask mask = {{0}};
+        bool all = false;
+        for (int i = 0; i < sys->params.count; i++) {
+            const param *p = &sys->params.items[i];
+            if (p->type.kind != TY_COMPONENT || p->type.decl->index != c || p->mode != PARAM_READ) continue;
+            if (blending_only && !param_blends(p)) continue;
+            used = true;
+            lane_mask read;
+            if (view_param_lanes(g, sys, i, &read)) {
+                for (int w = 0; w < LANE_MASK_WORDS; w++) mask.w[w] |= read.w[w];
+            } else {
+                all = true;
+            }
+        }
+        if (!used) continue;
+        const decl *d = prog->components.items[c];
+        const char *cn = type_cname(d);
+        const int lanes = comp_lanes(d);
+        const int first = arch_column(g, a, c);
+        sb_printf(o, "%sconst uint8_t *const %s_%s[%d] = {", pad, prefix, cn, lanes);
+        for (int k = 0; k < lanes; k++) {
+            if (k) sb_put(o, ", ");
+            if (!all && !lane_has(&mask, k)) {
+                sb_put(o, "NULL");
+            } else if (cond) {
+                sb_printf(o, "%s ? purr_table_column(%s, %s, purr_c, %du) : NULL", cond, tbl, cols, (unsigned)(first + k));
+            } else {
+                sb_printf(o, "purr_table_column(%s, %s, purr_c, %du)", tbl, cols, (unsigned)(first + k));
+            }
+        }
+        sb_put(o, "};\n");
+    }
+}
+
+static void gen_view_direct_row(gen *g, const decl *sys, const int a, const char *call, const char *clear,
+                                const char *pad, const bool from_verified, const bool same_arch)
+{
+    sb *o = &g->c;
+    const int shift = arch_shift(g, a);
+    const char *col = from_verified ? "purr_vcol" : "purr_col";
+    const char *pcol = from_verified ? "purr_vpcol" : "purr_pcol";
+    const char *blend_flag = from_verified ? "purr_vblend" : "purr_blend";
+    const char *phit = from_verified ? "purr_vp_hit" : "purr_p_hit";
+    const char *cur_w = from_verified ? "purr_far_verified" : "purr_w";
+    const char *prev_w = from_verified ? "purr_far_vprev" : "purr_prev";
+    const char *alpha = from_verified ? "purr_far_valpha" : "purr_alpha";
+    for (int i = 0; i < sys->params.count; i++) {
+        const param *p = &sys->params.items[i];
+        if (p->type.kind != TY_COMPONENT || p->mode != PARAM_READ) continue;
+        const decl *d = p->type.decl;
+        const char *cn = type_cname(d);
+        lane_mask read;
+        if (view_param_lanes(g, sys, i, &read)) {
+            sb some = {0};
+            lane_words_c(&some, &read, comp_lanes(d));
+            sb_printf(o, "%s%s purr_v%d;\n%spurr_gather_some_%s(&purr_v%d, %s_%s, purr_i, %s);\n",
+                      pad, cn, i, pad, cn, i, col, cn, some.data);
+            if (param_blends(p)) {
+                sb_printf(o, "%sif (%s) {\n"
+                             "%s    %s purr_p%d;\n"
+                             "%s    const %s *purr_pb%d;\n"
+                             "%s    if (%s) { purr_gather_some_%s(&purr_p%d, %s_%s, purr_i, %s); purr_pb%d = &purr_p%d; }\n"
+                             "%s    else purr_pb%d = purr_prev_some_%s(%s, %s, purr_ent[purr_i], &purr_p%d, %s);\n"
+                             "%s    purr_blend_some_%s(&purr_v%d, purr_pb%d, %s, %s);\n%s}\n",
+                          pad, blend_flag, pad, cn, i, pad, cn, i, pad, phit, cn, i, pcol, cn, some.data, i, i,
+                          pad, i, cn, prev_w, cur_w, i, some.data, pad, cn, i, i, alpha, some.data, pad);
+            }
+        } else {
+            sb_printf(o, "%s%s purr_v%d;\n%spurr_gather_%s(&purr_v%d, %s_%s, purr_i);\n",
+                      pad, cn, i, pad, cn, i, col, cn);
+            if (param_blends(p)) {
+                sb_printf(o, "%sif (%s) {\n"
+                             "%s    %s purr_p%d;\n"
+                             "%s    const %s *purr_pb%d;\n"
+                             "%s    if (%s) { purr_gather_%s(&purr_p%d, %s_%s, purr_i); purr_pb%d = &purr_p%d; }\n"
+                             "%s    else purr_pb%d = purr_prev_blended_%s(%s, %s, purr_ent[purr_i], &purr_p%d);\n"
+                             "%s    %s(&purr_v%d, purr_pb%d, %s);\n%s}\n",
+                          pad, blend_flag, pad, cn, i, pad, cn, i, pad, phit, cn, i, pcol, cn, i, i,
+                          pad, i, cn, prev_w, cur_w, i, pad, view_blender(d), i, i, alpha, pad);
+            }
+        }
+        if (decl_corrects(d)) {
+            if (!from_verified) {
+                sb_printf(o, "%spurr_correct_row_%s(purr_l, (purr_location){%du, (purr_c << %d) + purr_i}, &purr_v%d);\n",
+                          pad, cn, a, shift, i);
+            } else if (same_arch) {
+                sb_printf(o, "%sif (!purr_draw_split) purr_correct_row_%s(purr_l, (purr_location){%du, (purr_c << %d) + purr_i}, &purr_v%d);\n"
+                             "%selse purr_correct_view_%s(purr_l, purr_far_verified, purr_ent[purr_i], &purr_v%d);\n",
+                          pad, cn, a, shift, i, pad, cn, i);
+            } else {
+                sb_printf(o, "%spurr_correct_view_%s(purr_l, purr_far_verified, purr_ent[purr_i], &purr_v%d);\n",
+                          pad, cn, i);
+            }
+        }
+    }
+    sb_printf(o, "%s%s", pad, call);
+    gen_system_args(g, sys, a);
+    sb_printf(o, ");%s\n", clear);
+}
+
+static void gen_view_direct_beyond(gen *g, const int a, const char *pad, const char *tbl, const char *box,
+                                   const char *world, const char *var, const bool emit_cols)
+{
+    sb *o = &g->c;
+    const program *prog = g->prog;
+    int col_x = 0, dims = 0;
+    if (!prog->owned_prediction && far_pos_lanes_f32(g, a, &col_x, &dims)) {
+        if (emit_cols) {
+            sb_printf(o, "%sconst float *const purr_bx = purr_table_column(%s, %s, purr_c, %du);\n"
+                         "%sconst float *const purr_by = purr_table_column(%s, %s, purr_c, %du);\n",
+                      pad, tbl, arch_columns(g, a), (unsigned)col_x, pad, tbl, arch_columns(g, a), (unsigned)(col_x + 1));
+            if (dims >= 3) sb_printf(o, "%sconst float *const purr_bz = purr_table_column(%s, %s, purr_c, %du);\n",
+                                     pad, tbl, arch_columns(g, a), (unsigned)(col_x + 2));
+            return;
+        }
+        if (dims >= 3) {
+            sb_printf(o, "%sconst bool %s = %s.placed && !((double)purr_bx[purr_i] >= %s.lo[0] && (double)purr_bx[purr_i] <= %s.hi[0]"
+                         " && (double)purr_by[purr_i] >= %s.lo[1] && (double)purr_by[purr_i] <= %s.hi[1]"
+                         " && (double)purr_bz[purr_i] >= %s.lo[2] && (double)purr_bz[purr_i] <= %s.hi[2]);\n",
+                      pad, var, box, box, box, box, box, box, box);
+        } else {
+            sb_printf(o, "%sconst bool %s = %s.placed && !((double)purr_bx[purr_i] >= %s.lo[0] && (double)purr_bx[purr_i] <= %s.hi[0]"
+                         " && (double)purr_by[purr_i] >= %s.lo[1] && (double)purr_by[purr_i] <= %s.hi[1]);\n",
+                      pad, var, box, box, box, box, box);
+        }
+        return;
+    }
+    if (emit_cols) return;
+    if (prog->owned_prediction && !prog->hierarchy[0] && (!prog->owner || !arch_stores(g, a, prog->owner->index))) {
+        sb_printf(o, "%sconst bool %s = true;\n", pad, var);
+    } else {
+        sb_printf(o, "%sconst bool %s = purr_beyond(%s, purr_ent[purr_i], &%s);\n", pad, var, world, box);
+    }
+}
+
+static void gen_chunk(gen *g, const decl *sys, const int a, const char *call, const char *clear, const char *pad,
+                      const bool read_only, const bool pieced);
+
+static bool gen_view_draw_rows_direct(gen *g, const decl *sys, const char *call, const char *clear)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const int far = prog->predict_far->index;
+    bool any = false;
+    for (int a = 0; a < prog->archetypes.count; a++) any |= runs_on(g, sys, a);
+    if (!any) return false;
+    sb_put(o, "#ifdef PURR_TEST_DRAW_PARITY\n"
+              "    if (purr_test_draw_force_members) {\n");
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (!runs_on(g, sys, a)) continue;
+        sb_printf(o, "        {\n            const purr_table *purr_t = &purr_w->%s;\n"
+                     "            for (uint32_t purr_c = 0; purr_c < purr_t->chunks; purr_c++) {\n", arch_name(g, a));
+        gen_chunk(g, sys, a, call, clear, "                ", true, false);
+        sb_put(o, "            }\n        }\n");
+    }
+    sb_put(o, "        return;\n    }\n#endif\n"
+              "    const bool purr_split_far = purr_far_verified != NULL && purr_w != purr_far_verified;\n"
+              "    const bool purr_vblend = purr_far_vprev != NULL && purr_far_valpha < 1.0f;\n"
+              "    const bool purr_no_psnaps = !purr_w->entities.correction_marks && (!purr_prev || !purr_prev->entities.correction_marks);\n"
+              "    const bool purr_no_vsnaps = !purr_far_verified || (!purr_far_verified->entities.correction_marks && (!purr_far_vprev || !purr_far_vprev->entities.correction_marks));\n"
+              "    (void)purr_split_far; (void)purr_vblend; (void)purr_no_psnaps; (void)purr_no_vsnaps;\n");
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (!runs_on(g, sys, a)) continue;
+        const int shift = arch_shift(g, a);
+        const char *aname = arch_name(g, a);
+        const char *cols = arch_columns(g, a);
+        const bool has_far = arch_stores(g, a, far);
+        const int far_col = has_far ? arch_presence(g, a, far) : -1;
+        const int plan_id = has_far ? rows_cache_far_plan(g, a) : -1;
+        const bool always_beyond = prog->owned_prediction && !prog->hierarchy[0]
+            && (!prog->owner || !arch_stores(g, a, prog->owner->index));
+        const bool has_scn = arch_scene_column(g, a);
+        sb_printf(o, "    { // %s\n"
+                     "        const purr_table *const purr_t = &purr_w->%s;\n"
+                     "        const purr_table *const purr_pt = purr_blend ? &purr_prev->%s : NULL;\n",
+                  arch_label(g, a), aname, aname);
+        if (!has_far) {
+            sb_printf(o, "        for (uint32_t purr_c = 0u; purr_c < purr_t->chunks; purr_c++) {\n"
+                         "            const uint32_t purr_n = purr_table_rows(purr_t, %d, purr_c);\n"
+                         "            const purr_entity *const purr_ent = purr_table_column(purr_t, %s, purr_c, 0u);\n", shift, cols);
+            if (has_scn) sb_printf(o, "            const purr_entity *const purr_scn = purr_table_column(purr_t, %s, purr_c, 1u); (void)purr_scn;\n", cols);
+            sb_printf(o, "            const bool purr_whole = purr_table_whole(purr_t, purr_c);\n"
+                         "            const bool purr_has_p = purr_pt != NULL && purr_c < purr_pt->chunks;\n"
+                         "            const uint32_t purr_pn = purr_has_p ? purr_table_rows(purr_pt, %d, purr_c) : 0u;\n"
+                         "            const purr_entity *const purr_pent = purr_has_p ? purr_table_column(purr_pt, %s, purr_c, 0u) : NULL;\n"
+                         "            const bool purr_p_same = purr_has_p && purr_no_psnaps && purr_pn == purr_n && purr_pent == purr_ent;\n",
+                      shift, cols);
+            gen_view_direct_cols(g, sys, a, "            ", "purr_t", NULL, "purr_col", false);
+            gen_view_direct_cols(g, sys, a, "            ", "purr_pt", "purr_has_p", "purr_pcol", true);
+            sb_put(o, "            for (uint32_t purr_i = 0u; purr_i < purr_n; purr_i++) {\n"
+                      "                if (!purr_whole && purr_row_gone(&purr_ent[purr_i])) continue;\n"
+                      "                const bool purr_p_hit = purr_p_same || (purr_has_p && purr_no_psnaps && purr_i < purr_pn && purr_entity_equal(purr_ent[purr_i], purr_pent[purr_i]));\n"
+                      "                (void)purr_p_hit;\n");
+            gen_view_direct_row(g, sys, a, call, clear, "                ", false, true);
+            sb_put(o, "            }\n        }\n    }\n");
+            continue;
+        }
+        sb_printf(o, "        const purr_table *const purr_vt = purr_split_far ? &purr_far_verified->%s : NULL;\n"
+                     "        const purr_table *const purr_vpt = purr_split_far && purr_vblend ? &purr_far_vprev->%s : NULL;\n"
+                     "        if (!purr_split_far) {\n"
+                     "            for (uint32_t purr_c = 0u; purr_c < purr_t->chunks; purr_c++) {\n"
+                     "                const uint32_t purr_n = purr_table_rows(purr_t, %d, purr_c);\n"
+                     "                const purr_entity *const purr_ent = purr_table_column(purr_t, %s, purr_c, 0u);\n",
+                  aname, aname, shift, cols);
+        if (has_scn) sb_printf(o, "                const purr_entity *const purr_scn = purr_table_column(purr_t, %s, purr_c, 1u); (void)purr_scn;\n", cols);
+        sb_printf(o, "                const bool purr_whole = purr_table_whole(purr_t, purr_c);\n"
+                     "                const bool purr_has_p = purr_pt != NULL && purr_c < purr_pt->chunks;\n"
+                     "                const uint32_t purr_pn = purr_has_p ? purr_table_rows(purr_pt, %d, purr_c) : 0u;\n"
+                     "                const purr_entity *const purr_pent = purr_has_p ? purr_table_column(purr_pt, %s, purr_c, 0u) : NULL;\n"
+                     "                const bool purr_p_same = purr_has_p && purr_no_psnaps && purr_pn == purr_n && purr_pent == purr_ent;\n",
+                  shift, cols);
+        gen_view_direct_cols(g, sys, a, "                ", "purr_t", NULL, "purr_col", false);
+        gen_view_direct_cols(g, sys, a, "                ", "purr_pt", "purr_has_p", "purr_pcol", true);
+        sb_put(o, "                for (uint32_t purr_i = 0u; purr_i < purr_n; purr_i++) {\n"
+                  "                    if (!purr_whole && purr_row_gone(&purr_ent[purr_i])) continue;\n"
+                  "                    const bool purr_p_hit = purr_p_same || (purr_has_p && purr_no_psnaps && purr_i < purr_pn && purr_entity_equal(purr_ent[purr_i], purr_pent[purr_i]));\n"
+                  "                    (void)purr_p_hit;\n");
+        gen_view_direct_row(g, sys, a, call, clear, "                    ", false, true);
+        sb_printf(o, "                }\n            }\n"
+                     "        } else if (!purr_draw_split || purr_table_ent_same(purr_t, purr_vt, %s)) {\n"
+                     "            for (uint32_t purr_c = 0u; purr_c < purr_t->chunks; purr_c++) {\n"
+                     "                const uint32_t purr_n = purr_table_rows(purr_t, %d, purr_c);\n"
+                     "                const purr_entity *const purr_ent = purr_table_column(purr_t, %s, purr_c, 0u);\n",
+                  cols, shift, cols);
+        if (has_scn) {
+            sb_printf(o, "                const purr_entity *const purr_scn = purr_table_column(purr_t, %s, purr_c, 1u); (void)purr_scn;\n"
+                         "                const purr_entity *const purr_vscn = purr_table_column(purr_vt, %s, purr_c, 1u); (void)purr_vscn;\n", cols, cols);
+        }
+        sb_printf(o, "                const uint8_t *const purr_far_tags = purr_table_column(purr_t, %s, purr_c, %du);\n"
+                     "                const bool purr_whole = purr_table_whole(purr_t, purr_c);\n"
+                     "                const bool purr_has_p = purr_pt != NULL && purr_c < purr_pt->chunks;\n"
+                     "                const uint32_t purr_pn = purr_has_p ? purr_table_rows(purr_pt, %d, purr_c) : 0u;\n"
+                     "                const purr_entity *const purr_pent = purr_has_p ? purr_table_column(purr_pt, %s, purr_c, 0u) : NULL;\n"
+                     "                const bool purr_p_same = purr_has_p && purr_no_psnaps && purr_pn == purr_n && purr_pent == purr_ent;\n"
+                     "                const bool purr_has_vp = purr_vpt != NULL && purr_c < purr_vpt->chunks;\n"
+                     "                const uint32_t purr_vpn = purr_has_vp ? purr_table_rows(purr_vpt, %d, purr_c) : 0u;\n"
+                     "                const purr_entity *const purr_vpent = purr_has_vp ? purr_table_column(purr_vpt, %s, purr_c, 0u) : NULL;\n"
+                     "                const bool purr_vp_same = purr_has_vp && purr_no_vsnaps && purr_vpn == purr_n && purr_vpent == purr_ent;\n",
+                  cols, (unsigned)far_col, shift, cols, shift, cols);
+        gen_view_direct_cols(g, sys, a, "                ", "purr_t", NULL, "purr_col", false);
+        gen_view_direct_cols(g, sys, a, "                ", "purr_vt", NULL, "purr_vcol", false);
+        gen_view_direct_cols(g, sys, a, "                ", "purr_pt", "purr_has_p", "purr_pcol", true);
+        gen_view_direct_cols(g, sys, a, "                ", "purr_vpt", "purr_has_vp", "purr_vpcol", true);
+        sb_put(o, "                for (uint32_t purr_i = 0u; purr_i < purr_n; purr_i++) {\n"
+                  "                    if (!purr_whole && purr_row_gone(&purr_ent[purr_i])) continue;\n"
+                  "                    if (purr_far_tags[purr_i]) {\n");
+        if (has_scn) sb_put(o, "                        const purr_entity *const purr_scn = purr_vscn; (void)purr_scn;\n");
+        sb_put(o, "                        const bool purr_vp_hit = purr_vp_same || (purr_has_vp && purr_no_vsnaps && purr_i < purr_vpn && purr_entity_equal(purr_ent[purr_i], purr_vpent[purr_i]));\n"
+                  "                        (void)purr_vp_hit;\n");
+        gen_view_direct_row(g, sys, a, call, clear, "                        ", true, true);
+        sb_put(o, "                    } else {\n"
+                  "                        const bool purr_p_hit = purr_p_same || (purr_has_p && purr_no_psnaps && purr_i < purr_pn && purr_entity_equal(purr_ent[purr_i], purr_pent[purr_i]));\n"
+                  "                        (void)purr_p_hit;\n");
+        gen_view_direct_row(g, sys, a, call, clear, "                        ", false, true);
+        sb_printf(o, "                    }\n                }\n            }\n        } else {\n"
+                     "            // Pass 1: near rows from predicted world `w`\n"
+                     "            uint32_t purr_q_hint = 0u;\n            (void)purr_q_hint;\n"
+                     "            for (uint32_t purr_c = 0u; purr_c < purr_t->chunks; purr_c++) {\n"
+                     "                const uint32_t purr_n = purr_table_rows(purr_t, %d, purr_c);\n"
+                     "                const uint8_t *const purr_far_tags = purr_table_column(purr_t, %s, purr_c, %du);\n"
+                     "                const uint16_t *purr_nidx = NULL;\n"
+                     "                uint32_t purr_nlim = purr_n;\n",
+                  shift, cols, (unsigned)far_col);
+        if (plan_id >= 0) {
+            sb_printf(o, "                const purr_rows_chunk *const purr_rc = purr_rows_cache_find(purr_w->purr_rows_cache, %du, %du, purr_t, %s, purr_c, (const purr_rows_filter[]){{%du, 0u}}, 1u);\n"
+                         "                if (purr_rc) {\n"
+                         "                    if (!purr_rc->pass) continue;\n"
+                         "                    if (purr_rc->pass <= PURR_ROWS_CACHE_CAP) { purr_nidx = purr_rc->selected; purr_nlim = purr_rc->pass; }\n"
+                         "                }\n",
+                      (unsigned)plan_id, (unsigned)a, cols, (unsigned)far_col);
+        }
+        sb_printf(o, "                const purr_entity *const purr_ent = purr_table_column(purr_t, %s, purr_c, 0u);\n", cols);
+        if (has_scn) sb_printf(o, "                const purr_entity *const purr_scn = purr_table_column(purr_t, %s, purr_c, 1u); (void)purr_scn;\n", cols);
+        sb_printf(o, "                const bool purr_whole = purr_table_whole(purr_t, purr_c);\n"
+                     "                const bool purr_has_p = purr_pt != NULL && purr_c < purr_pt->chunks;\n"
+                     "                const uint32_t purr_pn = purr_has_p ? purr_table_rows(purr_pt, %d, purr_c) : 0u;\n"
+                     "                const purr_entity *const purr_pent = purr_has_p ? purr_table_column(purr_pt, %s, purr_c, 0u) : NULL;\n"
+                     "                const bool purr_p_same = purr_has_p && purr_no_psnaps && purr_pn == purr_n && purr_pent == purr_ent;\n",
+                  shift, cols);
+        gen_view_direct_cols(g, sys, a, "                ", "purr_t", NULL, "purr_col", false);
+        gen_view_direct_cols(g, sys, a, "                ", "purr_pt", "purr_has_p", "purr_pcol", true);
+        gen_view_direct_beyond(g, a, "                ", "purr_t", "purr_draw_ahead", "purr_w", "purr_w_beyond", true);
+        sb_put(o, "                for (uint32_t purr_k = 0u; purr_k < purr_nlim; purr_k++) {\n"
+                  "                    const uint32_t purr_i = purr_nidx ? (uint32_t)purr_nidx[purr_k] : purr_k;\n"
+                  "                    if (!purr_whole && purr_row_gone(&purr_ent[purr_i])) continue;\n"
+                  "                    if (!purr_nidx && purr_far_tags[purr_i]) continue;\n"
+                  "                    if (purr_ent[purr_i].birth >= purr_far_verified->purr_identity_clock) {\n");
+        gen_view_direct_beyond(g, a, "                        ", "purr_t", "purr_draw_ahead", "purr_w", "purr_w_beyond", false);
+        sb_printf(o, "                        if (purr_w_beyond) {\n"
+                     "                            const uint32_t purr_qat = purr_entity_slot_hinted(&purr_far_verified->entities, purr_ent[purr_i], purr_q_hint);\n"
+                     "                            if (purr_qat == UINT32_MAX || purr_entity_slot_of(&purr_far_verified->entities, purr_qat)->archetype != %du) continue;\n"
+                     "                            purr_q_hint = purr_qat + 1u;\n                        }\n                    }\n"
+                     "                    const bool purr_p_hit = purr_p_same || (purr_has_p && purr_no_psnaps && purr_i < purr_pn && purr_entity_equal(purr_ent[purr_i], purr_pent[purr_i]));\n"
+                     "                    (void)purr_p_hit;\n", (unsigned)a);
+        gen_view_direct_row(g, sys, a, call, clear, "                    ", false, false);
+        sb_put(o, "                }\n            }\n"
+                  "            // Pass 2: far rows from confirmed world `verified`\n");
+        if (always_beyond && plan_id >= 0) {
+            sb_printf(o, "            const bool purr_all_far_v = purr_rows_cache_work(purr_w->purr_rows_cache, %du, purr_t) == 0u;\n", (unsigned)plan_id);
+        } else {
+            sb_put(o, "            const bool purr_all_far_v = false;\n");
+        }
+        sb_printf(o, "            uint32_t purr_w_hint = 0u;\n            (void)purr_w_hint;\n"
+                     "            for (uint32_t purr_c = 0u; purr_c < purr_vt->chunks; purr_c++) {\n"
+                     "                const uint32_t purr_vn = purr_table_rows(purr_vt, %d, purr_c);\n"
+                     "                const purr_entity *const purr_ent = purr_table_column(purr_vt, %s, purr_c, 0u);\n", shift, cols);
+        if (has_scn) sb_printf(o, "                const purr_entity *const purr_scn = purr_table_column(purr_vt, %s, purr_c, 1u); (void)purr_scn;\n", cols);
+        sb_printf(o, "                const bool purr_vwhole = purr_table_whole(purr_vt, purr_c);\n"
+                     "                const bool purr_has_w = !purr_all_far_v && purr_c < purr_t->chunks;\n"
+                     "                const uint32_t purr_wn = purr_has_w ? purr_table_rows(purr_t, %d, purr_c) : 0u;\n"
+                     "                const purr_entity *const purr_went = purr_has_w ? purr_table_column(purr_t, %s, purr_c, 0u) : NULL;\n"
+                     "                const uint8_t *const purr_wfar = purr_has_w ? purr_table_column(purr_t, %s, purr_c, %du) : NULL;\n"
+                     "                const bool purr_has_vp = purr_vpt != NULL && purr_c < purr_vpt->chunks;\n"
+                     "                const uint32_t purr_vpn = purr_has_vp ? purr_table_rows(purr_vpt, %d, purr_c) : 0u;\n"
+                     "                const purr_entity *const purr_vpent = purr_has_vp ? purr_table_column(purr_vpt, %s, purr_c, 0u) : NULL;\n"
+                     "                const bool purr_vp_same = purr_has_vp && purr_no_vsnaps && purr_vpn == purr_vn && purr_vpent == purr_ent;\n",
+                  shift, cols, cols, (unsigned)far_col, shift, cols);
+        gen_view_direct_cols(g, sys, a, "                ", "purr_vt", NULL, "purr_vcol", false);
+        gen_view_direct_cols(g, sys, a, "                ", "purr_vpt", "purr_has_vp", "purr_vpcol", true);
+        gen_view_direct_beyond(g, a, "                ", "purr_vt", "purr_draw_box", "purr_far_verified", "purr_v_beyond", true);
+        sb_printf(o, "                for (uint32_t purr_i = 0u; purr_i < purr_vn; purr_i++) {\n"
+                     "                    if (!purr_vwhole && purr_row_gone(&purr_ent[purr_i])) continue;\n"
+                     "                    if (!purr_all_far_v) {\n"
+                     "                        if (purr_i < purr_wn && purr_entity_equal(purr_ent[purr_i], purr_went[purr_i])) {\n"
+                     "                            if (!purr_wfar[purr_i]) continue;\n"
+                     "                        } else {\n"
+                     "                            const uint32_t purr_wat = purr_entity_slot_hinted(&purr_w->entities, purr_ent[purr_i], purr_w_hint);\n"
+                     "                            if (purr_wat != UINT32_MAX) {\n"
+                     "                                purr_w_hint = purr_wat + 1u;\n"
+                     "                                const purr_entity_slot *const purr_ws = purr_entity_slot_of(&purr_w->entities, purr_wat);\n"
+                     "                                if (!purr_has_purr_far_at(purr_w, (purr_location){purr_ws->archetype, purr_ws->row})) {\n"
+                     "                                    if (purr_ent[purr_i].birth < purr_far_verified->purr_identity_clock || purr_ws->archetype == %du\n"
+                     "                                        || !purr_beyond(purr_w, purr_ent[purr_i], &purr_draw_ahead)) continue;\n",
+                  (unsigned)a);
+        gen_view_direct_beyond(g, a, "                                    ", "purr_vt", "purr_draw_box", "purr_far_verified", "purr_v_beyond2", false);
+        sb_put(o, "                                    if (!purr_v_beyond2) continue;\n"
+                  "                                }\n                            } else {\n");
+        gen_view_direct_beyond(g, a, "                                ", "purr_vt", "purr_draw_box", "purr_far_verified", "purr_v_beyond", false);
+        sb_put(o, "                                if (!purr_v_beyond) continue;\n"
+                  "                            }\n                        }\n                    }\n"
+                  "                    const bool purr_vp_hit = purr_vp_same || (purr_has_vp && purr_no_vsnaps && purr_i < purr_vpn && purr_entity_equal(purr_ent[purr_i], purr_vpent[purr_i]));\n"
+                  "                    (void)purr_vp_hit;\n");
+        gen_view_direct_row(g, sys, a, call, clear, "                    ", true, false);
+        sb_put(o, "                }\n            }\n        }\n    }\n");
+    }
+    return true;
+}
+
 // shares: they're read and written in one place. Any other system's loop is a
 // function of its own (gen_system_chunk).
 static void gen_chunk(gen *g, const decl *sys, const int a, const char *call, const char *clear, const char *pad,
@@ -30602,7 +30976,7 @@ static void gen_chunk(gen *g, const decl *sys, const int a, const char *call, co
     g->lanes_in = staged && !read_only;
     sb_printf(o, "%sfor (uint32_t purr_i = purr_from; purr_i < purr_to; purr_i++) {\n", pad);
     sb_printf(o, "%sif (purr_row_gone(&purr_ent[purr_i])) continue; // A hole (purr_table_remove)\n", inner.data);
-    if (sys->is_view && !arch_local(g, a) && draw_rows_only(g)) {
+    if (sys->is_view && !arch_local(g, a) && draw_rows_only(g) && !draw_rows_direct(g)) {
         sb_printf(o, "%spurr_location purr_draw_at = {UINT32_MAX, 0};\n", inner.data);
         sb_printf(o, "%sif (purr_draw_skip(purr_w, purr_ent[purr_i], (purr_location){", inner.data);
         if (g->row_shared) sb_printf(o, "%s, (purr_c << purr_cols->shift)", g->row_shared);
@@ -34714,7 +35088,9 @@ static void gen_system_run(gen *g, const decl *sys)
                 sb_put(o, "    (void)purr_only;\n    (void)purr_only_count;\n");
             }
         }
-        if (view_last >= 0) {
+        if (view && !sys->entity_local && draw_rows_direct(g)) {
+            any = gen_view_draw_rows_direct(g, sys, call.data, clear);
+        } else if (view_last >= 0) {
             any = true;
             sb_put(o, "    static const uint16_t purr_view_arches[] = {");
             for (int a = 0; a <= view_last; a++) {
