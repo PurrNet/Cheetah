@@ -62,6 +62,7 @@ component Shop
     Clock open;
     Quiet quiet;
     Tag tag;
+    Lanes lanes;
     List<Price> sold = [];
     List<Ware> wares = [Ware { left = 2 }];
     string sign;
@@ -72,6 +73,7 @@ component Shop
     string all;
     string shelf;
     string since;
+    string lines;
 }
 
 [Tick]
@@ -91,6 +93,8 @@ system Shop_Sell(mut Shop shop, Time time)
     text += $"{shop.wares[0].ToString()}.";
     shop.shelf = text + shop.wares[0].ToString();
     shop.since = "opened " + shop.opened.ToString(time);
+    shop.lanes.at[1]++;
+    shop.lines = $"{shop.lanes.ToString()}, " + TextJoinOf<int>(" ", [shop.lanes.at[0], shop.lanes.at[1], shop.lanes.at[2]]);
     Debug.Log($"{shop.price.ToString()}");
     shop.open.seconds += time.delta;
     shop.quiet.noise++;
@@ -136,6 +140,16 @@ struct Tag
     }
 }
 
+struct Lanes
+{
+    int[3] at;
+
+    string ToString()
+    {
+        return TextJoinOf<int>("-", [at[0], at[1], at[2]]);
+    }
+}
+
 struct Ware
 {
     Price price;
@@ -145,6 +159,14 @@ struct Ware
     {
         return left == 0 ? "sold out" : $"{left} for {price.ToString()} each";
     }
+}
+
+// .NET's string.Join, of a list of what is no text: each as text shows it.
+string TextJoinOf<T>(string separator, List<T> parts)
+{
+    mut string text = "";
+    for (int i = 0; i < parts.count; i++) text += i == 0 ? $"{parts[i]}" : separator + $"{parts[i]}";
+    return text;
 }
 
 // .NET's string.Join, of a list of what says itself.

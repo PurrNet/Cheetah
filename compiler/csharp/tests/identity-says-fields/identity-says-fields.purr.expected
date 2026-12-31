@@ -5,6 +5,55 @@ settings
     maxPlayers = 1;
 }
 
+event Dealt
+{
+    Note note;
+}
+
+local event(Dealt dealt) Table_Heard()
+{
+    Debug.Log($"{dealt.note}");
+}
+
+component Dealer
+{
+    Card card;
+    Chip chip;
+    Hand hand;
+    Deal deal;
+    Shift shift;
+    Seat seat;
+    Sight sight;
+    Note note;
+    int dealt;
+    local float glow;
+
+    string Since
+    {
+        get
+        {
+            return Table_Since(shift);
+        }
+    }
+
+    string Sighted
+    {
+        get
+        {
+            return $"{sight}";
+        }
+    }
+}
+
+[Tick]
+system Dealer_Run(mut Dealer dealer, Time time)
+{
+    dealer.dealt++;
+    dealer.shift.seconds += time.delta;
+    if (time.tick == 2) Debug.Log($"{dealer.card} {dealer.chip} {dealer.hand.Now} {dealer.deal.ToString()} {dealer.Since} {dealer.seat} {dealer.Sighted}");
+    if (time.tick == 3) Send(Dealt { note = dealer.note });
+}
+
 scene Main { }
 
 component Shop
@@ -27,6 +76,7 @@ event(EarlySpawned) Rules_Setup(with Main)
 {
     Spawn(Runner);
     Spawn(Teller);
+    Spawn(Dealer);
     Spawn(Shop);
 }
 
@@ -83,6 +133,69 @@ system Teller_Run(mut Teller teller, Time time)
     teller.round.seconds++;
     if (time.tick == 2) Debug.Log($"{teller.split} {teller.best} {teller.price} {teller.score} {teller.round.ToString()} {teller.Aimed}");
     if (time.tick == 3) Debug.Log(TextJoinOf(", ", teller.orders));
+}
+
+struct Note
+{
+    Entity<Dealer> from;
+}
+
+struct Card
+{
+    int suit;
+}
+
+struct Chip
+{
+    int worth;
+}
+
+struct Hand
+{
+    Rank best;
+
+    string Words()
+    {
+        return $"holds {best}";
+    }
+
+    string Now
+    {
+        get
+        {
+            return Words();
+        }
+    }
+}
+
+struct Deal
+{
+    int cards;
+
+    string ToString()
+    {
+        return $"{cards} of {Hand_Most}, {"glow"}";
+    }
+}
+
+struct Shift
+{
+    float seconds;
+}
+
+struct Seat
+{
+    int number;
+}
+
+struct Sight
+{
+    int shots;
+}
+
+string Table_Since(Shift shift)
+{
+    return $"since {shift}";
 }
 
 string Rules_Words(Struck struck)
@@ -160,6 +273,13 @@ struct Order
 {
     Entity<Runner> target;
 }
+
+struct Rank
+{
+    int at;
+}
+
+const int Hand_Most = 5;
 
 struct Late
 {
