@@ -1665,17 +1665,20 @@ foreach(dimension 2 3)
     set_tests_properties(purr_box${dimension}d_predict_near PROPERTIES TIMEOUT 120)
 endforeach()
 
-# ...and keep their predicted ticks, whatever moved far away.
+# ...and keep their predicted ticks, whatever moved far away: also with lists and text in the same heap.
 foreach(dimension 2 3)
-    purr_add_game(purr_box${dimension}d_predict_kept
-        SOURCES box${dimension}d/bridge.c test/predict_kept.purr
-        NAME predict_kept DEFINES IN_${dimension}D PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
-        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/predict_kept_test.c)
-    target_include_directories(purr_box${dimension}d_predict_kept PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-    target_compile_definitions(purr_box${dimension}d_predict_kept PRIVATE PREDICT_KEPT_${dimension}D=1)
-    target_link_libraries(purr_box${dimension}d_predict_kept PRIVATE purr_box${dimension}d)
-    add_test(NAME purr_box${dimension}d_predict_kept COMMAND purr_box${dimension}d_predict_kept)
-    set_tests_properties(purr_box${dimension}d_predict_kept PROPERTIES TIMEOUT 120)
+    foreach(lists "" _LISTS)
+        string(TOLOWER "purr_box${dimension}d_predict_kept${lists}" test)
+        purr_add_game(${test}
+            SOURCES box${dimension}d/bridge.c test/predict_kept.purr
+            NAME predict_kept DEFINES IN_${dimension}D WITH${lists} PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/predict_kept_test.c)
+        target_include_directories(${test} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${test} PRIVATE PREDICT_KEPT_${dimension}D=1 $<$<BOOL:${lists}>:PREDICT_KEPT_LISTS=1>)
+        target_link_libraries(${test} PRIVATE purr_box${dimension}d)
+        add_test(NAME ${test} COMMAND ${test})
+        set_tests_properties(${test} PROPERTIES TIMEOUT 120)
+    endforeach()
 endforeach()
 
 # Which bodies a hold holds, on Box2D and Box3D alone.

@@ -2,7 +2,8 @@
 #include "purr_test.h"
 
 // predict_kept.purr with each physics package: nearly every confirmed tick
-// keeps the predicted ones after it, though a ball far away rolls on in it.
+// keeps the predicted ones after it, though a ball far away rolls on in it. With PREDICT_KEPT_LISTS a task
+// and commands have lists and text, and in 3D colliders have points.
 
 #if PREDICT_KEPT_3D
 #define TEST(name) PURR_TEST(box3d_##name)
@@ -18,6 +19,24 @@ static void sample(void *user, const uint32_t tick, void *input)
     *(Controls *)input = (Controls){0};
 }
 
+#if PREDICT_KEPT_LISTS
+static purr_local local;
+static purr_views views;
+
+// The second player's view sends a command now and then
+static void order(purr_client *client)
+{
+    if (purr_client_status_of(client).state != PURR_SESSION_CONNECTED) return;
+    purr_local_set_session(&local, PURR_SESSION_CONNECTED, purr_client_status_of(client).player, 0, false, false, "");
+    purr_frame(purr_client_world(client), NULL, 1, NULL, NULL, 1, &local, &views);
+    uint32_t size = 0;
+    const uint8_t *bytes = purr_local_command(&local, 0, &size);
+    if (!bytes) return;
+    PURR_CHECK(purr_client_send_command(client, bytes, size));
+    purr_local_command_sent(&local, 0);
+}
+#endif
+
 TEST(predicted_ticks_are_kept_while_far_bodies_move)
 {
     double now = 0.0;
@@ -31,6 +50,9 @@ TEST(predicted_ticks_are_kept_while_far_bodies_move)
             .server = purr_loopback_address(1), .sample = sample, .lead = 2}, now);
     }
     purr_client_status from = {0};
+#if PREDICT_KEPT_LISTS
+    purr_local_init(&local);
+#endif
 #if !PREDICT_KEPT_3D
     int32_t restores = 0;
 #endif
@@ -39,6 +61,9 @@ TEST(predicted_ticks_are_kept_while_far_bodies_move)
         purr_loopback_set_time(net, now);
         purr_server_update(server, now);
         for (int i = 0; i < 2; i++) purr_client_update(clients[i], now);
+#if PREDICT_KEPT_LISTS
+        order(clients[1]);
+#endif
         if (f != 240) continue;
         from = purr_client_status_of(clients[0]);
 #if !PREDICT_KEPT_3D
@@ -53,6 +78,10 @@ TEST(predicted_ticks_are_kept_while_far_bodies_move)
 #if !PREDICT_KEPT_3D
     // The server and both clients each find the world of their last tick: few are made from an image
     PURR_CHECK((uint32_t)(b2t_restores() - restores) * 2u < ticks);
+#endif
+#if PREDICT_KEPT_LISTS
+    PURR_CHECK(((const purr_world *)purr_server_world(server))->Told.calls >= 4);
+    purr_local_free(&local);
 #endif
     for (int i = 0; i < 2; i++) purr_client_destroy(clients[i]);
     purr_server_destroy(server);
