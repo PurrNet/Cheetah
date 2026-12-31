@@ -99,6 +99,20 @@ static cost play(const int32_t units, const float apart, const int frames, const
             MUST(clients[i]);
         }
         if (clients[1]) purr_client_update(clients[1], now);
+#ifdef BENCH_COMMANDS
+        if (clients[1] && purr_client_status_of(clients[1]).state == PURR_SESSION_CONNECTED) {
+            machine *m = &machines[1];
+            purr_local_set_session(&m->local, PURR_SESSION_CONNECTED, purr_client_status_of(clients[1]).player, 0, false, false, "");
+            m->local.Orders.send = true;
+            purr_frame(purr_client_world(clients[1]), NULL, 1, NULL, NULL, 1, &m->local, &m->views);
+            uint32_t size = 0;
+            const uint8_t *bytes = purr_local_command(&m->local, 0, &size);
+            if (bytes) {
+                MUST(purr_client_send_command(clients[1], bytes, size));
+                purr_local_command_sent(&m->local, 0);
+            } else MUST(f < 0);
+        }
+#endif
         if (!f) from = purr_client_status_of(clients[0]);
         const uint64_t began = purr_time_now_ns();
         purr_client_update(clients[0], now);
@@ -140,7 +154,8 @@ static cost play(const int32_t units, const float apart, const int frames, const
 
 int main(const int argc, char **argv)
 {
-    static const struct { const char *kind; int32_t units; } sizes[] = {{"CROWD", 800}, {"SHOTS", 1000}, {"PHYSICS", 600}};
+    static const struct { const char *kind; int32_t units; } sizes[] = {{"CROWD", 800}, {"SHOTS", 1000}, {"PHYSICS", 600}, {"LOOT", 600},
+        {"LISTS", 1000}, {"TASKS", 1000}, {"HIDDEN", 80}, {"COMMANDS", 1000}};
     int32_t units = argc > 1 ? atoi(argv[1]) : 0;
     for (uint32_t i = 0; units <= 0 && i < sizeof sizes / sizeof *sizes; i++) if (!strcmp(sizes[i].kind, KIND)) units = sizes[i].units;
     if (units <= 0) units = 10000;

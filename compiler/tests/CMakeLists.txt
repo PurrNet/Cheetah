@@ -2570,19 +2570,21 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
     set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each
-    foreach(kind IN ITEMS WALK CROWD MANAGER SHOTS CHASE HUNT BLOCK PHYSICS)
+    foreach(kind WALK CROWD MANAGER SHOTS CHASE HUNT BLOCK PHYSICS LISTS TASKS HIDDEN COMMANDS LOOT)
         foreach(mode IN ITEMS ALL RANGE OWNED)
             set(target purr_perf_predict_${kind}_${mode})
             set(bridge)
             set(package)
-            if(kind STREQUAL "PHYSICS")
+            set(physics)
+            if(kind STREQUAL "PHYSICS" OR kind STREQUAL "LOOT")
+                set(physics purr_box3d)
                 set(bridge "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c")
                 set(package PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
             endif()
             purr_add_game(${target} SOURCES ${bridge} e2e/perf_predict.purr NAME game DEFINES ${kind} ${mode} ${package}
                 HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_predict.c")
-            target_compile_definitions(${target} PRIVATE "KIND=\"${kind}\"" "MODE=\"${mode}\"")
-            target_link_libraries(${target} PRIVATE purr_platform $<$<STREQUAL:${kind},PHYSICS>:purr_box3d>)
+            target_compile_definitions(${target} PRIVATE "KIND=\"${kind}\"" "MODE=\"${mode}\"" $<$<STREQUAL:${kind},COMMANDS>:BENCH_COMMANDS>)
+            target_link_libraries(${target} PRIVATE purr_platform ${physics})
             set_target_properties(${target} PROPERTIES EXCLUDE_FROM_ALL TRUE)
         endforeach()
     endforeach()
@@ -3591,6 +3593,11 @@ foreach(mode range owned shards)
     target_compile_definitions(${draw} PRIVATE DRAW_${mode})
     add_test(NAME ${draw} COMMAND ${draw})
 endforeach()
+purr_e2e_test(predict_state)
+purr_add_game(purrc_e2e_predict_state_owned SOURCES e2e/predict_state.purr NAME game DEFINES OWNED
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_state_test.c)
+target_include_directories(purrc_e2e_predict_state_owned PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_predict_state_owned COMMAND purrc_e2e_predict_state_owned)
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
 purr_e2e_test(predict_whose) # ...whatever a player with nothing near presses, and the same with Prediction.Owned
 purr_add_game(purrc_e2e_predict_whose_owned SOURCES e2e/predict_whose.purr NAME game DEFINES OWNED

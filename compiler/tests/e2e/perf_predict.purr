@@ -1,6 +1,6 @@
 // Kinds of games, one by a define, for what a client pays to predict everything, what's near its player (RANGE) or what
 // is its own (OWNED): perf_predict.c plays them.
-#if PHYSICS
+#if PHYSICS || LOOT
 using Box3D;
 #endif
 settings
@@ -14,6 +14,9 @@ settings
     predictionRange = 25;
 #endif
 }
+#if LISTS
+component History { List<int> values; }
+#endif
 component Unit { float3 goal; float speed; int walked; int bumps; }
 #if BLOCK
 component Hero { int steps; float health; int hits; }
@@ -26,7 +29,7 @@ singleton Field { int wanted; int made; float side; Random random; int alive; fl
 scene Main { }
 float3 Place(mut Random random, float side) { return float3(random.NextFloat() * 2 - 1, 0, random.NextFloat() * 2 - 1) * side; }
 
-#if PHYSICS
+#if PHYSICS || LOOT
 event(EarlySpawned) Ground(with Main) { Spawn(Body { type = BodyType.Static, position = float3(0, -1, 0) }, Box { size = float3(4000, 2, 4000) }); }
 system Fill(mut Field field)
 {
@@ -47,6 +50,14 @@ system Drive(Controls input, mut Body body, mut Hero hero, with Owner)
     body.velocity = float3(input.move.x, 0, input.move.y) * 6;
     hero.steps += 1;
 }
+#if LOOT
+system Drop(Time time)
+{
+    for (var i = 0; i < 4; i++)
+        Spawn(Body { position = float3(300 + i * 2, 5, time.tick % 60 * 2) }, Sphere { radius = 0.5 }, Shot { left = 30 });
+}
+system Expire(mut Shot shot) { shot.left -= 1; if (shot.left == 0) this.Destroy(); }
+#endif
 // Balls keep rolling around the middle
 system Roll(mut Body body, mut Unit unit, Time time)
 {
@@ -58,7 +69,15 @@ system Fill(mut Field field)
 {
     while (field.made < field.wanted)
     {
+#if HIDDEN
+        Spawn(Transform { localPosition = Place(field.random, field.side) + float3(100, 0, 0) },
+            Visibility { group = Visibility.CreateGroup(Audience.All) },
+#else
         Spawn(Transform { localPosition = Place(field.random, field.side) },
+#endif
+#if LISTS
+            History { },
+#endif
             Unit { goal = Place(field.random, field.side), speed = 1 + field.random.NextFloat() * 3 });
         field.made += 1;
     }
@@ -96,6 +115,32 @@ system Drive(Controls input, mut Transform transform, mut Hero hero, with Owner)
     hero.steps += 1;
 }
 #endif
+#endif
+
+#if LISTS
+system Remember(mut History history, Time time)
+{
+    if (history.values.count < 4) history.values.Add(time.tick);
+    else history.values[time.tick % 4] = time.tick;
+}
+#endif
+#if TASKS
+async void Pulse(mut Unit unit)
+{
+    while (true) { await Wait.Ticks(2); unit.bumps += 1; }
+}
+event(Spawned) Begin(mut Unit unit) { Pulse(unit); }
+#endif
+#if HIDDEN
+system Sight(Visibility visible, Time time)
+{
+    Visibility.Set(visible.group, time.tick % 2 == 0 ? Audience.All : Audience.Only(PlayerID(1)));
+}
+#endif
+#if COMMANDS
+local singleton Orders { bool send; }
+view Order(Owner owner, Orders orders) { if (orders.send && owner.player == PlayerID(1)) this.Step(1); }
+command(int amount) Step(mut Hero hero, with ownership) { hero.steps += amount; }
 #endif
 
 #if CROWD
@@ -198,7 +243,7 @@ system Fly(mut Transform transform, mut Shot shot)
 
 // What a game draws of it: where each thing is
 local singleton Drawn { float x; int things; }
-#if PHYSICS
+#if PHYSICS || LOOT
 view Look(Body body, mut Drawn drawn) { drawn.x += body.position.x; drawn.things += 1; }
 #else
 view Look(Transform transform, mut Drawn drawn) { drawn.x += transform.localPosition.x; drawn.things += 1; }

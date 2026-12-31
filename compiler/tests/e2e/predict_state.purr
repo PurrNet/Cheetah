@@ -1,0 +1,24 @@
+settings
+{
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 10;
+#endif
+}
+component Body { [Position] float2 position; int delay; [Native] long handle; }
+component Bag { List<int> values; }
+scene Main { }
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Body { delay = 3 }, Owner { player = PlayerID(0) }, Bag { values = [5] }, Visibility { });
+    Spawn(Body { delay = 3, position = float2(100, 0) }, Owner { player = PlayerID(1) }, Bag { values = [6] }, Visibility { });
+}
+async void Pulse(mut Body body)
+{
+    var ticks = body.delay;
+    body.delay = 0;
+    await Wait.Ticks(ticks);
+    body.delay = 1;
+}
+system Begin(mut Body body) { if (body.delay > 0) Pulse(body); }
