@@ -1,0 +1,82 @@
+// Cached functions, which C#'s lowering writes for a game's players and tags, in a game with such a list in two places:
+// each was refused as code that "creates a shared struct". What they give is plain, and a list kept of it is the caller's own
+component Unit { int team; }
+component Holder { List<Entity> all; List<Entity> same; int count; }
+singleton W { bool began; int first; int second; int looked; int shared; int counted; int sum; int again; List<int> marks; List<int> alias; }
+
+cached List<Entity> Everyone(query (with Unit) rows)
+{
+    mut List<Entity> found = [];
+    foreach (var row in rows) found.Add(row.entity);
+    return found;
+}
+
+cached int HowMany(query (with Unit) rows)
+{
+    mut var n = 0;
+    foreach (var row in rows) n++;
+    return n;
+}
+
+// Plain lists in and out, with a list of its own on the way
+cached List<int> Doubled(List<int> from, int by)
+{
+    mut List<int> made = [];
+    foreach (var n in from) made.Add(n * by);
+    var other = made;
+    return other;
+}
+
+int Taken(List<Entity> list) { return list.count; }
+
+[Tick]
+system Hold(mut Holder holder, query (with Unit) rows)
+{
+    holder.all = Everyone(rows);
+    holder.same = holder.all;
+    holder.same.Add(this); // Of the holder's own list, and of nothing the next call gives
+    holder.count = holder.all.count;
+}
+
+[Tick]
+[After(Hold)]
+system Keep(mut W w, World world, query (with Unit) rows, query (Holder holder) holders)
+{
+    w.first = Everyone(rows).count;
+    mut var mine = Everyone(rows);
+    mine.RemoveAt(0);
+    w.second = Everyone(rows).count * 10 + mine.count;
+    mut var looked = 0;
+    foreach (var entity in Everyone(rows)) if (world.Has<Unit>(entity)) looked++;
+    w.looked = looked;
+    foreach (var row in holders) w.shared = row.holder.count;
+    w.counted = HowMany(rows) + Taken(Everyone(rows));
+}
+
+[Tick]
+system Double(mut W w)
+{
+    w.marks = [1, 2, 3];
+    w.alias = w.marks;
+    mut var twice = Doubled(w.marks, 2);
+    twice.Add(100);
+    w.sum = 0;
+    foreach (var n in twice) w.sum += n;
+    w.alias[0] = 11; // The same call with a list that isn't what it was
+    w.again = 0;
+    foreach (var n in Doubled(w.marks, 2)) w.again += n;
+    foreach (var n in Doubled(w.marks, 2)) w.again += n;
+}
+
+[Tick]
+system Begin(mut W w)
+{
+    if (w.began) return;
+    w.began = true;
+    Spawn(Unit { team = 1 });
+    Spawn(Unit { team = 2 });
+    Spawn(Unit { team = 1 }, Holder { });
+}
+
+scene Main;
+// plain values:

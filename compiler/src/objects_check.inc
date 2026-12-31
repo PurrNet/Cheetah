@@ -276,8 +276,11 @@ static const decl *object_code(const checker *c) { return c->signing ? c->signin
 // Whether another program calls `m` with values of its own, and no world
 static bool native_code(const decl *m) { return m && attribute_named(m, "Native"); }
 
-// Whether what `m` is handed, and gives, is a copy by what it is: it runs outside the match
-static bool takes_copies(const decl *m) { return m->is_worker || m->is_extern || native_code(m); }
+// Whether `m` makes no object of the match's: [Native] code has none, and a cached result is found again by what it is
+static bool plain_code(const decl *m) { return m && (m->is_cached || native_code(m)); }
+
+// Whether what `m` is handed, and gives, is a copy by what it is: it runs outside the match, or for more than one call of it
+static bool takes_copies(const decl *m) { return m->is_worker || m->is_extern || plain_code(m); }
 
 // Whether what is being read is of a value that goes into the match or out of it, which has plain values (objects_values.inc):
 // a command's fields, what a worker, C or [Native] code takes and gives
@@ -288,12 +291,15 @@ static bool outside_match(const checker *c)
     return c->signing && takes_copies(c->signing);
 }
 
+// Whether `m` is an Interpolate, which gives a view what's between two ticks: no property of that name
+static bool gives_between(const decl *m) { return !m->accessor && str_eq_c(m->name, "Interpolate"); }
+
 // Whether `m` is code of a class that takes and gives plain values of it: its Interpolate, which gives a view what's between
 // two ticks, and an operator of the plain value, for what the build works out, a constant's value. (The operator that a match
 // uses is the twin's, which is handed the objects)
 static bool value_code(const checker *c, const decl *m)
 {
-    if (!m || !m->owner || (!m->is_operator && !str_eq_c(m->name, "Interpolate"))) return false;
+    if (!m || !m->owner || (!m->is_operator && !gives_between(m))) return false;
     const type own = {TY_STRUCT, (decl *)m->owner, NULL};
     return is_value_of_object(own) && object_stored(c->prog, own);
 }
@@ -307,7 +313,7 @@ static bool keeps_objects(const checker *c, const type_place place)
     if (c->on_entry || c->keeps_all) return true;
     if (outside_match(c)) return false;
     const decl *m = object_code(c);
-    return !m || !(value_code(c, m) || str_eq_c(m->name, "Interpolate") || native_code(m));
+    return !m || !(value_code(c, m) || gives_between(m) || plain_code(m));
 }
 
 // Whether the objects of `t` have to be in a store, by how the game names them (mentions.h), and not for a comparison only: a
@@ -356,14 +362,15 @@ static type kept_part(const checker *c, const type t, const type_place place, co
 {
     if (!is_value_of_object(t) || (outside_match(c) && !c->on_entry) || !(c->keeps_all || objects_unit(c->prog, c->unit))) return t;
     if (place == PLACE_CONST && !c->keeps_constant) return t; // What the build has of it (objects_constants.inc)
+    if (place == PLACE_ALIAS) return t; // A name of the type: what keeps one is where that's written
+    if (place == PLACE_ASSET) return t; // The build's own, which nothing changes
     if (!object_stored(c->prog, t) || object_plain_list(c->prog, t)) return t;
     if (keeps_objects(c, place)) return kept_type(c, t, at);
-    if (value_code(c, object_code(c))) return t;
+    const decl *m = object_code(c);
+    if (value_code(c, m) || (m && m->is_cached)) return t;
     return must_store(c, t) ? cant_keep(c, t, place, at) : t;
 }
 
-    if (place == PLACE_ALIAS) return t; // A name of the type: what keeps one is where that's written
-    if (place == PLACE_ASSET) return t; // The build's own, which nothing changes
 // The type `t` for a `place`: what it keeps of it, and of each part of it. Of a type written out the parts are that already.
 // An alias names one, and a `var` takes one from its value, whose parts can be plain
 static type kept_here(const checker *c, const type t, const type_place place, const loc at)
@@ -704,15 +711,6 @@ static type kept_value(checker *c, expr *e, const type t)
     return is_value_of_object(t) && is_kept(kept) && same_value(unkept(kept), t) ? new_object(c, e, kept) : check_expr_want_checked(c, e, kept, true);
 }
 
-// Two types that are the same but for which of their places keep objects, where they'd have to be one: said, where they are
-static bool kept_apart(const checker *c, const type a, const type b, const loc at)
-{
-    if (!c->prog->objects || !a.decl || !b.decl || same_type(a, b) || !same_but_kept(a, b)) return false;
-    diag_error(at, "one side of this has %s as an object the match has in another place too, and the other side makes a new one, which "
-               "can't go together here yet", type_name(a));
-    diag_note("put the new one in a local first: 'var made = ...;'");
-    return true;
-}
 // ...for what a task gives, whose objects are the game's whichever code has the task (task_gives)
 static type task_keeps(checker *c, expr *e, const type t)
 {
@@ -723,6 +721,15 @@ static type task_keeps(checker *c, expr *e, const type t)
     return kept;
 }
 
+// Two types that are the same but for which of their places keep objects, where they'd have to be one: said, where they are
+static bool kept_apart(const checker *c, const type a, const type b, const loc at)
+{
+    if (!c->prog->objects || !a.decl || !b.decl || same_type(a, b) || !same_but_kept(a, b)) return false;
+    diag_error(at, "one side of this has %s as an object the match has in another place too, and the other side makes a new one, which "
+               "can't go together here yet", type_name(a));
+    diag_note("put the new one in a local first: 'var made = ...;'");
+    return true;
+}
 
 // Whether some of what's in a `t` is kept as an object
 static bool has_kept(type t)

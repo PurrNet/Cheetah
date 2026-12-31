@@ -7168,7 +7168,9 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
     if (m->owner && e->kind == E_CALL) { // IsDead() inside another method: the same value
         const bool have_address = g->routine->is_mut_method || g->routine->c_self_indirect;
         if (copy_self) sb_put(o, element_copy_open(self));
-        sb_put(o, m->is_mut_method ? "purr_self, purr_self_where"
+        if (m->is_mut_method && !g->routine->is_mut_method) { // A setter, for an object that this method only names
+            sb_printf(o, "(%s[1]){%s}, PURR_IN_SCRATCH", type_cname(g->routine->owner), have_address ? "*purr_self" : "purr_self");
+        } else sb_put(o, m->is_mut_method ? "purr_self, purr_self_where"
                   : m->c_self_indirect ? (have_address ? "purr_self" : "&purr_self")
                   : have_address ? "*purr_self" : "purr_self");
         if (copy_self) sb_put(o, ")");

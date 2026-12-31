@@ -6918,7 +6918,7 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
     if (values_of) d->methods.count = d->generic_methods.count = d->properties.count = 0; // It's made the other for those (whole_again)
     for (int k = 0; value_of && k < d->methods.count; k++) {
         decl *m = d->methods.items[k];
-        if (str_eq_c(m->name, "Interpolate")) { // It works on plain values: the struct's own does
+        if (gives_between(m)) { // It works on plain values: the struct's own does
             memmove(&d->methods.items[k], &d->methods.items[k + 1], sizeof *d->methods.items * (size_t)(d->methods.count - k - 1));
             d->methods.count--;
             k--;
@@ -17382,8 +17382,10 @@ static void check_assign(checker *c, const stmt *s)
         if (method->owner == c->prog->transform && root_position_setter(c->prog)) check_placement_body(c, root_position_setter(c->prog));
         // ...and what it is in a row whose asks of what is above its entity are one walk (settle_position_walks)
         if (method->owner == c->prog->transform && row_position_accessor(c->prog, true)) check_placement_body(c, row_position_accessor(c->prog, true));
-        if (set->object) check_writable(c, set->object, method, NULL);
-        else if (!c->method->is_mut_method) {
+        if (set->object) {
+            check_writable(c, set->object, method, NULL);
+            if (is_kept(set->object->type)) note_object_changed(set->object);
+        } else if (!c->method->is_mut_method && !c->method->changes_object) {
             diag_error(set->at, "setting '" STR_FMT "' changes fields, so this method must be 'mut'",
                        STR_ARG(prop->name));
         }

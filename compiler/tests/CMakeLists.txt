@@ -3155,6 +3155,8 @@ purr_e2e_test(objects_named)   # Components named as the store's own functions a
 purr_e2e_test(objects_operators) # A class's own operators, which are handed the objects
 purr_e2e_test(objects_operators_change)
 purr_e2e_test(objects_interpolate) # A class's own Interpolate, which works on plain values
+purr_e2e_test(objects_properties) # Setters used by a stored class's own methods; a list by a `using` name
+purr_e2e_test(objects_cached) # Cached functions, which work on plain values: no object of the match's is one they gave before
 purr_e2e_test(objects_fetch) # Built-in tasks that give a list: one of the game's, as its own tasks' is
 purr_e2e_test(objects_assets) # Assets, which are read where they are, and copied for the match
 # Systems that change their entities' own objects on threads, and one after another where two entities have one
