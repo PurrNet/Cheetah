@@ -4153,6 +4153,7 @@ func _is_one(e: Dictionary, node: String, cls: String) -> String:
 		return "world.Has<Godot.CollisionShape>(%s)" % node
 	if cls in PurrLowerRay.TYPES and cls.ends_with("2D") == lower.flat:
 		lower.physics = true
+		lower.rays_asked = true
 		return "world.Has<Godot.RayCast>(%s)" % node
 	if cls in PurrLowerObstacle.TYPES:
 		lower.navigation.named[cls] = true

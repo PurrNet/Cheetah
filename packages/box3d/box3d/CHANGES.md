@@ -11,6 +11,26 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### The spin that a hard hit gives (2026-12-30)
+
+Upstream cuts a spin past its cap (`B3_MAX_ROTATION`, an eighth of a turn a step) as it moves the body, in the middle of
+each substep. In the one after a hit the spin has the hit's friction twice there: it's warm started, and only the relax,
+which comes next, takes it back. Cut in between, the spin lost more than it had got: a ball of 22 cm that came
+down at 13 m/s and 28 m/s forward, at 100 steps a second, spun backward at 34 radians a second.
+
+- **`b3CapSpin`** (`solver.c`) cuts a spin as each substep begins, before anything is warm started, and once more as the
+  step ends. What it has about a locked axis doesn't count: that's taken out before the body turns.
+- **`b3IntegratePositionsTask`** turns the body no further than the cap, and leaves its spin to the relax. One that isn't
+  a number still stops the body.
+- **A body with a joint** has its spin cut where upstream cuts it, and only there. The relax fits its joints to the spin it
+  finds: one that's cut only later leaves the bodies too fast for each other, and ropes gained energy until they came
+  apart. Cut in the other places too, a wheel that its motor turns past the cap was pushed twice as hard, as the motor
+  makes up for each cut, and cars turned over. So a ball on a joint still spins backward from a hit that hard.
+
+What it must keep: a body that doesn't reach the cap in any substep gives the same bits as before, so the pinned hashes
+of the other tests change only where something with no joint spins that fast in them. `purr_box3d_spin` tests the balls,
+the motors and the ropes.
+
 ### Joints torn apart by code (2026-12-30)
 
 A body that's moved without the ones joined to it leaves its joints stretched by as much. Upstream pulls them together
@@ -26,23 +46,6 @@ grew until they weren't numbers, which ended the program.
 
 What it must keep: a joint within half a meter of where it holds its sides gives the same bits as before.
 `purr_box3d_stretched` tests it.
-
-### Top speeds that don't cut what's being solved (2026-12-31)
-
-A body turns 45 degrees a step at most (`B3_MAX_ROTATION`), and goes `maxLinearSpeed`. Upstream (still in December 2026)
-cut the velocity itself to that in `b3IntegratePositionsTask`, which is between warm starting and relaxing. A bounce with
-friction warm starts the next substep with its friction once more, for relaxing to take the half that's too much off
-again. Off a velocity that was cut in between it took too much, and the ball turned the wrong way: -30 instead of
-79 rad/s.
-
-- **`b3IntegratePositionsTask`** (`solver.c`) limits how far a body goes and turns in the substep, and leaves its velocity.
-  Only one that isn't a number, or is too large to square, stops there.
-- **`b3IntegrateVelocitiesTask`** holds the velocity to the top speeds, where the substep before is solved and before this
-  one adds to it. After the last substep it isn't held, as before: a motor's speed reads as what the motor reached, and
-  a bounce's spin is held from the next step on, as Unity's is.
-- **`b3LimitSpeed`** and **`b3LimitSpin`** do it for both.
-
-What it must keep: a body that never gets to a top speed gives the same bits as before. `purr_box3d_bounces` tests it.
 
 ### The friction of a bounce (2026-12-31)
 

@@ -25,7 +25,7 @@ func _process(_delta: float) -> void:
 		"look":
 			_inspector.look(order.ids)
 		"type":
-			_typed = _inspector.type(order.property, str_to_var(order.value))
+			_typed = order.values.all(func(value: String) -> bool: return _inspector.type(order.property, str_to_var(value), order.part))
 		"quit":
 			EditorInterface.stop_playing_scene()
 			get_tree().quit()
