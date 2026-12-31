@@ -180,8 +180,8 @@ func _entered(body: Node2D) -> void:
 
 A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)` by `#@on(body_entered)`
 and `#@on(body_exited)`, as in 3D: once for each other body, however many shapes the two have. An `Area2D` with no
-script is in the match only where a simulated field is set to it; a simulated one's **Monitoring** and **Monitorable**
-are off in Godot, which the match does the work of.
+script is in the match only where a simulated field is set to it. Its **Monitoring** works as in 3D, and **Monitorable**
+does nothing, as no area hears another.
 
 ## A character
 

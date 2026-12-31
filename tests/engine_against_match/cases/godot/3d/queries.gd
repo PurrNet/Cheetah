@@ -110,6 +110,10 @@ func cases() -> void:
 	scenario("area_monitoring_off", 1.0, "A body goes through an area whose Monitoring is off.")
 	watched(_area(Vector3.ZERO, box(Vector3.ONE))).monitoring = false
 	_thrown(Vector3(-2, 0, 0), Vector3(5, 0, 0))
+	scenario("area_monitoring_turned", 1.5, "A ball is in an area that turns its Monitoring on, and off again.")
+	var listens := script(body(Area3D.new(), "Area", box(Vector3.ONE), Vector3.ZERO), "listener", {"on_at": 20, "off_at": 50}) as Area3D
+	watched(listens).monitoring = false
+	_thrown(Vector3.ZERO, Vector3.ZERO)
 	scenario("area_disabled_shape", 1.0, "A body goes through an area whose shape is disabled.")
 	(watched(_area(Vector3.ZERO, box(Vector3.ONE))).get_child(0) as CollisionShape3D).disabled = true
 	_thrown(Vector3(-2, 0, 0), Vector3(5, 0, 0))

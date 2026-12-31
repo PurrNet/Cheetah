@@ -519,7 +519,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				s = _in_place(s)
 				if s.is_empty():
 					continue
-				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or PurrLowerObstacle.assign(self, s, pad, out) or PurrLowerTiles.assign(self, s, pad, out) or PurrLowerAgent.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
+				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerMonitoring.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or PurrLowerObstacle.assign(self, s, pad, out) or PurrLowerTiles.assign(self, s, pad, out) or PurrLowerAgent.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
 					continue
 				var spawned := _spawn_assign(s, pad, out)
 				if spawned or _pixel_kept(s):
@@ -576,7 +576,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				if s.e.k == "str":
 					because("it's text on its own, which Godot has for a comment")
 					continue
-				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out) or PurrLowerObstacle.stated(self, s, pad, out) or _part_edited(s, pad, depth, out):
+				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerMonitoring.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out) or PurrLowerObstacle.stated(self, s, pad, out) or _part_edited(s, pad, depth, out):
 					continue
 				_unread = s.e.k == "call"
 				var r := expr(s.e)
@@ -1774,11 +1774,12 @@ func _queries_now() -> Dictionary:
 
 
 # A block is over that began with the queries asked so (`was`): what it asked of one otherwise is asked or isn't after it, by
-# whether it ran. `left`: nothing comes after it
+# whether it ran. `left`: nothing comes after it. One made in the block ends with it: another block may make its own of that name
 func _queries_after(was: Dictionary, left: bool) -> void:
 	for all: Dictionary in [_queries, _shape_queries]:
-		for name in was:
-			if not all.has(name):
+		for name in all.keys():
+			if not was.has(name):
+				all.erase(name)
 				continue
 			for what in ASKED:
 				if all[name].get(what) != was[name].get(what):
@@ -2174,7 +2175,7 @@ func _layer_set(e: Dictionary, field: String, op: String, value: int, pad: Strin
 	var text: String = {"set": v, "on": "layers.%s | %s" % [field, v], "off": "layers.%s & ~%s" % [field, v]}[op]
 	out.append({"text": "%slayers.%s = %s;" % [pad, field, text], "line": e.line})
 	out.append({"text": "%sGodot.SetFilter(filter, layers.layer, %s, %s);" % [pad,
-		"layers.mask" if lower.BASES.get(info.base, "") in ["Dynamic", "Area", ""] else "0", "true" if area else "false"], "line": e.line})
+		"Godot.Hears(layers)" if area else "layers.mask" if lower.BASES.get(info.base, "") in ["Dynamic", ""] else "0", "true" if area else "false"], "line": e.line})
 	if field == "mask" and info.base in ["SimulatedCharacterBody2D", "SimulatedCharacterBody3D"]:
 		if lower.flat:
 			needs.character = 2
@@ -4833,6 +4834,9 @@ func _name(e: Dictionary, target: bool) -> Array:
 		return ["Godot.OwnerOf(world, %s)" % me(), "PlayerID"]
 	if id == "process_mode" and not info.is_empty():
 		return PurrLowerOff.read(self, e, [me(), "Entity:" + info.get("name", "")], target)
+	var hears := PurrLowerMonitoring.read_own(self, e, id, target)
+	if not hears.is_empty():
+		return hears
 	var mode := PurrLowerOff.constant(self, e)
 	if not mode.is_empty():
 		return mode
@@ -5684,6 +5688,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			return ["", ""]
 		if name == "process_mode":
 			return PurrLowerOff.read(self, e, [obj.id + ".entity", "Entity:" + cls], target)
+		var row_hears := PurrLowerMonitoring.read(self, e, [obj.id + ".entity", "Entity:" + cls], name, target)
+		if not row_hears.is_empty():
+			return row_hears
 		var row_place := _other_place(e, obj.id + ".entity", name, target, "Entity:" + cls)
 		if not row_place.is_empty():
 			return row_place
@@ -5800,6 +5807,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			return of_ground
 		if name == "process_mode":
 			return PurrLowerOff.read(self, e, o, target)
+		var hears := PurrLowerMonitoring.read(self, e, o, name, target)
+		if not hears.is_empty():
+			return hears
 		var sent := lower.shared_signal(o[1].substr(7), name) if o[1].begins_with("Entity:") else ""
 		if sent != "":
 			return [o[0], "Signal:" + sent]
@@ -5930,6 +5940,9 @@ func _scene_change(e: Dictionary, change: String) -> Array:
 	if arg.k == "call" and arg.callee.k == "name" and arg.callee.id in ["preload", "load"] and arg.args.size() == 1 and arg.args[0].k == "str":
 		var k2 := lower.level_of(str(arg.args[0].text), arg.args[0].get("line", e.line), arg.args[0].get("col", e.col))
 		return ["SceneLoads.To(%d)" % k2, "void"] if k2 >= 0 else ["", ""]
+	if arg.k == "call" and arg.callee.k == "name" and arg.callee.id == "load":   # (a scene code makes is what `load` finds, and no level)
+		err(arg, "PGD0112", "For a path worked out as the game runs, change to the scene by its path: `get_tree().change_scene_to_file(path)`.")
+		return ["", ""]
 	var packed := expr(arg)
 	if packed[0] == "":
 		return ["", ""]
@@ -6140,6 +6153,11 @@ func _called(e: Dictionary) -> Array:
 			var cls: String = e.args[0].id
 			needs.queries[cls] = needs.queries.get(cls, false)
 			return [PurrLower._every(cls), "Query:" + cls]
+		if callee.name == "scenes":
+			if e.args.size() != 1 or e.args[0].k != "name" or not lower._classes.has(e.args[0].id):
+				err(e, "PGD0068", "`Simulated.scenes` needs a simulated class: `Simulated.scenes(Enemy)`.")
+				return ["", ""]
+			return [lower.scenes_of(e.args[0].id, _whose()), "Array[PackedScene]"]
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Session" and not locals.has("Session"):
 		err(e, "PGD0100", "Call `Session.%s` in a view or `_process`. Connections are local." % callee.name, "Session." + callee.name)
 		return ["", ""]
@@ -6253,6 +6271,12 @@ func _called(e: Dictionary) -> Array:
 		err(e, "PGD0020", "Use `randf()`, `randi()`, `randf_range()` or `randi_range()` instead of `RandomNumberGenerator`. They give every machine the same values.")
 		return ["", ""]
 	if callee.k == "name" and callee.id in ["preload", "load"]:
+		if callee.id == "load" and e.args.size() == 1 and e.args[0].k != "str":
+			var worked_out := expr(e.args[0])
+			if worked_out[1] == "String":
+				return [lower.scene_by_path(worked_out[0], _whose()), "PackedScene"]
+			if worked_out[0] == "":
+				return ["", ""]
 		if e.args.size() != 1 or e.args[0].k != "str" or not str(e.args[0].text).ends_with(".tscn") and not str(e.args[0].text).ends_with(".scn"):
 			err(e, "PGD0070", "`%s` needs a scene path in simulated code: `preload(\"res://bullet.tscn\")`." % callee.id)
 			return ["", ""]

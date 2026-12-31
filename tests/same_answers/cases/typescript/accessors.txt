@@ -269,7 +269,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { this.hp = 1; this.hp = -4; this.out.push(`${this.hp} ${this.n}`); this.hp = 7; this.out.push(`${this.hp}`); }
 }
 
-### GetSharesObject: refused PTS0002
+### GetSharesObject
 class ItSlot { n: i32 = 4; }
 export class It extends Simulated {
     out: string[] = []; slot: ItSlot = new ItSlot();

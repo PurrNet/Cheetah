@@ -1,5 +1,5 @@
-# PurrRigidbody: 101 of 137 mapped, 32 refused with their reasons, 4 that the package's PurrRigidbody has none of
-# Physics: 142 of 191 mapped, 49 refused with their reasons
+# PurrRigidbody: 103 of 137 mapped, 30 refused with their reasons, 4 that the package's PurrRigidbody has none of
+# Physics: 144 of 191 mapped, 47 refused with their reasons
 # RaycastHit: 8 of 17 mapped, 9 refused with their reasons
 # Ray: 7 of 8 mapped, 1 refused with their reasons
 # Collider: 4 of 21 mapped, 17 refused with their reasons
@@ -140,8 +140,8 @@ PurrRigidbody.linearVelocity: mapped
 PurrRigidbody.linearVelocity =: mapped
 PurrRigidbody.mass: mapped
 PurrRigidbody.mass =: mapped
-PurrRigidbody.maxAngularVelocity: refused: PCS0533: `PurrRigidbody.maxAngularVelocity` isn't supported in simulated code. Limit the speed in a [Simulate] method: `if (rb.linearVelocity.magnitude > top) rb.linearVelocity = rb.linearVelocity.normalized * top;`.
-PurrRigidbody.maxAngularVelocity =: refused: PCS0533: `PurrRigidbody.maxAngularVelocity` isn't supported in simulated code. Limit the speed in a [Simulate] method: `if (rb.linearVelocity.magnitude > top) rb.linearVelocity = rb.linearVelocity.normalized * top;`.
+PurrRigidbody.maxAngularVelocity: mapped
+PurrRigidbody.maxAngularVelocity =: mapped
 PurrRigidbody.maxDepenetrationVelocity: refused: PCS0533: `PurrRigidbody.maxDepenetrationVelocity` isn't supported in simulated physics. Remove this line.
 PurrRigidbody.maxDepenetrationVelocity =: refused: PCS0533: `PurrRigidbody.maxDepenetrationVelocity` isn't supported in simulated physics. Remove this line.
 PurrRigidbody.maxLinearVelocity: refused: PCS0533: `PurrRigidbody.maxLinearVelocity` isn't supported in simulated code. Limit the speed in a [Simulate] method: `if (rb.linearVelocity.magnitude > top) rb.linearVelocity = rb.linearVelocity.normalized * top;`.
@@ -320,8 +320,8 @@ Physics.clothGravity: refused: PCS0533: `Physics.clothGravity` isn't supported i
 Physics.clothGravity =: refused: PCS0533: `Physics.clothGravity` isn't supported in simulated code. Cloth isn't simulated.
 Physics.defaultContactOffset: refused: PCS0533: `Physics.defaultContactOffset` isn't supported in simulated physics. Remove this line.
 Physics.defaultContactOffset =: refused: PCS0533: `Physics.defaultContactOffset` isn't supported in simulated physics. Remove this line.
-Physics.defaultMaxAngularSpeed: refused: PCS0533: `Physics.defaultMaxAngularSpeed` isn't supported in simulated physics. Limit the PurrRigidbody's angular velocity in a [Simulate] method.
-Physics.defaultMaxAngularSpeed =: refused: PCS0533: `Physics.defaultMaxAngularSpeed` isn't supported in simulated physics. Limit the PurrRigidbody's angular velocity in a [Simulate] method.
+Physics.defaultMaxAngularSpeed: mapped
+Physics.defaultMaxAngularSpeed =: mapped
 Physics.defaultMaxDepenetrationVelocity: refused: PCS0533: `Physics.defaultMaxDepenetrationVelocity` isn't supported in simulated physics. Remove this line.
 Physics.defaultMaxDepenetrationVelocity =: refused: PCS0533: `Physics.defaultMaxDepenetrationVelocity` isn't supported in simulated physics. Remove this line.
 Physics.defaultSolverIterations: refused: PCS0533: `Physics.defaultSolverIterations` isn't supported in simulated physics. Remove this line.

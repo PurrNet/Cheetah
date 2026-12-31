@@ -1,0 +1,114 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "lists-own";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Bag
+{
+    List<int> slots = [3, 1, 2];
+    List<string> names;
+    List<float> weights;
+    int at;
+    float speed = 1.5;
+    string text = "bag";
+}
+
+event(EarlySpawned) Bag_start(with Main)
+{
+    Spawn(Bag, Transform);
+}
+
+event(Spawned) Bag_filled(mut Bag purrSelf)
+{
+    mut List<float> start = [0.0, 0.0, 0.0];
+    start[1] = purrSelf.at;
+    start.Add(purrSelf.slots.count);
+    purrSelf.at = int(start[3]);
+    purrSelf.slots = purrInts(start);
+    List<float> half = [purrSelf.speed, 1.0];
+    purrSelf.weights = half;
+    mut List<float> free = [];
+    for (float i = 0.0; i < 4.0; i++)
+    {
+        free.Add(i * 2.0);
+    }
+    while (free.count > 0)
+    {
+        purrSelf.slots.Add(int(purrPop<float>(free)!));
+    }
+    List<string> names = ["a", purrSelf.text];
+    List<float3> spots = [float3(0, 0, 0), float3(1.0, 0.0, 0.0)];
+    purrSelf.names = purrJoined<string>(names, ["" + (spots.count)]);
+}
+
+[Tick]
+system Bag_shown(mut Bag purrSelf)
+{
+    purrSelf.slots = purrSlice<int>(1, 2147483647, purrSelf.slots);
+    List<string> last = purrSlice<string>(-2, 2147483647, purrSelf.names);
+    List<int> some = purrSlice<int>(0, purrSelf.at, purrSelf.slots);
+    purrSelf.text = purrJoinText("/", last) + purrJoinText(",", some.Select<string>(purrItem) { return "" + (purrItem); });
+    var first = (purrSelf.text.length > 0) ? ("" + purrSelf.text[0]) : null;
+    string next = ((purrSelf.at >= 0 && purrSelf.at < purrSelf.text.length) ? ("" + purrSelf.text[purrSelf.at]) : "-");
+    if (first != null)
+    {
+        purrSelf.text = first! + next;
+    }
+    foreach (var letter in purrLetters(purrSelf.text))
+    {
+        if (letter == "a")
+        {
+            purrSelf.at += 1;
+        }
+    }
+}
+
+/// A list of numbers that are all whole.
+List<int> purrInts(List<float> all)
+{
+    mut List<int> ints = [];
+    foreach (var item in all) ints.Add(int(item));
+    return ints;
+}
+
+/// TypeScript's all.join(between).
+string purrJoinText(string between, List<string> all)
+{
+    mut string text = "";
+    for (mut int i = 0; i < all.count; i++) text = i == 0 ? all[i] : text + between + all[i];
+    return text;
+}
+
+/// TypeScript's [...all, ...more].
+List<purrItem> purrJoined<purrItem>(List<purrItem> all, List<purrItem> more)
+{
+    mut List<purrItem> joined = all;
+    foreach (var item in more) joined.Add(item);
+    return joined;
+}
+
+/// The characters that TypeScript's for (const c of text) goes over.
+List<string> purrLetters(string text)
+{
+    mut List<string> all = [];
+    for (mut int i = 0; i < text.length; i++) all.Add("" + text[i]);
+    return all;
+}
+
+T? purrPop<T>(mut List<T> of) { if (of.count == 0) return null; var it = of[of.count - 1]; of.RemoveAt(of.count - 1); return it; }
+
+/// TypeScript's all.slice(start, end): a start or an end under 0 counts from the end.
+List<purrItem> purrSlice<purrItem>(int start, int end, List<purrItem> all)
+{
+    int count = all.count;
+    int from = start < 0 ? Math.Max(count + start, 0) : start;
+    int to = end < 0 ? count + end : Math.Min(end, count);
+    mut List<purrItem> some = [];
+    for (mut int i = from; i < to; i++) some.Add(all[i]);
+    return some;
+}

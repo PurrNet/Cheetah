@@ -37,7 +37,7 @@ namespace PurrNet.Cheetah
         /// <see cref="PathStatus.Partial"/> leads as near as can be walked.
         /// </summary>
         public static PathStatus FindPath(Vector3 from, Vector3 to, List<Vector3> corners) => throw PlainCSharp.Simulated("Navigation.FindPath");
-        /// <summary>...through the regions with a navigation layer in <paramref name="mask"/> alone.</summary>
+        /// <summary>The path from <paramref name="from"/> to <paramref name="to"/> through the regions with a navigation layer in <paramref name="mask"/> alone, as its corners.</summary>
         public static PathStatus FindPath(Vector3 from, Vector3 to, int mask, List<Vector3> corners) => throw PlainCSharp.Simulated("Navigation.FindPath");
 #else
         /// <summary>
@@ -46,7 +46,7 @@ namespace PurrNet.Cheetah
         /// <see cref="PathStatus.Partial"/> leads as near as can be walked.
         /// </summary>
         public static PathStatus FindPath(Vector3 from, Vector3 to, List<Vector3> corners) => throw PlainCSharp.Simulated("Navigation.FindPath");
-        /// <summary>...through the areas in <paramref name="mask"/> alone: <c>1 &lt;&lt; 3</c> is the fourth of the Navigation window's.</summary>
+        /// <summary>The path from <paramref name="from"/> to <paramref name="to"/> through the areas in <paramref name="mask"/> alone, as its corners: <c>1 &lt;&lt; 3</c> is the fourth of the Navigation window's.</summary>
         public static PathStatus FindPath(Vector3 from, Vector3 to, int mask, List<Vector3> corners) => throw PlainCSharp.Simulated("Navigation.FindPath");
 #endif
 
@@ -83,7 +83,7 @@ namespace PurrNet.Cheetah
         /// </param>
         /// <param name="step">How high they step up. A link joins ground that's as far above or below its ends as that.</param>
         public static void SetGround(Shown on, NavMesh mesh, float radius = 0.5f, float step = 0.4f) => throw PlainCSharp.Simulated("Navigation.SetGround");
-        /// <summary>...an entity.</summary>
+        /// <summary>Gives an entity a NavMesh as its ground, as the one for an object does.</summary>
         public static void SetGround(Entity on, NavMesh mesh, float radius = 0.5f, float step = 0.4f) => throw PlainCSharp.Simulated("Navigation.SetGround");
 
 #if !GODOT
@@ -93,12 +93,12 @@ namespace PurrNet.Cheetah
         /// NavMesh Obstacle on the object is, for one that code makes. It's gone when the object is.
         /// </summary>
         public static void SetObstacle(Shown on, Obstacle obstacle) => throw PlainCSharp.Simulated("Navigation.SetObstacle");
-        /// <summary>...an entity.</summary>
+        /// <summary>Gives an entity an obstacle that the match's agents go around, or changes the one it has.</summary>
         public static void SetObstacle(Entity on, Obstacle obstacle) => throw PlainCSharp.Simulated("Navigation.SetObstacle");
 
         /// <summary>Takes an object's obstacle away, and the hole it cut.</summary>
         public static void RemoveObstacle(Shown on) => throw PlainCSharp.Simulated("Navigation.RemoveObstacle");
-        /// <summary>...an entity's.</summary>
+        /// <summary>Takes an entity's obstacle away, and the hole it cut.</summary>
         public static void RemoveObstacle(Entity on) => throw PlainCSharp.Simulated("Navigation.RemoveObstacle");
 
         /// <summary>
@@ -146,7 +146,7 @@ namespace PurrNet.Cheetah
         /// Link on the object stays as it is.
         /// </summary>
         public static void SetLinks(Shown on, List<Link> links) => throw PlainCSharp.Simulated("Navigation.SetLinks");
-        /// <summary>...an entity.</summary>
+        /// <summary>Gives an entity links that the match's agents go over, in place of those it was given before.</summary>
         public static void SetLinks(Entity on, List<Link> links) => throw PlainCSharp.Simulated("Navigation.SetLinks");
 
         /// <summary>
@@ -238,11 +238,11 @@ namespace PurrNet.Cheetah
         /// the node is. Set again, it's another.
         /// </summary>
         public static void SetObstacle(Shown on, Obstacle shape) => throw PlainCSharp.Simulated("Navigation.SetObstacle");
-        /// <summary>...an entity.</summary>
+        /// <summary>Gives an entity an obstacle that the match's agents go around.</summary>
         public static void SetObstacle(Entity on, Obstacle shape) => throw PlainCSharp.Simulated("Navigation.SetObstacle");
         /// <summary>Takes away the obstacle that <see cref="SetObstacle(Shown, Obstacle)"/> gave a node.</summary>
         public static void RemoveObstacle(Shown on) => throw PlainCSharp.Simulated("Navigation.RemoveObstacle");
-        /// <summary>...an entity.</summary>
+        /// <summary>Takes an entity's obstacle away, and the hole it cut.</summary>
         public static void RemoveObstacle(Entity on) => throw PlainCSharp.Simulated("Navigation.RemoveObstacle");
 
         /// <summary>What <see cref="SetObstacle(Shown, Obstacle)"/> gives a node: a <see cref="NavigationObstacle3D"/>'s settings, by their names and with its defaults.</summary>
@@ -281,7 +281,7 @@ namespace PurrNet.Cheetah
         /// move with the node and go with it. An empty list takes them away.
         /// </summary>
         public static void SetLinks(Shown on, List<Link> links) => throw PlainCSharp.Simulated("Navigation.SetLinks");
-        /// <summary>...an entity.</summary>
+        /// <summary>Gives an entity links that the match's agents go over, in place of those it was given before.</summary>
         public static void SetLinks(Entity on, List<Link> links) => throw PlainCSharp.Simulated("Navigation.SetLinks");
 
         /// <summary>One of those <see cref="SetLinks(Shown, List{Link})"/> gives a node: a <see cref="NavigationLink3D"/>'s settings, by their names and with its defaults.</summary>
@@ -289,7 +289,7 @@ namespace PurrNet.Cheetah
         {
             /// <summary>Where it begins, from the node's own place, which it turns with. It joins the nearest ground within the project's Default Link Connection Radius.</summary>
             public Vector3 StartPosition;
-            /// <summary>...and where it leads.</summary>
+            /// <summary>Where it leads, from the node's own place.</summary>
             public Vector3 EndPosition;
             /// <summary>What going into it costs a path, in meters of walking.</summary>
             public float EnterCost;

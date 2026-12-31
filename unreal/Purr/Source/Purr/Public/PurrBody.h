@@ -63,6 +63,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body", meta = (ClampMin = 0))
 	float AngularDamping = 0;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body", meta = (InlineEditConditionToggle))
+	bool bOverrideMaxAngularVelocity = false;
+
+	/** The fastest it spins. Unticked, it's Project Settings > Engine > Physics > Max Angular Velocity. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body", meta = (ClampMin = 0, Units = "deg/s", EditCondition = "bOverrideMaxAngularVelocity"))
+	float MaxAngularVelocity = 3600;
+
 	/** For what is small and fast: it doesn't pass through another moving body between two ticks. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body")
 	bool bUseCCD = false;
@@ -132,6 +139,9 @@ public:
 	/** How quickly its turning slows down by itself. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Body")
 	float GetAngularDamping() const { return Purr::Outside<float>(TEXT("GetAngularDamping")); }
+	/** The fastest it spins, in radians a second: its own Max Angular Velocity, or else the project's. */
+	UFUNCTION(BlueprintPure, Category = "Cheetah|Body")
+	float GetMaxAngularVelocityInRadians() const { return Purr::Outside<float>(TEXT("GetMaxAngularVelocityInRadians")); }
 	/** Whether gravity pulls it. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Body")
 	bool IsGravityEnabled() const { return Purr::Outside<bool>(TEXT("IsGravityEnabled")); }
@@ -227,18 +237,24 @@ public:
 	/** How quickly its turning slows down by itself from now on. 0 is not at all. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Body")
 	void SetAngularDamping(float InDamping) { Purr::OnlySimulated(TEXT("SetAngularDamping")); }
+	/** The fastest it spins from now on, in degrees a second, whatever the project says (Max Angular Velocity in its Details). */
+	UFUNCTION(BlueprintCallable, Category = "Cheetah|Body")
+	void SetPhysicsMaxAngularVelocityInDegrees(float NewMaxAngVel, bool bAddToCurrent = false) { Purr::OnlySimulated(TEXT("SetPhysicsMaxAngularVelocityInDegrees")); }
+	/** The fastest it spins from now on, in radians a second, whatever the project says. */
+	UFUNCTION(BlueprintCallable, Category = "Cheetah|Body")
+	void SetPhysicsMaxAngularVelocityInRadians(float NewMaxAngVel, bool bAddToCurrent = false) { Purr::OnlySimulated(TEXT("SetPhysicsMaxAngularVelocityInRadians")); }
 	/**
 	 * What it meets from now on is the mesh's triangles, by their front: the ground of a level made in the match. A body of triangles stands still, so it's
 	 * Static from then on. Give it again after a change to the mesh.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Body")
 	void SetMesh(const FMatchMesh& Mesh) { Purr::OnlySimulated(TEXT("SetMesh")); }
-	/** ...by its own points and triangles, in the order FMatchMesh's Indices are. */
+	/** The same by the mesh's own points and triangles, in the order FMatchMesh's Indices are. */
 	void SetMesh(const TArray<FVector>& Vertices, const TArray<int32>& Indices) { Purr::OnlySimulated(TEXT("SetMesh")); }
 	/** What each collision component of the Actor does from now on with what is of that channel: ECR_Block, ECR_Overlap or ECR_Ignore. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Body")
 	void SetCollisionResponseToChannel(ECollisionChannel Channel, ECollisionResponse NewResponse) { Purr::OnlySimulated(TEXT("SetCollisionResponseToChannel")); }
-	/** ...with everything: ECR_Ignore, and it goes through the level. */
+	/** What each collision component of the Actor does from now on with everything: with ECR_Ignore it goes through the level. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Body")
 	void SetCollisionResponseToAllChannels(ECollisionResponse NewResponse) { Purr::OnlySimulated(TEXT("SetCollisionResponseToAllChannels")); }
 	/** The kind of object the Actor is from now on, to what it meets and to traces: ECC_Pawn, or one of the project's own. */

@@ -172,6 +172,9 @@ typedef struct b2StepContext
 	bool dampFirst;
 	int subStep;
 
+	// Purr: the fastest a body may spin in this step (b2World_LimitSpin)
+	float maxAngularVelocity;
+
 	b2Softness contactSoftness;
 	b2Softness staticSoftness;
 

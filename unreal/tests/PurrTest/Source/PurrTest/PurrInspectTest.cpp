@@ -100,11 +100,14 @@ bool FPurrInspected::Update()
 		const FStructProperty* Turns = FindFProperty<FStructProperty>(UPurrBodyComponent::StaticClass(), TEXT("AngularVelocity"));
 		Test->TestEqual(TEXT("a selected body's Details have what code made its gravity"), Body->GravityScale, 0.0f);
 		Test->TestTrue(TEXT("and how fast it turns"), Turns && FMath::IsNearlyEqual(Turns->ContainerPtrToValuePtr<FVector>(Body)->Z, 90.0, 0.5));
+		Test->TestTrue(FString::Printf(TEXT("its own Max Angular Velocity, and the project's of one with none: %f"), Body->MaxAngularVelocity), Body->bOverrideMaxAngularVelocity
+			&& FMath::IsNearlyEqual(Body->MaxAngularVelocity, 1000.0f, 0.01f) && !Car->Body->bOverrideMaxAngularVelocity);
 		Test->TestEqual(TEXT("nothing keeps the match from being changed"), Match->WhyFixed(), FString());
 		Test->TestTrue(TEXT("a body's settings can be changed"), Edits(Body, TEXT("GravityScale")) && Edits(Body, TEXT("Mass")) && Edits(Crate->GetRootComponent(), TEXT("RelativeLocation")));
 		Test->TestFalse(TEXT("its collision can't: the match took it as it was built"), Edits(Crate->GetRootComponent(), TEXT("BoxExtent")) || Edits(Crate->GetRootComponent(), TEXT("BodyInstance")));
 		Type(Body, TEXT("GravityScale"), [Body] { Body->GravityScale = 1; });
 		Type(Body, TEXT("Mass"), [Body] { Body->Mass = 40; });
+		Type(Body, TEXT("MaxAngularVelocity"), [Body] { Body->MaxAngularVelocity = 45; });
 		Type(Car->Body, TEXT("bLockYRotation"), [Car] { Car->Body->bLockYRotation = true; });
 		Type(Body, TEXT("bLockXTranslation"), [Body] { Body->bLockXTranslation = true; });
 		Type(Wheel, TEXT("SpringRate"), [Wheel] { Wheel->SpringRate = 50000; });
@@ -115,6 +118,7 @@ bool FPurrInspected::Update()
 	case 2:
 		Test->TestTrue(FString::Printf(TEXT("given its gravity back in Details, it falls: %s"), *Crate->GetActorLocation().ToString()), FMath::IsNearlyEqual(Crate->GetActorLocation().Z, 50.0, 1.0));
 		Test->TestTrue(TEXT("what it weighs is the match's too"), Body->Mass == 40 && Body->GravityScale == 1);
+		Test->TestTrue(FString::Printf(TEXT("and how fast it spins at most: %f"), Body->MaxAngularVelocity), Body->bOverrideMaxAngularVelocity && FMath::IsNearlyEqual(Body->MaxAngularVelocity, 45.0f, 0.01f));
 		Test->TestTrue(TEXT("a lock of one that was built with locks"), Car->Body->bLockYRotation && Car->Body->bLockXRotation && !Car->Body->bLockZRotation);
 		Test->TestFalse(TEXT("one of a body built with none is refused, and put back"), Body->bLockXTranslation);
 		Test->TestTrue(FString::Printf(TEXT("a wheel's settings are the match's: %f, %f, %f"), Wheel->GetSpringRate(), Wheel->GetWheelRadius(), Wheel->GetSuspensionMaxRaise()),
@@ -152,7 +156,9 @@ bool FPurrInspectTest::RunTest(const FString&)
 	AStaticMeshActor* Floor = Level->SpawnActor<AStaticMeshActor>(FVector(0, 0, -50), FRotator::ZeroRotator);
 	Floor->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
 	Floor->SetActorScale3D(FVector(100, 100, 1));
-	const ACrate* Crate = Level->SpawnActor<ACrate>(FVector(0, 0, 100), FRotator::ZeroRotator);
+	ACrate* Crate = Level->SpawnActor<ACrate>(FVector(0, 0, 100), FRotator::ZeroRotator);
+	Crate->Body->bOverrideMaxAngularVelocity = true;
+	Crate->Body->MaxAngularVelocity = 1000;
 	ACar* Car = Level->SpawnActor<ACar>(FVector(0, -2000, 82), FRotator::ZeroRotator);
 	Car->bQuiet = true;
 	Car->Body->bLockXRotation = true;

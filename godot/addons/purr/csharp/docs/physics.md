@@ -77,6 +77,7 @@ Or move a simulated node the deck is under, and [the deck goes with it](#a-body-
 | **Continuous CD**, **Can Sleep** off, **Sleeping** | Swept against every body, never sleeps, starts asleep |
 | A frozen `RigidBody3D` | A static or kinematic body by its **Freeze Mode** |
 | The project's **Default Gravity** and **Default Gravity Vector** | The match's gravity |
+| With Jolt Physics, the project's **Max Angular Velocity** (**Jolt Physics 3D > Limits**) | How fast a body spins, up to a quarter of a turn a tick |
 | `CollisionShape3D` children: `BoxShape3D`, `SphereShape3D`, `CapsuleShape3D` | A box, a sphere, a capsule |
 | `ConvexPolygonShape3D`; `CylinderShape3D` | A convex hull; a cylinder as a hull of its two rims, 16 points each |
 | `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field |
@@ -391,13 +392,12 @@ nobody: give the falling body the floor's layer. A body's own code reads and set
 `CollisionLayer`, `CollisionMask`, `SetCollisionLayerValue` and the others). The change is in the next step. Another
 way of setting them is refused (PGD0090).
 
+An area's `monitoring` (in C# `Monitoring`) turns its hearing off and on: `trap.monitoring = false`, or
+`set_deferred("monitoring", false)`. A body in it leaves it as it goes off, and comes into it as it goes on.
+
 In both 2D and 3D, check a single bit with `GetCollisionLayerValue(3)` or `GetCollisionMaskValue(3)`.
 For reliable one-sided contacts after a layer change, make the change in a method on the concrete
-body. Other nodes can call that method. If your queries only need solids, leave `CollideWithAreas`
-at its default. Writing that option in a game with a zero-mask Area or with runtime Area mask
-changes can force an approximate filter for the whole game. A solid may then miss a contact
-requested only by the other solid, or meet an unintended body. If you also need Area queries,
-use fixed nonzero Area masks where possible and test contacts before and after each layer change.
+body. Other nodes can call that method.
 
 ## A collider turned off
 
@@ -550,9 +550,10 @@ In `[On<Events.Parted>, Local]` and `[On<Events.Parted>, Local, Verified]`, chec
 `null` before using it. For example, if a projectile calls `QueueFree()` while inside an area,
 the area can still hear `Parted` after the projectile is gone.
 
-An `Area3D` meets a body where its own mask has the body's layer; its
-**Monitorable** isn't read, and an `Area3D` with no script is in the match
-only where a simulated field is set to it (nothing else would hear it).
+An `Area3D` meets a body where its own mask has the body's layer, while its
+**Monitoring** is on. No area hears another, so **Monitorable** does nothing. An
+`Area3D` with no script is in the match only where a simulated field is set to it
+(nothing else would hear it).
 
 ## A character
 
@@ -733,6 +734,9 @@ shot (or set `Rewind = true` in its code). `Simulated.Rewind3D()` gives a space 
   place from the match, with the scale the scene gives it.
 - **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
   seconds it's 12 cm less far, whatever its Linear Damp.
+- **A body turns only so far in a tick**: an eighth of a turn with Godot Physics and in 2D, which let it spin without end
+  in Godot. With Jolt Physics it's the project's Max Angular Velocity, up to a quarter of a turn. The default of 2700 degrees
+  a second is an eighth of a turn at 60 ticks a second.
 - **A cylinder is a hull of 32 points**: its sides are flat between them.
 - **Only a static body has a concave shape or a height map**, as Box3D's are static only.
 - **A slider doesn't turn about its axis**, and a `Generic6DOFJoint3D` doesn't both move and turn on its free axes:

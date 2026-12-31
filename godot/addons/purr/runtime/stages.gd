@@ -5,6 +5,9 @@
 class_name Stages
 extends Object
 
+## The tick's own functions, `_step` among them.
 const TICK := &"tick"
+## The physics step.
 const PHYSICS := &"physics"
+## The animation step, before the physics.
 const ANIMATION := &"animation"

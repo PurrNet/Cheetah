@@ -29,6 +29,11 @@ export namespace Physics3D {
     export let bounceSpeed: f32 = 1;
     /** Whether resting bodies fall asleep (default `true`). Read or write in simulated code. */
     export let sleeping = true;
+    /**
+     * The fastest a body with no `maxAngularVelocity` of its own spins, in radians/second. Below 0 for no limit (default
+     * `-1`). Read or write in simulated code.
+     */
+    export let maxAngularVelocity: f32 = -1;
 
     /** What `new Physics3D.Body()` takes. */
     export interface BodyOptions {
@@ -62,6 +67,8 @@ export namespace Physics3D {
         readonly rewind?: boolean;
         /** Its mass in kilograms (default `0`): 0 is what its colliders' sizes and densities make it. */
         readonly mass?: f32;
+        /** The fastest it spins, in radians/second. Below 0 for `Physics3D.maxAngularVelocity` (default `-1`). */
+        readonly maxAngularVelocity?: f32;
         /** The layers it's on, as bits (default `1`). */
         readonly layer?: i32;
         /** The layers it collides with, as bits (default `-1`): `-1` is all of them. */
@@ -125,6 +132,8 @@ export namespace Physics3D {
         rewind: boolean;
         /** Its mass in kilograms. 0 is what its colliders' sizes and densities make it. */
         mass: f32;
+        /** The fastest it spins, in radians/second. Below 0 for `Physics3D.maxAngularVelocity` (default `-1`). */
+        maxAngularVelocity: f32;
         /** The layers it's on, as bits. */
         layer: i32;
         /** The layers it collides with, as bits. `-1` is all of them. */
@@ -172,6 +181,7 @@ export namespace Physics3D {
             this.asleep = options.asleep ?? false;
             this.rewind = options.rewind ?? false;
             this.mass = options.mass ?? 0;
+            this.maxAngularVelocity = options.maxAngularVelocity ?? -1;
             this.layer = options.layer ?? 1;
             this.mask = options.mask ?? -1;
             this.group = options.group ?? 0;
@@ -775,7 +785,7 @@ export namespace Physics3D {
         readonly brakeForce?: f32;
         /** How far the front wheels turn standing still, in degrees (default `35`). */
         readonly steerAngle?: f32;
-        /** ...and at top speed, in degrees (default `8`). */
+        /** How far the front wheels turn at top speed, in degrees (default `8`). */
         readonly steerAngleAtTopSpeed?: f32;
         /** How quickly they turn there, in degrees/second (default `120`). */
         readonly steerSpeed?: f32;
@@ -933,7 +943,7 @@ export namespace Physics3D {
     export interface SweepOptions {
         /** Where the body starts: where it is, if left out. */
         readonly from?: Vec3;
-        /** ...and how it's turned there. */
+        /** How the body is turned: as it is, if left out. */
         readonly rotation?: Quat;
         /** Also hit triggers (default `false`). */
         readonly includeSensors?: boolean;
@@ -987,7 +997,7 @@ export namespace Physics3D {
         throw simulatedOnly("Physics3D.sweep(...)");
     }
 
-    /** ...and all hits, nearest-first: one for each of the body's colliders that hits. Only in simulated code. */
+    /** What a body would hit if it moved along `way`, without moving it: all hits, nearest-first, one for each of the body's colliders that hits. Only in simulated code. */
     export function sweepAll(_body: EntityTarget, _way: Vec3, _options?: SweepOptions): RayHit[] {
         throw simulatedOnly("Physics3D.sweepAll(...)");
     }

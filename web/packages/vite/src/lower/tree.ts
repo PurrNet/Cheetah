@@ -52,6 +52,8 @@ export interface Picked {
     /** Any of them changes the value. */
     readonly changes: boolean;
     readonly cases: readonly { readonly kinds: readonly number[]; readonly variant: Variant }[];
+    /** The kinds that have a field of the name where the others have a getter: it is read. */
+    readonly fields: readonly number[];
 }
 
 export class Tree {

@@ -985,6 +985,15 @@ namespace PurrNet.Cheetah.CSharp
                     return KindTest(tested, asked, family, at);
                 case ConstantPatternSyntax constant when model.GetSymbolInfo(constant.Expression).Symbol is INamedTypeSymbol asked:
                     return KindTest(tested, asked, family, at);
+                case ParenthesizedPatternSyntax inside:
+                    return PatternTest(tested, inside.Pattern, family, at);
+                // `m is Crafter or Chest`, `m is not (Crafter or Chest)`: each test of the one value
+                case BinaryPatternSyntax _ when !TestedPlace(Strip(tested)):
+                    return RefuseAt(at, "PCS0130", $"Store `{tested}` in a local before testing it: `var value = {tested};`");
+                case BinaryPatternSyntax two:
+                    return "((" + PatternTest(tested, two.Left, family, at) + (two.IsKind(SyntaxKind.AndPattern) ? ") && (" : ") || (") + PatternTest(tested, two.Right, family, at) + "))";
+                case UnaryPatternSyntax not when not.OperatorToken.IsKind(SyntaxKind.NotKeyword) && not.Pattern is ParenthesizedPatternSyntax or ConstantPatternSyntax:
+                    return "!(" + PatternTest(tested, not.Pattern, family, at) + ")";
                 case DeclarationPatternSyntax declared:
                     return RefuseAt(at, "PCS0130", $"`{Brief(at)}` would make a copy. Use `is {declared.Type}` and read `(({declared.Type}){tested}).field`.");
             }

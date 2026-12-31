@@ -239,3 +239,20 @@ public class It
     static readonly ItRoom Small = new ItRoom("Small", 2, 3); ItRoom kept; string label;
     void Run() { kept = ItMap.Great; label = Small.sign; Say($"{ItMap.Great.name} {ItMap.Great.area} {Small.name} {Small.area}"); Say($"{kept.sign} {kept.area} {label}"); }
 }
+### BuiltWithQueries
+public class ItUnit : object { public int At; public string Name = "u"; }
+public class It
+{
+    List<ItUnit> units = new() { new() { At = 1 }, new() { At = 2, Name = "v" } };
+    void Run()
+    {
+        var trail = new System.Text.StringBuilder();
+        for (int t = 0; t < 3; t++)
+        {
+            trail.Append(t).Append(':').Append(string.Join("|", units.Select(u => $"{u.At}{u.Name[0]}"))).Append("; ").Append(units.Count(u => u.At > t));
+            foreach (var u in units) u.At += t;
+        }
+        trail.Append(units.Sum(u => u.At)).Append(' ').AppendLine(string.Join(",", units.Where(u => u.At > 4).Select(u => u.Name)));
+        Say($"{trail.ToString().Trim()}");
+    }
+}

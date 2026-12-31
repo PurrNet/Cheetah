@@ -18,6 +18,7 @@ export { bindPlain, bindStructs } from "./values.js";
 export { bindShared } from "./shared.js";
 export type { SharedCommand, SharedInfo } from "./shared.js";
 export { bindPacket } from "./packets.js";
+export { lockConstant } from "./constants.js";
 export { bindLocal, trackLocal } from "./local-commands.js";
 
 export { bindNative } from "./native.js";

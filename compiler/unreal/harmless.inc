@@ -162,17 +162,18 @@ static const struct {
     {"UPrimitiveComponent",
         "CanEverAffectNavigation ComponentHasTag Get GetAngularDamping GetCenterOfMass GetCollisionEnabled GetComponentLocation GetComponentQuat "
         "GetComponentRotation GetComponentScale GetComponentToWorld GetComponentTransform GetComponentVelocity GetDesiredAreaClass GetForwardVector "
-        "GetLinearDamping GetMass GetOwner GetPhysicsAngularVelocityInDegrees GetPhysicsAngularVelocityInRadians GetPhysicsLinearVelocity "
-        "GetPhysicsLinearVelocityAtPoint GetRelativeLocation GetRelativeRotation GetRelativeTransform GetRightVector GetScaledBoxExtent "
-        "GetScaledCapsuleHalfHeight GetScaledCapsuleHalfHeight_WithoutHemisphere GetScaledCapsuleRadius GetScaledSphereRadius GetSocketLocation "
+        "GetLinearDamping GetMass GetMaxAngularVelocityInRadians GetOwner GetPhysicsAngularVelocityInDegrees GetPhysicsAngularVelocityInRadians "
+        "GetPhysicsLinearVelocity GetPhysicsLinearVelocityAtPoint GetRelativeLocation GetRelativeRotation GetRelativeTransform GetRightVector "
+        "GetScaledBoxExtent GetScaledCapsuleHalfHeight GetScaledCapsuleHalfHeight_WithoutHemisphere GetScaledCapsuleRadius GetScaledSphereRadius GetSocketLocation "
         "GetSocketTransform GetUnscaledBoxExtent GetUnscaledCapsuleHalfHeight GetUnscaledCapsuleRadius GetUnscaledSphereRadius GetUpVector IsAnyRigidBodyAwake "
         "IsCollisionEnabled IsGravityEnabled IsPhysicsCollisionEnabled IsQueryCollisionEnabled IsSimulatingPhysics IsVisible "},
     {"UPurrAnimatorComponent",
         "Get GetAnimatorTransitionInfo GetApplyRootMotion GetBoneLocation GetBool GetCurrentAnimatorStateInfo GetCurrentStateName GetDeltaPosition GetFloat "
         "GetInteger GetLayerIndex GetLayerWeight GetNextAnimatorStateInfo GetPlayRate GetSocketLocation GetSocketTransform HasState IsInTransition "},
     {"UPurrBodyComponent",
-        "Get GetAngularDamping GetCenterOfMass GetLinearDamping GetMass GetPhysicsAngularVelocityInDegrees GetPhysicsAngularVelocityInRadians "
-        "GetPhysicsLinearVelocity GetPhysicsLinearVelocityAtPoint IsAnyRigidBodyAwake IsGravityEnabled IsRewindEnabled IsSimulatingPhysics "},
+        "Get GetAngularDamping GetCenterOfMass GetLinearDamping GetMass GetMaxAngularVelocityInRadians GetPhysicsAngularVelocityInDegrees "
+        "GetPhysicsAngularVelocityInRadians GetPhysicsLinearVelocity GetPhysicsLinearVelocityAtPoint IsAnyRigidBodyAwake IsGravityEnabled IsRewindEnabled "
+        "IsSimulatingPhysics "},
     {"UPurrWheelComponent",
         "Get GetBrakeTorque GetComponentLocation GetComponentRotation GetDriveTorque GetForwardFriction GetForwardSlip GetGroundActor GetGroundForce "
         "GetGroundForwardVector GetGroundNormal GetGroundPoint GetGroundRightVector GetOwner GetRPM GetRestLocation GetSidewaysFriction GetSidewaysSlip "
