@@ -347,6 +347,43 @@ func go() -> void:
 	a[0] = 9
 	print("sum_numbers ", b, a)
 
+### hurt_by_a_name
+class Hero:
+	var hp := 30
+	var power := 4
+	var skills: Array[int] = [3, 5]
+	func hurt(by: int) -> int:
+		by = mini(by, hp)
+		hp -= by
+		return by
+var party: Array[Hero] = []
+func turn(i: int, t: int) -> void:
+	var me := party[i]
+	var dealt := party[t].hurt(me.power)
+	party[t].hurt(me.skills[1])
+	var foe := party[t]
+	me.power += dealt + foe.hurt(me.power)
+func go() -> void:
+	party.append(Hero.new())
+	party.append(Hero.new())
+	turn(0, 1)
+	turn(1, 0)
+	print("hurt_by_a_name ", party[0].hp, " ", party[1].hp, " ", party[0].power, " ", party[1].power)
+
+### swapped_with_itself: refused PGD0125
+class Hero:
+	var hp := 30
+	func swap(other: Hero) -> void:
+		var had := hp
+		hp = other.hp
+		other.hp = had + 1
+var party: Array[Hero] = []
+func go() -> void:
+	party.append(Hero.new())
+	var me := party[0]
+	party[0].swap(me)
+	print("swapped_with_itself ", party[0].hp)
+
 ### own_array_named
 class Box:
 	var cards: Array[int] = [3, 1, 2]

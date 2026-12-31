@@ -2401,6 +2401,13 @@ func _from_here(path: String, rs: Array) -> String:
 	return rs[i].path + path.substr(path.get_slice("/", 0).length())
 
 
+# Whether `path` is of a parameter that this call hands a number, a text or another value, which Godot copies:
+# `foe.hurt(me.power)`
+func _is_copied(path: String, rs: Array) -> bool:
+	var i := path.get_slice("/", 0).substr(1).to_int() if path.begins_with("#") else rs.size()
+	return i < rs.size() and rs[i].t != "" and _held(rs[i].t).is_empty() and not PurrLower.by_reference(rs[i].t)
+
+
 # A function handed an element has it by itself while it runs, so it can't also reach it where it is. `still`: nothing changes
 # between the first thing it's handed and the last
 func _check_reach(found: Array, keys: Array, rs: Array, ats: Array, parts: Dictionary, still: bool) -> void:
@@ -2418,7 +2425,7 @@ func _check_reach(found: Array, keys: Array, rs: Array, ats: Array, parts: Dicti
 				if kind == "reads" and not writes:
 					continue
 				for path: String in does.get(kind, {}):
-					if path == root or path.begins_with(root + "/"):
+					if path == root or path.begins_with(root + "/") or _is_copied(path, rs):
 						continue
 					if path.begins_with("#") and _may_have_both(k, found[n][1], rs, i, path.get_slice("/", 0).substr(1).to_int(), parts, still):
 						continue
