@@ -88,6 +88,7 @@ var main_scene := ""
 ## The scenes simulated code changes to (get_tree().change_scene_to_file, change_scene_to_packed, reload_current_scene),
 ## by their number in SceneLoads, the main scene first: [{path, nodes, components}], [] for a game that changes none
 var levels: Array[Dictionary] = []
+var menu := false   # A plain main scene with gameplay levels selected by Session
 var levels_used := false    # simulated code changes the scene
 var levels_named := false   # ...to a path worked out as the game runs
 var levels_packed := false  # ...to a PackedScene worked out as the game runs
@@ -624,6 +625,11 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_declare_world_signals()
 	_discover_behavior_trees(ordered)
 	_find_levels(ordered + system_scripts)
+	if scene.is_empty() and levels_finder.is_valid() and not ordered.is_empty():
+		for path in levels_finder.call():
+			if path != main_scene:
+				level_of(path)
+				menu = true
 	var everywhere := scene.duplicate()   # the nodes of every scene the match has: the main scene's, and its levels'
 	for k in range(1, levels.size()):
 		everywhere.append_array(levels[k].scene)
@@ -4588,7 +4594,36 @@ func _levels() -> void:
 		for i in scenes.size():
 			if _level_index.has(scenes[i].path):
 				packed.append("        if (scene == %d) return %d;\n" % [i, _level_index[scenes[i].path]])
+	if menu:
+		_emit(menu_code(levels.size()), "", 0)
 	_emit(levels_code(levels.map(func(l: Dictionary) -> String: return l.path), levels_named, levels_packed, packed, _has_built, "Main" if levels_joined else ""), "", 0)
+
+
+# The host supplies the level before the first tick. Guests see it in the ordinary scene snapshot.
+# The first level receives the ordinary PlayerJoined event. SceneLoads.To would also
+# rejoin players, spawning the host twice.
+const MENU_PARAMS := ", mut GodotOpening opening, mut SceneLoads.Scenes scenes"
+const MENU_START := """    opening.began = true;
+    scenes.current = opening.level > 0 ? opening.level : 1;
+    scenes.Beside(scenes.current);"""
+
+
+static func menu_code(count: int) -> String:
+	return """
+singleton GodotOpening
+{
+    [Number("SceneLoads")] int level;
+    bool began;
+}
+namespace Godot.Levels
+{
+    command(int level) Begin(mut SceneLoads.Scenes scenes, mut GodotOpening opening, PlayerID sender)
+    {
+        if (opening.began || level < 1 || level >= %d || !scenes.Starts(sender)) return;
+        opening.level = level;
+    }
+}
+""" % count
 
 
 ## What the engine's names of its scenes are to the match, shared by both languages' builds (a C# game's too:
@@ -4779,9 +4814,13 @@ func _scene(scene: Array, level := 0) -> void:
 	if physics and flat and main:
 		_emit("\n" + PurrLowerScene.pixels(self), "", 0)
 	_emit("" if main else "\n" + PurrLowerScene.level(level, levels[level].path), "", 0)
+	if main and menu:
+		params += MENU_PARAMS
 	var head := _out.size()
 	_emit("%s\n{" % ("event(EarlySpawned) FillMain(%s)" % params if main else PurrLowerScene.level_fill(level)), "", 0)
-	if levels_used:
+	if main and menu:
+		_emit(MENU_START, "", 0)
+	elif levels_used:
 		_emit("    " + PurrLowerScene.stands_for(level), "", 0)
 	for line in PurrLowerScene.walked(self, scene_file):
 		_emit("    " + line, "", 0)

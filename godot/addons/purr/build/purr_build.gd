@@ -650,6 +650,8 @@ func lower_project(plain := {}) -> PurrLower:
 		"data": shared.shown_with(lower.data.shown(lower.nobody)), "screen": lower.screen_sampler(), "actions": lower.actions_read(), "pixels": PurrLower.pixels(lower.flat_places)}
 	if lower.tiles.used:
 		shown.merge({"tiles": lower.tiles.tiles, "tilemaps": lower.tiles.maps})
+	if lower.menu:
+		shown.menu = true
 	shown.removed = removed_in(lower.text, shown)
 	_write(OUT.path_join("godot.json"), JSON.stringify(shown, "  "))
 	return lower

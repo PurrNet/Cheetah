@@ -346,6 +346,29 @@ func workers_frame() -> void:
 	_host("workers.frame()")
 
 
+var _menu_level := 0
+
+
+func menu_level(level: int) -> void:
+	_menu_level = level
+
+
+# As in the native extension, the opening belongs to a held start, before a frame or another request.
+func _menu_opening() -> void:
+	if _menu_level <= 0 or _schema == null:
+		return
+	var current := _bytes_of("status()")
+	if current.size() != _StatusAt.SIZE or current[_StatusAt.START_HELD] == 0:
+		return
+	var kind := _schema.type_named("Godot.Levels.Begin")
+	var payload := PackedByteArray()
+	payload.resize(4)
+	payload.encode_s32(0, _menu_level)
+	if kind < 0 or not _ask("opening", "%d, %s" % [kind, _bytes(payload)]):
+		_error = "Purr: could not select the opening level. Rebuild the game."
+		push_error(_error)
+
+
 func open(build_folder: String, arguments: PackedStringArray, tick_rate: int, project_key: String) -> bool:
 	if _running:
 		_error = "Purr: this PurrWebSimulation is already running a game. Call close() first."
@@ -356,6 +379,8 @@ func open(build_folder: String, arguments: PackedStringArray, tick_rate: int, pr
 	_error = ""
 	_failed = false
 	_want_dirty = true # This program has been told nothing yet
+	if _menu_level > 0:
+		arguments = arguments + PackedStringArray(["--start-held"])
 	var js := "window.__purrGodot.start(%s, %s)" % [JSON.stringify(Array(arguments)), JSON.stringify(project_key)]
 	var err := str(JavaScriptBridge.eval(js, true))
 	if err != "":
@@ -433,6 +458,7 @@ func frame(seconds: float, width: float, height: float) -> float:
 	if _want_dirty:
 		_push_view_want()
 	_behind = false
+	_menu_opening()
 	var went: Variant = _host("frame(%s, %s, %s, %s)" % [str(seconds), str(width), str(height), _bytes(_input)])
 	if not _failed and went != null and not went:
 		_failed = true
@@ -946,6 +972,7 @@ func request(kind: int, text: String, number: int) -> int:
 	if not _running or not _bridge_ready:
 		_error = "Purr: request() needs a running game. Call open() first."
 		return 0
+	_menu_opening()
 	var asked: Variant = _ask("request", "%d, %s, %d" % [kind, JSON.stringify(text) if text != "" else "0", number])
 	if asked:
 		return int(asked)

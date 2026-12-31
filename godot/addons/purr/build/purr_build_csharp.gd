@@ -579,18 +579,19 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	_navigation.settle(main_path, scene_nodes + fixed_nodes)
 
 	var in_scenes: Array[Array] = [scene_nodes + fixed_nodes]
-	# If main.tscn has no C# simulated nodes (e.g. pure Purr ECS project), leave scene.purr absent and godot.json empty;
-	# unless simulated code changes the scene, which the scenes it changes to are declared for
-	if scene_nodes.is_empty() and not _names_scenes(game_text):
+	# A plain menu can open any gameplay level. A data-only game may declare Main itself.
+	_menu = false
+	if scene_nodes.is_empty() and RegEx.create_from_string("\\bscene\\s+Main\\b").search(game_text) == null:
+		for path in _level_scenes(by_path, by_name):
+			if path != main_path:
+				level_paths[path] = true
+				_menu = true
+		if _menu:
+			godot_json.menu = true
+	if scene_nodes.is_empty() and not _names_scenes(game_text) and not _menu:
 		if not _angles_kept(manifest, by_name, in_scenes, []):
 			return godot_json
 		_remove_if_exists(scene_purr_path)
-		# A menu with nothing of the match in it, and the match's nodes in a scene only plain code opens
-		if RegEx.create_from_string("\\bscene\\s+Main\\b").search(game_text) == null:
-			var outside := PurrBuild.outside_match(_level_scenes(by_path, by_name), main_path, [], CHANGE)
-			if outside != "":
-				diagnostics.append({"file": main_path, "line": 0, "col": 0, "severity": "error", "code": "",
-					"message": "Purr: the main scene has no simulated node, so there is no match to start. " + outside, "notes": []})
 		_write_navigation(idents_root, scene_purr_path, classes_met)
 		return godot_json
 
@@ -965,6 +966,7 @@ var _rays_asked := false   # Whether the game's code asks a RayCast (PurrLowerRa
 # The game's text with each scene change named in the code made a level's number (SceneLoads.To), set by
 # _levels_of; "" where the game changes no scene
 var _level_text := ""
+var _menu := false
 var _level_fields := {}   # "Class.Field" of each field that holds scenes to change to: "only" those, or "too" where code makes them
 var _level_values := []   # the paths of the scenes code changes to as values, each told by the prefab it is
 var _src_dir := ""
@@ -989,7 +991,7 @@ static func _names_scenes(game_text: String) -> bool:
 func _levels_of(game_text: String, main_path: String, values: Array, by_path: Dictionary, by_name: Dictionary,
 		shapes: Array) -> Array:
 	_level_values = values
-	if not _names_scenes(game_text):
+	if not _menu and not _names_scenes(game_text):
 		return []
 	var levels := [{"path": main_path, "nodes": [], "fixed": [], "joints": []}]
 	var index := {main_path: 0}
@@ -1597,6 +1599,9 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		elif phys_mode == "3d":
 			setup_params += ", mut Box3D.Physics physics"
 		_numbered(out, scene_nodes, fixed_nodes, _node_id)
+		if _menu:
+			out.append(PurrLower.menu_code(levels.size()))
+			setup_params += PurrLower.MENU_PARAMS
 		out.append("event(EarlySpawned) GodotCSharp_SetupScene(%s)" % setup_params)
 		out.append("{")
 		var world := PackedStringArray()
@@ -1607,7 +1612,9 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 			world = PurrLowerScene.world(_links, PurrBuild.gravity_3d())
 		for line in world:
 			out.append("    " + line)
-		if not levels.is_empty():
+		if _menu:
+			out.append(PurrLower.MENU_START)
+		elif not levels.is_empty():
 			out.append("    " + PurrLowerScene.stands_for(0))
 		for line in PurrLowerScene.walked(_writer(), PurrLower.main_scene_path()):
 			out.append("    " + line)

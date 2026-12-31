@@ -1,8 +1,6 @@
 // A game that opens in a menu (docs/pages/scenes.md, "A menu before the match"), each way in a project of its own,
 // built by a script and played with no window:
-//   plain: the main scene is a menu whose plain script changes to the level itself. The match doesn't have the level: the
-//     build says so where a scene set in the level is missing, and warns of a class only the level has; the game warns once
-//     as the level opens. A change to a scene with nothing of the match in it says nothing
+//   plain: no simulation under the menu, a failed connection leaves it up, and Play selects the second gameplay level
 //   over: the level is the main scene, the page's menu is over it and the start flags are clear: no match runs till the menu
 //     starts one, which has the player, and nothing is said. A join that fails brings the menu back, over no match
 //   lobby: the main scene is the page's lobby, whose command changes the scene: the level is the match's, and its
@@ -20,7 +18,7 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } f
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { run as program } from "../../tools/test_program.mjs";
+import { freePort, start, run as program } from "../../tools/test_program.mjs";
 import { saidWrong } from "./said_wrong.mjs";
 
 const { values } = parseArgs({ options: { godot: { type: "string" }, addon: { type: "string" }, work: { type: "string" }, purr: { type: "string" },
@@ -144,7 +142,7 @@ func _wait(what: String, ready: Callable) -> void:
 
 
 func _players() -> Array:
-	return get_tree().root.find_children("Player*", "Node3D", true, false).filter(func(n: Node) -> bool:
+	return get_tree().root.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool:
 		return n.get("Steps" if ${csharp} else "steps") != null and int(n.get("Steps" if ${csharp} else "steps")) > 5)
 
 
@@ -162,16 +160,61 @@ func _is_at(path: String) -> bool:
 
 
 func _run() -> void:
-	if _case != "over":
+	if _case not in ["over", "plain", "host", "guest"]:
 		await _wait("the match", func() -> bool: return Match.tick > 5 and get_tree().current_scene != null)
 	match _case:
 		"plain":
-			for path: String in ["res://credits.tscn", "res://arena.tscn", "res://credits.tscn", "res://arena.tscn"]:
-				get_tree().current_scene.call("Go" , path) if get_tree().current_scene.has_method("Go") else get_tree().change_scene_to_file(path)
-				await _wait(path, _is_at.bind(path))
-				for i in 10:
-					await get_tree().process_frame
-				print("at: " + path)
+			await _wait("menu", _is_at.bind("res://menu.tscn"))
+			if not _alone():
+				return
+			var failed := await Session.join_async("BAD", "res://missing.tscn")
+			if failed.ok or not _is_at("res://menu.tscn"):
+				get_tree().quit(1)
+				return
+			var purr := get_node("/root/Purr")
+			purr.set("godot_network", true)
+			var refused := await Session.join_async("127.0.0.1:9", "res://arena.tscn")
+			if refused.ok or not _is_at("res://menu.tscn") or not _alone():
+				get_tree().quit(1)
+				return
+			get_tree().current_scene.call("Play" if ${csharp} else "play")
+			await _wait("other", _is_at.bind("res://other.tscn"))
+			await _wait("a player", func() -> bool: return _players().size() == 1)
+			Session.leave()
+			get_tree().change_scene_to_file("res://menu.tscn")
+			await _wait("menu again", _is_at.bind("res://menu.tscn"))
+			for i in 10:
+				await get_tree().process_frame
+			if not _alone():
+				return
+		"host", "guest":
+			await _wait("menu", _is_at.bind("res://menu.tscn"))
+			get_node("/root/Purr").set("godot_network", true)
+			var port := int(OS.get_cmdline_user_args()[1])
+			var result
+			if _case == "host":
+				result = await Session.open_async(port, "", "res://other.tscn")
+			else:
+				# The host decides which scene is played, even if the guest asks for another.
+				result = await Session.join_async("127.0.0.1:%d" % port, "res://arena.tscn")
+			if not result.ok:
+				printerr(result.message)
+				get_tree().quit(1)
+				return
+			await _wait("host's level", _is_at.bind("res://other.tscn"))
+			if _case == "host":
+				await _wait("only the host", func() -> bool: return _players().size() == 1)
+				print("ready for guest")
+			await _wait("both players", func() -> bool: return Session.players.size() == 2 and _players().size() == 2)
+			# Keep both processes alive until each has seen the two moving players.
+			var peer := "guest" if _case == "host" else "host"
+			var marker := "res://.godot/menu-%d-" % port
+			FileAccess.open(marker + _case, FileAccess.WRITE).close()
+			await _wait("the other machine", func() -> bool: return FileAccess.file_exists(marker + peer))
+			Session.leave()
+		"direct":
+			await _wait("the selected level", _is_at.bind("res://other.tscn"))
+			await _wait("exactly one player", func() -> bool: return _players().size() == 1)
 		"over":
 			await _wait("the level", func() -> bool: return get_tree().current_scene != null)
 			var menu: CanvasLayer = get_tree().current_scene.get_node("Menu")
@@ -217,7 +260,11 @@ func _run() -> void:
 };
 const mainUid = "uid://c5h5fmc5fl7wk";
 const cases = {
-    plain: () => ({ main: "menu.tscn" }),
+    plain: () => ({
+        main: "menu.tscn",
+        "other.tscn": scene(level, node("Other", "Node3D") + spawner),
+        [S.menu]: shown(S.menu).replaceAll("res://arena.tscn", "res://other.tscn"),
+    }),
     over: () => ({
         main: "main.tscn", [S.over]: shown(S.over),
         "main.tscn": scene([...level, S.over], node("Arena", "Node3D") + spawner + node("Menu", "CanvasLayer", 3, under)),
@@ -304,7 +351,6 @@ public static class Rows
         [S.player]: "", [S.spawner]: "", "player.tscn": scene([], node("Player", "Node3D")), "arena.tscn": scene([], node("Arena", "Node3D")),
     }),
 };
-const warned = "res://arena.tscn was changed to by this machine's code";
 
 const work = resolve(values.work);
 const env = { PURR: resolve(values.purr), PURR_TOOLCHAINS: join(work, "toolchains") };
@@ -374,40 +420,30 @@ testing/start_client_flags=0
         const settings = join(project, "project.godot");
         writeFileSync(settings, readFileSync(settings, "utf8").replace(`run/main_scene="res://${main}"`, `run/main_scene="${setting}"`));
     }
-    if (name === "plain") {
-        // The spawner's scene is set in the level, which the match doesn't have: the build says that, not to set it. In C#
-        // the menu, with nothing of the match in it, makes no match at all
-        const refused = await run(`${name}: refused by the build, as the level isn't in the match`, 60, project, ["--script", "res://build_game.gd"], "", 1);
-        for (const words of [csharp ? "Purr: " : "PGD0063", "res://arena.tscn", "main scene (res://menu.tscn)", csharp ? "GetTree().ChangeSceneToFile" : "get_tree().change_scene_to_file"])
-            if (!refused.includes(words)) fail(`the build doesn't say "${words}"\n${refused.slice(-4000)}`);
-        if (refused.includes("scene Main")) fail(`the build speaks of its own text's 'scene Main'\n${refused.slice(-4000)}`);
-        // ...and a scene preloaded builds, with a warning that nothing in the match has the spawner. In C#, a menu with a node
-        // of the match in it and a level of the same, so only the game as it runs can say it
-        if (csharp) {
-            rmSync(join(project, S.spawner));
-            writeFileSync(join(project, "menu.tscn"), scene([S.menu, S.player], node("Menu", "Control", 1) + node("Clock", "Node3D", 2, under)));
-            writeFileSync(join(project, "arena.tscn"), scene([S.player], node("Arena", "Node3D") + node("Spawner", "Node3D", 1, under)));
-            compile();
-        } else {
-            writeFileSync(join(project, S.spawner), files[S.spawner].replace("@export var player_scene: PackedScene\n", "").replace("player_scene.", 'preload("res://player.tscn").'));
-            writeFileSync(join(project, "arena.tscn"), files["arena.tscn"].replace(/^player_scene = .*\n/m, ""));
-        }
-    }
-    const idle = name === "plain" && !csharp;
-    const built = await run(`${name}: built`, 300, project, ["--script", "res://build_game.gd"], "\0", idle ? 1 : 0); // (1 for a warning too)
-    if (idle && (!/spawner\.gd:\d+:\d+: warning: this method never runs: no node in a scene of the match has Spawner/.test(built) || / error: /.test(built)))
-        fail(`the build doesn't say, as a warning, that the spawner never runs\n${built.slice(-4000)}`);
+    await run(name + ": built", 300, project, ["--script", "res://build_game.gd"]);
     if (name === "uid") {
         const { scene: of, levels } = JSON.parse(readFileSync(join(project, ".godot/purr/godot.json"), "utf8"));
         const paths = levels.map((l) => l.path).sort().join(" ");
         if (of !== "res://main.tscn" || paths !== "res://arena.tscn res://main.tscn") fail(`uid: built for ${of}, with the scenes ${paths}`);
     }
-    const out = await run(`${name}: played`, 60, project, ["--", name], name === "plain" ? warned : "\0");
+    const out = await run(`${name}: played`, 60, project, ["--", name], "\0");
     if (!out.includes(`ok: ${name}`)) fail(`${name} didn't end\n${out.slice(-4000)}`);
-    if (name !== "plain") continue;
-    const says = out.split(/\r?\n/).filter((line) => line.includes(warned));
-    if (says.length !== 1) fail(`the change to the level by hand should be said once, and was said ${says.length} times\n${out.slice(-4000)}`);
-    for (const words of ["Spawner", "res://menu.tscn", "main scene", "simulated code"])
-        if (!says[0].includes(words)) fail(`the warning doesn't say "${words}": ${says[0]}`);
+    if (name === "plain") {
+        const port = String(await freePort());
+        const host = start(values.godot, ["--headless", "--path", project, "--", "host", port], { what: "menu host", seconds: 60, env });
+        try {
+            await host.says("ready for guest");
+            const guest = await run("menu guest", 45, project, ["--", "guest", port]);
+            if (!guest.includes("ok: guest")) fail(guest);
+            const ended = await host.ended;
+            if (ended.code !== 0 || !ended.out.includes("ok: host") || saidWrong(ended.out, () => false)) fail(ended.out);
+        } finally {
+            await host.stop();
+        }
+        const settings = join(project, "project.godot");
+        writeFileSync(settings, readFileSync(settings, "utf8") + "\n[cheetah]\nhosting_mode=3\n");
+        const direct = await run("Play Scene", 60, project, ["res://other.tscn", "--", "direct"]);
+        if (!direct.includes("ok: direct")) fail("Play Scene didn't start the selected level");
+    }
 }
 console.log(`ok: ${said}`);
