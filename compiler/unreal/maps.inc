@@ -267,23 +267,21 @@ static value map_call(lowering *l, const expr *call, const value v, const str n,
     if (copies || takes_out) {
         const int k = ++l->made;
         value was = {.s = text(copies ? "purrWas%d" : "purrTook%d", k), .type = copies ? &t_bool : item, .simple = true};
-        lent out = {0};
+        value out;
         if (copies && !lend_arg(l, call, 1, item, &out)) return lost(l);
         if (takes_out && !wanted) put(l, at, "_ = %s;", map_at(v, key.s).s); // One that isn't there stops the match, as Unreal's does
         else if (takes_out) put(l, at, "%s %s = %s;", type_name(l, item, at), was.s, map_at(v, key.s).s);
         else {
             put(l, at, "bool %s = %s.Has(%s);", was.s, wrap(v), key.s);
-            put(l, at, "if (%s) %s = %s;", was.s, out.name, map_at(v, key.s).s);
+            put_change(l, at, out, text("if (%s) ", was.s), text(" = %s", map_at(v, key.s).s));
         }
         put_change(l, at, v, "", removes);
-        if (copies && out.later) put_change(l, at, out.to, text("if (%s) ", was.s), text(" = %s", out.name));
         return wanted ? was : made("", &t_void);
     }
     if (says) { // Add(Item, &bWasThere)
-        lent out;
+        value out;
         if (!lend_arg(l, call, 1, &t_bool, &out)) return lost(l);
-        put(l, at, "%s = %s.Has(%s);", out.name, wrap(v), key.s);
-        if (out.later) put_change(l, at, out.to, "", text(" = %s", out.name));
+        put_change(l, at, out, "", text(" = %s.Has(%s)", wrap(v), key.s));
     }
     if (adds) {
         if (set) put_change(l, at, v, "", text(".Add(%s)", key.s));

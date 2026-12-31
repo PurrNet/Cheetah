@@ -39,7 +39,7 @@ export abstract class Beast extends Simulated {
 }
 
 export class Wolf extends Beast {
-    hp: i32 = 7; // expect: PTS0008
+    hp: number = 7.5; // expect: PTS0008
     howls: i32 = 0;
 
     bite(): i32 { return 2; }

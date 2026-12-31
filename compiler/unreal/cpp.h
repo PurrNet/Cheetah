@@ -134,6 +134,7 @@ enum {
     N_ANIMATOR = 1 << 15, N_ANIMATOR_SET = 1 << 16,
     N_SCENES = 1 << 17, N_RESULT = 1 << 18, N_RESULT_SET = 1 << 19, N_INPUT = 1 << 20,
     N_JUMP = 1 << 21, // It moves its Actor's body through the World, where a later line or call of it hasn't the body itself (put_jump)
+    N_BOUNDS = 1 << 22,
 };
 
 // What a FindAll loop reads at its own row: a component of the entity it's at
@@ -226,7 +227,7 @@ typedef struct method {
     struct any_method *any;     // The functions that call it as an Actor's own class has it (versions.inc)
     const behavior_tree *tree; // A behavior tree's Run or Reset, which has no body of its own, NULL for any other
     int times; // The system that calls its class's timers (timers.inc): which class's, from 1. 0 for any other
-    bool ends; // The system that calls its class's LifeSpanExpired (lifespans.inc)
+    enum { ENDS_NOT, ENDS_LIFE, ENDS_FALL } ends; // The system that calls its class's LifeSpanExpired (lifespans.inc) or FellOutOfWorld (killz.inc)
     VEC(bool) changed; // Each of its parameters, then its locals in order: whether something writes it
     VEC(bool) any_timer; // ...and whether an FTimerHandle may name a timer that isn't its own entity's (timers.inc)
 } method;
@@ -332,6 +333,7 @@ typedef struct decl {
     VEC(method *) timed; // Those a timer calls (timers.inc)
     bool lives;   // Simulated code sets or asks how long one of it lasts (lifespans.inc)
     bool expires; // It has a LifeSpanExpired of its own, and none it derives from does
+    bool falls;   // ...and a FellOutOfWorld
     int times;           // The first class of an Actor's, whose component has its timers: which, from 1. 0 for none
 } decl;
 

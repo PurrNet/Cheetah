@@ -50,7 +50,7 @@ system Shop__step(mut Shop shop, mut ShopStatics shopStatics)
     shop.said.Add((shopStatics.HINTS[1] == "right" ? 1 : 0));
     shop.said.Add(shopStatics.SPOTS[int2(1, 2)] + shopStatics.SPOTS[int2(0, 0)]);
     shop.said.Add(shopStatics.HARD[shop.tier] + shopStatics._KEPT[5]);
-    mut Map<int, int> mine = shopStatics.COSTS;
+    mut Map<int, int> mine = shopStatics.COSTS.Copy();
     mine[1] = 7;
     shop.said.Add(mine[1] * 1000 + shopStatics.COSTS[1]);
     shop.stock["axe"] -= 1;
@@ -74,3 +74,5 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

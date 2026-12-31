@@ -252,7 +252,7 @@ void AGunner_Work() given (mut AGunner self, Entity purrMe, World purrWorld, que
         IDamageable_TakeHit_any(5, purrMe) at self.Target;
         AGunner_Say((IDamageable_Health_any() at self.Target));
     }
-    foreach (var One in self.All)
+    foreach (purr_ref var One in self.All)
     {
         IDamageable_TakeHit_any(4, purrMe) at One;
         int purrWas1 = self.Shots;
@@ -400,7 +400,7 @@ void AGunner_Strike(Entity What) given (Entity purrMe)
 Entity AGunner_Weakest() given (AGunner self, World purrWorld)
 {
     mut Entity Best = default;
-    foreach (var One in self.All)
+    foreach (purr_ref var One in self.All)
     {
         if ((UnrealIs_IDamageable(purrWorld, One)) && (!UnrealIs_IDamageable(purrWorld, Best) || ((IDamageable_Health_any() at One) < (IDamageable_Health_any() at Best))))
         {

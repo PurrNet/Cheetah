@@ -1,0 +1,163 @@
+// The build a match is kept by (objects.purr has the game): what its shared objects have, and which it shares.
+
+enum Mood { Calm, Cross, Sleepy }
+
+struct Item
+{
+    int count;
+    Mood mood;
+}
+
+struct Row
+{
+    string name;
+    int count;
+    Mood mood;
+    Item item;
+    List<string> notes;
+    List<Row> near; // Rows that name each other, and themselves
+    string gone; // The next build has none
+    Item dropped; // ...and what only this names goes with it
+}
+
+// Shared by this build and a plain value in the next
+struct Coin
+{
+    string name;
+    int count;
+    List<string> marks;
+    Item item;
+}
+
+// ...and the other way round
+struct Gem
+{
+    string name;
+    int count;
+    List<string> marks;
+    Item item;
+}
+
+// Shared by this build alone, by itself too: a plain value can't be, so what it holds there is a new one
+struct Knot
+{
+    int number;
+    List<Knot> ends;
+}
+
+// A plain value in both, that holds a shared one
+struct Slot
+{
+    int at;
+    Row row;
+}
+
+component Shop
+{
+    int number;
+    List<Row> rows;
+    Row best;
+    Row? found;
+    Row[2] pair;
+    Map<string, Row> byName;
+    List<Slot> slots;
+    List<List<Row>> shelves;
+    List<Coin> coins;
+    Coin lucky;
+    Map<string, Coin> byCoin;
+    List<Gem> gems;
+    Gem gem;
+    List<int> owned;
+    List<int> lent;
+    List<int> left;
+    List<int> right;
+    Knot knot;
+    Knot tied;
+    Row old; // The next build has none
+    local Row? noted; // The match's, by this machine
+    local List<Row> seen;
+}
+
+const List<int> STEPS = [1, 2, 3];
+
+// What this machine keeps alone: objects of its own, some in two places, the match's, and a constant's
+local singleton Mine
+{
+    int turns;
+    Row own;
+    Row same;
+    Row? theirs;
+    Row? left; // The match's, which it lets go of as the next build has no place for it
+    Row? nobody;
+    List<Row> rows;
+    Map<string, Row> named;
+    Coin coin; // Its own, then the match's
+    Coin twin;
+    Coin? lent;
+    List<Coin> purse;
+    Gem gem;
+    List<Gem> gems;
+    List<int> steps;
+    List<int> counted;
+    string gone;
+}
+
+string Named(Mood m)
+{
+    return m == Mood.Cross ? "cross" : m == Mood.Calm ? "calm" : "bored";
+}
+
+Row RowOf(int n, Mood mood)
+{
+    return Row { name = $"row {n}", count = n, mood = mood, item = Item { count = n * 2, mood = mood }, gone = $"what row {n} had once, in a block of its own", dropped = Item { count = -n } };
+}
+
+// The same coin, and a list of numbers, in two places, and changed there, so the match keeps them once each; the gems
+// each in one
+void Share(mut Shop s)
+{
+    s.lucky = s.coins[1];
+    s.lucky.count = 1;
+    s.byCoin["one"] = s.coins[0];
+    s.byCoin["two"] = s.coins[0];
+    s.byCoin["two"].marks.Clear();
+    s.byCoin["two"].marks.Add("x");
+    s.byCoin["one"].marks.Add("y");
+    s.coins.Add(s.coins[0]); // One coin twice in a list, which is a plain value too in the next build
+    s.lent = s.owned;
+    s.lent[3] = 8;
+    s.rows[0].dropped = s.rows[1].dropped;
+    s.rows[0].dropped.count = 12;
+    s.gem = Gem { name = "gem 1", count = 1, marks = ["a", "b"], item = Item { count = 10 } };
+    s.right = [1, 2, 3];
+    s.knot.ends.Add(s.knot);
+    s.tied = s.knot;
+    s.tied.number = 4;
+    s.old = RowOf(1000, Mood.Calm);
+}
+
+// Two places of this machine's that have one coin, which are two in the next build
+void Pay(mut Mine m, Shop s)
+{
+    m.coin = Coin { name = "a coin of this machine's own", count = 5, marks = ["own", "coin"], item = Item { count = 50 } };
+    m.twin = m.coin;
+    m.twin.count = 6;
+    m.lent = s.byCoin["two"];
+    m.purse = [m.coin, s.coins[2]];
+    m.gem = Gem { name = "a gem of its own", count = 7, marks = ["a", "gem"], item = Item { count = 70 } };
+    m.gems = [m.gem, s.gems[2]];
+    m.left = s.old;
+    m.gone = "what this machine kept, which the next build has no place for";
+}
+
+string Steps()
+{
+    return $"{STEPS.count == 3}";
+}
+
+string Added(Shop s)
+{
+    return "9 5 4 4 7";
+}
+
+// plain values: Slot,Gem

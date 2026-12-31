@@ -183,6 +183,7 @@ func import_libraries() -> bool:
 	if exe == "" or not FileAccess.file_exists(exe):
 		return true # The normal build waits for the toolchain.
 	diagnostics.clear()
+	_backed.clear()
 	# A C# project's lowering, said as the addon starts rather than after its first `dotnet build`
 	if not PurrBuildCSharp.find_scripts("res://").is_empty() and PurrBuildCSharp.find_purr_cs(exe) == "":
 		_general(PurrBuildCSharp.missing_purr_cs(exe))
@@ -247,6 +248,7 @@ func begin(full: bool) -> bool:
 	_full = full
 	_debug_inputs.clear()
 	diagnostics.clear()
+	_backed.clear()
 	hints.clear()
 	texts.clear()
 	output = ""
@@ -1330,16 +1332,16 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 		_warn(root, said)
 	if node is PinJoint2D and node.softness != 0.0 and not d.is_empty():
 		_warn(root, "%s's Softness does nothing in the match, where a pin is stiff. Set it to 0, or use a DampedSpringJoint2D." % _named(root, node))
+	if node is TileMapLayer and not d.get("body", {}).is_empty() and node.tile_set != null and PurrBuildTiles.spins(node.tile_set):
+		_warn(root, "Tiles of %s have an Angular Velocity, which does nothing in the match. Set it to 0." % PurrBuildTiles.called(node.tile_set))
 	_unplayed_top_level(root, node, d)
+	_unplayed_backs(root, node, d)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
 	var path := _named(root, node)
 	var dim := "2D" if node is Node2D else "3D"
 	if (node is RigidBody3D or node is RigidBody2D) and node.custom_integrator and d.get("body", {}).get("type", "") == "Dynamic":
 		_warn(root, "%s has Custom Integrator on, which does nothing in the match: gravity and damping move it all the same. Turn it off, and if its script does those, set its Gravity Scale to 0 and its Damp Modes to Replace." % path)
-	if node is StaticBody3D and (node.constant_linear_velocity != Vector3.ZERO or node.constant_angular_velocity != Vector3.ZERO) \
-			or node is StaticBody2D and (node.constant_linear_velocity != Vector2.ZERO or node.constant_angular_velocity != 0.0):
-		_warn(root, "%s has a Constant Linear or Angular Velocity, which the match doesn't apply: what's on it stays put. Set it to 0 and put a SimulatedArea%s over it: keep what enters and leaves that in a list, and push each from its tick." % [path, dim])
 	if (node is Area3D or node is Area2D) and (node.gravity_space_override != Area3D.SPACE_OVERRIDE_DISABLED
 			or node.linear_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED or node.angular_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED):
 		_warn(root, "%s has a Gravity or Damp Space Override, which the match doesn't apply: what's inside falls as it does everywhere. Set it to Disabled and make it a SimulatedArea%s: keep what enters and leaves it in a list, and push each from its tick." % [path, dim])
@@ -1368,6 +1370,25 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 		if at == root or at.get("top_level"):
 			return
 		at = at.get_parent()
+
+
+var _backed := {}   # a scene: [what was said of its meshes, how many bodies it's of]
+
+
+# A mesh that's solid from behind too, in Godot. A scene's are said once, with how many there are
+func _unplayed_backs(root: Node, node: Node, d: Dictionary) -> void:
+	var body: Dictionary = d.get("body", {})
+	if not (body.get("shapes", []) + body.get("shapes_off", [])).any(func(s: Dictionary) -> bool: return s.has("backs")):
+		return
+	const SAID := "Backface Collision on, which does nothing in the match. Turn it off."
+	var scene := root.get_instance_id()
+	if not _backed.has(scene):
+		_warn(root, "%s's mesh has %s" % [_named(root, node), SAID])
+		_backed[scene] = [diagnostics.back(), _named(root, node), 0]
+		return
+	var said: Array = _backed[scene]
+	said[2] += 1
+	said[0].message = "The meshes of %s and %d more have %s" % [said[1], said[2], SAID]
 
 
 # A body that a script moves which isn't simulated, its own or that of a node it goes along with: the match has the body, and
@@ -2193,9 +2214,9 @@ static func _body(node: Node) -> Dictionary:
 			}
 		}
 	elif node is AnimatableBody3D:
-		b = {"type": "Kinematic", "synced": (node as AnimatableBody3D).sync_to_physics}
+		b = {"type": "Kinematic", "synced": (node as AnimatableBody3D).sync_to_physics, "belt": PurrLowerBelt.of(node)}
 	elif node is StaticBody3D:
-		b = {"type": "Static"}
+		b = {"type": "Static", "belt": PurrLowerBelt.of(node)}
 	elif node is Area3D:
 		b = {"type": "Area", "deaf": not (node as Area3D).monitoring}
 	else:
@@ -2212,9 +2233,7 @@ static func _body(node: Node) -> Dictionary:
 	for child in node.get_children():
 		if child is CollisionPolygon3D:
 			for s in PurrBuildFloors.polygon(child):
-				if material:
-					s["friction"] = material.friction
-					s["bounce"] = material.bounce
+				PurrBuildFloors.rubs(s, material)
 				shapes.append(s)
 		var c := child as CollisionShape3D
 		if c == null or c.shape == null:
@@ -2225,9 +2244,7 @@ static func _body(node: Node) -> Dictionary:
 		s.merge(PurrBuildFloors.shape(c.shape))
 		if s.kind == "Unsupported":
 			s["path"] = str(c.name)
-		if material:
-			s["friction"] = material.friction
-			s["bounce"] = material.bounce
+		PurrBuildFloors.rubs(s, material)
 		(shapes_off if c.disabled else shapes).append(s)
 	b["shapes"] = shapes
 	b["shapes_off"] = shapes_off

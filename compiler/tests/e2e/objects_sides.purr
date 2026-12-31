@@ -1,0 +1,90 @@
+// Objects made where code runs only at times or more than once: a side of `?:`, after `&&`, `||` and `??`, a loop's condition.
+// One is made when that code runs and not otherwise, and what kept it has that one
+
+struct Item { int hp; List<int> log; }
+
+component Unit { Item item; int id; int hp; }
+
+singleton Board
+{
+    Item a;
+    Item b;
+    Item? maybe;
+    int made;
+    int turns;
+    int one;
+    int conditions;
+    int instead;
+    int loops;
+    int shared;
+    int spawned;
+    int after; // What its own two have at last
+}
+
+scene Main { }
+
+Item Fresh(mut Board board, int hp)
+{
+    board.made += 1;
+    return Item { hp = hp, log = [hp] };
+}
+
+bool Good(Item item)
+{
+    mut Item own = item;
+    own.hp += 1;
+    return own.hp > 3;
+}
+
+[Tick] system Sides(mut Board board, Time time)
+{
+    if (time.tick != 0) return;
+    bool yes = time.tick == 0;
+    Item one = yes ? Fresh(board, 1) : Fresh(board, 100);
+    mut Item two = one;
+    two.hp += 10;
+    board.one = one.hp;
+    board.a = one;
+
+    if (!yes && Good(Fresh(board, 9))) board.conditions += 100;
+    if (yes && Good(Fresh(board, 9))) board.conditions += 1;
+    if (yes || Good(Fresh(board, 9))) board.conditions += 10;
+    if (!yes || Good(Fresh(board, 9))) board.conditions += 20;
+
+    Item three = board.maybe ?? Fresh(board, 5);
+    board.maybe = three;
+    mut Item four = board.maybe ?? Fresh(board, 50);
+    four.hp += 1;
+    board.instead = three.hp;
+
+    while (Good(Fresh(board, board.turns < 3 ? 5 : 0))) board.turns += 1;
+    for (Item it = Fresh(board, 1); it.hp < 5 && Good(Item { hp = 4 }); it.hp += 1) board.loops += it.hp;
+
+    board.b = yes ? board.a : Fresh(board, 7);
+    board.b.log.Add(4);
+    board.shared = board.a.log.count;
+}
+
+// ...and handed to a Spawn there
+[Tick] [After(Sides)] system Spawns(mut Board board, Time time)
+{
+    if (time.tick != 1) return;
+    bool yes = time.tick == 1;
+    Entity first = yes ? Spawn(Unit { item = Fresh(board, 20), id = 1 }) : Spawn(Unit { item = Fresh(board, 30), id = 2 });
+    if (!yes && first != Spawn(Unit { item = Fresh(board, 40), id = 3 })) board.spawned += 100;
+    if (yes && first != Spawn(Unit { item = board.a, id = 4 })) board.spawned += 1;
+    if (yes || first != Spawn(Unit { item = board.a, id = 5 })) board.spawned += 10;
+    Entity other = yes ? Spawn(Unit { item = board.maybe ?? Fresh(board, 60), id = 6 }) : first;
+    if (first != other) board.spawned += 20;
+}
+
+[Tick] [After(Spawns)] system Look(mut Unit unit, Time time)
+{
+    if (time.tick != 2) return;
+    mut Item item = unit.item;
+    item.hp += 1000; // The board's own objects where it was handed those
+    unit.hp = item.hp;
+}
+
+[Tick] [After(Look)] system Own(mut Board board) { board.after = board.a.hp * 10000 + board.maybe!.hp; }
+// plain values:

@@ -86,6 +86,18 @@ ${extraSys}
             assert.equal(p1.map.get(name), p0.map.get(name), `statement edit dirtied ${name}`);
         }
 
+        // ...and so for a game with objects in more than one place, one of a type whose defaults have an object: its C is in
+        // parts too, and an edit writes one of them again
+        const objects = `struct Prize { int gold; }
+struct Chest { Prize? inside = Prize { gold = 8 }; }
+singleton Hoard { List<Prize> prizes; Prize last; Chest chest; }
+system Take(mut Hoard hoard) { Prize p = Prize { gold = 1 }; hoard.prizes.Add(p); hoard.last = p; }
+// plain values: `;
+        const o0 = makePlumb('', objects), o1 = makePlumb('    u.hp += 3;', objects);
+        assert.doesNotMatch(o0.map.get('game_plumbing.c'), /Not split/, 'a game with objects has its C in parts');
+        assert.deepEqual(o1.plumbingNames, o0.plumbingNames);
+        for (const name of o0.plumbingNames) assert.equal(o1.map.get(name), o0.map.get(name), `statement edit dirtied ${name} of a game with objects`);
+
         // Adding a new system must keep event tap names identical and leave at least one plumbing part untouched.
         const p2 = makePlumb('', 'system StepC(mut Unit u) { u.hp += 10; }\n');
         const all2 = [...p2.map.values()].join('\n');

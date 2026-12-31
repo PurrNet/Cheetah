@@ -1,0 +1,191 @@
+### GuardIntSwap
+var a: Array[int] = [2]
+func change() -> bool:
+	a[0] = 9
+	return true
+func go() -> void:
+	match a:
+		[var x] when change():
+			print("GuardIntSwap ", x)
+		_:
+			print("GuardIntSwap no")
+
+### GuardIntReset
+var a: Array[int] = [2]
+func change() -> bool:
+	a = [9]
+	return true
+func go() -> void:
+	match a:
+		[var x] when change():
+			print("GuardIntReset ", x)
+		_:
+			print("GuardIntReset no")
+
+### GuardIntAlias
+var a: Array[int] = [2]
+func change() -> bool:
+	var b := a
+	b[0] = 9
+	return true
+func go() -> void:
+	match a:
+		[var x] when change():
+			print("GuardIntAlias ", x)
+		_:
+			print("GuardIntAlias no")
+
+### GuardObjSwap
+class Box:
+	var n := 2
+var a: Array[Box] = [Box.new()]
+func change() -> bool:
+	a[0] = Box.new()
+	a[0].n = 9
+	return true
+func go() -> void:
+	match a:
+		[var x] when change():
+			print("GuardObjSwap ", x.n)
+		_:
+			print("GuardObjSwap no")
+
+### GuardObjReset
+class Box:
+	var n := 2
+var a: Array[Box] = [Box.new()]
+func change() -> bool:
+	a = [Box.new()]
+	a[0].n = 9
+	return true
+func go() -> void:
+	match a:
+		[var x] when change():
+			print("GuardObjReset ", x.n)
+		_:
+			print("GuardObjReset no")
+
+### GuardObjBoth
+class Box:
+	var n := 2
+var a: Array[Box] = [Box.new()]
+func change() -> bool:
+	a[0] = Box.new()
+	a = [Box.new()]
+	a[0].n = 9
+	return true
+func go() -> void:
+	match a:
+		[var x] when change():
+			print("GuardObjBoth ", x.n)
+		_:
+			print("GuardObjBoth no")
+
+### GuardObjAlias
+class Box:
+	var n := 2
+var a: Array[Box] = [Box.new()]
+func change() -> bool:
+	var b := a
+	b[0] = Box.new()
+	a[0].n = 9
+	return true
+func go() -> void:
+	match a:
+		[var x] when change():
+			print("GuardObjAlias ", x.n)
+		_:
+			print("GuardObjAlias no")
+
+### GuardPackedSwap
+var a: Array[PackedInt32Array] = [PackedInt32Array([2])]
+func change() -> bool:
+	a[0] = PackedInt32Array([9])
+	return true
+func go() -> void:
+	match a:
+		[var x] when change():
+			print("GuardPackedSwap ", x[0])
+		_:
+			print("GuardPackedSwap no")
+
+### GuardPackedReset
+var a: Array[PackedInt32Array] = [PackedInt32Array([2])]
+func change() -> bool:
+	a = [PackedInt32Array([9])]
+	return true
+func go() -> void:
+	match a:
+		[var x] when change():
+			print("GuardPackedReset ", x[0])
+		_:
+			print("GuardPackedReset no")
+
+### GuardPackedAlias
+var a: Array[PackedInt32Array] = [PackedInt32Array([2])]
+func change() -> bool:
+	var b := a
+	b[0] = PackedInt32Array([9])
+	return true
+func go() -> void:
+	match a:
+		[var x] when change():
+			print("GuardPackedAlias ", x[0])
+		_:
+			print("GuardPackedAlias no")
+
+### PatternWrite
+class Box:
+	var n := 0
+var rows: Array[Box] = [Box.new()]
+func go() -> void:
+	match rows:
+		[var x]:
+			x.n += 1
+	print("PatternWrite ", rows[0].n)
+
+### PatternCall
+class Box:
+	var n := 0
+var rows: Array[Box] = [Box.new()]
+func bump(z: Box) -> void:
+	z.n += 1
+func go() -> void:
+	match rows:
+		[var x]:
+			bump(x)
+	print("PatternCall ", rows[0].n)
+
+### PatternList
+class Box:
+	var xs: Array[int] = []
+var rows: Array[Box] = [Box.new()]
+func go() -> void:
+	match rows:
+		[var x]:
+			x.xs.append(1)
+	print("PatternList ", rows[0].xs.size())
+
+### PatternPacked
+var rows: Array[PackedInt32Array] = [PackedInt32Array([1])]
+func go() -> void:
+	match rows:
+		[var x]:
+			x.append(7)
+	print("PatternPacked ", rows[0].size())
+
+### PatternListBind
+var a: Array[int] = [1]
+func go() -> void:
+	match a:
+		var xs:
+			xs.append(7)
+	print("PatternListBind ", a.size())
+
+### PatternMapBind
+var a: Dictionary[int,int] = {1:1}
+func go() -> void:
+	match a:
+		var xs:
+			xs[2]=7
+	print("PatternMapBind ", a.size())

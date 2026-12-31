@@ -1,0 +1,367 @@
+One object that has two names, and what ends that: a local's last use, a call, a wait, another object put in its place. Each is
+TypeScript's own answer or is refused, and never another answer. The same programs are in the other languages' one_object.txt,
+under the same names, where the language can say them.
+
+### ObjFresh: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = []; b: i32[] = [];
+    @on(Events.Spawned) run() { const x: i32[] = [1]; this.a = x; this.b = x; this.b.push(2); this.out.push(`${this.a.length}`); }
+}
+
+### ObjFreshReturn: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = []; b: i32[] = []; once = true;
+    put() { const x: i32[] = [1]; this.a = x; if (this.once) { this.b = x; return; } this.a = []; }
+    @on(Events.Spawned) run() { this.put(); this.b.push(2); this.out.push(`${this.a.length}`); }
+}
+
+### ObjFreshBranch: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = []; b: i32[] = []; once = true;
+    @on(Events.Spawned) run() { const x: i32[] = [1]; if (this.once) { this.a = x; } else { return; } this.b = x; this.b.push(2); this.out.push(`${this.a.length}`); }
+}
+
+### ObjFreshLoop: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = []; b: i32[] = [];
+    @on(Events.Spawned) run() { const x: i32[] = [1]; for (let i: i32 = 0; i < 2; i++) { if (i === 0) { this.a = x; } else { this.b = x; } } this.b.push(2); this.out.push(`${this.a.length}`); }
+}
+
+### ObjFreshReturned: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = []; b: i32[] = [];
+    make(): i32[] { const x: i32[] = [1]; this.a = x; return x; }
+    @on(Events.Spawned) run() { this.b = this.make(); this.b.push(2); this.out.push(`${this.a.length}`); }
+}
+
+### ObjFreshChain: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = []; b: i32[] = [];
+    @on(Events.Spawned) run() { this.a = this.b = [1]; this.b.push(2); this.out.push(`${this.a.length}`); }
+}
+
+### ObjFreshMap: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a = new Map<i32, i32>(); b = new Map<i32, i32>();
+    @on(Events.Spawned) run() { const x = new Map<i32, i32>(); this.a = x; this.b = x; this.b.set(1, 2); this.out.push(`${this.a.size}`); }
+}
+
+### ObjFreshHolders: refused PTS0002
+type ItRow = { xs: i32[] };
+export class It extends Simulated {
+    out: string[] = []; rows: ItRow[] = [];
+    @on(Events.Spawned) run() { const x: i32[] = [1]; this.rows.push({ xs: x }); this.rows.push({ xs: x }); this.rows[1]!.xs.push(2); this.out.push(`${this.rows[0]!.xs.length}`); }
+}
+
+### ObjFreshElement: refused PTS0002
+type ItSlot = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = []; chest: ItSlot[] = [];
+    @on(Events.Spawned) run() { const s: ItSlot = { n: 1 }; this.bag.push(s); this.chest.push(s); this.chest[0]!.n = 5; this.out.push(`${this.bag[0]!.n}`); }
+}
+
+### ObjFreshGiven: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = []; b: i32[] = [];
+    keep(x: i32[]) { this.a = x; this.b = x; }
+    @on(Events.Spawned) run() { this.keep([1]); this.b.push(2); this.out.push(`${this.a.length}`); }
+}
+
+### ObjCallBoth: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1];
+    f(x: i32[], y: i32[]): i32 { x.push(2); return y.length; }
+    @on(Events.Spawned) run() { const n = this.f(this.a, this.a); this.out.push(`${n} ${this.a.length}`); }
+}
+
+### ObjCallTwice: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1];
+    f(x: i32[], y: i32[]) { x.push(2); y.push(3); }
+    @on(Events.Spawned) run() { this.f(this.a, this.a); this.out.push(`${this.a.length}`); }
+}
+
+### ObjCallField: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1];
+    f(x: i32[]): i32 { x.push(2); return this.a.length; }
+    @on(Events.Spawned) run() { const n = this.f(this.a); this.out.push(`${n} ${this.a.length}`); }
+}
+
+### ObjCallElement: refused PTS0002
+type ItSlot = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = [{ n: 1 }];
+    f(s: ItSlot): i32 { s.n = 5; return this.bag[0]!.n; }
+    @on(Events.Spawned) run() { const n = this.f(this.bag[0]!); this.out.push(`${n}`); }
+}
+
+### ObjCallRebind: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1];
+    f(x: i32[]) { x.push(2); x = []; x.push(7); x.push(8); }
+    @on(Events.Spawned) run() { this.f(this.a); this.out.push(`${this.a.length} ${this.a[1]!}`); }
+}
+
+### ObjCallNew: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1];
+    f(x: i32[]) { x = []; x.push(3); x.push(4); }
+    @on(Events.Spawned) run() { this.f(this.a); this.out.push(`${this.a.length}`); }
+}
+
+### ObjReset: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1];
+    reset(x: i32[]): i32[] { x.push(2); return []; }
+    @on(Events.Spawned) run() { const old = this.a; this.a = this.reset(this.a); this.out.push(`${old.length} ${this.a.length}`); }
+}
+
+### ObjWaitRead
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1];
+    async later() { const x = this.a; await Match.nextTick(); this.out.push(`${x.length}`); }
+    @on(Events.Spawned) run() { this.later(); this.a.push(2); }
+}
+
+### ObjWaitWrite: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1];
+    async later() { const x = this.a; await Match.nextTick(); x.push(2); this.out.push(`${x.length} ${this.a.length}`); }
+    @on(Events.Spawned) run() { this.later(); this.a = []; }
+}
+
+### ObjWaitGiven: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1];
+    async later(x: i32[]) { await Match.nextTick(); this.out.push(`${x.length}`); }
+    @on(Events.Spawned) run() { this.later(this.a); this.a.push(2); }
+}
+
+### ObjWaitGivenElement: refused PTS0002
+type ItSlot = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = [{ n: 1 }];
+    async later(s: ItSlot) { await Match.nextTick(); this.out.push(`${s.n}`); }
+    @on(Events.Spawned) run() { this.later(this.bag[0]!); this.bag[0]!.n = 5; }
+}
+
+### ObjWaitElement: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = [{ count: 1 }, { count: 2 }];
+    async later() { const s = this.bag[0]!; await Match.nextTick(); s.count += 5; this.out.push(`${s.count} ${this.bag[0]!.count}`); }
+    @on(Events.Spawned) run() { this.later(); this.bag.splice(0, 1); }
+}
+
+### ObjOwnCopy
+class ItCard { n: i32 = 1; copy(): ItCard { const other = new ItCard(); other.n = this.n + 1; return other; } }
+export class It extends Simulated {
+    out: string[] = []; c = new ItCard();
+    @on(Events.Spawned) run() { const d = this.c.copy(); d.n += 10; this.out.push(`${this.c.n} ${d.n}`); }
+}
+
+### ObjSlots: refused PTS0002
+type ItRow = { xs: i32[] };
+export class It extends Simulated {
+    out: string[] = []; rows: ItRow[] = [{ xs: [] }, { xs: [] }];
+    @on(Events.Spawned) run() { this.rows[1]!.xs = this.rows[0]!.xs; this.rows[1]!.xs.push(2); this.out.push(`${this.rows[0]!.xs.length}`); }
+}
+
+### ObjSameField: refused PTS0002
+type ItRow = { xs: i32[] };
+export class It extends Simulated {
+    out: string[] = []; one: ItRow = { xs: [] }; two: ItRow = { xs: [] };
+    @on(Events.Spawned) run() { this.two.xs = this.one.xs; this.two.xs.push(2); this.out.push(`${this.one.xs.length}`); }
+}
+
+### ObjSlotsApart
+type ItRow = { xs: i32[] };
+export class It extends Simulated {
+    out: string[] = []; rows: ItRow[] = [{ xs: [] }, { xs: [] }];
+    @on(Events.Spawned) run() { this.rows[1]!.xs.push(2); this.out.push(`${this.rows[0]!.xs.length} ${this.rows[1]!.xs.length}`); }
+}
+
+### ObjSlotIndexMoves
+type ItRow = { xs: i32[] };
+export class It extends Simulated {
+    out: string[] = []; rows: ItRow[] = [{ xs: [] }, { xs: [] }];
+    @on(Events.Spawned) run() { let i: i32 = 0; const x = this.rows[i]!.xs; i = 1; x.push(2); this.out.push(`${this.rows[0]!.xs.length} ${this.rows[i]!.xs.length}`); }
+}
+
+### ObjSlotRemoved: refused PTS0002
+type ItRow = { xs: i32[] };
+export class It extends Simulated {
+    out: string[] = []; rows: ItRow[] = [{ xs: [] }, { xs: [] }];
+    @on(Events.Spawned) run() { const x = this.rows[0]!.xs; this.rows.splice(0, 1); x.push(2); this.out.push(`${x.length} ${this.rows[0]!.xs.length}`); }
+}
+
+### ObjSlotReplaced
+type ItRow = { xs: i32[] };
+export class It extends Simulated {
+    out: string[] = []; rows: ItRow[] = [{ xs: [] }];
+    @on(Events.Spawned) run() { const x = this.rows[0]!.xs; this.rows[0] = { xs: [] }; x.push(2); this.out.push(`${x.length} ${this.rows[0]!.xs.length}`); }
+}
+
+### ObjStore: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1]; b: i32[] = [];
+    save(x: i32[]) { this.b = x; }
+    @on(Events.Spawned) run() { this.save(this.a); this.a.push(2); this.out.push(`${this.b.length}`); }
+}
+
+### ObjIfCall: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1]; b: i32[] = [];
+    save(x: i32[]): boolean { this.b = x; return true; }
+    @on(Events.Spawned) run() { if (this.save(this.a)) this.a.push(2); this.out.push(`${this.b.length}`); }
+}
+
+### ObjIfBare: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1]; b: i32[] = []; once = true;
+    @on(Events.Spawned) run() { if (this.once) this.b = this.a; this.b.push(2); this.out.push(`${this.a.length}`); }
+}
+
+### ObjForBare: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1]; b: i32[] = [];
+    @on(Events.Spawned) run() { for (let i: i32 = 0; i < 1; i++) this.b = this.a; this.b.push(2); this.out.push(`${this.a.length}`); }
+}
+
+### ObjMadeWith: refused PTS0002
+type ItBag = { items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1]; bag: ItBag = { items: [] };
+    @on(Events.Spawned) run() { this.bag = { items: this.a }; this.a.push(2); this.out.push(`${this.bag.items.length}`); }
+}
+
+### ObjGiveBack: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1]; b: i32[] = [];
+    give(x: i32[]): i32[] { if (x.length > 0) return x; return []; }
+    @on(Events.Spawned) run() { this.b = this.give(this.a); this.b.push(2); this.out.push(`${this.a.length}`); }
+}
+
+### ObjChoice: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = []; once = true;
+    @on(Events.Spawned) run() { const x: i32[] = [1]; const y = this.once ? x : this.a; x.push(2); this.out.push(`${y.length}`); }
+}
+
+### ObjChoiceWrite: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1]; b: i32[] = []; once = true;
+    @on(Events.Spawned) run() { const y = this.once ? this.a : this.b; y.push(2); this.out.push(`${this.a.length} ${this.b.length}`); }
+}
+
+### ObjSpare: refused PTS0002
+type ItBag = { gold: i32; items: i32[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { gold: 0, items: [1] }; spare: ItBag = { gold: 0, items: [] };
+    @on(Events.Spawned) run() { this.spare = this.bag; this.spare.gold = 5; this.spare.items.push(2); this.out.push(`${this.bag.gold} ${this.bag.items.length}`); }
+}
+
+### ObjRowsCopied: refused PTS0001
+export class It extends Simulated {
+    out: string[] = []; rows: i32[][] = [[1]]; kept: i32[][] = [];
+    @on(Events.Spawned) run() { this.kept = [...this.rows]; this.kept[0]!.push(2); this.out.push(`${this.rows[0]!.length}`); }
+}
+
+### ObjFindOrMake: refused PTS0002
+type ItSlot = { item: i32; count: i32 };
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = [];
+    add(item: i32, n: i32) { let s = this.bag.find(x => x.item === item); if (!s) { s = { item, count: 0 }; this.bag.push(s); } s.count += n; }
+    @on(Events.Spawned) run() { this.add(1, 2); this.add(1, 3); this.add(2, 1); this.out.push(`${this.bag.length} ${this.bag[0]!.count} ${this.bag[1]!.count}`); }
+}
+
+### ObjFindElse: refused PTS0002
+type ItSlot = { item: i32; count: i32 };
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = [{ item: 1, count: 2 }];
+    take(item: i32): i32 { const at = this.bag.findIndex(x => x.item === item); if (at < 0) return -1; const s = this.bag[at]!; s.count -= 1; if (s.count === 0) this.bag.splice(at, 1); return s.count; }
+    @on(Events.Spawned) run() { const a = this.take(1), b = this.take(1), c = this.take(1); this.out.push(`${a} ${b} ${c} ${this.bag.length}`); }
+}
+
+### ObjGetAdd
+export class It extends Simulated {
+    out: string[] = []; map: Map<i32, i32[]> = new Map();
+    @on(Events.Spawned) run() { this.map.set(1, [3]); const l = this.map.get(1); if (l) l.push(4); this.out.push(`${this.map.get(1)!.length}`); }
+}
+
+### ObjGetOrMake
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; map: Map<i32, ItSlot> = new Map();
+    add(key: i32, n: i32) { let s = this.map.get(key); if (!s) { s = { count: 0 }; this.map.set(key, s); } s.count += n; }
+    @on(Events.Spawned) run() { this.add(1, 2); this.add(1, 3); this.add(2, 1); this.out.push(`${this.map.size} ${this.map.get(1)!.count} ${this.map.get(2)!.count}`); }
+}
+
+### ObjFilterStale: refused PTS0002
+type ItFoe = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; foes: ItFoe[] = [{ hp: 3 }, { hp: 8 }];
+    @on(Events.Spawned) run() { const hurt = this.foes.filter(f => f.hp < 5); this.foes[0]!.hp = 9; this.out.push(`${hurt.length} ${hurt[0]!.hp}`); }
+}
+
+### ObjFilterHeal: refused PTS0002
+type ItFoe = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; foes: ItFoe[] = [{ hp: 3 }, { hp: 8 }];
+    @on(Events.Spawned) run() { const hurt = this.foes.filter(f => f.hp < 5); for (const f of hurt) f.hp += 10; this.out.push(`${this.foes[0]!.hp} ${this.foes[1]!.hp}`); }
+}
+
+### ObjMoveEdit: refused PTS0002
+type ItCard = { cost: i32 };
+export class It extends Simulated {
+    out: string[] = []; deck: ItCard[] = [{ cost: 3 }, { cost: 5 }]; hand: ItCard[] = [];
+    @on(Events.Spawned) run() { const c = this.deck[0]!; this.deck.splice(0, 1); this.hand.push(c); c.cost -= 1; this.out.push(`${this.deck.length} ${this.hand[0]!.cost}`); }
+}
+
+### ObjBiggest: refused PTS0002
+type ItFoe = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; foes: ItFoe[] = [{ hp: 3 }, { hp: 8 }, { hp: 5 }];
+    @on(Events.Spawned) run() {
+        let best: ItFoe | null = null;
+        for (const f of this.foes) if (best === null || f.hp > best.hp) best = f;
+        if (best !== null) best.hp = 1;
+        this.out.push(`${this.foes[0]!.hp} ${this.foes[1]!.hp} ${this.foes[2]!.hp}`);
+    }
+}
+
+### ObjSelfReplace: refused PTS0002
+class ItState { n: i32 = 1; }
+export class It extends Simulated {
+    out: string[] = []; state = new ItState(); told: i32 = 0;
+    next(m: ItState) { this.state = new ItState(); this.state.n = 5; m.n += 1; this.told = m.n; }
+    @on(Events.Spawned) run() { this.next(this.state); this.out.push(`${this.told} ${this.state.n}`); }
+}
+
+### ObjClosure: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1];
+    @on(Events.Spawned) run() { let x = this.a; const f = () => { x.push(2); }; x = []; f(); this.out.push(`${this.a.length} ${x.length}`); }
+}
+
+### ObjClosureField
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = [1]; b: i32[] = [];
+    @on(Events.Spawned) run() { const f = () => { this.a.push(2); }; this.b = this.a; this.a = []; f(); this.out.push(`${this.a.length} ${this.b.length}`); }
+}
+
+### ObjLoopKept: refused PTS0002
+type ItRow = { xs: i32[] };
+export class It extends Simulated {
+    out: string[] = []; rows: ItRow[] = [{ xs: [] }, { xs: [] }]; b: i32[] = [];
+    @on(Events.Spawned) run() { for (const r of this.rows) this.b = r.xs; this.b.push(2); this.out.push(`${this.rows[0]!.xs.length} ${this.rows[1]!.xs.length}`); }
+}
+
+### ObjTwoOfOne: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = [{ count: 4 }, { count: 1 }]; i: i32 = 0; j: i32 = 1;
+    pour(from: ItSlot, to: ItSlot) { to.count += from.count; from.count = 0; }
+    @on(Events.Spawned) run() { this.pour(this.bag[this.i]!, this.bag[this.j]!); this.out.push(`${this.bag[0]!.count} ${this.bag[1]!.count}`); this.i = 1; this.pour(this.bag[this.i]!, this.bag[this.j]!); this.out.push(`${this.bag[1]!.count}`); }
+}

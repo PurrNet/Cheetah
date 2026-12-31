@@ -1,0 +1,46 @@
+// A file's contents under a name, where the game's lists of that type are objects: nothing changes those, so each place that
+// keeps them or changes them asks for a copy, and has a list of its own
+asset List<byte> TABLE = "assets/table.bin";
+asset List<string> NOTES = "assets/notes/*.txt";
+
+component Holder { List<byte> first; List<byte> second; List<string> notes; }
+singleton Saw { int size; int first; int second; int alias; int local; int asset; int notes; int all; int sum; int here; int given; }
+
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Holder { first = TABLE.Copy(), notes = NOTES.Copy() });
+}
+
+int Grown(mut List<byte> bytes)
+{
+    bytes.Add(9);
+    return bytes.count;
+}
+
+system Step(mut Holder holder, mut Saw saw)
+{
+    holder.second = TABLE.Copy();
+    mut var alias = holder.first;
+    alias.Add(5);
+    mut var local = TABLE.Copy();
+    local.Add(6);
+    local.Add(7);
+    mut var grown = TABLE.Copy();
+    saw.given = Grown(grown);
+    saw.size = TABLE.count;
+    saw.first = holder.first.count;
+    saw.second = holder.second.count;
+    saw.alias = alias[alias.count - 1];
+    saw.local = local.count;
+    saw.asset = TABLE[0];
+    holder.notes.Add("more");
+    saw.notes = holder.notes.count;
+    saw.all = NOTES.count;
+    foreach (var b in TABLE) saw.sum += b;
+    foreach (var b in holder.second) saw.here += b;
+}
+
+settings { startScene = Main; }
+scene Main { }
+
+// plain values:

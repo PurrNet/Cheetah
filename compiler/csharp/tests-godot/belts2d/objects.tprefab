@@ -1,0 +1,9 @@
+// What the bake writes of the game's scenes (godot/addons/purr/build)
+namespace GodotScenes
+{
+    prefab Scene_roller   // res://roller.tscn
+    {
+        Box2D.Body { type = Box2D.BodyType.Kinematic }; Box2D.Target; Box2D.Belt;
+        Box2D.Box { size = float2(800, 100) }; Roller;
+    }
+}

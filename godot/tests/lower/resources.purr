@@ -29,6 +29,7 @@ component BladeFighter
     Map<Blade, int> stock;
     Map<int, Blade> by_id;
     int power = 0;
+    List<int> marks = [1, 2];
     Blade_Kind kind;
     string id = "axe";
 }
@@ -60,10 +61,10 @@ system BladeFighter__step(mut BladeFighter bladeFighter)
     }
     BladeFighter_wield(GodotResources.Blade(("res://blade/" + bladeFighter.id + ".tres")));
     BladeFighter_wield(BladeFighter_find_blade("bow"));
-    mut List<Blade> joined__42_35 = bladeFighter.shop;
-    List<Blade> more__42_35 = both;
-    foreach (var part__42_35 in more__42_35) joined__42_35.Add(part__42_35);
-    Blade best = Blade_strongest(joined__42_35);
+    mut List<Blade> joined__43_35 = bladeFighter.shop.Copy();
+    List<Blade> more__43_35 = both;
+    foreach (var part__43_35 in more__43_35) joined__43_35.Add(part__43_35);
+    Blade best = Blade_strongest(joined__43_35);
     if ((best != default) && best != default && Blade_last(best) != Blade.Row_blade__first)
     {
         bladeFighter.stock[best] = (bladeFighter.stock.Get(best) ?? 0) + 1;
@@ -73,6 +74,7 @@ system BladeFighter__step(mut BladeFighter bladeFighter)
     {
         bladeFighter.power += one.damage;
     }
+    bladeFighter.power += Blade_total(bladeFighter.weapon, bladeFighter.marks);
     mut BladeFighter_Slot slot = BladeFighter_Slot { };
     slot.blade = bladeFighter.weapon;
     slot.count += 1;
@@ -128,6 +130,11 @@ Blade Blade_last(Blade self__)
 {
     return (self__.next != default ? Blade_last(self__.next) : self__);
 }
+
+int Blade_total(Blade self__, List<int> marks)
+{
+    return self__.damage + marks.count + marks[0];
+}
 const int Blade_EDGE = 2;
 
 int Blade_base_damage(Blade self__)
@@ -175,3 +182,5 @@ namespace Godot
         return index < 0 ? index + count : index;
     }
 }
+
+// plain values: 

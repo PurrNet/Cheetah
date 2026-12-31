@@ -9,7 +9,7 @@ public partial class Snare : SimulatedArea2D
     [Simulate]
     void Step()
     {
-        Other.Monitoring |= On; // expect: PCS0515
+        On = Other.Monitoring |= On; // expect: PCS0515
         Monitorable = false; // expect: PCS0510
     }
 

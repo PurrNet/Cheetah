@@ -298,6 +298,7 @@ bool purr_checkpoint_unpack(void *data, const uint32_t size, const char *path, c
                 snprintf(failed, failed_size, "this build can't load the converted world");
                 ok = false;
             }
+            loaded->fields_reset += loaded->carried.fields_reset;
         }
         free(carried);
     }

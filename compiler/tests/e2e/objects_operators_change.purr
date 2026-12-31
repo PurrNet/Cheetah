@@ -1,0 +1,126 @@
+// Operators that change what they're handed, which are the objects themselves, and operands that something else in the line
+// changes: each as C# has it
+
+struct Fee
+{
+    int cents;
+    Fee operator +(mut Fee a, Fee b) { a.cents += b.cents; return a; } // The one it was handed
+    Fee operator -(mut Fee a, Fee b) { a = Fee { cents = a.cents - b.cents }; return a; } // Another by the same name
+    Fee operator *(mut Fee a, int n) { mut var it = a; it.cents *= n; return it; }
+    int operator /(Fee a, int n) { return a.cents / n; }
+    Fee operator |(Fee a, Fee b) { return a.cents > b.cents ? a : b; }
+}
+
+struct Two
+{
+    int n;
+    Fee operator +(Two t, mut Fee f) { f.cents += t.n; return f; }
+}
+
+struct Tab // ...and one that gives another of itself, for `+=`
+{
+    int n;
+    Fee last;
+    Tab operator +(Tab t, mut Fee f) { f.cents += 1; return Tab { n = t.n + f.cents, last = f }; }
+}
+
+struct Big // A struct: an operator has a copy, wherever this one is
+{
+    float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 h; float4 i; float4 j; float4 k; float4 l;
+    int n;
+    int operator +(Big of, mut Box box) { box.big.n = 9; box.big.c = float4(7); return of.n * 10 + int(of.c.x); }
+}
+
+struct Box
+{
+    Big big;
+    List<Big> many;
+    int operator *(mut Box box, Big of) { box.many.Clear(); box.many.Add(Big { n = 50 }); box.many.Add(Big { n = 60 }); return of.n; }
+}
+
+const Fee BASE = Fee { cents = 3 };
+const Fee MORE = BASE + Fee { cents = 1 }; // What the build works out has values of its own
+
+component Wallet
+{
+    Fee one = Fee { cents = 3 };
+    Fee two = Fee { cents = 5 };
+    Fee last;
+    Fee named = BASE;
+    Fee greater = BASE | Fee { cents = 1 }; // The constant's own
+    List<Fee> fees = [Fee { cents = 30 }, Fee { cents = 40 }, Fee { cents = 50 }];
+    Box box = Box { big = Big { n = 4 }, many = [Big { n = 1 }, Big { n = 2 }] };
+    Tab tab = Tab { n = 1 };
+    List<Tab> tabs = [Tab { n = 3 }];
+    int at;
+    int step;
+}
+
+singleton Out { int a; int b; int c; int d; int e; int f; int g; int h; int i; int j; int k; int l; int m; int n; }
+
+Fee Next(mut Wallet w)
+{
+    w.fees[w.at].cents += 10;
+    w.at += 1;
+    return w.fees[w.at - 1];
+}
+
+int Bump(mut Wallet w)
+{
+    w.fees[0].cents = 100;
+    w.last = w.fees[1];
+    return 2;
+}
+
+[Tick]
+system Go(mut Wallet w, mut Out o)
+{
+    w.step += 1;
+    if (w.step == 1)
+    {
+        w.last = w.one + w.two;
+        w.last.cents += 1;
+        o.a = w.one.cents;
+        w.last = w.one - w.two;
+        o.b = w.last.cents * 10 + w.one.cents;
+        w.last = w.one * 2;
+        o.c = w.one.cents;
+        w.last = Two { n = 2 } + w.two;
+        w.last.cents += 1;
+        o.d = w.two.cents;
+        w.last = w.one;
+        w.one += w.two;
+        o.e = w.last.cents;
+    }
+    if (w.step == 2)
+    {
+        o.f = w.box.big + w.box;
+        o.g = w.box.big.n * 10 + int(w.box.big.c.x);
+        o.h = w.box * w.box.many[1];
+        w.last = w.fees[0];
+        o.i = w.last / Bump(w); // `last` as it was when the line began, and what that has by then
+        o.j = (Next(w) / 1) * 1000 + Next(w) / 1;
+        w.greater.cents += 10;
+        o.k = (BASE.cents * 100 + w.named.cents) * 10 + MORE.cents;
+    }
+    if (w.step == 3)
+    {
+        w.one = Fee { cents = 5 };
+        w.tab += Fee { cents = 10 };
+        o.l = w.tab.n;
+        w.tab += w.one;
+        w.tab.last.cents += 1; // `one`
+        o.l = o.l * 1000 + w.tab.n * 10 + w.one.cents;
+        w.tabs[0] += w.one;
+        w.tabs[0] += Fee { cents = 1 };
+        o.m = w.tabs[0].n;
+        mut var here = Tab { n = 2 };
+        here += w.one;
+        o.n = here.n * 100 + (here + Fee { }).n;
+    }
+}
+
+event(EarlySpawned) Setup(with Main) { Spawn(Wallet { }); }
+
+scene Main;
+// plain values: Two,Tab,Big

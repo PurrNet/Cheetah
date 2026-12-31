@@ -95,6 +95,7 @@ __attribute__((export_name("purr_reload_save"))) uint32_t purr_reload_save(void)
     h.world = align8(h.layout + layout_size);
     h.world_size = world ? game->game->pack_world(world, NULL, 0) : 0u;
     h.local = align8(h.world + h.world_size);
+    if (game->local_lent) game->local_lent(purr_run_local, world, world);
     h.local_size = game->local_pack(purr_run_local, NULL, 0);
     h.views = align8(h.local + h.local_size);
     h.views_size = sizeof purr_run_views;
@@ -177,11 +178,11 @@ static bool resume(void)
     if (ok) {
         purr_run_bind_io(game, local);
         ok = carry_bytes(old, &old->local, block + h.local, h.local_size, game->layout, &game->layout->local,
-                         game->local_unpack, local, &local_done);
+                         game->local_unpack, local, h.world_size ? block + h.world : NULL, h.world_size, &local_done);
     }
     if (ok && world) {
         ok = carry_bytes(old, &old->match, block + h.world, h.world_size, game->layout, &game->layout->match,
-                         game->game->unpack_world, world, &match_done);
+                         game->game->unpack_world, world, NULL, 0u, &match_done);
     }
     // A sharded match: every shard's world, carried over in its checkpoint
     uint8_t *shards = NULL;
@@ -210,6 +211,7 @@ static bool resume(void)
         return false;
     }
 
+    if (game->local_lent) game->local_lent(local, world, world); // (No world: a sharded match's, or none)
     if (game->rebind_resources) game->rebind_resources(local, false);
     purr_run_local = local;
     purr_run_start = calloc(1, game->game->start_size);

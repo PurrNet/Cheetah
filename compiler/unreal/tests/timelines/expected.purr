@@ -111,7 +111,7 @@ float UCurveBase_PurrAlong(float X1, float X2, float Alpha)
     return (Low + High) * 0.5;
 }
 
-float UCurveBase_PurrAt(UCurveBase self, int Which, float InTime, float InDefault)
+float UCurveBase_PurrAt(purr_ref UCurveBase self, int Which, float InTime, float InDefault)
 {
     FPurrCurve Its = self.PurrCurves[Which];
     if (Its.Num == 0)
@@ -209,12 +209,12 @@ float UCurveBase_PurrAt(UCurveBase self, int Which, float InTime, float InDefaul
     return Math.Lerp(Math.Lerp(Math.Lerp(A.Value, A.Leave, Along), Middle, Along), Math.Lerp(Middle, Math.Lerp(A.Arrive, Then, Along), Along), Along) + Offset;
 }
 
-float UCurveFloat_GetFloatValue(UCurveBase self, float InTime)
+float UCurveFloat_GetFloatValue(purr_ref UCurveBase self, float InTime)
 {
     return UCurveBase_PurrAt(self, 0, InTime, 0);
 }
 
-float3 UCurveVector_GetVectorValue(UCurveBase self, float InTime)
+float3 UCurveVector_GetVectorValue(purr_ref UCurveBase self, float InTime)
 {
     return float3(UCurveBase_PurrAt(self, 0, InTime, 0), UCurveBase_PurrAt(self, 1, InTime, 0), UCurveBase_PurrAt(self, 2, InTime, 0));
 }
@@ -231,17 +231,17 @@ void FPurrTimeline_Reverse(mut FPurrTimeline self)
     self.bPlaying = true;
 }
 
-ETimelineDirection FPurrTimeline_GetDirection(FPurrTimeline self)
+ETimelineDirection FPurrTimeline_GetDirection(purr_ref FPurrTimeline self)
 {
     return self.bBack ? ETimelineDirection.Backward : ETimelineDirection.Forward;
 }
 
-float FPurrTimeline_After(FPurrTimeline self, float Seconds)
+float FPurrTimeline_After(purr_ref FPurrTimeline self, float Seconds)
 {
     return self.Position + Seconds * (self.bReverse ? -self.PlayRate : self.PlayRate);
 }
 
-float FPurrTimeline_Round(FPurrTimeline self, float To__given)
+float FPurrTimeline_Round(purr_ref FPurrTimeline self, float To__given)
 {
     mut float To = To__given;
     if (self.Length <= 0)
@@ -276,7 +276,7 @@ void FPurrTimeline_Go(mut FPurrTimeline self, float To, mut float First, mut flo
     self.bBack = self.bReverse;
 }
 
-bool FPurrTimeline_Passes(FPurrTimeline self, float First, float Last, float Time)
+bool FPurrTimeline_Passes(purr_ref FPurrTimeline self, float First, float Last, float Time)
 {
     return self.bReverse ? (Time > First) && (Time <= Last) : (Time >= First) && (Time < Last);
 }

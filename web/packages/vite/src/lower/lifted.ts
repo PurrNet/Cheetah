@@ -6,8 +6,10 @@
  */
 import ts from "@typescript/typescript6";
 import { writes } from "./effects.js";
+import { type Gives } from "./gives.js";
 import { type ModuleFunctions, type Outer } from "./modules.js";
 import { type Objects } from "./objects.js";
+import { type Rests } from "./rests.js";
 import { saysThis } from "./outside.js";
 import { returnsOf } from "./sharing.js";
 import { Whole, WHOLE, type Given } from "./whole.js";
@@ -75,12 +77,13 @@ export class LocalFunctions {
     private readonly heads = new Map<Outer, Head>();
     /** Those being looked at, which another of them may call. */
     private readonly busy = new Set<Func>();
-    private readonly whole: Whole;
+    readonly whole: Whole;
 
     /** `isTaken`: whether a method can't be named so. `modules`: the functions outside the classes, and `reached` those that simulated code calls. */
     constructor(private readonly checker: ts.TypeChecker, private readonly isTaken: (name: string) => boolean = () => false,
-                readonly modules: ModuleFunctions | null = null, readonly reached: ReadonlySet<Outer> = new Set(), private readonly objects: Objects | null = null) {
-        this.whole = new Whole(checker, undefined, p => this.givenTo(p), runs => this.givenBack(runs));
+                readonly modules: ModuleFunctions | null = null, readonly reached: ReadonlySet<Outer> = new Set(), private readonly objects: Objects | null = null, private readonly rests: Rests | null = null,
+                private readonly methods: Gives | null = null) {
+        this.whole = new Whole(checker, undefined, p => this.givenTo(p), runs => this.givenBack(runs), undefined, runs => runs.type ?? methods?.said(runs));
     }
 
     /** Where the code names the function `f`: null for one that isn't read here. */
@@ -106,14 +109,21 @@ export class LocalFunctions {
         return all.every(e => e !== undefined) ? [...all, ...p.initializer ? [p.initializer] : []] : null;
     }
 
-    /** What such a function gives back, where that is a number each time. */
+    /** What such a function gives back, or a method that says no type, where that is a number each time. One list for each. */
     private givenBack(runs: ts.Node): readonly ts.Expression[] | null {
+        let back = this.backs.get(runs);
+        if (back === undefined) {
+            const all = this.methods?.back(runs) ?? this.backOf(runs), type = all?.length ? this.checker.getNonNullableType(this.checker.getSignatureFromDeclaration(runs as Outer)!.getReturnType()) : null;
+            const of = type && this.checker.isArrayType(type) ? this.checker.getTypeArguments(type as ts.TypeReference)[0]! : type;
+            this.backs.set(runs, back = of && (of.isUnion() ? of.types : [of]).every(t => t.flags & ts.TypeFlags.NumberLike) ? all : null);
+        }
+        return back;
+    }
+    private readonly backs = new Map<ts.Node, readonly ts.Expression[] | null>();
+
+    private backOf(runs: ts.Node): readonly ts.Expression[] | null {
         if (!ts.isArrowFunction(runs) && !ts.isFunctionExpression(runs) && !ts.isFunctionDeclaration(runs) && !ts.isMethodDeclaration(runs) || runs.type && !this.isPlain(runs.type)) return null;
-        const all = returnsOf(runs);
-        if (!this.usesOf(runs) || !all.length) return null;
-        const type = this.checker.getNonNullableType(this.checker.getSignatureFromDeclaration(runs)!.getReturnType());
-        const of = this.checker.isArrayType(type) ? this.checker.getTypeArguments(type as ts.TypeReference)[0]! : type;
-        return (of.isUnion() ? of.types : [of]).every(t => t.flags & ts.TypeFlags.NumberLike) ? all : null;
+        return this.usesOf(runs) ? returnsOf(runs) : null;
     }
 
     /** `this.list.filter(odd)`, whose method gives the function that `use` names all that it takes. */
@@ -121,7 +131,7 @@ export class LocalFunctions {
         const call = use.parent;
         if (!ts.isCallExpression(call) || call.arguments[0] !== use || !ts.isPropertyAccessExpression(call.expression)) return null;
         const { name: { text }, expression } = call.expression, { length } = f.parameters;
-        if (length > (HANDS.get(text) ?? -1)) return null;
+        if (length > (HANDS.get(text) ?? -1) || f.parameters.some(p => p.dotDotDotToken)) return null;
         const of = this.checker.getNonNullableType(this.checker.getTypeAtLocation(expression)), kind = of.getSymbol()?.getName().replace(/^Readonly/, "");
         return this.checker.isArrayType(of) || text === "forEach" && (kind === "Map" || kind === "Set" && length < 2) ? call : null;
     }
@@ -211,7 +221,7 @@ export class LocalFunctions {
         if (f.asteriskToken || f.typeParameters) return say(own, `${name} can't ${f.asteriskToken ? "use yield" : "have type parameters"} here. Make it a method.`);
         if (ts.isVariableDeclaration(made) && !(ts.isVariableStatement(line) && ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const)) return say(own, `${name} may be another function later. Use const ${name}.`);
         for (const p of f.parameters) {
-            if (p.dotDotDotToken) return say(p, `${name} can't take ...${p.name.getText()}. Give it a list.`);
+            if (p.dotDotDotToken && !this.rests?.of(f)) return say(p, `${name} can't take ...${p.name.getText()}. Give it a list.`);
             if (!p.type && !p.initializer) return say(p, `Give ${p.name.getText()} a type, like ${p.name.getText()}: f32.`);
         }
         const inside = this.inside(f, name);
@@ -242,10 +252,8 @@ export class LocalFunctions {
         const uses = this.uses(own, member), wrong = this.wrongUse(uses, f, name, reads, constants, member);
         if (wrong) return wrong;
         for (const g of family) if (!this.busy.has(g) && !this.of(madeFor(g))) return this.because(g, f, own);
-        const wholes = this.wholesOf(f), gives = f.type ? flat(f.type.getText()) + (this.isWhole(f) ? WHOLE : "") : this.gives(f, uses);
+        const wholes = this.wholesOf(f), gives = f.type ? flat(f.type.getText()) + (this.methods?.isAsked(f, this) ? " | undefined" : this.isWhole(f) ? WHOLE : "") : this.gives(f, uses);
         if (gives === undefined) return say(own, `Give ${name} a return type, like (): f32 => ...`);
-        const none = this.mayGiveNone(f) && uses.find(u => !this.listGiven(u, f) && this.isAskedIfNone(u.parent as ts.Expression, member));
-        if (none) return say(own, `${name} may give undefined. Say so in its type, like (): ${this.checker.typeToString(this.checker.getSignatureFromDeclaration(f)!.getReturnType(), f)} | undefined => ...`);
         const named = ts.isConstructorDeclaration(member) ? undefined : member.name ?? (member.parent as ts.VariableDeclaration | ts.PropertyAssignment | ts.PropertyDeclaration).name;
         const from = ts.isConstructorDeclaration(member) ? "new" : named && ts.isIdentifier(named) ? named.text : "in";
         let as = `${from}_${name}`;
@@ -366,7 +374,7 @@ export class LocalFunctions {
             if (!ts.isCallExpression(call) || !list && (call.expression !== use || call.questionDotToken)) {
                 return { at: use, said: ts.isCallExpression(call) && call.arguments.includes(use) ? `${name} can't be given to another function. Write x => ${name}(x).` : `${name} can only be called here. Make it a method.` };
             }
-            const spread = list ? undefined : call.arguments.find(ts.isSpreadElement);
+            const spread = list ? undefined : call.arguments.slice(0, this.rests?.of(f) ? f.parameters.length - 1 : undefined).find(ts.isSpreadElement);
             if (spread) return { at: spread, said: `${name} can't take ${spread.getText()}. Give it a list.` };
             for (let at: ts.Node = call; at !== member; at = at.parent) {
                 if (ts.isCallExpression(at) && ts.isIdentifier(at.expression) && at.expression.text === "View") return { at: use, said: `A View can't call ${name}. Make it a method.` };
@@ -391,10 +399,11 @@ export class LocalFunctions {
         const made = symbol.valueDeclaration!, said = ts.isVariableDeclaration(made) || ts.isParameter(made) ? made.type : undefined;
         const list = this.checker.isArrayType(this.checker.getTypeOfSymbolAtLocation(symbol, at));
         if (said) return `${flat(said.getText())}${ts.isParameter(made) && made.questionToken ? " | undefined" : ""}${this.isPlain(said) && this.whole.isVariable(symbol, list) ? WHOLE : ""}`;
-        const none = this.none(this.checker.getTypeOfSymbolAtLocation(symbol, made)), whole = this.whole.isVariable(symbol, list) ? this.wholeText(this.whole.isI32Variable(symbol), list, none) : null;
+        const isUnsure = !!this.methods?.isUnsure(made, this), none = isUnsure ? " | undefined" : this.none(this.checker.getTypeOfSymbolAtLocation(symbol, made)), whole = this.whole.isVariable(symbol, list) ? this.wholeText(this.whole.isI32Variable(symbol), list, none) : null;
         if (whole) return whole;
         const first = ts.isVariableDeclaration(made) && made.initializer ? bare(made.initializer) : null, copied = first && this.copied(first);
-        return copied ? this.written(copied, at) : (first && this.said(first, at)) ?? this.written(this.checker.getTypeOfSymbolAtLocation(symbol, made), at);
+        const type = copied ? this.written(copied, at) : (first && this.said(first, at)) ?? this.written(this.checker.getTypeOfSymbolAtLocation(symbol, made), at);
+        return type && isUnsure && !/\bundefined\b/.test(type) ? `${type} | undefined` : type;
     }
 
     /** The type of what `e` is a copy of: `{ ...slot }`, or a variable that has one. */
@@ -408,6 +417,12 @@ export class LocalFunctions {
 
     /** The type that the code says of what `e` reads, where that has an i32 in it, which TypeScript has as a number: `Map<string, i32>`. */
     private said(e: ts.Expression, at: ts.Node): string | null {
+        const text = this.saidOf(e);
+        return text && this.saidIn(text, at);
+    }
+
+    /** ...as the code says it there. */
+    saidOf(e: ts.Expression): string | null {
         e = bare(e);
         let text: string | null = null;
         if (ts.isNewExpression(e)) text = e.typeArguments ? `${e.expression.getText()}<${e.typeArguments.map(t => t.getText()).join(", ")}>` : null;
@@ -415,12 +430,17 @@ export class LocalFunctions {
             const made = this.checker.getSymbolAtLocation(ts.isIdentifier(e) ? e : e.name)?.valueDeclaration;
             if (!made || !(ts.isPropertyDeclaration(made) || ts.isPropertySignature(made) || ts.isVariableDeclaration(made) || ts.isParameter(made))) return null;
             text = made.type?.getText() ?? null;
-            if (!text && !ts.isPropertySignature(made) && made.initializer) return this.said(made.initializer, at);
+            if (!text && !ts.isPropertySignature(made) && made.initializer) return this.saidOf(made.initializer);
         } else if (ts.isCallExpression(e)) {
             const runs = this.checker.getResolvedSignature(e)?.declaration;
             text = runs && !ts.isJSDocSignature(runs) ? runs.type?.getText() ?? null : null;
         }
-        if (!text || !/\bi32\b/.test(text)) return null;
+        return text && /\bi32\b/.test(text) ? text : null;
+    }
+
+    /** The type `text`, which has an i32 in it, as it's said at `at`. */
+    saidIn(text: string, at: ts.Node): string | null {
+        if (!/\bi32\b/.test(text)) return null;
         const names = new Set(this.checker.getSymbolsInScope(at, ts.SymbolFlags.Type | ts.SymbolFlags.Alias).map(s => s.name));
         const known = (text.match(/[A-Za-z_$][\w$]*/g) ?? []).every(n => n === "i32" || names.has(n) || ["number", "string", "boolean", "null", "undefined"].includes(n));
         return known ? flat(text.replace(/\bi32\b/g, I32)) : null;
@@ -430,7 +450,7 @@ export class LocalFunctions {
         return /^(number|f32)(\[\])?$/.test(type.getText());
     }
 
-    private written(type: ts.Type, at: ts.Node): string | null {
+    written(type: ts.Type, at: ts.Node): string | null {
         if (this.checker.isTupleType(type)) { // const names = ["a", "b"] as const
             const all = this.checker.getTypeArguments(type as ts.TypeReference).map(t => this.checker.typeToString(this.checker.getBaseTypeOfLiteralType(t)));
             return all.length && all.every(t => t === all[0]) ? `${all[0]}[]` : null;
@@ -443,18 +463,23 @@ export class LocalFunctions {
     }
 
     /** What `type` may be instead of a value. */
-    private none(type: ts.Type): string {
+    none(type: ts.Type): string {
         const has = (flag: ts.TypeFlags): boolean => type.isUnion() && type.types.some(t => t.flags & flag);
         return `${has(ts.TypeFlags.Null) ? " | null" : ""}${has(ts.TypeFlags.Undefined) ? " | undefined" : ""}`;
     }
 
     /** The type of a whole number, or of a list of them. Null for one that may be missing and is no i32, which only its value says. */
-    private wholeText(isI32: boolean, list: boolean, none: string): string | null {
+    wholeText(isI32: boolean, list: boolean, none: string): string | null {
         return isI32 ? `${I32}${list ? "[]" : ""}${none}` : none ? null : `number${list ? "[]" : ""}${WHOLE}`;
     }
 
     /** What `f` gives back: null for nothing, and undefined where its type can't be written. */
     private gives(f: Outer, uses: readonly ts.Expression[]): string | null | undefined {
+        const type = this.givesOf(f, uses);
+        return type && this.methods?.isAsked(f, this) && !/\bundefined\b/.test(type) ? `${type.replace(WHOLE, "")} | undefined` : type;
+    }
+
+    private givesOf(f: Outer, uses: readonly ts.Expression[]): string | null | undefined {
         const type = this.checker.getSignatureFromDeclaration(f)!.getReturnType();
         if (type.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined | ts.TypeFlags.Never)) return null;
         // (`const add = (n: number) => this.total += n;`, whose value no line takes)
@@ -467,30 +492,6 @@ export class LocalFunctions {
         if (whole) return whole;
         const copies = returnsOf(f).map(e => this.copied(e));
         return this.written(copies[0] && copies.every(t => t === copies[0]) ? copies[0] : type, f) ?? undefined;
-    }
-
-    /** Whether `f` gives what a list may not have, `this.words[i]`, where TypeScript's type for it doesn't say so. */
-    private mayGiveNone(f: Func): boolean {
-        const type = this.checker.getSignatureFromDeclaration(f)!.getReturnType();
-        return !(type.flags & ts.TypeFlags.Undefined) && !(type.isUnion() && type.types.some(t => t.flags & ts.TypeFlags.Undefined))
-            && returnsOf(f).some(e => { while (ts.isParenthesizedExpression(e)) e = e.expression; return ts.isElementAccessExpression(e); });
-    }
-
-    /** Whether the code asks if `e`, or the variable that has it, is there. */
-    private isAskedIfNone(e: ts.Expression, member: ts.Node): boolean {
-        let up: ts.Node = e.parent;
-        for (; ts.isParenthesizedExpression(up); up = up.parent) e = up;
-        if (ts.isBinaryExpression(up)) {
-            const op = up.operatorToken.kind, other = up.left === e ? up.right : up.left;
-            if (op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.QuestionQuestionEqualsToken) return up.left === e;
-            return other.kind === ts.SyntaxKind.NullKeyword || ts.isIdentifier(other) && other.text === "undefined";
-        }
-        if (ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up)) return up.expression === e && !!up.questionDotToken;
-        if (ts.isTypeOfExpression(up)) return true;
-        // (0, "" and false are what the match has there, and as false as undefined is)
-        const isTruth = ts.isPrefixUnaryExpression(up) && up.operator === ts.SyntaxKind.ExclamationToken || ts.isIfStatement(up) || ts.isConditionalExpression(up) && up.condition === e;
-        if (isTruth) return !(this.checker.getTypeAtLocation(e).flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike));
-        return ts.isVariableDeclaration(up) && ts.isIdentifier(up.name) && this.uses(up.name, member).some(u => this.isAskedIfNone(u, member));
     }
 
     private givesWhole(f: Outer): boolean {

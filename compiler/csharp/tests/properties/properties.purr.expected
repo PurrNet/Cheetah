@@ -185,7 +185,7 @@ int Properties_Twice(int n)
     return n * 2;
 }
 
-bool Properties_Weak(Health health)
+bool Properties_Weak(purr_ref Health health)
 {
     return health.Normalized < 0.25 && health.Alive;
 }

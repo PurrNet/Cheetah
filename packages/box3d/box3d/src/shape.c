@@ -1335,6 +1335,68 @@ void b3Shape_SetSurfaceMaterial( b3ShapeId shapeId, b3SurfaceMaterial surfaceMat
 	b3GetShapeMaterials( shape )[0] = surfaceMaterial;
 }
 
+// Purr: the bodies this shape touches woken, as a contact that rests keeps what it mixed (b3CollideTask recycles it), and
+// each of its contacts made again at the next step, which mixes them anew
+void b3Shape_SetMixing( b3ShapeId shapeId, uint32_t mixing )
+{
+	b3World* world = b3GetUnlockedWorld( shapeId.world0 );
+	if ( world == NULL )
+	{
+		return;
+	}
+
+	B3_REC( world, ShapeSetMixing, shapeId, mixing );
+	b3Shape* shape = b3GetShape( world, shapeId );
+	B3_ASSERT( shape->type != b3_compoundShape );
+	b3SnapTouchShape( world, shape->id );
+	b3SurfaceMaterial* materials = b3GetShapeMaterials( shape );
+	for ( int i = 0; i < shape->materialCount; ++i )
+	{
+		materials[i].mixing = mixing;
+	}
+
+	// Wake first: a sleeping set's contacts move as it wakes
+	b3Body* body = b3Array_Get( world->bodies, shape->bodyId );
+	for ( int pass = 0; pass < 2; ++pass )
+	{
+		int contactKey = body->headContactKey;
+		while ( contactKey != B3_NULL_INDEX )
+		{
+			int contactId = contactKey >> 1;
+			int edgeIndex = contactKey & 1;
+			b3Contact* contact = b3Array_Get( world->contacts, contactId );
+			contactKey = contact->edges[edgeIndex].nextKey;
+			if ( contact->shapeIdA != shape->id && contact->shapeIdB != shape->id )
+			{
+				continue;
+			}
+			if ( pass == 1 )
+			{
+				contact->flags &= ~b3_relativeTransformValid;
+				b3SnapTouchContact( world, contactId );
+				continue;
+			}
+			for ( int side = 0; side < 2; ++side )
+			{
+				const b3Body* touched = b3Array_Get( world->bodies, contact->edges[side].bodyId );
+				if ( touched->setIndex >= b3_firstSleepingSet )
+				{
+					b3WakeSolverSet( world, touched->setIndex );
+				}
+			}
+		}
+	}
+
+	b3ValidateSolverSets( world );
+}
+
+uint32_t b3Shape_GetMixing( b3ShapeId shapeId )
+{
+	b3World* world = b3GetWorld( shapeId.world0 );
+	b3Shape* shape = b3GetShape( world, shapeId );
+	return b3GetShapeMaterials( shape )[0].mixing;
+}
+
 b3SurfaceMaterial b3Shape_GetSurfaceMaterial( b3ShapeId shapeId )
 {
 	b3World* world = b3GetWorld( shapeId.world0 );

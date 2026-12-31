@@ -1,0 +1,195 @@
+An array that a line picks, `mine if first else more`, or that a call gives: a loop goes through the one the node has, and a change is there after
+
+### loop_picked
+var mine: Array[int] = [1, 2, 3]
+var more: Array[int] = [4, 5, 6]
+var turns := 0
+func next() -> int:
+	turns += 1
+	return turns
+func go() -> void:
+	for x in mine if next() > 1 else more:
+		more[2] = 50
+		mine[2] = 40
+		print("a ", x)
+	var first := true
+	for x in (mine if first else more):
+		if x == 1:
+			mine.append(7)
+			first = false
+		print("b ", x)
+	for x in mine if turns == 9 else more if turns == 1 else mine:
+		more = [7, 8, 9]
+		print("c ", x)
+	print(turns, " ", mine, " ", more)
+
+### loop_picked_of_another
+var other: loop_picked_of_another
+var mine: Array[int] = [1, 2, 3]
+var by: Dictionary[int, int] = {1: 10, 2: 20}
+var to: Dictionary[int, int] = {3: 30}
+func go() -> void:
+	other = self
+	var first := false
+	for x in mine if first else other.mine:
+		mine[2] = 50
+		print("a ", x)
+	for k in by if not first else to:
+		by[2] = 60
+		print("b ", k, " ", by[k])
+
+### loop_handed_back
+var mine: Array[int] = [1, 2, 3]
+var more: Array[int] = [4, 5, 6]
+var turns := 0
+var held: Array[int]:
+	get:
+		return mine
+func all() -> Array[int]:
+	turns += 1
+	return mine
+func which(first: bool) -> Array[int]:
+	if first:
+		return mine
+	return more
+func go() -> void:
+	for x in all():
+		mine[2] = 50
+		print("a ", x)
+	for x in which(false):
+		more[1] = 80
+		if x == 4:
+			more.append(7)
+		print("b ", x)
+	for x in held:
+		mine[1] = 60
+		print("c ", x)
+	print(turns)
+
+### write_picked
+var mine: Array[int] = [1, 2, 3]
+var more: Array[int] = [4, 5, 6]
+var turns := 0
+func next() -> int:
+	turns += 1
+	return turns
+func go() -> void:
+	(mine if next() > 1 else more)[2] = 50
+	(mine if next() > 1 else more)[2] += 1
+	(mine if next() > 9 else more).append(7)
+	(mine if turns == 9 else more if turns == 1 else mine)[0] = 8
+	(mine if turns == 3 else more).remove_at(1)
+	print(turns, " ", mine, " ", more)
+	var last: int = (mine if turns == 3 else more).pop_back()
+	print(last, " ", mine, " ", more)
+
+### write_picked_in_order
+var mine: Array[int] = [1, 2, 3]
+var more: Array[int] = [4, 5, 6]
+var first := true
+func turn() -> int:
+	first = not first
+	return 9
+func at() -> int:
+	first = not first
+	return 1
+func go() -> void:
+	(mine if first else more)[0] = turn()
+	print(mine, " ", more, " ", first)
+	(mine if first else more)[0] += turn()
+	print(mine, " ", more, " ", first)
+	(mine if first else more)[at()] = turn()
+	print(mine, " ", more, " ", first)
+	(mine if first else more)[at()] += turn()
+	print(mine, " ", more, " ", first)
+	(mine if first else more).append(turn())
+	print(mine, " ", more, " ", first)
+
+### write_handed_back
+var mine: Array[int] = [1, 2, 3]
+var more: Array[int] = [4, 5, 6]
+var rows: Array[PackedInt32Array] = [PackedInt32Array([1, 2]), PackedInt32Array([3])]
+var by: Dictionary[int, int] = {1: 10, 2: 20}
+var turns := 0
+func all() -> Array[int]:
+	turns += 1
+	return mine
+func which(first: bool) -> Array[int]:
+	if first:
+		return mine
+	return more
+func map() -> Dictionary[int, int]:
+	return by
+func swap() -> int:
+	var was := mine
+	mine = more
+	more = was
+	return 9
+func go() -> void:
+	all()[0] = 7
+	all()[1] += 5
+	all().append(8)
+	which(false)[2] = 60
+	which(false).insert(0, 3)
+	print(turns, " ", mine, " ", more)
+	map()[3] = 30
+	map()[1] += 1
+	map().erase(2)
+	print(by)
+	all()[0] = swap()
+	print(mine, " ", more)
+	all()[0] += swap()
+	print(mine, " ", more)
+	print(all().pop_back(), " ", all().size(), " ", turns)
+
+### write_objects
+class Row:
+	var x := 0
+	var list: Array[int] = [1]
+	func grow(by: int) -> int:
+		x += by
+		return x
+var a := Row.new()
+var b := Row.new()
+var rows: Array[Row] = []
+var turns := 0
+func best() -> Row:
+	turns += 1
+	return a
+func every() -> Array[Row]:
+	return rows
+func go() -> void:
+	rows = [a, b]
+	(a if turns == 0 else b).x = 5
+	(a if turns == 1 else b).x += 3
+	(a if turns == 0 else b).list[0] = 6
+	(a if turns == 1 else b).list.append(7)
+	print(a.x, " ", b.x, " ", a.list, " ", b.list)
+	best().x = 9
+	best().x += 2
+	best().list[0] += 4
+	best().list.append(2)
+	print(a.x, " ", a.list, " ", turns)
+	print((a if turns == 1 else b).grow(2), " ", b.x)
+	every()[1].x = 40
+	every()[0].list.append(5)
+	every().append(a)
+	print(b.x, " ", a.list, " ", rows.size())
+
+### hand_picked_on
+var mine: Array[int] = [1, 2, 3]
+var more: Array[int] = [4, 5, 6]
+var turns := 0
+func next() -> int:
+	turns += 1
+	return turns
+func all() -> Array[int]:
+	turns += 1
+	return mine
+func put(list: Array[int], value: int) -> int:
+	list.append(value)
+	return list.size()
+func go() -> void:
+	print(put(mine if next() > 1 else more, 7))
+	print(put(all(), next()))
+	print(mine, " ", more, " ", turns)

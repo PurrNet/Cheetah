@@ -1,0 +1,257 @@
+### ThruReplaced: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 1, 2 };
+    int Swap(int x) { xs = new List<int> { 5, 6 }; return x; }
+    void Run() { Say($"{xs.Sum(x => Swap(x))} {xs.Count}"); }
+}
+
+### ThruReplacedArray: refused PCS0550
+public class It
+{
+    public int[] ys = { 1, 2 };
+    int Swap(int x) { ys = new int[] { 5, 6, 7 }; return x; }
+    void Run() { Say($"{ys.Where(y => Swap(y) > 0).Count()} {ys.Length}"); }
+}
+
+### ThruGrown: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 1, 2 };
+    int Grow(int x) { if (x == 1) xs.Add(3); return x; }
+    void Run() { Say($"{xs.Select(x => Grow(x)).ToList().Count}"); }
+}
+
+### ThruGrownExists: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 1, 2 };
+    bool Grow(int x) { if (x == 1) xs.Add(3); return x == 3; }
+    void Run() { Say($"{(xs.Exists(x => Grow(x)) ? 1 : 0)}"); }
+}
+
+### ThruGrownHanded: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 1, 2 };
+    static int Grow(List<int> of, int x) { if (x == 1) of.Add(3); return x; }
+    void Run() { var b = xs; Say($"{xs.Select(x => Grow(b, x)).ToList().Count}"); }
+}
+
+### ThruGrownByOwn: refused PCS0550
+public static class ItGrows { public static int Grown(this List<int> of, int x) { if (x == 1) of.Add(3); return x; } }
+public class It
+{
+    public List<int> xs = new List<int> { 1, 2 };
+    void Run() { Say($"{xs.Select(x => xs.Grown(x)).ToList().Count}"); }
+}
+
+### ThruGrownProperty: refused PCS0550
+public class It
+{
+    List<int> xs = new List<int> { 1, 2 };
+    public List<int> Items => xs;
+    int Swap(int x) { xs = new List<int> { 5, 6, 7 }; return x; }
+    void Run() { Say($"{Items.Count(x => Swap(x) > 1)}"); }
+}
+
+### ThruOtherFilled
+public class It
+{
+    public List<int> xs = new List<int> { 1, 2, 3 }, log = new List<int>();
+    static int Note(List<int> to, int x) { to.Add(x * 2); return x; }
+    static int Below(int x) { var found = new List<int>(); Note(found, x); Note(found, x + 1); return found.Count + found[1]; }
+    void Run()
+    {
+        Say($"{xs.Select(x => Note(log, x)).ToList().Count} {log.Count} {log[2]}");
+        Say($"{xs.Select(x => Below(x)).Sum()} {xs.FindIndex(x => Below(x) > 6)}");
+        xs.Sort((a, b) => Below(b) - Below(a));
+        Say($"{xs[0]} {xs[2]}");
+    }
+}
+
+### ThruItemSet
+public class It
+{
+    public List<int> xs = new List<int> { 1, 2, 3 };
+    public int[] ys = { 1, 2, 3 };
+    int Set(int x) { if (x == 1) xs[2] = 50; return x; }
+    int Put(int y) { if (y == 1) ys[2] = 50; return y; }
+    void Run() { Say($"{(xs.Exists(x => Set(x) > 40) ? 1 : 0)} {ys.Select(y => Put(y)).Sum()}"); }
+}
+
+### ThruCopied
+public class It
+{
+    public List<int> xs = new List<int> { 1, 2 };
+    int Grow(int x) { xs.Add(x); return x; }
+    int Swap(int x) { xs = new List<int> { 7 }; return x; }
+    void Run()
+    {
+        Say($"{xs.ToList().Select(x => Grow(x)).ToList().Count} {xs.Count}");
+        var l = xs.ToList().Select(x => Swap(x)).ToList();
+        Say($"{l.Count} {l[1]} {xs.Count}");
+    }
+}
+
+### ThruEach
+public class It
+{
+    public List<int> xs = new List<int> { 1, 2, 3 };
+    public int[] ys = { 1, 2, 3 };
+    public HashSet<int> set = new HashSet<int> { 4, 5 };
+    public Dictionary<int, int> map = new Dictionary<int, int> { { 1, 2 }, { 3, 4 } };
+    int sum;
+    void Swap() { xs = new List<int> { 7, 8, 9, 10 }; ys = new int[] { 7 }; set = new HashSet<int>(); map = new Dictionary<int, int>(); }
+    void Again() { sum = 0; xs = new List<int> { 1, 2, 3 }; ys = new int[] { 1, 2, 3 }; set = new HashSet<int> { 4, 5 }; map = new Dictionary<int, int> { { 1, 2 }, { 3, 4 } }; }
+    void Run()
+    {
+        foreach (var x in xs) { Swap(); sum = sum * 10 + x; }
+        Say($"{sum} {xs.Count}");
+        Again();
+        foreach (var y in ys) { Swap(); sum = sum * 10 + y; }
+        Say($"{sum} {ys.Length}");
+        Again();
+        foreach (var s in set) { Swap(); sum = sum * 10 + s; }
+        Say($"{sum} {set.Count}");
+        Again();
+        foreach (var (k, v) in map) { Swap(); sum = sum * 100 + k * 10 + v; }
+        Say($"{sum} {map.Count}");
+        Again();
+        foreach (var x in xs.Where(x => x > 1)) { Swap(); sum = sum * 10 + x; }
+        Say($"{sum}");
+        Again();
+        foreach (var x in xs.Concat(ys)) { Swap(); sum = sum * 10 + x; }
+        Say($"{sum}");
+        Again();
+        foreach (var (x, y) in xs.Zip(ys)) { Swap(); sum = sum * 100 + x * 10 + y; }
+        Say($"{sum}");
+        Again();
+        foreach (var x in from x in xs where x > 1 select x * 2) { Swap(); sum = sum * 10 + x; }
+        Say($"{sum}");
+    }
+}
+
+### ThruEachProperty
+public class It
+{
+    List<int> xs = new List<int> { 1, 2, 3 };
+    public List<int> Items => xs;
+    public int sum;
+    void Run()
+    {
+        foreach (var x in Items) { xs = new List<int> { 7, 8, 9, 10 }; sum = sum * 10 + x; }
+        Say($"{sum} {xs.Count}");
+    }
+}
+
+### ThruForEach
+public class It
+{
+    public List<int> xs = new List<int> { 1, 2, 3 };
+    public int sum;
+    void Run()
+    {
+        xs.ForEach(x => { if (x == 1) xs = new List<int> { 7, 8 }; sum = sum * 10 + x; });
+        Say($"{sum} {xs.Count}");
+    }
+}
+
+### ThruReversedAlias
+public class It
+{
+    public List<int> xs = new List<int> { 1, 2 };
+    public int[] ys = { 1, 2 };
+    void Run()
+    {
+        var b = xs;
+        foreach (var x in ys.Select(y => y + b.Count).Reverse()) { Say($"{x}"); xs.Add(4); }
+        foreach (var x in ys.Select(y => y + b[0]).Reverse()) { Say($"{x}"); xs[0]++; }
+    }
+}
+
+### ThruLetUnread
+public class It
+{
+    public List<int> xs = new List<int> { 1, 2 };
+    public int n;
+    int Up(int x) { n += x; return x; }
+    void Run()
+    {
+        var v = (from x in xs let y = ++n select x).ToList();
+        Say($"{v.Count} {n}");
+        Say($"{(from x in xs let y = Up(x) select x).Count()} {n}");
+        Say($"{(from x in xs let y = Up(x) select x).First()} {n}");
+    }
+}
+
+### ThruCompared: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 2, 1 };
+    public int n;
+    int Compared(int a, int b) { n++; return a - b; }
+    void Run() { xs.Sort((a, b) => Compared(a, b)); Say($"{xs[0]}"); }
+}
+
+### ThruComparedByAlias: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 2, 1 }, log = new List<int>();
+    int Told(int x) { var l = log; l.Add(x); return x; }
+    void Run() { xs.Sort((a, b) => Told(a) - b); Say($"{xs[0]}"); }
+}
+
+### ThruComparedRows: refused PCS0550
+public class ItRanked : object { public int hp = 1; }
+public class It
+{
+    public List<ItRanked> rows = new List<ItRanked> { new ItRanked(), new ItRanked { hp = 4 } };
+    void Run() { rows.Sort((a, b) => { a.hp += 1; return b.hp - a.hp; }); Say($"{rows[0].hp}"); }
+}
+
+### ThruReversedGiven
+public class It
+{
+    int[] a = { 1, 2, 3 }, b = { 4, 5, 6 };
+    int n;
+    int[] Got() => a;
+    void Run()
+    {
+        foreach (int x in (n == 0 ? a : b).Reverse()) { a[0] = 9; n = n * 10 + x; }
+        Say($"{n} {a[0]}");
+        n = 0;
+        foreach (int x in Got().Reverse()) { a[0] = 7; n = n * 10 + x; }
+        Say($"{n} {a[0]}");
+    }
+}
+
+### ThruItemSetHanded
+public static class ItFills { public static int Fill(this int[] into, int x) { into[1] = x; return x; } }
+public class It
+{
+    int[] a = { 1, 2, 3 };
+    static int Put(int[] into, int x) { into[2] = x + 5; return x * 2; }
+    static int Deep(int[] into, int x) => Put(into, x) + 1;
+    void Run()
+    {
+        int n = 0;
+        foreach (int x in a.Select(x => Put(a, x)).ToList()) n = n * 100 + x;
+        Say($"{n} {a[2]}");
+        n = 0;
+        foreach (int x in a.Where(x => Deep(a, x) > 0).ToArray()) n = n * 100 + x;
+        Say($"{n} {a[2]}");
+        n = 0;
+        foreach (int x in a.Select(x => a.Fill(x)).ToList()) n = n * 100 + x;
+        Say($"{n} {a[1]} {(a.Any(x => a.Fill(x) > 9) ? 1 : 0)} {a[1]}");
+    }
+}
+
+### ThruGrownDeep: refused PCS0550
+public class It
+{
+    List<int> xs = new List<int> { 1, 2 };
+    static int Put(List<int> into, int x) { into[0] = x; if (into.Count < 6) into.Add(x); return x; }
+    static int Deep(List<int> into, int x) => Put(into, x);
+    void Run() { int n = 0; foreach (int x in xs.Select(x => Deep(xs, x)).ToList()) n = n * 10 + x; Say($"{n}"); }
+}

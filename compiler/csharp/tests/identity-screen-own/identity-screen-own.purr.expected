@@ -12,7 +12,7 @@ input Controls
     [Reads("Camera.main.ScreenToWorldPoint(new Vector3(Input.mousePosition.x, Input.mousePosition.y, 5f))")] [Absolute] float3 screen0;
     [Reads("Camera.main.ScreenPointToRay(Input.mousePosition).direction, as angles")] [Absolute] float2 screen1;
 
-    Sample(Devices devices, UnityScreen purrScreen)
+    Sample(purr_ref Devices devices, UnityScreen purrScreen)
     {
         screen0 = purrScreen.screen0;
         screen1 = purrScreen.screen1;

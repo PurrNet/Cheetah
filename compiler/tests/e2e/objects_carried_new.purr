@@ -1,0 +1,70 @@
+// What fields a new build of the game has and the old one had not start with, where that's objects: objects_carried_new_test.c
+
+struct Token { }
+
+// What a constant's object has, an object of it, a new one, or none
+struct Prize
+{
+    int gold = 3;
+    string name = "none";
+    Token mark;
+}
+const Prize PRIZE = Prize { gold = 9, name = "prize", mark = Token { } };
+
+struct Slot
+{
+    int number;
+    int gold = PRIZE.gold;
+    Prize own = PRIZE;
+    Prize again = PRIZE;
+    Prize? extra = Prize { gold = 8 };
+}
+
+singleton Fresh
+{
+    int gold = PRIZE.gold + 1;
+    Prize prize = PRIZE;
+    Prize? spare = Prize { gold = 6 };
+    Prize? none;
+    List<Slot> slots;
+    Slot slot;
+    int seen;
+}
+
+scene Main { }
+
+event(EarlySpawned) Fill(with Main, mut Fresh fresh)
+{
+    for (int i = 0; i < 3; i++) fresh.slots.Add(Slot { number = i, extra = null });
+    fresh.spare = null;
+}
+
+// 1 for each thing that is as a new build's fields start
+int Right(Slot slot)
+{
+    mut int right = 0;
+    if (slot.gold == 9) right++;
+    if (slot.own.gold == 9 && slot.again.gold == 9) right++;
+    if (slot.extra is Prize extra && extra.gold == 8) right++;
+    return right;
+}
+
+[Tick]
+system Look(mut Fresh fresh)
+{
+    mut int seen = 0;
+    if (fresh.gold == 10) seen++;
+    if (fresh.prize.gold == 9) seen++;
+    if (fresh.spare is Prize spare && spare.gold == 6) seen++;
+    if (fresh.none == null) seen++;
+    seen += Right(fresh.slot) * 10;
+    for (int i = 0; i < fresh.slots.count; i++)
+    {
+        if (fresh.slots[i].number == i) seen += Right(fresh.slots[i]) * 100;
+        fresh.slots[i].own.gold++; // Its `again` is the same object
+        if (fresh.slots[i].again.gold == 10) seen += 1000;
+        fresh.slots[i].own.gold--;
+    }
+    fresh.seen = seen;
+}
+// plain values: Slot

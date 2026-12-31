@@ -1619,6 +1619,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	_mesh_files.clear()
 	_shapes_sized = PurrLowerShape.sizes(game_text)
 	_rigid = _rigid_asked(game_text)
+	_belts = game_text.contains("Box3D.Belt>(") or game_text.contains("Box2D.Belt>(")
 	_links = PurrLower.new()
 	_keeps_beside_owner = game_text.contains("Godot.KeepBesideOwner(")
 	_asks_owner = _keeps_beside_owner or ["PutOwned", "OwnerOf", "PutBesideOwner", "AboveOwner"].any(func(does: String) -> bool: return game_text.contains("Godot.%s(" % does))
@@ -1937,6 +1938,7 @@ static func _writer() -> PurrLower:
 	lower.tiles = _tiles
 	lower.shapes_sized = _shapes_sized
 	lower._body_tags = _rigid
+	lower.belts = _belts
 	lower.turns = _turns
 	lower.sharded = _sharded
 	lower.asks_owner = _asks_owner
@@ -2264,6 +2266,7 @@ static var _gives := false   # Whether code puts a node there is under another (
 static var _parts_hold := false   # Whether a node under a made root has others go with it (PurrLower.parts_hold)
 static var _turns := false   # Whether a node of the match is ever disabled, by code or as its scene is saved (PurrLowerOff)
 static var _shapes_sized := false   # Whether the game's code moves or resizes a collision shape
+static var _belts := false   # ...or reads or sets how fast what is on a body is carried (PurrLowerBelt)
 var _links := PurrLower.new()   # Whose link events a build's scenes send (_link_lines)
 var _link_types := {}           # What the game's components hold nodes as (_node_field_types)
 

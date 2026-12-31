@@ -74,6 +74,11 @@ send it to an object there instead, or check the distance in the handler. What r
 
 **An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
 
+**Two Physics Materials** now mix as their **Friction Combine** and **Bounce Combine** say, as in Unity, in 3D and 2D. In 3D
+that's the average of the two unless you set it, so bodies slide a little differently, and a ball bounces half as much off a
+floor with no material. Set the ball's Bounce Combine to **Maximum** for the bounce it had. A match saved or recorded before
+the update goes on by the old rule.
+
 **Linear and Angular Damping** now slow a body as much as in Unity, where they slowed it less before. If you raised them to
 make up for that, lower them again.
 

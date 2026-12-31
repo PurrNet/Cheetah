@@ -1,0 +1,66 @@
+// An object of the match's in a component of an entity the code has just spawned, which is put in, changed and put out
+// before the entity is made: it's there as long as something has it, and no longer
+struct Card { int worth; }
+
+component Hand { Card card; }
+
+singleton Table
+{
+    Card first;
+    Card second;
+    Entity one;
+    Entity two;
+    Entity three;
+    int edited;
+    int tried;
+    int set;
+    int later;
+    int alone;
+    int arms;
+    int last;
+}
+
+event(EarlySpawned) Setup(with Main) { }
+
+[Tick]
+system Deal(mut Table table, mut World world, Time time)
+{
+    if (time.tick == 1)
+    {
+        table.first = Card { worth = 1 };
+        table.second = Card { worth = 2 };
+        // Another in the place of the one it's spawned with
+        table.one = Spawn(Hand { card = table.first });
+        world.Edit<Hand>(table.one, hand) { hand.card = table.second; }
+        table.edited = world.Get<Hand>(table.one).card.worth;
+        // Set whole, twice: what's Set first goes, as nothing has it
+        table.two = Spawn(Hand { card = Card { worth = 50 } });
+        world.Set<Hand>(table.two, Hand { card = Card { worth = 60 } });
+        world.Set<Hand>(table.two, Hand { card = table.first });
+        table.set = world.Get<Hand>(table.two).card.worth;
+        // Taken out by a TryGet, and into another's
+        table.three = Spawn(Hand { card = Card { worth = 70 } });
+        if (world.TryGet<Hand>(table.three, out var hand))
+        {
+            world.Set<Hand>(table.two, hand);
+            table.tried = hand.card.worth;
+        }
+        table.first.worth += 10;
+        table.second.worth += 10;
+    }
+    if (time.tick == 2)
+    {
+        // One of the match's or a new one, whichever comes first
+        table.arms = ((time.tick % 2) switch { 0 => table.first, _ => Card { worth = 4 } }).worth * 100
+            + ((time.tick % 2) switch { 1 => Card { worth = 5 }, _ => table.second }).worth;
+        table.later = world.Get<Hand>(table.one).card.worth; // The very object
+        world.Edit<Hand>(table.two, hand) { hand.card.worth += 1; } // ...and both have this one
+        table.last = world.Get<Hand>(table.three).card.worth;
+        table.second = Card { worth = 3 }; // The hand alone has the old one now
+    }
+    if (time.tick == 5) table.alone = world.Get<Hand>(table.one).card.worth;
+    if (time.tick == 6) { table.one.Destroy(); table.two.Destroy(); }
+}
+
+scene Main { }
+// plain values:

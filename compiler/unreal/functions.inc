@@ -452,7 +452,6 @@ static value run_function(lowering *l, const loc at, const bool line, method *m,
     if (there) return read_there(l, at, m, self, given, there);
     if (says_shows(l, at, m)) return lost(l);
     calls(l, m, true, false);
-    lents lends = {0};
     sb out = {0};
     sb_printf(&out, "%s(", version(l, m, m->owner));
     bool comma = false;
@@ -461,13 +460,11 @@ static value run_function(lowering *l, const loc at, const bool line, method *m,
         on = *self;
         if (on.type->of != m->owner) on = made(as(l, on, self_type(m->owner), at), self_type(m->owner));
         if (sets_self(m)) {
-            lent it = {0};
             if (!on.place && !on.local) { // MakeStack().Take(1): its own, which nothing sees after
-                it.name = text("purrOn%d", ++l->made);
-                put(l, at, "mut %s %s = %s;", type_name(l, on.type, at), it.name, on.s);
-            } else if (!lend(l, &(expr){.kind = E_NAME, .at = at}, on, &it)) return lost(l);
-            else vec_push(lends, it);
-            on.s = it.name;
+                char *const name = text("purrOn%d", ++l->made);
+                put(l, at, "mut %s %s = %s;", type_name(l, on.type, at), name, on.s);
+                on.s = name;
+            } else if (!lend(l, &(expr){.kind = E_NAME, .at = at}, on)) return lost(l);
             on.type = struct_type(m->owner);
         }
         sb_put(&out, on.s);
@@ -477,27 +474,24 @@ static value run_function(lowering *l, const loc at, const bool line, method *m,
         const param *p = &m->params.items[i];
         char *s;
         if (p->changes) {
-            lent it;
             if (!same(given[i].type, p->type)) {
                 SAY(l, from[i]->at, "PUE0005: this is " STR_FMT ", and " STR_FMT "& goes here", STR_ARG(said_name(given[i].type)), STR_ARG(said_name(p->type)));
                 return lost(l);
             }
-            if (!lend(l, from[i], given[i], &it)) return lost(l);
+            if (!lend(l, from[i], given[i])) return lost(l);
             if (given[i].type->kind == K_TIMER) names_any(l, given[i]);
-            vec_push(lends, it);
-            s = it.name;
+            s = given[i].s;
         } else s = as(l, given[i], p->type, from[i]->at);
         sb_printf(&out, "%s%s", comma ? ", " : "", s);
         comma = true;
     }
     sb_put(&out, ")");
     if (self && gives_itself(l, m)) {
-        const value gone = all_back(l, at, true, made(out.data, &t_void), &lends);
-        if (line) return gone;
-        if (gone.s[0]) put(l, at, "%s;", gone.s);
+        if (line) return made(out.data, &t_void);
+        put(l, at, "%s;", out.data);
         return self->place ? *self : made(on.s, on.type);
     }
-    return all_back(l, at, line, (value){.s = out.data, .type = waits(m) && line ? &t_void : m->returns, .gave = m->refers ? m : NULL}, &lends);
+    return (value){.s = out.data, .type = waits(m) && line ? &t_void : m->returns, .gave = m->refers ? m : NULL};
 }
 
 // ...as the code calls it. `exact`: this one, where it's an asset's and virtual, as Super's and UGun::Cost() are
@@ -519,7 +513,6 @@ static value called(lowering *l, const expr *call, const methods *all, const val
         const methods over = overriders(l, m, self->type->of);
         if (over.count) return any_assets(l, call, m, &over, self, &given, &from);
     }
-    if (!may_alias(l, m, m->is_static ? NULL : self, call->a && call->a->kind == E_MEMBER ? call->a->a : NULL, given.items, from.items, given.count)) return lost(l);
     return run_function(l, call->at, l->line == call, m, m->is_static ? NULL : self, given.items, from.items);
 }
 
@@ -634,7 +627,7 @@ static bool own_operator(lowering *l, const expr *e, const value a, const value 
     const bool member = best->params.count == 1;
     const value both[] = {a, b};
     const expr *const from[] = {e->a, e->b};
-    *gives = may_alias(l, best, member ? &a : NULL, e->a, both + member, from + member, 2 - member) ? run_function(l, e->at, false, best, member ? &a : NULL, both + member, from + member) : lost(l);
+    *gives = run_function(l, e->at, false, best, member ? &a : NULL, both + member, from + member);
     return true;
 }
 

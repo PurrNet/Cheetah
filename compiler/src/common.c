@@ -630,6 +630,8 @@ static const lines_place *lowered_entry_at(const loc at)
     return l ? lines_map_at(l->map, at.line) : NULL;
 }
 
+diag_host diag_noted_host(void) { return diag_host_of((loc){.file = noted_file}); }
+
 diag_host diag_host_of(const loc at)
 {
     const source *src = diag_source(at.file);

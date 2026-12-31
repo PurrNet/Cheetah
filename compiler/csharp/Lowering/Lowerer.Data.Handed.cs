@@ -58,7 +58,7 @@ namespace PurrNet.Cheetah.CSharp
             switch (at.Parent)
             {
                 case AssignmentExpressionSyntax set when set.Right == at && set.IsKind(SyntaxKind.SimpleAssignmentExpression):
-                    return set.Parent is InitializerExpressionSyntax || !(model.GetSymbolInfo(set.Left).Symbol is ILocalSymbol || model.GetSymbolInfo(set.Left).Symbol is IParameterSymbol) ? (set.Left is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } own ? own.Name : set.Left).ToString() : null;
+                    return SetsMember(set) || !(model.GetSymbolInfo(set.Left).Symbol is ILocalSymbol || model.GetSymbolInfo(set.Left).Symbol is IParameterSymbol) ? (set.Left is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } own ? own.Name : set.Left).ToString() : null;
                 case InitializerExpressionSyntax list when list.IsKind(SyntaxKind.CollectionInitializerExpression) || list.IsKind(SyntaxKind.ArrayInitializerExpression):
                     return "a new list";
                 case ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax call } } argument when model.GetSymbolInfo(call).Symbol is IMethodSymbol method:

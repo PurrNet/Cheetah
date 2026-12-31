@@ -215,6 +215,11 @@ void purr_debug_error(const char *text, const char *file, const int line)
     said(PURR_DEBUG_ERROR, text, file, line);
 }
 
+void purr_debug_error_at(const char *text, const char *file, const int line)
+{
+    if (missed_first((missed_site){text, file, line}, true)) said(PURR_DEBUG_ERROR, text, file, line);
+}
+
 void purr_debug_error_once(const char *key, const char *text)
 {
     if (missed_first((missed_site){key, NULL, 0}, true)) said(PURR_DEBUG_ERROR, text, NULL, 0);

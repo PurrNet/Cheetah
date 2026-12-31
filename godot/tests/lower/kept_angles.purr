@@ -115,8 +115,8 @@ system Rack__spin(Rack rack, Time time, mut World world)
     {
         { mut var turned_19_7 = Godot.Angles(world, one, Godot.RotationOf(world, one)); turned_19_7.x += delta; Godot.SetRotationOf(world, one, Godot.Turned(world, one, turned_19_7)); }
     }
-    mut Entity node__20_8 = rack.spokes[Godot.At(Rack_next(), rack.spokes.count)];
-    { mut var turned_20_17 = Godot.Angles(world, node__20_8, Godot.RotationOf(world, node__20_8)); turned_20_17.y += Rack_step(); Godot.SetRotationOf(world, node__20_8, Godot.Turned(world, node__20_8, turned_20_17)); }
+    mut Entity into__20_8 = rack.spokes[Godot.At(Rack_next(), rack.spokes.count)];
+    { mut var turned_20_17 = Godot.Angles(world, into__20_8, Godot.RotationOf(world, into__20_8)); turned_20_17.y += Rack_step(); Godot.SetRotationOf(world, into__20_8, Godot.Turned(world, into__20_8, turned_20_17)); }
 }
 
 int Rack_next() given (mut Rack rack)
@@ -224,6 +224,8 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
     physics.gravity = float3(0.0, -9.8, 0.0);
     physics.touchesPerBody = true;
     physics.dampFirst = true;
+    physics.frictionMix = Box3D.Mix.Minimum;
+    physics.bounceMix = Box3D.Mix.Added;
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
@@ -298,3 +300,5 @@ namespace Godot
         return index < 0 ? index + count : index;
     }
 }
+
+// plain values: 

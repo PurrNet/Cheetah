@@ -1,0 +1,141 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "aliases-names"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FPurse
+{
+    int Gold = 1;
+    int Gems = 1;
+}
+
+component APair
+{
+    int Hp = 3;
+    int Mp = 7;
+    Entity Other;
+    List<int> Ages;
+    List<FPurse> Purses;
+    FPurse Purse;
+}
+
+component ALoudPair
+{
+}
+
+void FPurse_Merge(mut FPurse self, purr_ref FPurse Other)
+{
+    self.Gold += Other.Gold;
+    self.Gems += Other.Gold;
+}
+
+void APair_Heal(purr_ref int By) given (mut APair self)
+{
+    self.Hp += By;
+    self.Hp += By;
+}
+
+void APair_Set(mut int To) given (mut APair self)
+{
+    To = 4;
+    self.Hp += 1;
+}
+
+void APair_Both(mut int A, mut int B) given (mut APair self)
+{
+    A = 5;
+    self.Hp = B;
+    B += 1;
+}
+
+void APair_First(mut int A) given (mut APair self)
+{
+    A = 6;
+    self.Hp = self.Ages[0];
+}
+
+void APair_Pay(purr_ref FPurse From) given (mut APair self)
+{
+    self.Purses[0].Gold += 10;
+    self.Hp = From.Gold;
+}
+
+void APair_Hit(purr_ref int By) given (mut APair self)
+{
+    self.Hp -= By;
+}
+
+int APair_Drain(purr_ref int From) given (mut APair self)
+{
+    self.Hp -= 2;
+    self.Mp -= 2;
+    return From;
+}
+
+void APair_Say(string At) given (APair self)
+{
+    Debug.Log($"{At}: hp {self.Hp} mp {self.Mp} ages {self.Ages[0]} {self.Ages[1]} gold {self.Purse.Gold} gems {self.Purse.Gems}");
+}
+
+event(Spawned) APair_Begin(mut APair self)
+{
+    self.Ages.Add(1);
+    self.Ages.Add(2);
+    self.Purses.Add(FPurse { });
+    self.Purses.Add(FPurse { });
+}
+
+[Tick]
+system APair_Go(mut APair self, World purrWorld)
+{
+    if (!purrWorld.Has<APair>(self.Other) || (self.Hp != 3))
+    {
+        return;
+    }
+    APair_Heal(self.Hp);
+    APair_Say("heal");
+    APair_Heal(purrWorld.Get<APair>(self.Other).Hp) at self.Other;
+    APair_Say("its heal") at self.Other;
+    Entity purrAt1 = self.Other;
+    APair_Set(purrWorld.Get<APair>(purrAt1).Hp) at self.Other;
+    APair_Say("its set") at self.Other;
+    APair_Hit_any(purrWorld.Get<APair>(self.Other).Hp) at self.Other;
+    APair_Say("its hit") at self.Other;
+    APair_Both(self.Ages[0], self.Ages[0]);
+    APair_Say("both");
+    APair_First(self.Ages[0]);
+    APair_Say("first");
+    FPurse_Merge(self.Purse, self.Purse);
+    APair_Say("merge");
+    purr_ref int Least = (self.Hp > 3) ? self.Hp : self.Mp;
+    self.Hp = 1;
+    self.Mp = Least;
+    APair_Say("least");
+    purr_ref int purrAge2 = self.Ages[1];
+    {
+        self.Ages[1] = 5;
+        self.Hp = purrAge2;
+    }
+    APair_Say("show");
+    APair_Pay(self.Purses[0]);
+    APair_Say("pay");
+    int Left = APair_Drain((self.Hp > 3) ? self.Hp : self.Mp);
+    Debug.Log($"left {Left}, best {(((self.Purses[0].Gold > self.Purses[1].Gold) ? self.Purses[0] : self.Purses[1]).Gold)}");
+    foreach (purr_ref var Each in self.Purses)
+    {
+        self.Purses[1].Gold += 1;
+        Debug.Log($"each {Each.Gold}");
+    }
+}
+
+void ALoudPair_Hit(purr_ref int By) given (mut APair self_APair)
+{
+    self_APair.Hp -= By;
+    self_APair.Hp -= By;
+}
+
+void APair_Hit_any(purr_ref int By) given (Entity<APair> purrTarget) = ALoudPair: ALoudPair_Hit, APair_Hit;
+

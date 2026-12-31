@@ -973,7 +973,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { for (const n of [...this.nums]) { if (n === 4) this.nums = [7]; this.total = this.total * 10 + n; } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
 }
 
-### NumbersCopyLoopReverses: refused PTS0002
+### NumbersCopyLoopReverses
 type ItRow = { nums: i32[] };
 export class It extends Simulated {
     out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;

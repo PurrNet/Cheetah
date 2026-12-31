@@ -29,14 +29,11 @@ game/plain/ray: differs: #216
 3d/slides/no_material: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
 3d/slides/ramp_35: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
 3d/slides/ramp_45: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
-3d/slides/combine_average: differs: Friction Combine isn't read. The page says so
-3d/slides/combine_multiply: differs: Friction Combine isn't read. The page says so
-3d/slides/combine_maximum: differs: Friction Combine isn't read. The page says so
+3d/slides/combine_average: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
+3d/slides/combine_minimum: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
+3d/slides/combine_multiply: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
+3d/slides/combine_maximum: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
 3d/slides/static_friction: differs: Static Friction isn't read. The page says so
-3d/bounces/combine_average: differs: Bounce Combine isn't read. The page says so
-3d/bounces/combine_minimum: differs: Bounce Combine isn't read. The page says so
-3d/bounces/combine_multiply: differs: Bounce Combine isn't read. The page says so
-3d/bounces/one_material: differs: Bounce Combine isn't read. The page says so
 3d/kinematic/carries: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
 3d/kinematic/turntable: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
 3d/kinematic/by_transform: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
@@ -185,5 +182,4 @@ game/waits/start: refused: PCS0506
 # Games and numbers
 game/games/door_for_all: differs: a trigger with no body hears the floor and its own door. The page says so
 game/games/nearest_kept: refused: PCS0542
-game/numbers/remainder: refused: PCS0200
 game/numbers/perlin: refused: PCS0200

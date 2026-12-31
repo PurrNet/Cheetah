@@ -1,0 +1,37 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "fields-again-old";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Enemy
+{
+    int hp = 3;
+    float speed = 2.0;
+}
+
+component Rat
+{
+    int legs;
+}
+
+void Rat_constructor(int legs) given (mut Rat purrSelf, mut Enemy purrEnemy)
+{
+    purrSelf.legs = legs;
+    purrEnemy.speed = 4.0;
+}
+
+event(EarlySpawned) Rat_open(with Main)
+{
+    Rat_new(4, Spawn(Rat, Enemy, Transform));
+}
+
+Entity<Rat> Rat_new(int legs, Entity<Rat> purrMade)
+{
+    Rat_constructor(legs) at purrMade;
+    return purrMade;
+}

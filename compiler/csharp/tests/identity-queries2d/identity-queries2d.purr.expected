@@ -37,12 +37,14 @@ system Counter2D_Count(Transform transform, mut Counter2D counter2D, Box2D.Physi
     counter2D.nothing = UnityOverlapPoint2D(physics2D, float2(0, 3), -5) == default;
     var found = UnityOverlapCircle2D(physics2D, at, 0.1, -5);
     counter2D.isTarget = found != default && world.Has<Target2D>(found);
-    mut int count = 0;
-    foreach (var c in UnityOverlapCircleAll2D(physics2D, at, 6.0, -5))
-    {
-        if (world.Has<Target2D>(c)) count += 1;
-    }
-    counter2D.targets = count;
+    counter2D.targets = purr_value {
+        mut int count = 0;
+        foreach (var c in UnityOverlapCircleAll2D(physics2D, at, 6.0, -5))
+        {
+            if (world.Has<Target2D>(c)) count += 1;
+        }
+        return count;
+    };
     counter2D.there = (UnityKept(UnityOverlapPoint2D(physics2D, at, -5), out var collider2D) && collider2D != default ? collider2D : default) == found;
     counter2D.elsewhere = (UnityKept(UnityOverlapPoint2D(physics2D, float2(0, 3), -5), out var collider2D2) && collider2D2 != default ? collider2D2 : default) == found;
     counter2D.hits = (UnityKept(UnityOverlapPoint2D(physics2D, at, -5), out var collider2D3) && collider2D3 != default && world.Has<Target2D>(collider2D3) ? world.Get<Target2D>(collider2D3).hits : -1);

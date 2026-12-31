@@ -278,7 +278,8 @@ namespace PurrNet.Cheetah.CSharp
                         Refused(value, "A simulated shape query has no margin. Make the shape larger instead, and remove `Margin`.");
                     return;
                 case "HitBackFaces" when query.Ray:
-                    if (!(constant is true)) Refused(value, "A simulated ray always hits back faces. Remove `HitBackFaces`.");
+                    // (in Godot it's about meshes with Backface Collision and height maps, whose backs no ray meets in the match)
+                    if (!(constant is bool)) Refused(value, "Set `HitBackFaces` to `true` or `false` directly.");
                     return;
             }
             Refused(member, query.Ray

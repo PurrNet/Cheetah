@@ -1170,18 +1170,24 @@ static bool physics2d_used_by_effector(const owned *collider)
 static bool physics2d_several(const physics2d_collider *c) { return c->piece > 0 || c->shape.form == PHYSICS2D_PIECES; }
 
 // Which of an object's colliders' shapes (`all`) are its entity's own, into `own`: the first of each of Box2D's forms
-// (an entity has one shape of each), and beside a PlatformEffector2D only those as one-way as the first is, Used By
+// (an entity has one shape of each), of those that mix as its first solid one does (Mixing is all its shapes'), and beside a PlatformEffector2D only those as one-way as the first is, Used By
 // Effector or not, since the entity's OneWay is all its shapes'. Each other is a part of its own. Where code tells the
 // object's colliders apart (physics2d_apart), the first shape of the first of them is the entity's alone; so is the first
 // of one of several shapes, whose other pieces are that entity's too (physics2d_piece_put), where it comes first, and one that
 // comes later has none of its pieces the entity's. Whether any is a part
+static int physics2d_mixed(const node *n, const owned *o);
+
 static bool physics2d_own(const node *n, const physics2d_collider *all, const int count, bool *own)
 {
     const bool platform = physics2d_platform(n) != NULL, apart = physics2d_apart(n);
     const bool first = count > 0 && physics2d_used_by_effector(all[0].o), cut = count > 0 && physics2d_several(&all[0]);
     bool had[PHYSICS2D_FORMS] = {false}, parts = false;
+    int mixed = -1;
     for (int i = 0; i < count; i++) {
         own[i] = !had[all[i].shape.form] && (!apart || i == 0) && (cut ? i == 0 : !physics2d_several(&all[i])) && (!platform || physics2d_used_by_effector(all[i].o) == first);
+        const int as = own[i] ? physics2d_mixed(n, all[i].o) : -1;
+        if (mixed < 0) mixed = as;
+        else if (as >= 0 && as != mixed) own[i] = false;
         if (own[i]) had[all[i].shape.form] = true;
         else parts = true;
     }
@@ -1515,16 +1521,18 @@ static int64_t physics2d_material_which(const char *guid, const int64_t id)
 
 // The PhysicsMaterial2D that is object `id` of the asset `guid`, into `m`: whether it's in the project. Unity 2022's
 // has no combine modes, and mixes as 6000's defaults do.
-static bool physics2d_material_at(const emitter *e, const char *guid, const int64_t id, physics2d_material *m)
+static bool physics2d_material_at(project *p, const char *guid, const int64_t id, physics2d_material *m)
 {
-    asset *a = guid ? asset_of_kind(e->p, guid, META_MATERIAL) : NULL;
-    const yaml_file *f = a ? yaml_of(e->p, a) : NULL;
+    asset *a = guid ? asset_of_kind(p, guid, META_MATERIAL) : NULL;
+    const yaml_file *f = a ? yaml_of(p, a) : NULL;
     const yaml_document *d = f ? document(f, id) : NULL;
     if (!d || !d->type || strcmp(d->type, "PhysicsMaterial2D") != 0) return false;
     m->friction = strtod(yaml_text(d->body, "friction", "0.4"), NULL);
     m->bounce = strtod(yaml_text(d->body, "bounciness", "0"), NULL);
     m->friction_combine = (int)strtol(yaml_text(d->body, "m_FrictionCombine", "1"), NULL, 10);
     m->bounce_combine = (int)strtol(yaml_text(d->body, "m_BounceCombine", "4"), NULL, 10);
+    if (m->friction_combine < 0 || m->friction_combine > PHYSICS2D_MAXIMUM) m->friction_combine = PHYSICS2D_MEAN;
+    if (m->bounce_combine < 0 || m->bounce_combine > PHYSICS2D_MAXIMUM) m->bounce_combine = PHYSICS2D_MAXIMUM;
     m->name = yaml_text(d->body, "m_Name", "");
     m->which = physics2d_material_which(guid, id);
     return true;
@@ -1532,32 +1540,76 @@ static bool physics2d_material_at(const emitter *e, const char *guid, const int6
 
 // The material `o` names (its m_Material), into `m`: whether it names one purr reads; `missing` where it names one
 // that isn't in the project
-static bool physics2d_material_named(const emitter *e, const owned *o, physics2d_material *m, bool *missing)
+static bool physics2d_material_named(project *p, const owned *o, physics2d_material *m, bool *missing)
 {
     *missing = false;
     const int64_t id = (int64_t)physics_number(o, "m_Material.fileID", 0);
     if (id == 0) return false;
-    if (physics2d_material_at(e, get_flat(o, "m_Material.guid"), id, m)) return true;
+    if (physics2d_material_at(p, get_flat(o, "m_Material.guid"), id, m)) return true;
     *missing = true;
     return false;
 }
 
-// A collider's material as Unity's 2D physics has it: its own, else its Rigidbody2D's, else Unity's default (a
+// What a collider has with no material of its own or of its Rigidbody2D: the project's Default Material, else Unity's (a
 // friction of 0.4, no bounce, Mean and Maximum: Box2D's mixing)
-static physics2d_material physics2d_material_of(const emitter *e, const node *n, const owned *o)
+static physics2d_material physics2d_default(project *p)
 {
     physics2d_material m = {PHYSICS2D_FRICTION, 0, PHYSICS2D_MEAN, PHYSICS2D_MAXIMUM, NULL, 0};
-    bool missing;
-    if (physics2d_material_named(e, o, &m, &missing)) return m;
-    const node *body = physics2d_body(n);
-    if (body) physics2d_material_named(e, physics2d_rigidbody(body), &m, &missing);
+    int64_t id;
+    const char *guid = physics_default_material(p, true, &id);
+    if (guid) physics2d_material_at(p, guid, id, &m);
+    m.which = 0; // (code reads no material there)
     return m;
+}
+
+// A collider's material as Unity's 2D physics has it: its own, else its Rigidbody2D's, else the default
+static physics2d_material physics2d_material_of(project *p, const node *n, const owned *o)
+{
+    physics2d_material m = physics2d_default(p);
+    bool missing;
+    if (physics2d_material_named(p, o, &m, &missing)) return m;
+    const node *body = physics2d_body(n);
+    if (body) physics2d_material_named(p, physics2d_rigidbody(body), &m, &missing);
+    return m;
+}
+
+// A material's friction or bounciness combine mode by its name in the package's Mix, NULL for Unity's default (Mean for the
+// friction and Maximum for the bounciness), which is Box2D's own way
+static const char *physics2d_mix(const int combine, const int usual)
+{
+    static const char *const ways[] = {"Average", "Mean", "Multiply", "Minimum", "Maximum"};
+    return combine != usual && combine >= 0 ? ways[combine] : NULL;
+}
+
+// The two modes of a collider's material as one number, 0 for Unity's defaults; -1 for a trigger, which stops nothing (but
+// where code may make it solid, or gives it another material: physics2d_apart)
+static int physics2d_mixed(const node *n, const owned *o)
+{
+    if (physics_number(o, "m_IsTrigger", 0) != 0 && !physics2d_apart(n)) return -1;
+    const physics2d_material m = physics2d_material_of(meshes.p, n, o);
+    return (physics2d_mix(m.friction_combine, PHYSICS2D_MEAN) ? m.friction_combine + 1 : 0)
+         | (physics2d_mix(m.bounce_combine, PHYSICS2D_MAXIMUM) ? (m.bounce_combine + 1) << 3 : 0);
+}
+
+static void physics2d_mixing(emitter *e, const node *n, const owned *o, const int depth)
+{
+    const int mixed = physics2d_mixed(n, o);
+    if (mixed <= 0) return;
+    mixing_put(e, "Box2D", physics2d_mix((mixed & 7) - 1, PHYSICS2D_MEAN), physics2d_mix((mixed >> 3) - 1, PHYSICS2D_MAXIMUM), depth);
 }
 
 // `which`, a material's number, as the field `name` of a value
 static void physics2d_put_which(text *values, const char *name, const int64_t which)
 {
     putf(values, "%s%s = 0x%llx", values->n ? ", " : "", name, (unsigned long long)which);
+}
+
+// A material's combine modes where they aren't Unity's defaults, as the lowering's UnityPhysicsMaterial2D and
+// UnityCollider2DShape have them: Unity's own numbers
+static void physics2d_put_modes(text *values, const physics2d_material *m)
+{
+    if (physics2d_mix(m->friction_combine, PHYSICS2D_MEAN)) physics_put(values, "frictionCombine", m->friction_combine);
+    if (physics2d_mix(m->bounce_combine, PHYSICS2D_MAXIMUM)) physics_put(values, "bounceCombine", m->bounce_combine);
 }
 
 // What code knows the collider by whose shape `s` is on an entity, where it asks: where it sets a Collider2D's offset or
@@ -1607,49 +1659,30 @@ static void physics2d_shape_need_put(emitter *e, const node *n, const physics2d_
     if (x[0] != 1 || x[1] != 0) physics2d_put_vector(&values, "x", x);
     if (y[0] != 0 || y[1] != 1) physics2d_put_vector(&values, "y", y);
     // ...which PhysicsMaterial2D of its own it has, and what it has where code gives it none: its Rigidbody2D's
-    physics2d_material own, without = {PHYSICS2D_FRICTION, 0, PHYSICS2D_MEAN, PHYSICS2D_MAXIMUM, NULL, 0};
+    physics2d_material own, without = physics2d_default(e->p);
     bool missing;
     const node *body = physics2d_body(n);
-    if (body) physics2d_material_named(e, physics2d_rigidbody(body), &without, &missing);
+    if (body) physics2d_material_named(e->p, physics2d_rigidbody(body), &without, &missing);
     if (without.friction != PHYSICS2D_FRICTION) physics_put(&values, "friction", without.friction);
     if (without.bounce != 0) physics_put(&values, "bounce", without.bounce);
-    if (physics2d_material_named(e, s->o, &own, &missing)) physics2d_put_which(&values, "material", own.which);
+    physics2d_put_modes(&values, &without);
+    const physics2d_material now = physics2d_material_of(e->p, n, s->o);
+    if (physics2d_mix(now.friction_combine, PHYSICS2D_MEAN) || physics2d_mix(now.bounce_combine, PHYSICS2D_MAXIMUM))
+        physics_put(&values, "combines", now.friction_combine | now.bounce_combine << 3);
+    if (physics2d_material_named(e->p, s->o, &own, &missing)) physics2d_put_which(&values, "material", own.which);
     indent(&e->out, depth);
     if (values.n) putf(&e->out, "UnityCollider2DShape { %s };\n", values.s);
     else puts_(&e->out, "UnityCollider2DShape;\n");
     free(values.s);
 }
 
-// What the simulation mixes differently from a material's combine modes, said at the object: Box2D mixes every two
-// shapes' friction as Unity's Mean does and their bounciness as its Maximum does, which are Unity's defaults
-static void physics2d_combines(const emitter *e, const node *n, const char *of, const physics2d_material *m)
-{
-    static const char *const modes[] = {"Average", "Mean", "Multiply", "Minimum", "Maximum"};
-    char what[256];
-    if (m->friction_combine != PHYSICS2D_MEAN) {
-        const int f = m->friction_combine;
-        snprintf(what, sizeof what, "%s whose Physics Material 2D %s combines friction by %s", of, m->name,
-                 f >= 0 && f < 5 ? modes[f] : "an unknown mode");
-        physics_warn(e, n, what, "but the simulation always uses Mean. Set the material's Friction Combine to Mean to match");
-    }
-    if (m->bounce_combine != PHYSICS2D_MAXIMUM) {
-        const int b = m->bounce_combine;
-        snprintf(what, sizeof what, "%s whose Physics Material 2D %s combines bounciness by %s", of, m->name,
-                 b >= 0 && b < 5 ? modes[b] : "an unknown mode");
-        physics_warn(e, n, what, "but the simulation always uses Maximum. Set the material's Bounce Combine to Maximum to "
-                                 "match");
-    }
-}
-
-// What a component's material is to the simulation, said at the object: one not in the project, or mixed otherwise
+// What a component's material is to the simulation, said at the object: one not in the project
 static void physics2d_material_unsaid(const emitter *e, const node *n, const owned *o, const char *of, const char *without)
 {
     physics2d_material m;
     bool missing;
     char what[192];
-    if (physics2d_material_named(e, o, &m, &missing)) {
-        physics2d_combines(e, n, of, &m);
-    } else if (missing) {
+    if (!physics2d_material_named(e->p, o, &m, &missing) && missing) {
         snprintf(what, sizeof what, "%s whose Physics Material 2D isn't in the project", of);
         physics_warn(e, n, what, without);
     }
@@ -1658,8 +1691,7 @@ static void physics2d_material_unsaid(const emitter *e, const node *n, const own
 // A simulated class's field of a PhysicsMaterial2D (the facts' form "material2d": Lowerer.Unity.Physics2D.Materials.cs),
 // as its value: the friction and bounciness of the asset it names, a UnityPhysicsMaterial2D the match holds and code
 // hands a collider (`col.sharedMaterial = onIce ? ice : rubber;`), and `which` it is. Nothing named is none, a null as
-// Unity's is, which a collider handed it takes its Rigidbody2D's for; an asset not in the project is that too, said; one that
-// mixes otherwise than Box2D does is said as a collider's is
+// Unity's is, which a collider handed it takes its Rigidbody2D's for; an asset not in the project is that too, said
 static bool put_material2d(emitter *e, const node *n, const owned *o, const map_shape *s, const char *path, const char *v,
                            text *t)
 {
@@ -1668,10 +1700,8 @@ static bool put_material2d(emitter *e, const node *n, const owned *o, const map_
     physics2d_material m = {PHYSICS2D_FRICTION, 0, PHYSICS2D_MEAN, PHYSICS2D_MAXIMUM, NULL, 0};
     text field = {0};
     field_said(e, o, path, &field);
-    const bool there = r && r->object && r->guid[0] && physics2d_material_at(e, r->guid, r->file_id, &m);
-    if (there) {
-        physics2d_combines(e, n, field.s, &m);
-    } else if (r && r->object) {
+    const bool there = r && r->object && r->guid[0] && physics2d_material_at(e->p, r->guid, r->file_id, &m);
+    if (!there && r && r->object) {
         char what[256];
         snprintf(what, sizeof what, "%s, whose Physics Material 2D isn't in the project", field.s);
         physics_warn(e, n, what, "so it's null, and a collider given it uses its Rigidbody2D's. Set the field to a Physics "
@@ -1682,6 +1712,7 @@ static bool put_material2d(emitter *e, const node *n, const owned *o, const map_
     puts_(&values, "");
     physics_put(&values, "friction", m.friction);
     physics_put(&values, "bounciness", m.bounce);
+    physics2d_put_modes(&values, &m);
     if (there) physics2d_put_which(&values, "which", m.which);
     putf(t, "%s { %s }", s->type, values.s);
     free(values.s);
@@ -2048,7 +2079,7 @@ static void tiles_put_collider(emitter *e, const node *n, const physics2d_collid
 static void physics2d_collider_put(emitter *e, const node *n, const physics2d_collider *c, const owned *weighs, const physics2d_weights *w,
                                    const physics2d_frame *b, const bool own, const int depth)
 {
-    const physics2d_material m = physics2d_material_of(e, n, c->o);
+    const physics2d_material m = physics2d_material_of(e->p, n, c->o);
     const double density = weighs ? physics2d_density(&c->shape, weighs, w) : 1;
     if (c->shape.form == PHYSICS2D_PIECES) {
         tiles_put_collider(e, n, c, &m, weighs != NULL, density, b, own, depth);
@@ -2204,9 +2235,13 @@ static void physics2d_write(emitter *e, node *n, const int depth)
     bool *written = calloc((size_t)(count > 0 ? count : 1), sizeof *written);
     if (!written) abort();
     physics2d_own(n, all, count, written);
+    const owned *mixes = NULL; // Whose material says how they all mix (physics2d_own)
     for (int i = 0; i < count; i++) {
-        if (written[i]) physics2d_collider_put(e, n, &all[i], weighs, &w, &frame, true, depth);
+        if (!written[i]) continue;
+        physics2d_collider_put(e, n, &all[i], weighs, &w, &frame, true, depth);
+        if (!mixes && physics2d_mixed(n, all[i].o) >= 0) mixes = all[i].o;
     }
+    if (mixes) physics2d_mixing(e, n, mixes, depth);
     if (count > 0) physics2d_filter(e, n, depth, physics2d_switch_of(n, &all[0]), all[0].o);
     if (count > 0) physics2d_shape_need_put(e, n, &frame, &all[0], depth);
     bool shaped = false;
@@ -2224,6 +2259,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         if (body && body != n) physics_part_hears(e, n, NULL, "Box2D", false, depth + 1, true); // A part's second, or piece
         if (body && body != n) active_body(e, n, depth + 1, "Box2D"); // Out of the body above it where its object is off
         physics2d_collider_put(e, n, &all[i], weighs, &w, &frame, false, depth + 1);
+        physics2d_mixing(e, n, all[i].o, depth + 1);
         made_at(e, n, "Box2D", depth + 1);
         physics2d_filter(e, n, depth + 1, physics2d_switch_of(n, &all[i]), all[i].o);
         physics2d_shape_need_put(e, n, &frame, &all[i], depth + 1);

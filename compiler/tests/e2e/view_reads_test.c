@@ -49,6 +49,7 @@ PURR_TEST(view_reads_some_lanes_see_what_a_whole_read_sees)
 
     frame(&before, 0.5f);
     PURR_CHECK(s->x == 6.0f && s->wholeX == 6.0f && s->queryX == 6.0f && s->localX == 6.0f);
+    PURR_CHECK(fabsf(s->turnY - 0.36627f) < 0.0001f && s->turnY == s->wholeTurnY && s->turnY == s->rowTurnY); // sin 0.375: half way from a quarter to a half
     PURR_CHECK(s->marks == 2 && s->spotX == 1.0f); // The entity's local fields, kept from the frame before
     PURR_CHECK(local.Counts.kept == 7 && local.Counts.counted == 2);
     PURR_CHECK(local.Tallies.apart == 4 && local.Tallies.held == 2); // Each Into of the frame before added one

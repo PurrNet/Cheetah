@@ -1,5 +1,7 @@
 ## What a call may change, for the order Godot works things out in: a field written alone beside a call is read after it
-## (`hp + hurt()` adds the hp that `hurt` left), and everything else from left to right (PurrLowerCtx._in_turn).
+## (`hp + hurt()` adds the hp that `hurt` left), and everything else from left to right (PurrLowerCtx._in_turn). A field is
+## known by its name, whichever node's it is. An array or a dictionary has as many names as a script gives it, so one that's
+## changed is known by its type too, "@Array[int]": it may be any other of that type.
 @tool
 class_name PurrLowerOrder
 extends RefCounted
@@ -9,6 +11,9 @@ const SET := 1
 const EDITED := 2
 ## Beside EDITED, where an array or a dictionary may hold others after: `slots` by `slots.pop_back()`, not by `slots[0].take()`
 const REFILLED := 4
+
+# What a property's getter is called, but for the property's own name
+const GET := ["get_", "__value"]
 
 # Godot's own calls that move a node, and what of it they set
 const MOVERS := ["move_and_slide", "move_and_collide", "translate", "global_translate", "rotate", "rotate_x", "rotate_y",
@@ -20,22 +25,24 @@ const ONE := [["position", "global_position", "transform", "global_transform"],
 	["rotation", "rotation_degrees", "global_rotation", "global_rotation_degrees", "quaternion", "basis", "global_basis", "transform", "global_transform"],
 	["scale", "global_scale", "basis", "global_basis", "transform", "global_transform"]]
 
-# ...and those that make an array or a dictionary each time
-const MAKERS := ["duplicate", "filter", "keys", "map", "merged", "range", "slice", "split", "values"]
-
 var lower: PurrLower
-var _bodies := {}    # a function's name: every function of the game called that
+var _bodies := {}    # a function's name: every function of the game called that, each with who has it
+var _fields := {}    # a field's name: the arrays and dictionaries that those called that may be (kinds)
+var _getters := {}   # a property's name: its getter
+var _does := {}      # a function's name: what those called that do themselves: {changes, calls, gives}
 var _changes := {}   # a function's name: what a call of it may change
+var _makes_all := {} # a function's name: whether every array it gives is one it made (_makes)
 
 
 func _init(l: PurrLower) -> void:
 	lower = l
 
 
-## The names of fields the calls written in `node` may change, and how. By name alone, so whichever node's it is
-func changed_by(node, inside := "") -> Dictionary:
+## What the calls written in `node` may change, and how: the names of fields, and the types of arrays and dictionaries.
+## `locals` are those of the function it's written in, by type
+func changed_by(node, inside := "", locals := {}) -> Dictionary:
 	var out := {}
-	_calls_in(node, inside, out)
+	_calls_in(node, inside, locals, out)
 	return _by_all_names(out)
 
 
@@ -47,24 +54,45 @@ static func _by_all_names(out: Dictionary) -> Dictionary:
 	return out
 
 
-func _calls_in(node, inside: String, out: Dictionary) -> void:
+## Whether `changes` has one of what `reads` names: a field, or an array that may be the one that's changed
+static func touches(changes: Dictionary, reads: Dictionary, how := SET | EDITED | REFILLED) -> bool:
+	for name: String in reads:
+		if changes.get(name, 0) & how or name.begins_with("@") and changes.get("@", 0) & how:
+			return true
+	return reads.has("@") and changes.keys().any(func(n: String) -> bool: return n.begins_with("@") and changes[n] & how)
+
+
+func _calls_in(node, inside: String, locals: Dictionary, out: Dictionary) -> void:
 	if node is Array:
 		for part in node:
-			_calls_in(part, inside, out)
+			_calls_in(part, inside, locals, out)
 		return
 	if not node is Dictionary:
 		return
 	if node.get("k", "") == "lambda":   # Handed to `map` and its like, which run it there
-		_merge(out, changed_in(node.get("body", []), inside))
+		_merge(out, changed_in(node.get("body", []), inside, locals))
 	if node.get("k", "") == "call":
-		_merge(out, _call(node, inside))
+		_merge(out, _call(node, inside, locals))
+	elif node.get("k", "") in ["name", "attr"] and not (node.k == "name" and locals.has(node.id)):
+		_merge(out, _by_getter(node.get("id", node.get("name", ""))))
 	for key in node:
 		if node[key] is Array or node[key] is Dictionary:
-			_calls_in(node[key], inside, out)
+			_calls_in(node[key], inside, locals, out)
+
+
+# What reading a property may change
+func _by_getter(name: String) -> Dictionary:
+	_look()
+	return of(_getters[name]) if _getters.has(name) else {}
+
+
+## Whether reading `e` changes something, as the getter of a property may
+func writes(e: Dictionary) -> bool:
+	return not _by_getter(e.get("id", e.get("name", ""))).is_empty()
 
 
 # What one call may change: what its function does, and what it is called on or handed
-func _call(e: Dictionary, inside: String) -> Dictionary:
+func _call(e: Dictionary, inside: String, locals: Dictionary) -> Dictionary:
 	var out := {}
 	var c: Dictionary = e.callee
 	var fn: String = c.id if c.k == "name" else (c.name if c.k == "attr" else "")
@@ -75,6 +103,7 @@ func _call(e: Dictionary, inside: String) -> Dictionary:
 			out[name] = SET
 	if c.k == "attr" and fn in PurrLower.MUTATING_METHODS:
 		_mark(c.obj, out)
+		_mark_kinds(c.obj, locals, out)
 	if lower.has_function(handed_function(e)):
 		_merge(out, of(handed_function(e)))
 	if lower.has_function(fn):
@@ -83,6 +112,7 @@ func _call(e: Dictionary, inside: String) -> Dictionary:
 		for i in taken:
 			if i < e.args.size():
 				_mark(e.args[i], out)
+				_mark_kinds(e.args[i], locals, out)
 	return out
 
 
@@ -91,16 +121,33 @@ static func handed_function(e: Dictionary) -> String:
 	return own_name(e.args[0]) if e.callee.k == "attr" and PurrLowerLists.TAKES_FUNCTION.has(e.callee.name) and not e.args.is_empty() else ""
 
 
+# The game's functions and fields, by their names
+func _look() -> void:
+	if not _bodies.is_empty():
+		return
+	for owner in lower._classes.values() + lower._systems.values() + lower._inputs.values():
+		for f in owner.funcs:
+			if not _bodies.has(f.name):
+				_bodies[f.name] = []
+			_bodies[f.name].append([owner.name, f])
+			if f.name.begins_with(GET[0]) and f.name.ends_with(GET[1]):
+				_getters[f.name.trim_prefix(GET[0]).trim_suffix(GET[1])] = f.name
+		for what: String in ["fields", "statics"]:
+			for name in owner.get(what, {}):
+				_field(name, lower._ctx_type(owner[what][name].type, owner.name))
+	for type in lower.shared_types:
+		for name in lower.shared_types[type].fields:
+			_field(name, lower.shared_types[type].fields[name])
+
+
+func _field(name: String, type: String) -> void:
+	_fields[name] = _fields.get(name, {}).merged(kind(type))
+
+
 ## What a call of any function named `fn` may change, and what those it calls may
 func of(fn: String) -> Dictionary:
 	if _changes.has(fn):
 		return _changes[fn]
-	if _bodies.is_empty():
-		for owner in lower._classes.values() + lower._systems.values() + lower._inputs.values():
-			for f in owner.funcs:
-				if not _bodies.has(f.name):
-					_bodies[f.name] = []
-				_bodies[f.name].append(f)
 	var out := {}
 	var seen := {}
 	var ask := [fn]
@@ -109,96 +156,264 @@ func of(fn: String) -> Dictionary:
 		if seen.has(name):
 			continue
 		seen[name] = true
-		for f in _bodies.get(name, []):
-			var held := {}   # its own locals: the places each was given, as an array there is the same one
-			for p in f.params:
-				held[p.name] = {}
-			_in_body(f.body, name, held, out, ask)
+		var its := _done_by(name)
+		_merge(out, its.changes)
+		ask.append_array(its.calls)
 	_changes[fn] = out
 	return out
 
 
-## Whether `f` sets the field `name` to another array before it changes what it holds
-func sets_first(f: Dictionary, name: String) -> bool:
-	for s in f.body:
-		if s.k == "assign" and s.op == "=" and own_name(s.target) == name:
-			return true
-		if changed_in([s], f.name).get(name, 0) & EDITED != 0:
-			return false
-	return false
+# What the functions named `fn` do themselves: `changes`, the `calls` they make, and what they give, as _held names it
+func _done_by(fn: String) -> Dictionary:
+	_look()
+	if not _does.has(fn):
+		var its := {"changes": {}, "calls": [], "gives": []}
+		_does[fn] = its
+		_makes_all[fn] = false   # (asked before it's known: it may give what it's given)
+		for body: Array in _bodies.get(fn, []):
+			var f: Dictionary = body[1]
+			var own := {"cls": body[0], "held": {}, "kinds": {}, "params": {}}
+			for p in f.params:
+				own.held[p.name] = {}
+				own.kinds[p.name] = kind(lower._ctx_type(p.get("of", p.type), body[0]))
+				own.params[p.name] = true
+			_body(f.body, fn, own, its)
+		_makes_all.erase(fn)
+	return _does[fn]
 
 
-func _in_body(node, inside: String, held: Dictionary, out: Dictionary, ask: Array) -> void:
+# Its locals first, each with every array it may be: one that a line gives another name to is that one further up too, in a loop
+func _body(nodes, inside: String, own: Dictionary, its: Dictionary) -> void:
+	var had := -1
+	for i in 4:
+		_locals_in(nodes, own)
+		if own.hash() == had:
+			break
+		had = own.hash()
+	_in_body(nodes, inside, own, its)
+
+
+func _locals_in(node, own: Dictionary) -> void:
 	if node is Array:
 		for part in node:
-			_in_body(part, inside, held, out, ask)
+			_locals_in(part, own)
 		return
 	if not node is Dictionary:
 		return
 	match node.get("k", ""):
-		"var", "for":
+		"var":
+			var type := "" if node.type == "" else lower._ctx_type(node.type.trim_suffix("?"), own.cls)
+			_local(node.name, own, {} if node.value == null else _held(node.value, own), kind(type) if type != "" or node.value == null else kinds(node.value, own.kinds))
+		"for":
 			var names := {}
-			var from = node.value if node.k == "var" else node.iter
-			if from != null:
-				_mark(from, names)
-			held[node.name] = names
+			_mark(node.iter, names)
+			_local(node.name, own, names, _elements(kinds(node.iter, own.kinds)))
+		"assign":
+			var root := _plain(node.target)
+			if root.k == "name" and node.op == "=" and own.held.has(root.id):
+				_local(root.id, own, _held(node.value, own), {})
+	for key in node:
+		if node[key] is Array or node[key] is Dictionary:
+			_locals_in(node[key], own)
+
+
+func _local(name: String, own: Dictionary, held: Dictionary, its_kinds: Dictionary) -> void:
+	own.held[name] = own.held.get(name, {}).merged(held)
+	own.kinds[name] = own.kinds.get(name, {}).merged(its_kinds)
+
+
+func _in_body(node, inside: String, own: Dictionary, its: Dictionary) -> void:
+	if node is Array:
+		for part in node:
+			_in_body(part, inside, own, its)
+		return
+	if not node is Dictionary:
+		return
+	var out: Dictionary = its.changes
+	match node.get("k", ""):
+		"name", "attr":
+			var name: String = node.get("id", node.get("name", ""))
+			if _getters.has(name) and not (node.k == "name" and own.held.has(name)):
+				its.calls.append(_getters[name])
+		"return":
+			if node.value != null:
+				its.gives.append([node.value, own])
 		"assign":
 			var root := _plain(node.target)
 			if root.k in ["name", "attr"]:
 				var name := own_name(root)
 				if name == "" and root.k == "attr":
 					out[root.name] = out.get(root.name, 0) | SET
-				elif name != "" and (root.k == "attr" or not held.has(name)):
+				elif name != "" and (root.k == "attr" or not own.held.has(name)):
 					out[name] = out.get(name, 0) | SET
 				if root.k == "attr":
-					_mark_held(root.obj, held, out)
-				elif node.op == "=" and held.has(name):
-					var more := {}
-					_mark(node.value, more)
-					held[name] = held[name].merged(more)
+					_mark_held(root.obj, own, out)
 			else:
-				_mark_held(root.obj if root.k in ["index", "data_get"] else root, held, out)
+				_mark_held(root.obj if root.k in ["index", "data_get"] else root, own, out)
 		"call":
 			var c: Dictionary = node.callee
 			var fn: String = c.id if c.k == "name" else (c.name if c.k == "attr" else "")
-			ask.append(inside if fn == "super" else fn)
-			ask.append(handed_function(node))
+			its.calls.append(inside if fn == "super" else fn)
+			its.calls.append(handed_function(node))
 			if c.k == "attr" and PurrLowerLists.TAKES_FUNCTION.has(fn):   # (it runs what it's handed there: a lambda's is one `return`)
 				for a in node.args:
 					if a.k == "lambda" and a.has("value"):
-						var given := {}
+						var given := own.duplicate(true)
 						for p in a.params:
-							given[p.name] = {}
-						_in_body(a.value, inside, held.merged(given, true), out, ask)
+							given.held[p.name] = {}
+							given.kinds[p.name] = _elements(kinds(c.obj, own.kinds))
+						_in_body(a.value, inside, given, its)
 			if fn in MOVERS:
 				for name in MOVED:
 					out[name] = SET
 			if c.k == "attr" and fn in PurrLower.MUTATING_METHODS:
-				_mark_held(c.obj, held, out)
+				_mark_held(c.obj, own, out)
 			var taken: Dictionary = lower.written_by_name(fn)
 			for i in taken:
 				if i < node.args.size():
-					_mark_held(node.args[i], held, out)
+					_mark_held(node.args[i], own, out)
 	for key in node:
 		if node[key] is Array or node[key] is Dictionary:
-			_in_body(node[key], inside, held, out, ask)
+			_in_body(node[key], inside, own, its)
 
 
-func _mark_held(e: Dictionary, held: Dictionary, out: Dictionary) -> void:
+# What a change of the array or the object `e` changes: all that a local may be, or the place it is and any other of its type.
+# What a function is handed is its caller's to say (_call)
+func _mark_held(e: Dictionary, own: Dictionary, out: Dictionary) -> void:
 	var base := e
 	while base.k in ["attr", "index", "paren", "data_get", "data_some"]:
 		if base.k == "attr" and own_name(base) != "":
 			break
 		base = base.e if base.k in ["paren", "data_some"] else base.obj
-	if base.k == "name" and held.has(base.id):
-		_merge(out, held[base.id])
-		if e != base:
+	if base.k == "name" and own.held.has(base.id):
+		_merge(out, own.held[base.id])
+		if _itself(e) != base:
 			var names := {}
 			_mark(e, names)
 			names.erase(base.id)
 			_merge(out, names)
+			_mark_kinds(e, own.kinds, out)
 		return
 	_mark(e, out)
+	_mark_kinds(e, own.kinds, out)
+
+
+# ...and what is changed where a local that is given `e` is: {} for one made right there, which nothing else has
+func _held(e: Dictionary, own: Dictionary) -> Dictionary:
+	e = _itself(e)
+	var out := {}
+	if e.k == "ternary":
+		_merge(out, _held(e.a, own))
+		_merge(out, _held(e.b, own))
+	elif e.k == "name" and own.held.has(e.id):
+		_merge(out, own.held[e.id])
+		if own.params.has(e.id):
+			_mark_kinds(e, own.kinds, out)
+	else:
+		_mark(e, out)
+		_mark_kinds(e, own.kinds, out)
+	return out
+
+
+# Every array of the type of `e`, as changed where it is
+func _mark_kinds(e: Dictionary, locals: Dictionary, out: Dictionary) -> void:
+	if not _made(e):
+		for k: String in kinds(e, locals):
+			out[k] = EDITED | REFILLED
+
+
+# Methods that give a new array like what they're called on, and those that give an element
+const LIKE := ["duplicate", "slice", "filter", "merged"]
+const TAKES := ["front", "back", "pick_random", "pop_back", "pop_front", "pop_at", "get", "get_or_add", "max", "min", "reduce"]
+
+
+# Whether `e` is made where it's written, so nothing else has it
+func _made(e: Dictionary) -> bool:
+	e = _itself(e)
+	if e.k == "ternary":
+		return _made(e.a) and _made(e.b)
+	if e.k != "call":
+		return e.k in ["array", "dictionary", "binary", "data_make"]
+	var fn: String = e.callee.id if e.callee.k == "name" else e.callee.get("name", "")
+	if not lower.has_function(fn):
+		return not fn in TAKES
+	return _makes(fn) and not (e.callee.k == "attr" and fn in TAKES)
+
+
+# Whether every array that the functions named `fn` give is one they made
+func _makes(fn: String) -> bool:
+	if not _makes_all.has(fn):
+		var gives: Array = _done_by(fn).gives
+		_makes_all[fn] = false
+		_makes_all[fn] = gives.all(func(one: Array) -> bool: return _held(one[0], one[1]).is_empty())
+	return _makes_all[fn]
+
+
+## The arrays and dictionaries `e` may be, by their types, "@" for one that isn't known: {} for a value. `locals` are those of the
+## function it's written in: each one's type, or what it may be
+func kinds(e: Dictionary, locals: Dictionary) -> Dictionary:
+	e = _itself(e)
+	match e.k:
+		"name":
+			if locals.has(e.id):
+				return kind(locals[e.id]) if locals[e.id] is String else locals[e.id]
+			_look()
+			return _fields.get(e.id, {}).merged(_kinds_given(_getters.get(e.id, "")))
+		"attr":
+			_look()
+			return _fields.get(e.name, {}).merged(_kinds_given(_getters.get(e.name, "")))
+		"index", "data_get":
+			return _elements(kinds(e.obj, locals))
+		"ternary":
+			return kinds(e.a, locals).merged(kinds(e.b, locals))
+		"binary":
+			return kinds(e.l, locals).merged(kinds(e.r, locals)) if e.op == "+" else {}
+		"data_raw":
+			return kind(e.type)
+		"call":
+			var fn: String = e.callee.id if e.callee.k == "name" else e.callee.get("name", "")
+			var out := _kinds_given(fn)
+			if e.callee.k == "attr" and (fn in LIKE or fn in TAKES):
+				var its := kinds(e.callee.obj, locals)
+				out = out.merged(its if fn in LIKE else _elements(its))
+			return out
+	return {}
+
+
+func _kinds_given(fn: String) -> Dictionary:
+	_look()
+	var out := {}
+	for body: Array in _bodies.get(fn, []):
+		out.merge(kind(lower._ctx_type(body[1].get("of", body[1].ret), body[0])))
+	return out
+
+
+static func _elements(its: Dictionary) -> Dictionary:
+	var out := {}
+	for k: String in its:
+		var g := PurrLower.parse_generic(k.substr(1))
+		out.merge(kind(g[-1]) if not g.is_empty() else {"@": true} if k == "@" else {})
+	return out
+
+
+## The array or the dictionary that something of the type `t` is, as what changes it is known by: {} for a value
+static func kind(t: String) -> Dictionary:
+	t = t.trim_suffix("?")
+	if not PurrLower.by_reference(t):
+		return {}
+	if "?" in t:
+		return {"@": true}
+	return {"@" + _plainly(t): true}
+
+
+# An array of players or of an enum is one of numbers too, and one of a class's nodes one of nodes
+static func _plainly(t: String) -> String:
+	var g := PurrLower.parse_generic(t)
+	if g.size() == 2:
+		return "Array[%s]" % _plainly(g[1])
+	if g.size() == 3:
+		return "Dictionary[%s, %s]" % [_plainly(g[1]), _plainly(g[2])]
+	return "int" if t == "PlayerID" or t.begins_with("Enum:") else "Entity" if t.begins_with("Entity:") else t
 
 
 # Every name along a place, as changed where it is. Only the place itself may hold others after, not what it's found through
@@ -218,6 +433,12 @@ static func _mark(e: Dictionary, out: Dictionary) -> void:
 static func _merge(out: Dictionary, more: Dictionary) -> void:
 	for name in more:
 		out[name] = out.get(name, 0) | more[name]
+
+
+static func _itself(e: Dictionary) -> Dictionary:
+	while e.k in ["paren", "data_some"]:
+		e = e.e
+	return e
 
 
 static func _plain(e: Dictionary) -> Dictionary:
@@ -258,6 +479,19 @@ static func text(e: Dictionary) -> String:
 	return "..."
 
 
+## What the statements `nodes`, and the functions they call, change
+func changed_in(nodes: Array, inside: String, locals := {}) -> Dictionary:
+	var its := {"changes": {}, "calls": [], "gives": []}
+	_look()
+	var kinds_of := {}
+	for name in locals:
+		kinds_of[name] = kind(locals[name])
+	_body(nodes, inside, {"cls": "", "held": {}, "kinds": kinds_of, "params": {}}, its)
+	for fn in its.calls:
+		_merge(its.changes, of(fn))
+	return its.changes
+
+
 ## The names a place is found by: `tags` and `at` of `tags[at].count`
 static func names_in(node, out := {}) -> Dictionary:
 	if node is Array:
@@ -274,113 +508,45 @@ static func names_in(node, out := {}) -> Dictionary:
 	return out
 
 
-## What `node` reads, by name: what it names, and for a property what its getter reads, which Godot runs right there
-func read_in(node) -> Dictionary:
+## What `node` reads, by name and by type: what it names, and for a property what its getter reads, which Godot runs right there.
+## `whole`: what's in the array it is too, not only what it's found by
+func read_in(node, locals := {}, whole := true) -> Dictionary:
+	_look()
 	var out := names_in(node)
+	_kinds_in(node if whole else _within(node), locals, out)
 	var ask := out.keys()
 	while not ask.is_empty():
-		var getter: String = PurrGDParser.GETTER % ask.pop_back()
-		if not lower.has_function(getter):
+		var getter: String = _getters.get(ask.pop_back(), "")
+		if getter == "":
 			continue
-		of("")   # (_bodies)
 		for fn in _run_by([getter]):
-			for f in _bodies[fn]:
-				for name in names_in(f.body):
+			for body: Array in _bodies.get(fn, []):
+				var more := names_in(body[1].body)
+				_kinds_in(body[1].body, {}, more)
+				for name in more:
 					if not out.has(name):
 						out[name] = true
 						ask.append(name)
 	return out
 
 
-# ---------------------------------------------------------------------------
-# Arrays and dictionaries, which two names can hold as one (PurrLowerAliases)
-
-## What an array a value is may be held by: a local's name or a field's
-const LOCAL := 1
-const FIELD := 2
-
-var _gives := {}     # a function's name: the fields whose arrays it may return, and the numbers of the parameters
-var _stores := {}    # a function's name: the parameters it keeps in a field, by number: those fields
-var _waiting := {}   # a function's name: what waiting code does with each array it hands on (waiting)
-var _edited := {}    # every name whose array is changed where it is, in any function
-var _asked := {}
+# What an expression is found by: `rows[at]` of `rows[at].tags`
+static func _within(e: Dictionary) -> Array:
+	e = _itself(e)
+	return e.values().filter(func(part) -> bool: return part is Array or part is Dictionary)
 
 
-## What the statements `nodes`, and the functions they call, change
-func changed_in(nodes: Array, inside: String) -> Dictionary:
-	var out := {}
-	var ask := []
-	var held := {}
-	_in_body(nodes, inside, held, out, ask)
-	for fn in ask:
-		_merge(out, of(fn))
-	return _by_all_names(out)
-
-
-## The fields that the statements `nodes`, and the functions they call, give the array one of `names` holds (`last = hand`).
-## `locals`: the names around them that are no fields
-func handed_in(nodes: Array, names: Array, inside: String, locals: Dictionary) -> Dictionary:
-	var out := {}
-	if names.is_empty():
-		return out
-	var held := {}
-	for name in locals:
-		held[name] = {}
-	var bodies := [[nodes, inside, held]]
-	for fn in _reached(nodes, inside):
-		for f in _bodies.get(fn, []):
-			var own := {}
-			for p in f.params:
-				own[p.name] = {}
-			bodies.append([f.body, fn, own])
-	var known := -1
-	while known != out.size():
-		known = out.size()
-		for b in bodies:
-			_handed(b[0], b[1], b[2], names, out)
-	return out
-
-
-func _handed(node, inside: String, held: Dictionary, names: Array, out: Dictionary) -> void:
+# The types of the arrays and dictionaries that `node` names
+func _kinds_in(node, locals: Dictionary, out: Dictionary) -> void:
 	if node is Array:
 		for part in node:
-			_handed(part, inside, held, names, out)
-		return
-	if not node is Dictionary or node.get("k", "") == "lambda":
-		return
-	var has := func(value) -> bool: return sources(value, held, inside).keys().any(func(n) -> bool: return names.has(n) or out.has(n))
-	match node.get("k", ""):
-		"var":
-			held[node.name] = sources(node.value, held, inside)
-		"for":
-			held[node.name] = {}
-		"assign":
-			var into := own_name(node.target)
-			if node.op == "=" and _plain(node.target).k == "name" and held.has(into):
-				held[into] = held[into].merged(sources(node.value, held, inside))
-			elif node.op == "=" and has.call(node.value):
-				var root := _plain(node.target)
-				while root.k in ["index", "paren"]:
-					root = root.e if root.k == "paren" else root.obj
-				if root.k in ["name", "attr"]:
-					out[root.id if root.k == "name" else root.name] = true
-		"call":
-			var fn: String = node.callee.id if node.callee.k == "name" else (node.callee.name if node.callee.k == "attr" else "")
-			var kept := stores(fn)
-			for i in kept:
-				if i < node.args.size() and has.call(node.args[i]):
-					out.merge(kept[i])
-	for key in node:
-		if node[key] is Array or node[key] is Dictionary:
-			_handed(node[key], inside, held, names, out)
-
-
-# The names of the functions a call of which may run in `nodes`, and in those
-func _reached(nodes, inside: String) -> Dictionary:
-	of("")   # (_bodies)
-	var ask := []
-	_in_body(nodes, inside, {}, {}, ask)
-	return _run_by(ask)
+			_kinds_in(part, locals, out)
+	elif node is Dictionary:
+		if node.get("k", "") in ["name", "attr", "index", "data_get", "data_raw", "call"]:
+			out.merge(kinds(node, locals))
+		for key in node:
+			if node[key] is Array or node[key] is Dictionary:
+				_kinds_in(node[key], locals, out)
 
 
 # Those of the functions named in `ask`, and of what they call
@@ -388,289 +554,67 @@ func _run_by(ask: Array) -> Dictionary:
 	var out := {}
 	while not ask.is_empty():
 		var fn: String = ask.pop_back()
-		if not out.has(fn) and _bodies.has(fn):
+		if not out.has(fn) and lower.has_function(fn):
 			out[fn] = true
-			for f in _bodies[fn]:
-				_in_body(f.body, fn, {}, {}, ask)
+			ask.append_array(_done_by(fn).calls)
 	return out
 
 
-## Whether the statements `nodes` read what one of `readers` holds after they change it by one of `changers`, which holds
-## the same array. `how`: changed where it is, or set to another
-func seen_after(nodes: Array, changers: Array, readers: Array, inside: String, how := EDITED) -> bool:
-	if changers.is_empty() or readers.is_empty():
+## Whether nothing in `loop` gives the array found by `names` (`bag` and `items` of `bag.items`) another name, or puts another
+## there: it's added to, asked and read by its elements. `own`: it's a local, which no other function has
+func only_adds(loop: Dictionary, names: Array, inside: String, own: bool) -> bool:
+	if not _only_adds(loop, names, own):
 		return false
-	return _seen(nodes, changers, readers, inside, how, false) == 2
-
-
-# 0 for unchanged after these, 1 for changed, 2 for changed and then read
-func _seen(nodes: Array, changers: Array, readers: Array, inside: String, how: int, changed: bool) -> int:
-	for s in nodes:
-		var blocks := []     # the statements in this one, and what it works out before them
-		var ahead: Variant = s
-		match s.k:
-			"if":
-				blocks = s.branches.map(func(b: Array) -> Array: return b[1]) + ([s.else_body] if s.else_body != null else [])
-				ahead = s.branches.map(func(b: Array) -> Dictionary: return b[0])
-			"match":
-				blocks = s.branches.map(func(b: Dictionary) -> Array: return b.body)
-				ahead = [s.subject] + s.branches.map(func(b: Dictionary) -> Array: return [b.patterns, b.guard])
-			"for", "while":
-				blocks = [s.body]
-				ahead = s.iter if s.k == "for" else s.cond
-			"assign":
-				var into := own_name(s.target)
-				var from := own_name(s.value)
-				# (`tags = given`, where `given` is what `tags` held: they're one again. `tags = []`: nothing has its old one)
-				if s.op == "=" and (changers.has(into) and readers.has(from) or readers.has(into) and (changers.has(from) or not _names_one(s.value, readers) and _reached(s.value, inside).is_empty())):
-					changed = false
-					continue
-		var fns := _reached(ahead, inside)
-		var reads := _names_one(ahead, readers) or fns.keys().any(func(fn: String) -> bool: return _bodies[fn].any(func(f: Dictionary) -> bool: return _names_one(f.body, readers)))
-		var now := changed_in([ahead], inside)
-		var changes := changers.any(func(n: String) -> bool: return now.get(n, 0) & how != 0)
-		if reads and (changed or changes and not fns.is_empty()):
-			return 2
-		changed = changed or changes
-		var out := changed
-		for turn in 2 if s.k in ["for", "while"] else 1:
-			for block in blocks:
-				var after := _seen(block, changers, readers, inside, how, out if s.k in ["for", "while"] else changed)
-				if after == 2:
-					return 2
-				out = out or after == 1
-		changed = out
-	return 1 if changed else 0
-
-
-static func _names_one(node, names: Array) -> bool:
-	var found := names_in(node)
-	return names.any(func(name: String) -> bool: return found.has(name))
-
-
-## Whether any function changes the array of a field named so where it is
-func edited(name: String) -> bool:
-	if _edited.is_empty():
-		_edited[""] = EDITED
-		of("")
-		for fn in _bodies:
-			_merge(_edited, of(fn))
-	return _edited.get(name, 0) & EDITED != 0
-
-
-## The names that hold the array or dictionary a value is: `tags` of `tags`, `a` and `b` of `a if x else b`, and those
-## whose array a function returns. `held`: what the function's own locals hold
-func sources(e, held := {}, inside := "") -> Dictionary:
-	if e == null:
-		return {}
-	match e.k:
-		"paren":
-			return sources(e.e, held, inside)
-		"ternary":
-			return sources(e.a, held, inside).merged(sources(e.b, held, inside))
-		"binary":
-			return sources(e.l, held, inside) if e.op == "as" else {}
-		"name":
-			return held[e.id] if held.has(e.id) else {} if e.id == "self" else {e.id: LOCAL}
-		"attr":
-			return {e.name: FIELD}
-		"index", "data_some":
-			return sources(e.obj if e.k == "index" else e.e, held, inside)
-		"call":
-			var fn: String = e.callee.id if e.callee.k == "name" else (e.callee.name if e.callee.k == "attr" else "")
-			var out := {}
-			for name in gives(inside if fn == "super" else fn):
-				if name is int:
-					if name < e.args.size():
-						out.merge(sources(e.args[name], held, inside))
-				else:
-					out[name] = FIELD
-			return out
-	return {}
-
-
-## Whether the array or the dictionary `e` gives is surely one made there, which nothing else has: `[1, 2]`, `tags.slice(1)`,
-## or a call of a function whose every `return` is such a one
-func makes(e, seen := {}) -> bool:
-	match e.k if e != null else "":
-		"paren":
-			return makes(e.e, seen)
-		"ternary":
-			return makes(e.a, seen) and makes(e.b, seen)
-		"array", "dictionary":
-			return true
-		"binary":
-			return e.op == "+"
-		"call":
-			var fn: String = e.callee.id if e.callee.k == "name" else (e.callee.name if e.callee.k == "attr" else "")
-			if not lower.has_function(fn):
-				return fn in MAKERS or e.callee.k == "name" and PurrLower.PACKED_ARRAYS.has(fn)
-			if seen.has(fn) or e.callee.k == "attr" and own_name(e.callee) == "":   # (`rows.back()` may be Godot's own)
+	if own:
+		return true
+	_look()
+	var its := {"changes": {}, "calls": [], "gives": []}
+	_in_body(loop, inside, {"cls": "", "held": {}, "kinds": {}, "params": {}}, its)
+	for fn in _run_by(its.calls):
+		for body: Array in _bodies.get(fn, []):
+			var has := names_in(body[1].body)
+			if names.any(func(n: String) -> bool: return has.has(n)):
 				return false
-			seen[fn] = true
-			of(fn)   # (_bodies)
-			return _bodies.get(fn, []).all(func(f: Dictionary) -> bool: return f.read and _returned(f.body).all(func(value) -> bool: return makes(value, seen)))
-	return false
+	return true
 
 
-# What each `return` in these statements gives
-static func _returned(node) -> Array:
-	if not node is Array and not node is Dictionary or node is Dictionary and node.get("k", "") == "lambda":
-		return []
-	if node is Dictionary and node.get("k", "") == "return":
-		return [node.value]
-	return (node if node is Array else node.values()).reduce(func(out: Array, part) -> Array: return out + _returned(part), [])
-
-
-## The fields whose arrays a call of `fn` may return, and by number the parameters it may give back
-func gives(fn: String) -> Dictionary:
-	_look(fn)
-	return _gives.get(fn, {})
-
-
-## The parameters `fn` keeps in a field, by number, and those fields
-func stores(fn: String) -> Dictionary:
-	_look(fn)
-	return _stores.get(fn, {})
-
-
-## What code that waits does with an array `fn` is handed, by the parameter's number: {in, late, edits}. `in`: the function
-## that waits, `fn` or one it hands the array to. `late`: read after a wait. `edits`: changed where it is
-func waiting(fn: String) -> Dictionary:
-	if _waiting.has(fn):
-		return _waiting[fn]
-	_waiting[fn] = {}
-	if not lower.has_function(fn):
-		return {}
-	of(fn)   # (_bodies)
-	var out := {}
-	for f in _bodies.get(fn, []):
-		if not f.read:
-			continue
-		var waits := _awaits(f.body)
-		for i in f.params.size():
-			var param: Dictionary = f.params[i]
-			if param.type != "" and not PurrLower.by_reference(param.type):
-				continue
-			var names := {param.name: true}
-			var use := {"in": fn, "late": waits and _late(f.body, names, [false], fn), "edits": waits and changed_in(f.body, fn).get(param.name, 0) & (SET | EDITED) == EDITED}
-			_on(f.body, names, waits, use)
-			if use.late or use.edits:
-				out[i] = use
-	_waiting[fn] = out
-	return out
-
-
-# What the functions `node` hands one of `names` do with it: `func fire(at): volley(at)`
-func _on(node, names: Dictionary, waits: bool, use: Dictionary) -> void:
+func _only_adds(node, names: Array, own: bool) -> bool:
 	if node is Array:
-		for part in node:
-			_on(part, names, waits, use)
-		return
+		return node.all(func(part) -> bool: return _only_adds(part, names, own))
 	if not node is Dictionary:
-		return
-	if node.get("k", "") == "call" and node.callee.k in ["name", "attr"]:
-		var next := waiting(node.callee.id if node.callee.k == "name" else node.callee.name)
-		for i in next:
-			if i < node.args.size() and names.has(own_name(node.args[i])) and next[i].late:
-				use.late = true
-				if not waits:
-					use["in"] = next[i]["in"]
-	for key in node:
-		if node[key] is Array or node[key] is Dictionary:
-			_on(node[key], names, waits, use)
-
-
-static func _awaits(node) -> bool:
-	if node is Array:
-		return node.any(_awaits)
-	return node is Dictionary and node.get("k", "") != "lambda" and (node.get("k", "") == "await" or node.values().any(_awaits))
-
-
-# Whether `nodes` read one of `names` after a wait. `waited`: whether one came before, and whether one has when they're over
-func _late(nodes: Array, names: Dictionary, waited: Array, inside: String) -> bool:
-	for s in nodes:
-		if s.k == "var" and s.value != null and sources(s.value, {}, inside).keys().any(func(n: String) -> bool: return names.has(n)):
-			names[s.name] = true   # (another name for it)
-		var blocks := []
-		var ahead: Variant = s
-		match s.k:
-			"if":
-				blocks = s.branches.map(func(b: Array) -> Array: return b[1]) + ([s.else_body] if s.else_body != null else [])
-				ahead = s.branches.map(func(b: Array) -> Dictionary: return b[0])
-			"match":
-				blocks = s.branches.map(func(b: Dictionary) -> Array: return b.body)
-				ahead = [s.subject] + s.branches.map(func(b: Dictionary) -> Array: return [b.patterns, b.guard])
-			"for", "while":
-				blocks = [s.body]
-				ahead = s.iter if s.k == "for" else s.cond
-				# (`for n in at` goes through it as it is at each turn, and `while` asks again)
-				if _awaits(s.body) and (s.k == "while" or names.has(own_name(s.iter))) and _names_one(ahead, names.keys()):
-					return true
-		if waited[0] and _names_one(ahead, names.keys()):
-			return true
-		waited[0] = waited[0] or _awaits(ahead)
-		var before: bool = waited[0] or s.k in ["for", "while"] and _awaits(s.body)
-		for block in blocks:
-			var own := [before]
-			if _late(block, names, own, inside):
-				return true
-			waited[0] = waited[0] or own[0]
-	return false
-
-
-func _look(fn: String) -> void:
-	if _asked.has(fn) or not lower.has_function(fn):
-		return
-	_asked[fn] = true
-	of(fn)   # (_bodies)
-	_gives[fn] = {}
-	_stores[fn] = {}
-	for f in _bodies.get(fn, []):
-		if not f.read:
-			continue
-		var held := {}
-		for i in f.params.size():
-			held[f.params[i].name] = {i: LOCAL} if f.params[i].type == "" or PurrLower.by_reference(f.params[i].type) else {}
-		var returns: bool = f.ret == "" or PurrLower.by_reference(f.ret)
-		_look_in(f.body, fn, held, returns)
-
-
-func _look_in(node, fn: String, held: Dictionary, returns: bool) -> void:
-	if node is Array:
-		for part in node:
-			_look_in(part, fn, held, returns)
-		return
-	if not node is Dictionary or node.get("k", "") == "lambda":
-		return
+		return true
+	var parts: Dictionary = node
 	match node.get("k", ""):
-		"var":
-			held[node.name] = sources(node.value, held, fn)
-		"for":
-			held[node.name] = {}
-		"return":
-			if returns and node.value != null:
-				_gives[fn].merge(sources(node.value, held, fn))
+		"await":
+			if not own:
+				return false
+		"var", "for", "bind":
+			if node.name in names:
+				return false
 		"assign":
-			var into := own_name(node.target)
-			if into == "" and _plain(node.target).k == "attr":
-				into = _plain(node.target).name
-			if node.op == "=" and into != "":
-				if _plain(node.target).k == "name" and held.has(into):
-					held[into] = held[into].merged(sources(node.value, held, fn))
-				else:
-					for name in sources(node.value, held, fn):
-						if name is int:
-							_stores[fn][name] = _stores[fn].get(name, {}).merged({into: true})
+			var to := _plain(node.target)
+			var name: String = to.get("id", to.get("name", ""))
+			if to.k in ["name", "attr"] and name in names:
+				if name != names[-1] or node.op != "+=":
+					return false
+				parts = {"on": to.get("obj"), "value": node.value}
+		"index":
+			parts = {"on": _found_through(node.obj, names), "index": node.index}
 		"call":
-			var other: String = node.callee.id if node.callee.k == "name" else (node.callee.name if node.callee.k == "attr" else "")
-			if lower.has_function(other):
-				var kept := stores(other)
-				for i in kept:
-					if i < node.args.size():
-						for name in sources(node.args[i], held, fn):
-							if name is int:
-								_stores[fn][name] = _stores[fn].get(name, {}).merged(kept[i])
-	for key in node:
-		if node[key] is Array or node[key] is Dictionary:
-			_look_in(node[key], fn, held, returns)
+			if node.callee.k == "attr":
+				if not own and node.callee.name in ["emit", "emit_signal", "call", "callv"]:
+					return false
+				if not lower.has_function(node.callee.name):
+					parts = {"on": _found_through(node.callee.obj, names), "args": node.args}
+		"name":
+			return node.id != names[-1]
+		"attr":
+			if node.name == names[-1]:
+				return false
+	return parts.values().all(func(part) -> bool: return not (part is Array or part is Dictionary) or _only_adds(part, names, own))
+
+
+# What `e` is read from, where it's the array itself: an element or a method of it says nothing of who has it
+static func _found_through(e: Dictionary, names: Array) -> Variant:
+	var at := _plain(e)
+	return at.get("obj") if at.k in ["name", "attr"] and at.get("id", at.get("name", "")) == names[-1] else e

@@ -80,12 +80,21 @@ send it to an object there instead, or check the distance in the handler. What r
 
 **An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
 
+**Two bodies that touch** now mix their materials as in Godot: the lower **Friction** counts, their **Bounce** adds up, and
+**Rough** and **Absorbent** work. A 3D body with no material has a friction of 1, where it had 0.6. So bodies slide and bounce
+differently: set the Friction and Bounce you want on both. A match saved or recorded before the update goes on by the old
+rule.
+
 **A body or area of several collision shapes** is now told once that another body came and once that it left, as in Godot,
 where it was told for each pair of their shapes before. Code that counted them can go. A `TileMapLayer` is told of once too,
 where one whose TileSet has two physics layers was two bodies.
 
 **`test_move` and `move_and_collide(motion, true)`** of a `RigidBody2D` along a floor made of several bodies now go on to the
 wall, as in Godot, where the next body of the floor stopped them before.
+
+**Constant Linear** and **Constant Angular Velocity** of a static or animatable body, and a tile's **Linear Velocity**, now work:
+what's on it is carried, as in Godot. If your code pushed what's on a belt to make up for it, take that out, or it goes twice
+as fast.
 
 **A node's `Rotation`** read in simulated code is now the angles your code set, as in Godot, until something else turns the
 node. Before, it was worked out from how the node is turned, so `Rotation.X` stayed within 90 degrees and the others within

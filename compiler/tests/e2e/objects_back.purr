@@ -1,0 +1,168 @@
+// What this machine keeps of an object of the match's that goes and is back (objects_back_test.c): the tick it went in was
+// guessed wrong, and is played again
+
+shared struct Unit { int hp; string name; }
+
+input Cmd { bool kill; bool more; int makes; bool first; bool second; bool spawns; int many; }
+
+component Maker { int of; Unit? unit; }
+singleton State { Unit? boss; Unit? live; List<Unit> others; List<Unit> row; int tick; }
+
+event Told { Unit unit; }
+
+local singleton Ui
+{
+    Unit? selected;
+    Unit? heard;
+    Unit? sure;
+    List<Unit> group;
+    Map<Unit, int> scores;
+    Unit? twin;       // Taken again whenever the match has one
+    int hp;
+    int heardHp;
+    int sureHp;
+    int groupHp;
+    int score;
+    int walked;       // How many of the map a loop over it finds, and what they have
+    bool same;        // It's the match's own
+    bool twins;       // ...and the one that was taken just now
+    Unit? live;
+    int liveHp;
+    bool liveSame;
+    Unit? second;     // What the second of the two asked for, taken as it's made
+    int asked;
+    bool askedSame;
+    List<Unit> row;   // All that one line made in one tick, and one method
+    int rowHp;
+    int rowSame;      // Which of them are the match's at the same place, from the last one back: a digit each
+    int rowTwice;
+}
+
+system Play(mut State state, Cmd cmd)
+{
+    state.tick += 1;
+    if (state.tick == 1)
+    {
+        state.others.Add(Unit { hp = 1, name = "first" });
+        state.boss = Unit { hp = 100, name = "boss" };
+        Send(Told { unit = state.others[0] });
+    }
+    else if (cmd.kill) state.boss = null;
+    else if (state.boss is Unit)
+    {
+        mut Unit boss = state.boss!;
+        boss.hp -= 10;
+    }
+    if (cmd.more) state.others.Add(Unit { hp = state.tick, name = "more" });
+
+    // Which line makes it, or what it's made with, is what the input says
+    if (cmd.makes == 1) state.live = Unit { hp = 1, name = "one" };
+    else if (cmd.makes == 2) state.live = Unit { hp = 2, name = "two" };
+    else if (cmd.makes > 2) state.live = Unit { hp = cmd.makes, name = "many" };
+}
+
+local event(Told told) Hear(mut Ui ui) { ui.heard = told.unit; }
+
+view Pick(State state, mut Ui ui)
+{
+    if (state.tick == 1 && state.boss is Unit boss && ui.group.count == 0)
+    {
+        ui.selected = boss;
+        ui.group.Add(boss);
+        ui.group.Add(state.others[0]);
+        ui.scores[boss] = 42;
+        ui.scores[state.others[0]] = 7;
+    }
+    if (state.boss is Unit now) ui.twin = now;
+}
+
+[After(Pick)]
+view Show(State state, mut Ui ui)
+{
+    if (ui.selected is Unit unit) ui.hp = unit.hp;
+    if (ui.heard is Unit heard) ui.heardHp = heard.hp;
+    ui.same = false;
+    if (state.boss is Unit boss && ui.selected is Unit mine) ui.same = mine == boss && ui.scores.Has(boss) && ui.group.IndexOf(boss) == 0;
+    ui.twins = false;
+    if (ui.selected is Unit one && ui.twin is Unit other) ui.twins = one == other;
+    ui.groupHp = 0;
+    foreach (var at in ui.group) ui.groupHp = ui.groupHp * 1000 + at.hp;
+    ui.score = 0;
+    if (ui.selected is Unit key && ui.scores.TryGet(key, out var score)) ui.score = score;
+    ui.walked = 0;
+    foreach (var entry in ui.scores) ui.walked += entry.value * 1000 + entry.key.hp;
+}
+
+// Each of two asks for one of its own in the same tick, and the same line makes them
+[After(Play)]
+system Ask(mut Maker maker, Cmd cmd)
+{
+    if (cmd.spawns) Spawn(Maker { of = 3 }); // (What it makes before is no part of which one it is)
+    if (maker.of == 1 ? cmd.first : maker.of == 2 && cmd.second) maker.unit = Unit { hp = 1000 + maker.of, name = "asked" };
+}
+
+view Second(Maker maker, mut Ui ui)
+{
+    if (maker.of != 2) return;
+    ui.asked = 0;
+    ui.askedSame = false;
+    if (maker.unit is Unit now)
+    {
+        if (ui.second == null) ui.second = now;
+        ui.askedSame = ui.second! == now;
+    }
+    if (ui.second is Unit second) ui.asked = second.hp;
+}
+
+Unit Made(int hp) { return Unit { hp = hp, name = "made" }; }
+
+[After(Ask)]
+system Row(mut State state, Cmd cmd)
+{
+    if (cmd.many == 0) return;
+    state.row.Clear();
+    for (int i = 0; i < cmd.many; i++) state.row.Add(Unit { hp = 1 + i, name = "row" });
+    for (int i = 0; i < 2; i++) state.row.Add(Made(5 + i));
+    state.row.Add(Made(7));
+}
+
+view Rows(State state, mut Ui ui)
+{
+    if (state.row.count == 0) return;
+    if (ui.row.count == 0) foreach (var one in state.row) ui.row.Add(one);
+    ui.rowHp = 0;
+    ui.rowSame = 0;
+    ui.rowTwice = 0;
+    for (int i = 0; i < ui.row.count; i++)
+    {
+        ui.rowHp = ui.rowHp * 10 + ui.row[i].hp;
+        int other = state.row.count - ui.row.count + i;
+        ui.rowSame = ui.rowSame * 10;
+        if (other >= 0 && ui.row[i] == state.row[other]) ui.rowSame += 1;
+        for (int k = 0; k < i; k++) if (ui.row[i] == ui.row[k]) ui.rowTwice += 1;
+    }
+}
+
+view Live(State state, mut Ui ui)
+{
+    if (state.live is Unit now)
+    {
+        if (ui.live == null) ui.live = now;
+        ui.liveSame = ui.live! == now;
+    }
+    if (ui.live is Unit live) ui.liveHp = live.hp;
+}
+
+view Sure(verified State state, mut Ui ui)
+{
+    if (state.tick == 1 && ui.sure == null) ui.sure = state.boss;
+    if (ui.sure is Unit unit) ui.sureHp = unit.hp;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Maker { of = 1 });
+    Spawn(Maker { of = 2 });
+}
+
+scene Main { }

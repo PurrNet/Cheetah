@@ -1,0 +1,32 @@
+// Components named as what the engine does with a match's objects is (purr/store.h): their names are the game's own
+
+struct Item { int hp; List<int> log; }
+
+component swap { Item item; }
+component pack { Item item; }
+component copy { Item item; }
+component release { Item item; }
+component active { Item item; }
+component desc_Item { Item item; }
+
+singleton Board { int sum; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Item one = Item { hp = 1 };
+    Spawn(swap { item = one }, pack { item = one }, copy { item = one }, release { item = one }, active { item = one }, desc_Item { item = one });
+}
+
+[Tick] system Change(mut swap a, mut pack b, active e, desc_Item f, with copy, with release, mut World world, mut Board board)
+{
+    a.item.hp += 1;
+    b.item = Item { hp = a.item.hp * 10 };
+    world.Set<copy>(this, copy { item = b.item });
+    world.Set<release>(this, release { item = a.item });
+    mut Item same = e.item;
+    same.log.Add(1);
+    board.sum = a.item.hp + b.item.hp + f.item.log.count;
+}
+// plain values:

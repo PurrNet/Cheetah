@@ -263,7 +263,7 @@ namespace PurrNet.Cheetah.CSharp
                     return target() + "." + name + "(" + Arguments(call) + ")";
                 // A list as an array is a copy of it: the simulation's lists are values
                 if (name == "ToArray" && args.Count == 0)
-                    return target();
+                    return Copied(target());
                 // The loops a statement is (Lowerer.Collections.cs), where they are no statement of their own
                 if (LoopsAsStatement(method, call) || name == "Sort" || name == "Reverse")
                     return LoopRefused(call, method);

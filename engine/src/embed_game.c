@@ -1398,6 +1398,45 @@ uint32_t purr_schema_json(const purr_layout *layout, const purr_embed_game *embe
     return size;
 }
 
+// How many of the others an element that's not where it was is looked for among: past them it's a new one, so that a long list
+// given whole with nothing as it was takes no time that grows with its square
+#define PAIRS_LOOKED 256
+
+void purr_embed_pairs(int32_t *at, const int32_t count, const int32_t had, const purr_embed_same_fn same, const void *of)
+{
+    if (count <= 0) return;
+    int32_t front = 0, back = 0;
+    while (front < count && front < had && same(of, front, front)) front++;
+    while (back < count - front && back < had - front && same(of, had - 1 - back, count - 1 - back)) back++;
+    const uint64_t mark = purr_scratch_mark();
+    const int32_t end = had - back, last = count - back;
+    uint8_t *const taken = purr_scratch_memory((size_t)(had > 0 ? had : 1));
+    memset(taken, 0, (size_t)(had > 0 ? had : 1));
+    for (int32_t n = 0; n < count; n++) at[n] = n < front ? n : n >= last ? had - count + n : -1;
+    int32_t next = front; // The one after the last that was found
+    for (int32_t n = front; n < last; n++) {
+        const int32_t rest = end - front;
+        for (int32_t k = 0; k < rest && k < PAIRS_LOOKED; k++) {
+            const int32_t i = front + (next - front + k) % rest;
+            if (taken[i] || !same(of, i, n)) continue;
+            at[n] = i;
+            taken[i] = 1;
+            next = i + 1 < end ? i + 1 : front;
+            break;
+        }
+    }
+    for (int32_t n = front; n < last; n++) {
+        if (at[n] >= 0) continue;
+        const int32_t after = n > 0 && at[n - 1] >= 0 ? at[n - 1] + 1 : n == 0 ? 0 : -1;
+        const int32_t before = n + 1 < count && at[n + 1] >= 0 ? at[n + 1] - 1 : -1;
+        const int32_t i = after >= front && after < end && !taken[after] ? after : before;
+        if (i < front || i >= end || taken[i]) continue;
+        at[n] = i;
+        taken[i] = 1;
+    }
+    purr_scratch_reset(mark);
+}
+
 typedef uint32_t packet_lanes4 __attribute__((vector_size(16)));
 
 static inline packet_lanes4 packet_load4(const uint8_t *p)

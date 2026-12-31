@@ -806,6 +806,7 @@ static bool take_world(const purr_game *g, void *world, const uint32_t packed, c
         ok = false;
     }
     free(carried);
+    about->fields_reset += m.fields_reset;
     about->entities_dropped += m.entities_dropped;
     about->tasks_dropped += m.tasks_dropped;
     if (!about->gone_named[0]) memcpy(about->gone_named, m.gone_named, sizeof about->gone_named);

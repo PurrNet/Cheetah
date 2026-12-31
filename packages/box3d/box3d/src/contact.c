@@ -673,10 +673,7 @@ static bool b3UpdateConvexContact( b3World* world, int workerIndex, b3Contact* c
 	const b3SurfaceMaterial* materialB = b3GetShapeMaterials( shapeB );
 
 	// Keep these updated in case the values on the shapes are modified
-	contact->friction =
-		world->frictionCallback( materialA->friction, materialA->userMaterialId, materialB->friction, materialB->userMaterialId );
-	contact->restitution = world->restitutionCallback( materialA->restitution, materialA->userMaterialId, materialB->restitution,
-													   materialB->userMaterialId );
+	b3MixMaterials( world, materialA, materialB, &contact->friction, &contact->restitution );
 
 	if ( materialA->rollingResistance > 0.0f || materialB->rollingResistance > 0.0f )
 	{
