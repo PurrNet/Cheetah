@@ -73,10 +73,10 @@ input UnrealInput
 // World Settings > World > Kill Z, which each level says as it opens
 singleton UnrealWorldBounds { float killZ = -1048575; }
 
-bool UnrealFell(World world, Entity e, Transform at, UnrealWorldBounds bounds)
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
 {
-    if (!(at.position.z < bounds.killZ)) return false;
-    return world.TryGet<Box3D.Body>(e, out var body) && body.type == Box3D.BodyType.Dynamic && !body.asleep;
+    if (body.type != Box3D.BodyType.Dynamic || body.asleep) return false;
+    return at.position.z < bounds.killZ;
 }
 
 [Tick]
@@ -330,9 +330,9 @@ float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
         Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
 }
 [After(Box3D.PhysicsStages.Step)]
-system UnrealKillZ(Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
 {
-    if (UnrealFell(world, this, at, bounds)) this.Destroy();
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
 }
 
 // A camera's sent angles as an FRotator: how far down, to the right and to the left, in 1/16777216 of a turn

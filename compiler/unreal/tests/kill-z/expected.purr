@@ -88,11 +88,10 @@ component UPurrCharacterMovement
 // World Settings > World > Kill Z, which each level says as it opens
 singleton UnrealWorldBounds { float killZ = -1048575; }
 
-bool UnrealFell(World world, Entity e, Transform at, UnrealWorldBounds bounds)
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
 {
-    if (!(at.position.z < bounds.killZ)) return false;
-    if (world.Has<UPurrCharacterMovement>(e)) return true;
-    return world.TryGet<Box3D.Body>(e, out var body) && body.type == Box3D.BodyType.Dynamic && !body.asleep;
+    if ((body.type != Box3D.BodyType.Dynamic || body.asleep) && !world.Has<UPurrCharacterMovement>(e)) return false;
+    return at.position.z < bounds.killZ;
 }
 
 event(Destroyed) ACrate_Gone(ACrate self, Transform purrPlace)
@@ -137,14 +136,14 @@ event(Destroyed) ABuoy_Gone(ABuoy self)
 [After(Box3D.PhysicsStages.Step)]
 system ABuoy_purrFellOut(with ABuoy, Transform purrPlace, UnrealWorldBounds purrBounds, World purrWorld, without ALamp)
 {
-    if (!UnrealFell(purrWorld, this, purrPlace, purrBounds)) return;
+    if (!purrWorld.TryGet<Box3D.Body>(this, out var purrFalls) || !UnrealFell(purrWorld, this, purrFalls, purrPlace, purrBounds)) return;
     ABuoy_FellOutOfWorld();
 }
 
 [After(Box3D.PhysicsStages.Step)]
 system ALamp_purrFellOut(with ALamp, Transform purrPlace, UnrealWorldBounds purrBounds, World purrWorld)
 {
-    if (!UnrealFell(purrWorld, this, purrPlace, purrBounds)) return;
+    if (!purrWorld.TryGet<Box3D.Body>(this, out var purrFalls) || !UnrealFell(purrWorld, this, purrFalls, purrPlace, purrBounds)) return;
     ALamp_FellOutOfWorld();
 }
 
@@ -651,8 +650,8 @@ quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw an
 float3 UnrealProjectOnToNormal(float3 v, float3 normal) { return normal * Math.Dot(v, normal); }
 float3 UnrealPlaneProject(float3 v, float3 normal) { return v - UnrealProjectOnToNormal(v, normal); }
 [After(Box3D.PhysicsStages.Step)]
-system UnrealKillZ(Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor, without ABuoy)
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor, without ABuoy)
 {
-    if (UnrealFell(world, this, at, bounds)) this.Destroy();
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
 }
 

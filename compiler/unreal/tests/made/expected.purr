@@ -82,10 +82,10 @@ event(EarlySpawned) UnrealLifeSpanStarts(mut UnrealLifeSpan life, Time time)
 // World Settings > World > Kill Z, which each level says as it opens
 singleton UnrealWorldBounds { float killZ = -1048575; }
 
-bool UnrealFell(World world, Entity e, Transform at, UnrealWorldBounds bounds)
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
 {
-    if (!(world.LocalToWorld(e).c3.z < bounds.killZ)) return false;
-    return world.TryGet<Box3D.Body>(e, out var body) && body.type == Box3D.BodyType.Dynamic && !body.asleep;
+    if (body.type != Box3D.BodyType.Dynamic || body.asleep) return false;
+    return world.LocalToWorld(e).c3.z < bounds.killZ;
 }
 
 // A body that simulates goes by its physics alone, as in Unreal, so its Actor is attached to nothing
@@ -1119,9 +1119,9 @@ system UnrealLifeSpans(UnrealLifeSpan life, Time time)
 }
 
 [After(Box3D.PhysicsStages.Step)]
-system UnrealKillZ(Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
 {
-    if (UnrealFell(world, this, at, bounds)) this.DestroyAlone<ASimulatedActor>();
+    if (UnrealFell(world, this, body, at, bounds)) this.DestroyAlone<ASimulatedActor>();
 }
 
 bool UnrealIs_IStrikeable(World world, Entity e) { return world.Has<APuck>(e); }
