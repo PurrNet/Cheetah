@@ -3419,6 +3419,8 @@ static bool unpack_state(void *context, purr_resident *r, purr_reader *rd, const
     if (image_size > 0 && !b3World_Restore(live.id, image, (int)image_size, geometry, (int)geometry_size)) {
         fprintf(stderr, "Box3D can't read the match's physics world (%d bytes, and %d of geometry), because another build of the game made it\n",
                 (int)image_size, (int)geometry_size);
+        unmake(); // What was read by then is no one's: a match that starts would have it for its empty world
+        purr_arena_restore(arena, &none);
         return false;
     }
     restores++;
