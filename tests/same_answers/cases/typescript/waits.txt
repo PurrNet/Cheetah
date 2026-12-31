@@ -266,3 +266,17 @@ export class It extends Simulated {
         this.n > 2 && void this.later(3); for (const x of this.l) void this.later(x); this.out.push(`now ${this.n}`);
     }
 }
+
+### ReturnsVoidCall
+class ItPot { n: i32 = 0; put(by: i32): void { if (by < 0) return this.spill(); this.n += by; } spill(): void { this.n = 0; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; pot: ItPot = new ItPot(); l: i32[] = [1, 2, 3];
+    lose(why: string): void { this.n--; this.out.push(`lost ${why}`); }
+    step(by: i32): void {
+        if (by === 0) return this.lose("none"); else if (by > 3) { this.n += 10; return this.lose("far"); }
+        for (const x of this.l) if (x === by) return this.pot.put(x);
+        return by === -1 ? this.lose("back") : this.pot.put(by);
+    }
+    async later() { if (this.n > 0) return this.lose("early"); await Match.nextTick(); return this.lose("late"); }
+    @on(Events.Spawned) run() { for (const by of [0, 2, 9, -1, 3, -2, 1] as i32[]) { this.step(by); this.out.push(`${by} ${this.n} ${this.pot.n}`); } this.later(); this.n = 0; this.later(); }
+}
