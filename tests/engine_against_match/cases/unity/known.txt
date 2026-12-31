@@ -41,13 +41,6 @@ game/plain/ray: differs: #216
 3d/kinematic/turntable: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
 3d/kinematic/by_transform: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
 3d/kinematic/dynamic_moved: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
-game/root/under_two: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
-game/root/body_under_two: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
-game/root/controller_under_two: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
-game/root/under_two_flipped: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
-game/root/under_two_flipped_uneven: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
-game/root/kinematic_under_two_flipped: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
-game/root/controller_under_two_flipped: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
 game/root/body_under_flipped: differs: Unity's own: under a flipped parent root motion turns it back and forth each tick, and it goes another way as it turns
 game/root/with_body: differs: a body walks faster by root motion, by the friction of slides/friction_60
 3d/joints/fixed_pair: differs: two boxes slide further, by the friction of slides/friction_60
