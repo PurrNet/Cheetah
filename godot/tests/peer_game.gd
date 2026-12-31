@@ -72,3 +72,18 @@ func cursor(number: int) -> void:
 @rpc("any_peer", "unreliable")
 func loud(_text: String) -> void:
 	pass
+
+
+@rpc("any_peer", "unreliable")
+func told(number: int, _text: String) -> void:
+	heard.append([multiplayer.get_remote_sender_id(), number])
+
+
+@rpc("any_peer", "unreliable")
+func said_at(ms: int) -> void:
+	heard.append([multiplayer.get_remote_sender_id(), Time.get_ticks_msec() - ms])
+
+
+@rpc("any_peer", "reliable", "call_remote", 3)
+func file(bytes: PackedByteArray) -> void:
+	heard.append([multiplayer.get_remote_sender_id(), bytes.size()])

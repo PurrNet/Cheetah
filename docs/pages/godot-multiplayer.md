@@ -85,7 +85,7 @@ About 20 KB a second from each machine, to all players together. ENet has no suc
 |---|---|
 | A chat, a lobby, a menu | Yes |
 | A few players' positions, 10 to 20 times a second | Yes |
-| A `MultiplayerSynchronizer` for each player, every frame | Up to about 3 players |
+| A `MultiplayerSynchronizer` for each player, every frame | About 6 players |
 | Dozens of objects that move | No. Move them into the match |
 
 A `MultiplayerSynchronizer` sends every frame until you set its `replication_interval`. At `0.05` it sends 20 times a second,
@@ -93,10 +93,10 @@ a third of what it did.
 
 When a game keeps sending too much, the Output panel says so:
 
-- **Unreliable RPCs** are dropped. Up to 50 packets go each second, and RPCs to the same players share one. What still waits
-  after a tenth of a second is gone.
-- **Reliable RPCs** wait, and arrive later and later. They all arrive, once and in order, whatever their channel. One can hold up
-  to 1 MB.
+- **Unreliable RPCs** are dropped. Up to 50 packets go each second, and small RPCs share one. What still waits after a tenth
+  of a second is gone.
+- **Reliable RPCs** wait, and arrive later and later. They all arrive, once and in order on their channel. One can hold up to 1 MB.
+  Send a big one on a channel of its own, and other RPCs go on beside it.
 
 The peer uses three [packet types](packets.md) of the 32 a machine can listen to, and shares their limit of 240 a second with
 your own packets.

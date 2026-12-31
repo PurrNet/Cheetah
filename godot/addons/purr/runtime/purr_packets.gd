@@ -21,6 +21,7 @@ var _out := Fields._Out.new()
 var _in := Fields._In.new()
 var _csharp := Callable()   # C#'s, which takes what came for it each frame
 var _csharp_types := PackedInt32Array()
+var _afters: Array[Callable] = []
 var _refused := ""          # Why the last thing C# asked wasn't done
 
 
@@ -150,6 +151,16 @@ func frame() -> void:
 				_changed = true
 	if _csharp.is_valid() and run() == now:
 		_csharp.call(csharp)
+	var afters := _afters
+	_afters = []
+	for what in afters:
+		if what.is_valid():
+			what.call()
+
+
+## Calls `what` once every packet of this frame was heard, from what hears one
+func after(what: Callable) -> void:
+	_afters.append(what)
 
 
 ## The game that runs, 0 while none does (a page's hasn't loaded yet)

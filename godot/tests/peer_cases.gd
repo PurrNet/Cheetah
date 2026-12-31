@@ -16,8 +16,11 @@ class Wire:
 	var refused := 0
 	var sent := {}        # How many of each class
 	var loss := LOSS
+	var jitter := 0.03
 	var rng := RandomNumberGenerator.new()
 	var liar := 0         # A player who says in each state that they are the server
+	var lost := Callable()   # Whether one is lost on its way: (from, to, packet)
+	var heard := []       # What is to run once all that came in a step was heard
 
 	func now() -> float:
 		return Time.get_ticks_usec() / 1e6
@@ -44,8 +47,8 @@ class Wire:
 		for player: int in present:
 			if player == from or to is Array and not player in to:
 				continue
-			if rng.randf() >= loss:
-				flying.append([now() + 0.02 + rng.randf() * 0.03, player, from, packet.data.duplicate(), packet.get_script()])
+			if rng.randf() >= loss and not (lost.is_valid() and lost.call(from, player, packet)):
+				flying.append([now() + 0.02 + rng.randf() * jitter, player, from, packet.data.duplicate(), packet.get_script()])
 		return true
 
 	func step() -> void:
@@ -57,12 +60,17 @@ class Wire:
 		for one: Array in come:
 			if one[1] in present and one[2] in present and ends.has(one[1]):
 				ends[one[1]].take(one[2], one[3], one[4])
+		var now_heard := heard
+		heard = []
+		for one: Callable in now_heard:
+			one.call()
 
 
 class _Peer extends CheetahMultiplayerPeer:
 	var wire: Wire
 	var number := 0
 	var came := Callable()   # Called as pieces of an RPC did
+	var given := 0           # How often Godot was asked to take what came
 
 	func _hook() -> void:
 		pass
@@ -72,6 +80,13 @@ class _Peer extends CheetahMultiplayerPeer:
 
 	func _player() -> int:
 		return number
+
+	func _once_heard(what: Callable) -> void:
+		wire.heard.append(what)
+
+	func _give() -> void:
+		given += 1
+		super()
 
 	func take(from: int, data: PackedByteArray, of: Script) -> void:
 		var packet: MatchPacket = of.new()
@@ -357,6 +372,7 @@ func run() -> void:
 		return not said.is_empty(), 6.0)
 	check("one that sends too much is told once", said.size() == 1 and "unreliable RPCs were dropped" in said[0] and "replication_interval" in said[0], said)
 	leave(2)
+	await more(here)
 	here.multiplayer.multiplayer_peer = null
 	games.clear()
 	wire.ends.clear()
@@ -369,3 +385,172 @@ func run() -> void:
 	last._links[2] = CheetahMultiplayerPeer._Link.new()
 	get_multiplayer().multiplayer_peer = last
 	quit(1 if failures > 0 else 0)
+
+
+func numbers(game: Game) -> Array:
+	return game.heard.map(func(said: Array) -> int: return said[1])
+
+
+# On a link that loses only what it's told to, with a machine 1 that is the server
+func more(here: Game) -> void:
+	wire.jitter = 0.0
+	await until(func() -> bool: return false, 0.5)
+	# The first RPC, said as its peer is connected
+	var greets := func(id: int) -> void:
+		if id == 2:
+			here.chat.rpc_id(2, "welcome")
+	here.multiplayer.peer_connected.connect(greets)
+	var began := {}
+	wire.lost = func(from: int, _to: int, packet: MatchPacket) -> bool:
+		if from == 1 and packet is CheetahMultiplayerPeer._Pieces:
+			began[packet.data] = began.get(packet.data, 0) + 1
+		return from == 1 and packet is CheetahMultiplayerPeer._State and packet.data.decode_u16(16) != 0 and here.multiplayer.get_peers().is_empty()   # They hear they are known with the RPC
+	var two := enter(2)
+	await until(func() -> bool: return two.heard.size() == 1)
+	check("an RPC said as a peer connects goes once", two.heard == [[1, "welcome"]] and began.values().max() == 1, began.values())
+	here.multiplayer.peer_connected.disconnect(greets)
+	wire.lost = Callable()
+	var three := enter(3)
+	await until(func() -> bool: return three.multiplayer.get_peers().size() == 2 and two.multiplayer.get_peers().size() == 2)
+	await until(func() -> bool: return false, 1.0)
+	clear()
+
+	# An unreliable one longer than a packet stays unreliable: a part lost loses it, and the newest comes without waiting
+	var parts := [0]
+	wire.lost = func(from: int, to: int, packet: MatchPacket) -> bool:
+		if from != 1 or to != 2 or packet is CheetahMultiplayerPeer._State:
+			return false
+		parts[0] += 1
+		return parts[0] == 1
+	var long := "y".repeat(700)
+	here.told.rpc_id(2, 1, long)
+	here.told.rpc_id(2, 2, long)
+	here.told.rpc_id(2, 3, long)
+	await until(func() -> bool: return numbers(two).has(3), 2.0)
+	await until(func() -> bool: return false, 0.6)
+	check("a long unreliable RPC that loses a part is lost", numbers(two) == [2, 3], numbers(two))
+	wire.lost = Callable()
+	clear()
+
+	# Ordered ones to one player and to both in turns
+	here.told.rpc_id(2, 0, "")   # So that 3 has waited longer, and is served first
+	await until(func() -> bool: return two.heard.size() == 1, 2.0)
+	clear()
+	here.cursor.rpc_id(2, 1)
+	here.cursor.rpc(2)
+	here.cursor.rpc_id(2, 3)
+	here.cursor.rpc(4)
+	await until(func() -> bool: return numbers(two).has(4) and numbers(three).has(4), 2.0)
+	check("unreliable_ordered RPCs to some and to all keep their order", numbers(two) == [1, 2, 3, 4] and numbers(three) == [2, 4], [numbers(two), numbers(three)])
+	clear()
+	await until(func() -> bool: return false, 0.5)
+
+	# The same said to each, one after another with other things between, is one packet's
+	var sent := [0]
+	(func() -> void:
+		sent[0] = wire.sent[1]
+		for player in [2, 3]:
+			here.told.rpc_id(player, 1, "a".repeat(200))
+			here.told.rpc_id(player, 2, "b".repeat(200))
+		(func() -> void: sent[0] = wire.sent[1] - sent[0]).call_deferred()).call_deferred()
+	await until(func() -> bool: return numbers(two).size() == 2 and numbers(three).size() == 2, 2.0)
+	check("the same said to each player in turns shares a packet", sent[0] == 1, sent[0])
+	clear()
+	await until(func() -> bool: return false, 0.5)
+
+	# Something else to each player in each frame is more packets than there may be, and little in each: they share some
+	sent[0] = wire.sent[1]
+	for i in 90:
+		here.said_at.rpc_id(2, Time.get_ticks_msec())
+		here.said_at.rpc_id(3, Time.get_ticks_msec() - 1000)
+		here.loud.rpc(str(i))
+		await process_frame
+	await until(func() -> bool: return false, 0.2)
+	var waits := numbers(two)
+	waits.sort()
+	var late: int = waits[waits.size() * 9 / 10]   # (A few are the PC's own)
+	var others: Array = numbers(three)
+	check("small RPCs to each player in each frame don't wait", numbers(two).size() == 90 and others.size() == 90 and late < 60 and others.min() >= 1000, [numbers(two).size(), others.size(), "nine in ten in %d ms" % late, wire.sent[1] - sent[0]])
+	clear()
+	await until(func() -> bool: return false, 0.5)
+
+	# A lost packet of small ones goes again as one
+	var tries := [0]
+	wire.lost = func(from: int, _to: int, packet: MatchPacket) -> bool:
+		if from != 1 or not packet is CheetahMultiplayerPeer._Pieces:
+			return false
+		tries[0] += 1
+		return tries[0] == 1
+	for i in 15:
+		here.chat.rpc_id(2, str(i))
+	await until(func() -> bool: return two.heard.size() == 15)
+	check("a lost packet of small RPCs goes again as one", tries[0] <= 3 and two.heard.size() == 15, tries[0])
+	wire.lost = Callable()
+	clear()
+
+	# A long one on a channel of its own holds nothing else up
+	var bytes := PackedByteArray()
+	bytes.resize(60000)
+	here.file.rpc_id(2, bytes)
+	await until(func() -> bool: return false, 0.2)
+	var at := wire.now()
+	here.chat.rpc_id(2, "meanwhile")
+	await until(func() -> bool: return two.heard.size() == 1, 5.0)
+	check("a file on another channel doesn't hold an RPC up", two.heard == [[1, "meanwhile"]] and wire.now() - at < 0.5, "%.2f s" % (wire.now() - at))
+	await until(func() -> bool: return two.heard.size() == 2)
+	check("and it comes whole", two.heard.size() == 2 and two.heard[1] == [1, 60000], two.heard.size())
+	clear()
+
+	# What came at once is given to Godot at once
+	var end: _Peer = wire.ends[1]
+	end.given = 0
+	var frames := {}
+	end.came = func() -> void: frames[Engine.get_process_frames()] = true
+	for i in 6:
+		two.chat.rpc_id(1, "z".repeat(390))
+		three.chat.rpc_id(1, "z".repeat(390))
+	await until(func() -> bool: return here.heard.size() == 12)
+	check("Godot is asked once for all that came in a frame", end.given <= frames.size() and here.heard.size() == 12, [end.given, frames.size()])
+	end.came = Callable()
+	clear()
+
+	# Godot looks at its synchronizers each time it's asked to take what came: one state a frame goes all the same
+	var states := [0]
+	wire.lost = func(from: int, to: int, packet: MatchPacket) -> bool:
+		var next := 0
+		while from == 1 and to == 2 and packet is CheetahMultiplayerPeer._Loose and next + 8 <= packet.data.size():
+			states[0] += 1
+			next += 8 + packet.data.decode_u16(next + 6) + (1 + 2 * packet.data[next + 8] if packet.data[next] & 4 else 0)
+		return false
+	leave(3)
+	await until(func() -> bool: return here.multiplayer.get_peers().size() == 1)
+	here.get_node("Synchronizer").replication_interval = 0.0
+	states[0] = 0
+	for i in 40:
+		two.told.rpc_id(1, i, "")
+		await process_frame
+	check("a synchronizer's state goes once a frame, whatever comes", states[0] > 20 and states[0] <= 42, states[0])
+	here.get_node("Synchronizer").replication_interval = 100.0
+	wire.lost = Callable()
+	three = enter(3)
+	await until(func() -> bool: return three.multiplayer.get_peers().size() == 2 and two.multiplayer.get_peers().size() == 2)
+	await until(func() -> bool: return false, 0.5)
+	clear()
+
+	# One the server sent away can't go on with the others
+	var stays: _Peer = wire.ends[3]
+	stays._closed = false
+	wire.lost = func(from: int, to: int, packet: MatchPacket) -> bool: return from == 1 and to == 3   # It never hears of it
+	here.multiplayer.multiplayer_peer.disconnect_peer(3)
+	check("who the server sent away is gone for the others too", await until(func() -> bool: return two.events == ["peer 3 gone"], 2.0), two.events)
+	wire.lost = Callable()
+	leave(3)
+	clear()
+
+	# Someone whose machine says it's there and takes nothing
+	await until(func() -> bool: return false, 0.5)
+	wire.lost = func(from: int, to: int, packet: MatchPacket) -> bool: return from == 1 and to == 2 and packet is CheetahMultiplayerPeer._Pieces
+	here.chat.rpc_id(2, "never")
+	check("a player who takes no RPC is given up", await until(func() -> bool: return here.events.has("peer 2 gone"), 20.0), here.events)
+	wire.lost = Callable()
+	leave(2)
