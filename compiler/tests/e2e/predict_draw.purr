@@ -5,7 +5,7 @@ settings
     shards = true;
     reach = 8;
 #endif
-#if owned
+#if owned || spawn
     prediction = Prediction.Owned;
 #else
     predictionRange = 10;
@@ -19,7 +19,7 @@ component Body { [Position] float2 position; int ticks; Entity target; }
 singleton Score { float level; int ticks; }
 singleton Active { float level; }
 input Controls { int step; }
-local singleton Drawn { int shown; int mark; int claimed; int other; int mine; int linked; int asked; int count; float lens; float level; int ticks; float active; float x; }
+local singleton Drawn { int born; int shown; int mark; int claimed; int other; int mine; int linked; int asked; int count; float lens; float level; int ticks; float active; float x; }
 scene Main { }
 event(EarlySpawned) Setup(with Main)
 {
@@ -30,6 +30,9 @@ system Run(mut Body body, Controls controls, Active active) { if (active.level >
 system Advance(mut Active active) { active.level++; }
 system Count(mut Score score) { score.level++; score.ticks++; }
 
+#if spawn
+local event(Spawned) Born(Body body, mut Drawn drawn) { if (body.ticks == 800) drawn.born++; }
+#endif
 local event(Shown) Arrive(Badge badge, mut Drawn drawn) { drawn.shown = badge.number; }
 view Mark(Badge badge, mut Drawn drawn) { drawn.mark = badge.number; }
 view Claim(Body body, mut Drawn drawn, with ownership)
@@ -66,6 +69,9 @@ command(int action) Change(mut Body body, mut Owner owner, PlayerID sender)
 {
     if (action == 1) body.ticks = 50;
     if (action == 7) { body.position = float2(1, 0); owner.player = PlayerID(0); }
+#if spawn
+    if (action == 8) Spawn(Body { ticks = 800 });
+#endif
 #if owned
     if (action == 6) Spawn(Body { ticks = 999 }, Visibility { group = Visibility.CreateGroup(Audience.None) });
 #endif

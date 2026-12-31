@@ -61,7 +61,7 @@ PURR_TEST(draw_reads)
     PURR_CHECK(local.Drawn.linked == 9);
     PURR_CHECK(local.Drawn.lens == 65);
     PURR_CHECK(local.Drawn.active == 10);
-#ifdef DRAW_owned
+#if defined(DRAW_owned) || defined(DRAW_spawn)
     PURR_CHECK(local.Drawn.level == 6 && local.Drawn.ticks == 17);
 #endif
     finish();
@@ -81,7 +81,7 @@ PURR_TEST(draw_packet)
         if (part.kind == PURR_PACKET_SINGLETON && !strcmp(purr_game_layout.types[part.type].name, "Score"))
             memcpy(&score, part.values, sizeof score);
     }
-#ifdef DRAW_owned
+#if defined(DRAW_owned) || defined(DRAW_spawn)
     PURR_CHECK(score.level == 6 && score.ticks == 17);
 #else
     PURR_CHECK(score.level == 1 && score.ticks == 1);
@@ -138,7 +138,7 @@ static void change(purr_world *w, int action, purr_entity target)
     uint32_t size = 0;
     const uint8_t *bytes = purr_local_command(&local, 0, &size);
     PURR_REQUIRE(bytes && size);
-    const purr_player_id who = purr_player_from_index(action == 4 ? 0 : 1);
+    const purr_player_id who = purr_player_from_index(action == 4 || action == 8 ? 0 : 1);
     const uint32_t seq = purr_game_api.command_sequence(w, who, 0) + 1;
     PURR_REQUIRE(purr_game_api.command(w, who, 0, seq, bytes, size));
     purr_local_command_sent(&local, 0);
@@ -305,6 +305,34 @@ PURR_TEST(draw_shown)
     PURR_CHECK(local.Drawn.mark == 90 && local.Drawn.shown == 90);
     finish();
 }
+
+#ifdef DRAW_spawn
+PURR_TEST(draw_unowned_spawn)
+{
+    purr_local_init(&local);
+    const purr_player_id me = purr_player_from_index(0);
+    purr_local_set_session(&local, PURR_SESSION_CONNECTED, me, 0, false, false, "");
+    purr_world_init(&q, 1.0f / 60.0f);
+    purr_world_copy(&p, &q);
+    purr_player_set near = {0};
+    purr_game_api.predict_far(&p, me, &near);
+    const purr_entity mine = purr_entity_in_slot(&p.entities, 2);
+    change(&p, 8, mine);
+    purr_event_log events = {0};
+    purr_world_tick_events(&p, NULL, &events);
+    purr_game_api.predict_born(&p, me, &near);
+    purr_local_events(&local, &events);
+    PURR_CHECK(drawn_count() == 2 && local.Drawn.count == 2);
+    PURR_CHECK(local.Drawn.born == 1);
+    change(&q, 8, mine);
+    purr_world_tick(&q);
+    PURR_CHECK(drawn_count() == 3 && local.Drawn.count == 3);
+    PURR_CHECK(local.Drawn.born == 1);
+    purr_event_log_free(&events);
+    finish();
+}
+
+#endif
 
 #ifdef DRAW_owned
 PURR_TEST(draw_hidden)

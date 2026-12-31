@@ -726,10 +726,11 @@ static void gen_far_reads(gen *g)
                   "            if (s->archetype != t->archetype || s->snaps != t->snaps) return false;\n"
                   "        }\n"
                   "    }\n    return true;\n}\n\n"
-                  "PURR_HELPER bool purr_draw_skip(const purr_world *w, purr_entity e, purr_location loc)\n{\n"
-                  "    if (w != purr_draw_filtered || !purr_far_verified) return false;\n"
+                  "PURR_HELPER bool purr_draw_skip(const purr_world *w, purr_entity e, purr_location loc, purr_location *verified)\n{\n"
+                  "    if (w != purr_draw_filtered || !purr_far_verified || purr_comp_col_purr_far[loc.archetype] == UINT16_MAX) return false;\n"
                   "    if (!purr_has_purr_far_at(w, loc) && (e.birth < purr_far_verified->purr_identity_clock || !purr_beyond(w, e, &purr_draw_ahead))) return false;\n"
-                  "    return purr_draw_location(purr_far_verified, e, loc).archetype >= PURR_ARCHETYPE_COUNT;\n}\n\n");
+                  "    *verified = purr_draw_location(purr_far_verified, e, loc);\n"
+                  "    return verified->archetype >= PURR_ARCHETYPE_COUNT;\n}\n\n");
     }
     // A packet and a late pass often follow a frame of exactly these worlds.
     // Pin the input pages: pointer equality alone can't detect a world edited in place.

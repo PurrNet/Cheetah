@@ -16111,9 +16111,9 @@ static void gen_far_drawn_some(gen *g, const decl *d)
     }
     sb_put(o, "    return true;\n}\n\n");
     sb_printf(o, "PURR_HELPER __attribute__((always_inline)) void purr_draw_row_%s(const purr_world *w, const purr_world *prev, float alpha, "
-                 "purr_entity e, purr_location loc, %s *v, const uint64_t *some)\n{\n"
+                 "purr_entity e, purr_location loc, const purr_location *verified, %s *v, const uint64_t *some)\n{\n"
                  "    if (purr_far_verified && purr_has_purr_far_at(w, loc)) {\n"
-                 "        const purr_location at = purr_draw_location(purr_far_verified, e, loc);\n"
+                 "        const purr_location at = verified && verified->archetype != UINT32_MAX ? *verified : purr_draw_location(purr_far_verified, e, loc);\n"
                  "        if (purr_load_some_%s_at(purr_far_verified, at, v, some)) {\n"
                  "            w = purr_far_verified; prev = purr_far_vprev; alpha = purr_far_valpha; loc = at;\n"
                  "        }\n    }\n", name, name, name);
@@ -16538,14 +16538,15 @@ static void gen_correction_state(gen *g)
                 sb_printf(o, "    purr_correction_apply_%s(v, &l->purr_correction_%s.error);\n}\n\n", n, n);
             } else {
                 sb_printf(o, "PURR_HELPER void purr_correct_view_%s(purr_local *l, const purr_world *w, purr_entity e, %s *v)\n{\n"
-                             "    purr_attached *a = &l->purr_corrections_%s;\n"
-                             "    const uint32_t row = purr_attached_find(a, &purr_columns_correction_%s, e);\n"
+                             "    purr_attached *a = &l->purr_corrections_%s;\n", n, n, n);
+                if (predicts_near(g)) sb_put(o, "    if (!a->rows.count || (a->rows.count < purr_entity_slots_used(&w->entities) / 2u && !purr_attached_may_have(a, e))) return;\n");
+                sb_printf(o, "    const uint32_t row = purr_attached_find(a, &purr_columns_correction_%s, e);\n"
                              "    if (row == PURR_ATTACHED_NONE) return;\n"
                              "    purr_correction_%s *s = purr_attached_cell(a, &purr_columns_correction_%s, row);\n"
                              "    const uint32_t at = purr_entity_slot_index(&w->entities, e);\n"
                              "    if (s->snaps != purr_entity_slot_of(&w->entities, at)->snaps) {\n"
                              "        purr_attached_remove(a, &purr_columns_correction_%s, row);\n        return;\n    }\n"
-                             "    purr_correction_apply_%s(v, &s->error);\n}\n\n", n, n, n, n, n, n, n, n, n);
+                             "    purr_correction_apply_%s(v, &s->error);\n}\n\n", n, n, n, n, n, n);
                 // The same for the packet another program reads (embed_codegen.inc): the local world read-only, so a
                 // stale error is skipped where views remove it. Nothing corrected (the usual frame) costs one count.
                 // `hint`: the slot the entity's row was written with, where it is at hand (purr_entity_slot_hinted)
@@ -26261,7 +26262,7 @@ static void gen_row_copies(gen *g, const decl *sys, const int a, const char *pad
                           param_blends(p) ? "purr_prev, purr_alpha" : "NULL, 1.0f");
                 if (g->row_shared) sb_printf(o, "%s, (purr_c << purr_cols->shift)", g->row_shared);
                 else sb_printf(o, "%du, (purr_c << %d)", a, arch_shift(g, a));
-                sb_printf(o, " + purr_i}, &purr_v%d, %s);\n", i, some.data);
+                sb_printf(o, " + purr_i}, %s, &purr_v%d, %s);\n", draw_rows_only(g) && !arch_local(g, a) ? "&purr_draw_at" : "NULL", i, some.data);
             } else if (param_blends(p)) {
                 sb_printf(o, "%sif (purr_blend) { %s purr_p%d; purr_blend_some_%s(&purr_v%d, purr_prev_some_%s(purr_prev, purr_w, "
                              "purr_ent[purr_i], &purr_p%d, %s), purr_alpha, %s); }\n", pad, c, i, c, i, c, i, some.data, some.data);
@@ -30361,10 +30362,11 @@ static void gen_chunk(gen *g, const decl *sys, const int a, const char *call, co
     sb_printf(o, "%sfor (uint32_t purr_i = purr_from; purr_i < purr_to; purr_i++) {\n", pad);
     sb_printf(o, "%sif (purr_row_gone(&purr_ent[purr_i])) continue; // A hole (purr_table_remove)\n", inner.data);
     if (sys->is_view && !arch_local(g, a) && draw_rows_only(g)) {
+        sb_printf(o, "%spurr_location purr_draw_at = {UINT32_MAX, 0};\n", inner.data);
         sb_printf(o, "%sif (purr_draw_skip(purr_w, purr_ent[purr_i], (purr_location){", inner.data);
         if (g->row_shared) sb_printf(o, "%s, (purr_c << purr_cols->shift)", g->row_shared);
         else sb_printf(o, "%du, (purr_c << %d)", a, arch_shift(g, a));
-        sb_put(o, " + purr_i})) continue;\n");
+        sb_put(o, " + purr_i}, &purr_draw_at)) continue;\n");
     }
     gen_row_columns(g, sys, a, inner.data);
     gen_row_filter(g, sys, a, inner.data, "continue");
