@@ -86,3 +86,6 @@ system MarkHeroes(mut Hero hero, query (Thing t, with Far) things, Time time)
 {
     foreach (var row in things) if (Within(row.t.at, hero.at, 3)) hero.tainted = time.tick + 1;
 }
+
+view LookThings(Thing it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+view LookFollowers(query (Follower it) all, mut Looked looked) { foreach (var row in all) { looked.rows += 1; looked.sum += Told(row.it.at); } }

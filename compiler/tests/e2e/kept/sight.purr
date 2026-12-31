@@ -50,3 +50,6 @@ system Ring(mut Post post, query (Ghost g) ghosts)
 {
     foreach (var row in ghosts) if (Math.LengthSq(row.g.at - post.at) < 4) post.rung += 1;
 }
+
+view LookGhosts(query (Ghost it) all, mut Looked looked) { foreach (var row in all) { looked.rows += 1; looked.sum += Told(row.it.at); } }
+view LookPosts(Post it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }

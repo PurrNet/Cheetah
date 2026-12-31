@@ -3686,6 +3686,9 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         if(NOT kind STREQUAL "shards") # Nearly every tick has something from another shard, and those are never kept
             add_test(NAME ${target}_finds COMMAND ${target} --broken)
         endif()
+        foreach(drawn guess late frame) # Drawn from the wrong worlds
+            add_test(NAME ${target}_finds_${drawn} COMMAND ${target} --broken-drawn ${drawn})
+        endforeach()
     endforeach()
 endforeach()
 purr_e2e_test(predict_fields) # Attribute-only input: no custom method or repair path
