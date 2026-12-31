@@ -842,7 +842,12 @@ namespace Godot
     }
 
     public class AnimatableBody3D : StaticBody3D { }
-    public class Area3D : CollisionObject3D { }
+    public class Area3D : CollisionObject3D
+    {
+        public new class PropertyName : CollisionObject3D.PropertyName { public static readonly StringName Monitoring = "monitoring"; }
+        public bool Monitoring { get; set; } = true;
+        public bool Monitorable { get; set; } = true;
+    }
 
     public class Shape3D : Resource { public float Margin { get; set; } = 0.04f; }
     public class ConvexPolygonShape3D : Shape3D { }
@@ -1027,7 +1032,12 @@ namespace Godot
     }
 
     public class AnimatableBody2D : StaticBody2D { }
-    public class Area2D : CollisionObject2D { }
+    public class Area2D : CollisionObject2D
+    {
+        public new class PropertyName : CollisionObject2D.PropertyName { public static readonly StringName Monitoring = "monitoring"; }
+        public bool Monitoring { get; set; } = true;
+        public bool Monitorable { get; set; } = true;
+    }
 
     public class CharacterBody3D : PhysicsBody3D
     {

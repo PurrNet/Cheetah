@@ -336,7 +336,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             "Position", "GlobalPosition", "Quaternion", "Rotation", "RotationDegrees", "Basis", "Scale", "GlobalRotation", "GlobalRotationDegrees", "GlobalBasis",
             "Reparent", "GetParent", "GetChildCount", "GetChild",
-            "LinearVelocity", "AngularVelocity", "Velocity", "CollisionLayer", "CollisionMask",
+            "LinearVelocity", "AngularVelocity", "Velocity", "CollisionLayer", "CollisionMask", "Monitoring",
             "QueueFree", "ApplyCentralImpulse", "ApplyImpulse", "ApplyCentralForce", "ApplyForce",
             "ApplyTorque", "ApplyTorqueImpulse", "MoveAndSlide", "IsOnFloor", "IsOnWall", "IsOnCeiling",
             "IsOnFloorOnly", "IsOnWallOnly", "IsOnCeilingOnly", "GetFloorNormal", "GetWallNormal", "GetPlatformVelocity",
@@ -463,8 +463,8 @@ namespace PurrNet.Cheetah.CSharp
             // ...and a search for the bodies, animators or agents there are, which it says is by class
             if (symbol is IMethodSymbol { TypeArguments: { Length: 1 } searched } search && ApiOf(search) == Api.FindAll && IsKeptBody(searched[0]))
                 return Wants.Nothing;
-            // `CollisionShape3D.PropertyName.Disabled`, which SetDeferred is given (Godot.Shapes), and `Node.PropertyName.ProcessMode`
-            if (symbol?.ContainingType is { Name: "PropertyName" } names && (IsGodotShape(names.ContainingType) || symbol.Name == "ProcessMode" && IsGodot(names.ContainingType)))
+            // `CollisionShape3D.PropertyName.Disabled`, which SetDeferred is given (Godot.Shapes), `Node.PropertyName.ProcessMode` and `Area3D.PropertyName.Monitoring`
+            if (symbol?.ContainingType is { Name: "PropertyName" } names && (IsGodotShape(names.ContainingType) || symbol.Name is "ProcessMode" or "Monitoring" && IsGodot(names.ContainingType)))
                 return Wants.Nothing;
             // A scene by its path is the prefab the build makes of it (Godot.Prefabs)
             if (IsGodotHost && (e.Parent is InvocationExpressionSyntax calls && calls.Expression == e ? calls : e) is var load && IsGodotLoad(load, m, out _) && IsGodotPackedScene(m.GetTypeInfo(WithCasts(load)).Type))

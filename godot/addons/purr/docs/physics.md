@@ -373,6 +373,9 @@ nobody: give the falling body the floor's layer. A body's own code reads and set
 `CollisionLayer`, `CollisionMask`, `SetCollisionLayerValue` and the others). The change is in the next step. Another
 way of setting them is refused (PGD0090).
 
+An area's `monitoring` (in C# `Monitoring`) turns its hearing off and on: `trap.monitoring = false`, or
+`set_deferred("monitoring", false)`. A body in it leaves it as it goes off, and comes into it as it goes on.
+
 ## A collider turned off
 
 A `CollisionShape3D`'s, `CollisionShape2D`'s or `CollisionPolygon2D`'s **Disabled**, read and set in simulated code: a
@@ -474,8 +477,9 @@ A `SimulatedRigidBody3D` or `SimulatedArea3D` hears touches by its signals: a fu
 another body starts touching it (or comes into the area), and one with `#@on(body_exited)` as it stops. Each runs once for
 each other body, however many collision shapes the two have, as in Godot: as the first two of them meet, and as the last
 two let go. Add `@local` for what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
-where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script is in the
-match only where a simulated field is set to it (nothing else would hear it).
+where its own mask has the body's layer, while its **Monitoring** is on. No area hears another, so **Monitorable** does
+nothing. An `Area3D` with no script is in the match only where a simulated field is set to it (nothing else would hear
+it).
 
 A `SimulatedCharacterBody3D` is kinematic. When it walks into a `StaticBody3D`, neither body
 is dynamic, so the pair produces no solid contact event. Check `is_on_wall()` after
