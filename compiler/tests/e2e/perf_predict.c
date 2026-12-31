@@ -2,7 +2,7 @@
 // units of its player (RANGE) or what is its own (OWNED), over a network. Each is played with the other player far away and
 // beside this one, who presses the same thing all along (every guess is right) and another each tick (every guess is wrong).
 //
-//     purr_perf_predict_<kind>_<mode> [units] [rounds] [frames] [latency, ms each way] [threads] [check]
+//     purr_perf_predict_<kind>_<mode> [units] [rounds] [frames] [latency, ms each way] [threads] [check] [apart]
 //
 // The cases are played in turn, `rounds` times, and the best round of each is told: what else the machine did then is in the
 // others. The mean of an update is what a game pays, and the 95th in a hundred says how even it is. `run` and `again` are ticks
@@ -12,6 +12,9 @@
 //
 // `threads`, but for 0: the client's ticks run on the machine's threads, as an engine's do. `check`, but for 0: with no clock,
 // so nothing goes by the machine's speed. Only then are the hashes the same each time, and the times are not to be read.
+//
+// `apart`: the field is this many times as wide (1). Fewer of the same units are within the range: with 2400 of PHYSICS at 1.6,
+// a tenth of them.
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -39,6 +42,7 @@ typedef struct cost {
 } cost;
 
 static bool restless;
+static float wide = 1.0f;
 
 static void sample(void *user, const uint32_t tick, void *input)
 {
@@ -66,7 +70,7 @@ static cost play(const int32_t units, const float apart, const int frames, const
     float side = 1.0f;
     while (side * side < (float)units) side += 1.0f;
     world->Field.wanted = units;
-    world->Field.side = side;
+    world->Field.side = side * wide;
     world->Field.apart = apart;
     purr_client *clients[2] = {0};
     purr_client_status from = {0};
@@ -114,7 +118,7 @@ static cost play(const int32_t units, const float apart, const int frames, const
 
 int main(const int argc, char **argv)
 {
-    static const struct { const char *kind; int32_t units; } sizes[] = {{"CROWD", 800}, {"SHOTS", 1000}, {"PHYSICS", 600}};
+    static const struct { const char *kind; int32_t units; } sizes[] = {{"CROWD", 800}, {"SHOTS", 1000}, {"PHYSICS", 600}, {"PHYSICS2D", 600}};
     int32_t units = argc > 1 ? atoi(argv[1]) : 0;
     for (uint32_t i = 0; units <= 0 && i < sizeof sizes / sizeof *sizes; i++) if (!strcmp(sizes[i].kind, KIND)) units = sizes[i].units;
     if (units <= 0) units = 10000;
@@ -122,7 +126,8 @@ int main(const int argc, char **argv)
     const double latency = (argc > 4 ? atof(argv[4]) : 40.0) * 1e-3;
     const purr_jobs *jobs = argc > 5 && atoi(argv[5]) ? purr_platform_jobs() : NULL;
     const bool check = argc > 6 && atoi(argv[6]);
-    MUST(rounds > 0 && frames > 0);
+    if (argc > 7) wide = (float)atof(argv[7]);
+    MUST(rounds > 0 && frames > 0 && wide > 0.0f);
     cost best[CASES] = {0};
     for (int r = 0; r < rounds; r++) {
         for (int k = 0; k < CASES; k++) {
