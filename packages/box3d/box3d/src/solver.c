@@ -213,10 +213,12 @@ static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* contex
 	B3_VALIDATE( block.startIndex + block.count <= context->world->solverSets.data[b3_awakeSet].bodyStates.count );
 
 	b3BodyState* states = context->states;
+	const b3Body* bodies = context->world->bodies.data;
 	float h = context->h;
 	float maxLinearSpeed = context->maxLinearVelocity;
 	float maxAngularSpeed = B3_MAX_ROTATION * context->inv_dt;
 	float maxLinearSpeedSquared = maxLinearSpeed * maxLinearSpeed;
+	float maxAngularSpeedSquared = maxAngularSpeed * maxAngularSpeed;
 
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
@@ -244,9 +246,14 @@ static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* contex
 		}
 
 		// Clamp to max angular speed
-		// Purr: only how far the body turns. The spin may have friction in it that the relax is about to take back whole
-		b3Vec3 turned = b3CapSpin( w, maxAngularSpeed, &state->flags );
-		w = b3IsValidFloat( b3Dot( w, w ) ) ? w : turned;
+		// Purr: only how far the body turns, as its spin may have friction in it that the relax is about to take back whole.
+		// With a joint its spin too: the relax fits the joint to it (../CHANGES.md)
+		b3Vec3 turned = w;
+		if ( !( b3Dot( w, w ) <= maxAngularSpeedSquared ) )
+		{
+			turned = b3CapSpin( w, maxAngularSpeed, &state->flags );
+			w = b3IsValidFloat( b3Dot( w, w ) ) && bodies[context->sims[i].bodyId].jointCount == 0 ? w : turned;
+		}
 
 		state->linearVelocity = v;
 		state->angularVelocity = w;

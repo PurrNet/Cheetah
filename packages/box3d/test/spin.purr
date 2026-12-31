@@ -1,7 +1,7 @@
 using Box3D;
 
 // Balls thrown at the ground, on a box and on a mesh, and what the hit made them spin (spin_test.c). Beside them two that spin
-// from the start, one as fast as it's told.
+// from the start, one as fast as it's told, two put down spinning, and ropes whose ends are thrown.
 scene Main { }
 
 component Ball
@@ -9,15 +9,31 @@ component Ball
     int ordinal;
     float radius;
     float3 before; // How fast it went before the last step
+    quaternion facing; // How it was turned before the last step
 }
 
 component Top { }
+
+// A ball put down as it spins, the second ten times as fast as a body can
+component Rolled
+{
+    int ordinal;
+}
+
+component Link
+{
+    Entity before; // The one it hangs from
+    float3 from; // Where on it
+    float size;
+    float thrown; // How fast the rope's end was thrown
+    float gap; // How far apart the two were before the last step
+}
 
 const float[3] RADII = [0.11, 0.2, 0.5];
 const float3[4] THROWS = [float3(28, -12, 0), float3(0, -12, 28), float3(-60, -30, 0), float3(10, -2, 0)];
 
 // Each ball has a floor of its own, so none meet
-event(EarlySpawned) Setup(with Main, mut Physics physics)
+event(EarlySpawned) Setup(with Main, mut Physics physics, Time time)
 {
     physics.sleeping = false;
     for (int i = 0; i < RADII.count * THROWS.count * 2; i++)
@@ -34,10 +50,43 @@ event(EarlySpawned) Setup(with Main, mut Physics physics)
     }
     Spawn(Body { position = float3(0, 500, 0), angularVelocity = float3(0, 400, 0), gravityScale = 0 }, Sphere, Top);
     Spawn(Body { position = float3(0, 510, 0), angularVelocity = float3(0, 400, 0), gravityScale = 0 }, Sphere, BodySettings { fastRotation = true }, Top);
+    for (int i = 0; i < 2; i++)
+    {
+        var place = float3(i * 100, 0, 100);
+        float spin = 0.25 * 3.14159265 / time.dt * (i == 0 ? 1 : 10);
+        Spawn(Body { type = BodyType.Static, position = place - float3(0, 0.5, 0) }, Box { size = float3(90, 1, 90), friction = 0.4, bounce = 0.6 });
+        Spawn(Body { position = place + float3(0, 0.11, 0), velocity = float3(0, -12, 0), angularVelocity = float3(0, 0, -spin) }, Sphere { radius = 0.11, friction = 0.4, bounce = 0.6 },
+              Rolled { ordinal = i });
+    }
+    Rope(float3(0, 0, 200), 16, 0.1, 0, 10);
+    Rope(float3(10, 0, 200), 20, 0.08, 0.8, 15);
+}
+
+// Links out to the side from a still ball, each thinner than the last if it `thins`, and the last one thrown up
+void Rope(float3 place, int count, float size, float thins, float speed)
+{
+    mut var before = Spawn(Body { type = BodyType.Static, position = place }, Sphere { radius = 0.005, sensor = true });
+    mut var from = float3(0);
+    for (int i = 0; i < count; i++)
+    {
+        var link = Spawn(Body { position = place + float3(size * (i + 0.5), 0, 0), rotation = quaternion(0, 0, -0.70710678, 0.70710678), velocity = float3(0, 1, 0.2) * (i == count - 1 ? speed : 0) },
+                         Capsule { radius = 0.03 * (1 - thins * i / count), height = size }, Link { before = before, from = from, size = size, thrown = speed });
+        Spawn(Joint { a = before, b = link, anchorA = from, anchorB = float3(0, -0.5 * size, 0) }, SphericalJoint);
+        before = link;
+        from = float3(0, 0.5 * size, 0);
+    }
 }
 
 [Before(PhysicsStages.Step)]
 system Look(Body body, mut Ball ball)
 {
     ball.before = body.velocity;
+    ball.facing = body.rotation;
+}
+
+[Before(PhysicsStages.Step)]
+system Measure(Body body, mut Link link, World world)
+{
+    var before = world.Get<Body>(link.before);
+    link.gap = Math.Length(before.position + Math.Rotate(before.rotation, link.from) - body.position - Math.Rotate(body.rotation, float3(0, -0.5 * link.size, 0)));
 }

@@ -110,10 +110,12 @@ static void b2IntegratePositionsTask( b2SolverBlock block, b2StepContext* contex
 	B2_VALIDATE( block.startIndex + block.count <= context->world->solverSets.data[b2_awakeSet].bodyStates.count );
 
 	b2BodyState* states = context->states;
+	const b2Body* bodies = context->world->bodies.data;
 	float h = context->h;
 	float maxLinearSpeed = context->maxLinearVelocity;
 	float maxAngularSpeed = B2_MAX_ROTATION * context->inv_dt;
 	float maxLinearSpeedSquared = maxLinearSpeed * maxLinearSpeed;
+	float maxAngularSpeedSquared = maxAngularSpeed * maxAngularSpeed;
 
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
@@ -138,9 +140,14 @@ static void b2IntegratePositionsTask( b2SolverBlock block, b2StepContext* contex
 		}
 
 		// Clamp to max angular speed
-		// Purr: only how far the body turns. The spin may have friction in it that the relax is about to take back whole
-		float turned = b2CapSpin( w, maxAngularSpeed, &state->flags );
-		w = b2IsValidFloat( w * w ) ? w : turned;
+		// Purr: only how far the body turns, as its spin may have friction in it that the relax is about to take back whole.
+		// With a joint its spin too: the relax fits the joint to it (../CHANGES.md)
+		float turned = w;
+		if ( !( w * w <= maxAngularSpeedSquared ) )
+		{
+			turned = b2CapSpin( w, maxAngularSpeed, &state->flags );
+			w = b2IsValidFloat( w * w ) && bodies[context->sims[i].bodyId].jointCount == 0 ? w : turned;
+		}
 
 		state->linearVelocity = v;
 		state->angularVelocity = w;
