@@ -346,3 +346,648 @@ func go() -> void:
 	b = a + b
 	a[0] = 9
 	print("sum_numbers ", b, a)
+
+### own_array_named
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	var tags: Dictionary[String, int] = {"a": 1}
+	func draw() -> int:
+		var mine := cards
+		mine.append(4)
+		return mine.pop_front() * 10 + cards.size()
+	func tag(n: int) -> int:
+		var mine := tags
+		var again := mine
+		again["b"] = n
+		return tags.size()
+var held := Box.new()
+func go() -> void:
+	print("own_array_named ", held.draw(), " ", held.tag(5), " ", held.cards.size(), held.tags.size())
+
+### an_objects_array_named
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+class Shelf:
+	var boxes: Array[Box] = [Box.new(), Box.new()]
+	func each() -> int:
+		for box in boxes:
+			var theirs := box.cards
+			theirs.append(5)
+		return boxes[0].cards.size() + boxes[1].cards.size()
+var held := Box.new()
+var shelf := Shelf.new()
+func total(box: Box) -> int:
+	return box.cards.size()
+func add(box: Box) -> void:
+	var theirs := box.cards
+	theirs.append(9)
+func go() -> void:
+	var other := held
+	add(held)
+	print("an_objects_array_named ", other.cards.size(), " ", held.cards.size(), " ", total(other), " ", shelf.each(), shelf.boxes[1].cards.size())
+
+### own_array_handed
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func fill() -> int:
+		more(cards)
+		return cards.size()
+	func more(list: Array[int]) -> void:
+		list.append(7)
+var held := Box.new()
+func go() -> void:
+	print("own_array_handed ", held.fill(), " ", held.cards.size())
+
+### own_array_named_handed
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func fill() -> int:
+		var mine := cards
+		more(mine)
+		return cards.size()
+	func more(list: Array[int]) -> void:
+		list.append(7)
+var held := Box.new()
+func go() -> void:
+	print("own_array_named_handed ", held.fill(), " ", held.cards.size())
+
+### own_array_handed_on
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func fill() -> int:
+		through(cards)
+		return cards.size()
+	func through(list: Array[int]) -> void:
+		more(list)
+	func more(list: Array[int]) -> void:
+		list.append(7)
+var held := Box.new()
+func go() -> void:
+	print("own_array_handed_on ", held.fill(), " ", held.cards.size())
+
+### its_array_handed_it
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func more(list: Array[int]) -> void:
+		list.append(7)
+var held := Box.new()
+func go() -> void:
+	held.more(held.cards)
+	print("its_array_handed_it ", held.cards.size())
+
+### anothers_array_handed_it
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func more(list: Array[int]) -> void:
+		list.append(7)
+	func give(other: Box) -> void:
+		more(other.cards)
+var held := Box.new()
+var spare := Box.new()
+func go() -> void:
+	held.more(spare.cards)
+	held.give(spare)
+	print("anothers_array_handed_it ", held.cards.size(), spare.cards.size())
+
+### by_a_static_function
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	static func more(list: Array[int]) -> void:
+		list.append(7)
+	func fill() -> void:
+		more(cards)
+var held := Box.new()
+func go() -> void:
+	held.fill()
+	Box.more(held.cards)
+	print("by_a_static_function ", held.cards.size())
+
+### handed_and_read
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func fill() -> int:
+		return more(cards)
+	func more(list: Array[int]) -> int:
+		list.append(7)
+		return cards.size() * 10 + list.size()
+var held := Box.new()
+func go() -> void:
+	print("handed_and_read ", held.fill(), " ", held.cards.size())
+
+### filled_as_made
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func _init() -> void:
+		more(cards)
+		var mine := cards
+		mine.append(8)
+	func more(list: Array[int]) -> void:
+		list.append(7)
+func go() -> void:
+	var held := Box.new()
+	print("filled_as_made ", held.cards.size())
+
+### a_dictionary_handed
+class Box:
+	var tags: Dictionary[String, int] = {"a": 1}
+	func fill() -> void:
+		more(tags, 5)
+	func more(list: Dictionary[String, int], n: int) -> void:
+		list["b"] = n
+var held := Box.new()
+func go() -> void:
+	held.fill()
+	print("a_dictionary_handed ", held.tags.size())
+
+### anothers_in_an_array
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	var count := 0
+	func top_up(list: Array[int]) -> void:
+		list.append(7)
+		count += 1
+var boxes: Array[Box] = [Box.new(), Box.new()]
+func go() -> void:
+	boxes[0].top_up(boxes[1].cards)
+	for box in boxes:
+		box.top_up(box.cards)
+	print("anothers_in_an_array ", boxes[0].cards.size(), boxes[1].cards.size(), " ", boxes[0].count, boxes[1].count)
+
+### named_as_the_field
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func put_in(cards: Array[int]) -> void:
+		cards.append(7)
+	func put_own() -> int:
+		put_in(cards)
+		return cards.size()
+var held := Box.new()
+var boxes: Array[Box] = [Box.new(), Box.new()]
+func go() -> void:
+	held.put_in(held.cards)
+	boxes[1].put_in(boxes[1].cards)
+	boxes[0].put_in(boxes[1].cards)
+	print("named_as_the_field ", held.put_own(), " ", held.cards.size(), boxes[0].cards.size(), boxes[1].cards.size())
+
+### a_box_and_its_array
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+var held := Box.new()
+func put_and_count(b: Box, to: Array[int]) -> int:
+	to.append(1)
+	return b.cards.size()
+func by_another(b: Box, to: Array[int]) -> int:
+	return put_and_count(b, to) * 10 + b.cards.size()
+func go() -> void:
+	print("a_box_and_its_array ", by_another(held, held.cards), " ", held.cards.size())
+
+### read_before_and_after
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func longer(list: Array[int]) -> int:
+		list.append(7)
+		return list.size()
+	func then_read() -> int:
+		return longer(cards) * 10 + cards.size()
+	func first_read() -> int:
+		return cards.size() + longer(cards) * 10
+var held := Box.new()
+func go() -> void:
+	print("read_before_and_after ", held.then_read(), " ", held.first_read(), " ", held.cards.size())
+
+### dropped_deeper_down
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func drop_one() -> void:
+		cards.pop_back()
+	func how_many_left(list: Array[int]) -> int:
+		drop_one()
+		return list.size()
+	func ask_itself() -> int:
+		return how_many_left(cards)
+var held := Box.new()
+func go() -> void:
+	print("dropped_deeper_down ", held.ask_itself(), " ", held.how_many_left(held.cards), " ", held.cards.size())
+
+### one_of_many_grows
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func grow_and_ask(list: Array[int]) -> int:
+		cards.append(7)
+		return list.size()
+var boxes: Array[Box] = [Box.new(), Box.new()]
+func go() -> void:
+	print("one_of_many_grows ", boxes[0].grow_and_ask(boxes[0].cards), " ", boxes[0].cards.size(), boxes[1].cards.size())
+
+### two_arrays_swapped
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	var spare: Array[int] = [5]
+	func swap_last(a: Array[int], b: Array[int]) -> void:
+		var one: int = a.pop_back()
+		a.append(b.pop_back())
+		b.append(one)
+		b.append(cards.size())
+	func swap_own() -> int:
+		swap_last(cards, spare)
+		swap_last(spare, cards)
+		return cards.size() * 10 + spare.size()
+var held := Box.new()
+func go() -> void:
+	print("two_arrays_swapped ", held.swap_own(), " ", held.cards[2], held.spare[0])
+
+### given_to_another
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func give_one(to: Box, list: Array[int]) -> int:
+		to.cards.append(cards.pop_back())
+		return list.size()
+var a := Box.new()
+var b := Box.new()
+func go() -> void:
+	print("given_to_another ", a.give_one(b, a.cards), " ", a.give_one(b, b.cards), " ", a.cards.size(), b.cards.size())
+
+### rows_and_totals
+class Table:
+	var rows: Array[int] = [1, 2]
+	var totals: Array[int] = []
+	func add_total(of: Array[int], into: Array[int]) -> void:
+		var sum := 0
+		for one in of:
+			sum += one
+		into.append(sum)
+	func add_all() -> int:
+		add_total(rows, totals)
+		add_total(rows, rows)
+		add_total(totals, rows)
+		return rows.size() * 100 + rows[-1] * 10 + totals.size()
+var table := Table.new()
+func go() -> void:
+	print("rows_and_totals ", table.add_all(), " ", table.rows, table.totals)
+
+### packed_ones_named
+class Box:
+	var cards := PackedInt32Array([3, 1, 2])
+	var spots: PackedVector2Array = PackedVector2Array([Vector2(1, 2)])
+	func put_packed() -> int:
+		var mine := cards
+		mine.append(4)
+		mine[0] = 8
+		spots.append(Vector2(3, 4))
+		return cards.size() * 100 + cards[0] * 10 + spots.size()
+var held := Box.new()
+func go() -> void:
+	held.cards.append(1)
+	print("packed_ones_named ", held.put_packed(), " ", held.cards.size(), held.spots.size())
+
+### set_anew_from_itself
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func double_from(from: Array[int]) -> void:
+		cards = []
+		for c in from:
+			cards.append(c * 2)
+	func double_own() -> int:
+		double_from(cards)
+		return cards.size() * 100 + cards[0] * 10 + cards[2]
+	static func double_in(b: Box, from: Array[int]) -> void:
+		b.cards = []
+		for c in from:
+			b.cards.append(c * 2)
+var held := Box.new()
+func double_held(from: Array[int]) -> void:
+	held.cards = []
+	for c in from:
+		held.cards.append(c * 2)
+func go() -> void:
+	print("set_anew_from_itself ", held.double_own())
+	double_held(held.cards)
+	Box.double_in(held, held.cards)
+	print("set_anew_from_itself ", held.cards)
+
+### taken_from_another
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func take_last_of(other: Array[int]) -> void:
+		cards.append(other.pop_back())
+var boxes: Array[Box] = [Box.new(), Box.new()]
+func go() -> void:
+	boxes[0].take_last_of(boxes[1].cards)
+	print("taken_from_another ", boxes[0].cards.size(), boxes[1].cards.size())
+
+### one_that_may_be_null
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func only_the_list(list: Array[int]) -> void:
+		list.append(7)
+var held: Box = null
+func go() -> void:
+	held = Box.new()
+	if held != null:
+		held.only_the_list(held.cards)
+	print("one_that_may_be_null ", held.cards.size())
+
+### each_box_its_own
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	var count := 0
+	func own_more(list: Array[int]) -> void:
+		list.append(7)
+		count += list.size() + cards.size()
+var boxes: Array[Box] = [Box.new(), Box.new()]
+func go() -> void:
+	for box in boxes:
+		box.own_more(box.cards)
+	for i in boxes.size():
+		boxes[i].own_more(boxes[i].cards)
+	print("each_box_its_own ", boxes[0].cards, boxes[0].count, boxes[1].cards, boxes[1].count)
+
+### a_box_that_reads
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func stock_more(list: Array[int]) -> int:
+		list.append(7)
+		return cards.size()
+	func stock_own() -> int:
+		return stock_more(cards)
+var stock: Array[int] = []
+var held := Box.new()
+func stock_by(b: Box) -> int:
+	return b.stock_more(stock)
+func go() -> void:
+	var made := Box.new()
+	print("a_box_that_reads ", made.stock_more(stock), stock, stock_by(held), stock)
+
+### a_deck_that_is_read
+class Deck:
+	var cards: Array[int] = [5, 3, 9]
+	func fill_up(list: Array[int]) -> void:
+		while list.size() < cards.size():
+			list.append(0)
+	func fill_own() -> void:
+		fill_up(cards)
+var deck := Deck.new()
+var hand: Array[int] = [4]
+func ready_up(d: Deck) -> void:
+	d.fill_up(hand)
+func go() -> void:
+	ready_up(deck)
+	deck.fill_own()
+	print("a_deck_that_is_read ", hand, deck.cards)
+
+### by_two_numbers: refused PGD0125
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func take_by_numbers(other: Array[int]) -> void:
+		cards.append(other.pop_back())
+var boxes: Array[Box] = [Box.new(), Box.new()]
+func go() -> void:
+	for i in 2:
+		for j in 2:
+			boxes[i].take_by_numbers(boxes[j].cards)
+	print("by_two_numbers ", boxes[0].cards, boxes[1].cards)
+
+### by_two_keys: refused PGD0125
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func take_keyed(other: Array[int]) -> void:
+		cards.append(other.pop_back())
+var by: Dictionary[String, Box] = {}
+func go() -> void:
+	by["a"] = Box.new()
+	by["b"] = Box.new()
+	for one in ["a", "b"]:
+		for two in ["a", "b"]:
+			by[one].take_keyed(by[two].cards)
+	print("by_two_keys ", by["a"].cards, by["b"].cards)
+
+### one_of_them_and_the_first: refused PGD0125
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func take_firsts(other: Array[int]) -> void:
+		cards.append(other.pop_back())
+var boxes: Array[Box] = [Box.new(), Box.new()]
+func go() -> void:
+	for box in boxes:
+		box.take_firsts(boxes[0].cards)
+	print("one_of_them_and_the_first ", boxes[0].cards, boxes[1].cards)
+
+### a_shelf_and_one_of_its_boxes: refused PGD0125
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+class Shelf:
+	var boxes: Array[Box] = [Box.new(), Box.new()]
+	func give_first(list: Array[int]) -> void:
+		boxes[0].cards.append(list.pop_back())
+var shelf := Shelf.new()
+func go() -> void:
+	shelf.give_first(shelf.boxes[1].cards)
+	shelf.give_first(shelf.boxes[0].cards)
+	print("a_shelf_and_one_of_its_boxes ", shelf.boxes[0].cards, shelf.boxes[1].cards)
+
+### whose_box_is_taken_out: refused PGD0125
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+class Shelf:
+	var boxes: Array[Box] = [Box.new(), Box.new()]
+	func drop_first(list: Array[int]) -> int:
+		boxes.remove_at(0)
+		list.append(1)
+		return list.size()
+var shelf := Shelf.new()
+func go() -> void:
+	print("whose_box_is_taken_out ", shelf.drop_first(shelf.boxes[0].cards), " ", shelf.boxes.size(), shelf.boxes[0].cards)
+
+### whose_box_is_taken_out_by_its_key: refused PGD0125
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+class Shelf:
+	var by: Dictionary[int, Box] = {}
+	func drop_keyed(k: int, list: Array[int]) -> int:
+		by.erase(k)
+		list.append(1)
+		return list.size()
+var shelf := Shelf.new()
+func go() -> void:
+	shelf.by[1] = Box.new()
+	shelf.by[2] = Box.new()
+	print("whose_box_is_taken_out_by_its_key ", shelf.drop_keyed(1, shelf.by[1].cards), " ", shelf.by.size(), shelf.by[2].cards)
+
+### whose_box_is_a_new_one: refused PGD0125
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+class Shelf:
+	var box := Box.new()
+	func renew_box(list: Array[int]) -> int:
+		box = Box.new()
+		list.append(1)
+		return box.cards.size() * 10 + list.size()
+var shelf := Shelf.new()
+func go() -> void:
+	print("whose_box_is_a_new_one ", shelf.renew_box(shelf.box.cards), " ", shelf.box.cards.size())
+
+### whose_boxes_change_places: refused PGD0125
+class Box:
+	var id := 0
+	var cards: Array[int] = [3, 1, 2]
+class Shelf:
+	var boxes: Array[Box] = [Box.new(), Box.new()]
+	func turn_about(list: Array[int]) -> void:
+		boxes.reverse()
+		list.append(1)
+var shelf := Shelf.new()
+func go() -> void:
+	shelf.boxes[0].id = 1
+	shelf.boxes[1].id = 2
+	shelf.turn_about(shelf.boxes[0].cards)
+	print("whose_boxes_change_places ", shelf.boxes[0].id, shelf.boxes[0].cards, shelf.boxes[1].id, shelf.boxes[1].cards)
+
+### handed_with_its_shelf: refused PGD0125
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+class Shelf:
+	var boxes: Array[Box] = [Box.new(), Box.new()]
+var shelf := Shelf.new()
+func drop_from(s: Shelf, list: Array[int]) -> void:
+	s.boxes.remove_at(0)
+	list.append(1)
+func go() -> void:
+	drop_from(shelf, shelf.boxes[0].cards)
+	print("handed_with_its_shelf ", shelf.boxes.size(), shelf.boxes[0].cards)
+
+### a_name_that_turns_to_another: refused PGD0125
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func longest_of(list: Array[int], other: Array[int]) -> int:
+		cards.append(1)
+		if other.size() > list.size():
+			list = other
+		return list.size()
+	func own_longest() -> int:
+		return longest_of(cards, [1, 2])
+var held := Box.new()
+func go() -> void:
+	print("a_name_that_turns_to_another ", held.own_longest(), held.cards)
+
+### one_changes_and_one_is_read: refused PGD0125
+class Box:
+	var a: Array[int] = [1, 2, 3]
+	var b: Array[int] = [5]
+	func note_size(x: Array[int], y: Array[int]) -> void:
+		b.append(9)
+		x.append(y.size())
+	func note_own() -> void:
+		note_size(a, b)
+var boxes: Array[Box] = [Box.new(), Box.new()]
+func go() -> void:
+	for i in 1:
+		boxes[i].note_size(boxes[boxes[i].b.size() - 1].a, boxes[1].b)
+	print("one_changes_and_one_is_read ", boxes[0].a, boxes[0].b, boxes[1].a, boxes[1].b)
+
+### rows_with_their_own_cells: refused PGD0125
+class Cell:
+	var marks: Array[int] = [1]
+class Row:
+	var cells: Array[Cell] = [Cell.new(), Cell.new()]
+	var sum := 0
+	func mark_cell(list: Array[int], n: int) -> void:
+		list.append(n)
+		sum += n
+class Board:
+	var rows: Array[Row] = [Row.new(), Row.new()]
+	func mark_all() -> void:
+		for r in rows:
+			for c in r.cells:
+				r.mark_cell(c.marks, 2)
+var board := Board.new()
+func go() -> void:
+	board.mark_all()
+	print("rows_with_their_own_cells ", board.rows[0].cells[0].marks, board.rows[1].sum)
+
+### a_row_and_its_cell_by_number: refused PGD0125
+class Cell:
+	var marks: Array[int] = [1]
+class Row:
+	var cells: Array[Cell] = [Cell.new(), Cell.new()]
+	var sum := 0
+	func mark_one(list: Array[int], n: int) -> void:
+		list.append(n)
+		sum += n
+var rows: Array[Row] = [Row.new()]
+func go() -> void:
+	rows[0].mark_one(rows[0].cells[0].marks, 9)
+	print("a_row_and_its_cell_by_number ", rows[0].cells[0].marks, rows[0].sum)
+
+### an_array_handed_twice
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	var spare: Array[int] = [5, 6]
+	func pour_into(list: Array[int], other: Array[int]) -> int:
+		list.append(9)
+		cards.append(67)
+		return other.size()
+	func pour_own() -> int:
+		return pour_into(spare, spare)
+var held := Box.new()
+func go() -> void:
+	print("an_array_handed_twice ", held.pour_own(), held.pour_into(held.spare, held.spare), held.pour_into(held.cards, held.spare), held.cards, held.spare)
+
+### an_elements_array_handed_twice
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func add_to_first(list: Array[int], other: Array[int]) -> int:
+		list.append(9)
+		return other.size()
+var boxes: Array[Box] = [Box.new(), Box.new()]
+func add_to_both(list: Array[int], other: Array[int]) -> int:
+	list.append(9)
+	other.append(8)
+	return other.size() * 10 + list.size()
+func add_to_last(list: Array[int], other: Array[int]) -> int:
+	other.push_front(7)
+	return list[0] + list.size()
+func go() -> void:
+	for i in 2:
+		print("an_elements_array_handed_twice ", boxes[i].add_to_first(boxes[i].cards, boxes[i].cards), add_to_both(boxes[1].cards, boxes[1].cards), add_to_last(boxes[i].cards, boxes[i].cards), boxes[i].cards)
+
+### a_name_for_a_boxs_array
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+class Shelf:
+	var boxes: Array[Box] = [Box.new(), Box.new()]
+	var spare: Array[int] = [1]
+	func fill_first(list: Array[int]) -> int:
+		var first := boxes[0].cards
+		first.append(63)
+		return list.size() + boxes[0].cards.size()
+var shelf := Shelf.new()
+func go() -> void:
+	print("a_name_for_a_boxs_array ", shelf.fill_first(shelf.spare), shelf.fill_first(shelf.boxes[1].cards), shelf.fill_first([1, 2, 3]), shelf.boxes[0].cards)
+
+### a_name_for_the_array_it_is_handed: refused PGD0124
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+class Shelf:
+	var boxes: Array[Box] = [Box.new(), Box.new()]
+	func fill_one(at: int, list: Array[int]) -> int:
+		var one := boxes[at].cards
+		one.append(63)
+		return list.size()
+var shelf := Shelf.new()
+func go() -> void:
+	print("a_name_for_the_array_it_is_handed ", shelf.fill_one(0, shelf.boxes[0].cards), shelf.fill_one(1, shelf.boxes[0].cards))
+
+### a_name_for_what_it_is_handed_of_a_box: refused PGD0125
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+class Shelf:
+	var boxes: Array[Box] = [Box.new(), Box.new()]
+	var total := 0
+	func top_up_and_count(list: Array[int]) -> int:
+		var it := list
+		it.append(89)
+		total += boxes[1].cards.size()
+		return list.size() + total
+var shelf := Shelf.new()
+func go() -> void:
+	print("a_name_for_what_it_is_handed_of_a_box ", shelf.top_up_and_count(shelf.boxes[1].cards), shelf.boxes[1].cards)

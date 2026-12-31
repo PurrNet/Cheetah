@@ -5667,7 +5667,8 @@ func _call(e: Dictionary) -> Array:
 		r = [_kept_ahead(e, r[0], r[1], "gave"), r[1]]
 	backs.reverse()
 	for taken in backs:
-		_ahead.append({"text": taken.back, "line": e.line})
+		if taken.back != "":
+			_ahead.append({"text": taken.back, "line": e.line})
 	_put += 1
 	return r
 
@@ -7363,9 +7364,13 @@ func _other_call(e: Dictionary, o: String, other: String, name: String, texts: P
 				adj_texts[ai] = _as_player_id(call_args[ai])
 			else:
 				adj_texts[ai] = _kept_as([adj_texts[ai], call_args[ai][1]], p_ctx)
-	for ai in lower.written_params(cls, found.name):
-		if ai < e.args.size():
-			adj_texts[ai] = _handed_itself(e.args[ai], lower.param_ctx_type(cls, found.name, ai, found.params[ai].type), found, call_args[ai])[0]
+	var written: Dictionary = lower.written_params(cls, found.name)
+	var parts := _parts(e, written)
+	for ai in written:
+		if ai < e.args.size() and not parts.has(ai):
+			adj_texts[ai] = _handed_over(e, ai, found, cls, parts, call_args[ai])[0]
+	for ai in parts:
+		adj_texts[ai] = _part(e, parts[ai], [adj_texts[parts[ai].object], call_args[parts[ai].object][1]])[0]
 	adj_texts.append_array(PackedStringArray(_defaults(e, found, cls)))
 	return _for_node(o, other, name, variants, adj_texts)
 
@@ -7477,10 +7482,11 @@ func _backs_so_far() -> Array:
 func _given(e: Dictionary, f: Dictionary, cls: String) -> Array:
 	var texts := []
 	PurrLowerAliases.handed(self, e, f.name)
-	PurrLowerAliases.seen_twice(self, e, f)
 	var written: Dictionary = {} if lower.is_worker(f, cls) else lower.written_params(cls, f.name)
+	var parts := _parts(e, written)
+	PurrLowerAliases.seen_twice(self, e, f, cls, parts)
 	var one := func(ai: int) -> Array:
-		return _handed_itself(e.args[ai], lower.param_ctx_type(cls, f.name, ai, f.params[ai].type), f) if written.has(ai) else expr(e.args[ai])
+		return ["", ""] if parts.has(ai) else _handed_over(e, ai, f, cls, parts) if written.has(ai) else expr(e.args[ai])
 	var given: Array
 	if e.has("on") and e.args.size() > 1 and (_runs_code(e.args[0]) or _changed_by(e.args[0], e.args.slice(1))):   # what a data class's function is called on: last in Godot
 		var rest: Array = e.args.slice(1)
@@ -7491,6 +7497,8 @@ func _given(e: Dictionary, f: Dictionary, cls: String) -> Array:
 		given = [one.call(0)] + rest
 	else:
 		given = _in_turn(e.args, one, written)
+	for ai in parts:
+		given[ai] = _part(e, parts[ai], given[parts[ai].object])
 	if not _put_backs.back().is_empty():   # (what calls the game's functions may change what is taken out: it runs before that, after what's read before it)
 		for ai in e.args.size():
 			if written.has(ai) or given[ai][0] == "" or given[ai][0].is_valid_identifier():
@@ -7531,6 +7539,37 @@ func _defaults(e: Dictionary, f: Dictionary, cls: String) -> Array:
 			text = _kept_ahead(e, text, p_ctx, "default_%d" % ai)
 		texts.append(text)
 	return texts
+
+
+# The arrays a call hands that are one of an object's it hands too, `box.more(box.cards)`, or one it hands before, `two(cards,
+# cards)`, where both are handed themselves: {its number: as PurrLowerData._part_of has it}. The two are taken out as one, where
+# they're in an array
+func _parts(e: Dictionary, written: Dictionary) -> Dictionary:
+	var out := {}
+	for part: Dictionary in e.get("parts", []):
+		if written.has(part.array) and written.has(part.object) and not out.has(part.array):
+			out[part.array] = part
+	return out
+
+
+# ...such an array, of what the object or the first one came to
+func _part(e: Dictionary, part: Dictionary, whole: Array) -> Array:
+	if whole[0] == "":
+		return ["", ""]
+	var place := _raw(e.args[part.array], whole[0], whole[1])
+	for name: String in part.fields:
+		place = {"k": "attr", "obj": place, "name": name, "line": place.line, "col": place.col}
+	return expr(place, true)
+
+
+# The argument `ai` handed itself. What was taken out for it isn't put back where the function changes it only by another name
+# it has for it: that has the changes then
+func _handed_over(e: Dictionary, ai: int, f: Dictionary, cls: String, parts: Dictionary, given := []) -> Array:
+	var before: int = _put_backs.back().size()
+	var r := _handed_itself(e.args[ai], lower.param_ctx_type(cls, f.name, ai, f.params[ai].type), f, given)
+	if _put_backs.back().size() > before and lower.shares(cls, f.name, ai, true) and not parts.values().any(func(part: Dictionary) -> bool: return part.object == ai):
+		_put_backs.back().back().back = ""
+	return r
 
 
 # An array, a dictionary or a mesh handed to a function that changes it: the place itself, or a local of what was

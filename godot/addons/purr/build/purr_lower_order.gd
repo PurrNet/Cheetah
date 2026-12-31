@@ -118,10 +118,11 @@ func of(fn: String) -> Dictionary:
 	return out
 
 
-## Whether `f` sets the field `name` to another array before it changes what it holds
-func sets_first(f: Dictionary, name: String) -> bool:
+## Whether `f` sets the field `name` to another array before it changes what it holds. `place`: how it writes the field of
+## an object, `held.cards`
+func sets_first(f: Dictionary, name: String, place := "") -> bool:
 	for s in f.body:
-		if s.k == "assign" and s.op == "=" and own_name(s.target) == name:
+		if s.k == "assign" and s.op == "=" and (own_name(s.target) == name or place != "" and text(PurrLowerLists.written(s.target)).trim_prefix("self.") == place):
 			return true
 		if changed_in([s], f.name).get(name, 0) & EDITED != 0:
 			return false

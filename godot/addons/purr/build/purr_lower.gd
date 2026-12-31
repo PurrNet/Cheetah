@@ -248,6 +248,7 @@ var nobody: PurrLowerNobody   # the number each place that holds a player has fo
 var _written := {}       # "<first class of the chain>.<fn>": {i: true}, the parameters it changes in place (_find_written)
 var _written_names := {} # the same by the function's name alone
 var _shared_names := {}  # ...and those it is handed where they are because it changes the caller's by another name
+var _shared := {}        # "<class>.<function>", as in _written: those, and whether that's the only reason
 var _player_types := {}    # "<kind>:<scope>": promoted ctx type holding PlayerID (field, static, local, param, ret, signal, view_call)
 var _match_result := {}    # `#@match_result`: {file, line, names: [[class, name, line, col]]}
 var statics_set := {}      # "<class>.<name>": a static variable simulated code sets or changes
@@ -1765,6 +1766,13 @@ func written_params(cls: String, fn: String) -> Dictionary:
 	return _written.get(_written_key(cls, fn), {})
 
 
+## Whether a parameter is handed where it is because the function changes that by another name too. `only`: it does nothing to
+## it by the parameter's own
+func shares(cls: String, fn: String, i: int, only := false) -> bool:
+	var its: Dictionary = _shared.get(_written_key(cls, fn), {})
+	return its.has(i) and (not only or its[i])
+
+
 ## The same by the function's name alone, whichever class's it is
 func written_by_name(fn: String) -> Dictionary:
 	return _written_names.get(fn, {})
@@ -1804,6 +1812,7 @@ func _find_written(classes: Array) -> void:
 # Godot the parameter and the field are one array, so it's handed over where it is, as one the function changes is
 func _find_shared(classes: Array) -> void:
 	_shared_names = {}
+	_shared = {}
 	for c in classes:
 		for f in c.funcs:
 			if f.read:
@@ -1814,6 +1823,13 @@ func _find_shared(classes: Array) -> void:
 						if of != "":
 							other_names[pair[0].name] = other_names.get(of, of)
 				_share_in(f.body, classes, other_names)
+	var twice := data.found_twice()   # (`more(cards)` of a data class: what it's handed, and its object's own)
+	for one: Dictionary in twice:
+		if one.changes and _set_at(one.f.body, one.f.params[one.param].name) < 0 and not order.sets_first(one.f, one.field, one.place):
+			_hand_over(one.cls, one.f.name, one.param)
+	for one: Dictionary in twice:   # (what it does to the parameter, it finds in the object too)
+		if one.reads and one.object >= 0 and written_params(one.cls, one.f.name).has(one.param):
+			_hand_over(one.cls, one.f.name, one.object)
 
 
 func _share_in(node, classes: Array, other_names: Dictionary) -> void:
@@ -1847,9 +1863,17 @@ func _share(classes: Array, fn: String, pi: int, name: String, twice: bool) -> v
 				continue
 			if not twice and order.sets_first(f, name):   # the parameter is the old array by then, and only it is
 				continue
-			var key := _written_key(c.name, fn)
-			_written[key] = _written.get(key, {}).merged({pi: true})
-			_shared_names[fn] = _shared_names.get(fn, {}).merged({pi: true})
+			_hand_over(c.name, fn, pi)
+
+
+# The function is handed its parameter `pi` where that is
+func _hand_over(cls: String, fn: String, pi: int) -> void:
+	var key := _written_key(cls, fn)
+	if _shared.get(key, {}).has(pi):
+		return
+	_shared[key] = _shared.get(key, {}).merged({pi: not _written.get(key, {}).has(pi)})
+	_shared_names[fn] = _shared_names.get(fn, {}).merged({pi: true})
+	_written[key] = _written.get(key, {}).merged({pi: true})
 
 
 # The first line that changes what `name` holds in place, -1 for none
@@ -1862,14 +1886,15 @@ func _written_at(node, name: String) -> int:
 	return at
 
 
-# The locals given an array another name holds, `var mine := list`: the same one
+# The locals given an array another name holds, `var mine := list`: the same one. Or one of its object's, `var theirs :=
+# box.cards` (`steady` is PurrLowerData's)
 func _named_again(node, name: String) -> Array:
 	var out := []
 	for pair in _ctx_script._all_stmts(node):
 		var s: Dictionary = pair[0]
 		if s.k == "var" and s.value != null and not out.has(s.name):
 			var from := PurrLowerLists.written(s.value)
-			if from.k == "name" and (from.id == name or out.has(from.id)):
+			if from.k == "name" and (from.id == name or out.has(from.id)) or s.has("steady") and _place_root(from) == name:
 				out.append(s.name)
 	return out
 

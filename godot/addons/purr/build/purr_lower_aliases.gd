@@ -152,7 +152,7 @@ static func _apart(ctx: PurrLowerCtx, at: Dictionary, target: Dictionary, value:
 
 ## What a call hands `f`, a function of this node's: `take(hand)`, where `take` sets `hand` to another array, or gives it to
 ## `last` and changes that, and then uses its parameter, which has the one `hand` was
-static func seen_twice(ctx: PurrLowerCtx, e: Dictionary, f: Dictionary) -> void:
+static func seen_twice(ctx: PurrLowerCtx, e: Dictionary, f: Dictionary, cls: String, parts: Dictionary) -> void:
 	for i in mini(e.args.size(), f.params.size()):
 		var fields := _fields(ctx, _held_by(ctx, e.args[i]))
 		if fields.is_empty() or not PurrLower.by_reference(_type_of(ctx, e.args[i])):
@@ -162,16 +162,17 @@ static func seen_twice(ctx: PurrLowerCtx, e: Dictionary, f: Dictionary) -> void:
 		var kept := order.handed_in(f.body, fields, f.name, {name: true}).keys()
 		var changes := order.changed_in(f.body, f.name)
 		var edits: bool = changes.get(name, 0) & EDITED != 0
-		var place := PurrLowerOrder.text(PurrLowerLists.written(e.args[i]))
-		# (an array of an array's object is taken out for the call, and put back after it)
-		if edits and PurrLowerCtx._in_element(ctx._named_place(e.args[i])) and (order.seen_after(f.body, [name], fields, f.name) or order.seen_after(f.body, fields, [name], f.name)):
+		var place := RegEx.create_from_string("\\w+__at\\d+(_\\d+)?").sub(PurrLowerOrder.text(PurrLowerLists.written(e.args[i])).trim_prefix("self__."), "...", true)
+		var called: String = f.get("shown", f.name)
+		# (an array of an array's object is taken out for the call, and put back after it: with that, where the call has both)
+		if edits and parts.get(i, {}).get("fields", []).is_empty() and PurrLowerCtx._in_element(ctx._named_place(e.args[i])) and (order.seen_after(f.body, [name], fields, f.name) or order.seen_after(f.body, fields, [name], f.name)):
 			ctx.err(e.args[i], "PGD0124", "`%s` changes `%s` by its parameter `%s`, and uses `%s` where it is kept too, which in the match has the changes only once `%s` is over. Use one of the two in `%s`." % [
-				f.name, place, name, fields[0], f.name, f.name])
+				called, place, name, fields[0], called, called])
 			continue
-		if not order.seen_after(f.body, kept, [name], f.name) and not (edits and order.seen_after(f.body, fields, [name], f.name, SET)):
+		if not order.seen_after(f.body, kept, [name], f.name) and not ((edits or ctx.lower.shares(cls, f.name, i)) and order.seen_after(f.body, fields, [name], f.name, SET)):
 			continue
 		ctx.err(e.args[i], "PGD0124", "`%s` moves the array of `%s` as it runs, and then uses `%s`, which has that array in Godot and not in the match. Use `%s` before that, or hand it a copy: `%s.duplicate()`." % [
-			f.name, place, name, name, place])
+			called, place, name, name, place])
 
 
 ## A call that changes the array another call gives, `get_tags().append(3)`: the match would change a copy
@@ -188,7 +189,7 @@ static func changes_given(ctx: PurrLowerCtx, e: Dictionary, on: Dictionary, name
 
 
 static func _one(ctx: PurrLowerCtx, at: Dictionary, name: String, value: Dictionary) -> void:
-	var of := PurrLowerOrder.text(PurrLowerLists.written(value))
+	var of := PurrLowerOrder.text(PurrLowerLists.written(value)).trim_prefix("self__.")
 	var named: bool = not "..." in of and not " " in of
 	var what := "dictionary" if _type_of(ctx, value).begins_with("Dictionary") else "array"
 	ctx.err(at, "PGD0124", "%s and %s would be one %s in Godot, where a change to either is seen in both, and the match keeps two. Use one name for it, or take a copy%s." % [

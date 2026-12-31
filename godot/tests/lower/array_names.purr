@@ -4,12 +4,20 @@ scene Main { }
 component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
 component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
+struct ArrayNames_Box
+{
+    List<int> cards = [3, 1, 2];
+    int count = 0;
+}
+
 component ArrayNames
 {
     List<int> hand = [3, 1, 2];
     List<int> last;
     Map<int, int> scores;
     int total = 0;
+    ArrayNames_Box held = ArrayNames_Box { };
+    List<ArrayNames_Box> boxes = [ArrayNames_Box { }, ArrayNames_Box { }];
 }
 
 [Tick]
@@ -32,6 +40,11 @@ system ArrayNames__tick(mut ArrayNames arrayNames)
             arrayNames.last.Add(arrayNames.total);
         }
     }
+    int before__29_16 = ArrayNames_Box__top_up_own(arrayNames.held);
+    mut ArrayNames_Box out__29_36_0 = arrayNames.boxes[0];
+    mut int gave__29_40 = ArrayNames_Box__top_up(out__29_36_0, out__29_36_0.cards);
+    arrayNames.boxes[0] = out__29_36_0;
+    arrayNames.total += before__29_16 + gave__29_40;
 }
 
 void ArrayNames_grow(mut List<int> cards)
@@ -46,6 +59,19 @@ void ArrayNames_drain(mut List<int> cards, int down_to) given (mut ArrayNames ar
     {
         Godot.PopBack_int(arrayNames.last);
     }
+}
+
+int ArrayNames_Box__top_up(mut ArrayNames_Box self__, mut List<int> list)
+{
+    list.Add(7);
+    self__.count += 1;
+    return list.count;
+}
+
+int ArrayNames_Box__top_up_own(mut ArrayNames_Box self__)
+{
+    self__.cards.Add(8);
+    return ArrayNames_Box__top_up(self__, self__.cards) + self__.cards.count;
 }
 
 event(EarlySpawned) FillMain(with Main)
