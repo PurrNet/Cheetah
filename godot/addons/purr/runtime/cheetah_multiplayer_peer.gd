@@ -1,5 +1,5 @@
-## Runs Godot's own multiplayer (`@rpc`, MultiplayerSpawner, MultiplayerSynchronizer) between the players of a match, for
-## what isn't part of it: a chat, a lobby, a menu.
+## Runs the code a game has for Godot's own multiplayer (`@rpc`, MultiplayerSpawner, MultiplayerSynchronizer) between the
+## players of a match: set it where the game set an ENetMultiplayerPeer. In new code, send commands and packets.
 ##
 ##   func _ready() -> void:
 ##       multiplayer.multiplayer_peer = CheetahMultiplayerPeer.new()
@@ -31,6 +31,8 @@ const SILENT_AFTER := 5.0     # ...and until who said something once is gone
 const BEHIND := 1000          # Pieces that wait for a player when the log says so
 const STATE_HEAD := 12
 const STATE_EACH := 14
+const LOOSE_HEAD := 8
+const LATE := 0.1             # Seconds an unreliable message waits for its turn at most
 
 
 # What each machine says of itself, to everyone: when (ms), who is the server and in which term, and for each player the
@@ -44,7 +46,7 @@ class _Pieces extends MatchPacket:
 	var data: PackedByteArray
 
 
-# An unreliable message, whole: its mode, channel and number, then itself
+# Unreliable messages, whole: the mode, channel, number and size of each, then itself
 class _Loose extends MatchPacket:
 	var data: PackedByteArray
 
@@ -109,7 +111,7 @@ var _ready := false            # Connected, as Godot sees it
 var _closed := false
 var _down_until := -1          # The frame until which Godot is to see it disconnected, and so clears what it kept
 var _hooked := false
-var _passes_on := Session.send_packet   # (a test has its own)
+var _passes_on := _pass        # (a test has its own)
 var _refusing := false
 var _now := 0.0                # Seconds, without those the game was frozen for
 var _ticks := Time.get_ticks_usec()
@@ -121,7 +123,7 @@ var _turn := 0
 var _served := {}              # When each player was last sent an unreliable message, by _turn
 var _numbers := {}             # The last unreliable_ordered message sent on each channel
 var _inbox := []               # [player, mode, channel, bytes]
-var _loose := []               # [bytes, players, what was given, mode], of this frame
+var _loose := []               # [bytes, players, what was given, mode, when]
 var _target := 0
 var _channel := 0
 var _mode := MultiplayerPeer.TRANSFER_MODE_RELIABLE
@@ -438,16 +440,22 @@ func _hear_pieces(sender: int, packet: _Pieces) -> void:
 func _hear_loose(sender: int, packet: _Loose) -> void:
 	var data := packet.data
 	var link: _Link = _links.get(sender)
-	if data.size() < 6 or link == null or not link.announced:
+	if link == null or not link.announced:
 		return
-	var mode := MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
-	if data[0] == 1:
-		mode = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED
-		var number := data.decode_u32(2)
-		if number <= int(link.ordered.get(data[1], 0)):
+	var at := 0
+	while at + LOOSE_HEAD <= data.size():
+		var mode := MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED if data[at] == 1 else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
+		var channel := data[at + 1]
+		var number := data.decode_u32(at + 2)
+		var from := at + LOOSE_HEAD
+		at = from + data.decode_u16(at + 6)
+		if at > data.size():
 			return
-		link.ordered[data[1]] = number
-	_inbox.append([sender, mode, data[1], data.slice(6)])
+		if mode == MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED:
+			if number <= int(link.ordered.get(channel, 0)):
+				continue
+			link.ordered[channel] = number
+		_inbox.append([sender, mode, channel, data.slice(from, at)])
 
 
 # What goes -------------------------------------------------------------------------------------------------------------------
@@ -457,6 +465,11 @@ func _may(kind: StringName) -> bool:
 	credit[0] = minf(BURST, credit[0] + (_now - credit[1]) * PER_SECOND)
 	credit[1] = _now
 	return credit[0] >= 1.0
+
+
+# A game that quits frees the runner before this
+static func _pass(packet: MatchPacket, to: Variant) -> bool:
+	return Session._runner() != null and Session.send_packet(packet, to)
 
 
 func _send(kind: StringName, packet: MatchPacket, to: Variant = &"everyone") -> bool:
@@ -550,8 +563,12 @@ func _all_next(going: Array, count: int, piece: PackedByteArray) -> bool:
 	return true
 
 
-# Where more is said than may go, the players who waited longest are first
+# Messages to the same players share a packet. Where more is said than may go, the players who waited longest are first, and
+# the rest waits a moment to go with what comes next
 func _send_loose() -> void:
+	for one: Array in _loose:
+		one[1] = one[1].filter(func(player: int) -> bool: return _links.has(player) and _links[player].announced)
+	_loose = _loose.filter(func(one: Array) -> bool: return not one[1].is_empty())
 	while not _loose.is_empty() and _may(&"loose"):
 		var first := 0
 		var longest := INF
@@ -566,8 +583,16 @@ func _send_loose() -> void:
 			_served[player] = _turn
 		var packet := _Loose.new()
 		packet.data = one[0]
+		var next := first
+		while next < _loose.size():
+			if _loose[next][1] != one[1]:
+				next += 1
+				continue
+			if packet.data.size() + _loose[next][0].size() > PACKET:   # One after it would overtake it
+				break
+			packet.data.append_array(_loose.pop_at(next)[0])
 		_send(&"loose", packet, one[1])
-	_loose.clear()
+	_loose = _loose.filter(func(one: Array) -> bool: return _now - one[4] < LATE)
 
 
 # Godot's side ---------------------------------------------------------------------------------------------------------------
@@ -612,7 +637,7 @@ func _put_packet_script(buffer: PackedByteArray) -> Error:
 	if to.is_empty():
 		return OK if _target <= 0 else ERR_INVALID_PARAMETER
 	# One too long for a packet goes in pieces, which come whole
-	if _mode != MultiplayerPeer.TRANSFER_MODE_RELIABLE and buffer.size() <= PACKET - 6:
+	if _mode != MultiplayerPeer.TRANSFER_MODE_RELIABLE and buffer.size() <= PACKET - LOOSE_HEAD:
 		_put_loose(buffer, to)
 		return OK
 	var pieces: Array[PackedByteArray] = []
@@ -637,12 +662,13 @@ func _put_loose(buffer: PackedByteArray, to: Array) -> void:
 		if last[2] == buffer and last[3] == _mode and last[0][1] == _channel and not to.any(func(player: int) -> bool: return player in last[1]):
 			last[1].append_array(to)
 			return
-	var data := PackedByteArray([0, _channel, 0, 0, 0, 0])
+	var data := PackedByteArray([0, _channel, 0, 0, 0, 0, 0, 0])
+	data.encode_u16(6, buffer.size())
 	if _mode == MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED:
 		data[0] = 1
 		_numbers[_channel] = int(_numbers.get(_channel, 0)) + 1
 		data.encode_u32(2, _numbers[_channel])
-	_loose.append([data + buffer, to, buffer, _mode])
+	_loose.append([data + buffer, to, buffer, _mode, _now])
 
 
 func _get_packet_script() -> PackedByteArray:

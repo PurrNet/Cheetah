@@ -315,7 +315,7 @@ static func inspect_packet() -> PackedByteArray:
 
 static func _runner() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
-	return tree.root.get_node_or_null("Purr") if tree else null
+	return tree.root.get_node_or_null("Purr") if tree and tree.root else null   # (none as the game quits)
 
 
 static func _signal(called: StringName) -> Signal:

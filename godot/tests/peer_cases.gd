@@ -215,6 +215,17 @@ func run() -> void:
 	sorted.sort()
 	check("unreliable_ordered RPCs come in order, some lost", numbers.size() > 25 and numbers.size() < 60 and numbers == sorted, numbers.size())
 	clear()
+	# Three in one frame, to one player and to the other in turns: what's to the same players goes together
+	wire.loss = 0.0
+	for i in 20:
+		for part in 3:
+			two.cursor.rpc_id(1, i * 3 + part)
+			two.cursor.rpc_id(3, 100 + i * 3 + part)
+		await until(func() -> bool: return false, 0.08)
+	await until(func() -> bool: return false, 0.2)
+	check("many small unreliable RPCs share packets", one.heard.map(func(said: Array) -> int: return said[1]) == range(60) and three.heard.map(func(said: Array) -> int: return said[1]) == range(100, 160), [one.heard.size(), three.heard.size()])
+	wire.loss = LOSS
+	clear()
 
 	one.score = 5
 	one.spawn(42)
@@ -300,4 +311,9 @@ func run() -> void:
 		leave(games.keys()[0])
 	wire.ends.clear()
 	await process_frame
+	# A game that quits in a match with its peer set: run.cmake fails on the errors that would say
+	var last := CheetahMultiplayerPeer.new()
+	last._me = 1
+	last._links[2] = CheetahMultiplayerPeer._Link.new()
+	get_multiplayer().multiplayer_peer = last
 	quit(1 if failures > 0 else 0)
