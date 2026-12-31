@@ -211,11 +211,12 @@ static void gen_same_live(gen *g, const client_codec *types)
     const int owner_lanes = owned ? comp_lanes(owner) : 0;
     const bool cmd_escape = g->prog->command_types.count && !g->prog->owned_prediction && !g->prog->hierarchy[0];
     // A shard keeps a slot for a ghost that left. Each pass looks for live rows by key,
-    // so a missing near row still fails on its live side.
+    // so a missing near row still fails on its live side. A release records a death.
     sb_put(o, "static bool purr_same_live_p1(const purr_world *p, const purr_world *q, const purr_player_set *near,\n"
               "                              purr_player_id player, bool owner_changed, uint32_t i, const purr_entity_slot *s)\n{\n"
               "    (void)near; (void)player; (void)owner_changed;\n");
-    if (!sharded(g)) sb_put(o, "    if (s->state == PURR_ENTITY_AWAY) {\n"
+    if (sharded(g)) sb_put(o, "    if (s->state == PURR_ENTITY_AWAY) return !purr_entity_died_here(&q->entities, s->entity);\n");
+    else sb_put(o, "    if (s->state == PURR_ENTITY_AWAY) {\n"
               "        const purr_entity_slot *away = purr_entity_slot_of(&q->entities, i);\n"
               "        return away->state == PURR_ENTITY_AWAY && purr_entity_equal(away->entity, s->entity);\n"
               "    }\n");
@@ -247,7 +248,8 @@ static void gen_same_live(gen *g, const client_codec *types)
     sb_put(o, "    return true;\n}\n\n"
               "static bool purr_same_live_p2(const purr_world *p, const purr_world *q, purr_far_bounds *box, bool *box_ready,\n"
               "                              purr_player_id player, bool commanded, uint32_t i, const purr_entity_slot *s)\n{\n");
-    if (!sharded(g)) sb_put(o, "    if (s->state == PURR_ENTITY_AWAY) {\n"
+    if (sharded(g)) sb_put(o, "    if (s->state == PURR_ENTITY_AWAY) return !purr_entity_died_here(&p->entities, s->entity);\n");
+    else sb_put(o, "    if (s->state == PURR_ENTITY_AWAY) {\n"
               "        const purr_entity_slot *away = purr_entity_slot_of(&p->entities, i);\n"
               "        return away->state == PURR_ENTITY_AWAY && purr_entity_equal(away->entity, s->entity);\n"
               "    }\n");
@@ -482,7 +484,8 @@ static void gen_same_live(gen *g, const client_codec *types)
               "    const purr_far_bounds box = purr_far_bounds_of(q, player);\n"
               "    for (uint32_t i = 0; i < purr_entity_slots_used(&p->entities); i++) {\n"
               "        const purr_entity_slot *s = purr_entity_slot_of(&p->entities, i);\n");
-    if (!sharded(g)) sb_put(o, "        if (s->state == PURR_ENTITY_AWAY) {\n"
+    if (sharded(g)) sb_put(o, "        if (s->state == PURR_ENTITY_AWAY && purr_entity_died_here(&q->entities, s->entity)) return false;\n");
+    else sb_put(o, "        if (s->state == PURR_ENTITY_AWAY) {\n"
               "            const purr_entity_slot *away = purr_entity_slot_of(&q->entities, i);\n"
               "            if (away->state != PURR_ENTITY_AWAY || !purr_entity_equal(away->entity, s->entity)) return false;\n"
               "        }\n");
@@ -510,7 +513,8 @@ static void gen_same_live(gen *g, const client_codec *types)
     sb_put(o, "    }\n"
               "    for (uint32_t i = 0; i < purr_entity_slots_used(&q->entities); i++) {\n"
               "        const purr_entity_slot *s = purr_entity_slot_of(&q->entities, i);\n");
-    if (!sharded(g)) sb_put(o, "        if (s->state == PURR_ENTITY_AWAY) {\n"
+    if (sharded(g)) sb_put(o, "        if (s->state == PURR_ENTITY_AWAY && purr_entity_died_here(&p->entities, s->entity)) return false;\n");
+    else sb_put(o, "        if (s->state == PURR_ENTITY_AWAY) {\n"
               "            const purr_entity_slot *away = purr_entity_slot_of(&p->entities, i);\n"
               "            if (away->state != PURR_ENTITY_AWAY || !purr_entity_equal(away->entity, s->entity)) return false;\n"
               "        }\n");
