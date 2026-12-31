@@ -57,7 +57,8 @@ system Ball__step(mut Ball ball, mut Box3D.Body body, Time time, mut World world
     if (both__54_15)
     {
         mut List<float3> list__55_33 = Ball_shortened();
-        ball.power = (body.position + (body.rotation * (list__55_33[list__55_33.count - 1])));
+        float3 before__55_33 = list__55_33[list__55_33.count - 1];
+        ball.power = (body.position + (body.rotation * (before__55_33)));
     }
     mut Entity node__56_11 = Ball_the_other();
     ball.power += (Godot.PositionOf(world, node__56_11) + Godot.GlobalBasisOf(world, node__56_11, (float3(0, 1, 0))));

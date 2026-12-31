@@ -12,8 +12,13 @@ const REFILLED := 4
 
 # Godot's own calls that move a node, and what of it they set
 const MOVERS := ["move_and_slide", "move_and_collide", "translate", "global_translate", "rotate", "rotate_x", "rotate_y",
-	"rotate_z", "look_at", "apply_impulse", "apply_central_impulse", "apply_torque_impulse", "reparent"]
-const MOVED := ["position", "global_position", "velocity", "linear_velocity", "angular_velocity", "rotation", "global_rotation", "quaternion"]
+	"rotate_z", "rotate_object_local", "translate_object_local", "look_at", "apply_impulse", "apply_central_impulse", "apply_torque_impulse", "reparent"]
+const MOVED := ["position", "rotation", "velocity", "linear_velocity", "angular_velocity"]
+
+# Godot's names for one place, one turn and one size: what sets one of them sets what the others read
+const ONE := [["position", "global_position", "transform", "global_transform"],
+	["rotation", "rotation_degrees", "global_rotation", "global_rotation_degrees", "quaternion", "basis", "global_basis", "transform", "global_transform"],
+	["scale", "global_scale", "basis", "global_basis", "transform", "global_transform"]]
 
 # ...and those that make an array or a dictionary each time
 const MAKERS := ["duplicate", "filter", "keys", "map", "merged", "range", "slice", "split", "values"]
@@ -31,6 +36,14 @@ func _init(l: PurrLower) -> void:
 func changed_by(node, inside := "") -> Dictionary:
 	var out := {}
 	_calls_in(node, inside, out)
+	return _by_all_names(out)
+
+
+# ...and a node's place, turn and size by each of their names
+static func _by_all_names(out: Dictionary) -> Dictionary:
+	for names in ONE.filter(func(those: Array) -> bool: return those.any(func(n: String) -> bool: return out.has(n))):
+		for name in names:
+			out[name] = out.get(name, 0) | SET
 	return out
 
 
@@ -301,7 +314,7 @@ func changed_in(nodes: Array, inside: String) -> Dictionary:
 	_in_body(nodes, inside, held, out, ask)
 	for fn in ask:
 		_merge(out, of(fn))
-	return out
+	return _by_all_names(out)
 
 
 ## The fields that the statements `nodes`, and the functions they call, give the array one of `names` holds (`last = hand`).

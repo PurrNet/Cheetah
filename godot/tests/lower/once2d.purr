@@ -68,9 +68,12 @@ system Wanderer__step(mut Wanderer wanderer, mut Transform transform, World worl
     transform.localScale *= float3(given__30_11, given__30_11, 1.0);
     transform.localScale *= float3(wanderer.growth, wanderer.growth, 1.0);
     transform.localPosition = float3((wanderer.spots[0] + float2(1, 1) * wanderer.growth).x, (wanderer.spots[0] + float2(1, 1) * wanderer.growth).y, 0.0);
-    mut float2 given__33_10 = Wanderer_next_spot();
-    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), Math.Atan2((given__33_10 - transform.position.xy).y, (given__33_10 - transform.position.xy).x));
+    float2 before__33_10 = Wanderer_next_spot();
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), Math.Atan2((before__33_10 - transform.position.xy).y, (before__33_10 - transform.position.xy).x));
     transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), Math.Atan2((wanderer.spots[0] - transform.position.xy).y, (wanderer.spots[0] - transform.position.xy).x));
+    float2 before__35_19 = Wanderer_next_spot();
+    transform.position += float3(before__35_19.x, before__35_19.y, 0.0);
+    transform.position += float3(float2(3, 0).x, float2(3, 0).y, 0.0);
 }
 
 float2 Wanderer_next_spot() given (mut Wanderer wanderer)

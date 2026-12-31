@@ -51,3 +51,14 @@ func _step(_delta: float) -> void:
 			var layer := hit.get_collider() as TileMapLayer
 			if layer:
 				layer.erase_cell(layer.local_to_map(layer.to_local(hit.get_position() - hit.get_normal())))
+
+
+# A layer that code picks, told what more code works out
+#@on(Simulated.player_joined)
+func _opened(_player: int) -> void:
+	floors[next()].enabled = next() > 0
+
+
+func next() -> int:
+	dug += 1
+	return dug % 2

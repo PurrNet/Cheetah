@@ -432,3 +432,84 @@ func go() -> void:
 	print("angles_in_turn ", n, " ", int(round(quaternion.x * 1000.0)))
 	who(up()).rotation.y += up() * 0.05
 	print("angles_in_turn ", n, " ", int(round(rotation.y * 1000.0)))
+
+### one_axis
+class Pal:
+	var spot := Vector2(1, 2)
+	var cell := Vector3i(1, 2, 3)
+	var tint := Color(0.1, 0.2, 0.3)
+var pal := Pal.new()
+var mark := Vector3(1, 2, 3)
+func slid() -> float:
+	position += Vector3(5, 1, 0)
+	return 2.0
+func bumped() -> float:
+	pal.spot += Vector2(10, 20)
+	pal.cell += Vector3i(10, 20, 30)
+	pal.tint.r += 0.5
+	return 3.0
+func shoved() -> float:
+	mark += Vector3(100, 200, 300)
+	return 4.0
+func go() -> void:
+	position.y = slid()
+	print("one_axis ", int(position.x), " ", int(position.y))
+	position.y += slid()
+	print("one_axis ", int(position.x), " ", int(position.y))
+	pal.spot.y = bumped()
+	print("one_axis ", int(pal.spot.x), " ", int(pal.spot.y))
+	pal.spot.x -= bumped()
+	print("one_axis ", int(pal.spot.x), " ", int(pal.spot.y))
+	mark.y = shoved()
+	mark.z += shoved()
+	print("one_axis ", int(mark.x), " ", int(mark.y), " ", int(mark.z))
+	pal.cell.y *= bumped() * 0.5
+	print("one_axis ", pal.cell.x, " ", pal.cell.y, " ", pal.cell.z)
+	pal.tint.g += bumped() * 0.1
+	print("one_axis ", int(round(pal.tint.r * 10.0)), " ", int(round(pal.tint.g * 10.0)))
+
+### by_another_name
+var asked := 0
+func itself() -> Node3D:
+	asked += 1
+	return self
+func nudged() -> float:
+	global_position.x += 2.0
+	return 1.0
+func spun() -> float:
+	rotation.y += 0.5
+	return 10.0
+func go() -> void:
+	itself().position += Vector3(nudged(), 0, 0)
+	print("by_another_name ", int(position.x))
+	itself().global_position = Vector3(position.x * 10.0 + nudged(), 0, 0)
+	print("by_another_name ", int(position.x))
+	itself().rotation_degrees += Vector3(0, spun(), 0)
+	print("by_another_name ", int(round(rotation.y * 100.0)), " ", asked)
+
+### moved_by_what_its_given
+func carried_on() -> float:
+	position.x += 4.0
+	return 1.0
+func turned_on() -> float:
+	rotation.y += 0.25
+	return 0.5
+func go() -> void:
+	translate(Vector3(carried_on(), 0, 0))
+	print("moved_by_what_its_given ", int(position.x))
+	global_translate(Vector3(carried_on(), 0, 0))
+	print("moved_by_what_its_given ", int(position.x), " ", int(to_global(Vector3(carried_on(), 0, 0)).x), " ", int(to_local(Vector3(carried_on(), 0, 0)).x))
+	rotate_y(turned_on())
+	print("moved_by_what_its_given ", int(round(rotation.y * 100.0)))
+	rotate(Vector3.UP, turned_on())
+	print("moved_by_what_its_given ", int(round(rotation.y * 100.0)))
+
+### a_popped_item
+class Rack:
+	var cards: Array[int] = [1, 2, 3]
+var racks: Array[Rack] = [Rack.new(), Rack.new()]
+func put_in(card: int, all: Array[int]) -> int:
+	all.append(card * 10)
+	return all.size()
+func go() -> void:
+	print("a_popped_item ", put_in(racks[1].cards.pop_back(), racks[1].cards), " ", racks[1].cards[2], " ", racks[0].cards.size())
