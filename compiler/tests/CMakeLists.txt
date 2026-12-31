@@ -3688,7 +3688,7 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
         purr_test_parallel_work(${target} 1u)
         target_compile_definitions(${target} PRIVATE "KEPT_GAME=\"${kind} ${mode}\""
-            "KEPT_C=\"${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c\"" KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
+            "KEPT_C=\"${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c\"" KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
             $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
             $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1>)
         if(PURR_PLATFORM)
@@ -3702,6 +3702,12 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         foreach(drawn guess late frame) # Drawn from the wrong worlds
             add_test(NAME ${target}_finds_${drawn} COMMAND ${target} --broken-drawn ${drawn})
         endforeach()
+        if(mode STREQUAL "RANGE" AND kind MATCHES "^(crowd|links|sight)$") # What waits at the edge of the range, where enough does
+            add_test(NAME ${target}_finds_inside COMMAND ${target} --broken-edge inside --seeds 20)
+        endif()
+        if(mode STREQUAL "RANGE" AND kind MATCHES "^(crowd|links)$")
+            add_test(NAME ${target}_finds_long COMMAND ${target} --broken-edge long --seeds 20)
+        endif()
     endforeach()
 endforeach()
 purr_e2e_test(predict_fields) # Attribute-only input: no custom method or repair path
