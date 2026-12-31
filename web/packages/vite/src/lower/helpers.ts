@@ -12,7 +12,7 @@ import { nothing } from "./maybe.js";
 import type { Holds } from "./page-types.js";
 import { Havings } from "./having.js";
 import { Names } from "./names.js";
-import { problemAt, type Problem, type SimMethod, type SimStruct } from "./model.js";
+import { problemAt, type Problem, type PType, type SimMethod, type SimStruct } from "./model.js";
 import type { Tree } from "./tree.js";
 
 /** Something a body does, where it's written, and how a sentence says it: "changes gold", "uses document". */
@@ -497,6 +497,55 @@ export class Helpers {
             if (deep >= 0) all.push({ at: n, deep, setsUp: this.setsUp(n) });
         }
         return all;
+    }
+
+    private readonly settled = new Map<SimStruct, boolean>();
+
+    /**
+     * Whether nothing in the game's code changes a `struct` once it's made, so a copy of one is never told from it:
+     * `class Point { constructor(readonly x: f32, readonly y: f32) {} plus(o: Point): Point { ... } }`.
+     */
+    isSettled(struct: SimStruct): boolean {
+        const known = this.settled.get(struct);
+        if (known !== undefined) return known;
+        this.settled.set(struct, false); // One that holds itself
+        const own = (n: ts.Node): boolean => {
+            let around: ts.Node = n;
+            while (around.parent && !ts.isFunctionLike(around)) around = around.parent;
+            return ts.isConstructorDeclaration(around) && kinds.includes(around.parent) && n.getText().startsWith("this.");
+        };
+        // A class that is under another, or may be null, is kept with those: each says its own fields
+        const kinds: readonly ts.Node[] = struct.family ? [...struct.family.members.keys()] : [struct.node];
+        // By where a field is declared: `list[0]!.x` has a symbol of its own for it
+        const declared = (field: ts.Symbol): boolean => !!field.declarations?.some(d => {
+            let around: ts.Node | undefined = d.parent;
+            while (around && !kinds.includes(around) && !ts.isSourceFile(around)) around = around.parent;
+            return !!around && kinds.includes(around);
+        });
+        const whole = (type: PType): boolean => type.k === "maybe" ? whole(type.of) : type.k === "struct" ? this.isSettled(type.of)
+            : ["float", "int", "bool", "enum", "text", "player"].includes(type.k);
+        const settled = !struct.broken && struct.fields.every(f => whole(f.type))
+            && this.sources.every(file => [...this.changers(file).by].every(([field, by]) => !declared(field) || by.every(own)) && !this.swapped(file).some(declared));
+        this.settled.set(struct, settled);
+        return settled;
+    }
+
+    private readonly swaps = new Map<ts.SourceFile, readonly ts.Symbol[]>();
+
+    /** The fields of `file` that a pattern gives values: `[at.x, at.y] = [at.y, at.x]`. */
+    private swapped(file: ts.SourceFile): readonly ts.Symbol[] {
+        const known = this.swaps.get(file);
+        if (known) return known;
+        const found: ts.Symbol[] = [];
+        const visit = (n: ts.Node, given: boolean): void => {
+            const symbol = given && ts.isPropertyAccessExpression(n) ? this.checker.getSymbolAtLocation(n.name) : undefined;
+            if (symbol) found.push(symbol);
+            const pattern = ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && (ts.isArrayLiteralExpression(n.left) || ts.isObjectLiteralExpression(n.left)) ? n.left : null;
+            ts.forEachChild(n, child => visit(child, given || child === pattern));
+        };
+        visit(file, false);
+        this.swaps.set(file, found);
+        return found;
     }
 
     /**
