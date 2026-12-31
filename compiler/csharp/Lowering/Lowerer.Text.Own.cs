@@ -279,8 +279,6 @@ namespace PurrNet.Cheetah.CSharp
                     return IsWrittenOut(array.Initializer, m);
                 case InitializerExpressionSyntax list:
                     return list.Expressions.All(one => IsWrittenOut(one is AssignmentExpressionSyntax set ? set.Right : one, m));
-                case CollectionExpressionSyntax list:
-                    return list.Elements.All(one => one is ExpressionElementSyntax item && IsWrittenOut(item.Expression, m));
             }
             return false;
         }
