@@ -24,6 +24,8 @@ const PLACES := ["position", "global_position", "rotation", "global_rotation", "
 ## adds it, as the match does so when the tick ends, and a local that names one of the tree's own nodes
 ## (`var world := get_tree().current_scene`) is that where the lines after it use it
 static func prepare(scripts: Array) -> void:
+	var own_owner: bool = scripts.any(func(c: Dictionary) -> bool: return ([c] + c.classes).any(func(holder: Dictionary) -> bool:
+		return holder.fields.any(func(f: Dictionary) -> bool: return f.name == "owner")))
 	for c: Dictionary in scripts:
 		for holder: Dictionary in [c] + c.classes:
 			for f: Dictionary in holder.funcs:
@@ -31,7 +33,13 @@ static func prepare(scripts: Array) -> void:
 					var taken: Dictionary = PurrLowerData._set_again(f.body)
 					for p: Dictionary in f.params:
 						taken[p.name] = p.type
+					if own_owner:
+						taken[OWN_OWNER] = ""
 					f.body = _plain(f.body, taken)
+
+
+# (no name a script can write: some class of the game's has an `owner` of its own, which isn't a node's)
+const OWN_OWNER := ".owner"
 
 
 # `taken`: the names that aren't one thing all through the function, its parameters among them, each with its type
@@ -39,8 +47,13 @@ static func _plain(stmts: Array, taken: Dictionary) -> Array:
 	var out := []
 	for i in stmts.size():
 		var s: Dictionary = stmts[i]
-		if s.k == "var" and s.value != null and not taken.has(s.name) and (is_get_tree(s.value) or tree_of(s.value) != "" and not (tree_of(s.value) == "owner" and (taken.has("owner") or _told(s.value, taken)))):
+		if s.k == "var" and s.value != null and not taken.has(s.name) and (is_get_tree(s.value) or tree_of(s.value) != "" and not (tree_of(s.value) == "owner" and (taken.has("owner") or _told(s.value, taken) or _own_owner(s, taken)))):
 			var rest := stmts.slice(i + 1)
+			var of := owned_by(s.value)
+			if tree_of(s.value) == "owner" and _calls(of):   # (`var level := pick().owner`: what the script's function does is done here, and once)
+				var at := {"line": s.value.line, "col": s.value.col}
+				out.append(s.merged({"type": "", "value": of, "inferred": true}, true))
+				return out + _plain(_put_for(rest, s.name, {"k": "attr", "obj": {"k": "name", "id": s.name}.merged(at), "name": "owner"}.merged(at)), taken)
 			if not _in_view(rest, s.name):
 				return out + _plain(_put_for(rest, s.name, s.value), taken)
 		match s.k:
@@ -64,6 +77,23 @@ static func _plain(stmts: Array, taken: Dictionary) -> Array:
 # Whether an `owner` is one of the things a signal tells, and no node's: `details.owner`, the link that an agent got to
 static func _told(e: Dictionary, taken: Dictionary) -> bool:
 	return str(taken.get(owned_by(e).get("id", ""), "-")) in ["", "Dictionary"]
+
+
+# Whether the `owner` a local is given may be a field of a class of the game's: the local's type doesn't say it's a node
+static func _own_owner(s: Dictionary, taken: Dictionary) -> bool:
+	var of := owned_by(s.value)
+	return not of.is_empty() and (taken.has(OWN_OWNER) or s.type in ["int", "float", "bool", "String", "PlayerID"]) and not s.type.begins_with("Node")
+
+
+# Whether an expression calls more than what finds a node
+static func _calls(e: Variant) -> bool:
+	if e is Array:
+		return e.any(_calls)
+	if not e is Dictionary:
+		return false
+	if e.get("k", "") == "call" and not e.callee.get("name", e.callee.get("id", "")) in ["get_node", "get_node_or_null", "get_parent", "get_child", "find_child"]:
+		return true
+	return e.values().any(_calls)
 
 
 # The call that a deferred one makes, where that adds a node
