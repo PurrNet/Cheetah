@@ -142,6 +142,7 @@ bool purr_predict_far_box_f32(purr_table *t, const purr_columns *cols, uint32_t 
 bool purr_predict_same_cols(const purr_table *a, const purr_table *b, const purr_columns *cols, uint32_t pres_col,
                             uint32_t first_col, uint32_t lane_count);
 bool purr_predict_same_list(const purr_heaps *ha, purr_list a, const purr_heaps *hb, purr_list b, uint32_t elem_size);
+bool purr_near_same_list_bytes(const purr_heaps *ha, purr_list a, const purr_heaps *hb, purr_list b, uint32_t size);
 
 // Row collection and lane-wise comparisons for near_same and purr_local_correct.
 uint32_t purr_near_collect(const purr_entity *ent, const uint8_t *tags, uint32_t n, bool whole, uint16_t *out,
@@ -159,6 +160,8 @@ bool purr_near_same_range(const purr_table *s, const purr_table *t, const purr_c
                           const uint16_t *idx, uint32_t count, bool whole);
 bool purr_near_same_presence(const uint8_t *here, const uint8_t *there, const purr_entity *ent, const uint8_t *tags,
                              const uint16_t *idx, uint32_t count, bool whole);
+bool purr_same_row_plain(const purr_table *x, const purr_table *y, const purr_columns *cols, uint32_t far_col,
+                         uint32_t row_x, uint32_t row_y);
 
 // Pieced-lane begin variant for near-filtered systems: when `!apart` and the
 // page is shared, keeps `was` so `purr_table_lanes_end_pieces` restores the

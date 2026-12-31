@@ -139,6 +139,9 @@ typedef struct purr_waits {
     uint32_t placed;         // Each task in `soon` has its place there beside its row: for the rows this pass's end takes out
     uint32_t loose;          // Tasks with an owner whose tasks have not got them: each is among the ones to look at
     uint32_t eager;          // Every task joins its owner's as it starts: something counted or ended an entity's tasks
+    uint32_t far_skipped;    // Far tasks were parked out of `soon` during prediction; reset if prediction tags change
+    purr_wait_due *far_loose; // Loose far tasks parked out of `soon`, kept only so owner death can still end them
+    uint32_t far_loose_count, far_loose_room;
     purr_page *buckets; // The ticks tasks wait for beyond `near`, each with its list: open-addressed by tick
     uint32_t bucket_count, bucket_room;
     purr_page **owners; // The entities that have tasks, each with its first: open-addressed by entity, in pages
@@ -195,6 +198,9 @@ static inline void purr_waits_went(void *world, const purr_task_tables *t, const
     if ((uint32_t)wake <= x->near) return; // Due by the pass after the next: it stays where it is, among the ones to look at
     purr_waits_went_far(world, t, at, kind, row, order, wake);
 }
+
+// One of the pass's tasks belongs to a far entity during prediction: park it out of `soon` without touching its row.
+void purr_waits_skip_far(void *world, const purr_task_tables *t, uint32_t at, uint32_t kind, uint32_t row, uint32_t order);
 
 // The pass ends: gives its ended tasks, to take out of their tables, by kind and each kind's from its last row down.
 // What purr_waits_pass gave is no longer good after it.

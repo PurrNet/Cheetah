@@ -256,22 +256,54 @@ static void gen_prediction_selection(gen *g)
         if (prediction_root(s, &plan->uses[i]) || prediction_produces(&plan->uses[i], &plan->outside))
             sb_printf(o, "    w->purr_selected[%d] = eligible[%d];\n", i, i);
     }
-    // Keep large dependency graphs as data. Unrolling every edge makes a huge
-    // control-flow graph and can exhaust embedded Clang's compilation stack.
-    bool edges = false;
-    for (int consumer = 0; consumer < p->systems.count; consumer++) for (int producer = 0; producer < p->systems.count; producer++) {
-        if (consumer == producer || !prediction_produces(&plan->uses[producer], &plan->uses[consumer])) continue;
-        if (!edges) sb_put(o, "    static const uint32_t edges[][2] = {\n");
-        edges = true;
-        sb_printf(o, "        {%d, %d},\n", consumer, producer);
+    // Propagate selection through producer bitsets instead of scanning an edge list each tick.
+    const int sys_n = p->systems.count;
+    const int words = (sys_n + 63) / 64;
+    bool has_edges = false;
+    for (int consumer = 0; !has_edges && consumer < sys_n; consumer++) {
+        for (int producer = 0; !has_edges && producer < sys_n; producer++) {
+            if (consumer != producer && prediction_produces(&plan->uses[producer], &plan->uses[consumer])) has_edges = true;
+        }
     }
-    if (edges) {
-        sb_put(o, "    };\n    bool changed;\n    do {\n        changed = false;\n"
-                  "        for (size_t edge = 0; edge < sizeof edges / sizeof edges[0]; edge++) {\n"
-                  "            const uint32_t consumer = edges[edge][0], producer = edges[edge][1];\n"
-                  "            if (w->purr_selected[consumer] && eligible[producer] && !w->purr_selected[producer])\n"
-                  "                w->purr_selected[producer] = changed = true;\n"
-                  "        }\n    } while (changed);\n");
+    if (has_edges) {
+        sb_printf(o, "    static const uint64_t deps[%d][%d] = {\n", sys_n, words);
+        uint64_t *row_bits = arena_alloc((size_t)words * sizeof *row_bits);
+        for (int consumer = 0; consumer < sys_n; consumer++) {
+            memset(row_bits, 0, (size_t)words * sizeof *row_bits);
+            for (int producer = 0; producer < sys_n; producer++) {
+                if (consumer != producer && prediction_produces(&plan->uses[producer], &plan->uses[consumer]))
+                    row_bits[producer >> 6] |= UINT64_C(1) << (producer & 63);
+            }
+            sb_put(o, "        {");
+            for (int w = 0; w < words; w++) sb_printf(o, "%sUINT64_C(0x%llx)", w ? ", " : "", (unsigned long long)row_bits[w]);
+            sb_put(o, "},\n");
+        }
+        sb_printf(o, "    };\n"
+                     "    uint64_t elig[%d] = {0}, sel[%d] = {0}, front[%d] = {0};\n"
+                     "    for (uint32_t i = 0; i < %du; i++) {\n"
+                     "        const uint64_t bit = UINT64_C(1) << (i & 63u);\n"
+                     "        if (eligible[i]) elig[i >> 6] |= bit;\n"
+                     "        if (w->purr_selected[i]) { sel[i >> 6] |= bit; front[i >> 6] |= bit; }\n"
+                     "    }\n"
+                     "    for (;;) {\n"
+                     "        uint64_t next[%d] = {0}, any = 0u;\n"
+                     "        for (uint32_t k = 0; k < %du; k++) {\n"
+                     "            uint64_t m = front[k];\n"
+                     "            while (m) {\n"
+                     "                const uint32_t c = (k << 6) + (uint32_t)__builtin_ctzll(m);\n"
+                     "                m &= m - 1u;\n"
+                     "                for (uint32_t j = 0; j < %du; j++) next[j] |= deps[c][j];\n"
+                     "            }\n"
+                     "        }\n"
+                     "        for (uint32_t j = 0; j < %du; j++) {\n"
+                     "            front[j] = next[j] & elig[j] & ~sel[j];\n"
+                     "            sel[j] |= front[j];\n"
+                     "            any |= front[j];\n"
+                     "        }\n"
+                     "        if (!any) break;\n"
+                     "    }\n"
+                     "    for (uint32_t i = 0; i < %du; i++) w->purr_selected[i] = (sel[i >> 6] >> (i & 63u) & 1u) != 0u;\n",
+                  words, words, words, (unsigned)sys_n, words, (unsigned)words, (unsigned)words, (unsigned)words, (unsigned)sys_n);
     }
     sb_put(o, "}\n\n");
 }

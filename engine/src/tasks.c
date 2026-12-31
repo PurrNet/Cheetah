@@ -524,6 +524,11 @@ static void soon_leave(purr_waits *x, const uint64_t ref, const uint32_t order, 
         x->arrived_count--;
         return;
     }
+    for (uint32_t i = 0; i < x->far_loose_count; i++) {
+        if (REF(x->far_loose[i].kind, x->far_loose[i].row) != ref) continue;
+        x->far_loose[i] = x->far_loose[--x->far_loose_count];
+        return;
+    }
 }
 
 // A task waits for `wake` (0 or more): with the ones the next pass looks at, or in that tick's list. One that
@@ -609,6 +614,7 @@ void purr_waits_free(purr_waits *x)
     free(x->owners);
     free(x->stopped);
     free(x->left);
+    free(x->far_loose);
     memset(x, 0, sizeof *x);
 }
 
@@ -658,11 +664,15 @@ void purr_waits_copy(purr_waits *to, const purr_waits *from)
     to->left = room_for(to->left, &to->left_room, from->left_count, sizeof *to->left);
     if (from->left_count) memcpy(to->left, from->left, (size_t)from->left_count * sizeof *to->left);
     to->left_count = from->left_count;
+    to->far_loose = room_for(to->far_loose, &to->far_loose_room, from->far_loose_count, sizeof *to->far_loose);
+    if (from->far_loose_count) memcpy(to->far_loose, from->far_loose, (size_t)from->far_loose_count * sizeof *to->far_loose);
+    to->far_loose_count = from->far_loose_count;
     to->built = from->built;
     to->passed = from->passed;
     to->near = from->near;
     to->loose = from->loose;
     to->eager = from->eager;
+    to->far_skipped = from->far_skipped;
     to->passing = 0;
 }
 
@@ -815,19 +825,23 @@ static uint32_t loose_take(const purr_waits *x, const void *world, const purr_ta
             scratch.signs[at] = sign;
         }
     }
-    for (uint32_t i = 0; i < x->soon_count; i++) {
-        const uint32_t sign = s[i].owner;
-        if (!sign) continue;
-        if (!lost) {
-            if (!((any >> (sign >> 26)) & 1u)) continue;
-            uint32_t at = (sign >> 1) & mask;
-            while (scratch.signs[at] && scratch.signs[at] != sign) at = (at + 1u) & mask;
-            if (!scratch.signs[at]) continue;
+    for (uint32_t which = 0; which < 2u; which++) {
+        const purr_wait_due *list = which ? x->far_loose : s;
+        const uint32_t total = which ? x->far_loose_count : x->soon_count;
+        for (uint32_t i = 0; i < total; i++) {
+            const uint32_t sign = list[i].owner;
+            if (!sign) continue;
+            if (!lost) {
+                if (!((any >> (sign >> 26)) & 1u)) continue;
+                uint32_t at = (sign >> 1) & mask;
+                while (scratch.signs[at] && scratch.signs[at] != sign) at = (at + 1u) & mask;
+                if (!scratch.signs[at]) continue;
+            }
+            const purr_task *task = task_at(world, t, REF(list[i].kind, list[i].row));
+            if (task->wake < 0 || purr_entity_is_null(task->owner) || purr_entity_alive(entities, task->owner)) continue;
+            scratch.ending = room_for(scratch.ending, &scratch.ending_room, n + 1u, sizeof *scratch.ending);
+            scratch.ending[n++] = (purr_task_at){list[i].kind, list[i].row};
         }
-        const purr_task *task = task_at(world, t, REF(s[i].kind, s[i].row));
-        if (task->wake < 0 || purr_entity_is_null(task->owner) || purr_entity_alive(entities, task->owner)) continue;
-        scratch.ending = room_for(scratch.ending, &scratch.ending_room, n + 1u, sizeof *scratch.ending);
-        scratch.ending[n++] = (purr_task_at){s[i].kind, s[i].row};
     }
     return n;
 }
@@ -839,9 +853,9 @@ static void eager_make(purr_waits *x, void *world, const purr_task_tables *t)
 {
     purr_entities *entities = entities_of(world, t);
     x->eager = 1u;
-    for (uint32_t which = 0; which < 2u && x->loose; which++) {
-        const purr_wait_due *list = which ? x->arrived : soon_get(x);
-        const uint32_t count = which ? x->arrived_count : x->soon_count;
+    for (uint32_t which = 0; which < 3u && x->loose; which++) {
+        const purr_wait_due *list = which == 0 ? soon_get(x) : which == 1 ? x->arrived : x->far_loose;
+        const uint32_t count = which == 0 ? x->soon_count : which == 1 ? x->arrived_count : x->far_loose_count;
         for (uint32_t i = 0; i < count && x->loose; i++) {
             if (!list[i].owner) continue;
             const uint64_t ref = REF(list[i].kind, list[i].row);
@@ -851,6 +865,7 @@ static void eager_make(purr_waits *x, void *world, const purr_task_tables *t)
             x->loose--;
         }
     }
+    x->far_loose_count = 0;
 }
 
 static bool checking(void)
@@ -898,7 +913,7 @@ static void waits_check(void *world, const purr_task_tables *t, const int32_t no
             if (gone) {
                 if (e >= ending_count || ending[e].kind != kind || ending[e].row != row) fault("a task that ends was not found", kind, row, now);
                 e++;
-            } else if (task->wake <= now) {
+            } else if (task->wake <= now && !(x->far_skipped && soon_find(x, task->order) == PURR_WAIT_NONE)) {
                 expected = room_for(expected, &room, count + 1u, sizeof *expected);
                 expected[count++] = (purr_wait_due){kind, row, task->order, 0};
             }
@@ -1045,6 +1060,24 @@ void purr_waits_went_far(void *world, const purr_task_tables *t, const uint32_t 
     wait_put(x, entities_of(world, t), ref, order, wake, task->owner, false);
 }
 
+void purr_waits_skip_far(void *world, const purr_task_tables *t, const uint32_t at, const uint32_t kind, const uint32_t row,
+                         const uint32_t order)
+{
+    purr_waits *x = waits_of(world, t);
+    const purr_wait_due *s = soon_get(x);
+    uint32_t pos = at;
+    if (pos >= x->soon_count || s[pos].order != order) pos = soon_find(x, order);
+    if (pos == PURR_WAIT_NONE) return;
+    if (s[pos].owner) {
+        x->far_loose = room_for(x->far_loose, &x->far_loose_room, x->far_loose_count + 1u, sizeof *x->far_loose);
+        x->far_loose[x->far_loose_count++] = s[pos];
+    }
+    hole_add(pos);
+    x->far_skipped = 1u;
+    (void)kind;
+    (void)row;
+}
+
 void purr_waits_ended_early(void *world, const purr_task_tables *t, const uint32_t kind, const uint32_t row)
 {
     purr_waits *x = waits_of(world, t);
@@ -1148,8 +1181,17 @@ void purr_waits_remove(void *world, const purr_task_tables *t, const uint32_t ki
     } else if (moved.list == IN_SOON) {
         // Where purr_waits_leaving said it is, or found by when it started (it put the ones that joined during the
         // pass there too)
-        const uint32_t at = x->placed ? (uint32_t)moved.at : soon_find(x, task_at(world, t, to)->order);
+        const uint32_t order = task_at(world, t, to)->order;
+        const uint32_t at = x->placed && !x->far_skipped ? (uint32_t)moved.at : soon_find(x, order);
         if (at < x->soon_count) soon_mut(x, x->soon_count)[at].row = row;
+        else if (x->far_loose_count) {
+            for (uint32_t i = 0; i < x->far_loose_count; i++) {
+                if (x->far_loose[i].kind == kind && x->far_loose[i].row == last) {
+                    x->far_loose[i].row = row;
+                    break;
+                }
+            }
+        }
     }
     if (moved.linked) {
         if (moved.owner_next != NONE) beside_mut(x, moved.owner_next)->owner_prev = to;
