@@ -1072,15 +1072,15 @@ static void split_emit(const split_cut *cut, const int f, const char *self, spli
     }
 }
 
-// Adds a side's files, for a side whose text is `size` long, `data` of it large constants and `sources` of it functions
-// of the game's code that go by their source file.
-static void split_side(split_cut *cut, const codegen_options *opts, const bool plumbing, const size_t size, const size_t data,
-                       const size_t sources)
+// Adds a side's files, for a side whose own definitions are `size` long (`data` of it large constants and `sources`
+// functions that go by their source file), with `both` bytes of shared declarations.
+static void split_side(split_cut *cut, const codegen_options *opts, const bool plumbing, const size_t size, const size_t both,
+                       const size_t data, const size_t sources)
 {
     const int side = cut->sided && plumbing;
     const bool in_parts = opts->split_code && (plumbing || !cut->sided || (opts->split_own_code && !cut->optimized))
-                          && size >= opts->split_code_min_bytes;
-    const size_t code = size - data;
+                          && both + size >= opts->split_code_min_bytes;
+    const size_t code = size > data + sources ? size - data - sources : 0;
     const int most = opts->split_code_parts ? opts->split_code_parts : 4;
     int levels = 0, by_source = 0;
     if (in_parts) {
@@ -1204,8 +1204,8 @@ static bool split_text(split_cut *cut, const sb *c, const char *self, const code
         if (it->kind == SPLIT_VARIABLE && e->data) data[side] += size;
         if (side && it->kind == SPLIT_FUNCTION && it->source && !e->shared) sources[side] += size;
     }
-    if (cut->sided) split_side(cut, opts, false, both + sizes[0], data[0], sources[0]);
-    split_side(cut, opts, cut->sided, both + sizes[cut->sided], data[cut->sided], sources[cut->sided]);
+    if (cut->sided) split_side(cut, opts, false, sizes[0], both, data[0], sources[0]);
+    split_side(cut, opts, cut->sided, sizes[cut->sided], both, data[cut->sided], sources[cut->sided]);
     for (int i = 0; i < cut->items.count; i++) {
         const split_item *it = &cut->items.items[i];
         if (it->kind != SPLIT_FUNCTION) continue;
