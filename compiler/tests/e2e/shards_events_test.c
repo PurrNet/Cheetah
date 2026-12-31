@@ -596,6 +596,18 @@ PURR_TEST(shards_regions_that_come_and_go_as_they_ring_miss_nothing)
     ticks_each = 1;
 }
 
+// A region that has given up all it owned closes once its players' machines are in the one they go on in: one that a
+// slow link kept from that heard nothing of what the match was told until it was
+PURR_TEST(shards_a_region_that_closes_waits_for_its_players_machines)
+{
+    static const uint32_t seeds[] = {2006, 2024, 2039};
+    for (uint32_t k = 0; k < 3u; k++) {
+        ticks_each = 1u + seeds[k] % 2u * 2u;
+        come_and_go(seeds[k], false, LINK_SLOW);
+    }
+    ticks_each = 1;
+}
+
 // On a link that loses one packet in seven, a region's ticks may start on a machine while its home is still behind: what
 // the home says after of that region's earlier ones is heard too, though later ones were
 PURR_TEST(shards_machines_miss_nothing_over_a_bad_link)
