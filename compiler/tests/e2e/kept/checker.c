@@ -62,7 +62,8 @@
 // - What a predicted tick gave the player while it was far, until that is confirmed: it goes on from as old as it was, or
 //   without it (`--strict-given` has it fail).
 // - With predictionRange, what became far in a predicted tick, when nothing was in the confirmed one: left as that tick had
-//   it, which is no confirmed one's. In a sharded world, what comes from another shard too.
+//   it, which is no confirmed one's. In a sharded world, what comes from another shard too, and there another player's
+//   things while the two guess that player's inputs otherwise (guessed_apart).
 // - With early inputs, the near rows after a frame shorter than a tick: what came of others' inputs has ticks run again once
 //   a tick at most (early_predict_from in session_early.h), or sooner with any other run, so `again` may have used it a
 //   frame before `kept`. After a frame of a tick or longer nothing waits, and those are compared. And, with them, where the
@@ -376,6 +377,7 @@ typedef struct found {
     uint32_t waited_most, waited_frames;         // Ticks one waited, and frames in a row it was drawn elsewhere
     uint64_t waited_tenth, waited_unit;          // ...those off by more than a tenth of a unit, and than one
     double waited_off, waited_own, waited_long;  // How far, how far something of the player's own was meanwhile, and for how many seconds
+    uint64_t handed;                             // Another's rows whose inputs the two guess otherwise, in a sharded world
     double waited_near;                          // How near the player's own one was that was off by more than a tenth
     uint64_t waited_seed;
     tally wrongs[32], marks[32];
@@ -627,6 +629,26 @@ static bool crossed_by(const seen *s, const uint32_t place, const seen *x, const
     return false;
 }
 
+// Whether another player's thing is guessed on from other inputs in the two worlds, in a sharded world. What a player far
+// away presses changes no predicted tick, so none looks at it; when their hero is handed over near in the middle of a run,
+// it goes on with what that run last had of them, until the next confirmed tick has their inputs count
+static bool guessed_apart(const void *x, const void *y, const purr_player_id of, const purr_player_id other, const purr_player_id me)
+{
+#if KEPT_SHARDS
+    const int32_t who = purr_player_index(of);
+    if (!x || !y || who < 0 || !purr_player_equal(of, other) || purr_player_equal(of, me)) return false;
+    Controls u, v;
+    purr_game_api.world_input(x, (uint32_t)who, &u);
+    purr_game_api.world_input(y, (uint32_t)who, &v);
+    if (!memcmp(&u, &v, sizeof u)) return false;
+    all.handed++;
+    return true;
+#else
+    (void)x; (void)y; (void)of; (void)other; (void)me;
+    return false;
+#endif
+}
+
 // How same_rows is to take each entity of the kept world: and tells of those only one has, or that crossed
 // (`now`: the predicted worlds the two were drawn from, or NULL)
 static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const seen *ab, const seen *const *now, const void *sure, const void *guessed, const void *guessed2, const purr_player_id me,
@@ -658,7 +680,8 @@ static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const see
                                              || (a->touched[j] && purr_player_equal(whose(a, j, guessed2), me)));
         all.given += given;
         // Given or taken in one alone: what did that chose among all there are, far ones too
-        bool marked = k->marked[i] || a->marked[j] || given || k->touched[i] != a->touched[j], far = k->far[i], crossed = k->far[i] != a->far[j];
+        bool marked = k->marked[i] || a->marked[j] || given || k->touched[i] != a->touched[j]
+                      || (!k->far[i] && !a->far[j] && guessed_apart(guessed, guessed2, whose(k, i, guessed), whose(a, j, guessed2), me)), far = k->far[i], crossed = k->far[i] != a->far[j];
         for (int n = 0; n < 2; n++) { // The tick before, where a view blends the two
             const seen *s = n ? ab : kb, *o = n ? kb : ab;
             const uint32_t p = s ? place_in(s, e) : UINT32_MAX, q = o ? place_in(o, e) : UINT32_MAX;
@@ -2026,6 +2049,7 @@ int main(const int argc, char **argv)
                (unsigned long long)all.waited_seed, all.waited_frames, all.waited_long, (unsigned long long)all.waited_tenth, all.waited_near,
                (unsigned long long)all.waited_unit, all.waited_own);
     }
+    if (all.handed) printf("  %llu of another player whose inputs were guessed otherwise\n", (unsigned long long)all.handed);
     if (all.births) printf("  %llu made by the last predicted tick, %llu of them too far away to be predicted\n",
                            (unsigned long long)all.births, (unsigned long long)all.births_out);
     if (all.given || all.later || all.waiting || all.apart) {
