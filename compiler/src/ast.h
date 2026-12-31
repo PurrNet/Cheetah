@@ -2198,6 +2198,11 @@ struct stmt {
     int fold_set;
     const struct stmt *fold_loop;
 
+    // A foreach over rows that each write grids at a cell of their own (check.c, settle_grid_scatter_loops): what of it
+    // its code goes by, or NULL. And an assignment to such a cell in one: which of the loop's it is, from 1
+    struct grid_scatter *scatter;
+    int scatter_op;
+
     // S_ASSIGN
     expr *property_set; // Checked setter call; target is the getter for compound assignments.
     tok_kind op; // T_ASSIGN, a compound one like T_PLUS_ASSIGN, or T_PLUS_PLUS and T_MINUS_MINUS (value 1)
@@ -2218,6 +2223,14 @@ typedef struct input_work {
     comp_mask with; // With no `code`: those made with these components, and hidden as they are
     bool changed;   // ...or those that have them, which it changes (decl.changes)
 } input_work;
+
+typedef struct grid_scatter {
+    int prefix_stmts;     // The variables its body begins with that where the row's cell is may go by
+    const expr *key[2];   // Where that is, along x and y: the same in every grid it writes
+    int shift[2];         // Cells of one 1 << shift square are one share's
+    int grid_count;
+    const expr *grids[8]; // The grids it writes
+} grid_scatter;
 
 // A use of a reference nothing on its path tested (untested.h), the first of each reference in its code: for an editor
 typedef struct untested_use {
@@ -2852,6 +2865,7 @@ void print_parallel_loops(const program *prog, sb *out);
 // parallel loops: each of them, "at once from N steps" or "in order:" and why. And for one loop, the same as an
 // editor shows it above the loop.
 bool runs_once_a_tick(const decl *d);
+bool rows_stay_put(const program *prog, const decl *code);
 bool rows_function(const decl *d);
 void each_row_loop(const program *prog, void (*visit)(const decl *sys, const stmt *loop, void *context), void *context);
 const char *row_loop_why(const program *prog, const decl *sys, const stmt *loop, loc *at, uint64_t *step);

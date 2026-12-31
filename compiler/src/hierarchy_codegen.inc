@@ -362,6 +362,18 @@ static void gen_hierarchy(gen *g)
         "    *rotation = q;",
         "    return any;",
         "}",
+        // Where it puts the entity: the matrix's last column, c3.xyz, of which one under nothing is its localPosition as
+        // it stands. No matrix is made for that, nor its rotation normalized
+        "PURR_HELPER purr_float3 @P@world_point@HELD@(const @W@ *w, @BOUND@purr_entity e)",
+        "{",
+        "    @T@ t;",
+        "    if (purr_entity_alive(&w->entities, e) && purr_entity_is_null(@P@hierarchy_get(w, e).parent)@NO_ANCHOR@",
+        "        && (@COPY@purr_load_@T@(w, e, &t))) return t.localPosition;",
+        "    purr_float4x4 result;",
+        "    purr_quaternion q;",
+        "    (void)@P@transform_chain@HELD@(w, @GIVEN@e, &result, &q);",
+        "    return purr_column_xyz(result.c3);",
+        "}",
         CHAIN_END,
         "PURR_HELPER purr_float4x4 @P@world_transform(const @W@ *w, purr_entity e, purr_quaternion *rotation)",
         "{",
@@ -504,12 +516,13 @@ static void gen_hierarchy(gen *g)
         sb map = {0};
         sb_printf(&map, "%d", state->fields.items[0].type.decl->index);
         const bool anchors = side == 0 && g->prog->visibility_state;
-        sb remove_anchor = {0}, clear_anchor = {0}, same_parent = {0};
+        sb remove_anchor = {0}, clear_anchor = {0}, same_parent = {0}, no_anchor = {0};
         if (!anchors) sb_printf(&same_parent, "if (purr_entity_equal(%sparent_of(w, child), parent)) return;", world_prefix(side != 0));
         if (anchors) {
             const int index = g->prog->visibility_state->fields.items[3].type.decl->index;
             sb_printf(&remove_anchor, "(void)purr_map%d_remove(&w->purr_visibility_state.anchors, at, PURR_IN_MATCH);", index);
             sb_printf(&clear_anchor, "(void)purr_map%d_remove(&w->purr_visibility_state.anchors, child, PURR_IN_MATCH);", index);
+            sb_printf(&no_anchor, " && !purr_map%d_has(w->purr_visibility_state.anchors, e)", index);
             sb_printf(&same_parent, "if (purr_entity_equal(purr_parent_of(w, child), parent) && !purr_map%d_has(w->purr_visibility_state.anchors, child)) return;", index);
             sb_printf(&g->c, "PURR_HELPER bool purr_hierarchy_anchor(const purr_world *w, purr_entity e, purr_float4x4 *matrix, purr_quaternion *rotation)\n{\n"
                        "    if (!purr_map%d_has(w->purr_visibility_state.anchors, e)) return false;\n"
@@ -520,8 +533,8 @@ static void gen_hierarchy(gen *g)
         }
         const char *const keys[] = {"@P@", "@W@", "@S@", "@M@", "@T@", "@WHERE@",
                                    "@ROOT_ANCHOR@", "@CHAIN_ANCHOR@",
-                                   "@REMOVE_ANCHOR@", "@CLEAR_ANCHOR@", "@SAME_PARENT@",
-                                   "@HELD@", "@BOUND@", "@COPY_AT@", "@COPY@"};
+                                   "@REMOVE_ANCHOR@", "@CLEAR_ANCHOR@", "@SAME_PARENT@", "@NO_ANCHOR@",
+                                   "@HELD@", "@BOUND@", "@COPY_AT@", "@COPY@", "@GIVEN@"};
         const bool held = transform->world_held && transform->above_read;
         sb copy = {0}, copy_at = {0};
         sb_printf(&copy, "purr_bound_load_%s(bindings, w, e, &t) || ", type_cname(transform));
@@ -531,8 +544,8 @@ static void gen_hierarchy(gen *g)
             anchors ? "any = purr_hierarchy_anchor(w, e, &result, &q);" : "",
             anchors ? "any = purr_hierarchy_anchor(w, chain[count - 1u], &result, &q);" : "",
             anchors ? remove_anchor.data : "", anchors ? clear_anchor.data : "",
-            same_parent.data, "", "", "", ""};
-        const size_t held_values = sizeof values / sizeof values[0] - 4u;
+            same_parent.data, anchors ? no_anchor.data : "", "", "", "", "", ""};
+        const size_t held_values = sizeof values / sizeof values[0] - 5u;
         gen_hierarchy_scenes(g, side != 0);
         size_t chain_from = 0;
         for (size_t i = 0; i < sizeof lines / sizeof lines[0]; i++) {
@@ -544,6 +557,7 @@ static void gen_hierarchy(gen *g)
                 values[held_values + 1u] = again ? "const purr_component_binding *bindings, " : "";
                 values[held_values + 2u] = again ? copy_at.data : "";
                 values[held_values + 3u] = again ? copy.data : "";
+                values[held_values + 4u] = again ? "bindings, " : "";
                 if (again) i = chain_from;
                 continue;
             }

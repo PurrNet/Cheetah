@@ -1,0 +1,119 @@
+// Where an entity is (world.LocalToWorld(e).c3.xyz, which the C# front end writes for `target.transform.position`) with
+// no matrix made for it, beside the same column of the matrix, asked for whole: the two are the same bits, for entities
+// under nothing, under others, with no Transform, gone, and in the middle of being moved. world_points_test.c checks it
+
+component Point
+{
+    int id;
+    float3 at;
+    float3 matrix;
+}
+component Held
+{
+    float3 at;
+    float3 matrix;
+    float3 other;
+    float3 otherMatrix;
+}
+singleton Tree
+{
+    Entity[8] all;
+    Entity gone;
+    int asked;
+}
+local singleton Beside
+{
+    LocalEntity root;
+    LocalEntity child;
+    bool ready;
+    float3 at;
+    float3 matrix;
+    float3 childAt;
+    float3 childMatrix;
+}
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Tree tree)
+{
+    // A root whose rotation isn't a unit one and whose place has a minus zero, what is under it, and under that
+    var root = Spawn(Transform { localPosition = float3(3.3, -0.0, 7.1), localRotation = quaternion(0.3, 0.2, 0.7, 1.9), localScale = float3(2, 0.5, 3) }, Point { id = 0 });
+    var child = Spawn(Transform { localPosition = float3(1.7, 2.3, -4.9), localRotation = quaternion(0.1, 0.9, 0.2, 0.4) }, Point { id = 1 });
+    var leaf = Spawn(Transform { localPosition = float3(0.1, 0.2, 0.3) }, Point { id = 2 });
+    // One with no Transform, under one that has, over one that has, and alone
+    var bare = Spawn(Point { id = 3 });
+    var under = Spawn(Transform { localPosition = float3(5.5, 6.5, 7.5) }, Point { id = 4 });
+    var alone = Spawn(Point { id = 5 });
+    var second = Spawn(Transform { localPosition = float3(-9.25, 1.0e-30, 2.0e10), localScale = float3(0, 0, 0) }, Point { id = 6 });
+    var mover = Spawn(Transform { localPosition = float3(1, 1, 1) }, Point { id = 7 }, Held);
+    child.SetParent(root, false);
+    leaf.SetParent(child, false);
+    bare.SetParent(root, false);
+    under.SetParent(bare, false);
+    tree.all = [root, child, leaf, bare, under, alone, second, mover];
+    tree.gone = Spawn(Transform { localPosition = float3(4, 4, 4) });
+}
+
+// Each asks in a function of its own: beside each other the two would be one matrix, worked out once
+float3 PointOf(World world, Entity e) { return world.LocalToWorld(e).c3.xyz; }
+float3 ColumnOf(World world, Entity e)
+{
+    var matrix = world.LocalToWorld(e);
+    return matrix.c3.xyz;
+}
+bool Same(float3 a, float3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+
+system Ask(mut Point point, Tree tree, World world)
+{
+    point.at = PointOf(world, tree.all[point.id]);
+    point.matrix = ColumnOf(world, tree.all[point.id]);
+}
+
+// An entity that is gone, and none at all
+system AskGone(mut Tree tree, World world, Time time)
+{
+    if (time.tick == 2) tree.gone.Destroy();
+    Entity nobody = default;
+    if (Same(PointOf(world, tree.gone), ColumnOf(world, tree.gone)) && Same(PointOf(world, nobody), ColumnOf(world, nobody))) tree.asked++;
+}
+
+// Its own Transform, changed and not yet the world's, and one it set through the World. What is written between the two
+// asks keeps them two
+system Move(mut Transform transform, mut Held held, Tree tree, mut World world)
+{
+    transform.localPosition += float3(0.1, 0.2, 0.3);
+    held.at = world.LocalToWorld(this).c3.xyz;
+    transform.localScale.x += 1;
+    var matrix = world.LocalToWorld(this);
+    held.matrix = matrix.c3.xyz;
+    mut var other = world.Get<Transform>(tree.all[6]);
+    other.localPosition.x += 0.7;
+    world.Set<Transform>(tree.all[6], other);
+    held.other = world.LocalToWorld(tree.all[6]).c3.xyz;
+    other.localScale.x += 1;
+    world.Set<Transform>(tree.all[6], other);
+    var otherMatrix = world.LocalToWorld(tree.all[6]);
+    held.otherMatrix = otherMatrix.c3.xyz;
+}
+
+view Local(mut Beside beside)
+{
+    if (beside.ready) return;
+    beside.root = local Spawn(Transform { localPosition = float3(20.5, -0.0, 3), localRotation = quaternion(0.3, 0.2, 0.7, 1.9) });
+    beside.child = local Spawn(Transform { localPosition = float3(4, 5, 6) });
+    beside.child.SetParent(beside.root, false);
+    beside.ready = true;
+}
+
+view LocalPoint(mut Beside beside, World world)
+{
+    beside.at = world.LocalToWorld(beside.root).c3.xyz;
+    beside.childAt = world.LocalToWorld(beside.child).c3.xyz;
+}
+
+view LocalMatrix(mut Beside beside, World world)
+{
+    var matrix = world.LocalToWorld(beside.root);
+    beside.matrix = matrix.c3.xyz;
+    var childMatrix = world.LocalToWorld(beside.child);
+    beside.childMatrix = childMatrix.c3.xyz;
+}
