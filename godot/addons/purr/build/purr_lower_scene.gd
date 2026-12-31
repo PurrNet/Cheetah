@@ -120,7 +120,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		if goes:
 			_goes(lower, n, parts)
 		lower.carried = lower.carried or goes or takes
-		_beside(lower, says, n, names, parts)
+		_beside(lower, says, n, names, parts, true)
 		var on_bone: bool = n.has("bone") and names.has(n.bone.animator)   # (above it in the scene, so spawned before)
 		var up: String = names.get(n.get("parent", ""), "")
 		var shown_by: String = says.node_of.call(n)
@@ -140,7 +140,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 			if has_body:
 				bodies[n.path] = {"name": name, "node": n}
 		var its := [_spawn(name, parts, n.path)]
-		for part: Array in beside:
+		for part: Array in beside.map(func(its: Array) -> Array: return PurrBuildTiles.of(its, name)):
 			its.append("Spawn(%s.Part { of = %s }, %s);" % ["Box2D" if flat else "Box3D", name, ", ".join(part + PurrLowerCarried.sized(lower, n, name))])
 		for shape: Dictionary in PurrLowerShape.made(lower, n, name, names, says.shape_of, name + "_shape_"):
 			its.append(_spawn(shape.name, shape.parts, shape.note))
@@ -344,12 +344,13 @@ static func _at_scale(n: Dictionary, scale: Variant) -> Dictionary:
 
 
 # What a node has beside its place, its classes' components first
-static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: Dictionary, parts: Array) -> void:
+static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: Dictionary, parts: Array, placed := false) -> void:
 	parts.append_array(says.values.call(n))
 	for said: String in [_walked(lower, n), lower.navigation.agent(n)]:
 		if said != "":
 			parts.append(said)
-	parts.append_array(owner(lower, n, names))
+	parts.append_array(owner(lower, n, names, placed))
+	parts.append_array(lower.tiles.components(lower, n))
 	if n.has("spawner"):
 		parts.append(PurrLowerSpawner.component(lower, n.spawner))
 	if n.has("ray"):
@@ -367,16 +368,22 @@ static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: D
 			parts.append("Animator.Kept { %s }" % n.posed.kept)
 
 
-## The root of the scene each node was placed in (Godot's `owner`), in a game that adds nodes to one: what has none here is added at
-## the top of its scene
-static func owner(lower: RefCounted, n: Dictionary, names: Dictionary) -> Array:
+## The root of the scene each node was placed in (Godot's `owner`), in a game that adds nodes to one or beside one: what has none
+## here is added at the top of its scene. `placed`: the scene is one the match changes to, not one that code makes
+static func owner(lower: RefCounted, n: Dictionary, names: Dictionary, placed := false) -> Array:
 	if not lower.asks_owner or n.get("class", "") == "" and n.get("components", []).is_empty():
 		return []
 	var its := PackedStringArray()
 	if names.has(n.get("owner", "")):
 		its.append("root = " + names[n.owner])
-	if n.get("owns", false) and not n.get("components", []).is_empty():
+	var parts: bool = n.get("owns", false) and not n.get("components", []).is_empty()
+	if parts:
 		its.append("parts = true")
+	if placed and lower.keeps_beside_owner:
+		if n.get("owner", "") == ".":
+			its.append("placed = true")
+		elif parts and n.path == ".":
+			its.append("partsPlaced = true")
 	return [] if its.is_empty() else ["Godot.SceneOwner { %s }" % ", ".join(its)]
 
 
@@ -445,7 +452,7 @@ static func _more(lower: RefCounted, says: Dictionary, one: Dictionary, names: D
 	var had: int = one.under.size()
 	var beside: Array = lower._parts(n)
 	for i in beside.size():
-		one.under.append({"name": "more_%d" % i, "parts": ["%s.Part { of = %s }" % ["Box2D" if n.get("flat", false) else "Box3D", its]] + beside[i]
+		one.under.append({"name": "more_%d" % i, "parts": ["%s.Part { of = %s }" % ["Box2D" if n.get("flat", false) else "Box3D", its]] + PurrBuildTiles.of(beside[i], its)
 			+ PurrLowerCarried.sized(lower, n, its) + [_held_by(says.shape_of.call(""), of)], "note": n.path, "loose": true, "under": []})
 	for shape: Dictionary in PurrLowerShape.made(lower, n, its, names, func(path: String) -> String: return _held_by(says.shape_of.call(path), of), "shape_", within):
 		one.under.append(shape.merged({"loose": true, "under": []}))

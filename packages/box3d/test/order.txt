@@ -12,6 +12,7 @@ Box3D.PlaceTargets
 Box3D.DropCopies
 Box3D.RemoveJoints
 Box3D.CopyBodies
+Box3D.CheckParts
 Box3D.PruneShapes
 Box3D.DropPruned
 BeforeEnter
@@ -21,9 +22,10 @@ Box3D.PrepareParts
 Box3D.KnowOwnBody
 Box3D.ControllerApart
 Box3D.ControllerApartUnfiltered
+Box3D.DropParts
 Box3D.TakePartsOff
-Box3D.PutPartsBack
 BeforeOwn
+Box3D.PutPartsBack
 Box3D.Own
 Box3D.AttachBoxes
 Box3D.FilterPartsAsBodies
@@ -42,8 +44,8 @@ Box3D.AttachHullsParts
 Box3D.AttachHeightFields
 Box3D.AttachHeightFieldsParts
 Box3D.RegisterShapes
-Box3D.RecordParts
 Box3D.FilterColliders
+Box3D.RecordParts
 Box3D.ClearFilters
 Box3D.ApplyFilters
 Box3D.HoldFar

@@ -249,6 +249,15 @@ go at rest, set both to zero there too.
 Unreal, where it stopped before. To let it go at rest, call `SetPhysicsLinearVelocity(FVector::ZeroVector)` there too.
 :::
 
+:::unity
+**A player in a `.purr` file's component, event or struct** is a `PlayerID` in C#, where it was a `uint`.
+:::
+
+:::godot-csharp
+**`PurrEvents.Subscribe`** now hears every one of the event sent in the match, as in Unity, where it heard only those sent to
+no node. For one node's, use `node.Subscribe<T>`.
+:::
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

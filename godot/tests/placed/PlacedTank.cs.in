@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using PurrNet.Cheetah;
 using PurrNet.Cheetah.Game.Duel;
@@ -7,13 +8,24 @@ using PurrNet.Cheetah.Game.Duel;
 public partial class PlacedTank : DuelPlayer
 {
     [Export] public int Fuel = 10;
+    public int Taken;                    // its last blow
     [Local] public int Before, Now;
+    [Local] public List<Hit> Blows = new();   // ...and the knight's, which this machine heard
 
     [Simulate]
     void Tick()
     {
         Fuel -= 1;
         stats.armor += 0.5f;
+    }
+
+    [On<Hit>]
+    void OnHit(Hit hit) => Taken = hit.damage > 0 ? hit.damage : Taken;
+
+    [On<Hit>, Local]
+    void OnBlow(Hit hit)
+    {
+        if (hit.damage < 0) Blows.Add(hit);
     }
 
     [OnChanged(nameof(health)), Local]

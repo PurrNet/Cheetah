@@ -1,0 +1,575 @@
+namespace Tiles;
+
+// The cells of a tilemap, which the match's code reads and changes. A map holds what its scene has in it as constants
+// (`Cells`), and only the chunks of it that were changed as the match's: a map nobody changes costs the match nothing,
+// and a player who joins is sent what was dug. colliders.purr makes its colliders, layout.purr says where a cell is.
+
+const int SIDE = 16; // A chunk's cells along x and y
+const int CELLS = SIDE * SIDE;
+const int REACH = 3; // How many cells into a chunk its neighbours' colliders look (colliders.purr)
+
+// How a cell collides, numbered as Unity's Tile.ColliderType is
+enum TileCollider : byte
+{
+    None,
+    Shape, // as its tile's shape
+    Cell // as the whole cell
+}
+
+// So many of a shape's points, one after another
+struct Ring
+{
+    int from;
+    int count;
+    int layer; // Which of the map's colliders it's of, where the map has several (a Godot TileSet's physics layers)
+}
+
+// What a tile collides as, about the point of the cell its tile is placed by, in the map's units
+data Shape
+{
+    List<float2> points;
+    List<Ring> rings; // Its outlines: counterclockwise round what's solid, and clockwise round a hole in it
+    List<Ring> pieces; // The same cut in convex pieces, each counterclockwise and of 8 points at most
+}
+
+// How a tile lies and collides
+struct Look
+{
+    TileCollider collider;
+    Shape shape;
+    float4 turn = float4(1, 0, 0, 1); // Where its x goes (xy), and its y (zw),
+    float3 move; // ...and how far from its place
+}
+
+// A kind of tile: a tile asset of the project's
+data Tile
+{
+    string name;
+    List<string> classes; // The engine's class it's of and those above that, each by its whole name (Unity's)
+    TileCollider collider;
+    Shape shape;
+    float4 turn = float4(1, 0, 0, 1);
+    float3 move;
+    List<Look> looks; // What it is instead where that depends on the tiles around it (Unity's Rule Tile),
+    List<int> around; // ...and which of them for each way those can be, by a bit for each that's the same tile (AROUND), then the same for a cell of an odd y where that differs. Empty for any other
+    Color color = Color(1, 1, 1, 1);
+    int flags; // Unity's TileFlags
+    bool drawn; // It has a sprite: another put over it keeps how the cell lies and is coloured, as Unity's does (Over)
+    int source = -1; // Godot's: the source in the TileSet, the tile in its atlas, and which alternative of it
+    int2 atlas;
+    int alternative;
+}
+
+// What a cell has that isn't as its tile says, by bits
+enum Looks
+{
+    Shape = 1,
+    Collider = 2,
+    Turn = 4,
+    Color = 8,
+    Flags = 16
+}
+
+// What's in a cell: a tile, and what of it is this cell's own
+struct CellKind
+{
+    Tile tile;
+    int own; // `Looks`
+    Shape shape;
+    TileCollider collider;
+    float4 turn;
+    float3 move;
+    Color color;
+    int flags;
+    long hash; // of all the others (KindHash), but for one a scene has
+}
+
+// A map as its scene has it. A bake writes a row each
+data Cells
+{
+    List<int3> chunks; // Those with anything in them: each x and y in chunks, and the cells' z. In order of z, then y, then x
+    List<CellKind> kinds; // What's in its cells, once each
+    List<int> cells; // SIDE rows of SIDE cells for each of its chunks: which of `kinds`, counted from 1, and 0 where there's no tile
+}
+
+// A chunk the match changed
+struct Chunk
+{
+    int3 at;
+    int number; // Which of the map's it is: its place in the scene's, or after them
+    int changed; // The map's `version` as a cell of it last changed,
+    int border; // ...and as one did that its neighbours' colliders look at
+    long hash; // What's in it
+}
+
+component Tilemap
+{
+    Layout layout;
+    Cells baked;
+    int3 least; // Its bounds: from `least` up to `most`, and that not in them. They grow, and shrink only by CompressBounds. With no tile
+    int3 most = int3(0, 0, 1); // ...they're the first cell's corner, as Unity has them
+    int version; // Counts its changes
+    long hash; // What's in the chunks that changed, 0 for none: who shows the map knows by it what isn't as they show it
+    List<Chunk> chunks; // Those that changed,
+    List<int> cells; // ...their cells, CELLS each, as the scene's are but for those past its kinds, which are of `kinds`,
+    List<int> differs; // ...and which of those aren't as the scene has them, by a bit each: what shows the scene's map puts only those in it
+    Map<int3, int> places; // ...and which of them a chunk is
+    int fresh; // How many of them the scene has nothing in
+    List<CellKind> kinds; // What cells have that no cell of the scene's has. Some may be no cell's by now:
+    int room = 256; // ...they're gone through once there are so many
+    Map<Tile, int> plain; // Each tile's number, where it's in a cell just as it is
+}
+
+int3 ChunkOf(int3 cell) { return int3(cell.x >> 4, cell.y >> 4, cell.z); }
+int PlaceIn(int3 cell) { return (cell.y & SIDE - 1) * SIDE + (cell.x & SIDE - 1); }
+
+// Which of the scene's chunks one is, or -1
+int BakedChunk(Cells baked, int3 at)
+{
+    mut int low = 0;
+    mut int high = baked.chunks.count - 1;
+    while (low <= high)
+    {
+        int middle = low + high >> 1;
+        int3 it = baked.chunks[middle];
+        if (it == at) return middle;
+        if (it.z != at.z ? it.z < at.z : it.y != at.y ? it.y < at.y : it.x < at.x) low = middle + 1;
+        else high = middle - 1;
+    }
+    return -1;
+}
+
+// What's in a cell, as a number: 0 for no tile
+int NumberAt(Tilemap map, int3 cell)
+{
+    int3 at = ChunkOf(cell);
+    if (map.places.TryGet(at, out int place)) return map.cells[place * CELLS + PlaceIn(cell)];
+    int baked = BakedChunk(map.baked, at);
+    return baked < 0 ? 0 : map.baked.cells[baked * CELLS + PlaceIn(cell)];
+}
+
+// ...and as it is
+CellKind KindOf(Tilemap map, int number)
+{
+    int baked = map.baked.kinds.count;
+    if (number == 0) return default;
+    return number <= baked ? map.baked.kinds[number - 1] : map.kinds[number - baked - 1];
+}
+
+CellKind KindAt(Tilemap map, int3 cell) { return KindOf(map, NumberAt(map, cell)); }
+
+// 64 bits of what came before and one more value. The two are told apart: a kind's bits and its tile's row are both small
+long Mix(long hash, long value)
+{
+    mut long mixed = hash * -7046029254386353131 + 1609587929392839161 ^ value;
+    mixed = (mixed ^ mixed >> 32 & 4294967295) * -4658895280553007687;
+    return mixed ^ mixed >> 29 & 34359738367;
+}
+
+long Mix(long hash, float2 value) { return Mix(Mix(hash, Math.AsInt(value.x)), Math.AsInt(value.y)); }
+
+long KindHash(CellKind kind)
+{
+    mut long hash = Mix(kind.own, int(kind.tile));
+    if ((kind.own & int(Looks.Shape)) != 0) hash = Mix(hash, int(kind.shape));
+    if ((kind.own & int(Looks.Collider)) != 0) hash = Mix(hash, int(kind.collider));
+    if ((kind.own & int(Looks.Turn)) != 0) hash = Mix(Mix(Mix(Mix(hash, kind.turn.xy), kind.turn.zw), kind.move.xy), Math.AsInt(kind.move.z));
+    if ((kind.own & int(Looks.Color)) != 0) hash = Mix(Mix(hash, float2(kind.color.r, kind.color.g)), float2(kind.color.b, kind.color.a));
+    if ((kind.own & int(Looks.Flags)) != 0) hash = Mix(hash, kind.flags);
+    return hash;
+}
+
+// What a cell that isn't empty adds to its chunk's hash
+long CellHash(Tilemap map, int place, int number)
+{
+    if (number == 0) return 0;
+    int baked = map.baked.kinds.count;
+    return Mix(place + 1, number <= baked ? number : map.kinds[number - baked - 1].hash);
+}
+
+// The number a kind has in the map, which is given one where it has none
+int NumberOf(mut Tilemap map, CellKind kind)
+{
+    if (kind.tile == default) return 0;
+    int baked = map.baked.kinds.count;
+    if (kind.own == 0)
+    {
+        if (map.plain.TryGet(kind.tile, out int known)) return known;
+        mut int number = 0;
+        for (int i = 0; i < baked && number == 0; i++) if (map.baked.kinds[i].tile == kind.tile && map.baked.kinds[i].own == 0) number = i + 1;
+        if (number == 0) number = AddKind(map, kind, KindHash(kind));
+        map.plain[kind.tile] = number;
+        return number;
+    }
+    long hash = KindHash(kind);
+    for (int i = 0; i < map.kinds.count; i++) if (map.kinds[i].hash == hash) return baked + i + 1;
+    return AddKind(map, kind, hash);
+}
+
+int AddKind(mut Tilemap map, CellKind kind, long hash)
+{
+    if (map.kinds.count >= map.room) DropKinds(map);
+    mut CellKind added = kind;
+    added.hash = hash;
+    map.kinds.Add(added);
+    return map.baked.kinds.count + map.kinds.count;
+}
+
+// Forgets the kinds no cell has. A cell's hash is of what's in it and not of its number, so nothing that knows the map by
+// its hashes has to look again
+void DropKinds(mut Tilemap map)
+{
+    int baked = map.baked.kinds.count;
+    mut List<int> now = [default; map.kinds.count];
+    mut List<CellKind> kept = [];
+    for (int i = 0; i < map.cells.count; i++)
+    {
+        int own = map.cells[i] - baked - 1;
+        if (own < 0) continue;
+        if (now[own] == 0)
+        {
+            kept.Add(map.kinds[own]);
+            now[own] = baked + kept.count;
+        }
+        map.cells[i] = now[own];
+    }
+    map.kinds = kept;
+    map.plain.Clear();
+    for (int i = 0; i < kept.count; i++) if (kept[i].own == 0) map.plain[kept[i].tile] = baked + i + 1;
+    map.room = Math.Max(256, kept.count * 2);
+}
+
+const int WORDS = CELLS / 32; // A chunk's in `differs`
+
+// Which of the map's changed chunks one is, which it is from now on where it wasn't
+int Change(mut Tilemap map, int3 at)
+{
+    if (map.places.TryGet(at, out int known)) return known;
+    int place = map.chunks.count;
+    int baked = BakedChunk(map.baked, at);
+    mut var chunk = Chunk { at = at, number = baked, hash = Mix(Mix(at.x, at.y), at.z) };
+    if (baked < 0)
+    {
+        chunk.number = map.baked.chunks.count + map.fresh;
+        map.fresh++;
+    }
+    map.cells.Resize((place + 1) * CELLS);
+    map.differs.Resize((place + 1) * WORDS);
+    for (int i = 0; baked >= 0 && i < CELLS; i++)
+    {
+        int number = map.baked.cells[baked * CELLS + i];
+        map.cells[place * CELLS + i] = number;
+        chunk.hash ^= CellHash(map, i, number);
+    }
+    map.chunks.Add(chunk);
+    map.places[at] = place;
+    map.hash ^= chunk.hash;
+    return place;
+}
+
+// Puts what a number says in a cell. Whether there was something else in it
+bool SetNumber(mut Tilemap map, int3 cell, int number)
+{
+    int was = NumberAt(map, cell);
+    if (was == number) return false;
+    int place = Change(map, ChunkOf(cell));
+    int in = PlaceIn(cell);
+    map.cells[place * CELLS + in] = number;
+    int baked = map.chunks[place].number;
+    int home = baked < map.baked.chunks.count ? map.baked.cells[baked * CELLS + in] : 0;
+    int word = place * WORDS + in / 32;
+    if (number == home) map.differs[word] &= ~(1 << in % 32);
+    else map.differs[word] |= 1 << in % 32;
+    map.version++;
+    map.chunks[place].changed = map.version;
+    int x = in % SIDE;
+    int y = in / SIDE;
+    if (x < REACH || x >= SIDE - REACH || y < REACH || y >= SIDE - REACH) map.chunks[place].border = map.version;
+    long differs = CellHash(map, in, was) ^ CellHash(map, in, number);
+    map.chunks[place].hash ^= differs;
+    map.hash ^= differs;
+    if (number != 0) Reach(map, cell);
+    return true;
+}
+
+// Its bounds have the cell in them
+void Reach(mut Tilemap map, int3 cell)
+{
+    map.least = Math.Min(map.least, cell);
+    map.most = Math.Max(map.most, cell + 1);
+}
+
+// ---------------------------------------------------------------------------
+// What code asks of a map, and does to it
+// ---------------------------------------------------------------------------
+
+Tile TileAt(Tilemap map, int3 cell) { return KindAt(map, cell).tile; }
+bool HasTile(Tilemap map, int3 cell) { return NumberAt(map, cell) != 0; }
+
+// Puts a tile in a cell, or nothing where it's `default`. Whether something else was in it: a cell that has the tile keeps
+// what's its own, as Unity's does
+bool SetTile(mut Tilemap map, int3 cell, Tile tile)
+{
+    return TileAt(map, cell) != tile && Put(map, cell, tile, NumberOf(map, CellKind { tile = tile }));
+}
+
+const int LOCK_COLOR = 1; // Unity's TileFlags: whether a cell keeps the color its tile has,
+const int LOCK_TURN = 2; // ...and the way it lies
+
+// A tile as it's in a cell once it's put there: as it says it is, but for how what's drawn there lies and is coloured, which
+// stays unless the tile's flags lock it. As Unity has it: a slope put over one that's turned is turned as that was
+CellKind Over(Tilemap map, int3 cell, Tile tile)
+{
+    var was = KindAt(map, cell);
+    mut var now = CellKind { tile = tile };
+    if (tile == default || was.tile == default || !was.tile.drawn) return now;
+    if ((tile.flags & LOCK_COLOR) == 0 && ColorOf(was) != tile.color)
+    {
+        now.own |= int(Looks.Color);
+        now.color = ColorOf(was);
+    }
+    if ((tile.flags & LOCK_TURN) != 0) return now;
+    var seen = AsLook(was, LookAt(map, cell, was.tile));
+    if (TurnOf(seen) == tile.turn && MoveOf(seen) == tile.move) return now;
+    now.own |= int(Looks.Turn);
+    now.turn = TurnOf(seen);
+    now.move = MoveOf(seen);
+    return now;
+}
+
+// ...puts it there. `plain` is its number as it says it is
+bool Put(mut Tilemap map, int3 cell, Tile tile, int plain)
+{
+    var kind = Over(map, cell, tile);
+    return SetNumber(map, cell, kind.own == 0 ? plain : NumberOf(map, kind));
+}
+
+bool SetKind(mut Tilemap map, int3 cell, CellKind kind) { return SetNumber(map, cell, NumberOf(map, kind)); }
+
+float4 TurnOf(CellKind kind) { return (kind.own & int(Looks.Turn)) != 0 ? kind.turn : kind.tile == default ? float4(1, 0, 0, 1) : kind.tile.turn; }
+float3 MoveOf(CellKind kind) { return (kind.own & int(Looks.Turn)) != 0 ? kind.move : kind.tile.move; }
+Color ColorOf(CellKind kind) { return (kind.own & int(Looks.Color)) != 0 ? kind.color : kind.tile == default ? Color(1, 1, 1, 1) : kind.tile.color; }
+int FlagsOf(CellKind kind) { return (kind.own & int(Looks.Flags)) != 0 ? kind.flags : kind.tile.flags; }
+TileCollider ColliderOf(CellKind kind) { return (kind.own & int(Looks.Collider)) != 0 ? kind.collider : kind.tile.collider; }
+Shape ShapeOf(CellKind kind) { return (kind.own & int(Looks.Shape)) != 0 ? kind.shape : kind.tile.shape; }
+
+// The tiles around one, each by its bit
+const List<int2> AROUND = [int2(-1, -1), int2(0, -1), int2(1, -1), int2(-1, 0), int2(1, 0), int2(-1, 1), int2(0, 1), int2(1, 1)];
+
+// Which of its tile's looks a cell has, from 1, by the tiles around it. 0 for a tile that's the same anywhere
+int LookAt(Tilemap map, int3 cell, Tile tile)
+{
+    if (tile.around.count == 0) return 0;
+    mut int same = 0;
+    for (int i = 0; i < 8; i++) if (TileAt(map, cell + int3(AROUND[i], 0)) == tile) same |= 1 << i;
+    if (tile.around.count > 256 && (cell.y & 1) != 0) same += 256;
+    return tile.around[same] + 1;
+}
+
+// What's in a cell, with how the tiles around it make it lie and collide as its own
+CellKind SeenAt(Tilemap map, int3 cell)
+{
+    var kind = KindAt(map, cell);
+    return AsLook(kind, LookAt(map, cell, kind.tile));
+}
+
+CellKind AsLook(CellKind kind, int number)
+{
+    if (number == 0) return kind;
+    mut var seen = kind;
+    Look look = kind.tile.looks[number - 1];
+    if ((kind.own & int(Looks.Shape)) == 0) seen.shape = look.shape;
+    if ((kind.own & int(Looks.Collider)) == 0) seen.collider = look.collider;
+    if ((kind.own & int(Looks.Turn)) == 0) { seen.turn = look.turn; seen.move = look.move; }
+    seen.own |= int(Looks.Shape) | int(Looks.Collider) | int(Looks.Turn);
+    return seen;
+}
+
+// How the tile in a cell lies, is coloured and collides. An empty cell has none of it
+bool SetTurn(mut Tilemap map, int3 cell, float4 turn, float3 move)
+{
+    mut var kind = KindAt(map, cell);
+    if (kind.tile == default) return false;
+    kind.own |= int(Looks.Turn);
+    kind.turn = turn;
+    kind.move = move;
+    return SetKind(map, cell, kind);
+}
+
+bool SetColor(mut Tilemap map, int3 cell, Color color)
+{
+    mut var kind = KindAt(map, cell);
+    if (kind.tile == default) return false;
+    kind.own |= int(Looks.Color);
+    kind.color = color;
+    return SetKind(map, cell, kind);
+}
+
+bool SetFlags(mut Tilemap map, int3 cell, int flags)
+{
+    mut var kind = KindAt(map, cell);
+    if (kind.tile == default) return false;
+    kind.own |= int(Looks.Flags);
+    kind.flags = flags;
+    return SetKind(map, cell, kind);
+}
+
+bool SetCollider(mut Tilemap map, int3 cell, TileCollider collider)
+{
+    mut var kind = KindAt(map, cell);
+    if (kind.tile == default) return false;
+    kind.own |= int(Looks.Collider);
+    kind.collider = collider;
+    return SetKind(map, cell, kind);
+}
+
+// A tile for each of so many cells. A cell with no tile in `tiles` for it is left as it is
+void SetTiles(mut Tilemap map, List<int3> cells, List<Tile> tiles)
+{
+    for (int i = 0; i < Math.Min(cells.count, tiles.count); i++) SetTile(map, cells[i], tiles[i]);
+}
+
+// The cells from `least` up to `most` and not in them, along x, then y, then z
+void SetBlock(mut Tilemap map, int3 least, int3 most, List<Tile> tiles)
+{
+    mut int i = 0;
+    for (int z = least.z; z < most.z; z++)
+        for (int y = least.y; y < most.y; y++)
+            for (int x = least.x; x < most.x && i < tiles.count; x++) { SetTile(map, int3(x, y, z), tiles[i]); i++; }
+}
+
+List<Tile> GetBlock(Tilemap map, int3 least, int3 most)
+{
+    mut List<Tile> tiles = [];
+    for (int z = least.z; z < most.z; z++)
+        for (int y = least.y; y < most.y; y++)
+            for (int x = least.x; x < most.x; x++) tiles.Add(TileAt(map, int3(x, y, z)));
+    return tiles;
+}
+
+// The same tile in all the cells between two, those two in it
+void Fill(mut Tilemap map, int3 from, int3 to, Tile tile)
+{
+    int number = NumberOf(map, CellKind { tile = tile });
+    int3 least = Math.Min(from, to);
+    int3 most = Math.Max(from, to);
+    for (int z = least.z; z <= most.z; z++)
+        for (int y = least.y; y <= most.y; y++)
+            for (int x = least.x; x <= most.x; x++) if (TileAt(map, int3(x, y, z)) != tile) Put(map, int3(x, y, z), tile, number);
+}
+
+// The same tile in a cell, in those beside it that have what it had, those beside them, and on up to the map's bounds, which
+// have the cell in them from now on
+void Flood(mut Tilemap map, int3 cell, Tile tile)
+{
+    Reach(map, cell);
+    FloodIn(map, cell, tile, map.least.xy, map.most.xy);
+}
+
+// Unity's BoxFill: the same, in the cells from one to another that are in the map's bounds
+void FillBox(mut Tilemap map, int3 cell, Tile tile, int2 from, int2 to)
+{
+    Reach(map, cell);
+    FloodIn(map, cell, tile, Math.Max(from, map.least.xy), Math.Min(to + 1, map.most.xy));
+}
+
+void FloodIn(mut Tilemap map, int3 cell, Tile tile, int2 least, int2 most)
+{
+    Tile was = TileAt(map, cell);
+    if (was == tile || Math.Max(least, cell.xy) != cell.xy || Math.Min(most - 1, cell.xy) != cell.xy) return;
+    int number = NumberOf(map, CellKind { tile = tile });
+    mut List<int2> next = [cell.xy];
+    Put(map, cell, tile, number);
+    while (next.count > 0)
+    {
+        int2 at = next[next.count - 1];
+        next.RemoveAt(next.count - 1);
+        foreach (int2 step in BESIDE)
+        {
+            int3 to = int3(at + step, cell.z);
+            if (to.x < least.x || to.y < least.y || to.x >= most.x || to.y >= most.y || TileAt(map, to) != was) continue;
+            Put(map, to, tile, number);
+            next.Add(to.xy);
+        }
+    }
+}
+
+const List<int2> BESIDE = [int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1)];
+
+// Every `from` is `to`
+void Swap(mut Tilemap map, Tile from, Tile to)
+{
+    if (from == default || from == to) return;
+    int number = NumberOf(map, CellKind { tile = to });
+    foreach (int3 at in ChunksOf(map))
+        for (int i = 0; i < CELLS; i++)
+        {
+            int3 cell = int3(at.x * SIDE + i % SIDE, at.y * SIDE + i / SIDE, at.z);
+            if (TileAt(map, cell) == from) Put(map, cell, to, number);
+        }
+}
+
+// What a cell has is as its tile says again, but for what its tile leaves to the cell, or what all of them have
+void Refresh(mut Tilemap map, int3 cell) { SetKind(map, cell, Over(map, cell, TileAt(map, cell))); }
+
+void Refresh(mut Tilemap map)
+{
+    foreach (int3 at in ChunksOf(map))
+        for (int i = 0; i < CELLS; i++) Refresh(map, int3(at.x * SIDE + i % SIDE, at.y * SIDE + i / SIDE, at.z));
+}
+
+// Nothing in any cell, and no bounds
+void Clear(mut Tilemap map)
+{
+    foreach (int3 at in ChunksOf(map))
+        for (int i = 0; i < CELLS; i++) SetNumber(map, int3(at.x * SIDE + i % SIDE, at.y * SIDE + i / SIDE, at.z), 0);
+    map.least = int3(0);
+    map.most = int3(0, 0, 1);
+}
+
+// All the map's chunks: the scene's, and those only the match has
+List<int3> ChunksOf(Tilemap map)
+{
+    mut List<int3> all = map.baked.chunks;
+    foreach (var chunk in map.chunks) if (chunk.number >= map.baked.chunks.count) all.Add(chunk.at);
+    return all;
+}
+
+int CountOf(Tilemap map, Tile tile)
+{
+    mut int count = 0;
+    foreach (int3 at in ChunksOf(map))
+        for (int i = 0; i < CELLS; i++) if (TileAt(map, int3(at.x * SIDE + i % SIDE, at.y * SIDE + i / SIDE, at.z)) == tile) count++;
+    return count;
+}
+
+// The tiles in the map, once each
+List<Tile> TilesOf(Tilemap map)
+{
+    mut List<Tile> tiles = [];
+    foreach (int3 at in ChunksOf(map))
+        for (int i = 0; i < CELLS; i++)
+        {
+            Tile tile = TileAt(map, int3(at.x * SIDE + i % SIDE, at.y * SIDE + i / SIDE, at.z));
+            if (tile != default && !tiles.Contains(tile)) tiles.Add(tile);
+        }
+    return tiles;
+}
+
+// Its bounds are what has a tile again
+void CompressBounds(mut Tilemap map)
+{
+    mut int3 least = int3(0);
+    mut int3 most = int3(0);
+    foreach (int3 at in ChunksOf(map))
+        for (int i = 0; i < CELLS; i++)
+        {
+            int3 cell = int3(at.x * SIDE + i % SIDE, at.y * SIDE + i / SIDE, at.z);
+            if (!HasTile(map, cell)) continue;
+            bool first = least == most;
+            least = first ? cell : Math.Min(least, cell);
+            most = first ? cell + 1 : Math.Max(most, cell + 1);
+        }
+    map.least = least;
+    map.most = least == most ? int3(0, 0, 1) : most;
+}

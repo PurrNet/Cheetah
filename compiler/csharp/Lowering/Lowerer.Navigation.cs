@@ -360,8 +360,11 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(",\n  \"navigation_agents\": true"); // The match's agents walk them (Unity.Agents)
             if (asksForObstacles)
                 json.Append(",\n  \"navigation_obstacles\": true"); // ...and the code turns what they go around
+            if (asksForTiles)
+                json.Append(",\n  \"tilemaps\": true"); // The match has the scenes' tilemaps (Unity.Tilemaps)
             json.Append(VelocitiesFacts(path));
             json.Append(GodotGroundFacts()); // ...and the obstacles and regions code has (Godot.Obstacles)
+            json.Append(GodotTileFacts(path)); // ...and that it has layers of tiles, with what it asks of one (Godot.Tiles)
             if (groundBy.Count > 0)
                 json.Append(",\n  \"navigation_ground\": [").Append(string.Join(", ", groundBy.Select(BakedFor).Distinct().OrderBy(by => by, StringComparer.Ordinal).Select(by => by == "" ? "null" : Json(by)))).Append("]"); // ...or the ground the code makes, so one that isn't baked is no fault
             if (navigationAsks.Count == 0)

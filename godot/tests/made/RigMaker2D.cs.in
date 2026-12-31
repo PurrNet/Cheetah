@@ -107,6 +107,17 @@ public partial class RigMaker2D : SimulatedIdentity2D
         k.Launch(new Vector2(10, 0));
         CallDeferred(MethodName.AddSibling, k);
         Launched = k.Launch(new Vector2(10, 0));
+        // Beside the scene's root, and under this one's parent by a Callable
+        var q = Crate.Instantiate<RigCrate2D>();
+        q.Position = new Vector2(0, 570);
+        Owner.AddSibling(q);
+        q.Kind = 12;
+        q.LinearVelocity = new Vector2(10, 0);
+        var r = Crate.Instantiate<RigCrate2D>();
+        r.Position = new Vector2(0, 600);
+        r.LinearVelocity = new Vector2(10, 0);
+        new Callable(this, MethodName.AddSibling).CallDeferred(r);
+        r.Kind = 13;
         // A few, put once they're added
         for (int i = 0; i < 3; i++)
         {

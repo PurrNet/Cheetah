@@ -203,7 +203,9 @@ namespace PurrNet.Cheetah.CSharp
         // What one is, and what to write where the simulation's code would reach it: it is the game's, never
         // "Unity's own". (A ScriptableObject of the game's is none: the simulation reads it, Lowerer.ScriptableObjects.cs.)
         static string GamesObjectAdvice(INamedTypeSymbol type) =>
-            NoNodeOf(type) is string engines
+            PurrComponentName(type) is string component
+                ? $"`{type.Name}` is the component `{component}` as Unity's scenes and plain C# have it, so simulated code can't use it. Use the match's own through its object: `public GameObject target;` and `target.GetComponent<PurrNet.Cheetah.Game.{component}>()`."
+            : NoNodeOf(type) is string engines
                 ? $"`{type.Name}` is {An(engines)}, so simulated code can't use it. Put the values it needs in fields of the node, such as `[Export] public int Damage;`, or use `{type.Name}` from plain C#."
                 : $"`{type.Name}` isn't a SimulatedIdentity, so simulated code can't use it. Derive `{type.Name}` from SimulatedIdentity, or use it from plain C#.";
 
@@ -319,7 +321,7 @@ namespace PurrNet.Cheetah.CSharp
         // where it is partial).
         void NotItsFilesScript(ClassDeclarationSyntax syntax, INamedTypeSymbol symbol)
         {
-            var declarations = symbol.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ClassDeclarationSyntax>().Where(d => !IsShownTree(d.SyntaxTree)).ToList();
+            var declarations = symbol.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ClassDeclarationSyntax>().Where(d => !IsWrittenTree(d.SyntaxTree)).ToList();
             if (declarations.Count == 0 || declarations.Any(d => string.IsNullOrEmpty(d.SyntaxTree.FilePath) || ScriptClass(d.SyntaxTree) == d))
                 return;
             string file = System.IO.Path.GetFileName(syntax.SyntaxTree.FilePath);
@@ -485,6 +487,8 @@ namespace PurrNet.Cheetah.CSharp
             // The game's own data is the simulation's where a line of the simulation's names the field, and plain
             // C#'s own where only plain C# does (Lowerer.Data.cs)
             if (HoldsData(type) && !dataFields.Contains(member) && !IsLocalMember(member))
+                return "unity";
+            if (HoldsTiles(type) && !tileFields.Contains(member.OriginalDefinition) && !IsLocalMember(member)) // (...and so a tile, Unity's own object: Unity.Tilemaps)
                 return "unity";
             return IsLocalMember(member) ? "local" : "state";
         }
@@ -1070,6 +1074,8 @@ namespace PurrNet.Cheetah.CSharp
                 targets = targets.Concat(ChangedByCalls(body, m, namesState));
             foreach (var target in targets)
             {
+                if (GodotShows(target, m)) // (Godot.Tiles)
+                    continue;
                 // A class's view subscribing to an event whose listeners the match keeps (Identity.Events): what it
                 // adds is Unity's listener alone, on this machine. Plain C# elsewhere keeps what it had, a listener
                 // each machine calls as it plays the raise
@@ -1143,7 +1149,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 var on = call.Expression is MemberAccessExpressionSyntax access ? access.Expression
                     : call.Expression is MemberBindingExpressionSyntax ? call.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>()?.Expression : null;
-                if (on != null && asked(on) && m.GetSymbolInfo(call).Symbol is IMethodSymbol called && Changes(called, on, m))
+                if (on != null && asked(on) && m.GetSymbolInfo(call).Symbol is IMethodSymbol called && (Changes(called, on, m) || ChangesLayer(called)))
                     yield return on;
             }
         }
@@ -1660,6 +1666,9 @@ namespace PurrNet.Cheetah.CSharp
             // ...and a ContactFilter2D: its parts by their names (Unity.Physics2D.Filters)
             if (ContactFilterShape(type, shapes) is int filter)
                 return filter;
+            // ...and a BoundsInt (Unity.Tilemaps)
+            if (BlockShape(type, shapes) is int block)
+                return block;
             // ...and a PhysicsMaterial2D: the asset it names, which the bake reads (Unity.Physics2D.Materials)
             if (Material2DShape(type, shapes) is int material)
                 return material;
@@ -1737,6 +1746,13 @@ namespace PurrNet.Cheetah.CSharp
                 shape.Form = prefab != null ? "prefab" : "entity";
                 shape.Type = prefab == null ? "Entity" : prefabClass.TryGetValue(prefab, out var asked) ? "Prefab<" + Qualified(asked) + ">" : "Prefab";
                 shape.Of = prefab != null && prefabClass.TryGetValue(prefab, out var root) ? Qualified(root) : null;
+            }
+            else if (type is INamedTypeSymbol tile && IsTileAsset(tile))
+            {
+                // A tile asset: which row of the package's tiles (Unity.Tilemaps)
+                shape.Form = "data";
+                shape.Type = "Tiles.Tile";
+                shape.Cs = MetadataName(tile);
             }
             else if (type is INamedTypeSymbol asset && IsAssetClass(asset))
             {

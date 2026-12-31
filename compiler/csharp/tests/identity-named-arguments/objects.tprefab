@@ -1,0 +1,5 @@
+prefab Bullet
+{
+    offered Transform;
+    Shot;
+}

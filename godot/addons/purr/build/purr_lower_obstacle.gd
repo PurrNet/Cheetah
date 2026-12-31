@@ -255,8 +255,10 @@ static func describe(node: Node) -> Array:
 
 
 ## The class the runner has a scene's node by: its own, and for one of these that code may change the component whose fields it
-## shows on the node (PurrRunner._show_ground)
+## shows on the node (PurrRunner._show_ground), as it does a TileMapLayer's tiles
 static func shown_as(navigation: RefCounted, n: Dictionary) -> String:
+	if PurrBuildTiles.has(n):
+		return "Godot.TileMapLayer"
 	for type: String in TYPES:
 		if navigation.named.has(type) and n.has("obstacle" if type == OBSTACLE else "region"):
 			return "Godot." + type.trim_suffix("3D")

@@ -25,10 +25,6 @@ public class Asks : SimulatedIdentity
     [Simulate]
     void Swept() => hp = GetComponent<PurrRigidbody>().GetAccumulatedForce().y > 0 ? 1 : 0; // expect: PCS0533
 
-    // ...and a blast's arguments by name, which are lowered in their order
-    [Simulate]
-    void Blown() => GetComponent<PurrRigidbody>().AddExplosionForce(explosionForce: 10, explosionPosition: Vector3.zero, explosionRadius: 5); // expect: PCS0533
-
     // Another object's body as the tick started, sent to a place: the one it is now is sent
     [Simulate]
     void Moved() => pushed.Previous().MovePosition(Vector3.up); // expect: PCS0528

@@ -341,7 +341,7 @@ event(Struck hit) Bumper_struck(mut Bumper purrSelf, Time purrTime)
     }
     mut List<int> recent = purrSelf.hitTicks;
     recent.Sort(a, b) { return b < a; }
-    purrSelf.name = "" + (purrTextSlice(purrSelf.name, 0, -2)) + " " + (purrSelf.hp) + "/" + (recent[0]) + " at " + ($"{(purrSelf.speed):F1}") + " (" + (("" + (Bumper_hitSum()))) + ")";
+    purrSelf.name = "" + (purrTextSlice(purrSelf.name, 0, -2)) + " " + (purrSelf.hp) + "/" + (((recent.count > 0) ? $"{recent[0]}" : "undefined")) + " at " + ($"{(purrSelf.speed):F1}") + " (" + (("" + (Bumper_hitSum()))) + ")";
     float wobble = Random.NextFloat();
     switch (purrSelf.hp)
     {

@@ -61,27 +61,27 @@ export class It extends Simulated {
     }
 }
 
-### ChainShown: refused PTS0002
+### ChainShown
 export class It extends Simulated {
     out: string[] = []; other: It | null = null; nick = "bo";
     @on(Events.Spawned) run() { this.out.push(`${this.other?.nick}`); }
 }
 
-### ChainKept: refused PTS0002
+### ChainKept
 export class It extends Simulated {
     out: string[] = []; other: It | null = null; hp: i32 = 3;
     @on(Events.Spawned) run() {
         const hp = this.other?.hp;
-        if (hp === 0) this.out.push("none");
+        if (hp === 0) this.out.push("none"); else this.out.push(`${hp === undefined}`);
     }
 }
 
-### ChainBoolKept: refused PTS0002
+### ChainBoolKept
 export class It extends Simulated {
     out: string[] = []; other: It | null = null; armed = false;
     @on(Events.Spawned) run() {
         const armed = this.other?.armed;
-        if (armed === false) this.out.push("bare");
+        if (armed === false) this.out.push("bare"); else this.out.push("no answer");
     }
 }
 
@@ -90,4 +90,214 @@ export class It extends Simulated {
     out: string[] = []; other: It | null = null; hp: i32 = 3; yes = true;
     pick(): It | null { this.hp += 1; return this.other; }
     @on(Events.Spawned) run() { if (this.yes && this.pick()?.hp === 0) this.out.push("none"); }
+}
+
+### ChainArgsLeft
+class ItUnit extends Simulated {
+    out: string[] = []; other: ItUnit | null = null; next: ItUnit | null = null; n: i32 = 0; hp: i32 = 7; bag: Map<i32, i32> = new Map(); kept: Map<i32, ItUnit> = new Map();
+    bump(by: i32 = 1): i32 { this.n += by; return this.n; }
+    getOther(at: i32): ItUnit | null { return at > 100 ? null : this.next; }
+    get(at: i32): i32 | undefined { return at === 1 ? undefined : at; }
+    asked(who: string): void {
+        this.n = 0; const a = this.other?.bag.get(this.bump()) ?? -1; this.out.push(`${who} a ${a} ${this.n}`);
+        this.n = 0; const b = this.other?.bag.get(this.bump()) === undefined; this.out.push(`${who} b ${b} ${this.n}`);
+        this.n = 0; const c = this.other?.getOther(this.bump(1)) == null; this.out.push(`${who} c ${c} ${this.n}`);
+        this.n = 0; const d = this.other?.get(this.bump(1)) === this.bump(2); this.out.push(`${who} d ${d} ${this.n}`);
+        this.n = 0; const e = this.other?.get(this.bump(1)) !== this.bump(2); this.out.push(`${who} e ${e} ${this.n}`);
+        this.n = 0; const f = this.other?.get(this.bump(2)) ?? this.bump(3); this.out.push(`${who} f ${f} ${this.n}`);
+        this.n = 0; const g = this.other?.kept.get(this.bump()) === undefined; this.out.push(`${who} g ${g} ${this.n}`);
+        this.n = 0; const h = this.other?.kept.has(this.bump()) ?? true; this.out.push(`${who} h ${h} ${this.n}`);
+        this.n = 0; const i = this.other?.getOther(this.bump(200)) === null; this.out.push(`${who} i ${i} ${this.n}`);
+        this.n = 0; const j = this.other?.getOther(this.bump(1)) !== undefined; this.out.push(`${who} j ${j} ${this.n}`);
+        this.n = 0; if (this.other?.get(this.bump(1)) === undefined) this.out.push(`${who} k ${this.n}`);
+        this.n = 0; if (this.other?.getOther(this.bump(1))) this.out.push(`${who} l ${this.n}`); this.out.push(`${this.n}`);
+        this.n = 0; this.out.push(`${who} m ${this.other?.get(this.bump(1))} ${this.n}`);
+        this.n = 0; this.other?.getOther(this.bump(4)); this.out.push(`${who} n ${this.n}`);
+        this.n = 0; const o = this.other?.getOther(this.bump(1))?.get(this.bump(2)) ?? -5; this.out.push(`${who} o ${o} ${this.n}`);
+        this.n = 0; const p = this.other?.getOther(this.bump(1))?.get(this.bump(2)) === undefined; this.out.push(`${who} p ${p} ${this.n}`);
+        this.n = 0; const q = (this.other?.get(this.bump(2)) ?? 0) + this.bump(5); this.out.push(`${who} q ${q} ${this.n}`);
+        this.n = 0; const r = this.bump(3) === this.other?.get(this.bump(-1)); this.out.push(`${who} r ${r} ${this.n}`);
+    }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const me = new ItUnit();
+        me.asked("none");
+        const it = new ItUnit(); it.hp = 8; it.bag.set(1, 5); it.kept.set(1, it); me.other = it; me.asked("there");
+        it.next = it; me.asked("both"); it.bag.clear(); it.kept.clear(); me.asked("empty");
+        for (const line of me.out) this.out.push(line);
+    }
+}
+
+### ChainsCompared
+class ItUnit extends Simulated {
+    out: string[] = []; other: ItUnit | null = null; next: ItUnit | null = null; n: i32 = 0; hp: i32 = 7; name = "it"; ok = true; said: string[] = [];
+    bump(by: i32 = 1): i32 { this.n += by; return this.n; }
+    word(t: string): string { this.said.push(t); return t; }
+    yes(is: boolean): boolean { this.n += 1; return is; }
+    me(): ItUnit { this.n += 1; return this; }
+    asked(who: string): void {
+        this.clear(); const a = this.other?.hp === this.next?.bump(1); this.tell(`${who} a ${a}`);
+        this.clear(); const b = this.next?.bump(1) === this.other?.hp; this.tell(`${who} b ${b}`);
+        this.clear(); const c = this.other?.hp !== this.next?.bump(1); this.tell(`${who} c ${c}`);
+        this.clear(); const d = this.next?.bump(1) !== this.other?.hp; this.tell(`${who} d ${d}`);
+        this.clear(); const e = this.next?.bump(1) === this.next?.bump(1); this.tell(`${who} e ${e}`);
+        this.clear(); const f = this.next?.bump(1) !== this.other?.bump(1); this.tell(`${who} f ${f}`);
+        this.clear(); const g = this.other?.bump(1) === this.next?.n; this.tell(`${who} g ${g}`);
+        this.clear(); const h = this.other?.n === this.next?.bump(1); this.tell(`${who} h ${h}`);
+        this.clear(); const i = this.next?.word("a") === this.other?.word("b"); this.tell(`${who} i ${i}`);
+        this.clear(); const j = this.other?.name === this.next?.word("it"); this.tell(`${who} j ${j}`);
+        this.clear(); const k = this.other?.ok === this.next?.yes(true); this.tell(`${who} k ${k}`);
+        this.clear(); const l = this.other?.me() === this.next?.me(); this.tell(`${who} l ${l}`);
+        this.clear(); const m = this.other?.me() !== this.next?.me().next; this.tell(`${who} m ${m}`);
+        this.clear(); if (this.other?.hp === this.next?.bump(7)) this.tell(`${who} n`);
+        this.clear(); if (this.ok && this.other?.hp !== this.next?.bump(7)) this.tell(`${who} o`);
+        this.clear(); const q = this.next?.bump(1) === this.bump(1); this.tell(`${who} q ${q}`);
+        this.clear(); const r = this.bump(1) !== this.next?.bump(1); this.tell(`${who} r ${r}`);
+    }
+    clear(): void { this.n = 0; this.said = []; if (this.other) { this.other.n = 0; this.other.said = []; } if (this.next) { this.next.n = 0; this.next.said = []; } }
+    tell(t: string): void { this.out.push(`${t} ${this.n} ${this.other?.n ?? -1} ${this.next?.n ?? -1} ${this.next?.said.length ?? 0} ${this.other?.said.length ?? 0}`); }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const me = new ItUnit();
+        me.asked("none");
+        const a = new ItUnit(), b = new ItUnit(); a.hp = 1; b.hp = 2;
+        me.next = b; me.asked("next"); me.next = null; me.other = a; me.asked("other"); me.next = b; me.asked("both"); me.next = a; me.asked("same");
+        me.other = me; me.next = me; me.asked("self");
+        for (const line of me.out) this.out.push(line);
+    }
+}
+
+### ChainLines
+class ItNode extends Simulated { static made: i32 = 0; constructor(public v: i32 = 1) { super(); ItNode.made += 1; } }
+class ItUnit extends Simulated {
+    out: string[] = []; other: ItUnit | null = null; next: ItUnit | null = null; n: i32 = 0; hp: i32 = 7; list: i32[] = []; bag: Map<i32, i32> = new Map(); seen: Set<i32> = new Set(); node: ItNode | null = null;
+    path?: i32[]; at: i32 = 0; armor: i32 = 3;
+    bump(by: i32 = 1): i32 { this.n += by; return this.n; }
+    hurt(by: i32, more: i32 = 0): void { this.hp -= by + more; }
+    give(by: i32): i32 { this.hp += by; return this.hp; }
+    take(node: ItNode | null): ItUnit { this.node = node; return this; }
+    to(who: ItUnit | null): ItUnit | null { return who; }
+    pick(t: string): ItUnit | null { this.out.push(t); return this.other; }
+    asked(who: string): void {
+        this.n = 0; this.other?.hurt(this.bump()); this.out.push(`${who} a ${this.n} ${this.other?.hp}`);
+        this.n = 0; this.other?.give(this.bump(2)); this.out.push(`${who} b ${this.n} ${this.other?.hp}`);
+        this.n = 0; this.other?.hurt(this.other.armor, this.other.hp); this.out.push(`${who} c ${this.other?.hp}`);
+        this.n = 0; this.pick("p")?.hurt(this.bump(3)); this.out.push(`${who} d ${this.n} ${this.other?.hp}`);
+        this.n = 0; this.pick("q")?.to(this.next)?.hurt(this.bump(4), this.bump(5)); this.out.push(`${who} e ${this.n} ${this.next?.hp}`);
+        this.n = 0; this.other?.list.push(this.bump()); this.out.push(`${who} f ${this.n} ${this.other?.list.length}`);
+        this.n = 0; this.other?.bag.set(this.bump(), this.bump()); this.out.push(`${who} g ${this.n} ${this.other?.bag.size}`);
+        this.n = 0; this.other?.seen.add(this.bump()); this.out.push(`${who} h ${this.n} ${this.other?.seen.size}`);
+        this.n = 0; this.path?.push(this.bump()); this.out.push(`${who} i ${this.n} ${this.path?.length}`);
+        this.other?.take(new ItNode(9)); this.out.push(`${who} j ${ItNode.made} ${this.other?.node?.v}`);
+        this.other?.to(this.next)?.take(new ItNode(8)).hurt(this.bump()); this.out.push(`${who} k ${ItNode.made} ${this.next?.node?.v}`);
+        const got = this.other?.take(new ItNode(7)); this.out.push(`${who} l ${ItNode.made} ${got == null}`);
+        const it = this.other?.take(new ItNode(6)), has = it ?? this; this.out.push(`${who} m ${ItNode.made} ${has === this}`);
+        if (this.pick("r")?.to(this.next)) this.out.push("next"); if (!this.other?.to(this.next)) this.out.push("no next");
+        this.n = 0; if (this.pick("s")?.give(this.bump())) this.out.push(`gave ${this.n}`); this.out.push(`${this.n}`);
+        this.n = 0; const o = this.hp > 0 && this.other?.give(this.bump(1)) === 4; this.out.push(`${who} o ${o} ${this.n} ${this.other?.hp}`);
+        this.n = 0; const p = this.other?.give(this.other.hp) === undefined; this.out.push(`${who} p ${p} ${this.other?.hp}`);
+        const q = this.other?.give(1) !== undefined; this.out.push(`${who} q ${q} ${this.other?.hp}`);
+        for (const x of [1, 2]) this.other?.hurt(x, this.bump()); this.out.push(`${who} r ${this.n} ${this.other?.hp}`);
+        const s = this.other?.to(this.next) == this.next?.to(null), t = this.other?.to(this.next) != this.next, u = this.other?.to(this.next) === this.next; this.out.push(`${who} s ${s} ${t} ${u}`);
+        const v = this.other?.to(this) == this, w = this.other?.to(null) == this.next?.next, x = this.other?.to(null) === this.next?.next; this.out.push(`${who} v ${v} ${w} ${x}`);
+        const y = this.at === this.other?.bump(1), z = this.n === this.next?.bump(1); this.out.push(`${who} y ${y} ${z} ${this.n}`);
+        this.out.push(`${who} t ${this.other?.give(this.bump())} ${this.n}`);
+    }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const me = new ItUnit();
+        me.asked("none");
+        const a = new ItUnit(), b = new ItUnit(); a.at = 1; b.at = 2; a.hp = 20; b.hp = 30;
+        me.path = [1]; me.other = a; me.asked("other"); me.other = null; me.next = b; me.asked("next"); me.other = a; me.asked("both");
+        me.other = me; me.next = me; me.hp = 40; me.asked("self");
+        for (const line of me.out) this.out.push(line);
+    }
+}
+
+### ChainKinds
+enum ItMode { Idle, Run }
+class ItUnit extends Simulated {
+    out: string[] = []; other: ItUnit | null = null; next: ItUnit | null = null; n: i32 = 0; at: i32 = 0; f: f32 = 1.5; mode: ItMode = ItMode.Idle; last: i32 | null = null; best?: i32;
+    bump(by: i32 = 1): i32 { this.n += by; return this.n; }
+    half(): f32 { this.n += 1; return 0.5; }
+    set(mode: ItMode): ItMode { this.n += 1; this.mode = mode; return mode; }
+    is(yes: boolean): boolean { this.n += 1; return yes; }
+    say(t: string): string { this.n += 1; return t; }
+    maybe(n: i32): i32 | undefined { this.n += 1; return n > 5 ? n : undefined; }
+    tell(t: string): void { this.out.push(`${t} ${this.n} ${this.other?.n} ${this.next?.n}`); this.n = 0; if (this.other) this.other.n = 0; if (this.next) this.next.n = 0; }
+    asked(who: string): void {
+        const a = this.other?.half() === this.next?.f; this.tell(`${who} a ${a}`);
+        const b = this.other?.half() === this.next?.bump(1); this.tell(`${who} b ${b}`);
+        const c = this.other?.set(ItMode.Run) === this.next?.mode; this.tell(`${who} c ${c}`);
+        const d = this.other?.set(ItMode.Run) !== this.next?.set(ItMode.Idle); this.tell(`${who} d ${d}`);
+        const e = this.other?.is(true) === this.next?.is(true); this.tell(`${who} e ${e}`);
+        const f = this.other?.say("a") !== this.next?.say("a"); this.tell(`${who} f ${f}`);
+        const h = this.other?.bump(1) === this.best; this.tell(`${who} h ${h}`);
+        const i = this.other?.bump(1) === this.last; this.tell(`${who} i ${i}`);
+        const j = this.last !== this.next?.bump(1); this.tell(`${who} j ${j}`);
+        const k = this.other?.maybe(this.bump(6)) === this.next?.maybe(this.bump(-6)); this.tell(`${who} k ${k}`);
+        const l = this.other?.maybe(3) == this.last; this.tell(`${who} l ${l}`);
+        const o = this.other?.is(this.is(true)) === true; this.tell(`${who} o ${o}`);
+        const p = this.other?.is(this.is(false)) === this.next?.is(this.is(false)); this.tell(`${who} p ${p}`);
+        const q = this.other?.set(this.set(ItMode.Run)) === ItMode.Run; this.tell(`${who} q ${q}`);
+        const r = this.other?.maybe(7) === this.bump(7); this.tell(`${who} r ${r}`);
+        if (this.other?.is(this.is(true))) this.out.push("yes"); this.tell(`${who} s`);
+        if (!this.other?.is(this.is(true))) this.out.push("not"); this.tell(`${who} t`);
+        const u = this.other?.bump(this.bump(2)) === this.next?.bump(this.bump(3)); this.tell(`${who} u ${u}`);
+        this.out.push(`${this.other?.say(this.say("x"))} ${this.other?.set(this.set(ItMode.Run)) ?? "no"} ${this.other?.is(this.is(false))}`); this.tell(`${who} v`);
+    }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const me = new ItUnit();
+        me.asked("none");
+        const a = new ItUnit(), b = new ItUnit(); a.at = 1; b.at = 2; b.f = 0.5;
+        me.other = a; me.asked("other"); me.last = 1; me.best = 1; me.asked("valued"); me.other = null; me.next = b; me.asked("next"); me.other = a; me.asked("both");
+        me.other = me; me.next = me; me.asked("self");
+        for (const line of me.out) this.out.push(line);
+    }
+}
+
+### ChainPlain
+class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} hit(by: i32): void { this.hp -= by; } take(by: i32): i32 { this.hp -= by; return this.hp; } }
+class ItUnit extends Simulated {
+    out: string[] = []; other: ItUnit | null = null; n: i32 = 0; bag: ItSlot[] = []; slot?: ItSlot; kept: Map<i32, ItSlot> = new Map();
+    bump(by: i32 = 1): i32 { this.n += by; return this.n; }
+    say(t: string): ItUnit | null { this.out.push(t); return this.other; }
+    tell(t: string): void { this.out.push(`${t} ${this.n} ${this.other?.bag[0]?.hp} ${this.slot?.hp} ${this.other?.slot?.hp} ${this.kept.get(1)!.hp}`); this.n = 0; }
+    asked(who: string): void {
+        this.bag.find(b => b.id === 1)?.hit(this.bump()); this.tell(`${who} a`);
+        this.bag.find(b => b.id === 8)?.hit(this.bump()); this.tell(`${who} b`);
+        this.slot?.hit(this.bump()); this.tell(`${who} c`);
+        this.other?.slot?.hit(this.bump()); this.tell(`${who} d`);
+        this.kept.get(1)?.hit(this.bump()); this.tell(`${who} e`);
+        this.kept.get(2)?.hit(this.bump()); this.tell(`${who} f`);
+        this.bag[0]?.hit(this.bump()); this.tell(`${who} g`);
+        this.bag[5]?.hit(this.bump()); this.tell(`${who} h`);
+        this.other?.bag[0]?.hit(this.bump()); this.tell(`${who} i`);
+        this.slot?.take(this.bump()); this.tell(`${who} j`);
+        this.bag[this.bump()]?.hit(this.bump()); this.tell(`${who} k`);
+        this.bag[this.bump(7)]?.hit(1); this.tell(`${who} l`);
+        this.other?.bag[this.bump() - 1]?.hit(1); this.tell(`${who} m`);
+        this.other?.bag.find(b => b.id === 1)?.hit(this.bump()); this.tell(`${who} n`);
+        this.say("o")?.bag.find(b => b.id === 1)?.hit(this.bump()); this.tell(`${who} o`);
+        this.say("p")?.slot?.hit(this.bump()); this.tell(`${who} p`);
+        this.other?.kept.get(this.bump())?.hit(this.bump()); this.tell(`${who} q`);
+    }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const me = new ItUnit(), a = new ItUnit(); me.kept.set(1, new ItSlot(5));
+        me.asked("none"); me.other = a; me.asked("other");
+        a.bag.push(new ItSlot(1)); a.slot = new ItSlot(2); me.bag.push(new ItSlot(1)); me.bag.push(new ItSlot(3)); me.slot = new ItSlot(4); me.asked("all");
+        for (const line of me.out) this.out.push(line);
+    }
 }

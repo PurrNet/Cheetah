@@ -8,7 +8,8 @@ simulated objects are the match's, placed as the scene places them, with the val
 - **The match plays the project's main scene** (right-click a scene in the FileSystem dock > **Set as Main Scene**), once
   [something starts it](network.md#what-starts-a-match).
   Its simulated nodes, physics bodies and joints are the match's, and so are its plain `StaticBody3D`, `StaticBody2D`
-  and `TileMapLayer` nodes: walls and floors need no script.
+  and `TileMapLayer` nodes: walls and floors need no script. Simulated code can change a layer's tiles
+  ([Tilemaps](tilemaps.md)).
 - **Play another scene** and the game says so: run the main scene, or make that scene the main scene.
 - **A scene simulated code changes to** (`change_scene_to_file`, `change_scene_to_packed`, `reload_current_scene`;
   in C# `ChangeSceneToFile`, `ChangeSceneToPacked`, `ReloadCurrentScene`) is the match's: changed on every machine at

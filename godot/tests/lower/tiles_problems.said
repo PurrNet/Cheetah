@@ -1,0 +1,17 @@
+13:9 It's how the layer looks on each machine: set it in `_process`, from what simulated code keeps in a field. For a layer that's out of play, set its `enabled` here.
+14:9 It's how the layer looks on each machine
+15:9 Put what tiles it's to have in one TileSet, or use a layer for each.
+16:43 Keep the cells in an array of your own and `set_cell` each.
+17:9 It has the cells as they are at once, so leave this out.
+18:9 Simulated code can call `set_cell`, `erase_cell`, `clear`,
+19:9 It doesn't pick tiles by their terrain. Give each cell its tile, those beside it too: `ground.set_cell(cell, source_id, atlas_coords)`.
+20:16 Ask for the cell by a place a little inside what was hit: `ground.local_to_map(ground.to_local(point - normal))`.
+23:18 `set_cell()` takes a Vector2i here. This is a String.
+24:9 `set_cell()` takes 1 to 4 arguments. This gives it 0.
+25:43 the match has each cell with the tile it shows.
+26:19 `enabled` is a bool. Set all of it: `ground.enabled = ...`.
+27:25 Simulated code can read its `tile_size`, and what a tile has in it by the cell it's in: `ground.get_cell_tile_data(cell).get_custom_data("name")`.
+29:7 To change one cell, give it another tile, or an alternative of this one: `ground.set_cell(cell, source_id, atlas_coords, alternative)`.
+30:7 Simulated code can read its `get_custom_data("name")`
+31:14 `z_index` of a TileData isn't part of the match
+32:14 `get_collision_polygon_points()` of a TileData isn't part of the match

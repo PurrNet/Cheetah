@@ -129,6 +129,19 @@ namespace PurrNet.Cheetah.CSharp
                 && (IsPurr(original.ContainingType, "PurrEvents") || IsIdentityBase(original.ContainingType));
         }
 
+        // Whether it's PurrEvents' own on one `.purr` component of Unity's (`target.Subscribe<Hit>(Flash)`), which hears what
+        // is sent to its entity
+        static bool OnPurrComponent(IMethodSymbol method) => method.ReducedFrom != null || method.IsExtensionMethod;
+
+        // The component of a .purr file that a class of Unity's Add Component menu is, `Duel.Player`; null for every other class
+        static string PurrComponentName(ITypeSymbol type)
+        {
+            const string space = "PurrNet.Cheetah.Authoring";
+            string within = type is INamedTypeSymbol && type.TypeKind == TypeKind.Class ? type.ContainingNamespace?.ToDisplayString() : null;
+            return within == null || !NamespaceUnder(type.ContainingNamespace, space) || type.BaseType?.Name != "PurrComponent" ? null
+                : within.Length == space.Length ? type.Name : within.Substring(space.Length + 1) + "." + type.Name;
+        }
+
         void PlainEntry(MethodDeclarationSyntax syntax, IMethodSymbol m)
         {
             if (m.IsStatic)
@@ -577,6 +590,7 @@ namespace PurrNet.Cheetah.CSharp
                     return $"`{Brief(set)}` turns the simulated `{script.Name}` on or off, which {view} can't do. Put it in {simulation}.";
                 // An agent's or an obstacle's setting, through a field (one handed to the view is OwnUnchanged's)
                 if (Strip(set.Left) is MemberAccessExpressionSyntax its && model.GetSymbolInfo(its).Symbol is ISymbol setting && AgentTypeOf(its, setting, model) is INamedTypeSymbol agent
+                    && (!IsTiles(agent) || TileMaps[agent.Name].Sets.ContainsKey(setting.Name)) // (its color is the view's to set)
                     && model.GetSymbolInfo(Strip(its.Expression)).Symbol is IFieldSymbol held && IsIdentity(held.ContainingType) && FieldKind(held) == "state")
                     return $"`{Brief(set)}` changes the match's {KeptNoun(agent)}, which {view} can't do. Put it in {simulation}.";
                 if (Strip(set.Left) is MemberAccessExpressionSyntax place && TransformPlaces.Contains(place.Name.Identifier.ValueText)
@@ -588,6 +602,10 @@ namespace PurrNet.Cheetah.CSharp
             if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol called))
                 return null;
             var method = (called.ReducedFrom ?? called).OriginalDefinition;
+            // The cells of a Tilemap of the match's, through a field (Unity.Tilemaps)
+            if (IsTilemap(method.ContainingType) && TileMaps["Tilemap"] is AgentWords tiles && tiles.Calls.ContainsKey(method.Name) && !tiles.Asks.Contains(method.Name)
+                && ReceiverOf(call) is ExpressionSyntax map && model.GetSymbolInfo(Strip(map)).Symbol is IFieldSymbol cells && IsIdentity(cells.ContainingType) && FieldKind(cells) == "state")
+                return $"`{Brief(call)}` changes the match's tilemap, which {view} can't do. Put it in {simulation}. For tiles that only show, use a Tilemap of their own.";
             // A load of the match's scenes, which would be this machine's alone (Identity.Scenes)
             if (IsSceneLoad(method))
                 return $"`{Brief(call)}` would change the scenes on this machine only, and {view} can't change the match's. Put it in {simulation}, or call a [Command] whose body loads it.";
@@ -719,7 +737,7 @@ namespace PurrNet.Cheetah.CSharp
                 + $"[Embed]\nlocal event({(verified ? "verified " : "")}{name} heard) {tapName}({filter}) {{ }}\n";
         }
 
-        // Plain-C# subscriptions (`PurrEvents.Subscribe<T>` and `identity.Subscribe<T>`): emits [Embed] taps for
+        // Plain-C# subscriptions (`PurrEvents.Subscribe<T>`, `identity.Subscribe<T>` and `component.Subscribe<T>`): emits [Embed] taps for
         // built-in Purr events so purrc --embed forwards them to the view packet, and refuses events that aren't
         // tapped (Enabled, Disabled, EarlySpawned, [Local] events, etc.). Runs across all trees even in assemblies
         // with no SimulatedIdentity classes (e.g. a UI-only assembly).
@@ -738,8 +756,9 @@ namespace PurrNet.Cheetah.CSharp
                     if (!(m.GetSymbolInfo(call).Symbol is IMethodSymbol method))
                         continue;
                     var original = (method.ReducedFrom ?? method).OriginalDefinition;
-                    bool isGlobal = IsPurr(original.ContainingType, "PurrEvents");
-                    bool isEntity = !isGlobal && IsIdentityBase(original.ContainingType);
+                    bool isPurrs = IsPurr(original.ContainingType, "PurrEvents"), isComponent = isPurrs && OnPurrComponent(method);
+                    bool isGlobal = isPurrs && !isComponent;
+                    bool isEntity = isComponent || !isGlobal && IsIdentityBase(original.ContainingType);
                     if (!isGlobal && !isEntity || method.TypeArguments.Length != 1)
                         continue;
                     // Calls inside lowered (simulated) code are refused in Lowerer.Expressions.cs; plain C# and
@@ -785,11 +804,14 @@ namespace PurrNet.Cheetah.CSharp
                             string component = null;
                             if (isEntity && EntityLifecycleEvents.Contains(eventType.Name))
                             {
-                                var receiver = ReceiverOf(call);
+                                var receiver = isComponent && method.ReducedFrom == null
+                                    ? call.ArgumentList.Arguments.FirstOrDefault(a => ParameterOf(a, method)?.Ordinal == 0)?.Expression : ReceiverOf(call);
                                 INamedTypeSymbol targetType = receiver == null || receiver is ThisExpressionSyntax || receiver is BaseExpressionSyntax
                                     ? enclosing?.ContainingType
                                     : m.GetTypeInfo(receiver).Type as INamedTypeSymbol;
-                                if (targetType != null && IsIdentity(targetType))
+                                if (isComponent)
+                                    component = PurrComponentName(targetType);
+                                else if (targetType != null && IsIdentity(targetType))
                                     component = Qualified(targetType);
                             }
                             if (needPredicted)

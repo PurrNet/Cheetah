@@ -5,7 +5,7 @@ import { Beast } from "./inherit.js";
 
 export class Bear extends Beast {
     naps: i32 = 0;
-    start = Math.random(); // expect: PTS0002
+    static start = Math.random(); // expect: PTS0002
 
     bite(): i32 { return 4; }
     shown() {}

@@ -102,6 +102,8 @@ namespace PurrNet.Cheetah.CSharp
                 return (begun == null ? Compiled.None : Studied(begun, cancel)).Of(project == null ? null : UnityCompile.Key(compilation, project));
             if (!GameCode.Has(compilation, cancel))
                 return Compiled.None;
+            if (Lowerer.DetectHost(compilation) == SimulationHost.Godot)
+                compilation = GodotNames.Beside(compilation, cancel);
             string godotCommands = GodotCommandInterceptors(compilation, cancel);
             bool needShown = compilation.SyntaxTrees.Any(tree => MayHaveParts(tree, cancel));
             bool needScreen = compilation.SyntaxTrees.Any(tree => MayHaveScreen(tree, cancel));

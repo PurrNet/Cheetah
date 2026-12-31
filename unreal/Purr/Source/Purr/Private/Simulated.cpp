@@ -11,6 +11,7 @@
 #include "PurrAssets.h"
 #include "PurrCurves.h"
 #include "PurrCuts.h"
+#include "PurrGiven.h"
 #include "PurrMatch.h"
 #include "PurrModule.h"
 #include "PurrNames.h"
@@ -398,6 +399,26 @@ void Purr::SendNamed(const ASimulatedActor& To, const FString& Name, TConstArray
 		}
 	}
 	UE_LOG(LogPurr, Error, TEXT("Can't send %s to %s: %s"), *Name, *To.GetActorNameOrLabel(), *Why);
+}
+
+void Purr::SendNamed(const USimulatedComponent* Of, const TCHAR* Name, TConstArrayView<FArgument> Arguments)
+{
+	if (const ASimulatedActor* To = Of ? Of->GetOwner() : nullptr)
+	{
+		SendNamed(*To, Name, Arguments);
+		return;
+	}
+	if (Of)
+	{
+		UE_LOG(LogPurr, Error, TEXT("Can't send %s: %s is on no simulated Actor. Call it on the one an ASimulatedActor of the running match has."), Name, *Of->GetName());
+		return;
+	}
+	UPurrMatch* Match = RunningMatch(nullptr);
+	FString Why = TEXT("no match is running.");
+	if (!Match || !Match->IsRunning() || !Match->Command(FPurrEntity(), Name, Arguments, Why))
+	{
+		UE_LOG(LogPurr, Error, TEXT("Can't send %s: %s"), Name, *Why);
+	}
 }
 
 // Unreal's own way to tell the Actors of two instances of a level apart: a guid of the Actor and of the instances it's in

@@ -33,8 +33,13 @@ static bool truth(const json *answer, const char *key)
     return v && v->kind == JSON_TRUE;
 }
 
-// What walks the NavMeshes, and what's in its way, which no UnityOnlyPhysics keeps Unity's
-static bool navigation(const char *kind) { return strcmp(kind, "PurrNavMeshAgent") == 0 || strcmp(kind, "NavMeshObstacle") == 0; }
+// Why an object with one of these is the match's: what walks the NavMeshes, what's in its way, a Tilemap and its Grid, which no
+// UnityOnlyPhysics keeps Unity's. NULL for any other kind
+static const char *unphysical(const char *kind)
+{
+    return strcmp(kind, "PurrNavMeshAgent") == 0 ? "agent" : strcmp(kind, "NavMeshObstacle") == 0 ? "obstacle"
+        : strcmp(kind, "Tilemap") == 0 || strcmp(kind, "Grid") == 0 ? "tilemap" : NULL;
+}
 
 // Every kind the bake reads has an answer that says what it does with one: simulated, with what it becomes, or left
 // out, with why; and the package's UnityOnlyPhysics keeps what is under it Unity's. Seen failing with a kind left out of
@@ -56,7 +61,7 @@ PURR_TEST(unity_kinds_answer_every_kind_the_bake_reads)
                             : (strcmp(word, "simulated") == 0 && field(a, "becomes")[0] && !field(a, "why")[0])
                                   || (strcmp(word, "left") == 0 && field(a, "why")[0] && !field(a, "becomes")[0]);
         // Physics, which a UnityOnlyPhysics keeps Unity's, is every kind of physics_kind_of's but the package's own
-        const bool physics = !keeps && strcmp(names[i], "PurrEntity") != 0 && !navigation(names[i])
+        const bool physics = !keeps && strcmp(names[i], "PurrEntity") != 0 && !unphysical(names[i])
                              && strcmp(names[i], "Transform") != 0 && strcmp(names[i], "RectTransform") != 0;
         if (!ok || !truth(a, "read") || truth(a, "physics") != physics) printf("    %s: %s", names[i], text);
         PURR_CHECK(ok && truth(a, "read") && truth(a, "physics") == physics);
@@ -197,6 +202,10 @@ static const char *const kinds_scene[] = {
     // What walks a NavMesh, which this game's code does (below), and what's in its way
     OBJECT(48, "PurrNavMeshAgent") TWIN(48, 2, "MonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " PURR_NAVMESH_AGENT_GUID ", type: 3}\n", "  m_Speed: 2\n"),
     OBJECT(49, "NavMeshObstacle") "--- !u!208 &4902\nNavMeshObstacle:\n  m_GameObject: {fileID: 4900}\n  m_Enabled: 1\n  m_Carve: 1\n",
+    // A Tilemap and a Grid, which this game's code uses (below)
+    OBJECT(52, "Grid") "--- !u!156049354 &5202\nGrid:\n  m_GameObject: {fileID: 5200}\n  m_CellSize: {x: 1, y: 1, z: 0}\n",
+    OBJECT(53, "Tilemap") "--- !u!156049354 &5302\nGrid:\n  m_GameObject: {fileID: 5300}\n  m_CellSize: {x: 1, y: 1, z: 0}\n"
+    "--- !u!1839735485 &5303\nTilemap:\n  m_GameObject: {fileID: 5300}\n  m_Enabled: 1\n  m_Tiles: {}\n",
     // Its physics Unity's, by the package's UnityOnlyPhysics above it
     "--- !u!1 &5000\nGameObject:\n  m_Component:\n  - component: {fileID: 5001}\n  m_Name: Kept\n  m_IsActive: 1\n"
     "--- !u!4 &5001\nTransform:\n  m_GameObject: {fileID: 5000}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
@@ -229,6 +238,7 @@ static const struct {
     {"PurrFrictionJoint2D", "Box2D.MotorJoint"}, {"PlatformEffector2D", "Box2D.OneWay"},
     {"TilemapCollider2D", "Box2D.Polygon"}, {"CompositeCollider2D", "Box2D.Polygon"},
     {"PurrNavMeshAgent", "Navigation.Agent"}, {"NavMeshObstacle", "Navigation.Obstacle"},
+    {"Tilemap", "Tiles.Tilemap"}, {"Grid", "Tiles.CellGrid"},
 };
 
 // The scene's text of the root entity `name`, up to its closing brace (malloc'd), or NULL
@@ -315,10 +325,18 @@ PURR_TEST(unity_kinds_and_the_record_hold_to_the_bake)
                    "PURRSHAPES2D 1\np 0 4 1 0 1 1 0 1 0 0\n");
     sys_write_text(KINDS_SCRATCH "/Library/Purr/meshes/4b1d5000000000000000000000000001_4702.shapes2d",
                    "PURRSHAPES2D 1\np 0 4 1 0 1 1 0 1 0 0\n");
-    // Its code sends agents, over ground it makes
+    // The Grids and the Tilemap, as the editor exports them: squares a meter wide, and no tile
+    static const char *const maps[] = {"5202", "5302", "5303"};
+    for (size_t i = 0; i < sizeof maps / sizeof maps[0]; i++) {
+        char path[512];
+        snprintf(path, sizeof path, KINDS_SCRATCH "/Library/Purr/meshes/4b1d5000000000000000000000000001_%s.tiles", maps[i]);
+        sys_write_text(path, "PURRTILES 1\nlayout 1 0 0 1 0 0 0 0 0 0\noutline 4 0 0 1 0 1 1 0 1\nlattice 1\nanchor 0.5 0.5\nmiddle 0.5 0.5 0\n"
+                             "depth 1\naxes 0 1 2\nsize 1 1 0\ngap 0 0 0\nbounds 0 0 0 0 0 1\n");
+    }
+    // Its code sends agents, over ground it makes, and uses tilemaps
     sys_mkdirs(KINDS_SCRATCH "/" UNITY_CSHARP_FOLDER);
     sys_write_text(KINDS_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
-                   "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [], \"navigation_agents\": true, \"navigation_ground\": [null]}\n");
+                   "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [], \"navigation_agents\": true, \"navigation_ground\": [null], \"tilemaps\": true}\n");
     unity_sources s;
     PURR_REQUIRE(unity_assets_read(KINDS_SCRATCH "/Assets", packages, 2, &s));
     PURR_REQUIRE(s.objects != NULL);
@@ -353,8 +371,7 @@ PURR_TEST(unity_kinds_and_the_record_hold_to_the_bake)
         const json *a = answers && answers->count == 1 ? answers->items[0] : NULL;
         const json *object = object_at(objects, kind);
         if (!object) printf("    no object of the record is named %s, as a kind the bake reads (add it to the scene)\n", kind);
-        PURR_CHECK(a && object && (navigation(kind) ? listed(json_get(object, "why"), strcmp(kind, "NavMeshObstacle") == 0 ? "obstacle" : "agent")
-                                                    : listed(json_get(object, "kinds"), kind)));
+        PURR_CHECK(a && object && (unphysical(kind) ? listed(json_get(object, "why"), unphysical(kind)) : listed(json_get(object, "kinds"), kind)));
         if (!a || !object) continue;
         if (strcmp(kind, "Rigidbody") == 0 || strcmp(kind, "Rigidbody2D") == 0) {
             // Unity's own body: Unity's, with its collider, and no entity of the match is made of the object

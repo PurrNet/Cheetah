@@ -442,7 +442,7 @@ namespace PurrNet.Cheetah.CSharp
                 case IArrayTypeSymbol array:
                     return IsUnityOwn(array.ElementType);
                 case INamedTypeSymbol named:
-                    if (IsIdentity(named) || IsCoroutineHandle(named) || IsAssetClass(named) || IsCurveValue(named) || IsPhysicsMaterial2D(named))
+                    if (IsIdentity(named) || IsCoroutineHandle(named) || IsAssetClass(named) || IsCurveValue(named) || IsPhysicsMaterial2D(named) || IsTileAsset(named))
                         return false;
                     if ((named.TypeKind == TypeKind.Class || named.TypeKind == TypeKind.Interface || named.TypeKind == TypeKind.Delegate)
                         && (NamespaceUnder(named.ContainingNamespace, "UnityEngine")
@@ -1312,6 +1312,8 @@ namespace PurrNet.Cheetah.CSharp
             // A [ViewCall]'s is a send, and its method this machine's: nothing of it is followed (Identity.ViewCall)
             if (CalledViewLearned(f, call, original, receiver))
                 return;
+            if (CommandOf(original) != null && SelfEntity(receiver, f))
+                f.Entity = true; // (a .purr file's command, for this entity)
             if (!IsWritten(original) || original.MethodKind != MethodKind.Ordinary)
                 return;
             // (`base.Tick()` of an entry runs its body as a function: Identity.Inherit)

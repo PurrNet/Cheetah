@@ -78,6 +78,10 @@ namespace PurrNet.Cheetah.Unity
 #if PURR_UNITY_AI
             || typeof(T) == typeof(UnityEngine.AI.NavMeshObstacle)
 #endif
+#if PURR_UNITY_TILEMAP
+            || typeof(T) == typeof(UnityEngine.Tilemaps.Tilemap)
+            || typeof(T) == typeof(Grid)
+#endif
 #if PURR_UNITY_ANIMATION
             || typeof(T) == typeof(PurrAnimator)
 #endif
