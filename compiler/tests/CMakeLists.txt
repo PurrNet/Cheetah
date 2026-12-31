@@ -3156,6 +3156,7 @@ purr_e2e_test(objects_operators) # A class's own operators, which are handed the
 purr_e2e_test(objects_operators_change)
 purr_e2e_test(objects_interpolate) # A class's own Interpolate, which works on plain values
 purr_e2e_test(objects_fetch) # Built-in tasks that give a list: one of the game's, as its own tasks' is
+purr_e2e_test(objects_assets) # Assets, which are read where they are, and copied for the match
 # Systems that change their entities' own objects on threads, and one after another where two entities have one
 purr_e2e_test(objects_threads)
 purr_test_parallel_work(purrc_e2e_objects_threads 100000u)

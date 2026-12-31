@@ -19648,7 +19648,7 @@ static bool asset_type(checker *c, decl *k, asset_kind *kind, bool *many, bool *
     const loc at = k->return_type_qual_at.line ? k->return_type_qual_at : k->return_type_at;
     const type_ref *const written = type_ref_or_text(k->return_type_ref, k->return_type_name);
     *many = *is_map = false;
-    k->return_type = resolve_type(c, written, PLACE_ASSET, at);
+    k->return_type = valued(c, resolve_type(c, written, PLACE_ASSET, at), at); // The build's own, which nothing changes
     type inner = k->return_type;
     if (inner.kind == TY_ERROR) return false;
     // Classify canonical types, including aliases nested in collections.
@@ -21703,7 +21703,7 @@ static const char *c_refuses(const type t)
     case TY_SINGLETON: return "singletons";
     case TY_OPTIONAL: return "T? values";
     case TY_STRUCT:
-    case TY_COMPONENT: return holds_shared(t) ? "shared structs" : decl_holds_text(t.decl) ? "text or lists" : NULL;
+    case TY_COMPONENT: return copies_to_objects(t) ? "a value with an object in it" : holds_shared(t) ? "shared structs" : decl_holds_text(t.decl) ? "text or lists" : NULL;
     default: return NULL;
     }
 }

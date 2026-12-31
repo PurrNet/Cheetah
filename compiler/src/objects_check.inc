@@ -362,6 +362,8 @@ static type kept_part(const checker *c, const type t, const type_place place, co
     return must_store(c, t) ? cant_keep(c, t, place, at) : t;
 }
 
+    if (place == PLACE_ALIAS) return t; // A name of the type: what keeps one is where that's written
+    if (place == PLACE_ASSET) return t; // The build's own, which nothing changes
 // The type `t` for a `place`: what it keeps of it, and of each part of it. Of a type written out the parts are that already.
 // An alias names one, and a `var` takes one from its value, whose parts can be plain
 static type kept_here(const checker *c, const type t, const type_place place, const loc at)
@@ -622,7 +624,7 @@ static type check_expr_want_object(checker *c, expr *e, const type want, const b
     if (t.kind == TY_OPTIONAL && want.kind == TY_OPTIONAL && !same_value(t, want) && same_but_kept(t, want)) return plain_again(c, e, t, want);
     if (!same_value(t, plain) && !is_kept(t) && t.kind != TY_OPTIONAL && same_but_kept(t, plain)) t = plain_again(c, e, t, plain);
     if (!same_value(t, plain)) return t;
-    return lost_object(c, e) ? T_ERR : new_object(c, e, kept);
+    return lost_object(c, e) ? (e->type = T_ERR) : new_object(c, e, kept);
 }
 
 // Whether two types are the same but for which of their places keep objects: a List<Row> and one of Rows that are kept
