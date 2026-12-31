@@ -124,6 +124,20 @@ static bool shard_tells(const program *prog, const decl *event)
         && (shard_has_each(prog, event) || shard_heard_by_all(prog, event));
 }
 
+// ...with those the match has no part in, which only local handlers hear, a few ticks' at a time (PURR_SHARD_HEARD)
+static bool shard_packs(const program *prog, const decl *event)
+{
+    return shard_tells(prog, event) && !shard_has_each(prog, event);
+}
+
+// Which of those it is, or with NULL how many there are
+static int shard_pack_kind(const program *prog, const decl *event)
+{
+    int n = 0;
+    for (int i = 0; i < prog->events.count && prog->events.items[i] != event; i++) n += shard_packs(prog, prog->events.items[i]);
+    return n;
+}
+
 static bool shard_tells_any(const program *prog)
 {
     for (int i = 0; i < prog->events.count; i++) {
@@ -702,12 +716,13 @@ static void gen_shard_told_prototypes(gen *g)
     sb *o = &g->c;
     if (!prog->shard_state) return;
     if (shard_tells_any(prog)) sb_put(o, "PURR_HELPER bool purr_shard_heard_early(const purr_world *w, purr_entity e, uint32_t from, uint32_t number);\n");
+    if (shard_pack_kind(prog, NULL)) sb_put(o, "PURR_HELPER bool purr_shard_pack_room(const purr_world *w, int32_t kind);\n");
     for (int i = 0; i < prog->events.count; i++) {
         const decl *event = prog->events.items[i];
         if (!shard_tells(prog, event)) continue;
         const char *name = type_cname(event);
         sb_printf(o, "PURR_SHARD_FN void purr_shard_tell_%s(purr_world *w, const %s *value);\n"
-                     "static void purr_shard_told_%s(purr_world *w, purr_entity only, const %s *event, uint32_t from, uint32_t number, uint32_t tick, bool heard);\n",
+                     "static void purr_shard_told_%s(purr_world *w, purr_entity only, const %s *event, uint32_t from, uint32_t number, uint32_t tick, uint32_t nth);\n",
                   name, name, name, name);
         if (!shard_has_each(prog, event)) continue;
         sb_printf(o, "PURR_SHARD_FN void purr_shard_park_%s(purr_world *w, purr_entity target, const %s *value, const purr_player_id *sender);\n",
@@ -722,7 +737,7 @@ static void gen_shard_told_prototypes(gen *g)
 }
 
 // What another shard told this one was sent to the match, as its tick takes it: its [Each] handlers, for each entity here
-// or for one that missed it on its way (`only`), and this shard's machines' local handlers
+// or for one that missed it on its way (`only`), and this shard's machines' local handlers, for which it's the `nth`
 static void gen_shard_told(gen *g)
 {
     const program *prog = g->prog;
@@ -732,15 +747,15 @@ static void gen_shard_told(gen *g)
         if (!shard_tells(prog, event)) continue;
         const char *name = type_cname(event);
         sb_printf(o, "static void purr_shard_told_%s(purr_world *w, const purr_entity only, const %s *event, const uint32_t from, const uint32_t number,\n"
-                     "    const uint32_t tick, const bool heard)\n{\n    (void)w;\n    (void)only;\n    (void)event;\n    (void)from;\n    (void)number;\n    (void)tick;\n    (void)heard;\n", name, name);
+                     "    const uint32_t tick, const uint32_t nth)\n{\n    (void)w;\n    (void)only;\n    (void)event;\n    (void)from;\n    (void)number;\n    (void)tick;\n    (void)nth;\n", name, name);
         for (int k = 0; k < event->handlers.count; k++) {
             if (shard_each(prog, event->handlers.items[k])) {
                 sb_printf(o, "    purr_shard_each_%s(w, only, event, from, number);\n", decl_cname(event->handlers.items[k]));
             }
         }
         if (shard_heard_by_all(prog, event)) {
-            sb_printf(o, "    if (!heard || !purr_listening || !purr_entity_is_null(only)) return;\n"
-                         "    purr_shard_told_now = purr_shard_told_id(from, tick, number);\n"
+            sb_printf(o, "    if (!nth || !purr_listening || !purr_entity_is_null(only)) return;\n"
+                         "    purr_shard_told_now = purr_shard_told_id(from, tick, nth);\n"
                          "    purr_hear_%s(w, (purr_entity){0}, event);\n    purr_shard_told_now = 0u;\n", name);
         }
         sb_put(o, "}\n\n");

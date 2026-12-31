@@ -20284,15 +20284,17 @@ static void gen_hear(gen *g)
             // Its number says which it is on every machine, and what a region's code sent is heard at once by those that
             // follow it (purr/shard_client.h). Heard as confirmed in any case, as that is what settles it
             const char *near = event->builtin ? "0u" : "PURR_HEARD_NEAR";
+            char room[64] = ""; // One the others aren't told of, being too many, is as any other of this shard's
+            if (shard_packs(prog, event)) snprintf(room, sizeof room, " && purr_shard_pack_room(w, %d)", shard_pack_kind(prog, event));
             sb_printf(o, "    if (purr_shard_told_now) { // Another shard told this one\n"
                          "        r->wants |= PURR_HEARD_TOLD | PURR_HEARD_VERIFIED;\n"
                          "        r->purr_pad = purr_heard_fold(r->same) | (purr_shard_told_now >> 44 == PURR_SHARD_ROOT ? 0u : %s);\n"
                          "        r->same = purr_shard_told_now;\n"
-                         "    } else if (%spurr_entity_is_null(target) && w->purr_shard_state.shard) { // This one tells the others next\n"
+                         "    } else if (%spurr_entity_is_null(target) && w->purr_shard_state.shard%s) { // This one tells the others next\n"
                          "        r->wants |= PURR_HEARD_TELLS | PURR_HEARD_VERIFIED;\n"
-                         "        r->purr_pad = (((uint32_t)w->purr_shard_state.sent + 1u) & PURR_HEARD_NUMBER) | (purr_shard_self(w) == (int32_t)PURR_SHARD_ROOT ? 0u : %s);\n"
+                         "        r->purr_pad = (((uint32_t)w->purr_shard_state.tells + 1u) & PURR_HEARD_NUMBER) | (purr_shard_self(w) == (int32_t)PURR_SHARD_ROOT ? 0u : %s);\n"
                          "    }\n",
-                      near, shard_heard_by_all(prog, event) ? "" : "false && ", near);
+                      near, shard_heard_by_all(prog, event) ? "" : "false && ", room, near);
         }
         sb_put(o, "    memcpy(r + 1, &v, sizeof v);\n");
         if (heap) gen_heard_tail_copy(o, "(sizeof *r + sizeof v)");
@@ -36445,6 +36447,10 @@ static void gen_api(gen *g)
     // world's borders: the world's PlayerJoined and PlayerLeft are the root's
     // to send, which the orchestrator tells it (PURR_SHARD_PLAYER)
     const char *shard_players = sharded(g) ? "    if (w->purr_shard_state.shard) return;\n" : "";
+    // Its machine hears what this shard sends from here on. What it sent before and has yet to tell the others, that
+    // machine's last shard may be told only once it left that: it hears it here (purr_shard_pack_go)
+    const char *shard_joined = !sharded(g) || !shard_pack_kind(prog, NULL) ? shard_players :
+        "    if (w->purr_shard_state.shard) {\n        w->purr_shard_state.came = w->Time.tick;\n        return;\n    }\n";
     // Scene.JoinAgain's players: who is in the match, marked as the join or the leave goes in the queue, so a snapshot
     // has both or neither
     if (prog->joins_again) {
@@ -36467,7 +36473,7 @@ static void gen_api(gen *g)
     }
     sb_printf(o, "%s%s"
                  "    purr_cmd_send_%s(w, (purr_entity){0}, (%s){.player = player, .rejoined = purr_player_before(w, player)});\n}\n\n",
-              shard_players, prog->joins_again ? "    purr_match_players_mark(w, player, true);\n" : "", joined, joined);
+              shard_joined, prog->joins_again ? "    purr_match_players_mark(w, player, true);\n" : "", joined, joined);
     // A player who left let go, on the tick they leave and on every machine: a button they held goes up in it, as the
     // input of the tick before is kept, and their [Absolute] fields stay but for buttons. A shard's too, which has the player until
     // they cross its border.

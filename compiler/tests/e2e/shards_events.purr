@@ -38,7 +38,7 @@ component Payer { Entity bank; }
 component Bank { int paid; int gusts; }
 
 // A region's own code telling the match: `most` rings, one every `every` ticks once the players are in
-component Bell { int every; int rung; int most; }
+component Bell { int every; int rung; int most; int echoed; }
 
 // `blows` times: 40 at once at first, which is more than a shard takes in a tick, then 25, which a server that runs
 // several ticks at once takes over some of them, and one at a time after
@@ -65,6 +65,7 @@ event Ring { int by; string note; int serial; }
 
 // For a plain local handler alone, as most of a game's are: which bell rang, as its number and as itself
 event Chime { int bell; int serial; Entity rung; }
+event Echo { int bell; int serial; string note; } // ...a tick after each, and it goes with what comes within a few
 
 event(EarlySpawned) Setup(with Main, mut Tower tower)
 {
@@ -93,6 +94,11 @@ system Walk(mut Walker walker, Time time)
 
 system Toll(mut Bell bell, Time time)
 {
+    if (bell.echoed < bell.rung)
+    {
+        bell.echoed += 1;
+        Send(Echo { bell = bell.every, serial = bell.echoed, note = $"{bell.echoed} of {bell.every}" });
+    }
     if (time.tick < 150 || bell.rung >= bell.most || time.tick % bell.every != 0) return;
     bell.rung += 1;
     Send(Ring { by = 1, note = $"bell {bell.every}", serial = bell.rung });
@@ -111,6 +117,7 @@ system TollRoot(mut Tower tower, Time time)
 {
     if (time.tick < 150 || tower.sent >= tower.most || time.tick % 5 != 0) return;
     tower.sent += 1;
+    Send(Chime { bell = 0, serial = tower.sent });
     Send(Ring { by = 1, note = "root", serial = tower.sent });
 }
 
@@ -174,18 +181,23 @@ local singleton Ears
     Heard bell7;
     Heard bell11;
     Heard bell13;
+    Heard chime;
     Heard chime7;
     Heard chime11;
     Heard chime13;
+    Heard echo7;
+    Heard echo11;
+    Heard echo13;
     Entity rung; // The last chime's bell
     int rungBell;
     int known; // Chimes of a bell this machine had, and of one it hadn't
     int far;
-    int wrong; // ...and of something else than its bell
+    int wrong; // ...and of something else than its bell, or echoes that say another thing
     int changed;
     int gusts; // As predicted, and as confirmed: up to 40 the same in a tick
     int sureGusts;
     int tally; // Tally.rung as its last change said
+    int early; // The root's rings heard before the chime it sent ahead of each
     int slips; // Changes that said a far older one: a guess put right takes back a few at most
 }
 
@@ -220,7 +232,11 @@ void Rang(string note, int serial, bool sure, mut Ears ears)
 
 local event(Ring ring) HearRing(mut Ears ears)
 {
-    if (ring.note == "root") ears.rings += ring.by;
+    if (ring.note == "root")
+    {
+        ears.rings += ring.by;
+        if (ears.chime.last < ring.serial) ears.early += 1;
+    }
     Rang(ring.note, ring.serial, false, ears);
 }
 
@@ -233,11 +249,25 @@ local event(verified Ring ring) SureRing(mut Ears ears)
 
 local event(Chime chime) HearChime(mut Ears ears)
 {
+    if (chime.bell == 0) // The root's
+    {
+        ears.chime.last = chime.serial;
+        Once(ears.chime, chime.serial, false, ears);
+        return;
+    }
     if (chime.bell == 7) Once(ears.chime7, chime.serial, false, ears);
     if (chime.bell == 11) Once(ears.chime11, chime.serial, false, ears);
     if (chime.bell == 13) Once(ears.chime13, chime.serial, false, ears);
     ears.rung = chime.rung;
     ears.rungBell = chime.bell;
+}
+
+local event(Echo echo) HearEcho(mut Ears ears)
+{
+    if (echo.note != $"{echo.serial} of {echo.bell}") ears.wrong += 1;
+    if (echo.bell == 7) Once(ears.echo7, echo.serial, false, ears);
+    if (echo.bell == 11) Once(ears.echo11, echo.serial, false, ears);
+    if (echo.bell == 13) Once(ears.echo13, echo.serial, false, ears);
 }
 
 local event(Gust) HearGust(mut Ears ears) { ears.gusts += 1; }

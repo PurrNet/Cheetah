@@ -4306,8 +4306,10 @@ static void ensure_shards(program *prog)
     state->c_name = "purr_shard_state";
     state->index = prog->singletons.count;
     // into: the id + 1 of the shard a retiring one gives what has no position to, 0 for none
-    static const char *const ints[] = {"shard", "role", "sent", "acked", "into"};
-    for (int i = 0; i < 5; i++) {
+    // tells: how many events local handlers hear on every machine it sent, each one's number (purr_shard_told_id)
+    // due: the tick from which `pack` may go, packed: the one its last event was sent in, and came: the one a machine last came in
+    static const char *const ints[] = {"shard", "role", "sent", "acked", "into", "tells", "due", "packed", "came"};
+    for (int i = 0; i < 9; i++) {
         f.name = str_from(ints[i]); // shard is the id + 1: 0 is a world that's no shard
         f.type = T_INT_;
         vec_push(state->fields, f);
@@ -4342,18 +4344,20 @@ static void ensure_shards(program *prog)
     }
     vec_push(prog->structs, word);
     static const char *const long_lists[] = {"heard", "pins", "asked", "gone", "held", "routes", "matches", "touching",
-                                             "spanned", "members", "early", "late"};
+                                             "spanned", "members", "early", "late", "spent"};
     // early and late: what came with an entity since the last tick (purr_shard_take_heard), its key, a shard and that
     // shard's message: something told every shard that it heard already where it was, or that it missed on its way
-    for (int i = 0; i < 12; i++) {
+    // spent: what it told the others of events only local handlers hear, against what it may (purr_shard_pack_room)
+    for (int i = 0; i < 13; i++) {
         f.name = str_from(long_lists[i]);
         f.type = list_of(prog, (type){TY_STRUCT, word});
         vec_push(state->fields, f);
     }
     // shared: the root's fields of singletons with [Native] state, as they last came (purr_shard_apply_shared)
     // told: what was sent to the match and told every shard, kept until nothing on its way can have missed it
-    static const char *const byte_lists[] = {"outbox", "waits", "shared", "told"};
-    for (int i = 0; i < 4; i++) {
+    // pack: the events only local handlers hear, which go to every shard as one message (PURR_SHARD_HEARD)
+    static const char *const byte_lists[] = {"outbox", "waits", "shared", "told", "pack"};
+    for (int i = 0; i < 5; i++) {
         f.name = str_from(byte_lists[i]);
         f.type = list_of(prog, (type){TY_BYTE, NULL});
         vec_push(state->fields, f);

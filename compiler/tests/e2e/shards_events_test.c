@@ -105,11 +105,35 @@ static void hear(machine *m)
     purr_shard_client_mark_presented(m->client);
 }
 
+// Ticks after which the root still had events to tell the others, and those after which a region had some and didn't count
+// them with the messages it has to have delivered: it's closed once it has none
+static uint32_t root_kept, uncounted;
+
+static void look_at_packs(void)
+{
+    for (uint32_t i = 0; i < purr_shards_count(shards); i++) {
+        const purr_world *w = purr_shards_world(shards, i);
+        if (!w) continue;
+        purr_text_use((purr_heaps *)(uintptr_t)&w->heap, NULL);
+        if (!purr_list_count(w->purr_shard_state.pack)) continue;
+        purr_shard_status status;
+        purr_shards_status(shards, i, &status);
+        uint32_t size = 0, sent = 0;
+        uint8_t *outbox = purr_game_api.shards->outbox(w, &size);
+        purr_reader r = {outbox, size, 0, false};
+        for (purr_shard_outgoing m; purr_shard_next_outgoing(&r, &m);) sent++;
+        free(outbox);
+        root_kept += i == 0u;
+        uncounted += status.outbox != sent + 1u;
+    }
+}
+
 static void step(void)
 {
     now += ticks_each / 60.0;
     purr_loopback_set_time(net, now);
     purr_shards_update(shards, now);
+    look_at_packs();
     for (uint32_t i = 0; i < PLAYERS; i++) {
         if (!machines[i].client) continue;
         purr_shard_client_update(machines[i].client, now);
@@ -227,7 +251,7 @@ static int bits(int64_t of)
 // Of a bell's rings, those a machine missed, as predicted or as confirmed
 static int missed(const Heard *heard, const int rings) { return bits(BIT_FROM_1(rings) & ~(heard->sure & heard->guessed)); }
 
-// ...and of its chimes, which it hears as predicted alone
+// ...and of its chimes or its echoes, which it hears as predicted alone
 static int chimes_missed(const Heard *heard, const int chimes) { return bits(BIT_FROM_1(chimes) & ~heard->guessed); }
 
 // What a machine heard, it heard once and in the order it happened in
@@ -244,15 +268,17 @@ static void check_ears(const uint32_t index)
 {
     const Ears *ears = &machines[index].local.Ears;
     const int rings = missed(&ears->root, ROOT_RINGS) + missed(&ears->bell7, 40) + missed(&ears->bell11, 30) + missed(&ears->bell13, 25);
-    const int chimes = chimes_missed(&ears->chime7, 40) + chimes_missed(&ears->chime11, 30) + chimes_missed(&ears->chime13, 25);
-    PURR_CHECK(ears->sure == ROOT_RINGS && ears->near == RINGS - ROOT_RINGS && ears->tally == RINGS);
-    PURR_CHECK(rings == 0 && chimes == 0 && ears->again == 0 && ears->sureGusts == GUSTS && ears->gusts >= GUSTS);
+    const int chimes = chimes_missed(&ears->chime, ROOT_RINGS) + chimes_missed(&ears->chime7, 40) + chimes_missed(&ears->chime11, 30)
+                       + chimes_missed(&ears->chime13, 25);
+    const int echoes = chimes_missed(&ears->echo7, 40) + chimes_missed(&ears->echo11, 30) + chimes_missed(&ears->echo13, 25);
+    PURR_CHECK(ears->sure == ROOT_RINGS && ears->near == RINGS - ROOT_RINGS && ears->tally == RINGS && ears->early == 0);
+    PURR_CHECK(rings == 0 && chimes == 0 && echoes == 0 && ears->again == 0 && ears->sureGusts == GUSTS && ears->gusts >= GUSTS);
     heard_known += ears->known;
     heard_far += ears->far;
-    if (ears->sure != ROOT_RINGS || ears->near != RINGS - ROOT_RINGS || ears->tally != RINGS || rings || chimes
+    if (ears->sure != ROOT_RINGS || ears->near != RINGS - ROOT_RINGS || ears->tally != RINGS || rings || chimes || echoes
         || ears->sureGusts != GUSTS)
-        printf("%s: machine %u: %d rings and %d chimes missed, %d and %d gusts of %d, %d of the root's, %d of the regions', %d tally, %d changes\n",
-               test, index, rings, chimes, ears->gusts, ears->sureGusts, GUSTS, ears->sure, ears->near, ears->tally, ears->changed);
+        printf("%s: machine %u: %d rings, %d chimes and %d echoes missed, %d and %d gusts of %d, %d of the root's, %d of the regions', %d tally, %d changes\n",
+               test, index, rings, chimes, echoes, ears->gusts, ears->sureGusts, GUSTS, ears->sure, ears->near, ears->tally, ears->changed);
 }
 
 // ...and every machine did, and its worlds are its shards'
@@ -283,6 +309,7 @@ static void begin(const char *name, const purr_shards_desc *d)
 {
     test = name;
     now = 0;
+    root_kept = uncounted = 0;
     memset(machines, 0, sizeof machines);
     net = purr_loopback_create(3);
     shards = purr_shards_create(d, now);
@@ -290,6 +317,7 @@ static void begin(const char *name, const purr_shards_desc *d)
 
 static void finish(void)
 {
+    PURR_CHECK(root_kept == 0 && uncounted == 0);
     for (uint32_t i = 0; i < PLAYERS; i++) part(i);
     purr_shards_destroy(shards);
     purr_loopback_destroy(net);
@@ -367,6 +395,9 @@ PURR_TEST(shards_a_machine_that_joins_later_hears_what_comes_from_then_on)
         check_from("chime 7", ears->chime7.guessed, t.rung[0], 40);
         check_from("chime 11", ears->chime11.guessed, t.rung[1], 30);
         check_from("chime 13", ears->chime13.guessed, t.rung[2], 25);
+        check_from("echo 7", ears->echo7.guessed, t.rung[0], 40);
+        check_from("echo 11", ears->echo11.guessed, t.rung[1], 30);
+        check_from("echo 13", ears->echo13.guessed, t.rung[2], 25);
         check_order(1);
         finish();
     }
@@ -596,12 +627,23 @@ PURR_TEST(shards_regions_that_come_and_go_as_they_ring_miss_nothing)
     ticks_each = 1;
 }
 
+// A machine that comes to a region as that still has events of its last few ticks to tell, and has left the one it was in
+// before that is told of them
+PURR_TEST(shards_a_machine_hears_what_a_region_sent_just_before_it_came)
+{
+    static const uint32_t seeds[] = {30, 44, 128, 206};
+    for (uint32_t k = 0; k < 4u; k++) {
+        ticks_each = 1;
+        come_and_go(seeds[k], false, LINK_CALM);
+    }
+}
+
 // A region that has given up all it owned closes once its players' machines are in the one they go on in: one that a
 // slow link kept from that heard nothing of what the match was told until it was
 PURR_TEST(shards_a_region_that_closes_waits_for_its_players_machines)
 {
-    static const uint32_t seeds[] = {2006, 2024, 2039};
-    for (uint32_t k = 0; k < 3u; k++) {
+    static const uint32_t seeds[] = {2006, 2024, 2039, 2004};
+    for (uint32_t k = 0; k < 4u; k++) {
         ticks_each = 1u + seeds[k] % 2u * 2u;
         come_and_go(seeds[k], false, LINK_SLOW);
     }
@@ -619,8 +661,8 @@ PURR_TEST(shards_machines_miss_nothing_over_a_bad_link)
 // A region that failed is given again what the others sent it, some of it after an entity that heard that where it was
 PURR_TEST(shards_regions_that_come_go_and_fail_miss_nothing)
 {
-    static const uint32_t seeds[] = {245, 250, 281};
-    for (uint32_t k = 0; k < 3u; k++) come_and_go(seeds[k], true, LINK_CALM);
+    static const uint32_t seeds[] = {245, 250, 281, 256};
+    for (uint32_t k = 0; k < 4u; k++) come_and_go(seeds[k], true, LINK_CALM);
 }
 
 // One region's machine failing again and again as it rings, then all of them in every other run: each goes on from its

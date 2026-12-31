@@ -40,9 +40,9 @@
 // state-hiding server so verified/local handlers never drop across multi-tick repairs.
 #define PURR_HEARD_JOURNALED 32u
 // In a sharded game, sent to the match for every machine to hear: on another
-// shard, which told this one, `same` being which of its messages did
+// shard, which told this one, `same` being which of those that one told it is
 // (purr_shard_told_id) and `purr_pad` a hash of its fields, or on this one,
-// which tells the others, `purr_pad` being the number of the message that does.
+// which tells the others, `purr_pad` being which of those it tells it is.
 // So a machine that follows several shards hears it once (purr/shard_client.h).
 #define PURR_HEARD_TOLD 64u
 #define PURR_HEARD_TELLS 128u
