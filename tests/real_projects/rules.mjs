@@ -60,8 +60,9 @@ export const LANGUAGE = [
     [/^PUE0004$/, /can't hold F\w+\*/, "a pointer to a struct", "const FPreset* Current;"],
     // TypeScript, with Three.js and with Phaser
     [/^PTS000[28]$/, /constructor/, "a class with a constructor", "constructor(x: number) { this.x = x; }"],
-    [/^PTS0002$/, /getters or setters|can't have setters/, "a getter or a setter", "get speed() { return this.v; }"],
-    [/^PTS000[12]$/, /by its name, so write private|needs a plain name|no simulated (?:field|method) #/, "a `#private` name", "#life = 3;"],
+    [/^PTS0002$/, /has [gs]et \w+ but not [gs]et|has a setter in \w+, and none|can only be set\. Add get|has no setter\. Add set/, "a getter without its setter, or the other way round", "get speed() { return this.v; } … car.speed = 3;"],
+    [/^PTS0002$/, /has a setter\. Set it on a line|^A [gs]etter can't|it has a getter|is a (?:field|getter) in \w+\. Write/, "a getter or a setter", "a = car.speed = 3;"],
+    [/^PTS0002$/, /^The match can't ask for #/, "a `#private` name", "#life in other"],
     [/^PTS0001$/, /^Readonly lists/, "a read-only list", "slots: readonly Slot[] = [];"],
     [/^PTS0001$/, /is another name for/, "a type alias of anything but fields", "type Side = keyof typeof SIDES;"],
     [/^PTS0001$/, /is a union|^A union of|^\S+ \| .*isn't supported/, "a union type", "turn: -1 | 0 | 1 = 0;"],

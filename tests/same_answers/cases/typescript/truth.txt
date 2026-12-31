@@ -107,3 +107,104 @@ export class It extends Simulated {
         this.n = Math.trunc(this.n ** 2); this.out.push(`${this.n} ${Math.sqrt(this.n ** 2 + 0 ** 2)}`);
     }
 }
+
+### OrOfObjects
+class ItSlot { n: i32; constructor(n: i32) { this.n = n; } }
+interface ItCell { n: i32; tag?: string; }
+export class It extends Simulated {
+    out: string[] = []; calls: i32 = 0; on: boolean = false; zero: i32 = 0;
+    slot: ItSlot | null = null; other: ItSlot = new ItSlot(2); late?: ItSlot; slots: ItSlot[] = []; list: i32[] | null = null; l: i32[] = [1, 2]; empty: i32[] = [];
+    near: It | null = null; aim: Vec3 | null = null; cell?: ItCell; map: Map<string, i32> | null = null; byId: Map<i32, ItSlot> = new Map();
+    a(v: ItSlot | null): ItSlot | null { this.calls += 1; return v && new ItSlot(v.n); }
+    b(v: ItSlot): ItSlot { this.calls += 10; return new ItSlot(v.n); }
+    first(): ItSlot { return new ItSlot((this.slot || this.other).n + 1); }
+    read(s: ItSlot | null, or: ItSlot): i32 { const one = s || or; return one.n; }
+    show(): void {
+        this.calls = 0;
+        const s = this.slot || this.other; this.out.push(`${s.n} ${(this.slot || this.other).n} ${(this.late || this.slot || this.other).n} ${this.first().n} ${this.read(this.slot, this.other)}`);
+        const p = this.a(this.slot) || this.b(this.other); this.out.push(`${p.n} ${this.calls}`); const q = this.a(this.slot) || this.a(null) || this.b(this.other); this.out.push(`${q.n} ${this.calls}`);
+        const made = this.slot || new ItSlot(7), cell = this.cell || { n: 8 }, none = this.slot || null, not = this.slot || undefined; this.out.push(`${made.n} ${cell.n} ${cell.tag || "-"} ${none === null} ${not === undefined}`);
+        const list = this.list || this.l, got = this.list || []; this.out.push(`${list.length} ${got.length} ${(this.empty || this.l).length} ${(this.map || new Map<string, i32>()).size}`);
+        for (const v of this.list || this.l) this.out.push(`${v}`);
+        (this.list || this.l).forEach(v => this.out.push(`each ${v}`));
+        const found = this.slots.find(s => s.n > 3) || this.other, by = this.byId.get(1) || this.other; this.out.push(`${by.n}`); this.out.push(`${found.n} ${(this.slots[0] || this.other).n}`);
+        const aim = this.aim || new Vec3(0, 1, 0), near = this.near || this; this.out.push(`${aim.y} ${near === this}`);
+        const some = this.on && this.slot || this.other, both = this.zero && this.slot || this.on && this.late || this.other; this.out.push(`${some.n} ${both.n}`);
+        const deep = this.slot || (this.on && this.late) || this.b(this.other); this.out.push(`${deep.n} ${this.calls}`);
+        if (this.slot || this.near) this.out.push("one"); if (!(this.slot || this.late)) this.out.push("none"); this.out.push(`${this.slot || this.near ? "y" : "n"} ${this.slots.filter(s => this.slot || s.n > 3).length}`);
+        (this.slot || this.near) && this.out.push("line"); this.slot || this.out.push("no slot");
+    }
+    @on(Events.Spawned) run() {
+        this.show(); this.on = true; this.late = new ItSlot(5); this.slots.push(new ItSlot(3), new ItSlot(4)); this.byId.set(1, new ItSlot(6)); this.list = []; this.cell = { n: 9, tag: "" }; this.show();
+        this.slot = new ItSlot(0); this.zero = 1; this.list = [4]; this.aim = new Vec3(0, 3, 0); this.near = this; this.map = new Map(); this.map.set("a", 1); this.show();
+        this.slot = null; this.late = undefined; this.late ||= new ItSlot(20); this.late ||= this.b(this.other); this.slot ||= this.a(this.slot); this.out.push(`${this.late.n} ${this.slot === null} ${this.calls}`);
+    }
+}
+
+### AndOfObjects
+class ItSlot { n: i32; next: ItSlot[] = []; best: ItCell | null = null; constructor(n: i32) { this.n = n; } }
+interface ItCell { n: i32; }
+export class It extends Simulated {
+    out: string[] = []; calls: i32 = 0; on: boolean = false;
+    slot: ItSlot | null = null; late?: ItSlot; other: ItSlot = new ItSlot(2); l: i32[] = [1]; near: It | null = null; aim: Vec3 | null = null;
+    a(v: ItSlot | null): ItSlot | null { this.calls += 1; return v && new ItSlot(v.n); }
+    b(v: ItSlot): ItSlot { this.calls += 10; return new ItSlot(v.n); }
+    of(): i32[] | null { return this.slot && [this.slot.n, 1]; }
+    show(): void {
+        this.calls = 0;
+        const s = this.slot && this.other, t = this.late && this.other; this.out.push(`${s === null} ${t === undefined} ${s ? s.n : -1} ${t?.n ?? -1}`);
+        const c = this.a(this.slot) && this.b(this.other); this.out.push(`${c === null} ${c ? c.n : 0} ${this.calls}`);
+        const best = this.slot && this.slot.best, next = this.slot && this.slot.next, deep = this.slot && this.slot.best && this.slot.next; this.out.push(`${best === null} ${next ? next.length : -1} ${deep === null}`);
+        const list = this.of(); this.out.push(`${list ? list.length : -1} ${list ? list[0]! : -1}`);
+        const got = this.slot && this.l || [4, 5, 6]; this.out.push(`${got.length} ${this.calls}`); const g = (this.slot && this.a(this.slot)) || this.b(this.other); this.out.push(`${g.n} ${this.calls}`);
+        const near = this.near && this.near.near, aim = this.near && this.near.aim; this.out.push(`${near === null} ${aim === null}`);
+        if (this.slot && this.slot.best) this.out.push("best"); this.slot && this.slot.best && this.out.push("line"); while (this.slot && this.slot.next.length > 5) this.out.push("never");
+    }
+    @on(Events.Spawned) run() {
+        this.show(); this.slot = new ItSlot(0); this.late = new ItSlot(0); this.near = this; this.show(); this.slot.best = { n: 0 }; this.aim = new Vec3(0, 0, 0); this.show();
+    }
+}
+
+### LinesThatAreOtherwise
+class ItSlot { n: i32; constructor(n: i32) { this.n = n; } hit(): i32 { this.n -= 1; return this.n; } }
+interface ItCell { n: i32; }
+export class It extends Simulated {
+    out: string[] = []; calls: i32 = 0; on: boolean = true;
+    near: i32 | null = null; f?: f32; name: string | null = null; slot: ItSlot | null = null; cell?: ItCell; list: i32[] | null = null; other: It | null = null; l: i32[] = [1, 2]; byId: Map<i32, i32> = new Map();
+    say(t: string): i32 { this.out.push(t); return 0; }
+    a(v: i32 | null): i32 | null { this.calls += 1; return v; }
+    made(v: i32): ItSlot | null { this.calls += 10; return v > 0 ? new ItSlot(v) : null; }
+    show(): void {
+        this.near ?? this.say("near"); this.f ?? this.say("f"); this.name ?? this.say("name"); this.slot ?? this.say("slot"); this.cell ?? this.say("cell"); this.list ?? this.say("list"); this.other ?? this.say("other");
+        this.a(this.near) ?? this.say("a"); this.made(this.near ?? 0) ?? this.say("made"); this.out.push(`${this.calls}`);
+        this.near ?? this.a(this.near) ?? this.say("both"); this.near ?? (this.on && this.say("in")); this.on && (this.near ?? this.say("on")); this.on ? this.near ?? this.say("yes") : this.slot ?? this.say("no");
+        this.slot?.n ?? this.say("chain"); this.slot?.hit() ?? this.say("none hit"); this.out.push(`${this.slot ? this.slot.n : -9}`);
+        this.byId.get(1) ?? this.byId.set(1, 5); this.byId.get(1) ?? this.say("never"); this.out.push(`${this.byId.size}`);
+        this.l.forEach(v => this.near ?? this.say(`each ${v}`)); this.l.find(v => v > 5) ?? this.l.push(7); this.out.push(`${this.l.length}`);
+        this.near ?? (this.calls += 100), this.calls++; this.out.push(`${this.calls}`);
+        this.near
+            ?? this.say("lines");
+    }
+    @on(Events.Spawned) run() {
+        this.show(); this.near = 0; this.f = 0 * (1 / 0.5); this.name = ""; this.slot = new ItSlot(3); this.cell = { n: 0 }; this.list = []; this.other = this; this.on = false; this.show();
+    }
+}
+
+### OtherwiseOfAnEntityACallGives
+export class ItBase extends Simulated { hp: i32 = 2; }
+export class ItOther extends ItBase { m: i32 = 1; }
+export class It extends ItBase {
+    out: string[] = []; near: It | null = null; n: i32 = 0;
+    say(n: i32) { this.out.push(`${n} ${this.n}`); }
+    get(): It | null { this.n++; return this.near; }
+    boss(): ItOther | null { this.n++; return null; }
+    spare(): It { this.n += 10; return this; }
+    hit(who: It) { who.hp++; }
+    @on(Events.Spawned) run() {
+        const a = this.get() ?? this; this.say(a.hp); this.hit(this.get() || this); this.say(this.hp);
+        const b = this.get() ?? this.spare(); this.say(b.hp); this.near = this; const c = this.get() ?? this.spare(); this.say(c.hp);
+        const d: ItBase = this.boss() ?? this; this.say(d.hp); (this.get() ?? this).hp = 7; this.say(this.hp);
+        this.near = null; const e = this.get() ?? this.get() ?? this; e.hp = 4; this.say(this.hp); this.near = this.get() ?? null; this.say(this.near === null ? 1 : 0);
+        if ((this.get() ?? this) === this) this.say(5); this.near = this.get() || this; this.say(this.near === this ? 1 : 0);
+    }
+}

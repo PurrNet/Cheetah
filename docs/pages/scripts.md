@@ -252,6 +252,32 @@ export class Garage extends Simulated {
 Every machine's match runs the constructor, and again after a rollback, so it makes nothing of the page's, such as a mesh or
 a sound: [The match's and this machine's](#the-matchs-and-this-machines) shows where those are made.
 
+### Getters, setters and `#` names
+
+They work as in JavaScript, in a simulated class and in a class of your own that the match keeps:
+
+```ts web project=getters file=boat.ts
+import { Simulated, simulate, type f32 } from "@purrnet/cheetah";
+
+export class Boat extends Simulated {
+    #hull: f32 = 100;
+
+    get hull(): f32 { return this.#hull; }
+    set hull(value: f32) { this.#hull = Math.max(0, Math.min(100, value)); }
+    get sinking(): boolean { return this.hull < 20; }
+
+    @simulate leak() {
+        if (this.sinking) this.hull -= 0.1;            // the getter, then the setter
+    }
+}
+```
+
+- The match keeps fields. A getter is worked out each time it's read, so `@onChanged` watches the field it reads.
+- The page reads a getter as it reads a field: `boat.sinking`. One that changes the match, or uses what only the match has,
+  is refused there (`PTS0007`, or `PWB0015` as it runs), and so is setting one: the page [sends a command](commands.md).
+- Set one on a line of its own: `a = boat.hull = 5` is refused (`PTS0002`).
+- A field and a getter of one name can't take each other's place in a derived class. Write `abstract get hull(): f32` above.
+
 ### Steering in Three.js
 
 `Vec3.forward` points along +Z, `Vec3.up` along +Y and `Vec3.right` along +X. The Three.js
@@ -1053,6 +1079,10 @@ Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
 A field, a parameter or a `type`'s field may have no value: `best?: i32`, `aim: Vec3 | null = null`,
 `hit(by: i32 = 1)`. `this.target?.hp` is `undefined` where there is no target, and `??` says what it is then:
 `this.target?.hp ?? 0`. A list's items and a `Map`'s values always have one.
+
+The match keeps that a reference names nothing, and not whether you said it with `null` or `undefined`. Ask with the word your
+lines set it to: `target: Enemy | null = null` with `=== null`, and `target?: Enemy` or `target!: Enemy` with `=== undefined`.
+Where some lines use one and some the other, ask `== null`, which is both.
 :::
 
 :::unreal

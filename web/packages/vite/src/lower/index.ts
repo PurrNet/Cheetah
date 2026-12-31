@@ -22,6 +22,7 @@ import { Constants } from "./constants.js";
 import { addConstructors, definesFields } from "./making.js";
 import { CARVING_OPTIONS } from "./obstacles.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
+import { wasWritten } from "./accessors.js";
 import { rewritten, type Written } from "./rewritten.js";
 import { DUG_TILES, markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
@@ -99,6 +100,10 @@ export interface Binding {
     readonly end: number;
     /** The parts of the file the bundle leaves out (the match's fields, simulated methods, the marks), as spaces. */
     readonly blank: readonly { readonly start: number; readonly end: number }[];
+    /** Its `#` names, and what the page has them by (accessors.ts): what the match keeps, it keeps by a name. */
+    readonly renamed?: readonly { readonly start: number; readonly end: number; readonly text: string }[];
+    /** Its getters and setters that the page hasn't, as they do what only the match can. */
+    readonly hidden?: readonly { readonly name: string; readonly isStatic: boolean; readonly get: boolean; readonly set: boolean }[];
     /** Each field of the match's, TypeScript's name to Purr's (a Purr keyword gets a _), and so on below. */
     readonly fields: Readonly<Record<string, string>>;
     readonly staticFields: Readonly<Record<string, string>>;
@@ -186,6 +191,15 @@ interface Parsed {
     readonly settled: boolean;
 }
 
+/** Has `host` keep what each import is in `cache`, where another program finds it with no look at the disk. */
+function foundBy(host: ts.CompilerHost, options: ts.CompilerOptions,
+                 cache = ts.createModuleResolutionCache(host.getCurrentDirectory(), host.getCanonicalFileName, options)): ts.ModuleResolutionCache {
+    host.getModuleResolutionCache = () => cache;
+    host.resolveModuleNameLiterals = (names, from, redirected, how, file) =>
+        names.map(name => ts.resolveModuleName(name.text, from, how, host, cache, redirected, ts.getModeForUsageLocation(file, name, how)));
+    return cache;
+}
+
 /** Lowers a project's simulated TypeScript, again and again as it changes: TypeScript keeps what didn't change. */
 export class Frontend {
     private program: ts.Program | undefined;
@@ -193,6 +207,8 @@ export class Frontend {
     /** The files of the last program as TypeScript parsed them, with `parsedAs`, the compiler options it did it by. */
     private parsed = new Map<string, Parsed>();
     private parsedAs = "";
+    /** What the imports of the last program are. */
+    private finds: ts.ModuleResolutionCache | undefined;
 
     /** `root`: the project's folder, where its tsconfig.json is. */
     constructor(root: string) {
@@ -219,6 +235,7 @@ export class Frontend {
         const last = as === this.parsedAs ? this.parsed : new Map<string, Parsed>();
         const now = new Map<string, Parsed>();
         const host = ts.createCompilerHost(options);
+        this.finds = foundBy(host, options);
         const parse = host.getSourceFile;
         host.getSourceFile = (name, how, onError, again) => {
             const kept = last.get(name), readAt = Date.now();
@@ -236,9 +253,10 @@ export class Frontend {
         return program;
     }
 
-    /** `program` with the files of `written` as they're read there. Nothing else in it is read or parsed again. */
+    /** `program` with the files of `written` as they're read there. Nothing else in it is read or parsed again, and an import is what it was. */
     private programWith(written: ReadonlyMap<string, Written>, program: ts.Program): ts.Program {
         const options = program.getCompilerOptions(), host = ts.createCompilerHost(options), parse = host.getSourceFile;
+        foundBy(host, options, this.finds);
         host.getSourceFile = (name, how, onError, again) => {
             const as = written.get(name);
             return as ? ts.createSourceFile(name, as.text, how) : program.getSourceFile(name) ?? parse(name, how, onError, again);
@@ -263,12 +281,13 @@ export class Frontend {
         const own = this.programOf(shared.file ? [...new Set([...config.fileNames, shared.file])] : config.fileNames,
                                    { ...config.options, noEmit: true });
         this.program = own;
+        const ownChecker = own.getTypeChecker(); // (Which gives what TypeScript parsed its parents, that conflict asks)
         const conflict = shared.conflict(own);
         if (conflict) return failed(conflict.file, "PTS0001", conflict.message, conflict.line, conflict.column);
         const sourcesOf = (of: ts.Program) => of.getSourceFiles().filter(f => !f.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(f.fileName));
-        const ownSources = sourcesOf(own), ownChecker = own.getTypeChecker(), ownFiles = ownSources.filter(f => holdsSimulated(ownChecker, f));
+        const ownSources = sourcesOf(own), ownFiles = ownSources.filter(f => holdsSimulated(ownChecker, f));
         // What the lowering reads is what the developer wrote, but for lines that are read as others: what it says is said of the developer's
-        const written = rewritten(own, ownFiles, ownSources), program = written.size ? this.programWith(written, own) : own;
+        const { files: written, said: unread, members } = rewritten(own, ownFiles, ownSources), program = written.size ? this.programWith(written, own) : own;
         const said = new Places(written, program);
         const checker = program.getTypeChecker(), sources = written.size ? sourcesOf(program) : ownSources;
         const files = written.size ? ownFiles.map(f => program.getSourceFile(f.fileName)!) : ownFiles;
@@ -280,8 +299,9 @@ export class Frontend {
         const problems: Problem[] = [...classes.problems];
         // TypeScript's own errors in a file with simulated classes or defined entities: the lowering reads what TypeScript worked out
         const typeScripts = new Set<Problem>(), addTypeScriptErrors = ({ fileName }: ts.SourceFile) => {
-            const file = own.getSourceFile(fileName);
-            for (const d of [...own.getSyntacticDiagnostics(file), ...own.getSemanticDiagnostics(file)]) {
+            // (Of a file read as it is, by what has worked its types out for the lowering: a getter that is read as a method has another)
+            const by = written.has(fileName) || members ? own : program, file = by.getSourceFile(fileName);
+            for (const d of [...by.getSyntacticDiagnostics(file), ...by.getSemanticDiagnostics(file)]) {
                 if (d.category !== ts.DiagnosticCategory.Error || d.start === undefined || !d.file) continue;
                 const { line, character } = d.file.getLineAndCharacterOfPosition(d.start);
                 // Where the lowering said what to write, its word is the one said
@@ -436,7 +456,13 @@ export class Frontend {
         const refused = refusals.map(r => said.range(wholeOf(r.node)));
         // A method the classes under its own inherit is lowered for each: its mistake is one
         const once = new Set<string>();
-        const each = problems.map(p => typeScripts.has(p) ? p : said.problem(p)).filter(p => {
+        // What the lowering makes of a line it can't read (accessors.ts) is nothing to say, nor is that where TypeScript has said why
+        const at = (p: Problem) => `${p.file}:${p.line}`, told = new Set([...typeScripts].map(at));
+        const nameOf = (node: ts.Node) => `${node.getSourceFile().fileName}:${(node as ts.ClassDeclaration).name?.text}`, kept = new Set([...classes.structs.keys()].map(nameOf));
+        const unreadable = unread.filter(({ plain }) => !plain || kept.has(nameOf(plain))).map(({ node, message, typeScripts: its }) => ({ p: problemAt("PTS0002", node, message), its }));
+        const lines = new Set(unreadable.map(({ p }) => at(p)));
+        const each = [...unreadable.filter(({ p, its }) => !its || !told.has(at(p))).map(({ p }) => p),
+                      ...problems.map(p => typeScripts.has(p) ? p : said.problem(p)).filter(p => typeScripts.has(p) || !lines.has(at(p)))].filter(p => {
             if (p.code !== "PTS0099" && refused.some(range => holds(range, p))) return false;
             const key = `${p.file}:${p.line}:${p.column}:${p.code}:${p.message}`;
             return !once.has(key) && !!once.add(key);
@@ -504,7 +530,8 @@ class Places {
     bindings(all: Map<string, Binding[]>): Map<string, Binding[]> {
         for (const [name, as] of this.written) {
             const found = all.get(name);
-            if (found) all.set(name, moved(found, as));
+            // (A class the match has: its data is under the names the lowering has, for the page's own lines too)
+            if (found) all.set(name, moved(found, as).map(b => b.nativeOnly || !["simulated", "plain", "event", "input"].includes(b.kind) ? b : { ...b, renamed: as.renamed.filter(r => r.of === b.end) }));
         }
         return all;
     }
@@ -1435,7 +1462,7 @@ function bindingOf(cls: SimClass, all: readonly SimClass[], shown: readonly Show
         const of = p.type.k === "physicsComp" ? p.type.name === "TilemapCollider" ? p.type.purr : `Box${p.type.dim}D.${p.type.purr}` : p.type.k === "wheel" ? WHEEL_COMPONENT : asked(p);
         return p.part ? { part: p.part, of } : of;
     });
-    const withViews = new Set<ts.Node>(shown.map(s => s.in.node));
+    const withViews = new Set<ts.Node>(shown.map(s => s.in.node)), hidden: { name: string; isStatic: boolean; get: boolean; set: boolean }[] = [];
     for (const member of cls.node.members) {
         const decorators = ts.canHaveDecorators(member) ? ts.getDecorators(member) ?? [] : [];
         const name = member.name && ts.isIdentifier(member.name) ? member.name.text : "";
@@ -1455,7 +1482,11 @@ function bindingOf(cls: SimClass, all: readonly SimClass[], shown: readonly Show
             if (method?.kind === "view" || method?.kind === "local" || method?.kind === "viewCall") decorators.forEach(whole);
             // (a helper that changes nothing of the match is the page's to call too)
             else if (method?.kind === "helper" && helpers.kept(method)) continue;
-            else if (!withViews.has(member)) whole(member); // One with Views is made into the Views' methods
+            else {
+                if (!withViews.has(member)) whole(member); // One with Views is made into the Views' methods
+                const was = wasWritten(member);
+                if (was && was.as !== "#") hidden.push({ name: was.name, isStatic: !!method?.isStatic, get: was.as === "get", set: was.as === "set" });
+            }
         }
     }
     return {
@@ -1464,6 +1495,7 @@ function bindingOf(cls: SimClass, all: readonly SimClass[], shown: readonly Show
         locals: [],
         end: cls.node.end,
         blank,
+        ...hidden.length ? { hidden } : {},
         fields: Object.fromEntries(cls.fields.map(f => [f.name, schemaName(f.purr)])),
         staticFields: Object.fromEntries(cls.statics.map(f => [f.name, schemaName(f.purr)])),
         commands: cls.methods.filter(m => m.kind === "command").map(m => ({

@@ -1,0 +1,215 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "accessors";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Unit
+{
+    int _hp = 10;
+}
+
+/// Unit's statics: one value of each for the match
+singleton UnitStatics
+{
+    int _made;
+}
+
+component Tank
+{
+    float __hp = 1.0;
+    Gun gun = Gun { _left = 3 };
+    Switch lever = Switch { kind = 1 };
+    Entity<Tank> foe;
+    int asked;
+}
+
+int Unit_hp() given (Unit purrSelf)
+{
+    return purrSelf._hp;
+}
+
+void Unit_set_hp(int to) given (mut Unit purrSelf)
+{
+    purrSelf._hp = Math.Max(0, to);
+}
+
+bool Unit_dead() given (Unit purrSelf)
+{
+    return purrSelf._hp == 0;
+}
+
+int Unit_made() given (UnitStatics purrUnitStatics)
+{
+    return purrUnitStatics._made;
+}
+
+event(EarlySpawned) Unit_begin(with Main)
+{
+    Spawn(Tank, Unit, Transform);
+}
+
+event(Spawned) Unit_counted(with Unit, mut UnitStatics purrUnitStatics)
+{
+    purrUnitStatics._made += 1;
+}
+
+string Tank_label()
+{
+    return "tank";
+}
+
+Entity<Tank> Tank_target() given (Tank purrSelf)
+{
+    return purrSelf.foe;
+}
+
+void Tank_set_target(Entity<Tank> to) given (mut Tank purrSelf)
+{
+    purrSelf.foe = to;
+}
+
+Entity<Tank> Tank_next() given (mut Tank purrSelf)
+{
+    purrSelf.asked += 1;
+    return purrSelf.foe;
+}
+
+int Tank_hp()
+{
+    return Unit_hp() + 1;
+}
+
+void Tank_set_hp(int to) given (mut Tank purrSelf)
+{
+    Unit_set_hp(to);
+    purrSelf.__hp = 0.5;
+}
+
+[Tick]
+system Tank_drive(mut Tank purrSelf, World purrWorld)
+{
+    Tank_set_hp(Tank_hp() - 1);
+    Tank_set_hp(Tank_hp() + 1);
+    {
+        if (Tank_hp() == 0)
+        {
+            Tank_set_hp(5);
+        }
+    }
+    if (purrWorld.Exists(Tank_target()) && !(Unit_dead() at Tank_target()))
+    {
+        Entity<Tank> given1 = Tank_target();
+        Tank_set_hp((Tank_hp() at given1) - Gun_left(purrSelf.gun)) at given1;
+    }
+    {
+        Entity<Tank> given2 = Tank_next();
+        Tank_set_hp((Tank_hp() at given2) + 2) at given2;
+    }
+    {
+        if (!purrWorld.Exists(Tank_target()))
+        {
+            Tank_set_target(Tank_next());
+        }
+    }
+    Gun_set_left(purrSelf.gun, Gun_left(purrSelf.gun) - 1);
+    Gun_set_left(purrSelf.gun, Gun_empty(purrSelf.gun) ? 3 : Gun_left(purrSelf.gun));
+    Switch_set_on_any(purrSelf.lever, !Lever_on_any(purrSelf.lever));
+    if (Lever_on_any(purrSelf.lever))
+    {
+        purrSelf.lever = Switch { kind = 2 };
+    }
+    int hp = Tank_hp();
+    bool dead = Unit_dead();
+    Entity<Tank> target = Tank_target();
+    if (dead && purrWorld.Exists(target))
+    {
+        Tank_set_hp(hp) at target;
+    }
+    Send(PurrShown_Tank_0 { self = this, line = 0, a0 = Tank_hp(), a1 = purrSelf.__hp });
+    if (Unit_made() > 3 && Tank_label() == "tank")
+    {
+        purrSelf.asked += (purrWorld.Has<Tank>(Tank_target()) ? (Tank_hp() at Tank_target()) : 0);
+    }
+}
+
+int Gun_left(Gun purrMe)
+{
+    return purrMe._left;
+}
+
+void Gun_set_left(mut Gun purrMe, int to)
+{
+    purrMe._left = Math.Max(0, to);
+}
+
+bool Gun_empty(Gun purrMe)
+{
+    return purrMe._left == 0;
+}
+
+/// Lever.on: the body of the class it's of
+bool Lever_on_any(Switch purrMe)
+{
+    if (purrMe.kind == 1) return Lever_on(purrMe);
+    if (purrMe.kind == 2) return Button_on(purrMe);
+    return false;
+}
+
+/// Switch.set_on: the body of the class it's of
+void Switch_set_on_any(mut Switch purrMe, bool v)
+{
+    if (purrMe.kind == 1) Lever_set_on(purrMe, v);
+    else if (purrMe.kind == 2) Button_set_on(purrMe, v);
+}
+
+bool Lever_on(Switch purrMe)
+{
+    return purrMe.turns % 2 == 1;
+}
+
+bool Button_on(Switch purrMe)
+{
+    return purrMe.held;
+}
+
+void Lever_set_on(mut Switch purrMe, bool to)
+{
+    if (to != Lever_on(purrMe))
+    {
+        purrMe.turns += 1;
+    }
+}
+
+void Button_set_on(mut Switch purrMe, bool to)
+{
+    purrMe.held = to;
+}
+
+/// Tank's View(() => ...) in drive: sent at its line, heard by the page
+[Shown]
+event PurrShown_Tank_0
+{
+    Entity self;
+    int line;
+    int a0;
+    float a1;
+}
+
+struct Gun
+{
+    int _left;
+}
+
+/// One whose classes each have a setter for its field.
+struct Switch
+{
+    /// Which it is: 1 for Lever, 2 for Button, 0 for null. The fields are every class's, zero where its class has none
+    [Kind("Lever", "Button")] int kind;
+    int turns;
+    bool held;
+}

@@ -21,6 +21,21 @@ const VALUES: ReadonlySet<string> = new Set([
 const BODIES: ReadonlySet<string> = new Set(["Body", "StaticBody", "BodyType", "PhysicsBody", "PhysicsAggregate", "PhysicsImpostor"]);
 const PHYSICS = /[\\/](cannon(-es)?|matter-js|planck(-js)?|p2(-es)?|ammo\.?js|ammojs-typed|oimo|box2d[\w-]*|jolt-physics|havok|rapier[\w-]*)[\\/]/;
 
+const IN_PACKAGE = /[\\/]node_modules[\\/]/;
+const FLAT = /[\\/](phaser|matter-js|planck(-js)?|p2(-es)?|box2d[\w-]*|rapier2d[\w-]*)[\\/]/;
+
+/** The name that a package has `type` by: `BodyType` of `type BodyType = { ... }` too. */
+function nameOf({ aliasSymbol: alias, symbol }: ts.Type): string {
+    return (alias?.declarations?.every(d => IN_PACKAGE.test(d.getSourceFile().fileName)) ? alias : symbol)?.name ?? "";
+}
+
+/** The match's own body where `type` is a package's: `Phaser.Physics.Arcade.Body`, `CANNON.Body`. */
+export function bodyOf(type: ts.Type): string | null {
+    const file = type.symbol?.declarations?.[0]?.getSourceFile().fileName ?? "", name = nameOf(type);
+    if (!IN_PACKAGE.test(file) || !BODIES.has(name) && !(PHYSICS.test(file) && /^(Rigid|b2)?Body(Type)?$/.test(name))) return null;
+    return FLAT.test(file) ? "Physics2D.Body" : "Physics3D.Body";
+}
+
 /** What a type is, of whose a field of it would be. */
 type Whose = "page" | "nothing" | "other";
 
@@ -58,7 +73,7 @@ export class PageTypes {
         if (!(type.flags & ts.TypeFlags.Object) || this.match(type)) return "other";
         const args = () => this.checker.getTypeArguments(type as ts.TypeReference);
         if (this.checker.isArrayType(type) || this.checker.isTupleType(type)) return args().length && every(args().map(of)) === "page" ? "page" : "other";
-        const declared = type.symbol?.declarations ?? [], [first] = declared, name = type.symbol?.name ?? "";
+        const declared = type.symbol?.declarations ?? [], [first] = declared, name = nameOf(type);
         if (!first) return "other";
         if (declared.every(inJavaScript)) {
             if (/^(Readonly|Weak)?(Map|Set)$/.test(name)) return args().some(t => of(t) === "page") ? "page" : "other"; // (Which key a mesh has is the page's too)
