@@ -1,0 +1,13 @@
+data Blade Row_blade__first { damage = 1, reach = 1.5, title = "First", kind = Blade_Kind(4), upgrades = [1, 2], next = Blade.Row_blade__last, set_of = BladeSet.Row_blade_set__all, shot = -1 }
+data Blade Row_blade__last { damage = 3, reach = 1.5, title = "Last", kind = Blade_Kind(0), upgrades = [], next = default, set_of = default, shot = -1 }
+data BladeSet Row_blade_set__all { blades = [Blade.Row_blade__first, Blade.Row_blade__last], bonus = 0.5 }
+
+namespace GodotResources
+{
+    Blade Blade(string path)
+    {
+        if (path == "res://blade/first.tres") return Blade.Row_blade__first;
+        if (path == "res://blade/last.tres") return Blade.Row_blade__last;
+        return default;
+    }
+}

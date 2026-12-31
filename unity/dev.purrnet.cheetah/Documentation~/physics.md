@@ -1205,6 +1205,8 @@ world)` takes the owning player's view time; `PurrPhysics.Rewind(time, out var w
   under it and no script of your game's on it, never moves, so the simulation keeps no Transform of it. What a query met
   there has Unity's `hit.transform.position` and `rotation`, but its `lossyScale` reads 1 and its local values
   (`localPosition`, `localRotation`, `localScale`) read zero. Read the world's values of what a query met.
+- **Freeze Rotation locks the world's axes**, where Unity's locks the object's own. For a body that isn't turned they
+  are the same. For a barrel on its side they aren't, so choose the axes by the way it lies in the world.
 - **`FindObjectsByType<PurrRigidbody>(...)` finds the bodies in the order the simulation keeps them**, the same on
   every machine and every run, where Unity's goes by instance IDs.
 - **A CharacterController's `Move` meets the world as the last step left it.** Walkers moved in one tick each meet

@@ -175,6 +175,9 @@ namespace PurrNet.Cheetah.CSharp
                     // a Transform: Identity.Collections), as what they are: each as it is (`OfType` passes over the missing)
                     if (to != null && held != null && Same(to, held) && (IsIdentity(held) || IsEntityObject(held)))
                         return true;
+                    // Resources, of which `OfType` keeps those of a class (ScriptableObjects.Families)
+                    if (AssetsAlike(held, to))
+                        return true;
                     // Unity's objects (Lowerer.Identity.Collections.cs): a GameObject or a Transform is never a component
                     if (IsIdentity(to) && IsEntityObject(held))
                     {
@@ -381,6 +384,12 @@ namespace PurrNet.Cheetah.CSharp
                     return true;
                 }
                 case "Cast": case "OfType":
+                    if (AssetsAlike(ElementBefore(chain, i), CastTo(step)))
+                    {
+                        if (name == "OfType")
+                            lines.Add("    if (!(" + AssetIs(ElementBefore(chain, i), (INamedTypeSymbol)CastTo(step), element.Value) + ")) continue;");
+                        return true;
+                    }
                     // Of a class's references, `OfType` passes over the ones never set (`null`, which is no entity),
                     // as C#'s `is` does; anything else is the element as it is
                     if (name == "OfType" && (IsIdentity(ElementBefore(chain, i)) || IsEntityObject(ElementBefore(chain, i))))

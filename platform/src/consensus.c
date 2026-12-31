@@ -739,7 +739,15 @@ static void refused(lay_room *r, const int32_t status)
     fail(r, why);
 }
 
-// A pass that opens nothing, in the balancer's own words, which are for the player: the match is over, say
+// Whether a refusal is of this version of the game: its owner blocked it, being out of date
+static bool blocked_build(const char *text)
+{
+    char code[32];
+    return rtc_json_string(rtc_json_get(rtc_json_of(text, strlen(text)), "code"), code, sizeof code) && !strcmp(code, "build_blocked");
+}
+
+// A pass that opens nothing, or a build that is out of date, in the balancer's own words, which are for the player:
+// the match is over, say
 static void turn_away(lay_room *r, const int32_t status, const char *text)
 {
     char said[PURR_MESSAGE_BYTES];
@@ -770,7 +778,7 @@ static void read_grant(lay_room *r, const int32_t status, const char *text)
         ask_again(r, true, r->region_count ? MEET_SECONDS : 0.0);
         return;
     }
-    if (r->pass && (status == 403 || status == 409 || status == 410)) {
+    if ((r->pass && (status == 403 || status == 409 || status == 410)) || (status == 403 && blocked_build(text))) {
         turn_away(r, status, text);
         return;
     }

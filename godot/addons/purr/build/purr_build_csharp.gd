@@ -256,9 +256,24 @@ func _bake(out_dir: String, src_dir: String, data: Dictionary) -> bool:
 	_node_ids.clear()
 	_ids_taken.clear()
 	var said := _errors()
+	var identities: Dictionary = manifest.get("identities", {})
+	var shapes: Array = identities.get("shapes", [])
+	_resources = PurrBuildResources.new(identities.get("data", []), func(value: Variant, shape: int) -> String: return _purr_literal(value, shape, shapes))
+	_resources.find()
 	var godot_json := _bake_scenes(manifest, game_text, scene_purr)
+	var resources := _resources
+	_resources = null   # (it holds the game's scripts)
+	diagnostics.append_array(resources.problems + resources.missing(manifest.get("rows", [])))
 	if _errors() > said:
 		return false
+	var rows_purr := src_dir.path_join(PurrBuildResources.FILE)
+	if resources.paths.is_empty():
+		_remove_if_exists(rows_purr)
+	else:
+		godot_json["rows"] = resources.paths
+		godot_json["rows_loaded"] = resources.loaded(manifest.get("rows", []), manifest.get("rowsFound", []))
+		if not _write_out(rows_purr, resources.text(manifest.get("rowsFound", []))):
+			return false
 	if _lower_again:   # with the angles kept that its scenes need (_angles_kept)
 		_lower_again = false
 		return compile_scripts.callv(_compiled) and _bake(out_dir, src_dir, data)
@@ -623,6 +638,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	var progress := true
 	while progress:
 		progress = false
+		_resources_hold(level_paths, made, holds)
 		for path: String in named.keys() + level_paths.keys():
 			if path == main_path or level_scenes_read.has(path) or not ResourceLoader.exists(path):
 				continue
@@ -861,6 +877,22 @@ func _scenes_held(root: Node, nodes: Array, levels: Dictionary, made: Dictionary
 		var spawns: String = n.get("spawner", {}).get("path", "")
 		if spawns != "":
 			made[spawns] = true
+
+
+# ...and those the game's Resources hold, of the ones read so far
+func _resources_hold(levels: Dictionary, made: Dictionary, holds: Dictionary) -> void:
+	if _resources == null:
+		return
+	for key: String in _resources.holds:
+		var level: String = _level_fields.get(key, "")
+		holds.get_or_add(key, []).append_array(_resources.holds[key])
+		for held: Array in _resources.holds[key]:
+			for path: String in held[2]:
+				if level != "":
+					levels[path] = true
+				if level != "only":
+					made[path] = true
+	_resources.holds.clear()
 
 
 # The classes each scene code makes has at its root, by the scene's path
@@ -2169,6 +2201,8 @@ static func _struct_literal(node: Node, path: String, shape: int, shapes: Array,
 
 static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 	var of: Dictionary = shapes[shape] if shape >= 0 and shape < shapes.size() else {}
+	if str(of.get("form", "")) == "data":   # a Resource of the game's, by its row
+		return _resources.row(val as Resource) if _resources != null else ""
 	if str(of.get("form", "")) == "prefab":   # a scene code makes, by its prefab
 		return "GodotScenes." + PurrLowerScene.prefab_of(val.resource_path) if val is PackedScene and val.resource_path != "" else "default"
 	if val is Dictionary:
@@ -2227,6 +2261,7 @@ static func _field_double(v: float) -> String:
 	return String.num_scientific(v) + "d" if is_finite(v) else PurrLower._float(v)
 
 
+static var _resources: PurrBuildResources   # The rows of the game's own Resources, while it is baked
 static var _gives := false   # Whether code puts a node there is under another (PurrLowerCarried.moves)
 static var _parts_hold := false   # Whether a node under a made root has others go with it (PurrLower.parts_hold)
 static var _turns := false   # Whether a node of the match is ever disabled, by code or as its scene is saved (PurrLowerOff)

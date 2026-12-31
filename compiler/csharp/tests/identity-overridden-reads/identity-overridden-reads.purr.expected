@@ -1,0 +1,106 @@
+component Bag
+{
+    List<Blade> blades = [];
+
+    int Best
+    {
+        get
+        {
+            mut int greatest = -2147483647 - 1;
+            if (!(blades.count == 0))
+            {
+                foreach (var b in blades)
+                {
+                    greatest = Math.Max(greatest, b.edge);
+                }
+            }
+            return blades.count == 0 ? 0 : greatest;
+        }
+    }
+}
+
+component Brawler { }
+
+component Fencer
+{
+    string said = "";
+    Entity<Bag> bag;
+}
+
+event(EarlySpawned) Fencer_Made(mut Fencer fencer, mut World world, with Bag)
+{
+    fencer.bag = Entity<Bag>(this);
+    world.Edit<Bag>(fencer.bag, otherBag)
+    {
+        otherBag.blades.Add(Blade { name = "foil", edge = 2 });
+    }
+    world.Edit<Bag>(fencer.bag, otherBag)
+    {
+        otherBag.blades.Add(Blade { name = "saber", edge = 5 });
+    }
+}
+
+[Tick]
+system Fencer_Fence(mut Fencer fencer, Fighter fighter, mut World world)
+{
+    mut int sharpAt = -1;
+    mut int sharpKey = default;
+    for (int bAt = 0; bAt < world.Get<Bag>(fencer.bag).blades.count; bAt++)
+    {
+        int key = world.Get<Bag>(fencer.bag).blades[bAt].edge;
+        if (sharpAt >= 0 && !(key > sharpKey)) continue;
+        sharpKey = key;
+        sharpAt = bAt;
+    }
+    int hit = Fencer_Power() + Fencer_Reach(1);
+    if (sharpAt < 0) return;
+    world.Edit<Bag>(fencer.bag, bag)
+    {
+        bag.blades[sharpAt].uses++;
+    }
+    world.Edit<Bag>(fencer.bag, bag)
+    {
+        bag.blades[sharpAt].edge -= Fencer_Style() == "two" ? 1 : 0;
+    }
+    fencer.said = $"{world.Get<Bag>(fencer.bag).blades[sharpAt].name} {hit} {world.Get<Bag>(fencer.bag).blades[sharpAt].edge} {world.Get<Bag>(fencer.bag).blades[sharpAt].uses} {Fencer_Style()}";
+}
+
+component Fighter
+{
+    int strength;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Fencer, Fighter { strength = 3 }, Bag);
+    Spawn(Brawler, Fighter { strength = 8 });
+}
+
+struct Blade
+{
+    string name = "";
+    int edge;
+    int uses;
+}
+
+int Fencer_Power() given (Fencer fencer, Fighter fighter, World world)
+{
+    return fighter.strength + world.Get<Bag>(fencer.bag).Best;
+}
+
+int Fencer_Reach(int from) given (Fencer fencer, World world)
+{
+    return Fighter_Reach(from) + world.Get<Bag>(fencer.bag).blades.count;
+}
+
+string Fencer_Style() given (Fencer fencer, World world)
+{
+    return world.Get<Bag>(fencer.bag).blades.count > 1 ? "two" : "one";
+}
+
+int Fighter_Reach(int from)
+{
+    return from + 1;
+}

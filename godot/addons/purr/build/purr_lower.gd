@@ -88,6 +88,13 @@ var levels_finder: Callable
 var pedals_finder: Callable
 ## What a node that a script names is in them (PurrGDParser.kind_finder)
 var kind_finder: Callable
+## The scripts of the project's own Resource classes, [{path, text, header}] (PurrBuild.resource_scripts)
+var resource_scripts: Array = []
+## The class of the Resource at a res:// path, "" where there's none, and what finds the project's files of the classes it's given
+## (PurrBuildResources)
+var resource_reader: Callable
+var resource_finder: Callable
+var resources := PurrLowerResources.new(null)   # what simulated code has of them
 var unmet := {}   # [class, field]: [the field, what's said] of a `get_node_or_null` that finds none in the scenes so far; [] once one has
 ## The main scene, the match's first level (the project's run/main_scene)
 var main_scene := ""
@@ -366,6 +373,7 @@ func _let_go() -> void:
 		data.lower = null
 	if order != null:
 		order.lower = null
+	resources.let_go()
 
 
 static func is_complete_type(t: String) -> bool:
@@ -561,6 +569,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_action_map = actions
 	_declare_components()
 	_declare_shared_signals()
+	resources = PurrLowerResources.new(self)
+	resources.declare(scripts)
 	scripts = PurrLowerVehicle.with_pedals(scripts, scene, pedals_finder)
 	var parsed := []
 	var texts := {}   # class: its script's text
@@ -704,7 +714,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_emit(PurrLowerScene.SOURCE + " // Which node of the main scene an entity stands for", "", 0)
 	var scenes_at := _out.size()
 	_emit(PurrLowerScene.SCENE + " // Which scene an entity code instantiated stands for", "", 0)
-	_emit_enums(ordered, system_scripts + _inputs.values().map(func(own): return {"name": own.name, "file": own.file, "enums": own.enums_list}))
+	_emit_enums(ordered, system_scripts + _inputs.values().map(func(own): return {"name": own.name, "file": own.file, "enums": own.enums_list}) + resources.types.values())
 	data.emit()
 	_signal_events()
 	_plan_copies(ordered)
@@ -734,12 +744,14 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 			_helper(info, f, "%s_%s_Super" % [info.name, f.name])
 	_cur_class = ""
 	_file = ""
+	resources.emit_functions()
 	_check_result_set()
 	_check_early()
 	_input_functions()
 	_emit_behavior_trees()
 	_settle_sides()
 	_emit_by_class()
+	resources.emit()
 	_find_scenes()
 	moves = PurrLowerCarried.moves("\n".join(_out), typed)
 	var made := _scene_info.map(func(info: Dictionary) -> Array: return [info] + info.get("nested", []))
@@ -1423,6 +1435,8 @@ func resolve_enum(t: String, ctx_cls := "") -> String:
 
 
 func is_enum_purr(pt: String) -> bool:
+	if resources.is_one(pt):   # (a row's number)
+		return true
 	for info in _enums.values():
 		if info.purr == pt:
 			return true
@@ -1533,6 +1547,8 @@ func _type_error(line: int, col: int, code: String, what: String, gd_type: Strin
 		var its := _placed_in(gd_type)
 		_error(line, col, code, "%s can't have type `%s` in the match, which has a node's place and nothing else of it. Write `%s` for its place, or start its name with `_` to use the %s on this machine." % [
 			what, gd_type, gd_type.replace(its, "Node3D" if ClassDB.is_parent_class(its, "Node3D") else "Node2D"), its])
+	elif resources.why(gd_type) != "":
+		_error(line, col, code, "%s can't have type `%s`: %s." % [what, gd_type, resources.why(gd_type)])
 	elif _resource_in(gd_type) != "":
 		_error(line, col, code, "%s can't have type `%s`: the match can't read a Resource. Export each value it needs instead, such as `@export var hp := 100`, or read the Resource from `_process` or a view." % [what, gd_type])
 	else:
@@ -1575,7 +1591,8 @@ static func _signature(params: Array) -> String:
 ## The Purr type of a GDScript type a field, a parameter or a signal's value has ("" for none the match holds)
 func _purr_type(t: String, ctx_cls := "") -> String:
 	if shared_types.has(t):
-		return t
+		resources.use(t)
+		return resources.data_of(t) if resources.is_one(t) else t
 	if TYPES.has(t):
 		return TYPES[t]
 	var ek := resolve_enum(t, ctx_cls)
@@ -1697,7 +1714,8 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 ## Converts an internal ctx type ("Entity:Enemy", "Array[Entity:Enemy]", "PlayerID", etc.) to a Purr type
 func purr_of_ctx(t: String) -> String:
 	if shared_types.has(t):
-		return t
+		resources.use(t)
+		return resources.data_of(t) if resources.is_one(t) else t
 	if t == "Collision":
 		return "Godot.Collision2D" if flat else "Godot.Collision3D"
 	if TYPES.has(t):
@@ -3108,6 +3126,8 @@ func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 				_error(f.line, f.col, "PGD0003", "The type of `%s` can't be told from its value. Write it, for example `%svar %s: int = 0`, and set it in `spawned` where it takes a function." % [f.name, "static " if is_static else "", f.name])
 			else:
 				_error(f.line, f.col, "PGD0003", "Give `%s` a type or infer it with `%svar %s := value`." % [f.name, "static " if is_static else "", f.name])
+		elif resources.why(f.type) != "":
+			_error(f.line, f.col, "PGD0005", "`%s` can't be a `%s`: %s. Or name it `_%s` to use it outside simulated code." % [f.name, f.type, resources.why(f.type), f.name])
 		elif _resource_in(f.type) != "":
 			_error(f.line, f.col, "PGD0005", "`%s` can't hold a Resource (`%s`) in the match. Put the values it needs in fields, such as `@export var damage := 3`, or name it `_%s` to use it outside simulated code." % [f.name, _resource_in(f.type), f.name])
 		else:
@@ -3298,7 +3318,7 @@ func _expr_const(e: Dictionary, type: String, cls := "") -> String:
 ## keeps plain values in a table the match only reads, and text isn't one
 func const_list_of(t: String, cls: String) -> String:
 	var g := parse_generic(_ctx_type(t, cls)) if t.begins_with("Array[") or PACKED_ARRAYS.has(t) else []
-	if g.size() != 2 or g[1] == "String" or not (TYPES.has(g[1]) or g[1].begins_with("Enum:") or g[1] == "PackedScene"):
+	if g.size() != 2 or g[1] == "String" or not (TYPES.has(g[1]) or g[1].begins_with("Enum:") or g[1] == "PackedScene" or resources.is_one(g[1])):
 		return ""
 	return purr_of_ctx(g[1])
 
@@ -3308,6 +3328,11 @@ static func scene_const(k: Dictionary) -> bool:
 	var e: Variant = k.value
 	return e != null and e.k == "call" and e.callee.k == "name" and e.callee.id in ["preload", "load"] and e.args.size() == 1 and e.args[0].k == "str" \
 			and (str(e.args[0].text).ends_with(".tscn") or str(e.args[0].text).ends_with(".scn"))
+
+
+## ...or one of the project's Resources, `const SWORD := preload("res://sword.tres")`, which is written there too
+func is_loaded_const(k: Dictionary) -> bool:
+	return scene_const(k) or resources.is_one(k.type)
 
 
 ## Whether a constant is this machine's: its name starts with `_` and it's nothing the match holds, `const _SPARKS :=
@@ -3329,7 +3354,7 @@ func _mixed(e: Variant) -> bool:
 # elsewhere as `<Class>.NAME`
 func _consts(c: Dictionary) -> void:
 	for k in c.consts:
-		if k.get("in_match", false) or shown_const(k, c.name) or scene_const(k):
+		if k.get("in_match", false) or shown_const(k, c.name) or is_loaded_const(k):
 			continue
 		var t: String = k.type   # inferred in _declare where it wasn't written
 		var held := const_list_of(t, c.name)
@@ -6023,6 +6048,9 @@ func _shown_value(v: Variant, t: String, cls: String, name: String, said := true
 		if v is PackedScene and v.resource_path != "":
 			return str(scene_of(v.resource_path))
 		return "-1" if name.ends_with("]") else ""   # (a field alone is -1 by itself)
+	if resources.is_one(t):
+		var row := resources.rows_of(v)
+		return row if row != "default" or name.ends_with("]") else ""
 	var ek := resolve_enum(t, cls)
 	if ek != "":
 		return "%s(%s)" % [_enums[ek].purr, _whole(v)] if typeof(v) == TYPE_INT else ""
@@ -6051,7 +6079,7 @@ func _field_values(cls: String, values: Dictionary) -> Array:
 		if not info.fields.has(name):
 			continue
 		var t: String = info.fields[name].type
-		if shared_types.has(t) and not _enums.has(t):   # a .purr struct
+		if shared_types.has(t) and not _enums.has(t) and not resources.is_one(t):   # a .purr struct
 			var held := _scene_struct(t, name, values, info.fields)
 			if held != "":
 				out.append("%s = %s" % [word(name), held])

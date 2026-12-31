@@ -433,8 +433,12 @@ an array, passed to your own functions or changed for another (`PGD0127`).
 :::web
 `T[]`, `Map<K, V>` and `Set<T>`, each with its element type written: `i32[]`, `new Map<PlayerID, i32>()`,
 `new Set<i32>()`. A list that a method makes needs no type, as what is put in it says it: `const best = [0, 0]`,
-`const free = []; free.push(cell);`. An untyped `new Map()` or `new Set()`, `any[]`, a `readonly` list and a list of
-lists are refused (`PTS0001`).
+`const free = []; free.push(cell);`. `readonly i32[]`, `ReadonlyMap` and `ReadonlySet` are the same to the
+match. An untyped `new Map()` or `new Set()`, `any[]` and a list of lists are refused (`PTS0001`).
+
+An object's type needs no name: `spots: { x: i32; y: i32 }[] = []`, `const best = { id: -1, far: 99 }`, `return { min, max };`.
+A number in one is whole where all that you give it is. Name the type where a field starts as `null` or `[]`, which don't say
+what comes later: `const slot: Slot = { item: null, count: 0 };`.
 
 | Collection | What works |
 |---|---|

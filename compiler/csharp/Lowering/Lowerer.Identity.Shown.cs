@@ -469,6 +469,9 @@ namespace PurrNet.Cheetah.CSharp
             // ...and every scene of a class (`Match.Scenes<Item>()`)
             if (IsGodotHost && GodotLists(e.Parent is InvocationExpressionSyntax lists && lists.Expression == e ? lists : e, m, out _))
                 return Wants.Nothing;
+            // ...and a Resource of the game's by its path (Godot.Resources)
+            if (IsGodotHost && GodotLoadsRow(WithCasts(e.Parent is InvocationExpressionSyntax row && row.Expression == e ? row : e), m, out _, out _))
+                return Wants.Nothing;
             // A scene by its path is the prefab the build makes of it (Godot.Prefabs)
             if (IsGodotHost && (e.Parent is InvocationExpressionSyntax calls && calls.Expression == e ? calls : e) is var load && IsGodotLoad(load, m, out _) && IsGodotPackedScene(m.GetTypeInfo(WithCasts(load)).Type))
                 return Wants.Nothing;
@@ -824,7 +827,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsAssetClass(named))
             {
                 reader = "Row<" + named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ">";
-                return Qualified(named);
+                return Qualified(AssetRoot(named));
             }
             return null;
         }

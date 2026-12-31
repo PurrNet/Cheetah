@@ -250,7 +250,7 @@ static int physics_kind_named(const map_component *c)
 static bool physics_component(const map_component *c)
 {
     return physics_kind_named(c) >= 0 || c == &animator_component || c == &mesh_collider_component
-           || c == &chunk_viewer_component || c == &car_component || c == &agent_component || c == &obstacle_component || link_component(c) || c == &tilemap_component || c == &grid_component
+           || c == &chunk_viewer_component || c == &car_component || c == &controller_2d_component || c == &agent_component || c == &obstacle_component || link_component(c) || c == &tilemap_component || c == &grid_component
            || navmesh_place(c) >= 0 // (each baked like physics)
            || animated_component(c); // (and these two not at all)
 }

@@ -53,7 +53,7 @@ const SHOWN = {
         breaks: { of: "Measured", fields: ["breakForce", "breakTorque"] },
         events: ["Touched", "Parted", "Hit", "JointBroke"],
         world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed", "dampOnce", "dampFirst", "touchesPerBody", "frictionMix", "bounceMix"] },
-        lacks: ["HeightFieldCollider", "Mixing", "MotorJoint", "ParallelJoint", "JointDrive", "Target", "Off", "PartOff"],
+        lacks: ["Belt", "HeightFieldCollider", "Mixing", "MotorJoint", "ParallelJoint", "JointDrive", "Target", "Off", "PartOff"],
         own: ["Part", "MadeAt", "FollowsScale", "SizedAbove", "FiltersAsBody", "ColliderOnly", "WheelOff", "ShapesKept"],
     },
     2: {
@@ -76,7 +76,7 @@ const SHOWN = {
         },
         events: ["Touched", "Parted", "Hit"],
         world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed", "dampFirst", "touchesPerBody", "frictionMix", "bounceMix"] },
-        lacks: ["Breakable", "Mixing", "MoverJoint", "PogoJoint", "OneWay", "Weight", "Target", "Off", "PartOff"],
+        lacks: ["Belt", "Breakable", "CharacterController", "Mixing", "MoverJoint", "PogoJoint", "OneWay", "Weight", "Target", "Off", "PartOff"],
         own: ["Part", "MadeAt", "FollowsScale", "BoxMade", "CircleMade", "ColliderOnly", "OwnBody", "FiltersAsBody", "PieceOf", "ShapesKept", "Pieces"],
     },
 };

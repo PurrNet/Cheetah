@@ -530,7 +530,7 @@ scenario("a build that an asset was saved during is the next one's to say", ["go
 scenario("a build whose folder was deleted since is said to be unknown", HOSTED, async machine => {
     const host = machine();
     host.starting = () => {
-        rmSync(join(host.folder, host.is.out), { recursive: true, force: true });
+        rmSync(join(host.folder, host.is.out), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // The program may be writing there
         host.write("a", text({ 2: "two" }));
         host.write("b", text());
         host.make();
