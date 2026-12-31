@@ -786,7 +786,7 @@ func _dimensions(scene: Array, system_scripts: Array = []) -> void:
 # `local`: what of this machine's the line uses, where that is what's wrong (PurrLowerSides)
 func _error(line: int, col: int, code: String, message: String, local := "") -> void:
 	message = _word_marks().sub(message, "", true)   # an escaped local is said as the script has it
-	var e := {"file": _file, "line": line, "col": col, "code": code, "message": gd_words(message)}
+	var e := {"file": _file, "line": line, "col": col, "code": code, "message": gd_words(data.as_written(message) if data != null else message)}
 	if local != "":
 		e.local = _word_marks().sub(local, "", true)
 	if not errors.has(e):   # an ancestor's function copied for a child is lowered twice: each problem said once
@@ -797,7 +797,7 @@ func _error(line: int, col: int, code: String, message: String, local := "") -> 
 func say(e: Dictionary) -> void:
 	e = e.duplicate()
 	e.erase("local")
-	e.message = gd_words(_word_marks().sub(e.message, "", true))
+	e.message = gd_words(data.as_written(_word_marks().sub(e.message, "", true)))
 	if not errors.has(e):
 		errors.append(e)
 
@@ -3460,7 +3460,8 @@ static func _withouts(info: Dictionary, name: String) -> Array:
 func _handler(info: Dictionary, f: Dictionary, event: String, var_name: String, fields: Array, binding: Dictionary) -> void:
 	var declared := {}
 	var ctx := _new_ctx(info, f, "event", declared)
-	var_name = _event_name(var_name, declared)
+	var_name = _event_name(var_name, declared.merged(ctx.assigned))
+	var own := []
 	if f.params.size() != fields.size():
 		_error(f.line, 1, "PGD0053", "`%s` must take %d parameter%s to match its signal: %s." % [f.name, fields.size(), "" if fields.size() == 1 else "s", ", ".join(fields) if not fields.is_empty() else "none"])
 		return
@@ -3485,14 +3486,25 @@ func _handler(info: Dictionary, f: Dictionary, event: String, var_name: String, 
 			var sp_t := _ctx_type(sp.type)
 			if t == "" or t == p.type or has_player_type(sp_t):
 				t = sp_t
-		ctx.locals[p.name] = t
-		ctx.renamed[p.name] = "%s.%s" % [var_name, fields[i]]
+		_event_value(ctx, p.name, t, var_name, fields[i], own)
 	ctx.run(f.body)
 	if event == "EarlySpawned":
 		_early.append([info.name, f.name, _file])
 	var attrs := _order_attrs(info, binding)
 	var head := "%sevent(%s%s)" % ["async " if ctx.awaits else "", event, (" " + var_name) if var_name != "" else ""]
-	_emit_body(ctx, f, info.file, "\n%s%s %s(%s)" % [attrs, head, binding.sys_name, ", ".join(_params(info, ctx.needs, "event") + _withouts(info, f.name))], [])
+	_emit_body(ctx, f, info.file, "\n%s%s %s(%s)" % [attrs, head, binding.sys_name, ", ".join(_params(info, ctx.needs, "event") + _withouts(info, f.name))], own)
+
+
+# A value an event brings, `amount`: `e.amount`, or a variable of its own where the handler changes it, as an event can't be.
+# An array or a dictionary is the same one there
+func _event_value(ctx: RefCounted, name: String, type: String, event: String, field: String, own: Array) -> void:
+	var purr := purr_of_ctx(type) if ctx.assigned.has(name) else ""
+	ctx.locals[name] = type
+	ctx.event = event
+	if purr != "":
+		own.append("mut %s %s = %s.%s;" % [purr, name, event, field])
+	else:
+		ctx.renamed[name] = "%s.%s" % [event, field]
 
 
 # A handler of early_spawned that uses a wheel or a collision shape, itself or in a helper it calls: the scene's links
@@ -7116,7 +7128,8 @@ func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: St
 	ctx.assigned = _assigned_too(f.body, declared)
 	for p in f.params.slice(fields.size()):
 		declared[p.name] = true
-	var_name = _event_name(var_name, declared)
+	var_name = _event_name(var_name, declared.merged(ctx.assigned))
+	var own := []
 	var filter_cls: String = binding.get("filter_cls", "")
 	if filter_cls != "" and _classes.has(filter_cls) and BASES[_classes[filter_cls].base] != "":
 		ctx.sys_body_base = _classes[filter_cls].base
@@ -7130,8 +7143,7 @@ func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: St
 			var pt := _ctx_type(p.type)
 			if pt != "" and not has_player_type(t):
 				t = pt
-		ctx.locals[p.name] = t
-		ctx.renamed[p.name] = "%s.%s" % [var_name, fields[i]]
+		_event_value(ctx, p.name, t, var_name, fields[i], own)
 	_name_input(ctx, f)
 	if not _bind_system_params(ctx, sys, f, fields.size()):
 		return
@@ -7144,7 +7156,7 @@ func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: St
 	# A match's event has no target: every entity with the components it takes hears it
 	var attrs := _order_attrs(sys, binding) + ("[Each]\n" if per_row else "")
 	var head := "event(%s%s)" % [event, (" " + var_name) if var_name != "" else ""]
-	_emit_body(ctx, f, sys.file, "\n%s%s %s(%s)" % [attrs, head, binding.sys_name, ", ".join(_system_params(ctx, filter_cls))], [])
+	_emit_body(ctx, f, sys.file, "\n%s%s %s(%s)" % [attrs, head, binding.sys_name, ", ".join(_system_params(ctx, filter_cls))], own)
 
 
 # A context for a SimulatedSystem's static function that isn't bound: its parameters are its locals
@@ -7369,7 +7381,7 @@ func _worker(owner: String, ctx: RefCounted, f: Dictionary, file: String) -> voi
 		_error(f.line, 1, "PGD0109", "%s, so it has to return what it made. Give it a return type, for example `func %s(...) -> PackedFloat32Array:`." % [start, f.name])
 		return
 	if not is_worker_type(f.ret, owner):
-		_error(f.line, 1, "PGD0109", "%s, and a worker can't return `%s`. Return %s." % [start, data.written(f.ret), takes])
+		_error(f.line, 1, "PGD0109", "%s, and a worker can't return `%s`. Return %s." % [start, f.ret.trim_suffix("?"), takes])
 		return
 	if f.params.size() > WORKER_VALUES:
 		_error(f.line, 1, "PGD0109", "%s, and a worker takes %d values at most (`%s` has %d parameters). Pass some of them together, in an Array or a Dictionary." % [start, WORKER_VALUES, f.name, f.params.size()])
@@ -7381,7 +7393,7 @@ func _worker(owner: String, ctx: RefCounted, f: Dictionary, file: String) -> voi
 			_error(p.get("line", f.line), p.get("col", 1), "PGD0109", "%s, and a worker is passed every value: `%s` can't have a default. Remove `= ...`, and pass it in `Simulated.%s(%s, ...)`." % [start, p.name, starter, f.name])
 			return
 		if not is_worker_type(p.type, owner):
-			var written: String = p.name if p.type == "" else "%s: %s" % [p.name, data.written(p.type)]
+			var written: String = p.name if p.type == "" else "%s: %s" % [p.name, p.type.trim_suffix("?")]
 			_error(p.get("line", f.line), p.get("col", 1), "PGD0109", "%s, and a worker can't take `%s`. Give it %s: what a node or the match holds is passed as its values." % [start, written, takes])
 			return
 		# What it changes of what it's passed is its own: a worker has copies

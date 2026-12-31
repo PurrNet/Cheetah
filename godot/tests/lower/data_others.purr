@@ -139,7 +139,7 @@ system Buyer__step(mut Buyer buyer, mut World world)
     }
     else
     {
-        one__20_14 = Godot.PopFront_Chest_Slot(buyer.mine);
+        one__20_14 = Godot.PopFront_Chest_Slot_or_null(buyer.mine);
     }
     buyer.hand = one__20_14;
     if ((buyer.hand != null) && buyer.hand!.count > 1)
@@ -317,7 +317,7 @@ local worker Land_Tile? Land_highest(List<Land_Tile> tiles__given)
             at = i;
         }
     }
-    return Godot.PopAt_Land_Tile(tiles, at);
+    return Godot.PopAt_Land_Tile_or_null(tiles, at);
 }
 
 [Embed]
@@ -426,9 +426,9 @@ namespace Godot
         list.RemoveAt(0);
         return first;
     }
-    Chest_Slot PopFront_Chest_Slot(mut List<Chest_Slot> list)
+    Chest_Slot? PopFront_Chest_Slot_or_null(mut List<Chest_Slot> list)
     {
-        if (list.count == 0) return default;
+        if (list.count == 0) return null;
         Chest_Slot first = list[0];
         list.RemoveAt(0);
         return first;
@@ -443,10 +443,10 @@ namespace Godot
     {
         return index < 0 ? index + count : index;
     }
-    Land_Tile PopAt_Land_Tile(mut List<Land_Tile> list, int at)
+    Land_Tile? PopAt_Land_Tile_or_null(mut List<Land_Tile> list, int at)
     {
         int from = at < 0 ? at + list.count : at;
-        if (from < 0 || from >= list.count) return default;
+        if (from < 0 || from >= list.count) return null;
         Land_Tile taken = list[from];
         list.RemoveAt(from);
         return taken;

@@ -1,0 +1,375 @@
+Null where an object could be: handed on, kept, compared, looked for in an array, what an empty array gives. An array of objects
+holds no null in the match, so putting one there is refused.
+
+### default_arg_class_null
+class Tag:
+	var v := 5
+func read_or(t: Tag = null) -> int:
+	if t == null:
+		return -1
+	t.v += 1
+	return t.v
+func go() -> void:
+	var t := Tag.new()
+	print("dacn ", read_or(), " ", read_or(null), " ", read_or(t), " ", t.v)
+
+### null_param_return
+class Card:
+	var id := 7
+var maybe: Card = null
+func identity(c: Card) -> Card:
+	return c
+func go() -> void:
+	var r := identity(maybe)
+	print("npr ", r == null)
+
+### null_param_forward_check
+class Card:
+	var id := 7
+var maybe: Card = null
+func is_empty_card(c: Card) -> bool:
+	return c == null
+func relay(c: Card) -> bool:
+	return is_empty_card(c)
+func go() -> void:
+	print("npfc ", relay(maybe))
+
+### null_in_array_methods
+class Gem:
+	var id := 1
+var bag: Array[Gem] = [Gem.new()]
+var missing: Gem = null
+func go() -> void:
+	print("niam ", bag.has(missing), " ", bag.find(missing), " ", bag.rfind(missing), " ", bag.count(missing))
+	bag.erase(missing)
+	print("niam2 ", bag.size())
+
+### null_append_via_var: refused PGD0126
+class Gem:
+	var id := 1
+var bag: Array[Gem] = []
+var missing: Gem = null
+func go() -> void:
+	bag.append(missing)
+	print("nav ", bag.size(), " ", bag[0] == null)
+
+### null_field_on_class
+class Weapon:
+	var dmg := 10
+class Hero:
+	var weapon: Weapon = null
+var h1 := Hero.new()
+var h2 := Hero.new()
+func go() -> void:
+	var w := Weapon.new()
+	h1.weapon = w
+	h2.weapon = w
+	h1.weapon.dmg = 25
+	h1.weapon = null
+	var fallback := Weapon.new()
+	fallback.dmg = 1
+	var d1 := (h1.weapon if h1.weapon != null else fallback).dmg
+	var d2 := (h2.weapon if h2.weapon != null else fallback).dmg
+	print("nfoc ", h1.weapon == null, " ", h2.weapon == null, " ", d1, " ", d2)
+
+### pop_empty_and_nonempty
+class Gem:
+	var v := 5
+var gems: Array[Gem] = [Gem.new()]
+func go() -> void:
+	var alias := gems[0]
+	var popped: Gem = gems.pop_back()
+	popped.v = 99
+	print("pene ", alias.v, " ", popped == alias, " ", gems.size())
+
+### ternary_nullable_write
+class Box:
+	var n := 1
+var a: Box = null
+var b := Box.new()
+var flag := true
+func go() -> void:
+	a = Box.new()
+	(a if flag else b).n = 42
+	print("tnw ", a.n, " ", b.n)
+
+### param_mut_then_null
+class Slot:
+	var n := 1
+var s := Slot.new()
+func tweak(x: Slot) -> void:
+	x.n = 9
+	x = null
+	print("pmtn_in ", x == null)
+func go() -> void:
+	tweak(s)
+	print("pmtn ", s.n)
+
+### local_reassign_null
+class Slot:
+	var n := 5
+var bag: Array[Slot] = [Slot.new()]
+func go() -> void:
+	var s := bag[0]
+	s.n = 12
+	s = null
+	print("lrn ", s == null, " ", bag[0].n)
+
+### nullable_eq_both_nonnull
+class Gem:
+	var v := 1
+var g1: Gem = null
+var g2: Gem = null
+func go() -> void:
+	var x := Gem.new()
+	g1 = x
+	g2 = x
+	print("nebn ", g1 == g2)
+
+### none_pops
+class Card:
+	var cost := 1
+	func _init(c := 1) -> void:
+		cost = c
+var deck: Array[Card] = []
+var hand: Array[Card] = []
+var last: Card = null
+func draw() -> Card:
+	return deck.pop_back()
+func go() -> void:
+	print("a ", deck.pop_back() == null, " ", deck.pop_front() == null, " ", null != deck.pop_back())
+	var none: Card = deck.pop_back()
+	print("b ", none == null)
+	if none:
+		print("there")
+	deck.append(Card.new(3))
+	deck.append(Card.new(4))
+	deck.append(Card.new(5))
+	last = draw()
+	print("c ", last.cost, " ", deck.size())
+	if deck.size() > 1:
+		hand.append(deck.pop_back())
+		hand.append(deck.pop_front())
+	print("d ", hand.size(), " ", hand[0].cost, " ", hand[1].cost, " ", draw() == null)
+	last = draw()
+	print("e ", last == null)
+	while not hand.is_empty():
+		deck.append(hand.pop_back())
+	print("f ", deck.size(), " ", deck[0].cost, " ", deck.back().cost, " ", deck.front().cost)
+	deck.back().cost = 40
+	deck.front().cost += 1
+	print("g ", deck[0].cost, " ", deck[1].cost)
+	var best: Card = hand.reduce(func(a: Card, b: Card) -> Card: return a if a.cost > b.cost else b)
+	print("h ", best == null)
+	best = deck.reduce(func(a: Card, b: Card) -> Card: return a if a.cost > b.cost else b)
+	best.cost += 5
+	print("i ", best.cost, " ", deck[0].cost, " ", deck[1].cost)
+
+### none_sought
+class Gem:
+	var v := 1
+var bag: Array[Gem] = []
+var held: Gem = null
+var other: Gem = null
+func go() -> void:
+	bag = [Gem.new(), Gem.new()]
+	print("a ", held in bag, " ", bag.has(held), " ", bag.find(held), " ", bag.rfind(held), " ", bag.count(held), " ", bag.has(null), " ", null in bag, " ", not held in bag)
+	bag.erase(held)
+	print("b ", bag.size(), " ", held == other, " ", held != other, " ", held == bag[0], " ", bag[0] == held)
+	held = bag[1]
+	print("c ", held in bag, " ", bag.has(held), " ", bag.find(held), " ", bag.rfind(held), " ", bag.count(held), " ", bag.find(held, 2))
+	print("d ", held == other, " ", held != other, " ", held == bag[1], " ", bag[0] == held)
+	other = held
+	print("e ", held == other, " ", other != held)
+	bag.erase(held)
+	print("f ", bag.size(), " ", held in bag, " ", held == null)
+
+### none_handed
+class Unit:
+	var hp := 5
+	var next_to := -1
+	func hurt(n: int) -> int:
+		hp -= n
+		return hp
+var target: Unit = null
+var units: Array[Unit] = []
+func same(u: Unit) -> Unit:
+	return u
+func has_one(u: Unit) -> bool:
+	return u != null
+func deep(u: Unit) -> bool:
+	return has_one(same(u))
+func pick(at: int) -> Unit:
+	return units[at] if at < units.size() else null
+func hit(u: Unit, n: int) -> void:
+	u.hp -= n
+	u.hurt(n)
+func go() -> void:
+	print("a ", same(target) == null, " ", has_one(target), " ", deep(target))
+	units.append(Unit.new())
+	target = pick(0)
+	print("b ", same(target) == null, " ", has_one(target), " ", deep(target), " ", pick(3) == null)
+	hit(target, 1)
+	hit(same(target), 1)
+	print("c ", units[0].hp, " ", same(target).hurt(1), " ", same(target) == units[0])
+	var got := pick(4)
+	print("d ", got == null, " ", pick(4) == pick(5), " ", pick(0) == pick(0))
+
+### none_asked
+class Slot:
+	var id := 0
+	func _init(i := 0) -> void:
+		id = i
+var held: Slot = null
+var slots: Array[Slot] = []
+var by_id: Dictionary[int, Slot] = {}
+func put(s: Slot) -> void:
+	if s == null:
+		return
+	slots.append(s)
+func put_not(s: Slot) -> void:
+	if not s:
+		print("none")
+	else:
+		slots.append(s)
+func put_or_make(s: Slot) -> void:
+	if s == null:
+		s = Slot.new(9)
+	slots.append(s)
+func put_two(a: Slot, b: Slot) -> void:
+	if a != null and b != null:
+		slots.append(a)
+		slots.append(b)
+	elif a != null:
+		slots.append(a)
+func find_it(id: int) -> Slot:
+	for s in slots:
+		if s.id == id:
+			return s
+	return null
+func go() -> void:
+	put(held)
+	put_not(held)
+	put(Slot.new(1))
+	put_not(Slot.new(2))
+	put_or_make(held)
+	put_or_make(Slot.new(3))
+	put_two(held, held)
+	put_two(slots[0], held)
+	put_two(slots[0], slots[1])
+	var ids := ""
+	for s in slots:
+		ids += str(s.id) + ","
+	print("a ", ids)
+	var found := find_it(3)
+	if found:
+		by_id[7] = found
+		slots.append(found)
+	found = find_it(77)
+	if is_instance_valid(found):
+		slots.append(found)
+	print("b ", slots.size(), " ", by_id.get(7) == found, " ", by_id.get(8) == null, " ", by_id.get(8, null) == null, " ", by_id.get(8, held) == null, " ", by_id.get(8, slots[0]).id)
+	if by_id.has(7):
+		slots.append(by_id.get(7))
+	print("c ", slots.size(), " ", slots.back().id)
+	held = slots[0]
+	if held != null:
+		slots[1] = held
+	slots[1].id = 50
+	print("d ", slots[0].id, " ", held.id)
+	for i in 3:
+		if held == null:
+			continue
+		slots.append(held)
+		held = null
+	print("e ", slots.size())
+
+### none_loop_name
+class Foe:
+	var hp := 5
+var foes: Array[Foe] = [Foe.new(), Foe.new()]
+var target: Foe = null
+func go() -> void:
+	foes[1].hp = 9
+	for f in foes:
+		if f.hp > 6:
+			f = null
+		print("nm_loop ", f == null)
+	for f in foes:
+		f = target
+		print("nm_loop2 ", f == null)
+
+### none_popped_kept
+class Card:
+	var id := 1
+var deck: Array[Card] = [Card.new(), Card.new()]
+var hand: Array[Card] = []
+var last: Card = null
+func draw() -> Card:
+	return deck.pop_back()
+func play(c: Card) -> void:
+	c.id += 1
+	hand.append(c)
+func go() -> void:
+	var c := draw()
+	play(c)
+	last = draw()
+	hand.append(last)
+	print("nm_popped_kept ", hand.size(), " ", hand[0].id, " ", last == null, " ", last == hand[1])
+	last = draw()
+	print("nm_popped_kept2 ", last == null, " ", draw() == null)
+	if last == null:
+		last = hand.pop_front()
+	hand.append(last)
+	print("nm_popped_kept3 ", hand.size(), " ", last.id, " ", last == hand[-1])
+
+### none_popped_asked_later
+class Card:
+	var id := 1
+var deck: Array[Card] = []
+func first(c: Card) -> bool:
+	return c == null
+func hand_on(c: Card) -> bool:
+	var other := c
+	return first(other)
+func pick(a: bool) -> Card:
+	return deck.pop_back() if a else deck.pop_front()
+func go() -> void:
+	var c: Card = deck.pop_back()
+	print("nm_asked ", hand_on(c), " ", hand_on(pick(true)), " ", pick(false) == null)
+	var d := pick(true)
+	var e := d
+	var f: Card = e if e == d else null
+	print("nm_asked2 ", f == null, " ", e == f)
+
+### none_loop_null_kept
+class Foe:
+	var hp := 5
+var foes: Array[Foe] = [Foe.new(), Foe.new(), Foe.new()]
+var kept: Array[Foe] = []
+func go() -> void:
+	foes[1].hp = 9
+	for f in foes:
+		if f.hp > 6:
+			f = null
+		if f != null:
+			f.hp += 1
+			kept.append(f)
+	kept[0].hp += 1
+	print("nm_loop_null_kept ", kept.size(), " ", foes[0].hp, " ", foes[1].hp, " ", foes[2].hp)
+
+### none_overridden
+class Foe:
+	var hp := 5
+var foes: Array[Foe] = [Foe.new()]
+func best(on: bool) -> Foe:
+	if on:
+		return foes[0]
+	return null
+func go() -> void:
+	for on: bool in [true, false]:
+		var b := best(on)
+		print("nm_over ", b == null, " ", b == foes[0], " ", foes.has(b), " ", foes.find(b))
+		if b:
+			b.hp += 1
+	print("nm_over2 ", foes[0].hp)

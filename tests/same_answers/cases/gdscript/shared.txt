@@ -1,0 +1,837 @@
+Arrays, dictionaries and objects with more than one name, as games use them: moved between a bag and a chest, kept by a function,
+captured, copied (`duplicate`, deep or not), changed while a loop goes over them. A change by one name shows by every other.
+
+### inv_move_chest_hand
+class Item:
+	var id := 0
+	var dmg := 10
+	var tags: Array[int] = []
+	func _init(i := 0, d := 10) -> void:
+		id = i
+		dmg = d
+var bag: Array[Item] = []
+var chest: Array[Item] = []
+var hand: Item = null
+var equipped: Item = null
+func move_to_chest(it: Item) -> void:
+	bag.erase(it)
+	chest.append(it)
+func go() -> void:
+	var sword := Item.new(1, 25)
+	sword.tags.append(7)
+	bag.append(sword)
+	bag.append(Item.new(2, 5))
+	equipped = bag[0]
+	hand = equipped
+	hand.dmg += 15
+	hand.tags.append(9)
+	move_to_chest(bag[0])
+	chest[0].dmg += 1
+	print("inv ", bag.size(), " ", chest.size(), " ", equipped.dmg, " ", hand.dmg, " ", chest[0].tags.size())
+
+### inv_equip_stack_split
+class Stack:
+	var kind := 0
+	var count := 1
+	func _init(k := 0, c := 1) -> void:
+		kind = k
+		count = c
+	func take(n: int) -> Stack:
+		count -= n
+		return Stack.new(kind, n)
+var bag: Array[Stack] = []
+var equipped: Stack = null
+func go() -> void:
+	bag.append(Stack.new(3, 10))
+	equipped = bag[0]
+	var split := equipped.take(4)
+	bag.append(split)
+	bag[1].count += 2
+	bag[0].count += 1
+	print("split ", bag[0].count, " ", equipped.count, " ", split.count, " ", bag[1].count)
+
+### teams_targets_damage
+class Unit:
+	var id := 0
+	var hp := 10
+	func _init(i := 0, h := 10) -> void:
+		id = i
+		hp = h
+	func hurt(n: int) -> void:
+		hp -= n
+var red: Array[Unit] = []
+var blue: Array[Unit] = []
+var targets: Array[Unit] = []
+func hurt_all(list: Array[Unit], dmg: int) -> void:
+	for u in list:
+		u.hurt(dmg)
+func go() -> void:
+	var u1 := Unit.new(1, 10)
+	var u2 := Unit.new(2, 4)
+	var u3 := Unit.new(3, 12)
+	red.append(u1)
+	red.append(u2)
+	blue.append(u3)
+	targets.append(u2)
+	targets.append(u3)
+	hurt_all(targets, 5)
+	for u in targets.duplicate():
+		if u.hp <= 0:
+			red.erase(u)
+			blue.erase(u)
+			targets.erase(u)
+	print("teams ", red.size(), " ", blue.size(), " ", targets.size(), " ", red[0].hp, " ", blue[0].hp, " ", u2.hp)
+
+### grid_neighbors_array
+class Cell:
+	var id := 0
+	var heat := 0
+	var neighbors: Array[Cell] = []
+	func _init(i := 0, h := 0) -> void:
+		id = i
+		heat = h
+var grid: Array[Cell] = []
+func link(a: Cell, b: Cell) -> void:
+	a.neighbors.append(b)
+	b.neighbors.append(a)
+func go() -> void:
+	for i in 4:
+		grid.append(Cell.new(i, i * 10))
+	link(grid[0], grid[1])
+	link(grid[1], grid[2])
+	link(grid[2], grid[3])
+	link(grid[3], grid[0])
+	grid[0].neighbors[0].heat += 5
+	for nb in grid[1].neighbors:
+		nb.heat += 1
+	print("grid ", grid[0].heat, " ", grid[1].heat, " ", grid[2].heat, " ", grid[3].heat, " ", grid[0].neighbors[0].neighbors[0] == grid[0])
+
+### tree_children_array
+class NodeObj:
+	var val := 0
+	var children: Array[NodeObj] = []
+	var parent_ref: Array[NodeObj] = []
+	func _init(v := 0) -> void:
+		val = v
+	func add_child_obj(c: NodeObj) -> void:
+		children.append(c)
+		c.parent_ref.append(self)
+var root: NodeObj = null
+func sum_tree(n: NodeObj) -> int:
+	var total := n.val
+	for c in n.children:
+		total += sum_tree(c)
+	return total
+func go() -> void:
+	root = NodeObj.new(1)
+	var a := NodeObj.new(2)
+	var b := NodeObj.new(3)
+	var c := NodeObj.new(4)
+	root.add_child_obj(a)
+	root.add_child_obj(b)
+	a.add_child_obj(c)
+	c.parent_ref[0].parent_ref[0].val += 100
+	print("tree ", root.val, " ", sum_tree(root))
+
+### linked_list_array
+class Link:
+	var val := 0
+	var next: Array[Link] = []
+	func _init(v := 0) -> void:
+		val = v
+var head: Link = null
+func go() -> void:
+	var a := Link.new(1)
+	var b := Link.new(2)
+	var c := Link.new(3)
+	a.next.append(b)
+	b.next.append(c)
+	head = a
+	var cur := head
+	var total := 0
+	while cur != null:
+		cur.val *= 10
+		total += cur.val
+		cur = cur.next[0] if not cur.next.is_empty() else null
+	print("ll ", total, " ", a.val, " ", b.val, " ", c.val)
+
+### dict_of_rows
+class Row:
+	var xs: Array[int] = []
+var by_key: Dictionary[int, Row] = {}
+func go() -> void:
+	var shared := Row.new()
+	shared.xs = [1, 2]
+	by_key[10] = shared
+	by_key[20] = shared
+	by_key[10].xs.append(3)
+	shared.xs.append(4)
+	var vals := by_key.values()
+	vals[0].xs.append(5)
+	var got: Row = by_key.get_or_add(30, shared)
+	got.xs.append(6)
+	print("dor ", by_key[10].xs.size(), " ", by_key[20].xs.size(), " ", by_key[30].xs.size(), " ", shared.xs.size())
+
+### array_of_tables
+class Table:
+	var d: Dictionary[int, int] = {}
+var tables: Array[Table] = []
+func go() -> void:
+	var t := Table.new()
+	t.d[1] = 10
+	tables.append(t)
+	tables.append(t)
+	tables[0].d[2] = 20
+	t.d[3] = 30
+	var part := tables.slice(0, 1)
+	part[0].d[4] = 40
+	print("aot ", tables[1].d.size(), " ", tables[1].d[4], " ", t.d.size())
+
+### dup_shallow_packed
+var grid: Array[PackedInt32Array] = []
+var map: Dictionary[int, PackedInt32Array] = {}
+func go() -> void:
+	grid.append(PackedInt32Array([1, 2]))
+	var g2 := grid.duplicate()
+	g2[0].append(3)
+	g2.append(PackedInt32Array([9]))
+	map[1] = PackedInt32Array([10])
+	var m2 := map.duplicate()
+	m2[1].append(20)
+	m2[2] = PackedInt32Array([30])
+	print("dup_sp ", grid.size(), " ", grid[0].size(), " ", g2.size(), " ", map.size(), " ", map[1].size(), " ", m2.size())
+
+### dup_deep_packed
+var grid: Array[PackedInt32Array] = []
+var map: Dictionary[int, PackedInt32Array] = {}
+func go() -> void:
+	grid.append(PackedInt32Array([1, 2]))
+	var g2 := grid.duplicate(true)
+	g2[0].append(3)
+	map[1] = PackedInt32Array([10])
+	var m2 := map.duplicate(true)
+	m2[1].append(20)
+	print("dup_dp ", grid[0].size(), " ", g2[0].size(), " ", map[1].size(), " ", m2[1].size())
+
+### dup_deep_class
+class Box:
+	var tags: Array[int] = [1]
+var boxes: Array[Box] = [Box.new()]
+func go() -> void:
+	var b2 := boxes.duplicate(true)
+	b2[0].tags.append(2)
+	print("dup_dc ", boxes[0].tags.size(), " ", b2[0].tags.size(), " ", boxes[0] == b2[0])
+
+### slice_shared_objs
+class Card:
+	var power := 1
+	var mods: Array[int] = [1]
+	func _init(p := 1) -> void:
+		power = p
+var deck: Array[Card] = []
+func go() -> void:
+	for i in 4:
+		deck.append(Card.new(i + 1))
+	var mid := deck.slice(1, 3)
+	mid[0].power += 10
+	mid[1].mods.append(22)
+	mid.append(Card.new(99))
+	print("slice ", deck.size(), " ", deck[1].power, " ", deck[2].mods.size(), " ", mid.size())
+
+### loop_mutate_via_dup
+class Mob:
+	var hp := 0
+	func _init(h := 0) -> void:
+		hp = h
+var mobs: Array[Mob] = []
+var dead: Array[Mob] = []
+func go() -> void:
+	mobs = [Mob.new(0), Mob.new(5), Mob.new(0), Mob.new(3)]
+	var alias := mobs
+	for m in mobs.duplicate():
+		if m.hp <= 0:
+			alias.erase(m)
+			dead.append(m)
+		else:
+			m.hp -= 1
+	dead[0].hp = -1
+	print("lmd ", mobs.size(), " ", mobs[0].hp, " ", mobs[1].hp, " ", dead.size(), " ", dead[0].hp)
+
+### loop_while_add_remove
+class TaskItem:
+	var n := 0
+	func _init(v := 0) -> void:
+		n = v
+var q: Array[TaskItem] = []
+func go() -> void:
+	q.append(TaskItem.new(3))
+	var alias := q
+	var processed := 0
+	while not q.is_empty():
+		var cur: TaskItem = alias.pop_front()
+		processed += cur.n
+		if cur.n > 1:
+			q.append(TaskItem.new(cur.n - 1))
+	print("lwar ", processed, " ", q.size(), " ", alias.size())
+
+### func_return_field_mut
+class Bag:
+	var items: Array[int] = [1]
+var main_bag := Bag.new()
+func get_bag() -> Bag:
+	return main_bag
+func get_items() -> Array[int]:
+	return main_bag.items
+func go() -> void:
+	get_bag().items.append(2)
+	get_items().append(3)
+	var b := get_bag()
+	b.items[0] = 9
+	print("rfm ", main_bag.items)
+
+### func_keep_and_mutate_arg
+var kept: Array[int] = []
+func adopt(a: Array[int]) -> void:
+	a.append(10)
+	kept = a
+	a = [99]
+	a.append(100)
+func go() -> void:
+	var local: Array[int] = [1]
+	adopt(local)
+	local.append(20)
+	kept.append(30)
+	print("kma ", local, " ", kept)
+
+### func_change_nested_rebind
+class Slot:
+	var n := 1
+	var xs: Array[int] = [1]
+func tweak(s: Slot, arr: Array[Slot]) -> void:
+	s.n += 5
+	s.xs.append(2)
+	s = Slot.new()
+	s.n = 999
+	arr[0].n += 10
+	arr = []
+func go() -> void:
+	var bag: Array[Slot] = [Slot.new()]
+	tweak(bag[0], bag)
+	print("cnr ", bag.size(), " ", bag[0].n, " ", bag[0].xs)
+
+### default_arg_array
+func add_to(v: int, a: Array[int] = [1]) -> Array[int]:
+	a.append(v)
+	return a
+func go() -> void:
+	var x := add_to(2)
+	var y := add_to(3)
+	x.append(4)
+	print("daa ", x, " ", y)
+
+### default_arg_dict
+func put_in(k: int, d: Dictionary[int, int] = {0: 1}) -> Dictionary[int, int]:
+	d[k] = k * 10
+	return d
+func go() -> void:
+	var a := put_in(1)
+	var b := put_in(2)
+	print("dad ", a.size(), " ", b.size(), " ", a.has(2))
+
+### static_var_shared
+class PoolItem:
+	var n := 0
+	var xs: Array[int] = []
+	func _init(v := 0) -> void:
+		n = v
+static var pool: Array[PoolItem] = []
+static var counts: Dictionary[int, PoolItem] = {}
+func add_item(x: PoolItem) -> void:
+	pool.append(x)
+func go() -> void:
+	pool.clear()
+	counts.clear()
+	var it := PoolItem.new(7)
+	add_item(it)
+	var alias := pool
+	alias[0].n += 3
+	counts[1] = it
+	it.xs.append(2)
+	print("stat ", it.n, " ", pool.size(), " ", counts[1].xs.size(), " ", counts[1] == pool[0])
+
+### await_mid_change
+class Counter:
+	var v := 0
+	var log: Array[int] = []
+var c := Counter.new()
+func worker(target: Counter) -> void:
+	target.v += 1
+	target.log.append(target.v)
+	await get_tree().physics_frame
+	target.v += 10
+	target.log.append(target.v)
+	print("amc ", target.v, " ", target.log, " ", c.v)
+func go() -> void:
+	worker(c)
+	c.v += 100
+	c.log.append(c.v)
+
+### coro_hold_while_removed
+class Item:
+	var hp := 10
+	var tags: Array[int] = [1]
+var bag: Array[Item] = [Item.new(), Item.new()]
+var equipped: Item = null
+func watch() -> void:
+	var held := bag[0]
+	var t := held.tags
+	await get_tree().physics_frame
+	held.hp += 5
+	t.append(9)
+	print("chwr ", held.hp, " ", equipped.hp, " ", bag[0].hp, " ", equipped.tags)
+func go() -> void:
+	bag[1].hp = 50
+	equipped = bag[0]
+	watch()
+	bag.remove_at(0)
+	equipped.hp += 2
+	equipped.tags.append(3)
+
+### coro_two_waiters
+class Shared:
+	var n := 0
+	var xs: Array[int] = []
+var s := Shared.new()
+func waiter(id: int, obj: Shared) -> void:
+	await get_tree().physics_frame
+	obj.n += id
+	obj.xs.append(id)
+	if id == 2:
+		print("ctw ", obj.n, " ", obj.xs, " ", s.n)
+func go() -> void:
+	waiter(1, s)
+	waiter(2, s)
+	s.n = 10
+
+### getter_read_and_mut
+var backing: Array[int] = [1, 2]
+var view_arr: Array[int]:
+	get:
+		return backing
+func go() -> void:
+	var alias := view_arr
+	alias.append(3)
+	print("grm ", backing, " ", view_arr.size())
+
+### eq_has_find_erase_count_in_objs
+class Token:
+	var v := 1
+	func _init(x := 1) -> void:
+		v = x
+var a: Array[Token] = []
+func go() -> void:
+	var t1 := Token.new(5)
+	var t2 := Token.new(5)
+	var t1_alias := t1
+	a = [t1, t2, t1_alias]
+	print("eq1 ", t1 == t2, " ", t1 == t1_alias, " ", t1 != t2)
+	print("eq2 ", a.has(t1), " ", a.has(Token.new(5)), " ", t1 in a, " ", Token.new(5) in a)
+	print("eq3 ", a.find(t1), " ", a.find(t1, 1), " ", a.rfind(t1), " ", a.rfind(t1, 1), " ", a.count(t1), " ", a.count(t2))
+	a.erase(t1)
+	print("eq4 ", a.size(), " ", a.find(t1), " ", a.find(t2))
+
+### eq_arrays_value_vs_ref
+var a: Array[int] = [1, 2]
+var b: Array[int] = [1, 2]
+var d1: Dictionary[int, int] = {1: 2}
+var d2: Dictionary[int, int] = {1: 2}
+func go() -> void:
+	var c := a
+	print("eavr1 ", a == b, " ", a == c, " ", d1 == d2)
+	c.append(3)
+	print("eavr2 ", a == b, " ", a == c)
+
+### dict_of_objs_ops
+class Entry:
+	var n := 0
+	func _init(v := 0) -> void:
+		n = v
+var m1: Dictionary[int, Entry] = {}
+var m2: Dictionary[int, Entry] = {}
+func go() -> void:
+	var e1 := Entry.new(10)
+	var e2 := Entry.new(20)
+	m1[1] = e1
+	m2[1] = e2
+	m2[2] = Entry.new(30)
+	var m3 := m1.merged(m2, false)
+	m3[1].n += 1
+	m3[2].n += 2
+	var fb := Entry.new(99)
+	var got: Entry = m1.get_or_add(5, fb)
+	got.n += 1
+	m1.values()[0].n += 100
+	print("doo ", e1.n, " ", e2.n, " ", m2[2].n, " ", fb.n, " ", m1.size(), " ", m3.size())
+
+### dict_get_fallback_mutate
+class Entry:
+	var n := 0
+	func _init(v := 0) -> void:
+		n = v
+var m: Dictionary[int, Entry] = {}
+func go() -> void:
+	var e := Entry.new(5)
+	m[1] = e
+	var fb := Entry.new(99)
+	m.get(1, fb).n += 1
+	m.get(2, fb).n += 2
+	var got: Entry = m.get(3)
+	if got == null:
+		got = Entry.new(7)
+		m[3] = got
+	got.n += 3
+	print("dgfm ", e.n, " ", fb.n, " ", m[3].n)
+
+### foreach_mutate_class_method
+class Counter:
+	var n := 0
+	var log: Array[int] = []
+	func bump() -> void:
+		n += 1
+		log.append(n)
+var items: Array[Counter] = []
+func go() -> void:
+	var c := Counter.new()
+	items = [c, Counter.new(), c]
+	for it in items:
+		it.bump()
+	print("fmcm ", c.n, " ", c.log, " ", items[1].n)
+
+### class_method_returns_self
+class Builder:
+	var total := 0
+	var hist: Array[int] = []
+	func add(x: int) -> Builder:
+		total += x
+		hist.append(x)
+		return self
+var list: Array[Builder] = [Builder.new()]
+func go() -> void:
+	var b := list[0].add(2).add(3)
+	b.add(5).hist.append(99)
+	print("cmrs ", list[0].total, " ", list[0].hist, " ", b == list[0])
+
+### class_method_aliases_field
+class Holder:
+	var nums: Array[int] = [1]
+	func share_with(other: Holder) -> void:
+		other.nums = nums
+var h1 := Holder.new()
+var h2 := Holder.new()
+func go() -> void:
+	h1.share_with(h2)
+	h2.nums.append(2)
+	h1.nums.append(3)
+	print("cmaf ", h1.nums, " ", h2.nums)
+
+### eval_order_obj_assign
+class Box:
+	var nums: Array[int] = [1, 2, 3]
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var idx := 0
+func flip() -> int:
+	idx = 1
+	return 99
+func go() -> void:
+	var b0 := boxes[0]
+	boxes[idx].nums[idx] = flip()
+	print("eooa ", b0.nums, " ", boxes[1].nums, " ", idx)
+
+### ternary_shared_obj_write
+class Box:
+	var n := 0
+	var xs: Array[int] = []
+var a := Box.new()
+var b := Box.new()
+var flag := true
+func go() -> void:
+	(a if flag else b).n = 7
+	(a if not flag else b).xs.append(4)
+	var pick := a if flag else b
+	pick.xs.append(8)
+	print("tsow ", a.n, " ", a.xs, " ", b.n, " ", b.xs)
+
+### dict_assign_alias_objs
+class Item:
+	var v := 1
+	func _init(x := 1) -> void:
+		v = x
+var d1: Dictionary[int, Item] = {}
+var d2: Dictionary[int, Item] = {}
+var d3: Dictionary[int, Item] = {}
+func go() -> void:
+	d1[1] = Item.new(10)
+	d2 = d1
+	d3[2] = Item.new(20)
+	d1.assign(d3)
+	d3[2].v = 77
+	print("daao ", d1.size(), " ", d2.size(), " ", d2[2].v, " ", d1.has(1))
+
+### array_assign_alias_objs
+class Item:
+	var v := 1
+	func _init(x := 1) -> void:
+		v = x
+var a: Array[Item] = []
+var b: Array[Item] = []
+var c: Array[Item] = []
+func go() -> void:
+	a.append(Item.new(1))
+	b = a
+	c.append(Item.new(2))
+	a.assign(c)
+	c[0].v = 88
+	print("aaao ", a.size(), " ", b.size(), " ", b[0].v, " ", b[0] == c[0])
+
+### array_fill_shared_obj
+class Slot:
+	var n := 0
+var a: Array[Slot] = [Slot.new(), Slot.new(), Slot.new()]
+func go() -> void:
+	var s := Slot.new()
+	a.fill(s)
+	a[0].n = 42
+	print("afso ", a[0].n, " ", a[1].n, " ", a[2].n, " ", s.n, " ", a[0] == a[1])
+
+### closure_captures_shared_obj
+class State:
+	var n := 1
+var st := State.new()
+var log: Array[int] = []
+func go() -> void:
+	var s := st
+	var l := log
+	var f := func(k: int) -> void:
+		s.n += k
+		l.append(s.n)
+	st.n = 10
+	f.call(5)
+	log.append(99)
+	f.call(2)
+	print("ccso ", st.n, " ", log)
+
+### packed_index_cow
+var p1 := PackedInt32Array([1, 2])
+var p2 := PackedInt32Array()
+func go() -> void:
+	p2 = p1
+	p2[0] = 99
+	print("picow ", p1[0], " ", p2[0])
+
+### match_with_shared_obj
+class State:
+	var code := 1
+	var hits := 0
+var st := State.new()
+func bump(s: State) -> bool:
+	s.hits += 1
+	return s.hits > 0
+func go() -> void:
+	var alias := st
+	match alias.code:
+		1 when bump(st):
+			alias.hits += 10
+		_:
+			alias.hits = -1
+	print("mwso ", st.hits, " ", alias.hits)
+
+### default_field_array_distinct
+class Box:
+	var xs: Array[int] = [1]
+var boxes: Array[Box] = [Box.new(), Box.new()]
+func go() -> void:
+	var a := Box.new()
+	var b := Box.new()
+	a.xs.append(2)
+	boxes[0].xs.append(9)
+	print("dfad ", a.xs, " ", b.xs, " ", boxes[0].xs, " ", boxes[1].xs)
+
+### for_reassign_array_and_dict
+var nums: Array[int] = [1, 2, 3]
+var d: Dictionary[int, int] = {1: 10, 2: 20}
+func go() -> void:
+	var sum := 0
+	for n in nums:
+		sum += n
+		if n == 1:
+			nums = [100]
+	var dsum := 0
+	for k in d:
+		dsum += k
+		if k == 1:
+			d = {9: 90}
+	print("frad ", sum, " ", nums, " ", dsum, " ", d.size())
+
+### for_dict_erase_add
+var d: Dictionary[int, int] = {1: 10, 2: 20, 3: 30}
+func go() -> void:
+	var seen: Array[int] = []
+	for k in d.keys():
+		seen.append(k)
+		if k == 1:
+			d.erase(2)
+			d[4] = 40
+	print("fdea ", seen, " ", d.size(), " ", d.has(2), " ", d.has(4))
+
+### callable_filter_map_objs
+class Unit:
+	var hp := 10
+	func _init(h := 10) -> void:
+		hp = h
+var units: Array[Unit] = []
+func go() -> void:
+	units = [Unit.new(3), Unit.new(8), Unit.new(4)]
+	var thresh := 5
+	var low_pred := func(u: Unit) -> bool: return u.hp < thresh
+	var low := units.filter(low_pred)
+	low[0].hp += 20
+	var idx := units.find_custom(low_pred)
+	print("cfmo ", low.size(), " ", units[0].hp, " ", idx)
+
+### class_static_func_shared
+class Pair:
+	var a := 0
+	var xs: Array[int] = []
+	static func make_shared(list: Array[int]) -> Pair:
+		var p := Pair.new()
+		p.xs = list
+		p.a = list.size()
+		return p
+var base: Array[int] = [1, 2]
+func go() -> void:
+	var p := Pair.make_shared(base)
+	p.xs.append(3)
+	print("csfs ", p.a, " ", base, " ", p.xs)
+
+### append_array_self_objs
+class Gem:
+	var v := 1
+var gems: Array[Gem] = [Gem.new()]
+func go() -> void:
+	gems.append_array(gems)
+	gems[0].v = 77
+	print("aaso ", gems.size(), " ", gems[1].v, " ", gems[0] == gems[1])
+
+### const_array_dup
+const START: Array[int] = [1, 2]
+var mine: Array[int] = []
+func go() -> void:
+	mine = START.duplicate()
+	mine.append(3)
+	print("cad ", START, " ", mine)
+
+### for_over_call_and_getter
+class Unit:
+	var hp := 1
+	func _init(h := 1) -> void:
+		hp = h
+var units: Array[Unit] = []
+var active: Array[Unit]:
+	get:
+		return units
+func get_units() -> Array[Unit]:
+	return units
+func go() -> void:
+	units = [Unit.new(2), Unit.new(3)]
+	for u in get_units():
+		u.hp += 10
+	for u in active:
+		u.hp += 100
+	print("focg ", units[0].hp, " ", units[1].hp)
+
+### nested_for_same_array_eq
+class Unit:
+	var hp := 1
+	func _init(h := 1) -> void:
+		hp = h
+var units: Array[Unit] = []
+func go() -> void:
+	var u1 := Unit.new(2)
+	var u2 := Unit.new(5)
+	units = [u1, u2]
+	for a in units:
+		for b in units:
+			if a != b:
+				a.hp += b.hp
+	print("nfse ", u1.hp, " ", u2.hp)
+
+### reduce_returns_obj
+class Unit:
+	var hp := 1
+	func _init(h := 1) -> void:
+		hp = h
+var units: Array[Unit] = []
+func go() -> void:
+	units = [Unit.new(3), Unit.new(9), Unit.new(4)]
+	var best: Unit = units.reduce(func(a: Unit, b: Unit) -> Unit: return a if a.hp > b.hp else b)
+	best.hp = 99
+	print("rro ", units[0].hp, " ", units[1].hp, " ", units[2].hp)
+
+### init_default_shared_arr
+class Holder:
+	var xs: Array[int] = []
+	func _init(a: Array[int] = []) -> void:
+		xs = a
+var my_arr: Array[int] = [1]
+func go() -> void:
+	var h1 := Holder.new(my_arr)
+	var h2 := Holder.new()
+	my_arr.append(2)
+	h2.xs.append(9)
+	print("idsa ", h1.xs, " ", h2.xs, " ", my_arr)
+
+### loop_other
+class Foe:
+	var hp := 5
+var foes: Array[Foe] = [Foe.new(), Foe.new()]
+func go() -> void:
+	foes[1].hp = 9
+	for f in foes:
+		f = foes[1]
+		f.hp += 1
+	print("nm_loop_other ", foes[0].hp, " ", foes[1].hp)
+
+### mapped
+class Foe:
+	var hp := 5
+var foes: Array[Foe] = [Foe.new(), Foe.new()]
+func of(i: int) -> Foe:
+	return foes[i]
+func go() -> void:
+	var at: Array[int] = [1, 0]
+	var out: Array[Foe] = []
+	out.assign(at.map(of))
+	out[0].hp = 8
+	print("nm_mapped ", foes[0].hp, " ", foes[1].hp)
+
+### duplicated_deep
+class Row:
+	var n: Array[int] = [1]
+var grid: Array[PackedInt32Array] = [PackedInt32Array([1, 2])]
+var map: Dictionary[int, PackedInt32Array] = {1: PackedInt32Array([5])}
+var rows: Array[Row] = [Row.new()]
+var flat: Array[int] = [1, 2]
+func go() -> void:
+	for deep: bool in [true, false]:
+		var g := grid.duplicate(deep)
+		var m := map.duplicate(deep)
+		g[0].append(3)
+		m[1].append(6)
+		m[2] = PackedInt32Array()
+		print("nm_deep ", deep, " ", grid[0].size(), " ", g[0].size(), " ", map[1].size(), " ", m[1].size(), " ", map.size())
+	var r := rows.duplicate(true)
+	r[0].n.append(4)
+	r.append(Row.new())
+	var f := flat.duplicate(true)
+	f.append(4)
+	print("nm_deep2 ", rows[0].n.size(), " ", rows.size(), " ", flat.size())

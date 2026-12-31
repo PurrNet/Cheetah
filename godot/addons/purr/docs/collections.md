@@ -80,7 +80,8 @@ the object's own array. To get one from a dictionary or make it, put the new one
 keep a player, as a script's own does: `var player := 0` in a `class Row:` of a scoreboard.
 
 Two names are one object, as in Godot. After `last = hand` both are the same array, `chest.append(slots[0])` puts the same
-`Slot` in both arrays, and a change by either name shows in both. For an array of its own write `last = hand.duplicate()`.
+`Slot` in both arrays, and a change by either name shows in both. For an array of its own write `last = hand.duplicate()`: it
+holds the same objects. `duplicate(true)` of an array or a dictionary of Packed arrays copies those too.
 `==`, `has`, `find` and `erase` go by which object it is, not by what's in it. What your code never gives a second name is kept
 right in the script's own state. The rest is kept beside it and looked up each time, which costs a little more.
 
@@ -98,7 +99,9 @@ its keys. An untyped `Array` or `Dictionary` is refused (`PGD0005`, `PGD0008`): 
 The methods that take a function take one `return` written there, `items.filter(func(i: int) -> bool: return i > 3)`, or a
 function of your script by name, `items.filter(is_heavy)`, or one a local keeps (below). `pick_random` and `shuffle`
 give every machine the same. `max`, `min`, `pop_front`, `pop_at` and `pick_random` of an empty array give the type's zero
-(`0`, `""`), never `null`.
+(`0`, `""`), never `null`. Of a data class, `pop_back`, `pop_front` and `pop_at` give `null` where your code asks:
+`var card: Card = deck.pop_back()`, `if card == null:`. `hand.append(deck.pop_back())` of an empty `deck` adds a new `Card`,
+where Godot adds `null`.
 
 An array can be written right where it's read: `if hp in [1, 2]:`, `[10, 20, 30][level]`. As in Godot, an array tells an `int`
 from a `float`, so `speed in [1, 2]` of a `float` is refused (`PGD0014`): write `speed in [1.0, 2.0]`. `level in range(1, 5)`
@@ -159,6 +162,7 @@ Unicode, the same on every machine: every capital comes before every small lette
 | `step = func(n: int) -> int: return n * 3` of a local that keeps another (`PGD0127`), `var step: Callable` in the script (`PGD0005`) | the match's state holds values, not functions | a local for each function, or a field that says which, and an `if` or a `match` where you call it |
 | `sort()` of an `Array` that isn't of `int`, `float` or `String` | the match orders numbers and text by itself | `items.sort_custom(func(a: Item, b: Item) -> bool: return a.weight < b.weight)` |
 | `slots[0] = null`, `slots.resize(4)` of a data class (`PGD0126`) | an element is always an object | take it out, `slots.remove_at(0)`, or keep a `var used := false` in the class |
+| `seen.append(target)`, where `target` may be `null` (`PGD0126`) | an element is always an object | `if target != null:` on the line before |
 | `bag == chest`, `bags.has(bag)` of arrays of a data class (`PGD0126`) | Godot compares them object by object | a field that tells them apart, or a `for` loop |
 | a data class that `extends` another, or has a `signal` or a `static` (`PGD0123`) | it holds values | a field of the other class, and the rest in the script around it |
 | a command parameter that is an `Array[String]`, a `PackedStringArray`, a `Dictionary` or a nested `Array` (`PGD0055`) | a command carries plain values, `String`, nodes and `Array`s of plain values | send each text in a command of its own, or a number that stands for it |

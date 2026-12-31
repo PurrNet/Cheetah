@@ -1,5 +1,7 @@
-19:13 `var used := false` in the class
-20:8 `for i in 4: slots.append(Box.new())`
-21:11 Compare what tells them apart
-23:13 `slots.find_custom(func(s): return s.id == id)`
-25:11 `if not slots.is_empty():`
+20:13 `remove_at` or `erase`
+21:8 `for i in 4: slots.append(Box.new())`
+22:11 Compare what tells them apart
+24:13 `slots.find_custom(func(s): return s.id == id)`
+26:21 `if one != null:`
+28:15 `if last != null:`
+29:22 `if held != null:`

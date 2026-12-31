@@ -93,6 +93,7 @@ var _blocks_done := 0    # how many blocks were lowered to their end
 var _kept_in_var := {}   # the value of the `var` being lowered, without its cast: the one place a scene is instantiated
 var _frames := []        # the blocks being lowered, each {stmts, at}
 var _untyped := {}       # locals written `var x = 3`: Godot lets one hold any type later
+var event := ""          # the event a handler takes, by its name in Purr: what's in it can't change
 var _own_place := ""     # the node's own Transform place the target being lowered is in (_transform), "" for none
 var _from_zero := {}     # locals that are never below 0: a loop's number, a size
 var _waits := false      # the function awaits: what the camera says is a tick's, so it isn't asked here
@@ -701,7 +702,7 @@ func _into_first(e: Dictionary, value: Dictionary) -> Dictionary:
 # `bag.pick_random().count`, a place in an object that a call or a choice gives: in one that has a name, as Purr sets it
 func _of_given(e: Dictionary) -> Dictionary:
 	if e.k in ["attr", "index"]:
-		return e.merged({"obj": _of_given(e.obj)}, true)
+		return e.merged({"obj": _of_given(_called(e.obj))}, true)
 	if not PurrLowerLists.written(e).k in ["call", "ternary"]:
 		return e
 	var type: String = _quietly(e)[1]
@@ -2938,7 +2939,11 @@ func _expr(e: Dictionary, target := false) -> Array:
 			var key := expr(e.index)
 			if map[0] == "" or key[0] == "":
 				return ["", ""]
-			return ["%s.Get(%s)" % [map[0], _as_player_id(key) if map[1].begins_with("Dictionary[PlayerID,") else key[0]], e.type + "?"]
+			var got := "%s.Get(%s)" % [map[0], _as_player_id(key) if map[1].begins_with("Dictionary[PlayerID,") else key[0]]
+			if e.has("or"):
+				var other := expr(e["or"])
+				return ["(%s ?? %s)" % [got, other[0]], e.type + "?"] if other[0] != "" else ["", ""]
+			return [got, e.type + "?"]
 		"data_there":
 			var r := expr(e.e)
 			return ["(%s %s null)" % [r[0], "!=" if e.there else "=="], "bool"] if r[0] != "" else r
@@ -3907,6 +3912,27 @@ func _property_read(e: Dictionary, name: String, callee: Dictionary, target: boo
 		err(e, "PGD0038", "`%s` has only a getter, so it can't be set. Set the fields its getter reads." % name)
 		return ["", ""]
 	return expr({"k": "call", "callee": callee, "args": [], "line": e.line, "col": e.col})
+
+
+# `view_all`, or one in `view_all[2].tags`, whose getter gives an array or an object that's about to change: the call that
+# it is
+func _called(e: Dictionary) -> Dictionary:
+	var callee := {}
+	match e.k:
+		"paren":
+			return e.merged({"e": _called(e.e)}, true)
+		"index":
+			return e.merged({"obj": _called(e.obj)}, true)
+		"name":
+			if not locals.has(e.id) and not info.is_empty() and lower.has_property(info.name, e.id):
+				callee = {"k": "name", "id": PurrGDParser.GETTER % e.id, "line": e.line, "col": e.col}
+		"attr":
+			if not lower.has_property(_quietly(e.obj)[1].trim_prefix("Entity:"), e.name):
+				return e.merged({"obj": _called(e.obj)}, true)
+			callee = _getter_of(e)
+	var call := {"k": "call", "callee": callee, "args": [], "line": e.line, "col": e.col}
+	var type: String = _quietly(call)[1].trim_suffix("?") if not callee.is_empty() else ""
+	return call if PurrLower.by_reference(type) or lower.data.types.has(type) else e
 
 
 # `other.alive`'s getter, as a call of that node's function names it
@@ -4956,6 +4982,10 @@ func _scene_change(e: Dictionary, change: String) -> Array:
 
 func _call(e: Dictionary) -> Array:
 	var callee: Dictionary = e.callee
+	if callee.k == "data_same":   # Whether two names, of which one may be null, are one object
+		var a := expr(e.args[0])
+		var b := expr(e.args[1])
+		return ["%s%s(%s, %s)" % ["" if callee.same else "!", PurrLowerLists._need(self, "Same", lower.purr_of_ctx(callee.type)), a[0], b[0]], "bool"] if a[0] != "" and b[0] != "" else ["", ""]
 	if callee.k != "name" and callee.k != "attr":
 		err(e, "PGD0013", "The match calls a function by its name. This calls what an expression gives.")
 		return ["", ""]
@@ -4971,10 +5001,12 @@ func _call(e: Dictionary) -> Array:
 	if callee.k == "attr" and PurrLowerLists.TAKES_FUNCTION.has(callee.name) and not e.args.is_empty() and e.args[0].k in ["lambda", "name", "attr"]:
 		var began := _ahead.size()
 		var said := lower.errors.size()
-		var list := expr(callee.obj, callee.name in PurrLower.MUTATING_METHODS)
+		var changes: bool = callee.name in PurrLower.MUTATING_METHODS
+		var on: Dictionary = _called(callee.obj) if changes else callee.obj
+		var list := expr(on, changes)
 		if list[1].begins_with("Array["):
-			if callee.name in PurrLower.MUTATING_METHODS:
-				list = _changeable(callee.obj, list)
+			if changes:
+				list = _changeable(on, list)
 			return PurrLowerLists.with_function(self, e, list[0], list[1], callee.name)
 		_ahead.resize(began)   # some other `map` or `filter`: asked again below
 		lower.errors.resize(said)
@@ -5455,11 +5487,12 @@ func _call(e: Dictionary) -> Array:
 		err(e, "PGD0021", "Cannot call `%s` in simulation. Move local work to a view or `_process`.%s" % [name, extra_hint], name)
 		return ["", ""]
 	var mutating_recv: bool = name in PurrLower.MUTATING_METHODS
-	var o := expr(callee.obj, mutating_recv)
+	var on: Dictionary = _called(callee.obj) if mutating_recv else callee.obj
+	var o := expr(on, mutating_recv)
 	if o[1] == "":
 		return ["", ""]
 	if mutating_recv and PurrLower.by_reference(o[1]):
-		o = _changeable(callee.obj, o)
+		o = _changeable(on, o)
 	if o[1] == "String":
 		return _string_method(e, o[0], name, args, texts)
 	if o[1] == "Geometry.Mesh":
@@ -6709,9 +6742,10 @@ func _defaults(e: Dictionary, f: Dictionary, cls: String) -> Array:
 func _handed_itself(a: Dictionary, p_ctx: String, given := []) -> Array:
 	while a.k == "paren":
 		a = a.e
+	a = _called(a)
 	var place: bool = a.k in ["name", "attr", "index"]
 	var r := expr(a, true) if place or given.is_empty() and a.k == "data_some" else expr(a) if given.is_empty() else given
-	if r[0] == "" or place and not r[0].contains("world.Get<"):
+	if r[0] == "" or place and not r[0].contains("world.Get<") and (event == "" or not r[0].begins_with(event + ".")):
 		return r
 	return _named_ahead(a, r[0], p_ctx, "handed")
 
@@ -7733,6 +7767,8 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 		return _kept_as([texts[idx], a[1]], elem_ctx)
 	if name in ["append_array", "assign"] and args.size() == 1:
 		texts = [_kept_as([texts[0], args[0][1]], arr_type)]
+	if e.get("may", false):   # (of a data class, with null as what's looked for or given: purr_lower_data.gd)
+		return PurrLowerLists.may_be_null(self, recv, elem_ctx, name, texts)
 	match name:
 		"size":
 			return ["%s.count" % recv, "int"]
@@ -7771,7 +7807,7 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 				return [PurrLowerRects.found(self, recv, elem_ctx, texts[0]), "int"]
 			return ["%s.IndexOf(%s)" % [recv, elem_arg.call(0)], "int"]
 		"duplicate":
-			return [recv + ".Copy()", arr_type]
+			return [PurrLowerLists.copied(self, recv, arr_type, texts[0] if args.size() == 1 else "false"), arr_type]
 		"front":
 			return ["%s[0]" % recv, elem_ctx]
 		"back":
@@ -7872,7 +7908,7 @@ func _dict_method(e: Dictionary, recv: String, dict_type: String, name: String, 
 		"clear":
 			return ["%s.Clear()" % recv, "void"]
 		"duplicate":
-			return [recv + ".Copy()", dict_type]
+			return [PurrLowerLists.copied(self, recv, dict_type, texts[0] if args.size() == 1 else "false"), dict_type]
 		"keys":
 			if k_purr == "" or v_purr == "":
 				return ["", "Array[%s]" % k_ctx]

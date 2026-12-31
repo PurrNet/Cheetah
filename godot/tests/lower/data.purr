@@ -201,11 +201,10 @@ void Backpack_mapped() given (mut Backpack backpack)
     }
     backpack.said.Add(backpack.by_id[3].count);
     backpack.said.Add(backpack.by_id[9].count);
-    mut Backpack_Slot? found = backpack.by_id.Get(9);
-    if ((found != null))
+    mut Backpack_Slot found = backpack.by_id.Get(9)!;
+    if (true)
     {
-        mut Backpack_Slot at__183_9 = found!;
-        at__183_9.count = 77;
+        found.count = 77;
     }
     Backpack_Slot? missing = backpack.by_id.Get(4);
     if ((missing == null))

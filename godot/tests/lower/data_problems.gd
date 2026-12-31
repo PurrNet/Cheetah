@@ -1,6 +1,6 @@
 class_name Shelf
 extends SimulatedIdentity
-# What an array of a data class can't do yet
+# What an array of a data class can't do
 
 class Box:
 	var count := 1
@@ -9,6 +9,7 @@ class Box:
 var boxes: Array[Box] = []
 var spare: Array[Box] = []
 var by_id: Dictionary[int, Box] = {}
+var held: Box = null
 
 
 func _ready() -> void:
@@ -22,6 +23,7 @@ func _step(_delta: float) -> void:
 		boxes.clear()
 	if [boxes].has(spare):
 		boxes.clear()
-	if boxes.pop_back():
-		spare.clear()
-	by_id.erase(by_id.find_key(boxes[0]))
+	spare.append(by_id.get(4))
+	var last := held
+	spare.append(last)
+	spare = [Box.new(), held]
