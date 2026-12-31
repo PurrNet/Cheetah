@@ -40,13 +40,15 @@ system Fighter_Step(mut Fighter fighter)
         var plain = fighter.held;
         fighter.hurt += plain.Sword_edge;
     }
-    mut int count = 0;
-    foreach (var item in fighter.rack)
-    {
-        if (!(RowIs_Sword(item))) continue;
-        count += 1;
-    }
-    fighter.swords = count;
+    fighter.swords = purr_value {
+        mut int count = 0;
+        foreach (var item in fighter.rack)
+        {
+            if (!(RowIs_Sword(item))) continue;
+            count += 1;
+        }
+        return count;
+    };
     fighter.owned.Add(fighter.spare);
 }
 

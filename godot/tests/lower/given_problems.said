@@ -1,2 +1,2 @@
-15:35 This can be an `Array` or a `PackedInt32Array`, and Godot copies only one of them here. Keep each in names of its own.
+15:35 This can be an `Array` or a `PackedInt32Array`, and Godot copies only one of them here. Use a variable of its own for each.
 17:8 Simulated code doesn't have `set`. Write `paths[...] = ...`.
