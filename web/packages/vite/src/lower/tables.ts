@@ -143,10 +143,15 @@ export class Tables {
         return isAll(type, ts.TypeFlags.Any) ? null : this.classes.typeQuietly(e, this.checker.getNonNullableType(type));
     }
 
+    /** What is written for `STATS.rat`, of `const STATS: Record<Kind, Stat>`. */
+    declared(e: ts.Expression): PType | null {
+        const node = this.nodeOf(e);
+        return node ? this.wholes.written(node) : null;
+    }
+
     /** ...as it's written, which says i32 where TypeScript only has number: Stat of `Record<Kind, Stat>`. */
     private written(of: ts.Expression, by: Read["by"]): PType | null {
-        let node = this.nodeOf(of);
-        for (const b of by) node = node && (ts.isElementAccessExpression(b) ? this.valueNode(node) : this.fieldNode(b) ?? this.valueNode(node));
+        const node = by.reduce<ts.TypeNode | undefined>((node, b) => this.partNode(node, b), this.nodeOf(of));
         if (node) return this.wholes.written(node);
         const whole = by.length === 1 ? this.wholes.declared(of) : null, fields = whole?.k === "struct" ? whole.of.fields.map(f => f.type) : []; // interface Speeds { rat: i32; orc: i32 }
         return fields.length && fields.every(f => sameType(f, fields[0]!)) ? fields[0]! : null;
@@ -157,7 +162,12 @@ export class Tables {
         const constant = this.classes.outside.named(e);
         if (constant) return this.wholes.typeNode(constant);
         e = bare(e);
-        return ts.isPropertyAccessExpression(e) ? this.fieldNode(e) : undefined;
+        return ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e) ? this.partNode(this.nodeOf(e.expression), e) : undefined;
+    }
+
+    /** ...for the part `e` of what `of` is written for. */
+    private partNode(of: ts.TypeNode | undefined, e: ts.PropertyAccessExpression | ts.ElementAccessExpression): ts.TypeNode | undefined {
+        return (ts.isPropertyAccessExpression(e) ? this.fieldNode(e) : undefined) ?? (of && this.valueNode(of));
     }
 
     private fieldNode(e: ts.PropertyAccessExpression): ts.TypeNode | undefined {

@@ -62,6 +62,24 @@ export class It extends Simulated {
     }
 }
 
+### UnionsRows
+type ItKind = "rat" | "orc"; type ItTurn = -1 | 0 | 1; interface ItStat { hp: i32; name: string; gaps: i32[] }
+const STATS: Record<ItKind, ItStat> = { rat: { hp: 3, name: "Rat", gaps: [1] }, orc: { hp: 9, name: "Orc", gaps: [] } };
+const TABLE = { rat: { hp: 4, name: "Rat 2", gaps: [1, 2] }, orc: { hp: 8, name: "Orc 2", gaps: [5] } } satisfies Record<ItKind, ItStat>;
+const SETTINGS = { speed: 4, volume: 1, music: { on: true, track: 2 } }; export function louder(by: number) { SETTINGS.volume += by; SETTINGS.music.track = 3; }
+export class It extends Simulated {
+    out: string[] = []; turn: ItTurn = 0; at: i32 = 1; x = -2.5; asked: i32 = 0; own: ItStat = { hp: 0, name: "", gaps: [] };
+    next(): number { this.asked += 1; return this.asked - 2; }
+    @on(Events.Spawned) run() {
+        for (const x of [-2.5, -0.25, 0, 0.25, 7]) { this.turn = Math.sign(x) as ItTurn; this.at = Math.sign(x); this.out.push(`${this.turn} ${this.at} ${Math.sign(x) * 1.5}`); }
+        for (let i = 0; i < 3; i++) { this.turn = Math.sign(this.next()) as ItTurn; this.out.push(`${this.turn} ${this.asked}`); } this.turn = Math.sign(this.asked) as ItTurn; this.at = Math.sign(-7); this.out.push(`${this.turn} ${this.at}`);
+        for (const s of [-1, 0, 1] as const) { this.turn = s; this.out.push(`${this.turn} ${s * 0.5}`); } for (const k of ["rat", "orc"] as const) this.out.push(`${k} ${STATS[k].hp} ${TABLE[k].name}`);
+        const rat = STATS.rat, orc = TABLE.orc, named = TABLE["rat"]; this.out.push(`${rat.hp} ${rat.gaps.length} ${orc.hp} ${orc.gaps[0]} ${named.name} ${named.gaps[1]}`);
+        this.own = { ...TABLE.rat }; this.own.hp += 1; this.own.gaps = [...this.own.gaps, 7]; this.out.push(`${this.own.hp} ${this.own.gaps.length} ${TABLE.rat.hp} ${TABLE.rat.gaps.length}`); this.at = TABLE.orc.gaps[0]!; this.out.push(`${this.at}`);
+        const { speed, music: { on } } = SETTINGS; this.out.push(`${speed} ${on} ${SETTINGS.speed} ${SETTINGS["speed"]}`);
+    }
+}
+
 ### UnionsWaits
 type ItState = "wait" | "go" | "done"; const TICKS: Record<ItState, i32> = { wait: 1, go: 0, done: 0 }; const NEXT: Record<ItState, ItState> = { wait: "go", go: "done", done: "done" };
 export class It extends Simulated {

@@ -121,7 +121,7 @@ export class Wholes {
         const of = ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e) ? this.declared(e.expression) : null;
         if (of?.k === "list" && ts.isElementAccessExpression(e)) return of.of;
         const name = ts.isPropertyAccessExpression(e) ? e.name.text : ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) ? e.argumentExpression.text : null;
-        const type = of?.k === "struct" ? of.of.fields.find(f => f.name === name)?.type : undefined;
+        const type = of?.k === "struct" ? of.of.fields.find(f => f.name === name)?.type : of ? undefined : this.tables.declared(e);
         return type?.k === "maybe" ? type.of : type ?? null;
     }
 

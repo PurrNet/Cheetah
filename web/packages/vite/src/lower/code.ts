@@ -3966,7 +3966,7 @@ export class Code {
         }
         if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
             // `[] as number[]`: a list says its type so where nothing around it does
-            const list = !want && ts.isAsExpression(node) && ts.isArrayLiteralExpression(skipOuter(node.expression));
+            const list = !want && ts.isAsExpression(node) && ts.isArrayLiteralExpression(skipOuter(node.expression)) && !ts.isConstTypeReference(node.type);
             return this.expression(node.expression, list ? this.classes.typeOfNode(node.type, node.type) ?? undefined : want);
         }
         if (ts.isIdentifier(node)) return this.read(node, this.identifier(node, want));
@@ -4096,7 +4096,7 @@ export class Code {
     /** Whether TypeScript says `node` is an array: a list, where the match has one. */
     private isList(node: ts.Expression): boolean {
         const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(node));
-        return this.checker.isArrayType(type) || this.checker.isTupleType(type) && !!this.classes.outside.root(node); // ([4, 6, 9] as const)
+        return this.checker.isArrayType(type) || this.checker.isTupleType(type) && (ts.isArrayLiteralExpression(skipOuter(ts.isAsExpression(node) ? node.expression : node)) || !!this.classes.outside.root(node)); // ([4, 6, 9] as const)
     }
 
     /** Whether TypeScript says `node` is a Map (or ReadonlyMap). */
@@ -6797,7 +6797,7 @@ export class Code {
         const code = `${fn.purr}(${args.map((a, i) => this.operand(a, type, node.arguments[i]!)).join(", ")})`;
         // Of whole numbers, min, max, abs and sign are whole: an i32 takes them as int(...)
         const whole = intable && args.every(isWhole);
-        if (fn.whole || whole) return { code, type, rounded: type.k === "float" };
+        if (fn.whole || whole || name === "sign") return { code, type, rounded: type.k === "float" };
         return { code, type };
     }
 
