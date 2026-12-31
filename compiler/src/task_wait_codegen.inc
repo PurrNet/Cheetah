@@ -349,6 +349,8 @@ static void gen_task_wait_pass(gen *g)
     sb_put(o, "        default: break;\n        }\n"
               "        purr_waits_went_far(purr_w, &purr_match_tasks, PURR_WAIT_NONE, purr_ending[purr_e].kind, purr_i, 0u, PURR_TASK_DONE);\n    }\n");
     sb_put(o, "    const uint64_t purr_mark = purr_scratch_mark();\n");
+    if (predicts_near(g) && comp_stored_count(g, g->prog->predict_far->index))
+        sb_put(o, "    uint32_t purr_far_hint = 0u;\n    (void)purr_far_hint;\n");
     if (slots) {
         // A task awaited by another that is due too goes on before it, whatever order they started in: each due
         // task's handle and the one it waits for, as the pass always listed them
@@ -425,7 +427,7 @@ static void gen_task_wait_pass(gen *g)
         // flush
         sb_put(o, "            if (purr_task_v.wake < 0 || purr_task_v.wake > purr_now) goto purr_looked;\n");
         if (predicts_near(g) && comp_stored_count(g, g->prog->predict_far->index) && prediction_plan_of(g)->private_tasks[i])
-            sb_printf(o, "            if (purr_w->purr_predicting && purr_has_purr_far(purr_w, purr_task_v.owner)) {\n"
+            sb_printf(o, "            if (purr_w->purr_predicting && purr_has_purr_far_hinted(purr_w, purr_task_v.owner, &purr_far_hint)) {\n"
                          "                purr_waits_skip_far(purr_w, &purr_match_tasks, purr_at, %du, purr_due_v.row, purr_task_v.order);\n"
                          "                goto purr_looked;\n"
                          "            }\n", i);

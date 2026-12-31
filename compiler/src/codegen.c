@@ -17749,6 +17749,14 @@ static void gen_component_access(gen *g)
         // ...and for hosts (see the header)
         sb_printf(o, "bool purr_has_%s(const %s *w, purr_entity e)\n{\n    return purr_has_%s_at(w, purr_entity_location(&w->entities, e));\n}\n\n",
                   name, w, name);
+        if (predicts_near(g) && d == prog->predict_far) {
+            sb_put(o, "PURR_INLINE_HELPER bool purr_has_purr_far_hinted(const purr_world *w, purr_entity e, uint32_t *hint)\n{\n"
+                      "    const uint32_t at = purr_entity_slot_hinted(&w->entities, e, *hint);\n"
+                      "    if (at == UINT32_MAX) return false;\n"
+                      "    *hint = at + 1u;\n"
+                      "    const purr_entity_slot *const s = purr_entity_slot_of(&w->entities, at);\n"
+                      "    return purr_has_purr_far_at(w, (purr_location){s->archetype, s->row});\n}\n\n");
+        }
         sb_printf(o, "%s purr_get_%s(const %s *w, purr_entity e)\n{\n    %s v;\n    memset(&v, 0, sizeof v);\n", name, name, w, name);
         sb_printf(o, "    purr_load_%s(w, e, &v);\n    return v;\n}\n\n", name);
         sb_printf(o, "bool purr_set_%s(%s *w, purr_entity e, %s value)\n{\n    return purr_store_%s(w, e, &value);\n}\n\n", name, w,
