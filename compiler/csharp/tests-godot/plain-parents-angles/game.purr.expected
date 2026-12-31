@@ -42,8 +42,9 @@ system Dial_Others(mut Dial dial, mut World world)
         quaternion purrTo = Godot.Turned(world, dial.Other, ((Godot.Angles(world, dial.Other, PlainParents.GodotTurn(world, dial.Other, world.Get<Transform>(dial.Other))) * 57.29578) / (2.0)) * 0.017453292);
         world.Edit<Transform>(dial.Other, purrEd) { PlainParents.GodotPutTurn(world, dial.Other, purrEd, purrTo); }
     }
+    var whose = Dial_Which();
     {
-        Entity purrOf = Dial_Which();
+        Entity purrOf = whose;
         quaternion purrTo = Godot.Turned(world, purrOf, Godot.Angles(world, purrOf, PlainParents.GodotTurn(world, purrOf, world.Get<Transform>(purrOf))) - (dial.Seen));
         world.Edit<Transform>(purrOf, purrEd) { PlainParents.GodotPutTurn(world, purrOf, purrEd, purrTo); }
     }
@@ -92,8 +93,9 @@ system Needle_Others(mut Needle needle, mut World world)
         float purrTo = Godot.Faced(world, needle.Other, ((Godot.Angle(world, needle.Other, Godot.Angle(PlainParents.GodotTurn(world, needle.Other, world.Get<Transform>(needle.Other)))) * 57.29578) + (1)) * 0.017453292);
         world.Edit<Transform>(needle.Other, purrEd) { PlainParents.GodotPutTurn(world, needle.Other, purrEd, Godot.Turn(purrTo)); }
     }
+    var whose = Needle_Which();
     {
-        Entity purrOf = Needle_Which();
+        Entity purrOf = whose;
         float purrTo = Godot.Faced(world, purrOf, Godot.Angle(world, purrOf, Godot.Angle(PlainParents.GodotTurn(world, purrOf, world.Get<Transform>(purrOf)))) * (2.0));
         world.Edit<Transform>(purrOf, purrEd) { PlainParents.GodotPutTurn(world, purrOf, purrEd, Godot.Turn(purrTo)); }
     }

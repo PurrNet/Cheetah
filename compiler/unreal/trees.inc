@@ -42,24 +42,24 @@ static bool read_leaf(lowering *l, behavior_tree *tree, tree_node *node, const t
     const str c = tree->owner->name;
     const expr *e = cpp_parse_value(&l->prog, t);
     if (e->kind != E_UNARY || !str_eq_c(e->name, "&") || e->a->kind != E_SCOPE) {
-        diag_error(t->at, "PUE0017: a leaf is one of " STR_FMT "'s methods, as &" STR_FMT "::Patrol", STR_ARG(c), STR_ARG(c));
+        diag_error_rule(t->at, "PUE0017: a leaf is one of " STR_FMT "'s methods, as &" STR_FMT "::Patrol", STR_ARG(c), STR_ARG(c));
         return false;
     }
     const decl *d = str_eq_c(e->a->scope, "ThisClass") ? tree->owner : cpp_find(&l->prog, e->a->scope);
     const str n = e->a->name;
     method *m = d && is_a(tree->owner, d) ? method_of(d, n) : NULL;
     if (!m) {
-        diag_error(e->at, "PUE0017: " STR_FMT " has no method " STR_FMT "::" STR_FMT " for a leaf", STR_ARG(c), STR_ARG(e->a->scope), STR_ARG(n));
+        diag_error_rule(e->at, "PUE0017: " STR_FMT " has no method " STR_FMT "::" STR_FMT " for a leaf", STR_ARG(c), STR_ARG(e->a->scope), STR_ARG(n));
         return false;
     }
     if (m->params.count || m->is_static || m->returns->kind != K_ENUM || !str_eq_c(m->returns->of->name, "EBehaviorStatus")) {
-        diag_error(e->at, "PUE0017: " STR_FMT "::" STR_FMT " %s, and a leaf is a method of the Actor's that takes nothing and returns an EBehaviorStatus", STR_ARG(m->owner->name),
+        diag_error_rule(e->at, "PUE0017: " STR_FMT "::" STR_FMT " %s, and a leaf is a method of the Actor's that takes nothing and returns an EBehaviorStatus", STR_ARG(m->owner->name),
             STR_ARG(n), m->is_static ? "is static" : m->params.count ? "takes parameters" : "doesn't say how it went");
         diag_note("write EBehaviorStatus " STR_FMT "(), and return EBehaviorStatus::Success, Failure, or Running to be asked again next tick", STR_ARG(n));
         return false;
     }
     if (m->mark) {
-        diag_error(e->at, "PUE0017: " STR_FMT " is marked already, and a leaf is a method only its tree runs", STR_ARG(n));
+        diag_error_rule(e->at, "PUE0017: " STR_FMT " is marked already, and a leaf is a method only its tree runs", STR_ARG(n));
         diag_note("move what both need to a method of its own, and call it from both");
         return false;
     }
@@ -86,7 +86,7 @@ static bool read_node(lowering *l, behavior_tree *tree, const tok *t, const int 
     if (tok_is(t, "<")) {
         const bool own = str_eq(t[1].s, tree->owner->name) || tok_is(t + 1, "ThisClass");
         if (!own || !tok_is(t + 2, ">")) {
-            diag_error(t->at, "PUE0017: " STR_FMT " is " STR_FMT "'s, so each node of it is a %s's", STR_ARG(tree->name), STR_ARG(tree->owner->name), shape);
+            diag_error_rule(t->at, "PUE0017: " STR_FMT " is " STR_FMT "'s, so each node of it is a %s's", STR_ARG(tree->name), STR_ARG(tree->owner->name), shape);
             return false;
         }
         t += 3;
@@ -95,7 +95,7 @@ static bool read_node(lowering *l, behavior_tree *tree, const tok *t, const int 
     for (int k = TREE_SEQUENCE; tok_is(t, "::") && k <= TREE_COOLDOWN; k++)
         if (tok_is(t + 1, tree_nodes[k].name)) kind = k;
     if (kind < 0 || !tok_is(t + 2, "(")) {
-        diag_error(node.at, "PUE0017: %s has Selector, Sequence, Inverter, Succeeder, Repeat, Cooldown and Wait", shape);
+        diag_error_rule(node.at, "PUE0017: %s has Selector, Sequence, Inverter, Succeeder, Repeat, Cooldown and Wait", shape);
         diag_note("a leaf is a method alone: &" STR_FMT "::Patrol", STR_ARG(tree->owner->name));
         return false;
     }
@@ -105,7 +105,7 @@ static bool read_node(lowering *l, behavior_tree *tree, const tok *t, const int 
     const tok *a = t + 3;
     if (tree_nodes[kind].number) {
         if (tok_is(a, ")") || tok_is(a, "&") || tok_is(a, "TBehaviorTree")) {
-            diag_error(node.at, "PUE0017: %s takes %s first", name, kind == TREE_REPEAT ? "how many times (0 for ever)" : "how many ticks");
+            diag_error_rule(node.at, "PUE0017: %s takes %s first", name, kind == TREE_REPEAT ? "how many times (0 for ever)" : "how many ticks");
             if (kind == TREE_WAIT) diag_note("write %s::Wait(30)", shape);
             else diag_note("write %s::%s(10, &" STR_FMT "::Patrol)", shape, name, STR_ARG(tree->owner->name));
             return false;
@@ -116,7 +116,7 @@ static bool read_node(lowering *l, behavior_tree *tree, const tok *t, const int 
     }
     for (int last = -1; !tok_is(a, ")") && a->kind != T_EOF;) {
         if (kind == TREE_WAIT) {
-            diag_error(a->at, "PUE0017: Wait takes how many ticks alone");
+            diag_error_rule(a->at, "PUE0017: Wait takes how many ticks alone");
             diag_note("what follows it goes after it in a Sequence");
             return false;
         }
@@ -135,7 +135,7 @@ static method *tree_method(const behavior_tree *tree, const field *f, const char
     const str whole = str_from(text(STR_FMT "_%s", STR_ARG(tree->name), name));
     const method *has = cpp_method(tree->owner, whole);
     if (has) {
-        diag_error(has->at, "PUE0017: " STR_FMT "::" STR_FMT " has the name of " STR_FMT "'s own function in the match: rename the method, or the tree",
+        diag_error_rule(has->at, "PUE0017: " STR_FMT "::" STR_FMT " has the name of " STR_FMT "'s own function in the match: rename the method, or the tree",
             STR_ARG(tree->owner->name), STR_ARG(whole), STR_ARG(tree->name));
         return NULL;
     }
@@ -155,13 +155,13 @@ static void find_trees(lowering *l)
         if (!d->simulated) continue;
         for (int k = 0; k < d->plain.count; k++)
             if (is_tree_type(d->plain.items[k].type))
-                diag_error(d->plain.items[k].at, "PUE0017: a behavior tree is the class's, built once: static inline const " STR_FMT " " STR_FMT " = ...",
+                diag_error_rule(d->plain.items[k].at, "PUE0017: a behavior tree is the class's, built once: static inline const " STR_FMT " " STR_FMT " = ...",
                     STR_ARG(d->plain.items[k].type->name), STR_ARG(d->plain.items[k].name));
         for (int k = 0; k < d->fields.count; k++) {
             const field *f = &d->fields.items[k];
             if (!is_tree_type(f->type)) continue;
             if (!f->constant) {
-                diag_error(f->at, "PUE0017: a behavior tree is the class's, built once: static inline const " STR_FMT " " STR_FMT " = ...", STR_ARG(f->type->name),
+                diag_error_rule(f->at, "PUE0017: a behavior tree is the class's, built once: static inline const " STR_FMT " " STR_FMT " = ...", STR_ARG(f->type->name),
                     STR_ARG(f->name));
                 diag_note("and with no UPROPERTY: where each Actor is in it is in the Actor's component already");
                 continue;
@@ -170,11 +170,11 @@ static void find_trees(lowering *l)
             *tree = (behavior_tree){.owner = d, .name = f->name, .at = f->at};
             const char *shape = tree_shape(tree);
             if (!str_eq_c(f->type->name, shape) && !str_eq_c(f->type->name, "TBehaviorTree<ThisClass>")) {
-                diag_error(f->at, "PUE0017: a tree of " STR_FMT "'s runs " STR_FMT "'s methods: declare it as %s", STR_ARG(d->name), STR_ARG(d->name), shape);
+                diag_error_rule(f->at, "PUE0017: a tree of " STR_FMT "'s runs " STR_FMT "'s methods: declare it as %s", STR_ARG(d->name), STR_ARG(d->name), shape);
                 continue;
             }
             if (!f->value) {
-                diag_error(f->at, "PUE0017: give " STR_FMT " its nodes where it's declared: = %s::Selector(&" STR_FMT "::Patrol)", STR_ARG(f->name), shape, STR_ARG(d->name));
+                diag_error_rule(f->at, "PUE0017: give " STR_FMT " its nodes where it's declared: = %s::Selector(&" STR_FMT "::Patrol)", STR_ARG(f->name), shape, STR_ARG(d->name));
                 continue;
             }
             if (!read_node(l, tree, f->value, -1, -1)) continue;

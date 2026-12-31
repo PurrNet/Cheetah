@@ -88,11 +88,14 @@ system Shelved_Others(Transform transform, mut Shelved shelved, mut World world)
     world.Edit<Transform>(shelved.Other, purrEd) { PlainParents.GodotPutPosition(world, shelved.Other, purrEd, Shelved_Next()); }
     world.Edit<Transform>(shelved.Other, purrEd) { PlainParents.GodotPutTurn(world, shelved.Other, purrEd, quaternion.Euler(Shelved_Next())); }
     world.Edit<Transform>(shelved.Other, purrEd) { PlainParents.GodotPutTurn(world, shelved.Other, purrEd, PlainParents.GodotTurn(world, this, transform)); }
-    var moved = Shelved_Which();
+    var whose = Shelved_Which();
+    var moved = whose;
     world.Edit<Transform>(moved, purrEd) { PlainParents.GodotPutPosition(world, moved, purrEd, shelved.At); }
-    var moved2 = Shelved_Which();
+    var whose2 = Shelved_Which();
+    var moved2 = whose2;
     world.Edit<Transform>(moved2, purrEd) { PlainParents.GodotPutPosition(world, moved2, purrEd, PlainParents.GodotPosition(world, moved2, purrEd) + (Shelved_Next())); }
-    var moved3 = Shelved_Which();
+    var whose3 = Shelved_Which();
+    var moved3 = whose3;
     world.Edit<Transform>(moved3, purrEd) { PlainParents.GodotPutTurn(world, moved3, purrEd, quaternion.Euler(Godot.Euler(PlainParents.GodotTurn(world, moved3, purrEd)) + (Shelved_Next()))); }
     shelved.Way = GodotBasisOf(world, Shelved_Which(), Shelved_Next());
     shelved.At = PlainParents.GodotPosition(world, shelved.Other, world.Get<Transform>(shelved.Other));

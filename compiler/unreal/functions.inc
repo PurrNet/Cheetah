@@ -55,8 +55,11 @@ static value looked_at(lowering *l, const expr *e, const type *to)
     const bool said = l->said, gone = l->lost;
     const int made_before = l->made;
     const since had = put_so_far(l);
+    const int puts = l->puts, effects = l->effects;
     l->said = false;
     const value v = to ? lower_for(l, e, to) : lower_expr(l, e);
+    l->puts = puts;
+    l->effects = effects;
     l->said = said;
     l->lost = gone;
     l->made = made_before;

@@ -2777,6 +2777,7 @@ purr_e2e_test(input_bounds)
 purr_e2e_test(structs)
 purr_e2e_test(methods)
 purr_e2e_test(method_names) # What a name in a type's method means where something outside the type has it too
+purr_e2e_test(device_names) # A game's type called like a device: the game's is meant
 purr_e2e_test(overloads) # Default values, named arguments, and functions, methods and systems that share a name
 purr_e2e_test(overloads_extern SOURCES e2e/overloads_extern.purr e2e/overloads_extern_c.c) # ...and C functions, which have neither
 purr_e2e_test(overload_picks SOURCES e2e/overload_picks.purr e2e/overload_picks_c.c) # Which of them a call means, as C# picks
@@ -4412,6 +4413,16 @@ if(PURR_DOTNET AND NOT PURR_WEB)
     if(PURR_NODE)
         add_test(NAME purr_csharp_c COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/tools/csharp_c.mjs" --purrc "${PURRC_PATH}" --clang "${PURR_CLANG}")
         set_tests_properties(purr_csharp_c PROPERTIES PROCESSORS 8 TIMEOUT 600)
+        # A line the lowering loses is said at its place: with a lowering that is broken on purpose, which is built once, and the
+        # ways it's broken in parts run at once
+        set(PURR_CSHARP_LOST "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/compiler/csharp/lost_lines/run.mjs" --dotnet "${PURR_DOTNET}"
+            --work "${CMAKE_CURRENT_BINARY_DIR}/csharp_lost_lines")
+        add_test(NAME purr_csharp_lost_lines_build COMMAND ${PURR_CSHARP_LOST} --build "${CMAKE_CURRENT_BINARY_DIR}/csharp")
+        set_tests_properties(purr_csharp_lost_lines_build PROPERTIES FIXTURES_REQUIRED purr_csharp FIXTURES_SETUP purr_csharp_lost_lines TIMEOUT 300)
+        foreach(part RANGE 1 3)
+            add_test(NAME purr_csharp_lost_lines_${part} COMMAND ${PURR_CSHARP_LOST} --purrc "${PURRC_PATH}" --shard ${part}/3)
+            set_tests_properties(purr_csharp_lost_lines_${part} PROPERTIES FIXTURES_REQUIRED purr_csharp_lost_lines TIMEOUT 300)
+        endforeach()
     endif()
     # The game's check of who joins, and the program that runs it beside a dedicated server.
     # It builds the API's projects, as purr_csharp_build does

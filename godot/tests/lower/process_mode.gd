@@ -23,6 +23,7 @@ func _burn(_delta: float) -> void:
 	if ticks == 20:
 		set_deferred("process_mode", Node.PROCESS_MODE_DISABLED)
 		other.reparent(self)
+		near(ticks).reparent(self)
 	if ticks == 30:
 		var made := preload("res://lantern.tscn").instantiate() as Lantern
 		made.process_mode = Node.PROCESS_MODE_DISABLED
@@ -30,3 +31,8 @@ func _burn(_delta: float) -> void:
 	for one: Lantern in Simulated.find_all(Lantern):
 		if one.process_mode == PROCESS_MODE_DISABLED:
 			one.process_mode = PROCESS_MODE_INHERIT
+
+
+func near(at: int) -> Lantern:
+	ticks = at + 1
+	return other

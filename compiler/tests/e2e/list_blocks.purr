@@ -4,7 +4,7 @@
 struct Row { int id; int hp; string name; }
 struct Squad { int id; List<int> scores; }
 
-singleton Seen { int checks; int firstFailure; int ran; string said; int places; }
+singleton Seen { int checks; int firstFailure; int ran; string said; int places; int placed; }
 
 scene Main { }
 
@@ -193,6 +193,29 @@ system Rows(mut Seen seen)
     Is(seen, squads.FindLastIndex(s) { return s.scores.count < 3; } == 2);
     int gone = squads.RemoveAll(s) { return s.scores.count % 2 == 0; };
     Is(seen, gone == 3 && squads.count == 3 && squads[1].id == 3 && Same(squads[2].scores, Numbers(5, 5)));
+}
+
+// The place of each, beside loops that count their own: the only loop of its function, in a switch, and after others
+system Placed(mut Seen seen)
+{
+    List<int> rows = [5, 6, 7];
+    switch (rows.count)
+    {
+        case 3:
+            seen.placed = rows.Select<int>(x, i) { return x * i + 2; }[1];
+            break;
+    }
+    Is(seen, seen.placed == 8);
+}
+
+system PlacedAfter(mut Seen seen)
+{
+    List<int> rows = [5, 6, 7];
+    mut int sum = 0;
+    foreach (int x in rows) sum += x;
+    Is(seen, sum == 18 && Same(rows.Select<int>(x, i) { return x * i; }, [0, 6, 14]));
+    foreach (int x in rows) { foreach (int y in rows) sum += x * y; }
+    Is(seen, sum == 342 && rows.Count(x, i) { return x == i + 5; } == 3 && rows.All(x, i) { return rows.Any(y, k) { return y == x && k == i; }; });
 }
 
 component Bag { List<int> items; }

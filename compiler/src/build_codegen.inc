@@ -42,7 +42,7 @@ static void gen_build_whole(sb *o, const decl *d, const char *name)
         const bool there = v->texts_size - at >= sizeof bytes;
         if (there) memcpy(&bytes, v->texts + at, sizeof bytes);
         if (!there || bytes > v->texts_size - at - sizeof bytes) {
-            diag_error(d->at, "the build code's result for '" STR_FMT "' is invalid; build the game again", STR_ARG(d->qualified));
+            diag_error_rule(d->at, "the build code's result for '" STR_FMT "' is invalid; build the game again", STR_ARG(d->qualified));
             break;
         }
         at += sizeof bytes;
