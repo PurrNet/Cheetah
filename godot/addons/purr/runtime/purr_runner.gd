@@ -1534,6 +1534,11 @@ func _csharp_type(qualified: String, simple: String, layout: String) -> PackedIn
 	return PackedInt32Array([rows._id, 1 if rows._layout == layout else 0])
 
 
+# ...and for the classes a C# object of the match's can be (PurrGodotBridge.Objects.cs)
+func _csharp_families() -> Array:
+	return schema.families() if schema != null else []
+
+
 func _lose_csharp_types() -> void:
 	if _csharp_globals != null:
 		_csharp_globals.call(&"_PurrLoseTypes")

@@ -90,7 +90,7 @@ namespace WeaverTests
             Here = AppContext.BaseDirectory;
             Facts = Path.Combine(Here, "facts");
             Uses = Path.Combine(Here, "fixtures", "local-uses.json");
-            foreach (var folder in new[] { "woven", "bare", "used", "uses", "kin", "views", "dev-editor", "dev-release" })
+            foreach (var folder in new[] { "woven", "bare", "used", "uses", "kin", "views", "objects", "dev-editor", "dev-release" })
             {
                 var path = Path.Combine(Here, folder);
                 if (Directory.Exists(path)) Directory.Delete(path, true);
@@ -132,6 +132,7 @@ namespace WeaverTests
             Part("Unity's messages under their own names", Hidden.Run);
             Part("classes under classes", Kin.Run);
             Part("methods only the match calls", Reached.Run);
+            Part("objects of the game's own classes", Objects.Run);
             Part("plain C#'s PurrRigidbody of a simulated object", Bodies.Run);
             Part("a simulated class's statics", Statics.Run); // After the others: it says more classes to the runtime
             Part("a simulated class's [View] and [On, Local] methods", Viewed.Run);
