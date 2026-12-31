@@ -4263,7 +4263,8 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
     const codegen_options codegen = {.name = "game", .out_dir = gen, .line_directives = true, .layout = layout,
                                      .split_plumbing = splits_plumbing(b), .split_own_code = true,
                                      .code_optimized = purr_is_made(b->opts),
-                                     .split_code = true, .split_code_min_bytes = b->opts->unity && splits_plumbing(b) ? 1024u * 1024u : 4u * 1024u * 1024u,
+                                     // (With its code the plumbing's, a small game in one file compiled whole at every edit)
+                                     .split_code = true, .split_code_min_bytes = purr_is_made(b->opts) && splits_plumbing(b) ? 0u : 4u * 1024u * 1024u,
                                      .split_code_parts = splits_plumbing(b) ? 32 : 16, // A debug build: plain objects, more of them
                                      .split_code_part_bytes = splits_plumbing(b) ? 128u * 1024u : 512u * 1024u,
                                      .build_cc = build_cc, .build_flags = native_flags, .build_libs = build_libs,
