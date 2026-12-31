@@ -21,7 +21,7 @@ bool b2t_stage_sleep(const uint32_t *bits, const uint32_t seen) { return (void)b
 void b2t_stage_wake(const uint32_t *bits) { (void)bits; }
 #endif
 
-#define CROWD_HASH UINT64_C(0x66e09df38bd3ea04)
+#define CROWD_HASH UINT64_C(0x23bdb647e7ef19aa)
 
 static b2WorldId world_of(const int workers)
 {

@@ -21,7 +21,7 @@ bool b3t_stage_sleep(const uint32_t *bits, const uint32_t seen) { return (void)b
 void b3t_stage_wake(const uint32_t *bits) { (void)bits; }
 #endif
 
-#define CROWD_HASH UINT64_C(0x477cf448b3fc5fbd)
+#define CROWD_HASH UINT64_C(0x92bfd1f4c2ec5b82)
 
 static b3WorldId world_of(const int workers)
 {
