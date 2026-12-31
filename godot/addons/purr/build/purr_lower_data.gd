@@ -595,6 +595,13 @@ func _var(s: Dictionary) -> void:
 	_out.append(s.merged({"type": t + ("?" if _nullable(t, slot) else ""), "value": _fits(r, s, _nullable(t, slot)) if s.value != null or types.has(t) else null}, true))
 
 
+# Whether a place is written `self.at.x`, not `at.x`: Godot reads all of `at` first then (PurrLowerCtx._one_part)
+static func _of_self(e: Dictionary) -> bool:
+	while e.k in ["attr", "index", "paren"]:
+		e = e.e if e.k == "paren" else e.obj
+	return e.k == "name" and e.id == "self"
+
+
 func _assign(s: Dictionary) -> void:
 	var v := _rw(s.value, true)
 	var t := _rw(s.target, true)
@@ -606,7 +613,7 @@ func _assign(s: Dictionary) -> void:
 			_goes_in(t.slot, v)
 	_change("[" if place.k == "index" else place.get("id", place.get("name", "")))
 	_is_in(_path(place), t.t, v)
-	_out.append(s.merged({"target": t.n, "value": _fits(v, s.value, t.none)}, true))
+	_out.append(s.merged({"target": t.n, "value": _fits(v, s.value, t.none)}.merged({"of_self": true} if _of_self(s.target) else {}), true))
 
 
 func _for(s: Dictionary) -> void:

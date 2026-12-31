@@ -80,10 +80,11 @@ system Gate_turns(mut Gate gate, mut World world)
         edited.marks.Add(first__66_23);
     }
     _ = Gate_bump(1) + Gate_bump(2);
-    int i__from_68 = Gate_bump(1);
-    int i__end_68 = Gate_bump(20);
-    int i__step_68 = Gate_bump(3);
-    for (mut int i = i__from_68; i__step_68 > 0 ? i < i__end_68 : i__step_68 < 0 && i > i__end_68; i += i__step_68)
+    int before__68_17 = Gate_bump(1);
+    mut int given__68_26 = Gate_bump(20);
+    mut int given__68_36 = Gate_bump(3);
+    int i__from_68 = before__68_17;
+    for (mut int i = i__from_68; given__68_36 > 0 ? i < given__68_26 : given__68_36 < 0 && i > given__68_26; i += given__68_36)
     {
         gate.age += i;
     }
@@ -93,9 +94,9 @@ system Gate_turns(mut Gate gate, mut World world)
 system Gate_unused(mut Gate gate, World world)
 {
     Map<int, int> seen = [];
-    mut int key__76_17 = Gate_bump(1);
-    mut int other__76_26 = Gate_bump(2);
-    gate.age = (seen.Get(key__76_17) ?? other__76_26);
+    int key__76_17 = Gate_bump(1);
+    mut int default__76_26 = Gate_bump(2);
+    gate.age = (seen.Get(key__76_17) ?? default__76_26);
     if (world.Exists(gate.other) && (Gate_bump(Gate_bump(3)) at gate.other) > 2 || Gate_bump(4) > 3 && Gate_bump(5) > 4)
     {
         gate.age = 0;
@@ -109,10 +110,9 @@ system Gate_either(mut Gate gate, mut World world)
     world.Edit<Gate>((gate.age > 1 ? this : gate.other), edited) { edited.age = 4; }
     world.Edit<Gate>((gate.age > 1 ? this : gate.other), edited) { edited.age += Gate_bump(2); }
     mut Entity node__88_2 = Gate_pick(1);
-    mut int at__88_20 = gate.age % 3;
     world.Edit<Gate>(node__88_2, edited)
     {
-        edited.marks[Godot.At(at__88_20, edited.marks.count)] = gate.age;
+        edited.marks[Godot.At(gate.age % 3, edited.marks.count)] = gate.age;
     }
     gate.marks = [gate.age, Gate_bump(1)];
     mut Map<string, int> entries__90_14 = [];
@@ -151,15 +151,15 @@ system Gate_either(mut Gate gate, mut World world)
 [Tick]
 system Gate_whose(mut Gate gate, mut World world)
 {
-    mut Entity node__115_8 = (gate.age > 1 ? this : gate.other);
+    mut Entity into__115_8 = (gate.age > 1 ? this : gate.other);
     mut int given__115_38 = Gate_turned();
-    world.Edit<Gate>(node__115_8, edited) { edited.age += given__115_38; }
+    world.Edit<Gate>(into__115_8, edited) { edited.age += given__115_38; }
     mut Entity into__116_10 = world.Get<Gate>(Gate_pick(1)).other;
     mut int given__116_23 = Gate_turned();
     world.Edit<Gate>(into__116_10, edited) { edited.age += given__116_23; }
-    mut Entity node__117_7 = gate.other;
+    mut Entity into__117_7 = gate.other;
     mut int given__117_19 = Gate_turned();
-    world.Edit<Gate>(node__117_7, edited) { edited.age = given__117_19; }
+    world.Edit<Gate>(into__117_7, edited) { edited.age = given__117_19; }
     mut int given__118_15 = Gate_turned();
     world.Edit<Gate>(gate.other, edited) { edited.age += given__118_15; }
     mut int first__119_71 = gate.marks.Where(one__119_22) { return Gate_bump(one__119_22) > 1; }.count;

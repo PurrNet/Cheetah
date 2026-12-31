@@ -541,8 +541,8 @@ static bool eval_binary(const expr *e, tval *v, const int depth)
             if (op != T_PLUS && op != T_MINUS && op != T_STAR && op != T_SLASH && op != T_PERCENT) return false;
         } else if (v->kind == V_DOUBLE) {
             const double a = l.d[k], b = r.d[k];
-            if (op != T_PLUS && op != T_MINUS && op != T_STAR && op != T_SLASH) return false;
-            v->d[k] = op == T_PLUS ? a + b : op == T_MINUS ? a - b : op == T_STAR ? a * b : a / b;
+            if (op != T_PLUS && op != T_MINUS && op != T_STAR && op != T_SLASH && op != T_PERCENT) return false;
+            v->d[k] = op == T_PLUS ? a + b : op == T_MINUS ? a - b : op == T_STAR ? a * b : op == T_SLASH ? a / b : purr_mod_d(a, b);
         } else {
             const int64_t a = l.i[k], b = r.i[k];
             const type_kind t = work.kind == TY_LONG ? TY_LONG : TY_INT;

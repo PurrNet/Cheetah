@@ -36,6 +36,7 @@ func _initialize() -> void:
 	set_meta(&"_purr_looked", true)   # (this project has no plugin on purpose, which the first simulated node in the tree would say)
 	var args := OS.get_cmdline_user_args()
 	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(args[1]))
+	await process_frame   # (until then nothing is in the tree, so nothing has a global place)
 	OS.add_logger(heard)
 	var out: Dictionary = await _run(list) if args[0] == "run" else _lower(list)
 	OS.remove_logger(heard)
@@ -108,9 +109,12 @@ func _lower(list: Array) -> Dictionary:
 	var wrong: Array = heard.take()[1] + game.errors.map(func(e: Dictionary) -> String: return "%s:%d %s %s" % [e.file, e.line, e.code, e.message])
 	if not wrong.is_empty():
 		out["together"] = wrong
+	# Each has what a node has: a place, and its angles where the build keeps them
+	var nodes: Array = out.order.map(func(name: String) -> String:
+		return "    Spawn(%s { }, Transform { }%s);\n" % [name, ", Godot.KeptAngles { }" if game.angles.kept.has(name) else ""])
 	# What the file says about its plain values is its last line, after what is added here too
 	var end := game.text.rfind("\n// plain values: ")
 	var last := game.text.substr(end) if end >= 0 else ""
-	out.purr = game.text.trim_suffix(last) + "\nevent(EarlySpawned) Same_answers(with Main)\n{\n%s}\n" % "".join(out.order.map(func(name: String) -> String: return "    Spawn(Transform { }, %s { });\n" % name)) + last
+	out.purr = game.text.trim_suffix(last) + "\nevent(EarlySpawned) Same_answers(with Main)\n{\n%s}\n" % "".join(nodes) + last
 	out.map = PurrLineMap.text(game.lines, game.host_names())
 	return out

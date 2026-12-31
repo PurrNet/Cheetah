@@ -8,6 +8,7 @@ var bag: Dictionary[int, int] = {}
 var names: Dictionary[int, String] = {}
 var spots: Dictionary[int, Vector3] = {}
 var line: Array[int] = []
+var shelves: Array[Shelf] = [Shelf.new(), Shelf.new()]
 var turns := 0
 
 
@@ -104,3 +105,16 @@ func _step(_delta: float) -> void:
 	add(held().pop_back() != null)
 	said.append(line.size())
 	add(held().pop_back() == null)
+	# In an object of an array, which is found once and after what's handed, and changed where it is
+	turns = 0
+	add(shelves[turn()].line.pop_back() == null)
+	add(shelves[turns - 1].line.pop_at(turn() - 2) != null)
+	add(shelves[1].line.pop_front() == null)
+	said.append(turns * 10 + shelves[0].line.size())
+	# A copy is changed alone
+	add(shelves[0].line.duplicate().pop_back() == null)
+	said.append(shelves[0].line.size())
+
+
+class Shelf:
+	var line: Array[int] = [7, 8]

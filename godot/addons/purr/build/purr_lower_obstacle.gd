@@ -292,6 +292,8 @@ static func no_node(ctx: RefCounted, e: Dictionary) -> String:
 # Code that changes an obstacle a field holds, so that the ground it was baked into isn't right any more: the build looks at
 # what the scenes set that field to (PurrBuildNavigation._baked_in)
 static func _changed(ctx: RefCounted, e: Dictionary, _name: String) -> void:
+	if e.k == "data_raw":   # (in a local ahead of the line)
+		e = ctx._kept.get(e.text, e)
 	while e.k == "paren" or e.k == "binary" and e.op == "as":
 		e = e.e if e.k == "paren" else e.l
 	if e.k == "index":

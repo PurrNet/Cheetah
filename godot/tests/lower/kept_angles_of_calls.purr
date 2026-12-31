@@ -52,9 +52,9 @@ system Roller__move(Roller roller, mut World world)
         Godot.SetPositionOf(world, into__53_3, Godot.PositionOf(world, into__53_3) + (Roller_at(5)));
         Godot.Forget(world, into__53_3);
     }
-    mut Entity node__54_11 = (Roller_is_so(2) ? Roller_pick(1) : Roller_pick(3));
-    Godot.SetPositionOf(world, node__54_11, Roller_at(4));
-    Godot.Forget(world, node__54_11);
+    mut Entity into__54_11 = (Roller_is_so(2) ? Roller_pick(1) : Roller_pick(3));
+    Godot.SetPositionOf(world, into__54_11, Roller_at(4));
+    Godot.Forget(world, into__54_11);
     mut Entity into__55_2 = Roller_pick(5);
     { mut var placed_55_10 = Godot.PositionOf(world, into__55_2); placed_55_10.y = Roller_amount(6); Godot.SetPositionOf(world, into__55_2, placed_55_10); }
     Godot.Forget(world, into__55_2);

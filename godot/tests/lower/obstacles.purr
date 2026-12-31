@@ -115,6 +115,27 @@ event(Box3D.Touched t) Keeper__met(with Keeper, mut World world)
     }
 }
 
+[Each]
+event(PlayerJoined e) Keeper__let_in(Keeper keeper, mut World world)
+{
+    mut Entity into__55_7 = keeper.walls[Godot.At(Keeper_next(), keeper.walls.count)];
+    world.Edit<Godot.NavigationObstacle>(into__55_7, edited) { edited.shape.radius = Keeper_wider(); }
+    mut Entity into__56_7 = keeper.walls[Godot.At(Keeper_next(), keeper.walls.count)];
+    world.Edit<Godot.NavigationObstacle>(into__56_7, edited) { edited.shape.velocity.y += Keeper_wider(); }
+}
+
+int Keeper_next() given (mut Keeper keeper)
+{
+    keeper.seen += 1;
+    return keeper.seen % 2;
+}
+
+float Keeper_wider() given (mut Keeper keeper)
+{
+    keeper.seen += 1;
+    return keeper.seen * 0.5;
+}
+
 [Tick]
 system Wardens__shut(Door door, mut World world)
 {
@@ -211,6 +232,10 @@ namespace Godot
             return;
         }
         world.Edit<Transform>(e, t) { t.localPosition = v; }
+    }
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
     }
 }
 

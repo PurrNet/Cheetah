@@ -921,7 +921,7 @@ void APainter_Say__5(string What, bool bIt) given (mut APainter self)
 [Shown] event PurrShown_APainter_Flash { Entity self; int line; Color a0; FColor a1; }
 
 float UnrealSquare(float x) { return x * x; }
-float UnrealFmod(float x, float y) { return Math.Abs(y) <= 0.00000001 ? 0.0 : float(double(x) - double(y) * Math.Trunc(double(x) / double(y))); }
+float UnrealFmod(float x, float y) { return Math.Abs(y) <= 0.00000001 ? 0.0 : x % y; }
 string UnrealPadZeros(string text, int width) // After its sign
 {
     int sign = text.StartsWith('-') || text.StartsWith('+') ? 1 : 0;

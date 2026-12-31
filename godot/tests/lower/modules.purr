@@ -68,7 +68,8 @@ system Dog__step(mut Dog dog)
         if (Dog_Cooldown__scratch(trick, 1) > 3)
         {
             Dog_Cooldown__use(trick);
-            Dog_Cooldown__scratch(trick, Dog_Cooldown__scratch(trick, -3));
+            mut int first__64_24 = Dog_Cooldown__scratch(trick, -3);
+            Dog_Cooldown__scratch(trick, first__64_24);
         }
     }
     mut Dog_Cooldown held = dog.tricks[Godot.At(dog.at + 1, dog.tricks.count)];

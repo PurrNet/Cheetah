@@ -12013,7 +12013,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
         const int dr = r.kind == TY_LONG ? 1 : type_dim(r);
         const bool numbers = (type_is_numeric(l) || l.kind == TY_LONG) && (type_is_numeric(r) || r.kind == TY_LONG);
         if (numbers && (dl == 1 || dr == 1 || dl == dr)) {
-            if (op == T_PLUS || op == T_MINUS || op == T_STAR || op == T_SLASH) return double_vector_type(dl > dr ? dl : dr);
+            if (op == T_PLUS || op == T_MINUS || op == T_STAR || op == T_SLASH || op == T_PERCENT) return double_vector_type(dl > dr ? dl : dr);
             if (dl == 1 && dr == 1 && (op == T_LT || op == T_LE || op == T_GT || op == T_GE || op == T_EQ || op == T_NE)) return T_BOOL_;
             if (dl > 1 && dl == dr && (op == T_EQ || op == T_NE)) return T_BOOL_; // Every component, as float vectors'
         }

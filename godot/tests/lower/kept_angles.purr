@@ -96,6 +96,7 @@ event(Spawned) Looker__begin(mut Looker looker, query (with Head) everyHead)
 component Rack
 {
     List<Entity> spokes;
+    int turns = 0;
 }
 
 event(Spawned) Rack__begin(mut Rack rack, query (with Spoke) everySpoke)
@@ -112,8 +113,22 @@ system Rack__spin(Rack rack, Time time, mut World world)
     float delta = time.delta;
     foreach (var one in rack.spokes)
     {
-        { mut var turned_18_7 = Godot.Angles(world, one, Godot.RotationOf(world, one)); turned_18_7.x += delta; Godot.SetRotationOf(world, one, Godot.Turned(world, one, turned_18_7)); }
+        { mut var turned_19_7 = Godot.Angles(world, one, Godot.RotationOf(world, one)); turned_19_7.x += delta; Godot.SetRotationOf(world, one, Godot.Turned(world, one, turned_19_7)); }
     }
+    mut Entity into__20_8 = rack.spokes[Godot.At(Rack_next(), rack.spokes.count)];
+    { mut var turned_20_17 = Godot.Angles(world, into__20_8, Godot.RotationOf(world, into__20_8)); turned_20_17.y += Rack_step(); Godot.SetRotationOf(world, into__20_8, Godot.Turned(world, into__20_8, turned_20_17)); }
+}
+
+int Rack_next() given (mut Rack rack)
+{
+    rack.turns += 1;
+    return rack.turns % 2;
+}
+
+float Rack_step() given (mut Rack rack)
+{
+    rack.turns += 1;
+    return 0.1 * rack.turns;
 }
 
 component Raft
@@ -277,6 +292,10 @@ namespace Godot
             return;
         }
         world.Edit<Transform>(e, t) { t.localRotation = v; }
+    }
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
     }
 }
 
