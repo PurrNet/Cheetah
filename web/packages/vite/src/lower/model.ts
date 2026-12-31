@@ -689,6 +689,8 @@ export interface Problem {
     /** 1 on. */
     readonly column: number;
     readonly message: string;
+    /** What an editor can write there: `to` in place of `from`. */
+    readonly fix?: { readonly from: string; readonly to: string };
 }
 
 export function problemAt(code: string, node: ts.Node, message: string): Problem {

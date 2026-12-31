@@ -67,7 +67,7 @@ export const LANGUAGE = [
     [/^PTS0001$/, /can't extend another type/, "an interface that extends another", "interface Car extends Body { }"],
     [/^PTS0001$/, /can't have the function/, "an interface with a method", "interface Track { query(x: number): number }"],
     [/^PTS0001$/, /can't hold the function|^\(.*?\) => /, "a function kept in a field", "onHit: () => void;"],
-    [/^PTS0001$/, /^any(?:\[\])? (?:isn't|needs)/, "`any`", "run(params: any) { }"],
+    [/^PTS0001$/, /^any(?:\[\])? (?:isn't|needs)|^\S+ (?:has the type|gives) \S*\b(?:any|unknown)\b|holds (?:any|unknown)\./, "`any`", "run(params: any) { }"],
     [/^PTS0001$/, /^Name this type|has no type\. Declare one|^Give \w+ its type/, "an object whose type has no name", "keys: { up: boolean } = { up: false };"],
     [/^PTS0001$/, /type parameter|^T isn't/, "a generic class", "class Finder<T> { best: T; }"],
     [/^PTS0001$/, /it would have no end/, "a class that holds one of its own kind", "class Spot { parent: Spot; }"],

@@ -5,6 +5,7 @@ import type { Shared } from "../shared.js";
 import ts from "@typescript/typescript6";
 import { extended, wasWritten } from "./accessors.js";
 import { fieldAbove, isNarrower, typeAbove } from "./again.js";
+import { Anys } from "./anys.js";
 import { skipOuter } from "./lost.js";
 import {
     animatedClasses,
@@ -294,11 +295,14 @@ export class Classes {
     /** The constants outside the classes. */
     readonly outside: Outside;
 
+    private readonly anys: Anys;
+
     /** `files`: those with simulated code. `sources`: every file of the project's own, which may name a collider. */
     constructor(private readonly checker: ts.TypeChecker, private readonly files: readonly ts.SourceFile[], readonly shared: Shared,
                 private readonly sources: readonly ts.SourceFile[] = files, readonly defines = true, readonly options: ts.CompilerOptions = { strict: true }) {
         this.functions = new FunctionNames(this.all);
         this.nones = new Nones(checker, sources, options);
+        this.anys = new Anys(checker, sources);
         this.outside = new Outside(checker, sources, e => this.enumValue(e), cls => this.byNode.has(cls));
         this.families = new Families(checker, symbol => this.gamesNode(symbol), () => this.byNode.keys(), sources);
         this.pageTypes = new PageTypes(checker, isGames, ({ symbol }) => !!symbol && (!!this.classOf(symbol) || !!this.entityOf(symbol) || !!shared.name(checker, symbol)
@@ -2524,18 +2528,13 @@ export class Classes {
         if (node.kind === ts.SyntaxKind.VoidKeyword) return VOID;
         if (node.kind === ts.SyntaxKind.StringKeyword) return TEXT;
         if (node.kind === ts.SyntaxKind.AnyKeyword || node.kind === ts.SyntaxKind.UnknownKeyword) {
-            this.problems.push(problemAt("PTS0001", node, `${node.getText()} isn't supported here. Use a concrete type, like f32, i32, boolean, string, Vec3 or Runner | null.`));
+            const { message, as } = this.anys.said(node);
+            this.problems.push({ ...problemAt("PTS0001", node, message), ...as ? { fix: { from: node.getText(), to: as } } : {} });
             return null;
         }
         if (ts.isParenthesizedTypeNode(node)) return this.typeOfNode(node.type, at);
         const element = listed(node); // (That code only reads a list changes nothing in the match)
-        if (element) {
-            if (element.kind === ts.SyntaxKind.AnyKeyword || element.kind === ts.SyntaxKind.UnknownKeyword) {
-                this.problems.push(problemAt("PTS0001", node, `${node.getText()} needs an element type, like i32[] or Vec3[]`));
-                return null;
-            }
-            return this.listOf(this.typeOfNode(element, at), node, at);
-        }
+        if (element) return this.listOf(this.typeOfNode(element, at), node, at);
         if (ts.isUnionTypeNode(node)) {
             // What may have no value: Runner | null, Vec3 | undefined
             const none = noneWritten(node.types);
@@ -2737,6 +2736,10 @@ export class Classes {
         if (struct !== undefined) return struct;
         if (type.flags & ts.TypeFlags.Object && (type as ts.ObjectType).objectFlags & ts.ObjectFlags.ObjectLiteral) {
             this.problems.push(problemAt("PTS0001", at, whyNameless(this.checker, type.getSymbol()?.declarations?.[0] ?? at)));
+            return null;
+        }
+        if (type.flags & ts.TypeFlags.Any && (at.parent as ts.NamedDeclaration).name === at) {
+            this.problems.push(problemAt("PTS0001", at, `${at.getText()} has the type any. Give it one.`));
             return null;
         }
         this.refuseType(type.flags & ts.TypeFlags.StringLike ? "string"
