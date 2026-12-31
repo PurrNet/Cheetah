@@ -711,6 +711,16 @@ static bool kept_apart(const checker *c, const type a, const type b, const loc a
     diag_note("put the new one in a local first: 'var made = ...;'");
     return true;
 }
+// ...for what a task gives, whose objects are the game's whichever code has the task (task_gives)
+static type task_keeps(checker *c, expr *e, const type t)
+{
+    const bool before = c->keeps_all;
+    c->keeps_all = true;
+    const type kept = kept_value(c, e, t);
+    c->keeps_all = before;
+    return kept;
+}
+
 
 // Whether some of what's in a `t` is kept as an object
 static bool has_kept(type t)

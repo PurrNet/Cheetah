@@ -7390,7 +7390,7 @@ static type builtin_task_start(checker *c, expr *e, const type result, const int
     fn->task_side = side;
     fn->task_side_at = e->at;
     fn->result = result;
-    fn->return_type = result.kind == TY_FAILABLE ? wrapped_value(result) : result;
+    const type plain = result.kind == TY_FAILABLE ? wrapped_value(result) : result;
     fn->fails = result.kind == TY_FAILABLE ? wrapped_error(result) : T_VOID_;
     fn->uses_io = e->storage_flush || e->web_fetch;
     fn->uses_fetch = e->web_fetch;
@@ -7425,7 +7425,11 @@ static type builtin_task_start(checker *c, expr *e, const type result, const int
     wait->kind = E_AWAIT; wait->lhs = operation; wait->type = result; wait->at = e->at;
     expr *value = wait;
     if (result.kind == TY_FAILABLE) {
-        value = NEW(expr); value->kind = E_TRY; value->lhs = wait; value->type = fn->return_type; value->at = e->at;
+        value = NEW(expr); value->kind = E_TRY; value->lhs = wait; value->type = plain; value->at = e->at;
+    }
+    fn->return_type = task_keeps(c, value, plain); // As a game's own function gives it: the tasks of both are of one type
+    if (!same_type(fn->return_type, plain)) {
+        fn->result = result.kind == TY_FAILABLE ? result_of(c->prog, fn->return_type, fn->fails, false) : fn->return_type;
     }
     stmt *body = NEW(stmt), *done = NEW(stmt);
     body->kind = S_BLOCK; body->at = e->at;

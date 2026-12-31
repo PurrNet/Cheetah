@@ -1,0 +1,61 @@
+// Built-in tasks that give a list, in a game with such a list in two places: kept as a LocalTask<List<byte>>, each was refused
+// as another type than itself. The task gives one list however often it's awaited, as a game's own task does
+struct Pending { LocalTask<List<byte> fails IOError> task; }
+singleton W { List<byte> got; List<byte> same; int n; }
+local singleton F
+{
+    bool started; List<byte> kept; List<byte> again; Pending pending;
+    int first; int grown; int own; int missing; int direct; int made; int late; int step;
+}
+
+async List<byte> Made(byte n)
+{
+    await Wait.Frames(1);
+    return [n, n];
+}
+
+async void Run(mut F f)
+{
+    LocalTask<List<byte> fails IOError> hello = Web.Fetch("http://x/hello");
+    f.kept = await hello ?? [];
+    f.first = f.kept.count;
+    f.again = await hello ?? [];
+    f.again.Add(33);
+    f.grown = f.kept.count * 10 + (f.kept.count > 5 ? f.kept[5] : 0);
+    f.step = 1;
+    var mine = await Web.Fetch("http://x/hello") ?? []; // Awaited where it's called: a new list each time
+    f.direct = mine.count * 100 + mine[0];
+    f.step = 2;
+    var missing = Web.Fetch("http://x/missing");
+    f.missing = await missing is IOError.NotFound ? 1 : 2;
+    var none = await missing ?? [7];
+    f.missing += none.count * 10;
+    f.step = 3;
+    f.pending = Pending { task = Web.Fetch("http://x/hello") }; // Kept in a field, for another function to wait for
+    f.late = await Late(f.pending);
+    LocalTask<List<byte>> made = Made(4);
+    var a = await made;
+    mut var b = await made;
+    b.Add(5);
+    f.made = a.count;
+    f.step = 4;
+}
+
+async int Late(Pending pending)
+{
+    var bytes = await pending.task ?? [];
+    return bytes.count;
+}
+
+view Show(mut F f)
+{
+    if (f.started) return;
+    f.started = true;
+    Run(f);
+}
+
+[Tick]
+system Go(mut W w) { w.same = w.got; w.same.Add(1); w.n = w.got.count; }
+
+scene Main;
+// plain values:

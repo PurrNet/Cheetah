@@ -3155,6 +3155,7 @@ purr_e2e_test(objects_named)   # Components named as the store's own functions a
 purr_e2e_test(objects_operators) # A class's own operators, which are handed the objects
 purr_e2e_test(objects_operators_change)
 purr_e2e_test(objects_interpolate) # A class's own Interpolate, which works on plain values
+purr_e2e_test(objects_fetch) # Built-in tasks that give a list: one of the game's, as its own tasks' is
 # Systems that change their entities' own objects on threads, and one after another where two entities have one
 purr_e2e_test(objects_threads)
 purr_test_parallel_work(purrc_e2e_objects_threads 100000u)
