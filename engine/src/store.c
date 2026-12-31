@@ -443,12 +443,7 @@ typedef struct purr_objects_blank {
 
 void purr_objects_free(purr_store *st, const purr_objects_desc *desc)
 {
-    const uint32_t tc = desc->total_cols;
-    for (uint32_t c = 0; c < st->chunks; c++) {
-        for (uint32_t k = 0; k < tc; k++) {
-            purr_page_release(st->pages[(size_t)c * tc + k], 1u);
-        }
-    }
+    if (st->chunks) purr_page_release_many(st->pages, st->chunks * desc->total_cols);
     free(st->pages);
     free(st->rcols);
     free(st->wcols);
@@ -475,9 +470,9 @@ void purr_objects_copy(purr_store *to, const purr_store *from, const purr_object
     const uint32_t old_chunks = to->chunks;
     const uint32_t new_chunks = from->chunks;
     if (old_chunks > new_chunks) {
+        purr_page_release_many(to->pages + (size_t)new_chunks * tc, (old_chunks - new_chunks) * tc);
         for (uint32_t c = new_chunks; c < old_chunks; c++) {
             for (uint32_t k = 0; k < tc; k++) {
-                purr_page_release(to->pages[(size_t)c * tc + k], 1u);
                 to->pages[(size_t)c * tc + k] = NULL;
                 to->rcols[k][c] = NULL;
                 to->wcols[k][c] = NULL;
@@ -486,20 +481,26 @@ void purr_objects_copy(purr_store *to, const purr_store *from, const purr_object
     }
     make_room(to, desc, new_chunks);
     const uint32_t shared = old_chunks < new_chunks ? old_chunks : new_chunks;
+    purr_page *drop[64];
+    uint32_t dropped = 0u;
     for (uint32_t c = 0; c < shared; c++) {
+        purr_page *const *const has = from->pages + (size_t)c * tc, **const at = to->pages + (size_t)c * tc;
         for (uint32_t k = 0; k < tc; k++) {
-            purr_page *p = from->pages[(size_t)c * tc + k];
-            purr_page *old_p = to->pages[(size_t)c * tc + k];
-            if (old_p != p) {
-                purr_page_release(old_p, 1u);
-                purr_page_retain(p);
-                to->pages[(size_t)c * tc + k] = p;
-                to->rcols[k][c] = (uint8_t *)purr_page_data(p);
+            purr_page *const p = has[k];
+            if (at[k] == p) continue; // (Two have it, so neither writes to it where it is)
+            purr_page_retain(p);
+            if (dropped == 64u) {
+                purr_page_release_many(drop, dropped);
+                dropped = 0u;
             }
-            if (to->wcols[k][c]) to->wcols[k][c] = NULL;
+            drop[dropped++] = at[k];
+            at[k] = p;
+            to->rcols[k][c] = (uint8_t *)purr_page_data(p);
+            to->wcols[k][c] = NULL;
             if (from->wcols[k][c]) from->wcols[k][c] = NULL;
         }
     }
+    if (dropped) purr_page_release_many(drop, dropped);
     for (uint32_t c = shared; c < new_chunks; c++) {
         for (uint32_t k = 0; k < tc; k++) {
             purr_page *p = from->pages[(size_t)c * tc + k];
