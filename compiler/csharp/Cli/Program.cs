@@ -743,7 +743,7 @@ static partial class Program
             foreach (var at in unsaid)
             {
                 var place = at.GetLineSpan();
-                Say($"{place.Path}({place.StartLinePosition.Line + 1},{place.StartLinePosition.Character + 1}): error PUR0001: Unexpected line: it can't go in the match as it's written. Write it another way, and please report it with this line.");
+                Say($"{place.Path}({place.StartLinePosition.Line + 1},{place.StartLinePosition.Character + 1}): error PUR0001: Unexpected line. Write it another way, and please report it.");
             }
             return 1;
         }

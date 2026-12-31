@@ -1006,8 +1006,7 @@ static void front_ends_mistake(const loc at, const char *message)
         muted = true;
         return;
     }
-    const bool said_now = said_of_line(at, "PUR0002: Unexpected line: it doesn't compile for the match. "
-        "Write it another way, and please report it with the text below.", false);
+    const bool said_now = said_of_line(at, "PUR0002: Unexpected line. Write it another way, and please report it with the text below.", false);
     if (said_now) {
         const source *src = diag_source(at.file);
         const char *p = src->text, *stop = p ? p + src->len : p;
@@ -1032,8 +1031,7 @@ int diag_lost_lines(const int file)
         const char *next = end ? end + 1 : stop;
         if (str_eq_c(line_of(p, stop), DIAG_LOST)) {
             const loc at = {line, 1, file};
-            said_of_line(at, "PUR0001: Unexpected line: it can't go in the match as it's written. "
-                             "Write it another way, and please report it with this line.", true);
+            said_of_line(at, "PUR0001: Unexpected line. Write it another way, and please report it.", true);
             lost++;
         }
         p = next;

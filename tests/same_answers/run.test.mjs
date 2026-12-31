@@ -157,7 +157,7 @@ test("a call that is made only for some values of what is beside it is told from
 });
 
 test("what purrc says of Purr written wrong is the error's own words", () => {
-    const said = "gate.gd(7,2): error: PUR0002: Unexpected line: it doesn't compile for the match\r\n    7 | \tspeed = absf(speed)\r\n      | \t^\r\n"
+    const said = "gate.gd(7,2): error: PUR0002: Unexpected line. Write it another way, and please report it with the text below.\r\n    7 | \tspeed = absf(speed)\r\n      | \t^\r\n"
         + "      = note: game.purr:35:23: Math has no function 'Abz'\r\n      = note: its Purr: a = Math.Abz(a);\r\ngate.gd(9,1): error: this can't change\r\n   9 | x\r\n";
     assert.equal(purrcSaid(said), "gate.gd(7,2): error: PUR0002: game.purr:35:23: Math has no function 'Abz' | its Purr: a = Math.Abz(a);\ngate.gd(9,1): error: this can't change\n   9 | x\n");
 });
