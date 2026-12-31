@@ -468,6 +468,44 @@ func go() -> void:
 	pal.tint.g += bumped() * 0.1
 	print("one_axis ", int(round(pal.tint.r * 10.0)), " ", int(round(pal.tint.g * 10.0)))
 
+### one_part
+class Pal:
+	var at := Vector2(1, 2)
+	func bumped() -> float:
+		at += Vector2(10, 20)
+		return 3.0
+	func by_self() -> void:
+		self.at.x = bumped()
+	func alone() -> void:
+		at.x = bumped()
+var pal := Pal.new()
+var area := Rect2(1, 2, 3, 4)
+func slid() -> float:
+	position.x += 2.0
+	return 3.0
+func grown() -> float:
+	area = Rect2(area.position * 2.0, area.size * 3.0)
+	return 5.0
+func go() -> void:
+	transform.origin += Vector3(slid(), 0, 0)
+	print("one_part ", int(position.x))
+	global_transform.origin *= slid()
+	print("one_part ", int(position.x))
+	transform.origin.y -= slid()
+	print("one_part ", int(position.x), " ", int(position.y))
+	pal.by_self()
+	print("one_part ", int(pal.at.x), " ", int(pal.at.y))
+	pal.alone()
+	print("one_part ", int(pal.at.x), " ", int(pal.at.y))
+	pal.at[1] = pal.bumped()
+	print("one_part ", int(pal.at.x), " ", int(pal.at.y))
+	self.area.position += Vector2(grown(), 0)
+	print("one_part ", int(area.position.x), " ", int(area.position.y), " ", int(area.size.x))
+	area.size.x = grown()
+	print("one_part ", int(area.position.x), " ", int(area.size.x), " ", int(area.size.y))
+	self.area.size.y += grown()
+	print("one_part ", int(area.position.y), " ", int(area.size.x), " ", int(area.size.y))
+
 ### by_another_name
 var asked := 0
 func itself() -> Node3D:

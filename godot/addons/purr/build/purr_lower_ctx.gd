@@ -714,13 +714,16 @@ func _in_place(s: Dictionary) -> Dictionary:
 			var of := _receiver(on, "append")
 			on = _raw(on, of[0], of[1])
 		s = s.merged({"target": target.merged({"obj": on}, true)}, true)
-		if target.k == "attr" and moves.call(on) and not _through(on):
-			s = _one_axis(s, on)
+		while s.target.k in ["attr", "index"] and moves.call(s.target.obj):   # (`spare.area.position.x`: the vector, then the rectangle)
+			var whole := _one_part(s, s.target.obj)
+			if is_same(whole, s):
+				break
+			s = whole
 		target = s.target
 		plain = target.k == "name" or PurrLowerOrder.own_name(target) != ""
 	var last := lower.order.changed_by(target.index, fname) if target.k == "index" and _late(s.value) == "" and not _of_its_class(s.value) else {}
 	var before: bool = lower.order.read_in(s.value).keys().any(func(n: String) -> bool: return last.has(n) and not _own_local(n))
-	var turns: bool = target.k == "attr" and PurrLowerLists.written(target.obj).has("angle")   # (one of a node's angles: _angles_assign reads all of them first too)
+	var turns: bool = target.k == "attr" and _is_angles(target.obj)   # (_angles_assign reads all of them first too)
 	if not waits and not turns and (s.op != "=" or not plain) and (_runs_code(s.value) or not plain and not changes.is_empty() or before):
 		if before or _runs_code(target) or moves.call(target):
 			var v := expr(s.value)
@@ -733,30 +736,45 @@ func _in_place(s: Dictionary) -> Dictionary:
 	return s
 
 
-const _PARTS := {"Vector2": ["x", "y"], "Vector2i": ["x", "y"], "Vector3": ["x", "y", "z"], "Vector3i": ["x", "y", "z"], "Vector4": ["x", "y", "z", "w"], "Color": ["r", "g", "b", "a"]}
+const _PARTS := {"Vector2": ["x", "y"], "Vector2i": ["x", "y"], "Vector3": ["x", "y", "z"], "Vector3i": ["x", "y", "z"], "Vector4": ["x", "y", "z", "w"],
+	"Color": ["r", "g", "b", "a"], "Rect2": ["position", "size"], "Rect2i": ["position", "size"], "AABB": ["position", "size"]}
 
 
-# `place.x op= v` where what `v` calls changes `place`: Godot reads all of a vector before `v` and sets all of it after, so what
-# `v` did to it is lost. One of the script's own, by its name alone, is changed where it is
-func _one_axis(s: Dictionary, on: Dictionary) -> Dictionary:
+# `place.x op= v` where what `v` calls changes `place`: Godot reads all of a vector, a color or a rectangle before `v` and sets
+# all of it after, so what `v` did to it is lost. One of the script's own, by its name alone, is changed where it is
+func _one_part(s: Dictionary, on: Dictionary) -> Dictionary:
 	var place := PurrLowerLists.written(on)
-	if place.has("angle") or _of_its_class(place) or place.k == "name" and (locals.has(place.id) or renamed.has(place.id) or lower.declaring(info.get("name", ""), "fields", place.id) != ""):
+	if _is_angles(place) or _of_its_class(place) and not s.has("of_self") or place.k == "name" and (locals.has(place.id) or renamed.has(place.id) or lower.declaring(info.get("name", ""), "fields", place.id) != ""):
 		return s
-	var type: String = _quietly(on)[1]
-	if not s.target.name in _PARTS.get(type, []):
+	var origin: bool = s.target.get("name", "") == "origin" and not _is_transform(place).is_empty()   # (all that's read of a node's transform)
+	var type: String = _quietly(s.target if origin else on)[1]
+	var parts: Array = _PARTS.get(type, [])
+	var part: String = s.target.name if s.target.k == "attr" else ""
+	if s.target.k == "index" and s.target.index.k == "num" and int(s.target.index.text) in range(parts.size()):   # (`spot[0]`)
+		part = parts[int(s.target.index.text)]
+	if origin and (s.op == "=" or not type in ["Vector2", "Vector3"]) or not origin and not part in parts:
 		return s
-	var number := "int" if type.ends_with("i") else "float"
-	var was := _kept_ahead(on, expr(on)[0], type, "was")
+	var read: Dictionary = s.target if origin else on
+	var was := _kept_ahead(read, expr(read)[0], type, "was")
 	_put += 1
+	var number: String = type if origin else PurrLowerRects.TYPES.get(type, "int" if type.ends_with("i") else "float")
 	var at := {"line": s.line, "col": s.col}
 	var value: Dictionary = s.value
 	if s.op != "=":
 		var by: Dictionary = value if not value.k in ["binary", "ternary"] else at.merged({"k": "paren", "e": value})
-		value = at.merged({"k": "binary", "op": s.op.trim_suffix("="), "l": _raw(on, "%s.%s" % [was, s.target.name], number), "r": by})
+		value = at.merged({"k": "binary", "op": s.op.trim_suffix("="), "l": _raw(on, was if origin else "%s.%s" % [was, part], number), "r": by})
+	if origin:
+		return s.merged({"op": "=", "value": value}, true)
 	if number == "int" and _quietly(value)[1] == "float":   # (cut, as Godot does)
 		value = at.merged({"k": "call", "callee": at.merged({"k": "name", "id": "int"}), "args": [value]})
-	var parts: Array = _PARTS[type].map(func(part: String) -> Dictionary: return value if part == s.target.name else _raw(on, "%s.%s" % [was, part], number))
-	return s.merged({"target": on, "op": "=", "value": at.merged({"k": "call", "callee": at.merged({"k": "name", "id": type}), "args": parts})}, true)
+	var given: Array = parts.map(func(one: String) -> Dictionary: return value if one == part else _raw(on, "%s.%s" % [was, one], number))
+	return s.merged({"target": on, "op": "=", "value": at.merged({"k": "call", "callee": at.merged({"k": "name", "id": type}), "args": given})}, true)
+
+
+# Whether a place is a node's angles, which PurrLowerAngles marks beside what lets go of them (`global_position`)
+static func _is_angles(e: Dictionary) -> bool:
+	var at := PurrLowerLists.written(e)
+	return at.has("angle") and PurrLowerAngles.NAMES.has(at.get("name", at.get("id", "")))
 
 
 # `on` with the node that it's on, or goes through, worked out already: `who(1)` of `who(1).bag`. That's for one that runs
@@ -6300,6 +6318,12 @@ func _parents() -> String:
 	return "world.ParentToWorld(%s)" % me()
 
 
+# Whether what a method is given may move a node, or change which one `of` is
+func _moves_it(of: Dictionary, given: Array) -> bool:
+	var changes := _changes_by(given)
+	return ["position", "rotation", "scale"].any(func(n: String) -> bool: return changes.has(n)) or _changed_by(of, given)
+
+
 # What a moving method is given, each in brackets where it needs them, or null where an error was said
 func _move_values(e: Dictionary, name: String, flat: bool):
 	var wants: Array = (MOVES_2D if flat else MOVES_3D)[name]
@@ -6308,7 +6332,7 @@ func _move_values(e: Dictionary, name: String, flat: bool):
 		err(e, "PGD0021", "`%s` takes %s here: `%s(%s)`." % [name, "1 value" if wants.size() == 1 else "%d values" % wants.size(), name, ", ".join(wants)])
 		return null
 	var given := _in_turn(e.args)
-	if _runs_code(e.args):   # (before the place it moves is read)
+	if _runs_code(e.args) and _moves_it(e.callee, e.args):   # (before the place it moves is read)
 		given = _args_ahead(e.args, given)
 	var a := []
 	for i in n:
@@ -6446,7 +6470,7 @@ func _frame_call(e: Dictionary, name: String, of: Dictionary, entity: String, la
 	var v := expr(e.args[0])
 	if v[0] == "":
 		return ["", ""]
-	if _runs_code(e.args[0]):   # (before the node's place is read)
+	if _runs_code(e.args[0]) and _moves_it(of, e.args):   # (before the node's place is read)
 		v = _args_ahead(e.args, [v])[0]
 	var given: Dictionary = e.args[0] if _ahead.size() == from else _raw(e.args[0], v[0], v[1])   # (as `asked` in _called)
 	var flat := lower.flat or layer   # (a layer is in a game with no body of its own too)

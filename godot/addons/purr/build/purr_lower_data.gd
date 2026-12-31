@@ -1234,6 +1234,13 @@ static func _call_of(obj: Dictionary, name: String, at: Dictionary, args := []) 
 	return {"k": "call", "callee": {"k": "attr", "obj": obj, "name": name, "line": at.line, "col": at.col}, "args": args, "line": at.line, "col": at.col}
 
 
+# Whether a place is written `self.at.x`, not `at.x`: Godot reads all of `at` first then (PurrLowerCtx._one_part)
+static func _of_self(e: Dictionary) -> bool:
+	while e.k in ["attr", "index", "paren"]:
+		e = e.e if e.k == "paren" else e.obj
+	return e.k == "name" and e.id == "self"
+
+
 func _assign(s: Dictionary) -> void:
 	var since := _trail.size()
 	var v := _rw(s.value)
@@ -1256,7 +1263,7 @@ func _assign(s: Dictionary) -> void:
 		_twice.stepping = ""
 		if PurrLower.by_reference(t.t):
 			_moved(t.path, s.line)   # (`slot.tags = []`: what named the old one)
-		_out.append(s.merged({"target": t.n, "value": v.n}, true))
+		_out.append(s.merged({"target": t.n, "value": v.n}.merged({"of_self": true} if _of_self(s.target) else {}), true))
 		return
 	var element: bool = t.path.ends_with("]")
 	if (v.cat == "null" or v.none) and types.has(t.t) and not element:
@@ -1958,7 +1965,10 @@ func _attr(e: Dictionary) -> Dictionary:
 		return r
 	if _scripts.has(o.t):
 		return _field(e.merged({"obj": o.n}, true), o.t, e.name)
-	return _r(e.merged({"obj": o.n}, true), "", "", o.path, o.via)
+	var part := _r(e.merged({"obj": o.n}, true), "", o.cat if o.cat in ["shared", "picked"] else "", o.path, o.via)   # (`low.at.x`, whose `low` may be a copy)
+	if o.has("said"):
+		part["said"] = o.said
+	return part
 
 
 func _index(e: Dictionary) -> Dictionary:
