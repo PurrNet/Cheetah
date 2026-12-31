@@ -420,7 +420,11 @@ class Rewriter {
 
     private mayBe(type: ts.Type, field: string, flag: ts.TypeFlags): boolean {
         const symbol = type.getProperty(field), of = symbol && this.checker.getTypeOfSymbol(symbol);
-        return !!of && (flag === ts.TypeFlags.Undefined && !!(symbol.flags & ts.SymbolFlags.Optional) || (of.isUnion() ? of.types : [of]).some(t => !!(t.flags & (flag | ts.TypeFlags.Any))));
+        return !!of && (flag === ts.TypeFlags.Undefined && !!(symbol.flags & ts.SymbolFlags.Optional) || this.isMaybe(of, flag));
+    }
+
+    private isMaybe(type: ts.Type, flag: ts.TypeFlags): boolean {
+        return (type.isUnion() ? type.types : [type]).some(t => !!(t.flags & (flag | ts.TypeFlags.Any)));
     }
 
     /** Every name in `pattern` with what it's read as, where what it takes apart is `from`. */
@@ -430,7 +434,7 @@ class Rewriter {
             if (ts.isOmittedExpression(e)) return [];
             const got = list ? null : this.members.of(type.getProperty(nameOf(e)), type);
             if (got) this.gives(got, e);
-            const as = [...from, ...this.put(list ? `[${i}]` : `.${nameOf(e)}${got ? this.members.read(got) : ""}`, e)];
+            const as = [...from, ...this.put(list ? `[${i}]` : `.${got && this.fieldAt(e, got) || `${nameOf(e)}${got ? this.members.read(got) : ""}`}`, e)];
             if (!ts.isIdentifier(e.name)) return this.parts(e.name, as);
             return [{ name: e.name, as: e.initializer && (list || this.mayBe(type, nameOf(e), ts.TypeFlags.Undefined)) ? this.or(as, e.initializer) : as }];
         });
@@ -455,7 +459,7 @@ class Rewriter {
     private declared(d: ts.VariableDeclaration): Piece[] {
         const pattern = d.name as ts.BindingPattern, from = d.initializer!, open = this.ends(pattern.getStart(this.file), from.getStart(this.file)), whole = this.wholeOf(pattern);
         if (whole) return [...open, ...this.list(pattern.elements.map((e, i) => ({ name: (e as ts.BindingElement).name as ts.Identifier, as: this.bare(whole[i]!) }))), ...this.ends(from.getStart(this.file), from.end)];
-        if (!runsIn(pattern) && !d.type && (this.stays(from) && this.isCalm(pattern) || pattern.elements.length === 1 && ts.isObjectBindingPattern(pattern))) return [...open, ...this.list(this.parts(pattern, this.held(from)))];
+        if (!runsIn(pattern) && !d.type && (this.stays(from) && this.isCalm(pattern) || namesIn(pattern).length === 1 && ts.isObjectBindingPattern(pattern))) return [...open, ...this.list(this.parts(pattern, this.held(from)))];
         const name = this.name(from), rest = this.list(this.parts(pattern, this.put(name, from)));
         return [...open, ...this.put(name + (d.type ? `: ${flat(d.type.getText(this.file))}` : "") + " = ", d), ...this.bare(from), ...this.put(rest.length ? ", " : "", d), ...rest];
     }
@@ -695,7 +699,12 @@ class Rewriter {
         if (set) return !!this.members.at(set);
         if (!ts.isPropertyAccessExpression(node)) return false;
         const of = this.members.at(node);
-        return !!of && (!of.get || !!of.unread || !!this.members.read(of)) && !isPlaceOf(node);
+        return !!of && (!of.get || !!of.unread || !!this.members.read(of) || !!this.fieldAt(node, of)) && !isPlaceOf(node);
+    }
+
+    /** The field that the match reads for the getter `of`. (`super.items` is no field) */
+    private fieldAt(at: ts.Node, of: Accessor): string | null {
+        return this.isMatchs(at) && !(ts.isPropertyAccessExpression(at) && at.expression.kind === ts.SyntaxKind.SuperKeyword) ? this.members.fieldOf(of) : null;
     }
 
     /** Whether a getter gives something here, which is said at `at` where it doesn't. */
@@ -726,7 +735,9 @@ class Rewriter {
             return this.put("true", node);
         }
         const read = node as ts.PropertyAccessExpression, of = this.members.at(read)!;
-        return this.gives(of, read.name) ? this.reads(read) : this.own(start, node.end);
+        if (!this.gives(of, read.name)) return this.own(start, node.end);
+        const field = this.fieldAt(read, of);
+        return field ? [...this.of(read.expression, start), ...this.own(read.expression.end, read.name.getStart(this.file)), ...this.put(field, read.name)] : this.reads(read);
     }
 
     /** `unit.hp()` for `unit.hp`, and what TypeScript knows it to be there where that is less than what the getter gives. */
@@ -972,12 +983,15 @@ class Rewriter {
         if (!ts.isBinaryExpression(e) || e.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return false;
         const { left, right } = e, place = (t: ts.Expression): boolean => ts.isIdentifier(t) || ts.isPropertyAccessExpression(t) || ts.isElementAccessExpression(t);
         if (ts.isArrayLiteralExpression(left)) {
-            return left.elements.length > 0 && left.elements.every(place) && (ts.isArrayLiteralExpression(right) ? right.elements.length >= left.elements.length && !right.elements.some(x => ts.isSpreadElement(x) || ts.isOmittedExpression(x))
-                : this.kindOf(right) === "list");
+            // ([this.n = 1] = list, where one it lacks is undefined and one that is null is no other)
+            const given = ts.isArrayLiteralExpression(right) ? right.elements : null, may = given ? null : this.typeOf(right).getNumberIndexType();
+            return left.elements.length > 0 && left.elements.every((to, i) => ts.isOmittedExpression(to) || place(settled(to).to) && (!settled(to).falls || !!given?.[i] && !this.isMaybe(this.checker.getTypeAtLocation(given[i]!), ts.TypeFlags.Undefined) || !!may && !this.isMaybe(may, ts.TypeFlags.Null)))
+                && (given ? given.length >= left.elements.length && !given.some(x => ts.isSpreadElement(x) || ts.isOmittedExpression(x)) : this.kindOf(right) === "list");
         }
-        const type = this.typeOf(right);
-        return ts.isObjectLiteralExpression(left) && left.properties.length > 0 && left.properties.every(p => ts.isPropertyAssignment(p) ? ts.isIdentifier(p.name) && place(p.initializer)
-            : ts.isShorthandPropertyAssignment(p) && (!p.objectAssignmentInitializer || !this.mayBe(type, p.name.text, ts.TypeFlags.Null)));
+        // (What may be null as well as undefined is null to the match, and `=` is for undefined alone)
+        const type = this.typeOf(right), falls = (name: string) => !this.mayBe(type, name, ts.TypeFlags.Null) || !this.mayBe(type, name, ts.TypeFlags.Undefined);
+        return ts.isObjectLiteralExpression(left) && left.properties.length > 0 && left.properties.every(p => ts.isPropertyAssignment(p) ? ts.isIdentifier(p.name) && place(settled(p.initializer).to) && (!settled(p.initializer).falls || falls(p.name.text))
+            : ts.isShorthandPropertyAssignment(p) && (!p.objectAssignmentInitializer || falls(p.name.text)));
     }
 
     /** Every value first, and then each in its place. */
@@ -992,14 +1006,18 @@ class Rewriter {
         if (ts.isArrayLiteralExpression(left) && ts.isArrayLiteralExpression(right)) {
             // (A literal is the same wherever it's written, and takes its place's type there)
             const values = right.elements.map(e => isLiteral(e) ? { as: this.bare(e), first: [] as Piece[] } : (name => ({ as: this.put(name, e), first: [...this.put(`const ${name} = `, e), ...this.bare(e), ...this.put("; ", e)] }))(this.name(e)));
-            return [...open, ...values.flatMap(v => v.first), ...left.elements.flatMap((to, i) => set(to, values[i]!.as)), ...close];
+            return [...open, ...values.flatMap(v => v.first), ...left.elements.flatMap((to, i) => ts.isOmittedExpression(to) ? [] : set(settled(to).to, values[i]!.as)), ...close];
         }
         const name = this.name(right), from = this.put(name, right);
-        const lines = ts.isArrayLiteralExpression(left) ? left.elements.flatMap((to, i) => set(to, [...from, ...this.put(`[${i}]`, to)]))
+        const lines = ts.isArrayLiteralExpression(left) ? left.elements.flatMap((e, i) => {
+                if (ts.isOmittedExpression(e)) return [];
+                const { to, falls } = settled(e), value = [...from, ...this.put(`[${i}]`, e)];
+                return set(to, falls ? this.or(value, falls) : value);
+            })
             : (left as ts.ObjectLiteralExpression).properties.flatMap(p => {
                 const field = (p.name as ts.Identifier).text, value = [...from, ...this.put(`.${field}`, p)];
-                if (ts.isPropertyAssignment(p)) return set(p.initializer, value);
-                const falls = (p as ts.ShorthandPropertyAssignment).objectAssignmentInitializer;
+                const { to, falls } = ts.isPropertyAssignment(p) ? settled(p.initializer) : { to: null, falls: (p as ts.ShorthandPropertyAssignment).objectAssignmentInitializer };
+                if (to) return set(to, falls && this.mayBe(type, field, ts.TypeFlags.Undefined) ? this.or(value, falls) : value);
                 return [...this.own(p.name!.getStart(this.file), p.name!.end), ...this.put(" = ", p), ...falls && this.mayBe(type, field, ts.TypeFlags.Undefined) ? this.or(value, falls) : value, ...this.put("; ", p)];
             });
         return [...open, ...this.put(`const ${name} = `, right), ...this.bare(right), ...this.put("; ", right), ...lines, ...close];
@@ -1009,6 +1027,11 @@ class Rewriter {
 function bare(e: ts.Expression): ts.Expression {
     while (ts.isParenthesizedExpression(e)) e = e.expression;
     return e;
+}
+
+/** `this.n = 1` in a pattern that sets: where it goes, and what that is for undefined. */
+function settled(e: ts.Expression): { readonly to: ts.Expression; readonly falls?: ts.Expression } {
+    return ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.EqualsToken ? { to: e.left, falls: e.right } : { to: e };
 }
 
 function isEither(kind: ts.SyntaxKind): boolean {

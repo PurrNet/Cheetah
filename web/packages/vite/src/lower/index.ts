@@ -1030,7 +1030,7 @@ class Writer {
             },
             usePicked: picked => {
                 called?.push(...picked.cases.map(c => c.variant));
-                const key = `${picked.method.purr}|${picked.cases.map(c => `${c.variant.purr}:${c.kinds.join(",")}`).join("|")}`;
+                const key = `${picked.method.purr}|${picked.cases.map(c => `${c.variant.purr}:${c.kinds.join(",")}`).join("|")}|${picked.fields.join(",")}`;
                 let known = this.picking.get(key);
                 if (!known) {
                     this.picking.set(key, known = { key: this.classes.functions.of(`${picked.method.purr}_any`, `any ${key}`), picked }); // (Another set of classes, or a method of theirs, may have the name)
@@ -1159,7 +1159,7 @@ class Writer {
     /** A call of a family's method: the body of the class the value is of, and none for null. */
     private pickedFunction({ key, picked }: Picking): void {
         this.written.add(key);
-        const { struct, method, changes, cases } = picked, { tag } = struct.family!, out = this.out, origin = method.node.name;
+        const { struct, method, changes, cases, fields } = picked, { tag } = struct.family!, out = this.out, origin = method.node.name;
         for (const c of cases) if (!this.written.has(c.variant.key)) this.pending.push(c.variant);
         const params = method.params.map(p => ({ type: purrType(handedType(p)), name: purrLocal(p.name, this.classes.all) }));
         const gives = method.returns.k !== "void";
@@ -1168,12 +1168,14 @@ class Writer {
         out.name(key, `${method.owner.name}.${method.name}`, origin);
         out.line(0, `${purrType(method.returns)} ${key}(${[`${changes ? "mut " : ""}${struct.name} purrMe`, ...params.map(p => `${p.type} ${p.name}`)].join(", ")})`, origin);
         out.line(0, "{", null);
+        const isOf = (kinds: readonly number[]) => kinds.map(k => `purrMe.${tag} == ${k}`).join(" || ");
         cases.forEach((c, i) => {
-            const body = c.variant.method, tests = c.kinds.map(k => `purrMe.${tag} == ${k}`).join(" || ");
+            const body = c.variant.method, tests = isOf(c.kinds);
             // (One with more than this has takes none of what the call can't give it: its own parameters may be left out)
             const call = `${c.variant.purr}(${["purrMe", ...body.params.map((p, at) => params[at]?.name ?? zeroOf(handedType(p)))].join(", ")})`;
             out.line(1, `${i && !gives ? "else " : ""}if (${tests}) ${gives ? "return " : body.returns.k === "void" ? "" : "_ = "}${call};`, body.node.name);
         });
+        if (fields.length) out.line(1, `if (${isOf(fields)}) return purrMe.${method.name};`, origin);
         if (gives) out.line(1, `return ${zeroOf(method.returns)};`, origin);
         out.line(0, "}", null);
     }

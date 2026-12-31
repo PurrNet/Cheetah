@@ -273,6 +273,8 @@ export class Boat extends Simulated {
 ```
 
 - The match keeps fields. A getter is worked out each time it's read, so `@onChanged` watches the field it reads.
+- One that only gives a field's list, `Map` or object is that field: with `get items() { return this.#items; }`,
+  `this.items.push(3)` changes `#items`.
 - The page reads a getter as it reads a field: `boat.sinking`. One that changes the match, or uses what only the match has,
   is refused there (`PTS0007`, or `PWB0015` as it runs), and so is setting one: the page [sends a command](commands.md).
 - Set one on a line of its own: `a = boat.hull = 5` is refused (`PTS0002`).
