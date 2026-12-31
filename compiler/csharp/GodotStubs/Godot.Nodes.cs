@@ -43,12 +43,18 @@ namespace Godot
     public sealed class RpcAttribute : Attribute
     {
         public RpcAttribute(MultiplayerApi.RpcMode mode = MultiplayerApi.RpcMode.Authority) { }
+        public bool CallLocal { get; set; }
     }
 
     public class MultiplayerApi
     {
         public enum RpcMode { Disabled = 0, AnyPeer = 1, Authority = 2 }
+        public MultiplayerPeer MultiplayerPeer { get; set; }
+        public int GetRemoteSenderId() => 0;
+        public bool IsServer() => true;
     }
+
+    public class MultiplayerPeer : RefCounted { }
 
     public sealed class StringName
     {
@@ -424,6 +430,9 @@ namespace Godot
         public void QueueFree() { }
         public void SetMultiplayerAuthority(int id, bool recursive = true) { }
         public int GetMultiplayerAuthority() => 1;
+        public MultiplayerApi Multiplayer => null;
+        public Error Rpc(StringName method, params Variant[] args) => Error.Ok;
+        public Error RpcId(long peerId, StringName method, params Variant[] args) => Error.Ok;
         public bool IsMultiplayerAuthority() => true;
     }
 

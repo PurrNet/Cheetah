@@ -332,6 +332,7 @@ public partial class Runner : SimulatedCharacterBody3D
 | `@rpc` that asks the server | A [command](commands.md) |
 | `@rpc` that tells everyone | Nothing. Change the field, and show it from `_process` or an [event](events.md) |
 | `ENetMultiplayerPeer`, `multiplayer.peer_connected` | `Session.open()`, `Session.join(code)` and `Simulated.player_joined` ([Network](network.md)) |
+| A chat, a lobby or a menu with `@rpc` | Stays, with a [`SessionMultiplayerPeer`](godot-multiplayer.md) |
 :::
 
 :::godot-csharp
@@ -367,4 +368,5 @@ public partial class Runner : SimulatedCharacterBody3D
 | `[Rpc]` that asks the server | A [command](commands.md) |
 | `[Rpc]` that tells everyone | Nothing. Change the field, and show it from `_Process` or an [event](events.md) |
 | `ENetMultiplayerPeer` | [Network](network.md) |
+| A chat, a lobby or a menu with `[Rpc]` | Stays, with a [`SessionMultiplayerPeer`](godot-multiplayer.md) |
 :::

@@ -36,6 +36,8 @@ var relay := []             # relay mode: [node, relay_local.mjs, relay.mjs, por
 var relay_pid := -1
 var relay_up := false       # it took a connection
 var probe: StreamPeerTCP
+var first: SessionMultiplayerPeer
+var game := preload("res://tests/peer_game.gd").new()   # Godot's own @rpc beside the match (SessionMultiplayerPeer)
 
 
 func _initialize() -> void:
@@ -62,6 +64,12 @@ func _initialize() -> void:
 	Session.player_left.connect(func(p: int) -> void: told.append("left %d of %d" % [p, Session.players.size()]))
 	Session.room_changed.connect(func(room: String) -> void: told.append("room " + room))
 	Session.subscribe(NetPacket, func(sender: int, packet: NetPacket) -> void: Session.send_packet(packet, sender))
+	game.name = "PeerGame"
+	root.add_child(game)
+	set_multiplayer(SceneMultiplayer.new(), ^"/root/PeerGame/Spawns")
+	first = SessionMultiplayerPeer.new()   # The newer one takes its place, though it's still in use
+	get_multiplayer(^"/root/PeerGame/Spawns").multiplayer_peer = first
+	get_multiplayer().multiplayer_peer = SessionMultiplayerPeer.new()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(RESULT))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(READY))
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
@@ -176,6 +184,8 @@ func _check(runner: PurrRunner, r: Dictionary) -> bool:
 		var should := ["room " + str(runner.status.get("room", "")), "joined %d of 2" % left[0], "left %d of 1" % left[0]]
 		if told != should:
 			failures.append("host: Session's events said %s, and should have said %s" % [told, should])
+	if not left.is_empty() and (not game.multiplayer.is_server() or game.events != ["peer %d" % left[0], "peer %d gone" % left[0]] or not [left[0], "hello"] in game.heard):
+		failures.append("host: beside the match, Godot's multiplayer said %s, and its RPCs %s" % [game.events, game.heard])
 	if bodies[0] != 2:
 		failures.append("host: the match has %d bodies, and two players are in it" % bodies[0])
 	if bodies[1] != 1:
