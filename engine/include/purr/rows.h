@@ -116,7 +116,7 @@ static inline uint32_t purr_rows_count(const purr_rows *rows)
 
 // What an entity is to the game's developer: the game's own components of its archetype ("Crate, Health"), without the
 // packages' and Transform. "" where it has none, and in a build with its names stripped. Generated with every program
-// that has a system written in C, for what a package says of an entity (purr_debug_error_once).
+// that has a system written in C or a parent, for what a package or a SetParent says of an entity (purr_debug_error_once).
 const char *purr_archetype_words(uint32_t archetype);
 
 static inline const char *purr_entity_words(const purr_entities *entities, const purr_entity e)
