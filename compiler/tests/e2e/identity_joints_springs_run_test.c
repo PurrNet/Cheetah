@@ -17,7 +17,7 @@
 enum { TICKS = 100 };
 
 // The hash of the 100 ticks, one after another: including the pending body marker before attachment
-#define JOINTS_SPRINGS_HASH 0x4b2cdc2cb2f23f92ull
+#define JOINTS_SPRINGS_HASH 0x942c3f5e9e3fb9c9ull
 
 static bool same(const char *what, const int v, const int x)
 {

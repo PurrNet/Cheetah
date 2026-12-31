@@ -398,6 +398,13 @@ void b3MeasureJoint( b3World* world, b3JointSim* sim, const b3JointMeasures* mea
 
 void b3DrawJoint( b3DebugDraw* draw, b3World* world, b3Joint* joint );
 
+// Purr: whether neither of a joint's bodies can turn: what turns them, added up, is 0. Its determinant may round to that for a
+// thin pole too, or to less, in some steps, in which the joint let go of it
+static inline bool b3CantTurn( b3Matrix3 invInertiaSum )
+{
+	return invInertiaSum.cx.x + invInertiaSum.cy.y + invInertiaSum.cz.z <= 0.0f;
+}
+
 b3Vec3 b3GetDistanceJointForce( b3World* world, b3JointSim* base );
 b3Vec3 b3GetMotorJointForce( b3World* world, b3JointSim* base );
 b3Vec3 b3GetPrismaticJointForce( b3World* world, b3JointSim* base );

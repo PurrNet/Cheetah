@@ -239,6 +239,8 @@ Invalid settings on an enabled joint also destroy the joint entity. Scalars and 
 
 Once the force is longer than `breakForce` newtons, or the torque than `breakTorque` newton meters, the joint breaks: its `b` is sent **`JointBroke`**, and its entity is destroyed at the end of the tick, so the handler still finds it. The step it broke in held; the next holds nothing. A joint isn't tested in the first 5 steps (`SETTLE_STEPS`) of the joint the world made for it, while Box3D's joint settles from where it started. A limit that isn't a number never breaks the joint, and one below zero breaks it as soon as it's tested. Both are the largest float unless set, so `Measured { }` measures a joint and never breaks it.
 
+What the joint's motor, spring and `JointDrive` give counts as what it holds. `own = true` makes it `b`'s own, as Unity has a joint on the object it holds: what a hinge's, a slider's and a ball's give isn't counted then, so none of those breaks it, and `b` alone is sent `JointBroke`.
+
 ```csharp
 Spawn(Joint { a = ceiling, b = lamp, anchorB = float3(0, 0.5, 0) }, WeldJoint, Measured { breakForce = 50 });
 

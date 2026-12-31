@@ -259,22 +259,12 @@ b3Vec3 b3GetSphericalJointForce( b3World* world, b3JointSim* base )
 
 b3Vec3 b3GetSphericalJointTorque( b3World* world, b3JointSim* base )
 {
-	b3WorldTransform xfA = b3GetBodyTransform( world, base->bodyIdA );
-	b3WorldTransform xfB = b3GetBodyTransform( world, base->bodyIdB );
-	b3Quat qA = b3MulQuat( xfA.q, base->localFrameA.q );
-	b3Quat qB = b3MulQuat( xfB.q, base->localFrameB.q );
-
-	// Cone axis is the z-axis of body A.
-	b3Vec3 coneAxis = b3RotateVector( qA, b3Vec3_axisZ );
-	b3Vec3 twistAxis = b3RotateVector( qB, b3Vec3_axisZ );
-	b3Vec3 swingAxis = b3Normalize( b3Cross( coneAxis, twistAxis ) );
-
+	// Purr: as the solver gives it (see ../CHANGES.md, What a joint says it holds)
 	b3SphericalJoint* joint = &base->sphericalJoint;
 	b3Vec3 impulse = b3Add( joint->springImpulse, joint->motorImpulse );
-	impulse = b3MulAdd( impulse, joint->lowerTwistImpulse - joint->upperTwistImpulse, twistAxis );
-	impulse = b3MulAdd( impulse, joint->swingImpulse, swingAxis );
-	b3Vec3 torque = b3MulSV( world->inv_h, impulse );
-	return torque;
+	impulse = b3MulSub( impulse, joint->swingImpulse, joint->swingAxis );
+	impulse = b3MulAdd( impulse, joint->lowerTwistImpulse - joint->upperTwistImpulse, joint->twistJacobian );
+	return b3MulSV( world->inv_h, impulse );
 }
 
 // Point-to-point constraint
@@ -316,7 +306,7 @@ void b3PrepareSphericalJoint( b3JointSim* base, b3StepContext* context )
 	base->invIB = bodySimB->invInertiaWorld;
 
 	b3Matrix3 invInertiaSum = b3AddMM( base->invIA, base->invIB );
-	base->fixedRotation = b3Det( invInertiaSum ) < 1000.0f * FLT_MIN;
+	base->fixedRotation = b3CantTurn( invInertiaSum );
 
 	b3SphericalJoint* joint = &base->sphericalJoint;
 	joint->indexA = bodyA->setIndex == b3_awakeSet ? localIndexA : B3_NULL_INDEX;
@@ -373,6 +363,15 @@ void b3PrepareSphericalJoint( b3JointSim* base, b3StepContext* context )
 	if ( context->enableWarmStarting == false )
 	{
 		joint->linearImpulse = b3Vec3_zero;
+		joint->motorImpulse = b3Vec3_zero;
+		joint->springImpulse = b3Vec3_zero;
+		joint->swingImpulse = 0.0f;
+		joint->lowerTwistImpulse = 0.0f;
+		joint->upperTwistImpulse = 0.0f;
+	}
+	// Purr: no torque on bodies that can't turn (see ../CHANGES.md, Joints past half a turn, or that can't turn)
+	else if ( base->fixedRotation )
+	{
 		joint->motorImpulse = b3Vec3_zero;
 		joint->springImpulse = b3Vec3_zero;
 		joint->swingImpulse = 0.0f;

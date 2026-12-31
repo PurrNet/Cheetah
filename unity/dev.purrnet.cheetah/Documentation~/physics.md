@@ -505,7 +505,9 @@ both's), and **Configured In World Space** (the targets stay in the joint's axes
 does nothing, as in Unity. In code, a drive or target is set whole, in a statement of its own.
 
 **A joint breaks** when its force exceeds **Break Force** (newtons) or its torque exceeds **Break Torque**
-(newton metres). The first five steps that solve a new joint let it settle before either limit applies.
+(newton metres). The first five steps that solve a new joint let it settle before either limit applies. What a motor, a
+hinge's spring or a drive gives doesn't count, as in Unity: a limit and a locked axis break a joint, and so does the spring
+of a `PurrSpringJoint`.
 The joint's object hears `Events.JointBroke` (above). `j.force` is the force averaged over the whole physics step and `j.force.magnitude` its
 length, what Unity hands `OnJointBreak`, whichever limit broke it; `j.torque` is the torque, `j.joint` the joint that
 broke and `j.other` the object it joined this one to. Unity's own `OnJointBreak(float breakForce)` marked
