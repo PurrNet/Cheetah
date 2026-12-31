@@ -178,7 +178,18 @@ namespace PurrNet.Cheetah.CSharp
         static readonly Dictionary<string, string> Physics2DSettings = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["gravity"] = "gravity", ["bounceThreshold"] = "bounceSpeed",
+            ["maxRotationSpeed"] = "engineTurnLimit", // Degrees a step, as Unity has it (set: Turn2DAssignment)
         };
+
+        // `Physics2D.maxRotationSpeed = value`, `*= 2`: Unity keeps it from 0.0001 up. Null for any other assignment
+        string Turn2DAssignment(AssignmentExpressionSyntax a)
+        {
+            if (code == null || !(model.GetSymbolInfo(Strip(a.Left)).Symbol is IPropertySymbol { Name: "maxRotationSpeed" } property) || !IsUnityPhysics2D(property.ContainingType)
+                || !a.IsKind(SyntaxKind.SimpleAssignmentExpression) && CompoundOperator(a) == null)
+                return null;
+            string limit = code.Physics2DName + ".engineTurnLimit", value = Expression(a.Right);
+            return limit + " = Math.Max(0.0001, " + (CompoundOperator(a) is string worked ? limit + " " + worked + " (" + value + ")" : value) + ")";
+        }
 
         const string Unitys2DSolver = "isn't supported in simulated physics. Remove this line.";
         const string Projects2DQueries = "isn't supported in simulated code.";
@@ -204,7 +215,6 @@ namespace PurrNet.Cheetah.CSharp
             ["Physics2D.defaultContactOffset"] = Unitys2DSolver,
             ["Physics2D.maxAngularCorrection"] = Unitys2DSolver,
             ["Physics2D.maxLinearCorrection"] = Unitys2DSolver,
-            ["Physics2D.maxRotationSpeed"] = Unitys2DSolver,
             ["Physics2D.maxTranslationSpeed"] = Unitys2DSolver,
             ["Physics2D.positionIterations"] = Unitys2DSolver,
             ["Physics2D.velocityIterations"] = Unitys2DSolver,

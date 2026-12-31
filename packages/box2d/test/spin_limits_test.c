@@ -16,7 +16,8 @@ enum { RATE = 50 };
 #define PI 3.14159265f
 #define EIGHTH (0.25f * PI * RATE)
 
-static bool spins_right(const purr_world *w, const float limit, const bool first)
+// `limit` in degrees a step
+static bool spins_right(const purr_world *w, const float limit)
 {
     bool right = true;
     int seen = 0;
@@ -26,12 +27,12 @@ static bool spins_right(const purr_world *w, const float limit, const bool first
         seen++;
         const Spun spun = purr_get_Spun(w, e);
         const Box2D_Body body = purr_get_Box2D_Body(w, e);
-        const float most = limit >= 0 ? fminf(limit, 2 * EIGHTH) : EIGHTH, want = fminf(spun.told, most);
+        const float most = limit >= 0 ? fminf(limit / 45, 2) * EIGHTH : EIGHTH, want = fminf(spun.told, most);
         float by = body.angle - spun.before;
         if (by < 0) by += 2 * PI;
         // Each of its four substeps turns it by the arc whose tangent it would go: 5% less of a quarter
         const float turns = 4 * atanf(want / (4 * RATE)) * RATE;
-        if (fabsf(body.spin - want) < 0.001f * want + 0.0001f && (first || fabsf(by * RATE - turns) < 0.001f * turns + 0.01f)) continue;
+        if (fabsf(body.spin - want) < 0.001f * want + 0.0001f && fabsf(by * RATE - turns) < 0.001f * turns + 0.01f) continue;
         printf("    limit %g, told %g: it spins at %g and turned by %g a second, not %g and %g\n", (double)limit, (double)spun.told, (double)body.spin, (double)by * RATE,
                (double)want, (double)turns);
         right = false;
@@ -42,13 +43,13 @@ static bool spins_right(const purr_world *w, const float limit, const bool first
 PURR_TEST(box2d_a_body_spins_no_faster_than_it_may)
 {
     static purr_world w;
-    static const float limits[] = {-1, 7, 0, 50, 314.16f, 100000, NAN};
+    static const float limits[] = {-1, 10, 0, 45, 60, 360, 100000, NAN};
     for (size_t i = 0; i < sizeof limits / sizeof *limits; i++) {
         purr_world_init(&w, 1.0f / RATE);
-        w.Box2D_Physics.engineSpinLimit = limits[i];
+        w.Box2D_Physics.engineTurnLimit = limits[i];
         for (int tick = 0; tick < 5; tick++) {
             purr_world_tick(&w);
-            PURR_CHECK(spins_right(&w, limits[i], false));
+            PURR_CHECK(spins_right(&w, limits[i]));
         }
         purr_world_free(&w);
     }
@@ -60,26 +61,26 @@ PURR_TEST(box2d_a_limit_written_as_it_plays_is_rolled_back)
     static purr_world w, kept, other;
     purr_world_init(&w, 1.0f / RATE);
     for (int tick = 0; tick < 5; tick++) purr_world_tick(&w);
-    PURR_CHECK(spins_right(&w, -1, false));
+    PURR_CHECK(spins_right(&w, -1));
     purr_world_copy(&kept, &w);
-    w.Box2D_Physics.engineSpinLimit = 4;
+    w.Box2D_Physics.engineTurnLimit = 4;
     uint64_t went[5];
     for (int tick = 0; tick < 5; tick++) {
         purr_world_tick(&w);
-        PURR_CHECK(spins_right(&w, 4, false));
+        PURR_CHECK(spins_right(&w, 4));
         went[tick] = purr_world_hash(&w);
     }
     for (int run = 0; run < 2; run++) {
         purr_world_copy(&w, &kept);
         purr_world_copy(&other, &kept);
-        w.Box2D_Physics.engineSpinLimit = 4;
+        w.Box2D_Physics.engineTurnLimit = 4;
         for (int tick = 0; tick < 5; tick++) {
             if (run) b2t_forget();
             purr_world_tick(&other);
             purr_world_tick(&w);
             PURR_CHECK(purr_world_hash(&w) == went[tick]);
         }
-        PURR_CHECK(spins_right(&other, -1, false));
+        PURR_CHECK(spins_right(&other, -1));
     }
     purr_world_free(&w);
     purr_world_free(&kept);
@@ -92,7 +93,7 @@ PURR_TEST(box2d_a_limit_a_body_never_reaches_changes_nothing)
     static purr_world none, high;
     purr_world_init(&none, 1.0f / RATE);
     purr_world_init(&high, 1.0f / RATE);
-    high.Box2D_Physics.engineSpinLimit = 314.16f;
+    high.Box2D_Physics.engineTurnLimit = 360;
     int seen = 0;
     for (int tick = 0; tick < 200; tick++) {
         purr_world_tick(&none);

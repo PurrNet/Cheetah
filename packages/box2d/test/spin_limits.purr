@@ -33,5 +33,5 @@ system Look(mut Spun spun, Body body)
 [Before(PhysicsStages.Step)]
 system Known(mut Physics physics, Time time)
 {
-    if (time.tick < 0) physics.engineSpinLimit = 0;
+    if (time.tick < 0) physics.engineTurnLimit = 0;
 }

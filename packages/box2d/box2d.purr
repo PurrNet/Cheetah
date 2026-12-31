@@ -349,10 +349,10 @@ singleton Physics
     [Native] Map<Entity, PiecesKey> piecesKept;
     [Native] Map<Entity, PiecesMade> piecesMade;
 #endif
-#if PACKAGE_NAMED_engineSpinLimit
-    // The fastest a body spins, in radians a second, as the engine's project has it: a quarter of a turn a step at most, and an
-    // eighth of one where negative
-    float engineSpinLimit = -1;
+#if PACKAGE_NAMED_engineTurnLimit // Only in a game that has one, which only an engine's bake writes
+    // How far a body turns in a step at most, in degrees, as Unity's Max Rotation Speed is: more than 90 counts as that, and where
+    // it's negative it's Box2D's own 45
+    float engineTurnLimit = -1;
 #endif
 
     // A prepared, read-only scene: opted-in bodies at the presented time,
@@ -2447,14 +2447,13 @@ system DropParts(World world)
 // The step, and Box2D's state after it into the match. It isn't named Step,
 // so that a game's [Before(Step)] is an error and not a place in the middle of
 // these, after what code wrote has gone to Box2D: the stage is what to name.
-// The fastest a body spins in the step, and -1 for as fast as any may
-float SpinLimit(Physics physics)
+// The fastest a body spins in the step, in radians a second, and -1 for as fast as Box2D has it
+float SpinLimit(Physics physics, float dt)
 {
-#if PACKAGE_NAMED_engineSpinLimit
-    return physics.engineSpinLimit;
-#else
-    return -1;
+#if PACKAGE_NAMED_engineTurnLimit
+    if (physics.engineTurnLimit >= 0 && dt > 0) return Math.Radians(physics.engineTurnLimit) / dt;
 #endif
+    return -1;
 }
 
 [Stage(PhysicsStages.Step, 20)]
@@ -2462,7 +2461,7 @@ system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
                            physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampFirst,
-                           SpinLimit(physics));
+                           SpinLimit(physics, time.dt));
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;

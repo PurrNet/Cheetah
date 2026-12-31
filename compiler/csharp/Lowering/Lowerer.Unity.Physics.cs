@@ -92,7 +92,7 @@ namespace PurrNet.Cheetah.CSharp
         // ...the rest that lower...
         static readonly HashSet<string> RigidbodyMapped = new HashSet<string>(StringComparer.Ordinal)
         {
-            "isKinematic", "useGravity", "collisionDetectionMode", "mass", "centerOfMass", "constraints", "freezeRotation",
+            "isKinematic", "useGravity", "collisionDetectionMode", "mass", "centerOfMass", "constraints", "freezeRotation", "maxAngularVelocity",
             "AddForce", "AddRelativeForce", "AddTorque", "AddRelativeTorque", "Sleep", "WakeUp", "IsSleeping", "ResetCenterOfMass",
             "MovePosition", "MoveRotation", "Move",
             "AddForceAtPosition", "AddExplosionForce", "GetPointVelocity", "GetRelativePointVelocity", "ClosestPointOnBounds", "worldCenterOfMass",
@@ -111,7 +111,8 @@ namespace PurrNet.Cheetah.CSharp
             ["includeLayers"] = OneCollidersLayers,
             ["excludeLayers"] = OneCollidersLayers,
             ["interpolation"] = "isn't needed. Simulated objects are always interpolated, so remove this line.",
-            ["maxLinearVelocity"] = NoSpeedLimit, ["maxAngularVelocity"] = NoSpeedLimit, ["SetMaxAngularVelocity"] = NoSpeedLimit,
+            ["maxLinearVelocity"] = NoSpeedLimit,
+            ["SetMaxAngularVelocity"] = "is an old name in Unity. Set `rb.maxAngularVelocity` instead.",
             ["maxDepenetrationVelocity"] = "isn't supported in simulated physics. Remove this line.",
             ["sleepThreshold"] = "isn't supported in simulated physics. Call `rb.Sleep()` to put the body to sleep.",
             ["solverIterations"] = "isn't supported in simulated physics. Remove this line.",
@@ -175,6 +176,8 @@ namespace PurrNet.Cheetah.CSharp
                     return RigidbodyCenterRead(body, false);
                 case "worldCenterOfMass":
                     return RigidbodyCenterRead(body, true);
+                case "maxAngularVelocity":
+                    return SpinLimitRead(body);
                 case "collisionDetectionMode":
                     return RigidbodyRefusal(m, name, "can't be read in simulated code. Keep the mode you set in a field and read that.");
             }
@@ -198,16 +201,18 @@ namespace PurrNet.Cheetah.CSharp
             string body = RigidbodyOn(m.Expression, m, true);
             if (body == null)
                 return "default";
-            // `rb.mass *= 2`: the mass worked out of the body's, and kept as Unity keeps one it is given
-            bool massWorked = property.Name == "mass" && CompoundOperator(a) != null;
-            if (!a.IsKind(SyntaxKind.SimpleAssignmentExpression) && !massWorked)
+            // `rb.mass *= 2`: the mass worked out of the body's, and kept as Unity keeps one it is given. So its top spin
+            bool worked = (property.Name == "mass" || property.Name == "maxAngularVelocity") && CompoundOperator(a) != null;
+            if (!a.IsKind(SyntaxKind.SimpleAssignmentExpression) && !worked)
                 return RefuseAt(a, "PCS0533", $"Set all of `{m}` at once: `{m} = ...;`");
             if (!IsStatementOfItsOwn(a))
                 return RefuseAt(a, "PCS0533", $"Set `{m}` in its own statement: `{m} = ...;`");
             switch (property.Name)
             {
                 case "mass":
-                    return body + ".mass = " + UnityMass() + "(" + body + ".mass, " + (massWorked ? body + ".mass " + CompoundOperator(a) + " (" + Expression(a.Right) + ")" : Expression(a.Right)) + ")";
+                    return body + ".mass = " + UnityMass() + "(" + body + ".mass, " + (worked ? body + ".mass " + CompoundOperator(a) + " (" + Expression(a.Right) + ")" : Expression(a.Right)) + ")";
+                case "maxAngularVelocity":
+                    return body + ".engineOwnSpinLimit = " + SpinLimitGiven(a, worked ? SpinLimitRead(body) : null);
                 case "centerOfMass":
                     return UnityCenterOfMass() + "(" + body + ", " + Expression(a.Right) + ")";
                 case "isKinematic":
@@ -225,6 +230,21 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             return null;
+        }
+
+        // How fast a body may spin, read: its own limit, or else the world's (Box3D.Physics.SpinLimitOf)
+        string SpinLimitRead(string body) => code == null ? "default" : code.PhysicsName + ".SpinLimitOf(" + body + ")";
+
+        // ...and what `a` sets one to, worked out of what it `was` for `*=` and the like. Unity takes a negative one as if it had no
+        // sign, and the package as none said
+        string SpinLimitGiven(AssignmentExpressionSyntax a, string was)
+        {
+            string value = Expression(a.Right);
+            if (was != null)
+                return "Math.Abs(" + was + " " + CompoundOperator(a) + " (" + value + "))";
+            var constant = model.GetConstantValue(a.Right);
+            return constant.HasValue && constant.Value is IConvertible number && !(number is string) && number.ToDouble(System.Globalization.CultureInfo.InvariantCulture) >= 0
+                ? value : "Math.Abs(" + value + ")";
         }
 
         // `+`, `-`, `*` or `/` of `x += y` and the rest; null for any other assignment
