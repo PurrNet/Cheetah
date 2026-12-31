@@ -19,6 +19,8 @@ public:
 	virtual void Hit(int32 By) = 0;
 	virtual bool IsDown() const { return Health() <= 0; }
 	virtual void Finish() { Hit(Health()); UE_LOG(LogTemp, Display, TEXT("left with %d"), Health()); }
+	virtual void Heal() { Hit(Taken(-1)); } // What Hit is given is worked out where a class has no Hit too
+	virtual int32 Taken(int32 By) { return By; }
 	UFUNCTION(BlueprintNativeEvent) void Rest(int32 By);
 };
 
@@ -30,6 +32,7 @@ class ABP_Soldier_C : public ASimulatedActor, public IHurt
 public:
 	UPROPERTY() int32 Rested;
 	virtual void Rest_Implementation(int32 By) override { Rested = (Rested + By); }
+	virtual int32 Taken(int32 By) override { Rested += 10; return By; }
 };
 
 UCLASS(Abstract)
@@ -82,6 +85,7 @@ public:
 				UE_LOG(LogTemp, Display, TEXT("%d, %s"), It->Health(), It->IsDown() ? TEXT("down") : TEXT("up"));
 				It->Finish();
 				IHurt::Execute_Rest(One, 2);
+				It->Heal();
 			}
 			if (const ABP_Soldier_C* Soldier = Cast<ABP_Soldier_C>(One)) UE_LOG(LogTemp, Display, TEXT("rested %d"), Soldier->Rested);
 		}

@@ -382,7 +382,7 @@ static void check_hashes(baker *b, const bake_controller *c, const str *names, c
         const int hash = bake_name_hash(names[i], c->folds);
         for (int k = 0; k < i; k++) {
             if (bake_name_hash(names[k], c->folds) != hash || bake_name_is(names[k], names[i], c->folds)) continue;
-            diag_error(bake_place(b, c->is), "the %s \"" STR_FMT "\" and \"" STR_FMT "\" of " STR_FMT " have the same hash, "
+            diag_error_rule(bake_place(b, c->is), "the %s \"" STR_FMT "\" and \"" STR_FMT "\" of " STR_FMT " have the same hash, "
                        "which the code finds them by. Rename one of them", what, STR_ARG(names[k]), STR_ARG(names[i]), STR_ARG(c->called));
             b->failed = true;
         }
@@ -1101,7 +1101,7 @@ static bool plays_as(const player *p, const str of)
 static void say_lack(animators *a, const graph_json *is, const str of, const sb *problem, const sb *fix, const char *which)
 {
     baker *b = a->b;
-    diag_error(bake_place(b, is), "%s" STR_FMT " %s (%s). %s.", host_animators[b->host].code,
+    diag_error_rule(bake_place(b, is), "%s" STR_FMT " %s (%s). %s.", host_animators[b->host].code,
                STR_ARG(of.len ? of : str_from("the code")), problem->data, which, fix->data);
     b->failed = true;
 }
@@ -1155,7 +1155,7 @@ static void say_event(void *user, const bake_clip *clip, const char *problem)
         [DIAG_HOST_GODOT] = "PGD0202: ", [DIAG_HOST_GODOT_CSHARP] = "PGC0093: ", [DIAG_HOST_WEB] = "PTS0097: ", [DIAG_HOST_UNREAL] = "PUE0018: ",
     };
     const char *code = codes[a->b->host];
-    diag_error(bake_place(a->b, at ? at : clip->is), "%s%s", code ? code : "", problem);
+    diag_error_rule(bake_place(a->b, at ? at : clip->is), "%s%s", code ? code : "", problem);
     a->b->failed = true;
 }
 

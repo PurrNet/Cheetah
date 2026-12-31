@@ -30,6 +30,8 @@ interface Each {
 /** A function's parameters that are taken apart are in one of its own, by these names. */
 interface Part {
     readonly name: ts.Identifier;
+    /** The variable it's kept in, where it is no name of the pattern's but a getter's value that more than one of them are of. */
+    readonly made?: string;
     readonly as: Piece[];
 }
 
@@ -324,7 +326,11 @@ class Rewriter {
             const got = list ? null : this.members.of(type.getProperty(nameOf(e)), type);
             if (got) this.gives(got, e);
             const as = [...from, ...this.put(list ? `[${i}]` : `.${nameOf(e)}${got ? this.members.read(got) : ""}`, e)];
-            if (!ts.isIdentifier(e.name)) return this.parts(e.name, as);
+            if (!ts.isIdentifier(e.name)) {
+                if (!got || this.members.isCalm(got) || namesIn(e.name).length === 1) return this.parts(e.name, as);
+                const name = e.propertyName as ts.Identifier, made = this.name(name); // const { next: { x, y } } = unit, where next runs something: once
+                return [{ name, made, as }, ...this.parts(e.name, this.put(made, name))];
+            }
             return [{ name: e.name, as: e.initializer && (list || this.mayBe(type, nameOf(e), ts.TypeFlags.Undefined)) ? this.or(as, e.initializer) : as }];
         });
     }
@@ -348,7 +354,7 @@ class Rewriter {
     private declared(d: ts.VariableDeclaration): Piece[] {
         const pattern = d.name as ts.BindingPattern, from = d.initializer!, open = this.ends(pattern.getStart(this.file), from.getStart(this.file)), whole = this.wholeOf(pattern);
         if (whole) return [...open, ...this.list(pattern.elements.map((e, i) => ({ name: (e as ts.BindingElement).name as ts.Identifier, as: this.bare(whole[i]!) }))), ...this.ends(from.getStart(this.file), from.end)];
-        if (!runsIn(pattern) && !d.type && (this.stays(from) && this.isCalm(pattern) || pattern.elements.length === 1 && ts.isObjectBindingPattern(pattern))) return [...open, ...this.list(this.parts(pattern, this.held(from)))];
+        if (!runsIn(pattern) && !d.type && (this.stays(from) && this.isCalm(pattern) || namesIn(pattern).length === 1 && ts.isObjectBindingPattern(pattern))) return [...open, ...this.list(this.parts(pattern, this.held(from)))];
         const name = this.name(from), rest = this.list(this.parts(pattern, this.put(name, from)));
         return [...open, ...this.put(name + (d.type ? `: ${flat(d.type.getText(this.file))}` : "") + " = ", d), ...this.bare(from), ...this.put(rest.length ? ", " : "", d), ...rest];
     }
@@ -360,13 +366,13 @@ class Rewriter {
     }
 
     private list(parts: readonly Part[]): Piece[] {
-        return parts.flatMap(({ name, as }, i) => [...this.put(i ? ", " : "", name), ...this.own(name.getStart(this.file), name.end), ...this.put(" = ", name), ...as]);
+        return parts.flatMap(({ name, made, as }, i) => [...this.put(i ? ", " : "", name), ...made ? this.put(made, name) : this.own(name.getStart(this.file), name.end), ...this.put(" = ", name), ...as]);
     }
 
     /** `const x = given1.x, y = given1.y; `: what a function's or a loop's lines start with, where it has `pattern` in `name`. */
     private starts(pattern: ts.BindingPattern, name: string, body: ts.Node): Piece[] {
         const parts = this.parts(pattern, this.put(name, pattern));
-        return parts.length ? [...this.put(parts.some(p => this.isSet(p.name, body)) ? "let " : "const ", pattern), ...this.list(parts), ...this.put("; ", pattern)] : [];
+        return parts.length ? [...this.put(parts.some(p => !p.made && this.isSet(p.name, body)) ? "let " : "const ", pattern), ...this.list(parts), ...this.put("; ", pattern)] : [];
     }
 
     /** Whether `body` gives the variable `name` another value. */

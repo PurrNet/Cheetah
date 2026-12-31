@@ -93,7 +93,7 @@ func _checked(lower: PurrLower, folder: String, purrc: String, packages: String)
 	f.store_string(lower.text)
 	f.close()
 	f = FileAccess.open(game + ".map", FileAccess.WRITE)
-	f.store_string(PurrLineMap.text(lower.lines, lower.host_names()))
+	f.store_string(PurrLineMap.text(lower.lines, lower.host_names(), lower.nothing))
 	f.close()
 	var ran := PurrSaid.run(purrc, PackedStringArray([game, "--schedule", "--packages", packages]))
 	if ran.code == 0:
