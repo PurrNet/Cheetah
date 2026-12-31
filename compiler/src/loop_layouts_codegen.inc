@@ -173,9 +173,9 @@ static const char *layout_table_mut(const loop_layouts *l, const char *world, co
 // ...and of the tables the tick kept, for a `previous` binding
 static const char *layout_previous(const loop_layouts *l, const char *world, const int a)
 {
-    if (!layouts_shared(l, a)) return previous_table(world, a);
+    if (!layouts_shared(l, a)) return previous_table(l->g, world, a);
     sb b = {0};
-    sb_printf(&b, "(const purr_table *)(const void *)((const uint8_t *)%s->purr_previous + purr_kept_offsets[purr_qa])", world);
+    sb_printf(&b, "&%s->purr_previous->tables[purr_kept_index[purr_qa]]", world);
     return b.data;
 }
 

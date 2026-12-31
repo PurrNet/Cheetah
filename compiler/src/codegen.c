@@ -40473,8 +40473,8 @@ bool codegen(program *prog, const codegen_options *opts)
     gen_rows_cache_helpers(&g);
     gen_index_helpers(&g);
     gen_time(&g);
-    gen_previous_helpers(&g);
     gen_component_access(&g);
+    gen_previous_helpers(&g);
     gen_held_puts(&g);
     gen_hierarchy(&g);
     gen_shard_early(&g);
