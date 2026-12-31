@@ -31,7 +31,8 @@ namespace PurrNet.Cheetah.CSharp
             DataPass(reading, n => n is InvocationExpressionSyntax || n is ReturnStatementSyntax || n is MemberAccessExpressionSyntax || n is AssignmentExpressionSyntax || n is PostfixUnaryExpressionSyntax, (planner, member, change) => planner.ElementCalls(member, change), changed: false, properties: (planner, property, change) => planner.ElementTwins(property, change));
 
         static SentMessages NoneAsTests(Reading reading) =>
-            DataPass(reading, n => n is ConditionalAccessExpressionSyntax || n is IsPatternExpressionSyntax || n is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax }, (planner, member, change) => planner.NoneTests(member, change), changed: false);
+            DataPass(reading, n => n is ConditionalAccessExpressionSyntax || n is IsPatternExpressionSyntax || n is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax }
+                || n is ParenthesizedExpressionSyntax { Expression: ConditionalExpressionSyntax or SwitchExpressionSyntax }, (planner, member, change) => planner.NoneTests(member, change), changed: false);
 
         // ---- A method that gives a list's element, or none ----
 
@@ -343,7 +344,7 @@ namespace PurrNet.Cheetah.CSharp
             var done = new HashSet<SyntaxNode>();
             foreach (var node in member.Under<ExpressionSyntax>())
             {
-                if (!(node is ConditionalAccessExpressionSyntax || node is IsPatternExpressionSyntax || node is InvocationExpressionSyntax || node is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression } || node is ParenthesizedExpressionSyntax { Expression: ConditionalExpressionSyntax })
+                if (!(node is ConditionalAccessExpressionSyntax || node is IsPatternExpressionSyntax || node is InvocationExpressionSyntax || node is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression } || node is ParenthesizedExpressionSyntax { Expression: ConditionalExpressionSyntax or SwitchExpressionSyntax })
                     || done.Contains(node.FirstAncestorOrSelf<StatementSyntax>() ?? (SyntaxNode)member) || node.Ancestors().TakeWhile(a => !(a is StatementSyntax) && a != member).Any(a => a is AnonymousFunctionExpressionSyntax))
                     continue;
                 // (`int HpOf(Unit u) => u?.hp ?? 0;` has no line to keep a search before, and needs none)
@@ -427,7 +428,7 @@ namespace PurrNet.Cheetah.CSharp
                     return true;
                 }
                 // `(turn > 2 ? bag[1] : bag[0]).gem.level++`
-                case ParenthesizedExpressionSyntax { Expression: ConditionalExpressionSyntax either } picked when IsElement(either) && UsesWithin(s, either):
+                case ParenthesizedExpressionSyntax { Expression: ConditionalExpressionSyntax or SwitchExpressionSyntax } picked when IsElement(picked.Expression) && UsesWithin(s, picked.Expression):
                     return Kept(picked, s, null, changes);
             }
             return false;
