@@ -214,3 +214,24 @@ func go() -> void:
 	print("vector2i_steps ", seen)
 	var d := goal - cell
 	print("vector2i_steps ", d.abs().max_axis_index() == Vector2i.AXIS_X, " ", d.max(Vector2i.ZERO) * 2, " ", d.aspect() < 0.0)
+
+### n_nearest_from_inf
+var at: Array[float] = [4.0, -7.5, 1.25, 9.0]
+var low := INF
+func near(of: Array[float], to: float) -> int:
+	var best := -1
+	var far := INF
+	for i in of.size():
+		if absf(of[i] - to) < far:
+			far = absf(of[i] - to)
+			best = i
+	return best if far != INF else -1
+func go() -> void:
+	var none: Array[float] = []
+	var high := -INF
+	for a in at:
+		high = maxf(high, a)
+		low = minf(low, a)
+	print("n_nearest_from_inf %d %d %.2f %.2f" % [near(at, 2.0), near(none, 2.0), low, high])
+	var limit := INF if at.size() > 9 else 3.0
+	print("n_nearest_from_inf %s %s %.1f" % [str(limit == INF), str(-INF < low), minf(INF, 5.0)])

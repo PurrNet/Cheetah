@@ -23,7 +23,7 @@ func _step(delta: float) -> void:
 	if Input.is_action_pressed("no_such_action"):
 		pass
 	basis = ok
-	ok = INF
+	ok = NAN
 	helper(1.0)
 
 func helper(x) -> void:
