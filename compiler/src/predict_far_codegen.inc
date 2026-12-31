@@ -1502,28 +1502,39 @@ static void gen_own_box(gen *g)
                       "                    if (!owned || p[k] > hi[k]) hi[k] = p[k];\n"
                       "                }\n                owned++;\n            }\n        }\n    }\n");
         }
+        VEC(uint16_t) slow = {0};
         for (int a = 0; a < prog->archetypes.count; a++) {
             if (arch_local(g, a) || !arch_stores(g, a, owner->index)) continue;
             int unused = 0;
             if (far_source(g, a, &unused) == FAR_NOWHERE && !prog->hierarchy[0]) continue;
             int col_x = 0, dims = 0, own_col = 0, own_sp = -1;
             if (far_pos_lanes_f32(g, a, &col_x, &dims) && far_direct_owner(g, a, &own_col, &own_sp)) continue;
-            gen_far_rows(g, a, "    ", true);
-            const char *pad = "                ";
-            sb_printf(o, "%sif (!placed) continue;\n", pad);
-            if (comp_sparse(g, owner->index)) {
-                sb_printf(o, "%sif (!((const uint8_t *)purr_table_column(t, cols, c, %d))[i]) continue;\n", pad, arch_presence(g, a, owner->index));
-            }
-            sb_printf(o, "%sconst uint8_t *const owners[%d] = {", pad, comp_lanes(owner));
-            for (int k = 0; k < comp_lanes(owner); k++) {
-                sb_printf(o, "%spurr_table_column(t, cols, c, %d)", k ? ", " : "", arch_column(g, a, owner->index) + k);
-            }
-            sb_printf(o, "};\n%s%s mine;\n%spurr_gather_%s(&mine, owners, i);\n", pad, type_cname(owner), pad, type_cname(owner));
-            sb_printf(o, "%sif (!purr_player_equal(mine.%s, player)) continue;\n", pad, player);
-            sb_printf(o, "%sfor (uint32_t k = 0; k < 3u; k++) {\n"
-                         "%s    if (!owned || p[k] < lo[k]) lo[k] = p[k];\n"
-                         "%s    if (!owned || p[k] > hi[k]) hi[k] = p[k];\n%s}\n%sowned++;\n"
-                         "            }\n        }\n    }\n", pad, pad, pad, pad, pad);
+            vec_push(slow, (uint16_t)a);
+        }
+        if (slow.count) {
+            sb_put(o, "    static const uint16_t purr_own_box_slow[] = {");
+            for (int i = 0; i < slow.count; i++) sb_printf(o, "%s%uu", i ? ", " : "", slow.items[i]);
+            sb_printf(o, "};\n"
+                         "    for (uint32_t bi = 0u; bi < sizeof purr_own_box_slow / sizeof purr_own_box_slow[0]; bi++) {\n"
+                         "        const uint32_t a = purr_own_box_slow[bi];\n"
+                         "        const purr_table *const t = purr_arch_table_c(w, a);\n"
+                         "        if (!t->chunks) continue;\n"
+                         "        const purr_columns *const cols = purr_arches[a].columns;\n"
+                         "        const uint8_t sh = purr_arches[a].shift;\n"
+                         "        for (uint32_t c = 0u; c < t->chunks; c++) {\n"
+                         "            const uint32_t n = purr_table_rows(t, sh, c);\n"
+                         "            const purr_entity *const ent = purr_table_column(t, cols, c, 0u);\n"
+                         "            for (uint32_t i = 0u; i < n; i++) {\n"
+                         "                if (purr_row_gone(&ent[i])) continue;\n"
+                         "                %s mine;\n"
+                         "                if (!purr_load_%s_at(w, (purr_location){a, (c << sh) + i}, &mine) || !purr_player_equal(mine.%s, player)) continue;\n"
+                         "                double p[3] = {0.0, 0.0, 0.0};\n"
+                         "                if (!purr_far_where(w, ent[i], p)) continue;\n"
+                         "                for (uint32_t k = 0u; k < 3u; k++) {\n"
+                         "                    if (!owned || p[k] < lo[k]) lo[k] = p[k];\n"
+                         "                    if (!owned || p[k] > hi[k]) hi[k] = p[k];\n"
+                         "                }\n                owned++;\n            }\n        }\n    }\n",
+                      type_cname(owner), type_cname(owner), player);
         }
     }
     sb_printf(o, "    const double range = %.17g;\n"
@@ -1755,32 +1766,80 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                       bdot, bdot, bdot, bdot);
         }
     }
+    (void)pad;
+    VEC(uint16_t) slow_far = {0};
+    VEC(uint16_t) always_near_own = {0};
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
         if (arch_stores(g, a, far)) {
-            const int far_col = arch_presence(g, a, far);
             int own_col = -1, own_sp = -1, col_x = 0, dims = 0;
             const bool has_owner = prog->owner && prog->owner->index >= 0 && arch_stores(g, a, prog->owner->index);
             const bool direct_own = far_direct_owner(g, a, &own_col, &own_sp);
             if (fast_chunk && prog->owned_prediction && !prog->hierarchy[0] && (!has_owner || direct_own)) continue;
             if (fast_chunk && !prog->owned_prediction && far_pos_lanes_f32(g, a, &col_x, &dims) && (!has_owner || direct_own)) continue;
-            gen_far_rows(g, a, "    ", !prog->owned_prediction);
-            sb_printf(o, "%sconst bool is_far = !purr_predict_row(w, ent[i], %s, %s);\n", pad, bref, prog->owned_prediction ? "NULL" : "placed ? p : NULL");
-            sb_printf(o, "%sany |= is_far;\n%sif (!is_far && near)\n", pad, pad);
-            const size_t before = o->len;
-            gen_near_owner(g, a, pad);
-            if (o->len == before) sb_printf(o, "%s    (void)near;\n", pad);
-            sb_printf(o, "%sconst uint8_t *const tags = purr_table_column(t, cols, c, %d);\n"
-                         "%sif ((tags[i] != 0) == is_far) continue;\n"
-                         "%s((uint8_t *)purr_table_column_mut(t, cols, c, %d))[i] = is_far ? 1u : 0u;\n"
-                         "            }\n        }\n    }\n",
-                      pad, far_col, pad, pad, far_col);
-        } else if (prog->input && prog->owner && prog->owner->index >= 0 && arch_stores(g, a, prog->owner->index)) { // Always near
-            sb_put(o, "    if (near)\n");
-            gen_far_rows(g, a, "    ", false);
-            gen_near_owner(g, a, pad);
-            sb_put(o, "            }\n        }\n    }\n");
+            vec_push(slow_far, (uint16_t)a);
+        } else if (prog->input && prog->owner && prog->owner->index >= 0 && arch_stores(g, a, prog->owner->index)) {
+            vec_push(always_near_own, (uint16_t)a);
         }
+    }
+    if (slow_far.count) {
+        sb_put(o, "    static const uint16_t purr_far_slow[] = {");
+        for (int i = 0; i < slow_far.count; i++) sb_printf(o, "%s%uu", i ? ", " : "", slow_far.items[i]);
+        sb_printf(o, "};\n"
+                     "    for (uint32_t fi = 0u; fi < sizeof purr_far_slow / sizeof purr_far_slow[0]; fi++) {\n"
+                     "        const uint32_t a = purr_far_slow[fi];\n"
+                     "        purr_table *const t = purr_arch_table(w, a);\n"
+                     "        if (!t->chunks) continue;\n"
+                     "        const purr_columns *const cols = purr_arches[a].columns;\n"
+                     "        const uint8_t sh = purr_arches[a].shift;\n"
+                     "        const uint32_t far_col = purr_comp_col_purr_far[a] - 1u;\n"
+                     "        for (uint32_t c = 0u; c < t->chunks; c++) {\n"
+                     "            const uint32_t n = purr_table_rows(t, sh, c);\n"
+                     "            const purr_entity *const ent = purr_table_column(t, cols, c, 0u);\n"
+                     "            const uint8_t *const tags = purr_table_column(t, cols, c, far_col);\n"
+                     "            uint8_t *tags_rw = NULL;\n"
+                     "            for (uint32_t i = 0u; i < n; i++) {\n"
+                     "                if (purr_row_gone(&ent[i])) continue;\n"
+                     "                const bool is_far = purr_beyond(w, ent[i], %s);\n"
+                     "                any |= is_far;\n",
+                  bref);
+        if (prog->owner && prog->owner->index >= 0 && comp_stored_count(g, prog->owner->index)) {
+            const decl *od = prog->owner;
+            sb_printf(o, "                if (!is_far && near) {\n"
+                         "                    %s of;\n"
+                         "                    if (purr_load_%s_at(w, (purr_location){a, (c << sh) + i}, &of)) {\n"
+                         "                        const int32_t who = purr_player_index(of.%s);\n"
+                         "                        if (who >= 0) purr_players_add(near, (uint32_t)who);\n"
+                         "                    }\n                }\n",
+                      type_cname(od), type_cname(od), field_cname(&od->fields.items[0]));
+        }
+        sb_put(o, "                if ((tags[i] != 0u) == is_far) continue;\n"
+                  "                if (!tags_rw) tags_rw = purr_table_column_mut(t, cols, c, far_col);\n"
+                  "                tags_rw[i] = is_far ? 1u : 0u;\n"
+                  "            }\n        }\n    }\n");
+    }
+    if (always_near_own.count) {
+        const decl *od = prog->owner;
+        sb_put(o, "    if (near) {\n        static const uint16_t purr_near_own[] = {");
+        for (int i = 0; i < always_near_own.count; i++) sb_printf(o, "%s%uu", i ? ", " : "", always_near_own.items[i]);
+        sb_printf(o, "};\n"
+                     "        for (uint32_t fi = 0u; fi < sizeof purr_near_own / sizeof purr_near_own[0]; fi++) {\n"
+                     "            const uint32_t a = purr_near_own[fi];\n"
+                     "            const purr_table *const t = purr_arch_table_c(w, a);\n"
+                     "            if (!t->chunks) continue;\n"
+                     "            const purr_columns *const cols = purr_arches[a].columns;\n"
+                     "            const uint8_t sh = purr_arches[a].shift;\n"
+                     "            for (uint32_t c = 0u; c < t->chunks; c++) {\n"
+                     "                const uint32_t n = purr_table_rows(t, sh, c);\n"
+                     "                const purr_entity *const ent = purr_table_column(t, cols, c, 0u);\n"
+                     "                for (uint32_t i = 0u; i < n; i++) {\n"
+                     "                    if (purr_row_gone(&ent[i])) continue;\n"
+                     "                    %s of;\n"
+                     "                    if (purr_load_%s_at(w, (purr_location){a, (c << sh) + i}, &of)) {\n"
+                     "                        const int32_t who = purr_player_index(of.%s);\n"
+                     "                        if (who >= 0) purr_players_add(near, (uint32_t)who);\n"
+                     "                    }\n                }\n            }\n        }\n    }\n",
+                  type_cname(od), type_cname(od), field_cname(&od->fields.items[0]));
     }
     if (asks_any_input(prog)) sb_put(o, "    for (uint32_t i = 0; near && i < PURR_GAME_PLAYERS; i++) purr_players_add(near, i); // A camera is anyone's\n");
     if (match_waits(g)) sb_put(o, "    if (w->purr_waiting.far_skipped) purr_waits_free(&w->purr_waiting);\n");
