@@ -1562,7 +1562,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 			var down: Vector2 = ProjectSettings.get_setting("physics/2d/default_gravity_vector", Vector2.DOWN)
 			world = PurrLowerScene.world(_links, down * float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0)))
 		elif phys_mode == "3d":
-			world = PurrLowerScene.world(_links, PurrBuild.gravity_3d())
+			world = PurrLowerScene.world(_links, PurrBuild.gravity_3d(), PurrBuild.top_spin_3d())
 		for line in world:
 			out.append("    " + line)
 		if not levels.is_empty():
