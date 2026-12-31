@@ -392,6 +392,9 @@ const MATH: Record<string, { readonly purr: string; readonly args: number; reado
 /** A component as a value: one with no option is written `Sphere { }`, as its name alone is only its type. */
 const componentValue = (made: string) => /^[\w.]+$/.test(made) ? `${made} { }` : made;
 
+/** A Map's or a Set's key `raw`, of `type`, as what it names. */
+const keyCode = (raw: string, type: PType): string => (type.k === "entity" || type.k === "defined") && type.of ? `Entity<${type.of.name}>(${raw})` : raw;
+
 /** A list's methods that change it, each a statement of its own. */
 const LIST_CHANGES = new Set(["push", "pop", "shift", "splice", "sort"]);
 /** A list's methods that take a function, as they're written: each is a block of Purr's list. */
@@ -1767,9 +1770,6 @@ export class Code {
         indent: number,
     ): void {
         const value = this.iterated(this.expression(container.target), container.target, node, indent);
-        const keyCode = (raw: string, keyType: PType) =>
-            keyType.k === "entity" && keyType.of ? `Entity<${keyType.of.name}>(${raw})`
-                : keyType.k === "defined" ? `Entity<${keyType.of.name}>(${raw})` : raw;
         if (container.kind === "set") {
             if (value.type.k !== "set") throw this.refuse("PTS0002", container.target, `${spoken(value.type)} isn't a Set`);
             if (!ts.isVariableDeclarationList(node.initializer) || node.initializer.declarations.length !== 1
@@ -4458,7 +4458,7 @@ export class Code {
     private listLiteral(node: ts.ArrayLiteralExpression, want?: PType): Value {
         const only = node.elements.length === 1 ? node.elements[0]! : null;
         if (only && ts.isSpreadElement(only)) {
-            const copied = this.eachOf(this.expression(only.expression, want));
+            const copied = this.listedFrom(only.expression) ?? this.eachOf(this.expression(only.expression, want));
             if (copied.type.k !== "list") {
                 throw this.refuse("PTS0002", only, `[...] can only copy a list, and this is ${spoken(copied.type)}. Loop over it, and push what it has.`);
             }
@@ -4581,6 +4581,21 @@ export class Code {
         if (this.steadily(node)) return { code: `("" + ${code}[${at}])`, type: TEXT, optional: "undefined", there: inList({ code, count: `${code}.length` }, at) };
         this.support.add("purrLetter");
         return { code: `purrLetter(${text.code}, ${at})`, type: TEXT, optional: "undefined" };
+    }
+
+    /** What `[...set]`, `[...map.keys()]` and `[...map.values()]` go over, as a list, in the order that TypeScript has it. Null where `e` is none of those. */
+    private listedFrom(e: ts.Expression): Value | null {
+        const from = this.iteratedContainer(e);
+        if (!from) return null;
+        const { target } = from, { code, type } = this.expression(target), isValues = from.kind === "map" && from.mode === "values";
+        if (type.k !== "map" && type.k !== "set") throw this.refuse("PTS0002", target, `${spoken(type)} isn't a ${from.kind === "map" ? "Map" : "Set"}`);
+        if (from.kind === "map" && from.mode === "entries") throw this.refuse("PTS0002", e, `A list can't hold a Map's pairs. Loop over them: for (const [key, value] of ${target.getText()}).`);
+        const of = type.k === "set" ? type.of : isValues ? type.value : type.key, item = type.k === "set" ? "one" : isValues ? "one.value" : "one.key";
+        if (!VALUES.has(of.k) && of.k !== "defined") throw this.refuse("PTS0002", e, `A list can't hold the Map's own ${of.k === "struct" ? `${of.of.said}s` : "values"}. Loop over them: for (const value of ${e.getText()}).`);
+        const name = `purr${isValues ? "Values" : "Keys"}_${purrType(type).replace(/\W+/g, "_")}`;
+        this.customSupport.set(name, [`List<${purrType(of)}> ${name}(${purrType(type)} all)`, "{", `    mut List<${purrType(of)}> items = [];`, `    foreach (var one in all) items.Add(${isValues ? item : keyCode(item, of)});`, "    return items;", "}"]);
+        this.effects?.wrote(e);
+        return { code: `${name}(${code})`, type: { k: "list", of } };
     }
 
     /** A text as the list of its characters, as a loop and `[...text]` go over it. */
@@ -7364,7 +7379,7 @@ export class Code {
 
     /** The list that `...items` spreads. */
     private spreadList(e: ts.SpreadElement, want?: PType): Value & { type: { k: "list" } } {
-        const value = this.eachOf(this.expression(e.expression, want));
+        const value = this.listedFrom(e.expression) ?? this.eachOf(this.expression(e.expression, want));
         if (value.optional) throw this.mayBeMissing(value, e.expression);
         if (value.type.k === "list") return value as Value & { type: { k: "list" } };
         throw this.refuse("PTS0002", e, `[...] can only copy a list, and this is ${spoken(value.type)}. Loop over it, and push what it has.`);
@@ -7591,6 +7606,16 @@ export class Code {
         }
     }
 
+    /** `new Set(items)`: each of them once. */
+    private setOf(items: Value, want: PType | null, from: ts.Expression): Value {
+        const { of } = items.type as { k: "list"; of: PType }, type = want ?? this.classes.setOf(of, from);
+        if (type?.k !== "set") throw new Refused();
+        if (!sameType(type.of, of)) throw this.refuse("PTS0001", from, `Expected ${spoken({ k: "list", of: type.of })}, got ${spoken(items.type)}`);
+        const name = `purrOnce_${purrType(type).replace(/\W+/g, "_")}`;
+        this.customSupport.set(name, [`${purrType(type)} ${name}(${purrType(items.type)} all)`, "{", `    mut ${purrType(type)} items = default;`, "    foreach (var one in all) items.Add(one);", "    return items;", "}"]);
+        return { code: `${name}(${items.code})`, type };
+    }
+
     private construct(node: ts.NewExpression, want?: PType): Value {
         const made = this.classes.classOf(this.checker.getSymbolAtLocation(node.expression));
         if (made?.kind === "simulated") return this.make(made, node);
@@ -7633,19 +7658,21 @@ export class Code {
                 const type = fromAst?.k === "set" ? fromAst : want?.k === "set" ? want : null;
                 if (args.length === 1) {
                     const arg = skipOuter(args[0]!);
+                    if (ts.isArrayLiteralExpression(arg) && arg.elements.some(ts.isSpreadElement)) return this.setOf(this.listJoined(arg.elements, type?.k === "set" ? { k: "list", of: type.of } : undefined), type, arg);
                     if (ts.isArrayLiteralExpression(arg)) {
                         if (!type) {
                             throw this.refuse("PTS0001", node, "Add this Set's type, like new Set<i32>([1, 2])");
                         }
                         const items = arg.elements.map(e => {
-                            if (ts.isSpreadElement(e) || ts.isOmittedExpression(e)) {
-                                throw this.refuse("PTS0002", e, "new Set([...]) can't use a spread or an empty place. Add the rest with .add(k).");
+                            if (ts.isOmittedExpression(e)) {
+                                throw this.refuse("PTS0002", e, "A Set can't have empty places. Give each one a value.");
                             }
                             return this.coerce(this.expression(e, type.of), type.of, e);
                         });
                         return { code: items.length ? `[${items.join(", ")}]` : "default", type };
                     }
-                    const copied = this.expression(args[0]!, type ?? undefined);
+                    const copied = (this.isSet(arg) ? null : this.listedFrom(arg)) ?? this.eachOf(this.expression(args[0]!, type ?? undefined));
+                    if (copied.type.k === "list") return this.setOf(copied, type, args[0]!);
                     if (copied.type.k !== "set") {
                         throw this.refuse("PTS0002", args[0]!, "new Set(...) takes a list literal like [1, 2], another Set to copy, or nothing");
                     }

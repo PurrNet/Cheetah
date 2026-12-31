@@ -40,7 +40,8 @@ export class Forms {
         if (on.name.text === "concat" && this.isList(on.expression) && given.every(g => this.isList(g) || this.isNoList(g))) {
             return [`[${JOINED}...`, on.expression, ...given.flatMap(g => [this.isList(g) ? ", ..." : ", ", g]), "]"];
         }
-        return on.name.text === "from" && ts.isIdentifier(on.expression) && on.expression.text === "Array" && this.isOwn(on.expression) && given.length === 1 && this.isList(first!) ? ["[...", first!, "]"] : null;
+        if (on.name.text !== "from" || !ts.isIdentifier(on.expression) || on.expression.text !== "Array" || !this.isOwn(on.expression) || !first || given.length > 2 || !this.isListed(first)) return null;
+        return given[1] ? ["[...", first, "].map(", given[1], ")"] : ["[...", first, "]"];
     }
 
     /** `kind in STATS` as `Object.keys(STATS).includes(kind)`. */
@@ -96,6 +97,12 @@ export class Forms {
 
     private isList(e: ts.Expression): boolean {
         return this.checker.isArrayType(this.checker.getTypeAtLocation(e));
+    }
+
+    /** Whether `[...e]` is what `Array.from(e)` gives: of a list, a text, a set, a map's keys or values. */
+    private isListed(e: ts.Expression): boolean {
+        const type = this.checker.getTypeAtLocation(e);
+        return this.isList(e) || isAll(type, ts.TypeFlags.StringLike) || /^(?:Set|ReadonlySet|MapIterator|SetIterator|IterableIterator)$/.test(type.getSymbol()?.name ?? "");
     }
 
     /** Whether `e` is never a list: `concat` puts in one as it is. */
