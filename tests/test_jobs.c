@@ -438,6 +438,51 @@ PURR_TEST(jobs_a_small_tick_goes_to_the_threads_its_quickest_on)
     purr_entities_free(&entities);
 }
 
+// The threads alone take this tick past a millisecond, where it takes less than half of one on one thread: it has to get off
+// them all the same. As on a phone whose cores are slow to wake.
+PURR_TEST(jobs_a_tick_only_its_threads_make_long_leaves_them)
+{
+    static const purr_system_tasks systems[1] = {{.count = few_count, .run = run_few, .splits = true, .name = "woken"}};
+    purr_queue queue = {0};
+    purr_entities entities = {0};
+    const purr_jobs timed = {.threads = 8, .run = all_round, .run_some = few_round, .timed = true};
+    const purr_tick_systems tick = {systems, 1, NULL, &queue, &entities};
+    few_ns = 400000u;
+    round_ns = 1200000u;
+    uint32_t had = 100u;
+    for (uint32_t i = 0; i < 20u && had > 25u; i++) {
+        rounds_had = 0;
+        for (uint32_t t = 0; t < 100u; t++) purr_run_systems(NULL, &tick, &timed);
+        had = rounds_had;
+    }
+    PURR_CHECK(had <= 25u);
+    purr_queue_free(&queue);
+    purr_entities_free(&entities);
+}
+
+// ...and one the threads make quicker, past a millisecond too, keeps them.
+PURR_TEST(jobs_a_long_tick_its_threads_make_quicker_keeps_them)
+{
+    static const purr_system_tasks systems[1] = {{.count = few_count, .run = run_few, .splits = true, .name = "long"}};
+    purr_queue queue = {0};
+    purr_entities entities = {0};
+    const purr_jobs timed = {.threads = 8, .run = all_round, .run_some = few_round, .timed = true};
+    const purr_tick_systems tick = {systems, 1, NULL, &queue, &entities};
+    few_ns = 6000000u;
+    round_ns = 1400000u;
+    uint32_t whole = 0u;
+    for (uint32_t i = 0; i < 10u && whole < 90u; i++) {
+        whole = 0u;
+        for (uint32_t t = 0; t < 100u; t++) {
+            purr_run_systems(NULL, &tick, &timed);
+            whole += pieces_seen[0] == 16u;
+        }
+    }
+    PURR_CHECK(whole >= 90u);
+    purr_queue_free(&queue);
+    purr_entities_free(&entities);
+}
+
 // Rows purrc reckons as next to nothing that take two milliseconds: a pool
 // that times its ticks puts the next tick on threads, the chunk in pieces.
 static uint32_t slow_count(const void *world, uint64_t *work)
