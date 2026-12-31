@@ -147,7 +147,7 @@ func _by_place() -> void:
 	maker = _maker("CaseIdle", _node(_ray("CaseIdle"), "CaseIdle", idle, [_node(Node.new(), "Part", part, [])]))
 	_case("...or a component under that root, by its path", _lower(_root([maker[0]]), [idle, part, maker[1]]), there)
 	maker = _maker("CaseIdle", _node(_ray("CaseIdle"), "CaseIdle", idle, []))
-	_case("one whose script asks nothing of it is a node like any other", _lower(_root([_node(_ray("Eye"), "Eye", idle, []), maker[0]]), [idle, maker[1]]),
+	_case("one whose script asks nothing of it is a node like any other", _lower(_root([_node(_ray("Idle"), "Idle", idle, []), maker[0]]), [idle, maker[1]]),
 		["CaseIdle { age = 0 }, GodotSource {", "return CaseIdle { age = 0 };"], [], ["Godot.RayCast"])
 
 
