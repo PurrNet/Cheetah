@@ -95,6 +95,11 @@ expr *copied_expr(const expr *e)
     if (e->lhs) copy->lhs = copied_expr(e->lhs);
     if (e->rhs) copy->rhs = copied_expr(e->rhs);
     if (e->cond) copy->cond = copied_expr(e->cond);
+    if (e->step) { // `i++`: the assignment it makes is of the same place
+        *(copy->step = NEW(stmt)) = *e->step;
+        copy->step->target = copy->lhs;
+        copy->step->value = copied_expr(e->step->value);
+    }
     copy->args.items = NULL;
     copy->args.count = copy->args.cap = 0;
     for (int i = 0; i < e->args.count; i++) vec_push(copy->args, copied_expr(e->args.items[i]));
