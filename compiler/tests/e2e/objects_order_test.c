@@ -8,6 +8,8 @@ PURR_TEST(objects_order)
     purr_world_tick(&world);
     PURR_CHECK(world.Saw.put == 1 && world.Saw.put_was == 9);
     PURR_CHECK(world.Saw.added == 1 && world.Saw.added_was == 109);
+    PURR_CHECK(purr_str_eq(purr_text_view(world.Saw.named), purr_str_from_cstr("")) && purr_str_eq(purr_text_view(world.Saw.named_was), purr_str_from_cstr("n9")));
+    PURR_CHECK(purr_str_eq(purr_text_view(world.Saw.named_row), purr_str_from_cstr("x01,")));
     PURR_CHECK(world.Saw.item == 7 && world.Saw.item_was == 50);
     PURR_CHECK(world.Saw.grown == 4 && world.Saw.grown_was == 4);
     PURR_CHECK(world.Saw.hit == 1 && world.Saw.hit_was == 60);

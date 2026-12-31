@@ -344,6 +344,7 @@ typedef struct gen {
     VEC(apart_name) apart; // ...and those of the functions beside one (made_up_apart)
     int call_temps;      // Temporaries for hoisted calls, per function
     const stmt *bare;    // The assignment of a `++i` whose value is taken, generated as it is: hoist_ordered ran what it holds
+    expr *read_before;   // What the assignment gen_shared_assign hands gen_stmt reads of its place, where that was before a call
     const expr *raw_place; // A text field being generated as the purr_text it is, not read as text
     uint64_t game_hash;    // Of the header: tells builds of different games apart
     // Of the header's types alone (its structs, enums, events, components and singletons, up to `types_end` in `h`):
@@ -12963,7 +12964,10 @@ static void gen_stmt_now(gen *g, const stmt *s)
         // target itself is only where the result goes.
         expr before = *target;
         expr *left = target;
-        if (target->kept) {
+        if (g->read_before) { // (gen_shared_assign, where `target` is its object's field by now)
+            left = g->read_before;
+            g->read_before = NULL;
+        } else if (target->kept) {
             target->hoisted = NULL;
             target->kept = false;
             left = &before;

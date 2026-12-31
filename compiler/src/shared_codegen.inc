@@ -1805,10 +1805,7 @@ static void gen_shared_assign(gen *g, sb *o, const stmt *s, expr *left, const ex
     sb_put(o, "{ ");
     stored_place(g, o, s->target, &places, NULL); // (What makes the value is in temporaries already)
     sb_put(o, "\n");
-    if (left != s->target) { // Read before, as the caller found it
-        s->target->hoisted = left->hoisted;
-        s->target->kept = true;
-    }
+    if (left != s->target) g->read_before = left; // As the caller found it
     g->indent++;
     const stmt *outer = g->bare;
     g->bare = s; // What it runs is in temporaries already

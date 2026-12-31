@@ -3,7 +3,7 @@
 
 struct Slot
 {
-    int hp; List<int> mods;
+    int hp; List<int> mods; string name;
     mut void Hit(int by) { hp -= by; }
 }
 component Hero { Slot a; Slot was; List<Slot> slots; List<Slot> were; Map<int, Slot> by; int at; }
@@ -11,11 +11,12 @@ singleton Saw
 {
     int put; int put_was; int added; int added_was; int item; int item_was; int grown; int grown_was; int hit; int hit_was;
     int row; int row_was; int given; int given_was; int list; int list_was; int key; int key_was; int deep; int both; int stepped;
+    string named; string named_was; string named_row;
 }
 
 void Begin(mut Hero hero)
 {
-    hero.a = Slot { hp = 100, mods = [1, 2, 3] };
+    hero.a = Slot { hp = 100, mods = [1, 2, 3], name = "n" };
     hero.was = hero.a;
     hero.slots = [Slot { hp = 10 }, Slot { hp = 20 }];
     hero.were = hero.slots;
@@ -50,6 +51,13 @@ event(Spawned) Play(mut Hero hero, mut Saw saw)
     hero.a.hp += Replace(hero, 9);
     saw.added = hero.a.hp;
     saw.added_was = hero.was.hp;
+
+    Begin(hero);
+    hero.a.name += "" + Replace(hero, 9);
+    saw.named = hero.a.name;
+    saw.named_was = hero.was.name;
+    hero.slots[0].name += "x" + Next(hero) + hero.a.hp;
+    saw.named_row = hero.were[0].name + "," + hero.slots[0].name;
 
     Begin(hero);
     hero.a.mods[Replace(hero, 1)] = 50;
