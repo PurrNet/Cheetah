@@ -240,6 +240,9 @@ const STRENGTH = {
 } as const;
 type Operator = keyof typeof STRENGTH;
 
+/** What a call may give that finds the same place from a variable. */
+const ONCE: ReadonlySet<PType["k"]> = new Set(["int", "float", "text", "bool", "enum", "entity", "defined", "player"] as const);
+
 /** A value's code for a place that needs it at least this tight, in parentheses where it isn't. Everything written beside an operator or before a dot goes through it. */
 function held(value: Value, least: number): string {
     return (value.strength ?? STRENGTH["."]) < least ? `(${value.code})` : value.code;
@@ -2136,7 +2139,47 @@ export class Code {
         return null;
     }
 
+    /** Whether `call` may put another where `on` is, or where what has it is. */
+    private movedBy(call: ts.Expression, on: ts.Expression): boolean {
+        for (let e = skipOuter(on); ; e = skipOuter(e.expression)) {
+            if (this.done.has(e) || ts.isIdentifier(e) || e.kind === ts.SyntaxKind.ThisKeyword) return false;
+            if (ts.isElementAccessExpression(e)) {
+                if (this.ctx.helpers.naming.movesIn(call, e)) return true;
+            } else if (ts.isPropertyAccessExpression(e)) {
+                const field = this.checker.getSymbolAtLocation(e.name);
+                if (!field || this.ctx.helpers.changesIn(call, field, 0).length > 0) return true;
+            } else return true;
+        }
+    }
+
+    /** Works out on a line before the calls that find the place `left`, which is looked at and then written: `this.bags[this.next()]!.n ??= 7`. */
+    private placeOnce(left: ts.Expression, indent: number, node: ts.Node): void {
+        const calls: ts.Expression[] = [];
+        const visit = (n: ts.Node): void => {
+            if (this.done.has(n)) return;
+            const own = ts.isCallExpression(n) && !(ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "get" && this.isMap(n.expression.expression));
+            if (own || ts.isNewExpression(n) || writes(n)) calls.push(n as ts.Expression);
+            else ts.forEachChild(n, visit);
+        };
+        visit(left);
+        for (const call of calls) {
+            for (let at: ts.Node = call; at !== left; at = at.parent) {
+                // (What is before it is found before it runs)
+                const { parent: up } = at, on = ts.isElementAccessExpression(up) && up.argumentExpression === at ? up.expression
+                    : ts.isCallExpression(up) && ts.isPropertyAccessExpression(up.expression) && up.expression !== at ? up.expression.expression : null;
+                if (on && this.movedBy(call, on)) throw this.inConstFirst(call);
+            }
+            const value = this.expression(call);
+            if (value.optional || !ONCE.has(value.type.k)) throw this.inConstFirst(call);
+            const once = `purrOnce${++this.temps}`;
+            this.out.line(indent, `var ${once} = ${value.code};`, node);
+            this.done.set(call, { ...value, code: once, strength: undefined });
+        }
+    }
+
     private assignment(left: ts.Expression, operator: string, right: ts.Expression, node: ts.Node, indent: number): void {
+        // (Read, and then written: Purr's own += finds its place once)
+        if (["??=", "||=", "&&=", "**="].includes(operator) || operator !== "=" && this.declaredNone(left)) this.placeOnce(left, indent, node);
         if (operator === "??=") {
             const value = this.asItIs(left), family = value.type.k === "struct" && value.type.of.family ? value.type.of : null;
             if (!value.optional && !family && value.type.k !== "entity") {
@@ -2152,7 +2195,6 @@ export class Code {
             return;
         }
         if (operator === "||=" || operator === "&&=") {
-            if (!this.placed(left)) throw this.inConstFirst(left);
             this.out.line(indent, `if (${this.truth(left, this.asItIs(left), operator === "&&=").code})`, node);
             this.out.line(indent, "{", null);
             this.assignment(left, "=", right, node, indent + 1);
@@ -2193,9 +2235,14 @@ export class Code {
         if (this.wheelAssignment(cleanLeft, operator, right, node, indent)) return;
         if (ts.isPropertyAccessExpression(cleanLeft) || ts.isElementAccessExpression(cleanLeft)) this.staysDuring(cleanLeft.expression, [right]);
         if (this.navAssignment(cleanLeft, operator, right, node, indent)) return;
-        const place = this.place(left), target = operator === "=" ? place : this.within(place);
+        let place = this.place(left), target = operator === "=" ? place : this.within(place);
         const on = ts.isPropertyAccessExpression(cleanLeft) || ts.isElementAccessExpression(cleanLeft) ? cleanLeft.expression : null;
-        if (target.kind === "edit" && (writesIn(right) || this.ctx.helpers.leaves(right) && !(on && this.steady(on)))) { // this.target.hp = this.next(), which may put another there
+        const runs = target.kind === "edit" && (writesIn(right) || this.ctx.helpers.leaves(right));
+        if (runs && operator !== "=" && target.kind === "edit" && target.field.includes("(")) { // this.target.bag[this.next()]! += this.next()
+            this.placeOnce(left, indent, node);
+            target = this.within(place = this.place(left));
+        }
+        if (target.kind === "edit" && runs && (writesIn(right) || !(on && this.steady(on)))) { // this.target.hp = this.next(), which may put another there
             const kept = `purrOn${++this.temps}`;
             this.out.line(indent, `var ${kept} = ${target.entity};`, node);
             target.entity = kept;
@@ -2209,28 +2256,36 @@ export class Code {
             was = { ...value, code: `purrWas${++this.temps}`, strength: undefined };
             this.out.line(indent, `var ${was.code} = ${value.code};`, node);
         }
+        // `this.target.hp -= this.hit()`: what it was is read before that runs, so in the value and not in the Edit
+        let before = was?.code ?? null, open = false;
+        if (runs && !was && operator !== "=" && target.kind === "edit") {
+            if (target.guard) {
+                this.out.line(indent, `if (${target.guard})`, node);
+                this.out.line(indent++, "{", null);
+                if (place.guard) target.guard = place.guard;
+                else delete target.guard;
+                open = true;
+            }
+            before = `purrWorld.Get<${target.component}>(${target.entity}).${target.field}`;
+        }
         const value = operator === "+=" && target.type.k === "text" && this.eitherText(right) || this.expression(right, target.type);
         if (operator === "=") {
             this.notShared(right, value);
             this.notHalved(value.type, () => this.ctx.sharing.halvedBy(right.parent, right));
         }
-        if (operator === "+=" && target.type.k === "text" && !was) {
+        if (operator === "+=" && target.type.k === "text" && before === null) {
             // Text joined on: what it shows
             const joined = this.asText(value, right).code;
             this.changeAt(target, target.kind === "plain" ? 0 : ++this.temps, indent, node, place => [whole ? `${place.slice(0, -1)} = ${place} + (${joined});` : `${place} += ${joined};`]);
             return;
         }
-        if (operator === "**=") { // Purr has no ** of its own
-            if (!was && !this.placed(left)) throw this.inConstFirst(skipOuter(cleanLeft));
-            const by = this.changeBy(left, operator, right, target.type, value, node);
-            was ??= this.expression(left);
-            this.changeAt(target, ++this.temps, indent, node, place => [`${place} = Math.Pow(${was!.code}, ${by});`]);
-            return;
-        }
         let code = operator === "=" ? this.coerce(value, target.type, right)
             : operator === "+=" && target.type.k === "text" ? held(this.asText(value, right), STRENGTH["+"] + 1) : this.changeBy(left, operator, right, target.type, value, node);
-        if (was) {
-            code = `${was.code} ${operator.slice(0, -1)} ${value.strength === undefined ? code : `(${code})`}`;
+        if (operator === "**=") { // Purr has no ** of its own
+            code = `Math.Pow(${before ?? this.expression(left).code}, ${code})`;
+            operator = "=";
+        } else if (before !== null) {
+            code = `${before} ${operator.slice(0, -1)} ${value.strength === undefined ? code : `(${code})`}`;
             operator = "=";
         }
         let finalCode = target.asLong && !/^-?\d+$/.test(code) ? `long(${code})` : target.not ? opposite(code) : code;
@@ -2244,7 +2299,7 @@ export class Code {
             const entity = target.kind === "plain" ? this.self() : target.entity;
             finalCode = `(Math.Inverse(${this.rotationChain(entity)}) * ${this.coerce(value, target.type, right, STRENGTH["*"] + 1)})`;
         }
-        const set = (place: string, given: string) => whole && operator !== "=" ? `${place.slice(0, -1)} = ${place} ${operator.slice(0, -1)} (${given});` : `${place} ${operator} ${given};`;
+        const set = (place: string, given: string) => whole ? `${place.slice(0, -1)} = ${operator === "=" ? given : `${place} ${operator.slice(0, -1)} (${given})`};` : `${place} ${operator} ${given};`;
         if (target.kind === "plain") {
             this.changeAt(target, 0, indent, node, place => [set(place, finalCode)]);
             return;
@@ -2262,6 +2317,7 @@ export class Code {
             this.out.line(indent, `${declType} ${given} = ${finalCode};`, node);
         }
         this.changeAt(target, n, indent, node, place => [set(place, given)]);
+        if (open) this.out.line(indent - 1, "}", null);
     }
 
     /** Refuses a change of a method's parameter, which is the caller's value: Purr's are read-only, so one is made to a copy. */
