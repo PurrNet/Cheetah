@@ -10799,7 +10799,11 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
     if (c->far_from < c->verified || c->far_from >= tick + 1u) c->far_from = UINT32_MAX; // No tick before this one was
     if (g->predict_far && (tick == c->verified || c->far_from == UINT32_MAX || g->prediction == PURR_PREDICTION_OWNED)) {
         purr_player_set near = {0};
-        if (g->predict_far(world, purr_player_from_index(c->player), &near) && c->far_from == UINT32_MAX) {
+        const purr_engine *const engine = purr_engine_of(g);
+        const purr_jobs *const loops = engine->loops_enter(c->desc.jobs);
+        const bool tagged = g->predict_far(world, purr_player_from_index(c->player), &near);
+        engine->loops_leave(loops);
+        if (tagged && c->far_from == UINT32_MAX) {
             c->far_from = tick;
             c->far_since = c->verified;
             c->near_players = near;
