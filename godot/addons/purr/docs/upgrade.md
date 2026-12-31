@@ -60,6 +60,10 @@ where one whose TileSet has two physics layers was two bodies.
 **`test_move` and `move_and_collide(motion, true)`** of a `RigidBody2D` along a floor made of several bodies now go on to the
 wall, as in Godot, where the next body of the floor stopped them before.
 
+**A node's `rotation`** read in simulated code is now the angles your code set, as in Godot, until something else turns the
+node. Before, it was worked out from how the node is turned, so `rotation.x` stayed within 90 degrees and the others within
+180. If your code counts on that, wrap the angle where you read it: `wrapf(rotation.y, -PI, PI)`.
+
 **`apply_impulse` and `apply_force`** (`ApplyImpulse`, `ApplyForce`) now turn a body whose shapes aren't centered on it, as in
 Godot, with no position given too. To push it without turning it, use `apply_central_impulse` or `apply_central_force`.
 

@@ -140,6 +140,7 @@ void b2PrepareContacts_Overflow( b2StepContext* context )
 			cp->tangentImpulse = warmStartScale * mp->tangentImpulse;
 			cp->totalNormalImpulse = 0.0f;
 			cp->restitutionImpulse = 0.0f;
+			cp->bounceImpulse = 0.0f;
 
 			b2Vec2 rA = mp->anchorA;
 			b2Vec2 rB = mp->anchorB;
@@ -581,6 +582,35 @@ void b2ApplyRestitution_Overflow( b2StepContext* context )
 		float restitution = constraint->restitution;
 		int pointCount = constraint->pointCount;
 
+		// Purr: the friction of a bounce (box2d/CHANGES.md): the two rub on each other as they're pushed apart too, by as
+		// much as the last pass's push allows, before this one's, which so has the last word on how they part. It isn't kept
+		// for the next step's warm start, whose friction it's no part of.
+		b2Vec2 tangent = b2RightPerp( normal );
+		for ( int j = 0; j < pointCount; ++j )
+		{
+			b2ContactConstraintPoint* cp = constraint->points + j;
+			float maxFriction = constraint->friction * cp->bounceImpulse;
+			cp->bounceImpulse = 0.0f;
+			if ( ( maxFriction > 0.0f ) == false )
+			{
+				continue;
+			}
+
+			b2Vec2 rA = cp->anchorA;
+			b2Vec2 rB = cp->anchorB;
+
+			b2Vec2 vrB = b2Add( vB, b2CrossSV( wB, rB ) );
+			b2Vec2 vrA = b2Add( vA, b2CrossSV( wA, rA ) );
+			float vt = b2Dot( b2Sub( vrB, vrA ), tangent ) - constraint->tangentSpeed;
+			float impulse = b2ClampFloat( cp->tangentMass * ( -vt ), -maxFriction, maxFriction );
+
+			b2Vec2 P = b2MulSV( impulse, tangent );
+			vA = b2MulSub( vA, mA, P );
+			wA -= iA * b2Cross( rA, P );
+			vB = b2MulAdd( vB, mB, P );
+			wB += iB * b2Cross( rB, P );
+		}
+
 		for ( int j = 0; j < pointCount; ++j )
 		{
 			b2ContactConstraintPoint* cp = constraint->points + j;
@@ -621,6 +651,7 @@ void b2ApplyRestitution_Overflow( b2StepContext* context )
 				// Poisson kinetic restitution guarantees no energy gain.
 				float allowance = restitution * ( compressionImpulse + approachImpulse ) - cp->restitutionImpulse;
 				impulse = b2MinFloat( impulse, approachImpulse + b2MaxFloat( allowance, 0.0f ) );
+				cp->bounceImpulse = b2MaxFloat( impulse, 0.0f ); // Purr
 			}
 
 			cp->normalImpulse += impulse;

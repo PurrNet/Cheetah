@@ -37,6 +37,20 @@ typedef struct b2WorkerContext
 	void* userTask;
 } b2WorkerContext;
 
+// Purr: a spin past the cap is cut to it, and one that isn't a number to none, for a body with no joint (../CHANGES.md)
+static float b2CapSpin( float w, float maxSpeed, const b2Body* body, uint32_t* flags )
+{
+	bool fast = ( *flags & b2_allowFastRotation ) != 0 && b2IsValidFloat( w );
+	if ( w * w <= maxSpeed * maxSpeed || fast || body->jointCount != 0 )
+	{
+		return w;
+	}
+
+	*flags |= b2_isSpeedCapped;
+	w *= maxSpeed / b2AbsFloat( w );
+	return b2IsValidFloat( w ) ? w : 0.0f;
+}
+
 // Integrate velocities and apply damping
 static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* context )
 {
@@ -44,11 +58,13 @@ static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* conte
 
 	b2BodyState* states = context->states;
 	b2BodySim* sims = context->sims;
+	const b2Body* bodies = context->world->bodies.data;
 
 	B2_VALIDATE( block.startIndex + block.count <= context->world->solverSets.data[b2_awakeSet].bodyStates.count );
 
 	b2Vec2 gravity = context->world->gravity;
 	float h = context->h;
+	float maxAngularSpeed = B2_MAX_ROTATION * context->inv_dt;
 
 	// Purr: damped as the step starts (b2World_DampFirst)
 	bool dampFirst = context->dampFirst;
@@ -94,6 +110,9 @@ static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* conte
 		v = b2MulAdd( linearVelocityDelta, linearDamping, v );
 		w = angularVelocityDelta + angularDamping * w;
 
+		// Purr: capped before anything is warm started (../CHANGES.md)
+		w = b2CapSpin( w, maxAngularSpeed, bodies + sim->bodyId, &state->flags );
+
 		state->linearVelocity = v;
 		state->angularVelocity = w;
 	}
@@ -108,6 +127,7 @@ static void b2IntegratePositionsTask( b2SolverBlock block, b2StepContext* contex
 	B2_VALIDATE( block.startIndex + block.count <= context->world->solverSets.data[b2_awakeSet].bodyStates.count );
 
 	b2BodyState* states = context->states;
+	const b2Body* bodies = context->world->bodies.data;
 	float h = context->h;
 	float maxLinearSpeed = context->maxLinearVelocity;
 	float maxAngularSpeed = B2_MAX_ROTATION * context->inv_dt;
@@ -137,18 +157,23 @@ static void b2IntegratePositionsTask( b2SolverBlock block, b2StepContext* contex
 		}
 
 		// Clamp to max angular speed
+		float spin = w;
 		if ( !( w * w <= maxAngularSpeedSquared ) && ( ( state->flags & b2_allowFastRotation ) == 0 || !b2IsValidFloat( w ) ) )
 		{
 			float ratio = maxAngularSpeed / b2AbsFloat( w );
 			w *= ratio;
 			w = b2IsValidFloat( w ) ? w : 0.0f;
 			state->flags |= b2_isSpeedCapped;
+
+			// Purr: a body with no joint turns no further but keeps its spin, which may have friction in it that the relax is
+			// about to take back whole (../CHANGES.md)
+			spin = bodies[context->sims[i].bodyId].jointCount == 0 && b2IsValidFloat( spin * spin ) ? spin : w;
 		}
 
 		state->linearVelocity = v;
-		state->angularVelocity = w;
+		state->angularVelocity = spin;
 		state->deltaPosition = b2MulAdd( state->deltaPosition, h, state->linearVelocity );
-		state->deltaRotation = b2IntegrateRotation( state->deltaRotation, h * state->angularVelocity );
+		state->deltaRotation = b2IntegrateRotation( state->deltaRotation, h * w );
 	}
 
 	b2TracyCZoneEnd( integrate_positions );
@@ -796,6 +821,7 @@ static void b2FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
 	float timeStep = stepContext->dt;
 	float invTimeStep = stepContext->inv_dt;
 	uint16_t worldId = world->worldId;
+	float maxAngularSpeed = B2_MAX_ROTATION * invTimeStep;
 
 	// The body move event array should already have the correct size
 	b2BodyMoveEvent* moveEvents = world->bodyMoveEvents.data;
@@ -822,6 +848,9 @@ static void b2FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
 			sim->flags |= b2_isUnstable;
 			taskContext->unstableCount += 1;
 		}
+
+		// Purr: what the last substep left past the cap
+		state->angularVelocity = b2CapSpin( state->angularVelocity, maxAngularSpeed, bodies + sim->bodyId, &state->flags );
 
 		b2Vec2 v = state->linearVelocity;
 		float w = state->angularVelocity;

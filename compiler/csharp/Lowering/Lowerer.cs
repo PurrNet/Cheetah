@@ -211,21 +211,21 @@ namespace PurrNet.Cheetah.CSharp
         // `root` is the project's folder, which the files' order is taken from (Lowerer.Order): with none, the files
         // are ordered by the paths they have. `inputManager` is the text of a folder's ProjectSettings/InputManager.asset,
         // whose names the C# reads (Identity.Axes): with none, Unity's defaults. A Godot project's is its project.godot's
-        // (Godot.InputMap).
+        // (Godot.InputMap). `keptAngles`: whose angles a Godot game's match keeps (Godot.Angles).
         public static LoweringResult Lower(Compilation compilation, string root = null, bool inProject = false, string inputManager = null,
-            HashSet<string> checkedTreePaths = null, Dictionary<SyntaxTree, SemanticModel> models = null) =>
-            Lower(compilation, root, inProject, inputManager, checkedTreePaths, models, null, default);
+            HashSet<string> checkedTreePaths = null, Dictionary<SyntaxTree, SemanticModel> models = null, IEnumerable<string> keptAngles = null) =>
+            Lower(compilation, root, inProject, inputManager, checkedTreePaths, models, null, default, keptAngles: keptAngles);
 
         // `studied` is handed the lowerer once the study is done, and before what is written of it
         internal static LoweringResult Lower(Compilation compilation, string root, bool inProject, string inputManager, HashSet<string> checkedTreePaths,
-            Dictionary<SyntaxTree, SemanticModel> models, Action<Lowerer> studied, System.Threading.CancellationToken cancel, bool porting = false)
+            Dictionary<SyntaxTree, SemanticModel> models, Action<Lowerer> studied, System.Threading.CancellationToken cancel, bool porting = false, IEnumerable<string> keptAngles = null)
         {
             // The game's messages the simulation calls directly, read as the calls they make (Identity.Sent), every
             // place said again where the game's text has it
             var reading = new Reading(compilation, root, inProject, cancel, models, checkedTreePaths == null ? null : new HashSet<SyntaxTree>(compilation.SyntaxTrees.Where(tree => checkedTreePaths.Contains(tree.FilePath ?? ""))), ahead: true);
             var sent = Read(reading);
             Lowerer lowerer = null;
-            Lowerer make() => lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting };
+            Lowerer make() => lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting, keptAngles = new HashSet<string>(keptAngles ?? Array.Empty<string>(), StringComparer.Ordinal) };
             try
             {
                 Studying(make, l => l.Begin());
@@ -456,6 +456,8 @@ namespace PurrNet.Cheetah.CSharp
             text.Append(KeyDeclarations()); // Studied either way, written where the C# is a folder's (Identity.Keys)
             text.Append(AxisDeclarations()); // The Input Manager's names the code reads, where the C# is a folder's (Identity.Axes)
             text.Append(ActionLimitDeclarations()); // ...and how far the actions it reads go (Identity.ActionLimits)
+            if (keptAngles.Count > 0)
+                text.Append(AnglesNamed(text.ToString())); // The component a node's angles are kept in, where no other line names it (Godot.Angles)
             if (LinesIn(text) > own)
                 sources[own + 1] = null;
             return text.ToString().Replace("\r\n", "\n");

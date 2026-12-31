@@ -11,6 +11,26 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### The spin that a hard hit gives (2026-12-30)
+
+Upstream cuts a spin past its cap (`B3_MAX_ROTATION`, an eighth of a turn a step) as it moves the body, in the middle of
+each substep. In the one after a hit the spin has the hit's friction twice there: it's warm started, and only the relax,
+which comes next, takes it back. Cut in between, the spin lost more than it had got: a ball of 22 cm that came
+down at 13 m/s and 28 m/s forward, at 100 steps a second, spun backward at 34 radians a second.
+
+- **`b3CapSpin`** (`solver.c`) cuts a spin as each substep begins, before anything is warm started, and once more as the
+  step ends. What it has about a locked axis doesn't count: that's taken out before the body turns.
+- **`b3IntegratePositionsTask`** turns the body no further than the cap, and leaves its spin to the relax. One that isn't
+  a number still stops the body.
+- **A body with a joint** has its spin cut where upstream cuts it, and only there. The relax fits its joints to the spin it
+  finds: one that's cut only later leaves the bodies too fast for each other, and ropes gained energy until they came
+  apart. Cut in the other places too, a wheel that its motor turns past the cap was pushed twice as hard, as the motor
+  makes up for each cut, and cars turned over. So a ball on a joint still spins backward from a hit that hard.
+
+What it must keep: a body that doesn't reach the cap in any substep gives the same bits as before, so the pinned hashes
+of the other tests change only where something with no joint spins that fast in them. `purr_box3d_spin` tests the balls,
+the motors and the ropes.
+
 ### Joints torn apart by code (2026-12-30)
 
 A body that's moved without the ones joined to it leaves its joints stretched by as much. Upstream pulls them together
@@ -26,6 +46,27 @@ grew until they weren't numbers, which ended the program.
 
 What it must keep: a joint within half a meter of where it holds its sides gives the same bits as before.
 `purr_box3d_stretched` tests it.
+
+### The friction of a bounce (2026-12-31)
+
+What pushes two bodies apart in a bounce is an impulse like the one that stops them, and the engines let friction go by
+both. Upstream's friction went by the one that stops them alone: `b3ApplyRestitution` had none. So a ball kept more of its
+speed along the floor and turned less than in Unity and Godot: one that came at 28 m/s kept 23 of them, and 20 in the
+engines.
+
+- **`b3ApplyRestitution_Mesh`** and **`b3ApplyRestitution_Convex`** (`contact_solver.c`, `contact_solver_wide.inl`) sum what a
+  manifold's points bounced with. Then the two rub on each other at its middle, as they do in `b3SolveContacts`, by as much
+  as friction times that sum allows.
+- The rubbing goes by what the pass of restitution before pushed them apart with (`bounceImpulse`), and comes before the push of
+  its own pass. So a push has the last word, which holds a box that lands flat level: with the rubbing last, a crate that
+  landed on a belt tipped over. With `restitutionIterations` at 1 a bounce has no friction, and the package has 2.
+- It isn't kept in the contact's friction, which the next step warm starts with.
+- In the wide solver, a contact that didn't bounce keeps its bits, whichever it's solved beside.
+- It goes against what slides, so it doesn't turn a body with a joint further backward ("The spin that a hard hit gives").
+  Of 3000 random hits of a wheel on an axle, 228 came off backward with it and 860 without.
+
+What it must keep: contacts with no restitution, no friction or an approach under the restitution threshold give the same
+bits as before. `purr_box3d_bounces` tests it.
 
 ### Bullets against bullets
 

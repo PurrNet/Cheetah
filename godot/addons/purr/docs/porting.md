@@ -137,7 +137,7 @@ the name the scene saved it under, so rename it yourself and set it again in the
 | A `Timer` node | A field counted down in a tick, or the `await` above |
 | A tween or an `AnimationPlayer` that shows | In a `Simulated.view(func(): ...)` |
 | A tween that moves a platform or a door | Move it in a tick: `position = position.move_toward(target, speed * delta)` |
-| `rotation.x += turn` on something that rolls over | `rotate_object_local(Vector3.RIGHT, turn)`. The match keeps the way a node points, not the angles you set: read again, `rotation.x` is within 90 degrees and the others within 180. To count rounds, keep the angle in a field and set the whole `rotation` from it |
+| `rotation.x += turn` on something that rolls over, `rotation_degrees.y` that counts rounds | The same. The match keeps the angles you set as Godot does, on each node whose code reads them back, which adds 28 bytes to it (8 in 2D). `rotate_object_local(Vector3.RIGHT, turn)` needs none |
 | An `AnimationPlayer` the game depends on | [PurrAnimator](animator.md) |
 | A `NavigationAgent3D` that leads a body | [PurrNavigationAgent3D](navigation.md#an-agent) |
 | `agent.velocity_computed.connect(_go)` | `#@on(agent.velocity_computed)` above `_go`. The same for its other signals |
