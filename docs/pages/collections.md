@@ -375,6 +375,9 @@ Two names are one object, as in Godot. After `last = hand` both are the same arr
 holds the same objects. `duplicate(true)` of an array or a dictionary of Packed arrays copies those too.
 `==`, `has`, `find` and `erase` go by which object it is, not by what's in it. What your code never gives a second name is kept
 right in the script's own state. The rest is kept beside it and looked up each time, which costs a little more.
+
+What `_process` or a view keeps of such an object is still that object after the match corrects itself: one that the same line
+makes again in the same tick, for the same player, is the same object with corrected values, as a node is.
 :::
 
 :::godot

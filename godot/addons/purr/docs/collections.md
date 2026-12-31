@@ -85,6 +85,9 @@ holds the same objects. `duplicate(true)` of an array or a dictionary of Packed 
 `==`, `has`, `find` and `erase` go by which object it is, not by what's in it. What your code never gives a second name is kept
 right in the script's own state. The rest is kept beside it and looked up each time, which costs a little more.
 
+What `_process` or a view keeps of such an object is still that object after the match corrects itself: one that the same line
+makes again in the same tick, for the same player, is the same object with corrected values, as a node is.
+
 `String`, `Array[T]`, `Dictionary[K, V]` and five of the Packed arrays: `PackedInt32Array`, `PackedFloat32Array`,
 `PackedVector2Array`, `PackedVector3Array` and `PackedColorArray`. For another, write the `Array[T]`: `Array[String]` for a
 `PackedStringArray`. A `Dictionary[K, bool]` is a set: what it holds is
