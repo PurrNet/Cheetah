@@ -1,6 +1,6 @@
 # PurrNet Cheetah Arena for Unreal
 
-Run, shoot crates and hit targets, alone or with others. On Windows you need Unreal Engine 5.8 or 5.9 and Visual Studio
+Run, shoot crates and hit targets, alone or with others. On Windows you need Unreal Engine 5.6 to 5.9 and Visual Studio
 with **Game development with C++**. Unreal compiles the plugin when you open the project.
 
 ## Play it

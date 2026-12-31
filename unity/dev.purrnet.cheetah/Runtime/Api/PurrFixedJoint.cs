@@ -6,6 +6,7 @@ using UnityEngine;
 
 namespace PurrNet.Cheetah
 {
+    /// <summary>Holds two bodies together as if they were one.</summary>
     [AddComponentMenu("PurrNet Cheetah/Purr Fixed Joint")]
     public sealed class PurrFixedJoint : PurrJoint
     {

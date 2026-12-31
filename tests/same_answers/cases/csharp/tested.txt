@@ -1,0 +1,79 @@
+A line that changes an object of a list only sometimes (`foe.Hp > 0 && foe.Hit(3)`), or that has more than one call on it.
+
+### ChangedWhereTrue
+public class ItFoe : object { public int Hp = 5; public List<int> Marks = new(); public bool Hit(int n) { Hp -= n; Marks.Add(n); return Hp > 0; } public int Worth() { Marks.Add(0); return Marks.Count; } }
+public class It
+{
+    List<ItFoe> foes = new() { new(), new() };
+    bool Struck(int i) { return i < foes.Count && foes[i].Hit(1); }
+    void Run()
+    {
+        foreach (var foe in foes)
+        {
+            if (foe.Hp > 0 && foe.Hit(3)) Say($"alive {foe.Hp}");
+            if (foe.Hp > 9 && foe.Hit(3)) Say($"never {foe.Hp}");
+            int left = foe.Hp > 1 ? (foe.Hit(1) ? 1 : 0) : -1;
+            Say($"{left} {foe.Marks.Count}");
+        }
+        var last = foes[1]; bool a = last.Hp > 0 && last.Hit(3);
+        bool b = false;
+        b = last.Hp > 0 && last.Hit(3);
+        Say($"{(a ? 1 : 0)}{(b ? 1 : 0)} {last.Hp} {last.Marks.Count} {foes[1].Hp}");
+        Say($"{(Struck(0) ? 1 : 0)}{(Struck(1) ? 1 : 0)}{(Struck(2) ? 1 : 0)} {foes.Count} {foes[0].Hp} {foes[1].Hp}");
+    }
+}
+### ChangedInEachArm
+public class ItRoom : object { public int N; public HashSet<int> Done = new(); public bool Up() { N++; Done.Add(N); return true; } public bool Down() { if (N == 0) return false; N--; return true; } }
+public class It
+{
+    List<ItRoom> rooms = new() { new(), new() };
+    bool Go(ItRoom[] all, int i) { bool ok = i < all.Length && all[i].Up(); return ok; }
+    void Run()
+    {
+        foreach (var room in rooms)
+            foreach (char c in "udduu")
+            {
+                bool ok = c switch { 'u' => room.Up(), _ => room.Down() };
+                if (!ok) Say($"no at {room.N}");
+            }
+        var first = rooms[0];
+        bool up = first.N > 1 ? first.Down() : first.Up();
+        if (first.Down() && first.Down() || first.Up()) Say($"{(up ? 1 : 0)} {rooms[0].N}");
+        bool both = first.Done.Add(9) && first.Up();
+        Say($"{(both ? 1 : 0)} {rooms[1].N} {rooms[1].Done.Count} {rooms[0].N} {rooms[0].Done.Count}");
+        var own = new ItRoom[] { new(), new() };
+        Say($"{(Go(own, 1) ? 1 : 0)}{(Go(own, 2) ? 1 : 0)} {own[0].N} {own[1].N} {own[1].Done.Count}");
+    }
+}
+### ChangedIfFound
+public class ItFoe : object { public int Hp = 5; public List<int> Marks = new(); public bool Hit(int n) { Hp -= n; Marks.Add(n); return Hp > 0; } }
+public class It
+{
+    List<ItFoe> foes = new() { new() { Hp = 2 }, new() };
+    void Run()
+    {
+        var weak = foes.Find(f => f.Hp < 3);
+        if (weak != null && weak.Hit(1)) Say($"on {foes[0].Hp}");
+        var none = foes.Find(f => f.Hp > 30);
+        if (none != null && none.Hit(1)) Say($"never");
+        bool any = weak != null && (weak.Hit(1) || weak.Hit(1));
+        Say($"{(any ? 1 : 0)} {foes.Count} {foes[0].Hp} {foes[1].Hp} {foes[0].Marks.Count}");
+    }
+}
+### ChangedWhereKeyIs: refused PCS0536
+public class ItFoe : object { public int Hp = 5; public List<int> Marks = new(); public bool Hit(int n) { Hp -= n; Marks.Add(n); return Hp > 0; } }
+public class It
+{
+    Dictionary<int, ItFoe> foes = new() { [1] = new() };
+    void Run() { if (foes.ContainsKey(2) && foes[2].Hit(1)) Say($"never"); Say($"{foes.Count}"); }
+}
+### OutBesideAChange
+public class ItRoom : object { public int N; public List<int> Done = new(); public int Up() { N++; Done.Add(N); return N; } public bool Take(out int left) { N--; left = N; return N > 0; } }
+public class It { List<ItRoom> rooms = new() { new(), new() }; Dictionary<int, int> grid = new() { [1] = 1, [2] = 0 };
+    void Run() {
+        for (int i = 0; i < 3; i++) { if (!grid.TryGetValue(rooms[0].Up(), out int next)) { Say($"none {next}"); continue; } if (rooms[next].Up() < 1) continue; Say($"{next} {rooms[next].N}"); }
+        foreach (var room in rooms) { if (grid.TryGetValue(room.Up() - 2, out var at) && at > 0) Say($"at {at}"); else Say($"no {at}"); }
+        if (!rooms[0].Take(out int first)) return;
+        if (rooms[1].Take(out int second)) Say($"more {second}");
+        Say($"{first} {second} {rooms[0].N} {rooms[1].N}");
+    } }

@@ -1,0 +1,96 @@
+# Writes the API reference of purrnet.dev's docs from the comments in a release's code (tools/reference.mjs), and
+# pushes it to PurrNet/PurrDocs, which the site reads. Release runs it once everything is out, so a fault here stops no
+# release. By hand, for a release from v0.59.0 on: Actions > API reference > Run workflow, or
+#
+#     gh workflow run reference.yml                    (the latest release)
+#     gh workflow run reference.yml -f version=0.59.0
+#
+# The secret DOCS_REPOSITORY_KEY is the private half of a deploy key of PurrNet/PurrDocs that may write.
+name: API reference
+run-name: API reference ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release, like 0.59.0. Empty takes the latest
+        default: ''
+        type: string
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+    secrets:
+      DOCS_REPOSITORY_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  reference:
+    name: API reference
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      KEY: ${{ secrets.DOCS_REPOSITORY_KEY }}
+      ASKED: ${{ inputs.version }}
+    steps:
+      - name: Which release
+        id: release
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::The secret DOCS_REPOSITORY_KEY isn't set: it's the private half of a deploy key of PurrNet/PurrDocs that may write"
+            exit 1
+          fi
+          version="${ASKED#v}"
+          [ -n "$version" ] || version="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName | ltrimstr("v")')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ steps.release.outputs.version }}
+          # With every release's tag: each one's code says what its version has, for the docs' version picker
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      # The web packages' types are read with what they import
+      - name: The web packages' dependencies
+        run: cd web && npm ci
+      # What was read of the releases before this one. Without it, or after a change to a reader, they're read again
+      - uses: actions/cache@v4
+        with:
+          path: build/reference/releases
+          key: reference-${{ steps.release.outputs.version }}-${{ hashFiles('tools/reference.mjs', 'tools/reference/**') }}
+          restore-keys: reference-
+      - name: Write and push the pages
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$KEY" > "$HOME/.ssh/docs"
+          chmod 600 "$HOME/.ssh/docs"
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/docs -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          docs="$RUNNER_TEMP/docs"
+          # Again where somebody pushed a page meanwhile: the reference is written into the docs as they are then
+          for try in 1 2 3; do
+            rm -rf "$docs"
+            git clone --quiet --depth 1 --branch main git@github.com:PurrNet/PurrDocs.git "$docs"
+            node tools/reference.mjs --write "$docs" --version "$VERSION"
+            git -C "$docs" add -A
+            if git -C "$docs" diff --cached --quiet; then
+              echo "The docs have this reference already."
+              exit 0
+            fi
+            git -C "$docs" config user.name "github-actions[bot]"
+            git -C "$docs" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C "$docs" commit --quiet -m "Cheetah's API reference: $VERSION"
+            if git -C "$docs" push --quiet origin HEAD:main; then exit 0; fi
+          done
+          echo "::error::PurrNet/PurrDocs took no push in three tries"
+          exit 1
