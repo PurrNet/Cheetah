@@ -92,3 +92,8 @@ system Drive(Controls input, mut Hero hero, with Owner)
     hero.pushed = float2(0, 0);
     hero.steps += 1;
 }
+
+// What views see of where everything is, which has to be what a view packet of the same frame has (checker.c)
+local singleton Looked { int rows; long sum; }
+long Told(float2 at) { return long(Math.Floor(at.x * 256)) * 4099 + long(Math.Floor(at.y * 256)); }
+view LookHeroes(Hero hero, mut Looked looked) { looked.rows += 1; looked.sum += Told(hero.at); }

@@ -431,6 +431,9 @@ typedef struct purr_game {
     // a quarter of a second. Then the predicted ticks after it
     // can stand (play). Ignore singleton values unused by selected code. NULL with predict_far.
     bool (*near_same)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
+    // Brings the singletons near_same ignored up to date in `later`, a predicted tick after `predicted` that stands. False
+    // when `later` used one that changed: it has to run again. Asked of those ticks in order. NULL: none to bring.
+    bool (*near_carry)(void *later, const void *predicted, const void *confirmed);
     // Commands are bounded, copied wire values. Checking only decodes them,
     // and says which channel the command's type is in: 0, the default, one
     // of the game's own (1 to command_channels - 1), or
@@ -531,7 +534,9 @@ typedef struct purr_game {
     // code is in the program itself.
     const struct purr_engine *engine;
     // Add new entities and carry prediction into a tick reusing this set.
-    void (*predict_born)(void *world, purr_player_id player, purr_player_set *near);
+    // Returns true when existing tags stay valid for the following tick (Owned
+    // returns false when `prev` is NULL or an Owner, parent, or row page changed).
+    bool (*predict_born)(void *world, const void *prev, purr_player_id player, purr_player_set *near);
 } purr_game;
 
 // Whether players hear each other's inputs before their ticks run. Only who predicts the others has a use for them.

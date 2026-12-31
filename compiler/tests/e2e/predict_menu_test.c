@@ -10,7 +10,7 @@ PURR_TEST(predict_menu)
     const purr_player_id me = purr_player_from_index(0);
     PURR_REQUIRE(purr_game_api.predict_far(&w, me, NULL));
     purr_world_tick(&w);
-    purr_game_api.predict_born(&w, me, NULL);
+    purr_game_api.predict_born(&w, NULL, me, NULL);
     purr_world_tick(&w);
     PURR_CHECK(w.Clock.ticks == 1);
     purr_world_free(&w);

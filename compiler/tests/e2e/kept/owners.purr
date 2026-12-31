@@ -88,3 +88,5 @@ system Carry(mut Crate crate, mut Transform at, Owner owner, query (Hero h, Owne
 
 system Age(mut Crate crate) { crate.moved += 1; }
 system Turn(mut Lid lid, mut Transform at) { lid.turned += 1; at.localPosition.z = 1 + lid.turned % 10; }
+
+view LookTransforms(Transform it, mut Looked looked) { looked.rows += 1; looked.sum += Told(float2(it.localPosition.x, it.localPosition.y)); }

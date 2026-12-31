@@ -3605,6 +3605,14 @@ foreach(mode IN ITEMS RANGE OWNED)
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_plan_test.c)
     target_include_directories(${plan} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     add_test(NAME ${plan} COMMAND ${plan})
+    set(parity purrc_e2e_predict_row_parity_${mode})
+    purr_add_game(${parity} SOURCES e2e/predict_row_parity.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_row_parity_test.c)
+    target_include_directories(${parity} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    if(mode STREQUAL "OWNED")
+        target_compile_definitions(${parity} PRIVATE OWNED)
+    endif()
+    add_test(NAME ${parity} COMMAND ${parity})
 endforeach()
 purr_e2e_test(predict_menu)
 purr_e2e_test(predict_rows)
@@ -3615,6 +3623,8 @@ target_include_directories(purrc_e2e_predict_state_owned PRIVATE "${PROJECT_SOUR
 add_test(NAME purrc_e2e_predict_state_owned COMMAND purrc_e2e_predict_state_owned)
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
 purr_e2e_test(predict_edge) # ...and what differs only at the edge of the range waits for them to run again for their age
+purr_e2e_test(predict_near_work) # ...and predicted ticks touch only near rows and modified lanes, single- and multi-threaded
+target_link_libraries(purrc_e2e_predict_near_work PRIVATE purr_platform)
 purr_e2e_test(predict_whose) # ...whatever a player with nothing near presses, and the same with Prediction.Owned
 purr_add_game(purrc_e2e_predict_whose_owned SOURCES e2e/predict_whose.purr NAME game DEFINES OWNED
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_whose_test.c)
@@ -3622,6 +3632,7 @@ target_include_directories(purrc_e2e_predict_whose_owned PRIVATE "${PROJECT_SOUR
 target_compile_definitions(purrc_e2e_predict_whose_owned PRIVATE OWNED)
 add_test(NAME purrc_e2e_predict_whose_owned COMMAND purrc_e2e_predict_whose_owned)
 purr_e2e_test(predict_owned)
+purr_e2e_test(predict_owned_retag)
 purr_e2e_test(owned_dependencies)
 # A dense cyclic producer graph must stay data, rather than thousands of C
 # branches that exhaust embedded Clang's stack under release optimization.
@@ -3676,7 +3687,8 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         endif()
         target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
         purr_test_parallel_work(${target} 1u)
-        target_compile_definitions(${target} PRIVATE "KEPT_GAME=\"${kind} ${mode}\"" KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
+        target_compile_definitions(${target} PRIVATE "KEPT_GAME=\"${kind} ${mode}\""
+            "KEPT_C=\"${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c\"" KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
             $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
             $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1>)
         if(PURR_PLATFORM)
@@ -3687,6 +3699,9 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         if(NOT kind STREQUAL "shards") # Nearly every tick has something from another shard, and those are never kept
             add_test(NAME ${target}_finds COMMAND ${target} --broken)
         endif()
+        foreach(drawn guess late frame) # Drawn from the wrong worlds
+            add_test(NAME ${target}_finds_${drawn} COMMAND ${target} --broken-drawn ${drawn})
+        endforeach()
     endforeach()
 endforeach()
 purr_e2e_test(predict_fields) # Attribute-only input: no custom method or repair path

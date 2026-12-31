@@ -87,3 +87,5 @@ system Bump(mut Unit unit, query (Unit u) others)
         unit.bumps += 1;
     }
 }
+
+view LookUnits(Unit it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }

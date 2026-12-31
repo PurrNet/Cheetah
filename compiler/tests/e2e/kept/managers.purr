@@ -94,3 +94,6 @@ system Light(mut Lamp lamp, Time time)
     lamp.times += 1;
     Shine(lamp, time);
 }
+
+view LookLeafs(Leaf it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+view LookLamps(Lamp it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }

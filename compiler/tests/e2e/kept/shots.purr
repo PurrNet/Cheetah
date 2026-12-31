@@ -94,3 +94,7 @@ system Roam(mut Mob mob)
 
 local event(Hit hit) See(mut Heard heard) { heard.hits += hit.harm; }
 local event(verified Hit hit) Sure(mut Heard heard) { heard.sure += hit.harm; }
+
+view LookShots(Shot it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+view LookMobs(query (Mob it) all, mut Looked looked) { foreach (var row in all) { looked.rows += 1; looked.sum += Told(row.it.at); } }
+view LookNests(Nest it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
