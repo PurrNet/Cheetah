@@ -579,6 +579,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			var parts := _parts_shown(sdesc.nodes)
 			_bind_contact_bodies(parts, sdesc.fixed, heard_events)
 			sdesc["shape_parts"] = _shapes_shown(parts, [{"path": ".", "body": sdesc.body}] + sdesc.nodes + sdesc.fixed)
+			sdesc["shown"] = parts
 			resolved_scenes.append(sdesc)
 			godot_json["scenes"].append({
 				"path": sdesc.path,
@@ -1456,14 +1457,14 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	if not has_scene:
 		out.append("scene Main { }")
 	if not has_godot_source:
-		out.append("component GodotSource { int node; }")
+		out.append(PurrLowerScene.SOURCE)
 	var any_fixed := not fixed_nodes.is_empty()
 	for k in range(1, levels.size()):
 		any_fixed = any_fixed or not levels[k].fixed.is_empty()
 	if any_fixed and not has_godot_fixed:
 		out.append("component GodotFixed { int node; }")
 	if not resolved_scenes.is_empty() and not has_godot_scene:
-		out.append("component GodotScene { int scene; }")
+		out.append(PurrLowerScene.SCENE)
 	out.append("")
 
 	var all_bodies := []
@@ -1495,6 +1496,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 			setup_params += ", mut Box2D.Physics physics"
 		elif phys_mode == "3d":
 			setup_params += ", mut Box3D.Physics physics"
+		_numbered(out, scene_nodes, fixed_nodes, _node_id)
 		out.append("event(EarlySpawned) GodotCSharp_SetupScene(%s)" % setup_params)
 		out.append("{")
 		var world := PackedStringArray()
@@ -1516,6 +1518,8 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		for k in range(1, levels.size()):
 			var lv: Dictionary = levels[k]
 			out.append(PurrLowerScene.level(k, lv.path))
+			_numbered(out, lv.nodes, lv.fixed, _level_shape_id.bind(lv.path), lv.path)
+			out.append(PurrLowerScene.level_fill(k))
 			out.append("{")
 			out.append("    " + PurrLowerScene.stands_for(k))
 			for line in PurrLowerScene.walked(_writer(), lv.path):
@@ -1540,7 +1544,9 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		for path: String in only_changed:
 			out.append("    prefab %s { } // %s: code changes to it" % [PurrLowerScene.prefab_of(path), path])
 		for idx in resolved_scenes.size():
-			for line in _prefab(idx, resolved_scenes[idx]):
+			var text := _prefab(idx, resolved_scenes[idx])
+			out.append("    " + PurrLowerScene.numbered_scene(idx, resolved_scenes[idx].path, resolved_scenes[idx].get("shown", [])))
+			for line in text:
 				out.append("    " + line)
 			carried = carried or resolved_scenes[idx].carried
 		out.append("}")
@@ -1572,7 +1578,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 
 	# Embed local event hooks so Purr delivers lifecycle & [On<T>, Local] events to PurrRunner.
 	var uses_visibility := game_text.contains("Chunks.") or game_text.contains("Visibility")
-	if phys_mode == "2d" and all_bodies.any(func(b: Dictionary) -> bool: return b.get("animatable", false)):
+	if phys_mode == "2d" and all_bodies.any(func(b: Dictionary) -> bool: return b.type == "Kinematic"):
 		out.append(PurrLower.animate_2d())
 	if phys_mode == "3d" and all_bodies.any(func(b: Dictionary) -> bool: return b.type == "Kinematic"):
 		out.append(PurrLower.animate_3d())
@@ -1625,6 +1631,17 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 static func _layers_in_code(game_text: String) -> Dictionary:
 	var sets := game_text.contains("Godot.SetLayer(") or game_text.contains("Godot.SetMask(")
 	return {"kept": sets or game_text.contains("Godot.Layers"), "masked": game_text.contains("// @layers masks"), "tagged": sets}
+
+
+# What the numbers of a scene's nodes stand for, said over its fill: the nodes the runner shows, and the shapes code can reach.
+# `level`: a level's file, which their numbers are made of too (_level_shape_id)
+func _numbered(out: PackedStringArray, nodes: Array, fixed: Array, id_of: Callable, level := "") -> void:
+	for n: Dictionary in nodes + fixed.filter(func(f: Dictionary) -> bool: return f.has("contact_node")):
+		out.append(PurrLowerScene.numbered_node(n.id, n.path, level))
+	var shapes := []
+	_shapes_shown(shapes, nodes + fixed, id_of)
+	for s: Dictionary in shapes:
+		out.append(PurrLowerScene.numbered_node(s.id, s.path, level))
 
 
 # The lines that spawn a scene's nodes, in its fill (the main scene's or a level's): its static bodies, its simulated

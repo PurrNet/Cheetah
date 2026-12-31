@@ -322,20 +322,16 @@ static const struct {
     {"UnrealSocketPlace(",
         "float3 UnrealSocketPlace(float4x4 world, Animator.Animated a, int bone) { return Math.Mul(world, float4(UnrealSocket(a, bone).position, 1)).xyz; }"},
     {"UnrealSocketTurn(",
-        "quaternion UnrealSocketTurn(float4x4 world, Animator.Animated a, int bone) { return Math.Mul(UnrealRotationOf(world), UnrealSocket(a, bone).rotation); }"},
+        "quaternion UnrealSocketTurn(quaternion turn, float3 signs, Animator.Animated a, int bone) { return UnrealTurned(turn, signs, UnrealSocket(a, bone).rotation); }"},
     {"UnrealSocketAt(",
-        "FTransform UnrealSocketAt(float4x4 world, Animator.Animated a, int bone)\n"
+        "FTransform UnrealSocketAt(float4x4 world, quaternion turn, float3 signs, Animator.Animated a, int bone)\n"
         "{\n"
         "    var at = UnrealSocket(a, bone);\n"
-        "    return FTransform { Translation = Math.Mul(world, float4(at.position, 1)).xyz, Rotation = Math.Mul(UnrealRotationOf(world), at.rotation),\n"
-        "        Scale3D = float3(Math.Length(world.c0.xyz), Math.Length(world.c1.xyz), Math.Length(world.c2.xyz)) * at.scale };\n"
+        "    return FTransform { Translation = Math.Mul(world, float4(at.position, 1)).xyz, Rotation = UnrealTurned(turn, signs, at.rotation),\n"
+        "        Scale3D = signs * float3(Math.Length(world.c0.xyz), Math.Length(world.c1.xyz), Math.Length(world.c2.xyz)) * at.scale };\n"
         "}"},
     {"UnrealRootTurn(",
-        "quaternion UnrealRootTurn(float4x4 world, Animator.Animated a)\n"
-        "{\n"
-        "    quaternion q = UnrealRotationOf(world);\n"
-        "    return Math.Mul(Math.Mul(q, a.rootRotation), Math.Inverse(q));\n"
-        "}"},
+        "quaternion UnrealRootTurn(quaternion turn, Animator.Animated a) { return Math.Mul(Math.Mul(turn, a.rootRotation), Math.Inverse(turn)); }"},
     {"UnrealClearMesh(",
         "void UnrealClearMesh(World world, Entity entity)\n"
         "{\n"
@@ -347,7 +343,7 @@ static const struct {
 static void own_need(lowering *l, const char *purr)
 {
     if (!l->animator && strstr(purr, "Animator.")) l->animator = l->grew = true;
-    l->uses_rotation |= strstr(purr, "UnrealRotationOf(") != NULL;
+    l->uses_rotation |= strstr(purr, "UnrealTurned") != NULL;
     for (size_t i = 0; i < sizeof own_code / sizeof *own_code; i++)
         if (!(l->own & 1ull << i) && strstr(purr, own_code[i].name)) {
             l->own |= 1ull << i;

@@ -23,6 +23,12 @@ namespace PurrNet.Cheetah.Unity
             PurrRunner.PlayEnds = false;
             PurrRunner.SessionPlayers.Clear(); // An editor that keeps its domain keeps statics
             PlainCSharp.Players = PurrRunner.SessionPlayers;
+            PurrTold<Session>.Tell = (runner, session) =>
+            {
+                session.room = runner.room;
+                session.region = runner.roomRegion;
+                return session;
+            };
             global::UnityEngine.Application.quitting -= Forget; // Also as Play stops in the editor
             global::UnityEngine.Application.quitting += Forget;
         }

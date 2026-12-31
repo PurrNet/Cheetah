@@ -579,6 +579,18 @@ static void animator_unsaid(const emitter *e, const node *n, const owned *o, con
     free(controller.s);
 }
 
+// Whether something scaled is above an animator's object, or may be once the match has it: where code gives an object a
+// parent, sizes one, or spawns one at a scale of its own, and where a clip may. Its root motion then goes as Unity's does
+// there (root_motion.purr's RootMovesApart)
+static bool animator_under_scale(const emitter *e, const node *n)
+{
+    if (moves.parents) return true;
+    for (const node *at = n->parent; at && !(e->scene && at == e->root); at = at->parent) {
+        if (scales_set || moves.scales_any || at->scale[0] != 1 || at->scale[1] != 1 || at->scale[2] != 1 || animator_owned(at)) return true;
+    }
+    return false;
+}
+
 // The object's PurrAnimator as the Animator package's Animated, playing the controller exported on its avatar
 static void animator_write(emitter *e, const node *n, const int depth)
 {
@@ -593,6 +605,9 @@ static void animator_write(emitter *e, const node *n, const int depth)
     indent(&e->out, depth);
     putf(&e->out, "Animator.Animated { controller = Animator.Controller.K_%s, applyRootMotion = %s };\n", x->name,
          physics_number(o, "m_ApplyRootMotion", 0) != 0 ? "true" : "false");
+    if (!animator_under_scale(e, n)) return;
+    indent(&e->out, depth);
+    puts_(&e->out, "Animator.RootMovesApart;\n");
 }
 
 // Whether the object's class needs Animator.Animated (its code reaches its PurrAnimator) and it hasn't one
@@ -639,10 +654,10 @@ static void anim_on_body(const node *n, const node *body, double at[3], double q
 {
     const physics_frame f = physics_frame_of(n), b = physics_frame_of(body);
     double back[4], from[3];
-    conjugate(b.q, back);
+    conjugate(b.turn, back);
     for (int a = 0; a < 3; a++) from[a] = f.p[a] - b.p[a];
     rotate(back, from, at);
-    anim_mul(back, f.q, q);
+    anim_mul(back, f.turn, q);
     physics_unit(q);
 }
 

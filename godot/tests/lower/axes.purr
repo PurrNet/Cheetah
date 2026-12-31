@@ -1,8 +1,8 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Weathercock
 {
@@ -19,7 +19,7 @@ system Weathercock__step(mut Weathercock weathercock, mut Transform transform, T
     weathercock.ahead = -Godot.Above(world, this, (transform.localRotation * float3(0, 0, transform.localScale.z)));
     weathercock.ahead += -(transform.localRotation * float3(0, 0, transform.localScale.z)) * delta + Godot.Above(world, this, (transform.localRotation * float3(transform.localScale.x, 0, 0))) + (transform.localRotation * (transform.localScale * direction));
     weathercock.ahead = Godot.Above(world, this, (transform.localRotation * (transform.localScale * (weathercock.ahead + float3(0, 1, 0)))));
-    weathercock.turn = transform.localRotation * (Math.Inverse(Godot.TurnBack(world, this)) * transform.localRotation);
+    weathercock.turn = transform.localRotation * Godot.GlobalTurn(world.ParentToWorld(this), transform);
     weathercock.ahead = (transform.localPosition + (transform.localRotation * (transform.localScale * float3(0, 1, 0)))) + (transform.position + Godot.Above(world, this, (transform.localRotation * (transform.localScale * weathercock.ahead))));
     transform.localPosition.y += delta;
     weathercock.ahead.x = transform.position.x;
@@ -55,11 +55,6 @@ event(EarlySpawned) FillMain(with Main)
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
 {
-    quaternion TurnBack(World world, Entity e) // Its parents' rotation, undone
-    {
-        var above = world.ParentToWorld(e);
-        return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
-    }
     float3 Above(World world, Entity e, float3 v) // Turned and scaled by its parents
     {
         var above = world.ParentToWorld(e);
@@ -82,8 +77,7 @@ namespace Godot
     {
         Expected(e);
         if (!world.Has<Transform>(e)) return quaternion.identity;
-        var at = world.LocalToWorld(e);
-        return quaternion.LookRotation(at.c2.xyz, at.c1.xyz);
+        return Godot.TurnOf(world.LocalToWorld(e));
     }
     float3 PositionOf(World world, Entity e)
     {
@@ -93,7 +87,7 @@ namespace Godot
     }
     void SetGlobalRotationOf(mut World world, Entity e, quaternion v)
     {
-        quaternion own = Godot.TurnBack(world, e) * v;
+        quaternion own = Godot.TurnUnder(world.ParentToWorld(e), v);
         world.Edit<Transform>(e, t) { t.localRotation = own; }
     }
 }

@@ -1,8 +1,8 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 struct Ball_Frame
 {
@@ -23,25 +23,25 @@ component Ball
 }
 
 [Tick]
-system Ball__step(mut Ball ball, mut Box3D.Body body, Time time, mut World world)
+system Ball__step(mut Ball ball, mut Box3D.Body body, Time time, mut World world, Box3D.Physics physics)
 {
     mut float3 push__45_23 = Godot.PopFront_float3(ball.pushes);
-    body.impulse += push__45_23; body.angularImpulse += Math.Cross(float3(0, 1, 0), push__45_23);
+    Godot.ImpulseAt(physics, body, push__45_23, float3(0, 1, 0), time.dt);
     float3 before__46_14 = Ball_next_push();
     mut float3 at__46_27 = Ball_next_push();
-    body.impulse += (before__46_14) * time.dt; body.angularImpulse += Math.Cross(at__46_27, (before__46_14) * time.dt);
+    Godot.PushAt(physics, body, (before__46_14) * time.dt, at__46_27);
     mut float3 at__47_23 = Ball_next_push();
-    body.impulse += ball.power; body.angularImpulse += Math.Cross(at__47_23, ball.power);
+    Godot.ImpulseAt(physics, body, ball.power, at__47_23, time.dt);
     float3 before__48_22 = ball.power * 2.0;
     mut float3 at__48_29 = Ball_next_push();
-    body.impulse += before__48_22; body.angularImpulse += Math.Cross(at__48_29, before__48_22);
+    Godot.ImpulseAt(physics, body, before__48_22, at__48_29, time.dt);
     float3 before__49_20 = ball.pushes[0];
     mut float3 at__49_32 = Godot.PopFront_float3(ball.pushes);
-    body.impulse += (before__49_20) * time.dt; body.angularImpulse += Math.Cross(at__49_32, (before__49_20) * time.dt);
+    Godot.PushAt(physics, body, (before__49_20) * time.dt, at__49_32);
     mut float3 push__50_23 = Ball_next_push();
-    world.Edit<Box3D.Body>(ball.friend, edited) { edited.impulse += push__50_23; edited.angularImpulse += Math.Cross(float3(0, 1, 0), push__50_23); }
+    world.Edit<Box3D.Body>(ball.friend, edited) { Godot.ImpulseAt(physics, edited, push__50_23, float3(0, 1, 0), time.dt); }
     mut float3 push__51_33 = Godot.PickRandom_float3(ball.pushes);
-    world.Edit<Box3D.Body>(Ball_the_other(), edited) { edited.impulse += (push__51_33) * time.dt; edited.angularImpulse += Math.Cross(float3(0, 1, 0), (push__51_33) * time.dt); }
+    world.Edit<Box3D.Body>(Ball_the_other(), edited) { Godot.PushAt(physics, edited, (push__51_33) * time.dt, float3(0, 1, 0)); }
     mut List<float3> list__52_22 = Ball_shortened();
     ball.power = list__52_22[list__52_22.count - 1];
     float3 before__53_11 = Ball_next_push();
@@ -170,6 +170,8 @@ Entity Ball_next_friend() given (mut Ball ball)
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)
@@ -185,11 +187,6 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
 {
-    quaternion TurnBack(World world, Entity e) // Its parents' rotation, undone
-    {
-        var above = world.ParentToWorld(e);
-        return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
-    }
     float3 BasisOf(World world, Entity e, float3 v)
     {
         Expected(e);
@@ -251,7 +248,7 @@ namespace Godot
             world.Edit<Box3D.Body>(e, b) { b.rotation = v; }
             return;
         }
-        quaternion own = Godot.TurnBack(world, e) * v;
+        quaternion own = Godot.TurnUnder(world.ParentToWorld(e), v);
         world.Edit<Transform>(e, t) { t.localRotation = own; }
     }
     float3 PopFront_float3(mut List<float3> list)

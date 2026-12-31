@@ -203,6 +203,7 @@ namespace PurrNet.Cheetah.CSharp
             text.Append(PassedAttributes(member, kind));
             if (!Has(member, ResultMark) && IsMatchResult(member)) // (`[field: MatchResult]`)
                 text.Append('[').Append(ResultMark).Append("] ");
+            text.Append(SceneMark(type));
             if (IsLocalMember(member))
                 text.Append("local ");
             var length = Attribute(member, "Length");

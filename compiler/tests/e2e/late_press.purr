@@ -1,0 +1,81 @@
+// A press that comes too late in all its ticks is in a later one instead, once: a bool of an input, wherever in it, and a
+// key match code reads. One that adds up is owed as movement is, and one marked [Absolute] says what is, so it isn't
+// pressed. With HIDDEN the match hides state, so each machine is sent its own part of it.
+
+settings { maxPlayers = 3; }
+
+struct Pad { bool left; bool right; int which; }
+
+struct Told { bool armed; bool aiming; }
+
+input Controls
+{
+    bool jump;
+    Pad pad;
+    bool[3] slots;
+    Pad[2] pads;
+    [Absolute] Told told;
+    [DontExtrapolate] bool dash;
+    [Absolute] bool crouched;
+    [Accumulate] bool tapped;
+    bool? maybe;
+    int count;
+}
+
+component Taker
+{
+    int jumps;
+    int rights;
+    int thirds;
+    int seconds;
+    int dashes;
+    int keys;
+    int clicks;
+    int taps;
+    int held;
+    bool jumped;
+    bool right;
+    bool third;
+    bool second;
+    bool dashed;
+}
+
+scene Main { }
+
+singleton Seats
+{
+    Entity[3] takers;
+}
+
+event(PlayerJoined joined) Join(mut Seats seats)
+{
+    for (var i = 0; i < 3; i++) if (joined.player == PlayerID(i)) seats.takers[i] = Seat(joined.player);
+}
+
+Entity Seat(PlayerID player)
+{
+#if HIDDEN
+    var group = Visibility.CreateGroup(player == PlayerID(1) ? Audience.Only(player) : Audience.All);
+    return Spawn(Taker { }, Owner { player = player }, Visibility { group = group });
+#else
+    return Spawn(Taker { }, Owner { player = player });
+#endif
+}
+
+system Take(Controls input, Devices devices, mut Taker taker, with Owner)
+{
+    if (input.jump && !taker.jumped) taker.jumps += 1;
+    if (input.pad.right && !taker.right) taker.rights += 1;
+    if (input.slots[2] && !taker.third) taker.thirds += 1;
+    if (input.pads[1].left && !taker.second) taker.seconds += 1;
+    if (input.dash && !taker.dashed) taker.dashes += 1;
+    if (devices.keyboard.space.down) taker.keys += 1;
+    if (devices.mouse.left.down) taker.clicks += 1;
+    if (input.tapped) taker.taps += 1;
+    if (input.jump) taker.held += 1;
+    taker.jumped = input.jump;
+    taker.right = input.pad.right;
+    taker.third = input.slots[2];
+    taker.second = input.pads[1].left;
+    taker.dashed = input.dash;
+}

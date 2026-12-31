@@ -659,6 +659,7 @@ typedef struct purr_embed_game {
     const purr_embed_field *accumulates;
     // Adds who is in the match in `world` to `out`: the PurrEmbedPlayers every game built for another program has
     void (*players)(const void *world, purr_player_set *out);
+    bool development; // A development build (purrc --dev), not one that players get
 } purr_embed_game;
 
 // The schema another program binds a game by, as JSON: the layout's types with their fields' offsets, what each
@@ -670,7 +671,9 @@ typedef struct purr_embed_game {
 // `text`, `list`, `map` (a set's too), `grid` or `entity`, and `ref` and `element` what a list's items are and take. Into `out`, as much as `capacity` holds with a NUL; returns its whole length,
 // so a call with no room says how much to make. `hash` is the game's, which its view packets say; `types_hash` is of its types alone
 // ("typesHash"), which code written from the schema is held to: a game whose entities have other components together
-// (an object given a collider in a scene) has another `hash` and the same types.
+// (an object given a collider in a scene) has another `hash` and the same types. "numbers" says which numbers it gives its
+// assets, scenes and their objects (purr_layout.numberings), for a file beside the game that goes by them: two builds
+// that say the same number them alike. None for a game that numbers nothing.
 #define PURR_SCHEMA_ABI 2u
 
 // The shape of what the worker at `worker` of `embed->workers` takes and returns, with every type and enum it reaches:

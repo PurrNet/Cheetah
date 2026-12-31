@@ -100,8 +100,7 @@ public static class Game
         }
         box.total = box.total switch { > 0 => 1, < 0 => -1 }; // expect: PCS0148
         box.total = Next(ref a) switch { > 3 => 1, _ => 0 }; // expect: PCS0148
-        if (box.at is { x: var x } && x > 0) box.total++; // expect: PCS0149
-        if (Next(ref a) is > 0 and < 5) box.total++; // expect: PCS0149
+        if (box.items is { Count: > 2 } many && many.Count < 9) box.total++; // expect: PCS0149
     }
 
     [Simulate]

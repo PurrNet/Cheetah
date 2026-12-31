@@ -140,7 +140,7 @@ system AStretcher_Step(mut AStretcher self, mut Transform purrPlace, mut World p
 double AStretcher_Top(double X) given (Entity purrMe, Transform purrPlace, Box3D.Physics purrPhysics, World purrWorld)
 {
     mut FHitResult Hit = FHitResult { };
-    float3 At = purrPlace.localPosition + Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(float(X), 0, 0));
+    float3 At = purrPlace.localPosition + Math.Rotate(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), float3(float(X), 0, 0));
     return UnrealTrace(purrPhysics, purrWorld, At + float3(0, 0, 900), At - float3(0, 0, 900), default, Box3D.QueryFilter { category = 8 }, true, out Hit) ? Hit.Location.z - At.z : -1000;
 }
 
@@ -248,7 +248,7 @@ UnrealSpot UnrealOnActor(World world, Entity e)
     while (world.TryGet<USceneComponent>(up, out var above))
     {
         on.at = above.At + Math.Rotate(above.Turn, above.Scale * on.at);
-        on.turn = Math.Mul(above.Turn, on.turn);
+        on.turn = UnrealTurned(above.Turn, UnrealFlips(above.Scale), on.turn);
         on.scale = above.Scale * on.scale;
         up = above.On;
     }
@@ -261,7 +261,7 @@ UnrealSpot UnrealSpotOf(World world, Entity e, UnrealStands self)
     _ = world.Get<USceneComponent>(Expected(e, "A component's place was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
     var by = UnrealStandsAt(world, world.Parent(e), self);
     var on = UnrealOnActor(world, e);
-    return UnrealSpot { at = by.at + Math.Rotate(by.turn, by.scale * on.at), turn = Math.Normalize(Math.Mul(by.turn, on.turn)), scale = by.scale * on.scale };
+    return UnrealSpot { at = by.at + Math.Rotate(by.turn, by.scale * on.at), turn = Math.Normalize(UnrealTurned(by.turn, UnrealFlips(by.scale), on.turn)), scale = by.scale * on.scale };
 }
 
 Entity UnrealPlaced(World world, Entity e) { return world.TryGet<USceneComponent>(e, out var its) && its.Kept == 1 ? default : e; }
@@ -320,7 +320,11 @@ void UnrealPutWorldAt(mut World world, Entity e, UnrealStands self, float3 at)
     UnrealPutAt(world, e, UnrealBy(Math.Rotate(Math.Inverse(above.turn), at - above.at), above.scale));
 }
 
-void UnrealPutWorldTurn(mut World world, Entity e, UnrealStands self, quaternion turn) { UnrealPutTurn(world, e, Math.Mul(Math.Inverse(UnrealAbove(world, e, self).turn), turn)); }
+void UnrealPutWorldTurn(mut World world, Entity e, UnrealStands self, quaternion turn)
+{
+    var above = UnrealAbove(world, e, self);
+    UnrealPutTurn(world, e, UnrealTurnedUnder(above.turn, UnrealFlips(above.scale), turn));
+}
 void UnrealPutWorldScale(mut World world, Entity e, UnrealStands self, float3 scale) { UnrealPutScale(world, e, UnrealBy(scale, UnrealAbove(world, e, self).scale)); }
 void UnrealAddWorldAt(mut World world, Entity e, UnrealStands self, float3 by) { UnrealPutWorldAt(world, e, self, UnrealSpotOf(world, e, self).at + by); }
 void UnrealAddWorldTurn(mut World world, Entity e, UnrealStands self, quaternion by) { UnrealPutWorldTurn(world, e, self, Math.Mul(by, UnrealSpotOf(world, e, self).turn)); }
@@ -347,8 +351,9 @@ void UnrealCarryShape(mut World world, Entity shape, Entity actor, long which, U
 {
     if (!world.TryGet<UnrealPiece>(shape, out var piece) || piece.Which != which) return;
     float3 whole = world.TryGet<Box3D.FollowsScale>(shape, out var follows) ? follows.scale : float3(1, 1, 1);
-    float3 at = whole * on.at + Math.Rotate(on.turn, whole * on.scale * piece.at);
-    quaternion turn = Math.Normalize(Math.Mul(on.turn, piece.turn));
+    quaternion stands = UnrealMirrored(UnrealFlips(whole), on.turn);
+    float3 at = whole * on.at + Math.Rotate(stands, whole * on.scale * piece.at);
+    quaternion turn = Math.Normalize(UnrealTurned(stands, UnrealFlips(whole * on.scale), piece.turn));
     float3 was = piece.scale;
     float3 now = Box3D.Scalable(on.scale);
     if (world.Has<Box3D.Box>(shape)) world.Edit<Box3D.Box>(shape, box)
@@ -390,9 +395,11 @@ struct UnrealStands { Entity who; float3 at; quaternion turn = quaternion.identi
 UnrealStands UnrealStandsAt(World world, Entity e, UnrealStands self)
 {
     if (e != default && e == self.who) return self;
-    if (!world.Has<Transform>(e)) return UnrealStands { };
+    if (!world.TryGet<Transform>(e, out var its)) return UnrealStands { };
     float4x4 on = world.LocalToWorld(e);
-    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealRotationOf(on), scale = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz)) };
+    float3 signs = world.ParentFlips(e);
+    float3 size = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz));
+    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealTurned(world.ParentTurn(e), signs, its.localRotation), scale = signs * UnrealFlips(its.localScale) * size };
 }
 
 event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
@@ -401,6 +408,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.dampOnce = true;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -496,10 +504,26 @@ FCapsuleMove UnrealMoveCapsule(Box3D.Physics physics, World world, Entity e, mut
     return FCapsuleMove { bSide = (mover.collisionFlags & 1) != 0, bCeiling = (mover.collisionFlags & 2) != 0, bFloor = (mover.collisionFlags & 4) != 0, bSimulatingPhysics = (mover.collisionFlags & 8) != 0 };
 }
 
-// How far what its capsule stands on goes this tick, where it touches it: as code moved it, or else as it's going
-float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, Transform at, float dt)
+// Where a capsule touches what it stands on: `arm` in that one's own frame, `at` where code had moved that to, and how far it's
+// to go `ahead` by a speed of its own
+struct UnrealTouched { Entity on; float3 arm; float3 at; float3 ahead; }
+
+// Where code has moved `e` by now, whose Transform is `there`
+float3 UnrealPlaceNow(World world, Entity e, Transform there, Box3D.Body body, Time time, out quaternion turn)
 {
-    if (dt == 0) return float3(0, 0, 0);
+    turn = there.localRotation;
+    return there.localPosition;
+}
+
+// Whether code put it elsewhere since the last step, which queries find it by
+bool UnrealJumped(Box3D.Body body) { return body.position != body.stepPosition || body.rotation.value != body.stepRotation.value; }
+
+// How far what its capsule stands on goes this tick, where it touches it: as code moved it, or else as it's going. One that's put
+// elsewhere in this tick goes nowhere yet: whoever stands on it is taken there when the methods are through
+float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, float3 at, Time time, out UnrealTouched touched)
+{
+    touched = UnrealTouched { };
+    if (!time.stepping || time.dt == 0) return float3(0, 0, 0);
     if (!world.TryGet<Box3D.Capsule>(e, out var capsule)) return float3(0, 0, 0);
     mut var filter = Box3D.QueryFilter { };
     if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };
@@ -508,22 +532,27 @@ float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, Transform
     if (world.TryGet<Box3D.Body>(e, out var body)) ignore = body;
     // It touches what's within 4 of its round bottom. A rim beside that is further down, or a little too far aside to meet
     // on the way there, and then it's looked for as much wider as UnrealMoveCapsule keeps it from things, and the half that a cast goes in
-    float3 low = at.localPosition + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));
+    float3 low = at + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));
     float3 far = float3(0, 0, Math.Sqrt(capsule.radius * 8 + 16));
-    mut bool found = physics.Cast(capsule, at.localPosition, quaternion.identity, at.localPosition - far, out mut var met, ignore, filter);
+    mut bool found = physics.Cast(capsule, at, quaternion.identity, at - far, out mut var met, ignore, filter);
     if (!found || Math.Distance(met.point, low) > capsule.radius + 4)
     {
         Box3D.Capsule wide = Box3D.Capsule { radius = capsule.radius + 3, height = capsule.height + 6, offset = capsule.offset, rotation = capsule.rotation };
-        found = physics.Cast(wide, at.localPosition + far, quaternion.identity, at.localPosition - far, out met, ignore, filter);
+        found = physics.Cast(wide, at + far, quaternion.identity, at - far, out met, ignore, filter);
         if (!found || Math.Distance(met.point, low) > capsule.radius + 4) return float3(0, 0, 0);
     }
     if (!world.TryGet<Box3D.Body>(met.entity, out var floor) || floor.type == Box3D.BodyType.Static) return float3(0, 0, 0);
-    float3 arm = met.point - floor.position;
-    if (world.TryGet<Transform>(met.entity, out var to) && (to.localPosition != floor.position || to.localRotation.value != floor.rotation.value))
+    float3 arm = met.point - floor.stepPosition;
+    touched = UnrealTouched { on = met.entity, arm = Math.Rotate(Math.Inverse(floor.stepRotation), arm), at = met.point };
+    if (UnrealJumped(floor)) return float3(0, 0, 0);
+    if (world.TryGet<Transform>(met.entity, out var there))
     {
-        return to.localPosition + Math.Rotate(to.localRotation, Math.Rotate(Math.Inverse(floor.rotation), arm)) - met.point;
+        float3 to = UnrealPlaceNow(world, met.entity, there, floor, time, out var turn);
+        touched.at = to + Math.Rotate(turn, touched.arm);
+        if (to != floor.position || turn.value != floor.rotation.value) return touched.at - met.point;
     }
-    return (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * dt;
+    touched.ahead = (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * time.dt;
+    return touched.ahead;
 }
 
 float UnrealCapsuleHalfHeight(World world, Entity e)
@@ -738,7 +767,19 @@ void UnrealSaidTall(mut World world, Entity on, float half)
     }
 }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 string UnrealText(float2 v) { return $"X={double(v.x):F3} Y={double(v.y):F3}"; }
 string UnrealText(float3 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3}"; }
 string UnrealText(float4 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3} W={double(v.w):F3}"; }

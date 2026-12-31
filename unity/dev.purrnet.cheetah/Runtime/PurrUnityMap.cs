@@ -59,6 +59,53 @@ namespace PurrNet.Cheetah.Unity
                 }
                 return above[node];
             }
+
+            [NonSerialized] Dictionary<string, int> places;
+
+            // The node of `path`, -1 for none
+            internal int NodeOf(string path)
+            {
+                if (places == null)
+                {
+                    places = new Dictionary<string, int>(nodes?.Length ?? 0, StringComparer.Ordinal);
+                    for (var i = 0; nodes != null && i < nodes.Length; i++) places[nodes[i]] = i;
+                }
+                return places.TryGetValue(path, out var at) ? at : -1;
+            }
+        }
+
+        // Which build's numbers these are, as its schema says (PurrSchema.numbers): empty where purr didn't say, as for a player
+        [SerializeField] internal string numbers;
+
+        // Whether it numbers the prefabs and scenes as the game of `schema` does, whose entities say those numbers
+        internal bool Fits(PurrSchema schema) =>
+            string.IsNullOrEmpty(numbers) || string.IsNullOrEmpty(schema?.numbers) || numbers == schema.numbers;
+
+        // What an object's numbers are once its asset, or its place there, is gone: no entity says them (one with none says -1)
+        internal const int Gone = -2;
+
+        [NonSerialized] PurrUnityMap numberedFrom;
+        [NonSerialized] int[] numbered; // By the asset's number there, its number here
+
+        // An asset and a node of it as `from` numbers them, as this map does: one asset more or less in the project
+        // gives those after it others. An asset is known by its GUID, a node by its path
+        internal void Renumber(PurrUnityMap from, ref int asset, ref int node)
+        {
+            if (from == null || ReferenceEquals(from, this) || asset < 0) return;
+            if (!string.IsNullOrEmpty(numbers) && numbers == from.numbers) return;
+            if (!ReferenceEquals(from, numberedFrom))
+            {
+                var byGuid = new Dictionary<string, int>(assets.Length, StringComparer.Ordinal);
+                for (var i = 0; i < assets.Length; i++) byGuid[assets[i].guid ?? ""] = i;
+                numbered = new int[from.assets.Length];
+                for (var i = 0; i < numbered.Length; i++) numbered[i] = byGuid.TryGetValue(from.assets[i].guid ?? "", out var to) ? to : Gone;
+                numberedFrom = from;
+            }
+            var was = from.Of(asset);
+            asset = was != null ? numbered[asset] : Gone;
+            var path = was?.nodes != null && (uint)node < (uint)was.nodes.Length ? was.nodes[node] : null;
+            node = asset >= 0 && path != null ? assets[asset].NodeOf(path) : -1;
+            if (node < 0) asset = node = Gone;
         }
 
         public Asset[] assets = Array.Empty<Asset>();

@@ -373,6 +373,7 @@ Session.onDisconnected(({ reason, message }) => {
 | `end()` | Ends this machine's match for everyone |
 | `kick(player, message?)`, `kickAll(message?)`, `ban(player, message?)`, `unban(player)` | On the machine that runs the match |
 | `room` | The code others join with, or `""` |
+| `region` | Where the match's Consensus room is, like `"france"`, or `""` |
 | `players` | The players in the match, this machine's too |
 | `onConnected(listener)` | Calls `listener()` once this machine is in a match, one of its own too. `players` has everyone by then |
 | `onPlayerJoined(listener)`, `onPlayerLeft(listener)` | Calls `listener(player)` when another player joins or leaves |
@@ -417,6 +418,7 @@ input arrives), and on the host's screen a joining player is that moment behind 
 | `state` | `"offline"`, `"connecting"` or `"connected"` |
 | `player` | This machine's player, from 1 (0 for none) |
 | `room` | The code to join with, or `""` |
+| `region` | Where the match's Consensus room is, like `"france"`, or `""` |
 | `server` | True on the machine that runs the match |
 | `ping` | Round trip to the server in milliseconds |
 | `reason`, `message` | Why the last match ended (`"left"` if none did) |

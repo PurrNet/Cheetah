@@ -73,7 +73,7 @@ bool ATimed_IsOld() given (ATimed self)
 system ABullet_Fly(mut ABullet self, mut Transform purrPlace, Time purrTime, World purrWorld)
 {
     Entity purrMe = this;
-    purrPlace.position = purrPlace.position + (Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(1, 0, 0)) * self.Speed * purrTime.delta);
+    purrPlace.position = purrPlace.position + (Math.Rotate(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), float3(1, 0, 0)) * self.Speed * purrTime.delta);
     if (ATimed_IsOld())
     {
         self.Speed = float(self.Speed * 0.5d);
@@ -100,7 +100,7 @@ system AHero_Move(mut AHero self, mut Transform purrPlace, Time purrTime, Device
     purrPlace.localRotation = Math.Normalize(Math.Mul(purrPlace.localRotation, UnrealRotator(float3(0, 90 * purrTime.delta, 0))));
     if (purrDevices.keyboard.space.down && !AHero_IsDown())
     {
-        Spawn(Class_ABullet, ATimed { Life = 40 + self.Hits.count }, ABullet { Shooter = purrMe }, Transform { localPosition = purrPlace.position + Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(1, 0, 0)) * 100, localRotation = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation) });
+        Spawn(Class_ABullet, ATimed { Life = 40 + self.Hits.count }, ABullet { Shooter = purrMe }, Transform { localPosition = purrPlace.position + Math.Rotate(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), float3(1, 0, 0)) * 100, localRotation = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation) });
         Debug.Log($"{self.Title} fires {{{self.Hp}}} at {double(purrTime.now):F2}");
     }
 }
@@ -299,7 +299,19 @@ void AHero_Push(float3 By) given (mut Transform purrPlace)
 
 [Shown] event PurrShown_AHero_Rang { Entity self; int line; int a0; }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 PlayerID UnrealOwnerOf(World world, Entity e)
 {
     Expected(e);

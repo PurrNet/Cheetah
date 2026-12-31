@@ -1,0 +1,3 @@
+// expect: the field before this one must have its thing's number: '[Number("Assets")] int asset;'
+scene Main { }
+component Shown { int asset; [Number("Assets", 0)] int node; }

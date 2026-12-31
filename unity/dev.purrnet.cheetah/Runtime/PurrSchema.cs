@@ -15,6 +15,9 @@ namespace PurrNet.Cheetah.Unity
         // game's C# was written from says the same (PurrTypes.Hash). An object of a scene given another set of
         // components makes another game, and another `hash`, of the same types
         public string typesHash;
+        // Which numbers the build gives its prefabs, scenes and their objects (purr_schema_json): the unity.json that says
+        // the same is of the same numbers (PurrUnityMap). Empty for a game that numbers none
+        [SerializeField] internal string numbers;
         public string game;
         public PurrSchemaType[] types = Array.Empty<PurrSchemaType>();
         public PurrSchemaShape[] shapes = Array.Empty<PurrSchemaShape>(); // What the values are and hold: a field's by its `shape`

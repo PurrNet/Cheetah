@@ -15,7 +15,8 @@ component Hud
     bool shopOpen;
     bool sameAsFirst;
     float since;
-    int entered;
+    [Number("SceneLoads")] int entered;
+    [Number("SceneLoads")] List<int> visited = [];
 }
 
 [Tick]
@@ -30,6 +31,7 @@ system Hud_OnTick(mut Hud hud, Time time, SceneLoads.Scenes loadedScenes)
     hud.sameAsFirst = first == UnityEngine.ActiveScene(loadedScenes) && UnityEngine.SceneLoaded(loadedScenes, first);
     hud.since = (time.now - loadedScenes.loadedAt);
     if (!UnityEngine.SceneLoaded(loadedScenes, hud.entered)) hud.entered = UnityEngine.ActiveScene(loadedScenes);
+    if (!hud.visited.Contains(hud.entered)) hud.visited.Add(hud.entered);
     Hud_Count();
 }
 

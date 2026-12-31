@@ -585,7 +585,7 @@ namespace PurrNet.Cheetah.CSharp
                 namingField = false;
             }
             From(syntax);
-            Line(1, written + " " + Word(field.Name) + ";");
+            Line(1, SceneMark(type) + written + " " + Word(field.Name) + ";");
         }
 
         // A method of a class of the family: a body by its class's name, a plain one by its own

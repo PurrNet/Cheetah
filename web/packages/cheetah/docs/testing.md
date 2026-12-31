@@ -148,7 +148,7 @@ try {
 - **Keys** are named as `KeyboardEvent.code` names them (`KeyW`, `ArrowLeft`, `Space`, `ShiftLeft`), which is how
   the game's `devices.keyboard` reads them. A key held across frames moves for as long as it's held; a press and
   release between two frames (`page.keyboard.press("Space")`) still gives the next local sample a `down`.
-  On a guest, that sample can reach the server after its tick. A predicted change can then disappear.
+  On a guest, that sample can reach the server after its tick. The press then counts a few ticks later.
   Check the result on the host as well as the guest. For a discrete request such as loading cargo, use
   an [owner-only command](commands.md) and check the boat is still at the dock when the command runs.
 - **The mouse**: `page.mouse.move(x, y)`, `page.mouse.down()`, `page.mouse.up()`, in the page's pixels. The game

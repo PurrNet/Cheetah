@@ -217,6 +217,15 @@ B2_API void b2World_EnableSSE2Fallback( b2WorldId worldId, bool flag );
 /// Get the number of awake bodies.
 B2_API int b2World_GetAwakeBodyCount( b2WorldId worldId );
 
+/// Purr: the next step, and no other, damps the world's dynamic bodies once, as Godot does, and not in each substep: the
+/// velocity a body has as the step starts times 1 - damping * timeStep, 0 at the least, and what the step's forces and
+/// gravity add to it whole. Kinematic bodies aren't damped then. None of the world's state: no image has it.
+B2_API void b2World_DampFirst( b2WorldId worldId );
+
+/// Purr: damps a dynamic body now, for the step that follows, which has to be one b2World_DampFirst asked for and leaves this
+/// one as it is. For impulses the step isn't to damp: given after this, they're whole, as its forces are. Wakes the body.
+B2_API void b2Body_DampFirst( b2BodyId bodyId, float timeStep );
+
 /// Purr: hold these bodies where they are for the steps that follow, for a client's predicted ticks, which leave
 /// out what's far from its player. Each island all of whose bodies are given is put to sleep, and each sleeping
 /// set all of whose bodies are given stays asleep: a body touching one meets it as a static body, without waking

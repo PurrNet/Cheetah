@@ -797,7 +797,8 @@ PURR_TEST(net_room_join_keeps_the_release_after_a_strike)
     finish();
 }
 
-PURR_TEST(net_tap_belongs_to_its_sampled_tick)
+// The server never uses an input whose tick it has run. A tap in it is made again in a later one, which has it once
+PURR_TEST(net_tap_whose_tick_had_run_counts_once_later)
 {
     const purr_net_conditions normal = {.latency = 0.08};
     start(normal, 31);
@@ -812,13 +813,13 @@ PURR_TEST(net_tap_belongs_to_its_sampled_tick)
     PURR_CHECK(jumps_in(purr_server_world(server)) == 0);
     purr_loopback_set_conditions(net, normal);
     run(4.6);
-    PURR_CHECK(jumps_in(purr_server_world(server)) == 0);
-    PURR_CHECK(jumps_in(purr_client_verified_world(clients[0])) == 0);
-    PURR_CHECK(jumps_in(purr_client_world(clients[0])) == 0);
-    pending = true;
-    run(5.6);
     PURR_CHECK(jumps_in(purr_server_world(server)) == 1);
     PURR_CHECK(jumps_in(purr_client_verified_world(clients[0])) == 1);
+    PURR_CHECK(jumps_in(purr_client_world(clients[0])) == 1);
+    pending = true;
+    run(5.6);
+    PURR_CHECK(jumps_in(purr_server_world(server)) == 2);
+    PURR_CHECK(jumps_in(purr_client_verified_world(clients[0])) == 2);
     PURR_CHECK(purr_client_status_of(clients[0]).resyncs == 0);
     finish();
 }
@@ -1746,9 +1747,21 @@ PURR_TEST(net_local_code_joins_rooms_and_connects_to_addresses)
     purr_local_set_invite(&local, NULL);
     run_views();
     PURR_CHECK(shows(local.Menu.invite, ""));
+    // Session.region is what the host says, "" until then and once it says so again, however long the one before was
+    PURR_CHECK(shows(local.Menu.region, ""));
+    purr_local_set_region(&local, "netherlands");
+    run_views();
+    PURR_CHECK(shows(local.Menu.region, "netherlands"));
+    purr_local_set_region(&local, "ohio");
+    run_views();
+    PURR_CHECK(shows(local.Menu.region, "ohio"));
+    purr_local_set_region(&local, long_link); // Cut to what it holds
+    run_views();
+    PURR_CHECK(purr_text_read(&local.heap, local.Menu.region).bytes == 63);
+    purr_local_set_region(&local, NULL);
     purr_local_set_session(&local, PURR_SESSION_OFFLINE, (purr_player_id){0}, 0, false, false, "");
     run_views();
-    PURR_CHECK(!local.Menu.inRoom && local.Menu.roomLength == 0 && shows(local.Menu.invite, ""));
+    PURR_CHECK(!local.Menu.inRoom && local.Menu.roomLength == 0 && shows(local.Menu.invite, "") && shows(local.Menu.region, ""));
     PURR_CHECK(shows(local.Menu.shown, "Session { state = Offline, player = PlayerID(none), ping = 0, server = false, "
                                        "open = false, room = \"\" }"));
 
