@@ -181,7 +181,7 @@ static func changes_given(ctx: PurrLowerCtx, e: Dictionary, on: Dictionary, name
 	if on.k != "call" and on.k != "ternary":
 		return false
 	var sources := ctx.lower.order.sources(on, {}, ctx.fname)
-	if sources.is_empty() and on.k == "call" and not ctx._has_script_call(on):
+	if sources.is_empty() and on.k == "call" and not ctx._runs_code(on):
 		return false
 	if name == "":
 		ctx.err(e, "PGD0124", "This changes a copy of what %s gives. Change %s." % ["`%s()`" % ctx._gd_text(on.callee) if on.k == "call" else "this",

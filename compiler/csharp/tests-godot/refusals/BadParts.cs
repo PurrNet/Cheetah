@@ -15,8 +15,6 @@ public partial class BadParts : SimulatedIdentity
     void Numbered()
     {
         for (int i = 0; i < 3; i++) Speed[i] *= 0.5f; // expect: PCS0200
-        Speed %= 2f; // expect: PCS0200
-        Flat = Flat % new Vector2(1, 2); // expect: PCS0200
     }
 
     [Simulate]

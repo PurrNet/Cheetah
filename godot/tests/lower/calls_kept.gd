@@ -162,3 +162,10 @@ func leaves(_delta: float) -> void:
 #@simulate
 func marked(_delta: float) -> void:
 	text = "\uFDD0" + str(bump(1)) + "\uFDD1"
+
+
+# A loop's end is worked out after its start, whose call may change what the end reads
+#@simulate
+func along(_delta: float) -> void:
+	for i in range(bump(1) % 5, shots % 4 + 5):
+		age += i

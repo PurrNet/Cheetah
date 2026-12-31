@@ -32,3 +32,5 @@ func _step(_delta: float) -> void:
 	position = spots[0] + Vector2.ONE * growth
 	look_at(next_spot())
 	look_at(spots[0])
+	global_translate(next_spot())
+	global_translate(Vector2(3, 0))

@@ -79,3 +79,20 @@ func _land(_delta: float) -> void:
 #@simulate @after(Stages.TICK)
 func _clamp(_delta: float) -> void:
 	velocity = maxf(velocity, 0.0)
+
+
+# What a call is handed is worked out once, in lines of its own too
+class Move:
+	var hits: Array[int] = [1, 2]
+
+
+var moves: Array[Move] = [Move.new()]
+
+
+static func drawn(from: Array[int]) -> int:
+	return from.pop_back()
+
+
+#@simulate @before(Stages.ANIMATION)
+func _tire(_delta: float) -> void:
+	anim.set_integer("Combo", drawn(moves[0].hits))

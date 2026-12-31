@@ -67,3 +67,15 @@ func gone(box: Box) -> void:
 
 func ends() -> void:
 	gone(boxes[0])
+
+
+class Spot:
+	var at := Vector2(1, 2)
+
+
+var spots: Array[Spot] = []
+
+
+func either(first: bool) -> void:
+	(boxes[0] if first else boxes[1]).count = 2
+	(spots[0] if first else spots[1]).at.x = 2.0

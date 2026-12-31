@@ -19,10 +19,16 @@ func _tick(_delta: float) -> void:
 	keep(hand)
 	given()[given().size() - 1] = 3
 	pairs(4)[0].x += 2
+	given().append(drawn())
 
 
 func given() -> Array[int]:
 	return hand
+
+
+func drawn() -> int:
+	hand.append(4)
+	return hand.size()
 
 
 func keep(cards: Array[int]) -> void:

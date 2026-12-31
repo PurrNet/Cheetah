@@ -22,7 +22,6 @@ public partial class Points : SimulatedIdentity
         box.autoTiling = true; // expect: PCS0510
         if ((box.size = Vector2.one).x > 0) // expect: PCS0533
             count++;
-        box.edgeRadius %= 2; // expect: PCS0533
         View(() => own.pathCount = 2);
         View(() => GetComponent<BoxCollider2D>().autoTiling = true);
     }

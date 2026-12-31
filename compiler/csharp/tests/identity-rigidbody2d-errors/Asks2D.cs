@@ -49,13 +49,6 @@ public class Asks2D : SimulatedIdentity
     }
 
     [Simulate]
-    void Wrapped()
-    {
-        var rb = GetComponent<PurrRigidbody2D>();
-        rb.rotation %= 360; // expect: PCS0533
-    }
-
-    [Simulate]
     void Stepped()
     {
         var rb = GetComponent<PurrRigidbody2D>();

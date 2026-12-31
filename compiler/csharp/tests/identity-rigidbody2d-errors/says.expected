@@ -8,7 +8,6 @@ PCS0528 `target.GetComponent<PurrRigidbody2D>().Previous()` is the body from the
 PCS0533 Write the ForceMode2D directly in the call, like `ForceMode2D.Impulse`.
 PCS0533 Set `rb.isKinematic` in its own statement: `rb.isKinematic = ...;`
 PCS0533 Set `rb.rotation` in its own statement: `rb.rotation = ...;`
-PCS0533 `%=` isn't supported for `rb.rotation`. Write `rb.rotation = ...;`.
 PCS0533 Set all of `rb.angularVelocity` at once
 PCS0533 Write the value directly: `rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;`
 PCS0528 Change another entity's PurrRigidbody2D in its own statement. Put the value in a local first.

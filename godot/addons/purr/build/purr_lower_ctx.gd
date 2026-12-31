@@ -93,7 +93,7 @@ var _names := {}         # the locals named so far for what is taken out or kept
 var _unread := false     # the call being lowered is a statement: nothing reads what it gives
 var _put := 0            # how many were put back so far: a value read before one is kept ahead of it
 var _ran := 0            # how many calls went ahead besides: a value read before one is too, if it's only the line's
-var _kept := {}          # the locals _kept_ahead wrote, which hold what they were given
+var _kept := {}          # the locals _kept_ahead wrote, which hold what they were given -> what that is in the script
 var screen_locals := {}  # a local given the camera, the viewport or what they work out: its value, read where it's used
 var _blocks_done := 0    # how many blocks were lowered to their end
 var _kept_in_var := {}   # the value of the `var` being lowered, without its cast: the one place a scene is instantiated
@@ -391,25 +391,17 @@ func _block(stmts: Array, depth: int) -> Array:
 					continue
 				var type: String = s.type
 				if (type == "" or type == "Dictionary") and s.value != null and s.value.k == "dictionary" and not s.value.pairs.is_empty():
-					var pair_vals := []
 					var kt := "?"
 					var vt := "?"
-					var pair_ok := true
-					var from := _ahead.size()
-					for pair in _pairs_in_turn(s.value.pairs):
-						var kr: Array = pair[0]
-						var vr: Array = pair[1]
-						if kr[0] == "" or vr[0] == "":
-							pair_ok = false
-							break
-						pair_vals.append([kr, vr])
-						kt = PurrLower.merge_player_type(kt, kr[1])
-						vt = PurrLower.merge_player_type(vt, vr[1])
-					if not pair_ok:
-						locals[s.name] = "Failed"
-						continue
+					for pair in s.value.pairs:
+						kt = PurrLower.merge_player_type(kt, _quietly(pair[0])[1])
+						vt = PurrLower.merge_player_type(vt, _quietly(pair[1])[1])
 					var inferred_d := "Dictionary[%s, %s]" % [kt, vt]
 					if PurrLower.has_player_type(inferred_d) and lower.purr_of_ctx(inferred_d) != "":
+						var pair_vals := _pairs_in_turn(s.value.pairs)
+						if pair_vals.any(func(pair: Array) -> bool: return pair[0][0] == "" or pair[1][0] == ""):
+							locals[s.name] = "Failed"
+							continue
 						if not planning:
 							lower.note_player(lkey, "Dictionary[?, ?]", inferred_d)
 						var purr_d := lower.purr_of_ctx(inferred_d)
@@ -422,7 +414,6 @@ func _block(stmts: Array, depth: int) -> Array:
 							var vcode: String = _as_player_id(pv[1]) if vt == "PlayerID" and pv[1][1] == "int" else pv[1][0]
 							out.append({"text": "%s%s[%s] = %s;" % [pad, s.name, kcode, vcode], "line": s.line})
 						continue
-					_ahead.resize(from)   # (what its values need is written once, with the value they're in)
 				_kept_in_var = s.value if s.value != null else {}
 				while _kept_in_var.get("k", "") == "paren" or _kept_in_var.get("k", "") == "binary" and _kept_in_var.op == "as":
 					_kept_in_var = _kept_in_var.e if _kept_in_var.k == "paren" else _kept_in_var.l
@@ -584,8 +575,6 @@ func _block(stmts: Array, depth: int) -> Array:
 				if s.e.k == "str":
 					because("it's text on its own, which Godot has for a comment")
 					continue
-				if s.e.k == "call":
-					s = s.merged({"e": _args_first(s.e)}, true)
 				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out) or PurrLowerObstacle.stated(self, s, pad, out) or _part_edited(s, pad, depth, out):
 					continue
 				_unread = s.e.k == "call"
@@ -816,60 +805,46 @@ func _said_of_made(s: Dictionary, frame: Dictionary, pad: String, out: Array) ->
 		PurrLowerMade.after(self, s, pad, out)
 
 
-# An assignment in Godot's order: what the place is in first (`pick()` of `pick().marks[at()] = 3`), then its value, then
-# the place's own index, then the place read and set. So a value with a call that changes what the place is found by, or
-# that comes before a call in the place, is worked out ahead. {} where that was refused
+# An assignment in Godot's order: what has the place first (`rows[at()]` of `rows[at()].count`), then its value, then the
+# place's own index, then the place read and set. So a value with a call that changes what the place is found by, that comes
+# beside a call in the place, or that reads what the index changes, is worked out ahead. {} where that was refused
 func _in_place(s: Dictionary) -> Dictionary:
 	var target: Dictionary = s.target
 	var plain: bool = target.k == "name" or PurrLowerOrder.own_name(target) != ""
-	# (a value that runs nothing too, where the index changes what it's made of. A field alone is read last in Godot)
-	var first: bool = s.value.k != "await" and (_runs_code(s.value) or target.k == "index" and _runs_code(target.index) \
-			and _late(s.value) == "" and _changed_by(s.value, target.index))
-	if first and not plain and target.k in ["attr", "index"] \
-			and (_runs_code(target.obj) or _changed_by(target.obj, s.value)):
-		target = target.merged({"obj": _settled_place(target.obj, s.value)}, true)
-		s = s.merged({"target": target}, true)
-	if first and (s.op != "=" or not plain):
-		if _runs_code(target) or _changed_by(target, s.value):
+	var waits: bool = s.value.k == "await"
+	var changes := lower.order.changed_by(s.value, fname) if not waits else {}
+	var moves := func(e: Dictionary) -> bool: return lower.order.read_in(e).keys().any(func(n: String) -> bool: return changes.has(n) and not _own_local(n))
+	if target.k in ["attr", "index"] and not plain:
+		var on: Dictionary = target.obj
+		if not changes.is_empty() or not waits and _runs_code(s.value) or target.k == "index" and _runs_code(target.index):
+			on = _node_ahead(on, moves)
+		if _runs_code(on) or _found_by(on).any(moves):
+			on = _settled_place(on)
+		var list := PurrLowerLists.written(on)
+		if target.k == "index" and list.k == "call" and list.callee.k == "attr" and list.callee.name == "duplicate":   # (`cards.duplicate()[0] = 1`, which nobody sees)
+			var of := _receiver(on, "append")
+			on = _raw(on, of[0], of[1])
+		s = s.merged({"target": target.merged({"obj": on}, true)}, true)
+		while s.target.k in ["attr", "index"] and moves.call(s.target.obj):   # (`spare.area.position.x`: the vector, then the rectangle)
+			var whole := _one_part(s, s.target.obj)
+			if is_same(whole, s):
+				break
+			s = whole
+		target = s.target
+		plain = target.k == "name" or PurrLowerOrder.own_name(target) != ""
+	var last := lower.order.changed_by(target.index, fname) if target.k == "index" and _late(s.value) == "" and not _of_its_class(s.value) else {}
+	var before: bool = lower.order.read_in(s.value).keys().any(func(n: String) -> bool: return last.has(n) and not _own_local(n))
+	var turns: bool = target.k == "attr" and _is_angles(target.obj)   # (_angles_assign reads all of them first too)
+	if not waits and not turns and (s.op != "=" or not plain) and (_runs_code(s.value) or not plain and not changes.is_empty() or before):
+		if before or _runs_code(target) or moves.call(target):
 			var v := expr(s.value)
 			if v[0] == "":
 				return {}
 			if lower.purr_of_ctx(v[1]) != "" and not v[1].begins_with("Instance"):
 				s = s.merged({"value": _raw(s.value, _kept_ahead(s.value, v[0], v[1], "given"), v[1])}, true)
-	if target.k in ["attr", "index"] and _runs_code(target) and (s.op != "=" or _runs_code(target.obj)):
+	if target.k in ["attr", "index"] and _runs_code(target) and s.op != "=":
 		s = s.merged({"target": _settled_place(target)}, true)
 	return s
-
-
-# Whether a call in `by` may change what `e` reads
-func _changed_by(e: Dictionary, by: Dictionary) -> bool:
-	var changes := lower.order.changed_by(by, fname)
-	return PurrLowerOrder.names_in(e).keys().any(func(n: String) -> bool: return changes.has(n) and not _own_local(n))
-
-
-# The call `e` in Godot's order, which works out what a call is given before whose it is: `pick(1).raise(bump(2))` bumps
-# first. So what does something there, or reads what finding whose it is may change, is worked out ahead. (Whose a data
-# class's function is, is the first it's given: PurrLowerData._given)
-func _args_first(e: Dictionary) -> Dictionary:
-	var on: int = e.get("on", 0)
-	if on == 0 and e.callee.k != "attr":
-		return e
-	var whose: Dictionary = e.args[0] if on > 0 else e.callee.obj
-	# (`Vector3(hp, 0, 0).dot(heal())` too, which reads what the call changed)
-	if not _runs_code(whose) and not e.args.slice(on).any(func(a: Dictionary) -> bool: return _runs_code(a) and _changed_by(whose, a)):
-		return e
-	var ahead: Array = range(e.args.size()).map(func(i: int) -> bool:
-		var a: Dictionary = e.args[i]
-		return i >= on and a.k != "lambda" and not _stays(a) and _late(a) == "" and (_runs_code(a) or _changed_by(a, whose)))
-	if not ahead.has(true):
-		return e
-	var args := []
-	var said := _in_turn(e.args, func(i: int) -> Array: return expr(e.args[i]) if ahead[i] else ["", ""])
-	for i in e.args.size():
-		var known: bool = said[i][0] != "" and lower.purr_of_ctx(said[i][1]) != ""
-		args.append(_raw(e.args[i], said[i][0] if _kept.has(said[i][0]) else _kept_ahead(e.args[i], said[i][0], said[i][1], "first"), said[i][1]) if known else e.args[i])
-	_put += 1
-	return e.merged({"args": args}, true)
 
 
 # What a call is given that says nothing in the match: only what it's worked out with is done, ahead of the line
@@ -878,6 +853,70 @@ func _done_only(args: Array, line: int) -> void:
 		var r := expr(a) if a.k == "data_raw" or effects.act_in(self, a) else ["", ""]
 		if r[0] != "":
 			_ahead.append({"text": "_ = %s;" % r[0], "line": line})
+
+
+const _PARTS := {"Vector2": ["x", "y"], "Vector2i": ["x", "y"], "Vector3": ["x", "y", "z"], "Vector3i": ["x", "y", "z"], "Vector4": ["x", "y", "z", "w"],
+	"Color": ["r", "g", "b", "a"], "Rect2": ["position", "size"], "Rect2i": ["position", "size"], "AABB": ["position", "size"]}
+
+
+# `place.x op= v` where what `v` calls changes `place`: Godot reads all of a vector, a color or a rectangle before `v` and sets
+# all of it after, so what `v` did to it is lost. One of the script's own, by its name alone, is changed where it is
+func _one_part(s: Dictionary, on: Dictionary) -> Dictionary:
+	var place := PurrLowerLists.written(on)
+	if _is_angles(place) or _of_its_class(place) and not s.has("of_self") or place.k == "name" and (locals.has(place.id) or renamed.has(place.id) or lower.declaring(info.get("name", ""), "fields", place.id) != ""):
+		return s
+	var origin: bool = s.target.get("name", "") == "origin" and not _is_transform(place).is_empty()   # (all that's read of a node's transform)
+	var type: String = _quietly(s.target if origin else on)[1]
+	var parts: Array = _PARTS.get(type, [])
+	var part: String = s.target.name if s.target.k == "attr" else ""
+	if s.target.k == "index" and s.target.index.k == "num" and int(s.target.index.text) in range(parts.size()):   # (`spot[0]`)
+		part = parts[int(s.target.index.text)]
+	if origin and (s.op == "=" or not type in ["Vector2", "Vector3"]) or not origin and not part in parts:
+		return s
+	var read: Dictionary = s.target if origin else on
+	var was := _kept_ahead(read, expr(read)[0], type, "was")
+	_put += 1
+	var number: String = type if origin else PurrLowerRects.TYPES.get(type, "int" if type.ends_with("i") else "float")
+	var at := {"line": s.line, "col": s.col}
+	var value: Dictionary = s.value
+	if s.op != "=":
+		var by: Dictionary = value if not value.k in ["binary", "ternary"] else at.merged({"k": "paren", "e": value})
+		value = at.merged({"k": "binary", "op": s.op.trim_suffix("="), "l": _raw(on, was if origin else "%s.%s" % [was, part], number), "r": by})
+	if origin:
+		return s.merged({"op": "=", "value": value}, true)
+	if number == "int" and _quietly(value)[1] == "float":   # (cut, as Godot does)
+		value = at.merged({"k": "call", "callee": at.merged({"k": "name", "id": "int"}), "args": [value]})
+	var given: Array = parts.map(func(one: String) -> Dictionary: return value if one == part else _raw(on, "%s.%s" % [was, one], number))
+	return s.merged({"target": on, "op": "=", "value": at.merged({"k": "call", "callee": at.merged({"k": "name", "id": type}), "args": given})}, true)
+
+
+# Whether a place is a node's angles, which PurrLowerAngles marks beside what lets go of them (`global_position`)
+static func _is_angles(e: Dictionary) -> bool:
+	var at := PurrLowerLists.written(e)
+	return at.has("angle") and PurrLowerAngles.NAMES.has(at.get("name", at.get("id", "")))
+
+
+# `on` with the node that it's on, or goes through, worked out already: `who(1)` of `who(1).bag`. That's for one that runs
+# code, or that is found by what `moves` says the rest of the line changes. One named alone Godot reads late
+func _node_ahead(on: Dictionary, moves: Callable) -> Dictionary:
+	if not on.k in ["attr", "index", "call", "paren", "binary"] or PurrLowerOrder.own_name(on) != "":
+		return on
+	if (_runs_code(on) or moves.call(on)) and not on.has("angle") and _quietly(on)[1].begins_with("Entity"):   # (asked for its type, an angle would count as read)
+		var o := expr(on)
+		return on if o[0] == "" else _raw(on, _kept_ahead(on, o[0], o[1], "node"), o[1])
+	if on.k in ["attr", "index"]:
+		return on.merged({"obj": _node_ahead(on.obj, moves)}, true)
+	return on.merged({"e": _node_ahead(on.e, moves)}, true) if on.k == "paren" else on
+
+
+# The indexes on the way to a place
+static func _found_by(e: Dictionary) -> Array:
+	var by := []
+	while e.k in ["attr", "index", "paren", "data_get", "data_some"]:
+		if e.k in ["index", "data_get"]:
+			by.append(e.index)
+		e = e.e if e.k in ["paren", "data_some"] else e.obj
+	return by
 
 
 # A local of value type, which no call changes
@@ -935,16 +974,20 @@ static func _through(e: Dictionary) -> bool:
 	return e.k in ["data_some", "data_get"]
 
 
-# `held.count = 3` of a `held` that may be null: the object taken out, changed and put back. The value is worked out first
+# `held.count = 3` of a `held` that may be null: the object taken out, changed and put back. The value and the place's indexes
+# are worked out first, as what they call may change that object too
 func _assign_through(s: Dictionary, pad: String, depth: int, out: Array) -> void:
+	s = _in_place(s)
+	if s.is_empty():
+		return
 	var value: Dictionary = s.value
-	if not value.k in ["num", "bool", "str", "null"]:
+	if not value.k in ["num", "bool", "str", "null"] and not (value.k == "data_raw" and _kept.has(value.text)):
 		var v := expr(value)
 		if v[0] == "":
 			return
 		if lower.purr_of_ctx(v[1]) != "":
 			value = {"k": "data_raw", "text": _kept_ahead(s, v[0], v[1], "given"), "type": v[1], "line": s.line, "col": s.col}
-	var target: Dictionary = s.target.duplicate(true)
+	var target: Dictionary = (_settled_place(s.target) if _runs_code(s.target) else s.target).duplicate(true)
 	var last := target
 	while last.obj.k in ["attr", "index"]:
 		last = last.obj
@@ -1018,6 +1061,8 @@ func _settled_place(e: Dictionary, value := {}) -> Dictionary:
 			if not index.k in ["num", "str", "data_raw"] and not (index.k == "name" and locals.has(index.id) and not assigned.has(index.id)):
 				var r := expr(index)
 				if r[0] != "":
+					if _may_change(index):
+						_ran += 1
 					index = {"k": "data_raw", "text": _kept_ahead(index, r[0], r[1], "at"), "type": r[1], "line": index.line, "col": index.col, "above": _above_zero(index)}
 			return e.merged({"obj": obj, "index": index}, true)
 	return e
@@ -1026,29 +1071,25 @@ func _settled_place(e: Dictionary, value := {}) -> Dictionary:
 # Parts written side by side, `how` giving each one's [Purr, type]: from left to right, but for a field named alone, which
 # Godot reads when what the parts are for runs, so a call after it that changes it is worked out first. `places`: the
 # parts that are handed over where they are, by number
-func _in_turn(parts: Array, how := Callable(), places := {}) -> Array:
+func _in_turn(given: Array, how := Callable(), places := {}) -> Array:
+	var parts := given.map(func(p: Dictionary) -> Dictionary: return p.e if p.k == "number" else p)   # (_numbers_in)
 	var said := []
 	var ends := []
 	var puts := []
 	var ran := []
-	var late := {}
 	var late_at := {}
 	for i in parts.size():
-		var r: Array = how.call(i) if how.is_valid() else expr(parts[i])
-		if not late.is_empty() and r[0] != "" and _runs_code(parts[i]) and lower.purr_of_ctx(r[1]) != "":
-			var changes := lower.order.changed_by(parts[i], fname)
-			if late.keys().any(func(n: String) -> bool: return changes.has(n)) and not _kept.has(r[0]):
+		var r: Array = how.call(i) if how.is_valid() else expr(given[i])
+		if i > 0 and not places.has(i) and r[0] != "" and not _kept.has(r[0]) and lower.purr_of_ctx(r[1]) != "":
+			var changes := _changes_by(parts[i])
+			if not changes.is_empty() and range(i).any(func(n: int) -> bool: return _read_after(parts[n], said[n][1], parts[i], changes)):
 				r = [_kept_ahead(parts[i], r[0], r[1], "first"), r[1]]
 				_put += 1
 		said.append(r)
 		ends.append(_ahead.size())
 		puts.append(_put)
 		ran.append(_ran)
-		var own := _late(parts[i])
-		if own != "":
-			late[own] = true
-		var e: Dictionary = parts[i].e if parts[i].k == "number" else parts[i]   # (_numbers_in)
-		if _late(e) != "" or _of_its_class(e):
+		if _late(parts[i]) != "" or _of_its_class(parts[i]):
 			late_at[i] = true
 	for i in range(parts.size() - 2, -1, -1):
 		if late_at.has(i) or places.has(i) or _stays(parts[i]) or not _done_since(puts[i], ends[i]) and ran.back() == ran[i]:
@@ -1059,23 +1100,74 @@ func _in_turn(parts: Array, how := Callable(), places := {}) -> Array:
 	return said
 
 
+# What a call is given, worked out ahead of the line where what it's called `on` runs code of its own, or is found by what
+# they change: in Godot that comes last. `places`: the ones that are handed over where they are, by number
+func _before_on(on: Dictionary, parts: Array, args: Array, places := {}) -> Array:
+	return _args_ahead(parts, args, places) if _runs_code(on) or _changed_by(on, parts) else args
+
+
+func _args_ahead(parts: Array, args: Array, places := {}) -> Array:
+	for i in args.size():
+		if args[i][0] == "" or places.has(i) or _stays(parts[i]) or _late(parts[i]) != "" or _of_its_class(parts[i]) \
+				or PurrLower.by_reference(args[i][1]) and PurrLowerLists.written(parts[i]).k in ["name", "attr", "index"]:
+			continue
+		args[i] = _items_kept(args[i], parts[i], _ahead.size())
+		_put += 1
+	return args
+
+
+# The same for a line that asks for each again
+func _given_ahead(on: Dictionary, parts: Array) -> Array:
+	if parts.any(func(p: Dictionary) -> bool: return p.k == "lambda") or not _runs_code(on) and not _changed_by(on, parts):
+		return parts
+	var args := _before_on(on, parts, _in_turn(parts))
+	return range(parts.size()).map(func(i: int) -> Dictionary: return parts[i] if args[i][0] == "" or _stays(parts[i]) else _raw(parts[i], args[i][0], args[i][1]))
+
+
+# What the calls written in `node` may change. (A field's first value is looked at before that's known, and can't call any)
+func _changes_by(node: Variant) -> Dictionary:
+	return {} if lower.order == null else lower.order.changed_by(node, fname)
+
+
+# Whether `e` reads something that `by` changes
+func _changed_by(e: Dictionary, by: Variant) -> bool:
+	var changes := _changes_by(by)
+	return not changes.is_empty() and lower.order.read_in(e).keys().any(func(n: String) -> bool: return changes.has(n))
+
+
+# Whether Godot has `e` as `by` leaves it, which comes after it: a field alone, or an array or a dictionary that `by` changes
+func _read_after(e: Dictionary, type: String, by: Dictionary, changes: Dictionary) -> bool:
+	var own := _late(e)
+	if own == "" and _of_its_class(e):
+		own = PurrLowerLists.written(e).name
+	return changes.has(own) or _done_to(e, type, [by]) == PurrLowerOrder.EDITED
+
+
 # What `after`, which runs next, does to the array or the dictionary that `e` names: PurrLowerOrder.EDITED where it only
 # changes it, and SET where it only puts another there. 0 where that can't be told
 func _done_to(e: Dictionary, type: String, after: Array) -> int:
 	if not PurrLower.by_reference(type):
 		return 0
 	var names := []   # on the way to it, its own first
+	var among := {}   # those of them whose element is on the way: another may be there once they change
 	var at := PurrLowerLists.written(e)
-	while at.k == "attr":
-		names.append(at.name)
-		at = PurrLowerLists.written(at.obj)
+	if at.k == "name" and locals.get(at.id, "") == "Alias" and aliases.has(at.id):
+		at = PurrLowerLists.written(aliases[at.id])
+	while at.k in ["attr", "data_some", "index"]:
+		if at.k == "index":
+			if names.is_empty() or not _stays(at.index):
+				return 0
+			among[names.size()] = true
+		elif at.k == "attr":
+			names.append(at.name)
+		at = PurrLowerLists.written(at.e if at.k == "data_some" else at.obj)
 	if at.k == "name" and at.id != "self":
 		names.append(at.id)
-	if at.k != "name" or locals.get(at.id, "") == "Alias" or names.any(func(n: String) -> bool: return lower.has_function(PurrGDParser.GETTER % n)):
+	if at.k != "name" or names.is_empty() or locals.get(at.id, "") == "Alias" and not at.has("own") or names.any(func(n: String) -> bool: return lower.has_function(PurrGDParser.GETTER % n)):
 		return 0
-	var changes := lower.order.changed_by(after, fname)
+	var changes := _changes_by(after)
 	var edited: bool = changes.get(names[0], 0) & PurrLowerOrder.EDITED != 0
-	var is_set := names.any(func(n: String) -> bool: return changes.get(n, 0) & PurrLowerOrder.SET != 0)
+	var is_set := range(names.size()).any(func(i: int) -> bool: return changes.get(names[i], 0) & (PurrLowerOrder.SET | PurrLowerOrder.REFILLED if among.has(i) else PurrLowerOrder.SET) != 0)
 	return 0 if edited == is_set else PurrLowerOrder.EDITED if edited else PurrLowerOrder.SET
 
 
@@ -1106,10 +1198,10 @@ func _of_its_class(e: Dictionary) -> bool:
 	return at.k == "attr" and at.obj.k == "name" and at.obj.id == "self__" and not at.obj.has("named")
 
 
-# The node's own field that `e` is alone, `hp` or `self.hp`: "" for anything else
+# The node's own field that `e` is alone, `hp` or `self.hp`: "" for anything else, and for a property, whose getter runs there
 func _late(e: Dictionary) -> String:
 	var name := PurrLowerOrder.own_name(e)
-	if name == "" or info.is_empty() or (PurrLowerLists.written(e).k == "name" and (locals.has(name) or renamed.has(name))):
+	if name == "" or info.is_empty() or (PurrLowerLists.written(e).k == "name" and (locals.has(name) or renamed.has(name))) or lower.has_property(info.name, name):
 		return ""
 	return name if lower.declaring(info.name, "fields", name) != "" else ""
 
@@ -1125,8 +1217,10 @@ func _stays(e: Dictionary) -> bool:
 			return e.callee.k == "name" and e.callee.id in ["Vector2", "Vector3", "Vector2i", "Vector3i"] and e.args.all(_stays)
 		"array":
 			return e.items.all(_stays)
+		"attr":   # `Vector3.UP`
+			return e.obj.k == "name" and e.obj.id in ["Vector2", "Vector3", "Vector2i", "Vector3i", "Color"] and not locals.has(e.obj.id)
 		"name":
-			return locals.has(e.id) and locals[e.id] != "Alias" and not renamed.has(e.id) and not PurrLower.by_reference(locals[e.id])
+			return e.id == "self" or locals.has(e.id) and locals[e.id] != "Alias" and not renamed.has(e.id) and not PurrLower.by_reference(locals[e.id])
 	return false
 
 
@@ -1218,6 +1312,7 @@ func _kept_before(r: Array, e: Dictionary, from: int, name: String) -> Array:
 		return r
 	var kept := _named_once("%s__%d_%d" % [name, e.line, e.col])
 	_ahead.insert(from, {"text": "%s %s = %s;" % [lower.purr_of_ctx(r[1]), kept, r[0]], "line": e.line})
+	_kept[kept] = e
 	return [kept, r[1]]
 
 
@@ -1294,9 +1389,14 @@ func _close_chain(pad: String, nest: int, line: int, out: Array) -> void:
 func _counted_loop(s: Dictionary, args: Array, counted: Array, pad: String, out: Array) -> bool:
 	var given := [counted] if not counted.is_empty() else []
 	if counted.is_empty():
-		given = _in_turn(args)
+		var said := _in_turn(args, func(i: int) -> Array:   # (the end and the step stand ahead of the loop)
+			var r := expr(args[i])
+			if i > 0 and r[0] != "" and not _stays(args[i]) and _runs_code(args.slice(0, i + 1)):
+				r[0] = _kept_ahead(args[i], r[0], r[1], "given")
+				_put += 1
+			return r)
 		for i in args.size():
-			var r: Array = given[i]
+			var r: Array = said[i]
 			if r[0] == "":
 				return false
 			if r[1] == "PlayerID":
@@ -1304,19 +1404,16 @@ func _counted_loop(s: Dictionary, args: Array, counted: Array, pad: String, out:
 				return false
 			if r[1] == "float":
 				r = ["int(%s)" % r[0], "int"]
-			given[i] = _number(r)
-		if args.size() > 1 and not _stays(args[0]) and _late(args[0]) == "" and _runs_code(args):   # (the ends are worked out in order)
-			out.append({"text": "%sint %s__from_%d = %s;" % [pad, s.name, s.line, given[0][0]], "line": s.line})
-			given[0][0] = "%s__from_%d" % [s.name, s.line]
+			given.append(_number(r))
 	var end_at := 0 if given.size() == 1 else 1
 	var from: String = given[0][0] if end_at == 1 else "0"
 	var to: String = given[end_at][0]
 	var names := PurrLower._assigned(s.body)
-	if not _settled(args[end_at], names, s.body):
+	if not _settled(args[end_at], names, s.body) and not _kept.has(to):
 		out.append({"text": "%sint %s__end_%d = %s;" % [pad, s.name, s.line, to], "line": s.line})
 		to = "%s__end_%d" % [s.name, s.line]
 	var step := "1" if given.size() < 3 else str(given[2][0])
-	if not step.is_valid_int() and not _settled(args[2], names, s.body):
+	if not step.is_valid_int() and not _settled(args[2], names, s.body) and not _kept.has(step):
 		out.append({"text": "%sint %s__step_%d = %s;" % [pad, s.name, s.line, step], "line": s.line})
 		step = "%s__step_%d" % [s.name, s.line]
 	if step.is_valid_int() and int(step) == 0:
@@ -1394,12 +1491,17 @@ func _runs_code(node) -> bool:
 	if node.get("k", "") == "call":
 		var c: Dictionary = node.callee
 		var fn: String = c.id if c.k == "name" else (c.name if c.k == "attr" else "")
-		if fn == "super" or fn == "move_and_slide" or lower.has_function(fn):
+		if fn == "super" or fn == "move_and_slide" or lower.has_function(fn) or lower.has_function(PurrLowerOrder.handed_function(node)):
 			return true
 	for key in node:
 		if (node[key] is Array or node[key] is Dictionary) and _runs_code(node[key]):
 			return true
 	return false
+
+
+# Whether working out `e` may change something: it runs code, or takes from an array (`cards.pop_back()`)
+func _may_change(e: Variant) -> bool:
+	return _runs_code(e) or not _changes_by(e).is_empty()
 
 
 # `for n in [1, 2, 3]:`: the list written there, in a local of its own
@@ -3094,6 +3196,8 @@ func _gd_text(t: Dictionary) -> String:
 			return t.get("said", t.id)
 		"attr":
 			return "%s.%s" % [_gd_text(t.obj), t.name]
+		"data_raw":
+			return _gd_text(_kept[t.text]) if _kept.has(t.text) else "it"
 	return "it"
 
 
@@ -3261,6 +3365,10 @@ func note_nobody(slot: String, name: String, value: Dictionary) -> void:
 			for pair in value.pairs:
 				note_nobody(slot + "{}", name, pair[0])
 				note_nobody(slot + "[]", name, pair[1])
+			return
+		"data_raw":
+			if _kept.has(value.text):
+				note_nobody(slot, name, _kept[value.text])
 			return
 	var n = nobody_number(value)
 	if n is int:
@@ -3739,6 +3847,8 @@ func _fits(e: Dictionary, n: Variant) -> bool:
 func _in_order(e: Dictionary) -> bool:
 	if PurrLowerLists.written(e.l).k in ["name", "num", "str", "bool", "null"]:
 		return false
+	if _changed_by(e.l, e.r) or _changed_by(e.r, e.l):
+		return true
 	if _runs_code(e.r):
 		return not _settled(e.l, {}, [e.r])
 	var list := PurrLowerLists.written(e.r)
@@ -3790,20 +3900,34 @@ func _put_maybe(call: Dictionary, into: String) -> Array:
 	if call.callee.name == "get":
 		var got := expr(call.merged({"maybe": true}))
 		return [] if got[0] == "" else ["%s = %s;" % [into, got[0]]]
-	var list := _receiver(call.callee.obj, call.callee.name)
-	if list[0] == "" or call.callee.name in PurrLower.MUTATING_METHODS and PurrLowerAliases.changes_given(self, call, call.callee.obj, call.callee.name):
-		return []
-	var on := {"k": "data_raw", "text": _once(call.callee.obj, list[0], list[1], "list"), "type": list[1], "line": call.line, "col": call.col}
-	var there := "%s.count > 0" % on.text
-	var args: Array = call.args
+	var of: Dictionary = call.callee.obj
+	var args := _given_ahead(of, call.args)   # (what it's called on comes last: _called)
 	if not args.is_empty():
 		var at := expr(args[0])
 		if at[0] == "":
 			return []
-		args = [{"k": "data_raw", "text": _once(args[0], at[0], at[1], "at"), "type": at[1], "line": call.line, "col": call.col}]
+		var named := PurrLowerOrder.names_in(args[0]).has(into)   # `next = line.pop_at(next)`, which has none by the time it's asked
+		args = [_raw(args[0], _kept_ahead(args[0], at[0], at[1], "at") if named else _once(args[0], at[0], at[1], "at"), at[1])]
+	var taken: bool = call.callee.name in PurrLower.MUTATING_METHODS
+	if taken and _runs_code(of) or PurrLowerOrder.names_in(of).has(into):
+		of = _settled_place(of)
+	_put_backs.append([])
+	var list := _receiver(of, call.callee.name)
+	var backs: Array = _put_backs.pop_back()
+	if list[0] == "" or taken and PurrLowerAliases.changes_given(self, call, call.callee.obj, call.callee.name):
+		return []
+	var root := of
+	while root.k in ["paren", "attr", "index", "data_get", "data_some"]:
+		root = root.e if root.k in ["paren", "data_some"] else root.obj
+	var on := _raw(call, list[0] if taken and root.k == "name" else _once(of, list[0], list[1], "list"), list[1])   # (a place itself, as a copy of it would be what's changed)
+	var there := "%s.count > 0" % on.text
+	if not args.is_empty():
 		there = "%s >= -%s.count && %s < %s.count" % [args[0].text, on.text, args[0].text, on.text]
 	var got := expr(call.merged({"callee": call.callee.merged({"obj": on}, true), "args": args}, true))
-	return [] if got[0] == "" else ["if (%s) %s = %s;" % [there, into, got[0]]]
+	if got[0] == "":
+		return []
+	backs.reverse()
+	return ["if (%s) %s = %s;" % [there, into, got[0]]] + backs.map(func(those: Dictionary) -> String: return those.back)
 
 
 # `bag.get(3) == null`, `line.pop_front() != null`, and of a local that holds one. [] where `of` is never null, or isn't one
@@ -3847,8 +3971,9 @@ func _maybe_var(s: Dictionary, rest: Array, pad: String, out: Array) -> bool:
 	if lines[0].begins_with(s.name + " = "):
 		out.append({"text": "%s%s%s? %s" % [pad, "mut " if assigned.has(s.name) else "", purr, lines[0]], "line": s.line})
 	else:
-		out.append({"text": "%smut %s? %s = null;" % [pad, purr, s.name], "line": s.line})
-		out.append({"text": pad + lines[0], "line": s.line})
+		lines.push_front("mut %s? %s = null;" % [purr, s.name])
+		for line in lines:
+			out.append({"text": pad + line, "line": s.line})
 	_maybe[s.name] = call.gives
 	locals[s.name] = call.gives
 	local_keys[s.name] = "local:%s.%s.%d.%s" % [_scope_cls(), fname, s.line, s.name]
@@ -3959,7 +4084,7 @@ func _binary(e: Dictionary) -> Array:
 		from = _ahead.size()
 		var put := _put
 		r = expr(e.r)
-		if l[0] != "" and _late(e.l) == "" and (_done_since(put, from) or _in_order(e)):
+		if l[0] != "" and _late(e.l) == "" and not _of_its_class(e.l) and (_done_since(put, from) or _in_order(e)):
 			l = _kept_before(l, e, from, "left")
 	else:
 		var both := _in_turn([e.l, e.r], func(i: int) -> Array: return _there(expr(e.r if i == 1 else e.l)))
@@ -4212,7 +4337,7 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		o = expr(holder)
 		if o[0] == "":
 			return true
-		found = o[0]
+		found = o[0] if not _kept.has(o[0]) else _quietly(_kept[o[0]])[0]
 		if _has_call(holder):   # once, however often the edit names it
 			o = [_once(holder, o[0], o[1], "node"), o[1]]
 	elif holder.id == "self":
@@ -4359,18 +4484,24 @@ func _part_edited(s: Dictionary, pad: String, depth: int, out: Array) -> bool:
 		field = field.e if field.k == "paren" else field.obj
 	if field.k != "attr" or is_same(field, place) and s.k == "assign":
 		return false
+	if _is_me(_quietly(field.obj)[0]):   # (asked before anything goes ahead, as its own is an ordinary line)
+		return false
+	if s.k == "expr":
+		s = s.merged({"e": s.e.merged({"args": _given_ahead(place, s.e.args)}, true)}, true)
 	var o := expr(field.obj)
-	if o[0] == "" or _is_me(o[0]):
-		return o[0] == ""
+	if o[0] == "":
+		return true
+	var its := field
 	if _runs_code(field.obj):
 		o = [_kept_ahead(field.obj, o[0], o[1], "node"), o[1]]
+		its = field.merged({"obj": _raw(field.obj, o[0], o[1])}, true)
 	var first := func(e: Dictionary) -> Dictionary:
 		var r := _quietly(e) if e.k != "lambda" else ["", ""]
 		if not ("world." in r[0] or "(world" in r[0] or ") at " in r[0]):
 			return e
 		r = expr(e)
 		return _raw(e, _kept_ahead(e, r[0], r[1], "given"), r[1])
-	var now := _indexed_first(place, field, first, _raw(field.obj, o[0], o[1]))
+	var now := _indexed_first(place, field, its, first)
 	if s.k == "assign":
 		s = s.merged({"target": now, "value": first.call(s.value)}, true)
 	else:
@@ -4387,16 +4518,16 @@ func _part_edited(s: Dictionary, pad: String, depth: int, out: Array) -> bool:
 	return true
 
 
-# The place `e` with each index past `field` as `first` gives it, and `field` that of `whose`, which is worked out
-func _indexed_first(e: Dictionary, field: Dictionary, first: Callable, whose: Dictionary) -> Dictionary:
+# The place `e` with `its` for `field`, and each index past that as `first` gives it
+func _indexed_first(e: Dictionary, field: Dictionary, its: Dictionary, first: Callable) -> Dictionary:
 	if is_same(e, field):
-		return e.merged({"obj": whose}, true)
+		return its
 	if e.k == "paren":
-		return e.merged({"e": _indexed_first(e.e, field, first, whose)}, true)
-	var its := {"obj": _indexed_first(e.obj, field, first, whose)}
+		return e.merged({"e": _indexed_first(e.e, field, its, first)}, true)
+	var now := {"obj": _indexed_first(e.obj, field, its, first)}
 	if e.k == "index":
-		its["index"] = first.call(e.index)
-	return e.merged(its, true)
+		now["index"] = first.call(e.index)
+	return e.merged(now, true)
 
 
 # Notes the type of a node that a line moves or frees, by the words that line names it by: the Purr has none (PurrLowerWho)
@@ -4964,7 +5095,7 @@ func _angles_assign(s: Dictionary, pad: String, out: Array) -> bool:
 	var other := ""
 	var type := ""
 	if holder.k != "name":   # `self.wheel`, `wheels[i]`, `(body as Wheel)`
-		if not (holder.k in ["attr", "index", "call"] or holder.k == "binary" and holder.op == "as"):
+		if not (holder.k in ["attr", "index", "call", "data_raw"] or holder.k == "binary" and holder.op == "as"):
 			return false
 		type = _quietly(holder)[1]
 		if not type.begins_with("Entity") or _flat_node(type) or lower.declaring(type.substr(7), "fields", id) != "":
@@ -4992,7 +5123,7 @@ func _angles_assign(s: Dictionary, pad: String, out: Array) -> bool:
 	var reads := "GlobalRotationOf" if ANGLES[id][0] else "RotationOf"
 	var in_world := true
 	if other != "":
-		if _reparented_keep.has(other):
+		if _reparented_keep.has(other) or _kept.has(other) and _reparented_keep.has(_quietly(_kept[other])[0]):
 			err(t, "PGD0105", "Reparenting overwrites `%s.%s`. Use `%s.reparent(parent, false)` to keep local coordinates." % [of, id, of])
 			return true
 		q = ["Godot.%s(world, %s)" % [reads, other], "Quaternion"]
@@ -5754,7 +5885,6 @@ func _scene_change(e: Dictionary, change: String) -> Array:
 func _call(e: Dictionary) -> Array:
 	var unread := _unread
 	_unread = false
-	e = _args_first(e)
 	_put_backs.append([])
 	var around := effects.wrote
 	var from := _ahead.size()
@@ -6099,16 +6229,6 @@ func _called(e: Dictionary) -> Array:
 				_at_call = text + " at Godot.Nobody()"
 				return ["(%s)" % _at_call, sret]
 			return [text, sret]
-	if callee.k == "attr" and _runs_code(e.args):
-		# What it is called on comes first, but for a field alone, which is read when the call runs
-		var on: Dictionary = PurrLowerLists.written(callee.obj)
-		if _runs_code(on):
-			var held := expr(on)
-			if held[0] == "":
-				return ["", ""]
-			if lower.purr_of_ctx(held[1]) != "":
-				e = e.merged({"callee": callee.merged({"obj": _raw(on, _kept_ahead(on, held[0], held[1], "on"), held[1])}, true)}, true)
-				callee = e.callee
 	var lacks := PurrLowerObstacle.lacks(self, e)
 	if not lacks.is_empty():
 		return lacks
@@ -6116,18 +6236,15 @@ func _called(e: Dictionary) -> Array:
 	if PurrLowerTiles.by_rid(self, e):
 		return ["", ""]
 	var args := _path_given(e) if callee.k == "attr" and callee.name == "find_path" and e.args.size() > 2 and _quietly(callee.obj)[1] == "Navigation.NavMesh" else _in_turn(e.args)
-	if callee.k == "attr" and _runs_code(e.args) and _late(callee.obj) != "":
-		var changes := lower.order.changed_by(e.args, fname)
-		if changes.has(_late(callee.obj)):
-			for i in args.size():
-				if _runs_code(e.args[i]):
-					args[i] = _kept_before(args[i], e.args[i], _ahead.size(), "before")
-					_put += 1
+	# (a method that changes a field's array, `cards.append(cards.pop_back())`, finds it once those are worked out)
+	if callee.k == "attr" and (not name in PurrLower.MUTATING_METHODS or _runs_code(e.args) or PurrLowerOrder.own_name(callee.obj) == ""):
+		args = _before_on(callee.obj, e.args, args)
 	if args.any(func(a: Array) -> bool: return a[0] == "" and a[1] == ""):
 		return ["", ""]
 	var asked := e   # what asks for the arguments again gets what they gave, where that took lines of its own
 	if _ahead.size() > from:
-		asked = e.merged({"args": range(args.size()).map(func(i: int) -> Dictionary: return _raw(e.args[i], args[i][0], args[i][1]))}, true)
+		asked = e.merged({"args": range(args.size()).map(func(i: int) -> Dictionary:
+			return e.args[i] if not _calls(e.args[i]) and _quietly(e.args[i])[0] == args[i][0] else _raw(e.args[i], args[i][0], args[i][1]))}, true)
 	if callee.k == "name" and name != "hash" and (MATH.has(name) or not PurrLowerMath.of(name).is_empty() or name in ["float", "floori", "ceili", "Vector2", "Vector3", "Vector2i", "Vector3i"]):
 		args = args.map(func(a: Array) -> Array: return _count(a, "int"))
 	var texts := PackedStringArray()
@@ -6315,6 +6432,8 @@ func _called(e: Dictionary) -> Array:
 		err(e, "PGD0021", PurrLowerObstacle.no_node(self, e) + "Cannot call `%s` in simulation. Move local work to a view or `_process`.%s" % [name, extra_hint], name)
 		return ["", ""]
 	var mutating_recv: bool = name in PurrLower.MUTATING_METHODS
+	if mutating_recv and _runs_code(callee.obj):   # (`Insert` and its like name their place twice)
+		callee = callee.merged({"obj": _settled_place(callee.obj)}, true)
 	var o := _receiver(callee.obj, name)
 	if o[1] == "":
 		return ["", ""]
@@ -6331,9 +6450,9 @@ func _called(e: Dictionary) -> Array:
 	if o[1] == "Audience":
 		return _audience_method(e, o[0], name, args)
 	if o[1] == "PurrAnimator":
-		return _animator_method(e, o[0], name, "")
+		return _animator_method(asked, o[0], name, "")
 	if o[1] == PurrLowerAgent.TYPE:
-		return PurrLowerAgent.call_on(self, e, o[0], name)
+		return PurrLowerAgent.call_on(self, asked, o[0], name)
 	var of_tiles := PurrLowerTiles.call_on(self, e, o, name, args)
 	if not of_tiles.is_empty():
 		return of_tiles
@@ -6505,6 +6624,12 @@ func _parents() -> String:
 	return "world.ParentToWorld(%s)" % me()
 
 
+# Whether what a method is given may move a node, or change which one `of` is
+func _moves_it(of: Dictionary, given: Array) -> bool:
+	var changes := _changes_by(given)
+	return ["position", "rotation", "scale"].any(func(n: String) -> bool: return changes.has(n)) or _changed_by(of, given)
+
+
 # What a moving method is given, each in brackets where it needs them, or null where an error was said
 func _move_values(e: Dictionary, name: String, flat: bool):
 	var wants: Array = (MOVES_2D if flat else MOVES_3D)[name]
@@ -6512,9 +6637,12 @@ func _move_values(e: Dictionary, name: String, flat: bool):
 	if n != wants.size() and not (name == "look_at" and not flat and n == 1):
 		err(e, "PGD0021", "`%s` takes %s here: `%s(%s)`." % [name, "1 value" if wants.size() == 1 else "%d values" % wants.size(), name, ", ".join(wants)])
 		return null
+	var given := _in_turn(e.args)
+	if _runs_code(e.args) and _moves_it(e.callee, e.args):   # (before the place it moves is read)
+		given = _args_ahead(e.args, given)
 	var a := []
 	for i in n:
-		var v := expr(e.args[i])
+		var v: Array = given[i]
 		if v[0] == "":
 			return null
 		var number: bool = wants[i] == "angle"
@@ -6543,6 +6671,9 @@ func _move_call(e: Dictionary, name: String) -> Array:
 		_lets_go(e)
 	if name in ["translate", "translate_object_local", "global_translate"]:
 		var at := _transform("global_position" if world else "position", e, true)
+		if world and base == "SimulatedIdentity2D":   # (Transform.position is set whole)
+			var by := _under(_once(e.args[0], a[0], "Vector2", "given"), _ALONE)
+			return ["transform.position += float3(%s.x, %s.y, 0.0)" % [by, by], "void"]
 		if at[0] == "" or flat or world:
 			return ["%s += %s" % [at[0], a[0]], "void"] if at[0] != "" else ["", ""]
 		var turn := _transform("quaternion", e, false)
@@ -6645,6 +6776,8 @@ func _frame_call(e: Dictionary, name: String, of: Dictionary, entity: String, la
 	var v := expr(e.args[0])
 	if v[0] == "":
 		return ["", ""]
+	if _runs_code(e.args[0]) and _moves_it(of, e.args):   # (before the node's place is read)
+		v = _args_ahead(e.args, [v])[0]
 	var given: Dictionary = e.args[0] if _ahead.size() == from else _raw(e.args[0], v[0], v[1])   # (as `asked` in _called)
 	var flat := lower.flat or layer   # (a layer is in a game with no body of its own too)
 	if v[1] != ("Vector2" if flat else "Vector3"):
@@ -7533,11 +7666,6 @@ func _takes(e: Dictionary, f: Dictionary) -> bool:
 	return false
 
 
-# Whether a function of a script is called anywhere in an expression
-func _has_script_call(e: Dictionary) -> bool:
-	return _runs_code(e)
-
-
 # Whether a local is a parameter, whose array the caller has too
 func is_given(name: String) -> bool:
 	return str(local_keys.get(name, "")).begins_with("param:")
@@ -7594,12 +7722,26 @@ func _given(e: Dictionary, f: Dictionary, cls: String) -> Array:
 	PurrLowerAliases.handed(self, e, f.name)
 	PurrLowerAliases.seen_twice(self, e, f)
 	var written: Dictionary = {} if lower.is_worker(f, cls) else lower.written_params(cls, f.name)
-	var given := _in_turn(e.args, func(ai: int) -> Array:
-		return _handed_itself(e.args[ai], lower.param_ctx_type(cls, f.name, ai, f.params[ai].type), f) if written.has(ai) else expr(e.args[ai]), written)
-	if not _put_backs.back().is_empty():   # (what calls the game's functions may change what is taken out: it runs before that)
+	var one := func(ai: int) -> Array:
+		return _handed_itself(e.args[ai], lower.param_ctx_type(cls, f.name, ai, f.params[ai].type), f) if written.has(ai) else expr(e.args[ai])
+	var given: Array
+	if e.has("on") and e.args.size() > 1 and (_runs_code(e.args[0]) or _changed_by(e.args[0], e.args.slice(1))):   # what a data class's function is called on: last in Godot
+		var rest: Array = e.args.slice(1)
+		var places := {}
+		for ai: int in written:
+			places[ai - 1] = true
+		rest = _before_on(e.args[0], rest, _in_turn(rest, func(i: int) -> Array: return one.call(i + 1), places), places)
+		given = [one.call(0)] + rest
+	else:
+		given = _in_turn(e.args, one, written)
+	if not _put_backs.back().is_empty():   # (what calls the game's functions may change what is taken out: it runs before that, after what's read before it)
 		for ai in e.args.size():
-			if not written.has(ai) and given[ai][0] != "" and not given[ai][0].is_valid_identifier() and _has_script_call(e.args[ai]):
-				given[ai] = [_kept_ahead(e.args[ai], given[ai][0], given[ai][1], "given"), given[ai][1]]
+			if written.has(ai) or given[ai][0] == "" or given[ai][0].is_valid_identifier():
+				continue
+			var a: Dictionary = e.args[ai]
+			var changes := lower.order.changed_by(e.args.slice(ai + 1), fname)
+			if _may_change(a) or _late(a) == "" and not _of_its_class(a) and not PurrLower.by_reference(given[ai][1]) and lower.order.read_in(a).keys().any(func(n: String) -> bool: return changes.has(n)):
+				given[ai] = [_kept_ahead(a, given[ai][0], given[ai][1], "given"), given[ai][1]]
 	for ai in e.args.size():
 		var p_ctx := lower.param_ctx_type(cls, f.name, ai, f.params[ai].type)
 		var ar: Array = given[ai]
@@ -7651,7 +7793,7 @@ func _handed_itself(a: Dictionary, p_ctx: String, f: Dictionary, given := []) ->
 	var r := expr(a) if given.is_empty() else given
 	if r[0] == "":
 		return r
-	if _runs_code(a):
+	if _may_change(a):
 		_ran += 1
 	return [_kept_ahead(a, r[0], p_ctx, "handed"), r[1]]
 
@@ -7673,7 +7815,19 @@ func _receiver(e: Dictionary, method: String) -> Array:
 			of = of.obj
 		if of.k == "index" and lower.data.types.has(_quietly(of)[1].trim_suffix("?")):
 			return _taken_out(place, _quietly(place)[1])
-	return expr(e, method in PurrLower.MUTATING_METHODS)
+	var r := expr(e, method in PurrLower.MUTATING_METHODS)
+	if not method in PurrLower.MUTATING_METHODS or not _made_here(e, r[1]):
+		return r
+	_put += 1   # (as in _once)
+	return [_kept_ahead(e, r[0], r[1], "list"), r[1]]
+
+
+# Whether `e` is an array or a dictionary made on the spot, `cards.duplicate()`, which is written as `cards`: what changes
+# it changes a local that holds it
+func _made_here(e: Dictionary, type: String) -> bool:
+	while e.k == "paren" or e.k == "binary" and e.op == "as":
+		e = e.e if e.k == "paren" else e.l
+	return e.k in ["call", "array", "dictionary", "binary"] and (type.begins_with("Array[") or type.begins_with("Dictionary[")) and lower.purr_of_ctx(type) != ""
 
 
 # Whether a value of this type has an array or a dictionary in it
@@ -7723,7 +7877,7 @@ func _once(e: Dictionary, text: String, type: String, name: String) -> String:
 func _kept_ahead(e: Dictionary, text: String, type: String, name: String) -> String:
 	var kept := _named_once("%s__%d_%d" % [name, e.line, e.col])
 	_ahead.append({"text": "mut %s %s = %s;" % [lower.purr_of_ctx(type), kept, text], "line": e.line})
-	_kept[kept] = true
+	_kept[kept] = e.value if e.k == "assign" else e
 	return kept
 
 
@@ -8829,10 +8983,10 @@ func _dict_method(e: Dictionary, recv: String, dict_type: String, name: String, 
 				var kc: String = key_arg.call(0)
 				var vc: String = val_arg.call(1)
 				var rt: String = args[1][1] if v_ctx == "?" else v_ctx
-				if _runs_code(e.args[1]):   # (worked out whether it's used or not)
-					if _runs_code(e.args[0]):
-						kc = _kept_ahead(e.args[0], kc, k_ctx, "key")
-					vc = _kept_ahead(e.args[1], vc, rt, "other")
+				if e.args.size() == 2 and _may_change(e.args[1]) and not _kept.has(vc) and lower.purr_of_ctx(rt) != "":   # (worked out whether it's needed or not, after the key)
+					if not _stays(e.args[0]) and _late(e.args[0]) == "" and not _of_its_class(e.args[0]):
+						kc = _kept_before([kc, args[0][1] if k_ctx == "?" else k_ctx], e.args[0], _ahead.size(), "key")[0]
+					vc = _kept_ahead(e.args[1], vc, rt, "default")
 					_put += 1
 				return ["(%s.Get(%s) ?? %s)" % [recv, kc, vc], rt]
 			if args.size() == 1:

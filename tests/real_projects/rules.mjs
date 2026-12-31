@@ -19,7 +19,6 @@ export const LANGUAGE = [
     [/^PCS0149$/, /./, "a pattern that declares a name, negated", "if (body is not Enemy enemy) return;"],
     [/^PCS0130$/, /^`as` isn't supported on/, "`as` on what a call gives", "var ghost = Next() as Ghost;"],
     [/^PCS0150$/, /./, "a lambda with a block", "Changed += value => { count++; };"],
-    [/^PCS0200$/, /^Floating-point `%`/, "`%` of fractions", "angle = angle % 360f;"],
     [/^PCS0(200|300)$/, /^`(IEnumerator)(?:<.*?>|\.\w+)?`|^`(\w+)\.\w+` is a \.NET API/, ".NET's $1", { IEnumerator: "while (steps.MoveNext()) Go(steps.Current);", Array: "Array.Copy(from, to, 3);", MemberInfo: "string kind = GetType().Name;" }],
     [/^PCS0300$/, /`(EventArgs)`/, ".NET's $1", "public event EventHandler Opened; … Opened?.Invoke(this, EventArgs.Empty);"],
     [/^PCS0300$/, /dictionary's key/, "a vector as a dictionary's key", "Dictionary<Vector3, Tile> tiles;"],
