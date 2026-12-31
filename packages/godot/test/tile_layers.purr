@@ -1,0 +1,149 @@
+// TileMapLayers whose cells code sets (packages/godot/tiles.purr), as the build writes them: one of squares with a slope, a
+// ledge that's solid from above and a scene among its tiles, and one of hexagons in staggered rows
+using Box2D;
+using Godot;
+using Tiles;
+
+scene Main { }
+
+data Tiles.Shape Whole { points = [float2(-8, -8), float2(8, -8), float2(8, 8), float2(-8, 8)], rings = [Ring { count = 4 }], pieces = [Ring { count = 4 }] }
+data Tiles.Shape Slope { points = [float2(8, -8), float2(8, 8), float2(-8, 8)], rings = [Ring { count = 3 }], pieces = [Ring { count = 3 }] } // Up toward the right: y goes down
+data Tiles.Shape Ledge { points = [float2(-8, -8), float2(8, -8), float2(8, -4), float2(-8, -4)], rings = [Ring { count = 4, layer = 1 }], pieces = [Ring { count = 4, layer = 1 }] }
+data Tiles.Tile Block { collider = TileCollider.Shape, shape = Tiles.Shape.Whole, source = 0 }
+data Tiles.Tile Other { collider = TileCollider.Shape, shape = Tiles.Shape.Whole, source = 0, alternative = 1 }
+data Tiles.Tile Ramp { collider = TileCollider.Shape, shape = Tiles.Shape.Slope, source = 0, atlas = int2(1, 0) }
+data Tiles.Tile Shelf { collider = TileCollider.Shape, shape = Tiles.Shape.Ledge, source = 0, atlas = int2(0, 1) }
+data Tiles.Tile Grass { source = 0, atlas = int2(1, 1) }
+data Tiles.Tile Door { source = 2, alternative = 3, classes = ["PackedScene"] }
+data Tiles.Layout Squares { stepX = float2(16, 0), stepY = float2(0, 16), outline = [float2(0, 0), float2(16, 0), float2(16, 16), float2(0, 16)], lattice = true, anchor = float2(8, 8), middle = float3(8, 8, 0) }
+data Tiles.Layout Hexes { stepX = float2(16, 0), stepY = float2(0, 12), oddRow = float2(8, 0), outline = [float2(0, -8), float2(8, -4), float2(8, 4), float2(0, 8), float2(-8, 4), float2(-8, -4)] }
+data Godot.TileSet Ground
+{
+    size = int2(16, 16),
+    tiles = [Tiles.Tile.Block, Tiles.Tile.Other, Tiles.Tile.Ramp, Tiles.Tile.Shelf, Tiles.Tile.Grass, Tiles.Tile.Door],
+    beside = [int2(1, 0), int2(0, 0), int2(0, 0), int2(1, 1), int2(0, 1), int2(0, 0), int2(0, 0), int2(-1, 1), int2(-1, 0), int2(0, 0), int2(0, 0), int2(-1, -1), int2(0, -1), int2(0, 0), int2(0, 0), int2(1, -1),
+        int2(1, 0), int2(0, 0), int2(0, 0), int2(1, 1), int2(0, 1), int2(0, 0), int2(0, 0), int2(-1, 1), int2(-1, 0), int2(0, 0), int2(0, 0), int2(-1, -1), int2(0, -1), int2(0, 0), int2(0, 0), int2(1, -1),
+        int2(1, 0), int2(0, 0), int2(0, 0), int2(1, 1), int2(0, 1), int2(0, 0), int2(0, 0), int2(-1, 1), int2(-1, 0), int2(0, 0), int2(0, 0), int2(-1, -1), int2(0, -1), int2(0, 0), int2(0, 0), int2(1, -1),
+        int2(1, 0), int2(0, 0), int2(0, 0), int2(1, 1), int2(0, 1), int2(0, 0), int2(0, 0), int2(-1, 1), int2(-1, 0), int2(0, 0), int2(0, 0), int2(-1, -1), int2(0, -1), int2(0, 0), int2(0, 0), int2(1, -1)],
+    around = [0, 4, 8, 12]
+}
+data Godot.TileSet Sea
+{
+    size = int2(16, 16),
+    tiles = [Tiles.Tile.Block],
+    beside = [int2(1, 0), int2(0, 0), int2(0, 1), int2(0, 0), int2(0, 0), int2(0, 0), int2(-1, 1), int2(0, 0), int2(-1, 0), int2(0, 0), int2(-1, -1), int2(0, 0), int2(0, 0), int2(0, 0), int2(0, -1), int2(0, 0),
+        int2(1, 0), int2(0, 0), int2(0, 1), int2(0, 0), int2(0, 0), int2(0, 0), int2(-1, 1), int2(0, 0), int2(-1, 0), int2(0, 0), int2(-1, -1), int2(0, 0), int2(0, 0), int2(0, 0), int2(0, -1), int2(0, 0),
+        int2(1, 0), int2(0, 0), int2(1, 1), int2(0, 0), int2(0, 0), int2(0, 0), int2(0, 1), int2(0, 0), int2(-1, 0), int2(0, 0), int2(0, -1), int2(0, 0), int2(0, 0), int2(0, 0), int2(1, -1), int2(0, 0),
+        int2(1, 0), int2(0, 0), int2(1, 1), int2(0, 0), int2(0, 0), int2(0, 0), int2(0, 1), int2(0, 0), int2(-1, 0), int2(0, 0), int2(0, -1), int2(0, 0), int2(0, 0), int2(0, 0), int2(1, -1), int2(0, 0)],
+    around = [0, 2, 6, 8, 10, 14]
+}
+
+enum Orders { None, Set, Erase, Clear, On, Collide, Ask, Place, Angle, Position, Rotation }
+
+// One order a tick, to `node` or to the hexagons
+singleton Told
+{
+    Orders order;
+    bool hexes;
+    int2 cell;
+    int source;
+    int2 atlas;
+    int alternative;
+    bool on;
+    float2 place;
+    int neighbor;
+    // What it answered
+    int itsSource;
+    int2 itsAtlas;
+    int itsAlternative;
+    int tile; // Its TileData's row, 0 for none
+    bool flipped;
+    bool transposed;
+    List<int2> used;
+    List<int2> of;
+    Godot.Rect2i rect;
+    float2 local;
+    int2 map;
+    float2 away;
+    float2 back;
+    int2 beside;
+    List<int2> around;
+    // Where the node is
+    float2 itsPlace;
+    float itsAngle;
+    float2 itsPosition;
+    float itsRotation;
+    float2 out;
+    float2 in;
+    int2 none;
+    int2 some;
+}
+
+singleton There { Entity ground; Entity shelf; Entity sea; Entity box; }
+
+[Before(PhysicsStages.Step)]
+system Pixels() { Box2D.UseLengthUnits(64); }
+
+// The ground is 20 wide, its top at 160, on a node scaled to two and turned nowhere, and what's solid from above alone beside it
+event(EarlySpawned) Fill(with Main, mut There there, mut Physics physics)
+{
+    physics.gravity = float2(0, 980);
+    mut var map = Tilemap { layout = Tiles.Layout.Squares };
+    Tiles.Fill(map, int3(-10, 5, 0), int3(9, 6, 0), Tiles.Tile.Block);
+    Entity ground = Spawn(Body { type = BodyType.Static }, map, Pieces { },
+        TileColliders { all = [TileSource { turn = float4(2, 0, 0, 2) }], join = TileJoin.Solid, margin = 2.56 },
+        Godot.TileMapLayer { tile_set = Godot.TileSet.Ground, turn = float4(2, 0, 0, 2) });
+    there.ground = ground;
+    there.shelf = Spawn(Part { of = ground }, Pieces { }, TileColliders { all = [TileSource { map = ground, turn = float4(2, 0, 0, 2), layer = 1 }], join = TileJoin.Rows, margin = 2.56 },
+        OneWay { angle = 3.14159265, arc = 3.1 });
+    Entity above = Spawn(Transform { localPosition = float3(100, 50, 0), localRotation = Godot.Turn(1.5707964) });
+    there.sea = Spawn(Transform, Tilemap { layout = Tiles.Layout.Hexes }, Godot.TileMapLayer { tile_set = Godot.TileSet.Sea });
+    there.sea.SetParent(above, false);
+    there.box = Spawn(Body { position = float2(0, 140) }, Box { size = float2(20, 20), friction = 1 });
+}
+
+[Before(PhysicsStages.Step)]
+system Tell(mut Told told, There there, mut World world)
+{
+    Entity node = told.hexes ? there.sea : there.ground;
+    switch (told.order)
+    {
+        case Orders.Set: Godot.SetCell(world, node, told.cell, told.source, told.atlas, told.alternative); break;
+        case Orders.Erase: Godot.EraseCell(world, node, told.cell); break;
+        case Orders.Clear: Godot.ClearCells(world, node); break;
+        case Orders.On: world.Edit<Godot.TileMapLayer>(node, layer) { layer.enabled = told.on; } break;
+        case Orders.Collide: world.Edit<Godot.TileMapLayer>(node, layer) { layer.collision_enabled = told.on; } break;
+        case Orders.Place: Godot.SetLayerPlace(world, node, told.place); break;
+        case Orders.Angle: Godot.SetLayerAngle(world, node, told.place.x); break;
+        case Orders.Position: Godot.SetLayerPosition(world, node, told.place); break;
+        case Orders.Rotation: Godot.SetLayerRotation(world, node, told.place.x); break;
+        default: break;
+    }
+    if (told.order == Orders.None) return;
+    told.order = Orders.None;
+    told.itsSource = Godot.CellSource(world, node, told.cell);
+    told.itsAtlas = Godot.CellAtlas(world, node, told.cell);
+    told.itsAlternative = Godot.CellAlternative(world, node, told.cell);
+    told.tile = int(Godot.CellTile(world, node, told.cell));
+    told.flipped = Godot.CellHas(world, node, told.cell, Godot.FLIP_H);
+    told.transposed = Godot.CellHas(world, node, told.cell, Godot.TRANSPOSE);
+    told.used = Godot.UsedCells(world, node);
+    told.of = Godot.UsedCells(world, node, told.source, told.atlas, told.alternative);
+    told.rect = Godot.UsedRect(world, node);
+    told.local = Godot.MapToLocal(world, node, told.cell);
+    told.map = Godot.LocalToMap(world, node, told.place);
+    told.away = Godot.OutOfLayer(world, node, told.place, float2(100, 50), 1.5707964);
+    told.back = Godot.IntoLayer(world, node, told.away, float2(100, 50), 1.5707964);
+    told.beside = Godot.NeighborCell(world, node, told.cell, told.neighbor);
+    told.around = Godot.SurroundingCells(world, node, told.cell);
+    told.itsPlace = Godot.LayerPlace(world, node);
+    told.itsAngle = Godot.LayerAngle(world, node);
+    told.itsPosition = Godot.LayerPosition(world, node);
+    told.itsRotation = Godot.LayerRotation(world, node);
+    told.out = Godot.OutOfLayer(world, node, float2(8, 0));
+    told.in = Godot.IntoLayer(world, node, told.out);
+    mut int2? atlas = null;
+    told.none = Godot.AtlasOr(atlas);
+    atlas = told.cell;
+    told.some = Godot.AtlasOr(atlas);
+}

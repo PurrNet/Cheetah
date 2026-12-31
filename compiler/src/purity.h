@@ -16,6 +16,10 @@
 // the passes before it), and reports the `cached` functions that can't be.
 void infer_purity(program *prog);
 
+// Whether the rows of each [Rests] system go by nothing but their own components and what is above them
+// (decl.rests_still), once what is above an entity is settled (check.c, settle_position_walks).
+void infer_rests(program *prog);
+
 // Standalone calls, once attributes have been checked.
 void check_native_entries(const program *prog);
 

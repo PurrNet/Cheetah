@@ -80,6 +80,9 @@ void CheckInterfaces(class UPurrMatch* Match, class UWorld* World);
 /** ...and those drawn in Blueprints, with what a child Blueprint overrides. */
 void CheckAnswers(class UPurrMatch* Match, class UWorld* World);
 
+/** What a Blueprint's function changes in what it's given by reference. */
+void CheckReferences(class UPurrMatch* Match, class UWorld* World);
+
 /** An Actor's tags, FNames and Unreal's own ways to find Actors, in C++ and in a graph. */
 void CheckTags(class UPurrMatch* Match, class UWorld* World);
 
@@ -122,6 +125,15 @@ void CheckTimelines(class UPurrMatch* Match, class UWorld* World);
 /** Macros, collapsed graphs, MultiGate and function libraries in a simulated graph. */
 void CheckMacros(class UPurrMatch* Match, class UWorld* World);
 
+/** What a graph reads of a loop once it's over, and functions with a path to no Return Node (PurrSearchTest.cpp). */
+void CheckSearches(class UPurrMatch* Match, class UWorld* World);
+
+/** A loop of a graph that never ends: the match is over, and its node says why. */
+void CheckEndless(class UPurrMatch* Match, class UWorld* World);
+
+/** A save from before an update of the level: each of its Actors by its name (PurrOldSaveTest.cpp). */
+void CheckOldSave(class UPurrMatch* Match, class UWorld* World);
+
 /** Every math node a simulated graph may have, held to Unreal's own function. */
 void CheckNodes(class UPurrMatch* Match, class UWorld* World);
 
@@ -135,6 +147,23 @@ void CheckStartAgain(class UPurrMatch* Match, class UWorld* World);
 void CheckShortcuts(class UPurrMatch* Match, class UWorld* World);
 void CheckLeftOut();
 void CheckKilled(class UWorld* World);
+
+/** What the plugin's telemetry sends, and where it sends nothing (PurrTelemetryTest.cpp). */
+void CheckTelemetry();
+
+/** Keeps the telemetry this process would have sent, for as long as it's there. */
+struct FPurrSent
+{
+	TArray<FString> Events;
+	FPurrSent();
+	~FPurrSent();
+	bool IsOnly(const TCHAR* Transport, int32 Players) const { return AreAll(Transport, Players, 1); }
+	bool AreAll(const TCHAR* Transport, int32 Players, int32 Matches) const;
+
+private:
+	TFunction<bool()> Allowed;
+	TFunction<void(const FString&)> Send;
+};
 
 /** Packets beside the match: what one holds, who hears it, and Blueprint's nodes (PurrPacketsTest.cpp). */
 void CheckPackets(class UPurrMatch* Match, class UWorld* World);

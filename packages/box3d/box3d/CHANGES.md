@@ -61,15 +61,15 @@ step, `v = (v + dt * a) * (1 - dt * c)`, and a Unity game's Linear Damping is a
 number for that: with a damping of 20, a body that's pushed is a third faster in
 Box3D, and one that's thrown goes half as far again.
 
-- **`b3SetDampOnce( flag )`** (`constants.h`, `core.c`, off by default) is the
-  whole program's, as `b3SetLengthUnitsPerMeter` is: none of a world's state,
-  and no image has it.
+- **`b3World_DampOnce( worldId )`** (`box3d.h`, `physics_world.c`) says it of a
+  world's next step, and of no other: none of the world's state, as
+  `b3World_MeasureJoints` isn't, and no image has it.
 - **`b3IntegrateVelocitiesTask`** (`solver.c`) then damps what a body had for
   the whole step in the first substep, and by the same what forces and gravity
   add in each. Kinematic bodies aren't damped, as PhysX's aren't.
 - `b3StepContext.dampOnce` and `subStep` carry it to the solver's tasks.
 
-What it must keep: with the flag off no result changes (every pinned test passed
+What it must keep: a step that isn't told gives the same results (every pinned test passed
 untouched). `purr_box3d_damping` holds it to what Unity did.
 
 ### Joints measured over a step (2026-12-06)
@@ -808,6 +808,29 @@ package's ticks keep pages instead of writing images.
   too. Here a query of every category (`UINT64_MAX`) doesn't: it finds a shape by the shape's category and its own mask,
   so one whose mask is empty, that nothing meets, is still found (Godot's `Area` with no Collision Mask, Unity's
   collider whose layer meets none). `QueryFilter`'s own test, of a tick past, is the same (`box3d.purr`).
+
+### A body a step can't move
+
+All of it 2026-12-30, marked `Purr:`. No number a game writes may end the program, or leave a body nowhere. The
+package refuses those that aren't numbers before Box3D has them (`numbers.inc`); these are for what a step makes of
+numbers that are.
+
+- **`solver.c`, `body.h`, `physics_world.h`, `joint.c`: a body whose speed isn't a number stays where it was.**
+  `b3FinalizeBodiesTask` asserted it, and in a build without assertions the body had no place from then on. Now it's
+  left where the step found it, at rest, and the impulses its contacts and joints would start the next step with are
+  cleared (`b3ClearUnstableBodies`, `b3ClearJointImpulses`). `b3World_GetUnstableBody` says how many there were in the
+  last step and which was the first, for the package to say. The look is one comparison a body that's awake.
+  `b3_isUnstable` is set and cleared within the step, so it's in no image.
+- **`prismatic_joint.c`: the assertions on the speeds a solve leaves are gone**, as what isn't a number there is
+  caught by the above.
+- **`body.c`: a body too light or too heavy for one over its mass, or its center, to be a number weighs nothing**, as
+  one whose shapes' densities are 0 (`b3UpdateBodyMassData`): under 1e-30 kg or over 1e30. An inertia whose
+  determinant is so small that one over it isn't a number is none, as one of 0 is.
+- **`height_field.c`: only the field's own cells are walked.** Upstream walks every cell there'd be under a shape's
+  bounds and passes over those the field hasn't, so one question with a shape a billion times a cell's size took 5 s
+  on a field of 3 by 3 points.
+  `b3HeightFieldCell` holds a row or a column to the field, and a shape cast whose walk is far longer than the field
+  looks at each of its cells once instead. What's found is the same.
 
 ### Whether a hull left a point out
 

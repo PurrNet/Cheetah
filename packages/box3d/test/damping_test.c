@@ -1,4 +1,4 @@
-// Bodies damped once a step, as Unity's are (damping.purr, DampOnce): pushed by 20 m/s², thrown at 10 m/s, falling, turned
+// Bodies damped once a step, as Unity's are (damping.purr, Physics.dampOnce): pushed by 20 m/s², thrown at 10 m/s, falling, turned
 // and spinning, for each damping what Unity 6000.3 did with the same, at 60 steps a second. On the tick's threads too, and
 // with C's world made anew from the match's before every tick
 
@@ -22,7 +22,7 @@ void b3t_share_from(int32_t bodies);
 int32_t b3t_shared_steps(void);
 
 // The match's hash after the last tick, the same on every platform
-#define DAMPING_HASH UINT64_C(0x898f976eff45a6b2)
+#define DAMPING_HASH UINT64_C(0x5d5aa5aed632b306)
 
 enum { TICKS = 120 };
 
@@ -104,6 +104,47 @@ PURR_TEST(box3d_damps_once_a_step_as_unity)
         PURR_CHECK(hash == DAMPING_HASH);
         purr_world_free(&w);
     }
+}
+
+// How fast the body thrown with a damping of 20 goes
+static float thrown_at_20(const purr_world *w)
+{
+    for (uint32_t i = 0; i < w->entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&w->entities, i);
+        if (!purr_has_Damped(w, e)) continue;
+        const Damped its = purr_get_Damped(w, e);
+        if (its.way == Way_Thrown && its.damping == 20) return purr_get_Box3D_Body(w, e).velocity.x;
+    }
+    return 0;
+}
+
+// Two matches of one program, stepped in turns: one's bodies are damped once a step throughout, and are Unity's to the bit
+// with the other beside it, which turns that off and on again as it goes and has either from the very step it says so
+PURR_TEST(box3d_damps_once_in_the_match_that_says_so)
+{
+    static purr_world on, turns;
+    b3t_forget();
+    b3t_check(true, true);
+    purr_world_init(&on, DT);
+    purr_world_init(&turns, DT);
+    purr_world_tick(&on);
+    purr_world_tick(&turns);
+    const float substep = 1 / (1 + DT / 4 * 20), in_substeps = substep * substep * substep * substep, once = 1 - DT * 20;
+    for (int i = 2; i <= TICKS; i++) {
+        purr_world_tick(&on);
+        const bool off = i / 3 % 2 == 0;
+        turns.Box3D_Physics.dampOnce = !off;
+        const float before = thrown_at_20(&turns);
+        purr_world_tick(&turns);
+        if (before < 0.001f) continue;
+        const float left = thrown_at_20(&turns) / before, want = off ? in_substeps : once;
+        if (purr_abs_f(left - want) > 0.0005f) printf("    tick %d, %s: %g of its speed left, not %g\n", i, off ? "in substeps" : "once", (double)left, (double)want);
+        PURR_CHECK(purr_abs_f(left - want) <= 0.0005f);
+    }
+    PURR_CHECK(as_unity(&on, TICKS));
+    PURR_CHECK(purr_world_hash(&on) == DAMPING_HASH);
+    purr_world_free(&on);
+    purr_world_free(&turns);
 }
 
 #ifdef BOX3D_TEST_JOBS

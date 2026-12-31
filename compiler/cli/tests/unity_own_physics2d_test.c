@@ -402,10 +402,15 @@ PURR_TEST(unity_own_physics2d_joints)
     // A FixedJoint2D of a Frequency at the box's edge: soft in its turn alone, its place held, as Unity's (Box2D 2's)
     PURR_CHECK(has(joints, "            Box2D.Joint { a = Soft, b = this, anchorA = float2(-0.25, 0) };\n"
                            "            Box2D.WeldJoint { angularHertz = 2, angularDampingRatio = 1 };\n"));
-    // What isn't joined is no joint: a hinge to a body UnityOnlyPhysics keeps (Tethered, to Keeper), one turned off,
-    // a TargetJoint2D, a RelativeJoint2D; and Keeper, Unity's, is no entity
-    static const char *const unjoined[] = {"HingeJoint2D // Tethered", "HingeJoint2D // Off", "Joint2D // Targeted",
-                                           "Joint2D // Held", "entity Keeper"};
+    // One turned off in the Inspector is there and holds nothing, for code to turn on
+    PURR_CHECK(has(joints, "        entity HingeJoint2D // Off's first HingeJoint2D\n        {\n"
+                           "            offered Transform { localPosition = float3(-1, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };\n"
+                           "            Box2D.Body { type = Box2D.BodyType.Static };\n"
+                           "            Box2D.Joint { a = Off, b = this, anchorA = float2(-1, 0), enabled = false };\n"
+                           "            Box2D.RevoluteJoint;\n"));
+    // What isn't joined is no joint: a hinge to a body UnityOnlyPhysics keeps (Tethered, to Keeper), a TargetJoint2D,
+    // a RelativeJoint2D; and Keeper, Unity's, is no entity
+    static const char *const unjoined[] = {"HingeJoint2D // Tethered", "Joint2D // Targeted", "Joint2D // Held", "entity Keeper"};
     for (size_t i = 0; i < sizeof unjoined / sizeof unjoined[0]; i++) PURR_CHECK(lacks(joints, unjoined[i]));
     // Each said, with what to do, and what's joined but not as Unity has it
     PURR_CHECK(has(said, "Assets/Fixture/Joints2D.unity: warning: Tethered (\"Tethered\") has a PurrHingeJoint2D with "
@@ -426,7 +431,7 @@ PURR_TEST(unity_own_physics2d_joints)
     PURR_CHECK(has(said, "Assets/Fixture/Joints2D.unity: warning: Held (\"Held\") has a RelativeJoint2D, which isn't "
                          "supported, so the bodies aren't held at their offset. Use a PurrFixedJoint2D (its Frequency "
                          "makes it soft), or add UnityOnlyPhysics to keep Unity's physics\n"));
-    // ...and nothing else: a joint turned off is as Unity has it, none
+    // ...and nothing else
     static const char *const quiet[] = {"Swing", "Limited", "Spinner", "Pendulum", "Roped", "Sprung", "Welded", "WeldedTo",
                                         "Slid", "Slanted", "Axle", "Wheel", "Braked", "Soft", "Keeper (", "Off", "Bumped", "Brittle", "error"};
     for (size_t i = 0; i < sizeof quiet / sizeof quiet[0]; i++) PURR_CHECK(lacks(said, quiet[i]));
@@ -1236,8 +1241,46 @@ PURR_TEST(unity_own_physics2d_a_class_that_turns_its_collider)
     PURR_CHECK(has(both, "        Box2D.Part;\n        Box2D.Circle { friction = 0.4 };\n"
                          "        Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };\n    }\n"));
     PURR_CHECK(has(text_of(&s, "Assets/Fence.prefab"),
-                   "        Box2D.Part;\n        Box2D.Segment { a = float2(1, 0), b = float2(2, 1), friction = 0.4 };\n"
+                   "        Box2D.Part;\n        Box2D.PieceOf { collider = this.root };\n"
+                   "        Box2D.Segment { a = float2(1, 0), b = float2(2, 1), friction = 0.4 };\n"
                    "        Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };\n    }\n"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// A collider cut into pieces is one collider to the simulation's queries (Box2D.PieceOf): each piece but the first names
+// the entity that has the first. That entity has no other collider's shape, so a polygon's first piece is its object's
+// where nothing comes before it (a rail, whose edge is then a part), and a part's beside a box (a bin, whose box and
+// circle are its own), which its own second piece names
+PURR_TEST(unity_own_physics2d_the_pieces_of_a_collider)
+{
+    char *root = scratch("pieces");
+    put(root, UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
+        "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Kicker\", \"class\": \"Game.Kicker\", "
+        "\"file\": \"Assets/Scripts/Kicker.cs\", \"line\": 4, \"fields\": [], \"requires\": [], "
+        "\"methods\": [], \"commands\": []}], \"shapes\": [], \"enums\": []}\n");
+    put(root, "Assets/Scripts/Kicker.cs.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000cafe\n");
+#define AN_ELL "    - - {x: 0, y: 0}\n      - {x: 3, y: 0}\n      - {x: 3, y: 1}\n      - {x: 1, y: 1}\n      - {x: 1, y: 3}\n      - {x: 0, y: 3}\n"
+    kicker_prefab(root, "Rail", "7e570000000000000000000000000001", "  - component: {fileID: 103}\n  - component: {fileID: 104}\n",
+                  A_POLYGON(103, 100, AN_ELL) AN_EDGE(104, 100, "  - {x: 0, y: 0}\n  - {x: 1, y: 0}\n", ""));
+    kicker_prefab(root, "Bin", "7e570000000000000000000000000002",
+                  "  - component: {fileID: 103}\n  - component: {fileID: 104}\n  - component: {fileID: 105}\n",
+                  A_POLYGON(103, 100, AN_ELL) A_BOX(104, 100) A_CIRCLE(105, 100, ""));
+#undef AN_ELL
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(says(said, ""));
+    const char *rail = text_of(&s, "Assets/Rail.prefab");
+    PURR_CHECK(has(rail, "    Box2D.Body { type = Box2D.BodyType.Static };\n    Box2D.Polygon {"));
+    PURR_CHECK(has(rail, "        Box2D.Part;\n        Box2D.PieceOf { collider = this.root };\n        Box2D.Polygon {"));
+    PURR_CHECK(has(rail, "        Box2D.Part;\n        Box2D.Segment {"));
+    const char *bin = text_of(&s, "Assets/Bin.prefab");
+    PURR_CHECK(has(bin, "    Box2D.Body { type = Box2D.BodyType.Static };\n    Box2D.Box { friction = 0.4 };\n    Box2D.Circle { friction = 0.4 };\n"));
+    PURR_CHECK(has(bin, "        Box2D.Part;\n        Box2D.Polygon {"));
+    PURR_CHECK(has(bin, "        Box2D.Part;\n        Box2D.PieceOf { collider = PolygonCollider2D_1 };\n        Box2D.Polygon {"));
     unity_sources_free(&s);
     free(assets);
     free(root);
@@ -1942,10 +1985,17 @@ PURR_TEST(unity_own_physics2d_tilemaps_in_prefabs)
 #define A_TILED_BOX(id, object, offset, size, border, pivot, sprite, drawn, mode) \
     "--- !u!61 &" #id "\nBoxCollider2D:\n  m_GameObject: {fileID: " #object "}\n  m_Enabled: 1\n  m_Density: 1\n" \
     "  m_Offset: " offset "\n" AUTO_TILING(border, pivot, sprite, drawn, mode) "  m_Size: " size "\n  m_EdgeRadius: 0\n"
-#define AUTO_TILING(border, pivot, sprite, drawn, mode) \
+#define AUTO_TILING(border, pivot, sprite, drawn, mode) DRAWN_AS(border, pivot, sprite, drawn, mode) "  m_AutoTiling: 1\n"
+#define DRAWN_AS(border, pivot, sprite, drawn, mode) \
     "  m_SpriteTilingProperty:\n    border: " border "\n    pivot: " pivot "\n    oldSize: " sprite "\n    newSize: " drawn "\n" \
-    "    adaptiveTilingThreshold: 0.5\n    drawMode: " mode "\n    adaptiveTiling: 0\n  m_AutoTiling: 1\n"
+    "    adaptiveTilingThreshold: 0.5\n    drawMode: " mode "\n    adaptiveTiling: 0\n"
 #define NO_BORDER "{x: 0, y: 0, z: 0, w: 0}"
+// An instance in a scene of the prefab `guid`, whose object `of` has another `path` there
+#define A_CHANGED(id, guid, of, path, value) \
+    "--- !u!1001 &" #id "\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:\n" \
+    "    - target: {fileID: " #of ", guid: " guid ", type: 3}\n      propertyPath: " path "\n      value: " value "\n" \
+    "      objectReference: {fileID: 0}\n    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " guid ", type: 3}\n"
+#define DRAWN_WIDE "m_SpriteTilingProperty.newSize.x"
 
 // A BoxCollider2D with Auto Tiling is as large as its sprite is drawn, Sliced or Tiled, not the one sprite its own Size
 // says (#385). What Unity 6000.3.27f1 made of each object below is beside its check
@@ -1972,12 +2022,21 @@ PURR_TEST(unity_own_physics2d_auto_tiling)
         A_POLYGON(702, 700, "    - - {x: 0, y: 0}\n      - {x: 1, y: 0}\n      - {x: 0, y: 1}\n")
         AUTO_TILING(NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 3, y: 1}", "2");
     static const char third[] =
-        "--- !u!1001 &800\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:\n"
-        "    - target: {fileID: 102, guid: 7e570000000000000000000000000d02, type: 3}\n"
-        "      propertyPath: m_SpriteTilingProperty.newSize.x\n      value: 8\n      objectReference: {fileID: 0}\n"
-        "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: 7e570000000000000000000000000d02, type: 3}\n";
-    static char scene[sizeof first + sizeof second + sizeof third];
-    snprintf(scene, sizeof scene, "%s%s%s", first, second, third);
+        A_LEVEL(8, "Frame", "  - component: {fileID: 802}\n", " []", "0", "140")
+        A_TILED_BOX(802, 800, "{x: 0, y: 0}", "{x: 0.3, y: 1}", "{x: 0.1, y: 0, z: 0.2, w: 0}", "{x: 0.5, y: 0.5}", "{x: 0.3, y: 1}", "{x: 3, y: 1}", "2")
+        A_LEVEL(9, "Mirrored", "  - component: {fileID: 902}\n", " []", "0", "160")
+        A_TILED_BOX(902, 900, "{x: 0.5, y: 0}", "{x: 2, y: 1}", "{x: 0.25, y: 0, z: 0.5, w: 0}", "{x: 0.25, y: 0.5}", "{x: 2, y: 1}", "{x: -10, y: 1}", "1")
+        A_CHANGED(9001, "7e570000000000000000000000000d02", 102, DRAWN_WIDE, "8")
+        A_CHANGED(9002, "7e570000000000000000000000000d04", 102, DRAWN_WIDE, "2.5")
+        A_CHANGED(9003, "7e570000000000000000000000000d05", 102, DRAWN_WIDE, "3")
+        A_CHANGED(9004, "7e570000000000000000000000000d05", 102, "m_IsTrigger", "1");
+    static const char fourth[] =
+        A_CHANGED(9005, "7e570000000000000000000000000d05", 102, DRAWN_WIDE, "2")
+        A_CHANGED(9006, "7e570000000000000000000000000d02", 102, "m_Size.x", "0.5")
+        A_CHANGED(9007, "7e570000000000000000000000000d02", 102, "m_Offset.x", "0.25")
+        A_CHANGED(9008, "7e570000000000000000000000000d07", 102, "m_AutoTiling", "1");
+    static char scene[sizeof first + sizeof second + sizeof third + sizeof fourth];
+    snprintf(scene, sizeof scene, "%s%s%s%s", first, second, third, fourth);
     put(root, "Assets/Level.unity", scene);
     put(root, "Assets/Level.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d01\n");
     put(root, "Assets/Plank.prefab",
@@ -1985,6 +2044,24 @@ PURR_TEST(unity_own_physics2d_auto_tiling)
         A_LEVEL(1, "Plank", "  - component: {fileID: 102}\n", " []", "0", "0")
         A_TILED_BOX(102, 100, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 4, y: 1}", "2"));
     put(root, "Assets/Plank.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d02\n");
+    put(root, "Assets/Step.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Step", "  - component: {fileID: 102}\n", " []", "0", "0")
+        A_TILED_BOX(102, 100, "{x: 0.05, y: 0}", "{x: 0.8, y: 0.8}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 1, y: 1}", "2"));
+    put(root, "Assets/Step.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d04\n");
+    put(root, "Assets/Thorn.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Thorn", "  - component: {fileID: 102}\n", " []", "0", "0")
+        A_POLYGON(102, 100, "    - - {x: 0, y: 0}\n      - {x: 1, y: 0}\n      - {x: 0, y: 1}\n")
+        AUTO_TILING(NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 2, y: 1}", "2"));
+    put(root, "Assets/Thorn.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d05\n");
+    put(root, "Assets/Beam.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Beam", "  - component: {fileID: 102}\n", " []", "0", "0")
+        "--- !u!61 &102\nBoxCollider2D:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Density: 1\n  m_Offset: {x: 0, y: 0}\n"
+        DRAWN_AS(NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 4, y: 1}", "2")
+        "  m_AutoTiling: 0\n  m_Size: {x: 0.8, y: 1}\n  m_EdgeRadius: 0\n");
+    put(root, "Assets/Beam.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d07\n");
     char *assets = path_join(root, "Assets");
     unity_sources s;
     static char said[8192];
@@ -2013,20 +2090,50 @@ PURR_TEST(unity_own_physics2d_auto_tiling)
     PURR_CHECK(has(said, "Assets/Level.unity: warning: Spike (\"Spike\") has a PolygonCollider2D with Auto Tiling, which isn't "
                          "supported, so its shape isn't tiled or stretched with its sprite. Turn Auto Tiling off and draw its path "
                          "around the whole sprite\n"));
-    PURR_CHECK(times(said, "warning") == 2);
+    // Borders that fill the sprite, 0.3 less 0.1 and 0.2, are what's drawn, with no gap between them: (-1.5, -0.5)..(1.5, 0.5)
+    PURR_CHECK(has(strstr(level, "entity Frame"), "position = float2(140, 0) };\n        Box2D.Box { size = float2(3, 1), friction = 0.4 };\n"));
+    // Side's sprite drawn to a width below zero is mirrored about its pivot: (-7.5, -0.5)..(2.5, 0.5)
+    PURR_CHECK(has(strstr(level, "entity Mirrored"), "position = float2(160, 0) };\n"
+                                                     "        Box2D.Box { size = float2(10, 1), offset = float2(-2.5, 0), friction = 0.4 };\n"));
+    // An instance whose sprite is drawn wider than its prefab's is said of where it is so: not one that's as its prefab, or
+    // that says the prefab's own value again
+    PURR_CHECK(has(strstr(level, "entity Step"), "Box2D.Box { size = float2(2.3499999, 0.800000012), offset = float2(0.075000003, 0), "));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Step (\"Step\") has a BoxCollider2D with Auto Tiling that covers only part "));
+    PURR_CHECK(has(said, "Assets/Thorn.prefab: warning: Thorn (\"\") has a PolygonCollider2D with Auto Tiling, "));
+    PURR_CHECK(times(said, "Assets/Level.unity: warning: Thorn (\"Thorn\") has a PolygonCollider2D with Auto Tiling, ") == 1);
+    // ...and so is one whose box is smaller there, or beside its sprite's middle, or tiled where its prefab's isn't
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Plank (\"Plank#1\") has a BoxCollider2D with Auto Tiling that covers only part "));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Plank (\"Plank#2\") has a BoxCollider2D with Auto Tiling that covers only part "));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Beam (\"Beam\") has a BoxCollider2D with Auto Tiling that covers only part "));
+    PURR_CHECK(times(said, "warning") == 8);
     PURR_CHECK(lacks(said, "error"));
     // A prefab of 4 meters, 8 where the scene's own is: (-4, -0.5)..(4, 0.5)
     PURR_CHECK(has(text_of(&s, "Assets/Plank.prefab"), "    Box2D.Box { size = float2(4, 1), friction = 0.4 };\n"));
     PURR_CHECK(has(strstr(level, "entity Plank"), "        Box2D.Box { size = float2(8, 1), friction = 0.4 };\n"));
     unity_sources_free(&s);
-    // Code that asks for its size gets the whole box's, where Unity gives it the one sprite's: said
+    // Code that asks for its size gets the whole box's, where Unity gives it the one sprite's: said, and of an instance drawn
+    // at another size too
     kicker_facts(root, "\"UnityColliderSized2D\"", "");
     kicker_prefab(root, "Sized", "7e570000000000000000000000000d03", "  - component: {fileID: 104}\n",
-                  A_TILED_BOX(104, 100, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 10, y: 1}", "2"));
+                  A_TILED_BOX(104, 100, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", NO_BORDER, "{x: 0, y: 0}", "{x: 1, y: 1}", "{x: 10, y: 1}", "2"));
+    put(root, "Assets/Other.unity", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_CHANGED(9001, "7e570000000000000000000000000d03", 104, DRAWN_WIDE, "6"));
+    put(root, "Assets/Other.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d06\n");
     PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
-    PURR_CHECK(has(text_of(&s, "Assets/Sized.prefab"), "UnityBoxCollider2DShape { size = float2(10, 1) }"));
-    PURR_CHECK(has(said, "has a BoxCollider2D with Auto Tiling whose size your code uses, so in the match its size is the whole box's, "
-                         "where Unity's is one sprite's. Turn Auto Tiling off and set its Size and Offset yourself\n"));
+    const char *sized = text_of(&s, "Assets/Sized.prefab");
+    PURR_CHECK(has(sized, "UnityBoxCollider2DShape { size = float2(10, 1) }"));
+    PURR_CHECK(has(sized, "Box2D.PolygonAt { points = [float2(10, 0), float2(10, 1), float2(0, 1), float2(0, 0)] }"));
+    PURR_CHECK(has(text_of(&s, "Assets/Other.unity"), "UnityBoxCollider2DShape { size = float2(6, 1) }"));
+    PURR_CHECK(times(said, "has a BoxCollider2D with Auto Tiling whose size your code uses, so in the match its size is the whole box's, "
+                           "where Unity's is one sprite's. Turn Auto Tiling off and set its Size and Offset yourself\n") == 2);
+    PURR_CHECK(has(said, "Assets/Other.unity: warning: ") && lacks(said, "may use"));
+    unity_sources_free(&s);
+    // ...and where code may ask any object's, of the first in each file: the two scenes', and the prefabs' drawn wide
+    kicker_facts(root, "", ",\n  \"sizesEveryCollider2D\": true");
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Floor (\"Floor\") has a BoxCollider2D with Auto Tiling whose size your code may use, "));
+    PURR_CHECK(times(said, "whose size your code may use, ") == 4);
+    PURR_CHECK(lacks(said, "your code uses"));
     unity_sources_free(&s);
     free(assets);
     free(root);

@@ -1,4 +1,4 @@
-// The objects simulated fields are set to, in the bake. Included by unity_assets.c.
+// The objects simulated fields are set to, in the bake, and those that are off that the code finds. Included by unity_assets.c.
 //
 // A field of a simulated class that the game's code reads as an entity (`public Transform muzzle;`, a list of spawn
 // points: its shape's form is "entity") needs an entity to hold, so the object the Inspector set it to is one, an empty
@@ -11,6 +11,11 @@
 // every such object is; where it doesn't, this one is, what is on under it, and the objects above it up to the one
 // that is off, so the match has it where Unity does (`leads`). The rest of what is under those stays out. What comes in
 // has fields of its own, which are gone through in turn (`held_work`).
+//
+// So is an object that is off where the code's searches find it, as Unity's find one that is: what `transform.Find` finds by its
+// path, what is under an object whose children the code asks (`GetChild`, `childCount`, a loop over its Transform), and every
+// entity's where a search for a component takes the ones that are off too (`GetComponentsInChildren<T>(true)`,
+// `FindObjectsInactive.Include`: the facts' `"findsOff"`). A game whose code does none of these has none of them.
 
 static node **held_work;
 static int held_count, held_capacity;
@@ -21,14 +26,9 @@ static void held_push(node *n)
     held_work[held_count++] = n;
 }
 
-static void referenced_set(const reference *r, const bool turned)
+// Keeps an object that is off, or under one that is, in the match, with those above it up to the one that is off
+static void held_keep(node *n)
 {
-    if (!r || !r->object || !r->target) return;
-    node *n = r->target;
-    n->placed |= !turned;
-    if (n->referenced) return;
-    n->referenced = true;
-    if (active_kept) return;
     const node *top = NULL; // The highest object that is off, from it up
     for (const node *up = n; up; up = up->parent) {
         if (up->gone) return; // Taken away: in no match, and said as the field is written (put_reference)
@@ -43,6 +43,16 @@ static void referenced_set(const reference *r, const bool turned)
         up->leads = true;
         held_push(up);
     }
+}
+
+static void referenced_set(const reference *r, const bool turned)
+{
+    if (!r || !r->object || !r->target) return;
+    node *n = r->target;
+    n->placed |= !turned;
+    if (n->referenced) return;
+    n->referenced = true;
+    if (!active_kept) held_keep(n);
 }
 
 // The objects the value of shape `s` at `path` names, through its structs' fields and its lists' elements
@@ -163,8 +173,30 @@ static void referenced_under(const project *p, const node *n)
     }
 }
 
-// Marks the objects of an asset, expanded, that its own simulated objects' fields are set to: before anything asks
-// which are entities (write_prefab). A prefab's one root is in the match whether or not it was saved on.
+// Goes through the fields of the objects that came in, and of those that come in for them
+static void held_drain(const project *p)
+{
+    while (held_count > 0) referenced_under(p, held_work[--held_count]);
+}
+
+// Marks the objects from `n` down that are off, or under one that is (`off`), and that the code's searches find. True where
+// it marked one: another may be found under that one
+static bool found_under(node *n, bool off)
+{
+    if (n->gone) return false;
+    off = off || saved_off(n);
+    bool marked = false;
+    if (off && !n->found && !n->referenced && ((off_found && entity_itself(n)) || children_entity(n) || on_path(n, true))) {
+        n->found = marked = true;
+        held_keep(n);
+    }
+    for (int i = 0; i < n->child_count; i++) marked |= found_under(n->children[i], off);
+    return marked;
+}
+
+// Marks the objects of an asset, expanded, that its own simulated objects' fields are set to, and the ones that are off
+// that the code finds: before anything asks which are entities (write_prefab). A prefab's one root is in the match whether
+// or not it was saved on.
 static void referenced_mark(const project *p, const asset *a, node **roots, const int count)
 {
     held_any = false;
@@ -172,7 +204,17 @@ static void referenced_mark(const project *p, const asset *a, node **roots, cons
     for (int i = 0; i < count; i++) {
         if (roots[i] == held_root || in_match(roots[i])) referenced_under(p, roots[i]);
     }
-    while (held_count > 0) referenced_under(p, held_work[--held_count]);
+    held_drain(p);
+    if (!active_kept) {
+        bool found = held_any;
+        held_any = true; // (What an object is under is asked too: in_match)
+        for (bool more = true; more; found |= more) {
+            more = false;
+            for (int i = 0; i < count; i++) more |= found_under(roots[i], false);
+            held_drain(p);
+        }
+        held_any = found;
+    }
     free(held_work);
     held_work = NULL;
     held_capacity = 0;

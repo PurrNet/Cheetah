@@ -2517,6 +2517,79 @@ PURR_TEST(unity_inactive_objects_fields_are_set_to_are_in_the_match_off)
 #undef YARD
 }
 
+// An object saved off is in the match, off, where the code's searches find it as Unity's do, in a game that turns nothing
+// off: what is under an object whose children are asked (Muzzle, the Tip on it, and Arm), what `transform.Find`'s path names
+// (Muzzle and its Tip) and every Unit where a search for them takes the ones that are off (`"findsOff"`: Arm, Spare, and
+// Rust, which is off by its Shed's flag alone). What is under one that nothing finds stays out with it (Cell, under Spare),
+// and so does what `GameObject.Find` names, which finds nothing that is off.
+PURR_TEST(unity_inactive_objects_the_code_finds_are_in_the_match_off)
+{
+#define FOUND_FACTS(own, more) \
+        "{ \"version\": 1, \"assembly\": \"Game\",\n" \
+        "  \"identities\": [\n" \
+        "    { \"name\": \"Unit\", \"class\": \"Unit\", \"file\": \"Assets/Scripts/Unit.cs\", \"line\": 4, \"transform\": false,\n" \
+        "      \"fields\": [{ \"name\": \"health\", \"key\": \"health\", \"kind\": \"state\", \"serialized\": true, \"shape\": 0 }],\n" \
+        own "      \"requires\": [], \"methods\": [], \"commands\": [] }\n" \
+        "  ],\n" \
+        "  \"shapes\": [" AN_INT "],\n" \
+        "  \"enums\": [], \"leavesOff\": true" more " }\n"
+#define A_SAVED_UNIT(id, name, active, children, father) \
+        AN_OBJECT(id, name, "", active, children, father) \
+        "--- !u!114 &" #id "02\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n" \
+        "  m_Script: {fileID: 11500000, guid: 7e57000000000000000000000000cafe, type: 3}\n  health: 3\n"
+    static const struct {
+        const char *facts, *in[3], *out[6];
+    } asked[] = {
+        {FOUND_FACTS("", ""), {0}, {"Muzzle", "Tip", "Arm", "Spare", "Cell", "Rust"}},
+        {FOUND_FACTS("      \"children\": true,\n", ""), {"Muzzle", "Tip", "Arm"}, {"Spare", "Cell", "Rust"}},
+        {FOUND_FACTS("      \"finds\": true,\n", ", \"names\": [{ \"name\": \"Muzzle\", \"id\": \"Muzzle\" }, { \"name\": \"Tip\", \"id\": \"Tip\" }],\n"
+             "  \"paths\": [{ \"path\": [\"Muzzle\", \"Tip\"] }, { \"path\": [\"Spare\"], \"scene\": true }]"),
+         {"Muzzle", "Tip"}, {"Arm", "Spare", "Cell", "Rust"}},
+        {FOUND_FACTS("", ", \"findsOff\": true"), {"Arm", "Spare", "Rust"}, {"Muzzle", "Tip", "Cell"}},
+    };
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+    sys_mkdirs(PURR_UNITY_SCRATCH "/Assets/Scripts");
+    sys_mkdirs(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER);
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Scripts/Unit.cs.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000cafe\n");
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000f00d\n");
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_SAVED_UNIT(1, "Spawner", "1", "\n  - {fileID: 201}\n  - {fileID: 401}", "0")
+        AN_OBJECT(2, "Muzzle", "", "0", "\n  - {fileID: 301}", "101") AN_OBJECT(3, "Tip", "", "1", " []", "201")
+        A_SAVED_UNIT(4, "Arm", "0", " []", "101")
+        A_SAVED_UNIT(5, "Spare", "0", "\n  - {fileID: 601}", "0") AN_OBJECT(6, "Cell", "", "1", " []", "501")
+        AN_OBJECT(7, "Shed", "", "0", "\n  - {fileID: 801}", "0") A_SAVED_UNIT(8, "Rust", "1", " []", "701")
+        "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 101}\n  - {fileID: 501}\n  - {fileID: 701}\n");
+    for (size_t i = 0; i < sizeof asked / sizeof asked[0]; i++) {
+        sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, asked[i].facts);
+        unity_sources s;
+        PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+        const char *yard = text_of(&s, "Assets/Yard.unity"), *declared = text_of(&s, UNITY_SOURCE_PATH);
+        PURR_REQUIRE(yard && declared);
+        char entity[64];
+        for (int k = 0; k < 3 && asked[i].in[k]; k++) {
+            snprintf(entity, sizeof entity, "entity %s // %s\n", asked[i].in[k], asked[i].in[k]);
+            const char *found = strstr(yard, entity);
+            PURR_REQUIRE(found);
+            // Off by its own flag, but for the two whose own is on: each has the marks before the next entity's
+            const char *next = strstr(found + 1, "entity "), *off = strstr(found, "UnityEngine.Inactive;"), *own = strstr(found, "UnityEngine.InactiveSelf;");
+            const bool on = strcmp(asked[i].in[k], "Tip") == 0 || strcmp(asked[i].in[k], "Rust") == 0;
+            PURR_CHECK(off && (!next || off < next) && has(off, "UnityEngine.Dormant;\n"));
+            PURR_CHECK(on == (!own || (next && own > next)));
+        }
+        for (int k = 0; k < 6 && asked[i].out[k]; k++) {
+            snprintf(entity, sizeof entity, "// %s\n", asked[i].out[k]);
+            PURR_CHECK(!strstr(yard, entity));
+        }
+        PURR_CHECK(has(yard, "entity Spawner // Spawner\n") && has(declared, "    [Sparse] component Dormant { }\n"));
+        PURR_CHECK((i > 0) == (strstr(declared, "component InactiveSelf") != NULL));
+        unity_sources_free(&s);
+    }
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+#undef FOUND_FACTS
+#undef A_SAVED_UNIT
+}
+
 // The objects the game's simulated C# finds by name (unity_names.inc): Unit finds under its own object
 // (`transform.Find("Muzzle")`, `transform.Find("Body/Turret")`), and other code finds from the scene
 // (`GameObject.Find("DropOff")`, `GameObject.Find("/Base/Pad")`). The objects on those paths are entities, an empty one
@@ -2524,7 +2597,9 @@ PURR_TEST(unity_inactive_objects_fields_are_set_to_are_in_the_match_off)
 // another top object; Lone's Muzzle, under no finder). A prefab's own top object is named as `Instantiate` names what
 // it makes, "Gun(Clone)". The scene's own entity, which is no object, has SceneTop while a path is rooted, and the
 // prefab's top object, an object, never. Without the class's `finds` nothing is found under it; with `findsOfAny` it is
-// found under any entity; with no rooted path, no SceneTop; with no name found, none of it is in the bake.
+// found under any entity; with no rooted path, no SceneTop; with no name found, none of it is in the bake. Where code asks
+// what is above an object (`"sceneTop": true`), the scene's own entity has SceneTop with no name found, and an object in a
+// plain GameObject of the scene has Grouped: one at its top hasn't, nor has one under an entity, nor any of a prefab.
 static int times(const char *in, const char *what)
 {
     int count = 0;
@@ -2554,8 +2629,9 @@ PURR_TEST(unity_names_found_in_code)
         "// The names the game's C# finds Unity's objects by: an entity has a name's component where its object has the name\n"
         "namespace UnityEngine.Names\n{\n    component Base { }\n    component Body { }\n    component DropOff { }\n"
         "    component Gun_0028Clone_0029 { }\n    component Muzzle { }\n    component Pad { }\n    component Turret { }\n}\n"
-        "\n// A scene's own entity, which is no object: the objects under it are at the top of the scene\n"
-        "namespace UnityEngine\n{\n    component SceneTop { }\n}\n";
+        "\n// A scene's own entity, which is no object: the objects under it are at the top of the scene, but for those in a\n"
+        "// GameObject the match has nothing of (Grouped)\n"
+        "namespace UnityEngine\n{\n    component SceneTop { }\n    [Sparse] component Grouped { }\n}\n";
     sys_remove_tree(PURR_UNITY_SCRATCH);
     sys_mkdirs(PURR_UNITY_SCRATCH "/Assets/Scripts");
     sys_mkdirs(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER);
@@ -2659,6 +2735,28 @@ PURR_TEST(unity_names_found_in_code)
     yard = text_of(&s, "Assets/Yard.unity");
     PURR_CHECK(yard && !strstr(yard, "Names") && !strstr(yard, "DropOff") && !strstr(yard, "Base") && !strstr(yard, "Muzzle"));
     PURR_CHECK(yard && !strstr(yard, "SceneTop"));
+    unity_sources_free(&s);
+    // ...and none, but code that asks an object's parent or root
+    sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
+                   NAMES_FACTS("", ",\n  \"sceneTop\": true"));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_UNIT(6, "Tower", "", "\n  - {fileID: 701}", "0")
+        A_PLAIN(7, "Floor", "", "\n  - {fileID: 801}", "601")
+        A_UNIT(8, "Lamp", "", " []", "701")
+        A_PLAIN(9, "Props", "", "\n  - {fileID: 1001}", "0")
+        A_PLAIN(10, "Shelf", "", "\n  - {fileID: 1101}", "901")
+        A_UNIT(11, "Vase", "", " []", "1001")
+        "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 601}\n  - {fileID: 901}\n");
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+    all = text_of(&s, UNITY_SOURCE_PATH);
+    PURR_CHECK(times(all, "component SceneTop { }") == 1 && times(all, "component Grouped { }") == 1 && !strstr(all, "Names\n{\n    component"));
+    gun = text_of(&s, "Assets/Gun.prefab");
+    PURR_CHECK(gun && !strstr(gun, "SceneTop") && !strstr(gun, "Grouped"));
+    yard = text_of(&s, "Assets/Yard.unity");
+    PURR_CHECK(has(yard, "prefab Yard\n{\n    UnityEngine.Source { asset = 1, node = 0 };\n    UnityEngine.SceneTop;\n"));
+    PURR_CHECK(has(yard, "    entity Vase // Vase\n    {\n        UnityEngine.Source { asset = 1, node = 3 };\n        UnityEngine.Grouped;\n"));
+    PURR_CHECK(times(yard, "SceneTop") == 1 && times(yard, "Grouped") == 1);
     unity_sources_free(&s);
     sys_remove_tree(PURR_UNITY_SCRATCH);
 #undef PATHS

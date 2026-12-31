@@ -77,7 +77,7 @@ func make_more() -> void:
 	# Off the wall's layers, and on them as its scene has it
 	var f := crate.instantiate() as RigCrate
 	f.position = Vector3(0, 18, 0)
-	add_sibling(f)
+	get_tree().root.add_child(f)
 	f.kind = 6
 	f.collision_layer = 8
 	f.set_collision_mask_value(2, false)
@@ -86,13 +86,13 @@ func make_more() -> void:
 	f.linear_velocity = Vector3(4, 0, 0)
 	var g := crate.instantiate() as RigCrate
 	g.position = Vector3(0, 21, 0)
-	add_sibling(g)
+	owner.add_child(g)
 	g.kind = 7
 	g.linear_velocity = Vector3(4, 0, 0)
 	# A character, going on from there
 	var h := hero.instantiate() as RigHero
 	h.position = Vector3(0, 42, 0)
-	add_sibling(h)
+	get_tree().current_scene.add_child(h)
 	h.kind = 10
 	h.velocity = Vector3(1, 0, 0)
 	h.velocity += Vector3(1, 0, 0)
@@ -103,14 +103,31 @@ func make_more() -> void:
 	k.kind = layer + 3
 	layer += 1
 	k.launch(Vector3(1, 0, 0))
-	add_sibling(k)
+	add_sibling.call_deferred(k)
 	launched = k.launch(Vector3(1, 0, 0))
+	# Beside the scene's root, and under this one's parent by a Callable
+	var q := crate.instantiate() as RigCrate
+	q.position = Vector3(0, 57, 0)
+	owner.add_sibling(q)
+	q.kind = 12
+	q.linear_velocity = Vector3(1, 0, 0)
+	var r := crate.instantiate() as RigCrate
+	r.position = Vector3(0, 60, 0)
+	r.linear_velocity = Vector3(1, 0, 0)
+	Callable(self, "add_sibling").call_deferred(r)
+	r.kind = 13
 	# By a node under it, in a field its scene sets
 	var p := POST.instantiate() as RigPost
 	add_sibling(p)
 	p.gauge.count = 3
 	p.gauge.marks.append(p.gauge.count)
 	gauged = p.gauge.raise(2) * 10 + p.gauge.count + p.gauge.marks.size() * 100
+	# Beside the root of the scene that node was made with
+	var s := crate.instantiate() as RigCrate
+	s.position = Vector3(0, 54, 0)
+	p.gauge.owner.add_sibling(s)
+	s.kind = 14
+	s.linear_velocity = Vector3(1, 0, 0)
 	# Under one twice as large, and moved on once a line has looked at what's under it
 	var t := POST.instantiate() as RigPost
 	wide.add_child(t)

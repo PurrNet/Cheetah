@@ -745,6 +745,7 @@ namespace PurrNet.Cheetah.CSharp
             if (root != null)
             {
                 f.ReadsScreen = true;
+                f.ReadsActions |= Screened(root, f.Model).Mixed;
                 f.ScreenAt = f.ScreenAt ?? root;
             }
             return true;
@@ -772,6 +773,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!callee.Screen || callee.Entry || callee.InputParameter != null || f.Screen || !f.Match || f.Local || NoDevices(f) != null || ForAnother(site, f))
                 return false;
             f.Screen = true;
+            f.ReadsActions |= callee.ReadsActions;
             return true;
         }
 
@@ -796,6 +798,10 @@ namespace PurrNet.Cheetah.CSharp
                 said = first + " (" + where + (again == 1 ? ")" : ", " + again.ToString(CultureInfo.InvariantCulture) + ")");
             return "[Reads(\"" + said.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\")] ";
         }
+
+        // An action's read, or the local that names one: where the read is written
+        ExpressionSyntax ActionReadGiven(ExpressionSyntax e, CachedModel m) =>
+            Strip(e) is IdentifierNameSyntax named && m.GetSymbolInfo(named).Symbol is ILocalSymbol local && ScreenLocal(local) is ExpressionSyntax given ? given : e;
 
         // Every root of the simulation's code, each the field it reads: found once, in the order of the files and of
         // the code in them, so the lowering and the generator name each alike. No number is sent twice: what a
@@ -825,8 +831,7 @@ namespace PurrNet.Cheetah.CSharp
                         continue;
                     if (what.Mixed)
                     {
-                        // (a local that names a read is read where it is given)
-                        var read = Strip(e) is IdentifierNameSyntax named && f.Model.GetSymbolInfo(named).Symbol is ILocalSymbol local && ScreenLocal(local) is ExpressionSyntax given ? given : e;
+                        var read = ActionReadGiven(e, f.Model);
                         screenReadAt[e] = ActionReadAt(what.Read, ModelOf(read), read);
                         continue;
                     }
@@ -834,6 +839,7 @@ namespace PurrNet.Cheetah.CSharp
                     roots.Add((e, what, f.Model, what.Spin != null ? null : IsGodotHost ? ScreenGd(e, f.Model) : ScreenCSharp(e, f.Model)));
                 }
             }
+            SampledScan(order); // What an input's own `Sample` reads of Godot's actions (Godot.InputMap)
 
             // The angles each rotation sends: those its whole reads need, and those its vectors' numbers need where the
             // angles are no more than the numbers would be (`forward.y` alone is one number, beside `forward` none)
@@ -1154,14 +1160,18 @@ namespace PurrNet.Cheetah.CSharp
 
         // The parameter a method the simulation runs or calls is handed the input by, where it reads the screen and
         // declares no input of its own
-        string ScreenParameter(Facts f) => f.Screen && f.InputParameter == null ? ScreenInputType() + " " + f.ScreenName : null;
+        string ScreenParameter(Facts f) => SampledNow(f) ? GodotActionSingleton + " " + SampledName : f.Screen && f.InputParameter == null ? ScreenInputType() + " " + f.ScreenName : null;
 
-        // ...and what a call passes for it
+        // ...whether a call of one from the code being written is handed it, and what the call passes
+        bool ScreenHanded(Facts callee) => SampledNow(code) ? callee.SampledReads : callee.Screen && callee.InputParameter == null;
+
         string ScreenPassed(Facts callee, SyntaxNode at)
         {
+            if (SampledNow(code))
+                return SampledName;
             if (code.Screen)
                 return code.ScreenName;
-            string reads = ScreenActs(callee) ? "player input" : "the player's camera and screen";
+            string reads = callee.ReadsActions ? "player input" : "the player's camera and screen";
             RefuseAt(at, "PCS0510", NoDevices(code) is string why
                 ? $"`{callee.Method.Name}` reads {reads}, and `{code.Method.Name}` {why}"
                 : $"`{callee.Method.Name}` reads {reads}, which `{code.Method.Name}` can't pass to it. Read them in `{callee.Method.Name}`'s caller and pass the value in.");
@@ -1177,12 +1187,14 @@ namespace PurrNet.Cheetah.CSharp
             string what = Brief(e);
             bool acts = Screened(e, model).Mixed;
             if (code == null && acts)
-                return RefuseAt(e, "PCS0521", $"`{what}` can only be read in a method, not in a property, an operator or a constant.");
+                return ReadOutside(e, what);
             if (code == null)
                 return RefuseAt(e, "PCS0521", $"`{what}` reads the player's camera and screen, which only a method can do. Move it into a method, out of the property, operator or constant.");
             if (OnThisMachine)
                 return null;
             var asked = Screened(e, model);
+            if (acts && SampledNow(code))
+                return SampledRead(e, what);
             if (acts && ActionReadRefused(e, what) is string refused)
                 return RefuseAt(e, "PCS0510", refused);
             if (asked.Field)
@@ -1242,20 +1254,21 @@ namespace PurrNet.Cheetah.CSharp
                 ScreenSingletonText();
             if (actionFields.Count > 0)
                 ActionSingletonText();
-            if (GameInput() != null)
+            // (actions only a `Sample` reads are of the game's own inputs, and none is made for them)
+            if (GameInput() != null || screenFields.Count == 0 && actionFields.Count > 0 && !SentActions.Any())
                 return;
             var input = new StringBuilder();
-            input.Append(actionFields.Count == 0 ? "// The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.\n"
-                : "// The player's input, made for what the code reads of the Input System's actions" + (screenFields.Count == 0 ? ".\n" : " and asks of the camera and the screen.\n"));
+            input.Append(!SentActions.Any() ? "// The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.\n"
+                : "// The player's input, made for what the code reads of the Input " + (IsGodotHost ? "Map" : "System") + "'s actions" + (screenFields.Count == 0 ? ".\n" : " and asks of the camera and the screen.\n"));
             input.Append("input " + ScreenInputName + "\n{\n");
             foreach (var field in screenFields)
                 input.Append("    " + field.Reads + "[Absolute] " + field.Purr + " " + field.Name + ";\n");
-            foreach (var line in actionFields.SelectMany(ActionInput))
+            foreach (var line in SentActions.SelectMany(ActionInput))
                 input.Append("    " + line + "\n");
             input.Append("\n    Sample(" + ScreenSources("screen", "actions") + ")\n    {\n");
             foreach (var field in screenFields)
                 input.Append("        " + field.Name + " = screen." + field.Name + ";\n");
-            foreach (var line in actionFields.SelectMany(field => ActionSample(field, "actions")))
+            foreach (var line in SentActions.SelectMany(field => ActionSample(field, "actions")))
                 input.Append("        " + line + "\n");
             input.Append("    }\n}\n");
             helpers[ScreenInputName] = input.ToString();
@@ -1263,7 +1276,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // What a Sample is handed of this machine's, by the names given
         string ScreenSources(string screen, string actions) =>
-            string.Join(", ", new[] { screenFields.Count > 0 ? ScreenSingletonName + " " + screen : null, actionFields.Count > 0 ? ActionSingleton + " " + actions : null }.Where(s => s != null));
+            string.Join(", ", new[] { screenFields.Count > 0 ? ScreenSingletonName + " " + screen : null, SentActions.Any() ? ActionSingletonName + " " + actions : null }.Where(s => s != null));
 
         void ScreenSingletonText()
         {
@@ -1293,9 +1306,9 @@ namespace PurrNet.Cheetah.CSharp
                 Line(1, "// What the code asks of the player's camera and screen (" + ScreenSingletonName + ")");
             foreach (var field in screenFields)
                 Line(1, field.Reads + "[Absolute] " + field.Purr + " " + field.Name + ";");
-            if (actionFields.Count > 0)
-                Line(1, "// The Input System's actions the code reads (" + ActionSingleton + ")");
-            foreach (var line in actionFields.SelectMany(ActionInput))
+            if (SentActions.Any())
+                Line(1, "// The Input " + (IsGodotHost ? "Map" : "System") + "'s actions the code reads (" + ActionSingletonName + ")");
+            foreach (var line in SentActions.SelectMany(ActionInput))
                 Line(1, line);
             if (hasSample)
                 return;
@@ -1304,15 +1317,21 @@ namespace PurrNet.Cheetah.CSharp
             Line(1, "{");
             foreach (var field in screenFields)
                 Line(2, field.Name + " = purrScreen." + field.Name + ";");
-            foreach (var line in actionFields.SelectMany(field => ActionSample(field, "purrActions")))
+            foreach (var line in SentActions.SelectMany(field => ActionSample(field, "purrActions")))
                 Line(2, line);
             Line(1, "}");
         }
 
-        // ...its own Sample, handed the local singleton too
-        string ScreenSampled(INamedTypeSymbol type, IMethodSymbol method, string parameters) =>
-            method.Name != "Sample" || !ScreenFieldsIn(type, "input") ? parameters
-            : (parameters.Length == 0 ? "" : parameters + ", ") + ScreenSources("purrScreen", "purrActions");
+        // ...its own Sample, handed the local singletons too: those the fields are copied of, and the actions it reads itself
+        string ScreenSampled(INamedTypeSymbol type, IMethodSymbol method, string parameters)
+        {
+            if (method.Name != "Sample")
+                return parameters;
+            string sources = ScreenFieldsIn(type, "input") ? ScreenSources("purrScreen", SampledName) : "", own = GodotActionSingleton + " " + SampledName;
+            if (code != null && SampledNow(code) && !sources.EndsWith(own, StringComparison.Ordinal))
+                sources += (sources.Length == 0 ? "" : ", ") + own;
+            return sources.Length == 0 ? parameters : (parameters.Length == 0 ? "" : parameters + ", ") + sources;
+        }
 
         // ...which copies the fields first: `body` is where its lines start, the first its opening brace
         void ScreenSampleCopies(INamedTypeSymbol type, IMethodSymbol method, int body)
@@ -1329,7 +1348,7 @@ namespace PurrNet.Cheetah.CSharp
             var copies = new StringBuilder();
             foreach (var field in screenFields)
                 copies.Append("        " + field.Name + " = purrScreen." + field.Name + ";\n");
-            foreach (var line in actionFields.SelectMany(field => ActionSample(field, "purrActions")))
+            foreach (var line in SentActions.SelectMany(field => ActionSample(field, "purrActions")))
                 copies.Append("        " + line + "\n");
             WriteOver(after, 0, copies.ToString());
         }
@@ -1338,7 +1357,7 @@ namespace PurrNet.Cheetah.CSharp
         bool ScreenAsked()
         {
             ScreenScan();
-            if (screenFields.Count == 0 && actionFields.Count == 0)
+            if (screenFields.Count == 0 && !SentActions.Any())
                 return false;
             ScreenDeclarations();
             return true;
@@ -1354,12 +1373,14 @@ namespace PurrNet.Cheetah.CSharp
         {
             var reading = new Reading(compilation, null, false, cancel);
             Read(reading);
-            var lowerer = new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = cancel };
-            lowerer.Prefabs();
-            lowerer.Objects();
-            lowerer.DataFields();
-            lowerer.Study();
-            return lowerer.ScreenStudied();
+            return Studying(() => new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = cancel }, lowerer =>
+            {
+                lowerer.Prefabs();
+                lowerer.Objects();
+                lowerer.DataFields();
+                lowerer.TileFields();
+                lowerer.Study();
+            }).ScreenStudied();
         }
 
         // `, "sampler": "<hash>"` for `<assembly>.identities.json`: a match that plays can't take in code that asks
@@ -1368,7 +1389,7 @@ namespace PurrNet.Cheetah.CSharp
         string SamplerKey()
         {
             var study = ScreenStudied();
-            if (IsGodotHost || !study.Any)
+            if (!study.Any)
                 return "";
             var code = Generator.ScreenSource(compilation.AssemblyName ?? "Game", study).Split('\n').Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal));
             using (var sha = System.Security.Cryptography.SHA256.Create())
@@ -1377,6 +1398,9 @@ namespace PurrNet.Cheetah.CSharp
 
         ScreenStudy ScreenStudied()
         {
+            // (a Godot game's is the runner's: godot.json's "screen" and "actions")
+            if (IsGodotHost)
+                return new ScreenStudy();
             ScreenScan();
             return new ScreenStudy { Fields = screenFields, Actions = actionFields, Sources = actionSources, Kept = actionKeptOrder };
         }

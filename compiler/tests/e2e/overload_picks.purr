@@ -1,0 +1,49 @@
+// Which function of a name a call means is what C# picks: what each line says was asked of Microsoft's C# compiler, but for the
+// two C# calls ambiguous
+
+settings { title = "overload picks"; }
+scene Main { }
+component Unit { int hp; int Whole(int? a) { return 1; } int Whole(float? a) { return 2; } }
+struct Bag { int Whole(float? a) { return 2; } int Whole(int? a) { return 1; } int Both() { return Whole(1) * 10 + Whole(1.5); } }
+
+// Two T?s: the one whose own type goes where the other's does
+int Whole(int? a, bool b) { return 1; } int Whole(float? a, bool b) { return 2; }
+int Small(byte? a) { return 1; } int Small(int? a) { return 2; }
+int Long(long? a) { return 1; } int Long(float? a) { return 2; }
+int Double(double? a) { return 1; } int Double(float? a) { return 2; }
+int Vector(float2? a) { return 1; } int Vector(int2? a) { return 2; }
+int Plain(byte a) { return 1; } int Plain(int? a) { return 2; }
+int Wide(long a) { return 1; } int Wide(float a) { return 2; }
+// Another argument says, and then the one that's passed all it takes
+int Second(int? a, float b) { return 1; } int Second(float a, int b) { return 2; }
+int Fewer(int? a) { return 1; } int Fewer(float a, int b = 0) { return 2; }
+int Filled(int? a, int b = 0) { return 1; } int Filled(float a) { return 2; }
+// Where C# picks neither, a T? of the value's own type
+int Own(float a) { return 1; } int Own(int? a) { return 2; }
+[NativeName("c_wider")] extern int Wider(long a); int Wider(int? a) { return 2; }
+
+// A generic one's own type is better than one the value converts to, and a plain one better where they're the same
+int Any<T>(T a) { return 1; } int Any(float a) { return 2; }
+int Same<T>(T a) { return 1; } int Same(int a) { return 2; }
+int Rest<T>(T a) { return 1; } int Rest(int a, int b = 0) { return 2; }
+int Lists<T>(List<T> a, float b) { return 1; } int Lists(List<int> a, int b) { return 2; }
+int Some<T>(T a) { return 1; } int Some(int? a) { return 2; }
+// ...and what C# learns no type from isn't there
+int Maybe1<T>(T? a) { return 1; } int Maybe1(float? a) { return 2; }
+int Maybe2<T>(T? a, T b) { return 1; } int Maybe2(float? a, float b) { return 2; }
+int In<T>(T a) { return Whole(a, true) * 10 + Any(a); }
+
+event(EarlySpawned) Start(with Main) { Spawn(Unit { }); }
+
+[Tick] system Picks(Unit unit, Time time)
+{
+    if (time.tick != 1) return;
+    byte b = 3; long l = 4; float f = 1; int? some = 5; List<int> list = [1];
+    Debug.Log($"{Whole(1, true)} {Whole(b, true)} {Whole(f, true)} {Whole(some, true)} {unit.Whole(1)} {unit.Whole(f)} {Bag { }.Both()}"); // 1 1 2 1 1 2 12
+    Debug.Log($"{Small(1)} {Small(b)} {Long(1)} {Long(l)} {Long(b)} {Double(1)} {Double(f)}"); // 1 1 1 1 1 2 2
+    Debug.Log($"{Vector(int2(1, 2))} {Vector(float2(1, 2))} {Plain(1)} {Plain(b)} {Wide(1)} {Wide(b)}"); // 2 1 1 1 1 1
+    Debug.Log($"{Second(1, 1)} {Fewer(1)} {Filled(1)} {Own(1)} {Wider(1)} {Wider(l)}"); // 2 1 2 2 2 7
+    Debug.Log($"{Any(1)} {Any(f)} {Same(1)} {Same(b)} {Rest(1)} {Lists(list, 1)} {Lists(list, f)}"); // 1 2 2 1 1 2 1
+    Debug.Log($"{Some(1)} {Some(some)} {Maybe1(1)} {Maybe1<int>(1)} {Maybe2(1, 1)}"); // 1 2 2 1 1
+    Debug.Log($"{In(1)} {In(f)} {In(b)}"); // 11 22 11
+}

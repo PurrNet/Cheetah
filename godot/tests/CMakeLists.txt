@@ -3,7 +3,7 @@
 # console executable (on Windows the _console.exe beside the editor, whose output a test reads):
 #   cmake --preset release "-DPURR_GODOT=<Godot console executable>" [-DPURR_TEST_INSTALLATION=<folder>]
 #   purr_godot_lower: the lowering of GDScript to Purr against its fixtures (lower/), and Godot's 2D physics nodes and
-#     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, spawner_cases.gd, mesh_cases.gd, shapes_cases.gd, carried_cases.gd, pointed_cases.gd, rays_cases.gd, navigation_cases.gd, plain_scripts_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
+#     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, spawner_cases.gd, mesh_cases.gd, shapes_cases.gd, carried_cases.gd, pointed_cases.gd, rays_cases.gd, tiles_cases.gd, navigation_cases.gd, plain_scripts_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
 #     runs (workers_plain.gd), what the packages say to a script outside simulated code (plain_calls.gd), and the packets of
 #     Session.send_packet as bytes and back (packets_cases.gd)
 #   purr_godot_first_open: a project opened in the editor for the first time with no purr on the machine: the addon
@@ -71,7 +71,8 @@
 #   purr_godot_aim: simulated code's camera rays (aim/): two machines with no window, each pointing at a pixel of its
 #     own, each player's Aimer holding its owner's camera ray on both
 #   purr_godot_scenes: simulated code's scene changes (scenes/): two machines with no window, the level again and then
-#     the next level, each player's body made again in each fresh copy, the client's hashes the host's
+#     the next level, each player's body made again in each fresh copy, the client's hashes the host's.
+#     Then one machine: a level's old nodes are gone before the next one's wake, and a saved match takes a menu's place
 #   purr_godot_physics2d: a rig of Godot's 2D physics nodes (physics2d/) in the match, held to the same scene on
 #     Godot's own 2D physics (twin2d.gd): rest on a floor and a TileMapLayer, a pin's swing, a character's run
 #   purr_godot_shapes, purr_godot_shapes2d, purr_godot_csharp_shapes, purr_godot_csharp_shapes2d: collision shapes simulated code turns off and on (shapes/): what stood on one
@@ -85,6 +86,8 @@
 #     simulated fields are set to (pointed/) are in the match for their places, go with what they're under and are shown there
 #   purr_godot_rays, purr_godot_rays2d, purr_godot_csharp_rays, purr_godot_csharp_rays2d: RayCast nodes simulated code asks
 #     (rays/) meet what Godot's would, by themselves and by force_raycast_update, and stay on a body that falls fast
+#   purr_godot_tiles2d, purr_godot_csharp_tiles2d: TileMapLayers simulated code changes (tiles/), of each shape of cell and on a
+#     body that moves, shown and solid where Godot's own are after each round, dug from under a crate and tunnelled through
 #   purr_godot_navigation, purr_godot_csharp_navigation: paths, rays and nearest ground over a scene's NavigationRegion3Ds
 #     (navigation/), held to what Godot's own server says of them, on an island code makes and a ferry that moves too
 #   purr_godot_animator, purr_godot_csharp_animator: a PurrAnimator in the match (animator/): the pose it draws, each packet
@@ -295,7 +298,7 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=physics2d "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/physics2d" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_physics2d PROPERTIES TIMEOUT 600 LABELS godot)
-    foreach(rig shapes shapes2d carried carried2d pointed pointed2d made made2d rays rays2d disabled disabled2d navigation agents)
+    foreach(rig shapes shapes2d carried carried2d pointed pointed2d made made2d rays rays2d disabled disabled2d navigation agents tiles2d)
         add_test(NAME purr_godot_${rig}
             COMMAND ${purr_godot_run} -DMODE=${rig} "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${rig}" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -444,7 +447,7 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_csharp_run} -DMODE=spawner_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/spawner_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_csharp_spawner PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
-    foreach(rig shapes shapes2d carried carried2d pointed pointed2d made made2d rays rays2d disabled disabled2d navigation agents)
+    foreach(rig shapes shapes2d carried carried2d pointed pointed2d made made2d rays rays2d disabled disabled2d navigation agents tiles2d)
         add_test(NAME purr_godot_csharp_${rig}
             COMMAND ${purr_godot_csharp_run} -DMODE=${rig}_csharp
                 "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${rig}_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

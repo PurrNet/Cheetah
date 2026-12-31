@@ -120,6 +120,9 @@ namespace PurrNet.Cheetah.Unity
 #if PURR_UNITY_AI
         [NonSerialized] internal PurrObstacleShown Obstacle; // Its NavMeshObstacle, where its entity has one; null until it's looked for (PurrRunner.Obstacles.cs)
 #endif
+#if PURR_UNITY_TILEMAP
+        [NonSerialized] internal PurrTilesShown Tiles; // ...and its Tilemap (PurrRunner.Tiles.cs)
+#endif
 
         public bool mine => entity.mine;
 
@@ -295,6 +298,8 @@ namespace PurrNet.Cheetah.Unity
         // it each frame (PurrParts)
         internal IPurrPart Part;
         static readonly List<PurrComponent> found = new List<PurrComponent>();
+
+        internal PurrComponent LiveAt(int i) => live[i];
 
         // Finds the Purr components the GameObject has now: those authored on it, or left by the entity it showed last.
         internal void CollectLive()

@@ -583,6 +583,7 @@ FString FPurrGraphWriter::Out(const UEdGraphPin* Pin)
 	if (Cast<UK2Node_VariableSet>(Node) || (Cast<UK2Node_VariableGet>(Node) && !Node->FindPin(S::PN_Then))) return Variable(Node);
 	if (const UK2Node_Timeline* Is = Cast<UK2Node_Timeline>(Node)) return TimelineOut(Is, Pin);
 	if (!Ran.Contains(Node) && IsRun(Node)) return Before(Pin);
+	if (IsLoop(Node)) return Looped(Node, Pin); // Its body is over
 	if (const UK2Node_MatchEvent* Is = Cast<UK2Node_MatchEvent>(Node); Is && Is->Hears == EMatchHeard::Input && Current != 0)
 	{
 		return Fail(Node, TEXT("What's after a Delay runs in a later tick, which has an input of its own. Set a variable to the part of Input you need before the Delay, and read the variable after it."));
@@ -1184,7 +1185,7 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 			return Fail(Node, FString::Printf(TEXT("Choose '%s' on the node, with no wire to it: the match's build reads it."), *Pin->GetDisplayName().ToString()));
 		}
 		const bool bThis = Pin && !Past(Pin) && Function->GetMetaData(FBlueprintMetadata::MD_DefaultToSelf) == It->GetName();
-		Takes.Add(bThis ? FString(Me) : Pin && bNamed ? In(Pin) : FString());
+		Takes.Add(bThis ? FString(Me) : !Pin || !bNamed ? FString() : bOwn && ByReference(Function, It->GetFName()) ? Place(Pin) : In(Pin));
 	}
 	if (Form)
 	{
@@ -1213,7 +1214,7 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 		Whole.InsertAt(Whole.Len() - !How.IsEmpty(), How);
 		return bActor || bPart ? On(Node) + Whole : Whole;
 	}
-	if (bShared || (bOwn && Function->HasAnyFunctionFlags(FUNC_Static)))
+	if ((bShared || bOwn) && Function->HasAnyFunctionFlags(FUNC_Static))
 	{
 		if (Of->ClassGeneratedBy) // A Blueprint library's
 		{
@@ -1228,6 +1229,9 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 	if (!bBody)
 	{
 		NameOf(Of);
+	}
+	if (!bBody && !bShared) // (A .purr file's command, which its component has as a method, is all in its header)
+	{
 		Owner.Need(Of, Name, Node);
 	}
 	return On(Node) + Purr::CodeName(Name.ToString()) + TEXT("(") + FString::Join(Takes, TEXT(", ")) + TEXT(")");

@@ -83,7 +83,7 @@ PURR_TEST(task_handles_share_one_operation_and_repeated_results)
     PURR_CHECK(local.Results.order == 12);
     PURR_CHECK(local.Results.inferred == 13 && local.Results.polymorphic == 26);
     PURR_CHECK(local.Results.engineWaitsRight);
-    PURR_CHECK(local.Results.afterCancel == 0 && local.Results.independent == 1);
+    PURR_CHECK(local.Results.afterCancel == 111 && local.Results.independent == 1);
     PURR_CHECK(local.Results.attached == 18);
     finish();
 }

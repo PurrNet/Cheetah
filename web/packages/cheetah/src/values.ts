@@ -238,7 +238,7 @@ export interface ValuesOptions {
     readonly cloneMaps?: boolean;
     /** Converts a decoded match `PacketEntity` into its page object (e.g. a `Simulated` instance). */
     readonly resolveEntity?: (entity: PacketEntity) => unknown;
-    /** The build whose classes the match's values are of (bindFamilies). */
+    /** The build whose classes the match's values are of (bindStructs). */
     readonly game?: Game;
 }
 
@@ -318,18 +318,21 @@ export interface Family {
 }
 type Families = Readonly<Record<string, Family>>;
 
-/** Each build's families by their structs' names: another build may number them otherwise. */
-const familiesOf = new WeakMap<Game, Families>();
+/** The fields TypeScript has as undefined where the match has no value (`aim?: Vec3`), by their type's name. The others are null then. */
+type Unset = Readonly<Record<string, readonly string[]>>;
 
-/** @internal What a game's module says of its families (@purrnet/vite). */
-export function bindFamilies(game: Game, families: Families): void {
-    familiesOf.set(game, families);
+/** What a build's TypeScript says of its types, by their names: another build may number a family's classes otherwise. */
+const structsOf = new WeakMap<Game, { readonly families: Families; readonly unset: Unset }>();
+
+/** @internal What a game's module says of its types (@purrnet/vite). */
+export function bindStructs(game: Game, families: Families, unset: Unset): void {
+    structsOf.set(game, { families, unset });
 }
 
 /** @internal A build put in a running one's place with none of its own, the host's edit built here, has that one's (keepAuthenticator). */
-export function keepFamilies(from: Game, to: Game): void {
-    const own = familiesOf.get(from);
-    if (own && !familiesOf.has(to)) familiesOf.set(to, own);
+export function keepStructs(from: Game, to: Game): void {
+    const own = structsOf.get(from);
+    if (own && !structsOf.has(to)) structsOf.set(to, own);
 }
 
 /** @internal What @purrnet/vite's build adds after a class whose objects the match keeps (`brain = new Machine()`): the page's have its methods. `family`: the struct of the one it is of. */
@@ -339,14 +342,17 @@ export function bindPlain(type: { readonly prototype: object }, name: string, fa
 
 /** @internal Whether this page has every class of `game`'s families, for one put in a running one's place: a class written since isn't loaded. */
 export function hasClasses(game: Game): boolean {
-    return Object.entries(familiesOf.get(game) ?? {}).every(([struct, { kinds }]) => {
+    return Object.entries(structsOf.get(game)?.families ?? {}).every(([struct, { kinds }]) => {
         const loaded = kinds.filter(([name]) => plainClasses.has(`${struct}.${name}`)).length;
         return loaded === 0 || loaded === kinds.length; // (None of them: the page reads none)
     });
 }
 
 /** PathStatus, ObstacleAvoidanceType, NavMeshObstacleShape and BehaviorStatus, whose values are numbers on the page as in simulated code. */
-const NUMBERED: ReadonlySet<string> = new Set(["Navigation.PathStatus", "Navigation.Avoidance", "Navigation.ObstacleShape", "BehaviorTrees.Status"]);
+const NUMBERED = new Set(["Navigation.PathStatus", "Navigation.Avoidance", "Navigation.ObstacleShape", "BehaviorTrees.Status"]);
+
+/** @internal An enum of a .purr file's that TypeScript has as its own: the page reads and sends its numbers. */
+export function numberEnum(name: string): void { NUMBERED.add(name); }
 
 /** @internal The game's values, read and written by the schema. */
 export class Values {
@@ -361,6 +367,7 @@ export class Values {
     /** What a record of a type with fields the page isn't given is made from: reading one of those says so. */
     private readonly holders = new Map<number, object>();
     private readonly families: Families;
+    private readonly unset: Unset;
 
     constructor(
         private readonly types: readonly SchemaType[],
@@ -381,12 +388,14 @@ export class Values {
             this.cloneMaps = options.cloneMaps ?? false;
             this.resolveEntity = options.resolveEntity;
         }
-        this.families = typeof options === "object" && options.simulated && options.game && familiesOf.get(options.game) || {};
+        const structs = typeof options === "object" && options.simulated && options.game ? structsOf.get(options.game) : undefined;
+        this.families = structs?.families ?? {};
+        this.unset = structs?.unset ?? {};
         this.recordReaders = new Array(types.length);
         this.structReaders = new Array(types.length);
     }
 
-    /** User enums are top-level, and NUMBERED's are TypeScript's own. Other packages' types such as Box3D.BodyType keep their names. */
+    /** User enums are top-level or a .purr file's, and NUMBERED's others are TypeScript's own. Other packages' types such as Box3D.BodyType keep their names. */
     private typescriptEnum(type: string): boolean {
         return this.simulated && (!type.includes(".") || NUMBERED.has(type));
     }
@@ -416,7 +425,7 @@ export class Values {
     field(type: number, name: string): FieldAt | null {
         const field = this.types[type]?.fields.find(f => f.name === name);
         if (!field || !this.shown(field.shape)) return null;
-        const read = this.compileShape(field.shape), kind = this.shapes[field.shape]!.kind;
+        const read = this.fieldReader(type, field), kind = this.shapes[field.shape]!.kind;
         const copies = !this.cloneMaps ? 0 : kind === "set" ? 2 : kind === "map" ? 1 : 0;
         return new FieldAt(type, field.offset, plainOf(read), read, copies, !this.freeze);
     }
@@ -431,7 +440,7 @@ export class Values {
     reader(type: number, name: string): FieldReader | null {
         const field = this.types[type]?.fields.find(f => f.name === name);
         if (!field || !this.shown(field.shape)) return null;
-        const read = this.compileShape(field.shape), offset = field.offset;
+        const read = this.fieldReader(type, field), offset = field.offset;
         return offset ? (packet, view, at) => read(packet, view, at + offset) : read;
     }
 
@@ -466,6 +475,16 @@ export class Values {
         return Object.hasOwn(this.families, name) ? this.families[name] : undefined;
     }
 
+    /** Whether type `type`'s field `name` is undefined, not null, where it has no value. */
+    private isUnset(type: string, name: string): boolean {
+        return Object.hasOwn(this.unset, type) && this.unset[type]!.includes(name);
+    }
+
+    private fieldReader(type: number, field: SchemaField): FieldReader {
+        const read = this.compileShape(field.shape);
+        return this.isUnset(this.types[type]!.name, field.name) ? (packet, view, at) => read(packet, view, at) ?? undefined : read;
+    }
+
     private structReader(type: number): RecordReader {
         let reader = this.structReaders[type];
         if (reader !== undefined) return reader;
@@ -496,7 +515,7 @@ export class Values {
             if (!this.shown(field.shape)) continue;
             names.push(field.name);
             offsets.push(field.offset);
-            readers.push(this.compileShape(field.shape));
+            readers.push(this.fieldReader(type, field));
             const kind = this.shapes[field.shape]!.kind;
             mapKinds.push(!cloneMaps ? 0 : kind === "set" ? 2 : kind === "map" ? 1 : 0);
             hasClonedMap ||= mapKinds[mapKinds.length - 1] !== 0;
@@ -933,7 +952,7 @@ export class Values {
             if (!field) {
                 throw new PurrError("PWB0007", `${name}.${written} isn't in the running game. Build the game again and reload the page.`);
             }
-            this.writeShape(view, field.shape, field.offset, values[written], { name, path: [written], tail: [] });
+            this.writeShape(view, field.shape, field.offset, values[written] ?? (this.isUnset(schema.name, field.name) ? null : values[written]), { name, path: [written], tail: [] });
         }
     }
 
@@ -1023,7 +1042,8 @@ export class Values {
                     if (f.name === family.tag) view.setInt32(at + f.offset, kind + 1, true);
                     if (!family.kinds[kind]![1].includes(f.name)) continue;
                 }
-                const value = (given as Record<string, unknown>)[f.name];
+                let value = (given as Record<string, unknown>)[f.name];
+                if (value === undefined && this.isUnset(name, f.name)) value = null;
                 path.push(`.${f.name}`);
                 if (value === undefined) {
                     throw new PurrError("PWB0013", `${to.name} was given no \`${path.join("")}\`: a \`${shape.type}\` needs each of its fields`);

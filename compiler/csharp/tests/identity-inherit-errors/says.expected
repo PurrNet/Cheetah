@@ -32,7 +32,7 @@ PCS0517 `Load` has a `set`, and it reads `health`, a field of the base class `Un
 # A function handed a component of a class with classes under it calls its method (Sergeant.cs): which body runs is the
 # object's
 PCS0522 `Push` is overridden, so which one runs turns on the entity's class, which this Edit can't reach from `unit`. Call `Push` on a reference to the entity.
-PCS0522 `Hurt` depends on the object's class, and `Train` only gets the `Unit` component. Add `if (unit == null) return;` to `Train` to get the whole object.
+PCS0522 `Hurt` depends on the object's class, and `Train` only gets the `Unit` component. Take it without `ref` (`Unit unit`) to get the whole object.
 
 # Hiding a member of a class above without writing `new`, and a private Unity message of the same name (Harvester.cs)
 PCS0501 `speed` hides `Unit.speed` >> Rename one of them
@@ -53,7 +53,6 @@ PCS0517 `Hurry` has a `set`, and it calls `Strides`, which a class derived from 
 
 # ...and one with a `get` alone that does, of a component the code is handed, looks up or loops over (Stable.cs), or by
 # `base` in a command, which is one for every class (Mule.cs)
-PCS0522 `Pace` depends on the object's class, and `PaceOf` only gets the `Mount` component. Add `if (of == null) return;` to `PaceOf` to get the whole object.
 PCS0528 where `Pace` can't be read, because it depends on the entity's class. Read it on the current entity: `mount.Pace`.
 PCS0522 `Pace` depends on the object's class, and `Time` only gets the `Mount` component. Keep the `Mount` in a field, and read `Pace` from that.
 PCS0522 `Pace` depends on the object's class, and `Trot` only gets the `Mount` component. Make `Trot` a method of `Mount` that isn't static.

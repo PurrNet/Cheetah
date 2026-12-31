@@ -70,6 +70,12 @@ decided by what two players do in the same tick.
 **Linear and Angular Damping** now slow a body as much as in Unity, where they slowed it less before. If you raised them to
 make up for that, lower them again.
 
+**A kinematic body moved with `MovePosition` or `MoveRotation`** now says how fast it goes (`linearVelocity`,
+`angularVelocity`), as in Unity. Set `isKinematic = false` and it flies on at that speed, where it stopped before. To let it
+go at rest, set both to zero there too.
+
+**A player in a `.purr` file's component, event or struct** is a `PlayerID` in C#, where it was a `uint`.
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

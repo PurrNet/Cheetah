@@ -63,8 +63,9 @@ If only this machine should see something go, use `visible` in a view and leave 
 ## Physics
 
 A body that is off, or under a node that is off, leaves the physics: nothing touches it and it doesn't fall. On again, it
-is where it was. A 3D body goes on at the speed it had, and a 2D body starts still. To keep a body solid while its node is
-off, set its **Disable Mode** in the Inspector to anything but Remove.
+is where it was. A 3D body goes on at the speed it had, and a 2D body starts still, unless your code pushes it or sets its
+velocity in the tick that turns it on. To keep a body solid while its node is off, set its **Disable Mode** in the Inspector
+to anything but Remove.
 
 A `RayCast3D` or `RayCast2D` that is off stops looking and keeps what it last met.
 
@@ -355,7 +356,8 @@ as its `OnDestroy`.
 - **Off**: `Disabled` comes, and every coroutine its scripts started stops, as `StopAllCoroutines` would. A call
   `Invoke` or `InvokeRepeating` put off still runs later, as in Unity.
 - **On**: `Enabled` comes. An object that was never on (saved off in a scene or a prefab, or made off) gets
-  `EarlySpawned`, `Enabled` and then `Spawned` the first time it comes on, and none of them before.
+  `EarlySpawned`, `Enabled` and then `Spawned` the first time it comes on, each once, and none of them before. That is
+  so too for a copy of a prefab saved off that you turn on right after its `Instantiate`.
 - **Destroyed**: `Disabled` comes only if the object was on, and `Destroyed` only if it was ever woken.
 
 ```csharp unity
@@ -479,9 +481,15 @@ same. A turn and a move in one tick apply in the order your code ran them, as Un
 An object you saved off in a scene or a prefab is in the match, off, with every value the Inspector gave it, and comes
 on when your code turns it on.
 
-In a game whose code never turns objects off or asks whether they are, an object saved off is left out of the match,
-unless a simulated field (or a `UnityEvent` listener the simulation calls) is set to it. Then it is in the match, off,
-with what is on under it: other objects read its fields and its place, and call its methods.
+In a game whose code never turns objects off, moves one under another or asks whether one is off, an object saved off is
+left out of the match, unless:
+
+- a simulated field (or a `UnityEvent` listener the simulation calls) is set to it;
+- your simulated code finds it as Unity does: by `transform.Find`, as a child (`childCount`, `GetChild`, a loop over
+  `transform`), or by a search that includes inactive objects (`GetComponentsInChildren<T>(true)`,
+  `FindObjectsInactive.Include`).
+
+Then it is in the match, off, with what is on under it: other objects read its fields and its place, and call its methods.
 
 ```csharp unity
 public class Barracks : SimulatedIdentity
@@ -503,11 +511,15 @@ move, the place forgotten. `FindObjectsOfType<PurrRigidbody>()` leaves it out, a
 
 - **3D**: it keeps its speeds while off and comes back moving with them, or with what your code set while it was off.
   Neither it nor what it touched hears `OnCollisionExit` or `OnTriggerExit` as it goes off, as in Unity.
-- **2D**: it comes back still. Both it and what it touched hear `OnCollisionExit2D` and `OnTriggerExit2D` as it goes
-  off, as in Unity (`Physics2D.callbacksOnDisable`).
+- **2D**: it comes back still, or with the speed your code sets in the tick that turns it on, after `SetActive(true)`.
+  Both it and what it touched hear `OnCollisionExit2D` and `OnTriggerExit2D` as it goes off, as in Unity
+  (`Physics2D.callbacksOnDisable`).
 
 Both hear the enter again as it comes back touching. An object saved off in a scene or prefab is out of the physics until
 your code turns it on.
+
+Turn an object on and push it in the same method (`shot.SetActive(true);`, then `AddForce` or a velocity on its body), and
+it comes back with that push. A push on an object that stays off does nothing.
 
 A child with a collider and no `PurrRigidbody` of its own is part of the body above it. Turned off, or under an object
 turned off, its collider is out of that body until it is on again, and the body goes on without it.
@@ -581,9 +593,8 @@ each list (`pool.Zip(shots, (o, s) => o.activeSelf && s != null)`).
   method. An object that only shows, such as a UI panel, is yours to turn there. So are a prefab and a copy your plain
   C# made of one, which aren't in the match.
 - **A script turned off is turned at the end of the tick too**: `enabled` reads `true` for the rest of that tick.
-- **A `Spawned` already on its way still comes**: an object turned off, or a script disabled, in the tick it was made
-  still gets its `Spawned` (and a script that disables itself as it hears `EarlySpawned` gets `Enabled` and `Spawned`
-  that tick). Unity's gets neither `OnEnable` nor `Start`.
+- **A script that disables itself as it hears `EarlySpawned`** still gets its `Enabled`, and then its `Disabled`.
+  Unity's gets neither. Its `Spawned` waits until it is enabled, as Unity's `Start` does.
 - **Unity's own script follows `enabled`**: in the frame that shows the turn, Unity's script is disabled or enabled as
   the match has it, so its `[View]` methods and its plain `Update` stop and go on with it. Plain C# that
   turns it turns it on this machine alone, until the match next does.
@@ -592,9 +603,6 @@ each list (`pool.Zip(shots, (o, s) => o.activeSelf && s != null)`).
 - **An object turned off in its `Update` still runs its own `LateUpdate` that tick**, as the turn is at the end of the
   tick.
 - **With 2D physics, the exit and the enter come a tick later than Unity's.**
-- **A pooled object's `Spawned` waits only where the `SetActive(false)` surely runs in the same block as its
-  `Instantiate`**, with nothing between them but the lines that set it and keep it in a list (`pool.Add(b);`): turned
-  off under an `if`, in another block, or after a line that hands it to a method, it gets its `Spawned` as it is made.
 - **A child destroyed in the tick its parent is turned off**, before or after: the child hears its `Disabled` and
   `Destroyed` as your code destroys it, and the parent its `Disabled` after. Unity's child is still there until the
   frame ends: it hears its `OnDisable` as the parent goes off, before the parent's, and its `OnDestroy` at the frame's
@@ -627,7 +635,6 @@ goes in a `View` (PCS0548).
 
 ## Not yet
 
-- `Instantiate` of a prefab saved off is made off and waits for your code to turn it on, but no test runs one yet.
 - One assembly turning off another assembly's objects: put the code that turns objects off in the same assembly as
   their classes.
 :::

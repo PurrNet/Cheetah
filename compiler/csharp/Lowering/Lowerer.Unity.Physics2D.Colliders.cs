@@ -143,6 +143,13 @@ namespace PurrNet.Cheetah.CSharp
                     f.Consumed.Add(whole);
                     f.KeptLines.Add(whole);
                 }
+                // (`void Begin() => box = GetComponent<BoxCollider>();`)
+                else if (node is ArrowExpressionClauseSyntax { Parent: MethodDeclarationSyntax } arrow && Strip(arrow.Expression) is AssignmentExpressionSyntax given
+                    && IsStatementOfItsOwn(given) && f.Model.GetSymbolInfo(Strip(given.Left)).Symbol is IFieldSymbol kept && IsOwnCollider(kept))
+                {
+                    f.Consumed.Add(arrow);
+                    f.KeptLines.Add(arrow);
+                }
         }
 
         // A use of a field that keeps the object's own collider, which asks the World for the entity's shapes: no field
@@ -275,6 +282,7 @@ namespace PurrNet.Cheetah.CSharp
             "    {\n" +
             "        return entity;\n" +
             "    }\n" +
+            OfShape2D("Pieces", "    if (world.Has<Box2D.Pieces>(entity)) return entity;\n") +
             "    return default;\n" +
             "}\n");
 
@@ -305,7 +313,10 @@ namespace PurrNet.Cheetah.CSharp
 
         // The Box2D package's shapes a Unity collider is baked as, in the order a read of one asks them (unity_physics2d.inc):
         // a Chain is none of Unity's, and has no `sensor`
-        static readonly string[] Shapes2DBaked = { "Box", "Circle", "Capsule", "Polygon", "Segment" };
+        static readonly string[] Shapes2DBaked = { "Box", "Circle", "Capsule", "Polygon", "Segment", "Pieces" };
+
+        // `code` where that's `shape`'s: the match has a Pieces only where it has Tilemaps, whose tiles' shapes that is
+        static string OfShape2D(string shape, string code) => shape == "Pieces" ? "#if PACKAGE_TILES\n" + code + "#endif\n" : code;
 
         // A read of a collider's shape: `isTrigger`, `friction` or `bounciness`
         string Collider2DShapedHelper(string member)
@@ -318,7 +329,7 @@ namespace PurrNet.Cheetah.CSharp
             var text = new System.Text.StringBuilder(doc);
             text.Append(type).Append(' ').Append(name).Append("(World world, Entity collider)\n{\n    Expected(collider);\n");
             foreach (var shape in Shapes2DBaked)
-                text.Append("    if (world.Has<Box2D.").Append(shape).Append(">(collider)) return world.Get<Box2D.").Append(shape).Append(">(collider).").Append(field).Append(";\n");
+                text.Append(OfShape2D(shape, "    if (world.Has<Box2D." + shape + ">(collider)) return world.Get<Box2D." + shape + ">(collider)." + field + ";\n"));
             text.Append("    return ").Append(type == "bool" ? "false" : "0").Append(";\n}\n");
             return Use(name, text.ToString());
         }
@@ -328,8 +339,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             var text = new System.Text.StringBuilder();
             foreach (var shape in Shapes2DBaked)
-                text.Append("    if (world.Has<Box2D.").Append(shape).Append(">(collider))\n    {\n        world.Edit<Box2D.").Append(shape)
-                    .Append(">(collider, shape)\n        {\n            shape.sensor = trigger;\n        }\n    }\n");
+                text.Append(OfShape2D(shape, "    if (world.Has<Box2D." + shape + ">(collider))\n    {\n        world.Edit<Box2D." + shape +
+                    ">(collider, shape)\n        {\n            shape.sensor = trigger;\n        }\n    }\n"));
             return EachColliderShape("UnityCollider2DTrigger", "Collider2D.isTrigger",
                 "// Unity's Collider2D.isTrigger set: a trigger's shape is a sensor, which bodies pass through and which hears what\n" +
                 "// comes in and goes out; else it's solid. The package makes the shape again, and a touch goes on through it as\n" +

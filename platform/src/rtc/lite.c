@@ -1,6 +1,6 @@
 // The client's side of LiteNetLib's protocol, as PurrNet's fork of it speaks (PurrLay's UDP V2): a connection over
-// UDP with one reliable, ordered channel, whose bytes are a stream here. Written after LiteNetLib's LiteNetPeer.cs and
-// ReliableChannel.cs and PurrNet's repairs in them, so both ends decide alike:
+// UDP with one reliable, ordered channel, whose bytes are a stream here, and messages beside it that may be lost. Written
+// after LiteNetLib's LiteNetPeer.cs and ReliableChannel.cs and PurrNet's repairs in them, so both ends decide alike:
 //
 //   MIT License. Copyright (c) 2025 Ruslan Pyrch
 //
@@ -51,6 +51,7 @@
 #define REPAIR_AFTER 5.0 // How old a packet is before a repair covers it: one sent with it would be lost with it
 
 enum {
+    UNRELIABLE = 0,
     CHANNELED = 1,
     RELIABLE_MERGED = 2,
     ACK = 3,
@@ -94,7 +95,7 @@ typedef struct repair_stream {
 } repair_stream;
 
 struct rtc_lite {
-    rtc_lite_bytes send, hear;
+    rtc_lite_bytes send, hear, loose;
     void *user;
     int state;
     double heard;
@@ -793,6 +794,9 @@ static void hear_packet(rtc_lite *l, const uint8_t *m, const size_t size, const 
             at += part;
         }
         break;
+    case UNRELIABLE:
+        if (l->loose && size > 1) l->loose(l->user, m + 1, size - 1);
+        break;
     case PING:
         if (size == 3 && after((int)(read16(m + 1) & 0x7fffu), l->heard_ping) > 0) {
             uint8_t pong[11] = {PONG};
@@ -931,6 +935,25 @@ bool rtc_lite_send(rtc_lite *l, const void *data, const size_t size)
     memcpy(l->queue + l->queue_from + l->queue_size, data, size);
     l->queue_size += size;
     return true;
+}
+
+void rtc_lite_hear_loose(rtc_lite *l, const rtc_lite_bytes loose)
+{
+    l->loose = loose;
+}
+
+bool rtc_lite_send_loose(rtc_lite *l, const void *data, const size_t size)
+{
+    uint8_t packet[1 + RTC_LITE_LOOSE] = {UNRELIABLE};
+    if (l->state != RTC_LITE_OPEN || !size || size > RTC_LITE_LOOSE) return false;
+    memcpy(packet + 1, data, size);
+    send_packet(l, packet, 1 + size);
+    return true;
+}
+
+size_t rtc_lite_waiting(const rtc_lite *l)
+{
+    return l->queue_size;
 }
 
 bool rtc_lite_busy(const rtc_lite *l)

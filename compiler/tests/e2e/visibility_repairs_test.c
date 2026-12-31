@@ -61,7 +61,7 @@ static changes changes_of(const purr_world *w, const purr_world *base, const voi
     changes c = {.kept = in_rooms};
     purr_writer fresh[3] = {{0}};
     purr_writer *to = in_rooms ? rooms : fresh;
-    if (!purr_game_api.client_changes(w, base, lineage, player(p), NULL, NULL, &to[0], &to[1], &to[2], &c.changed, NULL)) {
+    if (!purr_game_api.client_changes(w, base, lineage, player(p), purr_game_api.client_rows(base), NULL, NULL, &to[0], &to[1], &to[2], &c.changed, NULL)) {
         for (uint32_t i = 0; i < 3u && !in_rooms; i++) free(to[i].data);
         c.kept = false;
         return c;

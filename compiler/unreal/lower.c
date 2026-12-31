@@ -156,6 +156,7 @@ typedef struct lowering {
     const decl *view; // ...and for the Actors of which class: its own, or one under that (version_of)
     VEC(struct any_method *) any_methods; // The functions that call what an Actor's own class has (put_any_methods)
     const decl *in;   // Whose fields' defaults are, outside a method
+    const decl *constant; // The D_CONST whose value is written, NULL for none
     VEC(local) locals;
     methods none_of;  // Those a call may be of, where none takes what it's handed
     VEC(struct fresh_name {
@@ -193,7 +194,7 @@ typedef struct lowering {
     int uses_square; // A bit a kind of number
     bool finds_rows, table_names; // tables.inc
     bool runs_own; // What's written is a system, a handler or a command, whose `this` the Actor is, and no function
-    bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale; // places.inc
+    bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale, relinks; // places.inc
     bool uses_answer, uses_become; // filters.inc
     bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves, uses_simulate, uses_gravity; // forces.inc
     const stmt *block; // The lines the one being written is among
@@ -223,6 +224,7 @@ typedef struct lowering {
     const char *level;
     bool levels_open;             // Its code opens one
     bool names_level;             // ...and asks which the match is in
+    bool keeps;                   // It keeps an Actor when one opens (Match::Keep)
     level_names streams; // What LoadStreamLevel, UnloadStreamLevel and GetStreamingLevel name, the 1st is 1
     VEC(state_machine *) machines;
     VEC(behavior_tree *) trees; // trees.inc
@@ -505,12 +507,24 @@ static void run_marked(const decl *d)
     }
 }
 
+static void use(lowering *l, decl *d);
+
+// ...the structs in a value of a type, which the plugin finds by the name each has in its .purr file
+static void use_held(lowering *l, const type *t)
+{
+    if (!t) return; // (An enum's member has none)
+    if (t->kind == K_STRUCT && t->of) use(l, t->of);
+    use_held(l, t->item);
+    use_held(l, t->key);
+}
+
 static void use(lowering *l, decl *d)
 {
     cpp_parse_decl(&l->prog, d);
     if (d->used) return;
     d->used = true;
     l->grew = true;
+    for (int i = 0; d->shared && i < d->fields.count; i++) use_held(l, d->fields.items[i].type);
     l->physics |= str_eq_c(d->name, "UPurrCarComponent"); // Which is over the package's Car (cars.inc)
     if (!d->library) return;
     if (d->parent) use(l, d->parent);
@@ -613,6 +627,15 @@ static const char *not_shared(const lowering *l, const str name)
         if (at) return str_to_cstr((str){at + strlen(line), (int)strcspn(at + strlen(line), "\r\n")});
     }
     return NULL;
+}
+
+// Whether a mark names an event of a .purr file's that C++ can't have, said
+static bool says_no_event(lowering *l, const method *m)
+{
+    const char *why = not_shared(l, m->event);
+    if (!why) why = not_shared(l, str_from(text("F" STR_FMT, STR_ARG(m->event))));
+    if (why) SAY(l, m->mark_at, "PUE0004: %s", why);
+    return why;
 }
 
 // A struct's or an enum's name in the Purr: a package's own, or as the project has it
@@ -1108,15 +1131,18 @@ static const char *placed(const lowering *l, const char *line); // places.inc
 // `&` first: a line only of a match where something is attached, `|`: only of one where nothing is. `+` and `-` the same
 // of one whose capsules push, `^` of one whose code turns collision components off and on, `%` of one whose code
 // sizes one, `~` of one with animators, `@` of one that gives an Actor or a component another scale, `!` of one that doesn't,
-// `#` of one with bodies, and `*` of one where something cuts the NavMeshes
+// `#` of one with bodies, `*` of one where something cuts the NavMeshes, and `$` of one whose code changes what an Actor is
+// attached to and keeps its place on it, `?` of one whose code doesn't
 static void put_lines(lowering *l, const char *const *lines, const size_t count)
 {
     for (size_t i = 0; i < count; i++) {
         const char *line = lines[i];
         bool has = true;
-        for (; *line && strchr("&|+-^~%@!#*", *line); line++) {
+        for (; *line && strchr("&|+-^~%@!#*$?", *line); line++) {
             switch (*line) {
             case '&': has &= l->attaches; break;
+            case '$': has &= l->relinks; break;
+            case '?': has &= !l->relinks; break;
             case '|': has &= !l->attaches; break;
             case '+': has &= l->uses_shoves; break;
             case '-': has &= !l->uses_shoves; break;
@@ -1413,7 +1439,8 @@ static decl *lone_constant(const lowering *l, const expr *e)
         const int more = d->within.len - e->scope.len; // Swords::Reach is Combat::Swords::Reach
         if (e->kind == E_SCOPE && (more < 0 || !str_eq((str){d->within.ptr + more, e->scope.len}, e->scope) || (more && d->within.ptr[more - 1] != ':'))) continue;
         const bool here = d->at.file == e->at.file, header = cpp_in_header(d->at);
-        const str in = l->within ? l->within->within : (str){0};
+        const decl *const from = !l->constant ? l->within : l->constant->kept ? l->constant->of : l->constant;
+        const str in = from ? from->within : (str){0};
         const int near = str_eq(d->within, in) ? 3 : !d->within.len ? 2 : in.len > d->within.len && strncmp(in.ptr, d->within.ptr, (size_t)d->within.len) == 0 ? 2 : 1;
         const int score = (here || header ? 10 : 0) + near * 2 + here;
         if (score <= most) continue;
@@ -1559,6 +1586,11 @@ static value lower_name(lowering *l, const expr *e)
         return lost(l);
     }
     if (l->m && !l->within && tree_named(l, l->m->owner, e->name)) return tree_held(l, e->at, e->name);
+    for (const decl *k = l->constant ? l->constant->before : NULL; k; k = k->before)
+        if (str_eq(k->name, e->name)) {
+            cpp_parse_decl(&l->prog, (decl *)(uintptr_t)k);
+            return lone_value(l, e, (decl *)(uintptr_t)k);
+        }
     for (const decl *c = l->m ? NULL : l->in; c; c = c->parent)
         for (int i = 0; i < c->fields.count; i++)
             if (c->fields.items[i].constant && str_eq(c->fields.items[i].name, e->name))
@@ -1780,6 +1812,17 @@ static bool says_unshared(lowering *l, const decl *d, const str n, const loc at)
         if (why) return true;
     }
     return false;
+}
+
+// Whether it's Hero->SendCommand<&AHero::Restart>(5), which is how this machine's own code calls a command, said
+static bool says_sent(lowering *l, const expr *e)
+{
+    const expr *to = e;
+    while (to->kind == E_BINARY && to->a) to = to->a;
+    if ((to->kind != E_MEMBER && to->kind != E_NAME) || !str_eq_c(to->name, "SendCommand")) return false;
+    SAY(l, to->at, "PUE0002: simulated code can't call SendCommand, which every machine would send");
+    NOTE(l, "call the command's method itself, like Hero->Restart(5). To send it from this machine alone, do it in Tick or an ON(..., Local) method");
+    return true;
 }
 
 // Whether `n` is what the match has none of a `loose` struct, said
@@ -2896,6 +2939,8 @@ static value keep_call(lowering *l, const expr *call)
     }
     if (l->attaches) put(l, call->at, "Scene.Keep(%s, \"Match::Keep was given an Actor that's attached to another, and goes with it: keep the one it's attached to, or DetachFromActor first\");", who);
     else put(l, call->at, "Scene.Keep(%s);", who);
+    put(l, call->at, "UnrealKeepShapes();");
+    l->keeps = true;
     return made("", &t_void);
 }
 
@@ -3391,6 +3436,7 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
         return made(m->returns->kind == K_VOID ? "" : default_of(l, m->returns, call->at), m->returns);
     }
     if (says_instead(l, call->at, m)) return lost(l);
+    if (m->owner->shared && m->purr) return own_call(l, call, m, &(value){.s = (char *)(uintptr_t)(on && !on->own ? wrap(*on) : me(l)), .type = &t_void, .simple = true}); // A .purr file's command
     if (!m->from && !(m->pure && over.count)) {
         SAY(l, call->at, "PUE0009: " STR_FMT "::" STR_FMT " has no body in the project's sources", STR_ARG(m->owner->name), STR_ARG(m->name));
         return lost(l);
@@ -4138,6 +4184,7 @@ static value lower_call(lowering *l, const expr *e)
         }
         value asked;
         if (t->kind == K_OBJECT && t->of && asks_field(l, e, t->of, &asked)) return asked;
+        if (t->kind == K_OBJECT && t->of && says_unshared(l, t->of, n, e->at)) return lost(l);
         const char *instead = unreal_only(n);
         if (!instead && shows(l, e->at, n, false)) return lost(l);
         SAY(l, e->at, "PUE0002: simulated code can't call " STR_FMT " here", STR_ARG(n));
@@ -4979,6 +5026,7 @@ static value read_expr(lowering *l, const expr *e)
     case E_CAST: return lower_cast(l, e);
     case E_UNARY: return lower_unary(l, e);
     case E_BINARY: {
+        if (says_sent(l, e)) return lost(l);
         if (op(e, "&&") || op(e, "||")) return lower_both(l, e);
         value a = lower_expr(l, e->a);
         const since had = put_so_far(l);
@@ -5204,7 +5252,8 @@ static void lower_change(lowering *l, const expr *e)
 }
 
 // co_await e;
-// co_await Match::WaitUntil([this] { return bReady; }): asked at once, and then once a tick
+// co_await Match::WaitUntil([this] { return bReady; }): asked at once, and then once a tick. Where it's so already, it goes
+// on a tick later without being asked again: every wait takes a tick at least, so a loop around one always ends its tick
 static void wait_until(lowering *l, const expr *e, const expr *asks, const bool until)
 {
     int there;
@@ -5218,15 +5267,25 @@ static void wait_until(lowering *l, const expr *e, const expr *asks, const bool 
     const taken its = take_back(l, had);
     l->depth--;
     if (v.type->kind == K_BAD) return;
-    const char *test = until ? text("!%s", wrap(v)) : v.s;
+    const char *so = until ? v.s : text("!%s", wrap(v));
     if (!*its.out) {
-        put(l, e->at, "while (%s) await Wait.Ticks(1);", test);
+        put(l, e->at, "if (%s) await Wait.Ticks(1);", so);
+        put(l, (loc){0}, "else while (true)");
+        put(l, (loc){0}, "{");
+        put(l, e->at, "    await Wait.Ticks(1);");
+        put(l, e->at, "    if (%s) break;", so);
+        put(l, (loc){0}, "}");
         return;
     }
-    put(l, e->at, "while (true)");
+    const char *first = text("purrFirst%d", ++l->made);
+    put(l, e->at, "for (mut bool %s = true; ; %s = false)", first, first);
     put(l, (loc){0}, "{");
     put_back(l, its);
-    put(l, e->at, until ? "    if (%s) break;" : "    if (!%s) break;", wrap(v));
+    put(l, e->at, "    if (%s)", so);
+    put(l, (loc){0}, "    {");
+    put(l, e->at, "        if (%s) await Wait.Ticks(1);", first);
+    put(l, e->at, "        break;");
+    put(l, (loc){0}, "    }");
     put(l, e->at, "    await Wait.Ticks(1);");
     put(l, (loc){0}, "}");
 }
@@ -5315,6 +5374,7 @@ static void lower_local(lowering *l, const stmt *s)
     const type *t = s->type;
     if (s->kept) {
         value *is = NEW(value);
+        s->kept->of = l->within ? l->within : l->m->owner;
         cpp_parse_decl(&l->prog, s->kept);
         *is = lone_value(l, &(expr){.kind = E_NAME, .at = s->at, .name = s->name}, s->kept);
         local *named = add_local(l, s->name, s->kept->fields.items[0].type);
@@ -6358,6 +6418,7 @@ static void lower_run(lowering *l, method *m, const run_for *one)
             d = cpp_find(&l->prog, m->event);
             if (!d) d = cpp_find(&l->prog, str_from(text("F" STR_FMT, STR_ARG(m->event))));
             if (!d || !d->is_event) {
+                if (says_no_event(l, m)) return;
                 SAY(l, m->mark_at, "PUE0003: there's no event '" STR_FMT "' to hear", STR_ARG(m->event));
                 NOTE(l, "%s", str_eq_c(m->event, "Shown") || str_eq_c(m->event, "Hidden") ? text("what each machine is shown is its own: write ON(" STR_FMT ", Local) UFUNCTION()", STR_ARG(m->event))
                     : "hear Spawned, EarlySpawned, Destroyed, PlayerJoined, PlayerLeft, ChunkLoading, ChunkUnloading, or a USTRUCT of your own that derives from FMatchEvent");
@@ -6391,7 +6452,9 @@ static void lower_run(lowering *l, method *m, const run_for *one)
                 else v->out = "purrHeard.rejoined";
             }
         }
-        if (d && d->sent_to_match && d->sent_to_entity) {
+        // A .purr file's own code may send it either way: [Each] hears both, an Actor's by that Actor alone
+        const bool either = d && d->shared && takes.count == m->params.count;
+        if (d && !d->shared && d->sent_to_match && d->sent_to_entity) {
             SAY(l, d->sent_at, "PUE0003: %s is sent to the match here and to one Actor elsewhere. Make two events of it", event);
         }
         if (takes.count < m->params.count && (players_own || (d && d->sent_to_match))) {
@@ -6402,8 +6465,8 @@ static void lower_run(lowering *l, method *m, const run_for *one)
             NOTE(l, "read it in a SIMULATE(WithOwner) method%s", players_own ? "" : ", or send the event to one Actor: Other->Send(...)");
             return;
         }
-        each = players_own || (d && d->sent_to_match);
-        sb_printf(&head, "%sevent(%s%s) %s(", waits(m) && !m->called ? "async " : "", event, heard, name);
+        each = players_own || either || (d && d->sent_to_match);
+        sb_printf(&head, "%sevent(%s%s) %s(", waits(m) && !m->called ? "async " : "", d ? decl_name(l, d) : event, heard, name);
         put_takes(l, &head, m, one, false);
     }
     put_order(l, m);
@@ -6557,6 +6620,7 @@ static void put_fields(lowering *l, const decl *d)
     put_defaults(l); // An input's
     put(l, (loc){0}, "{");
     l->depth++;
+    if (l->relinks && str_eq_c(d->name, "ASimulatedActor")) put(l, (loc){0}, "int Relinked = -1; // The tick in which code last changed what it's attached to and kept its place on it (UnrealRelink)");
     put_members(l, d);
     l->depth--;
     put(l, (loc){0}, "}");
@@ -6666,10 +6730,12 @@ static bool enum_value(lowering *l, const decl *d, const str name, long long *is
 
 static void put_types(lowering *l)
 {
+    l->locals.count = 0; // The last method's
     for (int i = 0; i < l->prog.decls.count; i++) {
         decl *d = l->prog.decls.items[i];
         if (!d->used || d->is_input || d->apart) continue; // put_input writes the input, put_physics a wheel and a constraint, and put_obstacles a Nav Modifier
         if (d->space) continue;
+        l->in = d->kind == D_CONST ? d->of : d;
         if (d->asset && !d->parent) put_rows(l, d);
         if (d->purr) { // The package's: what the plugin finds it by, and its members
             if (l->said) sb_printf(&l->held, "own\t" STR_FMT "\t%s\n", STR_ARG(d->name), d->purr);
@@ -6677,8 +6743,11 @@ static void put_types(lowering *l)
                 sb_printf(&l->held, STR_FMT "\t" STR_FMT "\t%s\n", STR_ARG(d->name), STR_ARG(d->fields.items[k].name), purr_of(&d->fields.items[k]));
             continue;
         }
-        if (d->kind == D_CONST) put_constant(l, &d->fields.items[0], lone_name(l, d));
-        else if (d->kind == D_ENUM) {
+        if (d->kind == D_CONST) {
+            l->constant = d;
+            put_constant(l, &d->fields.items[0], lone_name(l, d));
+            l->constant = NULL;
+        } else if (d->kind == D_ENUM) {
             sb out = {0};
             for (int k = 0; k < d->fields.count; k++) {
                 const field *v = &d->fields.items[k];
@@ -6805,10 +6874,12 @@ static void put_physics(lowering *l)
         "// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way",
         "// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one",
         "~[After(Animator.AnimatorStages.Step)] // Root motion moved it too",
-        "[FixedStep, Before(Box3D.PhysicsStages.Step)]",
-        "system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at$W)",
+        "?[Rests, FixedStep, Before(Box3D.PhysicsStages.Step)]", // (Those that stand still are left alone: rest_codegen.inc)
+        "$[FixedStep, Before(Box3D.PhysicsStages.Step)]", // (One that asks which tick it is can't be)
+        "system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at$W$T)",
         "{",
         "&    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));",
+        "$    if ((at.$P != body.position || turn.value != body.rotation.value) && world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
         "    if (at.$P != body.position)",
         "    {",
         "        target.position = at.$P;",
@@ -6824,20 +6895,29 @@ static void put_physics(lowering *l)
         "}",
         "",
         "// The step's last system: every method after the step finds its Actor there",
-        "[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]",
-        "system UnrealFromBody(Box3D.Body body, mut Transform at$W)",
+        "?[Rests, FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]",
+        "$[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]",
+        "system UnrealFromBody(Box3D.Body body, mut Transform at$W$T)",
         "{",
-        "&    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick",
-        "&    {",
-        "&        if (body.type != Box3D.BodyType.Dynamic) return;",
-        "&        at.position = body.position;",
-        "&        at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);",
-        "&        return;",
-        "&    }",
+        "$    // Its place is on what it's attached to from the tick's end on already",
+        "$    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
+        "&    if (world.Parent(this) != default) return; // Its body goes where it's carried",
         "    if (body.position != at.localPosition) at.localPosition = body.position;",
         "    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;",
         "}",
         "",
+        // (By itself: one system that also reads what's above an Actor goes through a whole level in every tick)
+        "&// ...but for one that began to simulate in this tick, once what it's on is where its own body is",
+        "&[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]",
+        "&system UnrealFromBodyOn(Box3D.Body body, mut Transform at$W$T)",
+        "&{",
+        "&    if (body.type != Box3D.BodyType.Dynamic) return;",
+        "&    if (world.Parent(this) == default) return;",
+        "$    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
+        "&    at.position = body.position;",
+        "&    at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);",
+        "&}",
+        "&",
     };
     static const char *const capsule[] = {
         "// Its capsule along `motion`, standing up whatever way its Actor is turned, and the Actor with it. One with none only goes there.",
@@ -6870,7 +6950,17 @@ static void put_physics(lowering *l)
         "^    if (world.TryGet<UnrealPiece>(e, out var piece) && piece.enabled % 2 == 0) filter.mask = 0;",
         "    mut var ignore = Box3D.Body { };",
         "    if (world.TryGet<Box3D.Body>(e, out var body)) ignore = body;",
-        "    if (!physics.Cast(capsule, $A, quaternion.identity, $A - float3(0, 0, 4), out var met, ignore, filter)) return float3(0, 0, 0);",
+        "    // It touches what's within 4 of its round bottom. A rim beside that is further down, or a little too far aside to meet",
+        "    // on the way there, and then it's looked for as much wider as UnrealMoveCapsule keeps it from things, and the half that a cast goes in",
+        "    float3 low = $A + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));",
+        "    float3 far = float3(0, 0, Math.Sqrt(capsule.radius * 8 + 16));",
+        "    mut bool found = physics.Cast(capsule, $A, quaternion.identity, $A - far, out mut var met, ignore, filter);",
+        "    if (!found || Math.Distance(met.point, low) > capsule.radius + 4)",
+        "    {",
+        "        Box3D.Capsule wide = Box3D.Capsule { radius = capsule.radius + 3, height = capsule.height + 6, offset = capsule.offset, rotation = capsule.rotation };",
+        "        found = physics.Cast(wide, $A + far, quaternion.identity, $A - far, out met, ignore, filter);",
+        "        if (!found || Math.Distance(met.point, low) > capsule.radius + 4) return float3(0, 0, 0);",
+        "    }",
         "    if (!world.TryGet<Box3D.Body>(met.entity, out var floor) || floor.type == Box3D.BodyType.Static) return float3(0, 0, 0);",
         "+    if (weight > 0 && floor.type == Box3D.BodyType.Dynamic) met.entity.Send(UnrealShoved { push = float3(0, 0, physics.gravity.z * weight * dt), at = met.point });",
         "    float3 arm = met.point - floor.position;",
@@ -6884,7 +6974,7 @@ static void put_physics(lowering *l)
         "&        quaternion turn = UnrealTurnOf(world, met.entity, there);",
         "&        if (to != floor.position || turn.value != floor.rotation.value) return to + Math.Rotate(turn, Math.Rotate(Math.Inverse(floor.rotation), arm)) - met.point;",
         "&    }",
-        "    return (floor.velocity + Math.Cross(floor.angularVelocity, arm)) * dt;",
+        "    return (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * dt;",
         "}",
         "",
         "float UnrealCapsuleHalfHeight(World world, Entity e)",
@@ -7190,6 +7280,16 @@ static const char *short_level(const char *name)
 // anything of the match, from who started it, and later than that only where the room's first tick had no room for them
 static void put_levels(lowering *l)
 {
+    if (l->keeps) {
+        put(l, (loc){0}, "");
+        put(l, (loc){0}, "// ...and what its body has beside its first shape, its wheels too: entities of their own in the level it was placed in");
+        put(l, (loc){0}, "void UnrealKeepShapes()");
+        put(l, (loc){0}, "{");
+        put(l, (loc){0}, "#if PACKAGE_BOX3D");
+        put(l, (loc){0}, "    Box3D.KeepShapes();");
+        put(l, (loc){0}, "#endif");
+        put(l, (loc){0}, "}");
+    }
     if (!l->levels_open) return;
     put(l, (loc){0}, "");
     put(l, (loc){0}, "component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads");
@@ -7271,6 +7371,7 @@ static void put_heard(lowering *l, const decl *d, const method *m)
         e = cpp_find(&l->prog, m->event);
         if (!e || !e->is_event) e = cpp_find(&l->prog, str_from(text("F" STR_FMT, STR_ARG(m->event))));
         if (!e || !e->is_event) {
+            if (says_no_event(l, m)) return;
             SAY(l, m->mark_at, "PUE0003: there's no event '" STR_FMT "' to hear", STR_ARG(m->event));
             NOTE(l, "this machine hears PlayerJoined, PlayerLeft, Shown, Hidden, or a USTRUCT of your own that derives from FMatchEvent");
             return;
@@ -7303,7 +7404,7 @@ static void put_heard(lowering *l, const decl *d, const method *m)
         if (joined) l->taps_joined = true;
         else l->taps_left = true;
     }
-    if (l->said) sb_printf(&l->held, "on\t" STR_FMT "\t" STR_FMT "\t%s\t%s\t%s\n", STR_ARG(d->name), STR_ARG(m->name), e ? str_to_cstr(e->name) : str_to_cstr(m->event),
+    if (l->said) sb_printf(&l->held, "on\t" STR_FMT "\t" STR_FMT "\t%s\t%s\t%s\n", STR_ARG(d->name), STR_ARG(m->name), e ? decl_name(l, e) : str_to_cstr(m->event),
         m->verified ? "Verified" : "Predicted", m->with_owner ? "Owned" : "Every");
 }
 
@@ -7610,7 +7711,7 @@ static void pass(lowering *l, const unreal_game *game)
     l->out = l->map = (sb){.line = 1};
     l->names = (sb){0};
     l->mapped = false;
-    l->grew = l->taps_joined = l->taps_left = l->names_level = l->taps_shown = l->taps_hidden = false;
+    l->grew = l->taps_joined = l->taps_left = l->names_level = l->keeps = l->taps_shown = l->taps_hidden = false;
     l->host_migration = game->host_migration;
     l->level = game->level;
     l->levels.count = 0;

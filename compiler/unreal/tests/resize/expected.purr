@@ -4,6 +4,7 @@ scene Main { }
 
 component ASimulatedActor
 {
+    int Relinked = -1; // The tick in which code last changed what it's attached to and kept its place on it (UnrealRelink)
 }
 
 component ASwell
@@ -103,6 +104,7 @@ system ABonnet_Step(ABonnet self, Transform purrPlace, Time purrTime, mut World 
         {
             Entity<ABonnet>(purrMe).SetParent(Entity<ASwell>(self.On), false);
             purrMe.Snap();
+            UnrealRelink(purrWorld, purrMe, purrTime);
             UnrealJumpBody(purrWorld, purrMe, UnrealOn(purrWorld.LocalToWorld(self.On), purrPlace.localPosition), Math.Normalize(Math.Mul(UnrealRotationOf(purrWorld.LocalToWorld(self.On)), purrPlace.localRotation)));
         }
     }
@@ -148,9 +150,10 @@ event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at, World wor
 // One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
 // Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
 [FixedStep, Before(Box3D.PhysicsStages.Step)]
-system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world)
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world, Time time)
 {
     quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));
+    if ((at.position != body.position || turn.value != body.rotation.value) && world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;
     if (at.position != body.position)
     {
         target.position = at.position;
@@ -165,17 +168,24 @@ system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, Worl
 
 // The step's last system: every method after the step finds its Actor there
 [FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
-system UnrealFromBody(Box3D.Body body, mut Transform at, World world)
+system UnrealFromBody(Box3D.Body body, mut Transform at, World world, Time time)
 {
-    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick
-    {
-        if (body.type != Box3D.BodyType.Dynamic) return;
-        at.position = body.position;
-        at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);
-        return;
-    }
+    // Its place is on what it's attached to from the tick's end on already
+    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;
+    if (world.Parent(this) != default) return; // Its body goes where it's carried
     if (body.position != at.localPosition) at.localPosition = body.position;
     if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// ...but for one that began to simulate in this tick, once what it's on is where its own body is
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBodyOn(Box3D.Body body, mut Transform at, World world, Time time)
+{
+    if (body.type != Box3D.BodyType.Dynamic) return;
+    if (world.Parent(this) == default) return;
+    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;
+    at.position = body.position;
+    at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);
 }
 
 // A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
@@ -313,5 +323,12 @@ void UnrealJumpBody(mut World world, Entity e, float3 at, quaternion turn)
         body.position = at;
         body.rotation = turn;
     }
+}
+
+// Its place is already the one on what it's attached to from the tick's end on, and what it's attached to isn't yet: the
+// two make a place it's never at, so its body, which is where it's to be, isn't sent there in this tick (UnrealToBody)
+void UnrealRelink(mut World world, Entity e, Time time)
+{
+    if (world.Has<ASimulatedActor>(e)) world.Edit<ASimulatedActor>(e, its) { its.Relinked = time.tick; }
 }
 

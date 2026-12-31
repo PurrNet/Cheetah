@@ -45,6 +45,10 @@ component ATwinTurret
     UnrealTimerHandle Second;
 }
 
+component AFlareTurret
+{
+}
+
 component AJammer
 {
     int Number = 0;
@@ -208,7 +212,7 @@ system ATurret_purrTimers(mut ATurret self, Time purrTime, without ATwinTurret)
 }
 
 [After(ATurret_Step, AJammer_Jam)]
-system ATwinTurret_purrTimers(mut ATurret self, with ATwinTurret, Time purrTime)
+system ATwinTurret_purrTimers(mut ATurret self, with ATwinTurret, Time purrTime, without AFlareTurret)
 {
     if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
     while (self.purrTimers.Due(2, purrTime.ticks, out var purrDue))
@@ -217,6 +221,33 @@ system ATwinTurret_purrTimers(mut ATurret self, with ATwinTurret, Time purrTime)
         {
             case 0:
                 ATwinTurret_Fire();
+                break;
+            case 1:
+                ATurret_Cooled();
+                break;
+            case 2:
+                ATurret_Next();
+                break;
+            case 3:
+                ATurret_Tock();
+                break;
+            case 4:
+                ATurret_Never();
+                break;
+        }
+    }
+}
+
+[After(ATurret_Step, AJammer_Jam)]
+system AFlareTurret_purrTimers(mut ATurret self, with AFlareTurret, Time purrTime)
+{
+    if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
+    while (self.purrTimers.Due(2, purrTime.ticks, out var purrDue))
+    {
+        switch (purrDue)
+        {
+            case 0:
+                AFlareTurret_Fire();
                 break;
             case 1:
                 ATurret_Cooled();
@@ -258,7 +289,7 @@ void ATwinTurret_FireSecond() given (mut ATwinTurret self, mut ATurret self_ATur
 }
 
 [After(ATurret_Step, AJammer_Jam)]
-system ATwinTurret_purrTimers(mut ATurret self_ATurret, with ATwinTurret, Time purrTime)
+system ATwinTurret_purrTimers2(mut ATurret self_ATurret, with ATwinTurret, Time purrTime)
 {
     if (self_ATurret.purrTimers.soonest - 0.001 > purrTime.ticks) return;
     while (self_ATurret.purrTimers.Due(3, purrTime.ticks, out var purrDue))
@@ -267,6 +298,39 @@ system ATwinTurret_purrTimers(mut ATurret self_ATurret, with ATwinTurret, Time p
         {
             case 0:
                 ATwinTurret_FireSecond();
+                break;
+        }
+    }
+}
+
+event(Spawned) AFlareTurret_Lights(mut ATurret self_ATurret, with AFlareTurret, Time purrTime)
+{
+    Entity purrMe = this;
+    mut UnrealTimerHandle Unused = default;
+    Unused = self_ATurret.purrTimers.Set(Unused.id, purrMe, 2, 4, 0, purrTime.ticks, purrTime, 0.1, true, -1.0, false);
+}
+
+void AFlareTurret_Fire() given (ATurret self_ATurret)
+{
+    ATwinTurret_Fire();
+    Debug.Log($"{self_ATurret.Number}: with a flare");
+}
+
+void AFlareTurret_Flare() given (mut ATurret self_ATurret)
+{
+    self_ATurret.Tocks++;
+}
+
+[After(ATurret_Step, AJammer_Jam)]
+system AFlareTurret_purrTimers3(mut ATurret self_ATurret, with AFlareTurret, Time purrTime)
+{
+    if (self_ATurret.purrTimers.soonest - 0.001 > purrTime.ticks) return;
+    while (self_ATurret.purrTimers.Due(4, purrTime.ticks, out var purrDue))
+    {
+        switch (purrDue)
+        {
+            case 0:
+                AFlareTurret_Flare();
                 break;
         }
     }
@@ -317,7 +381,7 @@ float AJammer_Left(UnrealTimerHandle Of) given (Time purrTime, World purrWorld)
 event(Spawned) ATimeFuse_Light(mut ATimeFuse self, Time purrTime)
 {
     Entity purrMe = this;
-    self.Burning = self.purrTimers.Set(self.Burning.id, purrMe, 3, 4, 0, purrTime.ticks, purrTime, 0.005, true, 0.1, false);
+    self.Burning = self.purrTimers.Set(self.Burning.id, purrMe, 3, 5, 0, purrTime.ticks, purrTime, 0.005, true, 0.1, false);
 }
 
 void ATimeFuse_Burn() given (mut ATimeFuse self, Entity purrMe, Time purrTime)
@@ -343,7 +407,7 @@ void ATimeFuse_Burn() given (mut ATimeFuse self, Entity purrMe, Time purrTime)
 system ATimeFuse_purrTimers(mut ATimeFuse self, Time purrTime)
 {
     if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
-    while (self.purrTimers.Due(4, purrTime.ticks, out var purrDue))
+    while (self.purrTimers.Due(5, purrTime.ticks, out var purrDue))
     {
         switch (purrDue)
         {

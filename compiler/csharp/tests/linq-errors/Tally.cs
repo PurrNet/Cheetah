@@ -46,6 +46,13 @@ public class Tally : SimulatedIdentity
         return count;
     }
 
+    // A dictionary's entries sorted, whose loop takes them apart
+    [Simulate]
+    void Apart()
+    {
+        foreach (var (key, price) in prices.OrderByDescending(p => p.Value)) total += price; // expect: PCS0300 PCS0916
+    }
+
     List<int> Made()
     {
         count += 1;

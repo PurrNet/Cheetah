@@ -1,0 +1,4 @@
+# Code of the engine's called, one of its objects set, and a method for each object, all from a handler of Events.Disconnected
+PCS0548 `Show` uses Unity's objects (`text.text`, Lobby.cs line 12), so simulated code can't call it. Keep what it needs in a [Local] static field, and call `Show` in a [View] method or a plain script that reads it.
+PCS0510 `Text.text` is a Unity API and isn't available in simulated code. Keep what it needs in a [Local] static field, and use it in a [View] method or a plain script that reads it.
+PCS0531 `Events.Disconnected` happens on this machine only, so it can't run for each `Lobby`. Make the method static and keep the result in a `[Local]` static field: `[On<Events.Disconnected>, Local] static void Mine(Events.Disconnected e)`.

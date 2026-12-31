@@ -18,5 +18,10 @@ PURR_TEST(rows_are_what_their_entities_hold_now)
         if (is != lost[i]) printf("  lost %d says %d, not %d\n", i, is, lost[i]);
         PURR_CHECK(is == lost[i]);
     }
+    for (int i = 0; i < purr_list_count(world.Asked.wrong); i++) {
+        printf("  asked %d is wrong\n", *(const int32_t *)purr_list_at(world.Asked.wrong, i, sizeof(int32_t)));
+    }
+    PURR_CHECK(purr_list_count(world.Asked.wrong) == 0);
+    PURR_CHECK(world.Asked.right > 0);
     purr_world_free(&world);
 }

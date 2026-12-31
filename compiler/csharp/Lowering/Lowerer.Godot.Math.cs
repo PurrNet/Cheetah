@@ -26,20 +26,6 @@ namespace PurrNet.Cheetah.CSharp
             ["Basis"] = "float3x3",
         };
 
-        static readonly Dictionary<string, string> GodotNamedColors = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["White"] = "Color(1, 1, 1, 1)",
-            ["Black"] = "Color(0, 0, 0, 1)",
-            ["Red"] = "Color(1, 0, 0, 1)",
-            ["Green"] = "Color(0, 1, 0, 1)",
-            ["Blue"] = "Color(0, 0, 1, 1)",
-            ["Yellow"] = "Color(1, 1, 0, 1)",
-            ["Cyan"] = "Color(0, 1, 1, 1)",
-            ["Magenta"] = "Color(1, 0, 1, 1)",
-            ["Gray"] = "Color(0.5, 0.5, 0.5, 1)",
-            ["Transparent"] = "Color(0, 0, 0, 0)",
-        };
-
         static readonly Dictionary<string, string[]> GodotVectorDirs3 = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["Zero"] = new[] { "0", "0", "0" },
@@ -92,8 +78,12 @@ namespace PurrNet.Cheetah.CSharp
                 return "Entity";
             if (IsGodotCollision(type))
                 return "Godot." + (type.Name == "KinematicCollision3D" ? "Collision3D" : "Collision2D");
-            if (type.Name == "Key" || type.Name == "MouseButton" || IsGodotProcessEnum(type))
+            if (type.Name == "Key" || type.Name == "MouseButton" || IsGodotProcessEnum(type) || IsGodotCellNeighbor(type))
                 return "int";
+            if (IsGodotRectInt(type))
+                return "Godot.Rect2i";
+            if (IsGodotTileSet(type)) // (its layer: Godot.Tiles)
+                return "Entity";
             if (type.Name == "PackedScene")   // (a name code instantiates says the class at its root: Godot.Prefabs)
                 return "Prefab";
             if (GodotPlaceOf(type) is string place)
@@ -117,7 +107,7 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(m, "PCS0588",
                     $"`Godot.Time.{name}` differs between machines. Use `Match.DeltaTime`, `Match.Time` or `Match.Tick`.");
 
-            if (type == "Colors" && symbol.IsStatic && GodotNamedColors.TryGetValue(name, out var color))
+            if (type == "Colors" && symbol.IsStatic && GodotNamedColor(name) is string color) // (Lowerer.Godot.Colors.cs)
                 return color;
 
             if (type == "Mathf" && symbol.IsStatic)
@@ -161,6 +151,11 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (type == "Color" && !symbol.IsStatic && name is "R" or "G" or "B" or "A")
                 return receiver() + "." + char.ToLowerInvariant(name[0]);
+
+            if (GodotRectMember(symbol, receiver) is string side) // (Godot.Tiles)
+                return side;
+            if (type is "CellNeighbor" or "TileSetAtlasSource" && symbol is IFieldSymbol { HasConstantValue: true } number)
+                return Convert.ToInt32(number.ConstantValue, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
 
             if (type == "Rect2" && !symbol.IsStatic)
             {
@@ -237,6 +232,8 @@ namespace PurrNet.Cheetah.CSharp
             string name = method.Name;
             if (IsGodotSceneChange(method))
                 return GodotSceneChange(call, method);
+            if ((GodotCustomRead(call, method) ?? GodotRectCall(call, method)) is string tiled) // (Godot.Tiles)
+                return tiled;
 
             if (type == "GD")
             {
@@ -342,6 +339,8 @@ namespace PurrNet.Cheetah.CSharp
                 return Refused(call, $"`Godot.Mathf.{name}` isn't supported in simulated code. Use `PurrNet.Cheetah.Math` or write your own helper.");
             }
 
+            if (type == "Color" && method.IsStatic && name == "FromHtml" && model.GetConstantValue(call.ArgumentList.Arguments[0].Expression).Value is string html && GodotTextColor(html) is string fromHtml)
+                return fromHtml;
             if (type == "Vector2" && method.IsStatic && name == "FromAngle")
                 return "Godot.FromAngle(" + Expression(call.ArgumentList.Arguments[0].Expression) + ")";
 
@@ -418,8 +417,8 @@ namespace PurrNet.Cheetah.CSharp
             if ((type == "PhysicsDirectSpaceState2D" || type == "PhysicsDirectSpaceState3D") && (name == "IntersectRay" || name == "IntersectShape"))
                 return Refused(call, $"Store the result first: `var hits = space.{name}(query);`. Then read `.Count`, `[\"position\"]` or `[\"collider\"]` on the next line.");
 
-            if (name == "AddSibling" || name == "AddChild")
-                return GodotUnfinishedSpawn(call, name);
+            if (GodotAddsBy(call, method) is string adds)
+                return GodotUnfinishedSpawn(call, adds);
 
             if (name is "GetNode" or "GetNodeOrNull" && type == "Node" && method.TypeArguments.Length == 1 && method.TypeArguments[0] is INamedTypeSymbol asked && (IsIdentity(asked) || IsGodotEntityNode(asked) || IsAgent(asked) || IsPurrAnimator(asked)))
             {
@@ -447,6 +446,16 @@ namespace PurrNet.Cheetah.CSharp
             return method.Name == "EmitSignal"
                 ? $"Write `{line}`{there}, raise a C# event, or send simulated code an event: `{(receiver == null ? "" : receiver + ".")}Send(new Hit());`."
                 : $"Write `{line}`{there}.";
+        }
+
+        // `EmitSignalHit(3)`, which Godot writes for a script's `[Signal] delegate void HitEventHandler(int left)`: as `EmitSignal`. Null for another
+        string GodotEmits(InvocationExpressionSyntax call, IMethodSymbol method)
+        {
+            const string emit = "EmitSignal";
+            if (!IsGodotHost || method.Name.Length <= emit.Length || !method.Name.StartsWith(emit, StringComparison.Ordinal)
+                || !method.ContainingType.GetTypeMembers(method.Name.Substring(emit.Length) + "EventHandler").Any(t => t.TypeKind == TypeKind.Delegate))
+                return null;
+            return Refused(call, $"`{method.Name}()` isn't supported in simulated code: a signal is each machine's own. Write `View(() => {method.Name}(...));`, raise a C# event, or send simulated code an event: `Send(new Hit());`.");
         }
 
         // The line that does the same. LookAt's target is a place in the world, Rotate's axis is the parent's, and
@@ -517,6 +526,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsGodot(type)) return null;
             if (IsGodotGround(type)) return GodotGroundCreated(creation, type); // (Godot.Obstacles)
+            if (IsGodotLayer(type)) return GodotLayerCreated(creation); // (Godot.Tiles)
             var args = creation.ArgumentList?.Arguments ?? default;
             var given = args.Select(a => Expression(a.Expression)).ToList();
             switch (type.Name)
@@ -528,16 +538,21 @@ namespace PurrNet.Cheetah.CSharp
                 case "Vector3I":
                     return GodotValueTypes[type.Name] + "(" + string.Join(", ", given) + ")";
                 case "Color":
-                    if (given.Count == 3) given.Add("1");
-                    return "Color(" + string.Join(", ", given) + ")";
+                    return GodotColorCreated(creation, given);
+                case "Rect2I":
+                    return "Godot.RectIntOf(" + string.Join(", ", given) + ")";
+                case "Transform3D":
+                case "Transform2D":
+                    return Refused(creation, GodotWholeTransform(type));
                 case "Rect2":
-                    if (given.Count == 2)
-                        return "Rect(" + given[0] + ".x, " + given[0] + ".y, " + given[1] + ".x, " + given[1] + ".y)";
                     return "Rect(" + string.Join(", ", given) + ")";
                 case "Quaternion":
                     // `new Quaternion(Basis.LookingAt(dir))` -> Godot.LookingAt(dir, up)
                     if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type is INamedTypeSymbol b && b.Name == "Basis" && IsGodot(b))
                         return GodotBasisQuaternion(args[0].Expression);
+                    // `new Quaternion(Vector3.Up, normal)`: the turn that takes the one to the other
+                    if (args.Count == 2 && model.GetTypeInfo(args[1].Expression).Type?.Name == "Vector3")
+                        return "Godot.Arc(" + given[0] + ", " + given[1] + ")";
                     if (args.Count == 2)
                         return "quaternion.AxisAngle(" + given[0] + ", " + given[1] + ")";
                     if (args.Count == 4)

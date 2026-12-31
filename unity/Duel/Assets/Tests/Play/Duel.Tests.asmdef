@@ -1,0 +1,34 @@
+{
+    "name": "Duel.Tests",
+    "rootNamespace": "",
+    "references": [
+        "PurrNet.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Duel.Game",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Game",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "PURR_GAME_TYPES"
+    ],
+    "versionDefines": [
+        {
+            "name": "dev.purrnet.cheetah.generated",
+            "expression": "",
+            "define": "PURR_GAME_TYPES"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -57,6 +57,9 @@ Players now hear each other's inputs a little before the tick they're for. A cha
 answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where that would be unfair, such as in a game
 decided by what two players do in the same tick.
 
+**A body your code moves** and then lets go with `SetSimulatePhysics(true)` now flies on at the speed it was moved at, as in
+Unreal, where it stopped before. To let it go at rest, call `SetPhysicsLinearVelocity(FVector::ZeroVector)` there too.
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

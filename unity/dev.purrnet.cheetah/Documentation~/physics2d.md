@@ -61,8 +61,8 @@ message. A second attempt to add the same body can return null.
 Cheetah > Make Bodies Simulated (the objects selected and everything under them), or on the `Rigidbody2D` or the
 joint itself in the Inspector, Make Simulated (PurrRigidbody2D), (PurrHingeJoint2D) and so on (that object alone).
 Each `Rigidbody2D` and 2D joint of Unity's becomes the package's of its name with its values, and so does what a joint
-holds them to; Undo brings them back. What it leaves, and the editor script's form, are [the 3D
-page's](physics.md).
+holds them to; Undo brings them back. What it leaves, what a prefab's variants keep, and the editor script's form, are
+[the 3D page's](physics.md).
 
 **A `Rigidbody2D` of Unity's own is Unity's physics'.** Its object and everything under it stay Unity's: the match
 has no body for it and none of those colliders, and Unity's 2D physics moves it as in any Unity project. Use it for
@@ -92,17 +92,18 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | **Constraints**: Freeze Rotation | The body doesn't turn |
 | **Use Auto Mass** on, and each collider's **Density** | The same densities: the body weighs what Unity weighs it, and turns as its colliders make it |
 | **Mass** (Use Auto Mass off) | The same mass, spread over the colliders by their densities as Unity spreads it, so the body turns as in Unity |
-| `BoxCollider2D` | A box, with its **Offset** and **Size**, sized by the object's scale; turned against its body, or with an **Edge Radius**, a four-cornered polygon, rounded by the radius. With **Auto Tiling** on, as large as its Sliced or Tiled sprite is drawn |
+| `BoxCollider2D` | A box, with its **Offset** and **Size**, sized by the object's scale; turned against its body, or with an **Edge Radius**, a four-cornered polygon, rounded by the radius. With **Auto Tiling** on, as large as its Sliced or Tiled sprite is drawn in the Inspector: one whose **Size** a plain script changes later is drawn larger, and the box stays |
 | `CircleCollider2D` | A circle, its **Radius** by the larger of the object's x and y scale |
 | `CapsuleCollider2D` (Vertical or Horizontal) | A capsule, its **Size** by the object's scale; one no longer than it's wide is a circle, as in Unity |
 | `PolygonCollider2D` | Its paths, with its **Offset** and the object's scale and turn, cut into convex pieces of up to eight corners, as Unity cuts them: a path inside another is a hole, a path inside a hole an island. Each piece is one more part of the body |
 | `EdgeCollider2D` | A segment from each point to the next, solid from both sides, as Unity's; with an **Edge Radius**, a capsule of that radius on each. It weighs nothing, as in Unity: a body of edges alone falls by its **Mass** |
 | A **Physics Material 2D**, the collider's, or else its `PurrRigidbody2D`'s | Its **Friction** and **Bounciness**. Two colliders mix as Unity's defaults have them: friction as **Mean** (the square root of the two multiplied), bounciness as **Maximum** (the larger) |
 | Several colliders of one kind on an object | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
+| A collider of several shapes: a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a tilemap's, a composite | One collider to your code, as in Unity: a query gives it once, at the nearest of its shapes, and `hit.collider` is the same whichever of them it met |
 | **Is Trigger** | A sensor: bodies pass through it. Beside a solid collider it weighs nothing, as in Unity |
 | A collider on a child of a `PurrRigidbody2D`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody2D` of its own: one that has one is a body by itself, which its parent doesn't carry |
 | A collider with no `PurrRigidbody2D` on or above it | Scenery: a static body. Where your code moves or turns its object or one above it (`transform.position += ...`, `transform.rotation = ...`), the body goes where the Transform is at each step, as Unity moves the collider: what rests on it is woken, pushed up or left to fall after it, and isn't carried along, as in Unity. A static `PurrRigidbody2D` goes where its Transform goes too, and where your code sets its `position` or `rotation`, its Transform goes there |
-| A `TilemapCollider2D` or `CompositeCollider2D`, in a scene or a prefab | Its shapes, exported by the editor as it builds the game. Tiles your code changes in a match don't change them |
+| A `TilemapCollider2D` or `CompositeCollider2D`, in a scene or a prefab | Its shapes, exported by the editor as it builds the game. Where simulated code changes the tiles, its colliders follow ([Tilemaps](tilemaps.md)) |
 | A `CompositeCollider2D` on a body that moves | One body of its merged shapes: give the object a `PurrRigidbody2D` (Make Simulated does). Unity's `Rigidbody2D` stays beside it, because the composite requires one, and the match doesn't use it |
 | **Fixed Timestep** (Project Settings > Time) | Nothing: it is only for Unity's own physics. The match steps at [its tick rate](settings.md#the-tick-rate) |
 | **Gravity** and **Bounce Threshold** (Project Settings > Physics 2D) | The same, set as the match starts |
@@ -413,9 +414,12 @@ public class Croucher2D : SimulatedIdentity
 
 What it touches follows from the next step, at the object's scale. The body keeps its mass, unless it has **Use Auto
 Mass**. Unity's own collider follows it with the runner's **Physics Mirror** on. A box thinner than about
-1 cm meets nothing, and the `size` of one with **Auto Tiling** is the whole box's, not its one sprite's. Resize your
-object's own collider where you can: code that resizes one a field or a query names keeps every collider of the game
-ready for it, at a small cost each tick.
+1 cm meets nothing. Resize your object's own collider where you can: code that resizes one a field or a query names keeps
+every collider of the game ready for it, at a small cost each tick.
+
+A box with **Auto Tiling** is the whole sprite's in your code: its `size` isn't its one sprite's as in Unity, and a new
+`offset` moves it by just the change. Unity's own collider doesn't follow that, even with **Physics Mirror** on. Turn Auto
+Tiling off on a box your code resizes or moves.
 
 A `PolygonCollider2D`'s or an `EdgeCollider2D`'s points are the Inspector's (PCS0510): give the object two colliders and turn one off.
 
@@ -554,7 +558,8 @@ and an offset to a turn either way, and one that is not a number changes nothing
 Each of the package's 2D joints (Add Component > PurrNet Cheetah > Purr Hinge Joint 2D and the others; adding one
 adds a `PurrRigidbody2D`) joins its object's body to its **Connected Rigid Body**, another object's `PurrRigidbody2D`,
 or, with none, to the world at its **Connected Anchor**, as Unity's 2D physics does: the same Box2D joints, between
-the same two bodies, turning and sliding the same way round. A joint that is turned off joins nothing, as in Unity.
+the same two bodies, turning and sliding the same way round. A joint that is turned off joins nothing until your code
+sets its `enabled`, as in Unity.
 **Enable Collision** lets the two bodies meet; **Auto Configure Connected Anchor** and **Auto Configure Distance** are
 worked out from where the scene has the objects, as Unity works them out when the game starts. A joint you add in the
 Inspector has Auto Configure Connected Anchor on, where Unity's is added with it off. Unity's own 2D joints hold bodies
@@ -1138,7 +1143,8 @@ them, as in 3D ([What Unity sees of the simulation's objects](physics.md#what-un
 An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, on it or above it, has none of its colliders
 touched. Under Off, colliders turned off stay off when the game ends, and scenery your simulated code turns off
 stays on for Unity. With the mirror on, a collider your simulated code turns off, makes a trigger, resizes or moves by
-its `offset` is so for Unity too, so a plain query finds what the simulation's does; a simulated body's colliders are static colliders to Unity, so a `Rigidbody2D` of Unity's own
+its `offset` is so for Unity too, so a plain query finds what the simulation's does (a box with Auto Tiling keeps its
+size and offset); a simulated body's colliders are static colliders to Unity, so a `Rigidbody2D` of Unity's own
 resting on one isn't woken or carried along as it moves; and a plain `Physics2D.Raycast` meets the collider of a body
 that isn't `simulated`, where the simulation's queries don't.
 

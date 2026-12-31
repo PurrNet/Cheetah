@@ -45,7 +45,8 @@ public class Wrong : SimulatedIdentity
     [Simulate]
     void Arguments()
     {
-        string part = "abcdef".Substring(length: Next(), startIndex: Next()); // expect: PCS0200
+        string part = "abcdef";
+        if (int.TryParse(result: out row[Next()], s: part + Next())) hp = 0; // expect: PCS0200 PCS0158
         hp = Take(ref row[0]); // expect: PCS0158
         hp = Twice(ref row[1]) + row[1]; // expect: PCS0158
         if (hp > 2 && Twice(ref row[1]) > 2) hp = 0; // expect: PCS0158

@@ -16,6 +16,7 @@ typedef struct parser {
     bool code;   // Simulated code is read, where an AActor is one of the match's
     bool lines;  // A statement of its own is read, whose `int32 A = 0, B = 1;` may declare several locals
     VEC(struct stmt *) more; // The locals after the first of such a line, for the block to take after it
+    const decl *kept; // The last static constant of the function's
 } parser;
 
 static expr *parse_expr(parser *p);
@@ -152,6 +153,15 @@ static str spelled(const tok *from, const tok *past)
 
 const type cpp_name_key = {.kind = K_STRING, .name = {"FName", 5}};
 
+// C++'s number types that simulated code has none of
+static bool missing_number(const str name)
+{
+    static const char *const all[] = {"int8", "int16", "uint16", "uint32", "uint64"};
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++)
+        if (str_eq_c(name, all[i])) return true;
+    return false;
+}
+
 static const type *keyed(const type *t)
 {
     return t->kind == K_STRING && str_eq_c(t->name, "FName") ? &cpp_name_key : t;
@@ -236,6 +246,7 @@ static const type *try_type(parser *p)
             d = cpp_find(p->prog, (str){whole.ptr, whole.len - 6});
             if (d && d->kind != D_ENUM) d = NULL;
         }
+        if (d && d->space) d = NULL; // A .purr file's namespace, which a value may be called as: Ring(10)
         type *t = NEW(type);
         t->name = whole;
         t->of = d;
@@ -380,7 +391,8 @@ static expr *parse_primary(parser *p)
         parser ahead = *p;
         ahead.t++;
         const type *cast = try_type(&ahead);
-        if (cast && cast->kind != K_BAD && tok_is(ahead.t, ")")) {
+        // (a number type simulated code has none of is a cast too, which its own error is said of: (uint32)Hp)
+        if (cast && (cast->kind != K_BAD || missing_number(cast->name)) && tok_is(ahead.t, ")")) {
             p->t = ahead.t + 1;
             expr *e = node(E_CAST, t);
             e->type = cast;
@@ -646,6 +658,43 @@ static int values_in(const tok *t)
     return count;
 }
 
+// The next name of the type that `name` is of: B of int32 A = 1, B = 2;. NULL for none, and where a * is the first's alone
+static const tok *next_name(const tok *name)
+{
+    const bool pointer = tok_is(name - 1, "*");
+    for (const tok *t = name + 1; t->kind != T_EOF && !tok_is(t, ";");) {
+        if (tok_is(t, "<") && t[-1].kind == T_NAME) { // The ',' of TMap<int32, float>() is between no names
+            const tok *q = t;
+            int depth = 0;
+            do depth += tok_is(q, "<") - tok_is(q, ">") - 2 * tok_is(q, ">>");
+            while (q++, depth > 0 && (q->kind == T_NAME || tok_is(q, "<") || tok_is(q, ">") || tok_is(q, ">>") || tok_is(q, ",") || tok_is(q, "*") || tok_is(q, "::")));
+            t = depth <= 0 && (tok_is(q, "(") || tok_is(q, "{") || tok_is(q, "::")) ? q : t + 1;
+            continue;
+        }
+        if (tok_is(t, ",")) {
+            const tok *next = t + 1;
+            if (pointer != tok_is(next, "*")) return NULL;
+            next += pointer;
+            return next->kind == T_NAME ? next : NULL;
+        }
+        t = tok_is(t, "{") || tok_is(t, "(") || tok_is(t, "[") ? cpp_past(t) : t + 1;
+    }
+    return NULL;
+}
+
+// The other names of `d`, a constant whose own is `name`
+static void add_next_names(program *prog, const decl *d, const tok *name)
+{
+    while ((name = next_name(name))) {
+        decl *next = NEW(decl);
+        *next = *d;
+        next->name = name->s;
+        next->at = name->at;
+        next->named = name;
+        vec_push(prog->decls, next);
+    }
+}
+
 // `T name = value`, without the ';'
 static stmt *parse_local(parser *p)
 {
@@ -701,9 +750,24 @@ static stmt *parse_local(parser *p)
         one->name = p->t->s;
         one->at = p->t->at;
         const tok *name = p->t++;
-        if (s->kept) {
-            s->kept->name = name->s;
-            vec_push(p->prog->decls, s->kept);
+        if (one->kept) {
+            one->kept->name = name->s;
+            one->kept->before = p->kept;
+            p->kept = one->kept;
+            vec_push(p->prog->decls, one->kept);
+            const tok *const also = p->lines ? next_name(name) : NULL;
+            if (also) {
+                p->t = also;
+                stmt *next = new_stmt(S_LOCAL, also);
+                next->type = s->type;
+                next->constant = s->constant;
+                next->kept = NEW(decl);
+                *next->kept = *s->kept;
+                next->kept->named = also;
+                vec_push(p->more, next);
+                one = next;
+                continue;
+            }
             while (!tok_is(p->t, ";") && p->t->kind != T_EOF) p->t = tok_is(p->t, "{") || tok_is(p->t, "(") || tok_is(p->t, "[") ? cpp_past(p->t) : p->t + 1;
             break;
         }
@@ -1163,10 +1227,10 @@ static const char *purr_named(const tok *t)
 }
 
 // Combat.CreateStats($0, out $1): a call of a function `d`, a shared namespace, has
-static const char *shared_call(const decl *d, const method *m)
+static const char *shared_call(const char *of, const str name, const method *m)
 {
     sb form = {0};
-    sb_printf(&form, "%s." STR_FMT "(", d->purr, STR_ARG(m->name));
+    sb_printf(&form, "%s." STR_FMT "(", of, STR_ARG(name));
     for (int i = 0; i < m->params.count; i++)
         sb_printf(&form, "%s%s$%d", i ? ", " : "", m->params.items[i].changes && !m->params.items[i].reads ? "out " : "", i);
     sb_put(&form, ")");
@@ -1575,7 +1639,7 @@ static void parse_decl(program *prog, decl *d)
         field f = {.name = d->name, .type = try_type(&p), .at = d->at, .constant = true};
         if (!f.type) f.type = simple(K_BAD, d->name);
         while (p.t->kind == T_NAME && tok_is(p.t + 1, "::")) p.t += 2;
-        read_value(&f, p.t + 1);
+        read_value(&f, (d->named ? d->named : p.t) + 1);
         vec_push(d->fields, f);
         return;
     }
@@ -1754,7 +1818,7 @@ static void parse_decl(program *prog, decl *d)
             }
             if (d->space) {
                 m->is_static = true;
-                m->purr = shared_call(d, m);
+                m->purr = shared_call(d->purr, m->name, m);
             }
             for (const tok *q = p.t; q < end; q++) {
                 if (tok_is(q, "override") || tok_is(q, "final")) m->is_virtual = true;
@@ -1765,6 +1829,11 @@ static void parse_decl(program *prog, decl *d)
                     break;
                 }
             }
+            for (const tok *q = m->from; d->shared && !d->space && q && q < end && !m->purr; q++) { // A component's: { Purr::SendShared(this, TEXT("Duel.Heal"), amount); }
+                if (q->kind != T_STRING) continue;
+                m->purr = shared_call("$s", q->s, m);
+                m->constant = true; // It's queued, and changes nothing here
+            }
             const bool whole = with_its_body(d, m);
             const method *same = whole ? NULL : cpp_method(d, m->name);
             if (same && (same->mark || m->mark)) {
@@ -1772,7 +1841,7 @@ static void parse_decl(program *prog, decl *d)
                     STR_ARG(d->name), STR_ARG(m->name));
             }
             if (!whole) add_method(d, m);
-        } else if (type && name->kind == T_NAME && !tok_is(name + 1, "(")) {
+        } else if (type && name->kind == T_NAME && !tok_is(name + 1, "(")) for (; name; name = next_name(name)) {
             field f = {.name = name->s, .type = type, .at = name->at, .constant = constant || (is_static && fixed), .guess = guess, .guess_at = guess_at, .smooth = smooth, .smooth_at = smooth_at,
                 .replicated = replicated, .purr = purr, .precision = precision};
             if (guess && (d->kind != D_STRUCT || !str_eq_c(d->base, "FMatchInput"))) {
@@ -1973,6 +2042,7 @@ static void add_global(program *prog, const global *g, const str within)
     decl *d = NEW(decl);
     *d = (decl){.kind = D_CONST, .name = g->name->s, .within = within, .at = g->name->at, .body = g->type, .global = !g->constant};
     vec_push(prog->decls, d);
+    add_next_names(prog, d, g->name);
 }
 
 void cpp_scan(program *prog, const tok *toks)
@@ -2051,6 +2121,7 @@ void cpp_scan(program *prog, const tok *toks)
                 d->at = q[1].at;
                 d->body = q;
                 vec_push(prog->decls, d);
+                add_next_names(prog, d, q + 1);
             }
             while (t->kind != T_EOF && !tok_is(t, ";") && !tok_is(t, "{")) t++;
             if (tok_is(t, "{")) t = cpp_past(t);

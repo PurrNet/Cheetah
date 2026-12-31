@@ -56,10 +56,10 @@ on:
         type: choice
         options: ['1', '2', '3', '4', '6']
       unreal:
-        description: The Unreal Engine unreal-linux runs in
+        description: The Unreal Engine unreal-linux runs in, or all of those supported (on standard machines)
         default: '5.8'
         type: choice
-        options: ['5.6', '5.7', '5.8', '5.9']
+        options: ['5.6', '5.7', '5.8', '5.9', all]
       unreal_machine:
         description: Where unreal-linux runs, one larger machine (paid) or several standard ones (free)
         default: larger
@@ -76,8 +76,7 @@ permissions:
 env:
   PURR_HIDDEN: '1'
   PURR_EXTERNAL_DIRS: ''
-  UNREAL_VERSION: ${{ inputs.unreal }}
-  UNREAL_IMAGE: ghcr.io/epicgames/unreal-engine:dev-slim-${{ inputs.unreal }}
+  UNREAL_VERSIONS: ${{ inputs.unreal == 'all' && '["5.6","5.7","5.8","5.9"]' || format('["{0}"]', inputs.unreal) }}
 
 concurrency:
   # Unreal on the free machines waits only for its own version's: it takes an hour or two and shares nothing
@@ -98,6 +97,7 @@ jobs:
       unreal: ${{ steps.plan.outputs.unreal }}
       unreal_editor: ${{ steps.plan.outputs.unreal_editor }}
       unreal_linux: ${{ steps.plan.outputs.unreal_linux }}
+      unreal_versions: ${{ env.UNREAL_VERSIONS }}
       web_packages: ${{ steps.plan.outputs.web_packages }}
       players: ${{ steps.plan.outputs.players }}
       android: ${{ steps.plan.outputs.android }}
@@ -129,11 +129,19 @@ jobs:
         run: |
           echo "::error::Run Unreal Linux validation from dev with ref=dev."
           exit 1
+      - name: Check the machines every Unreal version runs on
+        if: steps.plan.outputs.unreal_linux == 'editor' && inputs.unreal == 'all' && inputs.unreal_machine != 'standard'
+        run: |
+          echo "::error::Every Unreal version at once runs on the standard machines, which are free: pick unreal_machine=standard."
+          exit 1
       - name: Check for Epic registry access before requesting the larger runner
         if: steps.plan.outputs.unreal_linux == 'editor' && github.ref == 'refs/heads/dev' && inputs.ref == 'dev'
         env:
           GH_TOKEN: ${{ secrets.UNREAL_GHCR_TOKEN }}
-        run: bash .github/unreal-registry.sh check
+        run: |
+          for version in $(jq -r '.[]' <<< "$UNREAL_VERSIONS"); do
+            UNREAL_IMAGE=ghcr.io/epicgames/unreal-engine:dev-slim-$version bash .github/unreal-registry.sh check
+          done
 
   test:
     name: ${{ matrix.suite }} on ${{ matrix.system }} (${{ matrix.shard }}/${{ matrix.shards }})
@@ -311,9 +319,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       # Each shard saves what it compiled, for the next run's build; also when a test
-      # failed, so the fix's run builds little
+      # failed, so the fix's run builds little. Not a run of some tests by name: it would save a whole copy of what it
+      # restored, up to 1.5 GB of the 10 GB GitHub keeps, in the place of the caches whole runs use
       - name: Save compiled objects
-        if: always() && !cancelled() && steps.compiled-objects.outputs.cache-primary-key != '' && steps.compiled-objects.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && inputs.tests == '' && steps.compiled-objects.outputs.cache-primary-key != '' && steps.compiled-objects.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: build/ccache
@@ -943,18 +952,23 @@ jobs:
 
   # Manual only. The runner group allows this workflow on dev in Cheetah alone.
   unreal-linux:
-    name: Unreal ${{ inputs.unreal }} Linux (${{ matrix.part }})
+    name: Unreal ${{ matrix.version }} Linux (${{ matrix.part }})
     needs: plan
     if: github.ref == 'refs/heads/dev' && inputs.ref == 'dev' && contains(fromJSON('["smoke","editor"]'), needs.plan.outputs.unreal_linux)
     strategy:
       fail-fast: false
       matrix:
+        version: ${{ fromJSON(needs.plan.outputs.unreal_versions) }}
         part: ${{ fromJSON(needs.plan.outputs.unreal_linux == 'smoke' && '["smoke"]' || inputs.unreal_machine == 'standard' && '["smoke","play-1","play-2","play-3","pressed","demo","package"]' || '["all"]') }}
+        # Smoke has no engine in it, so one version's is every version's
+        exclude: ${{ fromJSON(inputs.unreal == 'all' && '[{"version":"5.6","part":"smoke"},{"version":"5.7","part":"smoke"},{"version":"5.9","part":"smoke"}]' || '[]') }}
     runs-on: ${{ fromJSON(inputs.unreal_machine == 'standard' && '"ubuntu-24.04"' || '{"group":"Cheetah Unreal"}') }}
     timeout-minutes: ${{ needs.plan.outputs.unreal_linux == 'smoke' && 60 || inputs.unreal_machine == 'standard' && 180 || 120 }}
     env:
       MODE: ${{ matrix.part == 'smoke' && 'smoke' || needs.plan.outputs.unreal_linux }}
       PART: ${{ matrix.part }}
+      UNREAL_VERSION: ${{ matrix.version }}
+      UNREAL_IMAGE: ghcr.io/epicgames/unreal-engine:dev-slim-${{ matrix.version }}
     steps:
       # Epic's image takes about 55 GB, and more while it is unpacked
       - name: Room
@@ -995,7 +1009,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v6
         with:
-          name: log-unreal-linux-${{ matrix.part }}
+          name: log-unreal-linux-${{ matrix.version }}-${{ matrix.part }}
           path: |
             build/release/Testing/Temporary/LastTest*.log
             build/release/unreal/*.log

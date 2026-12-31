@@ -67,6 +67,7 @@ static map_component physics_components[PHYSICS_KINDS];
 #define PHYSICS_TYPE "@type"   // A 2D component's key, as the bake names it, and the key of a body or a wheel of Unity's own
 #define PHYSICS_TWIN "@twin"   // The package's class one of its own was read from ("PurrRigidbody"), which the record lists it by
 #define PHYSICS_FROM "@from"   // The GUID of the file whose document it is: what it's said of there, and only there
+#define PHYSICS_TILED "@tiled" // The GUID of the last file whose instance changed what Auto Tiling makes a 2D collider of
 #define PHYSICS_TWICE "@twice" // "1" where the object has two of a kind that isn't a shape: the first in the Inspector is read
 
 // A kind's name as a message says it: the package's class where the match's is one (PurrRigidbody, PurrHingeJoint)
@@ -248,7 +249,8 @@ static int physics_kind_named(const map_component *c)
 static bool physics_component(const map_component *c)
 {
     return physics_kind_named(c) >= 0 || c == &animator_component || c == &mesh_collider_component
-           || c == &chunk_viewer_component || c == &car_component || c == &agent_component || c == &obstacle_component || navmesh_place(c) >= 0; // (each baked like physics)
+           || c == &chunk_viewer_component || c == &car_component || c == &agent_component || c == &obstacle_component || c == &tilemap_component || c == &grid_component
+           || navmesh_place(c) >= 0; // (each baked like physics)
 }
 
 // A reference at `path` to an object kept in the file itself (`{fileID: N}`, no GUID: a mesh ProBuilder made, or one a
@@ -348,10 +350,14 @@ static void physics_read(struct expansion *x)
     }
 }
 
+static bool physics2d_tiles(const owned *o, const char *path);
+
 // A prefab instance's change of one of them, by its property path: an object's reference is kept as its GUID and ID; a
 // MeshCollider's mesh kept in the instance's own file (`file`), as that file's
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file)
 {
+    const char *was = get_flat(o, path);
+    if (physics2d_tiles(o, path) && !(was && strcmp(was, value) == 0)) set_flat(o, PHYSICS_TILED, file);
     char guid[33];
     const int64_t id = yaml_reference(reference, guid);
     if (!id && !guid[0]) {
@@ -2251,13 +2257,12 @@ static char *physics_project_source(const project *p)
                            "setting on (Project Settings > Physics)");
         }
         puts_(&t, "\nnamespace UnityEngine\n{\n    // Gravity and Bounce Threshold (ProjectSettings/DynamicsManager.asset), as the "
-                  "match starts: code that\n    // sets Physics.gravity goes over it\n"
+                  "match starts: code that\n    // sets Physics.gravity goes over it. And Linear and Angular Damping slow a body once a step, as in Unity\n"
                   "    event(EarlySpawned) ProjectPhysics(with Main, mut Box3D.Physics physics)\n    {\n        physics.gravity = ");
         put_vector(&t, "float3", 3, g);
         puts_(&t, ";\n        physics.bounceSpeed = ");
         number(&t, bounce);
-        puts_(&t, ";\n    }\n\n    // Linear and Angular Damping slow a body once a step in Unity\n"
-                  "    [Before(Box3D.PhysicsStages.Step)]\n    system ProjectDamping()\n    {\n        Box3D.DampOnce();\n    }\n}\n");
+        puts_(&t, ";\n        physics.dampOnce = true;\n    }\n}\n");
     }
     physics2d_settings(p, &t);
     return t.s;

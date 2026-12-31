@@ -29,6 +29,7 @@
 #include "PurrResult.h"
 #include "PurrSettings.h"
 #include "PurrStarts.h"
+#include "PurrTelemetry.h"
 #include "PurrWheel.h"
 #include "Serialization/MemoryReader.h"
 #include "Simulated.h"
@@ -41,9 +42,19 @@ namespace
 		return *FPurrModule::Native(Why); // A match runs, so it was loaded
 	}
 
-	void Hear(void*, purr_unreal_weight Weight, const char* Text, uint32_t Size)
+	void Hear(void*, purr_unreal_weight Weight, const char* Text, uint32_t Size, const char* File, uint32_t Number)
 	{
-		const FString Line = FString::ConstructFromPtrSize(reinterpret_cast<const UTF8CHAR*>(Text), int32(Size));
+		FString Line = FString::ConstructFromPtrSize(reinterpret_cast<const UTF8CHAR*>(Text), int32(Size));
+		if (Weight == PURR_UNREAL_ERROR && Number)
+		{
+			const FString Place = UTF8_TO_TCHAR(File);
+			if (FPurrModule::SayAt)
+			{
+				FPurrModule::SayAt(Line, Place, int32(Number));
+				return;
+			}
+			Line = FString::Printf(TEXT("%s:%u: %s"), *FPaths::GetCleanFilename(Place), Number, *Line);
+		}
 		switch (Weight)
 		{
 		case PURR_UNREAL_ERROR: UE_LOG(LogPurr, Error, TEXT("%s"), *Line); break;
@@ -548,7 +559,16 @@ void UPurrMatch::RegisterConsole()
 		{
 			if (!Match) return;
 			FString Request = Verb;
-			for (const FString& Arg : Args)
+			TArray<FString> Words = Args;
+			// Before 5.8 Unreal ends an argument at every space, one between quotes too, and leaves the quotes on
+			if (Args.ContainsByPredicate([](const FString& Arg) { return Arg.StartsWith(TEXT("\"")); }))
+			{
+				Words.Reset();
+				const FString Typed = FString::Join(Args, TEXT(" "));
+				const TCHAR* At = *Typed;
+				for (FString Word; FParse::Token(At, Word, false);) Words.Add(Word);
+			}
+			for (const FString& Arg : Words)
 			{
 				if (!Request.IsEmpty()) Request += TEXT(" ");
 				if (Arg.IsEmpty() || Arg.Contains(TEXT(" ")) || Arg.Contains(TEXT("\"")) || Arg.Contains(TEXT("\\")))
@@ -612,6 +632,7 @@ void UPurrMatch::Stop()
 	}
 	Match = nullptr;
 	bStepping = false;
+	bCounted = false;
 	Owed = 0;
 	Opening.Reset();
 	Authenticator = nullptr;
@@ -769,7 +790,7 @@ void UPurrMatch::AskByFlags()
 	{
 		return;
 	}
-	const bool bOn = GetState() != EPurrSessionState::Offline || StatusNow().start_held; // Play goes on with the last one's (Starting)
+	const bool bOn = GetState() != EPurrSessionState::Offline; // Play goes on with the last one's (Starting)
 	switch (Settings->HostingMode)
 	{
 	case EPurrHostingMode::SinglePlayer:
@@ -864,7 +885,7 @@ void UPurrMatch::FollowServer()
 	else if (Is == IPurrLocalServer::EState::Listens && Server == EServer::Joined)
 	{
 		Server = EServer::Watched;
-		if (GetState() == EPurrSessionState::Offline && !Early.IsSet() && !StatusNow().start_held) // Else the game's own code asked meanwhile
+		if (GetState() == EPurrSessionState::Offline && !Early.IsSet()) // Else the game's own code asked meanwhile
 		{
 			const UPurrSettings* Settings = GetDefault<UPurrSettings>();
 			Early = FAsked{ PURR_UNREAL_CONNECT, Settings->ServerAddress.TrimStartAndEnd(), Settings->ServerPort };
@@ -1189,10 +1210,22 @@ void UPurrMatch::HearSession(const purr_unreal_api& Api)
 		const FString Text = UTF8_TO_TCHAR(Told.text);
 		switch (Told.kind)
 		{
-		case PURR_UNREAL_CONNECTED: OnConnected.Broadcast(); break;
-		case PURR_UNREAL_DISCONNECTED: OnDisconnected.Broadcast(Reason, Text); break;
-		case PURR_UNREAL_ROOM: OnRoomChanged.Broadcast(Text); break;
-		case PURR_UNREAL_JOINED: OnPlayerJoined.Broadcast(FPlayerID{ int32(Told.number) }); break;
+		case PURR_UNREAL_CONNECTED:
+			CountMatch();
+			OnConnected.Broadcast();
+			break;
+		case PURR_UNREAL_DISCONNECTED:
+			bCounted &= Told.ok != 0; // An open was refused, and the match goes on with who is in it
+			OnDisconnected.Broadcast(Reason, Text);
+			break;
+		case PURR_UNREAL_ROOM:
+			CountMatch();
+			OnRoomChanged.Broadcast(Text);
+			break;
+		case PURR_UNREAL_JOINED:
+			CountMatch();
+			OnPlayerJoined.Broadcast(FPlayerID{ int32(Told.number) });
+			break;
 		case PURR_UNREAL_LEFT: OnPlayerLeft.Broadcast(FPlayerID{ int32(Told.number) }); break;
 		case PURR_UNREAL_HOST: OnHostChanged.Broadcast(Told.number != 0); break;
 		case PURR_UNREAL_ASKED:
@@ -1209,6 +1242,23 @@ void UPurrMatch::HearSession(const purr_unreal_api& Api)
 			Done.ExecuteIfBound(FPurrSessionResult{ Told.ok != 0, Reason, Text, UTF8_TO_TCHAR(Told.room) });
 			break;
 		}
+	}
+}
+
+// Tells the telemetry of a match once, from when it has a room or others in it
+void UPurrMatch::CountMatch()
+{
+	if (bCounted)
+	{
+		return;
+	}
+	const purr_unreal_status Now = StatusNow();
+	const int32 Players = GetPlayers().Num();
+	const FString Transport = FPurrTelemetry::TransportOf(int32(Now.consensus), Now.server != 0, Players, UTF8_TO_TCHAR(Now.room));
+	if (!Transport.IsEmpty())
+	{
+		bCounted = true;
+		FPurrTelemetry::Connection(Transport, Players);
 	}
 }
 
@@ -1817,6 +1867,10 @@ purr_unreal_status UPurrMatch::StatusNow() const
 	if (Match)
 	{
 		Native().status(Match, &Status);
+	}
+	if (Status.start_held && EPurrSessionState(Status.state) == EPurrSessionState::Offline)
+	{
+		Status.state = uint32(EPurrSessionState::Connecting); // As a start that isn't held is at once
 	}
 	return Status;
 }

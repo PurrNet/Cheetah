@@ -289,6 +289,8 @@ namespace PurrNet.Cheetah.CSharp
         // The bound before the field, or nothing
         static string ActionBound(ActionField field)
         {
+            if (field.Godot != null)
+                return GodotActionBound(field);
             if (field.Limit == null)
                 return "";
             return "[Clamp(-" + ActionMost(field) + ", " + ActionMost(field) + ")] ";

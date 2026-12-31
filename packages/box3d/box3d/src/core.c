@@ -52,19 +52,6 @@ float b3GetLengthUnitsPerMeter( void )
 	return b3_lengthUnitsPerMeter;
 }
 
-// Purr: read by each world's step, which may be on another thread
-static b3AtomicInt b3_dampOnce;
-
-void b3SetDampOnce( bool flag )
-{
-	b3AtomicStoreInt( &b3_dampOnce, flag );
-}
-
-bool b3GetDampOnce( void )
-{
-	return b3AtomicLoadInt( &b3_dampOnce ) != 0;
-}
-
 static float b3_stallThreshold = FLT_MAX;
 
 void b3SetStallThreshold( float seconds )

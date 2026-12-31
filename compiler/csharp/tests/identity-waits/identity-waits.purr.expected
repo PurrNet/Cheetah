@@ -1,0 +1,543 @@
+settings
+{
+    title = "Waits";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Alls
+{
+    int way;
+    int age;
+    List<int> said = [];
+    // StopAllCoroutines: how often `Outer` was stopped
+    int outerStops;
+    // StopAllCoroutines: how often `StopsAll` was stopped
+    int stopsAllStops;
+    // StopAllCoroutines: how often `Itself` was stopped
+    int itselfStops;
+    // StopAllCoroutines: how often `Two` was stopped
+    int twoStops;
+}
+
+[Tick]
+system Alls_OnTick(mut Alls alls)
+{
+    alls.age += 1;
+    if (alls.age != 1) return;
+    if (alls.way == 1) Alls_Outer();
+    if (alls.way == 2) Alls_Itself();
+}
+
+component Asker
+{
+    int age;
+    int readyAt;
+    int asked;
+    int wentOn;
+    bool ready;
+}
+
+[Tick]
+system Asker_OnTick(mut Asker asker)
+{
+    asker.age += 1;
+    asker.ready = asker.age == asker.readyAt;
+    if (asker.age == 2) Asker_Waits();
+}
+
+component Halts
+{
+    int way;
+    int age;
+    List<int> said = [];
+    Task outer;
+    Task held;
+}
+
+[Tick]
+system Halts_OnTick(mut Halts halts)
+{
+    halts.age += 1;
+    if (halts.age != 1) return;
+    if (halts.way == 1) halts.outer = Halts_Itself();
+    if (halts.way == 2) halts.outer = Halts_ItselfThenAnother();
+    if (halts.way == 3) halts.outer = Halts_Outer();
+    if (halts.way == 4) halts.outer = Halts_Outermost();
+    if (halts.way == 5) halts.outer = Halts_OuterStarted();
+    if (halts.way == 6) Halts_Holder();
+}
+
+component Names
+{
+    int way;
+    int age;
+    List<int> said = [];
+    // StopCoroutine by its name: how often `Itself` was stopped
+    int itselfStops;
+}
+
+[Tick]
+system Names_OnTick(mut Names names)
+{
+    names.age += 1;
+    if (names.age != 1) return;
+    if (names.way == 1) Names_Itself();
+    if (names.way == 2) Names_Outer();
+    if (names.way == 3 || names.way == 4) Names_EitherByName();
+    if (names.way == 4) Names_Either();
+}
+
+component Rounds
+{
+    int nulls;
+    int untils;
+    int whiles;
+    int seconds;
+    int reals;
+    int nothings;
+    int insides;
+    int ticks;
+    int started;
+    int startedTicks;
+    int overs;
+    int named;
+    int passed;
+    Task over;
+}
+
+event(Spawned) Rounds_OnSpawned(mut Rounds rounds)
+{
+    rounds.over = Rounds_Nothing();
+    Rounds_Nulls();
+    Rounds_Untils();
+    Rounds_Whiles();
+    Rounds_NoSeconds();
+    Rounds_NoRealSeconds();
+    Rounds_Nothings();
+    Rounds_Insides();
+    Rounds_Ticks();
+    Rounds_Started();
+    Rounds_StartedTicks();
+    Rounds_Overs();
+    Rounds_Named();
+    Rounds_Passed(1);
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    Spawn(Rounds);
+    Spawn(Asker { readyAt = 2 });
+    Spawn(Asker { readyAt = 5 });
+    for (int i = 1; i <= 6; i++) Spawn(Halts { way = i });
+    for (int i = 1; i <= 4; i++) Spawn(Names { way = i });
+    for (int i = 1; i <= 2; i++) Spawn(Alls { way = i });
+}
+
+[Coroutine]
+async void Alls_Outer() given (mut Alls alls)
+{
+    var stops = alls.outerStops;
+    Alls_Say(1);
+    if (alls.outerStops != stops) return;
+    await Alls_StopsAll();
+    if (alls.outerStops != stops) return;
+    Alls_Say(9);
+}
+
+[Coroutine]
+async void Alls_Itself() given (mut Alls alls)
+{
+    var stops = alls.itselfStops;
+    await Wait.Ticks(1);
+    if (alls.itselfStops != stops) return;
+    Alls_StopAllCoroutines(alls);
+    Alls_Say(2);
+    if (alls.itselfStops != stops) return;
+    await Alls_Two();
+    if (alls.itselfStops != stops) return;
+    Alls_Say(9);
+}
+
+async void Asker_Waits() given (mut Asker asker)
+{
+    if (Asker_Ask()) await Wait.Ticks(1);
+    else while (true)
+    {
+        await Wait.Ticks(1);
+        if (Asker_Ask()) break;
+    }
+    asker.wentOn = asker.age;
+}
+
+async void Halts_Itself() given (mut Halts halts)
+{
+    await Wait.Ticks(1);
+    Halts_Say(1);
+    halts.outer.Cancel();
+    Halts_Say(2);
+    await Wait.Ticks(1);
+    Halts_Say(9);
+}
+
+[Coroutine]
+async void Halts_ItselfThenAnother() given (mut Halts halts)
+{
+    await Wait.Ticks(1);
+    halts.outer.Cancel();
+    Halts_Say(2);
+    await Halts_Two();
+    Halts_Say(9);
+}
+
+[Coroutine]
+async void Halts_Outer() given (mut Halts halts)
+{
+    Halts_Say(1);
+    await Halts_StopsOuter();
+    Halts_Say(9);
+}
+
+[Coroutine]
+async void Halts_Outermost() given (mut Halts halts)
+{
+    Halts_Say(1);
+    await Halts_Middle();
+    Halts_Say(9);
+}
+
+[Coroutine]
+async void Halts_OuterStarted() given (mut Halts halts)
+{
+    Halts_Say(1);
+    {
+        Task started = Halts_StopsOuter();
+        await started;
+    }
+    Halts_Say(9);
+}
+
+[Coroutine]
+async void Halts_Holder() given (mut Halts halts)
+{
+    halts.held = Halts_StopsHeld();
+    await halts.held;
+    Halts_Say(9);
+}
+
+async void Names_Itself() given (mut Names names)
+{
+    var stops = names.itselfStops;
+    await Wait.Ticks(1);
+    if (names.itselfStops != stops) return;
+    names.itselfStops += 1;
+    Names_Say(1);
+    await Wait.Ticks(1);
+    if (names.itselfStops != stops) return;
+    Names_Say(9);
+}
+
+[Coroutine]
+async void Names_Outer() given (mut Names names, Entity self)
+{
+    Names_Say(1);
+    await Names_StopsOuter();
+    Names_Say(9);
+}
+
+[Coroutine]
+async void Names_Either() given (mut Names names, Entity self)
+{
+    Names_Say(1);
+    await Names_StopsEither();
+    Names_Say(4);
+}
+
+async void Rounds_Nothing() given (Rounds rounds)
+{
+    return;
+}
+
+async void Rounds_Nulls() given (mut Rounds rounds)
+{
+    while (true)
+    {
+        await Wait.Ticks(1);
+        rounds.nulls += 1;
+    }
+}
+
+async void Rounds_Untils() given (mut Rounds rounds)
+{
+    while (true)
+    {
+        if (rounds.nulls >= 0) await Wait.Ticks(1);
+        else while (true)
+        {
+            await Wait.Ticks(1);
+            if (rounds.nulls >= 0) break;
+        }
+        rounds.untils += 1;
+    }
+}
+
+async void Rounds_Whiles() given (mut Rounds rounds)
+{
+    while (true)
+    {
+        if (!(rounds.nulls < 0)) await Wait.Ticks(1);
+        else while (true)
+        {
+            await Wait.Ticks(1);
+            if (!(rounds.nulls < 0)) break;
+        }
+        rounds.whiles += 1;
+    }
+}
+
+async void Rounds_NoSeconds() given (mut Rounds rounds)
+{
+    while (true)
+    {
+        await Wait.Seconds(0);
+        rounds.seconds += 1;
+    }
+}
+
+async void Rounds_NoRealSeconds() given (mut Rounds rounds)
+{
+    while (true)
+    {
+        await Wait.UnscaledSeconds(0);
+        rounds.reals += 1;
+    }
+}
+
+[Coroutine]
+async void Rounds_Nothings() given (mut Rounds rounds)
+{
+    while (true)
+    {
+        await Rounds_Nothing();
+        rounds.nothings += 1;
+    }
+}
+
+[Coroutine]
+async void Rounds_Insides() given (mut Rounds rounds)
+{
+    while (true)
+    {
+        await Rounds_NothingInside();
+        rounds.insides += 1;
+    }
+}
+
+[Coroutine]
+async void Rounds_Ticks() given (mut Rounds rounds)
+{
+    while (true)
+    {
+        await Rounds_OneTick();
+        rounds.ticks += 1;
+    }
+}
+
+[Coroutine]
+async void Rounds_Started() given (mut Rounds rounds)
+{
+    while (true)
+    {
+        {
+            Task started2 = Rounds_Nothing();
+            await started2;
+        }
+        rounds.started += 1;
+    }
+}
+
+[Coroutine]
+async void Rounds_StartedTicks() given (mut Rounds rounds)
+{
+    while (true)
+    {
+        {
+            Task started2 = Rounds_OneTick();
+            await started2;
+        }
+        rounds.startedTicks += 1;
+    }
+}
+
+[Coroutine]
+async void Rounds_Overs() given (mut Rounds rounds)
+{
+    while (true)
+    {
+        await rounds.over;
+        rounds.overs += 1;
+    }
+}
+
+[Coroutine]
+async void Rounds_Named() given (mut Rounds rounds)
+{
+    while (true)
+    {
+        {
+            Task started2 = Rounds_Nothing();
+            await started2;
+        }
+        rounds.named += 1;
+    }
+}
+
+async void Rounds_Passed(int by) given (mut Rounds rounds)
+{
+    while (true)
+    {
+        if (by > 0)
+        {
+            if (by > 0) await Wait.Ticks(1);
+            else while (true)
+            {
+                await Wait.Ticks(1);
+                if (by > 0) break;
+            }
+        }
+        else
+        {
+            if (!(by > 0)) await Wait.Ticks(1);
+            else while (true)
+            {
+                await Wait.Ticks(1);
+                if (!(by > 0)) break;
+            }
+        }
+        rounds.passed += by;
+    }
+}
+
+void Alls_Say(int word) given (mut Alls alls)
+{
+    alls.said.Add(alls.age * 10 + word);
+}
+
+async void Alls_StopsAll() given (mut Alls alls)
+{
+    var stops = alls.stopsAllStops;
+    await Wait.Ticks(1);
+    if (alls.stopsAllStops != stops) return;
+    Alls_StopAllCoroutines(alls);
+    Alls_Say(2);
+    await Wait.Ticks(1);
+    if (alls.stopsAllStops != stops) return;
+    Alls_Say(3);
+}
+
+async void Alls_Two() given (mut Alls alls)
+{
+    var stops = alls.twoStops;
+    Alls_Say(7);
+    await Wait.Ticks(1);
+    if (alls.twoStops != stops) return;
+    Alls_Say(8);
+}
+
+bool Asker_Ask() given (mut Asker asker)
+{
+    asker.asked += 1;
+    return asker.ready;
+}
+
+void Halts_Say(int word) given (mut Halts halts)
+{
+    halts.said.Add(halts.age * 10 + word);
+}
+
+async void Halts_Two() given (mut Halts halts)
+{
+    Halts_Say(7);
+    await Wait.Ticks(1);
+    Halts_Say(8);
+}
+
+async void Halts_StopsOuter() given (mut Halts halts)
+{
+    await Wait.Ticks(1);
+    halts.outer.Cancel();
+    Halts_Say(2);
+    await Wait.Ticks(1);
+    Halts_Say(3);
+    await Wait.Ticks(1);
+    Halts_Say(4);
+}
+
+[Coroutine]
+async void Halts_Middle() given (mut Halts halts)
+{
+    await Halts_StopsOuter();
+    Halts_Say(5);
+    await Wait.Ticks(1);
+    Halts_Say(6);
+}
+
+async void Halts_StopsHeld() given (mut Halts halts)
+{
+    await Wait.Ticks(1);
+    halts.held.Cancel();
+    Halts_Say(2);
+    await Wait.Ticks(1);
+    Halts_Say(3);
+}
+
+void Names_Say(int word) given (mut Names names)
+{
+    names.said.Add(names.age * 10 + word);
+}
+
+async void Names_StopsOuter() given (mut Names names, Entity self)
+{
+    await Wait.Ticks(1);
+    Task.CancelAll(self, Names_Outer);
+    Names_Say(2);
+    await Wait.Ticks(1);
+    Names_Say(3);
+}
+
+async void Names_StopsEither() given (mut Names names, Entity self)
+{
+    await Wait.Ticks(1);
+    Task.CancelAll(self, Names_EitherByName);
+    Names_Say(2);
+    await Wait.Ticks(1);
+    Names_Say(3);
+}
+
+[Coroutine]
+async void Rounds_NothingInside() given (Rounds rounds)
+{
+    await Rounds_Nothing();
+}
+
+async void Rounds_OneTick() given (Rounds rounds)
+{
+    await Wait.Ticks(1);
+}
+
+// Unity's StopAllCoroutines(): a coroutine started before this, however it was, ends where it next goes on
+void Alls_StopAllCoroutines(mut Alls of)
+{
+    of.outerStops += 1;
+    of.stopsAllStops += 1;
+    of.itselfStops += 1;
+    of.twoStops += 1;
+}
+
+// `Either` started by its name (`StartCoroutine(nameof(Either))`): the tasks `StopCoroutine(nameof(Either))` ends
+async void Names_EitherByName()
+{
+    await Names_Either();
+}

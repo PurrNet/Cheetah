@@ -23,8 +23,9 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 	var joined := {}   # the paths of bodies a joint names, or with wheels
 	var above := {}    # the paths of nodes a simulated node is nested under
 	var linked := {}   # the paths of nodes in another's field, or with one in a field of theirs
-	var ties := {}     # the paths of nodes a joint goes with
+	var ties := {}     # the paths of nodes a joint goes with, or a body that stands in the world, with that body's own
 	var ours := _ours(lower, nodes)
+	var placed := {}   # path: the node there
 	for n: Dictionary in nodes:
 		if n.has("joint"):
 			joined[n.joint.a] = true
@@ -34,6 +35,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 			continue
 		if n.has("wheel"):
 			joined[n.wheel.car] = true
+		else:
+			placed[n.path] = n
 		if n.has("ray"):
 			joined[n.ray.parent] = true
 		if n.get("region", {}).get("on", "") != "":
@@ -50,6 +53,15 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 			for path: String in says.fields.call(n):
 				linked[n.path] = true
 				linked[path] = true
+			if lower.asks_owner:
+				linked[n.get("owner", "")] = true
+	for n: Dictionary in placed.values():
+		var over := PurrLowerCarried.leaves_with(placed, n)
+		if over != "":
+			ties[n.path] = true
+			ties[over] = true
+		elif n.get("leaves", false) and _has_heights(n):
+			ties[n.path] = true
 	# In a game that disables nodes, what each is under for that (PurrLowerOff): each it takes a line to say of has a name
 	var turned: Dictionary = PurrLowerOff.placed(nodes, false) if lower.turns else {}
 	for n: Dictionary in nodes:
@@ -65,6 +77,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 	var bodies := {}   # path: {name (its entity's variable), node}
 	var out := PackedStringArray()
 	var carried := []   # [the variable of a body that goes with the node above it, that node's path]
+	var loose := []    # [the variable of what stands in the world in the match, the path of the node it leaves with]
 	var by := {}       # path: the node there, for what is under it
 	for k in nodes.size():
 		var n: Dictionary = nodes[k]
@@ -91,11 +104,13 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		var goes: bool = has_body and n.get("carried", "") != ""
 		by[n.path] = n
 		# Its height maps, a body each, which go with this one where it goes anywhere
-		var takes: bool = (goes or n.has("moved") or has_body and turned.has(n.path) and linked.has(n.path)) and n.body.shapes.any(func(s: Dictionary) -> bool: return s.kind == "HeightField")
+		var takes: bool = (goes or n.has("moved") or has_body and turned.has(n.path) and linked.has(n.path)) and _has_heights(n)
+		var apart: bool = not takes and n.get("leaves", false) and _has_heights(n)   # ...or only leave with it
+		var with_it := carried if takes else loose
 		if not flat:
-			var heights: PackedStringArray = lower._height_fields(n, takes, "heights_%d" % k)
-			for i in heights.size() if takes else 0:
-				carried.append(["heights_%d_%d" % [k, i], n.path])
+			var heights: PackedStringArray = lower._height_fields(n, takes, "heights_%d" % k if takes or apart else "")
+			for i in heights.size() if takes or apart else 0:
+				with_it.append(["heights_%d_%d" % [k, i], n.path])
 			out.append_array(heights)
 		# A body a node is nested under has a Transform too, for it to be under, and one with a NavMesh, which is where that has
 		# it: where the body is after each step (Godot_FollowBody). So has one that goes with the node it's under itself (PurrLowerCarried), which says where
@@ -105,7 +120,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		if goes:
 			_goes(lower, n, parts)
 		lower.carried = lower.carried or goes or takes
-		_beside(lower, says, n, names, parts)
+		_beside(lower, says, n, names, parts, true)
 		var on_bone: bool = n.has("bone") and names.has(n.bone.animator)   # (above it in the scene, so spawned before)
 		var up: String = names.get(n.get("parent", ""), "")
 		var shown_by: String = says.node_of.call(n)
@@ -125,22 +140,24 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 			if has_body:
 				bodies[n.path] = {"name": name, "node": n}
 		var its := [_spawn(name, parts, n.path)]
-		for part: Array in beside:
+		for part: Array in beside.map(func(its: Array) -> Array: return PurrBuildTiles.of(its, name)):
 			its.append("Spawn(%s.Part { of = %s }, %s);" % ["Box2D" if flat else "Box3D", name, ", ".join(part + PurrLowerCarried.sized(lower, n, name))])
 		for shape: Dictionary in PurrLowerShape.made(lower, n, name, names, says.shape_of, name + "_shape_"):
 			its.append(_spawn(shape.name, shape.parts, shape.note))
 		var by_shapes := PurrLowerShape.moves_by(n, names)
 		if by_shapes != "":
 			its.append("%s.Add(%s);" % [name, by_shapes])
-		for field: Array in n.get("linked_fields", []) if takes else []:
-			carried.append([names[PurrLowerShape.path_of(n, field[0])], n.path])
+		for field: Array in n.get("linked_fields", []) if takes or apart else []:
+			with_it.append([names[PurrLowerShape.path_of(n, field[0])], n.path])
 		# One that nothing else needs, and that needs nothing else
 		_spawned(out, says, n, its, up == "" and not n.has("region") and not goes and not on_bone and not above.has(n.path) and not joined.has(n.path) and not linked.has(n.path) and not ties.has(n.path) and
-			not shaped and not n.get("body", {}).get("shapes", []).any(func(s: Dictionary) -> bool: return s.kind == "HeightField"))
+			not shaped and not _has_heights(n))
 		if not has_body and up != "":   # (a body is where it is in the world)
 			out.append("%s.SetParent(%s); // where it is, under %s" % [name, up, n.parent])
 		if goes:
 			carried.append([name, n.carried])
+		elif PurrLowerCarried.leaves_with(placed, n) != "":
+			loose.append([name, PurrLowerCarried.leaves_with(placed, n)])
 	for its: Array in carried:   # Once all are there: a C# game's scenery is spawned before what carries it
 		if names.has(its[1]):
 			out.append("%s.SetParent(%s); // it goes with %s" % [its[0], names[its[1]], its[1]])
@@ -154,13 +171,29 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		if not nodes[k].has("joint"):
 			continue
 		var over: String = names.get(_goes_with(nodes[k], ours), "")
+		var up := _above(nodes[k], ours)
+		var leaves: bool = placed.get(up, {}).get("leaves", false) and names.has(up)
 		for one: Dictionary in says.joint.call(nodes[k], bodies, "world_%d" % k):
 			var goes: bool = one.name == "" and over != ""
-			var name: String = "joint_%d" % k if goes else one.name
+			var name: String = "joint_%d" % k if one.name == "" and (goes or leaves) else one.name
 			out.append(_spawn(name, one.parts, one.note))
 			if goes:
 				out.append("%s.SetParent(%s, false); // it goes with the node it's under" % [name, over])
+			elif leaves:
+				loose.append([name, up])
+	var takes_along := {}
+	for its: Array in loose:   # (packages/godot/scenes.purr)
+		if names.has(its[1]):
+			if not takes_along.has(its[1]):
+				takes_along[its[1]] = true
+				out.append("%s.Add(Godot.TakesAlong { });" % names[its[1]])
+			out.append("%s.Add(Godot.GoesWith { node = %s }); // it leaves with %s" % [its[0], names[its[1]], its[1]])
 	return out
+
+
+# Whether a body has height maps, each a body of its own in the match
+static func _has_heights(n: Dictionary) -> bool:
+	return n.get("body", {}).get("shapes", []).any(func(s: Dictionary) -> bool: return s.kind == "HeightField")
 
 
 # The paths of all a joint may go with: none in a sharded match, where the joint would be on the server that has the node, and
@@ -176,11 +209,17 @@ static func _ours(lower: RefCounted, nodes: Array) -> Dictionary:
 # The node a joint goes with when code frees that, as in Godot: the nearest above it in the scene of those in `ours`. "" for
 # none, for the root of a scene code makes, which takes all along, and for a body it joins, without which it holds nothing
 static func _goes_with(j: Dictionary, ours: Dictionary) -> String:
+	var at := _above(j, ours)
+	return "" if at in [j.joint.a, j.joint.b] else at
+
+
+# The nearest node above a joint in the scene of those in `ours`, "" for none
+static func _above(j: Dictionary, ours: Dictionary) -> String:
 	var at: String = j.path
 	while at != ".":
 		at = at.get_base_dir() if at.contains("/") else "."
 		if ours.has(at):
-			return "" if at in [j.joint.a, j.joint.b] else at
+			return at
 	return ""
 
 
@@ -249,13 +288,14 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 		elif has_body and (_walked(lower, n) != "" or one.under.any(func(o: Dictionary) -> bool: return not o.loose)):
 			_stands(lower, one, n, scale)
 		_beside(lower, says, n, names, parts)
-		# What it goes with where it isn't under that in the match: the root, or in a game whose code gives nodes other
-		# parents the one it's under here
+		# What it goes with where it isn't under that in the match: the root, or in a game whose code frees that or gives
+		# nodes other parents the one it's under here
 		var holder := ""
 		if one.loose:
-			holder = names.get(n.get("parent", ""), ROOT) if lower.moves.gives else ROOT
+			var over: String = n.get("above", "")
+			holder = names.get(over, ROOT) if lower.moves.gives or by.get(over, {}).get("leaves", false) else ROOT
 			if holder != ROOT:
-				_holds(lower, there[n.parent])
+				_holds(lower, there[over])
 		var shown_by := _held_by(says.node_of.call(n), holder)
 		parts.append(shown_by)
 		if turned.has(n.path):
@@ -265,7 +305,7 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 			if its.under != "" and its.under != ("." if parent == "" and not has_body else parent) and names.has(its.under):
 				parts.append("Godot.ProcessUnder { above = %s }" % names[its.under])
 		if has_body:
-			var of: String = names[n.path] if lower.moves.gives and holder != ROOT else ROOT   # what its shapes past the first of a kind go with
+			var of: String = names[n.path] if one.loose and holder != ROOT else ROOT   # what its shapes past the first of a kind go with
 			if _more(lower, says, one, names, of) and of != ROOT:
 				_holds(lower, one)
 	var held := []   # what goes where the root is put after the spawn, its bodies and then its joints: [its name, its parts]
@@ -304,11 +344,13 @@ static func _at_scale(n: Dictionary, scale: Variant) -> Dictionary:
 
 
 # What a node has beside its place, its classes' components first
-static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: Dictionary, parts: Array) -> void:
+static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: Dictionary, parts: Array, placed := false) -> void:
 	parts.append_array(says.values.call(n))
 	for said: String in [_walked(lower, n), lower.navigation.agent(n)]:
 		if said != "":
 			parts.append(said)
+	parts.append_array(owner(lower, n, names, placed))
+	parts.append_array(lower.tiles.components(lower, n))
 	if n.has("spawner"):
 		parts.append(PurrLowerSpawner.component(lower, n.spawner))
 	if n.has("ray"):
@@ -324,6 +366,25 @@ static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: D
 		parts.append("Animator.Posed { animated = %s, above = %s, %s }" % [names[n.posed.animator], names[n.posed.above], n.posed.on])
 		if n.posed.kept != "":
 			parts.append("Animator.Kept { %s }" % n.posed.kept)
+
+
+## The root of the scene each node was placed in (Godot's `owner`), in a game that adds nodes to one or beside one: what has none
+## here is added at the top of its scene. `placed`: the scene is one the match changes to, not one that code makes
+static func owner(lower: RefCounted, n: Dictionary, names: Dictionary, placed := false) -> Array:
+	if not lower.asks_owner or n.get("class", "") == "" and n.get("components", []).is_empty():
+		return []
+	var its := PackedStringArray()
+	if names.has(n.get("owner", "")):
+		its.append("root = " + names[n.owner])
+	var parts: bool = n.get("owns", false) and not n.get("components", []).is_empty()
+	if parts:
+		its.append("parts = true")
+	if placed and lower.keeps_beside_owner:
+		if n.get("owner", "") == ".":
+			its.append("placed = true")
+		elif parts and n.path == ".":
+			its.append("partsPlaced = true")
+	return [] if its.is_empty() else ["Godot.SceneOwner { %s }" % ", ".join(its)]
 
 
 # The NavMesh of a node, "" for none
@@ -391,7 +452,7 @@ static func _more(lower: RefCounted, says: Dictionary, one: Dictionary, names: D
 	var had: int = one.under.size()
 	var beside: Array = lower._parts(n)
 	for i in beside.size():
-		one.under.append({"name": "more_%d" % i, "parts": ["%s.Part { of = %s }" % ["Box2D" if n.get("flat", false) else "Box3D", its]] + beside[i]
+		one.under.append({"name": "more_%d" % i, "parts": ["%s.Part { of = %s }" % ["Box2D" if n.get("flat", false) else "Box3D", its]] + PurrBuildTiles.of(beside[i], its)
 			+ PurrLowerCarried.sized(lower, n, its) + [_held_by(says.shape_of.call(""), of)], "note": n.path, "loose": true, "under": []})
 	for shape: Dictionary in PurrLowerShape.made(lower, n, its, names, func(path: String) -> String: return _held_by(says.shape_of.call(path), of), "shape_", within):
 		one.under.append(shape.merged({"loose": true, "under": []}))

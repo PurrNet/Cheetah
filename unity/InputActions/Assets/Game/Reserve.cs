@@ -2,7 +2,7 @@ using PurrNet.Cheetah;
 using UnityEngine;
 
 // One of the Reserve scene's, two of them inactive. No simulated code of this
-// project turns an object off, so an inactive one is in the match only where a field is set to it.
+// project turns an object off, so an inactive one is in the match only where a field is set to it or the code looks for it.
 public class Reserve : SimulatedIdentity
 {
     public Reserve next;    // Inactive

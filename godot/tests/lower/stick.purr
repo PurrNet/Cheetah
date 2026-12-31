@@ -11,10 +11,10 @@ component Stick
 }
 
 [Tick]
-system Stick__step(mut Stick stick, Devices devices)
+system Stick__step(mut Stick stick, GodotInput playerInput)
 {
-    stick.move = Godot.Vector(float2(Godot.Actions.move_right.Raw(devices) - Godot.Actions.move_left.Raw(devices), Godot.Actions.move_back.Raw(devices) - Godot.Actions.move_forward.Raw(devices)), 0.2);
-    stick.careful = Godot.Vector(float2(Godot.Actions.move_right.Raw(devices) - Godot.Actions.move_left.Raw(devices), Godot.Actions.move_back.Raw(devices) - Godot.Actions.move_forward.Raw(devices)), 0.35);
+    stick.move = Godot.Vector(playerInput.action0, 0.0);
+    stick.careful = Godot.Vector(playerInput.action1, 0.0);
 }
 
 event(EarlySpawned) FillMain(with Main)
@@ -31,42 +31,26 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
 
-// The project's InputMap action "move_left", as Godot's Input reads it
-namespace Godot.Actions.move_left
+// The player's input, made for what the code reads of the Input Map's actions.
+input GodotInput
 {
-    bool Held(Devices devices) { return devices.keyboard.a.pressed || devices.keyboard.leftArrow.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.x, 0.2); }
-    bool Down(Devices devices) { return devices.keyboard.a.down || devices.keyboard.leftArrow.down; }
-    bool Up(Devices devices) { return devices.keyboard.a.up || devices.keyboard.leftArrow.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.a.pressed || devices.keyboard.leftArrow.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.x, 0.2)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.a.pressed || devices.keyboard.leftArrow.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.x, 0.0, 1.0)); }
+    [Reads("Input.get_vector(\"move_left\", \"move_right\", \"move_forward\", \"move_back\")")] [Clamp(-1.0, 1.0)] float2 action0;
+    [Reads("Input.get_vector(\"move_left\", \"move_right\", \"move_forward\", \"move_back\", 0.35)")] [Clamp(-1.0, 1.0)] float2 action1;
+
+    Sample(GodotActions actions)
+    {
+        action0 = actions.action0;
+        action1 = actions.action1;
+    }
 }
 
-// The project's InputMap action "move_right", as Godot's Input reads it
-namespace Godot.Actions.move_right
+// The Input Map's actions the simulation's code reads, as Godot's Input has them on the player's machine each frame (the
+// runner asks it, godot.json's `actions`) and sent as the player's input. A [Gather] field keeps a press between two ticks
+// for the next one.
+local singleton GodotActions
 {
-    bool Held(Devices devices) { return devices.keyboard.d.pressed || devices.keyboard.rightArrow.pressed || Godot.AxisHeld(devices.gamepad.leftStick.x, 0.2); }
-    bool Down(Devices devices) { return devices.keyboard.d.down || devices.keyboard.rightArrow.down; }
-    bool Up(Devices devices) { return devices.keyboard.d.up || devices.keyboard.rightArrow.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.d.pressed || devices.keyboard.rightArrow.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.x, 0.2)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.d.pressed || devices.keyboard.rightArrow.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.x, 0.0, 1.0)); }
-}
-
-// The project's InputMap action "move_forward", as Godot's Input reads it
-namespace Godot.Actions.move_forward
-{
-    bool Held(Devices devices) { return devices.keyboard.w.pressed || devices.keyboard.upArrow.pressed || Godot.AxisHeld(devices.gamepad.leftStick.y, 0.2); }
-    bool Down(Devices devices) { return devices.keyboard.w.down || devices.keyboard.upArrow.down; }
-    bool Up(Devices devices) { return devices.keyboard.w.up || devices.keyboard.upArrow.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.w.pressed || devices.keyboard.upArrow.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.y, 0.2)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.w.pressed || devices.keyboard.upArrow.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.y, 0.0, 1.0)); }
-}
-
-// The project's InputMap action "move_back", as Godot's Input reads it
-namespace Godot.Actions.move_back
-{
-    bool Held(Devices devices) { return devices.keyboard.s.pressed || devices.keyboard.downArrow.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.y, 0.2); }
-    bool Down(Devices devices) { return devices.keyboard.s.down || devices.keyboard.downArrow.down; }
-    bool Up(Devices devices) { return devices.keyboard.s.up || devices.keyboard.downArrow.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.s.pressed || devices.keyboard.downArrow.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.y, 0.2)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.s.pressed || devices.keyboard.downArrow.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.y, 0.0, 1.0)); }
+    // Input.get_vector("move_left", "move_right", "move_forward", "move_back") (stick.gd line 13)
+    float2 action0;
+    // Input.get_vector("move_left", "move_right", "move_forward", "move_back", 0.35) (stick.gd line 14)
+    float2 action1;
 }

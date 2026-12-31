@@ -3,8 +3,8 @@
 // scene's own, though this machine loads that scene no more. For unity/tests/players.mjs --only kept, whose player opens
 // in an empty Menu scene and has the Attic, Loft and Office scenes (Identities.Editor.PlayerBuilds, -purr-menu
 // -purr-kept). Then the same of the Office's managers, which come out from under their parents as they keep themselves
-// (Steward.cs, Janitor.cs, Doorman.cs). KeptTests.cs and OfficeTests.cs ask more of the same in the editor, where the
-// copies are made another way.
+// (Steward.cs, Janitor.cs, Doorman.cs). And a scene's plain objects are gone before the next one's wake (Sign.cs).
+// KeptTests.cs and OfficeTests.cs ask more of the same in the editor, where the copies are made another way.
 //
 //   Identities.exe -purr-kept <file>    writes "ok", or "failed: ..." there, then quits: 0 where all of it was there
 
@@ -64,9 +64,14 @@ namespace Identities
             before.Find(one => one.number == Made).Take(FindAnyObjectByType<Lamplet>());
             foreach (var one in before) one.Keep();
             yield return new WaitForSeconds(0.5f);
+            Sign.Heard.Clear();
             Keeper().Go("Loft");
             yield return Until(() => In("Loft"), "the match to go on to the Loft");
             yield return AllThere("the player who stayed");
+            if (failed != null) yield break;
+            // (Sign.cs: LevelAgainTests.cs asks more of it in the editor, where the runner is told of the level another way)
+            var signs = string.Join(", ", Sign.Heard);
+            if (signs != "destroyed, awake, start") failed = "the Attic's objects weren't gone before the Loft's woke: " + signs;
             if (failed != null) yield break;
             foreach (var one in before)
             {

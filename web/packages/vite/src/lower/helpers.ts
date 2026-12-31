@@ -6,6 +6,7 @@
 import ts from "@typescript/typescript6";
 import { ownName, type Classes } from "./classes.js";
 import { runsAfter } from "./flow.js";
+import { begunBy, classOfField, partsOf, writtenOf } from "./making.js";
 import { Havings } from "./having.js";
 import { Names } from "./names.js";
 import { problemAt, type Problem, type SimMethod, type SimStruct } from "./model.js";
@@ -91,8 +92,8 @@ export class Helpers {
         this.having = new Havings(checker, classes, this, sources);
         for (const cls of classes.all) {
             for (const m of cls.methods) {
-                this.byNode.set(m.node, m);
-                this.byName.add(m.name);
+                if (!m.begins || m.begins.written) this.byNode.set(m.node, m);
+                if (!m.begins) this.byName.add(m.name);
                 if (m.kind === "helper" && cls.kind === "simulated") this.helpers.push(m);
             }
         }
@@ -108,7 +109,7 @@ export class Helpers {
     /** Whether the match's Purr has it: what simulated code runs, and what mixes the two, whose lowering says where. */
     lowered(m: SimMethod): boolean {
         const side = this.side(m);
-        return side === "mixed" ? !this.crosses(m) : side !== "page" && this.simulated.has(m);
+        return !!m.begins || (side === "mixed" ? !this.crosses(m) : side !== "page" && this.simulated.has(m));
     }
 
     /** Whether the page's bundle keeps it: one that changes nothing of the match, but for a worker's part, which is the game's program's. */
@@ -161,6 +162,7 @@ export class Helpers {
         const problems: Problem[] = [];
         const say = (named: readonly Named[], how: string) => {
             for (const n of named) {
+                if (n.to.begins) continue; // (new Enemy() says so itself as the page runs it)
                 if (n.to.kind !== "helper" || !this.family(n.to).some(m => this.side(m) === "match")) continue;
                 const m = this.family(n.to).find(m => this.side(m) === "match")!;
                 problems.push(problemAt("PTS0007", n.node, `${how} can't ${n.value ? "use" : "call"} ${n.to.name}: it ${this.changes(m)}, which only the match can. ` +
@@ -210,7 +212,7 @@ export class Helpers {
 
     /** One of the page's that calls or names the match's: its error is there, and not at its use of the page. */
     private crosses(m: SimMethod): boolean {
-        if (this.side(m) !== "mixed") return false;
+        if (this.side(m) !== "mixed" || m.begins) return false;
         const body = this.body(m);
         if (body.changes || !body.page) return false;
         const through = body.named.filter(n => this.family(n.to).some(x => this.match.has(x)));
@@ -220,7 +222,7 @@ export class Helpers {
     private classify(): void {
         for (const m of this.helpers) {
             const { page, plain } = this.body(m);
-            const changes = this.body(m).changes ?? plain.map(p => this.plainUse(p.to)).find(use => use);
+            const changes = m.begins ? { node: m.node, said: `makes ${m.owner.name}` } : this.body(m).changes ?? plain.map(p => this.plainUse(p.to)).find(use => use);
             if (changes) this.match.set(m, changes);
             if (page) this.page.set(m, page);
         }
@@ -255,7 +257,7 @@ export class Helpers {
         for (const cls of this.classes.all) {
             for (const m of cls.methods) {
                 if (m.kind === "helper" ? this.side(m) === "page" : isPage(m)) go(this.shown, this.body(m).named);
-                else if (m.kind !== "helper") {
+                else if (m.kind !== "helper" || m.begins) {
                     go(this.simulated, this.reached(this.body(m), this.plain));
                     if (m.kind === "worker") go(this.worked, this.body(m).named);
                     go(this.shown, this.body(m).shown);
@@ -283,22 +285,37 @@ export class Helpers {
     private family(m: SimMethod): readonly SimMethod[] {
         let found = this.families.get(m);
         if (!found) {
-            found = m.isStatic || m.kind !== "helper" ? [m]
+            found = m.isStatic || m.kind !== "helper" || m.begins ? [m]
                 : [m, ...this.tree.subtree(m.owner).flatMap(c => c === m.owner ? [] : c.methods.filter(x => x.name === m.name && !x.isStatic))];
             this.families.set(m, found);
         }
         return found;
     }
 
-    /** The declarations a call of `m` may run. */
+    /** The declarations a call of `m` may run: of a constructor its fields' starts too, and the one above it where it has none written. */
     bodiesOf(m: SimMethod): readonly ts.Node[] {
-        return this.family(m).map(x => x.node);
+        return this.family(m).flatMap(x => {
+            if (!x.begins) return [x.node];
+            const above = this.tree.calls(x).supers.filter(s => s.begins);
+            return [...x.begins.starts.flatMap(s => s.field.node.initializer ?? []), ...x.begins.written ? [x.begins.written] : above.flatMap(a => this.bodiesOf(a))];
+        });
     }
 
     private body(m: SimMethod): Body {
         let found = this.bodies.get(m);
-        if (!found) this.bodies.set(m, found = this.read(m.node));
+        if (!found) this.bodies.set(m, found = m.begins ? this.begun(m) : this.read(m.node));
         return found;
+    }
+
+    /** What a constructor does: its fields' starts, its body, and the constructor above it. */
+    private begun(m: SimMethod): Body {
+        const { written } = m.begins!, parts = partsOf(m).filter(part => part !== written?.body).map(part => this.read(part, part));
+        if (written) parts.push(this.read(written));
+        const above: Named[] = this.tree.calls(m).supers.flatMap(to => to.begins ? [{ node: m.node, to, value: false }] : []);
+        return {
+            changes: parts.find(p => p.changes)?.changes ?? null, page: parts.find(p => p.page)?.page ?? null,
+            named: [...parts.flatMap(p => p.named), ...written ? [] : above], shown: parts.flatMap(p => p.shown), plain: parts.flatMap(p => p.plain),
+        };
     }
 
     private readonly plainBodies = new Map<ts.Node, Body>();
@@ -495,13 +512,46 @@ export class Helpers {
         return this.changesOf(kept).find(c => !c.setsUp && (least > 0) === (c.deep > 0) && counts(c.at, c.deep) && (!path.length || this.changedIn(c.at, kept, path) > 0))?.at ?? null;
     }
 
+    /** What `is` finds in the code that making an object by the constructor `maker` runs, or null. */
+    asMade(maker: SimMethod, is: (n: ts.Node) => boolean): ts.Node | null {
+        const seen = new Set<ts.Node>(), next = [...this.bodiesOf(maker)];
+        const find = (n: ts.Node): ts.Node | undefined => is(n) ? n : ts.forEachChild(n, find);
+        for (let at = next.pop(); at; at = next.pop()) {
+            if (seen.has(at)) continue;
+            seen.add(at);
+            const found = find(at);
+            if (found) return found;
+            next.push(...this.calledBy(at));
+        }
+        return null;
+    }
+
+    /** Whether making a plain class's object by `made` does more than fill it: its constructor changes what it's handed, or something of the match. */
+    doesMore(made: ts.NewExpression): boolean {
+        const seen = new Set<ts.Node>(), next = [...this.plainCalled(made)];
+        const more = (n: ts.Node): boolean => {
+            let place: ts.Node | null = this.classes.changed(n, name => CHANGES.has(name));
+            if (place && ts.isIdentifier(place) && !ts.isCallExpression(n)) place = null; // i++: a variable of its own
+            while (place && (ts.isPropertyAccessExpression(place) || ts.isElementAccessExpression(place) || ts.isNonNullExpression(place) || ts.isParenthesizedExpression(place))) place = place.expression;
+            return !!place && place.kind !== ts.SyntaxKind.ThisKeyword && place.kind !== ts.SyntaxKind.SuperKeyword || !!ts.forEachChild(n, more);
+        };
+        for (let at = next.pop(); at; at = next.pop()) {
+            if (seen.has(at)) continue;
+            seen.add(at);
+            const own = this.byNode.get(at);
+            if ((own ? this.body(own) : this.plainBody(at)).changes || !own && more(at)) return true;
+            next.push(...this.calledBy(at));
+        }
+        return false;
+    }
+
     /** Whether `n` fills a field of its own object as that spawns, before any method of it could wait: `@on(Events.Spawned) fill() { this.items.push(1); }`. */
     private setsUp(n: ts.Node): boolean {
         let around: ts.Node = n;
         while (around.parent && !ts.isFunctionLike(around)) around = around.parent;
         const own = this.byNode.get(around);
-        if (!own || own.kind !== "on" || own.isStatic || own.owner.base) return false;
-        const first = own.owner.methods.find(m => !m.isStatic && (m.event === "EarlySpawned" || m.event === "Spawned"));
+        if (!own || own.kind !== "on" && !own.begins || own.isStatic || own.owner.base) return false;
+        const first = own.begins ? own : own.owner.methods.find(m => !m.isStatic && (m.event === "EarlySpawned" || m.event === "Spawned"));
         if (own !== first || !n.getText().startsWith("this.")) return false;
         const { plain, named } = this.body(own);
         let before = [...plain, ...named].every(c => c.node.pos > n.end);
@@ -525,7 +575,7 @@ export class Helpers {
         if (!kept) return found;
         const { plain, named } = this.read(root, root), called = (n: ts.Node) => ts.isCallExpression(n.parent.parent) && n.parent.parent.expression === n.parent ? n.parent.parent : n;
         for (const p of plain) if (this.reachesIn(p.to, kept, least, path)) found.push(called(p.node));
-        for (const n of named) if (n.to.kind === "helper" && !n.value && this.family(n.to).some(m => this.reachesIn(m.node, kept, least, path))) found.push(called(n.node));
+        for (const n of named) if (n.to.kind === "helper" && !n.value && this.bodiesOf(n.to).some(m => this.reachesIn(m, kept, least, path))) found.push(called(n.node));
         return found.sort((a, b) => a.pos - b.pos);
     }
 
@@ -536,7 +586,7 @@ export class Helpers {
         for (const n of this.changersIn(root)) if (ts.isAwaitExpression(n) ? waited : is(n)) found.push(n);
         const { plain, named } = this.read(root, root), called = (n: ts.Node) => ts.isCallExpression(n.parent.parent) && n.parent.parent.expression === n.parent ? n.parent.parent : n;
         for (const p of plain) if (this.runs(p.to, is)) found.push(called(p.node));
-        for (const n of named) if (n.to.kind === "helper" && !n.value && this.family(n.to).some(m => this.runs(m.node, is))) found.push(called(n.node));
+        for (const n of named) if (n.to.kind === "helper" && !n.value && this.bodiesOf(n.to).some(m => this.runs(m, is))) found.push(called(n.node));
         return found.sort((a, b) => a.pos - b.pos);
     }
 
@@ -729,7 +779,7 @@ export class Helpers {
         };
         direct(method);
         for (const p of plain) if (this.reachesOne(p.to, own)) changing.push(p.node);
-        for (const n of named) if (n.to.kind === "helper" && this.family(n.to).some(m => this.reachesOne(m.node, own))) changing.push(n.node);
+        for (const n of named) if (n.to.kind === "helper" && this.bodiesOf(n.to).some(m => this.reachesOne(m, own))) changing.push(n.node);
         return changing.some(n => {
             // From the statement it is in, or the whole of the loop that is in
             let from: ts.Node = n;
@@ -841,7 +891,7 @@ export class Helpers {
         const { plain, named } = this.plainBody(method);
         const called = (n: ts.Node) => ts.isCallExpression(n.parent.parent) && n.parent.parent.expression === n.parent ? n.parent.parent : n;
         for (const p of plain) if (this.replaces(p.to, own)) by.push(called(p.node));
-        for (const n of named) if (n.to.kind === "helper" && this.family(n.to).some(m => this.replaces(m.node, own))) by.push(called(n.node));
+        for (const n of named) if (n.to.kind === "helper" && this.bodiesOf(n.to).some(m => this.replaces(m, own))) by.push(called(n.node));
         for (const n of by.sort((a, b) => a.pos - b.pos)) {
             const use = runsAfter(n, method, uses);
             if (use) return { use, by: n };
@@ -923,8 +973,10 @@ export class Helpers {
     /** The game's own methods, or the constructor or the getter, that `call` may run: none for JavaScript's and the framework's. */
     callees(call: ts.CallExpression | ts.NewExpression | ts.PropertyAccessExpression): readonly ts.Node[] {
         if (ts.isPropertyAccessExpression(call)) return (this.checker.getSymbolAtLocation(call.name)?.flags ?? 0) & ts.SymbolFlags.Accessor ? this.plainCalled(call) : [];
-        const bodies = this.plainCalled(ts.isNewExpression(call) || call.expression.kind === ts.SyntaxKind.SuperKeyword ? call : call.expression);
+        const making = ts.isNewExpression(call) || call.expression.kind === ts.SyntaxKind.SuperKeyword;
+        const bodies = this.plainCalled(making ? call : call.expression);
         if (bodies.length) return bodies;
+        if (making) return begunBy(call, this.checker, this.classes).flatMap(m => writtenOf(m) ?? []);
         const named = ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression) ? this.named(call.expression.name) : undefined;
         return named ? this.bodiesOf(named) : [];
     }
@@ -971,7 +1023,7 @@ export class Helpers {
     private calledBy(method: ts.Node): ts.Node[] {
         const own = this.byNode.get(method);
         const { plain, named } = own ? this.body(own) : this.plainBody(method);
-        return [...plain.map(p => p.to), ...named.flatMap(n => n.to.kind === "helper" ? this.family(n.to).map(m => m.node) : [])];
+        return [...plain.map(p => p.to), ...named.flatMap(n => n.to.kind === "helper" ? this.bodiesOf(n.to) : [])];
     }
 
     private plainProblem(calls: readonly PlainCall[], how: string, problems: Problem[]): void {
@@ -1028,6 +1080,7 @@ export class Helpers {
     }
 
     private names(n: ts.Node, into: Named[]): void {
+        for (const to of begunBy(n, this.checker, this.classes)) into.push({ node: n, to, value: false });
         const at = ts.isPropertyAccessExpression(n) ? n.name
             : ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression) ? n.argumentExpression : undefined;
         if (!at || !this.byName.has(at.text)) return;
@@ -1082,11 +1135,13 @@ export class Helpers {
         if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression)) {
             const own = ownName(this.checker, this.checker.getSymbolAtLocation(n.expression));
             if (own === "Match" && MATCH_CLOCKS.has(n.name.text)) return { node: n, said: `reads Match.${n.name.text}` };
-            const root = n.expression.text;
-            if (this.classes.shared.namespaces.has(root) && this.classes.shared.name(this.checker, this.checker.getSymbolAtLocation(n.expression)) === root) {
-                return { node: n, said: `uses ${root}` };
-            }
         }
+        if (ts.isPropertyAccessExpression(n)) {
+            const { shared } = this.classes;
+            if (shared.helpers.has(shared.name(this.checker, this.checker.getSymbolAtLocation(n)))) return { node: n, said: `uses ${n.getText().replace(/\s+/g, "")}` };
+        }
+        const made = ts.isNewExpression(n) ? this.classes.classOf(this.checker.getSymbolAtLocation(n.expression)) : undefined;
+        if (made?.kind === "simulated") return { node: n, said: `makes a new ${made.name}` };
         if (!ts.isCallExpression(n) || !ts.isPropertyAccessExpression(n.expression)) return null;
         const name = n.expression.name.text, on = n.expression.expression;
         const plain = this.classes.plainMethod(n.expression.name); // this.brain.go(1): whether it changes the brain
@@ -1128,8 +1183,9 @@ export class Helpers {
             }
             if (!ts.isPropertyAccessExpression(at)) return null;
             const declared = this.checker.getSymbolAtLocation(at.name)?.declarations?.[0];
-            if (declared && ts.isPropertyDeclaration(declared)) {
-                const cls = ts.isClassDeclaration(declared.parent) ? this.classes.byNode.get(declared.parent) : undefined;
+            const of = classOfField(declared);
+            if (of) {
+                const cls = this.classes.byNode.get(of);
                 if (cls) return cls.kind === "simulated" && !cls.locals.includes(at.name.text) ? at.name.text : null;
             }
             // The framework's own: a pose, a body's velocity, Match.timeScale. A vector's or a mesh's is where the vector is
@@ -1237,8 +1293,7 @@ export class Helpers {
 
     /** "changes gold (Purse.ts:12)": where, for a use said at another's line. */
     private said(use: Use): string {
-        const file = use.node.getSourceFile();
-        return `${use.said} (${file.fileName.replace(/^.*[\\/]/, "")}:${lineOf(use.node)})`;
+        return `${use.said} (${placeOf(use.node)})`;
     }
 }
 
@@ -1279,6 +1334,11 @@ export function isConstant(classes: Classes, node: ts.Expression): boolean {
 function bare(node: ts.Expression): ts.Expression {
     while (ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node)) node = node.expression;
     return node;
+}
+
+/** Where `node` is, as a message says it: Purse.ts:12. */
+export function placeOf(node: ts.Node): string {
+    return `${node.getSourceFile().fileName.replace(/^.*[\\/]/, "")}:${lineOf(node)}`;
 }
 
 function lineOf(node: ts.Node): number {

@@ -15,6 +15,8 @@ component Player
     List<Entity> seen;
     List<Stats> rounds;
     string name;
+    int patches;
+    int struck;
     local int heard;
 }
 
@@ -23,3 +25,11 @@ component Shield { float left = 3; }
 bool Alive(Player p) { return p.health > 0; }
 void Harden(mut Player p, float by) { p.stats.armor += by; }
 int Heal(mut Player p, int by, Team side) { p.health += by; p.team = side; return p.health; }
+
+// What the match says to a fighter, and to everyone
+event Hit { int damage; Entity by; Stats worn; }
+event RoundOver { int number; List<int> scores; }
+
+// What a player's machine asks of it: of a fighter, and of the whole match
+command(int by, int more = 2) Mend(mut Player p, PlayerID sender) { p.patches += by * 10 + more; }
+command(int number, Stats said) Ring(PlayerID sender) { Send(RoundOver { number = number, scores = [number, int(said.armor)] }); }

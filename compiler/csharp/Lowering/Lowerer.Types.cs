@@ -85,6 +85,9 @@ namespace PurrNet.Cheetah.CSharp
                 return joint2D;
             if (TwinOf(named) != null || IsKeptBody(named))
                 return JointTypeName(named) ?? "Entity<" + ComponentName(named) + ">";
+            // A tile asset, and the values Unity's tilemaps are set with (Unity.Tilemaps)
+            if (TileTypeName(named) is string tiles)
+                return tiles;
             // A Unity Scene is one more than the asset number of the scene it names, 0 for none (Identity.Scenes)
             if (IsSceneValue(named))
                 return "int";

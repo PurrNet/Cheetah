@@ -43,7 +43,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 	_rays = {}
 	_navs = {}
 	_nodeless = false
-	var c := {"file": file, "name": "", "extends": "", "extends_path": "", "extends_line": 1, "line": 1,
+	var c := {"file": file, "name": "", "named": false, "extends": "", "extends_path": "", "extends_line": 1, "line": 1,
 		"fields": [], "statics": [], "funcs": [], "signals": [], "consts": [], "enums": [], "classes": [],
 		"bindings": [], "commands": [], "view_calls": [], "field_marks": [], "misplaced_bindings": _misplaced,
 		"has_ready": false, "ready_static": false, "ready_lines": [], "errors": errors}
@@ -78,6 +78,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 		elif _is(t, "class_name"):
 			_i += 1
 			c.name = _expect_ident().text
+			c.named = true
 			_abstract = false   # the class's own
 			c.line = t.line
 		elif _is(t, "extends"):
@@ -1324,15 +1325,19 @@ const RAY_FIELD := "godot_ray_"
 const RAY_MEMBERS := ["force_raycast_update", "is_colliding", "get_collision_point", "get_collision_normal", "get_collider",
 	"target_position", "exclude_parent", "collide_with_areas", "collide_with_bodies", "hit_from_inside", "hit_back_faces",
 	"add_exception", "remove_exception", "clear_exceptions", "get_collider_shape", "get_collision_face_index"]
-const NAV_TYPES := ["NavigationObstacle3D", "NavigationRegion3D", "Array[NavigationObstacle3D]", "Array[NavigationRegion3D]"]
-## ...and for an obstacle or a region of the ground
+const NAV_TYPES := ["NavigationObstacle3D", "NavigationRegion3D", "TileMapLayer", "Array[NavigationObstacle3D]", "Array[NavigationRegion3D]", "Array[TileMapLayer]"]
+## ...and for an obstacle or a region of the ground, or a TileMapLayer
 const NAV_FIELD := "godot_nav_"
 ## What only one of those has, of what an agent has not
 const NAV_MEMBERS := {"NavigationObstacle3D": ["affect_navigation_mesh", "carve_navigation_mesh", "vertices"],
-	"NavigationRegion3D": ["travel_cost", "enter_cost", "navigation_mesh", "bake_navigation_mesh", "use_edge_connections"]}
+	"NavigationRegion3D": ["travel_cost", "enter_cost", "navigation_mesh", "bake_navigation_mesh", "use_edge_connections"],
+	"TileMapLayer": ["set_cell", "erase_cell", "set_cells_terrain_connect", "set_cells_terrain_path", "get_cell_source_id", "get_cell_atlas_coords",
+		"get_cell_alternative_tile", "get_cell_tile_data", "is_cell_flipped_h", "is_cell_flipped_v", "is_cell_transposed", "get_used_cells",
+		"get_used_cells_by_id", "get_used_rect", "map_to_local", "local_to_map", "get_neighbor_cell", "get_surrounding_cells", "collision_enabled",
+		"tile_set", "get_pattern", "set_pattern", "tile_map_data", "get_coords_for_body_rid", "update_internals", "notify_runtime_tile_data_update", "fix_invalid_tiles"]}
 
 
-# A field that holds a car's wheel, a collision shape, a RayCast, an obstacle or a region, or several, by where their nodes are: `@onready var
+# A field that holds a car's wheel, a collision shape, a RayCast, an obstacle, a region or a TileMapLayer, or several, by where their nodes are: `@onready var
 # front_left: VehicleWheel3D = $FrontLeft`, `[$FrontLeft, $FrontRight]`, `%FrontLeft`, `get_node("FrontLeft")`, each with
 # `as VehicleWheel3D` or not; a PurrCar likewise. The paths go in the field's `wheels`, `cars`, `rays`, `navs` or `shapes`,
 # for the build to find in each scene (PurrLowerVehicle.link, PurrLowerRay.link, PurrLowerShape.link), and the line is read whole;
@@ -1408,7 +1413,7 @@ func _shape_here(at: int) -> Dictionary:
 	return {"k": "name", "id": _shapes[path].name, "line": t.line, "col": t.col}
 
 
-# Whether the node at `path`, read here, is an obstacle or a region of the ground, by what it's said to be, by what only that
+# Whether the node at `path`, read here, is an obstacle or a region of the ground, or a TileMapLayer, by what it's said to be, by what only that
 # has of what the script asks it, or by what it's named for (`$NavigationObstacle3D`, `$DoorObstacle`); "" for neither
 func _nav_type(path: String, member: String) -> String:
 	var said: String = _peek(1).text if _is(_peek(), "as") else ""
@@ -2018,6 +2023,15 @@ func _lambda(t: Dictionary) -> Dictionary:
 		var value := _expr()
 		if _i == end and errors.is_empty():
 			made["value"] = value
+		errors.clear()
+		_i = end
+	if params.is_empty() and not body_toks.is_empty() and errors.is_empty() and _is(_peek(), ")") and _is(_peek(1), ".") and _peek(2).get("text", "") == "call_deferred":
+		# `(func(): add_child(b)).call_deferred()`: the call it makes, for PurrLowerMade
+		var end := _i
+		_i = end - body_toks.size()
+		var does := _expr()
+		if _i == end and errors.is_empty():
+			made["does"] = does
 		errors.clear()
 		_i = end
 	if _peek().k == "newline" and not body_toks.is_empty() and errors.is_empty():   # The rest of a line a local is given

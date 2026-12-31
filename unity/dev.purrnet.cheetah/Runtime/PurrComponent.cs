@@ -45,6 +45,18 @@ namespace PurrNet.Cheetah.Unity
         internal bool Woken;         // Unity woke it, so it says when it is destroyed (Destroyed)
         internal PurrEntity Beside;  // The PurrEntity that keeps it among its GameObject's Purr components, once it does
 
+        // What plain C# subscribed to of what is sent to its entity (PurrEvents.Subscribe, in the API's assembly): null
+        // for nothing. It ends as this is destroyed
+        [NonSerialized] internal object Subscribed;
+        internal static Action<object> Unsubscribe;
+
+        // A command its entity takes, as the generated class has each (`target.Heal(20)`): to the running match, as
+        // PurrRunner.SendCommand
+        protected void PurrSend(string command, params object[] values)
+        {
+            PurrRunner.SendFrom(this, command, values);
+        }
+
         // What GameObjects say of each generated component, counted as Unity wakes, enables, disables and destroys
         // them: how many are enabled on active GameObjects, how many are disabled themselves (their own checkbox, not
         // their GameObject's), and whether one was ever enabled. A component is read once one was enabled, and from
@@ -123,6 +135,7 @@ namespace PurrNet.Cheetah.Unity
         protected virtual void OnDestroy()
         {
             Destroyed++;
+            if (Subscribed != null) Unsubscribe?.Invoke(this);
             if (!switchedOff) return;
             var counts = Mine();
             var read = counts.Read;
@@ -315,6 +328,18 @@ namespace PurrNet.Cheetah.Unity
             fixed (byte* to = &held[at])
             {
                 for (var i = 0; i < items.Count; i++) ((T*)to)[i] = items[i];
+            }
+            return new PurrList { handle = (uint)entryCount };
+        }
+
+        // ...of players, each by its place in the match
+        public PurrList Players(List<PlayerID> items)
+        {
+            if (items == null || items.Count == 0) return default;
+            var at = Entry(items.Count * sizeof(uint));
+            fixed (byte* to = &held[at])
+            {
+                for (var i = 0; i < items.Count; i++) ((uint*)to)[i] = PurrConvert.Place(items[i]);
             }
             return new PurrList { handle = (uint)entryCount };
         }

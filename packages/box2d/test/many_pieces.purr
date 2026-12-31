@@ -1,0 +1,132 @@
+using Box2D;
+
+// Colliders of many pieces (many_pieces_test.c): what slides over a row of edges, a floor that's dug and filled in under
+// crates, a lift whose floor is a part of many pieces, a body of its own that's two of them, and what each hears.
+scene Main { }
+
+component Crate { int index; }
+
+// What an entity with a Pieces or a crate heard: Touched and Parted, and of nobody
+component Heard
+{
+    int touched;
+    int parted;
+    int nobody;
+    int notMine; // Said to be of another part than the pieces' own entity
+}
+
+enum Orders
+{
+    None,
+    Dig, // the group `which` has no pieces,
+    Fill, // ...or has them again,
+    Same, // ...or is set to what it has
+    Slippery, // the floor's friction is `which` tenths
+    Off,
+    On,
+    Destroy, // the crate `which`
+    Remove, // the Pieces component is taken off the floor, and the floor stays
+    Raze, // the floor is destroyed
+    Gate, // the lift's floor is a sensor, and solid again
+    Turn, // the whole floor is Dynamic, and Static again
+    Strip, // the lift's floor has no pieces,
+    Lay, // ...or has them again
+    Renew, // the lift's Body is put back as new
+    Carry, // the lift's floor is the dumbbell's, and the lift's again
+}
+
+singleton Lab
+{
+    Orders order;
+    int which;
+    Entity floor; // Static, ten groups of four edges: x from 0 to 40, its top at 0
+    Entity slider; // ...and what slides over another such row, at y = 50
+    Entity row;
+    Entity lift; // Kinematic, and its floor a part
+    Entity deck;
+    Entity rider;
+    Entity dumbbell; // Dynamic, two boxes of one Pieces
+    List<Entity> crates; // One over the middle of each of the floor's groups
+    int found; // A bit a group: a ray down onto the floor there
+}
+
+PieceGroup Edges(int from, int count)
+{
+    mut var group = PieceGroup { };
+    for (int i = count - 1; i >= 0; i--)
+    {
+        float x = from + i;
+        group.AddEdge(float2(x + 2, 0), float2(x + 1, 0), float2(x, 0), float2(x - 1, 0));
+    }
+    return group;
+}
+
+PieceGroup Tile(float2 at, float2 size)
+{
+    mut var group = PieceGroup { };
+    group.AddPolygon([at, at + float2(size.x, 0), at + size, at + float2(0, size.y)]);
+    return group;
+}
+
+List<PieceGroup> DeckTiles() { return [Tile(float2(-2, -1), float2(2, 1)), Tile(float2(0, -1), float2(2, 1))]; }
+
+event(EarlySpawned) Setup(with Main, mut Lab lab)
+{
+    mut var floor = Pieces { friction = 0.4 };
+    for (int i = 0; i < 10; i++) SetPieces(floor, i, Edges(i * 4, 4));
+    lab.floor = Spawn(Body { type = BodyType.Static }, floor, Heard);
+    for (int i = 0; i < 10; i++) lab.crates.Add(Spawn(Body { position = float2(i * 4 + 2, 0.5) }, Box, Crate { index = i }, Heard));
+
+    mut var row = Pieces { friction = 0 };
+    for (int i = 0; i < 25; i++) SetPieces(row, i, Edges(i * 4, 4));
+    lab.row = Spawn(Body { type = BodyType.Static, position = float2(0, 50) }, row, Heard);
+    lab.slider = Spawn(Body { position = float2(2.5, 50.5), velocity = float2(6, 0) }, Box { friction = 0 }, Heard);
+
+    lab.lift = Spawn(Body { type = BodyType.Kinematic, position = float2(-20, 0), velocity = float2(0, 0.5) }, Heard);
+    lab.deck = Spawn(Part { of = lab.lift }, Pieces { friction = 0.5, groups = DeckTiles() }); // Written as a bake writes them
+    lab.rider = Spawn(Body { position = float2(-20, 0.5) }, Box, Heard);
+
+    lab.dumbbell = Spawn(Body { position = float2(-40, 2) }, Pieces { groups = [Tile(float2(-2, -0.5), float2(1, 1)), Tile(float2(1, -0.5), float2(1, 1))] }, Heard);
+    Spawn(Body { type = BodyType.Static, position = float2(-40, -0.5) }, Box { size = float2(10, 1) });
+}
+
+[Before(PhysicsStages.Step)]
+system Obey(mut Lab lab, mut World world)
+{
+    int which = lab.which;
+    if (lab.order == Orders.Dig) world.Edit<Pieces>(lab.floor, pieces) { SetPieces(pieces, which, PieceGroup { }); }
+    if (lab.order == Orders.Fill || lab.order == Orders.Same) world.Edit<Pieces>(lab.floor, pieces) { SetPieces(pieces, which, Edges(which * 4, 4)); }
+    if (lab.order == Orders.Slippery) world.Edit<Pieces>(lab.floor, pieces) { pieces.friction = which * 0.1; }
+    if (lab.order == Orders.Off || lab.order == Orders.On) world.Edit<Pieces>(lab.floor, pieces) { pieces.off = lab.order == Orders.Off; }
+    if (lab.order == Orders.Destroy) lab.crates[which].Destroy();
+    if (lab.order == Orders.Remove) lab.floor.Remove(Pieces);
+    if (lab.order == Orders.Raze) lab.floor.Destroy();
+    if (lab.order == Orders.Gate) world.Edit<Pieces>(lab.deck, pieces) { pieces.sensor = !pieces.sensor; }
+    if (lab.order == Orders.Turn) world.Edit<Body>(lab.floor, body) { body.type = body.type == BodyType.Static ? BodyType.Dynamic : BodyType.Static; }
+    if (lab.order == Orders.Strip) world.Edit<Pieces>(lab.deck, pieces) { for (int g = 0; g < 2; g++) SetPieces(pieces, g, PieceGroup { }); }
+    if (lab.order == Orders.Lay) world.Edit<Pieces>(lab.deck, pieces) { for (int g = 0; g < 2; g++) SetPieces(pieces, g, DeckTiles()[g]); }
+    if (lab.order == Orders.Renew) world.Edit<Body>(lab.lift, body) { body = Body { type = BodyType.Kinematic, position = body.position, velocity = body.velocity }; }
+    if (lab.order == Orders.Carry) world.Edit<Part>(lab.deck, part) { part.of = part.of == lab.lift ? lab.dumbbell : lab.lift; }
+    lab.order = Orders.None;
+}
+
+[After(PhysicsStages.Step)]
+system Look(mut Lab lab, Physics physics)
+{
+    lab.found = 0;
+    for (int i = 0; i < 10; i++)
+        if (physics.Raycast(float2(i * 4 + 0.5, 5), float2(i * 4 + 0.5, -5), out var hit) && hit.part == lab.floor) lab.found |= 1 << i;
+}
+
+event(Touched touched) Hear(mut Heard heard, Lab lab)
+{
+    heard.touched += 1;
+    if (this == lab.floor && touched.part != lab.floor || this == lab.lift && touched.part != lab.deck) heard.notMine += 1;
+}
+
+event(Parted parted) Unhear(mut Heard heard, Lab lab)
+{
+    heard.parted += 1;
+    if (parted.other == default) heard.nobody += 1;
+    if (this == lab.floor && parted.part != lab.floor || this == lab.lift && parted.part != lab.deck) heard.notMine += 1;
+}

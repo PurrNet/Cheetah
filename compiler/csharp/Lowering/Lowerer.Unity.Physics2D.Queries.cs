@@ -142,6 +142,8 @@ namespace PurrNet.Cheetah.CSharp
                 return filter;
             if (Material2DCreation(creation, type) is string material)
                 return material;
+            if (TileValueCreation(creation, type) is string tiles) // (Unity.Tilemaps)
+                return tiles;
             if (IsCollider2D(type))
                 return RefuseAt(creation, "PCS0533", $"`new {type.Name}()` isn't supported in simulated code. Add the collider to the object in the Inspector.");
             if (!IsRaycastHit2D(type))
@@ -160,7 +162,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsRaycastHit2D(type))
                 return Operand(e) + ".entity";
             if (IsCollider2D(type) && !(model.GetSymbolInfo(e).Symbol is ITypeSymbol))
-                return ColliderObject2D(Expression(e));
+                return ColliderObject2D(NamedByTest(e) ?? Expression(e));
             return Collision2DEntityText(e);
         }
 

@@ -20,7 +20,7 @@ void b2t_check(bool on, bool whenever);
 #define DT (1.0f / 50.0f)
 
 // The match after its ticks, on every platform and in every configuration
-#define CASTS_HASH UINT64_C(0x59df60b9e159c2dd)
+#define CASTS_HASH UINT64_C(0xe7b2f5f2901a4772)
 
 enum { TICKS = 3 };
 

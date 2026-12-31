@@ -348,6 +348,9 @@ void b2CreateContact( b2World* world, b2Shape* shapeA, b2Shape* shapeB )
 	// Contacts are created as non-touching. Later if they are found to be touching
 	// they will link islands and be moved into the constraint graph.
 	b2ContactSim* contactSim = b2Array_Emplace( set->contactSims );
+	// Purr: the fields that aren't set below are the first update's to set, and one between two bodies neither of
+	// which is awake is in an image before it has any
+	memset( contactSim, 0, sizeof( *contactSim ) );
 	contactSim->contactId = contactId;
 
 #if B2_ENABLE_VALIDATION

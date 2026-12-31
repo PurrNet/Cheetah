@@ -114,7 +114,8 @@ second `alive`, say):
 | `shown`, `hidden` | Signals: this machine starts or stops showing it ([Hiding state from players](visibility.md)) |
 | `joint_broke` | A signal of `SimulatedRigidBody3D`, `SimulatedAnimatableBody3D` and `SimulatedVehicleBody3D`: a joint on it broke ([Physics](physics.md#joints)) |
 
-A `SimulatedComponent` has `owner_id`, `is_owner`, `alive` and `entity` too.
+A `SimulatedComponent` has `owner_id`, `is_owner`, `alive` and `entity` too. As any node of Godot, it has the node it's on
+as its `get_parent()`, and `queue_free()` in it frees the component alone: that node stays.
 
 ## Every tick
 

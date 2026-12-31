@@ -20,6 +20,9 @@ func _initialize() -> void:
 	_their_own_way()
 	_under_a_body()
 	_freed()
+	_leaves()
+	_kept()
+	_made_leaves()
 	_grows()
 	_by_a_field()
 	_deep_under()
@@ -111,6 +114,61 @@ func _under_a_body() -> void:
 func _freed() -> void:
 	var s := _script("extends SimulatedIdentity" + TICKS + "\tqueue_free()\n")
 	_case("a wall under a node that's freed goes too", _lower(_root([_node(Node3D.new(), "Pivot", s, [_wall()])]), [s]), ["// it goes with Pivot"])
+
+
+# What stands in the world in the match leaves it with the node it's under in Godot, and with no other
+func _leaves() -> void:
+	var frees := _script("extends SimulatedIdentity" + TICKS + "\tqueue_free()\n")
+	var ball := func(name: String) -> Node: return _node(RigidBody3D.new(), name, {}, [_shape("Shape", SphereShape3D.new())])
+	var goes := _script(MOVES)
+	var pin := func() -> Node:
+		var joint := PinJoint3D.new()
+		joint.name = "Pin"
+		joint.node_a = NodePath("..")
+		return joint
+	_case("a body, one under that and its joint leave with a node that's freed, and none with one that only moves", _lower(_root([
+		_node(Node3D.new(), "Pivot", frees, [_node(ball.call("Ball"), "Ball", {}, [ball.call("Egg"), pin.call()])]),
+		_node(Node3D.new(), "Lift", goes, [ball.call("Load")])]), [frees, goes]), [
+		"node_0.Add(Godot.TakesAlong { });\n", ".Add(Godot.GoesWith { node = node_0 }); // it leaves with Pivot\n", "// it leaves with Pivot/Ball\n",
+		"    joint_3.Add(Godot.GoesWith { node = body_1 });", "    world_3.Add(Godot.GoesWith { node = body_1 });"], [], ["it leaves with Lift"])
+	var others := _script("extends SimulatedIdentity\n\n@export var post: Node3D" + TICKS + "\tpost.queue_free()\n")
+	var root := _root([_node(Node3D.new(), "Post", {}, [ball.call("Ball")]), _node(Node3D.new(), "Lever", others, [])])
+	root.get_node("Lever").set("post", root.get_node("Post"))
+	_case("...with one another's code frees", _lower(root, [others]), ["// it leaves with Post\n"])
+	var flat := _script("extends SimulatedIdentity2D" + TICKS + "\tqueue_free()\n")
+	_case("...in 2D", _lower(_root([_node(Node2D.new(), "Pivot", flat, [
+		_node(RigidBody2D.new(), "Ball", {}, [_shape2d("Shape", CircleShape2D.new())])])], true), [flat]), ["// it leaves with Pivot\n"])
+	var heights := HeightMapShape3D.new()
+	heights.map_width = 3
+	heights.map_depth = 3
+	root = _root([_node(StaticBody3D.new(), "Post", {}, [_shape("Top", heights)]), _node(Node3D.new(), "Lever", others, [])])
+	root.get_node("Lever").set("post", root.get_node("Post"))
+	_case("a height map leaves with its body", _lower(root, [others]),
+		["var heights_0_0 = Spawn(", "heights_0_0.Add(Godot.GoesWith { node = node_0 }); // it leaves with Post\n"], [], ["GodotCarried"])
+
+
+# ...and is kept with it when the scene changes
+func _kept() -> void:
+	var s := _script("extends SimulatedIdentity\n\n@export var next: PackedScene\n")
+	var path := "res://tests/case_next%d.tscn" % cases
+	_saved(_node(Node3D.new(), "Next", {}, [_wall()]), path)
+	var keeper := _node(Node3D.new(), "Keeper", s, [_node(RigidBody3D.new(), "Ball", {}, [_shape("Shape", SphereShape3D.new())])])
+	keeper.set("next", load(path))
+	s.text += TICKS + "\treparent(get_tree().root)\n\tget_tree().change_scene_to_packed(next)\n"
+	_case("a body under a node that's kept when the scene changes is kept too", _lower(_root([keeper]), [s]),
+		["Godot.KeepParts(this);", "// it leaves with Keeper\n"])
+
+
+# ...in a scene that code makes, with the node there that it's under
+func _made_leaves() -> void:
+	var rig := _script("class_name CaseFreeRig\nextends SimulatedIdentity\n")
+	var arm := _script("extends SimulatedIdentity" + TICKS + "\tqueue_free()\n")
+	var ball := func() -> Node: return _node(RigidBody3D.new(), "Ball", {}, [_shape("Shape", SphereShape3D.new()), _shape("Other", SphereShape3D.new())])
+	var path := "res://tests/case_free_rig.tscn"
+	_saved(_node(Node3D.new(), "CaseFreeRig", rig, [_node(Node3D.new(), "Arm", arm, [ball.call()])]), path)
+	var by := _makes("CaseFreeRig", [path])
+	_case("a body in a scene code makes leaves with the node there that it's under", _lower(_root([by[0]]), [rig, arm, by[1]]), [
+		"Godot.SceneHolds;", "holder = part_0 };", "holder = part_1 };", "event(Destroyed) Godot_HeldGo("])
 
 
 func _grows() -> void:

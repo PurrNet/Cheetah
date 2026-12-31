@@ -127,6 +127,7 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "set-input/Aimer.h"
 #include "shared/Fighter.h"
+#include "shared-heard/Boxer.h"
 #include "shared-parts/Duelist.h"
 #include "hero/Hero.h"
 
@@ -4259,6 +4260,116 @@ static void CheckSharedParts(UPurrMatch* Match, UWorld* World)
 	}
 }
 
+// What a .purr file's events say (shared-heard/Ring.purr and Loose.purr), in the match and on this machine, and its commands
+// sent from C++ and from Blueprints, by a button and by the match itself
+static void CheckSharedHeard(UPurrMatch* Match, UWorld* World)
+{
+	const FEdGraphPinType Int = FDrawing::Type(S::PC_Int);
+	FFlowDrawing Corner(TEXT("BP_Corner"), ASimulatedActor::StaticClass());
+	USimpleConstructionScript* Made = Corner.Blueprint->SimpleConstructionScript;
+	Made->AddNode(Made->CreateNode(URingPlayer::StaticClass(), TEXT("Player")));
+	Made->AddNode(Made->CreateNode(UCymbal::StaticClass(), TEXT("Cymbal")));
+	for (const TCHAR* Name : { TEXT("Ticks"), TEXT("Pain"), TEXT("Seen"), TEXT("Rounds"), TEXT("Loud") })
+	{
+		Corner.Variable(Name, Int);
+	}
+	for (const TCHAR* Name : { TEXT("Seen"), TEXT("Rounds"), TEXT("Loud") }) // What this machine alone hears
+	{
+		Corner.Blueprint->NewVariables[FBlueprintEditorUtils::FindNewVariableIndex(Corner.Blueprint, Name)].PropertyFlags |= CPF_Transient;
+	}
+	Corner.Compile();
+	auto Asks = [&Corner](UClass* Of, const TCHAR* Command, const TCHAR* To)
+	{
+		UEdGraphNode* Node = Corner.Do(Corner.Call(Of, Command));
+		if (To)
+		{
+			Corner.Wire(Corner.Get(To), To, Node, TEXT("self"));
+		}
+		return Node;
+	};
+	// Simulated Tick: Ticks + 1, and in the third a Strike of 1
+	Corner.From(Corner.Event(TEXT("SimulatedTick")));
+	Corner.Grow(TEXT("Ticks"));
+	Corner.When(TEXT("Ticks"), 3);
+	FDrawing::Say(Asks(URingPlayer::StaticClass(), TEXT("Strike"), TEXT("Player")), TEXT("damage"), TEXT("1"));
+	// What it hears: Pain in the match, and Seen, Rounds and Loud on this machine
+	auto Hear = [&Corner](UScriptStruct* Event, bool bLocal, const TCHAR* Field, const TCHAR* Into)
+	{
+		UEdGraphNode* Node = Corner.Add<UK2Node_MatchEvent>([=](UK2Node_MatchEvent* Is) { Is->Event = Event; Is->bLocal = bLocal; });
+		GetDefault<S>()->SplitPin(FDrawing::Pin(Node, TEXT("Event"), EGPD_Output));
+		UEdGraphNode* Sum = Corner.Call(UKismetMathLibrary::StaticClass(), TEXT("Add_IntInt"));
+		Corner.Wire(Corner.Get(Into), Into, Sum, TEXT("A"));
+		Corner.Wire(Node, Field, Sum, TEXT("B"));
+		Corner.From(Node);
+		Corner.Wire(Sum, TEXT("ReturnValue"), Corner.Do(Corner.Set(Into)), Into);
+		return Node;
+	};
+	Hear(FRingHit::StaticStruct(), false, TEXT("Event_damage"), TEXT("Pain"));
+	UEdGraphNode* Hits = Hear(FRingHit::StaticStruct(), true, TEXT("Event_damage"), TEXT("Seen"));
+	Hear(FRingRoundOver::StaticStruct(), true, TEXT("Event_number"), TEXT("Rounds"));
+	Hear(FBang::StaticStruct(), true, TEXT("Event_loud"), TEXT("Loud"));
+	Check(Hits->GetNodeTitle(ENodeTitleType::ListView).ToString() == TEXT("On Ring Hit (Local)"), TEXT("a Blueprint has a .purr file's event by the namespace and the name it has there"));
+	// Press, of Unreal's
+	Corner.Custom(TEXT("Press"));
+	FDrawing::Say(Asks(URingPlayer::StaticClass(), TEXT("Strike"), TEXT("Player")), TEXT("damage"), TEXT("4"));
+	UEdGraphNode* Mark = Asks(URingPlayer::StaticClass(), TEXT("Mark"), TEXT("Player"));
+	UEdGraphNode* More = Corner.Add<UK2Node_MakeArray>([](UK2Node_MakeArray*) {});
+	Corner.Wire(More, TEXT("Array"), Mark, TEXT("more"));
+	FDrawing::Say(More, TEXT("[0]"), TEXT("6"));
+	FDrawing::Say(Mark, TEXT("by"), TEXT("20"));
+	FDrawing::Say(Asks(UCymbal::StaticClass(), TEXT("Strike"), TEXT("Cymbal")), TEXT("InSpeed"), TEXT("2.5"));
+	Asks(URingFunctions::StaticClass(), TEXT("Restart"), nullptr);
+	Asks(URingPlayer::StaticClass(), TEXT("K2_Paint"), TEXT("Player"));
+	UClass* CornerClass = Corner.Compile();
+
+	ABoxer* Ann = World->SpawnActor<ABoxer>();
+	ABoxer* Bob = World->SpawnActor<ABoxer>();
+	Ann->bMine = true;
+	AActor* Drawn = World->SpawnActor<AActor>(CornerClass);
+	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a level that hears a .purr file's events and sends its commands builds"));
+	auto Frames = [Match](int32 Count) { for (int32 i = 0; i < Count; i++) Match->Advance(1.0f / 60.0f); };
+	auto Said = [](const TCHAR* Who, const ABoxer* Is)
+	{
+		UE_LOG(LogTemp, Display, TEXT("PURR_TEST      %s: %d left, %d marks, sore %d, round %d; %d flashes of %d, %d banners of %d, %d rings, by %d"), Who, Is->Player->health, Is->Player->marks, Is->Sore, Is->Rounds, Is->Flashes, Is->Pain,
+			Is->Banners, Is->Shown, Is->Rings, Is->By.Number);
+	};
+	auto Of = [Drawn](const TCHAR* Name) { return Read<int32>(Drawn, Name); };
+	const URingPlayer* Theirs = Drawn->FindComponentByClass<URingPlayer>();
+	auto Tell = [&]()
+	{
+		Said(TEXT("Ann"), Ann);
+		Said(TEXT("Bob"), Bob);
+		UE_LOG(LogTemp, Display, TEXT("PURR_TEST      the graph: %d left, %d marks, pain %d, seen %d, rounds %d, loud %d"), Theirs->health, Theirs->marks, Of(TEXT("Pain")), Of(TEXT("Seen")), Of(TEXT("Rounds")), Of(TEXT("Loud")));
+	};
+	Frames(30);
+	Tell();
+	Check(Ann->Player->health == 100 && Ann->Player->marks == 10 && Ann->Rounds == 1 && Ann->Sore == 222 && Ann->Cymbal->speed == 7.5f, TEXT("simulated C++ calls its commands and sends and hears its events"));
+	Check(Ann->Flashes == 2 && Ann->Pain == 18 && Ann->Rings == 1 && !Bob->Flashes && !Bob->Rings && !Bob->Sore, TEXT("ON(RingHit, Local) runs on the Actor it's said to alone"));
+	Check(Ann->Banners == 2 && Ann->Shown == 1 && Bob->Banners == 2 && Bob->Rounds == 1, TEXT("ON(RingRoundOver, Local, Verified) hears what's said to all"));
+	Check(Theirs->health == 99 && Of(TEXT("Pain")) == 1 && Of(TEXT("Seen")) == 1 && Of(TEXT("Rounds")) == 10, TEXT("a simulated graph calls one by its node, and graphs hear them in the match and on this machine"));
+	Ann->Potion();
+	Bob->Potion();
+	Check(Ann->Player->health == 100, TEXT("Player->Heal(20) changes nothing where it's called"));
+	Frames(20);
+	Check(Ann->Player->health == 121 && Bob->Player->health == 100, TEXT("the match heals who sent it, by Player->Heal(20) and SendCommand<&URingPlayer::Heal>(1), and with ownership drops who isn't its owner"));
+	Ann->Report(Bob);
+	Ann->Again();
+	Drawn->ProcessEvent(Drawn->FindFunctionChecked(TEXT("Press")), nullptr);
+	Frames(20);
+	Tell();
+	Check(Ann->Player->health == 111 && Ann->Player->marks == 47 && Ann->By != FPlayerID() && Ann->By == Ann->OwnerId, TEXT("each kind of value gets there, a player and an Actor among them"));
+	Check(Bob->Rounds == 3 && Bob->Banners == 4, TEXT("Ring::Restart() and a graph's Restart are the whole match's"));
+	Check(Theirs->health == 95 && Theirs->marks == 23 && Drawn->FindComponentByClass<UCymbal>()->speed == 2.5f && Of(TEXT("Seen")) == 5 && Of(TEXT("Loud")) == 2, TEXT("and a Blueprint's button sends them by their nodes"));
+	Match->Stop();
+	Ann->Again();
+	AActor* Loose = World->SpawnActor<AActor>();
+	NewObject<URingPlayer>(Loose, TEXT("Astray"))->Heal(1);
+	for (AActor* One : { static_cast<AActor*>(Ann), static_cast<AActor*>(Bob), Drawn, Loose })
+	{
+		One->Destroy();
+	}
+}
+
 // The checks above, each of which leaves the level as it was, or those Only names (-Only=Cameras,Rewind) while one is being written
 static void CheckMath(UPurrMatch* Match, UWorld* World)
 {
@@ -4414,6 +4525,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Selects"), [&] { CheckSelects(Match, World); } },
 		{ TEXT("Locals"), [&] { CheckLocals(Match, World); } },
 		{ TEXT("Outputs"), [&] { CheckOutputs(Match, World); } },
+		{ TEXT("References"), [&] { CheckReferences(Match, World); } },
 		{ TEXT("ViewCalls"), [&] { CheckViewCalls(Match, World); } },
 		{ TEXT("NativeEvents"), [&] { CheckNativeEvents(Match, World); } },
 		{ TEXT("Parts"), [&] { CheckParts(Match, World); } },
@@ -4427,6 +4539,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Columns"), [&] { CheckColumns(Match, World); } },
 		{ TEXT("Shared"), [&] { CheckShared(Match, World); } },
 		{ TEXT("SharedParts"), [&] { CheckSharedParts(Match, World); } },
+		{ TEXT("SharedHeard"), [&] { CheckSharedHeard(Match, World); } },
 		{ TEXT("Tags"), [&] { CheckTags(Match, World); } },
 		{ TEXT("Interfaces"), [&] { CheckInterfaces(Match, World); CheckAnswers(Match, World); } },
 		{ TEXT("Spawner"), [&] { CheckSpawner(Match, World); } },
@@ -4439,6 +4552,9 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Animators"), [&] { CheckAnimators(Match, World); } },
 		{ TEXT("Timers"), [&] { CheckTimers(Match, World); } },
 		{ TEXT("Macros"), [&] { CheckMacros(Match, World); } },
+		{ TEXT("Searches"), [&] { CheckSearches(Match, World); } },
+		{ TEXT("Endless"), [&] { CheckEndless(Match, World); } },
+		{ TEXT("OldSave"), [&] { CheckOldSave(Match, World); } },
 		{ TEXT("Assets"), [&] { CheckAssets(Match, World); } },
 		{ TEXT("Tables"), [&] { CheckTables(Match, World); } },
 		{ TEXT("Curves"), [&] { CheckCurves(Match, World); } },
@@ -4449,6 +4565,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("PlainGraphs"), [&] { CheckPlainGraphs(World); } },
 		{ TEXT("Packages"), [&] { if (!Only.IsEmpty()) CheckPackages(); } }, // Else it was checked before the level began
 		{ TEXT("LeftOut"), [&] { CheckLeftOut(); } },
+		{ TEXT("Telemetry"), [&] { CheckTelemetry(); } },
 		{ TEXT("NextLevels"), [&] { CheckNextLevels(Match, World); } },
 		{ TEXT("StartAgain"), [&] { CheckStartAgain(Match, World); } },
 		{ TEXT("Shortcuts"), [&] { CheckShortcuts(Match, World); } },

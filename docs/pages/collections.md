@@ -158,6 +158,21 @@ public:
 };
 ```
 
+:::godot-csharp
+## Reading a collection from a HUD
+
+A HUD, a `[View]` method or any other plain C# reads the match's lists, arrays, dictionaries and sets as they are now.
+These don't reach it yet: it only gets what the field started with, and the build warns (`PCS0601`).
+
+| Field | What to write instead |
+|---|---|
+| `Queue<T>`, `Stack<T>` | a `List<T>` |
+| `T[,]`, `T[,,]` | a flat `T[]` |
+| a class of your own, or a collection of one | a `struct`, or simulated fields for what the HUD shows |
+
+In simulated code they all work.
+:::
+
 :::unity
 ## Reading a collection from a HUD
 
@@ -496,6 +511,10 @@ array signature, so `todo.pop()` on an `i32[]` can have type `i32 | undefined` (
 Write `const at: i32 = todo.pop()!;` in simulated code. The `!` only affects type checking. If zero is a valid
 item and you need to distinguish an empty list, check `todo.length` before popping. In ordinary JavaScript an
 empty array's `pop()` returns `undefined`.
+
+An item that isn't there is `undefined` where you ask for it, compare it or show it, as in JavaScript:
+`this.items[i] === undefined`, `this.items[i] ?? 0`, `` `${this.items[i]}` ``. Kept in a field or worked with, it is the
+type's zero.
 
 `charAt` past the end of a text gives `""`.
 

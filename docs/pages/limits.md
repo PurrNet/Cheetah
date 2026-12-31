@@ -58,6 +58,13 @@ refused before Play, at its line, with what to write. This page is for what you 
   [obstacles](navigation.md#doors-and-crates).
 - **The match can slow down and pause, and can't run faster** than real time.
 
+## Code that never ends
+
+In the editor and in development builds, a loop that goes on for 10 seconds, or a function that keeps calling itself, ends
+the match with an error that says where it is. So does an endless chain of events. Change what the loop waits for and
+play again: nothing has to be restarted. A release build doesn't look for this, so it stays stuck there. Work that really
+takes that long goes over several ticks.
+
 :::unity
 ## In Unity
 
@@ -65,8 +72,8 @@ refused before Play, at its line, with what to write. This page is for what you 
   the package's components, such as `PurrNavMeshAgent`, `PurrRigidbody` and its joints.
 - A `NavMeshObstacle` on a `Rigidbody` of Unity's own isn't in the match. Use a `PurrRigidbody` there.
 - A terrain's trees have no colliders in the match. Put colliders on objects of their own.
-- Tiles changed by code while the game runs don't change a tilemap's colliders in the match. Make each tile that can
-  break or appear a prefab with a simulated class and a collider, and destroy or spawn it.
+- A tile's **Default Game Object** isn't in the match. Spawn a prefab for a tile that needs an object
+  ([Tilemaps](tilemaps.md#not-in-the-match)).
 - A prefab loaded from an asset bundle or Addressables isn't in the match. Keep simulated prefabs in `Assets`.
 - [Turning objects off](active.md#not-yet) has the cases `SetActive` doesn't cover yet.
 :::

@@ -7,8 +7,8 @@ namespace PurrNet.Cheetah.Editor
 {
     // "Make Simulated (PurrAnimator)": a right-click on an Animator's header in the Inspector. The match's animator is
     // the package's PurrAnimator, and Unity's own Animator is this machine's: this puts a PurrAnimator on the object
-    // with the Animator's Controller, Avatar and Apply Root Motion, and removes the Animator, as PurrBodies does a
-    // Rigidbody.
+    // with the Animator's Controller, Avatar and Apply Root Motion, off where the Animator was, and removes the
+    // Animator, as PurrBodies does a Rigidbody.
     static class PurrAnimatorMenu
     {
         const string Menu = "CONTEXT/Animator/Make Simulated (PurrAnimator)";
@@ -28,8 +28,8 @@ namespace PurrNet.Cheetah.Editor
             command.context is Animator animator && animator != null && Twin != null && !animator.TryGetComponent(Twin, out _);
 
         /// <summary>
-        /// The object's PurrAnimator, with the Animator's Controller, Avatar and Apply Root Motion, and the Animator
-        /// removed; one that another component requires stays, turned off, and that is said.
+        /// The object's PurrAnimator, with the Animator's Controller, Avatar and Apply Root Motion, off where the Animator
+        /// was, and the Animator removed; one that another component requires stays, turned off, and that is said.
         /// </summary>
         internal static Component MakeSimulated(Animator animator, bool undo)
         {
@@ -41,8 +41,11 @@ namespace PurrNet.Cheetah.Editor
             to.FindProperty("m_Controller").objectReferenceValue = from.FindProperty("m_Controller").objectReferenceValue;
             to.FindProperty("m_Avatar").objectReferenceValue = from.FindProperty("m_Avatar").objectReferenceValue;
             to.FindProperty("m_ApplyRootMotion").boolValue = from.FindProperty("m_ApplyRootMotion").boolValue;
+            to.FindProperty("m_Enabled").boolValue = from.FindProperty("m_Enabled").boolValue;
             to.ApplyModifiedPropertiesWithoutUndo();
             var blocking = RequiredBy(animator);
+            var fields = new[] { ("m_Controller", "m_Controller"), ("m_Avatar", "m_Avatar"), ("m_ApplyRootMotion", "m_ApplyRootMotion"), ("m_Enabled", "m_Enabled") };
+            using var going = PurrOverrides.Replacing(new[] { PurrOverrides.Of(animator, made, fields, blocking != null) });
             if (blocking != null)
             {
                 if (undo) Undo.RecordObject(animator, "Make Simulated (PurrAnimator)");

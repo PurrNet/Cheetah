@@ -314,7 +314,7 @@ event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at, World wor
 
 // One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
 // Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
-[FixedStep, Before(Box3D.PhysicsStages.Step)]
+[Rests, FixedStep, Before(Box3D.PhysicsStages.Step)]
 system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world)
 {
     quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));
@@ -331,18 +331,22 @@ system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, Worl
 }
 
 // The step's last system: every method after the step finds its Actor there
-[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+[Rests, FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
 system UnrealFromBody(Box3D.Body body, mut Transform at, World world)
 {
-    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick
-    {
-        if (body.type != Box3D.BodyType.Dynamic) return;
-        at.position = body.position;
-        at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);
-        return;
-    }
+    if (world.Parent(this) != default) return; // Its body goes where it's carried
     if (body.position != at.localPosition) at.localPosition = body.position;
     if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// ...but for one that began to simulate in this tick, once what it's on is where its own body is
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBodyOn(Box3D.Body body, mut Transform at, World world)
+{
+    if (body.type != Box3D.BodyType.Dynamic) return;
+    if (world.Parent(this) == default) return;
+    at.position = body.position;
+    at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);
 }
 
 // A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
@@ -579,6 +583,7 @@ component UPhysicsConstraintComponent
     bool Slerps;
     bool Collides = true;
     bool Holds;   // It has been given the two it holds
+    bool Tied;    // ...by code, from where they are
     bool Broken;  // BreakConstraint
     bool Changed; // ...since its joint was made
     byte Kind;    // What its joint is
@@ -645,17 +650,20 @@ void UnrealTurnConstraint(mut World world, Entity e, UnrealStands self, quaterni
     world.Edit<UPhysicsConstraintComponent>(e, its) { its.Turn = Math.Normalize(Math.Mul(Math.Inverse(on.turn), turn)); }
 }
 
-// It holds these two from where they are now, its joint made anew as the tick's code ends. None: the one it had
+// It holds these two from where they are now, its joint made anew as the tick's code ends. None is the one it had, and
+// one that was destroyed is the world
 void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Entity second)
 {
     if (!world.TryGet<UPhysicsConstraintComponent>(e, out var was)) return;
-    Entity b = first == default ? was.First : first;
-    Entity a = second == default ? was.Second : second;
+    mut Entity b = first != default ? first : was.First;
+    mut Entity a = second != default ? second : was.Second;
+    if (!world.Exists(b)) b = default;
+    if (!world.Exists(a)) a = default;
     float3 at = UnrealConstraintAt(world, e, self);
     quaternion turn = UnrealConstraintTurn(world, e, self);
     var onFirst = UnrealStandsAt(world, b, self);
     var onSecond = UnrealStandsAt(world, a, self);
-    if (world.Has<Box3D.Joint>(was.Joint)) was.Joint.Destroy();
+    if (was.Joint != default) was.Joint.Destroy(); // One made in this very tick too
     world.Edit<UPhysicsConstraintComponent>(e, its)
     {
         its.First = b;
@@ -666,6 +674,7 @@ void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Enti
         its.TurnSecond = Math.Normalize(Math.Mul(Math.Inverse(onSecond.turn), turn));
         its.Joint = default;
         its.Holds = true;
+        its.Tied = true;
         its.Broken = false;
         its.Changed = true;
     }
@@ -675,14 +684,14 @@ void UnrealBreak(mut World world, Entity e)
 {
     Expected(e);
     if (!world.TryGet<UPhysicsConstraintComponent>(e, out var was)) return;
-    if (world.Has<Box3D.Joint>(was.Joint)) was.Joint.Destroy();
+    if (was.Joint != default) was.Joint.Destroy();
     world.Edit<UPhysicsConstraintComponent>(e, its) { its.Joint = default; its.Holds = false; its.Broken = true; }
 }
 
 bool UnrealIsBroken(World world, Entity e)
 {
     Expected(e);
-    return world.TryGet<UPhysicsConstraintComponent>(e, out var its) && (its.Broken || (its.Joint != default && !world.Has<Box3D.Joint>(its.Joint)));
+    return world.TryGet<UPhysicsConstraintComponent>(e, out var its) && (its.Broken || (its.Joint != default && !world.Exists(its.Joint)));
 }
 
 // How its first Actor is turned from its second, along its own axes: Unreal's twist about x, and its swings
@@ -913,6 +922,8 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
     if (its.First == its.Second) wrong = 5;
     mut byte said = wrong;
     if (wrong == 0 && (kind == 3 || kind == 4)) said = byte(UnrealIdle(its));
+    bool gone = (its.First != default && !world.Exists(its.First)) || (its.Second != default && !world.Exists(its.Second));
+    if (gone) said = 0; // An Actor destroyed is no mistake
     if (said != 0 && said != its.Wrong) UnrealSayWrong(world, this, said);
     its.Wrong = said;
     if (its.Joint != default && (wrong != 0 || kind != its.Kind))
@@ -932,6 +943,7 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
         else if (kind == 3) its.Joint = Spawn(joint, breaks, UnrealHinge(its, axis, frame), UnrealDrive(its, kind, axis, frame));
         else if (kind == 4) its.Joint = Spawn(joint, breaks, UnrealBall(its, frame), UnrealDrive(its, kind, axis, frame));
         else its.Joint = Spawn(joint, breaks, Box3D.FilterJoint { });
+        Scene.Keep(its.Joint); // It's no level's, and goes with its constraint (UnrealLetGo): one kept (Match::Keep) holds on when a level opens
         return;
     }
     Entity on = its.Joint;
@@ -957,10 +969,11 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
 // Its joint goes with it, one made in the very tick that destroys its Actor too
 event(Destroyed) UnrealLetGo(UPhysicsConstraintComponent its) { if (its.Joint != default) its.Joint.Destroy(); }
 
-// One that its class has hold its own Actor
+// One that its class has hold its own Actor. Code that spawned it may have tied it by now, and what it was tied to may
+// be spawned after it, and stand nowhere yet
 event(EarlySpawned) UnrealHoldMade(UPhysicsConstraintComponent its, mut World world)
 {
-    if (its.Holds) UnrealHold(world, this, UnrealStands { }, default, default);
+    if (its.Holds && !its.Tied) UnrealHold(world, this, UnrealStands { }, default, default);
 }
 
 // A collision component the code names, on an entity of its own that is its Actor's child: `Which` of its Actor's it is, and

@@ -95,7 +95,12 @@ async event(FLit Lit) AFuse_Burn(AFuse self, Time purrTime)
 {
     Debug.Log($"lit at {purrTime.tick}");
     await Wait.Seconds(self.Pause);
-    while (!self.bReady) await Wait.Ticks(1);
+    if (self.bReady) await Wait.Ticks(1);
+    else while (true)
+    {
+        await Wait.Ticks(1);
+        if (self.bReady) break;
+    }
     Debug.Log($"ready at {purrTime.tick} with {Lit.Rounds}");
 }
 
@@ -127,7 +132,7 @@ async void AFuse_Twice() given (mut AFuse self, Time purrTime)
     await AFuse_Reload(0);
     await AFuse_Reload(4);
     Task Again = AFuse_Reload(5);
-    while (true)
+    for (mut bool purrFirst3 = true; ; purrFirst3 = false)
     {
         mut bool purrGives1 = false;
         while (true)
@@ -142,10 +147,19 @@ async void AFuse_Twice() given (mut AFuse self, Time purrTime)
             purrGives1 = Again.isRunning;
             break;
         }
-        if (!purrGives1) break;
+        if (!purrGives1)
+        {
+            if (purrFirst3) await Wait.Ticks(1);
+            break;
+        }
         await Wait.Ticks(1);
     }
-    while (!(self.Asked > 0)) await Wait.Ticks(1);
+    if (self.Asked > 0) await Wait.Ticks(1);
+    else while (true)
+    {
+        await Wait.Ticks(1);
+        if (self.Asked > 0) break;
+    }
     Debug.Log($"twice at {purrTime.tick}");
 }
 

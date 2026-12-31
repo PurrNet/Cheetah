@@ -4,6 +4,7 @@ class_name PlacedKnight extends SimulatedIdentity
 
 @export var foe: Duel.Player
 @export var mate: DuelPlayer
+@export var tank: PlacedTank
 @export var bullet: PackedScene
 var ticks := 0
 var armor := 0.0
@@ -16,14 +17,17 @@ var facing: Duel.Player
 
 signal struck(by: Duel.Player, now: Duel.Stats, them: Array[Duel.Player])
 
+var rounds := 0
 var _heard := []      # what this machine's handlers were given
 var _turned := []
+var _over := []
 
 
 #@simulate
 func _tick(_delta: float) -> void:
 	ticks += 1
-	living = Duel.alive(foe) and foe is Duel.Player
+	var other: Node = foe
+	living = Duel.alive(other as Duel.Player) and foe is Duel.Player
 	Duel.harden(foe, 0.25)
 	foe.stats.armor += 0.25
 	armor = foe.stats.armor
@@ -41,6 +45,21 @@ func _tick(_delta: float) -> void:
 		var shield := made.shield
 		shield.left += 6.0
 	struck.emit(foe, foe.stats, all)
+	if ticks == 4:
+		tank.hit.emit(-5, foe, foe.stats)
+		Duel.round_over.emit(8, [1, 2])
+
+
+
+#@on(Duel.round_over)
+func _on_over(number: int, scores: Array[int]) -> void:
+	rounds += number * scores.size()
+
+
+
+#@on(Duel.round_over) @local @verified
+func _on_shown_over(number: int, scores: Array[int]) -> void:
+	_over.append([number, scores])
 
 
 #@on(struck) @local

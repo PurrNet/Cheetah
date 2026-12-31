@@ -1,0 +1,189 @@
+settings
+{
+    title = "Moved";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+component Level
+{
+    Prefab rig;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level, without UnityEngine.Inactive)
+{
+    Spawn(level.rig);
+}
+
+event(UnityEngine.Enabling) Level_OnEarlySpawned_TurnedOn(Level level, World world)
+{
+    if (!world.Has<UnityEngine.Unawoken>(this)) return;
+    Spawn(level.rig);
+}
+
+component Rack
+{
+    Entity holder;
+    Entity<Round> a;
+    Entity<Round> b;
+    Entity<Round> c;
+    Entity<Round> d;
+    int ticks;
+}
+
+[Tick]
+system Rack_OnTick(mut Rack rack, World world, without UnityEngine.Inactive)
+{
+    rack.ticks++;
+    if (rack.ticks == 2)
+    {
+        rack.a.SetParent(default);
+        rack.a.Send(UnityEngine.Settle { of = rack.a });
+    }
+    if (rack.ticks == 4)
+    {
+        rack.a.SetParent(Maybe(rack.holder));
+        rack.a.Send(UnityEngine.Settle { of = rack.a });
+    }
+    if (rack.ticks == 6)
+    {
+        rack.a.SetParent(default);
+        rack.a.Send(UnityEngine.Settle { of = rack.a });
+    }
+    if (rack.ticks == 7)
+    {
+        if (world.Has<Round>(rack.b)) { rack.b.SetParent(this); rack.b.Send(UnityEngine.Settle { of = rack.b }); }
+    }
+    if (rack.ticks == 8) Rack_Release(rack.c);
+    if (rack.ticks == 9)
+    {
+        rack.c.SetParent(Maybe(rack.holder));
+        rack.c.Send(UnityEngine.Settle { of = rack.c });
+    }
+    if (rack.ticks == 10) UnityDetachChildren(world, rack.holder);
+}
+
+component Round
+{
+    int n;
+    int awakes;
+    int enables;
+    int disables;
+    int starts;
+    int updates;
+    int flown;
+    // its object turned off: how often `Fly` was stopped
+    int flyStops;
+}
+
+event(EarlySpawned) Round_OnEarlySpawned(mut Round round, without UnityEngine.Inactive)
+{
+    round.awakes++;
+}
+
+event(UnityEngine.Enabling) Round_OnEarlySpawned_TurnedOn(mut Round round, World world)
+{
+    if (!world.Has<UnityEngine.Unawoken>(this)) return;
+    round.awakes++;
+}
+
+[After(Round_OnEarlySpawned)]
+event(EarlySpawned) Round_OnEnabled(mut Round round, without UnityEngine.Inactive)
+{
+    round.enables++;
+}
+
+[After(Round_OnEarlySpawned_TurnedOn)]
+event(UnityEngine.Enabling) Round_OnEnabled_TurnedOn(mut Round round, World world)
+{
+    if (!world.Has<UnityEngine.Inactive>(this)) return;
+    round.enables++;
+}
+
+event(Destroyed) Round_OnDisabled(mut Round round, without UnityEngine.Inactive)
+{
+    round.disables++;
+}
+
+event(UnityEngine.Disabling) Round_OnDisabled_TurnedOff(mut Round round, without UnityEngine.Inactive)
+{
+    round.disables++;
+}
+
+event Round_Started { }
+[Sparse, TickEnd] component Round_StartSent { }
+
+[After(Round_OnEarlySpawned_TurnedOn, Round_OnEnabled_TurnedOn)]
+event(UnityEngine.Enabling) Round_Starts_TurnedOn(with Round, World world)
+{
+    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this))
+    {
+        this.Add(Round_StartSent);
+        this.Send(Round_Started { });
+    }
+}
+
+event(Spawned) Round_OnSpawned(mut Round round, without Round_StartSent, without UnityEngine.Unstarted, World world)
+{
+    if (world.Has<UnityEngine.InactiveSelf>(this) || UnityEngine.AboveOff(world, this))
+    {
+        this.Add(UnityEngine.Unstarted);
+        return;
+    }
+    round.starts++;
+    Round_Fly();
+}
+
+event(Round_Started) Round_OnSpawned_TurnedOn(mut Round round, World world)
+{
+    if (world.Has<UnityEngine.InactiveSelf>(this) || UnityEngine.AboveOff(world, this))
+    {
+        this.Add(UnityEngine.Unstarted);
+        return;
+    }
+    round.starts++;
+    Round_Fly();
+}
+
+[Tick]
+system Round_OnTick(mut Round round, without UnityEngine.Inactive)
+{
+    round.updates++;
+}
+
+// Unity stops every coroutine of an object turned off
+[After(Round_OnDisabled_TurnedOff)]
+event(UnityEngine.Disabling) Round_TurnedOff(mut Round of, without UnityEngine.Inactive)
+{
+    of.flyStops += 1;
+}
+
+void Rack_Release(Entity<Round> round)
+{
+    round.SetParent(default);
+    round.Send(UnityEngine.Settle { of = round });
+}
+
+async void Round_Fly() given (mut Round round)
+{
+    var stops = round.flyStops;
+    while (true)
+    {
+        round.flown++;
+        await Wait.Ticks(1);
+        if (round.flyStops != stops) return;
+    }
+}
+
+// Unity's transform.DetachChildren(): each child of `parent` given no parent, its place in the world kept. As
+// every parent given, the children have none when the tick ends.
+void UnityDetachChildren(World world, Entity parent)
+{
+    for (var child = world.FirstChild(parent); child != default; child = world.NextSibling(child))
+    {
+        child.SetParent(default);
+        child.Send(UnityEngine.Settle { of = child });
+    }
+}
