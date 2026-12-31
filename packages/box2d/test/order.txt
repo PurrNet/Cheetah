@@ -4,6 +4,7 @@ Box2D.CheckTopology
 Box2D.CheckBodies
 Box2D.CheckParts
 Unordered
+Box2D.MoveCharacters
 BeforeBegin
 Box2D.Begin
 Box2D.CopyBodies

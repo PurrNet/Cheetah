@@ -46,4 +46,12 @@ namespace Views
         [View]
         void Turns(PurrCar car) => at = car.speed;
     }
+
+    public class Dash : SimulatedIdentity
+    {
+        public float at;
+
+        [View]
+        void Runs(PurrCharacterController2D controller) => at = controller.groundSpeed;
+    }
 }

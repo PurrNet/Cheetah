@@ -44,6 +44,7 @@ Box2D.GivePushes (per entity, in C)
 Box2D.HoldFar (per entity, in C)
 Box2D.KeepOneWay (per entity, in C)
 Box2D.Leave (per entity, in C)
+Box2D.MoveCharacters (per entity): across threads
 Box2D.MoveTargets (per entity, in C)
 Box2D.Own (once, in C)
 Box2D.PutPartsBack (per entity): on one thread: it edits Box2D.Box through its World, on entities with Box2D.PartOff, and Box2D.Polygon holds text, lists or grids

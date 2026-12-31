@@ -1,0 +1,146 @@
+settings
+{
+    title = "Characters";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Coach
+{
+    Entity<Box2D.CharacterController> runner;
+    int running;
+    int grounded;
+}
+
+[Tick]
+system Coach_Runs(mut Coach coach, mut World world)
+{
+    if (!world.Has<Box2D.CharacterController>(coach.runner)) return;
+    world.Edit<Box2D.CharacterController>(coach.runner, runner)
+    {
+        Box2D.SimpleMove(runner, -3);
+    }
+    coach.running = world.Get<Box2D.CharacterController>(coach.runner).groundSpeed < 0 ? 1 : 0;
+}
+
+[Tick]
+system Coach_Counts(mut Coach coach, query (with Box2D.CharacterController) everyPurrCharacterController2D, World world)
+{
+    coach.grounded = 0;
+    foreach (var each in AllOfBox2DCharacterController(everyPurrCharacterController2D))
+    {
+        if (world.Get<Box2D.CharacterController>(each).isGrounded) coach.grounded++;
+    }
+}
+
+component Hero
+{
+    float topSpeed = 14;
+    float acceleration = 40;
+    float jump = 8;
+    float wanted = 1;
+    bool jumps;
+    bool tuned;
+    float fastest;
+    float highest;
+    float was;
+    local float shown;
+}
+
+event(Spawned) Hero_Find(with Hero)
+{
+}
+
+[Tick]
+system Hero_Run(mut Hero hero, mut Box2D.CharacterController controller, Box2D.Body rigidbody2D, Time time)
+{
+    float speed = UnityMathfMoveTowards(controller.groundSpeed, hero.wanted * hero.topSpeed, hero.acceleration * time.delta);
+    if (hero.jumps && controller.isGrounded)
+    {
+        hero.jumps = false;
+        controller.velocity += controller.groundNormal * hero.jump;
+    }
+    Box2D.SimpleMove(controller, speed);
+    hero.fastest = Math.Max(hero.fastest, controller.groundSpeed);
+    hero.highest = Math.Max(hero.highest, rigidbody2D.position.y);
+}
+
+[Tick]
+system Hero_Tune(mut Hero hero, mut Box2D.CharacterController controller)
+{
+    if (!hero.tuned) return;
+    hero.tuned = false;
+    controller.slopeLimit = 60;
+    controller.stickSpeed += 1;
+    controller.gravityScale *= 2;
+    controller.layerMask = UnityEngine.LayerMasks.Default;
+    controller.layerMask |= 1 << 8;
+}
+
+[Tick]
+system Hero_Kept(mut Hero hero, Box2D.CharacterController mine, World world)
+{
+    hero.was = mine.velocity.x + world.GetPrevious<Box2D.CharacterController>(this).groundSpeed;
+}
+
+component Lent
+{
+    Entity<Coach> to;
+}
+
+event(EarlySpawned) Lent_Hand(Lent lent, mut World world, with Box2D.CharacterController)
+{
+    if (world.Has<Coach>(lent.to))
+    {
+        world.Edit<Coach>(lent.to, to)
+        {
+            to.runner = Entity<Box2D.CharacterController>(this);
+        }
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static }, Box2D.Segment { a = float2(-500, 0), b = float2(500, 0) });
+    Spawn(Hero, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(0, 0.52) }, Box2D.Circle { radius = 0.5 }, Box2D.Target, Box2D.CharacterController);
+    var coach = Spawn(Coach);
+    Spawn(Lent { to = coach }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(100, 0.52) }, Box2D.Circle { radius = 0.5 }, Box2D.Target, Box2D.CharacterController);
+}
+
+// Unity's FindObjectsOfType<PurrCharacterController2D>(): every entity that has a character, in the order the simulation keeps its
+// entities: a list made where it is asked for
+List<Entity<Box2D.CharacterController>> AllOfBox2DCharacterController(query (with Box2D.CharacterController) rows)
+{
+    mut List<Entity<Box2D.CharacterController>> found = [];
+    foreach (var row in rows)
+        found.Add(row.entity);
+    return found;
+}
+
+// Unity's Mathf.MoveTowards: current moved toward target by at most maxDelta.
+float UnityMathfMoveTowards(float current, float target, float maxDelta)
+{
+    if (Math.Abs(target - current) <= maxDelta) return target;
+    return current + UnityMathfSign(target - current) * maxDelta;
+}
+
+// Unity's Mathf.Sign: 1 for zero too.
+float UnityMathfSign(float value)
+{
+    return value >= 0 ? 1.0 : -1.0;
+}
+
+// Unity's layers that the code names: each one's number (LayerMask.NameToLayer), its built-in one or the
+// next from 8
+namespace UnityEngine.Layers
+{
+    const int Default = 0;
+}
+
+// ...and each one's bit (LayerMask.GetMask)
+namespace UnityEngine.LayerMasks
+{
+    const int Default = 0x1;
+}
