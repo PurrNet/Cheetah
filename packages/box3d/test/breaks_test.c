@@ -29,7 +29,7 @@ int32_t b3t_shared_steps(void);
 enum { TICKS = 50, KINDS = 24 };
 
 // The 50 ticks' hashes, one after another
-#define BREAKS_HASH UINT64_C(0x2958ed06afff436d)
+#define BREAKS_HASH UINT64_C(0x181241ef77d31dac)
 
 static void start_at(purr_world *w, float dt)
 {
