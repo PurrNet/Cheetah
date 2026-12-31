@@ -3896,7 +3896,7 @@ func _binary(e: Dictionary) -> Array:
 			var elem_ctx: String = PurrLower.parse_generic(r[1])[1]
 			if elem_ctx == "PlayerID":
 				_note_nobody_in(e.r, "[]", e.l)
-			if PurrLowerRects.TYPES.has(elem_ctx):
+			if PurrLowerRects.TYPES.has(elem_ctx) or _by_parts(elem_ctx):
 				return ["(%s >= 0)" % PurrLowerRects.found(self, r[0], elem_ctx, l[0]), "bool"]
 			if (elem_ctx == "int" or elem_ctx == "?") and l[1] == "PlayerID":
 				_record_slot(e.r, r[1], "Array[PlayerID]")
@@ -3994,12 +3994,18 @@ func _same_parts(e: Dictionary, op: String, l: Array, r: Array) -> Array:
 	var types := g.slice(1).map(func(t: String) -> String: return lower.purr_of_ctx(t))
 	var fn: String
 	if types.size() == 1:
-		fn = "Same_" + _mangle_type(types[0])
-		lower._extra_helpers[fn] = "    bool %s(List<%s> a, List<%s> b)\n    {\n        if (a.count != b.count) return false;\n        for (mut int i = 0; i < a.count; i++) if (a[i] != b[i]) return false;\n        return true;\n    }" % [fn, types[0], types[0]]
+		fn = _same_lists(types[0])
 	else:
 		fn = "SameMap_%s_%s" % [_mangle_type(types[0]), _mangle_type(types[1])]
 		lower._extra_helpers[fn] = "    bool %s(Map<%s, %s> a, Map<%s, %s> b)\n    {\n        if (a.count != b.count) return false;\n        foreach (var entry in a) if (!b.Has(entry.key) || b[entry.key] != entry.value) return false;\n        return true;\n    }" % [fn, types[0], types[1], types[0], types[1]]
 	return ["%sGodot.%s(%s, %s)" % ["" if op == "==" else "!", fn, l[0], r[0]], "bool"]
+
+
+# The Purr that compares two lists of `purr`, which `==` doesn't
+func _same_lists(purr: String) -> String:
+	var fn := "Same_" + _mangle_type(purr)
+	lower._extra_helpers[fn] = "    bool %s(List<%s> a, List<%s> b)\n    {\n        if (a.count != b.count) return false;\n        for (mut int i = 0; i < a.count; i++) if (a[i] != b[i]) return false;\n        return true;\n    }" % [fn, purr, purr]
+	return fn
 
 
 # A value as `print` and `str` write it: an enum's as its number, and an array or a dictionary by what it holds
@@ -8620,17 +8626,17 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 				return ["", ""]
 			return ["%s.RemoveAt(%s)" % [recv, _at_index(e.args[0], args[0], recv + ".count", recv_node)], "void"]
 		"erase":
-			if PurrLowerRects.TYPES.has(elem_ctx) and args.size() == 1:
+			if (PurrLowerRects.TYPES.has(elem_ctx) or _by_parts(elem_ctx)) and args.size() == 1:
 				return ["%s(%s, %s)" % [PurrLowerLists._need(self, "Erase", elem_purr), recv, texts[0]], "void"]
 			return ["%s.Remove(%s)" % [recv, elem_arg.call(0)], "bool"] if args.size() == 1 else _bad_arity(e, "Array.erase", 1)
 		"clear":
 			return ["%s.Clear()" % recv, "void"]
 		"has":
-			if PurrLowerRects.TYPES.has(elem_ctx) and args.size() == 1:
+			if (PurrLowerRects.TYPES.has(elem_ctx) or _by_parts(elem_ctx)) and args.size() == 1:
 				return ["(%s >= 0)" % PurrLowerRects.found(self, recv, elem_ctx, texts[0]), "bool"]
 			return ["%s.Contains(%s)" % [recv, elem_arg.call(0)], "bool"] if args.size() == 1 else _bad_arity(e, "Array.has", 1)
 		"find" when args.size() == 1:
-			if PurrLowerRects.TYPES.has(elem_ctx):
+			if PurrLowerRects.TYPES.has(elem_ctx) or _by_parts(elem_ctx):
 				return [PurrLowerRects.found(self, recv, elem_ctx, texts[0]), "int"]
 			return ["%s.IndexOf(%s)" % [recv, elem_arg.call(0)], "int"]
 		"duplicate":
