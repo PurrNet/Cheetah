@@ -1350,6 +1350,7 @@ static bool task_touch_call(const gen *g, const expr *e);
 static void gen_task_touch(gen *g);
 
 static bool far_reads(const gen *g);
+static bool draw_rows_only(const gen *g);
 
 // Whether a game's clients predict only what's near their player
 // (settings { predictionRange = 40; }, predict_far_codegen.inc)
@@ -13542,7 +13543,8 @@ static void gen_header(gen *g)
             const decl *d = side ? prog->singletons.items[i] : prog->components.items[i];
             if (!decl_corrects(d)) continue;
             const char *name = type_cname(d);
-            sb_printf(o, "typedef struct purr_correction_%s { %s error; uint32_t snaps; float gone[%d]; bool valid; } purr_correction_%s;\n", name, name, correction_leaf_count(d), name);
+            sb_printf(o, "typedef struct purr_correction_%s { %s error; uint32_t snaps%s; float gone[%d]; bool valid; } purr_correction_%s;\n",
+                      name, name, !side && draw_rows_only(g) ? ", slot" : "", correction_leaf_count(d), name);
         }
     }
     if (program_corrects(prog)) sb_put(o, "\n");
@@ -16472,6 +16474,10 @@ static void gen_correction_state(gen *g)
     const program *prog = g->prog;
     if (!program_corrects(prog)) return;
     sb *o = &g->c;
+    const bool rows = draw_rows_only(g);
+    if (rows) sb_put(o, "PURR_HELPER void *purr_error_index(size_t n)\n{\n"
+                        "    purr_handle at = 0;\n"
+                        "    return memset(purr_scratch_block(n, \"view corrections\", &at) + 1, 0, n);\n}\n\n");
     // Errors made one after another only halve, and what's left is never nothing till a float has no smaller one, while
     // an entity with something left is written each frame. It's over where nobody could see it.
     sb_put(o, "#define PURR_CORRECTION_OVER 1e-6f // A millionth of a unit, or of a turn's sine\n\n");
@@ -16537,6 +16543,13 @@ static void gen_correction_state(gen *g)
                 else sb_put(o, "    (void)w;\n");
                 sb_printf(o, "    purr_correction_apply_%s(v, &l->purr_correction_%s.error);\n}\n\n", n, n);
             } else {
+                if (rows) sb_printf(o, "static uint32_t **purr_errors_%s;\n"
+                                       "PURR_HELPER void purr_correct_row_%s(const purr_local *l, purr_location loc, %s *v)\n{\n"
+                                       "    if (!purr_errors_%s || !purr_errors_%s[loc.archetype]) return;\n"
+                                       "    const uint32_t id = purr_errors_%s[loc.archetype][loc.row];\n"
+                                       "    if (!id) return;\n"
+                                       "    const purr_correction_%s *s = purr_attached_get(&l->purr_corrections_%s, &purr_columns_correction_%s, id - 1u);\n"
+                                       "    purr_correction_apply_%s(v, &s->error);\n}\n\n", n, n, n, n, n, n, n, n, n, n);
                 sb_printf(o, "PURR_HELPER void purr_correct_view_%s(purr_local *l, const purr_world *w, purr_entity e, %s *v)\n{\n"
                              "    purr_attached *a = &l->purr_corrections_%s;\n", n, n, n);
                 if (predicts_near(g)) sb_put(o, "    if (!a->rows.count || (a->rows.count < purr_entity_slots_used(&w->entities) / 2u && !purr_attached_may_have(a, e))) return;\n");
@@ -16603,6 +16616,26 @@ static void gen_correction_state(gen *g)
         const decl *d = prog->components.items[i];
         if (!decl_corrects(d)) continue;
         const char *n = type_cname(d);
+        if (rows) {
+            // The pruning pass already finds every corrected row. Record it for this frame.
+            // Walk forward so that removal moves only a row we have yet to visit.
+            sb_printf(o, "    {\n        purr_attached *a = &l->purr_corrections_%s;\n"
+                         "        uint32_t **index = purr_errors_%s = a->rows.count ? purr_error_index(PURR_ARCHETYPE_COUNT * sizeof *index) : NULL;\n"
+                         "        for (uint32_t row = 0; row < a->rows.count;) {\n"
+                         "            const purr_entity e = purr_attached_entity(a, &purr_columns_correction_%s, row);\n"
+                         "            const purr_correction_%s *s = purr_attached_get(a, &purr_columns_correction_%s, row);\n"
+                         "            const uint32_t at = w ? purr_entity_slot_hinted(&w->entities, e, s->slot) : UINT32_MAX;\n"
+                         "            const purr_entity_slot *is = at != UINT32_MAX ? purr_entity_slot_of(&w->entities, at) : NULL;\n"
+                         "            if (is && purr_has_%s_at(w, (purr_location){is->archetype, is->row})) {\n"
+                         "                if (s->snaps == is->snaps) {\n"
+                         "                    uint32_t **ids = &index[is->archetype];\n"
+                         "                    if (!*ids) *ids = purr_error_index(purr_arch_table_c(w, is->archetype)->count * sizeof **ids);\n"
+                         "                    (*ids)[is->row] = ++row;\n                    continue;\n                }\n"
+                         "            } else if (verified && purr_has_%s(verified, e)) { row++; continue; }\n"
+                         "            purr_attached_remove(a, &purr_columns_correction_%s, row);\n"
+                         "        }\n    }\n", n, n, n, n, n, n, n, n);
+            continue;
+        }
         // The rows are mostly in their entities' order: the row before's slot, less one, is where the next one's is
         sb_printf(o, "    {\n        purr_attached *a = &l->purr_corrections_%s;\n"
                      "        uint32_t at = UINT32_MAX;\n"
@@ -16770,7 +16803,7 @@ static void gen_correction_state(gen *g)
                              "                if (row != PURR_ATTACHED_NONE) purr_attached_remove(a, &purr_columns_correction_%s, row);\n"
                              "            } else {\n"
                              "                if (row == PURR_ATTACHED_NONE) row = purr_attached_add(a, &purr_columns_correction_%s, e);\n"
-                             "                value.snaps = snaps; value.valid = true;\n"
+                             "                value.snaps = snaps;%s value.valid = true;\n"
                              "                *(purr_correction_%s *)purr_attached_cell(a, &purr_columns_correction_%s, row) = value;\n"
                              "            }\n        }\n        }\n    }\n", n,
                           // A copy is its own shard's to correct; what is this one's now was drawn from the one that had it
@@ -16783,7 +16816,7 @@ static void gen_correction_state(gen *g)
                                        "                purr_was_previous = purr_view_was_before(c, true, purr_was_previous, purr_was, e);\n"
                                        "                if (!purr_was_previous || !purr_is_previous) purr_was_previous = purr_is_previous = NULL;\n" : "",
                           was_previous, n, was_previous, was, is_previous, n, is_previous, edge.data ? edge.data : "",
-                          n, n, n, n, n, n, n, n, n, n, n, n, n);
+                          n, n, n, n, n, n, n, n, n, n, n, rows ? " value.slot = index;" : "", n, n);
             }
         }
     }
@@ -26268,7 +26301,12 @@ static void gen_row_copies(gen *g, const decl *sys, const int a, const char *pad
                              "purr_ent[purr_i], &purr_p%d, %s), purr_alpha, %s); }\n", pad, c, i, c, i, c, i, some.data, some.data);
             }
             // (The fields a correction changes are among the lanes it copies: view_lane_mask)
-            if (decl_corrects(p->type.decl)) sb_printf(o, "%spurr_correct_view_%s(purr_l, purr_w, purr_ent[purr_i], &purr_v%d);\n", pad, c, i);
+            if (decl_corrects(p->type.decl) && far && !sys->embed_pass && draw_rows_only(g) && !arch_local(g, a)) {
+                sb_printf(o, "%spurr_correct_row_%s(purr_l, (purr_location){", pad, c);
+                if (g->row_shared) sb_printf(o, "%s, (purr_c << purr_cols->shift)", g->row_shared);
+                else sb_printf(o, "%du, (purr_c << %d)", a, arch_shift(g, a));
+                sb_printf(o, " + purr_i}, &purr_v%d);\n", i);
+            } else if (decl_corrects(p->type.decl)) sb_printf(o, "%spurr_correct_view_%s(purr_l, purr_w, purr_ent[purr_i], &purr_v%d);\n", pad, c, i);
             if (has_fields_ptr(p) && !g->fields_found) gen_row_fields(g, p, i, pad);
             continue;
         }

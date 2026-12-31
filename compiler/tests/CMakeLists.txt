@@ -3593,6 +3593,7 @@ foreach(mode range owned shards spawn)
     target_compile_definitions(${draw} PRIVATE DRAW_${mode})
     add_test(NAME ${draw} COMMAND ${draw})
 endforeach()
+purr_e2e_test(predict_rows)
 purr_e2e_test(predict_state)
 purr_add_game(purrc_e2e_predict_state_owned SOURCES e2e/predict_state.purr NAME game DEFINES OWNED
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_state_test.c)
