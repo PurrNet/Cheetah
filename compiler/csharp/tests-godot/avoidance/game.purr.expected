@@ -78,7 +78,9 @@ event(Spawned) Patrol_Begin(mut Navigation.Follower agent, with Patrol)
 [Tick]
 system Patrol_Walk(mut Box3D.Body body, mut Godot.Character3D character, mut Navigation.Follower agent, with Patrol)
 {
-    var wanted = Math.Normalize(Navigation.NextPlace(agent, this) - body.position) * 4.0;
+    float3 whose = body.position;
+    float3 given = Navigation.NextPlace(agent, this);
+    var wanted = Math.Normalize(given - whose) * 4.0;
     if (agent.avoids) Navigation.SetVelocity(agent, wanted);
     else Patrol_Go(wanted);
 }
@@ -131,7 +133,9 @@ component Walker
 system Walker_Walk(Box3D.Body body, Walker walker, mut Navigation.Follower agent, World world)
 {
     if (world.Has<Marker>(walker.Goal)) Navigation.SetTarget(agent, world.Get<Transform>(walker.Goal).localPosition);
-    Navigation.SetVelocity(agent, Math.Normalize(Navigation.NextPlace(agent, this) - body.position) * walker.Speed);
+    float3 whose = body.position;
+    float3 given = Navigation.NextPlace(agent, this);
+    Navigation.SetVelocity(agent, Math.Normalize(given - whose) * walker.Speed);
 }
 
 [Tick]

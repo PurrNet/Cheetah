@@ -8,9 +8,13 @@ import { simulatedOnly } from "./simulated-only.js";
 
 /** Three integer coordinates (e.g. a chunk index or chunk viewer radius). */
 export class Int3 {
+    /** `(0, 0, 0)`. */
     static readonly zero = new Int3(0, 0, 0);
+    /** Its x. */
     readonly x: i32;
+    /** Its y. */
     readonly y: i32;
+    /** Its z. */
     readonly z: i32;
 
     constructor(x: i32 = 0, y: i32 = 0, z: i32 = 0) {
@@ -23,16 +27,25 @@ export class Int3 {
 
 /** A loaded chunk passed to `@on(Chunks.Loading)` and `@on(Chunks.Unloading)` handlers. */
 export class Chunk {
+    /** Which chunk it is: its coordinate, counted in chunks. */
     readonly at: Int3 = Int3.zero;
+    /** The world it is in. Players see only the chunks of their own dimension. */
     readonly dimension: i32 = 0;
+    /** The players near it, as a group: what is spawned in the chunk is sent only to them. */
     readonly group!: VisibilityGroup;
+    /** The players near it this tick. */
     readonly audience!: Audience;
+    /** The last tick a player was near it. */
     readonly seen: i32 = 0;
+    /** Whether it is about to unload. It stays if a player comes back in time. */
     readonly unloading: boolean = false;
+    /** The chunk's center in the world. */
     readonly center: Vec3 = Vec3.zero;
+    /** A stable key for saving this chunk, made from its coordinate and dimension. */
     readonly key: string = "";
 }
 
+/** An endless world, split into chunks that load near players. Each player gets only the chunks near them. */
 export namespace Chunks {
     /** Sent to a chunk entity the tick it is created: fill it. */
     export class Loading extends Chunk {}

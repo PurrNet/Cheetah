@@ -123,6 +123,8 @@ namespace PurrNet.Cheetah.CSharp
                     f.World = Access.Write; // (GodotLeft)
                 if (self)
                     f.Entity = true;
+                else if (LetsGo(call, f.Model, out var let) && KeepsAngles(f, let))
+                    f.World = Access.Write; // (Godot.Forget: Lowerer.Godot.Angles.cs)
                 if (adds == "AddChild" && GodotAddedNode(call, method) is ExpressionSyntax added && SelfEntity(added, f))
                     f.Entity = true;
                 return;
@@ -252,18 +254,18 @@ namespace PurrNet.Cheetah.CSharp
                     if (IsGodotBodyNode(receiverType))
                         return GodotBodyMoved(call, call.ToString(), $"puts `{node}` under a body", receiverType);
                     // C# works out what it's called on first, then the node, then any other argument. SetParent is on the node, so
-                    // each is kept on a line before where one may change what another reads
+                    // each is kept on a line before where one may change what another reads, or where it's named twice (GodotLeft)
                     string under = GodotHierarchyEntity(call, receiver, false);
                     bool own = SelfEntity(node, code), steady = own || IsGodotSteadyName(node);
                     var more = call.ArgumentList.Arguments.Select(one => one.Expression).Where(one => one != node && GodotDoes(one)).ToList();
-                    if (!self && !IsGodotSteadyName(receiver) && (GodotDoes(node) || more.Count > 0 || GodotDoes(receiver) && !steady))
+                    if (!self && !IsGodotSteadyName(receiver) && (GodotDoes(node) || more.Count > 0 || GodotDoes(receiver) && (!steady || plainParents != null)))
                     {
                         string kept = FormLocal(receiver, "parent");
                         ahead.Add("Entity " + kept + " = " + under + ";");
                         under = kept;
                     }
                     string moved = own ? GodotHierarchyEntity(node, null, true) : EntityText(node);
-                    if (!steady && more.Count > 0)
+                    if (!steady && (more.Count > 0 || plainParents != null && GodotDoes(node)))
                     {
                         string kept = FormLocal(node, "child");
                         ahead.Add("var " + kept + " = " + moved + ";");

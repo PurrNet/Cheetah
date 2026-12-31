@@ -3,6 +3,7 @@
 // its hints at the TypeScript's lines and in its names.
 
 import ts from "@typescript/typescript6";
+import type { Effects } from "./lost.js";
 import { PACKAGE } from "./model.js";
 
 /** Where a line of the Purr came from. */
@@ -14,13 +15,29 @@ export interface Origin {
     readonly column: number;
 }
 
+/** The mark of a statement that ended as no Purr, no error and no reason: purrc makes it an error at its line. */
+const LOST = "//purr:lost";
+
+interface Cut {
+    readonly lines: string[];
+    readonly origins: (Origin | null)[];
+    readonly own: string[];
+}
+
 export class Out {
     readonly lines: string[] = [];
+    /** What holds a body to account while it's lowered here (lost.ts): each line's marks are taken out of it. */
+    effects: Effects | null = null;
+    /** The lines the statement being lowered wrote itself, without those of the statements in it (Code.told). */
+    own: string[] | null = null;
     private readonly origins: (Origin | null)[] = [];
     private readonly names = new Map<string, string>();
+    private readonly reasons = new Set<string>();
 
     /** A line, and the TypeScript that wrote it: null for a brace or one that goes with the line before it. */
     line(indent: number, text: string, node: ts.Node | null): void {
+        if (this.effects) text = this.effects.out(text);
+        this.own?.push(text);
         this.lines.push("    ".repeat(indent) + text);
         this.origins.push(node ? originOf(node) : null);
     }
@@ -35,6 +52,48 @@ export class Out {
     raw(indent: number, text: string): void {
         this.lines.push("    ".repeat(indent) + text);
         this.origins.push(null);
+    }
+
+    /** How far it is, for `cut`. */
+    get at(): readonly [lines: number, own: number] {
+        return [this.lines.length, this.own?.length ?? 0];
+    }
+
+    /** The lines written since it was there, taken out of it: `put` has them back. */
+    cut([lines, own]: readonly [lines: number, own: number]): Cut {
+        return { lines: this.lines.splice(lines), origins: this.origins.splice(lines), own: this.own?.splice(own) ?? [] };
+    }
+
+    put(cut: Cut): void {
+        this.lines.push(...cut.lines);
+        this.origins.push(...cut.origins);
+        this.own?.push(...cut.own);
+    }
+
+    /** `node` wrote no Purr, and should have: it is in the match no more. */
+    lost(node: ts.Node): void {
+        this.line(0, LOST, node);
+    }
+
+    /** `node` wrote no Purr, and is right to. */
+    nothing(node: ts.Node, why: string): void {
+        const at = originOf(node);
+        this.reasons.add(`nothing\t${at.file}\t${at.line}\t${at.column}\t${why}`);
+    }
+
+    /** What `other` marked lost, whose lines go elsewhere (into one line) or nowhere (refused). */
+    takeLost(other: Out): void {
+        other.lines.forEach((text, i) => {
+            if (text !== LOST) return;
+            this.lines.push(text);
+            this.origins.push(other.origins[i]!);
+        });
+        for (const why of other.reasons) this.reasons.add(why);
+    }
+
+    /** The lines, with none of its marks. */
+    written(): string[] {
+        return this.lines.filter(text => text !== LOST);
     }
 
     /** `///` lines of a doc comment. */
@@ -53,6 +112,7 @@ export class Out {
         this.lines.push(...other.lines);
         this.origins.push(...other.origins);
         for (const [purr, line] of other.names) this.names.set(purr, line);
+        for (const why of other.reasons) this.reasons.add(why);
     }
 
     /** Writes each name of the physics package's, marked till now: with its package where the game has one of that name (`taken`). `PurrTiles` is the lowering's own. */
@@ -67,7 +127,7 @@ export class Out {
         return this.lines.join("\n") + "\n";
     }
 
-    /** game.purr.map: where each part of the Purr came from, and what the TypeScript calls it. */
+    /** game.purr.map: where each part of the Purr came from, what the TypeScript calls it, and which of its lines are none. */
     map(): string {
         const entries = ["host\tweb"];
         let last: Origin | null = null;
@@ -81,7 +141,7 @@ export class Out {
                 last = null;
             }
         });
-        return [...entries, ...this.names.values(), ""].join("\n");
+        return [...entries, ...this.names.values(), ...this.reasons, ""].join("\n");
     }
 }
 

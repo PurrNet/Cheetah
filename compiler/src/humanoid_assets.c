@@ -33,7 +33,7 @@ static const char *const roles[PURR_HUMANOID_COUNT] = {
 
 static bool profile_error(const asset_match *item, loc at, const char *why)
 {
-    diag_error(at, "humanoid profile '%s': %s", item->key, why);
+    diag_error_rule(at, "humanoid profile '%s': %s", item->key, why);
     return false;
 }
 
@@ -414,6 +414,6 @@ bool humanoid_asset_bake(asset_match *item, int32_t clip, const asset_match *sou
         }
     }
     purr_scratch_reset(mark);
-    if (!ok) diag_error(at, "can't retarget '%s': %s", item->key, why);
+    if (!ok) diag_error_rule(at, "can't retarget '%s': %s", item->key, why);
     return ok;
 }

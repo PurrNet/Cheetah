@@ -314,7 +314,7 @@ namespace PurrNet.Cheetah.CSharp
                 case ElementAccessExpressionSyntax element:
                 {
                     var index = element.ArgumentList.Arguments[0].Expression;
-                    return index is PrefixUnaryExpressionSyntax end && end.IsKind(SyntaxKind.IndexExpression) ? Listed(element.Expression) + ".count - " + Expression(end.Operand) : Expression(index);
+                    return index is PrefixUnaryExpressionSyntax end && end.IsKind(SyntaxKind.IndexExpression) ? CountedBack(Listed(element.Expression) + ".count", end.Operand) : Expression(index);
                 }
                 case IdentifierNameSyntax _ when FoundNamed(value) is ILocalSymbol other:
                     return dataLoops[other].Number;

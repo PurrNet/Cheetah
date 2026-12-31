@@ -25,18 +25,19 @@ namespace PurrNet.Cheetah.Unity
         internal bool Enabled, Measured;
     }
 
-    // What Unity's own physics sees of the match's objects (PurrRunner.physicsMirror)
+    /// <summary>What Unity's own physics sees of the match's objects.</summary>
     public enum PhysicsMirror
     {
-        // Nothing the match moves: the colliders of an object with a PurrRigidbody, a PurrRigidbody2D or a
-        // CharacterController (on it or above it) are turned off, and cost Unity's physics nothing. A collider with
-        // no body is scenery, the match's and Unity's both, and is left as it is: Unity's own bodies land on it
+        /// <summary>
+        /// Nothing the match moves: those colliders are turned off, and cost Unity's physics nothing. A collider
+        /// without a body is scenery and stays on, so Unity's own bodies land on it.
+        /// </summary>
         Off,
-        // Every collider on, and Unity's physics told where the moved ones are as a query or a step of its own asks
-        // (Physics.autoSyncTransforms, while the game runs): a frame no plain script queries pays nothing for them
+
+        /// <summary>Every collider, updated when you run a query or Unity's physics steps.</summary>
         WhenAsked,
-        // Every collider on, and Unity's physics told where the moved ones are once each frame that moved one
-        // (Physics.SyncTransforms()): the Physics Debugger right every frame, for a cost in each frame that moved one
+
+        /// <summary>Every collider, updated every frame in which one moved. This costs the most.</summary>
         EveryFrame,
     }
 
@@ -52,6 +53,7 @@ namespace PurrNet.Cheetah.Unity
     // Unity's physics' and left as it is; but the Rigidbody2D a CompositeCollider2D requires (HoldsAComposite).
     public sealed unsafe partial class PurrRunner
     {
+        /// <summary>What Unity's own physics sees of the match's objects.</summary>
         [Tooltip("What Unity's own physics sees of the match's objects. Off: only colliders without a body (scenery). When Asked: all colliders, updated when you run a query or Unity's physics steps. Every Frame: all colliders, updated every frame, which costs the most.")]
         public PhysicsMirror physicsMirror = PhysicsMirror.Off;
 

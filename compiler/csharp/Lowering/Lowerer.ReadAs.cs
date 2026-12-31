@@ -415,6 +415,8 @@ namespace PurrNet.Cheetah.CSharp
                         f.Calls.Add(local.OriginalDefinition);
                     continue;
                 }
+                if (NamesArgument(id) && symbol is IParameterSymbol)
+                    continue;
                 if ((symbol is ILocalSymbol || symbol is IParameterSymbol) && !Inside(symbol, lf))
                 {
                     if (!f.Captures.Contains(symbol, SymbolEqualityComparer.Default))

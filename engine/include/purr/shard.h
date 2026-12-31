@@ -104,22 +104,49 @@ typedef enum purr_shard_kind {
     // base for (u32 index, u32 generation, its root): its next has it whole.
     // The sender's agent reads it as it's handed; the world does nothing.
     PURR_SHARD_STALE = 18,
-    // Numbered, to every shard: an event was sent to the match (a player
-    // joined): u32 the event's number, u64 its cause, u32 the tick it was sent
-    // in, u8 whether every machine's local handlers hear it, then its value.
-    // The shard it was sent on ran its handlers of no entity, and each shard
-    // runs its [Each] handlers for the entities it owns: each entity once, as
-    // it takes with it, when it moves, what its shard had been told.
+    // Numbered, to every shard: an event with [Each] handlers was sent to the
+    // match (a player joined): u32 which event, u64 its cause, u32 the tick it
+    // was sent in, u32 which of those the sender told that every machine's
+    // local handlers hear it is (0: they don't), then its value. The shard it
+    // was sent on ran its handlers of no entity, and each shard runs its
+    // [Each] handlers for the entities it owns: each entity once, as it takes
+    // with it, when it moves, what its shard had been told.
     PURR_SHARD_TOLD = 19,
     // Numbered, to every shard: each has every TOLD of the sender's through
     // this number (u32), and nothing on its way can have missed one: they're
     // let go.
     PURR_SHARD_SETTLED = 20,
+    // Numbered, to every shard: the events of a few ticks that were sent to the
+    // match and that local handlers alone hear, on every machine: varint which
+    // of those the sender told the first is, varint the tick that was sent in,
+    // then varints: 0, the next tick; 1, one that went by itself, as a TOLD;
+    // else 2 + which event, its value after it. However many are sent, the
+    // messages the match is played by don't wait behind them: a shard sends one
+    // of these every few ticks, and no more than PURR_SHARD_HEARD_BYTES lets it.
+    // An event past that is heard by the machines that follow the shard alone.
+    PURR_SHARD_HEARD = 21,
 } purr_shard_kind;
 
-// Which TOLD an event a shard's local handlers hear came with (purr_heard.same):
+// What the shards tell each other in PURR_SHARD_HEARD, at most: bytes a tick, of
+// all the regions together, each having its part, and as much of the root. The
+// second is for the kinds of event the first has no room left for, each having
+// its part of it: one that's sent now and then isn't lost among the thousands of
+// another. Either may be that of so many ticks at once, which one tick's
+// frame has room for.
+#define PURR_SHARD_HEARD_BYTES 384
+#define PURR_SHARD_HEARD_SPARE 128
+#define PURR_SHARD_HEARD_BURST 24
+// Ticks between two of a region's, at least: more in a world of many regions,
+// up to the second, so together they're a few of the PURR_SHARD_MESSAGES_PER_TICK
+#define PURR_SHARD_HEARD_EVERY 4
+#define PURR_SHARD_HEARD_SELDOM 32
+// Ticks for which a region's own machines hear these too, after another came:
+// that one never ran the ticks the first of them was sent in
+#define PURR_SHARD_HEARD_CAME 64
+
+// Which event another shard told of a shard's local handlers hear (purr_heard.same):
 // the shard that told it (20 bits), the tick it was sent in (its low 16) and
-// the message's number (its low 28).
+// which of those that shard told it is (its low 28).
 static inline uint64_t purr_shard_told_id(const uint32_t from, const uint32_t tick, const uint32_t number)
 {
     return (uint64_t)from << 44 | (uint64_t)(tick & 0xFFFFu) << 28 | (number & 0xFFFFFFFu);

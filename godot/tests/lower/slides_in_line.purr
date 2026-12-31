@@ -1,0 +1,75 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; yDown = true; meter = 100; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component Slider
+{
+    int met = 0;
+    float2 at = float2(0, 0);
+    Entity other;
+}
+
+[Tick]
+system Slider_slide(mut Slider slider, mut Box2D.Body body, mut Godot.Character2D character, Time time, mut World world, Box2D.Physics physics)
+{
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+    slider.at = character.slid[0].normal;
+    if (character.slid[slider.met].entity == slider.other)
+    {
+        slider.met += 1;
+    }
+    for (mut int i = 0; i < character.slid.count; i++)
+    {
+        Entity wall = character.slid[i].entity;
+        if (world.Exists(wall))
+        {
+            slider.met += 1;
+        }
+        mut Entity one = Slider_as(world, character.slid[i].entity);
+        if (world.Exists(one))
+        {
+            world.Edit<Slider>(one, edited) { edited.met += 1; }
+        }
+    }
+    if (Godot.LastSlid(character.slid).there)
+    {
+        slider.at = Godot.LastSlid(character.slid).point;
+    }
+    slider.met += int(Math.Acos(Math.Clamp(Math.Dot(Godot.LastSlid(character.slid).normal, float2(0.0, -1.0)), -1.0, 1.0)) * 2.0);
+    slider.at = Godot.TestAndCollide(physics, body, character, slider.at, time.dt).remainder;
+}
+
+// Box2D's world in Godot's 2D units: a meter is 100.0 pixels, told before each step (a machine that joins from a
+// snapshot never had the scene's fill)
+[Before(Box2D.PhysicsStages.Step)]
+system Godot_Pixels()
+{
+    Box2D.UseLengthUnits(100.0);
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
+{
+    physics.gravity = float2(0.0, 980.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
+    physics.contactSpeed = 300.0;
+    physics.bounceSpeed = 100.0;
+    physics.hitSpeed = 100.0;
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+Entity Slider_as(World world, Entity e)
+{
+    return world.Has<Slider>(e) ? e : default;
+}

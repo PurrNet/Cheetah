@@ -1,7 +1,9 @@
 #include "game.h"
+#include "purr/shard_client.h"
 #include "purr/shards.h"
 #include "purr_test.h"
 
+#include <stdio.h>
 #include <string.h>
 
 // e2e/shards_visibility.purr on the engine's orchestrator: the movers the
@@ -10,7 +12,8 @@
 // right region opens the group, every shard shows them to both, but not
 // their Secret, which is player 0's alone on whichever shard has them. Each player
 // also has a client of the right region, as a player there would, whose world
-// has what that shard lets them see.
+// has what that shard lets them see. And what a region's code sends to the match
+// is heard once by a player at each end of the world, whoever they may see.
 
 static purr_loopback *net;
 static purr_shards *shards;
@@ -140,6 +143,88 @@ PURR_TEST(shards_keep_a_group_hidden_on_every_shard_and_open_it_from_a_region)
         purr_client_destroy(roots[p]);
         purr_client_destroy(rights[p]);
         roots[p] = rights[p] = NULL;
+    }
+    purr_shards_destroy(shards);
+    shards = NULL;
+    purr_loopback_destroy(net);
+}
+
+typedef struct machine {
+    uint32_t index;
+    purr_shard_client *client;
+    purr_local local;
+    purr_views views;
+    purr_devices devices;
+    purr_event_log heard;
+} machine;
+
+static bool reach(void *user, const uint32_t shard, const uint64_t match, purr_transport *transport, purr_address *server)
+{
+    (void)match;
+    *transport = purr_loopback_endpoint(net, 300u + 50u * ((const machine *)user)->index + shard);
+    *server = purr_loopback_address(10u + shard);
+    return true;
+}
+
+PURR_TEST(shards_tell_every_player_what_a_region_sends_and_show_no_one_more)
+{
+    static machine machines[2];
+    memset(machines, 0, sizeof machines);
+    now = 0;
+    net = purr_loopback_create(8);
+    const purr_shards_desc d = {.game = &purr_game_api, .tick_rate = 60, .world = {{-40.0, -10.0, 0.0}, {40.0, 10.0, 0.0}},
+                                .split = {2, 1, 1}, .transports = transports};
+    shards = purr_shards_create(&d, now);
+    PURR_REQUIRE(shards != NULL);
+    int seen_hidden = 0;
+    for (int i = 0; i < 4 * 60; i++) {
+        now += 1.0 / 60.0;
+        purr_loopback_set_time(net, now);
+        purr_shards_update(shards, now);
+        for (uint32_t p = 0; p < 2; p++) {
+            machine *m = &machines[p];
+            if (!m->client) {
+                if (p && purr_client_status_of(purr_shard_client_home(machines[0].client)).state != PURR_SESSION_CONNECTED) continue;
+                m->index = p;
+                m->heard = (purr_event_log){.taken = true};
+                m->client = purr_shard_client_create(&(purr_shard_client_desc){
+                    .client = {.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 300u + 50u * p),
+                               .server = purr_loopback_address(10u), .lead = 2, .events = &m->heard},
+                    .reach = reach, .user = m}, now);
+                purr_local_init(&m->local);
+            }
+            purr_shard_client_update(m->client, now);
+            purr_view_worlds more[PURR_SESSION_VIEWS];
+            uint32_t ids[PURR_SESSION_VIEWS];
+            purr_frame_shards(more, purr_shard_client_views(m->client, more, ids, PURR_SESSION_VIEWS));
+            purr_local_events(&m->local, &m->heard);
+            const purr_view_worlds home = purr_client_view(purr_shard_client_home(m->client));
+            purr_views_begin(&m->views, &m->devices);
+            purr_frame(home.current, home.previous, home.alpha, home.verified, home.verified_previous, home.verified_alpha,
+                       &m->local, &m->views);
+            purr_shard_client_mark_presented(m->client);
+        }
+        for (uint32_t k = 0; k < purr_shards_count(shards); k++) {
+            const purr_client *c = machines[1].client ? purr_shard_client_session(machines[1].client, k) : NULL;
+            if (c) seen_hidden += in_client(c);
+        }
+    }
+    const int64_t all = ((INT64_C(1) << 16) - 2) | (((INT64_C(1) << 16) - 2) << 20);
+    for (uint32_t p = 0; p < 2; p++) {
+        const Ears *ears = &machines[p].local.Ears;
+        PURR_CHECK(purr_shard_client_moves(machines[p].client) > 0); // Each at its own end
+        PURR_CHECK(ears->guessed == all && ears->sure == all && ears->again == 0);
+        // What rang at the other end isn't there for either, and player 1 has no hidden mover anywhere
+        PURR_CHECK(ears->seen > 0 && ears->unseen > 0);
+        if (ears->guessed != all || ears->sure != all || ears->again)
+            printf("player %u: guessed %llx, sure %llx, of %llx, %d again\n", p, (unsigned long long)ears->guessed,
+                   (unsigned long long)ears->sure, (unsigned long long)all, ears->again);
+    }
+    PURR_CHECK(seen_hidden == 0);
+    for (uint32_t p = 0; p < 2; p++) {
+        purr_shard_client_destroy(machines[p].client);
+        purr_local_free(&machines[p].local);
+        purr_event_log_free(&machines[p].heard);
     }
     purr_shards_destroy(shards);
     shards = NULL;

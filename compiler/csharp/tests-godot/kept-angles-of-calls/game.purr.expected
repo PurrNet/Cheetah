@@ -1,0 +1,160 @@
+settings
+{
+    title = "KeptAnglesOfCalls";
+    tickRate = 60;
+}
+
+scene Main { }
+
+namespace Game
+{
+    component Roller
+    {
+        Entity Arm;
+        Entity Leg;
+        List<Entity> All;
+        int Trace;
+        float3 Seen;
+    }
+
+    [Tick]
+    system Roller_Move(mut Roller roller, mut World world)
+    {
+        var whose = Roller_Pick(1);
+        world.Edit<Transform>(whose, purrEd) { purrEd.position = Roller_At(2); }
+        Godot.Forget(world, whose);
+        if (Roller_Is(3))
+        {
+            var whose2 = Roller_Pick(4);
+            world.Edit<Transform>(whose2, purrEd) { purrEd.position = Roller_At(5); }
+            Godot.Forget(world, whose2);
+        }
+        else
+        {
+            var whose3 = Roller_Pick(6);
+            world.Edit<Transform>(whose3, purrEd) { purrEd.position += Roller_At(7); }
+            Godot.Forget(world, whose3);
+        }
+        var purrWhose = Roller_Is(1) ? Roller_Pick(2) : Roller_Pick(3);
+        world.Edit<Transform>(purrWhose, purrEd) { purrEd.position = Roller_At(4); }
+        Godot.Forget(world, purrWhose);
+        float3 GlobalPositionNext = Roller_At(5);
+        world.Edit<Transform>(roller.Arm, purrEd) { purrEd.position = GlobalPositionNext; }
+        roller.Seen = GlobalPositionNext;
+        Godot.Forget(world, roller.Arm);
+        mut int i = 0;
+        while (i < 2)
+        {
+            var whose4 = roller.All[i++];
+            world.Edit<Transform>(whose4, purrEd) { purrEd.position = Roller_At(i); }
+            Godot.Forget(world, whose4);
+        }
+        {
+            mut int j = 0;
+            mut bool first = true;
+            while (true)
+            {
+                if (!first)
+                {
+                    world.Edit<Transform>(roller.Arm, purrEd) { purrEd.position = Roller_At(j); }
+                    Godot.Forget(world, roller.Arm);
+                    j++;
+                }
+                first = false;
+                if (!(j < 2)) break;
+                roller.Trace++;
+            }
+        }
+    }
+
+    [Tick]
+    system Roller_Turn(mut Roller roller, mut World world)
+    {
+        var whose = Roller_Pick(1);
+        {
+            Entity purrOf = whose;
+            quaternion purrTo = Godot.Turned(world, purrOf, Roller_At(2));
+            world.Edit<Transform>(purrOf, purrEd) { purrEd.localRotation = purrTo; }
+        }
+        var whose2 = Roller_Pick(3);
+        {
+            Entity purrOf = whose2;
+            quaternion purrTo = Godot.Turned(world, purrOf, Godot.Angles(world, purrOf, world.Get<Transform>(purrOf).localRotation) + (Roller_At(4)));
+            world.Edit<Transform>(purrOf, purrEd) { purrEd.localRotation = purrTo; }
+        }
+        if (Roller_Is(5))
+        {
+            var whose3 = Roller_Pick(6);
+            {
+                Entity purrOf = whose3;
+                quaternion purrTo = Godot.Turned(world, purrOf, ((Godot.Angles(world, purrOf, world.Get<Transform>(purrOf).localRotation) * 57.29578) * (2)) * 0.017453292);
+                world.Edit<Transform>(purrOf, purrEd) { purrEd.localRotation = purrTo; }
+            }
+        }
+        var whose4 = Roller_Pick(7);
+        world.Edit<Transform>(whose4, purrEd) { purrEd.localRotation = Godot.TurnUnder(world.ParentToWorld(whose4), quaternion.Euler(Roller_At(8))); }
+        Godot.Forget(world, whose4);
+        if (Roller_Is(1))
+        {
+            var whose5 = Roller_Pick(2);
+            world.Edit<Transform>(whose5, purrEd) { purrEd.localRotation = quaternion.identity; }
+            Godot.Forget(world, whose5);
+        }
+        var whose6 = Roller_Pick(3);
+        {
+            Entity purrOf = whose6;
+            quaternion purrTo = Godot.Turned(world, purrOf, GodotAnglesOf3D(world, Roller_Pick(4)));
+            world.Edit<Transform>(purrOf, purrEd) { purrEd.localRotation = purrTo; }
+        }
+        roller.Seen = GodotAnglesOf3D(world, Roller_Pick(5)) + (GodotAnglesOf3D(world, Roller_Pick(6)) * 57.29578);
+    }
+
+    [Tick]
+    system Roller_Hang(Roller roller, mut World world)
+    {
+        roller.Arm.SetParent(roller.Leg);
+        Godot.Forget(world, roller.Arm);
+    }
+
+    [Tick]
+    system Roller_Swap(mut Roller roller, mut World world)
+    {
+        if (Roller_Is(1))
+        {
+            var whose = Roller_Pick(2);
+            whose.SetParent(Roller_Pick(3));
+            Godot.Forget(world, whose);
+        }
+        foreach (var one in roller.All)
+        {
+            one.SetParent(roller.Leg);
+            Godot.Forget(world, one);
+        }
+    }
+
+    Entity Roller_Pick(int k) given (mut Roller roller)
+    {
+        roller.Trace = roller.Trace * 10 + k;
+        return roller.Arm;
+    }
+
+    float3 Roller_At(int k) given (mut Roller roller)
+    {
+        roller.Trace = roller.Trace * 10 + k;
+        return float3(k, 0, 0);
+    }
+
+    bool Roller_Is(int k) given (mut Roller roller)
+    {
+        roller.Trace = roller.Trace * 10 + k;
+        return k > 1;
+    }
+}
+
+// The angles another node has, as Godot keeps them
+float3 GodotAnglesOf3D(World world, Entity node)
+{
+    return Godot.Angles(world, node, world.Get<Transform>(node).localRotation);
+}
+
+// No other line names Godot.KeptAngles

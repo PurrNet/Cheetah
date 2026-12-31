@@ -2,6 +2,8 @@
 # where a class's C# hears that event on this machine. With --embed it is one of the taps
 # (add_embed_taps in compile.c): the event is among the embed's events, and what is heard, as predicted and as verified,
 # goes to the other program's packet. Without, it is an empty local handler, and the embed hears nothing of it.
+# Of the game's own events, which --embed taps all, it notes the ones C# of the game hears: in a split world the regions
+# tell each other of those alone.
 # Run with PURRC and OUT.
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}/embed" "${OUT}/plain")
@@ -85,3 +87,42 @@ foreach(name purr_embed_events purr_embed_heard_PlayerJoined)
         message(FATAL_ERROR "without --embed, the game has ${name}: an [Embed] local handler is an empty one")
     endif()
 endforeach()
+
+# A split world: a region's boss dies, which C# of the game hears (`heard`), and it coughs, which none does
+function(split into lowered heard hears)
+    string(CONCAT source "settings { shards = true; reach = 2; }\n"
+        "scene Main { }\n"
+        "component Boss { [Position] float2 position; int hp; }\n"
+        "event BossDied { int score; }\n"
+        "event Coughed { int times; }\n"
+        "event(EarlySpawned) Fill(with Main) { Spawn(Boss { hp = 3 }); }\n"
+        "system Fight(mut Boss boss) { boss.hp -= 1; if (boss.hp == 0) Send(BossDied { score = 5 }); else Send(Coughed { times = 1 }); }\n")
+    if(heard)
+        string(APPEND source "[Embed] local event(BossDied heard) PurrEmbed_BossDied() { }\n")
+    endif()
+    file(REMOVE_RECURSE "${OUT}/${into}")
+    file(MAKE_DIRECTORY "${OUT}/${into}")
+    file(WRITE "${OUT}/${into}/game.purr" "${source}")
+    if(lowered)
+        file(WRITE "${OUT}/${into}/game.purr.map" "4\tGame.cs\t3\t1\n5\tGame.cs\t4\t1\n")
+    endif()
+    execute_process(COMMAND "${PURRC}" "${OUT}/${into}/game.purr" -o "${OUT}/${into}" --embed
+        RESULT_VARIABLE result OUTPUT_VARIABLE stdout ERROR_VARIABLE stderr)
+    if(NOT result EQUAL 0 OR NOT "${stderr}" STREQUAL "")
+        message(FATAL_ERROR "purrc didn't build the split world '${into}':\n${stdout}${stderr}")
+    endif()
+    file(READ "${OUT}/${into}/game.c" code)
+    foreach(event BossDied Coughed)
+        string(FIND "${code}" "void purr_shard_tell_${event}(" told)
+        list(FIND hears ${event} wanted)
+        if((wanted EQUAL -1) AND NOT (told EQUAL -1))
+            message(FATAL_ERROR "'${into}': the regions tell each other of ${event}, which nothing hears")
+        elseif(NOT (wanted EQUAL -1) AND (told EQUAL -1))
+            message(FATAL_ERROR "'${into}': the regions don't tell each other of ${event}, which other machines hear")
+        endif()
+    endforeach()
+endfunction()
+split(split_noted ON ON "BossDied")
+split(split_unheard ON OFF "")
+# Purr as written says nothing of what the other program's code hears: it may hear all of them
+split(split_written OFF OFF "BossDied;Coughed")

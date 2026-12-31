@@ -1,6 +1,7 @@
 // What the packages refuse, each with a code a page can test (`error.code`) and a message that says what to do: a
 // person or an agent reading it fixes the page with it, without reading these sources.
 
+/** What went wrong, as a code to test: `if (error.code === "PWB0004")`. */
 export type PurrErrorCode =
     | "PWB0001" // Not in a browser
     | "PWB0002" // A second simulation on the page
@@ -26,7 +27,9 @@ export type PurrErrorCode =
 
 /** A line in the game's source. */
 export interface SourceAt {
+    /** The source file. */
     readonly file: string;
+    /** The line in it, from 1. */
     readonly line: number;
     /** 0 when unknown. */
     readonly column: number;
@@ -44,12 +47,17 @@ export interface PurrFailure {
     readonly output?: readonly string[];
 }
 
+/** What the packages throw. `code` says what went wrong, and `message` what to do about it. */
 export class PurrError extends Error implements PurrFailure {
     /** Stable code identifying the failure. */
     readonly code: PurrErrorCode;
+    /** The line that failed. Missing in a --distribution build, or when the failure wasn't in the game's code. */
     readonly at?: SourceAt;
+    /** The game's calls at the failure, innermost first. The first is `at`. */
     readonly trace?: readonly SourceAt[];
+    /** Why the game stopped, like "assertion failed at ..." or "memory access out of bounds". */
     readonly reason?: string;
+    /** The last lines the game printed before it failed, oldest first. */
     readonly output?: readonly string[];
 
     constructor(code: PurrErrorCode, message: string, options?: { cause?: unknown } & PurrFailure) {

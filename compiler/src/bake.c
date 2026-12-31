@@ -42,7 +42,7 @@ void bake_fault(baker *b, const graph_json *at, const char *fmt, ...)
     va_start(args, fmt);
     vsnprintf(said, sizeof said, fmt, args);
     va_end(args);
-    diag_error(at ? at->at : (loc){0}, "%s", said);
+    diag_error_rule(at ? at->at : (loc){0}, "%s", said);
     b->failed = true;
 }
 
