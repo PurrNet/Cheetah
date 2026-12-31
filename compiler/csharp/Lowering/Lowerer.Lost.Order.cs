@@ -290,18 +290,16 @@ namespace PurrNet.Cheetah.CSharp
             return true;
         }
 
-        // `Mathf.Max(Next(), 3);`: what it's given does something, and the statement leaves what the engine's member gives,
-        // which is all the member does. `line`: its Purr, which may say so
+        // `Mathf.Max(Next(), 3);`, `names.Contains("a");`: the statement leaves what the engine's member gives, which is all the
+        // member does. `line`: its Purr, which may say so, where what it's given does something
         bool OnlyGives(ExpressionSyntax statement, string line)
         {
             if (!(Strip(statement) is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol { ReturnsVoid: false, DeclaringSyntaxReferences: { Length: 0 } } method))
                 return false;
             if (line.StartsWith("Random.", StringComparison.Ordinal)) // Its next one is another
                 return true;
-            bool gives = OnlyAsks(call)
-                || line.StartsWith("Math.", StringComparison.Ordinal) || line[0] == '!' || line[line.Length - 1] != ')';
-            // (one of LINQ's, or a list's with a lambda, in C#'s order as it is: what the lambda does counts)
-            return gives && (GivenTo(call)?.Any(value => !DoesNothing(value)) ?? OnlyAsks(call) && !DoesNothing(call));
+            return OnlyAsks(call)
+                || (line.StartsWith("Math.", StringComparison.Ordinal) || line[0] == '!' || line[line.Length - 1] != ')') && GivenTo(call)?.Any(value => !DoesNothing(value)) == true;
         }
 
         // `Pick().Translate(way);`, `Pick().GetParent<Node3D>().Rotation = way;`: whose member the statement is, where a call

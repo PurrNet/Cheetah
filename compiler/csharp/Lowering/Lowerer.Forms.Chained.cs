@@ -92,20 +92,24 @@ namespace PurrNet.Cheetah.CSharp
         {
             var kept = new List<ExpressionSyntax>();
             // (`Pick().hp = last = Next();`: whose it is, where finding that does something, then what each `[]` is given)
-            var found = places.Select(place => (From: FoundFrom(place) is var from && !(from is ElementAccessExpressionSyntax) && !Calm(from) ? from : null, At: PlaceIndexes(place).ToList())).ToList();
+            var found = places.Select(place => (Place: place, From: FoundFrom(place) is var from && !(from is ElementAccessExpressionSyntax) && !Calm(from) ? from : null, At: PlaceIndexes(place).ToList())).ToList();
             var run = found.SelectMany(place => place.At.Append(place.From)).Append(value).Where(e => e != null && !Calm(e)).SelectMany(e => e.DescendantNodesAndSelf()).ToList();
             // What the line changes: its places, and what the code it runs writes
             var changed = new HashSet<ISymbol>(places.Concat(Writes(run)).Select(PlaceRoot).Where(s => s != null), SymbolEqualityComparer.Default);
             bool within = run.OfType<InvocationExpressionSyntax>().Any(call => model.GetSymbolInfo(call).Symbol is IMethodSymbol { MethodKind: MethodKind.LocalFunction });
             // Whether a name still says what it did once the places before it are written
-            bool Stays(SimpleNameSyntax name) => model.GetSymbolInfo(name).Symbol is var symbol && !changed.Contains(symbol) && symbol switch
+            bool Stays(SimpleNameSyntax name) => StaysBut(name, changed);
+            bool StaysBut(SimpleNameSyntax name, HashSet<ISymbol> set) => model.GetSymbolInfo(name).Symbol is var symbol && !set.Contains(symbol) && symbol switch
             {
+                ITypeSymbol or IMethodSymbol { Name: "GetComponent", DeclaringSyntaxReferences: { Length: 0 } } => true,
                 IFieldSymbol { IsConst: true } => true,
                 ILocalSymbol { RefKind: RefKind.None } or IParameterSymbol { RefKind: RefKind.None } => !within,
                 ILocalSymbol or IParameterSymbol => false, // (a `ref`, which may be one of the places)
                 IPropertySymbol or IMethodSymbol when symbol.DeclaringSyntaxReferences.Length > 0 => false, // (the game's own code may read one)
                 _ => run.Count == 0,
             };
+            // (`next.hp = last.hp = 0;` sets neither `next` nor `last`)
+            var set = new HashSet<ISymbol>(places.Concat(Writes(run)).Select(place => OtherOf(place)?.Parent is MemberAccessExpressionSyntax its ? model.GetSymbolInfo(its).Symbol : PlaceRoot(place)).Where(s => s != null), SymbolEqualityComparer.Default);
             void Keep(ExpressionSyntax e, string named, System.Func<string> written)
             {
                 string name = FormLocal(e, named);
@@ -115,8 +119,10 @@ namespace PurrNet.Cheetah.CSharp
             }
             foreach (var place in found)
             {
-                if (place.From != null && !chainKept.ContainsKey(place.From))
-                    Keep(place.From, "whose", () => Expression(place.From));
+                // (`target.hp = last = Next();`: also where Next() may make `target` another)
+                var whose = OtherOf(place.Place) is ExpressionSyntax other && !chainKept.ContainsKey(other) && !other.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().All(name => StaysBut(name, set)) ? other : place.From;
+                if (whose != null && !chainKept.ContainsKey(whose))
+                    Keep(whose, whose is InvocationExpressionSyntax || IsPlace(whose) ? "whose" : "purrWhose", () => Expression(whose)); // (as WhoseFirst names it)
                 foreach (var index in place.At)
                 {
                     bool end = Strip(index).IsKind(SyntaxKind.IndexExpression);
@@ -263,6 +269,18 @@ namespace PurrNet.Cheetah.CSharp
             var one = new HashSet<ISymbol>(SymbolEqualityComparer.Default) { root };
             return PlaceIndexes(place).Any(index => Mentions(index, one))
                 || !IsWholePlace(place) && Same(PlaceRoot(place), root) && model.GetTypeInfo(FoundFrom(place)).Type?.IsReferenceType == true;
+        }
+
+        // The simulated object whose member a place is, where that isn't the code's own: `target.next` of `target.next.at.x`
+        ExpressionSyntax OtherOf(ExpressionSyntax place)
+        {
+            for (var e = Strip(place); e != null && !(e is ThisExpressionSyntax);)
+            {
+                e = e is MemberAccessExpressionSyntax m ? Strip(m.Expression) : e is ElementAccessExpressionSyntax el ? Strip(el.Expression) : null;
+                if (e != null && !(e is ThisExpressionSyntax) && IsIdentity(model.GetTypeInfo(e).Type))
+                    return e;
+            }
+            return null;
         }
 
         static ExpressionSyntax FoundFrom(ExpressionSyntax place)

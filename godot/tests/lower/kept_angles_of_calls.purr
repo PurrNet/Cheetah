@@ -61,17 +61,17 @@ system Roller__move(Roller roller, mut World world)
     mut Entity into__56_5 = roller.all[Godot.At(world.Get<Arm>(Roller_pick(7)).shots, roller.all.count)];
     Godot.SetPositionOf(world, into__56_5, Roller_at(8));
     Godot.Forget(world, into__56_5);
-    mut float first__57_19 = Roller_amount(2);
+    float before__57_19 = Roller_amount(2);
     mut Entity node__57_2 = Roller_pick(1);
-    Godot.SetRotationOf(world, node__57_2, Math.Normalize(quaternion.AxisAngle(float3(0.0, 1.0, 0.0), first__57_19) * Godot.RotationOf(world, node__57_2)));
+    Godot.SetRotationOf(world, node__57_2, Math.Normalize(quaternion.AxisAngle(float3(0.0, 1.0, 0.0), before__57_19) * Godot.RotationOf(world, node__57_2)));
     Godot.Forget(world, node__57_2);
-    mut float3 first__58_18 = Roller_at(4);
+    float3 before__58_18 = Roller_at(4);
     mut Entity node__58_2 = Roller_pick(3);
-    Godot.SetGlobalRotationOf(world, node__58_2, quaternion.LookRotation(Godot.PositionOf(world, node__58_2) - first__58_18, float3(0.0, 1.0, 0.0)));
+    Godot.SetGlobalRotationOf(world, node__58_2, quaternion.LookRotation(Godot.PositionOf(world, node__58_2) - before__58_18, float3(0.0, 1.0, 0.0)));
     Godot.Forget(world, node__58_2);
-    mut float3 first__59_20 = Roller_at(6);
+    float3 before__59_20 = Roller_at(6);
     mut Entity node__59_2 = Roller_pick(5);
-    Godot.SetLocalPositionOf(world, node__59_2, Godot.LocalPositionOf(world, node__59_2) + Godot.BasisOf(world, node__59_2, first__59_20));
+    Godot.SetLocalPositionOf(world, node__59_2, Godot.LocalPositionOf(world, node__59_2) + Godot.BasisOf(world, node__59_2, before__59_20));
     Godot.Forget(world, node__59_2);
     mut Entity node__60_2 = Roller_pick(7);
     Godot.SetRotationOf(world, node__60_2, quaternion.identity);
@@ -86,9 +86,9 @@ system Roller__hang(Roller roller, mut World world)
     Godot.Forget(world, node__65_2);
     if (Roller_is_so(2))
     {
-        mut Entity first__67_20 = Roller_pick(4);
+        Entity before__67_20 = Roller_pick(4);
         mut Entity node__67_3 = Roller_pick(3);
-        node__67_3.SetParent(first__67_20);
+        node__67_3.SetParent(before__67_20);
         Godot.Forget(world, node__67_3);
     }
     roller.all[Godot.At(roller.trace % 2, roller.all.count)].SetParent(roller.leg);

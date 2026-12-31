@@ -992,3 +992,47 @@ func go() -> void:
 	print("n ", was.x, " ", bag.held.x)
 	bag.held.x += swap_bag()
 	print("n ", was.x, " ", bag.held.x)
+
+### given_lists_changed
+class Pair3:
+	var x := 0
+	func _init(x_ := 0) -> void:
+		x = x_
+var hand: Array[int] = [1, 2, 3]
+var made: Array[Pair3] = []
+var n := 0
+func given() -> Array[int]:
+	n += 1
+	return hand
+func pairs(k: int) -> Array[Pair3]:
+	n = n * 10 + k
+	return [Pair3.new(k), Pair3.new(k + 1)]
+func kept(k: int) -> Array[Pair3]:
+	made = pairs(k)
+	return made
+func points(k: int) -> Array[Vector2i]:
+	n = n * 10 + k
+	return [Vector2i(k, 1)]
+func drawn() -> int:
+	hand.append(8)
+	return hand.size()
+func go() -> void:
+	given()[given().size() - 1] = 3 * 5
+	given().append(3)
+	given()[0] += 4
+	given().erase(2)
+	print(hand, " ", n)
+	n = 0
+	pairs(4)[0].x += 2
+	print(n)
+	kept(5)[1].x += 2
+	print(n, " ", made[1].x, " ", made[0].x)
+	pairs(6).append(Pair3.new(1))
+	print(n)
+	pairs(7).clear()
+	print(n, " ", pairs(8).size(), " ", n)
+	n = 0
+	points(4)[0].x += 2
+	points(3)[0].y = n
+	given().append(drawn())
+	print(n, " ", hand)

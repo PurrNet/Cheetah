@@ -77,8 +77,7 @@ system Dog__step(mut Dog dog)
     Dog_Cooldown__step(held);
     if (dog.by_name.Has("roll"))
     {
-        mut int first__69_43 = Dog_Cooldown__scratch(dog.by_name["roll"], 1);
-        Dog_Cooldown__scratch(dog.by_name["roll"], first__69_43);
+        Dog_Cooldown__scratch(dog.by_name["roll"], Dog_Cooldown__scratch(dog.by_name["roll"], 1));
     }
     Dog_Leash__step(dog.leash, this);
 }

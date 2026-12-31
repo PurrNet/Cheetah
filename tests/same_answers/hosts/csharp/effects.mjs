@@ -101,7 +101,7 @@ const calls = {
 };
 
 // What the calls change, and an object that no call gives
-const reads = { int: ["trace", "1"], bool: ["(trace != 1)"], text: ["$\"n{trace}\""], pair: ["new ItPair(trace, n)"], maybe: ["near.may"], gate: ["near"], found: ["near"] };
+const reads = { int: ["trace", "1"], bool: ["(trace != 1)"], text: ["$\"n{trace}\""], pair: ["new ItPair(trace, n)"], maybe: ["near.may"], gate: ["near", "(n == 0 ? near : near.other)"], found: ["near"] };
 
 const nothing = { found: "Found(@ * 2)" };
 
@@ -160,7 +160,7 @@ const places = {
         "Bump(#int);", "_ = #int;", "_ = #gate;", "_ = #pair;", "{ #line #line }", "int x = #int, y = #int; r = x * 10 + y;", "var x = #pair; r = x.b;", "const int c = 4; r = c + #int;", "?ref int at = ref array[#int % 3]; at += #int;",
         "r = r = #int;", "r = n + #int + n;", "r -= #int;", "r *= #int;", "r <<= #int % 3;", "b &= #bool;", "b |= #bool;", "s += #int;", "n += #int;", "r += #int;",
         "array[#int % 3] = #int;", "array[#int % 3] += #int;", "array[#int % 3]--;", "list[#int % 3] = #int;", "list[#int % 3] += #int;", "map[#int] = #int;", "map[#int % 3 + 1] += #int;", "map[#int % 3 + 1]++;",
-        "#gate.age = #int;", "#gate.age += #int;", "#gate.age++;", "--#gate.shots;", "#gate.Size = #int;", "#gate.Size += #int;", "#gate.pair.a = #int;", "#gate.pair = #pair;", "#gate.pair.Raise(#int);", "#gate.marks[#int % 3] = #int;", "#gate.marks[n % 3] = #int;", "int at = 1; #gate.marks[at] = at++ + #int; r = at;", "#gate.marks.Add(#int);", "#gate.Raise(#int);", "#gate.other = #found;", "#gate.open = #bool;",
+        "#gate.age = #int;", "#gate.age = r = #int;", "#gate.age += r = #int;", "#gate.pair.a = #gate.shots = #int;", "?(#gate.age, r) = (#int, #int);", "#gate.age += #int;", "#gate.age++;", "--#gate.shots;", "#gate.Size = #int;", "#gate.Size += #int;", "#gate.pair.a = #int;", "#gate.pair = #pair;", "#gate.pair.Raise(#int);", "#gate.marks[#int % 3] = #int;", "#gate.marks[n % 3] = #int;", "int at = 1; #gate.marks[at] = at++ + #int; r = at;", "#gate.marks.Add(#int);", "#gate.Raise(#int);", "#gate.other = #found;", "#gate.open = #bool;",
         "#gate.age += #gate.Raise(#int);", "#gate.age = #gate.age * 10 + #gate.Raise(#int);", "r = gate.age + gate.Raise(#int) + gate.age;", "array[n % 3] = #int;", "array[n % 3] += #int;", "array[n++ % 3] += n * 10 + #int;", "list[n % 3] += #int;", "map[n + 1] = #int;", "(n == 0 ? gate : gate.other).age += #int;",
         "#found?.Raise(#int);", "?#found?.marks.Add(#int);", "if (#found?.Raise(#int) == null) r = 1;", "if (#found?.Raise(#int) != null) r = 1; else r = #int;", "var f = #found; f?.Raise(#int); r = f?.age ?? #int;", "int? m = #maybe; m ??= #int; r = m.Value;", "var f = #found; f ??= #gate; r = f.age;",
         "pair = #pair;", "pair.a = #int;", "pair.Raise(#int);", "(pair.a, pair.b) = (#int, #int);", "(array[#int % 3], array[#int % 3]) = (#int, #int);", "var (x, y) = (#int, #int); r = x - y;", "(int x, _) = (#int, #int); r = x;", "(int a, int b) t = (#int, #int); r = t.a - t.b;",

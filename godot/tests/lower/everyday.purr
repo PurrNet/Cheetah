@@ -395,12 +395,12 @@ void Everyday_deeper() given (mut Everyday everyday)
         {
             one__245_48 = Everyday_told(9);
         }
-        mut int first__245_28 = before__245_23 + (one__245_48);
-        everyday.said.Add(first__245_28);
+        int before__245_28 = before__245_23 + (one__245_48);
+        everyday.said.Add(before__245_28);
         int before__246_15 = Everyday_told(3);
         mut List<int> handed__246_35 = [1];
-        mut int first__246_56 = before__246_15 - (Everyday_grown(handed__246_35) > 1 && Everyday_get_living__value() ? 1 : 0) - Everyday_told(4);
-        everyday.said.Add(first__246_56);
+        int before__246_56 = before__246_15 - (Everyday_grown(handed__246_35) > 1 && Everyday_get_living__value() ? 1 : 0) - Everyday_told(4);
+        everyday.said.Add(before__246_56);
     }
     everyday.hp = 3;
     int before__248_17 = everyday.hp * 2;
