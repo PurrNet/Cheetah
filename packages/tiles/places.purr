@@ -1,0 +1,194 @@
+namespace Tiles;
+
+// What an engine's code asks of a map besides its tiles: where a cell is in the world, which one a place is in, and a block
+// of cells as a value.
+
+// From where a cell is among the others, in the map's own space
+float3 OnAxes(Layout layout, float3 place)
+{
+    int3 axes = layout.axes;
+    return float3(Along(place, axes.x), Along(place, axes.y), Along(place, axes.z));
+}
+
+float3 OffAxes(Layout layout, float3 place)
+{
+    int3 axes = layout.axes;
+    return float3(Along(place, axes.x == 0 ? 0 : axes.y == 0 ? 1 : 2), Along(place, axes.x == 1 ? 0 : axes.y == 1 ? 1 : 2),
+        Along(place, axes.x == 2 ? 0 : axes.y == 2 ? 1 : 2));
+}
+
+float Along(float3 place, int axis) { return axis == 0 ? place.x : axis == 1 ? place.y : place.z; }
+
+// Where the cells of an object with no map of its own are, as those of Unity's Grid, whose maps are under it
+component CellGrid { Layout layout; }
+
+float3 CellToLocal(Layout layout, int3 cell) { return OnAxes(layout, float3(PlaceOf(layout, cell), cell.z * layout.depth)); }
+float3 CellToLocal(Layout layout, float3 cell) { return OnAxes(layout, float3(PlaceOf(layout, cell.xy) + layout.stepZ * cell.z, cell.z * layout.depth)); }
+float3 CellMiddle(Layout layout, int3 cell) { return CellToLocal(layout, cell) + layout.middle; }
+
+int3 LocalToCell(Layout layout, float3 place)
+{
+    float3 at = OffAxes(layout, place);
+    if (layout.depth == 0) return CellOf(layout, at.xy);
+    float z = at.z / layout.depth;
+    return int3(CellOf(layout, at.xy - layout.stepZ * z).xy, int(Math.Floor(layout.lattice ? z : z + 0.5))); // (Unity's hexagons are about their z)
+}
+
+float3 CellToWorld(Layout layout, Entity self, int3 cell) given (World purrWorld) { return Math.Transform(purrWorld.LocalToWorld(self), CellToLocal(layout, cell)); }
+float3 MiddleInWorld(Layout layout, Entity self, int3 cell) given (World purrWorld) { return Math.Transform(purrWorld.LocalToWorld(self), CellMiddle(layout, cell)); }
+int3 WorldToCell(Layout layout, Entity self, float3 place) given (World purrWorld) { return LocalToCell(layout, Math.Transform(Math.Inverse(purrWorld.LocalToWorld(self)), place)); }
+float3 LocalToWorld(Entity self, float3 place) given (World purrWorld) { return Math.Transform(purrWorld.LocalToWorld(self), place); }
+float3 WorldToLocal(Entity self, float3 place) given (World purrWorld) { return Math.Transform(Math.Inverse(purrWorld.LocalToWorld(self)), place); }
+
+// Cells from one up to another
+struct Block
+{
+    int3 position;
+    int3 size;
+}
+
+int3 Least(Block block) { return Math.Min(block.position, block.position + block.size); }
+int3 Most(Block block) { return Math.Max(block.position, block.position + block.size); } // ...and not in it
+Block BlockBetween(int3 least, int3 most) { return Block { position = least, size = most - least }; }
+float3 Middle(Block block) { return float3(block.position) + float3(block.size) * 0.5; }
+
+bool Holds(Block block, int3 cell)
+{
+    int3 least = Least(block);
+    int3 most = Most(block);
+    return Math.Max(least, cell) == cell && Math.Min(most - 1, cell) == cell;
+}
+
+// Each of its cells, along x, then y, then z
+List<int3> CellsIn(Block block)
+{
+    mut List<int3> all = [];
+    int3 least = Least(block);
+    int3 most = Most(block);
+    for (int z = least.z; z < most.z; z++)
+        for (int y = least.y; y < most.y; y++)
+            for (int x = least.x; x < most.x; x++) all.Add(int3(x, y, z));
+    return all;
+}
+
+// ...with a side moved, the others staying where they are, or all of it held in another
+Block BlockFrom(Block block, int3 least) { return BlockBetween(least, Most(block)); }
+Block BlockUpTo(Block block, int3 most) { return BlockBetween(Least(block), most); }
+int3 WithX(int3 cell, int x) { return int3(x, cell.y, cell.z); }
+int3 WithY(int3 cell, int y) { return int3(cell.x, y, cell.z); }
+int3 WithZ(int3 cell, int z) { return int3(cell.x, cell.y, z); }
+bool Same(Block a, Block b) { return a.position == b.position && a.size == b.size; }
+
+Block HeldIn(Block block, Block other)
+{
+    int3 position = Math.Max(Math.Min(Most(other), block.position), Least(other));
+    return Block { position = position, size = Math.Min(Most(other) - position, block.size) };
+}
+
+Block BoundsOf(Tilemap map) { return BlockBetween(map.least, map.most); }
+
+// ---------------------------------------------------------------------------
+// A cell's tile with what's its own, set at once
+// ---------------------------------------------------------------------------
+
+struct TileChange
+{
+    int3 at;
+    Tile tile;
+    Color color;
+    float4x4 matrix;
+}
+
+// Unity's: a cell whose tile locks its color, or how it lies, keeps it
+bool Paint(mut Tilemap map, int3 cell, Color color) { return (FlagsOf(KindAt(map, cell)) & LOCK_COLOR) == 0 && SetColor(map, cell, color); }
+bool Lay(mut Tilemap map, int3 cell, float4x4 matrix) { return (FlagsOf(KindAt(map, cell)) & LOCK_TURN) == 0 && SetTurn(map, cell, float4(matrix.c0.xy, matrix.c1.xy), matrix.c3.xyz); }
+
+bool SetTile(mut Tilemap map, TileChange change, bool unlocked)
+{
+    mut var kind = KindAt(map, change.at);
+    if (kind.tile != change.tile) kind = Over(map, change.at, change.tile);
+    int flags = FlagsOf(kind);
+    if (change.tile != default && (unlocked || (flags & LOCK_COLOR) == 0) && change.color != ColorOf(kind))
+    {
+        kind.own |= int(Looks.Color);
+        kind.color = change.color;
+    }
+    float4 turn = float4(change.matrix.c0.xy, change.matrix.c1.xy);
+    float3 move = change.matrix.c3.xyz;
+    if (change.tile != default && (unlocked || (flags & LOCK_TURN) == 0) && (turn != TurnOf(kind) || move != MoveOf(kind)))
+    {
+        kind.own |= int(Looks.Turn);
+        kind.turn = turn;
+        kind.move = move;
+    }
+    return SetKind(map, change.at, kind);
+}
+
+void SetTiles(mut Tilemap map, List<TileChange> changes, bool unlocked) { foreach (var change in changes) SetTile(map, change, unlocked); }
+
+float4x4 MatrixAt(Tilemap map, int3 cell)
+{
+    var kind = SeenAt(map, cell);
+    float4 turn = TurnOf(kind);
+    return float4x4(float4(turn.xy, 0, 0), float4(turn.zw, 0, 0), float4(0, 0, 1, 0), float4(MoveOf(kind), 1));
+}
+
+// Which of a block's cells have which tiles, along x, then y, then z
+void SetBlock(mut Tilemap map, Block block, List<Tile> tiles)
+{
+    if (tiles.count >= block.size.x * block.size.y * block.size.z) SetBlock(map, block.position, block.position + block.size, tiles); // (Unity puts none of too few)
+}
+
+List<Tile> GetBlock(Tilemap map, Block block) { return GetBlock(map, block.position, block.position + block.size); }
+
+bool AddFlags(mut Tilemap map, int3 cell, int flags) { return SetFlags(map, cell, FlagsAt(map, cell) | flags); }
+bool RemoveFlags(mut Tilemap map, int3 cell, int flags) { return SetFlags(map, cell, FlagsAt(map, cell) & ~flags); }
+
+// A cell's middle among its sides, which is where a hexagon's place is
+float3 MiddleOfCell(Layout layout) { return layout.lattice ? float3(0.5, 0.5, 0.5) : float3(0, 0, 0); }
+
+// ---------------------------------------------------------------------------
+// Which class of the engine's a tile is of
+// ---------------------------------------------------------------------------
+
+bool Is(Tile tile, string name) { return tile != default && tile.classes.Contains(name); }
+Tile As(Tile tile, string name) { return Is(tile, name) ? tile : default; }
+Tile? If(Tile tile, string name)
+{
+    if (Is(tile, name)) return tile;
+    return null;
+}
+
+Tile? Any(Tile tile)
+{
+    if (tile != default) return tile;
+    return null;
+}
+
+float4x4 MatrixOf(Tile tile) { return float4x4(float4(tile.turn.xy, 0, 0), float4(tile.turn.zw, 0, 0), float4(0, 0, 1, 0), float4(tile.move, 1)); }
+
+int ColliderAt(Tilemap map, int3 cell) { return int(ColliderOf(SeenAt(map, cell))); }
+Color ColorAt(Tilemap map, int3 cell) { return ColorOf(KindAt(map, cell)); }
+int FlagsAt(Tilemap map, int3 cell) { return FlagsOf(KindAt(map, cell)); }
+
+// The map's bounds as code says them, which are what BoundsOf says and as far as Flood goes
+void SetOrigin(mut Tilemap map, int3 least)
+{
+    map.most += least - map.least;
+    map.least = least;
+}
+
+void SetSize(mut Tilemap map, int3 size) { map.most = map.least + Math.Max(size, int3(0)); }
+
+// ...and no tile outside them
+void KeepInBounds(mut Tilemap map)
+{
+    int3 least = map.least;
+    int3 most = map.most;
+    foreach (int3 at in ChunksOf(map))
+        for (int i = 0; i < CELLS; i++)
+        {
+            int3 cell = int3(at.x * SIDE + i % SIDE, at.y * SIDE + i / SIDE, at.z);
+            if (Math.Max(least, cell) != cell || Math.Min(most - 1, cell) != cell) SetNumber(map, cell, 0);
+        }
+}

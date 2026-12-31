@@ -121,6 +121,9 @@ namespace PurrNet.Cheetah.Unity
 #if PURR_UNITY_AI
         [NonSerialized] internal PurrObstacleShown Obstacle; // Its NavMeshObstacle, where its entity has one; null until it's looked for (PurrRunner.Obstacles.cs)
 #endif
+#if PURR_UNITY_TILEMAP
+        [NonSerialized] internal PurrTilesShown Tiles; // ...and its Tilemap (PurrRunner.Tiles.cs)
+#endif
 
         public bool mine => entity.mine;
 

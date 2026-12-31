@@ -152,6 +152,9 @@ Entity UnityCollider2DOn(World world, Entity entity)
     {
         return entity;
     }
+#if PACKAGE_TILES
+    if (world.Has<Box2D.Pieces>(entity)) return entity;
+#endif
     return default;
 }
 

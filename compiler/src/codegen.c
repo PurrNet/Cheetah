@@ -32646,6 +32646,7 @@ static void gen_system_cached_task(gen *g, const decl *sys, const rows_set *rows
                  "    purr_world *purr_w = purr_world_v;\n", name);
     if (system_guard_singleton_only(g, sys)) sb_printf(o, "    if (purr_skip_%s(purr_w)) return;\n", name);
     if (on_step_side(g, sys)) sb_put(o, "    if (!purr_w->Time.stepping) return;\n");
+    gen_ix_caches_local(g, sys);
     sb_put(o, "    if (purr_pieces != 1u) goto purr_fallback;\n"
               "    uint32_t purr_chunk = purr_task;\n");
     if (sat) {

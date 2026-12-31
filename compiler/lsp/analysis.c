@@ -1926,7 +1926,7 @@ static bool game_names(const str word, const void *context)
     const given_files *given = context;
     for (int i = 0; i < given->count; i++) {
         const analysis_file *f = &given->files[i];
-        if (!f->package && lex_text_names(f->text, f->len, word)) return true;
+        if (!f->package && lex_game_text_names(f->text, f->len, word)) return true;
     }
     return false;
 }

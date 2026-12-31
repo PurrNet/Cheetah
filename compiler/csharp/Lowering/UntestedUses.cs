@@ -88,7 +88,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The fields of what a Godot build finds by its path, and a local a line got it into
-        static readonly string[] GodotPaths = { "godot_ray_", "godot_shape_", "godot_obstacle_", "godot_region_" };
+        static readonly string[] GodotPaths = { "godot_ray_", "godot_shape_", "godot_obstacle_", "godot_region_", "godot_tilemap_" };
 
         static bool FoundByPath(SyntaxNode at)
         {
@@ -99,7 +99,7 @@ namespace PurrNet.Cheetah.CSharp
             var value = held != null ? held.Initializer?.Value : at.FirstAncestorOrSelf<ClassDeclarationSyntax>()?.Members.OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == "_Ready")
                 .SelectMany(m => m.DescendantNodes().OfType<AssignmentExpressionSyntax>()).FirstOrDefault(a => Bare(a.Left.ToString()) == name)?.Right;
             return value is InvocationExpressionSyntax { ArgumentList: { Arguments: { Count: 1 } given } } got && given[0].Expression is LiteralExpressionSyntax
-                && Regex.IsMatch(got.Expression.ToString(), @"^(this\.)?GetNode<(Godot\.)?(RayCast|CollisionShape|NavigationObstacle|NavigationRegion)[23]D>$");
+                && Regex.IsMatch(got.Expression.ToString(), @"^(this\.)?GetNode<(Godot\.)?((RayCast|CollisionShape|NavigationObstacle|NavigationRegion)[23]D|TileMapLayer)>$");
         }
 
         // A path a build named from the project's folder is the end of the whole one an IDE gives

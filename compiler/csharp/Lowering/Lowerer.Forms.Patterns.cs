@@ -22,7 +22,7 @@ namespace PurrNet.Cheetah.CSharp
             public List<PatternValue> Parts;
             public ITypeSymbol Type;
             public bool Prefab;     // Unity's, whose type is a GameObject's as any other
-            public string None => Prefab || IsGodotPackedScene(Type) ? "default" : "null"; // (Purr has no null of a prefab)
+            public string None => Prefab || IsGodotPackedScene(Type) || IsAsset(Type) ? "default" : "null"; // (Purr has no null of a prefab, nor of an asset)
         }
 
         // What Purr's switch takes: a whole number, a char, an enum.
@@ -163,7 +163,8 @@ namespace PurrNet.Cheetah.CSharp
             // What a case's one pattern names is a local of its block, as the value tested
             if (section.Labels.Count == 1 && section.Labels[0] is CasePatternSwitchLabelSyntax label)
                 foreach (var designation in label.Pattern.DescendantNodesAndSelf().OfType<SingleVariableDesignationSyntax>())
-                    if (model.GetDeclaredSymbol(designation) is ILocalSymbol named && designatedAs.TryGetValue(named, out var text) && NamedAfter(named, designation))
+                    if (model.GetDeclaredSymbol(designation) is ILocalSymbol named && designatedAs.TryGetValue(named, out var text)
+                        && section.Statements.Any(s => s.DescendantNodes().OfType<IdentifierNameSyntax>().Any(id => id.Identifier.ValueText == named.Name && Same(model.GetSymbolInfo(id).Symbol, named))))
                         Line(depth, (mutableLocals.Contains(named) ? "mut " : "") + "var " + named.Name + " = " + text + ";");
             Statements(SectionBody(section), depth);
         }
@@ -361,26 +362,39 @@ namespace PurrNet.Cheetah.CSharp
             if (!(((DeclarationPatternSyntax)pattern.Pattern).Designation is SingleVariableDesignationSyntax single) || !(model.GetDeclaredSymbol(single) is ILocalSymbol local)
                 || !(model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol { OriginalDefinition: { SpecialType: SpecialType.System_Nullable_T } }))
                 return null;
-            SyntaxNode at = pattern;
-            while (at.Parent is ParenthesizedExpressionSyntax || at.Parent is BinaryExpressionSyntax both && both.IsKind(SyntaxKind.LogicalAndExpression))
-                at = at.Parent;
-            if (at.Parent is IfStatementSyntax || at.Parent is WhileStatementSyntax || at.Parent is ForStatementSyntax f && f.Condition == at)
+            if (NamesInCondition(pattern))
                 return null;
             var value = Strip(pattern.Expression);
             string name = single.Identifier.ValueText;
-            var scope = pattern.Ancestors().OfType<MemberDeclarationSyntax>().First();
-            var root = PlaceRoot(value);
-            bool own = root is ILocalSymbol || root is IParameterSymbol { RefKind: RefKind.None };
-            var uses = scope.Under<IdentifierNameSyntax>().Where(id => Same(model.GetSymbolInfo(id).Symbol, local)).ToList();
-            // What may put another value there before the last use of the name
-            var changed = Writes(scope).Where(target => Same(PlaceRoot(target), root) || !own)
-                .Concat(own ? Enumerable.Empty<ExpressionSyntax>() : scope.Under<InvocationExpressionSyntax>().Where(call => !Calm(call)))
-                .FirstOrDefault(change => uses.Any(use => MayComeBefore(change, pattern, use)));
-            if (!IsRepeatable(value) || changed != null)
+            if (!StaysForName(pattern, local, out var changed))
                 return RefuseAt(pattern, "PCS0149", $"`{name}` can't be declared here{(changed != null ? $", because `{Short(changed.Parent is AssignmentExpressionSyntax set && set.Left == changed ? set : changed)}` may change `{value}` before `{name}` is read" : "")}. Store it in a local first: `var kept = {value};`, then test `kept is int {name}` in an `if`.".Replace("is int ", "is " + local.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) + " "));
             string text = OperandText(Expression(value));
             borrows[local] = text + "!";
             return text + " != null";
+        }
+
+        // Whether Purr's own `is` can name what the pattern does: in an `if`'s or a loop's condition, joined by `&&`
+        static bool NamesInCondition(IsPatternExpressionSyntax pattern)
+        {
+            SyntaxNode at = pattern;
+            while (at.Parent is ParenthesizedExpressionSyntax || at.Parent is BinaryExpressionSyntax both && both.IsKind(SyntaxKind.LogicalAndExpression))
+                at = at.Parent;
+            return at.Parent is IfStatementSyntax || at.Parent is WhileStatementSyntax || at.Parent is ForStatementSyntax f && f.Condition == at;
+        }
+
+        // Whether what a pattern tests is still that at each use of the name it gives it, `local`, so it can be read there. `changed`:
+        // what may put another value there before the last of them, null where it's worked out anew each time
+        bool StaysForName(IsPatternExpressionSyntax pattern, ILocalSymbol local, out ExpressionSyntax changed)
+        {
+            var value = Strip(pattern.Expression);
+            var scope = pattern.Ancestors().OfType<MemberDeclarationSyntax>().First();
+            var root = PlaceRoot(value);
+            bool own = root is ILocalSymbol || root is IParameterSymbol { RefKind: RefKind.None };
+            var uses = scope.Under<IdentifierNameSyntax>().Where(id => Same(model.GetSymbolInfo(id).Symbol, local)).ToList();
+            changed = Writes(scope).Where(target => Same(PlaceRoot(target), root) || !own)
+                .Concat(own ? Enumerable.Empty<ExpressionSyntax>() : scope.Under<InvocationExpressionSyntax>().Where(call => !Calm(call)))
+                .FirstOrDefault(change => uses.Any(use => MayComeBefore(change, pattern, use)));
+            return IsRepeatable(value) && changed == null;
         }
 
         // ---- The tests patterns are ----
@@ -450,16 +464,23 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (IsNull(constant) && !IsText(value.Type))
                 return value.Text + (negated ? " != " : " == ") + value.None;
+            // `case OreTile:`, a class that C# reads as a name
+            if (model.GetSymbolInfo(constant).Symbol is INamedTypeSymbol tested)
+                return TypeTest(tested, value, constant, "PCS0117") is string typed ? negated ? Negated(typed) : typed : null;
             if (model.GetConstantValue(constant).Value is bool truth && value.Type?.SpecialType == SpecialType.System_Boolean)
                 return truth != negated ? value.Text : Negated(value.Text);
             return OperandText(value.Text) + (negated ? " != " : " == ") + ConstantText(constant);
         }
 
         // `int` against a value: always so where the value is an int, and there where it is an `int?`.
-        string TypeTest(ITypeSymbol type, PatternValue value, PatternSyntax at, string id)
+        string TypeTest(ITypeSymbol type, PatternValue value, SyntaxNode at, string id)
         {
             if (type == null || value.Type == null)
                 return "true";
+            if (value.Parts == null && IsTileAsset(value.Type) && IsTileAsset(type)) // (Unity.Tilemaps)
+                return IsTiles(value.Text, type);
+            if (value.Parts == null && IsAsset(type) && Same(type, value.Type))
+                return OperandText(value.Text) + " != default";
             if (Same(type, value.Type))
                 return "true";
             if (value.Type is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T && Same(n.TypeArguments[0], type) && value.Parts == null)
@@ -521,6 +542,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (typed == null)
                     return null;
                 tests.Add(typed);
+                if (value.Parts == null && IsAsset(value.Type))
+                    value = new PatternValue { Text = value.Text, Type = model.GetTypeInfo(r.Type).Type };
                 if (value.Type is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T && value.Parts == null)
                     value = new PatternValue { Text = value.Text + "!", Type = n.TypeArguments[0] };
             }
@@ -528,6 +551,10 @@ namespace PurrNet.Cheetah.CSharp
             {
                 tests.Add(value.Text + " != null");
                 value = new PatternValue { Text = value.Text + "!", Type = maybe.TypeArguments[0] };
+            }
+            else if (value.Parts == null && IsAsset(value.Type))
+            {
+                tests.Add(OperandText(value.Text) + " != default");
             }
             if (r.PositionalPatternClause != null)
             {
@@ -621,6 +648,10 @@ namespace PurrNet.Cheetah.CSharp
                         text = OperandText(at.Text) + "." + TupleField(f);
                         type = f.Type;
                         break;
+                    case IFieldSymbol f when !f.IsStatic && at.Type is INamedTypeSymbol of && IsAsset(of):
+                        text = AssetReadOf(part, f, of, at.Text);
+                        type = f.Type;
+                        break;
                     case IFieldSymbol f when !f.IsStatic && (f.DeclaringSyntaxReferences.Length > 0 && !IsIdentity(f.ContainingType) || (IsUnity(f.ContainingType) || IsMathematics(f.ContainingType)) && f.Name is "x" or "y" or "z" or "w" or "r" or "g" or "b" or "a"):
                         text = OperandText(at.Text) + (IsUnity(f.ContainingType) && f.ContainingType.Name == "Quaternion" ? ".value." : ".") + f.Name;
                         type = f.Type;
@@ -639,6 +670,10 @@ namespace PurrNet.Cheetah.CSharp
                         break;
                     case IPropertySymbol p when (p.Name == "Key" || p.Name == "Value") && p.ContainingType?.Name == "KeyValuePair":
                         text = OperandText(at.Text) + "." + p.Name.ToLowerInvariant();
+                        type = p.Type;
+                        break;
+                    case IPropertySymbol p when !p.IsStatic && at.Type is INamedTypeSymbol of && IsAsset(of):
+                        text = AssetReadOf(part, p, of, at.Text);
                         type = p.Type;
                         break;
                 }

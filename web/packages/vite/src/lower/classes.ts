@@ -1508,6 +1508,19 @@ export class Classes {
         return type.isStringLiteral() ? type.value : undefined;
     }
 
+    /** Whether the game's code asks or changes what a TilemapCollider's cells are, so each it names is a map of the Tiles package. */
+    get digs(): boolean {
+        return this.digging ??= this.sources.some(file => {
+            if (!/\.\s*(?:isSolid|setSolid)\b/.test(file.text)) return false;
+            const visit = (node: ts.Node): boolean => ts.isPropertyAccessExpression(node) && (node.name.text === "isSolid" || node.name.text === "setSolid")
+                && ownName(this.checker, this.checker.getNonNullableType(this.checker.getTypeAtLocation(node.expression)).getSymbol()) === "Physics2D.TilemapCollider"
+                || (ts.forEachChild(node, visit) ?? false);
+            return visit(file);
+        });
+    }
+
+    private digging: boolean | undefined;
+
     /** Whether the project's code reaches a collider by its name (`crate.lid`, a parameter, a spawn's option), past `definition`. */
     private namesPart(key: string, definition: ts.Node): boolean {
         const word = new RegExp(`(?<![\\w$])${key.replace(/\$/g, "\\$&")}(?![\\w$])`);

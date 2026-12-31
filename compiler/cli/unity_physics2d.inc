@@ -28,10 +28,11 @@ typedef enum physics2d_form {
     PHYSICS2D_CAPSULE,
     PHYSICS2D_POLYGON,
     PHYSICS2D_SEGMENT,
+    PHYSICS2D_PIECES, // What the tiles of the match's Tilemaps are, as they're now (unity_tilemaps.inc)
     PHYSICS2D_FORMS
 } physics2d_form;
 
-static const char *const physics2d_forms[PHYSICS2D_FORMS] = {"Box", "Circle", "Capsule", "Polygon", "Segment"};
+static const char *const physics2d_forms[PHYSICS2D_FORMS] = {"Box", "Circle", "Capsule", "Polygon", "Segment", "Pieces"};
 
 static const owned *physics2d_rigidbody(const node *n)
 {
@@ -112,12 +113,15 @@ static bool physics2d_exported_on(const node *n, const owned *o, const physics_k
     return kind == PHYSICS_COMPOSITE_2D || physics_number(o, "m_Enabled", 1) != 0 || physics2d_switchable(n);
 }
 
+static bool tiles_collide(const node *n, const owned *o, physics_kind kind); // Whether its shapes are the match's own Tilemaps' (unity_tilemaps.inc)
+
 static bool physics2d_carried(const node *n, const owned *o, const physics_kind kind)
 {
     if (!o) return false;
     // A tilemap or a composite: on (or to be), its shapes exported by the editor, and a tilemap not merged into a composite
     if (kind == PHYSICS_TILEMAP_2D || kind == PHYSICS_COMPOSITE_2D) {
         if (!physics2d_exported_on(n, o, kind) || (kind == PHYSICS_TILEMAP_2D && physics2d_merged(n, o))) return false;
+        if (tiles_collide(n, o, kind)) return true;
         const mesh_export *x = physics2d_export(n, o);
         return x && x->state == MESH_READ;
     }
@@ -186,7 +190,7 @@ static bool physics2d_merged(const node *n, const owned *o)
 static const mesh_export *physics2d_export(const node *n, const owned *o)
 {
     for (int i = n->id_count - 1; i >= 0; i--) {
-        if (n->ids[i].what == 3 && n->ids[i].component == o->component) return shapes2d_export_of(n, &n->ids[i]);
+        if (n->ids[i].what == 3 && n->ids[i].component == o->component) return shapes2d_export_of(n, &n->ids[i], false);
     }
     return NULL;
 }
@@ -252,6 +256,7 @@ typedef struct physics2d_shape {
     double points[PHYSICS2D_CORNERS][2];     // A Polygon's corners
     int count;                               // ...how many
     double unity_area, area;                 // Its area as Unity's 2D physics weighs it, and as Box2D does
+    double moments[6];                       // Pieces': that area, and how much of it x, y, xx, xy and yy are
     double density;                          // Unity's (Density, which Unity weighs by where Auto Mass is on)
     bool sensor;
     bool light; // Weighs nothing where the body has a solid collider: a trigger, or one that's off
@@ -959,10 +964,9 @@ static void physics2d_collider_add(physics2d_collider **out, int *count, int *ca
 // polygon a Box2D.Polygon of its corners (rounded by its radius, a composite's Edge Radius), each chain of edges (a
 // composite's Outlines) a segment between each two points, or with a radius a capsule, as an EdgeCollider2D's; each the
 // object's or a part, as a polygon's pieces are. A line it can't read ends what's read of it
-static void physics2d_exported(const node *n, const owned *o, const physics_kind k, const int place, const physics2d_frame *b,
-                               physics2d_collider **out, int *count, int *capacity)
+static void physics2d_exported_in(const mesh_export *x, const node *n, const owned *o, const physics_kind k, const int place,
+                                  const physics2d_frame *b, physics2d_collider **out, int *count, int *capacity)
 {
-    const mesh_export *x = physics2d_export(n, o);
     if (!x || !x->shapes) return;
     const physics2d_place at = physics2d_place_on(n, b);
     const bool sensor = physics_number(o, "m_IsTrigger", 0) != 0;
@@ -1019,6 +1023,15 @@ static void physics2d_exported(const node *n, const owned *o, const physics_kind
         physics2d_collider_add(out, count, capacity, made[i]);
     }
     free(made);
+}
+
+static physics2d_shape tiles_shape(const node *n, const owned *o, physics_kind kind, const physics2d_frame *b); // (unity_tilemaps.inc)
+
+static void physics2d_exported(const node *n, const owned *o, const physics_kind k, const int place, const physics2d_frame *b,
+                               physics2d_collider **out, int *count, int *capacity)
+{
+    if (tiles_collide(n, o, k)) physics2d_collider_add(out, count, capacity, (physics2d_collider){o, k, place, 0, tiles_shape(n, o, k, b), 0});
+    else physics2d_exported_in(physics2d_export(n, o), n, o, k, place, b, out, count, capacity);
 }
 
 // Which of the object's colliders each of its `shapes` is of, in the Inspector's order; and whether it weighs nothing
@@ -1153,19 +1166,22 @@ static bool physics2d_used_by_effector(const owned *collider)
     return physics_number(collider, "m_UsedByEffector", 0) != 0;
 }
 
+// Whether it's of a collider of several shapes: cut into pieces, or the match's tiles, which are as many as there are now
+static bool physics2d_several(const physics2d_collider *c) { return c->piece > 0 || c->shape.form == PHYSICS2D_PIECES; }
+
 // Which of an object's colliders' shapes (`all`) are its entity's own, into `own`: the first of each of Box2D's forms
 // (an entity has one shape of each), and beside a PlatformEffector2D only those as one-way as the first is, Used By
 // Effector or not, since the entity's OneWay is all its shapes'. Each other is a part of its own. Where code tells the
 // object's colliders apart (physics2d_apart), the first shape of the first of them is the entity's alone; so is the first
-// of one cut into pieces, whose other pieces are that entity's too (physics2d_piece_put), where it comes first, and one that
+// of one of several shapes, whose other pieces are that entity's too (physics2d_piece_put), where it comes first, and one that
 // comes later has none of its pieces the entity's. Whether any is a part
 static bool physics2d_own(const node *n, const physics2d_collider *all, const int count, bool *own)
 {
     const bool platform = physics2d_platform(n) != NULL, apart = physics2d_apart(n);
-    const bool first = count > 0 && physics2d_used_by_effector(all[0].o), cut = count > 0 && all[0].piece > 0;
+    const bool first = count > 0 && physics2d_used_by_effector(all[0].o), cut = count > 0 && physics2d_several(&all[0]);
     bool had[PHYSICS2D_FORMS] = {false}, parts = false;
     for (int i = 0; i < count; i++) {
-        own[i] = !had[all[i].shape.form] && (!apart || i == 0) && (cut ? i == 0 : all[i].piece == 0) && (!platform || physics2d_used_by_effector(all[i].o) == first);
+        own[i] = !had[all[i].shape.form] && (!apart || i == 0) && (cut ? i == 0 : !physics2d_several(&all[i])) && (!platform || physics2d_used_by_effector(all[i].o) == first);
         if (own[i]) had[all[i].shape.form] = true;
         else parts = true;
     }
@@ -1202,12 +1218,14 @@ static bool physics2d_more(const node *n)
     return more;
 }
 
+static bool tilemap_entity(const node *n); // Whether it has a Tilemap or a Grid that is the match's (unity_tilemaps.inc)
+
 // Whether an entity is 2D static scenery whose body needs no Transform, as 3D's physics_no_transform says of 3D's: a
 // 2D collider alone makes it one, with no Rigidbody2D on it or above it, in a scene, with nothing under it that's an
 // entity and no part. Its body is where Unity has it in the scene's world; the GameObject stays where Unity has it.
 static bool physics2d_no_transform(const emitter *e, const node *n)
 {
-    if (!e->scene || n->purr || !physics2d_entity(n) || physics2d_body(n) || physics2d_more(n)) return false;
+    if (!e->scene || n->purr || !physics2d_entity(n) || physics2d_body(n) || physics2d_more(n) || tilemap_entity(n)) return false;
     for (int i = 0; i < n->owned_count; i++) {
         if (!n->owned[i].removed && n->owned[i].component->identity) return false;
     }
@@ -1225,6 +1243,7 @@ static bool physics_transformless(const emitter *e, const node *n)
 {
     if (animator_owned(n)) return false; // Animated: root motion moves it, and bones' colliders are placed from it
     if (obstacle_entity(n)) return false; // Its hole is cut where it is
+    if (tilemap_entity(n)) return false; // Code asks where its cells are
     const bool three = physics_entity(n), two = physics2d_entity(n);
     if (three && two) return false;
     return three ? physics_no_transform(e, n) : two && physics2d_no_transform(e, n);
@@ -1239,6 +1258,7 @@ typedef struct physics2d_weights {
     double solid, triggers;
     int colliders; // How many weigh anything, solid or not
     bool switched; // Whether code may turn one of them off or on, or make it a trigger or solid (physics2d_switchable)
+    bool tiles; // Whether one is of tiles, which come and go
 } physics2d_weights;
 
 static void physics2d_weigh(const node *n, const node *body, const physics2d_frame *b, physics2d_weights *w)
@@ -1250,6 +1270,7 @@ static void physics2d_weigh(const node *n, const node *body, const physics2d_fra
     for (int i = 0; i < count; i++) {
         const physics2d_shape *sh = &all[i].shape;
         *(sh->light ? &w->triggers : &w->solid) += sh->density * sh->unity_area;
+        w->tiles |= sh->form == PHYSICS2D_PIECES;
         if (sh->unity_area == 0) continue;
         w->colliders += i == 0 || all[i].o != all[i - 1].o;
         w->switched |= physics2d_switchable(n);
@@ -1293,8 +1314,11 @@ typedef struct physics2d_mass_data {
     double mass, center[2], inertia;
 } physics2d_mass_data;
 
+static physics2d_mass_data tiles_mass(const physics2d_shape *sh, double density); // (unity_tilemaps.inc)
+
 static physics2d_mass_data physics2d_mass_of(const physics2d_shape *sh, const double density)
 {
+    if (sh->form == PHYSICS2D_PIECES) return tiles_mass(sh, density);
     const double pi = 3.14159265358979323846;
     physics2d_mass_data m = {0, {0, 0}, 0};
     if (!(density > 0)) return m;
@@ -1815,6 +1839,8 @@ static void physics2d_points_own(const owned *o, const physics_kind kind, double
     }
 }
 
+static void physics2d_offset_at(emitter *e, const node *n, const owned *o, int depth);
+
 // Beside a shape of the collider `o` of `n`'s, those points as the package's (physics2d_points_at)
 static void physics2d_part_at(emitter *e, const node *n, const owned *o, const physics_kind kind, const physics2d_shape *sh, const int depth)
 {
@@ -1843,8 +1869,13 @@ static void physics2d_part_at(emitter *e, const node *n, const owned *o, const p
     char what[32];
     snprintf(what, sizeof what, "Box2D.%sAt", physics2d_forms[sh->form]);
     part_at_put(e, what, &values, depth);
+    physics2d_offset_at(e, n, o, depth);
+}
+
+// The Offset the points beside a shape have, which code may set (UnityCollider2DShape)
+static void physics2d_offset_at(emitter *e, const node *n, const owned *o, const int depth)
+{
     if (!physics2d_moved(n)) return;
-    // The Offset these points have, which code may set (UnityCollider2DShape)
     double offset[3];
     read_vector(o, "m_Offset", 2, offset);
     text has = {0};
@@ -1950,7 +1981,7 @@ static bool physics2d_sized_on(const node *n, const node *body, const bool spawn
 // Whether a Rigidbody2D's object has a Weight: where its class's code reads or sets its mass or inertia (physics_sent),
 // and every one where any code of the game does another object's (the facts' "weighsEveryBody2D"); and where code may
 // switch one of several colliders of a body that moves, or one that Auto Mass weighs, or size one, or spawn it at another
-// scale, so its mass stays what Unity's does as they leave it, come back and grow. One collider's alone is its Mass whatever
+// scale, or it has tiles, so its mass stays what Unity's does as they leave it, come back and grow. One collider's alone is its Mass whatever
 // it is, and needs none. And a body that moves with nothing on it that weighs anything (edges, a composite's Outlines, or
 // no collider at all), which Box2D would give no mass, so it would never fall: Unity's falls by its Mass
 static bool physics2d_weighed(const emitter *e, const node *n)
@@ -1962,7 +1993,7 @@ static bool physics2d_weighed(const emitter *e, const node *n)
     const physics2d_frame frame = physics2d_frame_of(n);
     physics2d_weights w = {0};
     physics2d_weigh(n, n, &frame, &w);
-    if (w.solid == 0 && w.triggers == 0) return true;
+    if ((w.solid == 0 && w.triggers == 0) || w.tiles) return true;
     return w.switched && (w.colliders > 1 || physics_number(rb, "m_UseAutoMass", 0) != 0);
 }
 
@@ -2010,6 +2041,23 @@ static void physics2d_piece_put(emitter *e, const node *n, const physics2d_colli
 // colliders' own, or for one under a Rigidbody2D a part of that body; then its colliders' shapes, the first of each
 // of Box2D's kinds its own and each after it a part of its own. With no Box2D in the build, an error that says to
 // add it.
+static void tiles_put_collider(emitter *e, const node *n, const physics2d_collider *c, const physics2d_material *m, bool weighed, double density,
+                               const physics2d_frame *b, bool own, int depth); // (unity_tilemaps.inc)
+
+// A collider's shape on `n`'s own entity (`own`) or on a part's under it, and where it is on its object
+static void physics2d_collider_put(emitter *e, const node *n, const physics2d_collider *c, const owned *weighs, const physics2d_weights *w,
+                                   const physics2d_frame *b, const bool own, const int depth)
+{
+    const physics2d_material m = physics2d_material_of(e, n, c->o);
+    const double density = weighs ? physics2d_density(&c->shape, weighs, w) : 1;
+    if (c->shape.form == PHYSICS2D_PIECES) {
+        tiles_put_collider(e, n, c, &m, weighs != NULL, density, b, own, depth);
+        return;
+    }
+    physics2d_shape_put(e, &c->shape, &m, weighs != NULL, density, depth);
+    physics2d_part_at(e, n, c->o, c->kind, &c->shape, depth);
+}
+
 static void physics2d_write(emitter *e, node *n, const int depth)
 {
     if (!physics2d_entity(n)) return;
@@ -2106,11 +2154,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
     if (!written) abort();
     physics2d_own(n, all, count, written);
     for (int i = 0; i < count; i++) {
-        if (!written[i]) continue;
-        const physics2d_shape *sh = &all[i].shape;
-        const physics2d_material m = physics2d_material_of(e, n, all[i].o);
-        physics2d_shape_put(e, sh, &m, weighs != NULL, weighs ? physics2d_density(sh, weighs, &w) : 1, depth);
-        physics2d_part_at(e, n, all[i].o, all[i].kind, sh, depth);
+        if (written[i]) physics2d_collider_put(e, n, &all[i], weighs, &w, &frame, true, depth);
     }
     if (count > 0) physics2d_filter(e, n, depth, physics2d_switch_of(n, &all[0]), all[0].o);
     if (count > 0) physics2d_shape_need_put(e, n, &frame, &all[0], depth);
@@ -2128,10 +2172,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         physics2d_piece_put(e, n, all, written, i, depth + 1);
         if (body && body != n) physics_part_hears(e, n, NULL, "Box2D", false, depth + 1, true); // A part's second, or piece
         if (body && body != n) active_body(e, n, depth + 1, "Box2D"); // Out of the body above it where its object is off
-        const physics2d_shape *sh = &all[i].shape;
-        const physics2d_material m = physics2d_material_of(e, n, all[i].o);
-        physics2d_shape_put(e, sh, &m, weighs != NULL, weighs ? physics2d_density(sh, weighs, &w) : 1, depth + 1);
-        physics2d_part_at(e, n, all[i].o, all[i].kind, sh, depth + 1);
+        physics2d_collider_put(e, n, &all[i], weighs, &w, &frame, false, depth + 1);
         made_at(e, n, "Box2D", depth + 1);
         physics2d_filter(e, n, depth + 1, physics2d_switch_of(n, &all[i]), all[i].o);
         physics2d_shape_need_put(e, n, &frame, &all[i], depth + 1);
@@ -2158,6 +2199,8 @@ static bool physics2d_layered(const owned *o)
 // What's said of a TilemapCollider2D or a CompositeCollider2D the simulation leaves out, with what to do, or has from
 // an export older than its scene or prefab, in each file that has it, as each has an export of its own; and of its
 // material, at its own file. A tilemap merged into a composite is the composite's
+#define PHYSICS2D_EXPORTED_MATERIAL "so it uses its Rigidbody2D's material, or Unity's default (0.4 friction, no bounce). Set it to a material in the project"
+static const mesh_export *tiles_rest_export(const node *n, const owned *o, physics_kind kind); // What a composite merges besides tiles (unity_tilemaps.inc)
 static void physics2d_exported_unsaid(const emitter *e, const node *n)
 {
     for (int k = PHYSICS_TILEMAP_2D; k <= PHYSICS_COMPOSITE_2D; k++) {
@@ -2165,7 +2208,12 @@ static void physics2d_exported_unsaid(const emitter *e, const node *n)
         if (!o || !physics2d_exported_on(n, o, (physics_kind)k)) continue;
         if (k == PHYSICS_TILEMAP_2D && physics2d_merged(n, o)) continue;
         char what[160];
-        const mesh_export *x = physics2d_export(n, o);
+        const bool tiles = tiles_collide(n, o, (physics_kind)k);
+        const mesh_export *x = tiles ? tiles_rest_export(n, o, (physics_kind)k) : physics2d_export(n, o);
+        if (!x && tiles && physics_said_here(e, o)) {
+            snprintf(what, sizeof what, "a %s", physics_keys[k]);
+            physics2d_material_unsaid(e, n, o, what, PHYSICS2D_EXPORTED_MATERIAL);
+        }
         if (!x) continue;
         const char *state = x->state == MESH_MISSING ? "the editor hasn't exported" : "purr can't read as the editor exported";
         if (x->state != MESH_READ && meshes.required) {
@@ -2190,8 +2238,7 @@ static void physics2d_exported_unsaid(const emitter *e, const node *n)
         }
         if (!physics_said_here(e, o)) continue;
         snprintf(what, sizeof what, "a %s", physics_keys[k]);
-        physics2d_material_unsaid(e, n, o, what, "so it uses its Rigidbody2D's material, or Unity's default (0.4 "
-                                                 "friction, no bounce). Set it to a material in the project");
+        physics2d_material_unsaid(e, n, o, what, PHYSICS2D_EXPORTED_MATERIAL);
     }
 }
 

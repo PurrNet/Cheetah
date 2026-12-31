@@ -39,6 +39,7 @@ typedef struct mesh_export {
     // unity_physics2d.inc): its guid and id are its scene's or prefab's and the collider's there, and `shapes` the
     // export's text
     bool shapes2d;
+    bool rest; // ...of what a composite merges besides the match's tiles
     char *shapes;
 } mesh_export;
 
@@ -708,23 +709,25 @@ static void terrain_shape(emitter *e, const node *n, const owned *o, const int d
 // collider's fileID there>.shapes2d, a text: "PURRSHAPES2D 1", then a line a shape, "p" a convex polygon or "e" a chain of
 // edges, its radius, its points' count and each point's x and y in the collider's object's own space. The bake
 // (unity_physics2d.inc) reads it in place of the component, and lists it with the meshes (meshes_take) for the editor
-// to export.
+// to export. A composite that merges tiles of the match's too has one of the others it merges alone, a .rest2d
+// (unity_tilemaps.inc).
 
-// The export of the collider of `n` that is `as` in the scene or prefab being baked, read once a bake: MESH_READ with
-// its text, or why not; stale where that file is newer than it, or a prefab the collider came from through instances
-static const mesh_export *shapes2d_export_of(const node *n, const ident *as)
+// The export of the collider of `n` that is `as` in the scene or prefab being baked, or its `rest`, read once a bake:
+// MESH_READ with its text, or why not; stale where that file is newer than it, or a prefab the collider came from through
+// instances
+static const mesh_export *shapes2d_export_of(const node *n, const ident *as, const bool rest)
 {
     const char *guid = as->guid;
     const int64_t id = as->file_id;
     for (int i = 0; i < meshes.count; i++) {
-        if (meshes.items[i].shapes2d && meshes.items[i].id == id && strcmp(meshes.items[i].guid, guid) == 0)
+        if (meshes.items[i].shapes2d && meshes.items[i].rest == rest && meshes.items[i].id == id && strcmp(meshes.items[i].guid, guid) == 0)
             return &meshes.items[i];
     }
     grow((void **)&meshes.items, &meshes.capacity, meshes.count, sizeof *meshes.items);
     mesh_export *x = &meshes.items[meshes.count++];
-    *x = (mesh_export){.id = id, .state = MESH_MISSING, .shapes2d = true};
+    *x = (mesh_export){.id = id, .state = MESH_MISSING, .shapes2d = true, .rest = rest};
     snprintf(x->guid, sizeof x->guid, "%s", guid);
-    char *path = mesh_path(guid, id, ".shapes2d");
+    char *path = mesh_path(guid, id, rest ? ".rest2d" : ".shapes2d");
     char *text = disk_read(path, NULL);
     if (text) {
         x->state = strncmp(text, "PURRSHAPES2D 1\n", 15) == 0 || strncmp(text, "PURRSHAPES2D 1\r\n", 16) == 0 ? MESH_READ : MESH_UNREADABLE;
@@ -772,7 +775,7 @@ static char *meshes_take(char **declarations)
     puts_(&wanted, "");
     for (int i = 0; i < meshes.count; i++) {
         const mesh_export *x = &meshes.items[i];
-        putf(&wanted, "%s %lld%s\n", x->guid, (long long)x->id, x->terrain ? " terrain" : x->shapes2d ? " shapes2d" : "");
+        putf(&wanted, "%s %lld%s\n", x->guid, (long long)x->id, x->terrain ? " terrain" : x->rest ? " rest2d" : x->shapes2d ? " shapes2d" : "");
         if (!x->written) continue;
         if (!declared.n) {
             puts_(&declared, "// The meshes and terrains the project's MeshColliders and TerrainColliders have, as the editor "

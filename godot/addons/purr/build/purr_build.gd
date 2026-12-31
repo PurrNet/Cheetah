@@ -575,6 +575,7 @@ func lower_project() -> PurrLower:
 	var simulated_in := func(_root: Node) -> Dictionary: return simulated
 	lower.levels_finder = func() -> Array: return _level_scenes(simulated_in)
 	lower.pedals_finder = _scenes_have_pedals
+	lower.tile_sets_finder = tile_sets
 	_project_settings(lower)
 	lower.events_scripts = _events_scripts(all)
 	lower.actions_added = _adds_actions(all)
@@ -610,6 +611,7 @@ func lower_project() -> PurrLower:
 		diagnostics.append_array(Wired.problems(its_scenes, lower.sides.wireable(lower), "PGD0099",
 			func(file: String, name: String, sig: String, own: bool) -> String: return lower.sides.wired(lower, file, name, sig, own)))
 	diagnostics.append_array(_navigation.problems(false, lower.met.get("scenes")))
+	diagnostics.append_array(lower.tiles.problems)
 	if not lower.errors.is_empty() or _errors() > errors_before:   # or a scene's node in the wrong place
 		return null
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SOURCE))
@@ -639,6 +641,8 @@ func lower_project() -> PurrLower:
 	var shown := {"scene": PurrLower.main_scene_path(),
 		"nodes": lower.nodes, "scenes": lower.scenes, "levels": _levels_shown(lower.levels), "components": lower.components, "views": lower.views, "system_views": lower.system_views, "here": lower.here,
 		"data": shared.shown_with(lower.data.shown(lower.nobody)), "screen": lower.screen_sampler(), "actions": lower.actions_read(), "pixels": PurrLower.pixels(lower.flat_places)}
+	if lower.tiles.used:
+		shown.merge({"tiles": lower.tiles.tiles, "tilemaps": lower.tiles.maps})
 	shown.removed = removed_in(lower.text, shown)
 	_write(OUT.path_join("godot.json"), JSON.stringify(shown, "  "))
 	return lower
@@ -724,6 +728,7 @@ func lower_texts(given: Dictionary) -> PurrLower:
 		var root: String = Wired.script_of(packed.get_state(), ^".") if packed != null else ""
 		return {"class": classes[root], "scale": Vector3.ONE} if classes.has(root) else {}
 	lower.level_reader = func(path: String): return [] if ResourceLoader.exists(path) else null
+	lower.tile_sets_finder = tile_sets
 	_project_settings(lower)
 	lower.events_scripts = _events_scripts(all)
 	lower.actions_added = _adds_actions(all)
@@ -1034,6 +1039,27 @@ static func _scenes_have_pedals() -> bool:
 	return paths.any(func(path: String) -> bool: return FileAccess.get_file_as_string(path).contains(its))
 
 
+## The project's TileSets: those in files of their own, and those of its scenes' TileMapLayers
+static func tile_sets() -> Array:
+	var paths := []
+	_scene_files("res://", paths, ["tscn", "scn", "tres", "res"])
+	var out := []
+	for path: String in paths:
+		if path.get_extension() in ["tscn", "tres"] and not FileAccess.get_file_as_string(path).contains("type=\"TileSet\""):
+			continue
+		var its := load(path) if ResourceLoader.exists(path) else null
+		if its is TileSet:
+			out.append(its)
+		elif its is PackedScene:
+			var state: SceneState = its.get_state()
+			for i in state.get_node_count():
+				for j in state.get_node_property_count(i):
+					var held: Variant = state.get_node_property_value(i, j)
+					if held is TileSet and not out.has(held):
+						out.append(held)
+	return out
+
+
 static func _scene_files(dir: String, out: Array, kinds := ["tscn"]) -> void:
 	var d := DirAccess.open(dir)
 	if d == null:
@@ -1120,6 +1146,9 @@ func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 		for ground: Node in root.find_children("*", kind, true, false):
 			if not pointed.has(ground) and (kind == PurrLowerObstacle.OBSTACLE or scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, ground))):
 				pointed[ground] = ""
+	for layer: Node in root.find_children("*", PurrLowerTiles.LAYER, true, false):
+		if not pointed.has(layer) and scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, layer)):
+			pointed[layer] = ""
 	return pointed
 
 
@@ -1573,6 +1602,8 @@ static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {
 		d[of_ground[0]] = of_ground[1]
 		if pointed[node] == "":
 			of_ground[1]["asked"] = true
+	if d.has("tilemap") and pointed.get(node, " ") == "" and not d.tilemap.collides:
+		d.tilemap["asked"] = true
 	if not d.is_empty():   # The root of the scene it was placed in, and whether it's one itself (PurrLowerScene.owner)
 		d["owner"] = str(root.get_path_to(node.owner)) if node != root and node.owner != null else ""
 		d["owns"] = node == root or node.scene_file_path != ""

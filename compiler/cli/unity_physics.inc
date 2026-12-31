@@ -250,7 +250,8 @@ static int physics_kind_named(const map_component *c)
 static bool physics_component(const map_component *c)
 {
     return physics_kind_named(c) >= 0 || c == &animator_component || c == &mesh_collider_component
-           || c == &chunk_viewer_component || c == &car_component || c == &agent_component || c == &obstacle_component || navmesh_place(c) >= 0; // (each baked like physics)
+           || c == &chunk_viewer_component || c == &car_component || c == &agent_component || c == &obstacle_component || c == &tilemap_component || c == &grid_component
+           || navmesh_place(c) >= 0; // (each baked like physics)
 }
 
 // A reference at `path` to an object kept in the file itself (`{fileID: N}`, no GUID: a mesh ProBuilder made, or one a

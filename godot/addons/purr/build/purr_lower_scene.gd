@@ -140,7 +140,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 			if has_body:
 				bodies[n.path] = {"name": name, "node": n}
 		var its := [_spawn(name, parts, n.path)]
-		for part: Array in beside:
+		for part: Array in beside.map(func(its: Array) -> Array: return PurrBuildTiles.of(its, name)):
 			its.append("Spawn(%s.Part { of = %s }, %s);" % ["Box2D" if flat else "Box3D", name, ", ".join(part + PurrLowerCarried.sized(lower, n, name))])
 		for shape: Dictionary in PurrLowerShape.made(lower, n, name, names, says.shape_of, name + "_shape_"):
 			its.append(_spawn(shape.name, shape.parts, shape.note))
@@ -350,6 +350,7 @@ static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: D
 		if said != "":
 			parts.append(said)
 	parts.append_array(owner(lower, n, names, placed))
+	parts.append_array(lower.tiles.components(lower, n))
 	if n.has("spawner"):
 		parts.append(PurrLowerSpawner.component(lower, n.spawner))
 	if n.has("ray"):
@@ -451,7 +452,7 @@ static func _more(lower: RefCounted, says: Dictionary, one: Dictionary, names: D
 	var had: int = one.under.size()
 	var beside: Array = lower._parts(n)
 	for i in beside.size():
-		one.under.append({"name": "more_%d" % i, "parts": ["%s.Part { of = %s }" % ["Box2D" if n.get("flat", false) else "Box3D", its]] + beside[i]
+		one.under.append({"name": "more_%d" % i, "parts": ["%s.Part { of = %s }" % ["Box2D" if n.get("flat", false) else "Box3D", its]] + PurrBuildTiles.of(beside[i], its)
 			+ PurrLowerCarried.sized(lower, n, its) + [_held_by(says.shape_of.call(""), of)], "note": n.path, "loose": true, "under": []})
 	for shape: Dictionary in PurrLowerShape.made(lower, n, its, names, func(path: String) -> String: return _held_by(says.shape_of.call(path), of), "shape_", within):
 		one.under.append(shape.merged({"loose": true, "under": []}))

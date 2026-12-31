@@ -460,6 +460,7 @@ static bool kinds_moved, controls_moved;
 static bool no_copies(void); // changed.inc
 static void body_table_seen(const purr_rows *rows); // parts.inc
 static void parts_start(void);
+static void pieces_start(void); // pieces.inc
 static bool owns_body(const physics *p, purr_entity entity, int64_t body);
 
 // The bodies code put to sleep this tick (sync_body), in the order Enter came
@@ -2914,6 +2915,21 @@ static bool passes(const b2ShapeId shape, const b2Vec2 normal)
     return query_one_way && !one_way_meets(shape, normal, &friction, &restitution);
 }
 
+// Whether a shape that's cast met an edge of a chain end-on where it's the face of the edge beside it that it met: the
+// two share the corner, and are as near. It's that edge's hit, which is of the whole of where they touch
+static bool beside_met(const b2ShapeId shape, const b2Vec2 normal)
+{
+    if (b2Shape_GetType(shape) != b2_chainSegmentShape) return false;
+    const b2ChainSegment edge = b2Shape_GetChainSegment(shape);
+    const b2Vec2 n = b2InvRotateVector(b2Body_GetRotation(b2Shape_GetBody(shape)), normal);
+    const b2Vec2 along = b2Normalize(b2Sub(edge.segment.point2, edge.segment.point1));
+    const float end = b2Dot(n, along);
+    if (b2AbsFloat(end) <= 0.02f) return false;
+    const b2Vec2 other = b2Normalize(end < 0.0f ? b2Sub(edge.segment.point1, edge.ghost1) : b2Sub(edge.ghost2, edge.segment.point2));
+    if (b2AbsFloat(b2Cross(along, other)) <= 0.02f) return false; // Straight on, or the chain ends there
+    return end < 0.0f ? b2Dot(n, other) <= 0.02f : b2Dot(n, other) >= -0.02f;
+}
+
 // Where a body is, or the body of the first of the shapes, as the last step left
 // it: the place a body's or a collider's cast starts from (Unity's centroid of
 // such a cast is it moved along). Nothing where there's no such body.
@@ -3046,7 +3062,7 @@ static float collect_shape_hit(const b2ShapeId shape, const b2Pos point, const b
     if (!hits->include_sensors && b2Shape_IsSensor(shape)) return -1.0f;
     const int64_t id = shape_handle(shape);
     const int64_t body = body_handle(b2Shape_GetBody(shape));
-    if ((hits->own_body != 0 && body == hits->own_body) || owned(hits->own, id) || hidden(body, id) || passes(shape, normal)) return -1.0f;
+    if ((hits->own_body != 0 && body == hits->own_body) || owned(hits->own, id) || hidden(body, id) || passes(shape, normal) || beside_met(shape, normal)) return -1.0f;
     b2Vec2 out = normal;
     if (hits->rests && rests_on_shape(hits->rests, shape, fraction, &out)) return -1.0f;
     const int32_t most = (int32_t)(UINT32_C(0x40000000) / sizeof *hits->items);
@@ -3254,7 +3270,7 @@ static float nearer(const b2ShapeId shape, const b2Pos point, const b2Vec2 norma
     if (!s->include_sensors && b2Shape_IsSensor(shape)) return -1.0f;
     const int64_t id = shape_handle(shape);
     const int64_t body = body_handle(b2Shape_GetBody(shape));
-    if (body == s->ignore || hidden(body, id) || passes(shape, normal)) return -1.0f;
+    if (body == s->ignore || hidden(body, id) || passes(shape, normal) || beside_met(shape, normal)) return -1.0f;
     b2Vec2 out = normal;
     if (s->rests && rests_on_shape(s->rests, shape, fraction, &out)) return -1.0f;
     if (!s->best.any || fraction < s->best.fraction || (fraction == s->best.fraction && slot(id) < slot(s->best.shape))) {
@@ -3461,7 +3477,7 @@ static float collect_cast_hit(const b2ShapeId shape, const b2Pos point, const b2
     if (!hits->include_sensors && b2Shape_IsSensor(shape)) return -1.0f;
     const int64_t id = shape_handle(shape);
     const int64_t body = body_handle(b2Shape_GetBody(shape));
-    if (body == hits->ignore || hidden(body, id) || passes(shape, normal)) return -1.0f;
+    if (body == hits->ignore || hidden(body, id) || passes(shape, normal) || beside_met(shape, normal)) return -1.0f;
     b2Vec2 out = normal;
     if (hits->rests && rests_on_shape(hits->rests, shape, fraction, &out)) return -1.0f;
     const int32_t most = (int32_t)(UINT32_C(0x40000000) / sizeof *hits->items);
@@ -4277,6 +4293,7 @@ void b2t_keep_one_way(purr_rows *rows, physics *p)
 #include "pairs.inc"
 #include "changed.inc"
 #include "parts.inc"
+#include "pieces.inc"
 #include "others.inc"
 #include "off.inc"
 #include "ignored.inc"

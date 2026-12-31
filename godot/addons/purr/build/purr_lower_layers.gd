@@ -16,8 +16,13 @@ static func body(b: Dictionary) -> String:
 ## has a layer and mask itself (a TileMapLayer's, of another physics layer than its first)
 static func part(b: Dictionary, shape := {}) -> String:
 	if shape.has("layer"):
-		return body({"layer": shape.layer, "mask": shape.mask, "type": b.get("type", "")}).trim_suffix("@@") + "-own@@"
+		return apart({"layer": shape.layer, "mask": shape.mask, "type": b.get("type", "")})
 	return body(b).trim_suffix("@@") + "-part@@"
+
+
+## ...and that of a part with layers of its own, whatever its body's are: a TileMapLayer's further physics layers
+static func apart(b: Dictionary) -> String:
+	return body(b).trim_suffix("@@") + "-apart@@"
 
 
 ## A ray's QueryFilter, the last of its call's arguments, with the comma before it
@@ -47,8 +52,8 @@ static func resolve(lower, text: String, code := {}) -> String:
 	var kept: bool = code.get("kept", false)
 	# (Box3D has a shape with no filter on every layer, and Box2D on the first)
 	var active: bool = kept or (code.get("masked", false) and not lower.flat)
-	var bodies := {}   # each mark: [layer, mask, whether it's an Area's, "-part" or "-own" for a part's, the mask Box's filter asks by]
-	for m in RegEx.create_from_string("@@filter:(\\d+):(\\d+):(solid|still|area)(-part|-own)?@@").search_all(text):
+	var bodies := {}   # each mark: [layer, mask, whether it's an Area's, whose part it is ("-part", "-apart" or "" for a body's own), the mask Box's filter asks by]
+	for m in RegEx.create_from_string("@@filter:(\\d+):(\\d+):(solid|still|area)(-part|-apart)?@@").search_all(text):
 		var b := [int(m.get_string(1)), int(m.get_string(2)), m.get_string(3) == "area", m.get_string(4)]
 		b.append(0 if m.get_string(3) == "still" else b[1])   # A body physics doesn't move is held up by nothing
 		bodies[m.get_string(0)] = b
