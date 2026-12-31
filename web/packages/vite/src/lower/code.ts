@@ -5874,6 +5874,10 @@ export class Code {
                 this.needs.world = Math.max(this.needs.world, 1) as Access;
                 return { code: `purrWorld.Get<Owner>(${this.self()}).player`, type: PLAYER };
             }
+            if (name === "alive") {
+                this.needs.world = Math.max(this.needs.world, 1) as Access;
+                return { code: `purrWorld.Exists(${this.self()})`, type: BOOL };
+            }
             const { field, owner } = this.readableField(cls, name, node);
             this.need(owner, 1);
             return { code: `${this.componentName(owner)}.${field.purr}`, type: field.type };
