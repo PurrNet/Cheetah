@@ -160,6 +160,8 @@ bool purr_near_same_range(const purr_table *s, const purr_table *t, const purr_c
                           const uint16_t *idx, uint32_t count, bool whole);
 bool purr_near_same_presence(const uint8_t *here, const uint8_t *there, const purr_entity *ent, const uint8_t *tags,
                              const uint16_t *idx, uint32_t count, bool whole);
+bool purr_same_row_plain(const purr_table *x, const purr_table *y, const purr_columns *cols, uint32_t far_col,
+                         uint32_t row_x, uint32_t row_y);
 
 // Pieced-lane begin variant for near-filtered systems: when `!apart` and the
 // page is shared, keeps `was` so `purr_table_lanes_end_pieces` restores the

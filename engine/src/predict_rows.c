@@ -773,3 +773,39 @@ bool purr_near_same_presence(const uint8_t *const here, const uint8_t *const the
     }
     return true;
 }
+
+bool purr_same_row_plain(const purr_table *const x, const purr_table *const y, const purr_columns *const cols,
+                         const uint32_t far_col, const uint32_t row_x, const uint32_t row_y)
+{
+    const uint32_t shift = cols->shift, mask = (1u << shift) - 1u;
+    const uint32_t r = row_x & mask, z = row_y & mask;
+    purr_page *const *const px = x->pages + (size_t)(row_x >> shift) * cols->count;
+    purr_page *const *const py = y->pages + (size_t)(row_y >> shift) * cols->count;
+    for (uint32_t k = 1u; k < cols->count; k++) {
+        if (k == far_col || (r == z && px[k] == py[k])) continue;
+        const uint32_t n = cols->sizes[k];
+        const uint8_t *const u = purr_page_data(px[k]);
+        const uint8_t *const v = purr_page_data(py[k]);
+        if (n == 4u) {
+            uint32_t a, b;
+            memcpy(&a, u + (size_t)r * 4u, 4u);
+            memcpy(&b, v + (size_t)z * 4u, 4u);
+            if (a != b) return false;
+        } else if (n == 8u) {
+            uint64_t a, b;
+            memcpy(&a, u + (size_t)r * 8u, 8u);
+            memcpy(&b, v + (size_t)z * 8u, 8u);
+            if (a != b) return false;
+        } else if (n == 1u) {
+            if (u[r] != v[z]) return false;
+        } else if (n == 2u) {
+            uint16_t a, b;
+            memcpy(&a, u + (size_t)r * 2u, 2u);
+            memcpy(&b, v + (size_t)z * 2u, 2u);
+            if (a != b) return false;
+        } else {
+            if (memcmp(u + (size_t)r * n, v + (size_t)z * n, n) != 0) return false;
+        }
+    }
+    return true;
+}
