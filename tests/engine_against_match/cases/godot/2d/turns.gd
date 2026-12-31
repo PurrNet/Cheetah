@@ -67,6 +67,14 @@ func cases() -> void:
 	watch(first, "turn")
 	watch(second, "turn")
 
+	scenario("aims_one_under_a_turned_node", 3.0, "A node has another, under a turned node, look at a place that goes round it.", ANGLES)
+	var above_it := _node("Above", "turned", {}, 0.9)
+	var aimed := _node("On", "turned", {}, 0.2, above_it)
+	var aims := _node("Aims", "aims_another")
+	aims.set("on", aimed)
+	watch(aims, "angle")
+	watch(aimed, "turn")
+
 	for solid: bool in [false, true]:
 		scenario("turns_tiles%s" % ("_that_collide" if solid else ""), 3.0, "A node turns a TileMapLayer%s by its angle, past whole rounds." % (" whose tiles collide" if solid else ""), ANGLES)
 		var turns := _node("Turns", "turns_tiles", {"by": 4.0})
@@ -104,10 +112,11 @@ func cases() -> void:
 		var platform := body(AnimatableBody2D.new(), "Body", ball(10), Vector2.ZERO) as AnimatableBody2D
 		platform.sync_to_physics = synced
 		watch(script(platform, "animatable_turner"), "angle")
-	for frozen in [false, true]:
-		scenario("body_turned%s" % ("_frozen" if frozen else ""), 0.4, "A RigidBody2D with no gravity%s turns by its angle." % (", frozen," if frozen else ""), ANGLES)
+	for frozen: String in ["", "_frozen", "_frozen_kinematic"]:
+		scenario("body_turned" + frozen, 0.4, "A RigidBody2D with no gravity%s turns by its angle." % {"_frozen": ", frozen,", "_frozen_kinematic": ", frozen as Kinematic,"}.get(frozen, ""), ANGLES)
 		var rigid := body(RigidBody2D.new(), "Body", ball(10), Vector2.ZERO) as RigidBody2D
 		rigid.gravity_scale = 0.0
 		rigid.can_sleep = false
-		rigid.freeze = frozen
+		rigid.freeze = frozen != ""
+		rigid.freeze_mode = RigidBody2D.FREEZE_MODE_KINEMATIC if frozen.ends_with("kinematic") else RigidBody2D.FREEZE_MODE_STATIC
 		watch(script(rigid, "rigid_turner"), "angle")

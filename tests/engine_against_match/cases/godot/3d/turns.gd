@@ -64,10 +64,11 @@ func cases() -> void:
 		var platform := body(AnimatableBody3D.new(), "Body", ball(0.5), Vector3.ZERO) as AnimatableBody3D
 		platform.sync_to_physics = synced
 		watch(script(platform, "animatable_turner"), "angles")
-	for frozen in [false, true]:
-		scenario("body_turned%s" % ("_frozen" if frozen else ""), 0.4, "A RigidBody3D with no gravity%s turns by its angles." % (", frozen," if frozen else ""), ANGLES)
+	for frozen: String in ["", "_frozen", "_frozen_kinematic"]:
+		scenario("body_turned" + frozen, 0.4, "A RigidBody3D with no gravity%s turns by its angles." % {"_frozen": ", frozen,", "_frozen_kinematic": ", frozen as Kinematic,"}.get(frozen, ""), ANGLES)
 		var rigid := body(RigidBody3D.new(), "Body", ball(0.5), Vector3.ZERO) as RigidBody3D
 		rigid.gravity_scale = 0.0
 		rigid.can_sleep = false
-		rigid.freeze = frozen
+		rigid.freeze = frozen != ""
+		rigid.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC if frozen.ends_with("kinematic") else RigidBody3D.FREEZE_MODE_STATIC
 		watch(script(rigid, "rigid_turner"), "angles")
