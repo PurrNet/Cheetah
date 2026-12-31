@@ -85,27 +85,14 @@ namespace PurrNet.Cheetah.CSharp
             if (says == null)
                 return "";
             Reach(says);
-            return ".ToString(" + string.Join(", ", SaidWith(says, at)) + ")";
+            return ".ToString(" + string.Join(", ", MemberArguments(FactsOf(says), at)) + ")";
         }
 
-        // What a call of one passes for what it needs. The next lowering goes without it where the code here hasn't that
-        List<string> SaidWith(IMethodSymbol says, SyntaxNode at)
-        {
-            int before = diagnostics.Count;
-            var needs = FactsOf(says);
-            var given = MemberArguments(needs, at);
-            if (diagnostics.Skip(before).FirstOrDefault(d => !d.IsHint) is LoweringDiagnostic error)
-                cantSay[says] = error;
-            else if (localCode && code != null && !Has(code.Method, "View") && needs != null && needs.World != Access.None)
-                cantSay[says] = new LoweringDiagnostic(at.GetLocation(), "PCS0946", "A `[Local]` method can't read another object of the match.");
-            return given;
-        }
-
-        // The same for each that a method makes text with, itself or through what it calls: where `error` says that the code
-        // here can't call the method, the next lowering's may need nothing
+        // Where the code here can't give `callee` what it needs, as `error` says: the next lowering goes without it, if it's a
+        // `ToString`, and without each that it makes text with, itself or through what it calls. It may need nothing then
         void CantSayBelow(Facts callee, LoweringDiagnostic error, HashSet<ISymbol> seen)
         {
-            if (callee == null || !callee.Hidden || !seen.Add(callee.Method))
+            if (callee == null || !callee.Hidden && !callee.UsesDelta || !seen.Add(callee.Method))
                 return;
             if (Same(ItsToString(callee.Method.ContainingType), callee.Method))
                 cantSay[callee.Method] = error;
@@ -219,10 +206,81 @@ namespace PurrNet.Cheetah.CSharp
                 return $"All code shares the one `StringBuilder` in `{shared.Name}`, which simulated code can't change. Make one where you use it.";
             if (shared.Type.TypeKind == TypeKind.Delegate)
                 return $"Simulated code can't keep a method in a static field, as `{shared.Name}` does. Call the method itself.";
-            if (!shared.IsReadOnly || IsStaticCandidate(shared))
+            // (one that the match keeps, or that is said where it's declared)
+            if (!shared.IsReadOnly || Has(shared, "Asset") || IsPlainTable(shared) || IsStaticCandidate(shared) && (IsMatchStatic(shared) || BufferOf(shared) != null))
                 return null;
-            return !ConstantHolds(shared.Type) ? $"Simulated code can't keep `{shared.Name}` in a struct. Move it to a static class."
-                : ChangesPlace(Whole(at), m) ? $"`{shared.Name}` is a constant in simulated code, which can't change it." : null;
+            if (!ConstantHolds(shared.Type))
+                return shared.ContainingType.TypeKind == TypeKind.Class ? $"Simulated code can't keep `{shared.Name}` in a generic class. Move it to a static class without type parameters."
+                    : $"Simulated code can't keep `{shared.Name}` in {(shared.ContainingType.TypeKind == TypeKind.Interface ? "an interface" : "a struct")}. Move it to a static class.";
+            if (ChangesShared(at, m))
+                return $"`{shared.Name}` is a constant in simulated code, which can't change it.";
+            return IsWrittenOut(shared) ? null : $"A `ToString` in simulated code can only read a `static readonly` that is a plain value, written out, and `{shared.Name}` isn't. Make its value where you use it.";
+        }
+
+        // Whether code changes a `static readonly` list where `at` names it, also by a local that is another name for it, or in a
+        // method that is handed it
+        bool ChangesShared(SimpleNameSyntax at, CachedModel m)
+        {
+            var e = Whole(at);
+            return ChangesPlace(e, m)
+                || e.Parent is ArgumentSyntax handed && CollectionArgumentChanged(handed)
+                || e.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax call } && m.GetSymbolInfo(call).Symbol is IMethodSymbol { ReducedFrom: IMethodSymbol extends } && CollectionParameterChanged(extends.Parameters[0])
+                || e.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax named } && m.GetDeclaredSymbol(named) is ILocalSymbol local && IsShared(local.Type)
+                    && CollectionChangedIn(named.FirstAncestorOrSelf<MemberDeclarationSyntax>(), local, new HashSet<ISymbol>(SymbolEqualityComparer.Default));
+        }
+
+        // Whether purrc surely takes a `static readonly` as a constant: a number, text, a vector, a struct of those or a list of
+        // them, written out. It takes more, and some of that by running it as the game is built, but a constant it refuses
+        // would stop a game that builds without the text
+        bool IsWrittenOut(IFieldSymbol field) =>
+            IsPlainValue(field.Type) && (!(InitializerOf(field) is ExpressionSyntax value) || IsWrittenOut(value, ModelOf(value.SyntaxTree)));
+
+        static bool IsPlainValue(ITypeSymbol type, bool listed = false, bool within = false)
+        {
+            if ((type is IArrayTypeSymbol { Rank: 1 } array ? array.ElementType : IsCollection(type, "List") ? ((INamedTypeSymbol)type).TypeArguments[0] : null) is ITypeSymbol element)
+                return !within && IsPlainValue(element, true, true);
+            if (type.SpecialType == SpecialType.System_String)
+                return !listed;
+            if (type.TypeKind == TypeKind.Enum || IsNumber(type) || type.SpecialType == SpecialType.System_Boolean || type.SpecialType == SpecialType.System_Char)
+                return true;
+            if (!(type is INamedTypeSymbol { TypeKind: TypeKind.Struct, IsGenericType: false } named))
+                return false;
+            if (IsUnity(named) || IsGodot(named) || IsMathematics(named))
+                return UnityTypes.ContainsKey(named.Name) || GodotValueTypes.ContainsKey(named.Name) || PurrMathematics.Contains(named.Name);
+            return named.DeclaringSyntaxReferences.Length > 0 && !IsPurrApi(named) && Kind(named) == "struct"
+                && named.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic).All(f => IsPlainValue(f.Type, listed, true));
+        }
+
+        static bool IsWrittenOut(ExpressionSyntax e, CachedModel m)
+        {
+            e = Strip(e);
+            // (a conversion of the game's or the engine's is a method that runs)
+            var given = m.GetTypeInfo(e);
+            if (given.Type != null && given.ConvertedType is ITypeSymbol to && !Same(given.Type, to) && !IsNumber(to) && to.TypeKind != TypeKind.Enum)
+                return false;
+            if (e is DefaultExpressionSyntax || e.IsKind(SyntaxKind.DefaultLiteralExpression))
+                return true;
+            if (m.GetConstantValue(e).HasValue)
+                return !e.DescendantNodes().OfType<InterpolationSyntax>().Any(); // (it doesn't take `$"{nameof(Card)}s"`)
+            switch (e)
+            {
+                // (another one of the game's is asked about where it is named: ErrorIn)
+                case IdentifierNameSyntax _:
+                case MemberAccessExpressionSyntax _:
+                    var named = m.GetSymbolInfo(e).Symbol;
+                    return named is IFieldSymbol { IsStatic: true } || named is IPropertySymbol { IsStatic: true } its && its.DeclaringSyntaxReferences.Length == 0 && Same(its.Type, its.ContainingType);
+                case BaseObjectCreationExpressionSyntax made when given.Type?.SpecialType == SpecialType.None:
+                    return (made.ArgumentList == null || made.ArgumentList.Arguments.All(a => IsWrittenOut(a.Expression, m))) && (made.Initializer == null || IsWrittenOut(made.Initializer, m));
+                case ArrayCreationExpressionSyntax array:
+                    return array.Initializer != null ? IsWrittenOut(array.Initializer, m) : array.Type.RankSpecifiers[0].Sizes.All(size => m.GetConstantValue(size).HasValue);
+                case ImplicitArrayCreationExpressionSyntax array:
+                    return IsWrittenOut(array.Initializer, m);
+                case InitializerExpressionSyntax list:
+                    return list.Expressions.All(one => IsWrittenOut(one is AssignmentExpressionSyntax set ? set.Right : one, m));
+                case CollectionExpressionSyntax list:
+                    return list.Elements.All(one => one is ExpressionElementSyntax item && IsWrittenOut(item.Expression, m));
+            }
+            return false;
         }
 
         // Where the match's text is no longer what C# makes of the value
@@ -231,7 +289,8 @@ namespace PurrNet.Cheetah.CSharp
             // (one that plain C# can't run either: what stopped it in the match is said too, as that may be the one to change)
             foreach (var gone in unsaid.Where(gone => !LoweringDiagnostic.IsWarningId(gone.Value.Id)))
                 if (gone.Key.DeclaringSyntaxReferences.Any(r => diagnostics.Any(d => !d.IsHint && d.Location.SourceTree == r.SyntaxTree && r.Span.Contains(d.Location.SourceSpan))))
-                    diagnostics.Add(gone.Value);
+                    if (!diagnostics.Contains(gone.Value))
+                        diagnostics.Add(gone.Value);
             foreach (var asked in textsAsked.Where(asked => Sayable(asked.Says) == null).GroupBy(asked => (ISymbol)asked.Says, SymbolEqualityComparer.Default).ToList())
             {
                 var at = asked.Select(one => one.At).FirstOrDefault(code => MatchRuns(code, new HashSet<ISymbol>(SymbolEqualityComparer.Default)));
@@ -259,7 +318,10 @@ namespace PurrNet.Cheetah.CSharp
                 || !(m.GetDeclaredSymbol(member) is ISymbol symbol) || symbol.IsStatic && Entries.Any(entry => Has(symbol, entry))
                 || Kind(symbol.ContainingType) == "input" && symbol.Name is "Sample" or "Sanitize" or "Extrapolate")
                 return true;
-            return seen.Add(symbol) && UsesOf(symbol).Select(use => (SyntaxNode)use.Key).Concat(textsAsked.Where(asked => Same(asked.Says, symbol)).Select(asked => asked.At).ToList()).Any(use => MatchRuns(use, seen));
+            var named = new List<ISymbol> { symbol };
+            for (var up = (symbol as IMethodSymbol)?.OverriddenMethod; up != null; up = up.OverriddenMethod)
+                named.Add(up.OriginalDefinition);
+            return seen.Add(symbol) && named.SelectMany(UsesOf).Select(use => (SyntaxNode)use.Key).Concat(textsAsked.Where(asked => Same(asked.Says, symbol)).Select(asked => asked.At).ToList()).Any(use => MatchRuns(use, seen));
         }
     }
 }

@@ -116,6 +116,26 @@ public class It
     }
 }
 
+### SaysWithTables
+public readonly struct ItSpot { public readonly int x, y; public ItSpot(int x, int y) { this.x = x; this.y = y; } public override string ToString() => $"({x}, {y})"; }
+public struct ItGrade
+{
+    static readonly int[] Steps = { 10, 50, 90 }; static readonly string Unit = " points"; static readonly ItSpot Home = new ItSpot(2, 3);
+    public int points;
+    public override string ToString() { int at = 0; while (at < Steps.Length && points >= Steps[at]) at++; return $"{points}{Unit}, grade {at}, from {Home}"; }
+}
+public struct ItKept { public int coins; public override string ToString() => $"{coins} of {ItSafe.most}"; }
+public static class ItSafe { public static int most; public static ItKept Held => new ItKept { coins = 3 }; public static string Said => $"{Held}"; }
+public class It
+{
+    ItGrade grade;
+    void Run()
+    {
+        grade.points = 60; Say($"{grade} {new ItGrade { points = 95 }} {new ItGrade()}");
+        ItSafe.most += 2; string a = ItSafe.Said; ItSafe.most += 5; Say($"{a}, {ItSafe.Said}, {ItSafe.Held}");
+    }
+}
+
 ### SaysOfData
 public class ItWare : object { public int left; public override string ToString() => "ware " + left; }
 public class It

@@ -958,7 +958,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (says)
                     Reach(original);
                 if (IsMember(original))
-                    return Callee(call, method) + "(" + string.Join(", ", (says ? SaidWith(original, call) : MemberArguments(FactsOf(original), call)).Concat(CallArguments(call, method))) + ")";
+                    return Callee(call, method) + "(" + string.Join(", ", MemberArguments(FactsOf(original), call).Concat(CallArguments(call, method))) + ")";
                 Gives(Known(original), call);
                 // An extension method is the function it is, and its first parameter what it is called on
                 if (method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax on && !IsPurrApi(original))

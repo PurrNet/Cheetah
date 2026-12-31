@@ -29,6 +29,36 @@ public struct Lanes
     public override string ToString() => string.Join("-", at);
 }
 
+// What it keeps for good, written out
+public struct Grade
+{
+    static readonly int[] Steps = { 10, 50, 90 };
+    static readonly string Unit = " points";
+    public int points;
+
+    public override string ToString()
+    {
+        int at = 0;
+        while (at < Steps.Length && points >= Steps[at])
+            at++;
+        return $"{points}{Unit}, grade {at}";
+    }
+}
+
+// A static class's property makes text of one: the code that reads that has what this asks for
+public struct Kept
+{
+    public int coins;
+    public override string ToString() => $"{coins} of {Safe.most}";
+}
+
+public static class Safe
+{
+    public static int most;
+    static Kept Held => new Kept { coins = 3 };
+    public static string Said => $"{Held}";
+}
+
 // Only a HUD and a line that shows it make text of one, in words the simulation hasn't
 public struct Clock
 {

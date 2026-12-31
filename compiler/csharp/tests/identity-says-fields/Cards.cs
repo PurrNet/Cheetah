@@ -10,6 +10,35 @@ public struct Card
     public override string ToString() => Suits[suit];   // expect: PCS0946
 }
 
+// ...nor a number that may be missing, nor text put together
+public struct Suit
+{
+    static readonly int? Trump = 2;
+    public int at;
+    public override string ToString() => at == Trump ? "trump" : "plain";   // expect: PCS0946
+}
+
+public struct Pile
+{
+    static readonly string Name = $"{nameof(Pile)} of ";
+    public int cards;
+    public override string ToString() => Name + cards;   // expect: PCS0946
+}
+
+// ...nor a list that code changes, here by another name
+public struct Trick
+{
+    static readonly int[] Taken = new int[2];
+    public int by;
+
+    public override string ToString()   // expect: PCS0946
+    {
+        var taken = Taken;
+        taken[by]++;
+        return $"trick {taken[by]}";
+    }
+}
+
 // ...and a method that it keeps
 public struct Chip
 {
@@ -74,9 +103,32 @@ public struct Note
     public override string ToString() => $"from {from.dealt}";   // expect: PCS0946
 }
 
+// ...nor can what it calls
+public struct Memo
+{
+    public Dealer from;
+    public override string ToString() => $"memo from {from.dealt}";   // expect: PCS0946
+}
+
+// ...and a frame has no time of its own there
+public struct Stamp
+{
+    public float seconds;
+    public override string ToString() => $"{seconds} and {Time.deltaTime}";   // expect: PCS0946
+}
+
 public struct Dealt : IEvent
 {
     public Note note;
+    public Memo memo;
+    public Stamp stamp;
+}
+
+// Only a property calls the method that makes text of one, by the class that Kiosk derives from
+public struct Fee
+{
+    public float seconds;
+    public override string ToString() => TimeSpan.FromSeconds(seconds).ToString(@"m\:ss");   // expect: PCS0946
 }
 
 public static class Table
@@ -84,5 +136,7 @@ public static class Table
     public static string Since(Shift shift) => $"since {shift}";
 
     [On<Dealt>, Local]
-    static void Heard(Dealt dealt) => Debug.Log($"{dealt.note}");
+    static void Heard(Dealt dealt) => Debug.Log($"{dealt.note}, {Read(dealt)}, {dealt.stamp}");
+
+    static string Read(Dealt dealt) => $"{dealt.memo}";
 }

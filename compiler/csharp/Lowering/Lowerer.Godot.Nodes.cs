@@ -265,10 +265,11 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (!asks.IsKind(SyntaxKind.IsExpression) && !asks.IsKind(SyntaxKind.AsExpression)) continue;
                 var lt = m.GetTypeInfo(asks.Left).Type;
+                var rt = m.GetTypeInfo(asks.Right).Type;
                 if (lt != null && (IsGodotEntityNode(lt) || IsIdentity(lt)))
                 {
-                    if (asks.IsKind(SyntaxKind.IsExpression)) f.World = Max(f.World, Access.Read);
-                    GodotLearnRigid(f, m.GetTypeInfo(asks.Right).Type);
+                    if (asks.IsKind(SyntaxKind.IsExpression) || IsGodotEntityNode(rt)) f.World = Max(f.World, Access.Read); // (GodotIsType, GodotAsType)
+                    GodotLearnRigid(f, rt);
                 }
             }
             foreach (var pat in f.Code.DescendantNodesAndSelf().OfType<IsPatternExpressionSyntax>())

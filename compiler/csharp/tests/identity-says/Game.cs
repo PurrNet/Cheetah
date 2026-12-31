@@ -43,6 +43,7 @@ public static class Rules
     static void Report(ref Tally tally, Bank bank, Closed closed)
     {
         tally.sales += 1;
+        Safe.most = tally.sales;
         if (tally.sales == 3)
             UnityEngine.Debug.Log($"{bank}, {closed}, {tally.Double()} sold");
     }

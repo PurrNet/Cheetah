@@ -103,7 +103,11 @@ namespace PurrNet.Cheetah.CSharp
         // What this code can't give a function it calls, said at the call
         void Gives(Facts callee, SyntaxNode at)
         {
-            if (callee == null || callee.Entry || !callee.Hidden)
+            if (callee == null || callee.Entry)
+                return;
+            if (localCode && code != null && !Has(code.Method, "View") && (callee.World != Access.None || callee.UsesDelta))
+                CantSayBelow(callee, new LoweringDiagnostic(at.GetLocation(), "PCS0946", "A `[Local]` method can't read another object of the match, or `Time.deltaTime`."), new HashSet<ISymbol>(SymbolEqualityComparer.Default));
+            if (!callee.Hidden)
                 return;
             if (code == null)
             {
@@ -113,10 +117,13 @@ namespace PurrNet.Cheetah.CSharp
                     CantSayBelow(callee, diagnostics[before], new HashSet<ISymbol>(SymbolEqualityComparer.Default));
                 return;
             }
+            int said = diagnostics.Count;
             if (callee.Devices && callee.DevicesParameter == null)
                 DevicesPassed(callee, at);
             if (ScreenHanded(callee))
                 ScreenPassed(callee, at);
+            if (diagnostics.Skip(said).FirstOrDefault(d => !d.IsHint) is LoweringDiagnostic refused)
+                CantSayBelow(callee, refused, new HashSet<ISymbol>(SymbolEqualityComparer.Default));
             LentAtOnce(callee, at);
         }
 

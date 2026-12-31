@@ -623,6 +623,9 @@ namespace PurrNet.Cheetah.CSharp
             if (!seen.Add(property.OriginalDefinition))
                 return;
             var m = ModelOf(value.SyntaxTree);
+            foreach (var says in SaidIn(value.Parent, m))
+                if (FactsOf(says) != null && !f.Calls.Any(site => Same(site.Callee, says)))
+                    f.Calls.Add(new CallSite { Callee = says });
             foreach (var name in value.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
             {
                 var named = m.GetSymbolInfo(name).Symbol;
@@ -646,9 +649,9 @@ namespace PurrNet.Cheetah.CSharp
             // Learned as the code is written (a function nothing had called): the study settles what it is handed
             if (code != null)
             {
-                int known = code.Statics.Count + code.Queries.Count;
+                int known = code.Statics.Count + code.Queries.Count + code.Calls.Count;
                 StaticCodeUses(code, property);
-                if (code.Statics.Count + code.Queries.Count != known)
+                if (code.Statics.Count + code.Queries.Count + code.Calls.Count != known)
                     Settle();
             }
             // The property may be of another file than the method that reads it: both what is written and what is asked
