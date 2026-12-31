@@ -56,6 +56,7 @@ enum {
     PURR_NUMBER_SCALE, // Any but 0
     PURR_NUMBER_TURN,  // Of a rotation that's all 0
     PURR_NUMBER_UNIT,  // Of a direction that isn't 1 long
+    PURR_NUMBER_COUNT, // 1 to 1000, whole
 };
 typedef struct purr_refused_number {
     const char *name;
@@ -80,16 +81,89 @@ static inline bool purr_refused_check(purr_refused_number *wrong, const float v,
     return false;
 }
 
+// What a refused number may be, for "Set it to <...>"
+static inline const char *purr_refused_may(const purr_refused_number *wrong)
+{
+    static const char *const may[] = {"a finite number", "0 or more", "more than 0", "a number within 1000000 of 0", "0 to 1000000",
+                                      "more than 0, and at most 1000000", "0 to 1", "a number other than 0", "", "", "1 to 1000"};
+    if (wrong->may == PURR_NUMBER_ANY && wrong->value - wrong->value == 0) return "a number within 1e+12 of 0"; // It's finite, and too large
+    return may[wrong->may];
+}
+
+// A number as it reads on every platform: C's own words for one that isn't differ
+static inline void purr_refused_value(char *out, const size_t size, const float value)
+{
+    if (value != value) snprintf(out, size, "NaN");
+    else if (value - value != 0) snprintf(out, size, value > 0 ? "infinite" : "-infinite");
+    else snprintf(out, size, "%g", (double)value);
+}
+
 // "its hertz is -1. Set it to 0 or more"
 static inline void purr_refused_number_words(char *out, const size_t size, const purr_refused_number *wrong)
 {
-    static const char *const may[] = {"a finite number", "0 or more", "more than 0", "a number within 1000000 of 0", "0 to 1000000",
-                                      "more than 0, and at most 1000000", "0 to 1", "a number other than 0"};
     if (wrong->may == PURR_NUMBER_TURN) {
         snprintf(out, size, "its %s is 0, 0, 0, 0, which isn't a rotation. Set it to an identity one", wrong->name);
     } else if (wrong->may == PURR_NUMBER_UNIT) {
         snprintf(out, size, "its %s isn't 1 long. Normalize it", wrong->name);
     } else {
-        snprintf(out, size, "its %s is %g. Set it to %s", wrong->name, (double)wrong->value, may[wrong->may]);
+        char value[32];
+        purr_refused_value(value, sizeof value, wrong->value);
+        snprintf(out, size, "its %s is %s. Set it to %s", wrong->name, value, purr_refused_may(wrong));
     }
+}
+
+// What code wrote into a body that it can't have: "purr: Box2D: the velocity of Car at (1, 2) is NaN, so it goes on as it
+// went. Set it to a finite number". `instead` is what's done with the body, "so it ..."
+static inline void purr_refused_body(const char *package, const char *words, const float *at, const int axes, const purr_refused_number *wrong,
+                                     const char *instead)
+{
+    char who[256], key[512], value[32], text[1024];
+    purr_refused_who(who, sizeof who, words, at, axes);
+    purr_refused_value(value, sizeof value, wrong->value);
+    snprintf(key, sizeof key, "%s body %s: %s", package, words ? words : "", wrong->name);
+    snprintf(text, sizeof text, "purr: %s: the %s of %s is %s, %s. Set it to %s", package, wrong->name, who, value, instead, purr_refused_may(wrong));
+    purr_debug_error_once(key, text);
+}
+
+// ...and into the world's own settings: "purr: Box2D: the gravity is NaN, so it stays as it was. Set it to a finite number"
+static inline void purr_refused_world(const char *package, const purr_refused_number *wrong, const char *instead)
+{
+    char key[128], value[32], text[512];
+    purr_refused_value(value, sizeof value, wrong->value);
+    snprintf(key, sizeof key, "%s world: %s", package, wrong->name);
+    snprintf(text, sizeof text, "purr: %s: the %s is %s, %s. Set it to %s", package, wrong->name, value, instead, purr_refused_may(wrong));
+    purr_debug_error_once(key, text);
+}
+
+// A body a step could work no motion out for, with how many more there were in the same step: each stays where it was
+static inline void purr_refused_lost(const char *package, const char *words, const float *at, const int axes, const int more)
+{
+    char who[256], key[512], others[64] = "", text[1024];
+    purr_refused_who(who, sizeof who, words, at, axes);
+    if (more > 0) snprintf(others, sizeof others, " and %d more", more);
+    snprintf(key, sizeof key, "%s lost %s", package, words ? words : "");
+    snprintf(text, sizeof text,
+             "purr: %s: %s%s got a push too large to be a number, and stays where it was, at rest. Look for a joint whose two ends are very far "
+             "apart, an impulse that's very large, or a mass that's almost 0",
+             package, who, others);
+    purr_debug_error_once(key, text);
+}
+
+// Something the physics is sure of that isn't so: `condition`, one of its own assertions. The step or the query goes on
+// with what it has, as in a build without them (purr build --distribution), where one that stopped would close the game,
+// and the editor it's played in
+static inline void purr_refused_fault(const char *package, const char *condition, const char *file, const int line)
+{
+    const char *name = file;
+    for (const char *at = file; *at; at++) {
+        if (*at == '/' || *at == '\\') name = at + 1;
+    }
+    char key[256], text[1024];
+    snprintf(key, sizeof key, "%s fault %s:%d", package, name, line);
+    snprintf(text, sizeof text,
+             "purr: %s: a number got too large or too small to work with (%s, %s:%d), and the game goes on. Look for a body, a shape, a joint or a "
+             "cast that's very large, very far away or almost 0 in size or mass. If there's none, please report it: "
+             "https://github.com/PurrNet/Cheetah/issues",
+             package, condition, name, line);
+    purr_debug_error_once(key, text);
 }

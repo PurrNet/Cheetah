@@ -18,6 +18,10 @@ joining. Then read [Simulated scripts](scripts.md).
 | [Installing and upgrading](upgrade.md) | The package and `purr` as a pair, and moving to a new version |
 | [Known limits](limits.md) | The systems a game runs on, and what isn't there yet in your engine |
 
+| Page | What it answers |
+|---|---|
+| [Telemetry](telemetry.md) | The anonymous usage data Cheetah sends, and how to turn it off |
+
 ## Simulated code
 
 | Page | What it answers |

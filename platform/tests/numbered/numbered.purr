@@ -1,0 +1,126 @@
+// A match that keeps numbers of assets, of parts of them and of scenes, as Unity's, Godot's and Unreal's front ends have
+// them, kept by one build (before.purr) and gone on with in the next (after.purr), for numbered.c. Each build says of
+// every number whether it is the one it gives that thing now.
+
+scene Main { }
+
+component Source
+{
+    [Number("Assets")] int asset = -1;
+    [Number("Assets", 0)] int node = -1; // Its place in it
+    string what;
+}
+
+component Piece
+{
+    [Number("Assets", 100)] int node = -1; // Any asset's
+    string what;
+}
+
+struct Look // One a build can keep as an object of the match's, which two places have
+{
+    [Number("Assets")] int asset = -1;
+    [Number("Assets", 0)] int node = -1;
+    [Number("Assets")] List<int> more;
+}
+
+component Worn
+{
+    Look look;
+    string what;
+}
+
+singleton Kept
+{
+    Look look; // A ball seam's
+    [Number("Assets")] List<int> list;
+    [Number("Assets")] Map<int, string> names;
+    [Number("Assets")] Map<string, int> byName;
+    [Number("Assets")] int[2] pair;
+    [Number("SceneLoads")] int asked;
+    Map<int, string> plain; // Numbers of the game's own
+    int count;
+}
+
+extern void Say(string line);
+
+Entity Made(string what, int asset, int node)
+{
+    Spawn(Worn { what = what, look = Look { asset = asset, node = node, more = [Lamp(), asset] } });
+    return Spawn(Source { what = what, asset = asset, node = node }, Piece { what = what, node = asset * 100 + node });
+}
+
+event(EarlySpawned) Fill(with Main, mut Kept kept, mut SceneLoads.Scenes scenes)
+{
+    Made("ball", Ball(), 0);
+    Made("ball skin", Ball(), Skin());
+    Made("ball seam", Ball(), Seam());
+    Made("crate", Crate(), 0);
+    Made("crate lid", Crate(), Lid());
+    Made("lamp bulb", Lamp(), Bulb());
+    Made("rock", Rock(), 0);
+    Made("rock moss", Rock(), Moss());
+    Spawn(Source { what = "nothing" }, Piece { what = "nothing" });
+    Spawn(Source { what = "unknown", asset = 77, node = 5 }, Piece { what = "unknown", node = 7705 });
+    Look seam = Look { asset = Ball(), node = Seam(), more = [Lamp(), Ball()] };
+    kept.look = seam;
+    Spawn(Worn { what = "ball seam", look = seam });
+    kept.list = [Ball(), Crate(), Lamp()];
+    kept.names[Ball()] = "ball";
+    kept.names[Crate()] = "crate";
+    kept.names[Lamp()] = "lamp";
+    kept.byName["lamp"] = Lamp();
+    kept.byName["ball"] = Ball();
+    kept.pair[0] = Lamp();
+    kept.pair[1] = Ball();
+    kept.plain[1] = "one";
+    kept.count = 2;
+    kept.asked = Attic();
+    scenes.Beside(Cellar());
+    scenes.Beside(YardOf());
+}
+
+string Right(bool what) { return what ? "right" : "WRONG"; }
+
+int AssetOf(string what)
+{
+    if (what == "nothing") return -1;
+    if (what == "unknown") return 77;
+    if (what == "lamp bulb") return Lamp();
+    if (what == "rock" || what == "rock moss") return Rock();
+    return what == "crate" || what == "crate lid" ? Crate() : Ball();
+}
+
+int NodeOf(string what)
+{
+    if (what == "unknown") return 5;
+    if (what == "ball skin") return Skin();
+    if (what == "ball seam") return Seam();
+    if (what == "lamp bulb") return Bulb();
+    if (what == "rock moss") return Moss();
+    if (what == "crate lid") return Lid();
+    return what == "nothing" || AssetOf(what) < 0 ? -1 : 0;
+}
+
+bool Fits(Look look, string what)
+{
+    return look.asset == AssetOf(what) && look.node == NodeOf(what) && look.more.count == 2 && look.more[0] == Lamp() && look.more[1] == AssetOf(what);
+}
+
+view Tell(Kept kept, SceneLoads.Scenes scenes, query(Source s, Piece p) all, query(Worn w) worn)
+{
+    foreach (var row in worn) Say($"worn {row.w.what}: {Right(Fits(row.w.look, row.w.what))}");
+    Say($"look: {Right(Fits(kept.look, "ball seam"))}");
+    foreach (var row in all)
+    {
+        string what = row.s.what;
+        int node = NodeOf(what);
+        Say($"{what}: {Right(row.s.asset == AssetOf(what) && row.s.node == node)} {Right(row.p.node == (node < 0 ? -1 : AssetOf(what) * 100 + node))}");
+    }
+    Say($"list: {kept.list.count} {Right(kept.list[0] == Ball() && kept.list[1] == Crate() && kept.list[2] == Lamp())}");
+    Say($"names: {Right(kept.names[Ball()] == "ball" && kept.names[Lamp()] == "lamp" && kept.names.Has(Crate()) == (Crate() >= 0))}");
+    Say($"by name: {Right(kept.byName["lamp"] == Lamp() && kept.byName["ball"] == Ball())}");
+    Say($"pair: {Right(kept.pair[0] == Lamp() && kept.pair[1] == Ball())}");
+    Say($"of its own: {Right(kept.plain[1] == "one" && kept.count == 2)}");
+    Say($"scenes: {scenes.loaded.count} {Right(scenes.loaded.Has(Cellar()) && scenes.loaded.Has(YardOf()) && kept.asked == Attic())}");
+}

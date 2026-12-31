@@ -224,12 +224,18 @@ namespace PurrNet.Cheetah.CSharp
                 return default;
             if (!listed && !placed && !rest.Any(step => InTurn(StepName(step, model))))
                 return default;
+            return Parted(chain, split);
+        }
+
+        // A chain's first `split` steps, and the rest over the list those are made into
+        (LinqChain Head, LinqChain Tail) Parted(LinqChain chain, int split)
+        {
             var head = new LinqChain { Source = chain.Source, Query = chain.Query };
             head.GroupFrom(chain);
             head.Steps.AddRange(chain.Steps.Take(split));
             var tail = new LinqChain { Query = chain.Query, End = chain.End, MadeElement = ElementAfter(head) };
             tail.Steps.AddRange(head.Steps.OfType<LetClauseSyntax>());
-            tail.Steps.AddRange(rest);
+            tail.Steps.AddRange(chain.Steps.Skip(split));
             return (head, tail);
         }
 
@@ -301,7 +307,29 @@ namespace PurrNet.Cheetah.CSharp
                 && !WrittenSteps.Contains(StepName(step, model)));
             if (unwritten != null)
                 return NoLoopFor(unwritten);
-            return "This query's result is never used. Add `.ToList()`, `.Count()`, `.Any()` or `.FirstOrDefault()`, or loop over it with `foreach`.";
+            return QueryUnread(query);
+        }
+
+        // A query that isn't read where it is written: kept in a local, handed on, or dropped. What to write, with the loop
+        // that reads the local where there is one
+        string QueryUnread(ExpressionSyntax query)
+        {
+            string text = Short(query), quoted = query is QueryExpressionSyntax ? "Simulated code can't keep a query" : $"`{text}` is a query, which simulated code can't keep";
+            bool whole = !text.EndsWith("...", StringComparison.Ordinal);
+            var at = query;
+            while (at.Parent is ParenthesizedExpressionSyntax around)
+                at = around;
+            if (at.Parent is ExpressionStatementSyntax)
+                return $"The result of `{text}` is never used. Add `.ToList()`, `.Count()`, `.Any()` or `.FirstOrDefault()`, or loop over it with `foreach`.";
+            if (at.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax kept })
+            {
+                string name = kept.Identifier.ValueText;
+                var loop = kept.FirstAncestorOrSelf<MemberDeclarationSyntax>()?.DescendantNodes().OfType<ForEachStatementSyntax>()
+                    .FirstOrDefault(f => Strip(f.Expression) is IdentifierNameSyntax id && id.Identifier.ValueText == name);
+                return $"{quoted} in `{name}`. Keep its items instead with `.ToList()`, or write it in the loop that reads it: "
+                    + $"`foreach (var {loop?.Identifier.ValueText ?? "item"} in {(whole ? text : "...")})`.";
+            }
+            return $"{quoted} or hand on. Give its items instead: add `.ToList()`.";
         }
 
         // What a step the simulation writes no loop for is refused with.

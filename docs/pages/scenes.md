@@ -140,7 +140,8 @@ scene loaded beside the others doesn't: its objects find the players already the
 - **The match plays the project's main scene** (right-click a scene in the FileSystem dock > **Set as Main Scene**), once
   [something starts it](network.md#what-starts-a-match).
   Its simulated nodes, physics bodies and joints are the match's, and so are its plain `StaticBody3D`, `StaticBody2D`
-  and `TileMapLayer` nodes: walls and floors need no script.
+  and `TileMapLayer` nodes: walls and floors need no script. Simulated code can change a layer's tiles
+  ([Tilemaps](tilemaps.md)).
 - **Play another scene** and the game says so: run the main scene, or make that scene the main scene.
 - **A scene simulated code changes to** (`change_scene_to_file`, `change_scene_to_packed`, `reload_current_scene`;
   in C# `ChangeSceneToFile`, `ChangeSceneToPacked`, `ReloadCurrentScene`) is the match's: changed on every machine at
@@ -604,6 +605,8 @@ public:
 - Writing `localPosition` or `localRotation` after `SetParent(parent)` is an error (PCS0589) at the `SetParent`.
 - **Put back under the parent it had in the scene or the prefab**, the object is back where it was in Unity's
   hierarchy, under the same plain GameObjects and among the same siblings. So is one the match lets go of.
+- **At the top of its scene, `transform.parent` is `null` and `transform.root` is the object itself.** One in a plain
+  GameObject has a parent there too, but the match has nothing of that GameObject: not its place, nor which one it is.
 - **Destroying a parent destroys what is under it.** Call `SetParent(null)` first for what should stay.
 :::
 

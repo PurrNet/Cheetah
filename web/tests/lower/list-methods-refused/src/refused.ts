@@ -16,7 +16,6 @@ export class Squad extends Simulated {
         // The function is written where it's given
         const a = this.scores.filter(isBig); // expect: PTS0002 includes: Write filter's function where it's given: filter(x => isBig(x))
         const b = this.scores.some(this.big); // expect: PTS0002 includes: some(x => this.big(x))
-        const c = this.slots.filter(s => s.weight); // expect: PTS0002 includes: A condition must be a boolean
         const d = this.scores.map((s, i, all) => all.length); // expect: PTS0002 includes: Name the list itself instead
         const e = this.scores.map(s => [s]); // expect: PTS0001
         const f = this.slots.map(s => s); // expect: PTS0002 includes: Say the copy with { ...s }
@@ -25,7 +24,7 @@ export class Squad extends Simulated {
         const first = this.slots.find(s => s.id === 1);
         if (first) first.weight = 2;
         this.slots.find(s => s.id === 1)!.weight = 2;
-        this.best = this.slots.find(s => s.id === 1)!; // expect: PTS0002 includes: this.best gets a copy of this.slots.find(s=>s.id===1) here, where TypeScript has one Slot in both, and refused.ts:26 changes it
+        this.best = this.slots.find(s => s.id === 1)!; // expect: PTS0002 includes: this.best gets a copy of this.slots.find(s=>s.id===1) here, where TypeScript has one Slot in both, and refused.ts:25 changes it
         this.best = this.slots.reduce((x, y) => x.weight > y.weight ? x : y); // expect: PTS0002 includes: the list's own
         const light = this.slots.filter(s => s.weight < 1);
         light[0]!.weight = 1; // expect: PTS0002 includes: this.slots's own Slot in TypeScript and a copy in the match

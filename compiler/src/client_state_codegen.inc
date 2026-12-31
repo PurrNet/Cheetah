@@ -89,11 +89,11 @@ static void gen_client_hierarchy_codec(gen *g)
     // What a recipient is given in place of the hidden entities above one: their chain's product, as the server's
     // own reads work it out (purr_transform_chain). False where nothing in it holds a Transform: there is nothing
     // to stand in for then, and the entity is a root to the recipient, as it is in effect to the server
-    sb_put(o, "PURR_HELPER bool purr_client_parent_transform(const purr_world *w, purr_entity e, purr_float4x4 *matrix, purr_quaternion *rotation)\n{\n"
+    sb_put(o, "PURR_HELPER bool purr_client_parent_transform(const purr_world *w, purr_entity e, purr_visibility_anchor *anchor)\n{\n"
               "    purr_float4x4 result = purr_identity_f4x4();\n"
-              "    purr_quaternion q = purr_identity_q();\n"
+              "    purr_turn turn = purr_turn_none();\n"
               "    bool any = false;\n"
-              "    *matrix = result;\n    *rotation = q;\n"
+              "    anchor->matrix = result;\n    anchor->rotation = turn.rotation;\n    anchor->flips = (purr_float4){1, 1, 1, 0};\n"
               "    uint32_t count = 0;\n"
               "    const uint32_t slots = purr_entity_slots_used(&w->entities);\n"
               "    for (purr_entity at = e; !purr_entity_is_null(at); at = purr_parent_of(w, at)) {\n"
@@ -104,19 +104,19 @@ static void gen_client_hierarchy_codec(gen *g)
               "    purr_entity *chain = purr_scratch_memory((size_t)count * sizeof *chain);\n"
               "    purr_entity at = e;\n"
               "    for (uint32_t i = 0; i < count; i++) { chain[i] = at; at = purr_parent_of(w, at); }\n"
-              "    if (count) any = purr_hierarchy_anchor(w, chain[count - 1u], &result, &q);\n"
+              "    if (count) any = purr_hierarchy_anchor(w, chain[count - 1u], &result, &turn);\n"
               "    for (uint32_t i = count; i-- > 0;) {\n"
               "        Transform t;\n        if (!purr_load_Transform(w, chain[i], &t)) continue;\n"
               "        const purr_quaternion local = purr_normalize_q(t.localRotation);\n"
               "        const purr_float4x4 localMatrix = purr_trs_f4x4(t.localPosition, local, t.localScale);\n"
               "        result = any ? purr_mul_f4x4(result, localMatrix) : localMatrix;\n"
-              "        q = any ? purr_normalize_q(purr_mul_q(q, local)) : local;\n"
+              "        turn = any ? purr_turn_under(turn, purr_turn_of(local, t.localScale)) : purr_turn_of(local, t.localScale);\n"
               "        any = true;\n    }\n"
-              "    purr_scratch_reset(mark);\n    *matrix = result;\n    *rotation = q;\n    return any;\n}\n\n");
+              "    purr_scratch_reset(mark);\n    anchor->matrix = result;\n    anchor->rotation = turn.rotation;\n    anchor->flips = (purr_float4){turn.flips.x, turn.flips.y, turn.flips.z, 0};\n    return any;\n}\n\n");
     sb_printf(o, "PURR_HELPER bool purr_client_hierarchy_anchor(const purr_world *w, purr_entity e, purr_player_id recipient, purr_visibility_anchor *anchor)\n{\n"
                  "    if (purr_client_hierarchy_cut(w, e, recipient)) {\n"
                  "        if (!purr_client_hierarchy_needs_anchor(w, e, recipient)) return false;\n"
-                 "        return purr_client_parent_transform(w, purr_hierarchy_get(w, e).parent, &anchor->matrix, &anchor->rotation);\n"
+                 "        return purr_client_parent_transform(w, purr_hierarchy_get(w, e).parent, anchor);\n"
                  "    }\n"
                  "    if (!purr_map%d_has(w->purr_visibility_state.anchors, e)) return false;\n"
                  "    *anchor = purr_map%d_get(w->purr_visibility_state.anchors, e);\n    return true;\n}\n\n", anchors, anchors);
@@ -194,7 +194,8 @@ static void gen_client_hierarchy_codec(gen *g)
                  "        purr_visibility_anchor anchor = {0};\n        memcpy(&anchor, value, sizeof anchor);\n"
                  "        if (!purr_matrix_finite(anchor.matrix) || !purr_is_finite_f(anchor.rotation.value.x)\n"
                  "            || !purr_is_finite_f(anchor.rotation.value.y) || !purr_is_finite_f(anchor.rotation.value.z)\n"
-                 "            || !purr_is_finite_f(anchor.rotation.value.w)) return false;\n"
+                 "            || !purr_is_finite_f(anchor.rotation.value.w) || (anchor.flips.x != 1.0f && anchor.flips.x != -1.0f)\n"
+                 "            || (anchor.flips.y != 1.0f && anchor.flips.y != -1.0f) || (anchor.flips.z != 1.0f && anchor.flips.z != -1.0f)) return false;\n"
                  "        purr_map%d_set(&next->purr_visibility_state.anchors, e, anchor, PURR_IN_MATCH);\n    }\n"
                  "    return !in->failed;\n}\n\n", nodes, anchors, anchors);
     sb_put(o,
@@ -1496,6 +1497,10 @@ static void gen_client_hash_arch_plain_terms(gen *g, const int a, const int *den
         if (fixed == 0) {
             sb_printf(o, "                        const uint64_t term = (%s) ? purr_hash_finish(purr_hash_add_word(PURR_HASH_START ^ (0x9e3779b97f4a7c15ull * %du), 0ull)) : 0u;\n",
                       present, (unsigned)c + 1u);
+        } else if (client_codec_raw_comp(prog, d) && comp_lanes(d) > 0 && comp_lanes(d) < LANES_LOOPED
+                   && (comp_width(d) == 4 || comp_width(d) == 8) && comp_lanes(d) * comp_width(d) == decl_layout(d).size) {
+            sb_printf(o, "                        const uint64_t term = (%s) ? purr_hash_lanes%d(PURR_HASH_START ^ (0x9e3779b97f4a7c15ull * %du), lanes_%d, r, %du, %s) : 0u;\n",
+                      present, comp_width(d), (unsigned)c + 1u, c, (unsigned)comp_lanes(d), has_float ? "true" : "false");
         } else if (client_codec_raw_comp(prog, d) && comp_lanes(d) > 0 && comp_lanes(d) < LANES_LOOPED) {
             sb_printf(o, "                        uint64_t term = 0;\n                        if (%s) {\n"
                          "                            %s val;\n                            purr_lanes_gather(lanes_%d, r, %du, %du, &val);\n"
@@ -1746,6 +1751,13 @@ static void gen_client_hashes(gen *g)
         sb_put(o, "    const void *memo_of = client ? (const void *)(uintptr_t)(uint32_t)w->purr_visibility_state.client : world;\n"
                   "    purr_client_hasher hasher = {.out = {.grows = true}, .heaps = (purr_heaps *)(uintptr_t)&w->heap, .memo = again ? NULL : purr_client_memo_for(memo_of)};\n"
                   "    purr_client_hasher *hs = &hasher;\n    const uint32_t depth = 0;\n"
+                  "    // What the rows came to last time, with the world's memo: its own, or nothing kept where it has none\n"
+                  "    struct purr_client_kept *own = NULL, *kept = again || !hs->memo ? NULL : hs->memo->rows;\n"
+                  "    if (!kept && !again && hs->memo) kept = hs->memo->rows = calloc(1, sizeof *kept);\n"
+                  "    if (!kept) kept = own = calloc(1, sizeof *kept);\n"
+                  "    if (!kept) purr_out_of_memory();\n"
+                  "    hs->out.data = kept->scratch_out_data;\n    hs->out.capacity = kept->scratch_out_cap;\n"
+                  "    hs->reach = kept->scratch_reach;\n    hs->reach_room = kept->scratch_reach_room;\n"
                   "#ifdef PURR_CLIENT_COUNTS\n    purr_client_counting = !client && !again;\n    PURR_CLIENT_COUNT(0);\n    PURR_CLIENT_MARK(-1);\n#endif\n"
                   "    purr_write_u32(&hs->out, 0x33564954u);\n    purr_write_u64(&hs->out, w->purr_identity_clock);\n    for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) purr_write_u64(&hs->out, w->purr_lifecycle_occurrences[i]);\n    purr_write_u64(&hs->out, w->purr_main_occurrence);\n");
     } else if (shared_on_stack) {
@@ -1836,17 +1848,12 @@ static void gen_client_hashes(gen *g)
         sb_put(o, "    }\n");
     }
     if (heapy) {
-        sb_put(o, "    // What the rows came to last time, with the world's memo: its own, or nothing kept where it has none\n"
-                  "    struct purr_client_kept *own = NULL, *kept = again || !hs->memo ? NULL : hs->memo->rows;\n"
-                  "    if (!kept && !again && hs->memo) kept = hs->memo->rows = calloc(1, sizeof *kept);\n"
-                  "    if (!kept) kept = own = calloc(1, sizeof *kept);\n"
-                  "    if (!kept) purr_out_of_memory();\n");
         int *parts = malloc(((size_t)prog->components.count + 1u) * sizeof *parts);
         if (!parts) abort();
         gen_client_hash_rows(g, deniable, parts);
         free(parts);
         // (In parts, each piece was routed as its audiences were worked out: purr_client_parts_seen)
-        sb_put(o, "    if (!parted && !kept->route_sums) {\n"
+        sb_put(o, "    if (!parted && !client && !kept->route_sums) {\n"
                   "        kept->route_sums = calloc(PURR_GAME_PLAYERS, 2u * sizeof *kept->route_sums);\n"
                   "        kept->route_touched = malloc(PURR_GAME_PLAYERS * sizeof *kept->route_touched);\n"
                   "        if (!kept->route_sums || !kept->route_touched) purr_out_of_memory();\n    }\n");
@@ -1855,7 +1862,7 @@ static void gen_client_hashes(gen *g)
             const char *table = arch_name(g, a);
             sb_printf(o, "    for (uint32_t chunk = 0; chunk < w->%s.chunks; chunk++) {\n"
                          "        const uint32_t pieces = purr_client_span_pieces(&kept%d->spans[chunk], purr_table_rows(&w->%s, (%s)->shift, chunk));\n"
-                         "        if (!parted) purr_client_route_chunk%d(w, kept, client, chunk, 0u, pieces, kept->route_sums, kept->route_touched);\n"
+                         "        if (!parted) purr_client_route_chunk%d(w, kept, client, any_hidden, chunk, 0u, pieces, kept->route_sums, kept->route_touched);\n"
                          "        for (uint32_t p = 0; p < pieces; p++) {\n"
                          "            const purr_client_piece *piece = &kept%d->spans[chunk].pieces[p];\n"
                          "            all_sum += piece->route_all_sum;\n"
@@ -2080,8 +2087,10 @@ static void gen_client_hashes(gen *g)
             if (input_told_by_sight(prog)) sb_put(o, "    free(slot_seen);\n");
         }
     }
-    if (heapy) sb_put(o, "    if (own) {\n        purr_client_kept_free(own);\n        free(own);\n    }\n"
-                         "    PURR_CLIENT_MARK(4);\n    purr_client_memo_done(hs->memo, hs->heaps);\n    free(hs->out.data);\n    free(hs->reach);\n"
+    if (heapy) sb_put(o, "    kept->scratch_out_data = hs->out.data;\n    kept->scratch_out_cap = hs->out.capacity;\n"
+                         "    kept->scratch_reach = hs->reach;\n    kept->scratch_reach_room = hs->reach_room;\n"
+                         "    if (own) {\n        purr_client_kept_free(own);\n        free(own);\n    }\n"
+                         "    PURR_CLIENT_MARK(4);\n    purr_client_memo_done(hs->memo, hs->heaps);\n"
                          "#ifdef PURR_CLIENT_COUNTS\n    purr_client_counting = false;\n#endif\n");
     sb_put(o, "    if (count > 256u) free(sums);\n");
     if (!small_players) sb_put(o, "    free(asked);\n");

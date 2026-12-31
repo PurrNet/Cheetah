@@ -637,6 +637,7 @@ namespace PurrNet.Cheetah.CSharp
         SyntaxNode ChangingBody(IMethodSymbol owner) => owner.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() switch
         {
             BaseMethodDeclarationSyntax method => method,
+            LocalFunctionStatementSyntax local => local,
             AnonymousFunctionExpressionSyntax lambda when heardLambdas.TryGetValue(owner, out var l) && l.Subscribers.Single => lambda,
             _ => null,
         };

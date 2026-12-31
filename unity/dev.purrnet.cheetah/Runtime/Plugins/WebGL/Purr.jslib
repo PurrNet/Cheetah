@@ -12,7 +12,7 @@ var PurrWebLibrary = {
         // <embed_api desc>
         desc: {
             game: 0, pack: 1, packSize: 2, tickRate: 3, argc: 4, argv: 5, gameName: 6, relay: 7, libraryDir: 8,
-            projectKey: 9, startHeld: 10, buildHint: 11,
+            projectKey: 9, startHeld: 10, buildHint: 11, editor: 12,
         },
         // </embed_api>
         host: function () {

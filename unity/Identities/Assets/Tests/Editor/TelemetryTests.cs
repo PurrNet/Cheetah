@@ -132,6 +132,7 @@ namespace Identities.EditorTests
             Assert.AreEqual("Direct", PurrTelemetry.TransportOf(null, 0, false, 2, "play.example.com:5001/1"));
             Assert.AreEqual("Direct", PurrTelemetry.TransportOf(null, 0, true, 2, ""));
             Assert.IsNull(PurrTelemetry.TransportOf(null, 0, true, 1, ""), "one played alone");
+            Assert.IsNull(PurrTelemetry.TransportOf(null, 0, false, 0, ""), "one just left");
         }
 
         // The value is Lion's own for this project id (PurrNetTelemetryEditor.InitProjectId)

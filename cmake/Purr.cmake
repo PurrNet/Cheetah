@@ -1,5 +1,6 @@
 # purr_add_game(<target> [SOURCES <file.purr|file.c|file.cpp>...] [HOST <file.c>...] [NAME <name>]
-#               [TITLE <title>] [LAYOUT] [EMBED] [LIBRARY] [VISUALIZERS] [SPLIT_PLUMBING] [SPLIT_CODE] [WARNINGS <text>...]
+#               [TITLE <title>] [LAYOUT] [EMBED] [LIBRARY] [VISUALIZERS] [SPLIT_PLUMBING] [SPLIT_CODE] [ENGINE_DEV]
+#               [WARNINGS <text>...]
 #               [PACKAGES <Name> <file.purr>... [<Name> <file.purr>...]]
 #               [DEFINES <SYMBOL>[=<value>]...] [SHELL <page.html>])
 #
@@ -49,6 +50,8 @@
 # SPLIT_CODE partitions generated C into four stable files of code and one of its
 # large constants (<name>_data.c), compiled/linked with ThinLTO.
 # With SPLIT_PLUMBING it partitions the optimized plumbing and leaves game code debuggable.
+# ENGINE_DEV compiles the game as Play in an engine's editor does: both of those, with the game's code optimized
+# too, each source file's in a file of its own, and nothing linked with ThinLTO.
 #
 # The generated files land in the build tree and are regenerated whenever a
 # .purr file or purrc changes. Every game is also listed in
@@ -124,7 +127,7 @@ function(purr_web_page target)
 endfunction()
 
 function(purr_add_game target)
-    cmake_parse_arguments(ARG "DEV;LAYOUT;EMBED;LIBRARY;SERVER;STRIP_SERVER_ASSETS;VISUALIZERS;STRIP_NAMES;SPLIT_PLUMBING;SPLIT_CODE;NO_LOOP_INDEXES;NO_CALL_MERGING;NO_CACHED;KEEP_TRANSFORMS;OBJECTS_STORED" "NAME;TITLE;SHELL;SCENE" "SOURCES;HOST;WARNINGS;PACKAGES;DEFINES" ${ARGN})
+    cmake_parse_arguments(ARG "DEV;LAYOUT;EMBED;LIBRARY;SERVER;STRIP_SERVER_ASSETS;VISUALIZERS;STRIP_NAMES;SPLIT_PLUMBING;SPLIT_CODE;ENGINE_DEV;NO_LOOP_INDEXES;NO_CALL_MERGING;NO_CACHED;KEEP_TRANSFORMS;OBJECTS_STORED" "NAME;TITLE;SHELL;SCENE" "SOURCES;HOST;WARNINGS;PACKAGES;DEFINES" ${ARGN})
     if(ARG_SERVER AND (PURR_WEB OR PURR_ANDROID OR ARG_HOST OR ARG_LAYOUT))
         message(FATAL_ERROR "purr_add_game(${target} SERVER) is only for native desktop builds")
     endif()
@@ -269,6 +272,17 @@ function(purr_add_game target)
             list(APPEND thin_sources "${out_c}")
         endif()
         set_property(SOURCE ${thin_sources} APPEND PROPERTY COMPILE_OPTIONS -flto=thin)
+    endif()
+    if(ARG_ENGINE_DEV)
+        if(ARG_SPLIT_PLUMBING OR ARG_SPLIT_CODE)
+            message(FATAL_ERROR "purr_add_game(${target}): ENGINE_DEV is SPLIT_PLUMBING and SPLIT_CODE already")
+        endif()
+        set(split --split-plumbing --code-optimized --split-code)
+        foreach(part _lines _plumbing _plumbing_part1 _plumbing_part2 _plumbing_part3 _plumbing_data
+                _plumbing_code1 _plumbing_code2 _plumbing_code3 _plumbing_code4)
+            list(APPEND split_c "${out_dir}/${name}${part}.c")
+        endforeach()
+        set_source_files_properties(${split_c} PROPERTIES COMPILE_OPTIONS -O2)
     endif()
     # NO_LOOP_INDEXES: every loop goes through all of its rows, none through an index,
     # for tests and benchmarks that compare the two
@@ -582,6 +596,37 @@ int main(int argc, char **argv)
         set_property(GLOBAL PROPERTY PURR_GAMES_MANIFEST_SCHEDULED TRUE)
         cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL purr_write_games_manifest)
     endif()
+endfunction()
+
+# How the sanitize preset compiles the test games whose C is long: the optimizer takes half a minute to seven minutes
+# over what the sanitizers put in it. Every other preset compiles them as it does the rest.
+#   UNOPTIMIZED: games whose test takes seconds, with every check and no optimizing.
+#   NO_POINTER_OVERFLOW: games whose test runs long and would run up to ten times as long unoptimized. They stay
+#   optimized, without the check that takes up to half of that time. AddressSanitizer still finds what reads or
+#   writes through such a pointer, and every other game and the engine keep the check.
+function(purr_long_test_games)
+    cmake_parse_arguments(ARG "" "" "UNOPTIMIZED;NO_POINTER_OVERFLOW" ${ARGN})
+    if(ARG_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "purr_long_test_games: list the games after UNOPTIMIZED or NO_POINTER_OVERFLOW")
+    endif()
+    if(NOT PURR_SANITIZE)
+        return()
+    endif()
+    foreach(target IN LISTS ARG_UNOPTIMIZED ARG_NO_POINTER_OVERFLOW)
+        if(NOT TARGET ${target}) # One that this build has no platform layer for
+            continue()
+        endif()
+        set(option -O0)
+        if(target IN_LIST ARG_NO_POINTER_OVERFLOW)
+            set(option -fno-sanitize=pointer-overflow)
+        endif()
+        get_target_property(sources ${target} SOURCES)
+        list(FILTER sources INCLUDE REGEX "/purr/${target}/[^/]+\\.c$")
+        if(NOT sources)
+            message(FATAL_ERROR "purr_long_test_games: ${target} has no C that purrc wrote")
+        endif()
+        set_property(SOURCE ${sources} APPEND PROPERTY COMPILE_OPTIONS ${option})
+    endforeach()
 endfunction()
 
 # Lists every game and its files, one "<game>\t<path>" per line, once all the

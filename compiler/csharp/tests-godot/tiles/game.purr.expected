@@ -1,0 +1,139 @@
+component Digger
+{
+    Entity Ground;
+    List<Entity> Floors;
+    int Dug;
+    int2 Last;
+    List<int2> Near = [];
+    Entity godot_tilemap_0; // Plants
+}
+
+event(Spawned) Digger_Fill(Digger digger, mut World world)
+{
+    Godot.ClearCells(world, digger.Ground);
+    Godot.SetCell(world, digger.Ground, int2(2, 3), Digger_Wall, Digger_Dirt, 1);
+    Godot.SetCell(world, digger.Ground, int2(2, 4), Digger_Wall, Digger_Dirt, 0);
+    Godot.SetCell(world, digger.Ground, int2(2, 5), -1, int2(-1, -1), 0);
+    Godot.SetCell(world, digger.Ground, digger.Last, Digger_Wall, int2(-1, -1), 0);
+    Godot.SetCell(world, digger.Ground, digger.Last, Digger_Wall, int2(0, 1), int((4096 | 16384)));
+    mut int2? where = null;
+    if (digger.Dug > 2) where = Digger_Dirt;
+    Godot.SetCell(world, digger.Ground, digger.Last, Digger_Wall, Godot.AtlasOr(where), 0);
+    foreach (var floor in digger.Floors)
+    {
+        Godot.EraseCell(world, floor, int2(0, 0));
+        world.Edit<Godot.TileMapLayer>(floor, purrEd) { purrEd.enabled = false; }
+    }
+}
+
+[Tick]
+system Digger_Step(mut Box2D.Body body, mut Godot.Character2D character, mut Digger digger, Time time, Box2D.Physics physics2D, mut World world)
+{
+    var cell = Godot.LocalToMap(world, digger.Ground, Godot.IntoLayer(world, digger.Ground, body.position + float2(0, 20)));
+    Tiles.Tile tile = Godot.CellTile(world, digger.Ground, cell);
+    if (tile != default && GodotTile_polygons_0_int(tile) > 0)
+    {
+        digger.Dug += GodotTile_data_hardness_int(tile) + GodotTile_own_terrain_int(tile);
+        if (GodotTile_has_ore_20_type_bool(tile) && GodotTile_data_ore_20_type_string(tile) == "gold") digger.Dug += 10;
+        Godot.EraseCell(world, digger.Ground, cell);
+    }
+    if (Godot.CellSource(world, digger.Ground, cell) == -1 && Godot.CellAtlas(world, digger.Ground, cell) == int2(-1, -1)) digger.Last = Godot.NeighborCell(world, digger.Ground, cell, 4);
+    var plants = digger.godot_tilemap_0;
+    foreach (var near in Godot.SurroundingCells(world, digger.Ground, cell))
+    {
+        if (Godot.CellAlternative(world, digger.Ground, near) != 0 || Godot.CellHas(world, digger.Ground, near, Godot.FLIP_H)) Godot.SetCell(world, plants, near, 1, int2(0, 2), 0);
+    }
+    mut List<int2> list = [];
+    foreach (var c in Godot.UsedCells(world, digger.Ground))
+    {
+        if (!(c.y == cell.y)) continue;
+        list.Add(c);
+    }
+    digger.Near = list;
+    character.velocity = float2(Godot.UsedCells(world, plants).count + Godot.UsedCells(world, plants, 1, int2(-1, -1), -1).count, Godot.TileSizeOf(world, plants).y);
+    Godot.Rect2i used = Godot.UsedRect(world, digger.Ground);
+    if (Godot.HasPoint(used, cell) && Godot.RectArea(used) > 4) body.position = Godot.OutOfLayer(world, digger.Ground, Godot.MapToLocal(world, digger.Ground, Godot.End(used)));
+    { var purrGiven = !Godot.LayerOf(world, digger.Ground).collision_enabled; world.Edit<Godot.TileMapLayer>(digger.Ground, purrEd) { purrEd.collision_enabled = purrGiven; } }
+    Godot.SetLayerPosition(world, digger.Floors[0], Godot.LayerPosition(world, digger.Floors[0]) + (float2(1, 0)));
+    if (Godot.MoveAndSlide(physics2D, body, character, time.dt))
+    {
+        for (int i = 0; i < character.slid.count; i++)
+        {
+            var hit = character.slid[i];
+            var layer = GodotAsTileMapLayer(world, hit.entity);
+            if (world.Exists(layer)) Godot.EraseCell(world, layer, Godot.LocalToMap(world, layer, Godot.IntoLayer(world, layer, hit.point - hit.normal)));
+            var met = hit.entity;
+            if (world.Has<Godot.TileMapLayer>(met)) Godot.EraseCell(world, met, Godot.LocalToMap(world, met, Godot.IntoLayer(world, met, hit.point)));
+        }
+    }
+}
+
+component Miner
+{
+    List<Entity> Layers;
+    Entity ground;
+    int Found;
+    float Worth;
+    bool Rich;
+    string Said = "";
+    float2 Push;
+    Color Tint;
+    int Side;
+}
+
+command(int2 cell, int toward) Miner_Dig(Transform transform, mut Miner miner, PlayerID sender, mut World world)
+{
+    if (Tiles.Any(Godot.CellTile(world, miner.ground, cell)) is Tiles.Tile data) miner.Worth += GodotTile_data_worth_float(data) * GodotTile_own_probability_float(data);
+    Tiles.Tile there = Godot.CellTile(world, miner.ground, cell);
+    if (there == default) return;
+    miner.Found += (there != default ? GodotTile_own_terrain_set_int(there) : -1);
+    miner.Rich = GodotTile_data_rich_bool(there) || GodotTile_layer_1_bool(there);
+    miner.Said = GodotTile_data_Name_20_of_20_it_string(there);
+    miner.Push = GodotTile_data_push_float2(there);
+    miner.Tint = GodotTile_data_tint_Color(there);
+    long many = long(GodotTile_data_hardness_int(there));
+    if (many > 3 && Miner_IsRich(there)) Godot.EraseCell(world, miner.ground, Miner_Beyond(miner.ground, cell, toward));
+    miner.Side = 15;
+    Godot.SetLayerPosition(world, miner.ground, float2(8, 8));
+    Godot.SetLayerAngle(world, miner.ground, Godot.LayerAngle(world, miner.ground) + (0.5));
+    if (Godot.LayerPosition(world, miner.ground).x > transform.localPosition.xy.x && Godot.LayerPlace(world, miner.ground).y > 0 && Godot.LayerRotation(world, miner.ground) < 1.0) Godot.ClearCells(world, miner.ground);
+}
+
+[Tick]
+system Miner_Tick(Miner miner, mut World world)
+{
+    foreach (var layer in miner.Layers)
+    {
+        if (!world.Exists(layer) || !Godot.LayerOf(world, layer).enabled || !Godot.LayerOf(world, layer).collision_enabled) continue;
+        foreach (int2 cell in Godot.UsedCells(world, layer))
+        {
+            if (!Miner_Any(layer, cell)) Godot.SetCell(world, layer, cell, 0, Godot.CellAtlas(world, layer, cell) + int2(1, 0), Godot.CellAlternative(world, layer, cell));
+        }
+    }
+}
+
+const int Digger_Wall = 0;
+
+const int2 Digger_Dirt = int2(1, 0);
+
+bool Miner_IsRich(Tiles.Tile data)
+{
+    return data != default && GodotTile_data_hardness_int(data) > 5;
+}
+
+int2 Miner_Beyond(Entity layer, int2 cell, int toward) given (World world)
+{
+    return Godot.NeighborCell(world, layer, Godot.NeighborCell(world, layer, cell, toward), toward);
+}
+
+bool Miner_Any(Entity layer, int2 cell) given (World world)
+{
+    foreach (var beside in Godot.SurroundingCells(world, layer, cell))
+    {
+        if (Godot.CellSource(world, layer, beside) >= 0) return true;
+    }
+    return false;
+}
+
+// The node, where it's a TileMapLayer
+Entity GodotAsTileMapLayer(World world, Entity node) { return world.Has<Godot.TileMapLayer>(node) ? node : default; }

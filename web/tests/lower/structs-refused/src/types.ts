@@ -10,7 +10,7 @@ export type Crowd = { all: Named[] };
 
 export type Optional = {
     x: i32;
-    y?: i32; // expect: PTS0001
+    y?: Date; // expect: PTS0001
 };
 
 export type Acts = {
@@ -27,7 +27,7 @@ export type Holds = {
     when: Date; // expect: PTS0001
     mesh: Geometry.Mesh; // expect: PTS0001
     spot: { x: i32 }; // expect: PTS0001
-    maybe: Cell | null; // expect: PTS0001
+    maybe: Date | null; // expect: PTS0001
     cells: Set<Cell>; // expect: PTS0001
     "two words": i32; // expect: PTS0001
 };
@@ -63,6 +63,8 @@ export type Holder = { x: i32 }; // expect: PTS0008
 export type Mode = { x: i32 }; // expect: PTS0008
 
 export type Either = Cell | Point;
+export type Stance = "idle" | "wall-run";
+export type Size = 1 | 2;
 export type Both = Cell & Named;
 export type Box<T> = { value: T };
 export type Seed = i32;

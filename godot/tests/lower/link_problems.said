@@ -1,0 +1,21 @@
+6:13 The match's is 3D: for a 2D game, keep a `Navigation.NavMesh` that code makes in a field
+13:6 `set_navigation_map()` of a NavigationLink3D isn't part of the match. The match has no maps and no RIDs: a link joins whatever ground is at its ends, for the agents that have one of its `navigation_layers`.
+14:17 `get_rid()` of a NavigationLink3D isn't part of the match.
+16:6 Set all of `enabled` at once: `way.enabled = ...`.
+17:21 `end_position` is a Vector3. This is a float.
+18:6 `set_global_end_position()` of a NavigationLink3D takes a place in the world, a Vector3.
+19:26 `navigation_layers` is an int. This is a float.
+20:6 `get_navigation_layer_value()` of a NavigationLink3D takes a layer's number, from 1 to 32.
+21:19 `end_position` is a Vector3, which has no `w`.
+22:31 `NavigationLink3D.new()` makes a node that the match hasn't got. For a link that code makes, write `Navigation.set_links(self, [way])`, with `var way := Navigation.Link.new()`
+23:13 `Navigation.set_links(node, links)` takes a simulated node and an `Array[Navigation.Link]`: `var way := Navigation.Link.new()`
+25:13 `Navigation` has no method `set_link`. Use `find_path`, `raycast`, `nearest`, `set_ground`, `set_obstacle`, `remove_obstacle` or `set_links`
+26:6 `set_enabled()` of a NavigationLink3D takes one value. Write `way.enabled = ...`.
+31:9 `details` says what happened, and code can only read it here, by its keys. Take what you need of it: `details.position`.
+32:10 `details` says what happened, and can't be changed. Copy it first: `var at: Vector3 = details.position`.
+33:20 The match has no RIDs. Compare the node: `details.owner == way`, with `@onready var way: NavigationLink3D = $Way`.
+34:23 There's no `link_normal`. `details` has `position`, `type`, `owner`, `link_entry_position` and `link_exit_position`: `details.position`.
+35:9 `details` says what happened, and can't be changed. Copy it first: `var at: NavigationLink3D = details.owner`.
+41:47 `link_exit_position` is a Vector3. This is a float.
+45:13 `link_reached` hands `_wrong` a Dictionary. Write `details: Dictionary`.
+49:12 `links_reached` is no signal of the match's PurrNavigationAgent3D. It has `velocity_computed`, `path_changed`, `waypoint_reached`, `link_reached`, `target_reached` and `navigation_finished`.

@@ -8,6 +8,7 @@
 #include "purr/carry.h"
 #include "purr/entity.h"
 #include "purr/heap.h"
+#include "purr/host.h"
 #include "purr/net.h"
 #include "purr/store.h"
 #include "purr/table.h"
@@ -22,6 +23,16 @@ typedef struct old_store {
     const uint8_t **columns; // Each field's, `count` of them side by side
 } old_store;
 
+// A place that names a collection kept as an object, in the new build and in the old one, for what it says of the numbers
+// in it (purr_layout_numbered_in). NULLs: none says anything
+typedef struct placed {
+    const purr_layout_field *to, *from;
+} placed;
+
+typedef struct placed_rooms {
+    purr_layout_field to, from;
+} placed_rooms;
+
 // ...and one of the new build's: the old one's objects of the same type under the numbers they had, then those made here
 typedef struct new_store {
     const purr_layout_type *type;
@@ -29,6 +40,9 @@ typedef struct new_store {
     uint32_t count, room;
     uint8_t *rows; // Each object's data, whole
     uint8_t *alive;
+    bool numbered; // Collections some places of which say what their numbers are, which this build has otherwise
+    placed *places; // ...and by an object's number less one, the first place that said so of it
+    uint32_t place_room;
 } new_store;
 
 // An object being copied out as a plain value, and those it's in: one that holds itself can't be one
@@ -38,9 +52,27 @@ typedef struct copied {
     uint32_t id;
 } copied;
 
+// What a thing the old build numbered (purr_layout.numberings) is in the new one
+typedef struct thing {
+    int32_t to;            // Which of the new build's numbering's, or -1: it's gone
+    const int32_t *places; // Of each of its parts, its place there, or -1
+    uint32_t parts;
+} thing;
+
+// One of the old build's numberings of things
+typedef struct numbers {
+    int32_t to;   // The new build's of its name, or -1: its numbers stay as they are
+    bool changed; // Something it numbers has another number now, or none
+    const thing *things;
+} numbers;
+
 typedef struct carry {
     const purr_layout *from;
     const purr_layout *to;
+    numbers *numbers; // For each of `from`'s numberings, with `things` and `places` behind them all
+    thing *things;
+    int32_t *places;
+    purr_migration *m; // What is gone goes here
     int32_t *types; // For each of `to`'s types, `from`'s of the same name, or -1
     // What its fields' lists, maps and grids hold, for a world whose build can make them again (purr_layout_binding).
     // One whose elements are the same in both builds is carried as the block it's in, which is most of them
@@ -98,6 +130,245 @@ static const purr_layout_field *find_field(const purr_layout_type *t, const char
         if (strcmp(t->fields[i].name, name) == 0) return &t->fields[i];
     }
     return NULL;
+}
+
+// ---------------------------------------------------------------------------
+// What the numbers of assets, scenes and what is in them stand for (purr_layout.numberings)
+
+// A thing's `keys`, or a part's line of them, from one line to the next: NULL after the last
+static const char *next_line(const char *line)
+{
+    const char *end = strchr(line, '\n');
+    return end ? end + 1 : NULL;
+}
+
+static bool same_key(const char *a, const char *b)
+{
+    const size_t n = strcspn(a, "\t\n");
+    return n == strcspn(b, "\t\n") && memcmp(a, b, n) == 0;
+}
+
+// What a line of a thing's keys calls it, `*n` bytes: its key where it says no more
+static const char *line_name(const char *line, size_t *n)
+{
+    const size_t key = strcspn(line, "\t\n");
+    if (line[key] == '\t') line += key + 1u;
+    *n = strcspn(line, "\n");
+    return line;
+}
+
+static bool same_name(const char *a, const char *b)
+{
+    size_t n, m;
+    a = line_name(a, &n);
+    b = line_name(b, &m);
+    return n == m && memcmp(a, b, n) == 0;
+}
+
+static uint32_t parts_of(const char *keys)
+{
+    uint32_t n = 0;
+    while ((keys = next_line(keys))) n++;
+    return n;
+}
+
+static int32_t numbering_named(const purr_layout *l, const char *name)
+{
+    for (uint32_t i = 0; i < purr_layout_numberings(l); i++) {
+        if (l->numberings[i].of < 0 && strcmp(l->numberings[i].name, name) == 0) return (int32_t)i;
+    }
+    return -1;
+}
+
+// Which of a numbering's things has the number, or -1
+static int32_t thing_numbered(const purr_layout_numbering *n, const int32_t number)
+{
+    uint32_t low = 0, high = n->count;
+    while (low < high) {
+        const uint32_t mid = low + (high - low) / 2u;
+        if (n->items[mid].number < number) low = mid + 1u;
+        else high = mid;
+    }
+    return low < n->count && n->items[low].number == number ? (int32_t)low : -1;
+}
+
+// Where each part of the old build's thing `was` is in `now`: looked for from the one after the last found, as a build mostly
+// has them in the order it had. One with no key of its own keeps its place. `by`: same_key, or same_name in a thing made again
+static void places_of(const char *was, const char *now, bool (*by)(const char *, const char *), int32_t *places)
+{
+    const char *const first = next_line(now);
+    const char *at = first;
+    int32_t at_place = 0, place = 0;
+    for (const char *part = next_line(was); part; part = next_line(part), place++) {
+        places[place] = strcspn(part, "\t\n") ? -1 : place;
+        const char *line = at;
+        int32_t of = at_place;
+        for (bool again = false; places[place] < 0 && first;) {
+            if (!line) {
+                if (again) break;
+                again = true;
+                line = first;
+                of = 0;
+            }
+            if (again && line == at) break;
+            const char *next = next_line(line);
+            if (by(part, line)) {
+                places[place] = of;
+                at = next;
+                at_place = of + 1;
+            }
+            line = next;
+            of++;
+        }
+    }
+}
+
+// The thing of `now` that `was`, whose key none has there, is by its name: one made again, whose key is new as well (an asset
+// written anew at the path it had, a scene that has a UID since). -1 for none
+static int32_t made_again(const purr_layout_numbering *was, const uint32_t k, const purr_layout_numbering *now)
+{
+    size_t n;
+    (void)line_name(was->items[k].keys, &n);
+    for (uint32_t i = 0; n && i < now->count; i++) {
+        if (!same_name(was->items[k].keys, now->items[i].keys)) continue;
+        for (uint32_t j = 0; j < was->count; j++) if (same_key(was->items[j].keys, now->items[i].keys)) return -1;
+        return (int32_t)i;
+    }
+    return -1;
+}
+
+// What each of the old build's numbers is in the new build. False without the memory
+static bool read_numbers(carry *c)
+{
+    const uint32_t count = purr_layout_numberings(c->from);
+    if (!count) return true;
+    size_t things = 0, places = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const purr_layout_numbering *n = &c->from->numberings[i];
+        things += n->count;
+        for (uint32_t k = 0; k < n->count; k++) places += parts_of(n->items[k].keys);
+    }
+    c->numbers = calloc(count, sizeof *c->numbers);
+    c->things = calloc(things + 1u, sizeof *c->things);
+    c->places = calloc(places + 1u, sizeof *c->places);
+    if (!c->numbers || !c->things || !c->places) return false;
+    thing *t = c->things;
+    int32_t *room = c->places;
+    for (uint32_t i = 0; i < count; i++) {
+        const purr_layout_numbering *was = &c->from->numberings[i];
+        numbers *n = &c->numbers[i];
+        n->things = t;
+        n->to = was->of < 0 ? numbering_named(c->to, was->name) : -1;
+        if (n->to < 0) {
+            t += was->count;
+            continue;
+        }
+        const purr_layout_numbering *now = &c->to->numberings[n->to];
+        uint32_t after = 0; // The one after the last found, where the next most likely is
+        for (uint32_t k = 0; k < was->count; k++, t++) {
+            t->to = -1;
+            for (uint32_t j = 0; j < now->count && t->to < 0; j++) {
+                const uint32_t at = (after + j) % now->count;
+                if (same_key(was->items[k].keys, now->items[at].keys)) t->to = (int32_t)at;
+            }
+            const bool same = t->to >= 0;
+            if (!same) t->to = made_again(was, k, now);
+            if (t->to < 0) {
+                n->changed = n->changed || !now->kept;
+                continue;
+            }
+            n->changed = n->changed || now->items[t->to].number != was->items[k].number;
+            after = (uint32_t)t->to + 1u;
+            t->places = room;
+            t->parts = parts_of(was->items[k].keys);
+            places_of(was->items[k].keys, now->items[t->to].keys, same ? same_key : same_name, room);
+            for (uint32_t p = 0; p < t->parts; p++) n->changed = n->changed || room[p] != (int32_t)p;
+            room += t->parts;
+        }
+    }
+    return true;
+}
+
+static void free_numbers(carry *c)
+{
+    free(c->numbers);
+    free(c->things);
+    free(c->places);
+}
+
+// `name`, `length` bytes of it, added once to those a migration names, with "..." after those that fit
+static void name_one(char *named, const size_t size, const char *name, const size_t length)
+{
+    const size_t used = strlen(named), room = size - used;
+    const size_t more = sizeof ", ..."; // Kept free for saying there are others
+    if (used >= 3u && strcmp(named + used - 3u, "...") == 0) return;
+    for (const char *at = named; used; at += 2) { // Those named are between ", "
+        const char *end = strstr(at, ", ");
+        const size_t n = end ? (size_t)(end - at) : strlen(at);
+        if (n == length && memcmp(at, name, n) == 0) return;
+        if (!end) break;
+        at = end;
+    }
+    if (length + (used ? 2u : 0u) + more <= room) snprintf(named + used, room, "%s%.*s", used ? ", " : "", (int)length, name);
+    else snprintf(named + used, room, "%s...", used ? ", " : "");
+}
+
+// A thing a value stood for, or its part at `place` (-1: the thing whole), that the new build hasn't. A scene is not said
+// here: its own entities are what is gone (lost_scene)
+static void name_gone(const carry *c, const purr_layout_numbered *was, const int32_t place)
+{
+    if (!c->m || was->type >= 0) return;
+    size_t n, part = 0;
+    const char *name = line_name(was->keys, &n), *of = "";
+    if (place >= 0) {
+        const char *line = was->keys;
+        for (int32_t i = 0; line && i <= place; i++) line = next_line(line);
+        if (line) of = line_name(line, &part);
+    }
+    char text[128];
+    if (part) snprintf(text, sizeof text, "%.*s of %.*s", (int)(part < 48u ? part : 48u), of, (int)(n < 72u ? n : 72u), name);
+    else snprintf(text, sizeof text, "%.*s", (int)(n < 120u ? n : 120u), name);
+    name_one(c->m->gone_named, sizeof c->m->gone_named, text, strlen(text));
+}
+
+// An int that numbers what the build made it of numbers: the new build's number for the same thing. False when that is gone.
+// One the old build's numbering says nothing of (0 for the scene a match begins in, -1 for none) stays, and so does any
+// where one of the builds doesn't say what its numbers are.
+static bool carry_number(const carry *c, const purr_layout_field *tf, uint8_t *to, const purr_layout_field *ff, const uint8_t *from)
+{
+    int32_t value;
+    memcpy(&value, from, sizeof value);
+    if (tf->decl >= 0 && ff->decl >= 0 && c->numbers) {
+        const purr_layout_numbering *was = &c->from->numberings[ff->decl], *now = &c->to->numberings[tf->decl];
+        const int32_t was_things = was->of < 0 ? ff->decl : was->of, now_things = now->of < 0 ? tf->decl : now->of;
+        const numbers *n = &c->numbers[was_things];
+        if (n->to == now_things && (was->of < 0) == (now->of < 0)) {
+            int32_t number = value, place = -1;
+            if (was->of >= 0 && was->step) {
+                number = value < 0 ? -1 : value / (int32_t)was->step;
+                place = value < 0 ? -1 : value % (int32_t)was->step;
+            } else if (was->of >= 0) {
+                memcpy(&number, from - ff->offset + ff[-1].offset, sizeof number);
+                place = value;
+            }
+            const int32_t at = was->of >= 0 && place < 0 ? -1 : thing_numbered(&c->from->numberings[was_things], number);
+            if (at >= 0) {
+                const thing *t = &n->things[at];
+                const bool known = t->to >= 0 && (uint32_t)place < t->parts; // (one that is no part keeps its place)
+                if (t->to < 0 || (known && t->places[place] < 0)) {
+                    if (t->to >= 0 || was->of < 0 || was->step) name_gone(c, &c->from->numberings[was_things].items[at], t->to < 0 ? -1 : place);
+                    if (!now->kept || thing_numbered(&c->to->numberings[now_things], number) >= 0) return false; // (or it's another's)
+                    memcpy(to, &value, sizeof value);
+                    return true;
+                }
+                if (known) place = t->places[place];
+                number = c->to->numberings[now_things].items[t->to].number;
+                value = now->of < 0 ? number : now->step ? number * (int32_t)now->step + place : place;
+            }
+        }
+    }
+    memcpy(to, &value, sizeof value);
+    return true;
 }
 
 // How much of a type's name the other build's has to have. Not "#object...", which says the match keeps its objects once
@@ -176,6 +447,8 @@ static bool carries(const purr_layout *to_layout, const purr_layout_field *to, c
 }
 
 static bool carry_fields(carry *c, int32_t to_type, int32_t from_type, uint8_t *to, const uint8_t *from);
+static bool carry_fields_at(carry *c, int32_t to_type, int32_t from_type, uint8_t *to, const uint8_t *from, placed at);
+static const purr_layout_field *in_box(const purr_layout_type *object, const purr_layout_field *f, const purr_layout_field *place, purr_layout_field *room);
 static bool carry_held(carry *c, const purr_layout_field *tf, uint8_t *to, const purr_layout_field *ff, const uint8_t *from);
 static bool carry_object(carry *c, const purr_layout_field *tf, uint8_t *to, const purr_layout_field *ff, const uint8_t *from);
 static bool open_heaps(carry *c);
@@ -262,8 +535,8 @@ static void carry_flags(const carry *c, const purr_layout_field *tf, uint8_t *to
     set_member(to, tf->size, (int32_t)carried);
 }
 
-// One field, into one that has its default already. False where it keeps that because the enum's member it was, or that
-// something in it was, is gone.
+// One field, into one that has its default already. False where it keeps that because the enum's member or the numbered
+// thing it was, or that something in it was, is gone.
 static bool carry_field(carry *c, const purr_layout_field *tf, uint8_t *to, const purr_layout_field *ff, const uint8_t *from)
 {
     if (!carries(c->to, tf, c->from, ff, c->own || c->copying)) return true;
@@ -331,6 +604,10 @@ static bool carry_field(carry *c, const purr_layout_field *tf, uint8_t *to, cons
     case PURR_LAYOUT_MAP:
     case PURR_LAYOUT_GRID:
         return carry_held(c, tf, to, ff, from);
+    case PURR_LAYOUT_INT:
+        if (tf->dim == 1u && ff->kind == PURR_LAYOUT_INT) return carry_number(c, tf, to, ff, from);
+        memcpy(to, from, tf->size);
+        return true;
     default:
         memcpy(to, from, tf->size);
         if (c->copying && strcmp(tf->type, "string") == 0 && open_heaps(c)) {
@@ -355,6 +632,12 @@ static bool has_none(const purr_layout_type *t, const uint8_t *value)
 // defaults already.
 static bool carry_fields(carry *c, const int32_t to_type, const int32_t from_type, uint8_t *to, const uint8_t *from)
 {
+    return carry_fields_at(c, to_type, from_type, to, from, (placed){0});
+}
+
+// ...of an object that place `at` names
+static bool carry_fields_at(carry *c, const int32_t to_type, const int32_t from_type, uint8_t *to, const uint8_t *from, const placed at)
+{
     if (to_type < 0 || from_type < 0) return true;
     const purr_layout_type *tt = &c->to->types[to_type];
     const purr_layout_type *ft = &c->from->types[from_type];
@@ -365,7 +648,10 @@ static bool carry_fields(carry *c, const int32_t to_type, const int32_t from_typ
     bool whole = true;
     for (uint32_t i = 0; i < tt->field_count; i++) {
         const purr_layout_field *ff = find_field(ft, tt->fields[i].name);
-        if (ff) whole = carry_field(c, &tt->fields[i], to + tt->fields[i].offset, ff, from + ff->offset) && whole;
+        if (!ff) continue;
+        placed_rooms rooms;
+        whole = carry_field(c, in_box(tt, &tt->fields[i], at.to, &rooms.to), to + tt->fields[i].offset,
+                            in_box(ft, ff, at.from, &rooms.from), from + ff->offset) && whole;
     }
     return whole;
 }
@@ -541,7 +827,7 @@ static bool lacks_object(const carry *c, const purr_layout_type *t, const uint8_
         const purr_layout_field *f = &t->fields[i];
         const carried_from had = from_field(c, from, f);
         uint32_t id;
-        if (f->kind == PURR_LAYOUT_OBJECT && f->dim) {
+        if (f->kind == PURR_LAYOUT_OBJECT && f->dim & PURR_LAYOUT_ALWAYS) {
             memcpy(&id, value + f->offset, sizeof id);
             if (!id) return true;
         }
@@ -564,7 +850,7 @@ static void give_objects(taking *g, const purr_layout_type *t, uint8_t *value, c
         const purr_layout_field *f = &t->fields[i];
         const carried_from had = from_field(c, from, f);
         uint32_t id;
-        if (f->kind == PURR_LAYOUT_OBJECT && f->dim) {
+        if (f->kind == PURR_LAYOUT_OBJECT && f->dim & PURR_LAYOUT_ALWAYS) {
             memcpy(&id, value + f->offset, sizeof id);
             if (id) continue;
             memcpy(&id, made + f->offset, sizeof id);
@@ -646,8 +932,8 @@ static uint32_t object_where(const uint32_t world, const purr_layout_type *t)
 
 // A whole value of a world's own, a component's, singleton's, input's or object's: the new type's defaults, then what
 // carries over. `from` may be NULL, for a value that's new. Once for each value there is, as what a list of it held is
-// let go of when it's made again.
-static void carry_value(carry *c, const int32_t to_type, const int32_t from_type, uint8_t *to, const uint8_t *from)
+// let go of when it's made again. `at`: of an object, a place that names it.
+static void carry_value_at(carry *c, const int32_t to_type, const int32_t from_type, uint8_t *to, const uint8_t *from, const placed at)
 {
     const purr_layout_type *tt = &c->to->types[to_type];
     tt->defaults(to);
@@ -655,9 +941,17 @@ static void carry_value(carry *c, const int32_t to_type, const int32_t from_type
         const purr_layout_field *tf = &tt->fields[i];
         const purr_layout_field *ff = find_field(&c->from->types[from_type], tf->name);
         c->where = owner_where(c->world, ff && !names_blocks(c->to, tf) ? ff->heap : tf->heap); // (An object's number is in no heap)
-        if (ff) (void)carry_field(c, tf, to + tf->offset, ff, from + ff->offset);
+        if (!ff) continue;
+        placed_rooms rooms;
+        (void)carry_field(c, in_box(tt, tf, at.to, &rooms.to), to + tf->offset,
+                          in_box(&c->from->types[from_type], ff, at.from, &rooms.from), from + ff->offset);
     }
     fill(c, to_type, to, from && from_type >= 0 ? from_type_of(c, from_type) : (carried_from){NULL, true});
+}
+
+static void carry_value(carry *c, const int32_t to_type, const int32_t from_type, uint8_t *to, const uint8_t *from)
+{
+    carry_value_at(c, to_type, from_type, to, from, (placed){0});
 }
 
 // Whether the old store has an object of that number: 0 is none
@@ -720,6 +1014,36 @@ static const purr_layout_field *boxed(const purr_layout_type *object)
     return value;
 }
 
+// Field `f` of an object `place` names: `f` itself, or for the collection in it what the place says its numbers are, in `room`
+static const purr_layout_field *in_box(const purr_layout_type *object, const purr_layout_field *f, const purr_layout_field *place,
+                                       purr_layout_field *room)
+{
+    if (!place || purr_layout_numbered_in(place) < 0 || f != boxed(object)) return f;
+    *room = *f;
+    room->decl = purr_layout_numbered_in(place);
+    return room;
+}
+
+// Object `id` of the store with `type`, named by a place that says what its numbers are: it's carried by the first that does
+static void note_place(const carry *c, const purr_layout_field *tf, const purr_layout_field *ff, const uint32_t id)
+{
+    if (!id || purr_layout_numbered_in(tf) < 0 || purr_layout_numbered_in(ff) < 0) return;
+    new_store *s = store_of(c, tf->decl);
+    if (!s || !s->numbered) return;
+    if (id > s->place_room) {
+        const uint32_t room = (id + 63u) & ~63u;
+        s->places = purr_realloc(s->places, s->place_room * sizeof *s->places, room * sizeof *s->places);
+        memset(s->places + s->place_room, 0, (room - s->place_room) * sizeof *s->places);
+        s->place_room = room;
+    }
+    if (!s->places[id - 1u].to) s->places[id - 1u] = (placed){tf, ff};
+}
+
+static placed place_noted(const new_store *s, const uint32_t id)
+{
+    return id && id <= s->place_room ? s->places[id - 1u] : (placed){0};
+}
+
 // One of the match's that a place of this machine's named, for a build where that place has one of this machine's own
 typedef struct own_copy {
     const old_store *of;
@@ -780,7 +1104,7 @@ static void carry_own_copies(carry *c)
         t->defaults(has);
         object_at(o.of, o.id, had);
         const copy_state before = begin_copy(c, object_where(PURR_IN_MATCH, o.of->type), object_where(c->world, t));
-        (void)carry_fields(c, to_type, (int32_t)(o.of->type - c->from->types), has, had);
+        (void)carry_fields_at(c, to_type, (int32_t)(o.of->type - c->from->types), has, had, place_noted(o.to, o.at));
         end_copy(c, before);
         fill(c, to_type, has, (carried_from){o.of->type, false});
         made_now(c, t, has); // (Not when the match made its own)
@@ -799,6 +1123,7 @@ static bool carry_object(carry *c, const purr_layout_field *tf, uint8_t *to, con
         uint32_t id;
         memcpy(&id, from, sizeof id);
         if (c->own && id && !(id & c->own) && !stays_lent(c, tf->decl, id)) id = own_of_match(c, tf->decl, ff->decl, id & ~PURR_STORE_GLIDES);
+        if (!c->own || id & c->own) note_place(c, tf, ff, id & ~(c->own | PURR_STORE_GLIDES));
         memcpy(to, &id, sizeof id);
         return true;
     }
@@ -812,8 +1137,8 @@ static bool carry_object(carry *c, const purr_layout_field *tf, uint8_t *to, con
         const copy_state before = begin_copy(c, c->where, object_where(c->world, t));
         if (!is_box(ff)) (void)carry_fields(c, tf->decl, ff->decl, data, from);
         else {
-            const purr_layout_field *has = boxed(t);
-            purr_layout_field value = *ff; // In the object's heap now, whoever's it was in
+            purr_layout_field room, value = *ff; // In the object's heap now, whoever's it was in
+            const purr_layout_field *box = boxed(t), *has = box ? in_box(t, box, tf, &room) : NULL;
             if (has) value.heap = has->heap;
             if (has && carries(c->to, has, c->from, &value, true)) (void)carry_field(c, has, data + has->offset, &value, from);
             else c->failed = true;
@@ -857,7 +1182,8 @@ static bool carry_object(carry *c, const purr_layout_field *tf, uint8_t *to, con
     if (!is_box(tf)) whole = carry_fields(c, tf->decl, ff->decl, to, data);
     else {
         const purr_layout_field *has = boxed(s->type);
-        purr_layout_field value = has ? *has : *tf;
+        purr_layout_field value = *tf;
+        if (has) value = *in_box(s->type, has, ff, &value);
         value.heap = tf->heap;
         if (has && carries(c->to, tf, c->from, &value, true)) whole = carry_field(c, tf, to, &value, data + value.offset);
         else c->failed = true;
@@ -868,10 +1194,38 @@ static bool carry_object(carry *c, const purr_layout_field *tf, uint8_t *to, con
     return whole;
 }
 
+// What the old build's object `id` has into the new build's store of its type, under the same number
+static void carry_kept(carry *c, new_store *s, const uint32_t id, const placed at)
+{
+    const old_store *was = s->was;
+    const purr_layout_type *t = s->type;
+    uint8_t *had = purr_alloc_zeroed(1, was->type->size + 1u), *has = purr_alloc_zeroed(1, t->size + 1u);
+    object_at(was, id, had);
+    carry_value_at(c, (int32_t)(t - c->to->types), (int32_t)(was->type - c->from->types), has, had, at);
+    if (!lends(was->type)) made_now(c, t, has);
+    const purr_layout_field *key = key_of(t), *had_key = key_of(was->type);
+    if (key && had_key) memcpy(has + key->offset, had + had_key->offset, sizeof(uint64_t));
+    else key_now(c, t, id, has);
+    memcpy(s->rows + (size_t)(id - 1u) * t->size, has, t->size);
+    s->alive[(id - 1u) / 8u] |= (uint8_t)(1u << ((id - 1u) % 8u));
+    free(had);
+    free(has);
+}
+
 // The objects the old build kept, each under its own number in the new build's store of its type: what they have is carried
-// over as any value is. Those of a type the new build keeps no longer are copied out where they're named (carry_object)
+// over as any value is. Those of a type the new build keeps no longer are copied out where they're named (carry_object), and
+// collections whose places say what their numbers are wait until all of those have been gone through (carry_numbered)
 static void carry_stores(carry *c)
 {
+    const uint32_t types = purr_layout_types_all(c->to);
+    for (uint32_t i = 0; i < types; i++) {
+        for (uint32_t k = 0; k < c->to->types[i].field_count; k++) {
+            const purr_layout_field *f = &c->to->types[i].fields[k];
+            const int32_t numbered = purr_layout_numbered_in(f);
+            new_store *s = numbered >= 0 && c->differs[numbered] ? store_of(c, f->decl) : NULL;
+            if (s) s->numbered = true;
+        }
+    }
     for (uint32_t i = 0; i < c->store_count; i++) { // Room for all of them first: a field of one can make another's object
         new_store *s = &c->stores[i];
         s->count = s->was ? s->was->count : 0u;
@@ -881,22 +1235,28 @@ static void carry_stores(carry *c)
     }
     for (uint32_t i = 0; i < c->store_count; i++) {
         const old_store *was = c->stores[i].was;
-        if (!was) continue;
-        const purr_layout_type *t = c->stores[i].type;
-        uint8_t *had = purr_alloc_zeroed(1, was->type->size + 1u), *has = purr_alloc_zeroed(1, t->size + 1u);
-        for (uint32_t id = 1; id <= was->count; id++) {
-            if (!had_object(was, id)) continue;
-            object_at(was, id, had);
-            carry_value(c, (int32_t)(t - c->to->types), (int32_t)(was->type - c->from->types), has, had);
-            if (!lends(was->type)) made_now(c, t, has);
-            const purr_layout_field *key = key_of(t), *had_key = key_of(was->type);
-            if (key && had_key) memcpy(has + key->offset, had + had_key->offset, sizeof(uint64_t));
-            else key_now(c, t, id, has);
-            memcpy(c->stores[i].rows + (size_t)(id - 1u) * t->size, has, t->size);
-            c->stores[i].alive[(id - 1u) / 8u] |= (uint8_t)(1u << ((id - 1u) % 8u));
+        for (uint32_t id = 1; was && !c->stores[i].numbered && id <= was->count; id++) {
+            if (had_object(was, id)) carry_kept(c, &c->stores[i], id, (placed){0});
         }
-        free(had);
-        free(has);
+    }
+}
+
+// ...which is now: first those a place has said it of, whose own places can say it of more, then those none has
+static void carry_numbered(carry *c)
+{
+    for (int said = 1; said >= 0; said--) {
+        for (bool more = true; more;) {
+            more = false;
+            for (uint32_t i = 0; i < c->store_count; i++) {
+                new_store *s = &c->stores[i];
+                for (uint32_t id = 1; s->was && s->numbered && id <= s->was->count; id++) {
+                    const placed at = place_noted(s, id);
+                    if ((said && !at.to) || !had_object(s->was, id) || s->alive[(id - 1u) / 8u] >> ((id - 1u) % 8u) & 1u) continue;
+                    carry_kept(c, s, id, at);
+                    more = true;
+                }
+            }
+        }
     }
 }
 
@@ -910,6 +1270,12 @@ typedef struct held {
 static void fresh(const carry *c, const purr_layout_field *f, uint8_t *to)
 {
     if (f->decl < 0) return;
+    if (f->kind == PURR_LAYOUT_INT) { // It numbers things: none of them, which is 0 where no thing has that number
+        const purr_layout_numbering *n = &c->to->numberings[f->decl];
+        const int32_t none = n->of >= 0 || thing_numbered(n, 0) >= 0 ? -1 : 0;
+        memcpy(to, &none, sizeof none);
+        return;
+    }
     const purr_layout_type *t = &c->to->types[f->decl];
     if (f->kind == PURR_LAYOUT_STRUCT) t->defaults(to);
     for (uint32_t i = 0; f->kind == PURR_LAYOUT_ARRAY && i < f->dim; i++) fresh(c, &t->fields[0], to + (size_t)i * t->size);
@@ -1022,6 +1388,49 @@ static bool enum_differs(const purr_layout_enum *a, const purr_layout_enum *b)
     return false;
 }
 
+// Whether some number of `from`'s numbering `was` is another in `to`'s `now`
+static bool number_differs(const carry *c, const int32_t now, const int32_t was)
+{
+    const purr_layout_numbering *a = &c->to->numberings[now], *b = &c->from->numberings[was];
+    return a->of < 0 ? c->numbers[was].changed : a->step != b->step || (b->of >= 0 && c->numbers[b->of].changed);
+}
+
+// Which of a layout's numbered scenes has the type, or NULL
+static const purr_layout_numbered *scene_numbered(const purr_layout *l, const int32_t type)
+{
+    for (uint32_t i = 0; type >= 0 && i < purr_layout_numberings(l); i++) {
+        for (uint32_t k = 0; k < l->numberings[i].count; k++) {
+            if (l->numberings[i].items[k].type == type) return &l->numberings[i].items[k];
+        }
+    }
+    return NULL;
+}
+
+// The old build's type of the new one's `type`: that of its name, or for a scene both builds number that of its key, as what a
+// build names a scene can have its number in it
+static int32_t type_before(const carry *c, const int32_t type)
+{
+    const int32_t named = find_type(c->from, c->to->types[type].name);
+    const purr_layout_numbered *is = c->to->types[type].scene ? scene_numbered(c->to, type) : NULL;
+    for (uint32_t i = 0; is && i < purr_layout_numberings(c->from); i++) {
+        const purr_layout_numbering *was = &c->from->numberings[i];
+        const numbers *n = &c->numbers[i];
+        for (uint32_t k = 0; n->to >= 0 && k < was->count; k++) {
+            if (n->things[k].to >= 0 && &c->to->numberings[n->to].items[n->things[k].to] == is) return was->items[k].type;
+        }
+    }
+    return is && scene_numbered(c->from, named) ? -1 : named; // One of its name with another key is another scene
+}
+
+// ...and the new build's of the old one's
+static int32_t type_now(const carry *c, const int32_t type)
+{
+    for (uint32_t i = 0; i < c->to->type_count; i++) {
+        if (c->types[i] == type) return (int32_t)i;
+    }
+    return -1;
+}
+
 // Whether a value of `to`'s type `now` isn't `from`'s `was` byte for byte, for what the two say of themselves: what
 // they hold of other types is gone through after (types_differ)
 static bool type_differs(const carry *c, const purr_layout_type *now, const purr_layout_type *was)
@@ -1029,9 +1438,15 @@ static bool type_differs(const carry *c, const purr_layout_type *now, const purr
     if (now->size != was->size || now->field_count != was->field_count) return true;
     for (uint32_t i = 0; i < now->field_count; i++) {
         const purr_layout_field *a = &now->fields[i], *b = &was->fields[i];
-        if (strcmp(a->name, b->name) != 0 || strcmp(a->type, b->type) != 0 || a->kind != b->kind || a->dim != b->dim
-            || a->offset != b->offset || a->size != b->size || a->heap != b->heap || (a->decl < 0) != (b->decl < 0)) return true;
+        const uint32_t dims = a->kind == PURR_LAYOUT_OBJECT ? (a->dim ^ b->dim) & PURR_LAYOUT_ALWAYS : a->dim ^ b->dim;
+        if (strcmp(a->name, b->name) != 0 || strcmp(a->type, b->type) != 0 || a->kind != b->kind || dims
+            || a->offset != b->offset || a->size != b->size || a->heap != b->heap) return true;
         if (c->own && a->kind == PURR_LAYOUT_OBJECT && lends(&c->from->types[b->decl])) return true; // (Each place is looked at: stays_lent)
+        if (a->kind == PURR_LAYOUT_INT) {
+            if (a->decl >= 0 && b->decl >= 0 && number_differs(c, a->decl, b->decl)) return true;
+            continue;
+        }
+        if ((a->decl < 0) != (b->decl < 0)) return true;
         const bool named = a->kind == PURR_LAYOUT_ENUM || a->kind == PURR_LAYOUT_FLAGS;
         if (named && a->decl >= 0 && enum_differs(&c->to->enums[a->decl], &c->from->enums[b->decl])) return true;
     }
@@ -1043,7 +1458,7 @@ static void types_differ(carry *c, const uint32_t to_all, const uint32_t from_al
 {
     for (uint32_t i = 0; i < to_all; i++) {
         c->types[i] = -1;
-        if (i < c->to->type_count) c->types[i] = find_type(c->from, c->to->types[i].name);
+        if (i < c->to->type_count) c->types[i] = type_before(c, (int32_t)i);
         for (uint32_t k = c->from->type_count; i >= c->to->type_count && k < from_all && c->types[i] < 0; k++) {
             if (strcmp(c->from->types[k].name, c->to->types[i].name) == 0) c->types[i] = (int32_t)k;
         }
@@ -1058,6 +1473,8 @@ static void types_differ(carry *c, const uint32_t to_all, const uint32_t from_al
                 const purr_layout_field *f = &t->fields[k];
                 if (f->decl < 0 || (f->kind != PURR_LAYOUT_STRUCT && f->kind < PURR_LAYOUT_LIST)) continue;
                 if (c->differs[f->decl]) c->differs[i] = more = true;
+                const int32_t numbered = purr_layout_numbered_in(f);
+                if (numbered >= 0 && c->differs[numbered]) c->differs[i] = more = true; // (Its places are gone through: note_place)
             }
         }
     }
@@ -1080,7 +1497,7 @@ static const purr_layout_place *old_component(const carry *c, const purr_layout_
 // (a sparse one in the new build is a row's own, so it tells no archetype apart).
 static bool solid_kept(const carry *c, const purr_layout_world *tw, const purr_layout_place *p)
 {
-    const int32_t to_type = find_type(c->to, c->from->types[p->type].name);
+    const int32_t to_type = type_now(c, p->type);
     if (to_type < 0) return false;
     for (uint32_t k = 0; k < tw->archetype_count; k++) {
         const purr_layout_archetype *b = &tw->archetypes[k];
@@ -1110,16 +1527,21 @@ static int32_t new_archetype(const carry *c, const purr_layout_world *tw, const 
 }
 
 // The scene component of `a`'s entities, when the new build has no scene of
-// that name or nowhere to keep them: the scene is gone.
-static const char *lost_scene(const carry *c, const purr_layout_world *tw, const purr_layout_archetype *a)
+// that name or nowhere to keep them: the scene is gone, and `name` is what it was.
+static bool lost_scene(const carry *c, const purr_layout_world *tw, const purr_layout_archetype *a, char *name, const size_t size)
 {
     for (uint32_t i = 0; i < a->component_count; i++) {
         const purr_layout_type *t = &c->from->types[a->components[i].type];
         if (!t->scene) continue;
-        const int32_t now = find_type(c->to, t->name);
-        if (now < 0 || !c->to->types[now].scene || new_archetype(c, tw, a) < 0) return t->name;
+        const int32_t now = type_now(c, a->components[i].type);
+        if (now >= 0 && c->to->types[now].scene && new_archetype(c, tw, a) >= 0) continue;
+        const purr_layout_numbered *is = scene_numbered(c->from, a->components[i].type);
+        size_t n = 0;
+        const char *said = is ? line_name(is->keys, &n) : "";
+        snprintf(name, size, "%.*s", n ? (int)n : (int)strlen(t->name), n ? said : t->name);
+        return true;
     }
-    return NULL;
+    return false;
 }
 
 // An archetype's columns, as a world's bytes have them (purr/table.h): the
@@ -1282,13 +1704,7 @@ static int32_t old_tasks(const purr_layout_world *fw, const purr_layout_tasks *t
 static void name_dropped(purr_migration *m, const char *table)
 {
     const char *end = strrchr(table, ' ');
-    const size_t length = end ? (size_t)(end - table) : strlen(table);
-    const size_t used = strlen(m->tasks_named), room = sizeof m->tasks_named - used;
-    const size_t more = sizeof ", ..."; // Kept free for saying there are others
-    if (used >= 3u && strcmp(m->tasks_named + used - 3u, "...") == 0) return;
-    if (length + (used ? 2u : 0u) + more <= room) {
-        snprintf(m->tasks_named + used, room, "%s%.*s", used ? ", " : "", (int)length, table);
-    } else snprintf(m->tasks_named + used, room, "%s...", used ? ", " : "");
+    name_one(m->tasks_named, sizeof m->tasks_named, table, end ? (size_t)(end - table) : strlen(table));
 }
 
 // The old resident `name` carries over from: the one of the same name, or -1.
@@ -1463,7 +1879,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     void *match_after = NULL;
     const uint32_t to_all = purr_layout_types_all(to_layout), from_all = purr_layout_types_all(from_layout);
     carry c = {.from = from_layout, .to = to_layout, .types = calloc(to_all + 1u, sizeof(int32_t)),
-               .differs = calloc(to_all + 1u, sizeof(bool)), .world = tw == &to_layout->local ? PURR_IN_LOCAL : PURR_IN_MATCH};
+               .differs = calloc(to_all + 1u, sizeof(bool)), .world = tw == &to_layout->local ? PURR_IN_LOCAL : PURR_IN_MATCH, .m = m};
     if (tw->bound) c.binding = tw->binding;
     if (tw == &to_layout->local) c.own = PURR_STORE_LOCAL;
     const uint32_t attached_count = field_tables(tw), store_count = tw->attached_count - attached_count;
@@ -1475,7 +1891,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     for (uint32_t i = 0; i < to_layout->type_count; i++) largest = to_layout->types[i].size > largest ? to_layout->types[i].size : largest;
     uint8_t *old_value = malloc(largest);
     uint8_t *new_value = malloc(largest);
-    bool ok = c.types && c.differs && c.stores && counts && goes && old_value && new_value;
+    bool ok = c.types && c.differs && c.stores && counts && goes && old_value && new_value && read_numbers(&c);
     if (!ok) snprintf(m->failed, sizeof m->failed, "there wasn't enough memory");
     ok = ok && read_old(from_layout, fw, from, from_size, &old, m);
     if (ok && match && old.store_count) {
@@ -1530,11 +1946,12 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
         ok = false;
     }
     for (uint32_t a = 0; ok && a < fw->archetype_count; a++) {
-        const char *scene = old.counts[a] ? lost_scene(&c, tw, &fw->archetypes[a]) : NULL;
-        if (scene && forced) {
+        char scene[64];
+        if (!old.counts[a] || !lost_scene(&c, tw, &fw->archetypes[a], scene, sizeof scene)) continue;
+        if (forced) {
             lost[a] = true;
             if (!m->scene_dropped[0]) snprintf(m->scene_dropped, sizeof m->scene_dropped, "%s", scene);
-        } else if (scene) {
+        } else {
             snprintf(m->failed, sizeof m->failed, "the scene %s is gone", scene);
             ok = false;
         }
@@ -1639,6 +2056,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
         free(c.types);
         free(c.differs);
         free(c.stores);
+        free_numbers(&c);
         free(counts);
         free(goes);
         free(lost);
@@ -1769,6 +2187,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
             purr_write_u32(&w, 0);
         }
     }
+    carry_numbered(&c);
     carry_own_copies(&c);
     // The objects, then the heaps: as they were, or what some of its fields held made again
     uint64_t rest = 0;
@@ -1812,11 +2231,13 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     free(match_after);
     for (uint32_t k = 0; k < c.store_count; k++) {
         free(c.stores[k].rows);
+        free(c.stores[k].places);
         free(c.stores[k].alive);
     }
     free(c.stores);
     free(c.types);
     free(c.differs);
+    free_numbers(&c);
     free(counts);
     free(goes);
     free(lost);
@@ -1840,6 +2261,26 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     *to_bytes = to;
     *to_size = w.size;
     return true;
+}
+
+uint32_t purr_layout_numbers_differ(const purr_layout *from, const purr_layout *to)
+{
+    carry c = {.from = from, .to = to};
+    uint32_t differ = 0;
+    if (read_numbers(&c)) {
+        for (uint32_t i = 0; i < purr_layout_numberings(from) && differ < 2u; i++) {
+            if (c.numbers[i].changed) differ = 2u;
+            for (uint32_t k = 0; c.numbers[i].to >= 0 && !differ && k < from->numberings[i].count; k++) differ = c.numbers[i].things[k].to < 0;
+        }
+    }
+    free_numbers(&c);
+    return differ;
+}
+
+bool purr_same_data(const struct purr_host_game *old, const struct purr_host_game *next)
+{
+    return next->game->hash == old->game->hash && next->local_size == old->local_size
+        && !(old->layout && next->layout && purr_layout_numbers_differ(old->layout, next->layout) == 2u);
 }
 
 uint32_t purr_layout_fields_reset(const purr_layout *from, const purr_layout *to)
@@ -1944,7 +2385,10 @@ static void pack_world(packer *p, const uint32_t at, const purr_layout_world *w)
 void *purr_layout_pack(const purr_layout *l, uint32_t *size)
 {
     packer p = {0};
-    const uint32_t root = put(&p, l, sizeof *l);
+    purr_layout whole = {0}; // One of a build made before numberings were said ends before them
+    const uint32_t numbering_count = purr_layout_numberings(l);
+    memcpy(&whole, l, numbering_count ? sizeof whole : offsetof(purr_layout, numbering_count));
+    const uint32_t root = put(&p, &whole, sizeof whole);
     const uint32_t all = purr_layout_types_all(l);
     const uint32_t types = put_array(&p, root + offsetof(purr_layout, types), l->types, all, sizeof *l->types);
     for (uint32_t i = 0; i < all; i++) {
@@ -1977,6 +2421,16 @@ void *purr_layout_pack(const purr_layout *l, uint32_t *size)
     const uint32_t offered = put_array(&p, root + offsetof(purr_layout, offered), l->offered, l->offered_count, sizeof *l->offered);
     for (uint32_t i = 0; i < l->offered_count; i++) {
         put_string(&p, offered + i * (uint32_t)sizeof *l->offered + offsetof(purr_layout_offered, name), l->offered[i].name);
+    }
+    const uint32_t numberings = put_array(&p, root + offsetof(purr_layout, numberings), whole.numberings, numbering_count, sizeof *l->numberings);
+    for (uint32_t i = 0; i < numbering_count; i++) {
+        const purr_layout_numbering *n = &l->numberings[i];
+        const uint32_t at = numberings + i * (uint32_t)sizeof *n;
+        put_string(&p, at + offsetof(purr_layout_numbering, name), n->name);
+        const uint32_t items = put_array(&p, at + offsetof(purr_layout_numbering, items), n->items, n->count, sizeof *n->items);
+        for (uint32_t k = 0; k < n->count; k++) {
+            put_string(&p, items + k * (uint32_t)sizeof *n->items + offsetof(purr_layout_numbered, keys), n->items[k].keys);
+        }
     }
     if (p.failed) {
         free(p.data);
@@ -2038,12 +2492,43 @@ static bool unpack_world(uint8_t *b, const uint32_t size, purr_layout_world *w)
     return true;
 }
 
+// ...and that each field says one there is: a part's thing in the int field before it, where its number says none
+static bool unpack_numberings(uint8_t *b, const uint32_t size, purr_layout *l)
+{
+    const uint32_t count = purr_layout_numberings(l);
+    if (count && !unpack_pointer(b, size, (void *)&l->numberings, count, sizeof *l->numberings)) return false;
+    purr_layout_numbering *all = count ? (purr_layout_numbering *)l->numberings : NULL;
+    for (uint32_t i = 0; i < count; i++) {
+        purr_layout_numbering *n = &all[i];
+        if (!unpack_string(b, size, &n->name)) return false;
+        if (n->of >= 0 && ((uint32_t)n->of >= count || all[n->of].of >= 0 || n->step > INT32_MAX)) return false;
+        if (!unpack_pointer(b, size, (void *)&n->items, n->count, sizeof *n->items)) return false;
+        purr_layout_numbered *items = (purr_layout_numbered *)n->items;
+        for (uint32_t k = 0; k < n->count; k++) {
+            if (!unpack_string(b, size, &items[k].keys) || (items[k].type >= 0 && (uint32_t)items[k].type >= l->type_count)) return false;
+        }
+    }
+    const uint32_t types = purr_layout_types_all(l);
+    for (uint32_t i = 0; i < types; i++) {
+        for (uint32_t k = 0; k < l->types[i].field_count; k++) {
+            const purr_layout_field *f = &l->types[i].fields[k];
+            if (f->kind != PURR_LAYOUT_INT || f->decl < 0) continue;
+            if ((uint32_t)f->decl >= count) return false;
+            const purr_layout_numbering *n = &l->numberings[f->decl];
+            if (n->of >= 0 && !n->step && (k == 0 || f[-1].kind != PURR_LAYOUT_INT || f[-1].decl != n->of)) return false;
+        }
+    }
+    return true;
+}
+
 const purr_layout *purr_layout_unpack(void *block, const uint32_t size)
 {
     uint8_t *b = block;
-    if (!block || (uintptr_t)block % _Alignof(purr_layout) || size < sizeof(purr_layout)) return NULL;
+    if (!block || (uintptr_t)block % _Alignof(purr_layout) || size < offsetof(purr_layout, numbering_count)) return NULL;
     purr_layout *l = block;
     if (!unpack_pointer(b, size, (void *)&l->types, l->type_count, sizeof *l->types)) return NULL;
+    // Where they begin says whether it has numberings (purr_layout_numberings), which a file may be too short for
+    if (l->types && (const uint8_t *)l->types < b + offsetof(purr_layout, numbering_count)) return NULL;
     if (!unpack_pointer(b, size, (void *)&l->enums, l->enum_count, sizeof *l->enums)) return NULL;
     purr_layout_type *types = (purr_layout_type *)l->types;
     const uint32_t room = types ? (size - (uint32_t)((const uint8_t *)types - b)) / (uint32_t)sizeof *types : 0u;
@@ -2064,6 +2549,9 @@ const purr_layout *purr_layout_unpack(void *block, const uint32_t size)
         purr_layout_field *fields = (purr_layout_field *)t->fields;
         for (uint32_t k = 0; k < t->field_count; k++) {
             if (!unpack_string(b, size, &fields[k].name) || !unpack_string(b, size, &fields[k].type)) return NULL;
+            const int32_t numbered = purr_layout_numbered_in(&fields[k]);
+            if (numbered >= 0 && (uint32_t)numbered >= room) return NULL;
+            if (numbered >= 0 && (uint32_t)numbered >= all) all = (uint32_t)numbered + 1u;
             if (fields[k].kind < PURR_LAYOUT_LIST || fields[k].decl < 0 || (uint32_t)fields[k].decl < all) continue;
             if ((uint32_t)fields[k].decl >= room) return NULL;
             all = (uint32_t)fields[k].decl + 1u;
@@ -2084,6 +2572,7 @@ const purr_layout *purr_layout_unpack(void *block, const uint32_t size)
     for (uint32_t i = 0; i < l->offered_count; i++) {
         if (!unpack_string(b, size, &offered[i].name)) return NULL;
     }
+    if (!unpack_numberings(b, size, l)) return NULL;
     // This byte was padding in earlier files. Never trust a file to supply a function binding.
     l->match.bound = l->local.bound = false;
     return l;
@@ -2120,6 +2609,8 @@ bool purr_migrate_input(const purr_layout *from_layout, const int32_t was, const
 {
     if (was < 0 || now < 0 || strcmp(from_layout->types[was].name, to_layout->types[now].name) != 0) return false;
     carry c = {.from = from_layout, .to = to_layout}; // An input holds no text, list, map or grid
-    carry_value(&c, now, was, to, from);
-    return true;
+    const bool ok = read_numbers(&c);
+    if (ok) carry_value(&c, now, was, to, from);
+    free_numbers(&c);
+    return ok;
 }

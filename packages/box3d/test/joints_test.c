@@ -109,7 +109,7 @@ PURR_TEST(box3d_joints_snapshot_canonical_restore_and_replay)
         purr_world_tick(&restored);
         PURR_CHECK(purr_world_hash(&restored) == hash);
     }
-    PURR_CHECK(sequence == UINT64_C(0x8e9607f5953b3481));
+    PURR_CHECK(sequence == UINT64_C(0x4058d7619666df37));
     printf("  joint sequence: %016llx\n", (unsigned long long)sequence);
     for (int i = 0; i < 90; i++) purr_world_tick(&saved);
     PURR_CHECK(purr_world_hash(&saved) == purr_world_hash(&w));

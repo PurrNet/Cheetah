@@ -1208,8 +1208,9 @@ void b3World_MeasureJoints( b3WorldId worldId, const b3JointMeasures* measures )
 
 // Purr: whether each world's next step damps its bodies once (b3World_DampOnce), kept as the joints' request is
 static bool b3_dampingOnce[B3_MAX_WORLDS];
+static bool b3_dampingFirst[B3_MAX_WORLDS]; // ...and before the step's forces
 
-void b3World_DampOnce( b3WorldId worldId )
+void b3World_DampOnce( b3WorldId worldId, bool first )
 {
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
 	if ( world == NULL )
@@ -1217,6 +1218,7 @@ void b3World_DampOnce( b3WorldId worldId )
 		return;
 	}
 	b3_dampingOnce[world->worldId] = true;
+	b3_dampingFirst[world->worldId] = first;
 }
 
 void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
@@ -1232,7 +1234,9 @@ void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 	b3_measuringJoints[world->worldId] = false;
 	// ...and this (b3World_DampOnce)
 	bool dampOnce = b3_dampingOnce[world->worldId];
+	bool dampFirst = b3_dampingFirst[world->worldId];
 	b3_dampingOnce[world->worldId] = false;
+	b3_dampingFirst[world->worldId] = false;
 
 	B3_REC( world, Step, worldId, timeStep, subStepCount );
 
@@ -1245,6 +1249,9 @@ void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 	{
 		world->taskContexts.data[i].pointCount = 0;
 		world->taskContexts.data[i].lineCount = 0;
+
+		// Purr: this step's alone (b3World_GetUnstableBody)
+		world->taskContexts.data[i].unstableCount = 0;
 	}
 
 	// Prepare to capture events
@@ -1323,6 +1330,7 @@ void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 	context.enableWarmStarting = world->enableWarmStarting;
 	context.measures = measures;
 	context.dampOnce = dampOnce;
+	context.dampFirst = dampFirst;
 
 	// Narrow phase : update contacts
 	{
@@ -2002,6 +2010,15 @@ b3ContactEvents b3World_GetContactEvents( b3WorldId worldId )
 	};
 
 	return events;
+}
+
+// Purr: see ../CHANGES.md
+int b3World_GetUnstableBody( b3WorldId worldId, b3BodyId* first )
+{
+	b3World* world = b3GetWorldFromId( worldId );
+	const b3TaskContext* total = world->taskContexts.data;
+	*first = total->unstableCount > 0 ? b3MakeBodyId( world, total->unstableBodyId ) : b3_nullBodyId;
+	return total->unstableCount;
 }
 
 b3JointEvents b3World_GetJointEvents( b3WorldId worldId )

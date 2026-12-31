@@ -478,7 +478,7 @@ typedef struct held_event {
 // Who hears an event of a type, by the schema's type (_next_events)
 enum { EVENT_UNREAD, EVENT_RUNNER, EVENT_SIGNAL, EVENT_CSHARP, EVENT_CHANGED };
 typedef struct event_kind {
-    gd_ref signal;     // EVENT_SIGNAL: its name. EVENT_CHANGED: the event's own
+    gd_ref signal;     // EVENT_SIGNAL: its name. EVENT_CHANGED and EVENT_CSHARP: the event's own
     const char *field; // EVENT_CHANGED: the name in the schema's text, up to its `>`, of the field that changed...
     uint32_t field_length, owner; // ...and whose it is, by class_number
     uint32_t was, now; // EVENT_CHANGED: which of its fields the two values are
@@ -544,6 +544,8 @@ typedef struct purr_simulation {
     // Watched script-component names (preserved across hot reload) and resolved type IDs
     char **watched_names;
     uint32_t watched_name_count;
+    char **removed_names; // The components it's said of when an entity has none any more (_watch_removed)
+    uint32_t removed_name_count;
     uint32_t *watched_types;
     uint32_t watched_count;
     uint32_t *watched_singletons;
@@ -553,7 +555,7 @@ typedef struct purr_simulation {
     i32_vec v_gone;
     bool pack_fields;
     i32_vec field_words, event_words;
-    i32_vec v_b3_s, v_b2_s, v_tr_s, v_wheel_s, v_kept_s, v_own, v_parents;
+    i32_vec v_b3_s, v_b2_s, v_tr_s, v_wheel_s, v_kept_s, v_own, v_parents, v_has, v_lost;
     f32_vec v_b3_v, v_b2_v, v_tr_v, v_wheel_v, v_kept_v;
 
     // Nodes placed and written here (_show_here): each slot's, and this frame's rows until their turn
@@ -788,8 +790,8 @@ static void m_open(purr_simulation *self, const void *const *args, void *ret)
         return;
     }
     if (process.running) {
-        say(self, "Purr: another PurrSimulation is already running a game. Call close() on it, or use one "
-                  "PurrRunner in the scene.");
+        say(self, "Purr: another PurrSimulation is already running a game. Call close() on it, or delete every PurrRunner "
+                  "but the `Purr` autoload.");
         set_bool(ret, false);
         return;
     }
@@ -824,6 +826,7 @@ static void m_open(purr_simulation *self, const void *const *args, void *ret)
             .project_key = project_key && project_key[0] ? project_key : NULL,
             .build_hint = "press Play or use Project > Tools > Cheetah: Build (outside the editor, PurrBuild.new().run(true) "
                           "from a script), then check the Cheetah panel",
+            .editor = !process.game, // Played from the editor, with the builds purr makes for it
         };
         self->embed = process.api.create(&desc);
         if (!self->embed) {
@@ -964,6 +967,7 @@ static void m_status(purr_simulation *self, const void *const *args, void *ret)
         put_bool(&d, "open", s.open != 0);
         put_int(&d, "consensus", s.consensus);
         put_text(&d, "room", s.room, sizeof s.room);
+        put_text(&d, "region", s.region, sizeof s.region);
         put_text(&d, "message", s.message, sizeof s.message);
         put_bool(&d, "quit", s.quit != 0);
         put_int(&d, "disconnects", s.disconnects);
@@ -1471,6 +1475,14 @@ static bool refresh_schema(purr_simulation *self)
     return true;
 }
 
+static void forget_names(char ***names, uint32_t *count)
+{
+    for (uint32_t i = 0; i < *count; i++) free((*names)[i]);
+    free(*names);
+    *names = NULL;
+    *count = 0;
+}
+
 static void close_view_state(purr_simulation *self)
 {
     purr_shown_free(self->showing);
@@ -1486,10 +1498,8 @@ static void close_view_state(purr_simulation *self)
     purr_view_schema_free(self->schema);
     self->schema = NULL;
     self->schema_hash = 0;
-    for (uint32_t i = 0; i < self->watched_name_count; i++) free(self->watched_names[i]);
-    free(self->watched_names);
-    self->watched_names = NULL;
-    self->watched_name_count = 0;
+    forget_names(&self->watched_names, &self->watched_name_count);
+    forget_names(&self->removed_names, &self->removed_name_count);
     free(self->watched_types);
     self->watched_types = NULL;
     self->pack_fields = false;
@@ -1517,6 +1527,8 @@ static void free_view_scratch(purr_simulation *self)
     free(self->v_kept_s.data);
     free(self->v_kept_v.data);
     free(self->v_own.data);
+    free(self->v_has.data);
+    free(self->v_lost.data);
     free(self->field_words.data);
     free(self->event_words.data);
     free(self->held);
@@ -2406,6 +2418,33 @@ static void m_let_go(purr_simulation *self, const void *const *args, void *ret)
 {
     gd.variant_new_nil(ret);
     purr_shown_let_go(self->showing, (uint32_t)variant_int(args[0]));
+}
+
+// Whether what the next view_step shows is of another build than what is shown now
+static void m_rebuilt(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    uint32_t size = 0;
+    uint64_t hash = self->schema_hash;
+    const uint8_t *raw = self->embed && self->showing && self->schema ? process.api.view(self->embed, &size) : NULL;
+    if (raw && size >= PURR_PACKET_HEADER) memcpy(&hash, raw + 8, sizeof hash);
+    set_bool(ret, hash != self->schema_hash);
+}
+
+// Before that view_step: which number a scene or a part of one had, and which it has in that build, one pair after
+// another in the order of those it had. What is shown stays the nodes it is (purr_shown_renumber)
+static void m_renumber(purr_simulation *self, const void *const *args, void *ret)
+{
+    gd.variant_new_nil(ret);
+    const uint32_t types[] = {self->t_godot_scene, self->t_godot_part};
+    for (int i = 0; i < 2; i++) {
+        gd_packed pairs;
+        gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&pairs, (GDExtensionVariantPtr)args[i]);
+        const int64_t count = packed_size(gd.int32s_size, &pairs) / 2;
+        if (count > 0 && types[i] != UINT32_MAX)
+            purr_shown_renumber(self->showing, types[i], (const int32_t (*)[2])(const void *)gd.int32s_at_const(&pairs, 0), (uint32_t)count);
+        gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&pairs);
+    }
 }
 
 // slot, node (its instance id, 0 for none), space (3, 2, or 0 for one that isn't placed), how (NODE_*), parent (UNDER: the
@@ -3325,7 +3364,37 @@ static event_kind *event_kind_of(purr_simulation *self, const purr_view_type *t)
     static const char *const names[] = {"PlayerJoined", "PlayerLeft", "Spawned", "Destroyed", "Shown", "Hidden"};
     for (size_t i = 0; i < sizeof starts / sizeof *starts; i++) if (starts_with(t->name, starts[i])) kind->how = EVENT_RUNNER;
     for (size_t i = 0; i < sizeof names / sizeof *names; i++) if (strcmp(t->name, names[i]) == 0) kind->how = EVENT_RUNNER;
+    if (kind->how == EVENT_CSHARP) kind->signal = string_name(t->name);
     return kind;
+}
+
+// Whether a game's GDScript hears any event through the runner: most C# games' doesn't
+static bool runner_listens(const void *systems)
+{
+    gd_variant none;
+    GDExtensionCallError error;
+    gd_ref is_empty = string_name("is_empty");
+    gd.variant_call((GDExtensionVariantPtr)systems, &is_empty, NULL, 0, &none, &error);
+    const bool listens = !variant_bool(&none);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&is_empty);
+    gd.variant_destroy(&none);
+    return listens;
+}
+
+// ...and whether it raises those of a kind itself, as `systems` has its name
+static bool runner_hears(const void *systems, const event_kind *kind)
+{
+    gd_variant name, listened;
+    GDExtensionCallError error;
+    gd.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&name, (GDExtensionTypePtr)&kind->signal);
+    const GDExtensionConstVariantPtr asked[] = {&name};
+    gd_ref has = string_name("has");
+    gd.variant_call((GDExtensionVariantPtr)systems, &has, asked, 1, &listened, &error);
+    const bool hears = variant_bool(&listened);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&has);
+    gd.variant_destroy(&listened);
+    gd.variant_destroy(&name);
+    return hears;
 }
 
 // C# reads a new table of the events' fields (_PurrHear): the runner made a new helper of its
@@ -3623,7 +3692,7 @@ static void m_next_events(purr_simulation *self, const void *const *args, void *
         drop_events(self);
         return;
     }
-    const bool csharp = variant_bool(args[1]);
+    const bool csharp = variant_bool(args[1]), listens = runner_listens(args[0]);
     variant_vec given = {0};
     uint8_t whose = EVENT_UNREAD;
     self->event_words.count = 0;
@@ -3639,22 +3708,13 @@ static void m_next_events(purr_simulation *self, const void *const *args, void *
         if (how == EVENT_CHANGED && !emits_here(node)) how = node && node->id && !node->script ? EVENT_CSHARP : EVENT_RUNNER;
         const bool everyone = !h.event.target_birth && !h.event.target_lineage; // Sent to the match: C# finds who hears it
         if (how == EVENT_CSHARP && !everyone && (!node || !node->id)) how = EVENT_RUNNER;
-        if (how == EVENT_CSHARP && !everyone && !any_csharp(node)) {
-            self->held_next++; // Its node is GDScript's, whose signals have their own events
-            continue;
-        }
-        if (how == EVENT_CSHARP && !csharp) how = EVENT_RUNNER;
-        if (how == EVENT_SIGNAL || (kind && kind->how == EVENT_CHANGED)) {
-            gd_variant name, listened;
-            GDExtensionCallError error;
-            gd.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&name, &kind->signal);
-            const GDExtensionConstVariantPtr asked[] = {&name};
-            gd_ref has = string_name("has");
-            gd.variant_call((GDExtensionVariantPtr)args[0], &has, asked, 1, &listened, &error);
-            if (variant_bool(&listened)) how = EVENT_RUNNER;
-            gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&has);
-            gd.variant_destroy(&listened);
-            gd.variant_destroy(&name);
+        if (listens && (how == EVENT_CSHARP || how == EVENT_SIGNAL || (kind && kind->how == EVENT_CHANGED)) && runner_hears(args[0], kind)) how = EVENT_RUNNER;
+        if (how == EVENT_CSHARP && !csharp) {
+            if (!everyone && !any_csharp(node)) {
+                self->held_next++; // Its node is GDScript's, and none of that hears it
+                continue;
+            }
+            how = EVENT_RUNNER;
         }
         if (how == EVENT_SIGNAL || how == EVENT_CHANGED) {
             if (whose != EVENT_UNREAD) break; // What came before it goes first
@@ -3814,6 +3874,51 @@ static void m_view_want(purr_simulation *self, const void *const *args, void *re
     set_bool(ret, true);
 }
 
+static void keep_names(const void *arg, char ***names, uint32_t *count)
+{
+    gd_packed given;
+    gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&given, (GDExtensionVariantPtr)arg);
+    forget_names(names, count);
+    const int64_t size = packed_size(gd.strings_size, &given);
+    if (size > 0) *names = calloc((size_t)size, sizeof **names);
+    for (int64_t i = 0; *names && i < size; i++) {
+        char *name = string_text(gd.strings_at(&given, i));
+        if (name && name[0]) (*names)[(*count)++] = name;
+        else free(name);
+    }
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&given);
+}
+
+// The components that are told of as an entity has none any more (view_step's [29])
+static void m_watch_removed(purr_simulation *self, const void *const *args, void *ret)
+{
+    gd.variant_new_nil(ret);
+    keep_names(args[0], &self->removed_names, &self->removed_name_count);
+}
+
+// [class, the slots whose entity hasn't it now, those whose entity has it again or for the first time, ...]
+static void collect_removed(purr_simulation *self, variant_vec *out)
+{
+    for (uint32_t i = 0; i < self->removed_name_count; i++) {
+        const purr_view_type *t = purr_view_schema_find_type(self->schema, self->removed_names[i]);
+        if (!t) continue;
+        i32_vec *has = &self->v_has, *lost = &self->v_lost;
+        has->count = lost->count = 0;
+        purr_shown_values rows;
+        purr_shown_values_of(self->showing, t->id, &rows);
+        for (uint32_t k = 0; k < rows.count; k++)
+            if (!rows.before[k]) i32_vec_push(has, (int32_t)rows.slots[k]);
+        const uint32_t *slots;
+        const uint32_t count = purr_shown_lost(self->showing, t->id, &slots);
+        for (uint32_t k = 0; k < count; k++) i32_vec_push(lost, (int32_t)slots[k]);
+        if (!has->count && !lost->count) continue;
+        if (!variant_vec_reserve(out, 3u)) return;
+        set_string_name(&out->data[out->count++], t->name);
+        set_int32s(&out->data[out->count++], lost->data, lost->count);
+        set_int32s(&out->data[out->count++], has->data, has->count);
+    }
+}
+
 // Configures watched script-component names and purr_embed_view_want from schema names (plus all Godot.Signals.* events).
 static void m_configure_view(purr_simulation *self, const void *const *args, void *ret)
 {
@@ -3822,27 +3927,12 @@ static void m_configure_view(purr_simulation *self, const void *const *args, voi
         return;
     }
     refresh_schema(self);
-    gd_packed wanted, watched;
+    gd_packed wanted;
     gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&wanted, (GDExtensionVariantPtr)args[0]);
-    gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&watched, (GDExtensionVariantPtr)args[1]);
     const bool want_all = variant_bool(args[2]);
 
     // Store watched component names so hot reloads re-resolve them automatically.
-    for (uint32_t i = 0; i < self->watched_name_count; i++) free(self->watched_names[i]);
-    free(self->watched_names);
-    self->watched_names = NULL;
-    self->watched_name_count = 0;
-    const int64_t wcount = packed_size(gd.strings_size, &watched);
-    if (wcount > 0) {
-        self->watched_names = calloc((size_t)wcount, sizeof *self->watched_names);
-        if (self->watched_names) {
-            for (int64_t i = 0; i < wcount; i++) {
-                char *name = string_text(gd.strings_at(&watched, i));
-                if (name && name[0]) self->watched_names[self->watched_name_count++] = name;
-                else free(name);
-            }
-        }
-    }
+    keep_names(args[1], &self->watched_names, &self->watched_name_count);
     resolve_watched_types(self);
 
     if (want_all || !self->schema || self->schema->type_count == 0) {
@@ -3892,7 +3982,6 @@ static void m_configure_view(purr_simulation *self, const void *const *args, voi
 process.api.view_again(self->embed);
 
     gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&wanted);
-    gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&watched);
     set_bool(ret, true);
 }
 
@@ -4047,7 +4136,7 @@ static bool emit_anim_row(purr_simulation *self, const purr_view_packet *cpkt, c
     return true;
 }
 
-// Opens the frame's view packet, asks the shared layer what changed (purr/embed_shown.h), and returns a 29-element Array of
+// Opens the frame's view packet, asks the shared layer what changed (purr/embed_shown.h), and returns a 30-element Array of
 // only that (nil in slots that had no changes, avoiding empty container allocations in steady state):
 //   [0] ok, [1] has_packet, [2] tick, [3] verified_tick, [4] alpha, [5] in_match, [6] player, [7] quit,
 //   [8] gone_slots (PackedInt32Array|null), [9] spawned (PackedInt64Array stride 8|null),
@@ -4064,7 +4153,9 @@ static bool emit_anim_row(purr_simulation *self, const purr_view_packet *cpkt, c
 //   [25] wheel_slots (PackedInt32Array|null), [26] wheel_vals (PackedFloat32Array stride 7|null: a VehicleWheel3D's
 //        position and rotation on its body),
 //   [27] kept_slots (PackedInt32Array|null), [28] kept_vals (PackedFloat32Array stride 11|null: where a node is on the bone
-//        it's kept on, its position, rotation and scale, and 1 where code put it there)
+//        it's kept on, its position, rotation and scale, and 1 where code put it there),
+//   [29] removed (Array stride 3|null: [class, slots whose entity hasn't it now, slots whose entity has it, or has it again],
+//        of the classes _watch_removed was given)
 // With _show_here on, [10] to [15] and the changed fields the extension keeps are nil: _place and _write_fields have them.
 static void m_view_step(purr_simulation *self, const void *const *args, void *ret)
 {
@@ -4073,7 +4164,7 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
     self->own_fields_new = false;
     gd_ref out;
     gd.new_array(&out, NULL);
-    array_resize_to(&out, 29);
+    array_resize_to(&out, 30);
 
     if (!self->embed) {
         gd_variant v;
@@ -4233,6 +4324,8 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
         collect_watched_rows(self, cpkt, tid, t, pack, &field_cursor, &fields_out);
         if (t->local_type >= 0) collect_watched_rows(self, cpkt, (uint32_t)t->local_type, t, pack, &field_cursor, &fields_out);
     }
+    variant_vec removed_out = {0};
+    collect_removed(self, &removed_out);
     variant_vec singletons_out = {0};
     for (uint32_t i = 0; i < self->watched_singleton_count; i++) {
         const uint32_t sid = self->watched_singletons[i];
@@ -4316,6 +4409,11 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
         gd_variant v; variant_vec_to_array(&events_out, &v); array_put(&out, 18, &v);
     } else {
         free(events_out.data);
+    }
+    if (removed_out.count > 0) {
+        gd_variant v; variant_vec_to_array(&removed_out, &v); array_put(&out, 29, &v);
+    } else {
+        free(removed_out.data);
     }
     if (singletons_out.count > 0) {
         gd_variant v; variant_vec_to_array(&singletons_out, &v); array_put(&out, 20, &v);
@@ -4697,6 +4795,51 @@ static int set_input(purr_simulation *self, const char *name, GDExtensionConstVa
     if (process.api.local_value(self->embed, own->id, 0u, 0u, bytes, size)) return INPUT_SET;
     say(self, "Purr: the input %s wasn't set: %s", name, process.api.refused(self->embed));
     return INPUT_REFUSED;
+}
+
+// Why nothing of the match can be changed from here now, "" where it can: what Godot's Inspector says of the values it shows
+// of a played game's nodes (runtime/purr_inspected.gd)
+static void m_match_fixed(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    const char *why = self->embed ? process.api.match_fixed(self->embed) : "the game isn't running.";
+    set_text(ret, why, strlen(why));
+}
+
+// Has a change made there go into the match: of the entity birth/lineage, the field of the type at a place of the schema,
+// one of its local fields' too, to the one value in an Array. Gives "", or why it wasn't changed.
+static void m_change_field(purr_simulation *self, const void *const *args, void *ret)
+{
+    char why[1024] = "the game isn't running.";
+    const purr_view_type *t = self->embed && (self->schema || refresh_schema(self)) ? purr_view_schema_type(self->schema, (uint32_t)variant_int(args[2])) : NULL;
+    char *name = variant_text(args[3]);
+    uint32_t at = 0;
+    const purr_view_field *f = t && name ? purr_view_type_find_field(t, name, &at) : NULL;
+    gd_ref values;
+    gd.to_type[GDEXTENSION_VARIANT_TYPE_ARRAY](&values, (GDExtensionVariantPtr)args[4]);
+    if (t && (!f || array_size_of(&values) != 1 || !purr_view_cmd_begin_change(&self->cmd_builder, self->schema, t->id))) {
+        snprintf(why, sizeof why, "the match has no such value.");
+    } else if (t) {
+        char subject[200];
+        purr_view_writer w;
+        const uint8_t *bytes = NULL;
+        uint32_t size = 0;
+        const uint64_t birth = (uint64_t)variant_int(args[0]), lineage = (uint64_t)variant_int(args[1]);
+        snprintf(subject, sizeof subject, "`%s`", t->kind == PURR_VIEW_TYPE_LOCAL && t->owner_type >= 0
+                     ? purr_view_schema_type(self->schema, (uint32_t)t->owner_type)->name : t->name);
+        purr_view_write_begin(&w, &self->cmd_builder, subject, godot_label, NULL);
+        if (!purr_view_write_field(&w, at) || !give(&w, gd.array_at_const(&values, 0))) {
+            snprintf(why, sizeof why, "%s.", w.why);
+        } else if (!purr_view_cmd_finish_field(&self->cmd_builder, at, &bytes, &size)) {
+            snprintf(why, sizeof why, "there is no memory left for it.");
+        } else {
+            const bool done = (t->kind == PURR_VIEW_TYPE_LOCAL ? process.api.local_field : process.api.match_field)(self->embed, t->id, f->offset, birth, lineage, bytes, size);
+            snprintf(why, sizeof why, "%s", done ? "" : process.api.refused(self->embed));
+        }
+    }
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_ARRAY](&values);
+    free(name);
+    set_text(ret, why, strlen(why));
 }
 
 static void m_set_input(purr_simulation *self, const void *const *args, void *ret)
@@ -5973,12 +6116,15 @@ static const method methods[] = {
     {"_frames_shown", m_frames_shown, T(INT), 0, {0}, {0}},
     {"_shown_field", m_shown_field, T(ARRAY), 4, {T(INT), T(INT), T(INT), T(STRING)}, {"birth", "lineage", "type", "field"}},
     {"view_want", m_view_want, T(BOOL), 1, {T(PACKED_INT64_ARRAY)}, {"bits"}},
+    {"_watch_removed", m_watch_removed, T(NIL), 1, {T(PACKED_STRING_ARRAY)}, {"names"}},
     {"configure_view", m_configure_view, T(BOOL), 3, {T(PACKED_STRING_ARRAY), T(PACKED_STRING_ARRAY), T(BOOL)},
      {"wanted_names", "watched_names", "want_all"}},
     {"_pack_fields", m_pack_fields, T(ARRAY), 1, {T(BOOL)}, {"enabled"}},
     {"view_step", m_view_step, T(ARRAY), 0, {0}, {0}},
     {"_show_here", m_show_here, T(BOOL), 1, {T(BOOL)}, {"on"}},
     {"_let_go", m_let_go, T(NIL), 1, {T(INT)}, {"slot"}},
+    {"_rebuilt", m_rebuilt, T(BOOL), 0, {0}, {0}},
+    {"_renumber", m_renumber, T(NIL), 2, {T(PACKED_INT32_ARRAY), T(PACKED_INT32_ARRAY)}, {"scenes", "parts"}},
     {"_bind_node", m_bind_node, T(NIL), 7, {T(INT), T(INT), T(INT), T(INT), T(INT), T(INT), T(VECTOR3)},
      {"slot", "node", "space", "how", "parent", "order", "scale"}},
     {"_bind_script", m_bind_script, T(NIL), 3, {T(INT), T(INT), T(ARRAY)}, {"slot", "node", "components"}},
@@ -6043,6 +6189,8 @@ static const method methods[] = {
     {"input_key", m_input_key, T(BOOL), 3, {T(INT), T(INT), T(BOOL)}, {"physical_keycode", "location", "held"}},
     {"local_singleton", m_local_singleton, T(BOOL), 2, {T(STRING), T(PACKED_FLOAT32_ARRAY)}, {"name", "values"}},
     {"set_input", m_set_input, T(INT), 2, {T(STRING), T(DICTIONARY)}, {"name", "fields"}},
+    {"_match_fixed", m_match_fixed, T(STRING), 0, {0}, {0}},
+    {"_change_field", m_change_field, T(STRING), 5, {T(INT), T(INT), T(INT), T(STRING), T(ARRAY)}, {"birth", "lineage", "type", "field", "value"}},
     {"input_mouse_press", m_input_mouse_press, T(NIL), 1, {T(INT)}, {"button_index"}},
     {"input_pad_press", m_input_pad_press, T(NIL), 1, {T(INT)}, {"button_index"}},
     {"input_mouse", m_input_mouse, T(NIL), 4, {T(FLOAT), T(FLOAT), T(INT), T(BOOL)}, {"x", "y", "button_mask", "locked"}},

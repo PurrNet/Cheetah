@@ -809,6 +809,7 @@ static bool take_world(const purr_game *g, void *world, const uint32_t packed, c
     about->fields_reset += m.fields_reset;
     about->entities_dropped += m.entities_dropped;
     about->tasks_dropped += m.tasks_dropped;
+    if (!about->gone_named[0]) memcpy(about->gone_named, m.gone_named, sizeof about->gone_named);
     if (!ok && m.failed[0]) snprintf(why, room, "one of its worlds can't be converted to this build's layout: %s", m.failed);
     return ok;
 }
@@ -836,7 +837,7 @@ purr_timeline *purr_timeline_load(const purr_timeline_desc *desc, const uint8_t 
         return NULL;
     }
     at += 4;
-    const bool same_layout = get_u64(at) == g->hash;
+    bool same_layout = get_u64(at) == g->hash;
     at += 8;
     about->other_build = memcmp(at, purr_game_simulation(g), 32) != 0;
     at += 32;
@@ -859,6 +860,16 @@ purr_timeline *purr_timeline_load(const purr_timeline_desc *desc, const uint8_t 
     // A build of another layout carries its worlds over, by what the recording says its layout was
     void *old_block = NULL;
     const purr_layout *old = NULL;
+    if (same_layout && layout_size && raw_size && desc->layout && g->unpack_world) {
+        // ...and so does one of this layout that gave a thing another number, which the hash doesn't say
+        old_block = malloc(layout_size);
+        if (old_block) memcpy(old_block, layout_bytes, layout_size);
+        old = old_block ? purr_layout_unpack(old_block, layout_size) : NULL;
+        same_layout = !old || purr_layout_numbers_differ(old, desc->layout) != 2u;
+        free(old_block);
+        old_block = NULL;
+        old = NULL;
+    }
     if (!same_layout) {
         if (!layout_size || !desc->layout || !g->unpack_world) {
             snprintf(why, room, "it was recorded by a build with a different layout (a component, input, command or setting "

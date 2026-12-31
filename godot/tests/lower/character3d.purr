@@ -1,8 +1,8 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Hero3D
 {
@@ -12,14 +12,14 @@ component Hero3D
 }
 
 [Tick]
-system Hero3D__step(mut Hero3D hero3D, mut Box3D.Body body, mut Godot.Character3D character, Time time, Devices devices, Box3D.Physics physics)
+system Hero3D__step(mut Hero3D hero3D, mut Box3D.Body body, mut Godot.Character3D character, Time time, GodotInput playerInput, Box3D.Physics physics)
 {
     float delta = time.delta;
-    float dir = (Godot.Actions.ui_right.Strength(devices) - Godot.Actions.ui_left.Strength(devices));
+    float dir = playerInput.action0;
     character.velocity.x = dir * hero3D.speed;
     if (character.onFloor)
     {
-        if (Godot.Actions.ui_accept.Down(devices))
+        if (playerInput.action1.down)
         {
             character.velocity.y = hero3D.jump_speed;
             hero3D.jumped += 1;
@@ -43,6 +43,8 @@ system Hero3D__step(mut Hero3D hero3D, mut Box3D.Body body, mut Godot.Character3
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)
@@ -55,32 +57,26 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
 
-// The project's InputMap action "ui_left", as Godot's Input reads it
-namespace Godot.Actions.ui_left
+// The player's input, made for what the code reads of the Input Map's actions.
+input GodotInput
 {
-    bool Held(Devices devices) { return devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.x, 0.5); }
-    bool Down(Devices devices) { return devices.keyboard.leftArrow.down || devices.gamepad.dpad.left.down; }
-    bool Up(Devices devices) { return devices.keyboard.leftArrow.up || devices.gamepad.dpad.left.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.x, 0.5)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.x, 0.0, 1.0)); }
+    [Reads("Input.get_axis(\"ui_left\", \"ui_right\")")] [Clamp(-1.0, 1.0)] float action0;
+    [Reads("Input.is_action_pressed(\"ui_accept\")")] bool action1;
+
+    Sample(GodotActions actions)
+    {
+        action0 = actions.action0;
+        action1 = actions.action1;
+    }
 }
 
-// The project's InputMap action "ui_right", as Godot's Input reads it
-namespace Godot.Actions.ui_right
+// The Input Map's actions the simulation's code reads, as Godot's Input has them on the player's machine each frame (the
+// runner asks it, godot.json's `actions`) and sent as the player's input. A [Gather] field keeps a press between two ticks
+// for the next one.
+local singleton GodotActions
 {
-    bool Held(Devices devices) { return devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed || Godot.AxisHeld(devices.gamepad.leftStick.x, 0.5); }
-    bool Down(Devices devices) { return devices.keyboard.rightArrow.down || devices.gamepad.dpad.right.down; }
-    bool Up(Devices devices) { return devices.keyboard.rightArrow.up || devices.gamepad.dpad.right.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.x, 0.5)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.x, 0.0, 1.0)); }
-}
-
-// The project's InputMap action "ui_accept", as Godot's Input reads it
-namespace Godot.Actions.ui_accept
-{
-    bool Held(Devices devices) { return devices.keyboard.enter.pressed || devices.keyboard.numpadEnter.pressed || devices.keyboard.space.pressed; }
-    bool Down(Devices devices) { return devices.keyboard.enter.down || devices.keyboard.numpadEnter.down || devices.keyboard.space.down; }
-    bool Up(Devices devices) { return devices.keyboard.enter.up || devices.keyboard.numpadEnter.up || devices.keyboard.space.up; }
-    float Strength(Devices devices) { return Held(devices) ? 1.0 : 0.0; }
-    float Raw(Devices devices) { return devices.keyboard.enter.pressed || devices.keyboard.numpadEnter.pressed || devices.keyboard.space.pressed ? 1.0 : 0.0; }
+    // Input.get_axis("ui_left", "ui_right") (character3d.gd line 11)
+    float action0;
+    // Input.is_action_pressed("ui_accept") (character3d.gd line 14)
+    [Gather] bool action1;
 }

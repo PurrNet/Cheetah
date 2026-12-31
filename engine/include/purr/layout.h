@@ -29,8 +29,11 @@ typedef enum purr_layout_kind {
     // An object the match keeps once, however many places name it (purr/store.h): its number there, 0 for none. `decl`
     // is the type past `type_count` that says what one has: a class's fields, or for a list, a map or another value
     // kept so, that as its one field. `dim`: 1 where the place always has an object, so a new one is made for it
+    // (PURR_LAYOUT_ALWAYS), and above that bit what the place says of a collection's numbers (purr_layout_numbered_in)
     PURR_LAYOUT_OBJECT,
 } purr_layout_kind;
+
+#define PURR_LAYOUT_ALWAYS 1u
 
 // A grid's `dim`: its axes in the low byte, then a byte each for the cells along a chunk's x, y and z, as powers of two
 // (purr_grid_shape)
@@ -41,7 +44,8 @@ typedef struct purr_layout_field {
     const char *type; // Its type's name
     uint32_t kind;    // purr_layout_kind
     uint32_t dim;     // Numeric kinds: how many numbers
-    int32_t decl;     // PURR_LAYOUT_STRUCT, LIST, ARRAY, MAP, GRID and OBJECT: a type; PURR_LAYOUT_ENUM and FLAGS: an enum
+    int32_t decl;     // PURR_LAYOUT_STRUCT, LIST, ARRAY, MAP, GRID and OBJECT: a type; PURR_LAYOUT_ENUM and FLAGS: an enum;
+                      // PURR_LAYOUT_INT: what its numbers stand for (purr_layout.numberings), or -1 for a plain number
     uint32_t offset;
     uint32_t size;
     // A component's or singleton's field that holds text, lists, maps, sets
@@ -191,6 +195,28 @@ typedef struct purr_layout_offered {
     bool dropped;
 } purr_layout_offered;
 
+// What the numbers a build gives its assets, its scenes and what is in them stand for, where a world keeps such numbers: they
+// are places in a list, so one asset more or less gives those after it others, and a world is carried over by the keys
+// instead. A key is what a thing keeps from build to build (an asset's GUID or path), and its name is what a message says.
+typedef struct purr_layout_numbered {
+    int32_t number;
+    int32_t type;     // A scene's own type, or -1: its entities carry over by the key too, whatever the build names it
+    const char *keys; // Its "key\tname", then those of its parts from part 0 on, each after a line break
+} purr_layout_numbered;
+
+typedef struct purr_layout_numbering {
+    const char *name; // "SceneLoads"; two builds' numberings of a name are the same one's
+    // Of parts, not things: the numbering of the things whose they are, or -1. A part's number is `step` times its thing's
+    // and its place in it. 0: its place alone, in the thing the int field right before the part's has the number of
+    int32_t of;
+    uint32_t step;
+    // Its numbers are made of the keys (a hash of a node's path), not places in a list: one that's gone is no other's, and a
+    // field that has it keeps it
+    bool kept;
+    uint32_t count;
+    const purr_layout_numbered *items; // In the order of their numbers
+} purr_layout_numbering;
+
 typedef struct purr_layout {
     uint32_t type_count;
     // Past `type_count`, for carrying over alone, one for each kind of list, array, map, set and grid its fields hold:
@@ -206,7 +232,27 @@ typedef struct purr_layout {
     // has none, or that keeps every one whatever its code reaches
     uint32_t offered_count;
     const purr_layout_offered *offered;
+    // What its fields' numbers stand for. Read their count with purr_layout_numberings: a packed layout of a build made before
+    // these were said ends above
+    uint32_t numbering_count;
+    const purr_layout_numbering *numberings;
 } purr_layout;
+
+// How many `numberings` it has. A packed layout is its struct and right after it its types, so one without them is one whose
+// types begin where they would be.
+static inline uint32_t purr_layout_numberings(const purr_layout *l)
+{
+    const uintptr_t at = (uintptr_t)l, types = (uintptr_t)l->types;
+    return !types || (types > at && types - at < sizeof *l) ? 0u : l->numbering_count;
+}
+
+// Of a place that names a collection the match keeps as an object, whose ints stand for things (purr_layout_numbering): the
+// type past `type_count` that says what one of its elements is there, as such a list in a plain field has for `decl`; or
+// -1. Every collection of one type is an object of one type, so what its numbers are is in each place that names it.
+static inline int32_t purr_layout_numbered_in(const purr_layout_field *f)
+{
+    return f->kind == PURR_LAYOUT_OBJECT ? (int32_t)(f->dim >> 1) - 1 : -1;
+}
 
 // How many types `types` has, those past `type_count` too.
 static inline uint32_t purr_layout_types_all(const purr_layout *l)
@@ -222,6 +268,7 @@ static inline uint32_t purr_layout_types_all(const purr_layout *l)
         for (uint32_t k = 0; k < l->types[i].field_count; k++) {
             const purr_layout_field *f = &l->types[i].fields[k];
             if (f->kind >= PURR_LAYOUT_LIST && f->decl >= 0 && (uint32_t)f->decl >= n) n = (uint32_t)f->decl + 1u;
+            if (purr_layout_numbered_in(f) >= (int32_t)n) n = (uint32_t)purr_layout_numbered_in(f) + 1u;
         }
     }
     return n;

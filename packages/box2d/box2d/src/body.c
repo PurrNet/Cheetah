@@ -639,6 +639,19 @@ void b2UpdateBodyMassData( b2World* world, b2Body* body )
 		localCenter = b2MulSV( bodySim->invMass, localCenter );
 	}
 
+	// Purr: too light or too heavy for what's worked out of it to be numbers (one over it, its center): it weighs nothing,
+	// as a body whose shapes' densities are 0
+	if ( ( body->mass != 0.0f && !( body->mass >= 1e-30f && body->mass <= 1e30f ) ) || b2IsValidVec2( localCenter ) == false )
+	{
+		body->mass = 0.0f;
+		bodySim->invMass = 0.0f;
+		localCenter = b2Vec2_zero;
+		for ( int i = 0; i < shapeCount; ++i )
+		{
+			masses[i] = (b2MassData){ 0 };
+		}
+	}
+
 	// Second loop to accumulate the rotational inertia about the center of mass
 	for ( shapeIndex = 0; shapeIndex < shapeCount; ++shapeIndex )
 	{
@@ -666,7 +679,8 @@ void b2UpdateBodyMassData( b2World* world, b2Body* body )
 
 	B2_ASSERT( body->inertia >= 0.0f );
 
-	if ( body->inertia > 0.0f && ( body->flags & b2_fixedRotation ) == 0 )
+	// Purr: nor one whose inverse isn't a number
+	if ( body->inertia > 0.0f && ( body->flags & b2_fixedRotation ) == 0 && b2IsValidFloat( 1.0f / body->inertia ) )
 	{
 		bodySim->invInertia = 1.0f / body->inertia;
 	}
@@ -1128,6 +1142,35 @@ void b2Body_ApplyLinearImpulse( b2BodyId bodyId, b2Vec2 impulse, b2Pos point, bo
 
 		b2LimitVelocity( state, world->maxLinearSpeed );
 	}
+}
+
+// Purr: nothing here is recorded: all it writes is a state in the awake set, which every image has
+void b2Body_DampFirst( b2BodyId bodyId, float timeStep )
+{
+	b2World* world = b2GetWorld( bodyId.world0 );
+	b2Body* body = b2GetBodyFullId( world, bodyId );
+
+	if ( body->type != b2_dynamicBody || body->setIndex == b2_disabledSet )
+	{
+		return;
+	}
+
+	if ( body->setIndex >= b2_firstSleepingSet )
+	{
+		b2WakeBody( world, body );
+	}
+
+	b2SolverSet* set = b2Array_Get( world->solverSets, b2_awakeSet );
+	b2BodyState* state = b2Array_Get( set->bodyStates, body->localIndex );
+	b2BodySim* sim = b2Array_Get( set->bodySims, body->localIndex );
+	if ( sim->invMass == 0.0f || ( state->flags & b2_dampedFirst ) )
+	{
+		return;
+	}
+
+	state->linearVelocity = b2MulSV( b2MaxFloat( 0.0f, 1.0f - timeStep * sim->linearDamping ), state->linearVelocity );
+	state->angularVelocity = b2MaxFloat( 0.0f, 1.0f - timeStep * sim->angularDamping ) * state->angularVelocity;
+	state->flags |= b2_dampedFirst;
 }
 
 void b2Body_ApplyLinearImpulseToCenter( b2BodyId bodyId, b2Vec2 impulse, bool wake )

@@ -285,10 +285,6 @@ void FPurrBodies::Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, con
 	// One that stops some kinds of object and lets others come into it is two shapes: itself, and a sensor for those. So is
 	// each whose answers change (UnrealAnswer), which has both ready
 	const bool bTwin = bTouches && !bStatic && !bSensor && (Sees || (bReady && (bAsked || bNamed))) && From->GetGenerateOverlapEvents();
-	if (bTwin)
-	{
-		Shape.Beside.Add(FString::Printf(TEXT("UnrealSees { kinds = %lld }"), Sees));
-	}
 	Shape.Category |= bSensor ? Shape.Category << 32 : 0;
 	Shape.Mask = MaskOf(From);
 	if (bReady)
@@ -337,7 +333,7 @@ void FPurrBodies::Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, con
 		Out.Add(Shape);
 		if (bTwin)
 		{
-			Out.Add({ Kind, There + Sensor, Shape.Category | Shape.Category << 32, Sees, Both({ FString::Printf(TEXT("UnrealTwin { kind = %lld }"), Shape.Category) }, Piece), Shape.Rides, bNamed });
+			Out.Add({ Kind, There + Sensor, Shape.Category | Shape.Category << 32, Sees, Both({ FString(TEXT("UnrealTwin")) }, Piece), Shape.Rides, bNamed });
 		}
 	};
 	// A mesh whose collision is its triangles (Use Complex Collision As Simple): a MeshCollider of them, on scenery and what

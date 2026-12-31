@@ -6,6 +6,11 @@ event(EarlySpawned) Rig(with Main)
     Spawn(ASimulatedActor, AYard { Truck = truck, Bale = crate, Loose = loose }, Transform);
 }
 
+prefab Class_ABale
+{
+    ASimulatedActor; ABale; Transform;
+}
+
 // As the editor writes a class with a body that doesn't simulate
 event(EarlySpawned) Body(with ABale, without Box3D.Body)
 {

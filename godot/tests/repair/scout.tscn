@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/repair/ogre.gd" id="ogre"]
+[ext_resource type="Script" path="res://tests/repair/burning.gd" id="burning"]
+
+[node name="Scout" type="Node3D" node_paths=PackedStringArray("burning")]
+script = ExtResource("ogre")
+burning = NodePath("Burning")
+
+[node name="Burning" type="Node" parent="."]
+script = ExtResource("burning")
+
+[node name="Flame" type="Node3D" parent="Burning"]
+
+[node name="Sword" type="Node3D" parent="."]

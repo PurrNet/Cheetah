@@ -1926,7 +1926,7 @@ static bool game_names(const str word, const void *context)
     const given_files *given = context;
     for (int i = 0; i < given->count; i++) {
         const analysis_file *f = &given->files[i];
-        if (!f->package && lex_text_names(f->text, f->len, word)) return true;
+        if (!f->package && lex_game_text_names(f->text, f->len, word)) return true;
     }
     return false;
 }
@@ -7899,6 +7899,10 @@ static void list_members(completion *c, const type t, const bool edges, const bo
                  "The room code of the match, like \"K7QF2M\", or \"\" when it isn't in a room. Others join with "
                  "`Session.Join(code)`. On the game's own network, it's whatever text that network uses.",
                  NULL);
+            item(c, "region", CK_FIELD, "string",
+                 "Where the match's Consensus room is, like \"france\", for everyone in it. \"\" in any other match, and in "
+                 "none. After a join it can take a moment to be known.",
+                 NULL);
             item(c, "invite", CK_FIELD, "string",
                  "What others open to join the match, or \"\" when it isn't in a room. On the web it's a link: this "
                  "page with `?join=` and the room code, like \"https://example.com/game/?join=K7QF2M\". Elsewhere "
@@ -12198,7 +12202,7 @@ static const struct {
                "Color(float2 rg, float b)", "Color(float3 rgb, float a = 1)"},
      "Channels from 0 to 1. Pass numbers and vectors adding up to 3 or 4 channels; with three, alpha is 1. Ints and "
      "int vectors widen to floats."},
-    {"Rect", {"Rect(float x, float y, float width, float height)"}, "x and y are its top left corner, and y goes down."},
+    {"Rect", {"Rect(float x, float y, float width, float height)", "Rect(float2 position, float2 size)"}, "x and y are its top left corner, and y goes down."},
     {"PlayerID", {"PlayerID(int index)"}, "A player by index, for local play and tests."},
     {"Random", {"Random(long seed)"}, RANDOM_SEEDED_DOC},
     {"Spawn", {"Spawn(components...)"}, "Creates an entity with these components. It's added at the end of the tick."},

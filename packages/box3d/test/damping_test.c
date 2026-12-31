@@ -22,7 +22,7 @@ void b3t_share_from(int32_t bodies);
 int32_t b3t_shared_steps(void);
 
 // The match's hash after the last tick, the same on every platform
-#define DAMPING_HASH UINT64_C(0x5d5aa5aed632b306)
+#define DAMPING_HASH UINT64_C(0x2e3d0be0eccb01aa)
 
 enum { TICKS = 120 };
 

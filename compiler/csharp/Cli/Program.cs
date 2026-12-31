@@ -130,6 +130,8 @@ static partial class Program
             return NoteExamples(args[1], args.Contains("--update"));
         if (args.Length >= 3 && args[0] == "--unity-names")
             return UnityNames.Write(args[1], args.Skip(2).Where(a => a != "--check"), args.Contains("--check"));
+        if (args.Length == 3 && args[0] == "--unity-code")
+            return UnityCode(args[1], args[2]);
         if (args.Length >= 2 && args[0] == "--lowering-times")
             return LoweringTimes(args.Skip(1).ToArray());
         if (args.Length == 1 && args[0] == "--godot-bridge")
@@ -403,6 +405,10 @@ static partial class Program
                         testArgs.AddRange(new[] { "--reference", line.Substring(0, line.IndexOf('=') + 1) + Path.Combine(dir, line.Substring(line.IndexOf('=') + 1)) });
                 if (args.Contains("--apply-forms"))
                     testArgs.AddRange(new[] { "--apply-forms", "--update" });
+                // project.txt: lowered as an assembly of a Unity project is, whose build declares what every assembly
+                // shares and bakes the scenes: the test's purr.txt names a file of what it would
+                if (File.Exists(Path.Combine(dir, "project.txt")))
+                    testArgs.AddRange(new[] { "--project", dir });
                 if (expected != null)
                 {
                     testArgs.AddRange(new[] { "--expect", expected });
@@ -755,7 +761,8 @@ static partial class Program
             string phys = result.GodotUsesPhysics ? (result.GodotIs2D ? "2d" : "3d") : "none";
             manifest = "{\n  \"host\": \"godot-csharp\",\n  \"physics\": \"" + phys + "\",\n  " + (result.GodotPrefabs(shownPath) ?? "\"prefabFields\": [],\n  \"loaded\": [],\n  \"loadedAs\": []")
                 + (identities != null ? ",\n  \"identities\": " + identities : "")
-                + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "") + "\n}\n";
+                + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "")
+                + (result.GodotActions != null ? ",\n  \"actions\": " + result.GodotActions : "") + "\n}\n";
         }
         if (godotManifestOut != null)
         {
@@ -1087,6 +1094,8 @@ static partial class Program
             return null;
         Compilation compilation = CSharpCompilation.Create(assembly, trees, references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Disable));
+        if (godotHost)
+            compilation = GodotNames.Beside(compilation);
 
         // Commands' calls, as Unity's compile writes them with the same generator.
         var written = compilation;
@@ -1515,6 +1524,18 @@ public partial class Dog : SimulatedIdentity
             GodotReferences(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
         var alone = lowered();
         var edited = lowered(CSharpSyntaxTree.ParseText(written, path: "Godot.SourceGenerators/Godot.SourceGenerators.ScriptPropertiesGenerator/Dog_ScriptProperties.generated.cs"));
+        // ...and Purr's generator, which is shown nothing of theirs, reads a script that names what they write
+        const string signaled = @"using Godot;
+using PurrNet.Cheetah;
+public partial class Dog : SimulatedIdentity
+{
+    [Signal] public delegate void BarkedEventHandler(int times);
+    [Simulate] void Bark() { View(() => EmitSignal(SignalName.Barked, 1)); }
+}";
+        CSharpGeneratorDriver.Create(new Generator().AsSourceGenerator()).RunGeneratorsAndUpdateCompilation(CSharpCompilation.Create("Game", new[] { CSharpSyntaxTree.ParseText(signaled, path: "Dog.cs") },
+            GodotReferences(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)), out var shown, out _);
+        if (!shown.SyntaxTrees.Any(tree => tree.ToString().Contains("EmitSignal(SignalName.Barked, 1)") && tree.ToString().Contains("Purr__Once0")))
+            return "The generator writes no part for a View that names a signal of the script's: " + string.Join("\n", shown.SyntaxTrees);
         return !alone.Failed && alone.Purr.Contains("Navigation.NextPlace(agent, this)") && alone.Purr == edited.Purr ? null
             : "A script is read another way with what Godot's generators write of it: " + string.Join("; ", alone.Diagnostics.Concat(edited.Diagnostics).Select(d => d.Message)) + "\n" + alone.Purr + edited.Purr;
     }

@@ -227,6 +227,49 @@ if(NOT PURR_ANDROID) # (A program has a device folder of its own there, and gets
     endforeach()
 endif()
 
+# ...and the numbers a build gives its assets, what is in them and its scenes, the same way: the second numbers them otherwise
+# ...also where they're in an object of the match's: objects_before and objects_after keep every class's value as one,
+# objects_from_plain goes on with the match of a build that keeps none so, and plain_from_objects the other way round
+file(READ tests/numbered/numbered.purr numbered)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/numbered/numbered.purr")
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/numbered_objects/numbered.purr" CONTENT "${numbered}// plain values:\n" @ONLY NEWLINE_STYLE LF)
+foreach(build before after objects_before objects_after objects_from_plain plain_from_objects)
+    set(game tests/numbered/numbered.purr)
+    set(numbers after)
+    set(kept numbered.kept)
+    set(stored)
+    set(defines)
+    if(build MATCHES "before")
+        set(numbers before)
+        set(defines NUMBERED_BEFORE)
+    endif()
+    if(build MATCHES "^objects")
+        set(game "${CMAKE_CURRENT_BINARY_DIR}/numbered_objects/numbered.purr")
+        set(stored OBJECTS_STORED)
+        list(APPEND defines NUMBERED_OBJECTS)
+    endif()
+    if(build MATCHES "objects_before|objects_after|from_objects")
+        set(kept numbered_objects.kept)
+    endif()
+    purr_add_game(purr_platform_numbered_${build} ${stored} SOURCES tests/numbered/${numbers}.purr ${game} NAME game LAYOUT
+        HOST tests/numbered/numbered.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    target_compile_definitions(purr_platform_numbered_${build} PRIVATE ${defines} "KEPT=\"${kept}\"")
+    target_include_directories(purr_platform_numbered_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_link_libraries(purr_platform_numbered_${build} PRIVATE purr_platform)
+    if(PURR_ANDROID)
+        add_test(NAME purr_platform_numbered_${build} COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} --fixture ${kept}
+            "$<TARGET_FILE:purr_platform_numbered_${build}>" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    else()
+        add_test(NAME purr_platform_numbered_${build} COMMAND purr_platform_numbered_${build}
+            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    endif()
+    if(build MATCHES "before")
+        set_tests_properties(purr_platform_numbered_${build} PROPERTIES FIXTURES_SETUP purr_${kept})
+    else()
+        set_tests_properties(purr_platform_numbered_${build} PROPERTIES FIXTURES_REQUIRED purr_${kept})
+    endif()
+endforeach()
+
 # The watching page's reloads (web/purr.js), with fetch and instantiation the test's: Node alone
 if(PURR_NODE)
     add_test(NAME purr_platform_reload_web
@@ -360,6 +403,16 @@ if(NOT PURR_WEB)
     set_tests_properties(purr_platform_embed_result PROPERTIES TIMEOUT 60)
 endif()
 
+# Code of the game's that never comes to an end, in a development build: the match ends and the program goes on (purr/endless.h)
+purr_add_game(purr_platform_embed_endless SOURCES tests/embed_endless.purr NAME game EMBED DEV
+    HOST tests/embed_endless.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+target_include_directories(purr_platform_embed_endless PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_platform_embed_endless PRIVATE purr_platform)
+if(NOT PURR_WEB)
+    add_test(NAME purr_platform_embed_endless COMMAND purr_platform_embed_endless)
+    set_tests_properties(purr_platform_embed_endless PROPERTIES TIMEOUT 60)
+endif()
+
 # Packets between players' machines beside the match (purr_embed_send_packet)
 purr_add_game(purr_platform_embed_packets SOURCES tests/embed_packets.purr NAME game EMBED
     HOST tests/embed_packets.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
@@ -448,6 +501,7 @@ endif()
 # balancer and a relay of PurrLay's protocol on this machine, and on the web a frame of one page each
 # (tests/consensus_rooms.mjs)
 purr_add_game(purr_platform_consensus_rooms SOURCES tests/consensus_rooms.purr NAME game EMBED HOST tests/consensus_rooms.c)
+target_include_directories(purr_platform_consensus_rooms PRIVATE src)
 target_link_libraries(purr_platform_consensus_rooms PRIVATE purr_platform)
 if(NOT PURR_WEB AND NOT PURR_IOS AND PURR_NODE AND NOT PURR_ANDROID)
     add_test(NAME purr_platform_consensus_rooms COMMAND "${PURR_NODE}"
@@ -460,6 +514,7 @@ endif()
 if(NOT PURR_WEB AND NOT PURR_IOS AND PURR_NODE AND NOT PURR_ANDROID)
     add_executable(purr_platform_consensus_rebuild tests/consensus_rooms.c)
     target_compile_definitions(purr_platform_consensus_rebuild PRIVATE CONSENSUS_REBUILD=1)
+    target_include_directories(purr_platform_consensus_rebuild PRIVATE src)
     target_link_libraries(purr_platform_consensus_rebuild PRIVATE purr_platform)
     set(rebuilds "")
     foreach(change first BUMPS=10 WIDER SHOWN=70 FEWER)

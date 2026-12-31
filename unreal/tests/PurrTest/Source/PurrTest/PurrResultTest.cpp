@@ -232,6 +232,7 @@ void CheckMadeResult(UPurrMatch* Match, UWorld* World)
 
 	AActor* const A = World->SpawnActor<AActor>(Sheet.Compile(), FVector::ZeroVector, FRotator::ZeroRotator);
 	Check(Plays(Match, World), TEXT("a Blueprint whose result is a structure made in the editor builds"));
+	Check(Match->GetState() == EPurrSessionState::Connecting, TEXT("and its match is Connecting from the moment it's asked for, in a project with commands too"));
 	Tell(A, TEXT("Look"));
 	Check(Text(A, TEXT("Map")) == TEXT("Quay"), TEXT("one nothing has set yet is as its structure starts"));
 	Check(Ends(Match), TEXT("Match Finish ends it"));

@@ -831,20 +831,40 @@ void purr_heap_runs_join(purr_heap *base)
 void purr_heap_copy(purr_heap *to, const purr_heap *from)
 {
     if (to == from) return;
-    purr_asset_origins_retain(from->origins);
-    purr_asset_origins_release(to->origins);
-    to->origins = from->origins;
-    purr_asset_pool_retain(from->assets);
-    purr_asset_pool_release(to->assets);
-    to->assets = from->assets;
-    // Its pages first, then letting go of to's: they can be the same ones
-    for (uint32_t i = 0; i < from->pages; i++) {
+    if (to->origins != from->origins) {
+        purr_asset_origins_retain(from->origins);
+        purr_asset_origins_release(to->origins);
+        to->origins = from->origins;
+    }
+    if (to->assets != from->assets) {
+        purr_asset_pool_retain(from->assets);
+        purr_asset_pool_release(to->assets);
+        to->assets = from->assets;
+    }
+    // Skip refcount traffic for identical page pointers (safe because `from` holds its own refs).
+    const uint32_t had = to->pages, has = from->pages;
+    const uint32_t shared = has < had ? has : had;
+    purr_page *drop[64];
+    uint32_t dropped = 0;
+    for (uint32_t i = 0; i < shared; i++) {
+        purr_page *const src = from->page[i], *const dst = to->page[i];
+        if (dst == src) continue;
+        if (src) purr_page_retain(src);
+        if (dst) {
+            if (dropped == 64u) {
+                purr_page_release_many(drop, dropped);
+                dropped = 0;
+            }
+            drop[dropped++] = dst;
+        }
+    }
+    if (dropped) purr_page_release_many(drop, dropped);
+    for (uint32_t i = shared; i < has; i++) {
         if (from->page[i]) purr_page_retain(from->page[i]);
     }
-    for (uint32_t i = 0; i < to->pages; i++) purr_page_release(to->page[i], 1);
-    make_room(to, from->pages);
+    if (had > shared) purr_page_release_many(to->page + shared, had - shared);
+    make_room(to, has);
     purr_heap_settle(to); // Snapshots are taken while nothing else runs on it
-    const uint32_t had = to->pages, has = from->pages;
     if (has) {
         memcpy(to->page, from->page, has * sizeof *to->page);
         memcpy(to->place, from->place, has * sizeof *to->place);
@@ -902,7 +922,7 @@ void purr_heap_free(purr_heap *h)
 {
     purr_asset_origins_release(h->origins);
     purr_asset_pool_release(h->assets);
-    for (uint32_t i = 0; i < h->pages; i++) purr_page_release(h->page[i], 1);
+    if (h->pages) purr_page_release_many(h->page, h->pages);
     purr_heap_settle(h);
     free(h->dropped);
     free(h->place);
@@ -1330,8 +1350,18 @@ void purr_heaps_copy_all(purr_heaps *to, const purr_heaps *from)
     if (!theirs && !ours) return;
     if (!ours) ours = purr_heaps_make(to);
     for (uint32_t i = 0; i < purr_heap_count; i++) {
-        if (theirs) purr_heap_copy(&ours[i], &theirs[i]);
-        else purr_heap_free(&ours[i]);
+        if (theirs) {
+            if (!theirs[i].pages && !ours[i].pages && !theirs[i].origins && !ours[i].origins
+                && !theirs[i].assets && !ours[i].assets && !theirs[i].pending && !ours[i].pending
+                && ours[i].most == theirs[i].most && !ours[i].dropped_count && !ours[i].assets_retired
+                && (!ours[i].page || !ours[i].page[-1])) {
+                // Empty on both sides: nothing to copy
+            } else {
+                purr_heap_copy(&ours[i], &theirs[i]);
+            }
+        } else {
+            purr_heap_free(&ours[i]);
+        }
         if (theirs && (theirs[i].runs || ours[i].runs)) copy_runs(&ours[i], &theirs[i]);
     }
 }

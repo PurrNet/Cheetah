@@ -1,0 +1,17 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: burning.gd in C#
+public partial class RepairBurning : SimulatedComponent
+{
+    [Export] public int Lasts = 30;
+    public int Ticks;
+
+    [Simulate]
+    void Burn()
+    {
+        Ticks++;
+        if (GetParent() is RepairOgre ogre) ogre.Health--;
+        if (Ticks == Lasts) QueueFree();
+    }
+}

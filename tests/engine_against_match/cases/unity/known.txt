@@ -1,0 +1,241 @@
+# What a scene does otherwise in the match than in Unity 6000.3, and as much in 6000.0. Nobody wrote it from the issues: a
+# scenario that differs fails until it's here, and one that's here fails once it no longer differs (the top of judge.mjs has
+# the form of a line). Where no issue is open of it, a line says what differs. "The page says so" is what docs/pages
+# (physics.md, physics2d.md, active.md, animator.md, scenes.md) tells players itself, and "Unity's own" is what Unity does
+# that few would call right.
+
+# Transforms under a plain parent, an object of the scene with no script
+game/transforms/reads_moved: differs: localPosition and the local turn read as the world's
+game/transforms/reads_other_moved: differs: localPosition and the local turn read as the world's
+game/transforms/reads_turned: differs: localPosition and the local turn read as the world's
+game/transforms/reads_other_turned: differs: localPosition and the local turn read as the world's
+game/transforms/reads_tilted: differs: localPosition and the local turn read as the world's
+game/transforms/reads_other_tilted: differs: localPosition and the local turn read as the world's
+game/transforms/reads_scaled: differs: localPosition and the local turn read as the world's
+game/transforms/reads_other_scaled: differs: localPosition and the local turn read as the world's
+game/transforms/reads_mirrored: differs: localPosition and the local turn read as the world's, and TransformDirection is mirrored too
+game/transforms/reads_other_mirrored: differs: localPosition and the local turn read as the world's, and TransformDirection is mirrored too
+game/transforms/reads_uneven: differs: localPosition and the local turn read as the world's, and lossyScale and TransformPoint without the parent's uneven scale as turned
+game/transforms/reads_other_uneven: differs: localPosition and the local turn read as the world's, and lossyScale and TransformPoint without the parent's uneven scale as turned
+game/transforms/reads_turned_uneven: differs: localPosition and the local turn read as the world's, and lossyScale and TransformPoint without the parent's uneven scale as turned
+game/transforms/reads_other_turned_uneven: differs: localPosition and the local turn read as the world's, and lossyScale and TransformPoint without the parent's uneven scale as turned
+game/transforms/local_position_moved: differs: localPosition is written as the world's
+game/transforms/local_position_turned: differs: localPosition is written as the world's
+game/transforms/local_position_more_turned: differs: localPosition is written as the world's
+game/transforms/local_position_tilted: differs: localPosition is written as the world's
+game/transforms/local_position_more_tilted: differs: localPosition is written as the world's
+game/transforms/local_position_scaled: differs: localPosition is written as the world's
+game/transforms/local_position_more_scaled: differs: localPosition is written as the world's
+game/transforms/local_position_mirrored: differs: localPosition is written as the world's
+game/transforms/local_position_uneven: differs: localPosition is written as the world's
+game/transforms/local_position_more_uneven: differs: localPosition is written as the world's
+game/transforms/local_position_turned_uneven: differs: localPosition is written as the world's
+game/transforms/local_position_more_turned_uneven: differs: localPosition is written as the world's
+game/transforms/local_rotation_turned: differs: the local turn is written as the world's
+game/transforms/local_euler_angles_turned: differs: the local turn is written as the world's
+game/transforms/local_rotation_tilted: differs: the local turn is written as the world's
+game/transforms/local_euler_angles_tilted: differs: the local turn is written as the world's
+game/transforms/local_rotation_mirrored: differs: the local turn is written as the world's
+game/transforms/local_euler_angles_mirrored: differs: the local turn is written as the world's
+game/transforms/local_rotation_turned_uneven: differs: the local turn is written as the world's
+game/transforms/local_euler_angles_turned_uneven: differs: the local turn is written as the world's
+game/transforms/local_scale_scaled: differs: localScale is written as the world's
+game/transforms/local_scale_mirrored: differs: localScale is written as the world's
+game/transforms/local_scale_uneven: differs: localScale is written as the world's
+game/transforms/local_scale_turned_uneven: differs: localScale is written as the world's
+game/transforms/set_local_position_and_rotation_moved: differs: SetLocalPositionAndRotation writes the world's
+game/transforms/set_local_position_and_rotation_turned: differs: SetLocalPositionAndRotation writes the world's
+game/transforms/set_local_position_and_rotation_tilted: differs: SetLocalPositionAndRotation writes the world's
+game/transforms/set_local_position_and_rotation_scaled: differs: SetLocalPositionAndRotation writes the world's
+game/transforms/set_local_position_and_rotation_mirrored: differs: SetLocalPositionAndRotation writes the world's
+game/transforms/set_local_position_and_rotation_uneven: differs: SetLocalPositionAndRotation writes the world's
+game/transforms/set_local_position_and_rotation_turned_uneven: differs: SetLocalPositionAndRotation writes the world's
+game/transforms/translate_mirrored: differs: Translate and Rotate go the other way under a mirrored parent
+game/transforms/rotate_mirrored: differs: Translate and Rotate go the other way under a mirrored parent
+game/transforms/rotate_numbers_mirrored: differs: Translate and Rotate go the other way under a mirrored parent
+game/root/under_mirrored: differs: root motion turns the other way under a mirrored parent
+game/transforms/reads_child_uneven: differs: a child's lossyScale and TransformPoint leave out how an uneven scale skews it
+game/transforms/reads_child_turned_uneven: differs: a child's lossyScale and TransformPoint leave out how an uneven scale skews it
+
+# Transforms: the rest
+game/transforms/family_under_plain: differs: the match has nothing of a plain parent, not its place either. The page says so
+game/transforms/family_of_others: differs: the match has nothing of a plain parent, not its place either, nor whose child comes first there. The page says so
+game/parents/carried: refused: PCS0589
+
+# What moves with a parent
+3d/parents/on_kinematic: differs: a kinematic body doesn't go with the body it's under. The page says so
+2d/compounds/kinematic_child: differs: a kinematic body doesn't go with the body it's under. The page says so
+3d/compounds/kinematic_child: differs: a kinematic body doesn't go with the body it's under. The page says so
+
+# What Unity's own Animator moves
+game/plain/lift: differs: #216
+game/plain/door: differs: #216
+game/plain/kinematic: differs: #216
+game/plain/ray: differs: #216
+
+# Friction and bounces
+3d/slides/friction_10: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
+3d/slides/friction_30: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
+3d/slides/friction_60: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
+3d/slides/friction_100: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
+3d/slides/no_material: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
+3d/slides/ramp_35: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
+3d/slides/ramp_45: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
+3d/slides/combine_average: differs: Friction Combine isn't read. The page says so
+3d/slides/combine_multiply: differs: Friction Combine isn't read. The page says so
+3d/slides/combine_maximum: differs: Friction Combine isn't read. The page says so
+3d/slides/static_friction: differs: Static Friction isn't read. The page says so
+3d/bounces/combine_average: differs: Bounce Combine isn't read. The page says so
+3d/bounces/combine_minimum: differs: Bounce Combine isn't read. The page says so
+3d/bounces/combine_multiply: differs: Bounce Combine isn't read. The page says so
+3d/bounces/one_material: differs: Bounce Combine isn't read. The page says so
+3d/kinematic/carries: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
+3d/kinematic/turntable: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
+3d/kinematic/by_transform: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
+3d/kinematic/dynamic_moved: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
+game/root/with_body: differs: a body walks faster by root motion, by the friction of slides/friction_60
+3d/joints/fixed_pair: differs: two boxes slide further, by the friction of slides/friction_60
+
+# Bodies
+2d/sent/moved_into_a_wall: differs: a body that transform.Translate moves into a wall goes through it, and Unity holds it
+2d/sent/moved_against_a_wall: differs: a body that transform.Translate moves into a wall goes through it, and Unity holds it
+3d/told/moved_into_a_wall: differs: a body that transform.Translate moves into a wall goes through it, and Unity holds it
+2d/told/values: differs: a body's center of mass reads as nothing in its first tick
+3d/told/values: differs: a body's center of mass reads as nothing in its first tick
+2d/told/values_at_once: differs: a speed and a spin set in a body's first tick send it elsewhere: its center of mass isn't known yet
+3d/told/values_at_once: differs: a speed and a spin set in a body's first tick send it elsewhere: its center of mass isn't known yet
+2d/masses/auto: differs: a body's center of mass reads as nothing in its first tick
+2d/told/rotation: differs: a Rigidbody2D's rotation goes round at 180. The page says so
+2d/pushed/frozen_on_a_slope: differs: a ball whose x is frozen sinks 8 cm and more into a steep slope
+2d/scaled/polygon_even: differs: a ball whose x is frozen sinks 8 cm and more into a steep slope
+2d/falls/thin_wall_discrete: differs: a fast Discrete body doesn't go through a thin wall. The page says so
+2d/sent/no_body_lifts: differs: a box on a lift with no body slides off slowly to a side. The 2D page says so
+3d/kinematic/no_body_lifts: differs: a box on a lift with no body slides off slowly to a side. The 2D page says so
+3d/kinematic/no_body_moves: differs: what has no body pushes a resting box, which Unity leaves asleep: Unity's own
+3d/kinematic/velocity_set: differs: a kinematic body goes by its linearVelocity. The page says so
+3d/pushed/at_a_point_of_a_long_one: differs: a long body that spins about two axes turns otherwise: Unity leaves out the gyroscope
+3d/told/teleported_2: differs: body.position reads the place MovePosition sends it to in the same tick in Unity, and in the next one in the match
+2d/endings/floor_off_and_on: differs: a box caught in a floor that is turned on again is pushed out slower
+3d/endings/floor_off_and_on: differs: a box caught in a floor that is turned on again is pushed out slower
+3d/scaled/grows_asleep: differs: what grows into a resting body wakes it. The page says so: Unity's own
+3d/scaled/body_grows_asleep: differs: what grows into a resting body wakes it. The page says so: Unity's own
+3d/scaled/turned_child: differs: a box turned under an uneven scale is left out. The page and the build say so
+2d/characters/constant_force: differs: a ConstantForce2D keeps its body Unity's own, and it pushes no body of the match. The build warns of it, and the page of the 3D one
+2d/characters/area_effector: differs: effectors but the platform's aren't read. The page says so
+2d/characters/surface_effector: differs: effectors but the platform's aren't read. The page says so
+3d/pushed/attached: refused: PCS0533
+3d/told/fastest: refused: PCS0533
+3d/layers/ignore_collision: refused: PCS0533
+3d/layers/detect_collisions: refused: PCS0533
+
+# Characters
+2d/characters/tiles_box: differs: a box that walks stops at the seam of two box tiles, and in Unity it goes on
+2d/characters/tiles: differs: a capsule that walks hops 8 cm at each seam of box tiles
+2d/characters/tilemap: differs: a capsule that walks hops 8 cm at each seam of box tiles
+2d/characters/tiles_ball: differs: a ball loses speed at each seam of box tiles
+2d/characters/patrols_at_once: differs: a query in the first tick finds nothing. The page says so
+3d/walks/first_tick: differs: a character's first Move meets nothing. The page says so
+3d/walks/step_offset_0: differs: a character with a Step Offset of 0 climbs a step of 10 cm
+3d/walks/slope_80: differs: isGrounded stays yes as a character comes against a slope of 80 degrees, and is no for 8 ticks in Unity
+3d/walks/simple_move: differs: a character walks off a ledge 3 ticks later, as its first SimpleMove meets nothing either
+3d/walks/teleported_plain: differs: transform.position alone puts a character elsewhere, and Unity's controller puts it back. The page says so
+3d/walks/pushes: refused: PCS0506
+
+# Joints
+3d/joints/hinge_of_a_turned_body: differs: a body that is turned as the match begins, joined to the world, snaps to unturned. The page says so of a prefab spawned turned alone
+3d/joints/fixed_of_a_turned_body: differs: a body that is turned as the match begins, joined to the world, snaps to unturned. The page says so of a prefab spawned turned alone
+3d/joints/configurable_of_a_turned_body: differs: a body that is turned as the match begins, joined to the world, snaps to unturned. The page says so of a prefab spawned turned alone
+3d/joints/hinge_under_turned: differs: a body that is turned as the match begins, joined to the world, snaps to unturned. The page says so of a prefab spawned turned alone
+3d/joints/character_limits: differs: an arm that is turned as the match begins, joined to the world, snaps to unturned
+3d/joints/character_wide: differs: an arm that is turned as the match begins, joined to the world, snaps to unturned
+2d/joints/hinge_connected_anchor: differs: a joint that begins out of its place or limits: Unity puts it there at once or with a throw, and the match pulls it in
+3d/joints/hinge_limited_above: differs: a joint that begins out of its place or limits: Unity puts it there at once or with a throw, and the match pulls it in
+3d/joints/hinge_connected_anchor: differs: a joint that begins out of its place or limits: Unity puts it there at once or with a throw, and the match pulls it in
+3d/joints/hinge_bouncy_limits: differs: a hinge limit's Bounciness isn't read. The page says so
+3d/joints/hinge_door: differs: a door that a ball throws against its limit swings back slowly, and in Unity it stays there
+3d/joints/fixed_beam: differs: a fixed joint that holds a heavy weight sags less than Unity's
+3d/joints/spring_pushes: differs: a spring joint pushes what is nearer than its Min Distance otherwise. The page says so
+3d/joints/spring_pair: differs: two bodies on a spring joint swing a tenth faster than in Unity
+3d/joints/configurable_rope: differs: a ConfigurableJoint limited or free on some axes alone. The page says so
+3d/joints/configurable_plane: differs: a ConfigurableJoint limited or free on some axes alone. The page says so
+3d/joints/configurable_hinge_limited: differs: a ConfigurableJoint's Low and High Angular X Limit are the wrong way round
+3d/joints/connected_destroyed: differs: a joint whose Connected Body is destroyed lets go, and Unity's holds to the world. The page says so
+2d/joints/target: differs: a TargetJoint2D keeps its body Unity's own, and it pushes no body of the match. The build warns of it, and the page says nothing pulls the body
+2d/joints/breaks_destroy: differs: a rope breaks by its weight and not by a jerk, which breaks Unity's
+2d/joints/breaks_disable: differs: a rope breaks by its weight and not by a jerk, which breaks Unity's
+2d/joints/relative: broken: its script needs a PurrRigidbody2D, and a body with a RelativeJoint2D isn't made one
+
+# Messages
+2d/messages/star_floor: differs: a PolygonCollider2D that isn't convex sends a message for each of its pieces
+2d/triggers/no_body: differs: a trigger with no body hears what has none, and the floor. The page says so
+2d/triggers/scenery: differs: a trigger with no body hears what has none, and the floor. The page says so
+2d/triggers/two: differs: a trigger with no body hears what has none, and the floor. The page says so
+3d/triggers/no_body: differs: a trigger with no body hears what has none, and the floor. The page says so
+3d/triggers/two: differs: a trigger with no body hears what has none, and the floor. The page says so
+3d/triggers/scenery: differs: a trigger with no body hears what has none, and the floor. The page says so
+2d/messages/full_kinematic: differs: Use Full Kinematic Contacts isn't read. The page says so
+2d/messages/one_way: differs: a one-way platform sends no message as a body goes up through it. The page says so
+3d/messages/collision_read: differs: collision.impulse is a fifth larger
+3d/messages/collision_read_box: differs: collision.impulse is a fifth larger
+3d/messages/collision_read_floor: differs: collision.impulse is a fifth larger
+3d/messages/bounces_counted: differs: a ball comes to rest a bounce sooner
+2d/layers/exclude: differs: Exclude Layers and Include Layers aren't read. The page says so
+2d/layers/body_excludes: differs: Exclude Layers and Include Layers aren't read. The page says so
+3d/layers/exclude: differs: Exclude Layers and Include Layers aren't read. The page says so
+3d/layers/include: differs: Exclude Layers and Include Layers aren't read. The page says so
+3d/layers/body_excludes: differs: Exclude Layers and Include Layers aren't read. The page says so
+3d/endings/floor_destroyed: differs: the match sends an Exit as one of the two is destroyed or its collider turned off, and Unity none: Unity's own
+3d/endings/zone_destroyed: differs: the match sends an Exit as one of the two is destroyed or its collider turned off, and Unity none: Unity's own
+3d/endings/in_zone_destroyed: differs: the match sends an Exit as one of the two is destroyed or its collider turned off, and Unity none: Unity's own
+3d/endings/floor_collider_off: differs: the match sends an Exit as one of the two is destroyed or its collider turned off, and Unity none: Unity's own
+3d/endings/zone_collider_off: differs: the match sends an Exit as one of the two is destroyed or its collider turned off, and Unity none: Unity's own
+3d/endings/in_zone_collider_off: differs: the match sends an Exit as one of the two is destroyed or its collider turned off, and Unity none: Unity's own
+
+# Queries
+2d/queries/first_tick: differs: a query in the first tick finds nothing. The page says so
+3d/queries/first_tick: differs: a query in the first tick finds nothing. The page says so
+3d/queries/overlap_body_scripts: differs: OverlapSphere has a body with two BoxColliders twice, and Unity's each of its three colliders. The page says once
+3d/queries/after_destroy: differs: a query in the tick an object is destroyed no longer has it, and Unity's has it till the tick ends
+3d/queries/after_disable: differs: a query in the tick a collider is turned off still has it. The page says so
+2d/queries/non_alloc: refused: PCS0533
+2d/queries/non_alloc_star: refused: PCS0533
+3d/queries/closest_point: refused: PCS0533
+3d/queries/penetration: refused: PCS0533
+3d/queries/turret: refused: PCS0103
+
+# Animators
+game/clips/speed_half: differs: the last sixtieth of a second of a clip that loops goes back to its beginning
+game/clips/speed_parameter: differs: the last sixtieth of a second of a clip that loops goes back to its beginning
+game/clips/odd_length: differs: the last sixtieth of a second of a clip that loops goes back to its beginning
+game/blends/along_lengths: differs: the last sixtieth of a second of a clip that loops goes back to its beginning
+game/clips/off_and_on: differs: an animator that is turned off and on goes on where it was, and Unity's begins again
+game/clips/state_it_has_not: broken: IsName of a state that one of a script's controllers hasn't is an error, and in Unity it's false
+game/transitions/first_tick: differs: an animator is in no state in its first tick
+game/transitions/normalized_speed: differs: a duration that isn't fixed leaves out the state's Speed: at 2 it takes twice as long
+game/transitions/interrupted_destination: differs: as B's own way interrupts A to B, the state is B, and Unity still says A
+game/transitions/interrupted_destination_unordered: differs: as B's own way interrupts A to B, the state is B, and Unity still says A
+game/transitions/interrupted_destinationthensource: differs: as B's own way interrupts A to B, the state is B, and Unity still says A
+game/transitions/interrupted_destinationthensource_unordered: differs: as B's own way interrupts A to B, the state is B, and Unity still says A
+game/transitions/interrupted_sourcethendestination: differs: Current State Then Next State, ordered: Next State's way interrupts, and Unity's doesn't
+game/blends/simpledirectional2d_inside: differs: a 2D directional blend tree weighs its clips otherwise
+game/blends/simpledirectional2d_outside: differs: a 2D directional blend tree weighs its clips otherwise
+game/blends/freeformdirectional2d_inside: differs: a 2D directional blend tree weighs its clips otherwise
+game/people/mirrored: differs: a humanoid's state with Mirror on is half a round off
+game/people/walks_mirrored: differs: a humanoid's state with Mirror on is half a round off
+game/root/off: differs: with Apply Root Motion off, a clip of the object's own place doesn't move it
+game/events/end: differs: an event at a clip's end is sent as it begins too. The page says so
+game/events/both_ends: differs: an event at a clip's end is sent as it begins too. The page says so
+game/events/backwards: differs: a clip that plays backwards sends no events
+
+# What a script is called of
+game/lives/parent_off: differs: a script whose plain parent is turned off and on again stays off for good, and activeInHierarchy says yes all along
+game/lives/destroy_script: differs: Destroy(component) sends no OnDisable and no OnDestroy
+game/lives/made_at_a_place: differs: Awake runs after the line that makes an object, not in it. The page says so
+game/lives/made_under_a_parent: differs: Awake runs after the line that makes an object, not in it. The page says so
+game/waits/start: refused: PCS0506
+
+# Games and numbers
+game/games/door_for_all: differs: a trigger with no body hears the floor and its own door. The page says so
+game/games/nearest_kept: refused: PCS0542
+game/numbers/remainder: refused: PCS0200
+game/numbers/perlin: refused: PCS0200

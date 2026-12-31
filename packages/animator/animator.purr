@@ -170,7 +170,9 @@ struct MotionNode
     int plane = -1; // a Triangles2D tree's, and a 1D one's whose parameter has ends
     int firstMark = -1; // a clip's in step with others by its marks, in marks from here: one round, and the first again
     int marks; // how many a round has
-    bool led; // a tree that goes at the pace of its clip shown most of those with marks, not at their average length's
+    int round; // which round they're of: clips of two aren't in step by them
+    bool led; // a tree that goes at the pace of its clip shown most of those with marks, not at its length's
+    bool paces; // a tree whose length is what its children's paces blend to, and not their lengths
 }
 
 // Where a clip is (its normalized time) as what it's in step with is somewhere: both evenly between two marks
@@ -289,10 +291,12 @@ struct LayerPlay
     float time; // normalized, into the state
     float last; // and before this tick's step
     float timeError; // rounding from the last advance
+    int pacer = -1; // the clip with marks its time goes by: 1 is a round of them, and else how far it's through its motion
     int next = -1; // where a transition goes
     float nextTime;
     float nextLast;
     float nextError;
+    int nextPacer = -1;
     int transition = -1; // -1 for a CrossFade's
     float elapsedError;
     float elapsed; // seconds into the transition
@@ -320,6 +324,7 @@ struct Under
     float time;
     float last;
     float timeError;
+    int pacer = -1;
     int transition;
     float elapsed;
     float elapsedError;
@@ -602,7 +607,7 @@ void Start(mut Animated a)
 
 float ClipLength(Clip clip) { return Math.Max(clip.length, 0); }
 
-// A motion's length: a tree's is its children's, each by its weight
+// A motion's length: a tree's is its children's, each by its weight, or that of their paces, each by its weight
 float MotionLength(Controller c, List<float> values, int motion, int depth)
 {
     if (motion < 0 || depth > 16) return 0;
@@ -612,6 +617,19 @@ float MotionLength(Controller c, List<float> values, int motion, int depth)
     ChildWeights(c, values, m, w);
     mut float length = 0;
     mut float total = 0;
+    if (m.paces)
+    {
+        mut float pace = 0;
+        for (var i = 0; i < m.children; i++)
+        {
+            var child = c.children[m.firstChild + i];
+            if (w[i] <= 0) continue;
+            var own = MotionLength(c, values, child.motion, depth + 1);
+            if (own > 0) pace += w[i] * child.timeScale / own;
+            total += w[i];
+        }
+        return pace != 0 ? total / Math.Abs(pace) : 0;
+    }
     for (var i = 0; i < m.children; i++)
     {
         var child = c.children[m.firstChild + i];
@@ -833,32 +851,75 @@ float Marked(Controller c, MotionNode m, float at, bool back)
     return back ? result.time + rounds * (end.time - first.time) : result.own + rounds * (end.own - first.own);
 }
 
-// The clip with marks whose pace a motion goes at, a child of its tree or itself, with its rate there: -1 where it goes
-// by its length
+// The clip with marks that a motion's others are in step with, the one it shows most or itself, with its rate there: -1
+// where it shows none
 int Paced(Controller c, List<float> values, int motion, mut float rate)
 {
     rate = 1;
     if (motion < 0 || c.marks.count == 0) return -1;
+    mut float shows = 1;
+    return MostMarked(c, values, motion, rate, shows, 0);
+}
+
+int MostMarked(Controller c, List<float> values, int motion, mut float rate, mut float shows, int depth)
+{
+    if (motion < 0 || depth > 16) return -1;
     var m = c.motions[motion];
     if (m.kind == MotionKind.Clip) return m.firstMark >= 0 ? motion : -1;
-    if (!m.led) return -1;
     mut List<float> w = [];
     ChildWeights(c, values, m, w);
     mut int most = -1;
     mut float best = 0;
+    mut float at = 1;
     for (var i = 0; i < m.children; i++)
     {
+        if (!(w[i] > 0)) continue;
         var child = c.children[m.firstChild + i];
-        if (child.motion < 0 || !(w[i] > 0) || w[i] < best || c.motions[child.motion].firstMark < 0) continue; // of two shown as much, Unreal's is the later
-        most = child.motion;
-        best = w[i];
-        rate = child.timeScale;
+        mut float its = 1;
+        mut float part = 1;
+        var found = MostMarked(c, values, child.motion, its, part, depth + 1);
+        if (found < 0 || w[i] * part < best) continue; // of two shown as much, Unreal's is the later
+        most = found;
+        best = w[i] * part;
+        at = child.timeScale * its;
     }
+    rate = at;
+    shows = best;
     return most;
 }
 
-// Every clip a motion plays, at a weight, with a normalized time a tree's children share
-void Leaves(Controller c, List<float> values, int motion, float weight, float normalized, float lastNormalized, bool fresh,
+// How far through a motion a time is, by the clip whose marks the time goes by: as far as that clip is
+float Through(Controller c, float time, int pacer)
+{
+    return pacer < 0 ? time : Marked(c, c.motions[pacer], time, false);
+}
+
+// Whether a motion is in step with a clip by their marks
+bool InStep(Controller c, int motion, int pacer)
+{
+    if (motion < 0 || pacer < 0) return false;
+    return c.motions[motion].firstMark >= 0 && c.motions[motion].round == c.motions[pacer].round;
+}
+
+// What a state's time goes by in the step that comes. It's where it was by either
+void Follow(Controller c, List<float> values, int state, mut float time, mut float error, mut int pacer)
+{
+    if (state < 0 || c.marks.count == 0) return;
+    var s = c.states[state];
+    mut float rate = 1;
+    var now = s.timeParameter >= 0 ? -1 : Paced(c, values, Timed(s), rate);
+    if (now != pacer && !InStep(c, now, pacer))
+    {
+        time = Through(c, time, pacer);
+        if (now >= 0) time = Marked(c, c.motions[now], time, true);
+        error = 0;
+    }
+    pacer = now;
+}
+
+// Every clip a motion plays, at a weight, with a normalized time a tree's children share, or one that goes by the marks of
+// `pacer`: a clip that isn't in step with it by its own is as far through as it is
+void Leaves(Controller c, List<float> values, int motion, float weight, float normalized, float lastNormalized, int pacer, bool fresh,
     bool mirror, int depth, mut List<Leaf> leaves)
 {
     if (motion < 0 || weight <= 0 || depth > 16) return;
@@ -866,13 +927,9 @@ void Leaves(Controller c, List<float> values, int motion, float weight, float no
     if (m.kind == MotionKind.Clip)
     {
         var length = ClipLength(m.clip);
-        mut var now = normalized;
-        mut var last = lastNormalized;
-        if (m.firstMark >= 0)
-        {
-            now = Marked(c, m, now, false);
-            last = Marked(c, m, last, false);
-        }
+        var by = InStep(c, motion, pacer) ? motion : pacer;
+        var now = Through(c, normalized, by);
+        var last = Through(c, lastNormalized, by);
         leaves.Add(Leaf { clip = m.clip, weight = weight, time = now * length, last = last * length, fresh = fresh, mirror = mirror });
         return;
     }
@@ -881,14 +938,16 @@ void Leaves(Controller c, List<float> values, int motion, float weight, float no
     for (var i = 0; i < m.children; i++)
     {
         var child = c.children[m.firstChild + i];
-        mut var n = normalized + child.cycleOffset;
-        mut var n0 = lastNormalized + child.cycleOffset;
+        var alone = pacer >= 0 && child.motion >= 0 && c.motions[child.motion].kind == MotionKind.Clip && !InStep(c, child.motion, pacer);
+        var by = alone ? pacer : -1;
+        mut var n = Through(c, normalized, by) + child.cycleOffset;
+        mut var n0 = Through(c, lastNormalized, by) + child.cycleOffset;
         if (child.timeScale < 0)
         {
             n = 1 - n;
             n0 = 1 - n0;
         }
-        Leaves(c, values, child.motion, weight * w[i], n, n0, fresh, mirror != child.mirror, depth + 1, leaves);
+        Leaves(c, values, child.motion, weight * w[i], n, n0, alone ? -1 : pacer, fresh, mirror != child.mirror, depth + 1, leaves);
     }
 }
 
@@ -953,6 +1012,7 @@ LayerPlay Entered(Controller c, Animated a, int state, float normalizedOffset)
             mut float rate = 1;
             var paced = Paced(c, a.values, Timed(s), rate);
             if (paced >= 0) play.time = Marked(c, c.motions[paced], play.time, true);
+            play.pacer = paced;
         }
         play.last = play.time;
     }
@@ -967,6 +1027,7 @@ struct Passed
     float last;
     float now;
     float since;
+    int pacer = -1; // what the first two go by
 }
 
 // How far a state has played. No state is at its start
@@ -976,15 +1037,15 @@ float Played(Controller c, List<float> values, Measure what, int state, Passed b
     if (what == Measure.InState) return by.since;
     var s = c.states[state];
     var length = MotionLength(c, values, Timed(s), 0);
-    mut var now = by.now;
-    mut var last = by.last;
-    mut float rate = 1;
-    var paced = Paced(c, values, Timed(s), rate);
-    if (paced >= 0)
+    mut var pacer = by.pacer;
+    if (pacer >= 0)
     {
-        now = Marked(c, c.motions[paced], now, false);
-        last = Marked(c, c.motions[paced], last, false);
+        mut float rate = 1;
+        var own = Paced(c, values, Timed(s), rate);
+        if (InStep(c, own, pacer)) pacer = own;
     }
+    var now = Through(c, by.now, pacer);
+    var last = Through(c, by.last, pacer);
     var loops = MotionLoops(c, Timed(s));
     var part = loops ? now - Math.Floor(now) : Math.Saturate(now);
     switch (what)
@@ -1123,6 +1184,7 @@ struct ExitInterval
     int state;
     float last;
     float boundary;
+    int pacer = -1; // what those two go by
     bool fresh;
 }
 
@@ -1157,11 +1219,11 @@ void Begin(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, 
             carry = Math.Clamp(((l.time - boundary) - l.timeError) * StateLength(c, a, layer, l.state) / speed, 0, scale);
             // A surviving blend still fires through LayerLeaves. Interruptions hold a pose.
             if (!l.held && duration <= carry)
-                exits.Add(ExitInterval { layer = layer, state = l.state, last = l.last, boundary = boundary, fresh = l.fresh });
+                exits.Add(ExitInterval { layer = layer, state = l.state, last = l.last, boundary = boundary, pacer = l.pacer, fresh = l.fresh });
         }
     }
     else if (duration <= 0 && !l.held && OfTime(c, t))
-        exits.Add(ExitInterval { layer = layer, state = l.state, last = l.last, boundary = l.time, fresh = l.fresh });
+        exits.Add(ExitInterval { layer = layer, state = l.state, last = l.last, boundary = l.time, pacer = l.pacer, fresh = l.fresh });
     mut var entered = Entered(c, a, destination, t.offset);
     if (carry > 0) entered.time = Advanced(c, a, layer, destination, entered.time, carry, entered.timeError);
     Change(a, layer, destination, true);
@@ -1175,6 +1237,7 @@ void Begin(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, 
     l.nextTime = entered.time;
     l.nextError = entered.timeError;
     l.nextLast = entered.last;
+    l.nextPacer = entered.pacer;
     l.nextFresh = true;
     l.transition = index;
     l.fromAny = fromAny;
@@ -1190,6 +1253,7 @@ void Finish(mut Animated a, int layer, mut LayerPlay l)
     l.time = l.nextTime;
     l.timeError = l.nextError;
     l.last = l.nextLast;
+    l.pacer = l.nextPacer;
     l.fresh = l.nextFresh;
     l.next = -1;
     l.transition = -1;
@@ -1220,16 +1284,16 @@ void Interrupt(Controller c, mut Animated a, int layer, mut LayerPlay l, int ind
     if (!l.held)
     {
         l.heldFrom = l.state;
-        l.heldFromTime = l.time;
+        l.heldFromTime = Through(c, l.time, l.pacer);
         l.heldTo = l.next;
-        l.heldToTime = l.nextTime;
+        l.heldToTime = Through(c, l.nextTime, l.nextPacer);
         l.heldWeight = weight;
     }
     else if (weight >= 0.5)
     {
         // Held already: what it showed most is held now, the destination where it was
         l.heldFrom = l.next;
-        l.heldFromTime = l.nextTime;
+        l.heldFromTime = Through(c, l.nextTime, l.nextPacer);
         l.heldTo = -1;
         l.heldWeight = 0;
     }
@@ -1246,6 +1310,7 @@ void Interrupt(Controller c, mut Animated a, int layer, mut LayerPlay l, int ind
         l.time = l.nextTime;
         l.timeError = l.nextError;
         l.last = l.nextLast;
+        l.pacer = l.nextPacer;
         l.fresh = l.nextFresh;
         l.next = -1;
     }
@@ -1253,7 +1318,8 @@ void Interrupt(Controller c, mut Animated a, int layer, mut LayerPlay l, int ind
     if (l.next < 0) l.held = false;
 }
 
-Passed Passes(LayerPlay l) { return Passed { last = l.last, now = l.time, since = l.since }; }
+Passed Passes(LayerPlay l) { return Passed { last = l.last, now = l.time, since = l.since, pacer = l.pacer }; }
+Passed NextPasses(LayerPlay l) { return Passed { last = l.nextLast, now = l.nextTime, since = l.elapsed, pacer = l.nextPacer }; }
 
 int ChooseInterruption(Controller c, List<float> values, LayerPlay l, Transition active, mut bool bySource)
 {
@@ -1266,7 +1332,7 @@ int ChooseInterruption(Controller c, List<float> values, LayerPlay l, Transition
         : source.transitions;
     var fromSource = Choose(c, values, source.firstTransition, sourceCount, l.state, Passes(l), l.fresh, false);
     var fromDestination = Choose(c, values, destination.firstTransition, destination.transitions, l.next,
-        Passed { last = l.nextLast, now = l.nextTime, since = l.elapsed }, l.nextFresh, false);
+        NextPasses(l), l.nextFresh, false);
     switch (active.interruption)
     {
         case Interruption.Source:
@@ -1311,9 +1377,10 @@ float Advanced(Controller c, Animated a, int layer, int state, float time, float
     var paced = Paced(c, a.values, Timed(s), rate);
     if (paced >= 0)
     {
-        // Between its own marks at its own pace: the step is worked out within a round, where a float is finest
+        // Between its own marks, at its own pace or its tree's: the step is worked out within a round, where a float is finest
         var m = c.motions[paced];
-        var own = ClipLength(m.clip);
+        var tree = c.motions[Timed(s)];
+        var own = tree.kind == MotionKind.Clip || tree.led ? ClipLength(m.clip) : StateLength(c, a, layer, state);
         var went = own > 0 ? scale * StateSpeed(c, a.values, state) * rate / own : 0;
         if (went == 0) return time;
         var within = time - Math.Floor(time);
@@ -1339,10 +1406,12 @@ void StepLayer(Controller c, mut Animated a, int index, float dt, mut List<ExitI
         Change(a, index, first, true);
     }
     var scale = dt * a.speed;
+    Follow(c, a.values, l.state, l.time, l.timeError, l.pacer);
     l.last = l.time;
     l.time = Advanced(c, a, index, l.state, l.time, scale, l.timeError);
     if (l.next >= 0)
     {
+        Follow(c, a.values, l.next, l.nextTime, l.nextError, l.nextPacer);
         l.nextLast = l.nextTime;
         l.nextTime = Advanced(c, a, index, l.next, l.nextTime, scale, l.nextError);
         l.elapsed = AdvanceClock(l.elapsed, scale, l.elapsedError);
@@ -1371,7 +1440,7 @@ void StepLayer(Controller c, mut Animated a, int index, float dt, mut List<ExitI
     if (l.next >= 0 && l.elapsed >= l.duration)
     {
         if (l.transition >= 0 && !l.held && OfTime(c, c.transitions[l.transition]))
-            exits.Add(ExitInterval { layer = index, state = l.state, last = l.last, boundary = l.time, fresh = l.fresh });
+            exits.Add(ExitInterval { layer = index, state = l.state, last = l.last, boundary = l.time, pacer = l.pacer, fresh = l.fresh });
         Finish(a, index, l);
     }
     a.layers[index] = l;
@@ -1450,6 +1519,7 @@ void PutAll(mut Animated a, int layer, mut LayerPlay l, int state, LayerPlay at)
         l.time = at.time;
         l.last = at.last;
         l.timeError = at.timeError;
+        l.pacer = at.pacer;
     }
     for (var i = 0; i < a.under.count; i++)
     {
@@ -1457,6 +1527,7 @@ void PutAll(mut Animated a, int layer, mut LayerPlay l, int state, LayerPlay at)
         a.under[i].time = at.time;
         a.under[i].last = at.last;
         a.under[i].timeError = at.timeError;
+        a.under[i].pacer = at.pacer;
     }
 }
 
@@ -1476,12 +1547,14 @@ LayerPlay Resumed(Controller c, mut Animated a, int layer, LayerPlay l, int stat
     {
         play.time = a.under[found].time;
         play.timeError = a.under[found].timeError;
+        play.pacer = a.under[found].pacer;
         if (a.under[found].layer < 0) a.under.RemoveAt(found);
     }
     else if (l.state == state && shows > 0 && !s.startsOver)
     {
         play.time = l.time;
         play.timeError = l.timeError;
+        play.pacer = l.pacer;
     }
     else return play;
     play.last = play.time;
@@ -1495,12 +1568,13 @@ void GoTo(Controller c, mut Animated a, int layer, mut LayerPlay l, int state, f
     var left = l.next >= 0 ? l.next : l.state;
     if (l.next >= 0)
     {
-        a.under.Add(Under { layer = layer, state = l.state, time = l.time, last = l.last, timeError = l.timeError,
+        a.under.Add(Under { layer = layer, state = l.state, time = l.time, last = l.last, timeError = l.timeError, pacer = l.pacer,
             transition = l.transition, elapsed = l.elapsed, elapsedError = l.elapsedError, duration = l.duration });
         l.state = l.next;
         l.time = l.nextTime;
         l.last = l.nextLast;
         l.timeError = l.nextError;
+        l.pacer = l.nextPacer;
         l.fresh = l.nextFresh;
         l.since = l.elapsed;
     }
@@ -1509,6 +1583,7 @@ void GoTo(Controller c, mut Animated a, int layer, mut LayerPlay l, int state, f
     l.nextTime = from.time;
     l.nextLast = from.last;
     l.nextError = from.timeError;
+    l.nextPacer = from.pacer;
     l.nextFresh = from.fresh;
     l.transition = transition;
     l.fromAny = false;
@@ -1523,7 +1598,7 @@ void GoTo(Controller c, mut Animated a, int layer, mut LayerPlay l, int state, f
 bool Take(Controller c, mut Animated a, int index, mut LayerPlay l, bool jumps)
 {
     var at = l.next >= 0 ? l.next : l.state;
-    var by = l.next >= 0 ? Passed { last = l.nextLast, now = l.nextTime, since = l.elapsed } : Passes(l);
+    var by = l.next >= 0 ? NextPasses(l) : Passes(l);
     var s = c.states[at];
     mut var chosen = Choose(c, a.values, c.layers[index].firstAny, c.layers[index].anys, at, by, false, true);
     if (chosen < 0) chosen = Choose(c, a.values, s.firstTransition, s.transitions, at, by, false, false);
@@ -1564,12 +1639,13 @@ void Arrive(Controller c, mut Animated a, int layer, mut LayerPlay l)
     if (all)
     {
         if (c.states[l.state].waits && l.state != l.next)
-            a.under.Add(Under { layer = layer, state = l.state, time = l.time, timeError = l.timeError });
+            a.under.Add(Under { layer = layer, state = l.state, time = l.time, timeError = l.timeError, pacer = l.pacer });
         done = Math.Max(done, a.under.count - 1);
         l.state = l.next;
         l.time = l.nextTime;
         l.last = l.nextLast;
         l.timeError = l.nextError;
+        l.pacer = l.nextPacer;
         l.fresh = l.nextFresh;
         l.since = l.elapsed;
         l.next = -1;
@@ -1636,11 +1712,13 @@ void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float sc
     }
     for (var i = 0; i < layer.steps; i++)
         if (!Take(c, a, index, l, first && layer.jumps)) break;
+    Follow(c, a.values, l.state, l.time, l.timeError, l.pacer);
     l.last = l.time;
     l.time = Advanced(c, a, index, l.state, l.time, scale, l.timeError);
     l.since += scale;
     if (l.next >= 0)
     {
+        Follow(c, a.values, l.next, l.nextTime, l.nextError, l.nextPacer);
         l.nextLast = l.nextTime;
         l.nextTime = Advanced(c, a, index, l.next, l.nextTime, scale, l.nextError);
         l.elapsed = AdvanceClock(l.elapsed, scale, l.elapsedError);
@@ -1649,6 +1727,7 @@ void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float sc
     {
         mut var u = a.under[i];
         if (u.layer != index) continue;
+        Follow(c, a.values, u.state, u.time, u.timeError, u.pacer);
         u.last = u.time;
         u.time = Advanced(c, a, index, u.state, u.time, scale, u.timeError);
         if (u.transition < 0 || !c.transitions[u.transition].stops) u.elapsed = AdvanceClock(u.elapsed, scale, u.elapsedError);
@@ -1683,10 +1762,10 @@ void LeavesOver(Controller c, Animated a, int index, int source, LayerPlay l, mu
     for (var i = 0; i < a.under.count; i++)
     {
         var u = a.under[i];
-        if (u.layer == source && !IsOver(a, i, l)) StateLeaves(c, a, index, u.state, ShowsOf(c, a, source, l, u.state, -1), u.time, u.last, false, p);
+        if (u.layer == source && !IsOver(a, i, l)) StateLeaves(c, a, index, u.state, ShowsOf(c, a, source, l, u.state, -1), u.time, u.last, u.pacer, false, p);
     }
-    if (l.state != l.next) StateLeaves(c, a, index, l.state, ShowsOf(c, a, source, l, l.state, -1), l.time, l.last, l.fresh, p);
-    if (l.next >= 0) StateLeaves(c, a, index, l.next, ShowsOf(c, a, source, l, l.next, -1), l.nextTime, l.nextLast, l.nextFresh, p);
+    if (l.state != l.next) StateLeaves(c, a, index, l.state, ShowsOf(c, a, source, l, l.state, -1), l.time, l.last, l.pacer, l.fresh, p);
+    if (l.next >= 0) StateLeaves(c, a, index, l.next, ShowsOf(c, a, source, l, l.next, -1), l.nextTime, l.nextLast, l.nextPacer, l.nextFresh, p);
 }
 
 // ---------------------------------------------------------------- sync groups
@@ -1747,8 +1826,8 @@ void Synchronize(Controller c, mut Animated a, mut List<bool> led)
         else
         {
             var l = a.layers[leader / 2];
-            by = leader % 2 == 0 ? Under { state = l.state, time = l.time, last = l.last, timeError = l.timeError }
-                : Under { state = l.next, time = l.nextTime, last = l.nextLast, timeError = l.nextError };
+            by = leader % 2 == 0 ? Under { state = l.state, time = l.time, last = l.last, timeError = l.timeError, pacer = l.pacer }
+                : Under { state = l.next, time = l.nextTime, last = l.nextLast, timeError = l.nextError, pacer = l.nextPacer };
         }
         mut var time = by.time;
         mut var last = by.last;
@@ -1776,6 +1855,7 @@ void Synchronize(Controller c, mut Animated a, mut List<bool> led)
                 a.under[at].time = time;
                 a.under[at].last = last;
                 a.under[at].timeError = error;
+                a.under[at].pacer = by.pacer;
                 continue;
             }
             mut var l = a.layers[i / 2];
@@ -1784,47 +1864,55 @@ void Synchronize(Controller c, mut Animated a, mut List<bool> led)
                 l.time = time;
                 l.last = last;
                 l.timeError = error;
+                l.pacer = by.pacer;
             }
             else
             {
                 l.nextTime = time;
                 l.nextLast = last;
                 l.nextError = error;
+                l.nextPacer = by.pacer;
             }
             a.layers[i / 2] = l;
         }
     }
 }
 
-// What a state plays, at a weight and normalized times. What it puts on its pose goes on as long as the state has
-void StateLeaves(Controller c, Animated a, int layer, int state, float weight, float time, float last, bool fresh, mut Playing p)
+// What a state plays, at a weight and normalized times, or those that go by a clip's marks. What it puts on its pose goes on
+// as long as the state has
+void StateLeaves(Controller c, Animated a, int layer, int state, float weight, float time, float last, int pacer, bool fresh, mut Playing p)
 {
     if (state < 0) return;
     var motion = MotionOf(c, layer, state);
     var mirror = StateMirror(c, a.values, state);
     if (motion < 0) p.shows -= weight;
-    else Leaves(c, a.values, motion, weight, time, last, fresh, mirror, 0, p.leaves);
-    if (c.states[state].added >= 0) AddedLeaves(c, a, c.states[state], weight, time, last, fresh, p);
+    else Leaves(c, a.values, motion, weight, time, last, pacer, fresh, mirror, 0, p.leaves);
+    if (c.states[state].added >= 0) AddedLeaves(c, a, c.states[state], weight, time, last, pacer, fresh, p);
 }
 
 // ...and the motion it puts on that pose
-void AddedLeaves(Controller c, Animated a, State s, float weight, float time, float last, bool fresh, mut Playing p)
+void AddedLeaves(Controller c, Animated a, State s, float weight, float time, float last, int pacer, bool fresh, mut Playing p)
 {
-    mut float part = 1;
-    if (s.motion >= 0)
+    mut var now = time;
+    mut var before = last;
+    mut var by = pacer;
+    if (s.motion >= 0) // It's timed by that, and goes at a pace of its own
     {
         var length = MotionLength(c, a.values, s.added, 0);
-        part = length > 0 ? MotionLength(c, a.values, s.motion, 0) / length : 1;
+        var part = length > 0 ? MotionLength(c, a.values, s.motion, 0) / length : 1;
+        now = Through(c, time, pacer) * part;
+        before = Through(c, last, pacer) * part;
+        by = -1;
     }
     if (s.addedOnMesh)
     {
         p.addsOnMesh += weight;
-        Leaves(c, a.values, s.added, weight, time * part, last * part, fresh, false, 0, p.addedOnMesh);
+        Leaves(c, a.values, s.added, weight, now, before, by, fresh, false, 0, p.addedOnMesh);
     }
     else
     {
         p.adds += weight;
-        Leaves(c, a.values, s.added, weight, time * part, last * part, fresh, false, 0, p.added);
+        Leaves(c, a.values, s.added, weight, now, before, by, fresh, false, 0, p.added);
     }
 }
 
@@ -1853,14 +1941,14 @@ void LayerLeaves(Controller c, Animated a, int index, mut Playing p)
     var w = l.next >= 0 && l.duration > 0 ? Eased(c, l.transition, Math.Saturate(l.elapsed / l.duration)) : 0;
     if (l.held)
     {
-        StateLeaves(c, a, index, l.heldFrom, (1 - w) * (1 - l.heldWeight), l.heldFromTime, l.heldFromTime, false, p);
-        StateLeaves(c, a, index, l.heldTo, (1 - w) * l.heldWeight, l.heldToTime, l.heldToTime, false, p);
+        StateLeaves(c, a, index, l.heldFrom, (1 - w) * (1 - l.heldWeight), l.heldFromTime, l.heldFromTime, -1, false, p);
+        StateLeaves(c, a, index, l.heldTo, (1 - w) * l.heldWeight, l.heldToTime, l.heldToTime, -1, false, p);
     }
     else
     {
-        StateLeaves(c, a, index, l.state, 1 - w, l.time, l.last, l.fresh, p);
+        StateLeaves(c, a, index, l.state, 1 - w, l.time, l.last, l.pacer, l.fresh, p);
     }
-    if (l.next >= 0) StateLeaves(c, a, index, l.next, w, l.nextTime, l.nextLast, l.nextFresh, p);
+    if (l.next >= 0) StateLeaves(c, a, index, l.next, w, l.nextTime, l.nextLast, l.nextPacer, l.nextFresh, p);
 }
 
 // How much a layer is in the place of those under it, on every bone
@@ -1969,10 +2057,10 @@ void FireLeading(mut Animated a, int index, List<bool> led, float part)
     {
         var u = a.under[i];
         if (u.layer != at || led[a.layers.count * 2 + i] || IsOver(a, i, l)) continue;
-        StateLeaves(c, a, index, u.state, ShowsOf(c, a, at, l, u.state, -1), u.time, u.last, false, p);
+        StateLeaves(c, a, index, u.state, ShowsOf(c, a, at, l, u.state, -1), u.time, u.last, u.pacer, false, p);
     }
-    if (l.state != l.next && !led[at * 2]) StateLeaves(c, a, index, l.state, ShowsOf(c, a, at, l, l.state, -1), l.time, l.last, l.fresh, p);
-    if (l.next >= 0 && !led[at * 2 + 1]) StateLeaves(c, a, index, l.next, ShowsOf(c, a, at, l, l.next, -1), l.nextTime, l.nextLast, l.nextFresh, p);
+    if (l.state != l.next && !led[at * 2]) StateLeaves(c, a, index, l.state, ShowsOf(c, a, at, l, l.state, -1), l.time, l.last, l.pacer, l.fresh, p);
+    if (l.next >= 0 && !led[at * 2 + 1]) StateLeaves(c, a, index, l.next, ShowsOf(c, a, at, l, l.next, -1), l.nextTime, l.nextLast, l.nextPacer, l.nextFresh, p);
     Fire(a, index, p, part);
 }
 
@@ -2003,7 +2091,7 @@ void Step(mut Animated a, float dt)
         {
             if (!fires || span.layer != SourceLayer(c, i)) continue;
             Silence(p);
-            StateLeaves(c, a, i, span.state, 1, span.boundary, span.last, span.fresh, p);
+            StateLeaves(c, a, i, span.state, 1, span.boundary, span.last, span.pacer, span.fresh, p);
             Fire(a, i, p, part);
             break;
         }
@@ -2019,7 +2107,7 @@ void Step(mut Animated a, float dt)
         if (play.nextFresh && play.next >= 0 && play.elapsed == 0 && !(led.count > 0 && led[SourceLayer(c, i) * 2 + 1]))
         {
             Silence(p);
-            StateLeaves(c, a, i, play.next, 1, play.nextLast, play.nextLast, true, p);
+            StateLeaves(c, a, i, play.next, 1, play.nextLast, play.nextLast, play.nextPacer, true, p);
             Fire(a, i, p, part);
         }
     }
@@ -3063,7 +3151,7 @@ StateInfo Info(Animated a, int layer, bool next)
         fullPathHash = s.pathHash,
         shortNameHash = s.hash,
         tagHash = s.tagHash,
-        normalizedTime = next ? l.nextTime : l.time,
+        normalizedTime = next ? Through(c, l.nextTime, l.nextPacer) : Through(c, l.time, l.pacer),
         length = StateLength(c, a, source, state),
         speed = s.speed,
         speedMultiplier = s.speedParameter >= 0 ? a.values[s.speedParameter] : 1,
@@ -3169,11 +3257,16 @@ void Play(mut Animated a, int state, int layer, float normalizedTime)
     mut var played = Entered(c, a, state, 0);
     if (c.states[state].timeParameter < 0)
     {
-        if (normalizedTime == normalizedTime) played.time = normalizedTime;
+        if (normalizedTime == normalizedTime)
+        {
+            played.time = normalizedTime;
+            played.pacer = -1;
+        }
         else if (l.state == state)
         {
             played.time = l.time;
             played.timeError = l.timeError;
+            played.pacer = l.pacer;
         }
         played.last = played.time;
     }
@@ -3212,6 +3305,7 @@ void CrossFade(mut Animated a, int state, float duration, bool fixedTime, int la
     l.nextTime = entered.time;
     l.nextError = 0;
     l.nextLast = entered.time;
+    l.nextPacer = entered.pacer;
     l.nextFresh = true;
     l.transition = -1;
     l.fromAny = false;

@@ -1,6 +1,7 @@
 // From Assets/Sub/Guard.prefab, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.Prefabs.Sub;
 
+[Numbered("UnityEngine.Source", 6, "a0000000000000000000000000000005", "Assets/Sub/Guard.prefab", "8635931586576608697", "")]
 prefab Guard
 {
     UnityEngine.Source { asset = 6, node = 0 };

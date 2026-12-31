@@ -37,6 +37,16 @@ namespace
 		return Windows;
 	}
 
+	ADrifter* Drifter(UWorld* World)
+	{
+		if (!World)
+		{
+			return nullptr;
+		}
+		const TActorIterator<ADrifter> Found(World);
+		return Found ? *Found : nullptr;
+	}
+
 	void Do(const FJsonObject& Order, UPurrMatch* Match)
 	{
 		const FString What = Order.GetStringField(TEXT("do"));
@@ -58,6 +68,14 @@ namespace
 					break;
 				}
 			}
+		}
+		else if (ADrifter* One = What == TEXT("ticks") ? Drifter(GEditor->PlayWorld) : nullptr) // Changed as Details does
+		{
+			FProperty* Property = ADrifter::StaticClass()->FindPropertyByName(GET_MEMBER_NAME_CHECKED(ADrifter, Ticks));
+			One->PreEditChange(Property);
+			One->Ticks = Order.GetIntegerField(TEXT("ticks"));
+			FPropertyChangedEvent Event(Property, EPropertyChangeType::ValueSet);
+			One->PostEditChangeProperty(Event);
 		}
 		else if (Match && What == TEXT("open"))
 		{
@@ -121,14 +139,7 @@ bool FPurrPuppet::Update()
 		return false;
 	}
 	Its->Said = FPlatformTime::Seconds();
-	const ADrifter* One = nullptr;
-	if (World)
-	{
-		for (TActorIterator<ADrifter> Actor(World); Actor; ++Actor)
-		{
-			One = *Actor;
-		}
-	}
+	const ADrifter* One = Drifter(World);
 	const TSharedRef<FJsonObject> Now = MakeShared<FJsonObject>();
 	Now->SetBoolField(TEXT("playing"), Match != nullptr);
 	Now->SetNumberField(TEXT("tick"), Match ? Match->GetTick() : 0);
@@ -137,6 +148,7 @@ bool FPurrPuppet::Update()
 	Now->SetNumberField(TEXT("rule"), One ? One->Rule : 0);
 	Now->SetNumberField(TEXT("pace"), One ? One->Pace : 0);
 	Now->SetStringField(TEXT("room"), Match ? Match->GetRoom() : FString());
+	Now->SetStringField(TEXT("fixed"), Match ? Match->WhyFixed() : FString());
 	Now->SetNumberField(TEXT("ticks"), One ? One->Ticks : 0);
 	Now->SetBoolField(TEXT("asks"), Says.Contains(TEXT("Run their edits on this machine?")));
 	Now->SetStringField(TEXT("notes"), FString::Join(Its->Notes, TEXT("\n")));

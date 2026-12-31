@@ -89,18 +89,26 @@ namespace PurrNet.Cheetah
         public int layerCount => Shown(out var a) ? a.LayerCount : 0;
         public int parameterCount => Shown(out var a) ? a.ParameterCount : 0;
 
-        // This tick's root motion, as the match moved it: in the world, as Unity's
-        public Vector3 deltaPosition => Shown(out var a) ? transform.TransformVector(a.RootPosition) : default;
-        public Quaternion deltaRotation
+        // This tick's root motion, as the match moved it. Unity's is in the world, by the turns and by the scales of the object
+        // and of all above it, each multiplied by itself (the Animator package's RootApart)
+        public Vector3 deltaPosition
         {
             get
             {
-                if (!Shown(out var a)) return Quaternion.identity;
-                // In world space, as deltaPosition is: the root's turn seen from the world, world * turn * inverse(world)
-                var world = transform.rotation;
-                return world * a.RootRotation * Quaternion.Inverse(world);
+                if (!Shown(out var a)) return default;
+                var moved = a.RootPosition;
+                var turn = Quaternion.identity;
+                for (var t = transform; t != null; t = t.parent)
+                {
+                    moved = Vector3.Scale(t.localScale, moved);
+                    turn = t.localRotation * turn;
+                }
+                return turn * moved;
             }
         }
+
+        // ...and Unity's turn is in the object's own axes: transform.rotation *= anim.deltaRotation
+        public Quaternion deltaRotation => Shown(out var a) ? a.RootRotation : Quaternion.identity;
 
         public static int StringToHash(string name) => Animator.StringToHash(name);
 

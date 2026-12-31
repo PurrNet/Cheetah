@@ -4,7 +4,7 @@
 // gone. A renderer's binding (@purrnet/three) extends this with what only it knows: how its models are put in each
 // other, moved and resized.
 
-import { boundClasses, boundEntities, simulatedInfo, entityInfo, type DefinedEntity, type DefinedEntityInfo, type EntityDefinition, type EntityInstance, type Simulated } from "./authoring.js";
+import { boundClasses, boundEntities, simulatedInfo, entityInfo, type DefinedEntity, type DefinedEntityInfo, type EntityDefinition, type EntityInstance, type SharedComponent, type Simulated } from "./authoring.js";
 import { described, PurrError } from "./errors.js";
 import { Instances, type ModelInstances, type Places } from "./instances.js";
 import type { FramePacket, PacketEntity } from "./packet.js";
@@ -43,8 +43,8 @@ interface Factory<Model> {
     /** Makes an entity's model, or null for a kind that `instances` draws. */
     create: ((entity: Entity) => Model) | null;
     instances: Instances<Model> | null;
-    /** The simulated class it was given, whose objects it's handed. */
-    simulated: (abstract new () => Simulated) | null;
+    /** The simulated class or .purr component it was given, whose objects it's handed. */
+    simulated: (abstract new (...args: never[]) => Simulated) | null;
     /** The defined entity bundle it was given, whose live entity objects it's handed. */
     defined: DefinedEntityInfo | null;
     /** The packet's TypeRows.version of `type` that `shown` was made from. */
@@ -75,8 +75,8 @@ export interface ModelPartsHost<Model> {
     isModel(object: Model): boolean;
 }
 
-/** What `models` and `instances` are given: a component of the game's, a simulated class or a `defineEntity`. */
-export type Shows = Component | (abstract new () => Simulated) | DefinedEntity;
+/** What `models` and `instances` are given: a component of the game's, a simulated class, a .purr component or a `defineEntity`. */
+export type Shows = Component | (abstract new (...args: never[]) => Simulated | SharedComponent) | DefinedEntity;
 
 /** Runs the game and shows its entities with models of the renderer's `Model` type. */
 export abstract class ModelSimulation<Model extends object> extends Simulation {
@@ -237,7 +237,7 @@ export abstract class ModelSimulation<Model extends object> extends Simulation {
      * two calls, the first one wins.
      */
     models<D extends EntityDefinition>(def: DefinedEntity<D>, create: (entity: EntityInstance<D>) => Model): void;
-    models<T extends Simulated>(type: abstract new () => T, create: (object: T) => Model): void;
+    models<T extends Simulated>(type: abstract new (...args: never[]) => T, create: (object: T) => Model): void;
     models<V>(component: Component<V>, create: (entity: Entity) => Model): void;
     models(given: Shows, create: (entity: never) => Model): void {
         const kind = this.kindOf(given, "models");
@@ -287,7 +287,7 @@ export abstract class ModelSimulation<Model extends object> extends Simulation {
                 : was === asking ? `instances was called twice for ${name}. The first call draws its entities.`
                 : `${asking}(${name}, ...): ${was}(${name}, ...) shows its entities already. Keep the one of the two you want.`);
         }
-        return { type, name, simulated: info ? given as abstract new () => Simulated : null, defined };
+        return { type, name, simulated: info ? given as abstract new (...args: never[]) => Simulated : null, defined };
     }
 
     /** Refuses a class with a `@view` method that takes the model: an instance has none of its own to give it. */

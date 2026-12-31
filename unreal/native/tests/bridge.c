@@ -16,9 +16,11 @@
 static int logged, problems;
 static char typed[64]; // The last of the game's "typed ..." lines
 
-static void said(void *user, const purr_unreal_weight weight, const char *text, const uint32_t size)
+static void said(void *user, const purr_unreal_weight weight, const char *text, const uint32_t size, const char *file, const uint32_t line)
 {
     (void)user;
+    (void)file;
+    (void)line;
     if (weight == PURR_UNREAL_LINE && size == 15 && memcmp(text, "the cart is off", 15) == 0) logged++;
     if (weight == PURR_UNREAL_LINE && size > 6 && size < sizeof typed && memcmp(text, "typed ", 6) == 0) {
         memcpy(typed, text, size);
@@ -65,6 +67,16 @@ static bool counted(const purr_unreal_api *purr, purr_unreal_match *m, purr_unre
         purr->status(m, s);
     }
     return s->sent_rate && s->received_rate;
+}
+
+// Whether the status says the room's region, which it can know a moment after the room's code
+static bool in_region(const purr_unreal_api *purr, purr_unreal_match *m, const char *region, purr_unreal_status *s)
+{
+    for (int i = 0; i < 1000 && strcmp(s->region, region) != 0; i++) {
+        wait_frame(purr, m, NULL);
+        purr->status(m, s);
+    }
+    return strcmp(s->region, region) == 0;
 }
 
 // `bridge <purr_unreal> <game folder> join <code> <project key>`: the second machine of a match Unreal hosts
@@ -195,7 +207,7 @@ static int rooms(const purr_unreal_api *purr, char **argv)
         for (int i = 0; i < 30; i++) wait_frame(purr, m, NULL);
         purr->status(m, &s);
         check(!s.state && !s.start_held && !s.verified_tick, "and is in no match while nothing starts one");
-        check(purr->request(m, PURR_UNREAL_START, NULL, 0) && in_room(purr, m, 0, 1, &s) && s.server, "it plays alone at first");
+        check(purr->request(m, PURR_UNREAL_START, NULL, 0) && in_room(purr, m, 0, 1, &s) && s.server && !s.region[0], "it plays alone at first");
         const uint32_t left = s.disconnects;
         for (int go = 0; go < 2; go++) {
             check(purr->request(m, PURR_UNREAL_OPEN, NULL, 0), "a room can be asked for");
@@ -214,6 +226,7 @@ static int rooms(const purr_unreal_api *purr, char **argv)
     }
     check(in_room(purr, m, 2, opens ? 1 : 2, &s) && s.room[0] && !s.server, "it's in the room, whose match no player runs");
     if (meets) check(strcmp(s.room, argv[4]) == 0, "which has that code");
+    check(in_region(purr, m, "france", &s), "and says its region");
     printf("room %s\n", s.room);
     fflush(stdout);
     if (opens) check(in_room(purr, m, 2, 2, &s), "another machine comes in");
@@ -408,9 +421,9 @@ static int cart_ticks(const purr_unreal_api *purr, purr_unreal_match *m)
 
 static char first[2048]; // The first problem said
 
-static void keep_first(void *user, const purr_unreal_weight weight, const char *text, const uint32_t size)
+static void keep_first(void *user, const purr_unreal_weight weight, const char *text, const uint32_t size, const char *file, const uint32_t line)
 {
-    said(user, weight, text, size);
+    said(user, weight, text, size, file, line);
     if (weight == PURR_UNREAL_ERROR && !first[0]) snprintf(first, sizeof first, "%.*s", (int)size, text);
 }
 

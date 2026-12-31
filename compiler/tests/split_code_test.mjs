@@ -146,7 +146,7 @@ float Height(float x, float scale) { return x * scale + 1.0; }
             assert.doesNotMatch(text, /\bpurr_split_purr_list0_fl(?:get|set|at|slot)\b/,
                 `${name} must not export or rename flat accessors`);
             // Match arguments at a call site. A prototype or definition alone is not a use.
-            const callsGet = /\bpurr_list0_flget\(\w+_f,/.test(text);
+            const callsGet = /\bpurr_list0_flget\(\w+_[fm],/.test(text);
             const callsSet = /\bpurr_list0_flset\(\w+_m,/.test(text);
             const definesGet = /PURR_INLINE_HELPER\s+float\s+purr_list0_flget\(/.test(text);
             const definesSet = /PURR_INLINE_HELPER\s+void\s+purr_list0_flset\(/.test(text);

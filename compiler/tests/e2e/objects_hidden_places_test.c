@@ -26,10 +26,11 @@ static int set_makes(purr_world *w, const int makes)
 
 typedef struct sent { purr_writer plan, now, was; uint32_t changed; } sent;
 
-static sent changes(const purr_world *w, const purr_world *before, const int p)
+// `rows`: what their machine says it has (purr_game.client_rows)
+static sent changes(const purr_world *w, const purr_world *before, const int p, const uint64_t rows)
 {
     sent s = {.plan = {.grows = true}, .now = {.grows = true}, .was = {.grows = true}};
-    PURR_CHECK(purr_game_api.client_changes(w, before, w, player(p), NULL, NULL, &s.plan, &s.now, &s.was, &s.changed, NULL));
+    PURR_CHECK(purr_game_api.client_changes(w, before, w, player(p), rows, NULL, NULL, &s.plan, &s.now, &s.was, &s.changed, NULL));
     return s;
 }
 
@@ -74,7 +75,8 @@ PURR_TEST(nothing_tells)
             free(bytes);
             free(bytes_many);
             for (int back = 1; back <= BACK && back < t; back++) {
-                sent a = changes(&few, &few_was[(t - back + 1) % BACK], p), b = changes(&many, &many_was[(t - back + 1) % BACK], p);
+                const uint64_t rows = purr_game_api.client_rows(&own[p]);
+                sent a = changes(&few, &few_was[(t - back + 1) % BACK], p, rows), b = changes(&many, &many_was[(t - back + 1) % BACK], p, rows);
                 PURR_CHECK(same_bytes(&a.plan, &b.plan) && same_bytes(&a.now, &b.now) && same_bytes(&a.was, &b.was) && a.changed == b.changed);
                 sent_free(&a);
                 sent_free(&b);

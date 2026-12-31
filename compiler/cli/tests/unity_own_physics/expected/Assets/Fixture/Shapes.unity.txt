@@ -1,6 +1,10 @@
 // From Assets/Fixture/Shapes.unity, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.SceneContents.Fixture;
 
+[Numbered("UnityEngine.Source", 6, "10f7ed72dbf771d40b4807fef3270b58", "Assets/Fixture/Shapes.unity", "", "", "459719874", "L", "1285850064", "Arm", "1823140411", "Arm/Elbow/Hand", "1397844416", "Roller", "1592666456", "Rail",
+    "2056996529", "Egg", "1404668528", "Log", "1434126636", "Squashed/Slanted", "161744363", "Weighted", "1873624382", "Spun",
+    "102177125", "IceBox", "642290422", "GlueBox", "112990826", "EvenBox", "694687614", "FeltBox", "7009724535918110711", "Lifted",
+    "7009724537821684554", "Barbell", "7009724537367835655", "Halved")]
 prefab Shapes
 {
     UnityEngine.Source { asset = 6, node = 0 };

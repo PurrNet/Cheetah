@@ -161,8 +161,8 @@ message. A second attempt to add the same body can return null.
 Cheetah > Make Bodies Simulated (the objects selected and everything under them), or on the `Rigidbody2D` or the
 joint itself in the Inspector, Make Simulated (PurrRigidbody2D), (PurrHingeJoint2D) and so on (that object alone).
 Each `Rigidbody2D` and 2D joint of Unity's becomes the package's of its name with its values, and so does what a joint
-holds them to; Undo brings them back. What it leaves, and the editor script's form, are [the 3D
-page's](physics.md).
+holds them to; Undo brings them back. What it leaves, what a prefab's variants keep, and the editor script's form, are
+[the 3D page's](physics.md).
 
 **A `Rigidbody2D` of Unity's own is Unity's physics'.** Its object and everything under it stay Unity's: the match
 has no body for it and none of those colliders, and Unity's 2D physics moves it as in any Unity project. Use it for
@@ -192,17 +192,18 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | **Constraints**: Freeze Rotation | The body doesn't turn |
 | **Use Auto Mass** on, and each collider's **Density** | The same densities: the body weighs what Unity weighs it, and turns as its colliders make it |
 | **Mass** (Use Auto Mass off) | The same mass, spread over the colliders by their densities as Unity spreads it, so the body turns as in Unity |
-| `BoxCollider2D` | A box, with its **Offset** and **Size**, sized by the object's scale; turned against its body, or with an **Edge Radius**, a four-cornered polygon, rounded by the radius. With **Auto Tiling** on, as large as its Sliced or Tiled sprite is drawn |
+| `BoxCollider2D` | A box, with its **Offset** and **Size**, sized by the object's scale; turned against its body, or with an **Edge Radius**, a four-cornered polygon, rounded by the radius. With **Auto Tiling** on, as large as its Sliced or Tiled sprite is drawn in the Inspector: one whose **Size** a plain script changes later is drawn larger, and the box stays |
 | `CircleCollider2D` | A circle, its **Radius** by the larger of the object's x and y scale |
 | `CapsuleCollider2D` (Vertical or Horizontal) | A capsule, its **Size** by the object's scale; one no longer than it's wide is a circle, as in Unity |
 | `PolygonCollider2D` | Its paths, with its **Offset** and the object's scale and turn, cut into convex pieces of up to eight corners, as Unity cuts them: a path inside another is a hole, a path inside a hole an island. Each piece is one more part of the body |
 | `EdgeCollider2D` | A segment from each point to the next, solid from both sides, as Unity's; with an **Edge Radius**, a capsule of that radius on each. It weighs nothing, as in Unity: a body of edges alone falls by its **Mass** |
 | A **Physics Material 2D**, the collider's, or else its `PurrRigidbody2D`'s | Its **Friction** and **Bounciness**. Two colliders mix as Unity's defaults have them: friction as **Mean** (the square root of the two multiplied), bounciness as **Maximum** (the larger) |
 | Several colliders of one kind on an object | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
+| A collider of several shapes: a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a tilemap's, a composite | One collider to your code, as in Unity: a query gives it once, at the nearest of its shapes, `hit.collider` is the same whichever of them it met, and what slides along it or falls through it hears one Enter and one Exit |
 | **Is Trigger** | A sensor: bodies pass through it. Beside a solid collider it weighs nothing, as in Unity |
-| A collider on a child of a `PurrRigidbody2D`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody2D` of its own: one that has one is a body by itself, which its parent doesn't carry |
+| A collider on a child of a `PurrRigidbody2D`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody2D` of its own: one that has one is a body by itself (below) |
 | A collider with no `PurrRigidbody2D` on or above it | Scenery: a static body. Where your code moves or turns its object or one above it (`transform.position += ...`, `transform.rotation = ...`), the body goes where the Transform is at each step, as Unity moves the collider: what rests on it is woken, pushed up or left to fall after it, and isn't carried along, as in Unity. A static `PurrRigidbody2D` goes where its Transform goes too, and where your code sets its `position` or `rotation`, its Transform goes there |
-| A `TilemapCollider2D` or `CompositeCollider2D`, in a scene or a prefab | Its shapes, exported by the editor as it builds the game. Tiles your code changes in a match don't change them |
+| A `TilemapCollider2D` or `CompositeCollider2D`, in a scene or a prefab | Its shapes, exported by the editor as it builds the game. Where simulated code changes the tiles, its colliders follow ([Tilemaps](tilemaps.md)) |
 | A `CompositeCollider2D` on a body that moves | One body of its merged shapes: give the object a `PurrRigidbody2D` (Make Simulated does). Unity's `Rigidbody2D` stays beside it, because the composite requires one, and the match doesn't use it |
 | **Fixed Timestep** (Project Settings > Time) | Nothing: it is only for Unity's own physics. The match steps at [its tick rate](settings.md#the-tick-rate) |
 | **Gravity** and **Bounce Threshold** (Project Settings > Physics 2D) | The same, set as the match starts |
@@ -212,7 +213,9 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 A collider with no material, of its own or its `PurrRigidbody2D`'s, has Unity's default: a friction of 0.4 and no
 bounce. A body moves in x and y and turns about z; its object's z stays where you put it. An inactive object and a
 disabled collider are left out, and a body that isn't **Simulated** is out of the physics until its code puts it in.
-An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, and everything under it, stays Unity's own.
+An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, and everything under it, stays Unity's own. An
+`Animator` or `Animation` of Unity's moves no collider in the match, and the build warns of one that would, as
+[in 3D](physics.md#what-purr-bakes).
 
 Colliders are as large as their objects are, as Unity's: `transform.localScale = ...` in simulated code, on an object
 or one above it, sizes them from the next step, as the match goes or on the lines right after an `Instantiate`; an
@@ -224,6 +227,13 @@ does a kinematic `PurrRigidbody2D` on one ([Animation the match depends on](anim
 A `transform.position` or `transform.rotation` written in simulated code on a `PurrRigidbody2D`'s object puts the body
 there at the next step, its speed kept, as Unity's does; in a tick that also sets `rb.position` or `rb.rotation`, those
 win.
+
+**A `PurrRigidbody2D` under another object goes along where code moves that object**, as in Unity, whatever its **Body
+Type**. After `car.transform.position = start` the car's wheels are at the start too from the next step, each at the speed
+it had. A turn or a scale of the object takes them along as well, and so does `SetParent(hand, false)`.
+
+Where physics moves the object (a speed, a force, `MovePosition`), the bodies under it stay behind. Hold them to it with a
+joint, or give the child colliders and no `PurrRigidbody2D`. In Unity, a kinematic one goes along there too.
 
 **Not carried yet, and said as a warning of the object when the game is built** (the rest of the game still builds
 and plays):
@@ -513,9 +523,12 @@ public class Croucher2D : SimulatedIdentity
 
 What it touches follows from the next step, at the object's scale. The body keeps its mass, unless it has **Use Auto
 Mass**. Unity's own collider follows it with the runner's **Physics Mirror** on. A box thinner than about
-1 cm meets nothing, and the `size` of one with **Auto Tiling** is the whole box's, not its one sprite's. Resize your
-object's own collider where you can: code that resizes one a field or a query names keeps every collider of the game
-ready for it, at a small cost each tick.
+1 cm meets nothing. Resize your object's own collider where you can: code that resizes one a field or a query names keeps
+every collider of the game ready for it, at a small cost each tick.
+
+A box with **Auto Tiling** is the whole sprite's in your code: its `size` isn't its one sprite's as in Unity, and a new
+`offset` moves it by just the change. Unity's own collider doesn't follow that, even with **Physics Mirror** on. Turn Auto
+Tiling off on a box your code resizes or moves.
 
 A `PolygonCollider2D`'s or an `EdgeCollider2D`'s points are the Inspector's (PCS0510): give the object two colliders and turn one off.
 
@@ -594,7 +607,7 @@ public class Hauler : SimulatedIdentity
 | In Godot | In the match |
 |---|---|
 | A script that extends `SimulatedRigidBody2D`, `SimulatedAnimatableBody2D`, `SimulatedCharacterBody2D`, `SimulatedArea2D` | A dynamic body, a kinematic one, a character (A character, below), a trigger |
-| `RigidBody2D`, `AnimatableBody2D`, `StaticBody2D` with no script; a frozen `RigidBody2D` | Dynamic, kinematic, static; static or kinematic by its **Freeze Mode**. One that moves is shown by its node |
+| `RigidBody2D`, `AnimatableBody2D`, `StaticBody2D`, `CharacterBody2D` with no script or a plain one; a frozen `RigidBody2D` | Dynamic, kinematic, static, a character nothing moves; static or kinematic by its **Freeze Mode**: moved by its place, a kinematic one goes there over the step and pushes what is in its way. One that moves is shown by its node |
 | `RectangleShape2D`, `CircleShape2D`, `CapsuleShape2D` | A box, a circle, a capsule |
 | `ConvexPolygonShape2D`, `CollisionPolygon2D` in Solids mode | A polygon: a concave outline cut into convex pieces, each over 8 points a fan of polygons |
 | `ConcavePolygonShape2D`, `SegmentShape2D`, `CollisionPolygon2D` in Segments mode | A segment each, the last back to the first for a polygon's outline |
@@ -605,14 +618,15 @@ public class Hauler : SimulatedIdentity
 | **Linear** and **Angular Damp**, Combine or Replace | The project's default (0.1 and 1) plus the body's, or the body's |
 | **Linear** and **Angular Velocity**, **Gravity Scale**, **Lock Rotation**, **Continuous CD**, **Can Sleep** off, **Sleeping** | What it starts at, the same scale, no turn, swept against every body, never sleeps, starts asleep |
 | A `PhysicsMaterial`'s **Friction** and **Bounce** (with none, a friction of 1) | The same, on each shape |
-| A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Tiles whose one polygon is the whole square are one surface, so nothing catches on the seams between tiles that lie flat; every other tile's polygons are their own, turned and flipped as the cell is |
+| A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Where the TileSet has several, it's still one body, and each tile's shapes have the layer and mask of theirs. Tiles whose one polygon is the whole square are one surface, so nothing catches on the seams between tiles that lie flat; every other tile's polygons are their own, turned and flipped as the cell is. Simulated code can change the tiles ([Tilemaps](tilemaps.md)) |
 | **One Way Collision**, on a shape or a tile's polygon | A one-way shape (One-way platforms, below) |
 | **Collision Layer** and **Collision Mask** | The same, met by Godot's rule, as in [3D](physics.md) |
 
 A rigid body's own code reads and sets `linear_velocity`, `angular_velocity`, `rotation` and its place, pushes it by
 `apply_central_impulse`, `apply_impulse(j, at)`, `apply_central_force`, `apply_force(f, at)`, `apply_torque` and
 `apply_torque_impulse` (a force lasts the tick's step, as Godot's), and sets its layers as in 3D. In C# they are
-`LinearVelocity`, `ApplyCentralImpulse` and the others. Another node's rigid body is pushed the same way.
+`LinearVelocity`, `ApplyCentralImpulse` and the others. Another node's rigid body is pushed the same way. `at` counts from
+the body's origin along the world's axes, and the push turns the body about its center of mass, as in Godot.
 Drive an animatable body by its position and rotation. Its motion during the physics step can push rigid bodies
 and carry them by friction. A crate can slip as the platform accelerates or reverses. Let friction move the crate
 instead of adding the platform's displacement to it each tick. The platform has no rigid body velocity or impulse members.
@@ -629,7 +643,8 @@ and an `Area2D`'s **Gravity** or **Damp Space Override**: keep what enters and l
 each from its tick. A `PinJoint2D`'s **Softness**: a pin is stiff in the match, so use a `DampedSpringJoint2D` for a soft one.
 A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does those, set its Gravity
 Scale to 0 and both its Damp Modes to Replace. A body an `AnimationPlayer` moves stays where the scene has it: move it from
-its own script's tick.
+its own script's tick. A plain script, its own or that of a node it's under, doesn't move it either: make that script
+simulated.
 :::
 
 :::godot-csharp
@@ -654,7 +669,9 @@ rounding `radius`), `SegmentCollider` (`a`, `b`), `ChainCollider` (`points`, `lo
 `Physics2D.TilemapCollider` is a level of square tiles: cell `(col, row)` is `solid[row * columns + col]`, with its
 lowest corner at `offset + (col, row) * tileSize`. The build merges the solid cells into a few shapes, however many there
 are. On a static or kinematic body their surface is one outline, so nothing catches on the seams between tiles that lie
-flat; a trigger's tiles, and a dynamic body's, are boxes side by side.
+flat; a trigger's tiles, and a dynamic body's, are boxes side by side. All of them are one collider to your code: a query
+gives the tilemap once, and a touch of it starts at its first tile and ends as the last lets go. Simulated code can change
+its tiles ([Tilemaps](tilemaps.md)).
 :::
 
 ## One-way platforms
@@ -734,7 +751,8 @@ read: the match's physics holds a touch off in its own way.
 Each of the package's 2D joints (Add Component > PurrNet Cheetah > Purr Hinge Joint 2D and the others; adding one
 adds a `PurrRigidbody2D`) joins its object's body to its **Connected Rigid Body**, another object's `PurrRigidbody2D`,
 or, with none, to the world at its **Connected Anchor**, as Unity's 2D physics does: the same Box2D joints, between
-the same two bodies, turning and sliding the same way round. A joint that is turned off joins nothing, as in Unity.
+the same two bodies, turning and sliding the same way round. A joint that is turned off joins nothing until your code
+sets its `enabled`, as in Unity.
 **Enable Collision** lets the two bodies meet; **Auto Configure Connected Anchor** and **Auto Configure Distance** are
 worked out from where the scene has the objects, as Unity works them out when the game starts. A joint you add in the
 Inspector has Auto Configure Connected Anchor on, where Unity's is added with it off. Unity's own 2D joints hold bodies
@@ -933,10 +951,15 @@ collider it hit). A `Collider2D` a query gives is its object: `hit.collider.tran
 `hit.collider.GetComponent<Enemy>()` and `found == null` work as in Unity. An array a query gives has its `Length`,
 its elements and `foreach`. A query with no layer mask asks Unity's default, every layer but Ignore Raycast.
 
-Triggers are met by every query, and a ray or a cast that starts in a collider meets it there, at a `distance` of 0,
-its `normal` against the way it goes and a ray's `point` where it starts: Unity's with **Queries Hit Triggers** and
-**Queries Start In Colliders** on, their defaults. A project that turned either off is told so when the game is built,
-where its simulated code asks.
+Triggers are met by every query, and a ray or a cast that starts in a collider meets it there, at a `distance` of 0: a
+ray's `normal` is against the way it goes and its `point` where it starts, a cast's `normal` is the way out of the
+collider. That is Unity's with **Queries Hit Triggers** and **Queries Start In Colliders** on, their defaults. A project
+that turned either off is told so when the game is built, where its simulated code asks.
+
+A cast from where a body rests doesn't meet the floor under it, as in Unity: `rb.Cast(Vector2.right, hits, 5)` meets the
+wall ahead, over a floor made of many colliders too, and `rb.Cast(Vector2.down, hits, 0.1f)` meets the floor. So does a
+`Physics2D.BoxCast` of the body's own size from where the body is. A box from anywhere else meets what it touches where it
+starts.
 
 **Refused, PCS0533, each with what to write:**
 
@@ -1132,7 +1155,8 @@ in C#) say what a `SimulatedRigidBody2D` or `SimulatedCharacterBody2D` would mee
 
 :::web
 `Physics2D.raycast`, `raycastAll`, `cast`, `castAll`, `overlap` and `inside` are 3D's, with `Vec2`s; a cast's options
-add its `angle` and `skin`, and an overlap's its `angle`. `Physics2D.overlapPoint(at)` gives every entity whose body
+add its `angle` and `skin`, and an overlap's its `angle`. `raycastAll` and `castAll` give each collider once, where it's
+met first, a `ChainCollider` or a `TilemapCollider` too. `Physics2D.overlapPoint(at)` gives every entity whose body
 holds the point. `Physics2D.sweep(body, way)` and `sweepAll` say what a body would meet going along `way`
 ([What a body would meet](physics.md#what-a-body-would-meet)); their options are 3D's, with an `angle` for the rotation.
 :::
@@ -1333,7 +1357,9 @@ runs on this machine as its simulation sees the touch, changes nothing of the ma
 
 As in Unity, a collision message goes to both bodies' objects and a trigger message to the trigger's and to the
 object of what came in; each is sent once for each pair of colliders, so a body of two colliders on the floor hears
-`OnCollisionEnter2D` twice.
+`OnCollisionEnter2D` twice. A collider of several shapes (a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of
+several segments, a tilemap's, a composite) is one collider: Enter comes as the first of its shapes is touched and Exit
+as the last lets go, one Stay a step between them, and a `Collision2D` has the contacts of them all.
 
 A script on a child of a `PurrRigidbody2D`'s object that has a collider of the body's (feet, a hitbox) hears that
 collider's messages too, collisions and triggers, as in Unity: its `collision.otherCollider` is that collider, and
@@ -1388,22 +1414,26 @@ are null where this machine shows none or can't say which collider.
 :::
 
 :::godot
-A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)` by `#@on(body_entered)` and
-`#@on(body_exited)`, as in 3D. An `Area2D` with no script is in the match only where a simulated field is set to it; a simulated one's
-**Monitoring** and **Monitorable** are off in Godot, which the match does the work of.
+A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)` by `#@on(body_entered)`
+and `#@on(body_exited)`, as in 3D: once for each other body, however many shapes the two have. An `Area2D` with no
+script is in the match only where a simulated field is set to it; a simulated one's **Monitoring** and **Monitorable**
+are off in Godot, which the match does the work of.
 :::
 
 :::godot-csharp
 A body or an area hears `[On<Events.Touched2D>]` and `[On<Events.Parted2D>]`: `t.Other` is the node it touched (a
-`Node2D`), `t.Trigger` whether an area's. `[On<Events.Hit2D>]` is for two bodies that meet faster than 100 pixels a
-second, as in 3D: `h.Other`, `h.Point`, `h.Speed`, and `h.Normal`, which in 2D is the way from this body to the other.
-An `Area2D` with no script is in the match only where a simulated field is set to it; a simulated one's **Monitoring**
-and **Monitorable** are off in Godot, which the match does the work of.
+`Node2D`), `t.Trigger` whether an area's. Each comes once for each other node, however many shapes the two have, as in
+3D. `[On<Events.Hit2D>]` is for two bodies that meet faster than 100 pixels a second, as in 3D: `h.Other`, `h.Point`,
+`h.Speed`, and `h.Normal`, which in 2D is the way from this body to the other. An `Area2D` with no script is in the
+match only where a simulated field is set to it; a simulated one's **Monitoring** and **Monitorable** are off in Godot,
+which the match does the work of.
 :::
 
 :::web
 `@on(Physics2D.Touched)` and `@on(Physics2D.Parted)` give `other`, `part`, `otherPart` and `trigger`, and
-`@on(Physics2D.Hit)` gives `other`, `part`, `otherPart`, `point`, `normal` and `speed`, as in 3D.
+`@on(Physics2D.Hit)` gives `other`, `part`, `otherPart`, `point`, `normal` and `speed`, as in 3D. They come once for
+each pair of colliders. A `ChainCollider` or a `TilemapCollider` is one collider, whichever of its segments or tiles is
+touched.
 :::
 
 :::godot godot-csharp
@@ -1668,7 +1698,8 @@ them, as in 3D ([What Unity sees of the simulation's objects](physics.md#what-un
 An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, on it or above it, has none of its colliders
 touched. Under Off, colliders turned off stay off when the game ends, and scenery your simulated code turns off
 stays on for Unity. With the mirror on, a collider your simulated code turns off, makes a trigger, resizes or moves by
-its `offset` is so for Unity too, so a plain query finds what the simulation's does; a simulated body's colliders are static colliders to Unity, so a `Rigidbody2D` of Unity's own
+its `offset` is so for Unity too, so a plain query finds what the simulation's does (a box with Auto Tiling keeps its
+size and offset); a simulated body's colliders are static colliders to Unity, so a `Rigidbody2D` of Unity's own
 resting on one isn't woken or carried along as it moves; and a plain `Physics2D.Raycast` meets the collider of a body
 that isn't `simulated`, where the simulation's queries don't.
 
@@ -1692,8 +1723,9 @@ added by code to a child collider's object.
 
 - **100 pixels are a meter** to the match's physics, whose slop (half a pixel), speeds at rest and greatest speed are
   a meter's. A Godot 2D game's bodies are tens of pixels, which suits it.
-- **A character keeps a pixel** from what it stands on and walks into, where Godot's keeps its **Safe Margin** (0.08);
-  a character that starts in something, or touching it, first goes the shortest way out, half of it a tick (in the Floating motion mode, back the way it came).
+- **A character with a box shape keeps a pixel** from what it stands on and walks into, and a round one touches it, where
+  Godot's keep their **Safe Margin** (0.08); a character that starts in something first goes the shortest way out, half
+  of it a tick.
   Movement meets the character's own collision mask, as code changes it too.
 - **Moving a lift by writing its position** places it at the next position each tick. Rigid cargo can slip
   through a thin lift if the lift moves farther each tick than the solver can push the cargo out. Try a
@@ -1701,11 +1733,12 @@ added by code to a child collider's object.
   the lift's path between position writes. Test the load separately from a character riding the lift.
 - **Friction and bounce mix another way**: friction as the square root of the two multiplied (Godot's takes the
   lesser), bounce as the greater (Godot's adds them, up to 1).
-- **Damping** slows a body by `v / (1 + c dt)` where Godot's slows it by `v (1 - c dt)`, and the physics takes four
-  steps a tick.
+- **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 pixels less far, whatever its Linear Damp.
 - **A body's center of mass is where its shapes are**, as Godot's Auto.
 - **A `TileMapLayer`'s tiles are one surface only where a tile's one polygon is its whole square**, in a square TileSet;
-  slopes and isometric and hexagonal sets' tiles are each their own. Whole-square one-way tiles are merged along a row.
+  slopes and isometric and hexagonal sets' tiles are each their own. In a game whose simulated code
+  uses a layer, all that touch are one ([Tilemaps](tilemaps.md)). Whole-square one-way tiles are merged along a row.
 - **A 2D node's `hidden` signal** is sent as the entity goes, as the 3D bases' is; Godot also sends it as the node is
   hidden.
 - **The runner freezes each `RigidBody2D` it shows** and sets each node's place from its body.

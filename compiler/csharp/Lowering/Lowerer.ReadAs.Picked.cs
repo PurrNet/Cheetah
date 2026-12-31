@@ -36,12 +36,13 @@ namespace PurrNet.Cheetah.CSharp
         static SentMessages DataPass(Reading reading, Func<SyntaxNode, bool> candidate, Action<Lowerer, MethodDeclarationSyntax, Action<Rewrite>> plan, bool data = true, bool changed = true, bool either = false, Action<Lowerer, PropertyDeclarationSyntax, Action<Rewrite>> properties = null)
         {
             var (compilation, cancel) = (reading.Compilation, reading.Cancel);
-            // (`data` false: what holds of a dictionary of lists too, and of a list of lists. `either`: and of any game with data classes)
+            // (`data` false: what holds of a dictionary of lists too, of a list of lists, and of structs that have one. `either`: and of any game with data classes)
             static bool nested(TypeSyntax of) => of is GenericNameSyntax || of is ArrayTypeSyntax;
             var planner = reading.Planner();
             if (!data && !(either && planner.AnyData()) && !compilation.SyntaxTrees.Any(tree => !IsShownTree(tree) && (MayHave(tree, "Dictionary") || MayHave(tree, "List")) && tree.All<GenericNameSyntax>().Any(n => n.Identifier.ValueText == "Dictionary"
                     || n.Identifier.ValueText == "List" && nested(n.TypeArgumentList.Arguments.FirstOrDefault()) || n.Parent is ArrayTypeSyntax)
-                || !IsShownTree(tree) && tree.All<ArrayTypeSyntax>().Any(array => array.RankSpecifiers.Count > 1)))
+                || !IsShownTree(tree) && tree.All<ArrayTypeSyntax>().Any(array => array.RankSpecifiers.Count > 1)
+                || MayHave(tree, "struct") && tree.All<StructDeclarationSyntax>().Any(made => made.Members.OfType<FieldDeclarationSyntax>().Any(f => nested(f.Declaration.Type)))))
                 return null;
             var rewrites = new Dictionary<SyntaxTree, List<Rewrite>>();
             if (data && !planner.AnyData())

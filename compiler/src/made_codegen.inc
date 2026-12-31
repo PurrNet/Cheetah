@@ -130,6 +130,11 @@ static void gen_call_entity(gen *g, sb *o, const expr *e, const decl *through)
 // above them that has a row, whose own the call goes on with
 static void gen_made_above(gen *g, sb *o, const expr *e, const char *at)
 {
+    if (str_eq_c(e->name, "ParentTurn") || str_eq_c(e->name, "ParentFlips")) {
+        sb_printf(o, "%smade_turn(%s, %s, %s).%s", world_prefix(e->local_world), e->local_world ? "purr_l" : "purr_w",
+                  read_looks(g, e) ? "purr_bindings" : "NULL", at, str_eq_c(e->name, "ParentTurn") ? "rotation" : "flips");
+        return;
+    }
     const bool point = str_eq_c(e->name, "ParentPoint"), own = str_eq_c(e->name, "LocalToWorld");
     const char *p = world_prefix(e->local_world), *world = e->local_world ? "purr_l" : "purr_w";
     const char *m = made_up(g, "made_matrix"), *any = made_up(g, "made_any"), *up = made_up(g, "made_up");
@@ -150,6 +155,10 @@ static void gen_made_above(gen *g, sb *o, const expr *e, const char *at)
 // Where an entity is, or what is above it, by the Transforms the code has just added too
 static void gen_added_above(gen *g, sb *o, const expr *e, const char *at)
 {
+    if (str_eq_c(e->name, "ParentTurn") || str_eq_c(e->name, "ParentFlips")) {
+        gen_made_above(g, o, e, at); // The same walk sees both
+        return;
+    }
     const bool point = str_eq_c(e->name, "ParentPoint"), own = str_eq_c(e->name, "LocalToWorld");
     const char *m = made_up(g, "added_matrix"), *any = made_up(g, "added_any");
     sb_printf(o, "purr_float4x4 %s; const bool %s = %sadded_to_world(%s, %s, %s, %s, &%s); ", m, any, world_prefix(e->local_world),
@@ -606,8 +615,7 @@ static void gen_added_hierarchy(gen *g, const decl *transform, const int side)
                  "    }\n", p, w, parent.data, t, made ? " || " : "", made ? p : "", made ? "made_spawn(w, at)" : "", parent.data);
     sb_printf(o, "    if (purr_entity_is_null(last)) {\n"
                  "        if (!own) return %sparent_chain%s(w, %se, matrix);\n"
-                 "        purr_quaternion rotation;\n"
-                 "        return %stransform_chain%s(w, %se, matrix, &rotation);\n"
+                 "        return %stransform_chain%s(w, %se, matrix, NULL);\n"
                  "    }\n"
                  "    bool any = false;\n"
                  "    *matrix = purr_identity_f4x4();\n"
@@ -627,14 +635,50 @@ static void gen_added_hierarchy(gen *g, const decl *transform, const int side)
                  "    purr_float4x4 above;\n", transform->world_held ? load.data : "", t);
     if (made) {
         sb_printf(o, "    if (%smade_spawn(w, last)) {\n"
-                     "        purr_quaternion rotation;\n"
                      "        at = %smade_parent(w, last, true);\n"
-                     "        if (purr_entity_is_null(at) || !%stransform_chain%s(w, %sat, &above, &rotation)) return any;\n"
+                     "        if (purr_entity_is_null(at) || !%stransform_chain%s(w, %sat, &above, NULL)) return any;\n"
                      "    } else ", p, p, p, held ? "_held" : "", held ? "bindings, " : "");
     } else sb_put(o, "    ");
     sb_printf(o, "if (!%sparent_chain%s(w, %slast, &above)) return any;\n"
                  "    *matrix = any ? purr_mul_f4x4(above, *matrix) : above;\n"
                  "    return true;\n}\n\n", p, held ? "_held" : "", held ? "bindings, " : "");
+}
+
+// The turn of what is above an entity (world.ParentTurn, world.ParentFlips), by the Transforms the running code has added
+// or spawned too: from the entity up, each one's before what's under it
+static void gen_made_turn(gen *g, const decl *transform, const int side)
+{
+    sb *o = &g->c;
+    const char *p = world_prefix(side != 0), *w = world_type(side != 0), *t = type_cname(transform);
+    const bool made = transform->made_looked;
+    sb parent = {0};
+    if (made) sb_printf(&parent, "%smade_parent(w, at, true)", p);
+    else sb_printf(&parent, "%sparent_of(w, at)", p);
+    sb_printf(o, "PURR_HELPER purr_turn %smade_turn(const %s *w, const purr_component_binding *bindings, const purr_entity e)\n{\n"
+                 "    (void)bindings;\n"
+                 "    purr_turn turn = purr_turn_none();\n"
+                 "    bool any = false;\n"
+                 "    purr_entity last = e, at = e;\n"
+                 "    uint32_t left = purr_entity_slots_used(&w->entities) + (purr_made_now ? purr_made_now->queue->count : 0u) + 1u;\n"
+                 "    for (at = %s; left && !purr_entity_is_null(at); at = %s, left--) {\n"
+                 "        purr_entity seen = at;\n"
+                 "        %s row;\n"
+                 "        const %s *has = NULL;\n", p, w, parent.data, parent.data, t, t);
+    if (transform->added_looked) sb_printf(o, "        has = purr_added_%s(w, &seen);\n", t);
+    if (made) sb_printf(o, "        if (!has) has = purr_made_at_%s(w%s, seen);\n", t, *made_context(transform) ? ", bindings" : "");
+    sb_put(o, "        if (!has && !purr_entity_is_null(seen) && (");
+    if (transform->world_held) sb_printf(o, "purr_bound_load_%s(bindings, w, seen, &row) || ", t);
+    sb_printf(o, "purr_load_%s(w, seen, &row))) has = &row;\n"
+                 "        if (has) {\n"
+                 "            const purr_turn own = purr_turn_of(purr_normalize_q(has->localRotation), has->localScale);\n"
+                 "            turn = any ? purr_turn_under(own, turn) : own;\n"
+                 "            any = true;\n        }\n"
+                 "        last = at;\n    }\n", t);
+    if (side == 0 && g->prog->visibility_state) {
+        sb_put(o, "    purr_turn hidden;\n"
+                  "    if (purr_entity_alive(&w->entities, last) && purr_hierarchy_anchor(w, last, NULL, &hidden)) turn = any ? purr_turn_under(hidden, turn) : hidden;\n");
+    } else sb_put(o, "    (void)last;\n");
+    sb_put(o, "    return turn;\n}\n\n");
 }
 
 // What the World calls that can be of a just spawned entity are written with. After the commands (gen_command_recorders)
@@ -655,5 +699,6 @@ static void gen_made_helpers(gen *g)
         if (!prog->hierarchy[side] || !transform) continue;
         if (transform->made_looked) gen_made_hierarchy(g, transform, side);
         if (transform->added_looked) gen_added_hierarchy(g, transform, side);
+        if (prog->turns_asked[side] && (transform->made_looked || transform->added_looked)) gen_made_turn(g, transform, side);
     }
 }

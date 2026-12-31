@@ -9,7 +9,8 @@ what touched what. 2D games have [2D physics](physics2d.md).
 
 You make the bodies with Godot's nodes: extend a simulated body ([which one](scripts.md)), add `CollisionShape3D`
 children, and set the Inspector as usual. Plain `StaticBody3D` nodes of your main scene are in the match by
-themselves, and so are `RigidBody3D` and `AnimatableBody3D` nodes with no script. A wall, a platform or an area goes
+themselves, and so are `RigidBody3D`, `AnimatableBody3D` and `CharacterBody3D` nodes with no script. One with a plain
+script is too, and that script can't move it, which the build warns of. A wall, a platform or an area goes
 where [the node it's under](#a-body-under-a-node-that-moves) goes. Godot's own physics never moves a
 simulated body. The runner freezes rigid bodies and updates the nodes' transforms from the match.
 
@@ -101,7 +102,8 @@ PGC0002 in C#).
 and an `Area3D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves a `SimulatedArea3D` in a list, and push
 each from its tick. A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does
 those, set its Gravity Scale to 0 and both its Damp Modes to Replace. A body an `AnimationPlayer` moves stays where the scene
-has it: move it from its own script's tick.
+has it: move it from its own script's tick. A plain script, its own or that of a node it's under, doesn't move it either:
+make that script simulated.
 
 ### A body under a node that moves
 
@@ -500,7 +502,8 @@ public partial class Coin : SimulatedArea3D
 ```
 
 Use `[On<Events.Touched>]` and `[On<Events.Parted>]` for the start and end of a physics contact or
-area overlap. A solid contact requires at least one dynamic body. The other node, `t.Other`,
+area overlap. Each comes once for each other node, however many collision shapes the two have, as Godot's `body_entered`
+does. A solid contact requires at least one dynamic body. The other node, `t.Other`,
 can be a floor baked from a `StaticBody3D` with no script. In simulation, test for a simulated script
 such as `t.Other is Crate`. Use `t.Trigger` to distinguish an area contact from a solid one. A solid
 contact alone doesn't tell you whether the other body is static.
@@ -527,7 +530,7 @@ public partial class Skiff : SimulatedRigidBody3D
 }
 ```
 
-Both bodies hear a hit, on every tick they go on meeting that fast.
+Both bodies hear a hit, on every tick they go on meeting that fast: one for the two bodies, where their shapes met fastest.
 
 A `SimulatedCharacterBody3D` is kinematic. When it walks into a `StaticBody3D`, `MoveAndSlide()`
 can stop it just short of the wall. Even if their shapes touch, this pair sends no solid contact
@@ -727,6 +730,8 @@ shot (or set `Rewind = true` in its code). `Simulated.Rewind3D()` gives a space 
 
 - **Godot's own physics doesn't move a simulated body.** The runner freezes each `RigidBody3D` it shows and sets its
   place from the match, with the scale the scene gives it.
+- **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far, whatever its Linear Damp.
 - **A cylinder is a hull of 32 points**: its sides are flat between them.
 - **Only a static body has a concave shape or a height map**, as Box3D's are static only.
 - **A slider doesn't turn about its axis**, and a `Generic6DOFJoint3D` doesn't both move and turn on its free axes:

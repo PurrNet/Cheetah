@@ -44,6 +44,16 @@ bool shared_is_function(const decl *d)
     return d->kind == DECL_FUNCTION || d->kind == DECL_GENERIC;
 }
 
+bool shared_is_event(const decl *d)
+{
+    return d->kind == DECL_EVENT && !d->is_command;
+}
+
+bool shared_is_command(const decl *d)
+{
+    return d->kind == DECL_EVENT && d->is_command;
+}
+
 shared *shared_of(const shared_api *api, const decl *d)
 {
     for (int i = 0; i < api->all.count; i++)
@@ -92,13 +102,13 @@ static bool refuse_as(shared *s, const shared_no no)
 
 void shared_leave_out(shared *s, const char *called, const shared_no no)
 {
-    vec_push(s->without, ((shared_part){called, no}));
+    vec_push(s->without, ((shared_part){called, no, NULL}));
 }
 
 bool shared_has_field(const shared *s, const str name)
 {
     for (int i = 0; i < s->without.count; i++)
-        if (str_eq_c(name, s->without.items[i].called)) return false;
+        if (!s->without.items[i].of && str_eq_c(name, s->without.items[i].called)) return false;
     return true;
 }
 
@@ -122,9 +132,9 @@ const char *shared_said(const decl *d, const shared_no *no)
     return shared_format("%s: %s. %s", shared_whole_name(d), no->why, sentence(no->fix));
 }
 
-static void left(shared_lefts *out, const shared *s, const char *name, const shared_no *no)
+static void left(shared_lefts *out, const shared *s, const decl *of, const char *name, const shared_no *no)
 {
-    vec_push(*out, ((shared_left){name, shared_format("%s: %s", shared_whole_name(s->d), no->why), sentence(no->fix), s->d, no->at}));
+    vec_push(*out, ((shared_left){name, shared_format("%s: %s", shared_whole_name(of), no->why), sentence(no->fix), s->d, no->at}));
 }
 
 void shared_left_out(const shared_api *api, shared_lefts *out)
@@ -133,8 +143,16 @@ void shared_left_out(const shared_api *api, shared_lefts *out)
         const shared *s = &api->all.items[i];
         const char *space = str_to_cstr(s->d->unit->ns); // Also of one in a namespace the language can't have
         const char *name = *space ? shared_format("%s.%s", space, s->called) : s->called;
-        if (s->no.why) left(out, s, name, &s->no);
-        for (int k = 0; k < s->without.count && !s->no.why; k++) left(out, s, shared_format("%s.%s", name, s->without.items[k].called), &s->without.items[k].no);
+        if (s->on.count) continue; // Its components say so, as player.heal is what one writes
+        if (s->no.why) left(out, s, s->d, name, &s->no);
+        else if (api->to == SHARED_GDSCRIPT && s->space < 0 && shared_is_event(s->d)) { // (Its components' nodes have its signal)
+            const shared_no no = {"GDScript can hear one outside a namespace on a component's node alone, and not each of the match", "write `namespace Combat;` at the top of the file", s->d->at, false};
+            left(out, s, s->d, name, &no);
+        }
+        for (int k = 0; k < s->without.count && !s->no.why; k++) {
+            const shared_part *part = &s->without.items[k];
+            left(out, s, part->of ? part->of : s->d, shared_format("%s.%s", name, part->called), &part->no);
+        }
     }
 }
 
@@ -178,10 +196,10 @@ static const char *const cpp_plugin[] = {"AnimatorStateInfo", "AnimatorTransitio
     "MatchAuthenticator", "MatchChunk", "MatchEvent", "MatchInput", "MatchMesh", "MatchNavAgent", "MatchNavMesh", "MatchNavObstacle", "MatchPacket",
     "MatchResult", "MatchRewind", "MatchTask", "MoveCompleted", "Parted", "PlayerCamera", "PlayerID", "PurrActorTemplate", "PurrAnimatorComponent",
     "PurrAnimInstance", "PurrAnimInstanceProxy", "PurrAuthenticatorCommandlet", "PurrBodyComponent", "PurrCarComponent", "PurrCharacterMovement",
-    "PurrChunkViewerComponent", "PurrClassTemplate", "PurrComponentTemplate", "PurrEditorSettings", "PurrEntity", "PurrInputNodes", "PurrJoinMatch",
-    "PurrMatch", "PurrMatchNodes", "PurrOpenMatch", "PurrPacketHandler", "PurrPacketHandlers", "PurrPacketNodes", "PurrPathFollowing", "PurrPlayerSpawner",
+    "PurrChunkViewerComponent", "PurrClassTemplate", "PurrComponentTemplate", "PurrEditorSettings", "PurrEntity", "PurrInputNodes", "PurrJoinMatch", "PurrLeg",
+    "PurrMatch", "PurrMatchNodes", "PurrOpenMatch", "PurrOver", "PurrPacketHandler", "PurrPacketHandlers", "PurrPacketNodes", "PurrPathFollowing", "PurrPlayerSpawner",
     "PurrRoute", "PurrServerCommandlet", "PurrSessionNode", "PurrSettings", "PurrTimeline", "PurrWay", "PurrWheelComponent", "PurrWheelFriction",
-    "SimulatedActor", "SimulatedComponent", "Touched", "TrackedTransform", "VisibilityGroup", "None", NULL};
+    "SimulatedActor", "SimulatedComponent", "SmartLinkReached", "Touched", "TrackedTransform", "VisibilityGroup", "None", NULL};
 #include "unreal_names.inc"
 // ...and the namespaces Simulated.h has
 static const char *const cpp_spaces[] = {"Match", "Input", "Visibility", "Chunks", "Purr", "Stages", "Super", NULL};
@@ -191,6 +209,8 @@ static const char *const gdscript_words[] = {"and", "as", "assert", "await", "br
     "static", "super", "trait", "true", "var", "void", "when", "while", "yield", "PI", "TAU", "INF", "NAN", "new", NULL};
 // ...what every node has, and one of the match (runtime/simulated_component.gd), which the plugin says too of the editor it runs in
 static const char *const gdscript_node[] = {"name", "owner", "process_mode", "script", "multiplayer", "entity", "alive", "owner_id", "is_owner", NULL};
+// ...what every component's object has on a page (authoring.ts's SharedComponent)
+static const char *const typescript_component[] = {"entity", "alive", "owner", "isOwner", "position", "rotation", NULL};
 // ...and the types it has with no class of theirs
 static const char *const gdscript_types[] = {"bool", "int", "float", "String", "Vector2", "Vector2i", "Rect2", "Rect2i", "Vector3", "Vector3i", "Transform2D",
     "Vector4", "Vector4i", "Plane", "Quaternion", "AABB", "Basis", "Transform3D", "Projection", "Color", "StringName", "NodePath", "RID", "Object", "Callable",
@@ -276,6 +296,7 @@ static const char *component_has(const char *name)
 static bool taken(const shared_api *api, const char *name, const name_of of)
 {
     if (of == NAME_NODE && api->to == SHARED_CPP) return listed(cpp_words, name) || component_has(name);
+    if (of == NAME_NODE && api->to == SHARED_TYPESCRIPT) return listed(typescript_component, name) || taken(api, name, NAME_INSIDE);
     if (api->taken && (of == NAME_SPACE || of == NAME_TYPE) && in_host(api->taken, "class", name)) return true;
     if (api->taken && of != NAME_SPACE && in_host(api->taken, "member", name)) return true;
     if (of == NAME_NODE && (listed(gdscript_node, name) || (api->taken && in_host(api->taken, "node", name)))) return true;
@@ -290,7 +311,8 @@ static bool taken(const shared_api *api, const char *name, const name_of of)
 
 bool shared_name_free(const shared_api *api, const shared *s, const str name)
 {
-    return !taken(api, str_to_cstr(name), s->node || (api->to == SHARED_CPP && s->d->kind == DECL_COMPONENT) ? NAME_NODE : NAME_INSIDE);
+    const bool its = s->d->kind == DECL_COMPONENT && (api->to == SHARED_CPP || api->to == SHARED_TYPESCRIPT);
+    return !taken(api, str_to_cstr(name), s->node || its ? NAME_NODE : NAME_INSIDE);
 }
 
 bool shared_name_fits(const shared_api *api, shared *s, const loc at, const str name)
@@ -316,7 +338,13 @@ static const char *snake_case(const str name)
     return out.data ? out.data : "";
 }
 
-// `code`: a function or a method, which each language names in its own way
+// Whether it's a member of its namespace there and no type: a function, a command, and an event in GDScript, where it's a signal
+static bool is_member(const shared_language to, const decl *d)
+{
+    return shared_is_function(d) || shared_is_command(d) || (to == SHARED_GDSCRIPT && d->kind == DECL_EVENT);
+}
+
+// `code`: a function, a method or a signal, which each language names in its own way
 static const char *called(const shared_language to, const decl *d, const bool code)
 {
     if (!code) return str_to_cstr(d->name);
@@ -396,6 +424,20 @@ const field *shared_cased_twin(const decl *d, const int at)
     for (int i = 0; i < at; i++)
         if (d->fields.items[i].name.len == name.len && same_but_for_case(d->fields.items[i].name.ptr, name.ptr, (size_t)name.len)) return &d->fields.items[i];
     return NULL;
+}
+
+const char *shared_unreal_beside(const decl *component, const str name)
+{
+    bool has = component_has(str_to_cstr(name));
+    for (int local = 0; local < 2 && !has; local++) {
+        const decl *part = local ? component->local_part : component;
+        for (int i = 0; part && i < part->fields.count; i++)
+            has |= part->fields.items[i].name.len == name.len && same_but_for_case(part->fields.items[i].name.ptr, name.ptr, (size_t)name.len);
+    }
+    if (!has) return NULL;
+    char *is = shared_format("In" STR_FMT, STR_ARG(name));
+    if (lower(is[2])) is[2] = (char)(is[2] - 'a' + 'A');
+    return is;
 }
 
 // Whether the name of a component's node is one Godot leaves free, and is its alone
@@ -489,21 +531,57 @@ void shared_leave_methods(const shared_api *api, shared *s)
     }
 }
 
+// Whether a command is sent to an entity, by what its code takes
+static bool for_entity(const decl *command)
+{
+    const decl *code = command->handlers.count ? command->handlers.items[0] : NULL;
+    return code && (code->needs_target || code->per_entity || code->ownership);
+}
+
+shared_no shared_no_entity(const shared_language to, const decl *command)
+{
+    if (!for_entity(command)) return (shared_no){0};
+    return (shared_no){shared_format("%s can't say which entity the command is for, as it takes no component of a .purr file", shared_language_name(to)),
+        "have it take one that its entity has, or say `with` one", command->at, false};
+}
+
+// The shared components that a command's code takes, or that it says its entity is with
+static void find_on(const shared_api *api, shared *s)
+{
+    const decl *code = s->d->handlers.count ? s->d->handlers.items[0] : NULL;
+    for (int i = 1; code && i < code->params.count; i++) {
+        const param *p = &code->params.items[i];
+        if (p->type.kind != TY_COMPONENT || !p->type.decl || p->placement_local || (p->mode != PARAM_READ && p->mode != PARAM_MUT && p->mode != PARAM_WITH)) continue;
+        const shared *of = shared_of(api, p->type.decl);
+        if (of) vec_push(s->on, of->d);
+    }
+}
+
 static void check_shape(const shared_api *api, shared *s)
 {
     const decl *d = s->d;
     const char *language = shared_language_name(api->to);
-    if (s->space < 0 && !s->node) {
+    if (d->kind == DECL_EVENT && d->is_local) {
+        refuse_as(s, (shared_no){shared_format("%s can't hear a local event, which only Purr's own code of this machine sends", language), "take `local` off, and send it from the match", d->at, false});
+        return;
+    }
+    if (s->on.count) return; // (Its name is one of its components' members)
+    const bool alone = s->node || (api->to == SHARED_GDSCRIPT && shared_is_event(d)); // (A signal of the components' nodes)
+    if (s->space < 0 && !alone) {
         refuse_space(s, shared_format("%s can't have what is shared outside a namespace", language),
             d->unit->src->graph_json ? "give the graph one: \"namespace\": \"Combat\"" : "write `namespace Combat;` at the top of the file");
         return;
     }
     if (s->space >= 0) check_space(api, s); // (A component in none is a script's class, which is in none either)
+    if (shared_is_command(d) && for_entity(d)) {
+        refuse_as(s, shared_no_entity(api->to, d));
+        return;
+    }
     if (d->kind == DECL_GENERIC || d->kind == DECL_GENERIC_STRUCT) {
         refuse_as(s, shared_no_generic(api->to, d));
         return;
     }
-    for (int i = 0; i < api->spaces.count && api->to == SHARED_CPP && !shared_is_function(d); i++) {
+    for (int i = 0; i < api->spaces.count && api->to == SHARED_CPP && !is_member(api->to, d); i++) {
         const shared_space *space = &api->spaces.items[i];
         if (space->alone || !shared_unreal_same(shared_type_name(api, d), shared_nodes_class(space))) continue;
         shared_refuse(s, d->at, shared_format("C++ calls the Blueprint nodes of the namespace %s %s, as it would this", space->name, shared_nodes_class(space)), "rename it");
@@ -514,7 +592,7 @@ static void check_shape(const shared_api *api, shared *s)
             "share one that gives its value at once, and says in it what went wrong");
         return;
     }
-    if (taken(api, s->called, shared_is_function(d) ? NAME_FUNCTION : NAME_TYPE)) refuse_as(s, shared_no_word(api->to, d->at, s->called));
+    if (taken(api, s->called, is_member(api->to, d) ? NAME_FUNCTION : NAME_TYPE)) refuse_as(s, shared_no_word(api->to, d->at, s->called));
 }
 
 // The namespace that is called what `s` is, where the language has one of the two there. NULL for none
@@ -539,7 +617,7 @@ static void check_twins(shared_api *api, shared *s)
 {
     for (int i = 0; &api->all.items[i] != s; i++) {
         shared *other = &api->all.items[i];
-        const bool functions = shared_is_function(s->d) && shared_is_function(other->d);
+        const bool functions = is_member(api->to, s->d) && is_member(api->to, other->d);
         if (other->space != s->space || strcmp(other->called, s->called) != 0 || (api->to == SHARED_CPP && !functions)) continue;
         const bool said = other->no.why && !other->no.follows;
         s->no = shared_no_twin(api->to, s->d, s->called);
@@ -554,23 +632,28 @@ static void check_twins(shared_api *api, shared *s)
 void shared_find(shared_api *api, const program *prog, const shared_language to, const char *taken_there)
 {
     *api = (shared_api){.prog = prog, .to = to, .taken = taken_there};
-    for (int i = 0; i < prog->decls.count; i++) {
-        const decl *d = prog->decls.items[i];
-        const bool generic = d->kind == DECL_GENERIC || d->kind == DECL_GENERIC_STRUCT;
-        if (!generic && d->kind != DECL_STRUCT && d->kind != DECL_ENUM && d->kind != DECL_COMPONENT && d->kind != DECL_FUNCTION) continue;
-        if (d->builtin || !d->unit || !d->unit->src || !d->unit->src->authored || d->is_operator || d->generic_of || d->is_scene || d->build_owner || d->callable
-            || d->generated_callable || d->is_extern) continue;
-        if (to == SHARED_CSHARP && d->kind != DECL_COMPONENT) continue;
-        vec_push(api->all, ((shared){.d = d, .space = d->unit->ns.len || (to == SHARED_CPP && d->kind == DECL_COMPONENT) ? space_at(api, d) : -1, .called = called(to, d, shared_is_function(d)),
-            .node = (to == SHARED_GDSCRIPT || to == SHARED_CSHARP) && d->kind == DECL_COMPONENT ? node_name(d) : NULL}));
-    }
+    for (int commands = 0; commands < 2; commands++) // Last, as they're what the components are sent
+        for (int i = 0; i < prog->decls.count; i++) {
+            const decl *d = prog->decls.items[i];
+            const bool generic = d->kind == DECL_GENERIC || d->kind == DECL_GENERIC_STRUCT;
+            if (!generic && d->kind != DECL_STRUCT && d->kind != DECL_ENUM && d->kind != DECL_COMPONENT && d->kind != DECL_FUNCTION && d->kind != DECL_EVENT) continue;
+            if (d->builtin || !d->unit || !d->unit->src || !d->unit->src->authored || d->is_operator || d->generic_of || d->is_scene || d->build_owner || d->callable
+                || d->generated_callable || d->is_extern || shared_is_command(d) != commands) continue;
+            if (to == SHARED_CSHARP && d->kind != DECL_COMPONENT && !commands) continue;
+            shared s = {.d = d, .space = -1, .called = called(to, d, is_member(to, d)),
+                .node = (to == SHARED_GDSCRIPT || to == SHARED_CSHARP) && d->kind == DECL_COMPONENT ? node_name(d) : NULL};
+            if (commands) find_on(api, &s);
+            const bool own_header = to == SHARED_CPP && (d->kind == DECL_COMPONENT || shared_is_event(d));
+            if (!s.on.count && (d->unit->ns.len || own_header)) s.space = space_at(api, d);
+            vec_push(api->all, s);
+        }
     for (int i = 0; i < api->all.count && to != SHARED_CSHARP; i++) check_shape(api, &api->all.items[i]);
     for (int i = 0; i < api->all.count; i++) {
         shared *s = &api->all.items[i];
         if (s->node && !s->no.why) check_node(api, s);
         if (s->space < 0 || to == SHARED_CSHARP) continue;
         check_twins(api, s);
-        const shared_space *space = to == SHARED_CPP && !shared_is_function(s->d) ? NULL : same_space(api, s);
+        const shared_space *space = to == SHARED_CPP && !is_member(to, s->d) ? NULL : same_space(api, s);
         if (space) refuse_as(s, shared_no_beside(to, s->d, space->name));
     }
 }
@@ -602,7 +685,7 @@ static const type_names known[] = {
     {TY_QUATERNION, "quaternion", {"FQuat", "Quaternion", PAGE("Quat")}},
     {TY_COLOR, "Color", {"FLinearColor", "Color", "{ r: " PAGE("f32") "; g: " PAGE("f32") "; b: " PAGE("f32") "; a: " PAGE("f32") " }"}},
     {TY_PLAYER, "PlayerID", {"FPlayerID", "int", PAGE("PlayerID")}},
-    {TY_ENTITY, "Entity", {"ASimulatedActor*", "Node", NULL}},
+    {TY_ENTITY, "Entity", {"ASimulatedActor*", "Node", "(" PAGE("Entity") " | null)"}},
 };
 #undef PAGE
 
@@ -736,13 +819,113 @@ void shared_leave_type(const shared_api *api, shared *s, const field *f)
     shared_leave_out(s, str_to_cstr(f->name), no_type(api, f->at, shared_format("the field '" STR_FMT "'", STR_ARG(f->name)), f->type));
 }
 
+int shared_values_needed(const shared_api *api, const decl *command)
+{
+    int needed = 0;
+    for (int i = 0; i < command->fields.count; i++) {
+        const field *f = &command->fields.items[i];
+        const bool said = f->default_value && (api->to == SHARED_TYPESCRIPT || shared_value_of(f->default_value, f->type).kind != SHARED_UNSAID);
+        if (!said) needed = i + 1; // ...and those before it, which no language lets a call leave out alone
+    }
+    return needed;
+}
+
+bool shared_values_fit(shared_api *api)
+{
+    bool ok = true;
+    for (int i = 0; i < api->all.count; i++) {
+        shared *s = &api->all.items[i];
+        const bool placed = shared_is_command(s->d) || (api->to == SHARED_GDSCRIPT && shared_is_event(s->d));
+        for (int k = 0; placed && !s->no.why && k < s->d->fields.count; k++) {
+            const field *f = &s->d->fields.items[k];
+            if (!f->hidden && !shared_type(api, -1, f->type)) ok = shared_refuse_type(api, s, f->at, shared_format("the value '" STR_FMT "'", STR_ARG(f->name)), f->type);
+        }
+    }
+    return ok;
+}
+
+// How many namespaces are between an event's and the one the component `d` is in: 0 for its own, -1 for one that isn't around it
+static int around(const decl *event, const decl *d)
+{
+    const str outer = event->unit->ns, inner = d->unit->ns;
+    if (outer.len > inner.len || memcmp(outer.ptr, inner.ptr, (size_t)outer.len) != 0) return -1;
+    if (outer.len == inner.len) return 0;
+    if (outer.len && inner.ptr[outer.len] != '.') return -1;
+    int between = 1;
+    for (int i = outer.len + 1; i < inner.len; i++) between += inner.ptr[i] == '.';
+    return between;
+}
+
+static bool same_member(const shared_api *api, const char *a, const char *b)
+{
+    return api->to == SHARED_CPP ? compare_in_any_case(a, b) == 0 : strcmp(a, b) == 0; // Unreal tells no heal from a Heal
+}
+
+static void leave_member(shared *s, const shared *of, const shared_no no)
+{
+    vec_push(s->without, ((shared_part){of->called, no, of->d}));
+}
+
+// A field or a command of a component's that can't be called `name`: a word of the language's, or what each of its components has
+static shared_no no_of_component(const shared_api *api, const loc at, const char *name)
+{
+    shared_no no = shared_no_word(api->to, at, name);
+    const char *has = api->to == SHARED_CPP ? component_has(name) : NULL;
+    if (has) no.why = shared_format("every component of Unreal's has '%s'", has);
+    if (api->to == SHARED_TYPESCRIPT && listed(typescript_component, name)) no.why = shared_format("%s has '%s' on every component", shared_language_name(api->to), name);
+    return no;
+}
+
+void shared_find_members(const shared_api *api, shared *s)
+{
+    s->members.count = 0;
+    for (int i = 0; i < api->all.count; i++) {
+        const shared *of = &api->all.items[i];
+        const bool event = api->to == SHARED_GDSCRIPT && shared_is_event(of->d);
+        const int from = event ? around(of->d, s->d) : -1;
+        bool its = from >= 0;
+        for (int k = 0; k < of->on.count; k++) its |= of->on.items[k] == s->d;
+        if (!its) continue;
+        if (of->no.why) {
+            leave_member(s, of, of->no);
+            continue;
+        }
+        const bool own = api->to == SHARED_CSHARP && s->node && strcmp(s->node, of->called) == 0; // (C# has no member called as its class)
+        if (own || (api->to != SHARED_CSHARP && taken(api, of->called, NAME_NODE))) {
+            shared_no no = no_of_component(api, of->d->at, of->called);
+            if (own) no.why = shared_format("C# can't have it on a component that is called '%s' too", of->called);
+            leave_member(s, of, no);
+            continue;
+        }
+        const char *twin = NULL;
+        for (int local = 0; local < 2 && !twin; local++) {
+            const decl *part = local ? s->d->local_part : s->d;
+            for (int k = 0; part && k < part->fields.count && !twin; k++)
+                if (!part->fields.items[k].hidden && same_member(api, str_to_cstr(part->fields.items[k].name), of->called)) twin = "its field";
+        }
+        for (int k = 0; k < api->all.count && !twin; k++) { // Another's of the name: the nearest event has it, and of two as near the first
+            const shared *other = &api->all.items[k];
+            if (other == of || other->no.why || !same_member(api, other->called, of->called)) continue;
+            const int its_from = api->to == SHARED_GDSCRIPT && shared_is_event(other->d) ? around(other->d, s->d) : -1;
+            bool sent = false;
+            for (int n = 0; n < other->on.count; n++) sent |= other->on.items[n] == s->d;
+            if ((its_from >= 0 && event && (its_from < from || (its_from == from && k < i))) || (its_from >= 0 && !event) || (sent && !event && k < i))
+                twin = shared_format("the %s %s", shared_is_event(other->d) ? "event" : "command", shared_whole_name(other->d));
+        }
+        if (twin) {
+            leave_member(s, of, (shared_no){shared_format("%s can't have it on %s beside %s, as '%s' is what it calls both", shared_language_name(api->to), shared_whole_name(s->d), twin, of->called),
+                "rename one of them", of->d->at, false});
+            continue;
+        }
+        vec_push(s->members, ((shared_member){of->called, of}));
+    }
+}
+
 bool shared_field_fits(const shared_api *api, shared *s, const field *f)
 {
     if (shared_name_free(api, s, f->name)) return true;
-    shared_no no = shared_no_word(api->to, f->at, str_to_cstr(f->name));
-    const char *has = api->to == SHARED_CPP && s->d->kind == DECL_COMPONENT ? component_has(str_to_cstr(f->name)) : NULL;
-    if (has) no.why = shared_format("every component of Unreal's has '%s'", has);
-    shared_leave_out(s, str_to_cstr(f->name), no);
+    const char *name = str_to_cstr(f->name);
+    shared_leave_out(s, name, s->d->kind == DECL_COMPONENT ? no_of_component(api, f->at, name) : shared_no_word(api->to, f->at, name));
     return false;
 }
 

@@ -4,6 +4,7 @@ scene Main { }
 
 component ASimulatedActor
 {
+    int Relinked = -1; // The tick in which code last changed what it's attached to and kept its place on it (UnrealRelink)
 }
 
 component ASwell
@@ -103,7 +104,9 @@ system ABonnet_Step(ABonnet self, Transform purrPlace, Time purrTime, mut World 
         {
             Entity<ABonnet>(purrMe).SetParent(Entity<ASwell>(self.On), false);
             purrMe.Snap();
-            UnrealJumpBody(purrWorld, purrMe, UnrealOn(purrWorld.LocalToWorld(self.On), purrPlace.localPosition), Math.Normalize(Math.Mul(UnrealRotationOf(purrWorld.LocalToWorld(self.On)), purrPlace.localRotation)));
+            UnrealRelink(purrWorld, purrMe, purrTime);
+            UnrealPutCarried(purrWorld, purrMe, Math.Mul(purrWorld.LocalToWorld(self.On), UnrealMatrixOf(purrPlace)), Math.Normalize(UnrealTurned(UnrealTurned(purrWorld.ParentTurn(self.On), purrWorld.ParentFlips(self.On), purrWorld.Get<Transform>(self.On).localRotation), UnrealFlips(UnrealScaleIn(purrWorld, self.On)), purrPlace.localRotation)), UnrealFlips(UnrealScaleIn(purrWorld, self.On)) * UnrealFlips(purrPlace.localScale), true);
+            UnrealJumpBody(purrWorld, purrMe, UnrealOn(purrWorld.LocalToWorld(self.On), purrPlace.localPosition), Math.Normalize(UnrealTurned(UnrealTurned(purrWorld.ParentTurn(self.On), purrWorld.ParentFlips(self.On), purrWorld.Get<Transform>(self.On).localRotation), UnrealFlips(UnrealScaleIn(purrWorld, self.On)), purrPlace.localRotation)));
         }
     }
 }
@@ -129,6 +132,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.dampOnce = true;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -148,9 +152,10 @@ event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at, World wor
 // One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
 // Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
 [FixedStep, Before(Box3D.PhysicsStages.Step)]
-system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world)
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world, Time time)
 {
-    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));
+    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(this), world.ParentFlips(this), at.localRotation));
+    if ((at.position != body.position || turn.value != body.rotation.value) && UnrealRelinks(world, this, time)) return;
     if (at.position != body.position)
     {
         target.position = at.position;
@@ -165,17 +170,24 @@ system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, Worl
 
 // The step's last system: every method after the step finds its Actor there
 [FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
-system UnrealFromBody(Box3D.Body body, mut Transform at, World world)
+system UnrealFromBody(Box3D.Body body, mut Transform at, World world, Time time)
 {
-    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick
-    {
-        if (body.type != Box3D.BodyType.Dynamic) return;
-        at.position = body.position;
-        at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);
-        return;
-    }
+    // Its place is on what it's attached to from the tick's end on already
+    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;
+    if (world.Parent(this) != default) return; // Its body goes where it's carried
     if (body.position != at.localPosition) at.localPosition = body.position;
     if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// ...but for one that began to simulate in this tick, once what it's on is where its own body is
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBodyOn(Box3D.Body body, mut Transform at, World world, Time time)
+{
+    if (body.type != Box3D.BodyType.Dynamic) return;
+    if (world.Parent(this) == default) return;
+    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;
+    at.position = body.position;
+    at.localRotation = UnrealTurnedUnder(world.ParentTurn(this), world.ParentFlips(this), body.rotation);
 }
 
 // A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
@@ -269,7 +281,19 @@ List<Entity> UnrealWheelsOf(World world, Entity car)
     return found;
 }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 // The scale of what it's attached to, all the way up, as Unreal counts it
 float3 UnrealScaleAbove(World world, Entity e)
 {
@@ -290,7 +314,7 @@ float3 UnrealOver(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, 
 // The turn an Actor has in the level, its own to the bit where it's attached to nothing
 quaternion UnrealTurnOf(World world, Entity e, Transform at)
 {
-    return world.Parent(e) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(e)), at.localRotation));
+    return world.Parent(e) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(e), world.ParentFlips(e), at.localRotation));
 }
 
 // One that's spawned on another has its body there from the start, and isn't brought there over a step
@@ -313,5 +337,46 @@ void UnrealJumpBody(mut World world, Entity e, float3 at, quaternion turn)
         body.position = at;
         body.rotation = turn;
     }
+}
+
+// Its body, where it has one, goes there over the step, pushing what's in its way
+void UnrealSendBody(mut World world, Entity e, float3 at, quaternion turn)
+{
+    if (world.Has<Box3D.Target>(e)) world.Edit<Box3D.Target>(e, to) { to = Box3D.Target { position = at, rotation = turn, moves = true, turns = true }; }
+}
+
+float4x4 UnrealMatrixOf(Transform at) { return float4x4.TRS(at.localPosition, Math.Normalize(at.localRotation), at.localScale); }
+
+// The bodies of what's attached to one that's put `there`, turned so and flipped along `signs`, go with it, at any depth:
+// `jump`, they're there already, or over the step
+void UnrealPutCarried(mut World world, Entity on, float4x4 there, quaternion turn, float3 signs, bool jump)
+{
+    for (var one = world.FirstChild(on); one != default; one = world.NextSibling(one))
+    {
+        if (!world.TryGet<Transform>(one, out var at)) continue;
+        float4x4 its = Math.Mul(there, UnrealMatrixOf(at));
+        quaternion turned = Math.Normalize(UnrealTurned(turn, signs, at.localRotation));
+        if (world.TryGet<Box3D.Body>(one, out var body) && body.type == Box3D.BodyType.Kinematic)
+        {
+            if (jump) UnrealJumpBody(world, one, its.c3.xyz, turned);
+            else UnrealSendBody(world, one, its.c3.xyz, turned);
+        }
+        UnrealPutCarried(world, one, its, turned, signs * UnrealFlips(at.localScale), jump);
+    }
+}
+
+// Its place is already the one on what it's attached to from the tick's end on, and what it's attached to isn't yet: the
+// two make a place it's never at, so its body, which is where it's to be or on its way, isn't sent there in this tick, and
+// neither are those of what it carries (UnrealToBody)
+void UnrealRelink(mut World world, Entity e, Time time)
+{
+    if (world.Has<ASimulatedActor>(e)) world.Edit<ASimulatedActor>(e, its) { its.Relinked = time.tick; }
+}
+
+bool UnrealRelinks(World world, Entity e, Time time)
+{
+    for (mut var up = e; up != default; up = world.Parent(up))
+        if (world.TryGet<ASimulatedActor>(up, out var its) && its.Relinked == time.tick) return true;
+    return false;
 }
 

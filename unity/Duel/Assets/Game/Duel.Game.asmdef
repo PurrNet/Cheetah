@@ -1,0 +1,28 @@
+{
+    "name": "Duel.Game",
+    "rootNamespace": "",
+    "references": [
+        "PurrNet.Runtime",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Game",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "PURR_GAME_TYPES"
+    ],
+    "versionDefines": [
+        {
+            "name": "dev.purrnet.cheetah.generated",
+            "expression": "",
+            "define": "PURR_GAME_TYPES"
+        }
+    ],
+    "noEngineReferences": false
+}

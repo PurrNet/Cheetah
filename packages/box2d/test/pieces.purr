@@ -1,0 +1,149 @@
+using Box2D;
+
+// A collider that is several shapes, as a host makes one of an outline that isn't convex (pieces_test.c): a cup of three
+// boxes, its left wall the body's own and its floor and its right wall parts, each a piece of the body's (PieceOf); a clip
+// of two on the same body, a collider of its own whose first piece is a part; and beside them a body with a box and a
+// circle, two colliders on one entity; and, over them, an outline of a cup that is one Chain, with a box on the same
+// entity. Each question is asked of the world as it is, and of the same one a tick ago.
+settings { maxRewind = 0.25; }
+scene Main { }
+
+singleton Cup
+{
+    Entity cup;
+    Entity floor;
+    Entity right;
+    Entity clip;
+    Entity clipEnd;
+    Entity pair; // The body with a box and a circle
+    Entity peg; // A box in the cup, over its floor
+    Entity ball; // Rests on the cup's right wall alone
+    Entity ring; // The Chain and the box on its entity
+    Entity bar; // Over both of its arms
+    int tick;
+    bool trigger; // Asked for: the cup's a sensor from now on
+    bool drop; // ...and its right wall gone
+    ViewTime time;
+}
+
+// What each question gave, now and of a tick ago
+struct Answers
+{
+    List<Entity> ray;
+    List<Entity> circle;
+    List<Entity> box;
+    List<Entity> overlap;
+    List<Entity> point;
+    float first; // How far along the ray the cup was
+    List<Entity> ring; // What a ray across the outline meets: the chain's two sides that face it, and the box between them
+    List<Entity> ringCircle;
+    float ringFirst;
+}
+
+singleton Asked
+{
+    Answers now;
+    Answers before;
+    bool rewound;
+    List<Entity> pair;
+    Entity single; // What a ray that meets the right wall first names
+    List<Entity> cast; // What the clip meets, moved over the cup and the peg in it
+    List<Entity> swept; // ...and what the whole body does, moved over the pair too: the peg and both of the pair, by each of its two colliders
+    List<Entity> from; // ...asked of the body from where it is
+    bool ballTouches;
+    bool cupTouches;
+    bool contains;
+    float2 closest;
+    float apart;
+    List<Entity> visitors;
+    List<Entity> dropped; // What the bar meets, moved down over both of the outline's arms
+    List<Entity> lifted; // ...and what the outline and its box do, moved up to the bar
+}
+
+event(EarlySpawned) Setup(with Main, mut Cup cup)
+{
+    // Two meters across inside, its walls and its floor a meter thick
+    cup.cup = Spawn(Body { type = BodyType.Kinematic, rewind = true }, Box { size = float2(1, 3), offset = float2(-1.5, 1.5) });
+    cup.floor = Spawn(Part { of = cup.cup }, PieceOf { collider = cup.cup }, Box { size = float2(2, 1), offset = float2(0, 0.5) });
+    cup.right = Spawn(Part { of = cup.cup }, PieceOf { collider = cup.cup }, Box { size = float2(1, 3), offset = float2(1.5, 1.5) });
+    cup.clip = Spawn(Part { of = cup.cup }, Box { size = float2(0.5, 1), offset = float2(-3, 1.5) });
+    cup.clipEnd = Spawn(Part { of = cup.cup }, PieceOf { collider = cup.clip }, Box { size = float2(0.5, 1), offset = float2(-3.5, 1.5) });
+    cup.pair = Spawn(Body { type = BodyType.Static, position = float2(10, 1.5), rewind = true }, Box, Circle { radius = 0.75 });
+    cup.peg = Spawn(Body { type = BodyType.Static, position = float2(0, 1.6) }, Box { size = float2(0.4) });
+    cup.ball = Spawn(Body { position = float2(1.5, 3.5) }, Circle);
+    cup.ring = Spawn(Body { type = BodyType.Kinematic, position = float2(-1.5, 20), rewind = true },
+                     Chain { points = [float2(0, 0), float2(3, 0), float2(3, 2), float2(2, 2), float2(2, 1), float2(1, 1), float2(1, 2), float2(0, 2)], loop = true },
+                     Box { size = float2(0.2), offset = float2(1.5, 1.5) });
+    cup.bar = Spawn(Body { type = BodyType.Kinematic, position = float2(0, 24) }, Box { size = float2(4, 0.2) });
+}
+
+List<Entity> Parts(List<RayHit> hits)
+{
+    mut List<Entity> parts = [];
+    foreach (var hit in hits) parts.Add(hit.part);
+    return parts;
+}
+
+[After(PhysicsStages.Step)]
+system Ask(mut Cup cup, mut Asked asked, Physics physics, mut World world)
+{
+    cup.tick += 1;
+    if (cup.tick < 5) return;
+    physics.RaycastAll(float2(-5, 2), float2(5, 2), out var ray, true);
+    physics.CastAll(Circle { radius = 0.1 }, float2(-5, 2), 0, float2(5, 2), out var circle, true);
+    physics.CastAll(Box { size = float2(0.2) }, float2(-5, 2), 0, float2(5, 2), out var box, true);
+    physics.OverlapParts(Box { size = float2(9, 0.5) }, float2(0, 1), 0, out var overlap, true);
+    physics.OverlapPointParts(float2(1.5, 2), out var point, true);
+    physics.RaycastAll(float2(-5, 21.5), float2(5, 21.5), out var ring);
+    physics.CastAll(Circle { radius = 0.1 }, float2(-5, 21.5), 0, float2(5, 21.5), out var ringCircle);
+    asked.now = Answers { ray = Parts(ray), circle = Parts(circle), box = Parts(box), overlap = overlap, point = point,
+                          ring = Parts(ring), ringCircle = Parts(ringCircle), ringFirst = ring[0].fraction };
+    foreach (var hit in ray) if (hit.part == cup.cup) asked.now.first = hit.fraction;
+    asked.rewound = physics.Rewind(cup.time, out var past);
+    past.RaycastAll(float2(-5, 2), float2(5, 2), out var pastRay, true);
+    past.CastAll(Circle { radius = 0.1 }, float2(-5, 2), 0, float2(5, 2), out var pastCircle, true);
+    past.CastAll(Box { size = float2(0.2) }, float2(-5, 2), 0, float2(5, 2), out var pastBox, true);
+    past.OverlapParts(Box { size = float2(9, 0.5) }, float2(0, 1), 0, out var pastOverlap, true);
+    past.OverlapPointParts(float2(1.5, 2), out var pastPoint, true);
+    past.RaycastAll(float2(-5, 21.5), float2(5, 21.5), out var pastRing);
+    past.CastAll(Circle { radius = 0.1 }, float2(-5, 21.5), 0, float2(5, 21.5), out var pastRingCircle);
+    asked.before = Answers { ray = Parts(pastRay), circle = Parts(pastCircle), box = Parts(pastBox), overlap = pastOverlap, point = pastPoint,
+                             ring = Parts(pastRing), ringCircle = Parts(pastRingCircle), ringFirst = pastRing[0].fraction };
+    foreach (var hit in pastRay) if (hit.part == cup.cup) asked.before.first = hit.fraction;
+
+    physics.RaycastAll(float2(8, 1.5), float2(12, 1.5), out var pair);
+    asked.pair = Parts(pair);
+    physics.Raycast(float2(5, 2), float2(-5, 2), out var single, default, true);
+    asked.single = single.part;
+    physics.CastAll(cup.clip, float2(5, 0), out var cast, true, true);
+    asked.cast = Parts(cast);
+    var body = world.Get<Body>(cup.cup);
+    physics.CastAll(body, float2(15, 0), out var swept);
+    asked.swept = Parts(swept);
+    physics.CastAll(body, body.position, body.angle, float2(15, 0), out List<RayHit> from);
+    asked.from = Parts(from);
+    physics.CastAll(cup.bar, float2(0, -3), out var dropped);
+    asked.dropped = Parts(dropped);
+    physics.CastAll(cup.ring, float2(0, 5), out var lifted);
+    asked.lifted = Parts(lifted);
+    physics.Touches(cup.ball, out var ball);
+    asked.ballTouches = ball.count == 1 && ball[0].otherPart == cup.cup;
+    physics.Touches(cup.cup, out var touched);
+    asked.cupTouches = touched.count == 1 && touched[0].otherPart == cup.ball;
+    asked.contains = physics.Contains(cup.cup, float2(1.5, 2));
+    asked.closest = physics.ClosestPoint(cup.cup, float2(5, 2));
+    asked.apart = physics.Distance(cup.cup, cup.pair).distance;
+    physics.Inside(cup.cup, out var visitors);
+    asked.visitors = visitors;
+
+    if (cup.trigger)
+    {
+        cup.trigger = false;
+        foreach (var each in [cup.cup, cup.floor, cup.right]) world.Edit<Box>(each, shape) { shape.sensor = true; }
+    }
+    if (cup.drop)
+    {
+        cup.drop = false;
+        cup.right.Destroy();
+    }
+}

@@ -464,7 +464,14 @@ namespace PurrNet.Cheetah.CSharp
                     named = NextElement(chain, steps, i, wanted, "part");
             }
             var header = new List<string>();
-            ChainHeader(new LinqChain { Source = inner }, inner, header, RangeOf(inner) != null ? null : Expression(inner), named, false, null, new OpenLoop());
+            string within = RangeOf(inner) != null ? null : Expression(inner);
+            if (within != null && Grows(within))
+            {
+                string kept = ChainName("within", step);
+                lines.Add("    List<" + TypeName(ElementOf(model.GetTypeInfo(inner).Type), step) + "> " + kept + " = " + within + ";");
+                within = kept;
+            }
+            ChainHeader(new LinqChain { Source = inner }, inner, header, within, named, false, null, new OpenLoop());
             foreach (var line in header)
                 lines.Add("    " + line);
             lines.Add(NestMark + ChainName("ended", step));
@@ -655,13 +662,13 @@ namespace PurrNet.Cheetah.CSharp
         // Whether a `foreach` over a chain with a loop inside its own is those loops with the body in the inner one: where
         // nothing else in it is more than one loop, and the body has no `break` of its own (which would end the inner
         // loop alone).
-        bool Nested(LinqChain chain, ForEachStatementSyntax fe) =>
+        bool Nested(LinqChain chain, CommonForEachStatementSyntax fe) =>
             chain.Steps.Any(step => Nests(StepName(step, model))) && chain.Steps.All(step => !Spread(StepName(step, model)) || Nests(StepName(step, model)))
             && !BreaksOut(fe);
 
-        static bool BreaksOut(ForEachStatementSyntax fe) =>
+        static bool BreaksOut(CommonForEachStatementSyntax fe) =>
             fe.Statement.DescendantNodesAndSelf(n => !(n is AnonymousFunctionExpressionSyntax || n is LocalFunctionStatementSyntax)).OfType<BreakStatementSyntax>()
-                .Any(b => b.Ancestors().FirstOrDefault(a => a is ForEachStatementSyntax || a is ForStatementSyntax || a is WhileStatementSyntax || a is DoStatementSyntax
+                .Any(b => b.Ancestors().FirstOrDefault(a => a is CommonForEachStatementSyntax || a is ForStatementSyntax || a is WhileStatementSyntax || a is DoStatementSyntax
                     || a is SwitchStatementSyntax) == fe);
 
         // `list.AddRange(chain)` where the chain is more than one loop (a loop inside it, a value run once more, a
@@ -677,27 +684,92 @@ namespace PurrNet.Cheetah.CSharp
             if (!chain.Steps.Any(step => Spread(StepName(step, model))) || chain.Steps.Any(step => IsOrder(StepName(step, model)))
                 || RangeOf(chain.Source) == null && Expression(chain.Source) == on)
                 return false;
-            // `a.Concat(b)`, `a.Union(b)`: the second is worked out where the first's were added already (one that is a
-            // chain of its own has its loop before the line, and the whole is made first)
-            bool joins = StepName(chain.Steps[0], model) is "Concat" or "Union";
-            if (joins && JoinedTo(chain).Any(other => RangeOf(other) == null && (ChainOf(other, model) != null || Expression(other).Contains(on))))
+            if (!SpreadInPlace(chain, on))
                 return false;
             var steps = new LinqChain { Source = chain.Source, Query = chain.Query };
             steps.Steps.AddRange(chain.Steps);
-            var lines = new List<string>();
-            var element = ChainOpen(steps, lines, null, other);
-            if (element == null)
-                return true;
-            var loop = opened;
-            lines.Add("    " + on + "." + verb + "(" + element.Value + ");");
-            lines.Add("}");
-            lines = Finished(lines, loop, other);
-            if (joins)
-                lines = Joined(steps, lines, loop, other);
-            foreach (var line in lines)
-                Line(depth, line);
+            AddEach(steps, on, verb, other, depth);
             return true;
         }
+
+        // `a.Concat(b)`, `a.Union(b)`: the second is worked out where the first's were added already (one that is a chain
+        // of its own has its loop before the line, and the whole is made first)
+        bool SpreadInPlace(LinqChain chain, string on) => !(StepName(chain.Steps[0], model) is "Concat" or "Union")
+            || !JoinedTo(chain).Any(other => RangeOf(other) == null && (ChainOf(other, model) != null || Expression(other).Contains(on)));
+
+        // A chain's loops, with the add where a row reaches the end.
+        void AddEach(LinqChain chain, string on, string verb, ExpressionSyntax other, int depth)
+        {
+            List<string> first = new List<string>(), lines = new List<string>();
+            WithAhead(other, first, () =>
+            {
+                grows = on;
+                var element = ChainOpen(chain, lines, null, other);
+                if (element != null)
+                {
+                    var loop = opened;
+                    lines.Add("    " + on + "." + verb + "(" + element.Value + ");");
+                    lines.Add("}");
+                    lines = Finished(lines, loop, other);
+                    if (chain.Steps.Count > 0 && StepName(chain.Steps[0], model) is "Concat" or "Union")
+                        lines = Joined(chain, lines, loop, other);
+                }
+                else
+                    lines.Clear();
+                grows = null;
+                return "";
+            });
+            foreach (var line in first.Concat(lines))
+                Line(depth, line);
+        }
+
+        // ...of one whose steps after `held`, its last sort, `Reverse` or GroupBy, read the list it's added to. C# has a
+        // sort's list before it gives the first item, and works the steps after it out as each is asked for. False where
+        // the chain is one loop, or a grouping and one, as it is.
+        bool AddRest(LinqChain chain, int held, bool early, string on, string verb, ExpressionSyntax other, int depth)
+        {
+            string last = held < 0 ? "" : StepName(chain.Steps[held], model);
+            int grouped = chain.Steps.FindLastIndex(step => StepName(step, model) == "GroupBy");
+            // (The groups' own sort: Lowerer.Linq.Group.cs, `GroupOrdered`)
+            bool groups = last == "GroupBy" || grouped >= 0 && held > grouped && !chain.Steps.Take(held).Skip(grouped + 1).Any(step => Changes(StepName(step, model)));
+            // Groups of groups are made from a list of what the first ones gave
+            bool again = groups && chain.Steps.Take(grouped).Any(step => StepName(step, model) == "GroupBy");
+            bool whole = groups && !again || last == "Reverse" && !early;
+            bool copied = held < 0 && chain.Source != null && RangeOf(chain.Source) == null && Expression(chain.Source) == on;
+            if (whole || held < 0 && !copied && !(StepName(chain.Steps[0], model) is "Concat" or "Union"))
+                return false;
+            var tail = chain;
+            if (held >= 0)
+            {
+                LinqChain head;
+                (head, tail) = Parted(chain, again ? grouped : held + 1);
+                // (Entities that are found and sorted are read by their row, which a list of them doesn't have)
+                if (head.Source != null && code != null && FoundSource(head.Source, model, out _, out _) != null && !head.Steps.Any(step => Changes(StepName(step, model))))
+                    return false;
+                tail.Made = ChainName(again ? "grouped" : "sorted", other);
+                var made = ChainLinesFirst(head, tail.Made, other, list: true);
+                if (made == null)
+                    return true;
+                foreach (var line in made)
+                    Line(depth, line);
+            }
+            else if (copied)
+            {
+                tail = new LinqChain { Query = chain.Query, Made = ChainName("before", other), MadeElement = ElementOf(model.GetTypeInfo(chain.Source).Type) };
+                tail.Steps.AddRange(chain.Steps);
+                Line(depth, "var " + tail.Made + " = " + on + ";");
+            }
+            if (again)
+                return GroupEach(tail, on, verb, other, depth);
+            AddEach(tail, on, verb, other, depth);
+            return true;
+        }
+
+        // The list a chain's loop adds to: what C# works out before the first is added is kept in a local then, where it
+        // is that list or read of it.
+        string grows;
+
+        bool Grows(string text) => grows != null && Regex.IsMatch(text, @"(?<![\w.])" + Regex.Escape(grows) + @"\b");
 
         // What a `foreach` over a chain that is more than one loop is told, where its rows are made a list first. Null
         // where it is no such one.

@@ -1,0 +1,193 @@
+// Nodes that code makes and adds to the tree's own (packages/godot/scenes.purr): to its root, which keeps them when the scene
+// changes, to the scene the match has, and to the root of the scene a node was placed in, or beside that
+settings { startScene = Main; propagateOwnership = true; }
+
+scene Main { }
+[SceneNumber(1)] scene Second { }
+
+component Marked { int mark; }
+component Maker { }   // Kept when the scene changes: it is in no scene
+component Placed { }  // ...and one that isn't, under a room
+component Beside { }
+component BesideNone { }
+component Room { }
+component Outer { }   // The scene's own root, which the match has
+component Rock { }    // Of the scene, and kept
+component Extra { }   // What is loose beside one: a further shape, a body under it
+
+singleton Seen
+{
+    int step;
+    Entity<Marked> kept; Entity<Marked> joined; Entity<Marked> plain; Entity<Marked> under; Entity<Marked> part; Entity<Marked> alone; Entity<Marked> later;
+    Entity<Marked> beside; Entity<Marked> besideRoot; Entity<Marked> besideNone; Entity<Marked> besideParts; Entity<Marked> besidePart; Entity<Marked> besideAlone;
+    Entity room; Entity freed; Entity outer; Entity inner;
+    bool besideUnder; bool besideTop; float3 besideAt; bool aboveNone;
+    bool joinedTop; bool underRoom; bool partUnder; bool aloneTop; float3 underAt;
+    int marks; int turrets; int extras;
+}
+
+event(EarlySpawned) Fill(with Main, mut Seen seen)
+{
+    Spawn(Maker);
+    if (seen.step > 0) return;
+    var room = Spawn(Room, Transform { localPosition = float3(100, 0, 0) });
+    seen.room = room;
+    var placed = Spawn(Placed, Transform { }, Godot.SceneOwner { root = room, parts = true });
+    placed.SetParent(room);
+    // The scene's own root with one placed in it, whose scene has another, and one whose root the match has nothing of
+    var outer = Spawn(Outer, Transform { localPosition = float3(0, 50, 0) }, Godot.SceneOwner { parts = true, partsPlaced = true });
+    seen.outer = outer;
+    var inner = Spawn(Transform { localPosition = float3(7, 0, 0) }, Godot.SceneOwner { root = outer, parts = true, placed = true });
+    inner.SetParent(outer);
+    seen.inner = inner;
+    var held = Spawn(Transform { }, Beside, Godot.SceneOwner { root = inner });
+    held.SetParent(inner);
+    Spawn(Transform { }, Godot.SceneOwner { placed = true }, BesideNone);
+    var rock = Spawn(Box3D.Body { gravityScale = 0 }, Box3D.Sphere { radius = 0.5 }, Rock);
+    Spawn(Box3D.Part { of = rock }, Box3D.Sphere { radius = 0.5, offset = float3(2, 0, 0) }, Extra);
+    var post = Spawn(Transform { }, Rock);
+    var under = Spawn(Box3D.Body { gravityScale = 0, position = float3(9, 0, 0) }, Box3D.Sphere { radius = 0.5 }, Godot.GoesWith { node = post }, Extra);
+    Spawn(Box3D.Part { of = under }, Box3D.Sphere { radius = 0.5, offset = float3(2, 0, 0) }, Extra);
+    Spawn(Box3D.Body { gravityScale = 0, position = float3(19, 0, 0) }, Box3D.Sphere { radius = 0.5 }, Godot.GoesWith { node = under }, Extra);
+    var goes = Spawn(Box3D.Body { gravityScale = 0, position = float3(29, 0, 0) }, Box3D.Sphere { radius = 0.5 }, Godot.GoesWith { node = room }, Extra);
+    Spawn(Box3D.Part { of = goes }, Box3D.Sphere { radius = 0.5, offset = float3(2, 0, 0) }, Extra);
+    var freed = Spawn(Transform { }, Godot.TakesAlong); // ...with one of the two under it, as the other is kept before
+    seen.freed = freed;
+    Spawn(Box3D.Body { gravityScale = 0, position = float3(39, 0, 0) }, Box3D.Sphere { radius = 0.5 }, Godot.GoesWith { node = freed }, Extra);
+    Spawn(Box3D.Body { gravityScale = 0, position = float3(49, 0, 0) }, Box3D.Sphere { radius = 0.5 }, Godot.GoesWith { node = freed }, Extra, Rock);
+}
+
+event(EarlySpawned) StayPut(with Rock)
+{
+    Scene.Keep(this);
+    Godot.KeepParts(this);
+}
+
+event(EarlySpawned) Stay(with Maker, SceneLoads.Scenes scenes)
+{
+    if (scenes.loaded.count > 1 || scenes.loadedAt > 0) { this.Destroy(); return; }
+    Scene.Keep(this);
+}
+
+system Make(with Maker, mut Seen seen, SceneLoads.Scenes scenes, World world, query (Marked marked) all, query (with Extra) extras)
+{
+    seen.step += 1;
+    if (seen.step == 1)
+    {
+        seen.freed.Destroy();
+        var kept = Entity<Marked>(Spawn(Camp));
+        Godot.KeepMade(kept);
+        seen.kept = kept;
+        var joined = Entity<Marked>(Spawn(Camp));
+        Godot.Levels.Join(joined, scenes);
+        seen.joined = joined;
+    }
+    if (seen.step == 2)
+    {
+        seen.joinedTop = world.Parent(seen.joined) == default;
+    }
+    if (seen.step == 3) SceneLoads.To(1);
+    if (seen.step == 5)
+    {
+        var later = Entity<Marked>(Spawn(Camp));
+        Godot.Levels.Join(later, scenes);
+        seen.later = later;
+    }
+    if (seen.step == 7) SceneLoads.To(0);
+    seen.marks = 0;
+    seen.turrets = 0;
+    seen.extras = 0;
+    foreach (var each in extras) seen.extras += 1;
+    foreach (var each in all)
+    {
+        seen.marks += 1;
+        if (each.marked.mark == 2) seen.turrets += 1;
+    }
+}
+
+system OwnBeside(with Beside, mut Seen seen, mut World world)
+{
+    if (seen.step != 1) return;
+    var beside = Entity<Marked>(Spawn(Camp)); // Beside the room it's in, under what that is under
+    Godot.PutBesideOwner(world, beside, this);
+    Godot.KeepBesideOwner(world, beside, this);
+    seen.beside = beside;
+    seen.besideAt = world.LocalToWorld(beside).c3.xyz;
+    seen.besideUnder = world.Parent(beside) == seen.outer && Godot.AboveOwner(world, this) == seen.outer;
+    var root = Entity<Marked>(Spawn(Camp)); // Beside the scene's own root
+    Godot.PutBesideOwner(world, root, seen.inner);
+    Godot.KeepBesideOwner(world, root, seen.inner);
+    seen.besideRoot = root;
+    var parts = Entity<Marked>(Spawn(Camp)); // ...by a component of its own
+    Godot.PutBesideOwner(world, parts, seen.outer, true);
+    Godot.KeepBesideOwner(world, parts, seen.outer, true);
+    seen.besideParts = parts;
+    var part = Entity<Marked>(Spawn(Camp)); // ...and by one of the room's
+    Godot.PutBesideOwner(world, part, seen.inner, true);
+    Godot.KeepBesideOwner(world, part, seen.inner, true);
+    seen.besidePart = part;
+    var alone = Entity<Marked>(Spawn(Camp)); // It has no owner
+    Godot.PutBesideOwner(world, alone, seen.room);
+    Godot.KeepBesideOwner(world, alone, seen.room);
+    seen.besideAlone = alone;
+}
+
+system OwnBesideNone(with BesideNone, mut Seen seen, mut World world)
+{
+    if (seen.step != 1) return;
+    var none = Entity<Marked>(Spawn(Camp)); // Its owner is the scene's root, which the match has nothing of
+    Godot.PutBesideOwner(world, none, this);
+    Godot.KeepBesideOwner(world, none, this);
+    seen.besideNone = none;
+    seen.aboveNone = Godot.AboveOwner(world, this) == default;
+}
+
+system Own(with Placed, mut Seen seen, mut World world)
+{
+    if (seen.step == 1)
+    {
+        var plain = Entity<Marked>(Spawn(Camp));
+        Godot.KeepMade(plain); // By a node of the scene, which the one it makes isn't in
+        seen.plain = plain;
+        var under = Entity<Marked>(Spawn(Camp));
+        Godot.PutOwned(world, under, this);
+        seen.under = under;
+        seen.underAt = world.LocalToWorld(under).c3.xyz;
+        var part = Entity<Marked>(Spawn(Camp));
+        Godot.PutOwned(world, part, this, true);
+        seen.part = part;
+        var alone = Entity<Marked>(Spawn(Camp)); // The match has nothing of what the room is in
+        Godot.PutOwned(world, alone, seen.room);
+        seen.alone = alone;
+    }
+    if (seen.step == 2)
+    {
+        seen.underRoom = world.Parent(seen.under) == seen.room;
+        seen.partUnder = world.Parent(seen.part) == this;
+        seen.besideTop = world.Parent(seen.besideRoot) == default && world.Parent(seen.besideNone) == default && world.Parent(seen.besideParts) == default
+            && world.Parent(seen.besidePart) == seen.outer && world.Parent(seen.besideAlone) == default;
+        seen.aloneTop = world.Parent(seen.alone) == default && world.Has<Marked>(seen.alone);
+    }
+}
+
+event(Destroyed) PartsGo(with Marked, query (Godot.ScenePart part) parts)
+{
+    foreach (var p in parts)
+    {
+        if (p.part.holder == this) p.entity.Destroy();
+    }
+}
+
+namespace Godot.Levels
+{
+    // get_tree().current_scene.add_child(node): the node is that scene's, and goes with it, though what makes it was kept from
+    // another and is in none
+    void Join(Entity node, SceneLoads.Scenes scenes)
+    {
+        if (!scenes.loaded.Has(scenes.current)) return;
+        Scene.Move(node, scenes.loaded[scenes.current]);
+        node.SetParent(default);
+    }
+
+    event(EarlySpawned) Begun(with Main, mut SceneLoads.Scenes scenes) { if (!scenes.loaded.Has(0)) scenes.loaded[0] = this; }
+}

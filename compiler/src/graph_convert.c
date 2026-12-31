@@ -543,6 +543,16 @@ static int ex(cv *c, const expr *e)
 {
     if (!e) return 0;
     if (e->is_out) return out_arg(c, e);
+    if (e->given) { // Unit_hit(2) at target with unit: the call, and whose components it is given
+        expr call = *e;
+        call.given = NULL;
+        const int made = ex(c, &call), entity = ex(c, e->given->entity);
+        lnode *at = add_node(c, "at", false);
+        wire(at, "call", made);
+        wire(at, "entity", entity);
+        if (e->given->held) set_name(at->obj, "with", e->given->held->name);
+        return at->id;
+    }
     lnode *n;
     switch (e->kind) {
     case E_INT:
@@ -1338,6 +1348,32 @@ static int decl_line(const decl *d)
     return line;
 }
 
+// The body of a function or an operator, which may name what the function is given as it does its parameters
+static jv *routine_body(cv *c, const decl *d)
+{
+    const int mark = scope_mark(c);
+    for (int i = 0; i < d->givens.count; i++) {
+        if (d->givens.items[i].name.len) scope_add(c, d->givens.items[i].name, 0);
+    }
+    jv *body = body_graph(c, d->body, d->params.items, d->params.count);
+    c->scope.count = mark;
+    return body;
+}
+
+// `= Aura: Aura_power, Weapon_power;`: which function runs, by what its entity has
+static jv *dispatch_json(const decl *d)
+{
+    jv *cases = jv_arr();
+    for (int i = 0; i < d->dispatch.count; i++) {
+        jv *o = jv_obj();
+        o->one_line = true;
+        set_s(o, "component", d->dispatch.items[i].component);
+        set_s(o, "function", d->dispatch.items[i].function->name);
+        push(cases, o);
+    }
+    return cases;
+}
+
 static jv *routine_json(cv *c, const decl *d, const char *kind, const int first_param)
 {
     jv *o = jv_obj();
@@ -1353,9 +1389,11 @@ static jv *routine_json(cv *c, const decl *d, const char *kind, const int first_
     }
     type_params(o, d);
     set(o, "params", params_json(c, d->params.items, first_param, d->params.count));
+    if (d->givens.count) set(o, "given", params_json(c, d->givens.items, 0, d->givens.count));
     if (d->fails_ref || d->fails_name.len) set_s(o, "fails", type_text(c, d->fails_ref, d->fails_name));
     if (d->is_extern || d->extern_system) set(o, "extern", jv_b(true));
-    else set(o, "body", body_graph(c, d->body, d->params.items, d->params.count));
+    else if (d->dispatch.count) set(o, "dispatch", dispatch_json(d));
+    else set(o, "body", routine_body(c, d));
     return o;
 }
 
@@ -1488,8 +1526,9 @@ static jv *members_json(cv *c, const decl *d)
                 set_s(o, "returnType", type_text(c, md->return_type_ref, md->return_type_name));
                 set(o, "op", jv_c(op_text(md->op)));
                 set(o, "params", params_json(c, md->params.items, 0, md->params.count));
+                if (md->givens.count) set(o, "given", params_json(c, md->givens.items, 0, md->givens.count));
                 if (md->fails_ref || md->fails_name.len) set_s(o, "fails", type_text(c, md->fails_ref, md->fails_name));
-                set(o, "body", body_graph(c, md->body, md->params.items, md->params.count));
+                set(o, "body", routine_body(c, md));
             } else {
                 o = routine_json(c, md, "method", 0);
             }

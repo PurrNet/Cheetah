@@ -61,4 +61,4 @@ system Spawner_Tick(mut Spawner spawner, mut World world)
 local event(verified Changed<Drone.Heat> heard) PurrEmbed_Changed_Drone_Heat__Drone_Verified(with Drone) { }
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
-component GodotScene { int scene; }
+component GodotScene { [Number("GodotScene")] int scene = -1; }

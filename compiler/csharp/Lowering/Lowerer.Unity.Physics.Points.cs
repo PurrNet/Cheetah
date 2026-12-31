@@ -135,9 +135,13 @@ namespace PurrNet.Cheetah.CSharp
 
         string UnityPointVelocity() => Use("UnityPointVelocity",
             "// Unity's Rigidbody.GetPointVelocity: how fast a point that turns with the body goes, by the body's speed and its\n" +
-            "// spin about its center of mass.\n" +
+            "// spin about its center of mass. A kinematic one turns about where it is, and its speed is of that.\n" +
             "float3 UnityPointVelocity(Box3D.Body body, Box3D.Physics physics, float3 point)\n" +
             "{\n" +
+            "    if (body.type == Box3D.BodyType.Kinematic && body.stepType == Box3D.BodyType.Kinematic)\n" +
+            "    {\n" +
+            "        return body.velocity + Math.Cross(body.angularVelocity, point - body.position);\n" +
+            "    }\n" +
             "    return body.velocity + Math.Cross(body.angularVelocity, point - physics.CenterOf(body));\n" +
             "}\n");
 

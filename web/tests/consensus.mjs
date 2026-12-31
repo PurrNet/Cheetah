@@ -8,7 +8,7 @@ import { build, createServer } from 'vite';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { get } from 'node:http';
+import { createServer as createHttp, get } from 'node:http';
 import { join, resolve } from 'node:path';
 import { createConsensus } from '../../platform/tests/consensus_local.mjs';
 import { consensusBuilds } from '../../platform/tests/consensus_replays.mjs';
@@ -22,9 +22,15 @@ mkdirSync(base, { recursive: true });
 const folder = mkdtempSync(join(base, 'consensus-')), root = join(folder, 'game'), config = join(folder, 'config');
 const project = 'pk_pub_' + randomBytes(32).toString('hex');
 const account = 'pk_' + randomBytes(32).toString('hex'), publisher = 'pcp_' + randomBytes(32).toString('hex');
-const lay = await createConsensus({ projects: [project], registered: [] });
+const lay = await createConsensus({ projects: [project], registered: [], regions: ['far', 'local'], hosts: { far: 'far.invalid' } });
 const site = await consensusBuilds({ tokens: { [account]: 'account', [publisher]: 'publisher' }, registered: lay.registered });
 const { asked, at } = site;
+// The pages' counts (telemetry.mjs), which a browser with no window sends only as another, below
+const counted = [], counts = createHttp(async (request, response) => {
+    if (request.method === 'POST') counted.push(JSON.parse(await posted(request)));
+    response.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }).end();
+});
+await new Promise(done => counts.listen(0, '127.0.0.1', done));
 Object.assign(process.env, { PURRNET_API: `${at}/api`, PURRNET_CONFIG: config });
 delete process.env.PURR_CONSENSUS_PUBLISHER_TOKEN;
 const signedIn = join(config, 'web-account.json');
@@ -65,7 +71,7 @@ const main = key => [
     '    Session.sendPacket(new Whisper(), Session.players.filter(other => other < sim.status.player));',
     '  }',
     '  const says = document.querySelector("purr-edits")?.shadowRoot?.querySelector("[role=status]")?.textContent ?? "";',
-    '  const order = await fetch("/result?who=" + who, { method: "POST", body: JSON.stringify({ ...sim.status, hostless: sim.hostless,',
+    '  const order = await fetch("/result?who=" + who, { method: "POST", body: JSON.stringify({ ...sim.status, hostless: sim.hostless, sessionRegion: Session.region,',
     '    ticks: p?.ticks, speed: p?.speed, here: Probe.here, waves, whispers, gone, says, reloads, count, heard, result, first, players: Session.players,',
     '    invite: document.querySelector("#invite output")?.textContent }) }).then(r => r.text());',
     '  if (order === "open") { gone = ""; tell(Session.open()); }',
@@ -82,7 +88,8 @@ writeFileSync(join(root, 'src/probe.ts'), probe(1));
 writeFileSync(join(root, 'src/wave.ts'), wave);
 writeFileSync(join(root, 'src/main.ts'), main(JSON.stringify(project)));
 writeFileSync(join(root, 'src/invite.ts'), readFileSync(join(import.meta.dirname, '../packages/create-purr/template-common/src/invite.ts')));
-writeFileSync(join(root, 'index.html'), '<html><head><script>onerror = e => fetch("/result?who=error", { method: "POST", body: JSON.stringify(String(e)) });' +
+writeFileSync(join(root, 'index.html'), '<html><head><script>Object.defineProperty(navigator, "userAgent", { value: "A browser with a window" });' +
+    'onerror = e => fetch("/result?who=error", { method: "POST", body: JSON.stringify(String(e)) });' +
     'onunhandledrejection = e => onerror(e.reason && e.reason.stack || e.reason);</script></head><body><script type="module" src="/src/main.ts"></script></body></html>');
 
 const pages = {}, failures = [], said = [];
@@ -93,7 +100,15 @@ async function receive(request, response) {
     response.end(page?.order ?? '');
     if (page) page.order = '';
 }
-const plugin = (maxPlayers = 4) => purr({ title: 'Rooms', purr: exe, maxPlayers });
+const plugin = (maxPlayers = 4) => {
+    const made = purr({ title: 'Rooms', purr: exe, maxPlayers }), its = made.config;
+    made.config = function (...given) {
+        const set = its.apply(this, given);
+        if (set.define.__PURR_TELEMETRY__) set.define.__PURR_TELEMETRY__.to = `http://127.0.0.1:${counts.address().port}/`;
+        return set;
+    };
+    return made;
+};
 const dev = await createServer({ configFile: false, root, cacheDir: join(root, '.vite'), logLevel: process.env.PURR_TEST_LOG ?? 'silent',
     server: { host: '127.0.0.1', port: 0 },
     plugins: [{ name: 'results', enforce: 'pre', configureServer(server) { server.middlewares.use('/result', receive); } }, plugin()] });
@@ -132,12 +147,13 @@ try {
     await until('refused', () => ana.now.gone);
     const link = /^denied: Sign in to PurrNet as a member of this project, then open the room again: (http\S+)$/.exec(ana.now.gone)?.[1];
     assert.ok(link?.startsWith(`${at}/auth/unity?port=`), ana.now.gone);
-    assert.ok(ana.now.server && !ana.now.hostless && asked.length === 0);
+    assert.ok(ana.now.server && !ana.now.hostless && ana.now.region === '' && ana.now.sessionRegion === '' && asked.length === 0);
     await until('its open says so too', () => ana.now.result);
     assert.deepEqual(ana.now.result, { ok: false, reason: 'denied', message: ana.now.gone.slice('denied: '.length), room: '' });
     assert.deepEqual(ana.now.heard, ['in with 1']);
     const played = ana.now.ticks;
     await until('the match goes on', () => ana.now.ticks > played + 20);
+    assert.deepEqual(counted, [], "one played alone isn't counted");
 
     // The page behind the link hands the key over; no other page can
     const listener = `http://127.0.0.1:${new URL(link).searchParams.get('port')}/?key=`;
@@ -155,6 +171,7 @@ try {
     ana.order = 'open frxday';
     await until('ana in the room', () => ana.now.hostless && !ana.now.server && ana.now.here === 1 && ana.now.room); // Its code comes a frame later
     assert.equal(ana.now.room, 'FRXDAY');
+    assert.deepEqual([ana.now.region, ana.now.sessionRegion], ['local', 'local']);
     assert.deepEqual(asked, [{ by: 'account', platform: 'web', projectKey: project, build: asked[0]?.build, maxPlayers: 4 }]);
     assert.match(asked[0].build, /^[0-9a-f]{64}$/);
     await until('its open says how it went', () => ana.now.result);
@@ -164,16 +181,20 @@ try {
     await until('ben plays', () => ben.now?.ticks > 10);
     ben.order = 'open FRXDAY';
     await until('the code is taken', () => ben.now.result?.message.startsWith('Another room already has the code FRXDAY.'));
-    assert.ok(!ben.now.result.ok && ben.now.server && !ben.now.hostless, 'the match goes on');
+    assert.ok(!ben.now.result.ok && ben.now.server && !ben.now.hostless && ben.now.region === '', 'the match goes on');
     ben.order = ana.now.room;
     await until('both in the room', () => ben.now.here === 2 && ana.now.here === 2 && ben.now.room === ana.now.room);
     assert.equal(asked.length, 1);
     step('the dev server registered the build, and a second page is in the room');
+    await until('who joined by the code sees its region too', () => ben.now.region === 'local' && ben.now.sessionRegion === 'local');
     await until('both hear of it', () => ben.now.result && ana.now.players.length === 2);
     assert.deepEqual(ben.now.result, { ok: true, reason: 'left', message: '', room: ana.now.room });
     assert.deepEqual(ben.now.heard, ['in with 1', 'in with 1,2', 'room ' + ana.now.room]);
     assert.deepEqual([ana.now.heard.slice(3), ana.now.players, ben.now.players], [['joined 2'], [1, 2], [1, 2]]);
     step('Session says how each call went, and who comes');
+    const sums = () => counted.map(c => [c.event_type, c.source, c.metadata.transport, c.metadata.player_count]);
+    await until('each page counted the match', () => counted.length >= 2);
+    assert.deepEqual(sums(), [['cheetah_connection', 'editor', 'Consensus', 1], ['cheetah_connection', 'editor', 'Consensus', 2]]);
     const waved = (to, from, sender) => to.now.waves[sender]?.who === from && to.now.waves[sender].count > (to.waved ?? 0);
     await until("each hears the other's packets", () => waved(ana, 'ben', 2) && waved(ben, 'ana', 1) && ana.now.whispers[2]);
     assert.deepEqual([{ ...ana.now.waves[2], count: 0 }, ana.now.whispers, ben.now.whispers], [{ count: 0, who: 'ben', sound: 207, of: true }, { 2: true }, {}]);
@@ -195,10 +216,12 @@ try {
     await until('the save goes in', () => ana.now.reloads === 1);
     const ticked = ana.now.count;
     await until('and frames with it', () => ana.now.count > ticked + 30);
-    assert.deepEqual([ana.now.heard.slice(4), ana.now.players], [['room '], []], 'the next build tells nothing of the match it left');
+    assert.deepEqual([ana.now.heard.slice(4), ana.now.players, ana.now.region, ana.now.sessionRegion], [['room '], [], '', ''], 'the next build tells nothing of the match it left');
     ana.order = 'open';
     await until("ana's next room runs the save", () => ana.now.hostless && ana.now.speed === 7);
     assert.ok(asked.length === 2 && asked[1].build !== asked[0].build);
+    await until("ana's next room is counted, and the save put in none", () => counted.length >= 3);
+    assert.deepEqual(sums().slice(2), [['cheetah_connection', 'editor', 'Consensus', 1]]);
     step('a save waits until its page left the room, which goes on without the one who opened it');
 
     // A pass to a match a studio's server made is joined with as a code is, and the page is told the match's name
@@ -287,6 +310,7 @@ try {
     await dev.close();
     lay.close();
     await site.close();
+    counts.close();
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 step('passed');

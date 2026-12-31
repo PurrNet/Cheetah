@@ -62,7 +62,7 @@ system AFaller_Step(mut AFaller self, Transform purrPlace, Box3D.Body purrBody, 
     self.Ticks++;
     if ((self.Ticks == 28) || (self.Ticks == 58) || (self.Ticks == 88) || (self.Ticks == 120))
     {
-        Debug.Log($"{self.Named} is at {double(purrPlace.position.z):F0} at {self.Ticks}, {double(purrPhysics.MassOf(purrBody)):F0} kg");
+        Debug.Log($"{self.Named} is at {double(purrPlace.position.z):F0} at {self.Ticks}, {double(purrPhysics.MassOf(purrBody, true)):F0} kg");
     }
 }
 
@@ -194,6 +194,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.touchesPerBody = true;
+    physics.dampOnce = true;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -212,7 +214,7 @@ event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at) { UnrealP
 
 // One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
 // Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
-[FixedStep, Before(Box3D.PhysicsStages.Step)]
+[Rests, FixedStep, Before(Box3D.PhysicsStages.Step)]
 system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
 {
     if (at.localPosition != body.position)
@@ -228,7 +230,7 @@ system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
 }
 
 // The step's last system: every method after the step finds its Actor there
-[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+[Rests, FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
 system UnrealFromBody(Box3D.Body body, mut Transform at)
 {
     if (body.position != at.localPosition) at.localPosition = body.position;
@@ -243,25 +245,16 @@ component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identit
 float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
 
 // A component that stops some kinds of object and lets others come into it has a sensor beside its shape (PurrBodies.cpp):
-// on that sensor what kind of object it is, and on the shape which come into it
-component UnrealTwin { long kind; }
-component UnrealSees { long kinds; }
-
-// Two of those, each in the other's sensor, are told of it by both. Each takes it from its own
-bool UnrealSaysTwice(World world, Entity part, Entity otherPart)
-{
-    return world.TryGet<UnrealTwin>(otherPart, out var its) && world.TryGet<UnrealSees>(part, out var ours) && (ours.kinds & its.kind) != 0;
-}
+// on that sensor
+component UnrealTwin { }
 
 event(Box3D.Touched heard) UnrealTouched(World world, with ASimulatedActor)
 {
-    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;
     this.Send(FTouched { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });
 }
 
 event(Box3D.Parted heard) UnrealParted(World world, with ASimulatedActor)
 {
-    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;
     this.Send(FParted { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });
 }
 
@@ -311,7 +304,6 @@ void UnrealAnswerShape(mut World world, Entity shape, long channels, int how)
     long mask = (stops | sees | kinds) == 0 ? 0 : stops | (sees << 32) | (kinds == 0 ? 0 : 0x40000000) | (asked ? 0x4000000000000000 : 0);
     if (mask == was.mask) return;
     world.Edit<Box3D.CollisionFilter>(shape, its) { its.mask = mask; }
-    if (world.Has<UnrealSees>(shape)) world.Edit<UnrealSees>(shape, its) { its.kinds = sees & 231L; }
 }
 
 void UnrealAnswer(mut World world, Entity e, long channels, int how)
@@ -409,7 +401,6 @@ void UnrealFitPiece(mut World world, Entity shape, UnrealPiece its)
     long mask = (stops | sees | kinds) == 0 ? 0 : stops | (sees << 32) | (kinds == 0 ? 0 : 0x40000000) | (asked ? 0x4000000000000000 : 0);
     UnrealSwitch(world, shape, its.enabled == 0, solid ? its.density : 0);
     world.Edit<Box3D.CollisionFilter>(shape, now) { now.mask = mask; }
-    if (world.Has<UnrealSees>(shape)) world.Edit<UnrealSees>(shape, now) { now.kinds = sees & 231L; }
 }
 
 void UnrealSetPiece(mut World world, Entity shape, long which, int enabled)

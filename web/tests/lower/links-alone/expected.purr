@@ -1,0 +1,80 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "links-alone";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Floor
+{
+    Way way = Way { link = Navigation.LinkInfo { end = float3(0, 1, 0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false }, open = true };
+    List<Way> ways;
+    Map<int, Navigation.LinkInfo> by;
+    bool ok;
+    bool busy;
+}
+
+component LinkEntity { }
+
+event(PlayerJoined) Floor_joined()
+{
+    Spawn(Floor, Transform);
+    Spawn(LinkEntity, Floor, Transform, Navigation.Link { info = Navigation.LinkInfo { end = float3(1, 0, 0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } });
+}
+
+event(Spawned) Floor_lay(with Floor)
+{
+    mut Geometry.Mesh mesh = Geometry.Mesh { };
+    mesh.AddGrid(float3(0, 0, 0), float2(4.0, 4.0), int2(2, 2), default);
+    Navigation.SetGround(this, Navigation.FromMesh(mesh), false, 0.5, 2.0, 0.3);
+}
+
+[Tick]
+system Floor_look(mut Floor purrSelf)
+{
+    purrSelf.ok = purrGroundPath(float3(0, 0, 0), float3(1, 1, 1), -1).status == Navigation.PathStatus.Complete;
+    purrSelf.way = Way { link = Navigation.LinkInfo { end = float3(1, 0, 0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false }, open = false };
+    purrSelf.ways.Add(Way { link = purrLinkFrom_width(purrSelf.way.link, 2.0), open = true });
+    purrSelf.by[3] = Navigation.LinkInfo { end = float3(0, 1, 0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false };
+    var one = purrSelf.by.Get(3);
+    if (one != null)
+    {
+        Navigation.SetLinks(this, [one!, purrSelf.way.link]);
+    }
+    List<Navigation.LinkInfo> all = purrSelf.ways.Where(w) { return w.open; }.Select<Navigation.LinkInfo>(w) { return w.link; };
+    Navigation.SetLinks(this, all);
+    Navigation.SetLinks(this, purrSelf.ok ? [Navigation.LinkInfo { end = float3(0, 1, 0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false }] : []);
+    Navigation.LinkInfo pick = purrSelf.ok ? Navigation.LinkInfo { end = float3(0, 1, 0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } : Navigation.LinkInfo { end = float3(1, 0, 0), width = 1.0, mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false };
+    Navigation.SetLinks(this, [pick]);
+}
+
+[Tick]
+system Floor_two(mut Floor purrSelf, with Navigation.Link)
+{
+    purrSelf.busy = Navigation.LinkBusy(this);
+}
+
+struct PurrNavPath { Navigation.PathStatus status; List<float3> corners; }
+
+PurrNavPath purrGroundPath(float3 from, float3 to, int mask)
+{
+    mut List<float3> corners = [];
+    Navigation.PathStatus st = Navigation.BakedPath("", from, to, mask, corners);
+    return PurrNavPath { status = st, corners = corners };
+}
+
+Navigation.LinkInfo purrLinkFrom_width(Navigation.LinkInfo link, float width)
+{
+    mut Navigation.LinkInfo made = link;
+    made.width = width;
+    return made;
+}
+
+struct Way
+{
+    Navigation.LinkInfo link;
+    bool open;
+}

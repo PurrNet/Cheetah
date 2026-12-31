@@ -1,0 +1,256 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+[Numbered("GodotScene", 0, "res://turret.tscn", "res://turret.tscn")]
+[Numbered("GodotScene", 1, "res://shell.tscn", "res://shell.tscn")]
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component Barrel
+{
+}
+
+[Tick]
+system Barrel__shoot(with Barrel, mut World world)
+{
+    Turret one = GodotScenes.Turret(0, out var one__position, out var one__rotation);
+    var one__ent = GodotScenes.SpawnTurret(0, one__position, one__rotation, one, false, default);
+    Godot.PutOwned(world, one__ent, this, true);
+}
+
+component Shell
+{
+    float speed = 0.0;
+}
+
+
+component Turret
+{
+    Entity other;
+    float heat = 0.0;
+    Entity last;
+}
+
+[Tick]
+system Turret__root(mut Turret turret)
+{
+    mut Turret kept = GodotScenes.Turret(0, out var kept__position, out var kept__rotation);
+    kept.heat = 2.0;
+    mut Entity<Turret> kept__ent = Entity<Turret>(GodotScenes.SpawnTurret(0, kept__position, kept__rotation, kept, false, default));
+    Godot.KeepMade(kept__ent);
+    turret.last = kept__ent;
+    Shell made__new = GodotScenes.Shell(1, out var made__new__position, out var made__new__rotation);
+    var made__new__ent = GodotScenes.SpawnShell(1, made__new__position, made__new__rotation, made__new, false, default);
+    Godot.KeepMade(made__new__ent);
+    if (turret.heat > 3.0)
+    {
+        SceneLoads.To(0);
+    }
+}
+
+[Tick]
+system Turret__scene(with Turret, SceneLoads.Scenes sceneLoads)
+{
+    Turret one = GodotScenes.Turret(0, out mut var one__position, out var one__rotation);
+    one__position = float3(1, 0, 0);
+    var one__ent = GodotScenes.SpawnTurret(0, one__position, one__rotation, one, false, default);
+    Godot.Levels.Join(one__ent, sceneLoads);
+    mut Shell shell = GodotScenes.Shell(1, out var shell__position, out var shell__rotation);
+    shell.speed = 4.0;
+    var shell__ent = GodotScenes.SpawnShell(1, shell__position, shell__rotation, shell, false, default);
+    Godot.Levels.Join(shell__ent, sceneLoads);
+    Turret beside = GodotScenes.Turret(0, out var beside__position, out var beside__rotation);
+    var beside__ent = GodotScenes.SpawnTurret(0, beside__position, beside__rotation, beside, false, default);
+    Godot.KeepMade(beside__ent);
+}
+
+[Tick]
+system Turret__owned(Turret turret, Transform transform, mut World world)
+{
+    Turret one = GodotScenes.Turret(0, out mut var one__position, out var one__rotation);
+    one__position = float3(0, 1, 0);
+    one__position = Godot.PlaceUnder(world, Godot.OwnerOf(world, this), float3(0, 2, 0));
+    var one__ent = GodotScenes.SpawnTurret(0, one__position, one__rotation, one, false, default);
+    Godot.PutOwned(world, one__ent, this);
+    Turret two = GodotScenes.Turret(0, out var two__position, out var two__rotation);
+    var two__ent = GodotScenes.SpawnTurret(0, two__position, two__rotation, two, false, default);
+    Godot.PutOwned(world, two__ent, turret.other);
+    Shell shell = GodotScenes.Shell(1, out mut var shell__position, out var shell__rotation);
+    shell__position = transform.localPosition;
+    GodotScenes.SpawnShell(1, shell__position, shell__rotation, shell, false, default);
+}
+
+[Tick]
+system Turret__beside(Turret turret, mut World world)
+{
+    Turret one = GodotScenes.Turret(0, out mut var one__position, out var one__rotation);
+    one__position = Godot.PlaceUnder(world, Godot.AboveOwner(world, this), float3(0, 3, 0));
+    var one__ent = GodotScenes.SpawnTurret(0, one__position, one__rotation, one, false, default);
+    Godot.PutBesideOwner(world, one__ent, this);
+    Godot.KeepBesideOwner(world, one__ent, this);
+    Turret two = GodotScenes.Turret(0, out var two__position, out var two__rotation);
+    var two__ent = GodotScenes.SpawnTurret(0, two__position, two__rotation, two, false, default);
+    Godot.PutBesideOwner(world, two__ent, turret.other);
+    Godot.KeepBesideOwner(world, two__ent, turret.other);
+    mut Shell shell = GodotScenes.Shell(1, out var shell__position, out var shell__rotation);
+    shell.speed = 5.0;
+    var shell__ent = GodotScenes.SpawnShell(1, shell__position, shell__rotation, shell, false, default);
+    Godot.KeepBesideOwner(world, shell__ent, this);
+    Turret three = GodotScenes.Turret(0, out var three__position, out var three__rotation);
+    var three__above = Turret_near();
+    var three__ent = GodotScenes.SpawnTurret(0, three__position, three__rotation, three, false, default);
+    Godot.PutBesideOwner(world, three__ent, three__above);
+    Godot.KeepBesideOwner(world, three__ent, three__above);
+    Shell four = GodotScenes.Shell(1, out var four__position, out var four__rotation);
+    var four__above = Turret_near();
+    var four__ent = GodotScenes.SpawnShell(1, four__position, four__rotation, four, false, default);
+    Godot.KeepBesideOwner(world, four__ent, four__above);
+    Turret five = GodotScenes.Turret(0, out var five__position, out var five__rotation);
+    var five__ent = GodotScenes.SpawnTurret(0, five__position, five__rotation, five, false, default);
+    Godot.PutUnder(world, five__ent, this);
+    Turret made__new = GodotScenes.Turret(0, out var made__new__position, out var made__new__rotation);
+    var made__new__ent = GodotScenes.SpawnTurret(0, made__new__position, made__new__rotation, made__new, false, default);
+    Godot.PutBesideOwner(world, made__new__ent, this);
+    Godot.KeepBesideOwner(world, made__new__ent, this);
+}
+
+[Tick]
+system Turret__named(mut Turret turret, SceneLoads.Scenes sceneLoads)
+{
+    Turret one = GodotScenes.Turret(0, out var one__position, out var one__rotation);
+    if (turret.heat > 1.0)
+    {
+        var one__ent = GodotScenes.SpawnTurret(0, one__position, one__rotation, one, false, default);
+        Godot.Levels.Join(one__ent, sceneLoads);
+    }
+    else
+    {
+        var one__ent = GodotScenes.SpawnTurret(0, one__position, one__rotation, one, false, default);
+        Godot.KeepMade(one__ent);
+    }
+    string level = Godot.Levels.SceneName(sceneLoads);
+    if (level == "Arena")
+    {
+        turret.heat = 0.0;
+    }
+}
+
+event(EarlySpawned) Turret__stay(with Turret)
+{
+    Scene.Keep(this, "Turret (res://spawn_tree/turret.gd:94) keeps itself with `reparent(get_tree().root)`, but it isn't at the top of its scene: it is under another node. Only a node at the top of its scene is kept when the scene changes, so this one stays in its scene. Keep the node at the top that it's under instead, or make this one a child of the scene's root.");
+    Godot.KeepParts(this);
+}
+
+Entity Turret_near() given (mut Turret turret)
+{
+    turret.heat += 1.0;
+    return turret.other;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    this.Add(GodotSource { node = -2 }); // the runner shows the scene this stands for
+    physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
+}
+
+// The scenes simulated code changes to, as Godot names them, by their numbers in SceneLoads (0: the main scene)
+namespace Godot.Levels
+{
+    // get_tree().current_scene.scene_file_path and .name of simulated code: the scene the match has
+    string ScenePath(SceneLoads.Scenes scenes)
+    {
+        if (scenes.current == 0) return "res://arena.tscn";
+        return "";
+    }
+
+    string SceneName(SceneLoads.Scenes scenes)
+    {
+        if (scenes.current == 0) return "Main";
+        return "";
+    }
+
+    // get_tree().current_scene.add_child(node): the node is that scene's, and goes with it, though what makes it was kept from
+    // another and is in none
+    void Join(Entity node, SceneLoads.Scenes scenes)
+    {
+        if (!scenes.loaded.Has(scenes.current)) return;
+        Scene.Move(node, scenes.loaded[scenes.current]);
+        node.SetParent(default);
+    }
+
+    event(EarlySpawned) Begun(with Main, mut SceneLoads.Scenes scenes) { if (!scenes.loaded.Has(0)) scenes.loaded[0] = this; }
+}
+
+// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
+namespace GodotScenes
+{
+    Turret Turret(int scene, out float3 position, out quaternion rotation)
+    {
+        if (scene == 0)
+        {
+            position = float3(0.0, 0.0, 0.0);
+            rotation = quaternion(0.0, 0.0, 0.0, 1.0);
+            return Turret {  };
+        }
+        position = default;
+        rotation = quaternion.identity;
+        return Turret { };
+    }
+    Entity SpawnTurret(int scene, float3 position, quaternion rotation, Turret value, bool owned, PlayerID owner)
+    {
+        if (scene == 0)
+        {
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Owner { player = owner });
+            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
+        }
+        Debug.Log($"Purr: no scene with a Turret at its root is number {scene}: set the PackedScene in the Inspector");
+        return default;
+    }
+    Shell Shell(int scene, out float3 position, out quaternion rotation)
+    {
+        if (scene == 1)
+        {
+            position = float3(0.0, 0.0, 0.0);
+            rotation = quaternion(0.0, 0.0, 0.0, 1.0);
+            return Shell {  };
+        }
+        position = default;
+        rotation = quaternion.identity;
+        return Shell { };
+    }
+    Entity SpawnShell(int scene, float3 position, quaternion rotation, Shell value, bool owned, PlayerID owner)
+    {
+        if (scene == 1)
+        {
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 1 }, Owner { player = owner });
+            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 1 });
+        }
+        Debug.Log($"Purr: no scene with a Shell at its root is number {scene}: set the PackedScene in the Inspector");
+        return default;
+    }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(Spawned heard) PurrEmbed_Spawned_GodotScene(with GodotScene) { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(Destroyed heard) PurrEmbed_Destroyed_GodotScene(with GodotScene) { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(Shown heard) PurrEmbed_Shown_GodotScene(with GodotScene) { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float3 PlaceUnder(World world, Entity above, float3 at) // A place in the world, as a node under another has it
+    {
+        return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
+    }
+}

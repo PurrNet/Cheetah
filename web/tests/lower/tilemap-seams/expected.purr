@@ -131,55 +131,55 @@ system PurrTilesSwitchOutline(PurrTile tile, Chain chain, mut World world)
 Entity<Ground> purrAttachParts_Ground(Entity<Ground> owner, Entity<PurrTiles> tiles)
 {
     tiles.Add(Part { of = owner });
-    Spawn(Part { of = owner }, Box { size = float2(2.5, 1.5), offset = float2(1.5, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(5.0, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(8.5, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(3.5, 1.5), offset = float2(12.0, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(15.5, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(17.5, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(2.5, 1.5), offset = float2(21.5, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(25.0, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(27.5, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(29.5, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(34.0, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(4.5, 1.5), offset = float2(38.5, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(42.5, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(44.5, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(48.0, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(51.0, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(2.5, 1.5), offset = float2(54.5, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(59.0, 1.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(3.5, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(2.5, 0.5), offset = float2(7.0, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(9.5, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(14.5, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(16.5, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(2.5, 0.5), offset = float2(19.0, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(23.5, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(26.5, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(28.5, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(3.5, 0.5), offset = float2(31.5, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(35.5, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(41.5, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(43.5, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(2.5, 0.5), offset = float2(46.0, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(49.5, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(52.5, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(2.5, 0.5), offset = float2(57.0, 1.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Chain { points = [float2(0.0, 0.0), float2(3.0, 0.0), float2(3.0, 1.0), float2(4.0, 1.0), float2(4.0, 0.0), float2(6.0, 0.0), float2(6.0, 1.0), float2(8.0, 1.0), float2(8.0, 0.0), float2(9.0, 0.0), float2(9.0, 1.0), float2(10.0, 1.0), float2(10.0, 0.0), float2(14.0, 0.0), float2(14.0, 1.0), float2(15.0, 1.0), float2(15.0, 0.0), float2(16.0, 0.0), float2(16.0, 1.0), float2(17.0, 1.0), float2(17.0, 0.0), float2(18.0, 0.0), float2(18.0, 1.0), float2(20.0, 1.0), float2(20.0, 0.0), float2(23.0, 0.0), float2(23.0, 1.0), float2(24.0, 1.0), float2(24.0, 0.0), float2(26.0, 0.0), float2(26.0, 1.0), float2(27.0, 1.0), float2(27.0, 0.0), float2(28.0, 0.0), float2(28.0, 1.0), float2(29.0, 1.0), float2(29.0, 0.0), float2(30.0, 0.0), float2(30.0, 1.0), float2(33.0, 1.0), float2(33.0, 0.0), float2(35.0, 0.0), float2(35.0, 1.0), float2(36.0, 1.0), float2(36.0, 0.0), float2(41.0, 0.0), float2(41.0, 1.0), float2(42.0, 1.0), float2(42.0, 0.0), float2(43.0, 0.0), float2(43.0, 1.0), float2(44.0, 1.0), float2(44.0, 0.0), float2(45.0, 0.0), float2(45.0, 1.0), float2(47.0, 1.0), float2(47.0, 0.0), float2(49.0, 0.0), float2(49.0, 1.0), float2(50.0, 1.0), float2(50.0, 0.0), float2(52.0, 0.0), float2(52.0, 1.0), float2(53.0, 1.0), float2(53.0, 0.0), float2(56.0, 0.0), float2(56.0, 1.0), float2(58.0, 1.0), float2(58.0, 0.0), float2(60.0, 0.0), float2(60.0, 2.0), float2(0.0, 2.0)], loop = true }, PurrTile { of = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(2.5, 1.5), offset = float2(1.5, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(5.0, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(8.5, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(3.5, 1.5), offset = float2(12.0, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(15.5, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(17.5, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(2.5, 1.5), offset = float2(21.5, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(25.0, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(27.5, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(29.5, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(34.0, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(4.5, 1.5), offset = float2(38.5, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(42.5, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(44.5, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(48.0, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(51.0, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(2.5, 1.5), offset = float2(54.5, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(59.0, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(3.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(2.5, 0.5), offset = float2(7.0, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(9.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(14.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(16.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(2.5, 0.5), offset = float2(19.0, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(23.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(26.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(28.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(3.5, 0.5), offset = float2(31.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(35.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(41.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(43.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(2.5, 0.5), offset = float2(46.0, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(49.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(52.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(2.5, 0.5), offset = float2(57.0, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Chain { points = [float2(0.0, 0.0), float2(3.0, 0.0), float2(3.0, 1.0), float2(4.0, 1.0), float2(4.0, 0.0), float2(6.0, 0.0), float2(6.0, 1.0), float2(8.0, 1.0), float2(8.0, 0.0), float2(9.0, 0.0), float2(9.0, 1.0), float2(10.0, 1.0), float2(10.0, 0.0), float2(14.0, 0.0), float2(14.0, 1.0), float2(15.0, 1.0), float2(15.0, 0.0), float2(16.0, 0.0), float2(16.0, 1.0), float2(17.0, 1.0), float2(17.0, 0.0), float2(18.0, 0.0), float2(18.0, 1.0), float2(20.0, 1.0), float2(20.0, 0.0), float2(23.0, 0.0), float2(23.0, 1.0), float2(24.0, 1.0), float2(24.0, 0.0), float2(26.0, 0.0), float2(26.0, 1.0), float2(27.0, 1.0), float2(27.0, 0.0), float2(28.0, 0.0), float2(28.0, 1.0), float2(29.0, 1.0), float2(29.0, 0.0), float2(30.0, 0.0), float2(30.0, 1.0), float2(33.0, 1.0), float2(33.0, 0.0), float2(35.0, 0.0), float2(35.0, 1.0), float2(36.0, 1.0), float2(36.0, 0.0), float2(41.0, 0.0), float2(41.0, 1.0), float2(42.0, 1.0), float2(42.0, 0.0), float2(43.0, 0.0), float2(43.0, 1.0), float2(44.0, 1.0), float2(44.0, 0.0), float2(45.0, 0.0), float2(45.0, 1.0), float2(47.0, 1.0), float2(47.0, 0.0), float2(49.0, 0.0), float2(49.0, 1.0), float2(50.0, 1.0), float2(50.0, 0.0), float2(52.0, 0.0), float2(52.0, 1.0), float2(53.0, 1.0), float2(53.0, 0.0), float2(56.0, 0.0), float2(56.0, 1.0), float2(58.0, 1.0), float2(58.0, 0.0), float2(60.0, 0.0), float2(60.0, 2.0), float2(0.0, 2.0)], loop = true }, PurrTile { of = tiles }, PieceOf { collider = tiles });
     return owner;
 }
 
 Entity<Wall> purrAttachParts_Wall(Entity<Wall> owner, Entity<PurrTiles> tiles)
 {
     tiles.Add(Part { of = owner });
-    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(1.0, 0.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(0.5, 11.0), offset = float2(0.5, 6.25) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.0, 0.5), offset = float2(1.25, 2.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.0, 1.5), offset = float2(1.25, 6.0) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.0, 0.5), offset = float2(1.25, 8.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(1.0, 0.5), offset = float2(1.25, 10.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Chain { points = [float2(0.0, 0.0), float2(2.0, 0.0), float2(2.0, 1.0), float2(1.0, 1.0), float2(1.0, 2.0), float2(2.0, 2.0), float2(2.0, 3.0), float2(1.0, 3.0), float2(1.0, 5.0), float2(2.0, 5.0), float2(2.0, 7.0), float2(1.0, 7.0), float2(1.0, 8.0), float2(2.0, 8.0), float2(2.0, 9.0), float2(1.0, 9.0), float2(1.0, 10.0), float2(2.0, 10.0), float2(2.0, 11.0), float2(1.0, 11.0), float2(1.0, 12.0), float2(0.0, 12.0)], loop = true }, PurrTile { of = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(1.0, 0.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 11.0), offset = float2(0.5, 6.25) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.0, 0.5), offset = float2(1.25, 2.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.0, 1.5), offset = float2(1.25, 6.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.0, 0.5), offset = float2(1.25, 8.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.0, 0.5), offset = float2(1.25, 10.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Chain { points = [float2(0.0, 0.0), float2(2.0, 0.0), float2(2.0, 1.0), float2(1.0, 1.0), float2(1.0, 2.0), float2(2.0, 2.0), float2(2.0, 3.0), float2(1.0, 3.0), float2(1.0, 5.0), float2(2.0, 5.0), float2(2.0, 7.0), float2(1.0, 7.0), float2(1.0, 8.0), float2(2.0, 8.0), float2(2.0, 9.0), float2(1.0, 9.0), float2(1.0, 10.0), float2(2.0, 10.0), float2(2.0, 11.0), float2(1.0, 11.0), float2(1.0, 12.0), float2(0.0, 12.0)], loop = true }, PurrTile { of = tiles }, PieceOf { collider = tiles });
     return owner;
 }
 

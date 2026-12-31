@@ -70,9 +70,9 @@ Changing a packet type never stops two builds from playing together.
 
 ## Late and lost packets
 
-Packets work the same in every hosting mode. With a host or a dedicated server they can be lost or come out of order. In
-Consensus they always arrive in order, but on a bad connection several can come late and at once. Number them, as
-`VoiceFrame` does, and skip what is too old to play.
+Packets work the same in every hosting mode: they can be lost or come out of order. A Consensus player whose network lets
+neither UDP nor WebRTC through is on a secure WebSocket. There all of them arrive in order, but on a bad connection several
+can come late and at once. Number them, as `VoiceFrame` does, and skip what is too old to play.
 
 Packets are for this machine's own code. Sending one from simulated code is refused as you build, since every machine
 runs that code and each would send its own.

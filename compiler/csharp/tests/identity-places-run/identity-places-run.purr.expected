@@ -12,7 +12,7 @@ component Facer { }
 [Tick]
 system Facer_Face(mut Transform transform, World world, with Facer)
 {
-    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), quaternion.identity);
+    transform.localRotation = UnityTurnUnder(world.ParentTurn(this), world.ParentFlips(this), quaternion.identity);
 }
 
 scene Main { }
@@ -115,7 +115,7 @@ component Looker
 [Tick]
 system Looker_Look(mut Transform transform, Looker looker, World world)
 {
-    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), quaternion.LookRotation(looker.at - transform.position, float3(0, 1, 0)));
+    transform.localRotation = UnityTurnUnder(world.ParentTurn(this), world.ParentFlips(this), quaternion.LookRotation(looker.at - transform.position, float3(0, 1, 0)));
 }
 
 component Orbiter
@@ -136,7 +136,7 @@ system Orbiter_Orbit(mut Transform transform, mut Orbiter orbiter, World world)
     orbiter.done = true;
     var turn = quaternion.AxisAngle(Math.Normalize(float3(0, 1, 0)), 90 * 0.017453292);
     transform.position = float3(10, 0, 0) + Math.Rotate(turn, transform.position - float3(10, 0, 0));
-    transform.localRotation = UnityTurned(world.ParentToWorld(this), transform.localRotation, turn);
+    transform.localRotation = UnityTurned(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation, turn);
 }
 
 component Paired { }
@@ -187,7 +187,7 @@ component Placer { }
 system Placer_Place(mut Transform transform, World world, with Placer)
 {
     transform.position = float3(1, 2, 3);
-    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), quaternion.Euler(float3(0, 90, 0) * 0.017453292));
+    transform.localRotation = UnityTurnUnder(world.ParentTurn(this), world.ParentFlips(this), quaternion.Euler(float3(0, 90, 0) * 0.017453292));
 }
 
 component Probe
@@ -209,14 +209,14 @@ component Probe
 system Probe_Look(Transform transform, mut Probe probe, World world)
 {
     probe.place = transform.position;
-    probe.facing = Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation);
-    probe.forward = Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
-    probe.right = Math.Right(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
-    probe.up = Math.Up(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
-    probe.scale = UnityLossyScale(world.ParentToWorld(this), transform.localRotation, transform.localScale);
+    probe.facing = UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation);
+    probe.forward = Math.Forward(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation));
+    probe.right = Math.Right(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation));
+    probe.up = Math.Up(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation));
+    probe.scale = UnityLossyScale(world.ParentToWorld(this), UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation), transform.localRotation, transform.localScale);
     probe.point = Math.Transform(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), float3(0, 0, 1));
     probe.back = Math.Transform(Math.Inverse(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale))), probe.point);
-    probe.direction = Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation), float3(0, 0, 1));
+    probe.direction = UnityDirection(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation), world.ParentFlips(this), float3(0, 0, 1));
     probe.vector = Math.Rotate(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), float3(0, 0, 1));
     probe.matrix = Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale));
 }
@@ -237,8 +237,8 @@ system Spinner_Spin(mut Transform transform, mut Spinner spinner, World world)
     }
     if (spinner.done) return;
     spinner.done = true;
-    transform.localRotation = UnityTurned(world.ParentToWorld(this), transform.localRotation, quaternion.Euler(float3(0, 90, 0) * 0.017453292));
-    transform.localRotation = Math.Mul(transform.localRotation, quaternion.Euler(float3(0, 90, 0) * 0.017453292));
+    transform.localRotation = UnityTurned(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation, quaternion.Euler(float3(0, 90, 0) * 0.017453292));
+    transform.localRotation = Math.Mul(transform.localRotation, UnityFlipped(world.ParentFlips(this), quaternion.Euler(float3(0, 90, 0) * 0.017453292)));
 }
 
 component Stepper
@@ -257,7 +257,7 @@ system Stepper_Step(mut Transform transform, mut Stepper stepper, World world)
     }
     if (stepper.done) return;
     stepper.done = true;
-    transform.position += Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation), float3(0, 0, 1));
+    transform.position += UnityDirection(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation), world.ParentFlips(this), float3(0, 0, 1));
     transform.position += float3(0, 3, 0);
 }
 
@@ -282,11 +282,11 @@ system Turner_Turn(mut Turner turner, mut World world)
     turner.done = true;
     world.Edit<Transform>(turner.target, targetTransform)
     {
-        targetTransform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(turner.target))), quaternion.identity);
+        targetTransform.localRotation = UnityTurnUnder(world.ParentTurn(turner.target), world.ParentFlips(turner.target), quaternion.identity);
     }
     world.Edit<Transform>(turner.target, targetTransform)
     {
-        targetTransform.position += Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(turner.target)), targetTransform.localRotation), float3(0, 0, 1));
+        targetTransform.position += UnityDirection(UnityTurn(world.ParentTurn(turner.target), world.ParentFlips(turner.target), targetTransform.localRotation), world.ParentFlips(turner.target), float3(0, 0, 1));
     }
 }
 
@@ -322,17 +322,29 @@ component Watcher
 system Watcher_Watch(mut Watcher watcher, World world)
 {
     watcher.place = world.LocalToWorld(watcher.target).c3.xyz;
-    watcher.facing = Math.Mul(UnityRotationOf(world.ParentToWorld(watcher.target)), world.Get<Transform>(watcher.target).localRotation);
-    watcher.forward = Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(watcher.target)), world.Get<Transform>(watcher.target).localRotation));
-    watcher.right = Math.Right(Math.Mul(UnityRotationOf(world.ParentToWorld(watcher.target)), world.Get<Transform>(watcher.target).localRotation));
-    watcher.scale = UnityLossyScale(world.ParentToWorld(watcher.target), world.Get<Transform>(watcher.target).localRotation, world.Get<Transform>(watcher.target).localScale);
+    watcher.facing = UnityTurn(world.ParentTurn(watcher.target), world.ParentFlips(watcher.target), world.Get<Transform>(watcher.target).localRotation);
+    watcher.forward = Math.Forward(UnityTurn(world.ParentTurn(watcher.target), world.ParentFlips(watcher.target), world.Get<Transform>(watcher.target).localRotation));
+    watcher.right = Math.Right(UnityTurn(world.ParentTurn(watcher.target), world.ParentFlips(watcher.target), world.Get<Transform>(watcher.target).localRotation));
+    watcher.scale = UnityLossyScale(world.ParentToWorld(watcher.target), UnityTurn(world.ParentTurn(watcher.target), world.ParentFlips(watcher.target), world.Get<Transform>(watcher.target).localRotation), world.Get<Transform>(watcher.target).localRotation, world.Get<Transform>(watcher.target).localScale);
     watcher.point = Math.Transform(world.LocalToWorld(watcher.target), float3(0, 0, 1));
     watcher.back = Math.Transform(Math.Inverse(world.LocalToWorld(watcher.target)), watcher.point);
-    watcher.direction = Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(watcher.target)), world.Get<Transform>(watcher.target).localRotation), float3(0, 0, 1));
+    watcher.direction = UnityDirection(UnityTurn(world.ParentTurn(watcher.target), world.ParentFlips(watcher.target), world.Get<Transform>(watcher.target).localRotation), world.ParentFlips(watcher.target), float3(0, 0, 1));
     watcher.matrix = world.LocalToWorld(watcher.target);
 }
 
 const float Game_Quarter = 1.5707964;
+
+// Unity's transform.TransformDirection: turned as the entity is in the world (`turn`), and flipped as its parents are.
+float3 UnityDirection(quaternion turn, float3 flips, float3 direction)
+{
+    return Math.Rotate(turn, flips * direction);
+}
+
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
 
 // Unity's transform.IsChildOf(parent): whether `parent` is the entity or is above it, at any depth.
 bool UnityIsChildOf(World world, Entity child, Entity parent)
@@ -347,12 +359,12 @@ bool UnityIsChildOf(World world, Entity child, Entity parent)
     return false;
 }
 
-// Unity's transform.lossyScale: the entity's matrix in the world with its rotation in the world taken out, of
-// which Unity keeps the three numbers along the axes. `above` is what is above the entity (world.ParentToWorld).
-float3 UnityLossyScale(float4x4 above, quaternion rotation, float3 scale)
+// Unity's transform.lossyScale: an entity's matrix in the world with its rotation there (`turn`) taken out, of which
+// Unity keeps the three numbers along the axes. `above` is what is above the entity (world.ParentToWorld).
+float3 UnityLossyScale(float4x4 above, quaternion turn, quaternion rotation, float3 scale)
 {
     var matrix = Math.Mul(above, float4x4.TRS(float3(0, 0, 0), rotation, scale));
-    var turned = float3x3(Math.Mul(UnityRotationOf(above), rotation));
+    var turned = float3x3(turn);
     return float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz));
 }
 
@@ -369,18 +381,22 @@ Entity UnityRootOf(World world, Entity from)
     return at;
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
+// Unity's transform.rotation of an entity with this localRotation, by what is above it: its parents' rotation
+// (world.ParentTurn) and the axes their scales flip (world.ParentFlips, 1 or -1 for each).
+quaternion UnityTurn(quaternion parents, float3 flips, quaternion rotation)
 {
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return Math.Mul(parents, UnityFlipped(flips, rotation));
+}
+
+// The localRotation that gives an entity this rotation in the world, by what is above it.
+quaternion UnityTurnUnder(quaternion parents, float3 flips, quaternion rotation)
+{
+    return UnityFlipped(flips, Math.Mul(Math.Inverse(parents), rotation));
 }
 
 // What Unity keeps after turning an entity about the world's axes: `rotation`, its localRotation, with `turn`
-// before it as what is above the entity (`above`, world.ParentToWorld) sees the turn.
-quaternion UnityTurned(float4x4 above, quaternion rotation, quaternion turn)
+// before it as what is above the entity (`parents`, world.ParentTurn, and `flips`, world.ParentFlips) sees the turn.
+quaternion UnityTurned(quaternion parents, float3 flips, quaternion rotation, quaternion turn)
 {
-    var parents = UnityRotationOf(above);
-    return Math.Mul(Math.Mul(Math.Inverse(parents), Math.Mul(turn, parents)), rotation);
+    return Math.Mul(UnityFlipped(flips, Math.Mul(Math.Inverse(parents), Math.Mul(turn, parents))), rotation);
 }

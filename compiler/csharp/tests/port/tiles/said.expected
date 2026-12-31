@@ -1,0 +1,8 @@
+Miner.cs: ported
+
+Done:
+  Miner.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Miner.cs:6: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Miner.cs:15: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Miner.cs:15: fixed: Write Match.time: `Time.time` reads this machine's clock. For the simulation, write `Match.time`.
+  Miner.cs:15: fixed: Write Match.time: `Time.time` reads this machine's clock. For the simulation, write `Match.time`.

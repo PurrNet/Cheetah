@@ -1,9 +1,10 @@
 // Bodies sent to a place over a step (targets.purr): a kinematic body is where its Target said after the step that
-// took it there, to the bit, with no speed in its component or Box3D's, and what rides it went with it and what was in
-// its way was pushed; a dynamic body is put where its Target said as the step starts; and a match set back to a
+// took it there, to the bit, with how fast it went there in its component and no speed in Box3D's, and what rides it
+// went with it and what was in its way was pushed; a dynamic body is put where its Target said as the step starts; and a match set back to a
 // snapshot, of a tick whose target the next step takes among them, has the same hashes tick by tick as the match it
 // was taken from, as has one whose steps are shared out on the tick's threads. Native and web pin the same hashes.
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -24,7 +25,7 @@ void b3t_share_from(int32_t bodies);
 int32_t b3t_shared_steps(void);
 
 // The ticks targets_snapshot_replay hashes, from the 4th
-#define TARGETS_HASH UINT64_C(0x04d8b587c2725f89)
+#define TARGETS_HASH UINT64_C(0x2d37ba2b5808390d)
 
 static void start(purr_world *w)
 {
@@ -52,28 +53,35 @@ static Box3D_Body body(purr_world *w, const purr_entity e)
     return purr_get_Box3D_Body(w, e);
 }
 
-// Whether `e`'s body is still, by its component (and the package's own fields of where the last step left it) and by
-// Box3D's own
-static bool still(purr_world *w, const purr_entity e)
+// Whether `e`'s body says it goes `x` along x and `z` along z and turns `turns` about y, by its component (and the
+// package's own fields of how the last step left it), with Box3D's own still
+static bool goes(purr_world *w, const purr_entity e, const float x, const float z, const float turns)
 {
     const Box3D_Body b = body(w, e);
     float motion[13] = {0};
     const bool found = b3t_body_motion(b.id, motion);
     bool box3d = found;
     for (int k = 7; k < 13; k++) box3d &= motion[k] == 0;
-    const bool kept = b.velocity.x == 0 && b.velocity.y == 0 && b.velocity.z == 0 && b.angularVelocity.x == 0 &&
-                      b.angularVelocity.y == 0 && b.angularVelocity.z == 0 && b.stepVelocity.x == 0 && b.stepVelocity.y == 0 &&
-                      b.stepVelocity.z == 0;
+    const bool kept = fabsf(b.velocity.x - x) <= 1e-3f && b.velocity.y == 0 && fabsf(b.velocity.z - z) <= 1e-3f &&
+                      b.angularVelocity.x == 0 && fabsf(b.angularVelocity.y - turns) <= 1e-3f && b.angularVelocity.z == 0 &&
+                      b.stepVelocity.x == b.velocity.x && b.stepVelocity.z == b.velocity.z &&
+                      b.stepAngularVelocity.y == b.angularVelocity.y;
     if (!box3d || !kept)
-        printf("    entity %llu: velocity (%g, %g, %g) kept, (%g, %g, %g) in Box3D%s\n", (unsigned long long)e.lineage,
-               (double)b.velocity.x, (double)b.velocity.y, (double)b.velocity.z, (double)motion[7], (double)motion[8],
-               (double)motion[9], found ? "" : " (no such body)");
+        printf("    entity %llu: velocity (%g, %g, %g) kept, turning %g, (%g, %g, %g) in Box3D%s\n", (unsigned long long)e.lineage,
+               (double)b.velocity.x, (double)b.velocity.y, (double)b.velocity.z, (double)b.angularVelocity.y, (double)motion[7],
+               (double)motion[8], (double)motion[9], found ? "" : " (no such body)");
     return box3d && kept;
 }
 
-// A kinematic body sent along: where its target said after each step, to the bit, and still; what rides it is taken
+static bool still(purr_world *w, const purr_entity e)
+{
+    const Box3D_Body b = body(w, e);
+    return goes(w, e, 0, 0, 0) && b.velocity.x == 0 && b.velocity.z == 0 && b.angularVelocity.y == 0;
+}
+
+// A kinematic body sent along: where its target said after each step, to the bit, as fast as that took; what rides it is taken
 // along by its friction, as it is by a body that moves there over the step and not by one put there; and when it's
-// sent nowhere it stays where the last one left it. Then turned and sent along z in one tick: both
+// sent nowhere it stays where the last one left it, still. Then turned and sent along z in one tick: both
 PURR_TEST(box3d_targets_kinematic)
 {
     purr_world w = {0};
@@ -87,7 +95,7 @@ PURR_TEST(box3d_targets_kinematic)
                                                                  (double)body(&w, w.Targets.platform).position.x, (double)x);
         PURR_REQUIRE(body(&w, w.Targets.platform).position.x == x);
         PURR_REQUIRE(body(&w, w.Targets.platform).position.y == 1.0f && body(&w, w.Targets.platform).position.z == 0.0f);
-        PURR_REQUIRE(still(&w, w.Targets.platform));
+        PURR_REQUIRE(goes(&w, w.Targets.platform, 3, 0, 0));
     }
     const float at = body(&w, w.Targets.platform).position.x;
     printf("    after 60 ticks the platform is at %.3f and the box on it at %.3f\n", (double)at,
@@ -109,6 +117,8 @@ PURR_TEST(box3d_targets_kinematic)
     PURR_CHECK(after.rotation.value.x == 0 && after.rotation.value.z == 0);
     PURR_CHECK(after.rotation.value.y > s - 1e-6f && after.rotation.value.y < s + 1e-6f);
     PURR_CHECK(after.rotation.value.w > s - 1e-6f && after.rotation.value.w < s + 1e-6f);
+    PURR_CHECK(goes(&w, w.Targets.platform, 0, 60, 94.2477796f)); // The whole of the quarter, 90 degrees a tick
+    tick_to(&w, 81);
     PURR_CHECK(still(&w, w.Targets.platform));
     purr_world_free(&w);
 }
@@ -168,7 +178,7 @@ PURR_TEST(box3d_targets_snapshot_replay)
             purr_world_tick(&b);
             if (i == LATE + 1) {
                 PURR_CHECK(body(&b, b.Targets.late).position.x == 16.0f && !purr_get_Box3D_Target(&b, b.Targets.late).moves);
-                PURR_CHECK(still(&b, b.Targets.late));
+                PURR_CHECK(goes(&b, b.Targets.late, 60, 0, 0));
             }
             if (purr_world_hash(&b) != went[i]) printf("    round %d: tick %d came out different\n", round, i);
             PURR_REQUIRE(purr_world_hash(&b) == went[i]);

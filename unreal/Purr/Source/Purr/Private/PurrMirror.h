@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "PurrAnimatorsShown.h"
+#include "PurrLinksShown.h"
 #include "PurrMatch.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/StructOnScope.h"
@@ -197,9 +198,10 @@ private:
 	struct FPlainLine // One the build has, and where it's found
 	{
 		int32 Stream;      // The streamed level that has it, 0 or Purr::Instances
-		uint64 Which, By;  // Its key, and that of the simulated Actor that points at it
+		uint64 Which, By;  // Its key, and that of the simulated Actor that points at it: 0 where none does
 		FName Name, ByName;
 		FString Level;     // The level the build read it in
+		FVector At = FVector::ZeroVector; // Purr::PlainPlace, of one that no simulated Actor points at
 	};
 	struct FPlain // What shows an entity, by slot
 	{
@@ -218,6 +220,7 @@ private:
 	void LearnPlains(TConstArrayView<FString> Lines);
 	void Home(int32 Stream, const ASimulatedActor& Actor);
 	AActor* PlainOf(const FPlainLine& Line) const;
+	AActor* PlainNear(const FPlainLine& Line) const;
 	AActor* PlainAt(uint32 Slot) const { return Plains.IsValidIndex(int32(Slot)) ? Plains[Slot].Actor.Get() : nullptr; }
 	AActor* PlainAt(const FPurrEntity& Entity) const;
 	AActor* StoodAt(uint32 Slot) const; // Either kind
@@ -232,10 +235,12 @@ private:
 	TArray<FPlain> Plains;
 	TMap<TWeakObjectPtr<AActor>, FHidden> HiddenPlains;
 	TMap<TPair<int32, uint64>, FHome> Homes; // The level each simulated Actor of one came in, by its key there
+	TMap<int32, TWeakObjectPtr<const ULevel>> StreamLevels; // Each streamed level Unreal shows, by its number
 	uint32 PlainType = PURR_UNREAL_NONE, PlainClass = 0;      // PurrPlainActor, and which of those followed it is
 	purr_unreal_field PlainWhich = {}, PlainStream = {};
 
 	FPurrAnimators Animators;
+	FPurrLinksShown Links;
 
 	const purr_unreal_api* Api = nullptr;      // While Update runs
 	purr_unreal_match* Match = nullptr;
@@ -290,6 +295,7 @@ private:
 	uint32 ModifierType = PURR_UNREAL_NONE, CutType = PURR_UNREAL_NONE; // None where nothing the code names cuts the NavMesh
 	purr_unreal_field ModifierWhich = {}, ModifierExtent = {}, ModifierTall = {}, CutOn = {}, CutAffects = {}, CutArea = {};
 	bool bObstacles = false;                     // Something in the match may cut the NavMesh, whether code names it or not
+	bool bLinks = false;                         // ...or goes over from one part of it to another
 	TMap<int32, TStrongObjectPtr<UClass>> Areas; // The match's number of an area's class (PurrNavBake.cpp)
 	void ReadModifier(FTrackedSwitch& To, const uint8* From) const;
 	void ReadCut(FTrackedSwitch& To, const uint8* From) const;

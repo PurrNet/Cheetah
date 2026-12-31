@@ -1,0 +1,199 @@
+## Rigid bodies: how they fall, bounce, slide, turn and are pushed
+extends "res://harness/cases_3d.gd"
+
+
+func _rigid(name: String, shape: Shape3D, at: Vector3, values := {}, turned := Vector3.ZERO) -> RigidBody3D:
+	var made := body(RigidBody3D.new(), name, shape, at, turned) as RigidBody3D
+	for field: String in values:
+		made.set(field, values[field])
+	return made
+
+
+func _of(friction: float, bounce := 0.0, rough := false, absorbent := false) -> PhysicsMaterial:
+	var made := PhysicsMaterial.new()
+	made.friction = friction
+	made.bounce = bounce
+	made.rough = rough
+	made.absorbent = absorbent
+	return made
+
+
+func cases() -> void:
+	_falls()
+	_bounces()
+	_slides()
+	_damps()
+	_pushes()
+	_settings()
+	_together()
+
+
+func _falls() -> void:
+	for shape: Array in [["ball", ball(0.5)], ["box", box(Vector3.ONE)], ["capsule", capsule(0.4, 1.8)]]:
+		scenario("%s_falls" % shape[0], 2.0, "A %s of 1 kg falls 3 m onto a floor." % shape[0], SOFT)
+		ground()
+		watch(_rigid("Body", shape[1], Vector3(0, 3, 0)), "place turn")
+	scenario("box_falls_tilted", 3.0, "A box turned by 30 degrees falls 1 m onto a floor, and comes to lie flat.", {"place": {"within": 0.25, "ticks": 6}, "turn": {"within": 15.0, "ticks": 6}})
+	ground()
+	watch(_rigid("Body", box(Vector3.ONE), Vector3(0, 1.7, 0), {}, Vector3(0, 0, 30)), "place turn")
+	scenario("hull_falls", 2.0, "A convex hull falls onto a floor.", SOFT)
+	var hull := ConvexPolygonShape3D.new()
+	hull.points = PackedVector3Array([Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(0, 1, 0)])
+	ground()
+	watch(_rigid("Body", hull, Vector3(0, 1, 0)), "place turn")
+	scenario("cylinder_falls", 2.0, "A cylinder falls onto a floor.", SOFT)
+	var cylinder := CylinderShape3D.new()
+	ground()
+	watch(_rigid("Body", cylinder, Vector3(0, 2.5, 0)), "place turn")
+	scenario("dumbbell_falls", 2.0, "A body of two balls and a box between them falls onto a floor.", SOFT)
+	ground()
+	var bell := _rigid("Body", box(Vector3(2, 0.2, 0.2)), Vector3(0, 2, 0))
+	hold(bell, ball(0.4), Vector3(-1, 0, 0))
+	hold(bell, ball(0.4), Vector3(1, 0, 0))
+	watch(bell, "place turn")
+
+
+func _bounces() -> void:
+	for bounce in [3, 6, 9]:
+		scenario("bounces_%d" % bounce, 3.0, "A ball with a Bounce of 0.%d falls 2 m onto a floor with none." % bounce, {"place": {"within": 0.12, "ticks": 3}})
+		ground()
+		watch(_rigid("Ball", ball(0.5), Vector3(0, 2.5, 0), {"physics_material_override": _of(1, bounce * 0.1)}), "place")
+	scenario("floor_bounces", 3.0, "A ball with no material falls onto a floor with a Bounce of 0.8.", {"place": {"within": 0.12, "ticks": 3}})
+	ground().physics_material_override = _of(1, 0.8)
+	watch(_rigid("Ball", ball(0.5), Vector3(0, 2.5, 0)), "place")
+	scenario("both_bounce", 3.0, "A ball with a Bounce of 0.4 falls onto a floor with a Bounce of 0.4.", {"place": {"within": 0.12, "ticks": 3}})
+	ground().physics_material_override = _of(1, 0.4)
+	watch(_rigid("Ball", ball(0.5), Vector3(0, 2.5, 0), {"physics_material_override": _of(1, 0.4)}), "place")
+	scenario("absorbent_floor", 3.0, "A ball with a Bounce of 0.8 falls onto a floor whose material is Absorbent, with a Bounce of 0.5.", {"place": {"within": 0.12, "ticks": 3}})
+	ground().physics_material_override = _of(1, 0.5, false, true)
+	watch(_rigid("Ball", ball(0.5), Vector3(0, 2.5, 0), {"physics_material_override": _of(1, 0.8)}), "place")
+
+
+func _slides() -> void:
+	for pair: Array in [["1_1", 1.0, 1.0], ["5_1", 0.5, 1.0], ["1_5", 1.0, 0.5], ["5_5", 0.5, 0.5], ["2_8", 0.2, 0.8], ["0_1", 0.0, 1.0]]:
+		scenario("slides_%s" % pair[0], 2.0, "A box thrown along the floor at 5 m/s, its Friction %s and the floor's %s." % [pair[1], pair[2]], {"place": {"within": 0.15}, "turn": {"within": 4.0, "ticks": 4}})
+		ground().physics_material_override = _of(pair[2])
+		watch(_rigid("Box", box(Vector3(1, 0.5, 1)), Vector3(0, 0.25, 0), {"linear_velocity": Vector3(5, 0, 0), "physics_material_override": _of(pair[1])}), "place turn")
+	scenario("slides_rough", 2.0, "A box thrown along the floor at 5 m/s, its Friction 0.2 and the floor's 0.8 with Rough on.", {"place": {"within": 0.15}})
+	ground().physics_material_override = _of(0.8, 0.0, true)
+	watch(_rigid("Box", box(Vector3(1, 0.5, 1)), Vector3(0, 0.25, 0), {"linear_velocity": Vector3(5, 0, 0), "physics_material_override": _of(0.2)}), "place")
+	for friction in [2, 6]:
+		scenario("box_on_slope_%d" % friction, 2.0, "A box on a slope of 20 degrees, both with a Friction of 0.%d." % friction, {"place": {"within": 0.15}})
+		ramp(Vector3.ZERO, 20).physics_material_override = _of(friction * 0.1)
+		var up := Vector3(cos(deg_to_rad(20)), sin(deg_to_rad(20)), 0)
+		watch(_rigid("Box", box(Vector3(1, 0.5, 1)), up * 15 + Vector3(-up.y, up.x, 0) * 0.25, {"physics_material_override": _of(friction * 0.1)}, Vector3(0, 0, 20)), "place turn")
+	scenario("ball_rolls_down", 2.0, "A ball rolls down a slope of 20 degrees.", {"place": {"within": 0.15}, "turn": {"within": 10.0, "ticks": 2}})
+	ramp(Vector3.ZERO, 20)
+	watch(_rigid("Ball", ball(0.5), Vector3(cos(deg_to_rad(20)), sin(deg_to_rad(20)), 0) * 15 + Vector3(-sin(deg_to_rad(20)), cos(deg_to_rad(20)), 0) * 0.5), "place turn")
+	scenario("ball_rolls_along", 3.0, "A ball thrown along the floor at 4 m/s begins to roll.", {"place": {"within": 0.15}, "turn": {"within": 10.0, "ticks": 2}})
+	ground()
+	watch(_rigid("Ball", ball(0.5), Vector3(0, 0.5, 0), {"linear_velocity": Vector3(4, 0, 0)}), "place turn")
+
+
+func _damps() -> void:
+	for mode: Array in [["combine", RigidBody3D.DAMP_MODE_COMBINE], ["replace", RigidBody3D.DAMP_MODE_REPLACE]]:
+		for damp in [0, 2]:
+			scenario("damped_%d_%s" % [damp, mode[0]], 2.0, "A body goes and turns with no gravity, its Linear and Angular Damp %d, Damp Mode %s." % [damp, (mode[0] as String).capitalize()], {"place": {"within": 0.1}, "turn": {"within": 4.0}})
+			watch(_rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"gravity_scale": 0.0, "linear_velocity": Vector3(4, 1, 0), "angular_velocity": Vector3(0, 2, 0),
+				"linear_damp": damp, "angular_damp": damp, "linear_damp_mode": mode[1], "angular_damp_mode": mode[1]}), "place turn")
+
+
+const PUSHES := {
+	"central_impulse": [Vector3(3, 2, 0), Vector3.ZERO], "impulse": [Vector3(0, 0, 2), Vector3(0.5, 0, 0)], "torque_impulse": [Vector3(0, 0.5, 0), Vector3.ZERO],
+	"central_force": [Vector3(6, 0, 0), Vector3.ZERO], "force": [Vector3(0, 0, 3), Vector3(0.5, 0, 0)], "torque": [Vector3(0, 1, 0), Vector3.ZERO],
+	"velocity": [Vector3(2, 1, 0), Vector3.ZERO], "place": [Vector3(3, 2, 1), Vector3.ZERO]}
+
+
+func _pushes() -> void:
+	for how: String in PUSHES:
+		for other in [false, true]:
+			scenario("%s_on_%s" % [how, "another" if other else "itself"], 1.5, "A script gives %s body of 2 kg a %s after half a second." % ["another" if other else "its own", how.replace("_", " ")])
+			var one := _rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"gravity_scale": 0.0, "mass": 2.0})
+			var values := {"how": how, "push": PUSHES[how][0], "where": PUSHES[how][1], "at": 30}
+			script(one, "crate", {} if other else values)
+			if other:
+				values.target = one
+				script(add(Node3D.new(), "Pusher"), "pusher", values)
+			watch(one, "place turn")
+	scenario("spin_on_itself", 1.5, "A script sets its body's angular velocity after half a second.")
+	watch(script(_rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"gravity_scale": 0.0}), "crate", {"how": "spin", "push": Vector3(0, 3, 0), "at": 30}), "place turn")
+	scenario("turn_on_itself", 1.5, "A script sets its body's rotation after half a second.")
+	watch(script(_rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"gravity_scale": 0.0}), "crate", {"how": "turn", "push": Vector3(0, 1, 0), "at": 30}), "place turn")
+	scenario("impulse_on_a_turned_body", 1.5, "An impulse off the middle of a body that is turned: where it's given is an offset in the world.")
+	watch(script(_rigid("Body", box(Vector3(2, 1, 0.5)), Vector3.ZERO, {"gravity_scale": 0.0}, Vector3(0, 60, 0)), "crate", {"how": "impulse", "push": Vector3(0, 0, 1), "where": Vector3(1, 0, 0), "at": 30}), "place turn")
+
+
+func _settings() -> void:
+	for scale: Array in [["0", 0.0], ["half", 0.5], ["up", -1.0]]:
+		scenario("gravity_scale_%s" % scale[0], 1.0, "A body with a Gravity Scale of %s." % scale[1])
+		watch(_rigid("Body", ball(0.5), Vector3.ZERO, {"gravity_scale": scale[1]}), "place")
+	scenario("locked_x", 1.5, "A body thrown at an angle with its linear x locked.")
+	watch(_rigid("Body", ball(0.5), Vector3.ZERO, {"linear_velocity": Vector3(3, 3, 2), "axis_lock_linear_x": true}), "place")
+	scenario("locked_turn", 2.0, "A tilted box with all angular axes locked falls onto a floor.", SOFT)
+	ground()
+	watch(_rigid("Body", box(Vector3.ONE), Vector3(0, 2, 0), {"axis_lock_angular_x": true, "axis_lock_angular_y": true, "axis_lock_angular_z": true}, Vector3(0, 0, 30)), "place turn")
+	scenario("lock_rotation", 2.0, "A tilted box with Lock Rotation falls onto a floor.", SOFT)
+	ground()
+	watch(_rigid("Body", box(Vector3.ONE), Vector3(0, 2, 0), {"lock_rotation": true}, Vector3(0, 0, 30)), "place turn")
+	for mode: Array in [["static", RigidBody3D.FREEZE_MODE_STATIC], ["kinematic", RigidBody3D.FREEZE_MODE_KINEMATIC]]:
+		scenario("frozen_%s" % mode[0], 1.5, "A frozen body (Freeze Mode %s) hangs in the air, and a ball falls on it." % (mode[0] as String).capitalize(), SOFT)
+		watch(_rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"freeze": true, "freeze_mode": mode[1]}), "place turn")
+		watch(_rigid("Ball", ball(0.3), Vector3(0, 2, 0)), "place")
+	scenario("starts_asleep", 1.5, "A body that starts asleep in the air (Sleeping on).")
+	watch(_rigid("Body", ball(0.5), Vector3.ZERO, {"sleeping": true}), "place")
+	scenario("thrown", 1.5, "A body thrown with a turn.", {"place": {"within": 0.1}})
+	watch(_rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"linear_velocity": Vector3(4, 6, 0), "angular_velocity": Vector3(0, 0, 3)}), "place turn")
+	scenario("spins_long", 2.0, "A long box spins about an axis that isn't one of its own.")
+	watch(_rigid("Body", box(Vector3(3, 0.5, 1)), Vector3.ZERO, {"gravity_scale": 0.0, "angular_velocity": Vector3(0, 3, 0.3), "angular_damp_mode": RigidBody3D.DAMP_MODE_REPLACE}), "place turn")
+	scenario("center_of_mass", 1.5, "A body with a custom Center of Mass gets an impulse at its middle.")
+	watch(script(_rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"gravity_scale": 0.0, "center_of_mass_mode": RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM, "center_of_mass": Vector3(0.4, 0, 0)}), "crate", {"how": "impulse", "push": Vector3(0, 0, 1), "at": 12}), "place turn")
+	scenario("custom_inertia", 1.5, "A body with an Inertia of its own gets a torque impulse.")
+	watch(script(_rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"gravity_scale": 0.0, "inertia": Vector3(2, 2, 2)}), "crate", {"how": "torque_impulse", "push": Vector3(0, 1, 0), "at": 12}), "place turn")
+	scenario("constant_force", 1.5, "A body with a Constant Force and a Constant Torque.")
+	watch(_rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"gravity_scale": 0.0, "constant_force": Vector3(2, 0, 0), "constant_torque": Vector3(0, 0.3, 0)}), "place turn")
+	for ccd in [false, true]:
+		scenario("fast_at_a_thin_wall%s" % ("_ccd" if ccd else ""), 0.7, "A ball at 60 m/s comes at a wall 10 cm thick, with Continuous CD %s." % ("on" if ccd else "off"), {"place": {"within": 0.5, "ticks": 2}})
+		body(StaticBody3D.new(), "Wall", box(Vector3(0.1, 6, 6)), Vector3(5.2, 0, 0))
+		watch(_rigid("Ball", ball(0.1), Vector3.ZERO, {"linear_velocity": Vector3(60, 0, 0), "gravity_scale": 0.0, "continuous_cd": ccd}), "place")
+
+
+func _together() -> void:
+	for masses: Array in [["1_1", 1.0, 1.0], ["1_5", 1.0, 5.0], ["5_1", 5.0, 1.0]]:
+		scenario("hits_another_%s" % masses[0], 1.5, "A ball of %s kg hits one of %s kg that rests, with no gravity." % [masses[1], masses[2]], {"place": {"within": 0.1, "ticks": 2}})
+		watch(_rigid("Ball", ball(0.5), Vector3.ZERO, {"gravity_scale": 0.0, "mass": masses[1], "linear_velocity": Vector3(4, 0, 0)}), "place")
+		watch(_rigid("Other", ball(0.5), Vector3(3, 0, 0), {"gravity_scale": 0.0, "mass": masses[2]}), "place")
+	scenario("stack_stands", 3.0, "A stack of four boxes stands.")
+	ground()
+	for i in 4:
+		watch(_rigid("Box%d" % i, box(Vector3.ONE), Vector3(0, 0.5 + i, 0)), "place turn")
+	scenario("pushed_by_a_door", 2.0, "A door that goes along pushes a crate over the floor.", {"place": {"within": 0.08, "ticks": 2}})
+	ground()
+	script(body(AnimatableBody3D.new(), "Door", box(Vector3(0.5, 2, 2)), Vector3(-1.5, 1.05, 0)), "mover", {"way": Vector3(1.5, 0, 0)})
+	watch(_rigid("Crate", box(Vector3.ONE), Vector3(0, 0.5, 0)), "place turn")
+	scenario("rides_a_platform", 2.0, "A crate lies on a platform that goes along at 1 m/s.", {"place": {"within": 0.1, "ticks": 2}})
+	script(body(AnimatableBody3D.new(), "Platform", box(Vector3(4, 0.5, 4)), Vector3(0, -0.25, 0)), "mover", {"way": Vector3(1, 0, 0)})
+	watch(_rigid("Crate", box(Vector3.ONE), Vector3(0, 0.5, 0)), "place turn")
+	scenario("rides_a_lift", 2.0, "A crate lies on a lift that goes up at 1 m/s.")
+	script(body(AnimatableBody3D.new(), "Lift", box(Vector3(4, 0.5, 4)), Vector3(0, -0.25, 0)), "mover", {"way": Vector3(0, 1, 0)})
+	watch(_rigid("Crate", box(Vector3.ONE), Vector3(0, 0.5, 0)), "place turn")
+	scenario("on_a_conveyor", 2.0, "A crate lies on a StaticBody3D with a Constant Linear Velocity.", {"place": {"within": 0.1, "ticks": 2}})
+	ground().constant_linear_velocity = Vector3(1, 0, 0)
+	watch(_rigid("Crate", box(Vector3.ONE), Vector3(0, 0.5, 0)), "place")
+	scenario("counts_touches", 1.6, "A ball that bounces counts what it touches by body_entered (Contact Monitor on).", {"count": {"ticks": 4}})
+	ground()
+	watch(script(_rigid("Ball", ball(0.5), Vector3(0, 2, 0), {"contact_monitor": true, "max_contacts_reported": 4, "physics_material_override": _of(1, 0.6)}), "crate"), "touched")
+	scenario("lands_on_a_mesh", 2.0, "A box falls onto a floor that is a triangle mesh.", SOFT)
+	var mesh := ConcavePolygonShape3D.new()
+	mesh.set_faces(PackedVector3Array([Vector3(-9, 0, -9), Vector3(9, 0, -9), Vector3(9, 0, 9), Vector3(-9, 0, -9), Vector3(9, 0, 9), Vector3(-9, 0, 9)]))
+	body(StaticBody3D.new(), "Mesh", mesh, Vector3.ZERO)
+	watch(_rigid("Box", box(Vector3.ONE), Vector3(2, 2, 1)), "place turn")
+	scenario("lands_on_a_height_map", 2.0, "A ball falls onto a height map and rolls to its low side.", {"place": {"within": 0.15, "ticks": 2}})
+	var map := HeightMapShape3D.new()
+	map.map_width = 5
+	map.map_depth = 5
+	var heights := PackedFloat32Array()
+	for i in 25:
+		heights.append((i % 5) * 0.3)
+	map.map_data = heights
+	body(StaticBody3D.new(), "Map", map, Vector3.ZERO)
+	watch(_rigid("Ball", ball(0.3), Vector3(0.5, 2, 0.4)), "place")

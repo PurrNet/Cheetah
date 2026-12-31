@@ -48,7 +48,7 @@ const game = readFileSync(join(assets, "Game.purr"), "utf8");
 put(join(assets, "rules.txt"), "one\n");
 put(join(assets, "Game.purr"), game + "\nasset string rules = \"rules.txt\";\n");
 const schema = join(root, "given.json");
-writeFileSync(schema, readFileSync(sample, "utf8").replaceAll('"Spinner"', '"Health"'));
+writeFileSync(schema, readFileSync(sample, "utf8").replaceAll('"Spinner"', '"Health"').replace(/"tickRate":(\d+),/, '"tickRate":$1,"numbers":"00000000000000AB",'));
 
 const env = { ...process.env, PURR_HIDDEN: "1", PURR_JOBS: "2", PURR_TEST_BUILD_EVENTS: events, PURR_TEST_BUILD_LIBRARY: library,
     PURR_TEST_UNITY_SCHEMA: schema, LLVM_ROOT: dirname(tools), PATH: `${tools}${delimiter}${bin}${delimiter}${process.env.PATH}` };
@@ -180,7 +180,9 @@ try {
     // alone (build.c, write_unity_package)
     const keptSchema = readFileSync(join(out, "package", "schema.json"), "utf8");
     assert.match(readFileSync(join(out, "schema.json"), "utf8"), /^\{"abi":2,"hash":"[0-9A-F]{16}","typesHash":"[0-9A-F]{16}",/);
-    assert.match(keptSchema, /^\{"abi":2,"typesHash":"[0-9A-F]{16}","game":/, "the C#'s schema has no hash of the game's own");
+    assert.match(keptSchema, /^\{"abi":2,"typesHash":"[0-9A-F]{16}","game":"\w+","tickRate":\d+,"types":/, "the C#'s schema has no hash of the game's own, nor how it numbers its assets");
+    // The map says which numbers it goes by, as the build's schema does, so a match that runs another build isn't shown by it
+    assert.equal(JSON.parse(readFileSync(join(out, "unity.json"), "utf8")).numbers, "00000000000000AB");
     JSON.parse(keptSchema);
     // The schedule is beside the build, as purr schedule says it of the same project: Unity's windows and its hints
     // read it. The build's own compile writes it (build.c, keep_schedule): no other purr is asked, so nothing of an
@@ -616,7 +618,7 @@ system Glow(mut Lit lit)
     put(join(assets, "Scenes", "Main.unity"), readFileSync(join(assets, "Level.unity"), "utf8"));
     put(join(assets, "Scenes", "Main.unity.meta"), readFileSync(join(assets, "Level.unity.meta"), "utf8").replace(/guid: \w+/, "guid: a00000000000000000000000000000ee"));
     await settle("a Unity scene is named Main");
-    assert.match(readFileSync(join(out, "Unity.purr"), "utf8"), /^ *\[SceneNumber\(\d+\)\] scene Main_ \{ \} \/\/ Main\.unity$/m, "the Unity scene is declared by a name that isn't the start's");
+    assert.match(readFileSync(join(out, "Unity.purr"), "utf8"), /^ *\[SceneNumber\(\d+, "a0+ee", "[^"]*Scenes\/Main\.unity"\)\] scene Main_ \{ \} \/\/ Main\.unity$/m, "the Unity scene is declared by a name that isn't the start's");
     assert.match(readFileSync(declared, "utf8"), /^scene Main \{ \}$/m, "...and purr still declares the scene the match starts in");
     assert.equal(typesHash(), typesBeforeScene, "adding a Unity scene leaves game-hash (typesHash) unchanged");
     assert.equal(statSync(join(project, "Packages", "dev.purrnet.cheetah.generated", "PurrGame.cs"), { bigint: true }).mtimeNs, purrGameBefore, "...and leaves PurrGame.cs untouched");

@@ -59,6 +59,53 @@ namespace PurrNet.Cheetah.Unity
                 }
                 return above[node];
             }
+
+            [NonSerialized] Dictionary<string, int> places;
+
+            // The node of `path`, -1 for none
+            internal int NodeOf(string path)
+            {
+                if (places == null)
+                {
+                    places = new Dictionary<string, int>(nodes?.Length ?? 0, StringComparer.Ordinal);
+                    for (var i = 0; nodes != null && i < nodes.Length; i++) places[nodes[i]] = i;
+                }
+                return places.TryGetValue(path, out var at) ? at : -1;
+            }
+        }
+
+        // Which build's numbers these are, as its schema says (PurrSchema.numbers): empty where purr didn't say, as for a player
+        [SerializeField] internal string numbers;
+
+        // Whether it numbers the prefabs and scenes as the game of `schema` does, whose entities say those numbers
+        internal bool Fits(PurrSchema schema) =>
+            string.IsNullOrEmpty(numbers) || string.IsNullOrEmpty(schema?.numbers) || numbers == schema.numbers;
+
+        // What an object's numbers are once its asset, or its place there, is gone: no entity says them (one with none says -1)
+        internal const int Gone = -2;
+
+        [NonSerialized] PurrUnityMap numberedFrom;
+        [NonSerialized] int[] numbered; // By the asset's number there, its number here
+
+        // An asset and a node of it as `from` numbers them, as this map does: one asset more or less in the project
+        // gives those after it others. An asset is known by its GUID, a node by its path
+        internal void Renumber(PurrUnityMap from, ref int asset, ref int node)
+        {
+            if (from == null || ReferenceEquals(from, this) || asset < 0) return;
+            if (!string.IsNullOrEmpty(numbers) && numbers == from.numbers) return;
+            if (!ReferenceEquals(from, numberedFrom))
+            {
+                var byGuid = new Dictionary<string, int>(assets.Length, StringComparer.Ordinal);
+                for (var i = 0; i < assets.Length; i++) byGuid[assets[i].guid ?? ""] = i;
+                numbered = new int[from.assets.Length];
+                for (var i = 0; i < numbered.Length; i++) numbered[i] = byGuid.TryGetValue(from.assets[i].guid ?? "", out var to) ? to : Gone;
+                numberedFrom = from;
+            }
+            var was = from.Of(asset);
+            asset = was != null ? numbered[asset] : Gone;
+            var path = was?.nodes != null && (uint)node < (uint)was.nodes.Length ? was.nodes[node] : null;
+            node = asset >= 0 && path != null ? assets[asset].NodeOf(path) : -1;
+            if (node < 0) asset = node = Gone;
         }
 
         public Asset[] assets = Array.Empty<Asset>();
@@ -81,6 +128,25 @@ namespace PurrNet.Cheetah.Unity
         }
 
         public Data[] data = Array.Empty<Data>();
+
+        // What the cells of a scene's or a prefab's Tilemap have, once each, where simulated code uses Tilemaps: a tile, by
+        // its row's name, and what of it is those cells' own (compiler/cli/unity_tilemaps.inc)
+        [Serializable]
+        public sealed class Kind
+        {
+            public string tile;
+            public int own; // packages/tiles' Looks
+            public int collider, flags;
+            public float[] turn = Array.Empty<float>(), move = Array.Empty<float>(), color = Array.Empty<float>();
+        }
+
+        [Serializable]
+        public sealed class Cells
+        {
+            public Kind[] kinds = Array.Empty<Kind>();
+        }
+
+        public Cells[] tilemaps = Array.Empty<Cells>(); // In their rows' order, from 1
 
         // The time its file had as this was read from it. None (`default`) for a map that is no file's: a player's
         // own, and what stands in for one that could not be read, which is so stale wherever there is a file.
@@ -117,6 +183,7 @@ namespace PurrNet.Cheetah.Unity
                 }
                 map.assets ??= Array.Empty<Asset>();
                 map.data ??= Array.Empty<Data>();
+                map.tilemaps ??= Array.Empty<Cells>();
                 map.written = written;
                 return map;
             }
@@ -142,6 +209,7 @@ namespace PurrNet.Cheetah.Unity
             var map = JsonUtility.FromJson<PurrUnityMap>(json) ?? new PurrUnityMap();
             map.assets ??= Array.Empty<Asset>();
             map.data ??= Array.Empty<Data>();
+            map.tilemaps ??= Array.Empty<Cells>();
             return map;
         }
 
@@ -164,6 +232,18 @@ namespace PurrNet.Cheetah.Unity
                 if (one != null && one.@class == fullName) return one;
             }
             return null;
+        }
+
+        internal const string Tiles = "UnityEngine.Tilemaps.TileBase";
+
+        // The rows an asset of the class `type` is among: its class's, but a tile's, whatever its class, are all the tiles
+        internal Data DataOf(Type type)
+        {
+            for (var at = type; at != null; at = at.BaseType)
+            {
+                if (at.FullName == Tiles) return DataOf(Tiles);
+            }
+            return DataOf(type.FullName);
         }
 
         // The GameObject at `path` under `root` (a prefab's root or instance), or null. A path is names from the root,

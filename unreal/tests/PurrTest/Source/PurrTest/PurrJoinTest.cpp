@@ -133,7 +133,10 @@ void CheckHost(UPurrMatch* Match, const FString& Folder, const FString& RoomFile
 {
 	TStrongObjectPtr<UPurrLobby> Lobby(NewObject<UPurrLobby>());
 	Lobby->Follow(Match);
+	FPurrSent Sent;
 	Check(Match->Start(Folder), TEXT("a match opens for another Unreal"));
+	Until(Match, 0.5, [] { return false; });
+	Check(Sent.Events.IsEmpty(), TEXT("and isn't counted while it's played alone"));
 	Match->Open(Lobby->Awaits());
 	if (!Until(Match, 30, [&] { return Lobby->Result.IsSet(); }) || !Lobby->Result->bOk)
 	{
@@ -142,12 +145,14 @@ void CheckHost(UPurrMatch* Match, const FString& Folder, const FString& RoomFile
 	}
 	Check(Lobby->Result->Room == Match->GetRoom() && Match->GetRoom().Len() == 6 && Lobby->Has(TEXT("connected with 1")) && Lobby->Has(TEXT("room ") + Match->GetRoom()),
 		TEXT("Open says how it went, once there's a room to join by"));
+	Check(Sent.IsOnly(TEXT("PurrLay"), 1), TEXT("and is counted as it has one"));
 	const int32 Before = UWordAuthenticator::Not;
 	FFileHelper::SaveStringToFile(Match->GetRoom(), *RoomFile);
 	Check(Until(Match, 120, [&] { return Hands(Match) == 2; }), TEXT("the one whose word is right is let in"));
 	Check(UWordAuthenticator::Not == Before + 1, TEXT("after the wrong one was turned away, and the one with none never asked"));
 	Until(Match, 2, [] { return false; }); // It sees its ticks confirmed first
 	Check(Match->GetPlayers().Num() == 2 && Lobby->Has(FString::Printf(TEXT("joined %d"), Guest(Match).Number)), TEXT("who came is told of, and among the match's players"));
+	Check(Sent.Events.Num() == 1, TEXT("and the match isn't counted again"));
 	CheckPacketsBetween(Match, Match->GetGameInstance()->GetWorld(), true);
 	const FString Left = FString::Printf(TEXT("left %d"), Guest(Match).Number);
 	Check(!Match->KickPlayer(FPlayerID{ 1 }, TEXT("Me?")) && Hands(Match) == 2, TEXT("the player who runs the match isn't sent out of it"));
@@ -171,6 +176,14 @@ void CheckHost(UPurrMatch* Match, const FString& Folder, const FString& RoomFile
 }
 
 // The project's site, relay and account are run.mjs's, and nobody is signed in at first
+// GetRegion as a Blueprint's node calls it, by its name
+static FString RegionInBlueprint(UPurrMatch* Match)
+{
+	struct { FString ReturnValue; } Said;
+	Match->ProcessEvent(Match->FindFunctionChecked(TEXT("GetRegion")), &Said);
+	return Said.ReturnValue;
+}
+
 void CheckRooms(UPurrMatch* Match, const FString& Folder, const FString& RoomFile)
 {
 	UPurrSettings* Settings = GetMutableDefault<UPurrSettings>();
@@ -181,9 +194,10 @@ void CheckRooms(UPurrMatch* Match, const FString& Folder, const FString& RoomFil
 	Check(Match->Start(Folder) && Until(Match, 10, [&] { return Hands(Match) == 1; }) && Match->IsServer(), TEXT("with Consensus the match plays alone at first"));
 	Check(Match->Open() && Until(Match, 30, [&] { return !Listener->Heard.IsEmpty(); }) && Listener->Heard.Last().Value.StartsWith(TEXT("Sign in with Tools > PurrNet")),
 		TEXT("signed out, the room is refused, saying to sign in"));
-	Check(Match->IsServer() && Hands(Match) == 1, TEXT("and the match goes on"));
+	Check(Match->IsServer() && Hands(Match) == 1 && Match->GetRegion().IsEmpty(), TEXT("and the match goes on"));
 	Check(FPurrNetSite::Keep(TEXT("pk_") + FString::ChrN(32, 'x').Replace(TEXT("x"), TEXT("c3"))).IsEmpty() && Match->Open() && Until(Match, 30, [&] { return !Match->GetRoom().IsEmpty() && Hands(Match) == 1; }) && !Match->IsServer(),
 		TEXT("signed in, the editor registers the build, and the room opens with no host in it"));
+	Check(Match->GetRegion() == TEXT("france") && RegionInBlueprint(Match) == TEXT("france"), TEXT("which says its region, in C++ and in Blueprint"));
 	FFileHelper::SaveStringToFile(Match->GetRoom(), *RoomFile);
 	Check(Until(Match, 60, [&] { return Hands(Match) == 2; }), TEXT("another machine joins by its code"));
 	CheckPacketsBetween(Match, Match->GetGameInstance()->GetWorld(), false);
@@ -224,11 +238,13 @@ void CheckJoin(UPurrMatch* Match, const FString& Folder, const FString& RoomFile
 	Check(Told(TEXT("wrong"), TEXT("wrong isn't the word. Schönen Tag!")), TEXT("and one turned away reads what the host said"));
 	UWordAuthenticator::Word = TEXT("sesame");
 	Lobby->Said.Reset();
+	FPurrSent Sent;
 	Match->Join(Room, Lobby->Awaits());
 	Check(Until(Match, 30, [&] { return Lobby->Result.IsSet(); }) && Lobby->Result->bOk && Lobby->Result->Room == Room && Match->GetPlayers().Num() == 2
 		&& Lobby->Said == TArray<FString>{ TEXT("connected with 2"), TEXT("room ") + Room, TEXT("in ") + Room }, TEXT("Join says that it went well, with both players there as it connects"));
 	auto In = [&] { return Match->GetState() == EPurrSessionState::Connected && !Match->IsServer() && Hands(Match) == 2; };
 	Check(Until(Match, 30, In), TEXT("with the right word it's in the other's match"));
+	Check(Sent.IsOnly(TEXT("PurrLay"), 2), TEXT("and counts it, with both players"));
 	Check(!Match->EndMatch() && !Match->KickAll(TEXT("Mine now.")) && In(), TEXT("which isn't its own to end, or to send others out of"));
 	CheckPacketsBetween(Match, Match->GetGameInstance()->GetWorld(), true);
 	auto Heard = [&](EPurrDisconnectReason Reason, const TCHAR* Words)
@@ -255,6 +271,8 @@ void CheckJoin(UPurrMatch* Match, const FString& Folder, const FString& RoomFile
 	}
 	Check(bBack, TEXT("let in again, it's back"));
 	Check(Until(Match, 30, [&] { return Listener->Heard.Num() && Listener->Heard.Last().Key == EPurrDisconnectReason::Ended; }), TEXT("and hears the match end"));
+	Until(Match, 0.5, [] { return false; });
+	Check(Sent.AreAll(TEXT("PurrLay"), 2, 3), TEXT("each of the three matches it was in is counted, and leaving one isn't"));
 	Match->Stop();
 }
 

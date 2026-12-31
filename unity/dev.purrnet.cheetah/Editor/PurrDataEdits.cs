@@ -38,7 +38,7 @@ namespace PurrNet.Cheetah.Editor
                 var asset = modification.currentValue?.target as ScriptableObject;
                 if (asset == null || !seen.Add(asset) || !EditorUtility.IsPersistent(asset)) continue;
                 if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(asset, out var guid, out long file)) continue;
-                var data = runner.map.DataOf(asset.GetType().FullName);
+                var data = runner.map.DataOf(asset.GetType());
                 if (data?.rows == null) continue;
                 foreach (var row in data.rows)
                 {

@@ -118,7 +118,7 @@ static void repair_projection(int start, int endpoint)
     for (int tick = start + 1; tick < endpoint; tick++) purr_world_tick(&server);
     uint32_t changed = 0;
     purr_writer plan = {0}, now = {0}, was = {0};
-    PURR_CHECK(purr_game_api.client_changes(&server, &base, &server, player(), NULL, NULL, &plan, &now, &was, &changed, NULL));
+    PURR_CHECK(purr_game_api.client_changes(&server, &base, &server, player(), purr_game_api.client_rows(&base), NULL, NULL, &plan, &now, &was, &changed, NULL));
     PURR_CHECK(purr_game_api.apply_client_changes(&client, plan.data, plan.size, now.data, now.size, was.data, was.size));
     PURR_CHECK(purr_game_api.client_hash(&client, player()) == purr_game_api.client_hash(&server, player()));
     PURR_CHECK(client.Box3D_Physics.stamp == 0 && client.Box3D_Physics.bodies == 0);
@@ -197,7 +197,7 @@ PURR_TEST(box3d_changes_over_its_own_run)
         uint8_t apart[PURR_CLIENT_GROUPS_MOST / 8u] = {0};
         uint32_t changed = 0, was_size = 0;
         purr_writer plan = {.grows = true}, now = {.grows = true}, was = {.grows = true};
-        PURR_REQUIRE(purr_game_api.client_changes(&server, &before, &server, player(), &sums, apart, &plan, &now, &was, &changed, NULL));
+        PURR_REQUIRE(purr_game_api.client_changes(&server, &before, &server, player(), purr_game_api.client_rows(&before), &sums, apart, &plan, &now, &was, &changed, NULL));
         uint8_t *mine = purr_game_api.client_changes_base(&confirmed, player(), plan.data, plan.size, &was_size, NULL);
         purr_world_copy(&client, &own);
         PURR_REQUIRE(mine && purr_game_api.client_changes_back(&client, &confirmed, player(), apart, sums.count));

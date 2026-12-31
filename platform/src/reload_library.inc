@@ -48,7 +48,9 @@ static void say_carried(const purr_layout *from, const purr_layout *to, const pu
     const uint32_t reset = purr_layout_fields_reset(from, to) + local->fields_reset + match->fields_reset;
     const uint32_t dropped = local->entities_dropped + match->entities_dropped;
     const uint32_t tasks = local->tasks_dropped + match->tasks_dropped, commands = local->commands_dropped;
-    char parts[4][288] = {{0}, {0}, {0}, {0}};
+    char parts[5][288] = {{0}, {0}, {0}, {0}, {0}};
+    const char *gone = match->gone_named[0] ? match->gone_named : local->gone_named;
+    if (gone[0]) snprintf(parts[4], sizeof parts[4], "; gone from this build, so not shown: %s", gone);
     if (commands) {
         snprintf(parts[3], sizeof parts[3], "; %u command%s waiting to be sent dropped", (unsigned)commands, plural(commands));
     }
@@ -63,8 +65,8 @@ static void say_carried(const purr_layout *from, const purr_layout *to, const pu
                  (unsigned)tasks, plural(tasks), local->tasks_named, both ? ", " : "", match->tasks_named,
                  tasks == 1 ? "it waits" : "they wait", tasks == 1 ? "it keeps" : "they keep");
     }
-    reload_say(false, "purr: reloaded, and carried the game over to its new data layout%s%s%s%s", parts[0], parts[1], parts[2],
-               parts[3]);
+    reload_say(false, "purr: reloaded, and carried the game over to its new data layout%s%s%s%s%s", parts[0], parts[1], parts[2],
+               parts[3], parts[4]);
 }
 
 // A world, or local state, carried over to a new build's layout from its bytes
@@ -629,12 +631,6 @@ static bool carry_match(void *user, const void *from, void *to)
     return ok;
 }
 
-// Whether `next` takes the running build's worlds and local state where they are
-static bool same_data(const purr_host_game *next)
-{
-    return next->game->hash == purr_run_game->game->hash && next->local_size == purr_run_game->local_size;
-}
-
 // Why nothing can be carried over to `next`, or NULL
 static const char *carries_nothing(const purr_host_game *next)
 {
@@ -735,7 +731,7 @@ static void swap(const purr_host_game *next, void *library, const bool unsettled
         purr_run_end();
         purr_run_game = next;
         purr_run_begin();
-    } else if (same_data(next)) {
+    } else if (purr_same_data(purr_run_game, next)) {
         purr_session_set_game(purr_run_session, next->game);
         purr_run_game = next;
         reload_say(false, "purr: reloaded");
@@ -851,12 +847,12 @@ static bool room_takes(const purr_host_game *next, char *why, const size_t size)
     const purr_host_game *old = purr_run_game;
     const char *refusal = purr_session_consensus_refusal(next->game, purr_run_rate());
     if (!refusal) refusal = purr_session_rebuild_refusal(purr_run_session, next->game);
-    if (!refusal && !same_data(next)) refusal = carries_nothing(next);
+    if (!refusal && !purr_same_data(purr_run_game, next)) refusal = carries_nothing(next);
     if (refusal) {
         snprintf(why, size, "%s", refusal);
         return false;
     }
-    if (same_data(next)) return true;
+    if (purr_same_data(purr_run_game, next)) return true;
     const void *match = purr_session_view(purr_run_session).verified;
     if (next->assets && purr_run_pack) next->assets(purr_run_pack, purr_run_pack_size); // A new field's default can name one
     void *local = calloc(1, next->local_size), *world = calloc(1, next->game->world_size);

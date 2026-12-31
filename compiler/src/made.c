@@ -166,7 +166,7 @@ bool looks_under(const expr *e)
 // ...or for what is above one: its parent, or a place that goes by it
 static bool looks_above(const expr *e)
 {
-    static const char *const names[] = {"Parent", "LocalToWorld", "ParentToWorld", "ParentPoint"};
+    static const char *const names[] = {"Parent", "LocalToWorld", "ParentToWorld", "ParentTurn", "ParentFlips", "ParentPoint"};
     for (size_t i = 0; e->call == CALL_TRANSFORM && i < sizeof names / sizeof names[0]; i++) if (str_eq_c(e->name, names[i])) return true;
     return false;
 }
@@ -346,7 +346,7 @@ static void flow_stmt(const stmt *s, void *with)
 // Whether a call takes a component's value: one that asks only whether it's there doesn't, nor what is under what
 static bool takes_value(const expr *e)
 {
-    if (e->call == CALL_TRANSFORM) return str_eq_c(e->name, "LocalToWorld") || str_eq_c(e->name, "ParentToWorld") || str_eq_c(e->name, "ParentPoint");
+    if (e->call == CALL_TRANSFORM) return str_eq_c(e->name, "LocalToWorld") || reads_above_alone(e->name) || str_eq_c(e->name, "ParentPoint");
     return e->call == CALL_WORLD && e->type_decl && !str_eq_c(e->name, "Has");
 }
 

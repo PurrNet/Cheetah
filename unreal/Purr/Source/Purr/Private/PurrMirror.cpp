@@ -13,6 +13,7 @@
 #include "Misc/ScopeExit.h"
 #include "NavAreas/NavArea.h"
 #include "NavAreas/NavArea_Null.h"
+#include "NavLinkCustomComponent.h"
 #include "NavModifierComponent.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PurrAssets.h"
@@ -246,6 +247,7 @@ FPurrMirror::~FPurrMirror()
 void FPurrMirror::StreamShown(int32 Stream, const ULevel& Shown)
 {
 	bUnclaimed = true;
+	StreamLevels.Add(Stream, &Shown);
 	TMap<uint64, TWeakObjectPtr<ASimulatedActor>>& Its = Streams.FindOrAdd(Stream);
 	for (AActor* Actor : Shown.Actors)
 	{
@@ -494,6 +496,7 @@ void FPurrMirror::Learn(const purr_unreal_api& InApi, purr_unreal_match* InMatch
 	LearnSwitches(Lines);
 	LearnPlains(Lines);
 	Animators.Learn(InApi, InMatch, Lines);
+	Links.Learn(InApi, InMatch);
 	LearnCommands(Lines);
 	Purr::LearnLeft(Lines);
 	LearnHides(Lines);
@@ -699,6 +702,7 @@ void FPurrMirror::LearnSwitches(TConstArrayView<FString> Lines)
 		ModifierType = PURR_UNREAL_NONE;
 	}
 	bObstacles = Lines.Contains(TEXT("obstacles"));
+	bLinks = Lines.Contains(TEXT("links"));
 	Areas.Reset();
 	Areas.Emplace(-1, TStrongObjectPtr<UClass>(UNavArea_Null::StaticClass()));
 	for (const FString& Line : Lines)
@@ -929,7 +933,7 @@ namespace
 	// machine's Actor has is right
 	bool HoldsConstraints(const FProperty* Type)
 	{
-		if (const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(Type)) return (Object->PropertyClass->IsChildOf(USceneComponent::StaticClass()) && !Object->PropertyClass->IsChildOf(UPurrWheelComponent::StaticClass())) || Object->PropertyClass->IsChildOf(UNavModifierComponent::StaticClass());
+		if (const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(Type)) return (Object->PropertyClass->IsChildOf(USceneComponent::StaticClass()) && !Object->PropertyClass->IsChildOf(UPurrWheelComponent::StaticClass())) || Object->PropertyClass->IsChildOf(UNavModifierComponent::StaticClass()) || Object->PropertyClass->IsChildOf(UNavLinkCustomComponent::StaticClass());
 		if (const FArrayProperty* Array = CastField<FArrayProperty>(Type)) return HoldsConstraints(Array->Inner);
 		if (const FSetProperty* Set = CastField<FSetProperty>(Type)) return HoldsConstraints(Set->ElementProp);
 		const FMapProperty* Map = CastField<FMapProperty>(Type);
@@ -1282,6 +1286,10 @@ void FPurrMirror::Copy(const FProperty* Property, void* To, const uint8* From, u
 		{
 			if (Take(From, Size, Number)) static_cast<FNavAvoidanceMask*>(To)->Packed = Number;
 		}
+		else if (Struct->Struct == FNavAgentSelector::StaticStruct())
+		{
+			if (Take(From, Size, Number)) static_cast<FNavAgentSelector*>(To)->PackedBits = uint32(Number) | FNavAgentSelector::InitializedBit;
+		}
 		else if (FPurrCurve::IsOne(Struct->Struct))
 		{
 			int64 Which;
@@ -1442,6 +1450,7 @@ bool FPurrMirror::Write(const FProperty* Property, const void* From, uint8* To, 
 		}
 		if (Struct->Struct == FPlayerID::StaticStruct()) return Fill(To, Size, static_cast<const FPlayerID*>(From)->Number);
 		if (Struct->Struct == FNavAvoidanceMask::StaticStruct()) return Fill(To, Size, static_cast<const FNavAvoidanceMask*>(From)->Packed);
+		if (Struct->Struct == FNavAgentSelector::StaticStruct()) return Fill(To, Size, int32(static_cast<const FNavAgentSelector*>(From)->GetAgentBits()));
 		if (int32 Curve; FPurrCurve::IsOne(Struct->Struct)) return FPurrAssets::Number(*Struct->Struct, From, Curve) && FillNumber(To, Size, Curve);
 		for (const FStep& Step : TArray<FStep>(StepsOfStruct(Struct->Struct))) // A struct in it may move the map's
 		{
@@ -1895,10 +1904,20 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 	purr_unreal_changes Frame;
 	Api->changes(InMatch, &Frame); // Nothing, where the match has no simulated class
 
+	// The level's Actors of what goes: an entity that comes may be one's now, as in a save made before an update of the level
+	TMap<TPair<int32, uint64>, uint32> Freed;
+	for (uint32 i = 0; Frame.came_count && i < Frame.gone_count; i++)
+	{
+		const uint32 Slot = Frame.gone[i];
+		if (Slots.IsValidIndex(int32(Slot)) && Slots[Slot].From != Spawned && Slots[Slot].Actor.IsValid())
+		{
+			Freed.Add({ Slots[Slot].From, Slots[Slot].Key }, Slot);
+		}
+	}
 	TMap<uint32, uint64> InLevel; // What the level put there, by its row
 	TMap<uint32, TPair<uint64, int32>> FromStream; // What a streamed level did: its key and the level's number
 	purr_unreal_rows Section;
-	if (Frame.came_count && Level.Num() && Api->rows(Match, Api->type(Match, "PurrLevelActor"), &Section) && Section.stride == sizeof(uint64))
+	if (Frame.came_count && (Level.Num() || Freed.Num()) && Api->rows(Match, Api->type(Match, "PurrLevelActor"), &Section) && Section.stride == sizeof(uint64))
 	{
 		for (uint32 k = 0; k < Section.count; k++)
 		{
@@ -1938,26 +1957,38 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 		const TPair<uint64, int32>* Streamed = FromStream.Find(One.row);
 		TMap<uint64, TWeakObjectPtr<ASimulatedActor>>* StreamActors = Streamed ? Streams.Find(Streamed->Value) : nullptr;
 		const uint64* Which = InLevel.Find(One.row);
-		if (Streamed && Streamed->Value == Purr::Instances && Level.Contains(Streamed->Key))
+		if (Streamed && Streamed->Value == Purr::Instances && (Level.Contains(Streamed->Key) || Freed.Contains({ int32(Placed), Streamed->Key })))
 		{
 			Which = &Streamed->Key; // Its Level Instance is there already, or a World Partition has what that holds as its own
 		}
-		else if (Streamed && (!StreamActors || (Streamed->Value == Purr::Instances && !StreamActors->Contains(Streamed->Key) && !Remade.Contains(FPurrEntity{ One.birth, One.lineage }))))
+		else if (Streamed && (!StreamActors || (Streamed->Value == Purr::Instances && !StreamActors->Contains(Streamed->Key) && !Freed.Contains({ Streamed->Value, Streamed->Key }) && !Remade.Contains(FPurrEntity{ One.birth, One.lineage }))))
 		{
 			continue; // Its level is on its way, with the Actor that shows it
 		}
-		const auto Claim = [&](TMap<uint64, TWeakObjectPtr<ASimulatedActor>>& From, uint64 Key)
+		const auto Claim = [&](TMap<uint64, TWeakObjectPtr<ASimulatedActor>>& From, int32 Of, uint64 Key)
 		{
 			const TWeakObjectPtr<ASimulatedActor>* Found = From.Find(Key);
+			const uint32* Left = Found ? nullptr : Freed.Find({ Of, Key });
+			if (Left)
+			{
+				Found = &Slots[*Left].Actor;
+			}
 			if (!Found || (Found->IsValid() && ShownBy(Found->Get()) != int32(One.class_index)))
 			{
 				return false; // The entity is of another class than the level's own Actor of it
 			}
 			Own = *Found;
-			From.Remove(Key);
+			if (Left)
+			{
+				Slots[*Left] = {}; // It stays as what it showed goes
+			}
+			else
+			{
+				From.Remove(Key);
+			}
 			return true;
 		};
-		if ((Which && Claim(Level, *Which)) || (StreamActors && Claim(*StreamActors, Streamed->Key)))
+		if ((Which && Claim(Level, Placed, *Which)) || (StreamActors && Claim(*StreamActors, Streamed->Value, Streamed->Key)))
 		{
 			Actor = Own.Get();
 			if (Actor)
@@ -2330,6 +2361,12 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 			Actor->OwnerId.Number = Frame.shown[Frame.owned[i]].owner;
 		}
 	}
+	const auto StandsFor = [this](const FPurrEntity& Entity) -> AActor*
+	{
+		const uint32* Slot = SlotOf.Find(Entity);
+		return Slot ? StoodAt(*Slot) : nullptr;
+	};
+	Links.Show(InApi, InMatch, StandsFor, [this](int32 Number) { const TStrongObjectPtr<UClass>* Is = Areas.Find(Number); return Is ? Is->Get() : nullptr; });
 	TArray<FPurrAnimators::FShows> Plays;
 	Animators.Read(InApi, InMatch, [&](uint32 Row) -> ASimulatedActor*
 	{
@@ -2415,7 +2452,11 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 		{
 			AActor* Plain = Plains[Slot].Actor.Get();
 			Plains[Slot] = {};
-			if (Plain && bHides && !Destroyed.Contains(Entity))
+			if (IsPlain(Plain))
+			{
+				// Another entity is it now
+			}
+			else if (Plain && bHides && !Destroyed.Contains(Entity))
 			{
 				HidePlain(Plain, true); // It waits for this machine to be shown it again
 			}

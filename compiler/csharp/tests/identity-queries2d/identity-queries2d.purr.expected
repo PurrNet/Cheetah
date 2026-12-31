@@ -13,9 +13,14 @@ component Counter2D
     int area;
     int capsule;
     int box;
+    int targets;
+    int hits;
+    int none;
     bool hasPoint;
     bool nothing;
     bool isTarget;
+    bool there;
+    bool elsewhere;
 }
 
 [Tick]
@@ -32,6 +37,16 @@ system Counter2D_Count(Transform transform, mut Counter2D counter2D, Box2D.Physi
     counter2D.nothing = UnityOverlapPoint2D(physics2D, float2(0, 3), -5) == default;
     var found = UnityOverlapCircle2D(physics2D, at, 0.1, -5);
     counter2D.isTarget = found != default && world.Has<Target2D>(found);
+    mut int count = 0;
+    foreach (var c in UnityOverlapCircleAll2D(physics2D, at, 6.0, -5))
+    {
+        if (world.Has<Target2D>(c)) count += 1;
+    }
+    counter2D.targets = count;
+    counter2D.there = (UnityKept(UnityOverlapPoint2D(physics2D, at, -5), out var collider2D) && collider2D != default ? collider2D : default) == found;
+    counter2D.elsewhere = (UnityKept(UnityOverlapPoint2D(physics2D, float2(0, 3), -5), out var collider2D2) && collider2D2 != default ? collider2D2 : default) == found;
+    counter2D.hits = (UnityKept(UnityOverlapPoint2D(physics2D, at, -5), out var collider2D3) && collider2D3 != default && world.Has<Target2D>(collider2D3) ? world.Get<Target2D>(collider2D3).hits : -1);
+    counter2D.none = (UnityKept(UnityOverlapPoint2D(physics2D, float2(0, 3), -5), out var collider2D4) && collider2D4 != default && world.Has<Target2D>(collider2D4) ? world.Get<Target2D>(collider2D4).hits : -1);
 }
 
 component Grounder2D
@@ -217,13 +232,11 @@ UnityRaycastHit2D UnityCapsuleCast2D(Box2D.Physics physics, float2 origin, float
 }
 
 // What the package's cast met as Unity's RaycastHit2D: the shape's middle where it met is the centroid. A cast
-// that starts in a collider meets it there, its normal against the way, as Unity's.
+// that starts in a collider meets it there, its normal the way out of it, as Unity's.
 UnityRaycastHit2D UnityCastHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)
 {
     float distance = met.fraction * reach;
-    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = origin + along * distance, distance = distance, fraction = met.fraction };
-    if (met.fraction == 0) hit.normal = -along;
-    return hit;
+    return UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = origin + along * distance, distance = distance, fraction = met.fraction };
 }
 
 // What an All cast met, nearest first.
@@ -255,6 +268,19 @@ Entity UnityFirst2D(List<Entity> found)
 {
     if (found.count == 0) return default;
     return found[0];
+}
+
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
 }
 
 // Unity's Physics2D.Linecast: a ray from `start` that goes as far as `end`.
@@ -409,16 +435,15 @@ struct UnityRaycastHit2D
 // none, its body's turn.
 quaternion UnityRotation2D(World world, Entity entity)
 {
-    if (world.Has<Transform>(entity)) return Math.Mul(UnityRotationOf(world.ParentToWorld(entity)), world.Get<Transform>(entity).localRotation);
+    if (world.Has<Transform>(entity)) return UnityTurn(world.ParentTurn(entity), world.ParentFlips(entity), world.Get<Transform>(entity).localRotation);
     return quaternion.AxisAngle(float3(0, 0, 1), world.Get<Box2D.Body>(entity).angle);
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
+// Unity's transform.rotation of an entity with this localRotation, by what is above it: its parents' rotation
+// (world.ParentTurn) and the axes their scales flip (world.ParentFlips, 1 or -1 for each).
+quaternion UnityTurn(quaternion parents, float3 flips, quaternion rotation)
 {
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return Math.Mul(parents, UnityFlipped(flips, rotation));
 }
 
 // Physics 2D's Layer Collision Matrix: for each layer, a bit for each layer its 2D colliders meet

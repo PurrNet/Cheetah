@@ -219,14 +219,20 @@ typedef struct purr_game {
     // recipients of one match, outside its ticks and checks: no call writes
     // what another reads. NULL: repairs go as whole projections (client_state).
     //
+    // `rows` is about how many entities the recipient says it has
+    // (`client_rows`, of the world it confirmed): a plan names an entity by as
+    // few bytes as tell it from that many. Never the server's own count, whose
+    // hidden entities the length of a name would tell of.
+    //
     // `own`, where it isn't NULL, is what the recipient says its own run from
     // `base` to `world`'s tick came to: the entities of a group whose sum is
     // the same here are left out of all three, and `apart`
     // (PURR_CLIENT_GROUPS_MOST / 8 bytes) has a bit for each group that isn't.
     // `ends`, where it isn't NULL, receives each record's byte end, archetype and kind for record-level packing.
     bool (*client_changes)(const void *world, const void *base, const void *lineage, purr_player_id recipient,
-                           const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,
+                           uint64_t rows, const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,
                            purr_writer *was, uint32_t *changed_size, purr_writer *ends);
+    uint64_t (*client_rows)(const void *world);
     uint8_t *(*client_changes_base)(const void *world, purr_player_id recipient, const uint8_t *plan, uint32_t plan_size,
                                     uint32_t *size, purr_writer *ends);
     bool (*apply_client_changes)(void *world, const uint8_t *plan, uint32_t plan_size, const uint8_t *now, uint32_t now_size,
@@ -385,6 +391,14 @@ typedef struct purr_game {
     // Adds the movement in `missed` to `input`'s: what a client whose input came too late for its tick does with the
     // next one it samples, so no movement is lost and none counts twice. NULL with spend_input.
     void (*owe_input)(const void *missed, void *input);
+    // What a player can press: the bools of an input and the devices' buttons the game reads, each with a number under
+    // `presses`. Not the bools that add up, which are movement, nor those marked [Absolute], which say what is and not
+    // that it was pressed. A press that reached the match too late in all its ticks is made once more by the client that
+    // sampled it, for one tick. pressed() sets in `down` the bits of those that are down in `input`, 64 to a number, and
+    // press() turns those of `turned` over: up where they're down, and down where they're up. 0 and NULL: none.
+    uint32_t presses;
+    void (*pressed)(const void *input, uint64_t *down);
+    void (*press)(void *input, const uint64_t *turned);
     // What a client's guess comes to once it has gone on long enough
     // (purr_client_desc.guess_seconds): every slot's input but `keep`'s as if
     // its player had let go, each field back to its default but those the
@@ -455,6 +469,9 @@ typedef struct purr_game {
     // Whether the match has finished explicitly or its last scene unloaded
     // with a local startup. NULL: it never ends by either mechanism.
     bool (*ended)(const void *world);
+    // A development build's purr_endless_why (purr/endless.h): why the match has to stop, as code of its never came to an
+    // end, or NULL. Asked after each update. NULL in a release build
+    const char *(*endless)(bool forget);
     // The match's result as `world` has it, the fields the game marks [MatchResult]:
     // JSON in UTF-8, an object (or `null`, of a struct that may be none), a player in
     // it as purr_json_add_player writes one. How many bytes that is, written to `out` where `capacity` holds them all.
@@ -983,6 +1000,26 @@ uint64_t purr_server_cookie(const purr_server *s, purr_player_id player);
 
 typedef struct purr_client purr_client;
 
+// What developers change of a match that no host runs, in an editor: a room's (purr_session_join_consensus). An edit goes
+// through the room as a command does, and every machine puts it in its world after the same tick with `apply`. An edit
+// counts only while the machine of everyone in the room is an editor, so a build that players have meets none as it plays
+typedef enum purr_room_edits_as {
+    PURR_ROOM_EDITS_REFUSED, // One a room has from before this player came keeps them out: a release build
+    PURR_ROOM_EDITS_TAKEN,   // ...is put in as it was, and this machine is no editor: a development build
+    PURR_ROOM_EDITS_MADE,    // This machine is an editor, and may edit (purr_session_room_edit)
+} purr_room_edits_as;
+
+// Puts an edit in `world`, right after a tick. It has to come to the same on every machine, so what it does follows from
+// the world and the edit's bytes alone, a refusal (false) too. What the match's handlers sent of it for local ones goes
+// into `events`, where that's asked (not NULL). A joining player's machine calls it on another thread than the session's
+typedef bool (*purr_room_edit_fn)(void *user, void *world, const uint8_t *data, uint32_t size, purr_event_log *events);
+
+typedef struct purr_room_edits {
+    purr_room_edits_as as;
+    purr_room_edit_fn apply;
+    void *user;
+} purr_room_edits;
+
 typedef struct purr_client_desc {
     const purr_game *game;
     purr_transport transport;
@@ -1041,6 +1078,7 @@ typedef struct purr_client_desc {
     // world at that tick lacked, and for the handlers that hear confirmed
     // ticks, those its last confirmed world lacked.
     purr_event_log *events;
+    const purr_room_edits *edits; // Of a room's match, by a developer: NULL as for none. It outlives the client
 } purr_client_desc;
 
 typedef struct purr_client_status {
@@ -1208,6 +1246,7 @@ typedef struct purr_session_desc {
     uint64_t (*entropy)(void); // For match seeds and private cookie keys (purr_server_desc); NULL: test/benchmark fallback
     uint32_t seed;             // With no entropy, the seed of every match it starts: 0 unless the host picked one
     purr_view_correct_fn correct_views; // Optional: presentation corrections, using `user`
+    purr_room_edits edits; // How it takes what developers change of a room's match. Zeros: as a release build does
     // Who the players on other machines are, in the matches it hosts (purr_server_desc.identity); NULL: anyone.
     // This machine's own player isn't asked about.
     void *identity_user;
@@ -1394,6 +1433,9 @@ int32_t purr_session_late_join(const purr_session *s);
 // ...and this byte alone, in a room that whoever comes first opens: another player was there before this one. What
 // `opened` has wasn't sent then, and the first tick says what the match opens with.
 #define PURR_CONSENSUS_ENTERED 0x8fu
+// At any time after the welcome, from an adapter whose inputs don't wait behind the rest of what it sends: this byte and
+// a uint32_t, how many bytes of the rest it hasn't got rid of yet. A copy of the world leaves no faster than they go.
+#define PURR_CONSENSUS_WAITING 0x96u
 void purr_session_join_consensus(purr_session *s, purr_transport network, purr_address relay, const void *opened, double now);
 // ...where the adapter knows nothing of the opening: called right after the join, this session sends those commands itself,
 // behind the simulation's ID, which is the adapter's word to say its hello.
@@ -1704,6 +1746,24 @@ bool purr_session_rewind(purr_session *s, const void *world);
 // (purr_game.hear_changed).
 typedef void (*purr_session_edit_fn)(void *user, void *world, purr_event_log *events);
 bool purr_session_edit(purr_session *s, const void *world, purr_session_edit_fn edit, void *user);
+
+#define PURR_ROOM_EDIT_BYTES 16384u // The longest edit
+typedef enum purr_room_edits_state {
+    PURR_ROOM_EDITS_NONE,   // It's in no room's match, or this machine makes none
+    PURR_ROOM_EDITS_WAIT,   // Not yet: it's joining, or the room is taking in another build, or its match is over
+    PURR_ROOM_EDITS_OTHERS, // Somebody in the room is in no editor
+    PURR_ROOM_EDITS_OPEN,   // It can edit
+} purr_room_edits_state;
+// Whether this machine can edit the room's match now. `without`, where it isn't NULL, gets the others in it who are in no
+// editor, as far as this machine heard: a bit each, the first player's the lowest
+purr_room_edits_state purr_session_room_edits(const purr_session *s, uint64_t *without);
+// Edits the room's match: `data` is what every machine's `apply` gets, once the room has closed a tick with it. One of
+// the same `key` that hasn't gone out yet is replaced, so a value that's dragged goes as fast as the room takes it. One
+// that comes too late, as somebody in no editor joined, changes nothing on any machine. False: it can't be now
+// (purr_session_room_edits), it's empty or too long, or too many wait
+bool purr_session_room_edit(purr_session *s, uint64_t key, const uint8_t *data, uint32_t size);
+// This machine's edits that its confirmed world doesn't have yet, from the first asked: NULL after the last
+const uint8_t *purr_session_room_edit_waits(const purr_session *s, uint32_t index, uint32_t *size);
 
 // Makes `to`, a zeroed world of the new build, from `from`, a world of the old.
 typedef bool (*purr_migrate_fn)(void *user, const void *from, void *to);

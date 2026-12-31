@@ -1,0 +1,47 @@
+// The scene of identity_tilemap_run_test.c: five by three tiles of dirt with one of gold in it, a crate on them, and who digs;
+// and what's in the cell the test looks at
+singleton Seen
+{
+    int3 where;
+    string tile;
+    Color color;
+    int flags;
+    int collider;
+    float4x4 matrix;
+    int tiles;
+    int3 least;
+    int3 most;
+    string found;
+}
+
+[Before(Box2D.PhysicsStages.Step)]
+system See(mut Seen seen, Digger digger, World world)
+{
+    if (!world.TryGet<Tiles.Tilemap>(digger.map, out var map)) return;
+    seen.tile = Tiles.TileAt(map, seen.where).name;
+    seen.color = Tiles.ColorAt(map, seen.where);
+    seen.flags = Tiles.FlagsAt(map, seen.where);
+    seen.collider = Tiles.ColliderAt(map, seen.where);
+    seen.matrix = Tiles.MatrixAt(map, seen.where);
+    seen.tiles = 0;
+    foreach (var at in Tiles.CellsIn(Tiles.BoundsOf(map))) if (Tiles.HasTile(map, at)) seen.tiles++;
+    seen.least = map.least;
+    seen.most = map.most;
+    seen.found = "";
+    foreach (var tile in digger.found) seen.found += tile.name + " ";
+}
+
+event(EarlySpawned) Fill(mut Digger digger)
+{
+    mut Tiles.Tilemap ground = Tiles.Tilemap { layout = Tiles.Layout.Squares };
+    Tiles.Fill(ground, int3(0, 0, 0), int3(4, 2, 0), Tiles.Tile.Dirt);
+    Tiles.SetTile(ground, int3(2, 2, 0), Tiles.Tile.Gold);
+    digger.map = Spawn(ground, Box2D.Body { type = Box2D.BodyType.Static }, Box2D.Pieces { }, Tiles.TileColliders { all = [Tiles.TileSource { }] }, Transform { });
+    digger.grid = Spawn(Tiles.CellGrid { layout = Tiles.Layout.Squares }, Transform { });
+    digger.rubble = Tiles.Tile.Rubble;
+    digger.wall = Tiles.Tile.Wall;
+    digger.gold = Tiles.Tile.Gold;
+    digger.minerPrefab = Mine;
+    digger.floors = [Tiles.Tile.Floor, Tiles.Tile.Dirt];
+    Spawn(Box2D.Body { position = float2(2.5, 3.5) }, Box2D.Box { size = float2(0.8, 0.8) });
+}

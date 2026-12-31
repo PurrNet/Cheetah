@@ -39,7 +39,7 @@ event(PlayerJoined e) Godot_SpawnPlayer(mut GodotPlayerSpawner spawner, World wo
     }
     var at = world.LocalToWorld(this);
     mut var position = at.c3.xyz;
-    mut var rotation = quaternion.LookRotation(at.c2.xyz, at.c1.xyz);
+    mut var rotation = Godot.TurnOf(at);
     if (spawner.places.count > 0)
     {
         var point = spawner.next % spawner.places.count;

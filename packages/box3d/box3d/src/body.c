@@ -19,6 +19,7 @@
 #include "box3d/box3d.h"
 #include "box3d/id.h"
 
+#include <float.h>
 #include <stddef.h>
 
 // Get a validated body from a world using an id.
@@ -1029,6 +1030,19 @@ void b3UpdateBodyMassData( b3World* world, b3Body* body )
 		localCenter = b3MulSV( bodySim->invMass, localCenter );
 	}
 
+	// Purr: too light or too heavy for what's worked out of it to be numbers (one over it, its center): it weighs nothing,
+	// as a body whose shapes' densities are 0
+	if ( ( body->mass != 0.0f && !( body->mass >= 1e-30f && body->mass <= 1e30f ) ) || b3IsValidVec3( localCenter ) == false )
+	{
+		body->mass = 0.0f;
+		bodySim->invMass = 0.0f;
+		localCenter = b3Vec3_zero;
+		for ( int i = 0; i < shapeCount; ++i )
+		{
+			masses[i] = (b3MassData){ 0 };
+		}
+	}
+
 	// Second loop to accumulate the rotational inertia about the center of mass
 	for ( shapeIndex = 0; shapeIndex < shapeCount; ++shapeIndex )
 	{
@@ -1055,9 +1069,9 @@ void b3UpdateBodyMassData( b3World* world, b3Body* body )
 	}
 
 	float det = b3Det( body->inertia );
-	B3_ASSERT( det >= 0.0f );
 
-	if ( det > 0.0f )
+	// Purr: one so small that one over it isn't a number is as 0, and so is one that rounding left below it
+	if ( det >= FLT_MIN )
 	{
 		// This call is faster than b3Invert
 		bodySim->invInertiaLocal = b3InvertT( body->inertia );
@@ -1529,6 +1543,35 @@ void b3Body_ApplyLinearImpulse( b3BodyId bodyId, b3Vec3 impulse, b3Pos point, bo
 	}
 }
 
+// Purr: nothing here is recorded: all it writes is a state in the awake set, which every image has
+void b3Body_DampFirst( b3BodyId bodyId, float timeStep )
+{
+	b3World* world = b3GetWorld( bodyId.world0 );
+	b3Body* body = b3GetBodyFullId( world, bodyId );
+
+	if ( body->setIndex >= b3_firstSleepingSet )
+	{
+		b3WakeBodyWithLock( world, body );
+	}
+
+	if ( body->setIndex != b3_awakeSet )
+	{
+		return;
+	}
+
+	b3SolverSet* set = b3Array_Get( world->solverSets, b3_awakeSet );
+	b3BodyState* state = b3Array_Get( set->bodyStates, body->localIndex );
+	b3BodySim* sim = b3Array_Get( set->bodySims, body->localIndex );
+	if ( sim->invMass == 0.0f || ( state->flags & b3_dampedFirst ) )
+	{
+		return;
+	}
+
+	state->linearVelocity = b3MulSV( b3MaxFloat( 0.0f, 1.0f - timeStep * sim->linearDamping ), state->linearVelocity );
+	state->angularVelocity = b3MulSV( b3MaxFloat( 0.0f, 1.0f - timeStep * sim->angularDamping ), state->angularVelocity );
+	state->flags |= b3_dampedFirst;
+}
+
 void b3Body_ApplyLinearImpulseToCenter( b3BodyId bodyId, b3Vec3 impulse, bool wake )
 {
 	B3_ASSERT( b3IsValidVec3( impulse ) );
@@ -1981,9 +2024,9 @@ void b3Body_SetMassData( b3BodyId bodyId, b3MassData massData )
 	}
 
 	float det = b3Det( body->inertia );
-	B3_ASSERT( det >= 0.0f );
 
-	if ( det > 0.0f )
+	// Purr: one so small that one over it isn't a number is as 0, and so is one that rounding left below it
+	if ( det >= FLT_MIN )
 	{
 		// This call is faster than b3Invert
 		bodySim->invInertiaLocal = b3InvertT( body->inertia );

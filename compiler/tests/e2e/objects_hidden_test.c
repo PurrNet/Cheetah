@@ -33,10 +33,11 @@ static void set_makes(purr_world *w, const int den, const int maker)
 
 typedef struct sent { purr_writer plan, now, was; uint32_t changed; } sent;
 
-static sent changes(const purr_world *w, const purr_world *before, const int p)
+// `rows`: what their machine says it has (purr_game.client_rows)
+static sent changes(const purr_world *w, const purr_world *before, const int p, const uint64_t rows)
 {
     sent s = {.plan = {.grows = true}, .now = {.grows = true}, .was = {.grows = true}};
-    PURR_CHECK(purr_game_api.client_changes(w, before, w, player(p), NULL, NULL, &s.plan, &s.now, &s.was, &s.changed, NULL));
+    PURR_CHECK(purr_game_api.client_changes(w, before, w, player(p), rows, NULL, NULL, &s.plan, &s.now, &s.was, &s.changed, NULL));
     return s;
 }
 
@@ -70,7 +71,8 @@ PURR_TEST(nothing_tells)
             free(bytes);
             free(bytes_many);
             for (int back = 1; back <= BACK && back < t; back++) {
-                sent a = changes(&few, &few_was[(t - back + 1) % BACK], p), b = changes(&many, &many_was[(t - back + 1) % BACK], p);
+                const uint64_t rows = purr_game_api.client_rows(&few_was[(t - back + 1) % BACK]);
+                sent a = changes(&few, &few_was[(t - back + 1) % BACK], p, rows), b = changes(&many, &many_was[(t - back + 1) % BACK], p, rows);
                 const bool alike = same_bytes(&a.plan, &b.plan) && same_bytes(&a.now, &b.now) && same_bytes(&a.was, &b.was) && a.changed == b.changed;
                 if (!sees) PURR_CHECK(alike);
                 sent_free(&a);
@@ -111,7 +113,7 @@ PURR_TEST(who_has_it)
         for (int p = 0; p < PLAYERS; p++) {
             uint32_t size = 0;
             uint8_t *bytes = purr_game_api.client_state(&w, player(p), &size);
-            sent s = changes(&w, &was, p);
+            sent s = changes(&w, &was, p, purr_game_api.client_rows(&was));
             for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
                 const bool may = may_have(names[i], t - 1) >> p & 1u, had = may_have(names[i], t - 2) >> p & 1u;
                 PURR_CHECK(contains(bytes, size, names[i]) == may);
@@ -150,7 +152,7 @@ static void repairs(purr_world *client, purr_world *own, const purr_world *serve
     PURR_CHECK(purr_game_api.client_changes_sums(own, client, player(p), &sums));
     sent s = {.plan = {.grows = true}, .now = {.grows = true}, .was = {.grows = true}};
     uint32_t was_size = 0;
-    PURR_CHECK(purr_game_api.client_changes(server, last, server, player(p), whole ? NULL : &sums, whole ? NULL : apart, &s.plan, &s.now, &s.was, &s.changed, NULL));
+    PURR_CHECK(purr_game_api.client_changes(server, last, server, player(p), purr_game_api.client_rows(client), whole ? NULL : &sums, whole ? NULL : apart, &s.plan, &s.now, &s.was, &s.changed, NULL));
     uint8_t *mine = purr_game_api.client_changes_base(client, player(p), s.plan.data, s.plan.size, &was_size, NULL);
     PURR_CHECK(mine && was_size == s.was.size && (!was_size || memcmp(mine, s.was.data, was_size) == 0));
     free(mine);

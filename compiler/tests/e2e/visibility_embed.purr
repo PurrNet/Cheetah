@@ -1,0 +1,61 @@
+// View packet kept parts with client visibility (visibility_embed_test.c): when a client has no hidden entities,
+// kept entities, kept rows, Transform blending and sparse whole-section reuse all stay identical to a fresh packet,
+// and hiding or revealing an entity or scene switches cleanly without stale bytes.
+
+settings { maxPlayers = 2; }
+
+component Mover { int step; }
+component Marked { int tag; }
+component Secret { int code; }
+
+singleton Mode { int phase; }
+
+scene Main { }
+scene HiddenRoom { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 6; i++)
+    {
+        if (i % 2 == 0) Spawn(Transform { localPosition = float3(i, 0, 0) }, Mover { step = i }, Marked { tag = i + 10 });
+        else Spawn(Transform { localPosition = float3(i, 0, 0) }, Mover { step = i });
+    }
+    Scene.Load(HiddenRoom, Visibility);
+}
+
+event(EarlySpawned) SetupRoom(with HiddenRoom)
+{
+    Spawn(Transform { localPosition = float3(100, 0, 0) }, Mover { step = 100 });
+}
+
+system Step(mut Transform t, mut Mover m)
+{
+    t.localPosition = float3(t.localPosition.x + 1, t.localPosition.y, t.localPosition.z);
+    m.step += 1;
+}
+
+system ToggleMarked(Mode mode, Mover m)
+{
+    if (mode.phase == 5 && m.step % 2 == 0) this.Add(Marked { tag = m.step });
+    if (mode.phase == 6) this.Remove(Marked);
+}
+
+system SpawnSecret(Mode mode, Time time, with Main)
+{
+    if (mode.phase == 1)
+    {
+        Spawn(Transform { localPosition = float3(-5, 0, 0) }, Mover { step = -1 }, Marked { tag = 99 },
+              Secret { code = time.tick }, Visibility { group = Visibility.CreateGroup(Audience.None) });
+    }
+}
+
+system DestroySecrets(Mode mode, with Secret)
+{
+    if (mode.phase == 2) this.Destroy();
+}
+
+system ControlRoom(Mode mode, with HiddenRoom, mut Visibility visibility)
+{
+    if (mode.phase == 3) visibility.group = Visibility.CreateGroup(Audience.None);
+    if (mode.phase == 4) visibility.group = Visibility.CreateGroup(Audience.All);
+}

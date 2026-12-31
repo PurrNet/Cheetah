@@ -1,0 +1,19 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// chest2d.gd in C#: a scene that code makes, whose layer it changes
+public partial class RigChest2D : SimulatedIdentity2D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 20)
+        {
+            GetNode<TileMapLayer>("Lid").EraseCell(new Vector2I(1, 0));
+            GetNode<TileMapLayer>("Lid").SetCell(new Vector2I(1, 1), 3, new Vector2I(2, 0));
+        }
+    }
+}

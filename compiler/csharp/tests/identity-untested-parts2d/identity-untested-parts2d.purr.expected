@@ -70,6 +70,9 @@ Entity UnityCollider2DOn(World world, Entity entity)
     {
         return entity;
     }
+#if PACKAGE_TILES
+    if (world.Has<Box2D.Pieces>(entity)) return entity;
+#endif
     return default;
 }
 
@@ -153,6 +156,16 @@ void UnityCollider2DSetMaterialShape(mut World world, Entity collider, UnityPhys
             made.bounce = bounce;
         }
     }
+#if PACKAGE_TILES
+    if (world.TryGet<Box2D.Pieces>(collider, out var pieces) && (pieces.friction != friction || pieces.bounce != bounce))
+    {
+        world.Edit<Box2D.Pieces>(collider, made)
+        {
+            made.friction = friction;
+            made.bounce = bounce;
+        }
+    }
+#endif
 }
 
 // Unity's Collider2D some code changes the shape of (its offset, its material): its Offset as Unity has
@@ -245,6 +258,15 @@ void UnityCollider2DTriggerShape(mut World world, Entity collider, bool trigger)
             shape.sensor = trigger;
         }
     }
+#if PACKAGE_TILES
+    if (world.Has<Box2D.Pieces>(collider))
+    {
+        world.Edit<Box2D.Pieces>(collider, shape)
+        {
+            shape.sensor = trigger;
+        }
+    }
+#endif
 }
 
 // A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the

@@ -2,8 +2,9 @@
   "identities": [
     { "name": "Gun", "class": "Gun", "file": "Gun.cs", "line": 6, "transform": false,
       "fields": [
-        { "name": "shotPrefab", "key": "shotPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Gun.cs", "line": 20 }, "shape": 0 },
-        { "name": "flashPrefab", "key": "flashPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Gun.cs", "line": 44 }, "shape": 1 },
+        { "name": "shotPrefab", "key": "shotPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Gun.cs", "line": 21 }, "shape": 0 },
+        { "name": "flashPrefab", "key": "flashPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Gun.cs", "line": 45 }, "shape": 1 },
+        { "name": "sleeperPrefab", "key": "sleeperPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Gun.cs", "line": 67 }, "shape": 1 },
         { "name": "pool", "key": "pool", "kind": "state", "serialized": true, "shape": 3, "default": "[]" },
         { "name": "shots", "key": "shots", "kind": "state", "serialized": true, "shape": 5, "default": "[]" },
         { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 6 },
@@ -13,7 +14,7 @@
         { "name": "matched", "key": "matched", "kind": "state", "serialized": true, "shape": 6 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Gun_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 16 }, { "purr": "Gun_OnSpawned_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 16 }, { "purr": "Gun_Starts_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 16 }, { "purr": "Gun_OnTick", "method": "OnTick", "kind": "simulate", "line": 41 }],
+      "methods": [{ "purr": "Gun_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 17 }, { "purr": "Gun_OnSpawned_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 17 }, { "purr": "Gun_Starts_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 17 }, { "purr": "Gun_OnTick", "method": "OnTick", "kind": "simulate", "line": 42 }],
       "commands": [] },
     { "name": "Shot", "class": "Shot", "file": "Shot.cs", "line": 5, "transform": false,
       "fields": [
@@ -43,5 +44,5 @@
   "disabling": true,
   "unstarted": true,
   "changes": [
-    { "class": "Gun", "method": "Return", "file": "Gun.cs", "line": 74 }
+    { "class": "Gun", "method": "Return", "file": "Gun.cs", "line": 81 }
   ] }

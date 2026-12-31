@@ -598,7 +598,6 @@ namespace PurrNet.Cheetah.CSharp
                         continue;
                     if (callee.WorldParameter == null)
                         changed |= Raise(ref f.World, callee.World);
-                    changed |= Altered(f, callee);
                     changed |= ReachLineage(f, new Held { Kind = Hold.Reference, Type = c.ContainingType }, callee);
                     if (callee.Self != null && callee.Self.Use != Access.None || callee.Entity)
                         changed |= Raise(ref f.World, Access.Read);

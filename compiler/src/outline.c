@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "ast.h"
+#include "csharp_api.h"
 #include "purr/embed_game.h"
 #include "say.h"
 #include "shared_api.h"
@@ -37,6 +38,17 @@ static void put_json_c(sb *out, const char *s)
 static void put_json_str(sb *out, const str s)
 {
     put_json_text(out, s.ptr, (size_t)s.len);
+}
+
+// The text a string literal is, from what's written between its quotes: JSON has each of a literal's escapes
+static void put_json_literal(sb *out, const str s)
+{
+    sb_put(out, "\"");
+    for (int i = 0; i < s.len; i++) {
+        if ((unsigned char)s.ptr[i] < 0x20) sb_printf(out, "\\u%04x", s.ptr[i]);
+        else sb_putn(out, &s.ptr[i], 1);
+    }
+    sb_put(out, "\"");
 }
 
 // A declaration's or a field's doc: the `//` lines just above it (attributes may come between, a blank line or code
@@ -153,6 +165,12 @@ const char *outline_doc(const source *src, const loc at, const bool trailing)
     return doc.len ? doc.data : NULL;
 }
 
+const char *outline_member_doc(const decl *d, const loc at)
+{
+    const char *whole = outline_doc(d->unit->src, d->at, false), *doc = outline_doc(d->unit->src, at, true);
+    return doc && whole && strcmp(doc, whole) == 0 ? NULL : doc;
+}
+
 // A declaration's name as code outside its namespace writes it, with an overload's parameters
 static void put_name(sb *out, const decl *d)
 {
@@ -252,6 +270,27 @@ static void put_as(sb *out, shared_api *api, const char *key, const type t)
     put_json_c(out, as);
 }
 
+// What a struct's field starts as, for the page's class of it: a vector's an array of its parts, an enum's its number.
+// null for one that only the match works out, and nothing for what the type starts as
+static void put_start(sb *out, const field *f)
+{
+    const shared_value v = shared_value_of(f->default_value, f->type);
+    if (v.kind == SHARED_ZERO) return;
+    sb_put(out, ", \"start\": ");
+    switch (v.kind) {
+    case SHARED_BOOL: sb_put(out, v.truth ? "true" : "false"); return;
+    case SHARED_WHOLE: sb_printf(out, "%lld", (long long)v.whole); return;
+    case SHARED_REAL: sb_printf(out, "%.17g", v.real); return;
+    case SHARED_TEXT: put_json_literal(out, v.text); return;
+    case SHARED_MEMBER: sb_printf(out, "%lld", (long long)v.member->number); return;
+    case SHARED_PARTS:
+        for (int i = 0; i < shared_parts(f->type.kind); i++) sb_printf(out, "%s%.17g", i ? ", " : "[", v.parts[i]);
+        sb_put(out, "]");
+        return;
+    default: sb_put(out, "null"); return;
+    }
+}
+
 // Its fields, then a match component's or singleton's local ones, which are its local part's
 static void put_fields(sb *out, lines_of *l, const decl *d, const bool bindings, shared_api *api)
 {
@@ -281,8 +320,9 @@ static void put_fields(sb *out, lines_of *l, const decl *d, const bool bindings,
             // A text field's default, as written between its quotes, which the schema's default bytes don't hold
             if (f->default_value && f->default_value->kind == E_STRING) {
                 sb_put(out, ", \"text\": ");
-                put_json_str(out, f->default_value->text);
+                put_json_literal(out, f->default_value->text);
             }
+            if (api && api->to == SHARED_TYPESCRIPT && d->kind == DECL_STRUCT) put_start(out, f);
             if (of->unit) put_doc(out, l, of->unit->src, f->at, true);
             sb_put(out, "}");
         }
@@ -385,6 +425,48 @@ static bool put_file(sb *out, const decl *d)
     return own;
 }
 
+// A command as Unity's C# has it: a method called `called` of the component `on`, or of its namespace with none; or why it
+// has no such method
+static void put_command(sb *out, const shared_api *api, const decl *d, const char *called, const char *on, const shared_no *no)
+{
+    sb_put(out, out->len && out->data[out->len - 1] != '[' ? ",\n  {\"name\": " : "\n  {\"name\": ");
+    put_json_c(out, shared_whole_name(d));
+    sb_put(out, ", \"called\": ");
+    put_json_c(out, called);
+    sb_put(out, on ? ", \"on\": " : ", \"space\": ");
+    put_json_c(out, on ? on : str_to_cstr(d->unit->ns));
+    if (no->why) {
+        sb_put(out, ", \"says\": ");
+        put_json_c(out, shared_said(d, no));
+    } else sb_printf(out, ", \"needs\": %d", shared_values_needed(api, d));
+    sb_put(out, "}");
+}
+
+void print_unity_helpers(const program *prog, sb *out)
+{
+    sb csharp = {0}, commands = {0};
+    csharp_data_print(prog, &csharp, CSHARP_UNITY_HELPERS, NULL);
+    sb_put(out, ", \"csharpHelpers\": ");
+    put_json_c(out, csharp.data ? csharp.data : "");
+    shared_api api = {0};
+    shared_find(&api, prog, SHARED_CSHARP, NULL);
+    sb_put(&commands, "[");
+    for (int i = 0; i < api.all.count; i++) {
+        const shared *s = &api.all.items[i];
+        if (shared_is_command(s->d)) {
+            const shared_no no = shared_no_entity(SHARED_CSHARP, s->d);
+            if (!s->on.count) put_command(&commands, &api, s->d, s->called, NULL, &no);
+            continue;
+        }
+        shared of = {.d = s->d, .space = s->space, .called = s->called}; // (`node` is Godot's name for it)
+        shared_find_members(&api, &of);
+        const char *on = shared_whole_name(s->d);
+        for (int k = 0; k < of.members.count; k++) put_command(&commands, &api, of.members.items[k].of->d, of.members.items[k].called, on, &(shared_no){0});
+        for (int k = 0; k < of.without.count; k++) put_command(&commands, &api, of.without.items[k].of, of.without.items[k].called, on, &of.without.items[k].no);
+    }
+    sb_printf(out, ", \"csharpCommands\": %s]", commands.data);
+}
+
 void print_outline(const program *prog, sb *out, const bool bindings, const char *helpers, shared_api *api, const shared_text *texts, const int text_count)
 {
     sb_put(out, "{\"declarations\": [");
@@ -420,6 +502,13 @@ void print_outline(const program *prog, sb *out, const bool bindings, const char
                 sb_put(out, ", \"node\": ");
                 put_json_c(out, s->node);
             }
+            for (int k = 0; k < s->members.count; k++) { // Its events and its commands, by what the language calls each
+                sb_put(out, k ? ", " : ", \"members\": {");
+                put_json_c(out, s->members.items[k].called);
+                sb_put(out, ": ");
+                put_json_c(out, shared_whole_name(s->members.items[k].of->d));
+            }
+            if (s->members.count) sb_put(out, "}");
         }
         if (bindings && (d->kind == DECL_GENERIC || d->kind == DECL_GENERIC_STRUCT)) sb_put(out, ", \"generic\": true");
         if (d->is_local) sb_put(out, ", \"local\": true");
@@ -546,10 +635,7 @@ void print_outline(const program *prog, sb *out, const bool bindings, const char
         const loc at = diag_file_loc(left->at);
         sb_printf(out, ", \"line\": %d, \"column\": %d}%s", at.line, at.col, i + 1 < without.count ? "" : "\n]");
     }
-    if (helpers) {
-        sb_put(out, ", \"csharpHelpers\": ");
-        put_json_c(out, helpers);
-    }
+    if (helpers) sb_put(out, helpers);
     for (int i = 0; i < text_count; i++) {
         sb_put(out, i ? ",\n  {\"path\": " : ", \"files\": [\n  {\"path\": ");
         put_json_c(out, texts[i].path);

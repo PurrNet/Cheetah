@@ -9,6 +9,6 @@ public class Hauler : SimulatedIdentity
     void Haul()
     {
         if (carton != null)
-            Porter.Raise(carton);
+            Porter.Raise(ref carton);
     }
 }

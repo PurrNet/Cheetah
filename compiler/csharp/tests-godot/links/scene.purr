@@ -1,0 +1,12 @@
+// What the bake writes of the scene: each node with its class's parts, and the links code names
+namespace Godot.Scene
+{
+    event(EarlySpawned) Made(with Main)
+    {
+        Entity way = Spawn(Transform, Navigation.Link { info = Navigation.LinkInfo { mask = 1, end = float3(0.0, 0.0, -4.0) } });
+        Entity over = Spawn(Transform, Navigation.Link { info = Navigation.LinkInfo { mask = 1, end = float3(0.0, 0.0, 4.0) } });
+        Spawn(Gate { Over = over, Ways = [way, over], side = over, godot_link_0 = way }, Transform);
+        Spawn(Leaper { Goal = over }, Box3D.Body, Godot.Character3D, Godot.Layers { layer = 1, mask = 1 }, Navigation.Follower);
+        Spawn(Ladder, Transform);
+    }
+}

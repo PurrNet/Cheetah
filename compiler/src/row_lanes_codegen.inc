@@ -16,11 +16,11 @@
 
 // Whether system `sys`'s rows may copy less than all of what they take: a
 // system that runs for each entity, with code of its own that's all there is
-// to it. Not in a build for a debugger (codegen_options.split_plumbing, the game's own code left as written):
+// to it. Not in a build for a debugger (for_debugger, the game's own code left as written):
 // there a breakpoint on a system's first line stops for every entity, and every field it shows is the entity's.
 static bool system_rows_plain(const gen *g, const decl *sys)
 {
-    return !g->opts->split_plumbing && !sys->is_view && !sys->is_handler && sys->per_entity && sys->body && !sys->extern_system && !sys->starts_tasks
+    return !for_debugger(g->opts) && !sys->is_view && !sys->is_handler && sys->per_entity && sys->body && !sys->extern_system && !sys->starts_tasks
         && !sys->is_async && !sys->is_virtual && !sys->is_override && !sys->replaced_by && !sys->is_local && !sys->preparation_cpu
         && !sys->preparation_owner && !sharded(g);
 }
@@ -31,7 +31,7 @@ static bool system_rows_plain(const gen *g, const decl *sys)
 // handler has no marking pass. A dispatch that gathers or writes another way gets the component whole
 static bool handler_rows_plain(const gen *g, const decl *sys)
 {
-    return !g->opts->split_plumbing && sys->is_handler && g->row_single && sys->per_entity && sys->body && !sys->extern_system && !sys->starts_tasks
+    return !for_debugger(g->opts) && sys->is_handler && g->row_single && sys->per_entity && sys->body && !sys->extern_system && !sys->starts_tasks
         && !sys->is_async && !sys->is_virtual && !sys->is_override && !sys->replaced_by && !sys->is_local && !sharded(g);
 }
 

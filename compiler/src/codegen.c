@@ -5,6 +5,7 @@
 #include "purity.h"
 #include "made.h"
 #include "objects.h"
+#include "endless.h"
 #include "find.h"
 #include "build_code.h"
 #include "builtins.h"
@@ -173,6 +174,7 @@ typedef struct wait_point {
     const expr *await;
     const char *waits_for; // The slot with the handle of the task it waits for, or NULL
     VEC(kept_slot) kept;   // The slots its code reads again once it goes on
+    bool a_tick;           // What it awaited is done: it waits for its next tick alone (gen_wait_a_tick)
 } wait_point;
 
 // An async function or handler as a task: its frame, a struct with a field
@@ -202,6 +204,7 @@ typedef struct gen_task {
     int points;           // Places it waits, so far
     const stmt *within;   // The statement of its own being generated
     const expr *await;    // The await being generated
+    bool ends_after;      // Its state can be a wait's below zero: it ends with what it awaits there (task_told_to_end)
 } gen_task;
 
 typedef struct header_span {
@@ -301,6 +304,11 @@ typedef struct made_by {
     bool given; // It's of all that's written until it's put back, not of one expression
 } made_by;
 
+typedef struct inplace_var {
+    const struct stmt *var;
+    int lvi;
+} inplace_var;
+
 typedef struct gen {
     program *prog;
     const codegen_options *opts;
@@ -372,6 +380,7 @@ typedef struct gen {
     bool row_runs;         // ...and each row is on its entity's own run (system_heap_runs_scattered): purr_entity_run
     bool entity_run_made;  // purr_entity_run is defined
     bool live_keys_made;   // ...and purr_live_keys (shares_live_rows)
+    bool rest_made, rest_above_made; // ...and what a [Rests] system's tasks go by (rest_codegen.inc)
     bool view_frame_made;  // purr_view_frame is declared: what a view makes its queries' rows from, when it first reaches them
     bool lanes_in;         // In a loop over a chunk's rows: the lanes it changes are read as purr_in_<Component> (gen_chunk)
     bool row_single;       // In a handler's dispatch (gen_dispatch_handlers): its one row, purr_loc.row of archetype row_single_arch
@@ -396,8 +405,8 @@ typedef struct gen {
     VEC(const char *) lv_names;
     VEC(bool) lv_writes;
     int lv_flat_count;
-    uint64_t lv_equal_mask; // Flat views proven to share lv_equal_rep's count in the current loop branch
-    int lv_equal_rep;
+    uint8_t lv_eq_rep[64]; // 0 = ungrouped; r+1 = proven equal count to view r in the current flat branch
+    bool lv_native_equal;  // Native entry with pre-flat buffer parameters eligible for equal-length versioning
     VEC(const char *) lc_keys; // ...the lists, by what names them (cache_key): each has a slot of its own
     size_t lc_patch;       // ...and where the array's size goes in `lc_sb`, once the body says how many (close_list_caches)
     sb *lc_sb;
@@ -528,11 +537,17 @@ typedef struct gen {
     uint64_t gather_skipped[64];
     // Direct current-row world.Edit<T>(row.entity, ...) inside a sequential canonical query foreach:
     // the row's variable/entity field, current archetype (>= 0 when active) and chunk-cached edit slots.
-    str qrow_var;
+    const stmt *qrow_loop;
     str qrow_entity;
     int qrow_arch;
     const struct qmut_entry *qrow_muts;
     int qrow_mut_count;
+    unsigned qrow_blocks_live; // Which qrow_muts may still hold rows not yet in their lanes on this path
+    unsigned qrow_blocks_done; // Which qrow_muts already ran their Edit on the current row purr_qi
+    uint64_t qrow_known[8];    // Lanes of qrow_muts[i] currently valid in its staged/saved row on this path
+    int qrow_targets;          // How many loops and switches the row's own code is in (targets), one within them more
+    VEC(inplace_var) inplace_vars;         // Struct locals promoted to in-place pointers into flat writable list views
+    VEC(const struct stmt *) inplace_skips; // Their `list[idx] = var` write-back statements, now no-ops
     const struct loop_layouts *qrow_layouts; // Which body the row is in: its archetype's, or one many share
     const char *shape_table; // What the game's purr_shapes is, once gen_shapes wrote its rows
 } gen;
@@ -546,6 +561,9 @@ typedef struct qmut_entry {
     uint64_t read_mask;
     uint64_t write_mask;
     const char *id;
+    bool has_edit;
+    bool has_get;
+    bool cols_cached; // No write outside qrow Edit in the loop, so purr_qh->read_<id> stays valid for the chunk
     bool unconditional;
     bool hoisted;
     bool blocks; // Where it's hoisted, its rows go into their lanes ROW_BLOCK at a time (rows_in_blocks)
@@ -554,6 +572,14 @@ typedef struct qmut_entry {
 #define ROW_BLOCK 16
 
 static bool stmt_writes_component(const stmt *s, const decl *comp);
+static bool is_qrow_edit(gen *g, const expr *e, const stmt *qloop, str qent);
+static void flush_qrow_blocks_before(gen *g, const stmt *s);
+static void invalidate_qrow_known_before(gen *g, const stmt *s);
+static bool gen_qrow_get_expr(gen *g, sb *o, const expr *e, uint64_t need_mask, bool want_ptr);
+static uint64_t qrow_callee_read_mask(const gen *g, const expr *call, int arg_idx, const decl *d);
+static int inplace_var_lvi(const gen *g, const stmt *local);
+static bool is_inplace_skip(const gen *g, const stmt *s);
+static void try_inplace_elem(gen *g, stmt *const *run, int count, int at);
 static bool edit_alone(const stmt *block, const decl *comp);
 static void edit_lane_analysis(const stmt *block, const param *binding, const decl *d, uint64_t *read_mask, uint64_t *write_mask);
 static int direct_lane_field_kind(const decl *comp, const field *f, int *lane_out, int *width_out);
@@ -595,6 +621,15 @@ static bool gather_goes_plain(const struct gather_plan *plan);
 static int rows_cache_count(const gen *g);
 static int live_keys_count(const gen *g);
 static bool world_has_live_keys(const gen *g);
+
+// Whether a build is for a debugger that steps through the game's Purr: each row is copied whole, so that a breakpoint
+// on a system's first line stops for every entity and every field it shows is the entity's (system_rows_plain). Not an
+// engine's or a web page's dev build (code_optimized), whose Purr is made of its developers' C#, C++, GDScript or
+// TypeScript and is compiled optimized: Play runs as fast as their players' game, and an edit compiles the same files.
+static bool for_debugger(const codegen_options *opts)
+{
+    return opts->split_plumbing && !opts->code_optimized;
+}
 
 // A task's locals are written again as it goes on after a wait, so none is const.
 static bool mutable_locals;
@@ -1753,9 +1788,9 @@ static bool lanes_looped(const int lanes)
     return lanes >= LANES_LOOPED;
 }
 
-// A row's value of a wide component, copied a lane at a time by a loop: in a build for a debugger alone
-// (codegen_options.split_plumbing), where rows are copied whole. Another build's row loops name each lane's copy,
-// so one that reads a few fields has those copies and no others.
+// A row's value of a wide component, copied a lane at a time by a loop: in a build an edit starts again
+// (codegen_options.split_plumbing), which it compiles sooner. Another build's row loops name each lane's copy, so one
+// that reads a few fields has those copies and no others.
 static bool rows_lanes_looped(const gen *g, const int lanes)
 {
     return g->opts->split_plumbing && lanes_looped(lanes);
@@ -3591,8 +3626,337 @@ static int loop_view_index(const gen *g, const expr *e)
 
 static const char *lv_count_name(const gen *g, const int i)
 {
-    if (i < 64 && (g->lv_equal_mask & (UINT64_C(1) << i))) return g->lv_names.items[g->lv_equal_rep];
+    if (i < 64 && g->lv_eq_rep[i] > 0) return g->lv_names.items[g->lv_eq_rep[i] - 1];
     return g->lv_names.items[i];
+}
+
+// In-place struct element update (`mut var a = list[idx]; ... list[idx] = a;`) inside a flat writable loop view.
+// Promotes `a` to a pointer into `lv_m[idx]` (or a zeroed scratch element if out of bounds) only when a forward
+// dataflow over `a`'s block proves: `idx` is never modified, no other access to any list of the same element type
+// occurs during `a`'s lifetime, and every exit path (continue, break, return, fail, or block end) either never
+// mutated `a` or wrote `a` back / overwrote `list[idx]`.
+typedef enum ip_state { IP_CLEAN, IP_DIRTY, IP_OVERWRITTEN } ip_state;
+enum { IP_NEST_LOOP = 1, IP_NEST_SWITCH = 2 };
+
+typedef struct ip_ctx {
+    const stmt *var;
+    const stmt *idx_local;
+    const char *list_key;
+    const decl *elem_decl;
+    const decl *list_decl;
+    type list_type;
+    uint8_t nest[16];
+    int nest_depth;
+    int loop_depth;
+    const stmt *skips[8];
+    int skip_count;
+} ip_ctx;
+
+static bool ip_is_var(const ip_ctx *c, const expr *e)
+{
+    return e && e->kind == E_NAME && e->bind == BIND_LOCAL && e->local == c->var;
+}
+
+static bool ip_in_var(const ip_ctx *c, const expr *e)
+{
+    return ip_is_var(c, e) || (e && e->kind == E_MEMBER && ip_in_var(c, e->object));
+}
+
+static bool ip_is_idx(const ip_ctx *c, const expr *e)
+{
+    return e && e->kind == E_NAME && e->bind == BIND_LOCAL && e->local == c->idx_local;
+}
+
+static bool ip_is_target_elem(const ip_ctx *c, const expr *e)
+{
+    if (!e || e->kind != E_INDEX || e->kept || e->hoisted || !e->object || e->object->type.kind != TY_LIST
+        || e->object->type.decl != c->list_decl || !place_path(e->object) || !ip_is_idx(c, e->lhs)) return false;
+    sb key = {0};
+    cache_key(e->object, &key);
+    return strcmp(key.data, c->list_key) == 0;
+}
+
+static bool ip_join(const ip_state a, const ip_state b, ip_state *out)
+{
+    if (a == b) { *out = a; return true; }
+    if ((a == IP_OVERWRITTEN && b == IP_DIRTY) || (b == IP_OVERWRITTEN && a == IP_DIRTY)) return false;
+    if (a == IP_OVERWRITTEN || b == IP_OVERWRITTEN) { *out = IP_OVERWRITTEN; return true; }
+    *out = IP_DIRTY;
+    return true;
+}
+
+static bool ip_expr(ip_ctx *c, const expr *e, const bool mutating, ip_state *st)
+{
+    if (!e) return true;
+    if (e->lambda || e->block || e->kind == E_TRY || e->kind == E_AWAIT) return false;
+    if (ip_is_idx(c, e)) return !mutating;
+    if (ip_is_var(c, e)) {
+        if (*st == IP_OVERWRITTEN) return false;
+        if (mutating) *st = IP_DIRTY;
+        return true;
+    }
+    if (e->type.kind == TY_LIST && list_elem(e->type.decl).kind == TY_STRUCT && list_elem(e->type.decl).decl == c->elem_decl) {
+        return false; // No reading/passing/mutating any list of this element type during `var`'s lifetime
+    }
+    switch (e->kind) {
+    case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_NULL: case E_DEFAULT: case E_HAS: case E_THIS:
+    case E_NAME:
+        return true;
+    case E_MEMBER:
+        if (e->property) return false;
+        if (ip_in_var(c, e->object)) {
+            if (*st == IP_OVERWRITTEN) return false;
+            if (mutating) *st = IP_DIRTY;
+            return true;
+        }
+        return ip_expr(c, e->object, mutating, st);
+    case E_INDEX:
+        if (e->object && e->object->type.kind == TY_LIST
+            && list_elem(e->object->type.decl).kind == TY_STRUCT && list_elem(e->object->type.decl).decl == c->elem_decl) {
+            return false;
+        }
+        return ip_expr(c, e->object, mutating, st) && ip_expr(c, e->lhs, false, st);
+    case E_UNARY:
+        return ip_expr(c, e->lhs, mutating, st);
+    case E_STEP:
+        return ip_expr(c, e->lhs, true, st);
+    case E_BINARY:
+        return ip_expr(c, e->lhs, false, st) && ip_expr(c, e->rhs, false, st);
+    case E_CONDITIONAL: {
+        if (!ip_expr(c, e->cond, false, st)) return false;
+        ip_state sl = *st, sr = *st;
+        if (!ip_expr(c, e->lhs, false, &sl) || !ip_expr(c, e->rhs, false, &sr)) return false;
+        return ip_join(sl, sr, st);
+    }
+    case E_LITERAL:
+        for (int i = 0; i < e->inits.count; i++) {
+            if (!ip_expr(c, e->inits.items[i].value, false, st)) return false;
+        }
+        return true;
+    case E_LIST: case E_INTERP:
+        for (int i = 0; i < e->args.count; i++) {
+            if (!ip_expr(c, e->args.items[i], false, st)) return false;
+        }
+        return true;
+    case E_CALL:
+    case E_METHOD:
+        if (e->call == CALL_FUNCTION || e->call == CALL_METHOD) {
+            const decl *m = e->method;
+            if (!m || m->is_extern || m->calls_c || m->world_uses.count > 0 || e->args.count > m->params.count) return false;
+            for (int k = 0; k < m->params.count; k++) {
+                const type pt = m->params.items[k].type;
+                if (pt.kind == TY_WORLD || pt.kind == TY_QUERY || value_contains_type(pt, c->list_type)) return false;
+            }
+            if (e->object && !ip_expr(c, e->object, m->is_mut_method, st)) return false;
+            for (int k = 0; k < e->args.count; k++) {
+                const bool arg_mut = m->params.items[k].mode == PARAM_MUT;
+                if (!ip_expr(c, e->args.items[k], arg_mut, st)) return false;
+            }
+            return true;
+        }
+        if (e->call == CALL_BUILTIN || e->call == CALL_CONSTRUCT || e->call == CALL_ENUM_COUNT) {
+            if (e->object && !ip_expr(c, e->object, false, st)) return false;
+            for (int k = 0; k < e->args.count; k++) {
+                if (!ip_expr(c, e->args.items[k], false, st)) return false;
+            }
+            return true;
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+
+static bool ip_stmt(ip_ctx *c, const stmt *s, ip_state *st, bool *exited, ip_state *sw_break, bool *sw_broke)
+{
+    if (!s || *exited) return true;
+    switch (s->kind) {
+    case S_BLOCK:
+        for (int i = 0; i < s->stmts.count && !*exited; i++) {
+            if (!ip_stmt(c, s->stmts.items[i], st, exited, sw_break, sw_broke)) return false;
+        }
+        return true;
+    case S_VAR: {
+        const ip_state before = *st;
+        if (!ip_expr(c, s->value, false, st)) return false;
+        if (c->loop_depth > 0 && *st != before) return false;
+        return true;
+    }
+    case S_EXPR: {
+        const ip_state before = *st;
+        if (!ip_expr(c, s->value, false, st)) return false;
+        if (c->loop_depth > 0 && *st != before) return false;
+        return true;
+    }
+    case S_ASSIGN:
+        if (s->property_set || (s->operator_decl && !s->operator_decl->pure)) return false;
+        if (c->loop_depth == 0 && s->op == T_ASSIGN && ip_is_target_elem(c, s->target) && ip_is_var(c, s->value)
+            && !s->value->kept && !s->value->hoisted) {
+            if (*st == IP_OVERWRITTEN || c->skip_count >= 8) return false;
+            *st = IP_CLEAN;
+            c->skips[c->skip_count++] = s;
+            return true;
+        }
+        if (c->loop_depth == 0 && s->op == T_ASSIGN && ip_is_target_elem(c, s->target)) {
+            ip_state ov = IP_OVERWRITTEN; // Value must not touch `var` or any list of `elem_decl`
+            if (!ip_expr(c, s->value, false, &ov)) return false;
+            *st = IP_OVERWRITTEN;
+            return true;
+        }
+        if (ip_is_var(c, s->target)) return false; // Refuse whole reassignment `a = other`
+        if (c->loop_depth > 0 && ip_in_var(c, s->target)) return false;
+        {
+            const ip_state before = *st;
+            if (!ip_expr(c, s->value, false, st)) return false;
+            if (!ip_expr(c, s->target, true, st)) return false;
+            if (c->loop_depth > 0 && *st != before) return false;
+        }
+        return true;
+    case S_IF: {
+        const ip_state before = *st;
+        if (!ip_expr(c, s->cond, false, st)) return false;
+        if (c->loop_depth > 0 && *st != before) return false;
+        ip_state ts = *st, es = *st;
+        bool te = false, ee = false;
+        if (!ip_stmt(c, s->then_stmt, &ts, &te, sw_break, sw_broke)) return false;
+        if (!ip_stmt(c, s->else_stmt, &es, &ee, sw_break, sw_broke)) return false;
+        if (te && ee) { *exited = true; return true; }
+        if (te) { *st = es; return true; }
+        if (ee) { *st = ts; return true; }
+        return ip_join(ts, es, st);
+    }
+    case S_SWITCH: {
+        if (c->nest_depth >= 16) return false;
+        const ip_state before = *st;
+        if (!ip_expr(c, s->cond, false, st)) return false;
+        if (c->loop_depth > 0 && *st != before) return false;
+        c->nest[c->nest_depth++] = IP_NEST_SWITCH;
+        ip_state joined = *st;
+        bool any_join = false, has_default = false;
+        for (int i = 0; i < s->cases.count; i++) {
+            const switch_case *sc = &s->cases.items[i];
+            for (int l = 0; l < sc->labels.count; l++) {
+                if (!sc->labels.items[l]) has_default = true;
+                else if (!ip_expr(c, sc->labels.items[l], false, st)) { c->nest_depth--; return false; }
+            }
+            ip_state cs = *st, brk = *st;
+            bool ce = false, broke = false;
+            for (int b = 0; b < sc->body.count && !ce; b++) {
+                if (!ip_stmt(c, sc->body.items[b], &cs, &ce, &brk, &broke)) { c->nest_depth--; return false; }
+            }
+            if (!ce) {
+                if (!any_join) { joined = cs; any_join = true; }
+                else if (!ip_join(joined, cs, &joined)) { c->nest_depth--; return false; }
+            }
+            if (broke) {
+                if (!any_join) { joined = brk; any_join = true; }
+                else if (!ip_join(joined, brk, &joined)) { c->nest_depth--; return false; }
+            }
+        }
+        c->nest_depth--;
+        if (!has_default) {
+            if (!any_join) { joined = *st; any_join = true; }
+            else if (!ip_join(joined, *st, &joined)) return false;
+        }
+        if (!any_join) *exited = true;
+        else *st = joined;
+        return true;
+    }
+    case S_FOR:
+    case S_WHILE: {
+        if (c->nest_depth >= 16) return false;
+        const ip_state before = *st;
+        c->nest[c->nest_depth++] = IP_NEST_LOOP;
+        c->loop_depth++;
+        ip_state ls = *st;
+        bool le = false;
+        const bool ok = ip_stmt(c, s->init, &ls, &le, NULL, NULL)
+            && ip_expr(c, s->cond, false, &ls)
+            && ip_stmt(c, s->then_stmt, &ls, &le, NULL, NULL)
+            && ip_stmt(c, s->step, &ls, &le, NULL, NULL)
+            && ls == before;
+        c->loop_depth--;
+        c->nest_depth--;
+        return ok;
+    }
+    case S_BREAK:
+        if (c->nest_depth > 0 && c->nest[c->nest_depth - 1] == IP_NEST_SWITCH) {
+            if (!sw_broke) return false;
+            if (!*sw_broke) { *sw_break = *st; *sw_broke = true; }
+            else if (!ip_join(*sw_break, *st, sw_break)) return false;
+            *exited = true;
+            return true;
+        }
+        if (c->nest_depth > 0 && c->nest[c->nest_depth - 1] == IP_NEST_LOOP) {
+            *exited = true;
+            return true;
+        }
+        if (*st == IP_DIRTY) return false;
+        *exited = true;
+        return true;
+    case S_CONTINUE:
+        if (c->loop_depth > 0) { *exited = true; return true; }
+        if (*st == IP_DIRTY) return false;
+        *exited = true;
+        return true;
+    case S_RETURN:
+    case S_FAIL:
+        if (s->value && !ip_expr(c, s->value, false, st)) return false;
+        if (*st == IP_DIRTY) return false;
+        *exited = true;
+        return true;
+    default:
+        return false;
+    }
+}
+
+static int inplace_var_lvi(const gen *g, const stmt *local)
+{
+    for (int i = g->inplace_vars.count - 1; i >= 0; i--) {
+        if (g->inplace_vars.items[i].var == local) return g->inplace_vars.items[i].lvi;
+    }
+    return -1;
+}
+
+static bool is_inplace_skip(const gen *g, const stmt *s)
+{
+    for (int i = 0; i < g->inplace_skips.count; i++) {
+        if (g->inplace_skips.items[i] == s) return true;
+    }
+    return false;
+}
+
+static void try_inplace_elem(gen *g, stmt *const *run, const int count, const int at)
+{
+    const stmt *v = run[at];
+    if (!v || v->kind != S_VAR || v->delayed || v->out_decl || v->loop_var || v->query || !v->value) return;
+    if (v->type.kind != TY_STRUCT || !v->type.decl || decl_layout(v->type.decl).size < 16) return;
+    if (type_has_text(v->type) || type_has_list(v->type) || type_has_shared(v->type) || !loop_viewed(v->type)) return;
+    const expr *init = v->value;
+    if (init->kind != E_INDEX || init->kept || init->hoisted || !init->object || init->object->type.kind != TY_LIST) return;
+    const type et = list_elem(init->object->type.decl);
+    if (et.kind != TY_STRUCT || et.decl != v->type.decl) return;
+    const int lvi = loop_view_index(g, init->object);
+    if (lvi < 0 || lvi >= g->lv_flat_count || !g->lv_writes.items[lvi]) return;
+    if (!init->lhs || init->lhs->kind != E_NAME || init->lhs->bind != BIND_LOCAL || !init->lhs->local
+        || init->lhs->type.kind != TY_INT) return;
+    ip_ctx ctx = {
+        .var = v,
+        .idx_local = init->lhs->local,
+        .list_key = g->lv_keys.items[lvi],
+        .elem_decl = v->type.decl,
+        .list_decl = init->object->type.decl,
+        .list_type = init->object->type,
+    };
+    ip_state st = IP_CLEAN;
+    bool exited = false;
+    for (int i = at + 1; i < count && !exited; i++) {
+        if (!ip_stmt(&ctx, run[i], &st, &exited, NULL, NULL)) return;
+    }
+    if ((!exited && st == IP_DIRTY) || ctx.skip_count == 0) return;
+    const inplace_var iv = {v, lvi};
+    vec_push(g->inplace_vars, iv);
+    for (int i = 0; i < ctx.skip_count; i++) vec_push(g->inplace_skips, ctx.skips[i]);
 }
 
 static bool lv_can_version_stmt(const stmt *s, int *budget, bool allow_edit);
@@ -3674,21 +4038,164 @@ static void lv_flat_condition(const gen *g, sb *cond, const int from, const int 
     }
 }
 
-static int lv_equal_condition(const gen *g, sb *cond, const uint64_t mask)
+// Equal-length grouping for flat loop views: lists indexed by the same simple local variable (or bounding a loop on
+// that variable) are placed in an equivalence class. Checking `rep_c == other_c` once before the loop lets clang
+// share one count register across the group and drop redundant bounds checks, without forcing unrelated lists (like
+// a spatial grid of size Side*Side) to match.
+typedef struct lv_eq_scan {
+    const gen *g;
+    int to;
+    const stmt *vars[32];
+    uint64_t masks[32];
+    int count;
+    int bound_lvi;
+} lv_eq_scan;
+
+static void lv_eq_note(lv_eq_scan *sc, const stmt *local, const int lvi)
 {
-    int rep = -1;
-    for (int i = 0; i < g->lv_flat_count && i < 64; i++) {
-        if (!(mask & (UINT64_C(1) << i))) continue;
-        if (rep < 0) {
-            rep = i;
-            continue;
-        }
-        sb_printf(cond, "%s%s_c == %s_c", cond->len ? " && " : "", g->lv_names.items[rep], g->lv_names.items[i]);
+    if (!local || lvi < 0 || lvi >= sc->to || lvi >= 64) return;
+    for (int i = 0; i < sc->count; i++) {
+        if (sc->vars[i] == local) { sc->masks[i] |= UINT64_C(1) << lvi; return; }
     }
-    return rep;
+    if (sc->count < 32) {
+        sc->vars[sc->count] = local;
+        sc->masks[sc->count++] = UINT64_C(1) << lvi;
+    }
 }
 
-static bool qmut_unconditional_in(const stmt *s, const str qvar, const str qent, const decl *comp)
+static void lv_eq_stmt(lv_eq_scan *sc, const stmt *s);
+
+static void lv_eq_expr(lv_eq_scan *sc, const expr *e)
+{
+    if (!e) return;
+    if (e->kind == E_INDEX && e->object && e->object->type.kind == TY_LIST
+        && e->lhs && e->lhs->kind == E_NAME && e->lhs->bind == BIND_LOCAL && e->lhs->local) {
+        lv_eq_note(sc, e->lhs->local, loop_view_index(sc->g, e->object));
+    }
+    if (e->kind == E_BINARY && (e->op == T_LT || e->op == T_LE || e->op == T_NE)) {
+        const expr *var = NULL, *mem = NULL;
+        if (e->lhs && e->lhs->kind == E_NAME && e->lhs->bind == BIND_LOCAL && e->lhs->local
+            && e->rhs && e->rhs->kind == E_MEMBER && e->rhs->object && e->rhs->object->type.kind == TY_LIST
+            && str_eq_c(e->rhs->member, "count")) { var = e->lhs; mem = e->rhs; }
+        else if (e->rhs && e->rhs->kind == E_NAME && e->rhs->bind == BIND_LOCAL && e->rhs->local
+            && e->lhs && e->lhs->kind == E_MEMBER && e->lhs->object && e->lhs->object->type.kind == TY_LIST
+            && str_eq_c(e->lhs->member, "count")) { var = e->rhs; mem = e->lhs; }
+        if (var && mem) lv_eq_note(sc, var->local, loop_view_index(sc->g, mem->object));
+    }
+    lv_eq_expr(sc, e->object);
+    lv_eq_expr(sc, e->lhs);
+    lv_eq_expr(sc, e->rhs);
+    lv_eq_expr(sc, e->cond);
+    for (int i = 0; i < e->args.count; i++) lv_eq_expr(sc, e->args.items[i]);
+    for (int i = 0; i < e->inits.count; i++) lv_eq_expr(sc, e->inits.items[i].value);
+    if (e->block) lv_eq_stmt(sc, e->block);
+}
+
+static void lv_eq_stmt(lv_eq_scan *sc, const stmt *s)
+{
+    if (!s) return;
+    switch (s->kind) {
+    case S_BLOCK:
+        for (int i = 0; i < s->stmts.count; i++) lv_eq_stmt(sc, s->stmts.items[i]);
+        break;
+    case S_IF:
+        lv_eq_expr(sc, s->cond);
+        lv_eq_stmt(sc, s->then_stmt);
+        lv_eq_stmt(sc, s->else_stmt);
+        break;
+    case S_SWITCH:
+        lv_eq_expr(sc, s->cond);
+        for (int i = 0; i < s->cases.count; i++) {
+            const switch_case *c = &s->cases.items[i];
+            for (int k = 0; k < c->labels.count; k++) lv_eq_expr(sc, c->labels.items[k]);
+            for (int k = 0; k < c->body.count; k++) lv_eq_stmt(sc, c->body.items[k]);
+        }
+        break;
+    case S_WHILE: case S_FOR:
+        lv_eq_stmt(sc, s->init);
+        lv_eq_expr(sc, s->cond);
+        lv_eq_stmt(sc, s->step);
+        lv_eq_stmt(sc, s->then_stmt);
+        break;
+    case S_FOREACH:
+        lv_eq_expr(sc, s->value);
+        lv_eq_stmt(sc, s->then_stmt);
+        break;
+    case S_VAR: case S_EXPR: case S_RETURN: case S_FAIL:
+        lv_eq_expr(sc, s->value);
+        break;
+    case S_ASSIGN:
+        lv_eq_expr(sc, s->target);
+        lv_eq_expr(sc, s->value);
+        break;
+    default:
+        break;
+    }
+}
+
+static int lv_uf_find(int parent[64], int x)
+{
+    while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+    return x;
+}
+
+// Compute equal-length groups over flat views [0..to-1] active in `loop` (matching `active_mask`), and append
+// `rep_c == other_c` checks to `cond`. Returns true if any group of size >= 2 was formed.
+static bool lv_build_equal_groups(const gen *g, const stmt *loop, const int to, const uint64_t active_mask,
+                                  uint8_t eq_out[64], sb *cond)
+{
+    const int n = to < 64 ? to : 64;
+    lv_eq_scan sc = {.g = g, .to = n, .bound_lvi = -1};
+    if (loop->cond && loop->cond->kind == E_BINARY && loop->cond->op == T_LT
+        && loop->cond->rhs && loop->cond->rhs->kind == E_MEMBER && loop->cond->rhs->object
+        && loop->cond->rhs->object->type.kind == TY_LIST && str_eq_c(loop->cond->rhs->member, "count")) {
+        sc.bound_lvi = loop_view_index(g, loop->cond->rhs->object);
+    }
+    lv_eq_expr(&sc, loop->cond);
+    lv_eq_stmt(&sc, loop->step);
+    lv_eq_stmt(&sc, loop->then_stmt);
+    int parent[64];
+    for (int i = 0; i < n; i++) parent[i] = i;
+    for (int s = 0; s < sc.count; s++) {
+        uint64_t m = sc.masks[s] & active_mask;
+        if (!m || !(m & (m - 1))) continue;
+        int first = -1;
+        for (int i = 0; i < n; i++) {
+            if (!(m & (UINT64_C(1) << i))) continue;
+            if (first < 0) { first = i; continue; }
+            int ra = lv_uf_find(parent, first), rb = lv_uf_find(parent, i);
+            if (ra != rb) {
+                if (rb == sc.bound_lvi || (ra != sc.bound_lvi && rb < ra)) { int t = ra; ra = rb; rb = t; }
+                parent[rb] = ra;
+            }
+        }
+    }
+    int size[64] = {0};
+    for (int i = 0; i < n; i++) {
+        if (active_mask & (UINT64_C(1) << i)) size[lv_uf_find(parent, i)]++;
+    }
+    bool any = false;
+    for (int i = 0; i < n; i++) {
+        if (!(active_mask & (UINT64_C(1) << i))) continue;
+        const int r = lv_uf_find(parent, i);
+        if (size[r] < 2) continue;
+        eq_out[i] = (uint8_t)(r + 1);
+        if (i != r) {
+            sb_printf(cond, "%s%s_c == %s_c", cond->len ? " && " : "", g->lv_names.items[r], g->lv_names.items[i]);
+            any = true;
+        }
+    }
+    return any;
+}
+
+// Whether `of` is the entity (its field `qent`) of the row that query loop `loop` declares
+static bool is_qrow_entity(const expr *of, const stmt *loop, const str qent)
+{
+    return of->kind == E_MEMBER && of->object && of->object->kind == E_NAME && of->object->bind == BIND_LOCAL
+        && of->object->local == loop && str_eq(of->member, qent);
+}
+
+static bool qmut_unconditional_in(const stmt *s, const stmt *qloop, const str qent, const decl *comp)
 {
     if (!s) return false;
     if (s->kind == S_BLOCK) {
@@ -3696,7 +4203,7 @@ static bool qmut_unconditional_in(const stmt *s, const str qvar, const str qent,
             const stmt *st = s->stmts.items[i];
             const expr *first = st->kind == S_IF ? st->cond : st->kind == S_VAR || st->kind == S_ASSIGN || st->kind == S_EXPR || st->kind == S_RETURN ? st->value : NULL;
             while (first && first->kind == E_BINARY) first = first->lhs; // Worked out whatever the rest comes to
-            if (qmut_unconditional_in(first && first->kind == E_BLOCK ? first->block : st, qvar, qent, comp)) return true;
+            if (qmut_unconditional_in(first && first->kind == E_BLOCK ? first->block : st, qloop, qent, comp)) return true;
             if (st->kind == S_RETURN || st->kind == S_BREAK || st->kind == S_CONTINUE || st->kind == S_FAIL
                 || st->kind == S_IF || st->kind == S_SWITCH || st->kind == S_WHILE || st->kind == S_FOR
                 || st->kind == S_FOREACH || st->kind == S_PARALLEL) return false;
@@ -3705,9 +4212,7 @@ static bool qmut_unconditional_in(const stmt *s, const str qvar, const str qent,
     }
     if (s->kind == S_EXPR && s->value && s->value->call == CALL_WORLD && s->value->block
         && str_eq_c(s->value->name, "Edit") && s->value->type_decl == comp && s->value->args.count >= 1) {
-        const expr *arg = s->value->args.items[0];
-        if (arg->kind == E_MEMBER && arg->object && arg->object->kind == E_NAME
-            && str_eq(arg->object->name, qvar) && str_eq(arg->member, qent)) return true;
+        return is_qrow_entity(s->value->args.items[0], qloop, qent);
     }
     return false;
 }
@@ -4167,6 +4672,8 @@ static const char *object_access(gen *g, const expr *obj)
     } else if (obj->sent_whole) { // aim.viewTime of one of several inputs
         sb_printf(&b, "%s->", sent_whole_of(obj->object->type.decl, local_cname(g, obj->object->name)));
     } else if (obj->kind == E_NAME && obj->bind == BIND_PARAM && is_pointer_param(obj->param)) {
+        sb_printf(&b, "%s->", local_cname(g, obj->name));
+    } else if (obj->kind == E_NAME && obj->bind == BIND_LOCAL && inplace_var_lvi(g, obj->local) >= 0) {
         sb_printf(&b, "%s->", local_cname(g, obj->name));
     } else if (!obj->hoisted && pointerable(obj)
                && (obj->kind == E_INDEX ? obj->object->type.kind == TY_LIST || obj->object->type.kind == TY_MAP || obj->object->type.kind == TY_ARRAY
@@ -4829,7 +5336,7 @@ static bool is_fresh(const expr *e)
     if (e->kind == E_MEMBER && e->data_field) return true;          // A data row's field, made as it's read
     if (names_asset(e)) return true;
     if (value_of_object(e)) return false;
-    return e->kind == E_CALL || e->kind == E_METHOD || e->kind == E_LIST || e->kind == E_LITERAL || e->kind == E_DEFAULT;
+    return e->kind == E_CALL || e->kind == E_METHOD || e->kind == E_LIST || e->kind == E_LITERAL || e->kind == E_DEFAULT || e->kind == E_NULL;
 }
 
 // A list constant written out (`const List<int> QUAD = [0, 1, 2];`), when `e` names one: the constant, whose
@@ -4895,7 +5402,8 @@ static void gen_ptr(gen *g, sb *o, const expr *e)
         const int lvi = loop_view_index(g, e->object);
         if (lvi >= 0) {
             const char *lv = g->lv_names.items[lvi];
-            if (lvi < g->lv_flat_count) sb_printf(o, "purr_list%d_flat(%s_f, %s_c, ", e->object->type.decl->index, lv, lv_count_name(g, lvi));
+            if (lvi < g->lv_flat_count) sb_printf(o, "purr_list%d_flat(%s_%s, %s_c, ", e->object->type.decl->index, lv,
+                                                  g->lv_writes.items[lvi] ? "m" : "f", lv_count_name(g, lvi));
             else sb_printf(o, "purr_list%d_lat(&%s, %s_f, %s_c, ", e->object->type.decl->index, lv, lv, lv);
         }
         else if (g->list_caches) sb_printf(o, "purr_list%d_cat(&purr_lc[%d], ", e->object->type.decl->index, cache_slot(g, e->object, e->lhs));
@@ -5393,6 +5901,10 @@ static void gen_binary(gen *g, sb *o, const tok_kind op, expr *l, expr *r, const
             if (!gen_folded_equal(g, o, l, r)) sb_printf(o, "purr_str_eq(%s, %s)", expr_text(g, l), expr_text(g, r));
             return;
         }
+        if (op != T_PLUS) {
+            sb_printf(o, "purr_str_compare(%s, %s) %s 0", expr_text(g, l), expr_text(g, r), c_op(op));
+            return;
+        }
         // Joining: the text so far, then the other value.
         sb left = {0};
         if (lt.kind == TY_STRING) gen_expr(g, &left, l);
@@ -5719,7 +6231,8 @@ static void gen_construct(gen *g, sb *o, const expr *e)
         break;
 
     case CTOR_COMPONENTS:
-    case CTOR_COLOR: {
+    case CTOR_COLOR:
+    case CTOR_RECT: {
         if (t.kind == TY_QUATERNION) {
             sb_put(o, "purr_q(");
             for (int i = 0; i < e->args.count; i++) {
@@ -5729,7 +6242,7 @@ static void gen_construct(gen *g, sb *o, const expr *e)
             sb_put(o, ")");
             break;
         }
-        const bool is_float = type_is_float_based(t) || type_is_double_based(t) || t.kind == TY_COLOR;
+        const bool is_float = type_is_float_based(t) || type_is_double_based(t) || t.kind == TY_COLOR || t.kind == TY_RECT;
         const type scalar = type_is_double_based(t) ? (type){TY_DOUBLE, NULL} : float_t;
         sb_printf(o, "(%s){", c_type(t));
         int written = 0;
@@ -5839,14 +6352,6 @@ static void gen_construct(gen *g, sb *o, const expr *e)
         sb_put(o, "))");
         break;
 
-    case CTOR_RECT:
-        sb_put(o, "(purr_rect){");
-        for (int i = 0; i < e->args.count; i++) {
-            if (i) sb_put(o, ", ");
-            gen_as(g, o, e->args.items[i], float_t);
-        }
-        sb_put(o, "}");
-        break;
     }
 }
 
@@ -5958,10 +6463,11 @@ static const char *source_named(const gen *g, const int file)
 
 // Whether the lines the C names of the game's Purr are in a file of their own, <name>_lines.c (write_lines): in an
 // engine's dev build. An edit moves every line after it, and with the lines in the code that says them, or in the
-// tables of it, that compiled most of a big game again.
+// tables of it, that compiled most of a big game again. Not in its players' dedicated server's (embed_players), a
+// program of its own: no package looks up what it says in the map, so it says the developer's lines itself.
 static bool lines_apart(const gen *g)
 {
-    return g->opts->split_plumbing && g->opts->split_code && g->opts->code_optimized;
+    return g->opts->split_plumbing && g->opts->split_code && g->opts->code_optimized && !g->opts->embed_players;
 }
 
 static int said_from_order(const void *a, const void *b)
@@ -6712,8 +7218,16 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         } else if (m->params.items[i].type.kind == TY_INPUT) {
             sb_printf(o, "%s, %s", local_cname(g, e->args.items[i]->name), prev_input_name(g, e->args.items[i]->name));
         } else if (m->params.items[i].c_indirect) {
+            expr *arg = e->args.items[i];
+            const type want = e->arg_want.items[i];
             const bool ends = gen_ends_open(g, o, e, true);
-            gen_indirect_arg(g, o, e->args.items[i], e->arg_want.items[i]);
+            if (!ends && !arg->kept && arg->type.kind == TY_COMPONENT && arg->type.kind == want.kind
+                && arg->type.decl == want.decl
+                && gen_qrow_get_expr(g, o, arg, qrow_callee_read_mask(g, e, i, arg->type.decl), true)) {
+                // Handed straight from the query row's lanes or just-closed Edit
+            } else {
+                gen_indirect_arg(g, o, arg, want);
+            }
             if (ends) gen_ends_close(g, o, e, true);
         } else if (m->params.items[i].mode != PARAM_MUT && type_has_list(m->params.items[i].type)
                    && !lent_meshes(e->args.items[i])
@@ -6735,8 +7249,16 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         } else if (e->args.items[i]->expected.len && m->params.items[i].type.kind == TY_ENTITY) {
             gen_expected_entity(g, o, e->args.items[i]); // One its developer didn't test, handed to a helper that needs it
         } else {
+            expr *arg = e->args.items[i];
+            const type want = e->arg_want.items[i];
             const bool ends = gen_ends_open(g, o, e, false);
-            gen_as(g, o, e->args.items[i], e->arg_want.items[i]);
+            if (!ends && !arg->kept && m->params.items[i].mode == PARAM_READ && arg->type.kind == TY_COMPONENT
+                && arg->type.kind == want.kind && arg->type.decl == want.decl
+                && gen_qrow_get_expr(g, o, arg, qrow_callee_read_mask(g, e, i, arg->type.decl), false)) {
+                // Handed straight from the query row's lanes (narrowed to callee's reads) or just-closed Edit
+            } else {
+                gen_as(g, o, arg, want);
+            }
             if (ends) gen_ends_close(g, o, e, false);
         }
         // Its local fields go with it: the caller's own parameter's
@@ -6906,6 +7428,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e);
 // A call that can take a match task's handle out of where it's kept runs purr_task_touch first (task_touch_call)
 static void gen_expr_touching(gen *g, sb *o, const expr *e)
 {
+    if (g->held_loops.count && gen_held_rows_call(g, o, e)) return;
     if (!e->hoisted && task_touch_call(g, e)) {
         sb_put(o, "(purr_task_touch(), ");
         gen_expr_plain(g, o, e);
@@ -7144,7 +7667,8 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         const int lvi = loop_view_index(g, e->object);
         if (lvi >= 0) {
             const char *lv = g->lv_names.items[lvi];
-            if (lvi < g->lv_flat_count) sb_printf(o, "purr_list%d_flget(%s_f, %s_c, ", e->object->type.decl->index, lv, lv_count_name(g, lvi));
+            if (lvi < g->lv_flat_count) sb_printf(o, "purr_list%d_flget(%s_%s, %s_c, ", e->object->type.decl->index, lv,
+                                                  g->lv_writes.items[lvi] ? "m" : "f", lv_count_name(g, lvi));
             else sb_printf(o, "purr_list%d_lget(&%s, %s_f, %s_c, ", e->object->type.decl->index, lv, lv, lv);
         } else if (g->list_caches) {
             sb_printf(o, "purr_list%d_cget(&purr_lc[%d], ", e->object->type.decl->index, cache_slot(g, e->object, e->lhs));
@@ -7263,7 +7787,8 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             const bool by_address = g->routine && (g->routine->is_mut_method || g->routine->c_self_indirect);
             sb_printf(o, "purr_self%s%s", by_address ? "->" : ".", field_cname(e->field));
         } else if (e->bind == BIND_LOCAL) {
-            sb_printf(o, "%s%s", local_cname(g, e->name), typed_list_local(g, e->local) ? ".list" : "");
+            if (inplace_var_lvi(g, e->local) >= 0) sb_printf(o, "(*%s)", local_cname(g, e->name));
+            else sb_printf(o, "%s%s", local_cname(g, e->name), typed_list_local(g, e->local) ? ".list" : "");
         } else if (e->bind == BIND_DEVICES) {
             // This machine's devices: Sample's, or this frame's in views and the functions they call.
             sb_put(o, g->in_input ? "(*purr_dev)" : "purr_vs->devices");
@@ -7687,8 +8212,10 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         } else if (e->call == CALL_TRANSFORM && (str_eq_c(e->name, "RowPoint") || str_eq_c(e->name, "RowAbove") || str_eq_c(e->name, "RowUnder")
                                                  || str_eq_c(e->name, "RowFlat") || str_eq_c(e->name, "RowInverse") || (e->row_walk && g->row_above))) {
             // What is above the entity a system's row runs for, by the row's one walk up: in Transform's
-            // rowPosition accessors, and world.ParentToWorld(this) in the row's own code (purr_row_chain)
+            // rowPosition accessors, and world.ParentToWorld(this), ParentTurn and ParentFlips in the row's own code
+            // (purr_row_chain)
             sb_printf(o, "purr_row_%s(purr_above, purr_w, ", str_eq_c(e->name, "RowPoint") ? "point" : str_eq_c(e->name, "RowUnder") ? "chain"
+                      : str_eq_c(e->name, "ParentTurn") ? "turn" : str_eq_c(e->name, "ParentFlips") ? g->code->row_scales ? "scales" : "flips"
                       : str_eq_c(e->name, "RowFlat") ? "flat" : str_eq_c(e->name, "RowInverse") ? "inverse" : "above");
             gen_entity_through(g, o, e->args.items[0], e->through);
             for (int i = 1; i < e->args.count; i++) {
@@ -7727,6 +8254,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             sb_printf(o, "%s%s%s(%s, ", e->local_world ? world_prefix(true) : view_reads(g) ? "purr_view_" : world_prefix(false),
                       str_eq_c(e->name, "Parent") ? "parent_of"
                       : str_eq_c(e->name, "ParentPoint") ? "parent_point" // Transform.position's (hierarchy_codegen.inc)
+                      : str_eq_c(e->name, "ParentTurn") ? "parent_turn" : str_eq_c(e->name, "ParentFlips") ? "parent_flips"
                       : str_eq_c(e->name, "ParentToWorld") ? "parent_to_world" : "local_to_world",
                       held ? "_held" : "", e->local_world ? "purr_l" : "purr_w"); // (hierarchy_codegen.inc, transform_chain_held)
             if (held) sb_put(o, "purr_bindings, ");
@@ -7795,6 +8323,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         } else if (e->call == CALL_WORLD) {
             // world.Get<Health>(e): that entity's, or its zero when it has none; Has: whether it has one;
             // Set: puts one back, and nothing when it has none
+            if (str_eq_c(e->name, "Get") && gen_qrow_get_expr(g, o, e, ~UINT64_C(0), false)) return;
             const bool set = str_eq_c(e->name, "Set");
             const bool own = through_own(g, e); // Its own helper tests for an Entity<T>'s T with the lookup it makes
             if (e->expected.len && str_eq_c(e->name, "Get")) {
@@ -8667,7 +9196,10 @@ static void gen_reset_worker_tables(gen *g, const char *local, const char *pad, 
 static void gen_worker_await(gen *g, expr *e, const char *name);
 static void gen_task_result_helpers(gen *g);
 static void gen_task_waiting(gen *g, const task_info *ti);
-static void gen_task_running_enter(gen *g, const decl *fn, bool local, const char *frame, const char *pad);
+static void gen_task_running_enter(gen *g, const task_info *ti, bool local, const char *frame, const char *pad);
+static const task_info *task_own(const gen *g, const task_info *ti, sb *frame);
+static const char *task_ends_where_it_waits(const gen *g, const task_info *ti, const char *frame);
+static bool task_is_completion(const decl *fn);
 static void gen_task_running_leave(gen *g, const char *pad);
 static const char *task_store_name(const gen *g, bool local);
 static uint64_t task_code(const decl *fn);
@@ -8746,6 +9278,58 @@ static void gen_stored_await(gen *g, expr *e, const char *name, const int k)
 }
 
 #include "time_codegen.inc"
+
+//
+// A task that is told to end by code it runs itself (its handle's Cancel(), Task.CancelAll) goes on to where it next waits
+// and ends there: its pass sees to it. In a [Coroutine] that is its own next wait, as in Unity: what it awaits meanwhile goes
+// on to its end, and the task ends with it. This says, as C, whether the task whose own frame this is was told so in this
+// step. NULL where nothing tells it, and in any other function.
+static const char *task_told_to_end(const gen *g)
+{
+    const decl *fn = g->task->info->fn;
+    if (!fn->waits_each) return NULL;
+    bool handled = false, named = false;
+    for (int i = 0; i < g->tasks.count; i++) {
+        const decl *of = g->tasks.items[i].fn;
+        if (task_is_completion(of) || task_own(g, &g->tasks.items[i], NULL)->fn != fn) continue;
+        handled |= of->handles_tasks;
+        named |= of->ended_by_name && !g->task->local;
+    }
+    const char *by_handle = "(purr_task_running_now.frame == purr_f && purr_task_stopping())";
+    const char *by_name = "(purr_tasks_going->frame == purr_f && (purr_tasks_going->stopped & PURR_ENDS_ITSELF))";
+    if (handled && named) {
+        sb both = {0};
+        sb_printf(&both, "(%s || %s)", by_handle, by_name);
+        return both.data;
+    }
+    return handled ? by_handle : named ? by_name : NULL;
+}
+
+// In a [Coroutine], what an `await` found done at once is waited for a tick all the same, or a frame of this machine's, as
+// Unity's `yield return` takes a frame whatever it's given. It goes on at place `k` (gen_waited_a_tick)
+static void gen_wait_a_tick(gen *g, const int k)
+{
+    sb *o = &g->c;
+    gen_task *t = g->task;
+    line(g, o, "purr_f->purr_until = purr_task_after(%s, 1);", t->local ? "purr_l->purr_frames" : "purr_w->Time.tick");
+    gen_spill_live(g);
+    if (g->wait_values && !t->local) t->info->points.items[k - 1].a_tick = true;
+    gen_task_side(g, false);
+    line(g, o, "purr_f->purr_state = %d;", k);
+    line(g, o, "return purr_f->purr_until;");
+}
+
+static void gen_waited_a_tick(gen *g, const int k)
+{
+    sb *o = &g->c;
+    line(g, o, "if (0) {");
+    line(g, o, "purr_resume%d:;", k);
+    g->indent++;
+    gen_reload_live(g);
+    line(g, o, "if (%s < purr_f->purr_until) return purr_f->purr_until;", g->task->local ? "purr_l->purr_frames" : "purr_w->Time.tick");
+    g->indent--;
+    line(g, o, "}");
+}
 
 static void gen_await(gen *g, expr *e, const char *name)
 {
@@ -8935,16 +9519,31 @@ static void gen_await(gen *g, expr *e, const char *name)
     g->indent++;
     gen_entity_copies(g, true);
     const char *from = task_takes_bindings(callee) && !t->local ? bindings_here(g) ? ", purr_bindings" : ", NULL" : "";
-    line(g, o, "const int32_t purr_r = %s(%s, &%s, purr_this, purr_this_local, purr_scene%s);", resume, worlds, child.data, from);
+    // Told to end before this, it ends here and the awaited one never starts. Told while the awaited one runs, that one
+    // goes on to its end, which is this one's: until then the state is the wait's below zero
+    const char *told = task_told_to_end(g);
+    if (told) {
+        t->ends_after = true;
+        line(g, o, "const int32_t purr_r = %s ? PURR_TASK_GONE : %s(%s, &%s, purr_this, purr_this_local, purr_scene%s);", told, resume, worlds, child.data, from);
+    } else line(g, o, "const int32_t purr_r = %s(%s, &%s, purr_this, purr_this_local, purr_scene%s);", resume, worlds, child.data, from);
     gen_entity_copies(g, false);
     line(g, o, "if (purr_r != PURR_TASK_DONE) {");
     g->indent++;
     line(g, o, "if (purr_r == PURR_TASK_GONE) return PURR_TASK_GONE;");
     gen_spill_live(g);
-    line(g, o, "purr_f->purr_state = %d;", k);
+    if (told) line(g, o, "purr_f->purr_state = %s ? -%d : %d;", told, k, k);
+    else line(g, o, "purr_f->purr_state = %d;", k);
     line(g, o, "return purr_r;");
     g->indent--;
     line(g, o, "}");
+    const bool tick = t->info->fn->waits_each;
+    const int after = tick ? ++t->points : 0;
+    if (tick) { // Done at once
+        if (told) line(g, o, "if (%s) return PURR_TASK_GONE;", told);
+        gen_task_awaited_side(g, child.data);
+        line(g, o, "purr_release_%s(&%s, %s);", type_cname(ci->frame), child.data, where);
+        gen_wait_a_tick(g, after);
+    }
     g->indent--;
     line(g, o, "}");
     line(g, o, "if (0) {");
@@ -8954,9 +9553,12 @@ static void gen_await(gen *g, expr *e, const char *name)
     gen_entity_copies(g, true);
     line(g, o, "const int32_t purr_r = %s(%s, &%s, purr_this, purr_this_local, purr_scene%s);", resume, worlds, child.data, from);
     gen_entity_copies(g, false);
+    if (told) line(g, o, "if (purr_r >= 0 && %s) purr_f->purr_state = -%d;", told, k);
     line(g, o, "if (purr_r != PURR_TASK_DONE) return purr_r;");
+    if (told) line(g, o, "if (purr_f->purr_state < 0) return PURR_TASK_GONE;");
     g->indent--;
     line(g, o, "}");
+    if (told) line(g, o, "if (%s) return PURR_TASK_GONE;", told);
     gen_task_awaited_side(g, child.data);
     e->hoisted = "0";
     if (callee->result.kind != TY_VOID) {
@@ -8969,6 +9571,7 @@ static void gen_await(gen *g, expr *e, const char *name)
     }
     // Its text and lists go: its value's have been read, and stay until the task is done
     line(g, o, "purr_release_%s(&%s, %s);", type_cname(ci->frame), child.data, where);
+    if (tick) gen_waited_a_tick(g, after);
 }
 
 // Code that runs for an entity has copies of its components (see
@@ -9010,6 +9613,7 @@ static const expr *task_start(const expr *e)
 static void hoist_spawns(gen *g, expr *e);
 static void hoist_arguments(gen *g, const expr *call);
 static void gen_worker_checkpoint(gen *g);
+static void gen_default_return(gen *g);
 static int arg_in_turn(const expr *e, int n);
 static void gen_worker_snapshot(gen *g, type t, const char *place, int depth);
 
@@ -9794,7 +10398,7 @@ static void collect_ordered(expr *e, ordering *out, const bool later)
             if (holds_writer(e->args.items[i])) out->forced = true;
         }
         // A vector or color made from vectors reads each one's components from its text, written out again for each
-        for (int i = 0; e->call == CALL_CONSTRUCT && (e->ctor == CTOR_COMPONENTS || e->ctor == CTOR_COLOR)
+        for (int i = 0; e->call == CALL_CONSTRUCT && (e->ctor == CTOR_COMPONENTS || e->ctor == CTOR_COLOR || e->ctor == CTOR_RECT)
                         && i < e->args.count; i++) {
             expr *arg = e->args.items[i];
             if (type_dim(arg->type) >= 2 && holds_ordered(arg)) out->forced = true;
@@ -10056,7 +10660,10 @@ static void hoist_block(gen *g, const expr *e, const char *name)
     line(g, &g->c, "{");
     g->indent++;
     const int mark = task_mark(g);
+    uint64_t known[8]; // (It can be the side of an && that isn't worked out)
+    memcpy(known, g->qrow_known, sizeof known);
     for (int i = 0; i < e->block->stmts.count; i++) gen_stmt(g, e->block->stmts.items[i]);
+    memcpy(g->qrow_known, known, sizeof known);
     if (gives) {
         indent(g, &g->c);
         sb_printf(&g->c, "%s = ", name);
@@ -10961,14 +11568,18 @@ static bool wrapped_in_parens(const char *text)
 // interop adapters finish their cleanup. Never unwind across runtime/C frames.
 static void gen_worker_checkpoint(gen *g)
 {
-    const bool tasks = (g->prog->task_slots[0] || g->prog->task_slots[1])
-        && (g->task || (g->routine && g->routine->task_cpu));
     const bool preparation = (g->code && g->code->preparation_cpu) || (g->routine && g->routine->preparation_cpu);
     const bool worker = preparation || (!g->task && g->routine && (g->routine->is_worker || g->routine->worker_cpu));
-    if (!worker && !tasks) return;
+    if (!worker) return;
     sb *o = &g->c;
-    line(g, o, "if (%s) {", worker && tasks ? "purr_worker_cancelled() || purr_task_stopping()"
-                                           : worker ? "purr_worker_cancelled()" : "purr_task_stopping()");
+    line(g, o, "if (purr_worker_cancelled()) {");
+    gen_default_return(g);
+}
+
+// The rest of an `if (...) {` that leaves the code here and now, with its result's default
+static void gen_default_return(gen *g)
+{
+    sb *o = &g->c;
     g->indent++;
     const char *cleanup = closing(g, g->task || !g->frame ? 0 : g->frame->containers);
     if (cleanup) line(g, o, "%s", cleanup);
@@ -10992,6 +11603,63 @@ static void gen_worker_checkpoint(gen *g)
     }
     g->indent--;
     line(g, o, "}");
+}
+
+// A development build's watch over a loop that may never end (purr/endless.h): what counts its rounds, NULL for one that needs none
+typedef struct round_watch {
+    const char *left, *since;
+} round_watch;
+
+static bool still_as_long(const expr *list, const void *g)
+{
+    return loop_view_index(g, list) >= 0;
+}
+
+static round_watch watch_rounds(gen *g, const stmt *s)
+{
+    if (!g->opts->dev || (g->routine && g->routine->is_worker) || loop_ends(s, still_as_long, g)) return (round_watch){0};
+    // A task's code goes on from inside its loops, so its count is made as it does (gen_task_resume)
+    if (g->task && !g->comparing && !g->par_loop) return (round_watch){"purr_left", "purr_since"};
+    const round_watch w = {made_up(g, "left"), made_up(g, "since")};
+    line(g, &g->c, "uint32_t %s = purr_endless_rounds();", w.left);
+    line(g, &g->c, "uint64_t %s = 0;", w.since);
+    return w;
+}
+
+// `file` and `line` of the game's code as an endless one's error has them
+static void gen_endless_at(gen *g, sb *o, const loc at)
+{
+    if (g->opts->strip_names || !diag_source(at.file) || at.line <= 0) sb_put(o, "NULL, 0");
+    else gen_said_at(g, o, at);
+}
+
+// As each round begins. `forever`: nothing but its own code leaves the loop, so there may be none after it to give a result
+static void gen_round(gen *g, const round_watch w, const loc at, const bool forever)
+{
+    if (!w.left) return;
+    sb *o = &g->c;
+    indent(g, o);
+    sb_printf(o, "if (__builtin_expect(!--%s, 0) && !(%s = purr_endless_round(&%s, ", w.left, w.left, w.since);
+    gen_endless_at(g, o, at);
+    const bool gives = g->comparing || (!g->task && !g->par_loop && !g->rows_task && g->routine && g->routine->result.kind != TY_VOID);
+    if (forever && !g->frame && gives) {
+        sb_put(o, "))) {\n");
+        gen_default_return(g);
+    } else {
+        sb_put(o, "))) break;\n");
+    }
+}
+
+// As a function that can come back to itself begins
+static void gen_coming_back(gen *g, const decl *m)
+{
+    if (!g->opts->dev || !m->comes_back) return;
+    sb *o = &g->c;
+    indent(g, o);
+    sb_put(o, "if (purr_endless_call(");
+    gen_endless_at(g, o, m->at);
+    sb_put(o, ")) {\n");
+    gen_default_return(g);
 }
 
 // Strip-mine simple counted worker loops so the inner chunk has no per-iteration
@@ -11048,7 +11716,7 @@ static bool strip_mine_body(const stmt *s)
 
 static bool can_strip_mine_for(const gen *g, const stmt *s)
 {
-    if (!g->routine || !g->routine->is_worker || g->routine->task_cpu) return false;
+    if (!g->routine || !g->routine->is_worker) return false;
     if (s->kind != S_FOR || !s->cond || !s->step || !s->then_stmt) return false;
     if (needs_hoisting(s->cond) || has_outs(s->cond) || has_bindings(s->cond)) return false;
     if (s->cond->kind != E_BINARY || s->cond->op != T_LT || !s->cond->lhs || !s->cond->rhs) return false;
@@ -11193,21 +11861,22 @@ static void gen_world_edit(gen *g, const expr *e)
     // reuses the loop's known archetype/chunk/row and chunk-cached column pointers, loading only
     // lanes read before written and scattering only written lanes.
     const qmut_entry *qmut = NULL;
-    if (!place && !own && !through_tested(g, e) && g->qrow_mut_count > 0 && g->qrow_arch >= 0 && !d->is_local
-        && !d->has_preparation_state && comp_lanes(d) > 0 && !sharded(g) && !e->made && !e->added
-        && e->args.count >= 1 && e->args.items[0]->kind == E_MEMBER
-        && e->args.items[0]->object && e->args.items[0]->object->kind == E_NAME
-        && str_eq(e->args.items[0]->object->name, g->qrow_var) && str_eq(e->args.items[0]->member, g->qrow_entity)
-        && arch_stores(g, g->qrow_arch, d->index) && !comp_sparse(g, d->index)
-        && edit_alone(e->block, d)) {
+    int qmut_mi = -1;
+    if (!place && g->qrow_mut_count > 0 && g->qrow_arch >= 0 && arch_stores(g, g->qrow_arch, d->index)
+        && is_qrow_edit(g, e, g->qrow_loop, g->qrow_entity)) {
         for (int mi = 0; mi < g->qrow_mut_count; mi++) {
-            if (g->qrow_muts[mi].comp == d) { qmut = &g->qrow_muts[mi]; break; }
+            if (g->qrow_muts[mi].comp == d && g->qrow_muts[mi].has_edit) { qmut = &g->qrow_muts[mi]; qmut_mi = mi; break; }
         }
     }
     const bool blocks = qmut && qmut->hoisted && qmut->blocks;
+    const bool reuse_row = qmut && !blocks && qmut->has_get;
     if (blocks) { // The row is the block's next
         sb at = {0};
         sb_printf(&at, "purr_block_%s[purr_blocked_%s]", qmut->id, qmut->id);
+        row = at.data;
+    } else if (reuse_row) { // Declared in the query row's scope so a following Get<T>(row.entity) can reuse it
+        sb at = {0};
+        sb_printf(&at, "purr_qedit_%s", qmut->id);
         row = at.data;
     } else line(g, o, "%s %s;", name, row);
     if (qmut) {
@@ -11239,9 +11908,11 @@ static void gen_world_edit(gen *g, const expr *e)
         sb store = {0};
         if (wmask) {
             if (blocks) {
-                sb_printf(&store, "if (%s) %s = *%s; if (++purr_blocked_%s == %du) { purr_lanes_scatter_rows(purr_qh->changed_%s, purr_qi - %du, purr_block_%s, %du,"
+                sb_printf(&store, "if (%s) %s = *%s; ", active, row, active);
+                if (qmut->has_get) sb_printf(&store, "purr_last_%s = purr_blocked_%s; ", qmut->id, qmut->id);
+                sb_printf(&store, "if (++purr_blocked_%s == %du) { purr_lanes_scatter_rows(purr_qh->changed_%s, purr_qi - %du, purr_block_%s, %du,"
                                   " sizeof(%s), UINT64_C(0x%llx)); purr_blocked_%s = 0; }",
-                          active, row, active, qmut->id, ROW_BLOCK, qmut->id, ROW_BLOCK - 1, qmut->id, ROW_BLOCK, name, (unsigned long long)wmask, qmut->id);
+                          qmut->id, ROW_BLOCK, qmut->id, ROW_BLOCK - 1, qmut->id, ROW_BLOCK, name, (unsigned long long)wmask, qmut->id);
             } else if (qmut->hoisted) {
                 sb_printf(&store, "purr_scatter_some_%s(purr_qh->changed_%s, purr_qi, %s, UINT64_C(0x%llx));",
                           name, qmut->id, value, (unsigned long long)wmask);
@@ -11265,12 +11936,27 @@ static void gen_world_edit(gen *g, const expr *e)
         const held_edit edit_scope = {d, binding, entity, world, value};
         vec_push(g->held_edits, edit_scope);
         const int saved_qrow_arch = g->qrow_arch;
+        const unsigned saved_qbl = g->qrow_blocks_live;
+        uint64_t saved_qknown[8];
+        memcpy(saved_qknown, g->qrow_known, sizeof saved_qknown);
         g->qrow_arch = -1;
+        g->qrow_blocks_live = 0;
+        memset(g->qrow_known, 0, sizeof g->qrow_known);
         gen_body_stmt(g, e->block);
         g->qrow_arch = saved_qrow_arch;
+        g->qrow_blocks_live = saved_qbl;
+        memcpy(g->qrow_known, saved_qknown, sizeof g->qrow_known);
         g->held_edits.count--;
         g->containers.count--;
         if (store.len) line(g, o, "%s", store.data);
+        if (blocks && qmut_mi >= 0) {
+            g->qrow_blocks_done |= 1u << qmut_mi;
+            g->qrow_blocks_live |= 1u << qmut_mi;
+        }
+        if (qmut_mi >= 0 && (blocks || reuse_row)) {
+            // One in a loop within the row's may not have been made at all by the time the loop is over
+            g->qrow_known[qmut_mi] = g->targets.count == g->qrow_targets ? rmask | wmask : 0;
+        }
         g->indent--;
         line(g, o, "}");
         return;
@@ -11535,8 +12221,17 @@ static void gen_run(gen *g, stmt *const *run, const int count)
 {
     stmt *const *outer = g->run;
     const int outer_count = g->run_count, outer_at = g->run_at;
-    const bool places = places_many(g, run, count);
-    for (int i = 0; i < count;) i += gen_run_at(g, run, count, i, places);
+    const int ip_vars_before = g->inplace_vars.count;
+    const int ip_skips_before = g->inplace_skips.count;
+    const bool places = !g->qrow_blocks_live && places_many(g, run, count);
+    for (int i = 0; i < count;) {
+        if (run[i]->kind == S_VAR && g->lv_flat_count > 0 && !g->task && !g->frame && !g->comparing && !g->gather) {
+            try_inplace_elem(g, run, count, i);
+        }
+        i += gen_run_at(g, run, count, i, places);
+    }
+    g->inplace_vars.count = ip_vars_before;
+    g->inplace_skips.count = ip_skips_before;
     g->run = outer;
     g->run_count = outer_count;
     g->run_at = outer_at;
@@ -11544,6 +12239,7 @@ static void gen_run(gen *g, stmt *const *run, const int count)
 
 static void gen_stmt(gen *g, const stmt *s)
 {
+    flush_qrow_blocks_before(g, s);
     // A gathering system's statement that changes its singleton, or writes through its World: logged where the
     // rows are on threads. So is a World write of a function the system's rows call, in the function's second
     // form and where the function is copied into such code (a block run by such a copy is the code's it's in).
@@ -11586,13 +12282,9 @@ static void gen_stmt(gen *g, const stmt *s)
 static void gen_stmt_now(gen *g, const stmt *s)
 {
     sb *o = &g->c;
+    invalidate_qrow_known_before(g, s);
     const bool bare = g->bare == s;
     if (s->kind != S_BLOCK && !bare) line_directive(g, s->at);
-    // A worker is a private pure calculation: loop/body and helper-call safe
-    // points suffice. Per-statement task checks remain necessary for Cancel()
-    // followed by another side effect in the same synchronous helper.
-    if (!bare && s->kind != S_BLOCK && (g->task || (g->routine && g->routine->task_cpu)))
-        gen_worker_checkpoint(g);
 
     // The locals `out` arguments declare in the statement: the enclosing
     // block's, as in C#, so they're declared here, before it. A loop's
@@ -11620,7 +12312,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         if (!task_start(s->value)) hoist_spawns(g, s->value);
         break;
     case S_ASSIGN:
-        if (!bare) hoist_assign(g, s);
+        if (!bare && !is_inplace_skip(g, s)) hoist_assign(g, s);
         break;
     case S_IF: {
         // A known condition's executed path is pure; only a skipped part can
@@ -11660,13 +12352,25 @@ static void gen_stmt_now(gen *g, const stmt *s)
         if (wrapped_in_parens(cond)) sb_printf(o, "if %s {\n", cond);
         else sb_printf(o, "if (%s) {\n", cond);
         g->indent++;
+        const unsigned saved_qbl = g->qrow_blocks_live;
+        uint64_t saved_qknown[8];
+        memcpy(saved_qknown, g->qrow_known, sizeof saved_qknown);
         gen_body_stmt(g, s->then_stmt);
         g->indent--;
         if (s->else_stmt) {
             line(g, o, "} else {");
             g->indent++;
+            g->qrow_blocks_live = saved_qbl;
+            memcpy(g->qrow_known, saved_qknown, sizeof g->qrow_known);
             gen_body_stmt(g, s->else_stmt);
             g->indent--;
+        }
+        g->qrow_blocks_live = saved_qbl;
+        memcpy(g->qrow_known, saved_qknown, sizeof g->qrow_known);
+        if (g->qrow_arch >= 0) {
+            for (int mi = 0; mi < g->qrow_mut_count; mi++) {
+                if (g->qrow_known[mi] && stmt_writes_component(s, g->qrow_muts[mi].comp)) g->qrow_known[mi] = 0;
+            }
         }
         line(g, o, "}");
         if (bindings) {
@@ -11687,7 +12391,10 @@ static void gen_stmt_now(gen *g, const stmt *s)
         gen_expr(g, o, s->cond);
         sb_put(o, ") {\n");
         task_forget(g, temps_from, temps_to);
+        uint64_t saved_sw_known[8];
+        memcpy(saved_sw_known, g->qrow_known, sizeof saved_sw_known);
         for (int i = 0; i < s->cases.count; i++) {
+            memcpy(g->qrow_known, saved_sw_known, sizeof g->qrow_known);
             const switch_case *section = &s->cases.items[i];
             for (int k = 0; k < section->labels.count; k++) {
                 if (!section->labels.items[k]) {
@@ -11719,6 +12426,12 @@ static void gen_stmt_now(gen *g, const stmt *s)
             line(g, o, "}");
         }
         line(g, o, "}");
+        memcpy(g->qrow_known, saved_sw_known, sizeof g->qrow_known);
+        if (g->qrow_arch >= 0) {
+            for (int mi = 0; mi < g->qrow_mut_count; mi++) {
+                if (g->qrow_known[mi] && stmt_writes_component(s, g->qrow_muts[mi].comp)) g->qrow_known[mi] = 0;
+            }
+        }
         const gen_target done = g->targets.items[--g->targets.count];
         if (done.end_used) line(g, o, "%s:;", done.end);
         break;
@@ -11739,17 +12452,19 @@ static void gen_stmt_now(gen *g, const stmt *s)
         }
         const int views_before = g->lv_keys.count;
         const int saved_flat = g->lv_flat_count;
-        const uint64_t saved_equal_mask = g->lv_equal_mask;
-        const int saved_equal_rep = g->lv_equal_rep;
+        uint8_t saved_eq_rep[64];
+        memcpy(saved_eq_rep, g->lv_eq_rep, sizeof saved_eq_rep);
+        const bool saved_native_equal = g->lv_native_equal;
         // A direct native body already has flat views. Reuse the loop scan to find which it indexes.
         // Version only the outer eligible loop, including on the unequal-length fallback.
         uint64_t equal_mask = 0;
         uint64_t other_mask = 0; // ...and which of those of the loops around it aren't known to be flat here
-        const bool native_buffers = saved_flat >= 2 && g->lv_equal_rep < 0;
+        const bool native_buffers = saved_flat >= 2 && g->lv_native_equal;
         const int once_before = g->once.count;
         (void)once_open(g, s, !own_block);
         const bool viewed = open_loop_views(g, s, !own_block, native_buffers ? &equal_mask : NULL, &other_mask);
         const bool new_views = g->lv_keys.count > views_before && saved_flat == 0 && other_mask != UINT64_MAX;
+        const round_watch watch = watch_rounds(g, s);
         const bool multiple = equal_mask && (equal_mask & (equal_mask - 1));
         int vbudget = 64;
         const bool can_version = (new_views || multiple)
@@ -11758,33 +12473,62 @@ static void gen_stmt_now(gen *g, const stmt *s)
             && lv_can_version_stmt(s->step, &vbudget, false)
             && lv_can_version_stmt(s->then_stmt, &vbudget, false);
         const bool version_flat = new_views && can_version;
-        const bool version_equal = multiple && can_version;
+        const bool version_equal = !version_flat && multiple && can_version;
         const bool version_loop = version_flat || version_equal;
         sb flat_cond = {0};
-        int equal_rep = -1;
-        if (version_flat) lv_flat_condition(g, &flat_cond, views_before, g->lv_keys.count, other_mask);
-        else if (version_equal) equal_rep = lv_equal_condition(g, &flat_cond, equal_mask);
-        for (int vpass = 0; vpass < (version_loop ? 2 : 1); vpass++) {
+        sb eq_cond = {0};
+        uint8_t new_eq_rep[64];
+        memcpy(new_eq_rep, g->lv_eq_rep, sizeof new_eq_rep);
+        if (version_flat) {
+            lv_flat_condition(g, &flat_cond, views_before, g->lv_keys.count, other_mask);
+            uint64_t active_mask = other_mask;
+            for (int i = views_before; i < g->lv_keys.count && i < 64; i++) active_mask |= UINT64_C(1) << i;
+            (void)lv_build_equal_groups(g, s, g->lv_keys.count, active_mask, new_eq_rep, &eq_cond);
+        } else if (version_equal) {
+            if (!lv_build_equal_groups(g, s, saved_flat, equal_mask, new_eq_rep, &flat_cond)) {
+                int rep = -1;
+                for (int i = 0; i < saved_flat && i < 64; i++) {
+                    if (!(equal_mask & (UINT64_C(1) << i))) continue;
+                    if (rep < 0) { rep = i; new_eq_rep[i] = (uint8_t)(rep + 1); continue; }
+                    new_eq_rep[i] = (uint8_t)(rep + 1);
+                    sb_printf(&flat_cond, "%s%s_c == %s_c", flat_cond.len ? " && " : "", g->lv_names.items[rep], g->lv_names.items[i]);
+                }
+            }
+        }
+        // Keep the equal-length check inside the flat branch so flat lists of different lengths stay flat
+        // rather than falling back to the chunked loop.
+        const bool has_flat_eq = version_flat && eq_cond.len > 0;
+        const int vpasses = !version_loop ? 1 : (has_flat_eq ? 3 : 2);
+        for (int vpass = 0; vpass < vpasses; vpass++) {
             if (version_loop) {
                 if (vpass == 0) {
                     line(g, o, "if (__builtin_expect(%s, 1)) {", flat_cond.data);
-                    if (version_flat) g->lv_flat_count = g->lv_keys.count;
-                    if (version_equal) {
-                        g->lv_equal_mask = equal_mask;
-                        g->lv_equal_rep = equal_rep;
+                    g->indent++;
+                    if (has_flat_eq) {
+                        line(g, o, "if (__builtin_expect(%s, 1)) {", eq_cond.data);
+                        g->indent++;
                     }
+                    if (version_flat) g->lv_flat_count = g->lv_keys.count;
+                    memcpy(g->lv_eq_rep, new_eq_rep, sizeof g->lv_eq_rep);
+                    if (version_equal) g->lv_native_equal = false;
+                } else if (has_flat_eq && vpass == 1) {
+                    line(g, o, "} else {");
+                    g->indent++;
+                    g->lv_flat_count = g->lv_keys.count;
+                    memcpy(g->lv_eq_rep, saved_eq_rep, sizeof g->lv_eq_rep);
                 } else {
                     line(g, o, "} else {");
+                    g->indent++;
                     g->lv_flat_count = saved_flat;
-                    g->lv_equal_mask = saved_equal_mask;
-                    // Keep the representative set so nested loops are not cloned again.
+                    memcpy(g->lv_eq_rep, saved_eq_rep, sizeof g->lv_eq_rep);
+                    if (version_equal) g->lv_native_equal = false;
                 }
-                g->indent++;
             }
             const int round_mark = task_mark(g);
             bool known;
             const bool constant_condition = s->cond && fold_bool(s->cond, &known);
-            const bool strip_mine = version_flat && vpass == 0 && !constant_condition && can_strip_mine_for(g, s);
+            const bool is_flat_pass = version_flat && (vpass == 0 || (has_flat_eq && vpass == 1));
+            const bool strip_mine = is_flat_pass && !constant_condition && can_strip_mine_for(g, s);
             const char *strip_idx = NULL, *strip_end = NULL;
             if (strip_mine) {
                 strip_idx = local_cname(g, s->cond->lhs->name);
@@ -11809,6 +12553,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
                 // What runs in order goes before the condition, each round.
                 line(g, o, "while (true) {");
                 g->indent++;
+                gen_round(g, watch, s->at, false);
                 if (g->prog->out_args) default_given_outs(g, s->cond);
                 declare_bindings(g, s->cond);
                 hoist_spawns(g, s->cond);
@@ -11819,6 +12564,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
                 if (wrapped_in_parens(cond)) sb_printf(o, "while %s {\n", cond);
                 else sb_printf(o, "while (%s) {\n", cond);
                 g->indent++;
+                gen_round(g, watch, s->at, !s->cond || constant_condition);
                 if (constant_condition) declare_bindings(g, s->cond); // A skipped `is` still declares its name
             }
             const gen_target loop = {g->frame, g->containers.count, true, s->kind == S_WHILE, made_up(g, "loop_end"), false,
@@ -11840,12 +12586,18 @@ static void gen_stmt_now(gen *g, const stmt *s)
                 line(g, o, "}");
             }
             if (done.end_used) line(g, o, "%s:;", done.end);
-            if (version_loop) g->indent--;
+            if (version_loop) {
+                g->indent--;
+                if (has_flat_eq && vpass == 1) {
+                    line(g, o, "}");
+                    g->indent--;
+                }
+            }
         }
         if (version_loop) line(g, o, "}");
         g->lv_flat_count = saved_flat;
-        g->lv_equal_mask = saved_equal_mask;
-        g->lv_equal_rep = saved_equal_rep;
+        memcpy(g->lv_eq_rep, saved_eq_rep, sizeof g->lv_eq_rep);
+        g->lv_native_equal = saved_native_equal;
         g->lv_keys.count = g->lv_names.count = g->lv_writes.count = views_before;
         if (viewed && !own_block) {
             g->indent--;
@@ -11866,7 +12618,10 @@ static void gen_stmt_now(gen *g, const stmt *s)
 
     case S_FOREACH: {
         if (s->query) {
+            const int row_arch = g->qrow_arch; // A loop of its own rows, whose places can have the names of this one's
+            g->qrow_arch = -1;
             gen_query_foreach(g, s);
+            g->qrow_arch = row_arch;
             break;
         }
         if (s->value->type.kind == TY_GRID && s->parallel) { // Its steps only touch their own cells: at once
@@ -12106,6 +12861,21 @@ static void gen_stmt_now(gen *g, const stmt *s)
 
     case S_VAR: {
         const char *name = local_cname(g, s->name);
+        const int ip_lvi = inplace_var_lvi(g, s);
+        if (ip_lvi >= 0) {
+            const char *lv = g->lv_names.items[ip_lvi];
+            const char *oob = made_up(g, "oob");
+            const char *tc = c_type(s->type);
+            line(g, o, "%s %s;", tc, oob);
+            indent(g, o);
+            sb_printf(o, "%s *const %s = __builtin_expect((uint32_t)(", tc, name);
+            gen_expr(g, o, s->value->lhs);
+            sb_printf(o, ") < %s_c, 1) ? &%s_m[(uint32_t)(", lv_count_name(g, ip_lvi), lv);
+            gen_expr(g, o, s->value->lhs);
+            sb_printf(o, ")] : ((%s = (%s){0}), &%s);\n", oob, tc, oob);
+            line(g, o, "(void)%s;", name);
+            break;
+        }
         const bool typed = typed_list_local(g, s); // A struct of its own, for debuggers: its list is .list
         indent(g, o);
         if (typed) {
@@ -12126,6 +12896,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
     }
 
     case S_ASSIGN: {
+        if (is_inplace_skip(g, s)) break;
         expr *target = s->target;
         // A value that holds a match task's handle written over (task_trace_codegen.inc), after the calls hoisted
         // out of the statement, where the assignment runs
@@ -13823,6 +14594,8 @@ static void gen_header(gen *g)
     sb_put(o, "    char purr_message[PURR_MESSAGE_BYTES]; // Disconnected's message: a kick's, or \"\"\n");
     // PURR_NETWORK_ADDRESS_BYTES (purr/network.h): a room's code, or what a game's own network says
     sb_put(o, "    char purr_room[64]; // Session.room: what the match is joined by (a room's code), or \"\"\n");
+    // PURR_REGION_BYTES (purr/platform.h)
+    sb_put(o, "    char purr_region[64]; // Session.region: where its Consensus room is (purr_local_set_region), or \"\"\n");
     // PURR_INVITE_BYTES (purr/platform.h): what Clipboard.Copy takes whole
     sb_put(o, "    char purr_invite[256]; // Session.invite: what others open to join it (purr_local_set_invite), or \"\"\n");
     if (prog->command_types.count) {
@@ -14020,7 +14793,9 @@ static void gen_header(gen *g)
     sb_put(o, "// Session.invite, after purr_local_set_session (which makes it `room`): what others\n");
     sb_put(o, "// open to join the match (purr_platform_room_invite: on the web, a link to the page\n");
     sb_put(o, "// that joins its room). Up to 255 bytes of printable ASCII; \"\" for anything else.\n");
-    sb_put(o, "void purr_local_set_invite(purr_local *local, const char *invite);\n\n");
+    sb_put(o, "void purr_local_set_invite(purr_local *local, const char *invite);\n");
+    sb_put(o, "// Session.region: where the match's Consensus room is, \"\" (or NULL) for any other match\n");
+    sb_put(o, "void purr_local_set_region(purr_local *local, const char *region);\n\n");
     sb_put(o, "// Send the local events Connected and Disconnected (`reason` is a purr_disconnect_reason,\n");
     sb_put(o, "// and `message` a kick's, or NULL), handled at the end of the next purr_frame.\n");
     sb_put(o, "void purr_local_connected(purr_local *local);\n");
@@ -16132,6 +16907,7 @@ static bool system_pre_skip_singleton(const gen *g, const decl *sys);
 static bool view_guarded(const gen *g, const decl *sys);
 static int view_guard_terms(const gen *g, const decl *sys, const expr **terms);
 static bool match_query_lanes(const gen *g, const stmt *s, const param *p, const field *binding, uint64_t *words);
+static bool callee_param_lanes(const gen *g, const decl *callee, int index, const decl *comp, uint64_t *mask);
 
 // In purr_prev_<Component>: the entity found in last tick's world and in this one, once each (its slot holds its
 // snaps and its place), NULL when it wasn't there or it jumped since.
@@ -16332,12 +17108,15 @@ static const char *blend_worlds(const decl *d, const bool verified)
     return !blend_reads_heap(d) ? "" : verified ? ", purr_vprev, purr_verified" : ", purr_prev, purr_w";
 }
 
+static int comp_stored_count(const gen *g, int c);
+
 // Whether a view draws component `d` of a far entity (predictionRange, Prediction.Owned) from the confirmed worlds
 // (gen_far_drawn): every component with a value. The predicted world has it as an older confirmed tick had it, up to
 // FAR_STALE_SECONDS older (purr_game.near_same).
 static bool far_drawn(const gen *g, const decl *d)
 {
-    return predicts_near(g) && !d->is_local && d->fields.count > 0 && comp_lanes(d) > 0;
+    return predicts_near(g) && !d->is_local && d->fields.count > 0 && comp_lanes(d) > 0
+        && comp_stored_count(g, g->prog->predict_far->index); // (Only what has a position can be far)
 }
 
 static void gen_confirmed_copy(sb *o, const decl *d, const char *value, const char *pad);
@@ -16609,8 +17388,6 @@ static void gen_correction_leaves(gen *g, const decl *d, const char *path, const
         }
     }
 }
-
-static int comp_stored_count(const gen *g, int c);
 
 // What purr_local_correct passes over without reading a value: rows nothing has written, whose pages the four worlds
 // share (purr/page.h). The worlds of the ticks before count only where the views are drawn between two ticks.
@@ -17083,20 +17860,27 @@ static void gen_prelude(gen *g)
                   "#define PURR_INLINE_HELPER PURR_HELPER __attribute__((always_inline))\n"
                   "#define PURR_INLINE_CODE static inline __attribute__((unused))\n\n");
     }
+    if (g->prog->hierarchy[0] || g->prog->hierarchy[1]) {
+        sb_put(o, "// The rotation in the world of what a walk up goes through, as an engine keeps it, apart from the scales: each one's\n"
+                  "// localRotation as the scales above it, multiplied, have it (`flips`, 1 or -1 for each axis), so what's under a\n"
+                  "// mirrored one is turned the other way\n"
+                  "typedef struct purr_turn {\n    purr_quaternion rotation;\n    purr_float3 flips;\n} purr_turn;\n\n");
+    }
     if (row_walks(g->prog)) {
         sb_put(o, "// What a run of a system's rows keeps from one row to the next (a call of its rows function): the links,\n"
                   "// found once and held as a function holds a map it looks keys up in (purr_map_view), and, where no row of\n"
                   "// the system writes a Transform another row's walk reads (`keeps`), what is above the parent the last row\n"
                   "// walked up from: its matrix, and that matrix's inverse once a row has asked for it (`flat`: it has none)\n"
                   "typedef struct purr_above_run {\n    purr_map_view nodes;\n    purr_entity parent;\n"
-                  "    bool keeps, any, inverted, flat;\n    purr_float4x4 matrix, inverse;\n} purr_above_run;\n\n"
+                  "    bool keeps, any, inverted, flat;\n    purr_float4x4 matrix, inverse;\n    purr_turn turn;\n} purr_above_run;\n\n"
                   "PURR_HELPER void purr_above_run_start(purr_above_run *run, const bool keeps)\n{\n"
                   "    purr_map_view_none(&run->nodes);\n    run->parent = (purr_entity){0};\n"
                   "    run->keeps = keeps;\n    run->any = run->inverted = run->flat = false;\n}\n\n"
                   "// What is above the entity a system's row runs for, walked up once for the row (purr_row_chain): whether\n"
-                  "// anything above it holds a Transform, and the matrix of that, the identity where nothing does. `run`: what\n"
-                  "// the rows' run keeps, or NULL; `shared`: the matrix and its inverse are the ones the run keeps, read there\n"
-                  "typedef struct purr_above_row {\n    bool known, any, shared, inverted, flat;\n    purr_float4x4 matrix, inverse;\n"
+                  "// anything above it holds a Transform, the matrix of that, the identity where nothing does, and its turn, where\n"
+                  "// the row's code asks for one (`turns`). `run`: what the rows' run keeps, or NULL; `shared`: the matrix, its inverse\n"
+                  "// and the turn are the ones the run keeps, read there\n"
+                  "typedef struct purr_above_row {\n    bool known, any, shared, inverted, flat, turns;\n    purr_float4x4 matrix, inverse;\n    purr_turn turn;\n"
                   "    purr_above_run *run;\n} purr_above_row;\n\n");
     }
     if (g->opts->visualizers && g->prog->lists.count) {
@@ -18219,6 +19003,7 @@ static void gen_query_scene(gen *g, const param *selection, const char *w, const
     line(g, &g->c, "if (!(%s)) continue; // Not of the scenes the query takes", pass.data);
 }
 
+static int scale_lane(const program *prog); // schedule_bytes_codegen.inc
 #include "hierarchy_codegen.inc"
 #include "made_codegen.inc"
 static int shard_singleton(const program *prog, const decl *d); // shard_codegen.inc
@@ -18674,7 +19459,8 @@ static void gen_command_recorders(gen *g)
     sb_put(o, "static _Noreturn __attribute__((unused)) void purr_unreachable_change(const char *component)\n{\n");
     sb_put(o, "    fprintf(stderr, \"purr: an entity got or lost %s where purrc expected none to, so it has no storage; "
               "report this as a purrc bug\\n\", component);\n    abort();\n}\n\n");
-    sb_put(o, "static _Noreturn __attribute__((unused)) void purr_endless_chain(const purr_command *c, const char *when)\n{\n");
+    sb_printf(o, "static %s__attribute__((unused)) void purr_endless_chain(const purr_command *c, const char *when)\n{\n",
+              g->opts->dev ? "" : "_Noreturn ");
     sb_put(o, "    const char *what = \"a structural change\";\n");
     sb_put(o, "    if (c->kind == PURR_CMD_SPAWN) what = \"a spawn\";\n");
     if (prog->events.count) {
@@ -18686,10 +19472,10 @@ static void gen_command_recorders(gen *g)
         }
         sb_put(o, "        default: break;\n        }\n    }\n");
     }
-    sb_put(o, "    fprintf(stderr, \"purr: an endless chain of events: %s is %u deep in one %s. \"\n"
+    if (g->opts->dev) sb_put(o, "    purr_endless_chain_left(what, c->depth, when);\n}\n\n"); // The match ends, not the program (purr/endless.h)
+    else sb_put(o, "    fprintf(stderr, \"purr: an endless chain of events: %s is %u deep in one %s. \"\n"
               "                    \"Look for handlers that keep triggering each other, or raise PURR_MAX_CHAIN if the chain is \"\n"
-              "                    \"meant to go deeper.\\n\", what, (unsigned)c->depth, when);\n");
-    sb_put(o, "    abort();\n}\n\n");
+              "                    \"meant to go deeper.\\n\", what, (unsigned)c->depth, when);\n    abort();\n}\n\n");
     for (int side = 0; side < 2; side++) {
         const bool local = side == 1;
         const char *p = world_prefix(local);
@@ -19899,6 +20685,8 @@ static void gen_apply(gen *g, const bool local)
         "static void %sapply_from(%s *w, purr_queue_place at)\n"
         "{\n", p, world);
     if (spawn_scenes) sb_put(o, "    purr_entity purr_live_scene; // The scene the spawn before this one found alive\n");
+    // A development build's match ends with an error where a chain is endless, and its program goes on (purr/endless.h)
+    if (g->opts->dev) sb_put(o, "    uint32_t purr_left = purr_endless_rounds();\n    uint64_t purr_since = 0;\n");
     if (sends) {
         sb_printf(o, "    // What this run makes is sent Spawned once nothing else is left in it (%sspawned_send): noted in a list of\n"
                      "    // its own, or, in a run inside one that's noting (a prepared scene's), that one's\n"
@@ -19906,10 +20694,21 @@ static void gen_apply(gen *g, const bool local)
                      "    %sspawned_births = purr_was ? purr_was : &purr_made;\n    do {\n", p, p, p);
     }
     if (spawn_scenes) sb_put(o, "    purr_live_scene = (purr_entity){0, 0};\n");
+    const char *const when = local ? "frame" : "tick";
+    sb chain = {0};
+    if (g->opts->dev) {
+        sb_printf(&chain, "        if (c->depth >= PURR_MAX_CHAIN || (!--purr_left && !(purr_left = purr_endless_commands(&purr_since)))) {\n"
+                          "            purr_endless_chain(c, \"%s\");\n"
+                          "            purr_left = 1u; // Nor what's left of them\n"
+                          "            continue;\n"
+                          "        }\n", when);
+    } else {
+        sb_printf(&chain, "        if (c->depth >= PURR_MAX_CHAIN) purr_endless_chain(c, \"%s\");\n", when);
+    }
     sb_printf(o,
         "    for (purr_command *c; (c = purr_queue_next(&w->commands, &at));) {\n"
         "%s"
-        "        if (c->depth >= PURR_MAX_CHAIN) purr_endless_chain(c, \"%s\");\n"
+        "%s"
         "        w->purr_chain = c->depth + 1u; // What its handlers record is one further down\n"
         "%s"
         "        switch (c->kind) {\n"
@@ -19926,7 +20725,7 @@ static void gen_apply(gen *g, const bool local)
         "    }\n",
         // Anything but a spawn may unload or destroy a scene, itself or through what it runs
         spawn_scenes ? "        if (c->kind != PURR_CMD_SPAWN) purr_live_scene = (purr_entity){0, 0};\n" : "",
-        local ? "frame" : "tick", !local && journals_commands(prog) ? "        purr_of_command = purr_commanded && c->depth;\n" : "",
+        chain.data, !local && journals_commands(prog) ? "        purr_of_command = purr_commanded && c->depth;\n" : "",
         p, spawn_scenes ? ", &purr_live_scene" : "", p, p, p, p, item_runs ? ", &at" : "", p,
         snap_asks.data ? snap_asks.data : "",
         parent_case.data ? parent_case.data : "");
@@ -23495,11 +24294,6 @@ static bool stmt_reaches_component(const stmt *s, const decl *comp, const bool r
     }
 }
 
-static bool expr_writes_component(const expr *e, const decl *comp)
-{
-    return expr_reaches_component(e, comp, false);
-}
-
 static bool stmt_writes_component(const stmt *s, const decl *comp)
 {
     return stmt_reaches_component(s, comp, false);
@@ -23590,81 +24384,87 @@ static void edit_lane_analysis(const stmt *block, const param *binding, const de
     *write_mask = wmask;
 }
 
-static bool stmt_writes_component_outside_qrow(const stmt *s, const decl *comp, str qvar, str qent);
+// Whether `e` is an Edit of a query loop's own row (`qloop.qent`) that gen_world_edit makes in the row's lanes, by places
+// the loop keeps (qmut_entry). Asked where those are chosen, where the loop is looked through for other writes, and as
+// the Edit is written, which all have to say the same of it.
+static bool is_qrow_edit(gen *g, const expr *e, const stmt *qloop, const str qent)
+{
+    const decl *d = e->type_decl;
+    if (e->call != CALL_WORLD || !str_eq_c(e->name, "Edit") || !e->block || !e->edit_binding || !d || e->args.count < 1) return false;
+    return is_qrow_entity(e->args.items[0], qloop, qent) && !d->is_local && !d->has_preparation_state && comp_lanes(d) > 0 && comp_lanes(d) <= 64 && !comp_sparse(g, d->index)
+        && !sharded(g) && !e->made && !e->added && !through_tested(g, e) && edit_alone(e->block, d);
+}
 
-static bool expr_writes_component_outside_qrow(const expr *e, const decl *comp, const str qvar, const str qent)
+// Whether the loop's body changes `comp` other than by such an Edit in the loop's own code: one in another Edit's block
+// or in a query loop within it finds the row anew, and what it changes can move the row's lanes to a page of its own
+static bool stmt_writes_component_outside_qrow(gen *g, const stmt *s, const decl *comp, const stmt *qloop, str qent);
+
+static bool expr_writes_component_outside_qrow(gen *g, const expr *e, const decl *comp, const stmt *qloop, const str qent)
 {
     if (!e) return false;
     if (e->lambda) return true;
     if (e->call == CALL_ACTION) return true;
-    if (e->call == CALL_WORLD) {
-        if (str_eq_c(e->name, "Edit") && e->type_decl == comp && e->block && e->edit_binding
-            && e->args.count >= 1 && e->args.items[0]->kind == E_MEMBER
-            && e->args.items[0]->object && e->args.items[0]->object->kind == E_NAME
-            && str_eq(e->args.items[0]->object->name, qvar) && str_eq(e->args.items[0]->member, qent)) {
-            for (int i = 0; i < e->args.count; i++) {
-                if (expr_writes_component(e->args.items[i], comp)) return true;
-            }
-            return stmt_writes_component(e->block, comp);
-        }
-        if ((str_eq_c(e->name, "Set") || str_eq_c(e->name, "Edit")) && e->type_decl == comp) return true;
+    if (e->call == CALL_WORLD && e->type_decl == comp) {
+        if (is_qrow_edit(g, e, qloop, qent)) return false;
+        if (str_eq_c(e->name, "Set") || str_eq_c(e->name, "Edit")) return true;
     }
     if ((e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method) {
         if (e->method->is_extern || e->method->calls_c || world_sets_component(e->method, comp)) return true;
     }
-    if (expr_writes_component_outside_qrow(e->object, comp, qvar, qent)
-        || expr_writes_component_outside_qrow(e->lhs, comp, qvar, qent)
-        || expr_writes_component_outside_qrow(e->rhs, comp, qvar, qent)
-        || expr_writes_component_outside_qrow(e->cond, comp, qvar, qent)) return true;
+    if (expr_writes_component_outside_qrow(g, e->object, comp, qloop, qent)
+        || expr_writes_component_outside_qrow(g, e->lhs, comp, qloop, qent)
+        || expr_writes_component_outside_qrow(g, e->rhs, comp, qloop, qent)
+        || expr_writes_component_outside_qrow(g, e->cond, comp, qloop, qent)) return true;
     for (int i = 0; i < e->args.count; i++) {
-        if (expr_writes_component_outside_qrow(e->args.items[i], comp, qvar, qent)) return true;
+        if (expr_writes_component_outside_qrow(g, e->args.items[i], comp, qloop, qent)) return true;
     }
     for (int i = 0; i < e->inits.count; i++) {
-        if (expr_writes_component_outside_qrow(e->inits.items[i].value, comp, qvar, qent)) return true;
+        if (expr_writes_component_outside_qrow(g, e->inits.items[i].value, comp, qloop, qent)) return true;
     }
-    if (e->block && stmt_writes_component_outside_qrow(e->block, comp, qvar, qent)) return true;
-    return false;
+    if (!e->block) return false;
+    return e->kind == E_BLOCK ? stmt_writes_component_outside_qrow(g, e->block, comp, qloop, qent) : stmt_writes_component(e->block, comp);
 }
 
-static bool stmt_writes_component_outside_qrow(const stmt *s, const decl *comp, const str qvar, const str qent)
+static bool stmt_writes_component_outside_qrow(gen *g, const stmt *s, const decl *comp, const stmt *qloop, const str qent)
 {
     if (!s) return false;
     switch (s->kind) {
     case S_BLOCK:
         for (int i = 0; i < s->stmts.count; i++) {
-            if (stmt_writes_component_outside_qrow(s->stmts.items[i], comp, qvar, qent)) return true;
+            if (stmt_writes_component_outside_qrow(g, s->stmts.items[i], comp, qloop, qent)) return true;
         }
         return false;
     case S_IF:
-        return expr_writes_component_outside_qrow(s->cond, comp, qvar, qent)
-            || stmt_writes_component_outside_qrow(s->then_stmt, comp, qvar, qent)
-            || stmt_writes_component_outside_qrow(s->else_stmt, comp, qvar, qent);
+        return expr_writes_component_outside_qrow(g, s->cond, comp, qloop, qent)
+            || stmt_writes_component_outside_qrow(g, s->then_stmt, comp, qloop, qent)
+            || stmt_writes_component_outside_qrow(g, s->else_stmt, comp, qloop, qent);
     case S_SWITCH:
-        if (expr_writes_component_outside_qrow(s->cond, comp, qvar, qent)) return true;
+        if (expr_writes_component_outside_qrow(g, s->cond, comp, qloop, qent)) return true;
         for (int i = 0; i < s->cases.count; i++) {
             const switch_case *c = &s->cases.items[i];
             for (int k = 0; k < c->labels.count; k++) {
-                if (expr_writes_component_outside_qrow(c->labels.items[k], comp, qvar, qent)) return true;
+                if (expr_writes_component_outside_qrow(g, c->labels.items[k], comp, qloop, qent)) return true;
             }
             for (int k = 0; k < c->body.count; k++) {
-                if (stmt_writes_component_outside_qrow(c->body.items[k], comp, qvar, qent)) return true;
+                if (stmt_writes_component_outside_qrow(g, c->body.items[k], comp, qloop, qent)) return true;
             }
         }
         return false;
     case S_WHILE: case S_FOR:
-        return stmt_writes_component_outside_qrow(s->init, comp, qvar, qent)
-            || expr_writes_component_outside_qrow(s->cond, comp, qvar, qent)
-            || stmt_writes_component_outside_qrow(s->step, comp, qvar, qent)
-            || stmt_writes_component_outside_qrow(s->then_stmt, comp, qvar, qent);
+        return stmt_writes_component_outside_qrow(g, s->init, comp, qloop, qent)
+            || expr_writes_component_outside_qrow(g, s->cond, comp, qloop, qent)
+            || stmt_writes_component_outside_qrow(g, s->step, comp, qloop, qent)
+            || stmt_writes_component_outside_qrow(g, s->then_stmt, comp, qloop, qent);
     case S_FOREACH:
-        return expr_writes_component_outside_qrow(s->value, comp, qvar, qent)
-            || stmt_writes_component_outside_qrow(s->then_stmt, comp, qvar, qent);
+        if (s->query) return stmt_writes_component(s, comp);
+        return expr_writes_component_outside_qrow(g, s->value, comp, qloop, qent)
+            || stmt_writes_component_outside_qrow(g, s->then_stmt, comp, qloop, qent);
     case S_VAR: case S_EXPR: case S_RETURN: case S_FAIL:
-        return expr_writes_component_outside_qrow(s->value, comp, qvar, qent);
+        return expr_writes_component_outside_qrow(g, s->value, comp, qloop, qent);
     case S_ASSIGN:
-        return expr_writes_component_outside_qrow(s->target, comp, qvar, qent)
-            || expr_writes_component_outside_qrow(s->value, comp, qvar, qent)
-            || expr_writes_component_outside_qrow(s->property_set, comp, qvar, qent);
+        return expr_writes_component_outside_qrow(g, s->target, comp, qloop, qent)
+            || expr_writes_component_outside_qrow(g, s->value, comp, qloop, qent)
+            || expr_writes_component_outside_qrow(g, s->property_set, comp, qloop, qent);
     case S_BREAK: case S_CONTINUE:
         return false;
     default:
@@ -23677,42 +24477,180 @@ static bool stmt_writes_component_outside_qrow(const stmt *s, const decl *comp, 
 // lanes took 18.5 us to put back so, and 12 us in blocks. Of 8, 16 and 32 rows, 16 is a cache line of a lane.
 #define ROW_BLOCK_LANES_LEAST 16
 
+// Whether `e` is a direct-row `world.Get<T>(qloop.qent)` eligible to read from the query loop's current row
+// without an entity location lookup.
+static bool is_qrow_get_expr(gen *g, const expr *e, const stmt *qloop, const str qent)
+{
+    if (!e || e->call != CALL_WORLD || !str_eq_c(e->name, "Get") || e->world_previous || e->made || e->added) return false;
+    const decl *d = e->type_decl;
+    if (!d || d->is_local || d->has_preparation_state || comp_lanes(d) <= 0 || comp_lanes(d) > 64
+        || comp_sparse(g, d->index) || sharded(g) || view_reads(g) || through_own(g, e) || through_tested(g, e)) return false;
+    return e->args.count >= 1 && is_qrow_entity(e->args.items[0], qloop, qent);
+}
+
+static uint64_t qrow_callee_read_mask(const gen *g, const expr *call, const int arg_idx, const decl *d)
+{
+    const int lanes = comp_lanes(d);
+    const uint64_t all_lanes = lanes >= 64 ? ~UINT64_C(0) : (UINT64_C(1) << lanes) - 1u;
+    if (!call || (call->call != CALL_FUNCTION && call->call != CALL_METHOD) || !call->method) return all_lanes;
+    uint64_t mask = 0;
+    return callee_param_lanes(g, call->method, arg_idx, d, &mask) ? (mask & all_lanes) : all_lanes;
+}
+
+static bool expr_has_qrow_get(gen *g, const expr *e, const decl *comp, const stmt *qloop, const str qent)
+{
+    if (!e) return false;
+    if (e->type_decl == comp && is_qrow_get_expr(g, e, qloop, qent)) return true;
+    if (expr_has_qrow_get(g, e->object, comp, qloop, qent) || expr_has_qrow_get(g, e->lhs, comp, qloop, qent)
+        || expr_has_qrow_get(g, e->rhs, comp, qloop, qent) || expr_has_qrow_get(g, e->cond, comp, qloop, qent)) return true;
+    for (int i = 0; i < e->args.count; i++) {
+        if (expr_has_qrow_get(g, e->args.items[i], comp, qloop, qent)) return true;
+    }
+    return false;
+}
+
+// Whether expression `e` cannot observe any *other* row's unflushed `comp` lanes or exit the loop.
+// When `allow_row_get` is true, a direct-row `world.Get<comp>(qloop.qent)` is allowed because it reads the
+// current row straight from the staged block (or from the table before Edit) without touching earlier rows.
+static bool expr_block_unseen(gen *g, const expr *e, const decl *comp, const stmt *qloop, const str qent, const bool allow_row_get)
+{
+    if (!e) return true;
+    if (allow_row_get && e->type_decl == comp && is_qrow_get_expr(g, e, qloop, qent)) return true;
+    if (pure_followed_expr(e) && !expr_reaches_component(e, comp, true)) return true;
+    if (!allow_row_get || !expr_has_qrow_get(g, e, comp, qloop, qent)) return false;
+    if (e->lambda || e->block || e->kind == E_TRY || e->kind == E_AWAIT) return false;
+    switch (e->kind) {
+    case E_MEMBER:
+        if (e->property) return false;
+        return expr_block_unseen(g, e->object, comp, qloop, qent, true);
+    case E_UNARY:
+        return expr_block_unseen(g, e->lhs, comp, qloop, qent, true);
+    case E_BINARY:
+        return expr_block_unseen(g, e->lhs, comp, qloop, qent, true)
+            && expr_block_unseen(g, e->rhs, comp, qloop, qent, true);
+    case E_CONDITIONAL:
+        return expr_block_unseen(g, e->cond, comp, qloop, qent, true)
+            && expr_block_unseen(g, e->lhs, comp, qloop, qent, true)
+            && expr_block_unseen(g, e->rhs, comp, qloop, qent, true);
+    case E_CALL:
+    case E_METHOD:
+        if (e->call == CALL_FUNCTION || e->call == CALL_METHOD) {
+            const decl *m = e->method;
+            if (!m || m->is_extern || m->calls_c || m->fails.kind != TY_VOID || m->is_async || m->starts_tasks
+                || m->is_virtual || m->is_override || m->takes_action) return false;
+            for (int k = 0; k < m->params.count; k++) {
+                if (m->params.items[k].type.kind == TY_QUERY) return false;
+            }
+            for (int k = 0; k < m->world_uses.count; k++) {
+                if (m->world_uses.items[k].component == comp) return false;
+            }
+            if (e->object && !expr_block_unseen(g, e->object, comp, qloop, qent, true)) return false;
+            for (int k = 0; k < e->args.count; k++) {
+                if (!expr_block_unseen(g, e->args.items[k], comp, qloop, qent, true)) return false;
+            }
+            return true;
+        }
+        if (e->call == CALL_BUILTIN || e->call == CALL_CONSTRUCT || e->call == CALL_ENUM_COUNT) {
+            if (e->object && !expr_block_unseen(g, e->object, comp, qloop, qent, true)) return false;
+            for (int k = 0; k < e->args.count; k++) {
+                if (!expr_block_unseen(g, e->args.items[k], comp, qloop, qent, true)) return false;
+            }
+            return true;
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+
 // Whether the statements of a query's loop do no more with `comp`, or with anything that could look at it, than change
 // it in one Edit of the row's own, whose rows can then go into their lanes a little later: nobody is there to miss them.
 // Counts its Edits in `edits`; other components may have theirs. A list of what may be there: what isn't on it may look.
-static bool edit_unseen(const stmt *s, const decl *comp, int *edits)
+static bool edit_unseen(gen *g, const stmt *s, const decl *comp, const stmt *qloop, const str qent, const bool allow_row_get, int *edits)
 {
     if (!s) return true;
     switch (s->kind) {
     case S_BLOCK:
-        for (int i = 0; i < s->stmts.count; i++) if (!edit_unseen(s->stmts.items[i], comp, edits)) return false;
+        for (int i = 0; i < s->stmts.count; i++) if (!edit_unseen(g, s->stmts.items[i], comp, qloop, qent, allow_row_get, edits)) return false;
         return true;
     case S_IF:
-        return pure_followed_expr(s->cond) && !expr_reaches_component(s->cond, comp, true)
-            && edit_unseen(s->then_stmt, comp, edits) && edit_unseen(s->else_stmt, comp, edits);
+        return expr_block_unseen(g, s->cond, comp, qloop, qent, allow_row_get)
+            && edit_unseen(g, s->then_stmt, comp, qloop, qent, allow_row_get, edits)
+            && edit_unseen(g, s->else_stmt, comp, qloop, qent, allow_row_get, edits);
     case S_VAR:
-        return pure_followed_expr(s->value) && !expr_reaches_component(s->value, comp, true);
+        return expr_block_unseen(g, s->value, comp, qloop, qent, allow_row_get);
     case S_ASSIGN:
         return !s->property_set && (!s->operator_decl || s->operator_decl->pure)
             && pure_followed_expr(s->target) && !expr_reaches_component(s->target, comp, true)
-            && pure_followed_expr(s->value) && !expr_reaches_component(s->value, comp, true);
+            && expr_block_unseen(g, s->value, comp, qloop, qent, allow_row_get);
     case S_EXPR: {
         const expr *e = s->value;
-        if (!e || e->call != CALL_WORLD || !str_eq_c(e->name, "Edit") || !e->type_decl || !e->block || !e->args.count) return false;
-        for (int i = 1; i < e->args.count; i++) if (e->args.items[i]->kind != E_NAME) return false; // What the block calls it
-        if (e->type_decl == comp) (*edits)++;
-        return pure_followed_expr(e->args.items[0]) && !expr_reaches_component(e->args.items[0], comp, true) && edit_unseen(e->block, comp, edits);
+        if (e && e->call == CALL_WORLD && str_eq_c(e->name, "Edit") && e->type_decl && e->block && e->args.count) {
+            for (int i = 1; i < e->args.count; i++) if (e->args.items[i]->kind != E_NAME) return false; // What the block calls it
+            if (e->type_decl == comp) (*edits)++;
+            return pure_followed_expr(e->args.items[0]) && !expr_reaches_component(e->args.items[0], comp, true)
+                && edit_unseen(g, e->block, comp, qloop, qent, false, edits);
+        }
+        return allow_row_get && e && expr_block_unseen(g, e, comp, qloop, qent, true);
     }
     default:
         return false;
     }
 }
 
-static bool rows_in_blocks(const qmut_entry *m, const stmt *body)
+// Same as edit_unseen, but inside a branch whose condition cannot look at `comp`, a statement that may look at `comp`
+// (or leave the loop) is allowed: flush_qrow_blocks_before puts the waiting rows into their lanes right before it, so a
+// branch that isn't taken costs nothing. Unconditional observations are still refused so rows aren't flushed one by one.
+static bool edit_block_ok(gen *g, const stmt *s, const decl *comp, const stmt *qloop, const str qent, const bool conditional, int *edits)
+{
+    if (!s) return true;
+    switch (s->kind) {
+    case S_BLOCK:
+        for (int i = 0; i < s->stmts.count; i++) {
+            if (!edit_block_ok(g, s->stmts.items[i], comp, qloop, qent, conditional, edits)) return false;
+        }
+        return true;
+    case S_IF:
+        if (expr_block_unseen(g, s->cond, comp, qloop, qent, conditional)) {
+            return edit_block_ok(g, s->then_stmt, comp, qloop, qent, true, edits)
+                && edit_block_ok(g, s->else_stmt, comp, qloop, qent, true, edits);
+        }
+        return conditional && !stmt_writes_component(s, comp);
+    case S_VAR:
+        if (expr_block_unseen(g, s->value, comp, qloop, qent, conditional)) return true;
+        return conditional && !stmt_writes_component(s, comp);
+    case S_ASSIGN:
+        if (!s->property_set && (!s->operator_decl || s->operator_decl->pure)
+            && pure_followed_expr(s->target) && !expr_reaches_component(s->target, comp, true)
+            && expr_block_unseen(g, s->value, comp, qloop, qent, conditional)) return true;
+        return conditional && !stmt_writes_component(s, comp);
+    case S_EXPR: {
+        const expr *e = s->value;
+        if (e && e->call == CALL_WORLD && str_eq_c(e->name, "Edit") && e->type_decl && e->block && e->args.count) {
+            bool args_ok = true;
+            for (int i = 1; i < e->args.count; i++) args_ok &= e->args.items[i]->kind == E_NAME;
+            if (e->type_decl == comp) {
+                if (conditional || !args_ok) return false;
+                (*edits)++;
+                return pure_followed_expr(e->args.items[0]) && !expr_reaches_component(e->args.items[0], comp, true)
+                    && edit_unseen(g, e->block, comp, qloop, qent, false, edits);
+            }
+            if (args_ok && pure_followed_expr(e->args.items[0]) && !expr_reaches_component(e->args.items[0], comp, true)
+                && edit_unseen(g, e->block, comp, qloop, qent, false, edits)) return true;
+        }
+        if (conditional && e && expr_block_unseen(g, e, comp, qloop, qent, true)) return true;
+        return conditional && !stmt_writes_component(s, comp);
+    }
+    default:
+        return conditional && !stmt_writes_component(s, comp);
+    }
+}
+
+static bool rows_in_blocks(gen *g, const qmut_entry *m, const stmt *body, const stmt *qloop, const str qent)
 {
     int edits = 0;
     return m->unconditional && comp_width(m->comp) == 4 && __builtin_popcountll(m->write_mask) >= ROW_BLOCK_LANES_LEAST
-        && edit_unseen(body, m->comp, &edits) && edits == 1;
+        && edit_block_ok(g, body, m->comp, qloop, qent, false, &edits) && edits == 1;
 }
 
 // The blocks (rows_in_blocks) a run of rows is changed in, empty; or with `end`, the row after the last one changed, what
@@ -23726,6 +24664,7 @@ static void gen_row_blocks(gen *g, const qmut_entry *m, const int count, const c
         if (!end) {
             line(g, o, "%s purr_block_%s[%d]; // The rows changed and not in their lanes yet, %d at a time", name, m[i].id, ROW_BLOCK, ROW_BLOCK);
             line(g, o, "uint32_t purr_blocked_%s = 0;", m[i].id);
+            if (m[i].has_get) line(g, o, "uint32_t purr_last_%s = 0; (void)purr_last_%s; // The last one changed, for what is read by the row after it", m[i].id, m[i].id);
             continue;
         }
         line(g, o, "if (purr_blocked_%s) {", m[i].id);
@@ -23738,21 +24677,247 @@ static void gen_row_blocks(gen *g, const qmut_entry *m, const int count, const c
     }
 }
 
-static void collect_qrow_edits_stmt(gen *g, const stmt *s, const str qvar, const str qent,
+static void flush_qrow_blocks_before(gen *g, const stmt *s)
+{
+    if (!g->qrow_blocks_live || g->qrow_arch < 0 || !s || s->kind == S_BLOCK) return;
+    for (int mi = 0; mi < g->qrow_mut_count; mi++) {
+        if (!(g->qrow_blocks_live >> mi & 1u)) continue;
+        const qmut_entry *m = &g->qrow_muts[mi];
+        if (!m->hoisted || !m->blocks) continue;
+        const bool done = (g->qrow_blocks_done >> mi & 1u) != 0;
+        // Direct-row world.Get<comp>(row.entity) can only bypass a flush when this archetype stores `comp` and either
+        // the Edit hasn't run on `purr_qi` yet or every lane written by the Edit is live in `qrow_known[mi]`.
+        const bool row_get_ok = arch_stores(g, g->qrow_arch, m->comp->index) && m->has_get
+            && (!done || (g->qrow_known[mi] & m->write_mask) == m->write_mask);
+        bool need = false;
+        if (s->kind == S_IF) {
+            need = !expr_block_unseen(g, s->cond, m->comp, g->qrow_loop, g->qrow_entity, row_get_ok);
+        } else if (s->kind == S_CONTINUE) {
+            need = !done;
+        } else if (s->kind == S_BREAK || s->kind == S_RETURN || s->kind == S_FAIL) {
+            need = true;
+        } else {
+            int dummy = 0;
+            need = !edit_unseen(g, s, m->comp, g->qrow_loop, g->qrow_entity, row_get_ok, &dummy);
+        }
+        if (need) {
+            gen_row_blocks(g, m, 1, done ? "purr_qi + 1u" : "purr_qi");
+            g->qrow_blocks_live &= ~(1u << mi);
+        }
+    }
+}
+
+static void invalidate_qrow_known_before(gen *g, const stmt *s)
+{
+    if (g->qrow_arch < 0 || !s || s->kind == S_BLOCK) return;
+    const decl *const edited = s->kind == S_EXPR && s->value && is_qrow_edit(g, s->value, g->qrow_loop, g->qrow_entity) ? s->value->type_decl : NULL;
+    for (int mi = 0; mi < g->qrow_mut_count; mi++) {
+        if (!g->qrow_known[mi]) continue;
+        const decl *comp = g->qrow_muts[mi].comp;
+        if (s->kind == S_IF || s->kind == S_SWITCH) {
+            if (expr_reaches_component(s->cond, comp, false)) g->qrow_known[mi] = 0;
+        } else if (edited != comp && stmt_writes_component(s, comp)) { // (An Edit of the row says itself what is known after it)
+            g->qrow_known[mi] = 0;
+        }
+    }
+}
+
+static bool gen_qrow_get_expr(gen *g, sb *o, const expr *e, uint64_t need_mask, const bool want_ptr)
+{
+    if (g->qrow_arch < 0 || g->qrow_mut_count <= 0 || !is_qrow_get_expr(g, e, g->qrow_loop, g->qrow_entity)) return false;
+    const decl *d = e->type_decl;
+    if (!arch_stores(g, g->qrow_arch, d->index)) return false;
+    int mi = -1;
+    for (int i = 0; i < g->qrow_mut_count; i++) {
+        if (g->qrow_muts[i].comp == d && g->qrow_muts[i].has_get) { mi = i; break; }
+    }
+    if (mi < 0) return false;
+    const qmut_entry *m = &g->qrow_muts[mi];
+    const int lanes = comp_lanes(d), width = comp_width(d);
+    const uint64_t all_lanes = lanes >= 64 ? ~UINT64_C(0) : (UINT64_C(1) << lanes) - 1u;
+    need_mask &= all_lanes;
+    const uint64_t known = g->qrow_known[mi] & all_lanes;
+    const bool check_bound = d->world_held && (read_looks(g, e) || g->held_edits.count > 0);
+    const char *name = type_cname(d);
+    sb known_var = {0};
+    if (m->hoisted && m->blocks) sb_printf(&known_var, "purr_block_%s[purr_last_%s]", m->id, m->id);
+    else if (m->has_edit) sb_printf(&known_var, "purr_qedit_%s", m->id);
+
+    // Fastest path: callee takes `const T *` and every lane it reads is already in the just-closed Edit's row
+    if (want_ptr && (need_mask & ~known) == 0 && known_var.len > 0) {
+        if (check_bound) {
+            const char *act = made_up(g, "qget_act");
+            sb_printf(o, "__extension__({ const %s *const %s = purr_bindings ? purr_bound_component(purr_bindings, purr_w, ", name, act);
+            gen_expr(g, o, e->args.items[0]);
+            sb_printf(o, ", %du) : NULL; %s ? %s : &%s; })", d->index, act, act, known_var.data);
+        } else {
+            sb_printf(o, "&%s", known_var.data);
+        }
+        return true;
+    }
+
+    const uint64_t from_known = need_mask & known;
+    const uint64_t from_table = need_mask & ~known;
+    const char *v = made_up(g, "qget");
+    if (want_ptr) sb_printf(o, "(const %s[1]){", name);
+    sb_printf(o, "__extension__({ %s %s%s;", name, v, (need_mask == 0 || (need_mask != all_lanes && from_table != 0)) ? " = {0}" : "");
+    if (check_bound) {
+        sb_printf(o, " if (!purr_bound_load_%s(purr_bindings, purr_w, ", name);
+        gen_expr(g, o, e->args.items[0]);
+        sb_printf(o, ", &%s)) {", v);
+    }
+    if (need_mask == 0) {
+        // Nothing read; already zeroed above
+    } else if (from_table == 0) {
+        sb_printf(o, " %s = %s;", v, known_var.data);
+    } else if (from_known == 0 && from_table == all_lanes) {
+        if (m->cols_cached && (m->read_mask & all_lanes) == all_lanes) {
+            sb_printf(o, " purr_gather_%s(&%s, purr_qh->read_%s, purr_qi);", name, v, m->id);
+        } else {
+            sb_printf(o, " purr_table_gather(purr_qt, %s, (purr_qc << %d) + purr_qi, %s, %du, %du, &%s);",
+                      layout_columns(g->qrow_layouts, g->qrow_arch), arch_shift(g, g->qrow_arch),
+                      layout_column(g->qrow_layouts, g->qrow_arch, d->index, 0), lanes, width, v);
+        }
+    } else {
+        if (from_known != 0) {
+            if (known == all_lanes || __builtin_popcountll(from_known) * 2 >= lanes) {
+                sb_printf(o, " %s = %s;", v, known_var.data);
+            } else {
+                for (int k = 0; k < lanes; k++) {
+                    if (!(from_known >> k & 1u)) continue;
+                    sb_printf(o, " memcpy((uint8_t *)&%s + %d, (const uint8_t *)&%s + %d, %d);",
+                              v, k * width, known_var.data, k * width, width);
+                }
+            }
+        }
+        for (int k = 0; k < lanes; k++) {
+            if (!(from_table >> k & 1u)) continue;
+            if (m->cols_cached && (m->read_mask >> k & 1u)) {
+                sb_printf(o, " memcpy((uint8_t *)&%s + %d, purr_qh->read_%s[%d] + (size_t)purr_qi * %d, %d);",
+                          v, k * width, m->id, k, width, width);
+            } else {
+                sb_printf(o, " memcpy((uint8_t *)&%s + %d, (const uint8_t *)purr_table_column(purr_qt, %s, purr_qc, %s) + (size_t)purr_qi * %d, %d);",
+                          v, k * width, layout_columns(g->qrow_layouts, g->qrow_arch),
+                          layout_column(g->qrow_layouts, g->qrow_arch, d->index, k), width, width);
+            }
+        }
+    }
+    if (check_bound) sb_put(o, " }");
+    sb_printf(o, " %s; })", v);
+    if (want_ptr) sb_put(o, "}");
+    return true;
+}
+
+static void collect_qrow_gets_stmt(gen *g, const stmt *s, const stmt *qloop, str qent, qmut_entry *out, int *count, int cap);
+
+static void note_qrow_get(const decl *d, const uint64_t need_mask, qmut_entry *out, int *count, const int cap)
+{
+    for (int i = 0; i < *count; i++) {
+        if (out[i].comp == d) {
+            out[i].has_get = true;
+            out[i].read_mask |= need_mask;
+            return;
+        }
+    }
+    if (*count < cap) {
+        out[(*count)++] = (qmut_entry){.comp = d, .read_mask = need_mask, .write_mask = 0, .has_get = true};
+    }
+}
+
+static void collect_qrow_gets_expr(gen *g, const expr *e, const stmt *qloop, const str qent,
+                                   qmut_entry *out, int *count, const int cap)
+{
+    if (!e) return;
+    if (is_qrow_get_expr(g, e, qloop, qent)) {
+        const int lanes = comp_lanes(e->type_decl);
+        const uint64_t all_lanes = lanes >= 64 ? ~UINT64_C(0) : (UINT64_C(1) << lanes) - 1u;
+        note_qrow_get(e->type_decl, all_lanes, out, count, cap);
+        return;
+    }
+    if (e->call == CALL_WORLD && str_eq_c(e->name, "Edit") && e->block) {
+        // Inside an Edit block g->qrow_arch is -1; only scan arguments outside the block
+        for (int i = 0; i < e->args.count; i++) collect_qrow_gets_expr(g, e->args.items[i], qloop, qent, out, count, cap);
+        return;
+    }
+    if ((e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method) {
+        const decl *m = e->method;
+        collect_qrow_gets_expr(g, e->object, qloop, qent, out, count, cap);
+        for (int i = 0; i < e->args.count; i++) {
+            const expr *arg = e->args.items[i];
+            if (i < m->params.count && m->params.items[i].mode == PARAM_READ && is_qrow_get_expr(g, arg, qloop, qent)
+                && arg->type.kind == TY_COMPONENT && arg->type.decl == m->params.items[i].type.decl) {
+                note_qrow_get(arg->type_decl, qrow_callee_read_mask(g, e, i, arg->type_decl), out, count, cap);
+            } else {
+                collect_qrow_gets_expr(g, arg, qloop, qent, out, count, cap);
+            }
+        }
+        return;
+    }
+    if (e->kind == E_BLOCK) {
+        collect_qrow_gets_stmt(g, e->block, qloop, qent, out, count, cap);
+        return;
+    }
+    collect_qrow_gets_expr(g, e->object, qloop, qent, out, count, cap);
+    collect_qrow_gets_expr(g, e->lhs, qloop, qent, out, count, cap);
+    collect_qrow_gets_expr(g, e->rhs, qloop, qent, out, count, cap);
+    collect_qrow_gets_expr(g, e->cond, qloop, qent, out, count, cap);
+    for (int i = 0; i < e->args.count; i++) collect_qrow_gets_expr(g, e->args.items[i], qloop, qent, out, count, cap);
+    for (int i = 0; i < e->inits.count; i++) collect_qrow_gets_expr(g, e->inits.items[i].value, qloop, qent, out, count, cap);
+}
+
+static void collect_qrow_gets_stmt(gen *g, const stmt *s, const stmt *qloop, const str qent,
+                                   qmut_entry *out, int *count, const int cap)
+{
+    if (!s) return;
+    switch (s->kind) {
+    case S_BLOCK:
+        for (int i = 0; i < s->stmts.count; i++) collect_qrow_gets_stmt(g, s->stmts.items[i], qloop, qent, out, count, cap);
+        return;
+    case S_IF:
+        collect_qrow_gets_expr(g, s->cond, qloop, qent, out, count, cap);
+        collect_qrow_gets_stmt(g, s->then_stmt, qloop, qent, out, count, cap);
+        collect_qrow_gets_stmt(g, s->else_stmt, qloop, qent, out, count, cap);
+        return;
+    case S_SWITCH:
+        collect_qrow_gets_expr(g, s->cond, qloop, qent, out, count, cap);
+        for (int i = 0; i < s->cases.count; i++) {
+            for (int k = 0; k < s->cases.items[i].labels.count; k++)
+                collect_qrow_gets_expr(g, s->cases.items[i].labels.items[k], qloop, qent, out, count, cap);
+            for (int k = 0; k < s->cases.items[i].body.count; k++)
+                collect_qrow_gets_stmt(g, s->cases.items[i].body.items[k], qloop, qent, out, count, cap);
+        }
+        return;
+    case S_WHILE: case S_FOR:
+        collect_qrow_gets_stmt(g, s->init, qloop, qent, out, count, cap);
+        collect_qrow_gets_expr(g, s->cond, qloop, qent, out, count, cap);
+        collect_qrow_gets_stmt(g, s->step, qloop, qent, out, count, cap);
+        collect_qrow_gets_stmt(g, s->then_stmt, qloop, qent, out, count, cap);
+        return;
+    case S_FOREACH:
+        collect_qrow_gets_expr(g, s->value, qloop, qent, out, count, cap);
+        if (!s->query) collect_qrow_gets_stmt(g, s->then_stmt, qloop, qent, out, count, cap);
+        return;
+    case S_VAR: case S_EXPR: case S_RETURN: case S_FAIL:
+        collect_qrow_gets_expr(g, s->value, qloop, qent, out, count, cap);
+        return;
+    case S_ASSIGN:
+        collect_qrow_gets_expr(g, s->target, qloop, qent, out, count, cap);
+        collect_qrow_gets_expr(g, s->value, qloop, qent, out, count, cap);
+        collect_qrow_gets_expr(g, s->property_set, qloop, qent, out, count, cap);
+        return;
+    default:
+        return;
+    }
+}
+
+static void collect_qrow_edits_stmt(gen *g, const stmt *s, const stmt *qloop, const str qent,
                                     qmut_entry *out, int *count, const int cap);
 
-static void collect_qrow_edits_expr(gen *g, const expr *e, const str qvar, const str qent,
+static void collect_qrow_edits_expr(gen *g, const expr *e, const stmt *qloop, const str qent,
                                     qmut_entry *out, int *count, const int cap)
 {
     if (!e) return;
-    if (e->call == CALL_WORLD && str_eq_c(e->name, "Edit") && e->block && e->edit_binding && e->type_decl
-        && !e->type_decl->is_local && !e->type_decl->has_preparation_state
-        && comp_lanes(e->type_decl) > 0 && comp_lanes(e->type_decl) <= 64 && !comp_sparse(g, e->type_decl->index)
-        && !through_tested(g, e)
-        && e->args.count >= 1 && e->args.items[0]->kind == E_MEMBER
-        && e->args.items[0]->object && e->args.items[0]->object->kind == E_NAME
-        && str_eq(e->args.items[0]->object->name, qvar) && str_eq(e->args.items[0]->member, qent)
-        && edit_alone(e->block, e->type_decl)) {
+    if (is_qrow_edit(g, e, qloop, qent)) {
         uint64_t rmask = 0, wmask = 0;
         edit_lane_analysis(e->block, e->edit_binding, e->type_decl, &rmask, &wmask);
         for (int i = 0; i < *count; i++) {
@@ -23763,45 +24928,59 @@ static void collect_qrow_edits_expr(gen *g, const expr *e, const str qvar, const
             }
         }
         if (*count < cap) {
-            out[(*count)++] = (qmut_entry){e->type_decl, rmask, wmask, NULL};
+            out[(*count)++] = (qmut_entry){.comp = e->type_decl, .read_mask = rmask, .write_mask = wmask, .has_edit = true};
         }
         return;
     }
     if (e->kind == E_BLOCK) {
-        collect_qrow_edits_stmt(g, e->block, qvar, qent, out, count, cap);
+        collect_qrow_edits_stmt(g, e->block, qloop, qent, out, count, cap);
         return;
     }
-    collect_qrow_edits_expr(g, e->object, qvar, qent, out, count, cap);
-    collect_qrow_edits_expr(g, e->lhs, qvar, qent, out, count, cap);
-    collect_qrow_edits_expr(g, e->rhs, qvar, qent, out, count, cap);
-    collect_qrow_edits_expr(g, e->cond, qvar, qent, out, count, cap);
-    for (int i = 0; i < e->args.count; i++) collect_qrow_edits_expr(g, e->args.items[i], qvar, qent, out, count, cap);
+    collect_qrow_edits_expr(g, e->object, qloop, qent, out, count, cap);
+    collect_qrow_edits_expr(g, e->lhs, qloop, qent, out, count, cap);
+    collect_qrow_edits_expr(g, e->rhs, qloop, qent, out, count, cap);
+    collect_qrow_edits_expr(g, e->cond, qloop, qent, out, count, cap);
+    for (int i = 0; i < e->args.count; i++) collect_qrow_edits_expr(g, e->args.items[i], qloop, qent, out, count, cap);
+    for (int i = 0; i < e->inits.count; i++) collect_qrow_edits_expr(g, e->inits.items[i].value, qloop, qent, out, count, cap);
 }
 
-static void collect_qrow_edits_stmt(gen *g, const stmt *s, const str qvar, const str qent,
+static void collect_qrow_edits_stmt(gen *g, const stmt *s, const stmt *qloop, const str qent,
                                     qmut_entry *out, int *count, const int cap)
 {
     if (!s) return;
     switch (s->kind) {
     case S_BLOCK:
-        for (int i = 0; i < s->stmts.count; i++) collect_qrow_edits_stmt(g, s->stmts.items[i], qvar, qent, out, count, cap);
+        for (int i = 0; i < s->stmts.count; i++) collect_qrow_edits_stmt(g, s->stmts.items[i], qloop, qent, out, count, cap);
         return;
     case S_IF:
-        collect_qrow_edits_expr(g, s->cond, qvar, qent, out, count, cap);
-        collect_qrow_edits_stmt(g, s->then_stmt, qvar, qent, out, count, cap);
-        collect_qrow_edits_stmt(g, s->else_stmt, qvar, qent, out, count, cap);
+        collect_qrow_edits_expr(g, s->cond, qloop, qent, out, count, cap);
+        collect_qrow_edits_stmt(g, s->then_stmt, qloop, qent, out, count, cap);
+        collect_qrow_edits_stmt(g, s->else_stmt, qloop, qent, out, count, cap);
         return;
     case S_SWITCH:
+        collect_qrow_edits_expr(g, s->cond, qloop, qent, out, count, cap);
         for (int i = 0; i < s->cases.count; i++) {
             for (int k = 0; k < s->cases.items[i].body.count; k++)
-                collect_qrow_edits_stmt(g, s->cases.items[i].body.items[k], qvar, qent, out, count, cap);
+                collect_qrow_edits_stmt(g, s->cases.items[i].body.items[k], qloop, qent, out, count, cap);
         }
         return;
     case S_WHILE: case S_FOR:
-        collect_qrow_edits_stmt(g, s->then_stmt, qvar, qent, out, count, cap);
+        collect_qrow_edits_stmt(g, s->init, qloop, qent, out, count, cap);
+        collect_qrow_edits_expr(g, s->cond, qloop, qent, out, count, cap);
+        collect_qrow_edits_stmt(g, s->step, qloop, qent, out, count, cap);
+        collect_qrow_edits_stmt(g, s->then_stmt, qloop, qent, out, count, cap);
         return;
-    case S_EXPR: case S_VAR: case S_ASSIGN: case S_RETURN: // (A call at the row that changes it leaves its value from an Edit)
-        collect_qrow_edits_expr(g, s->value, qvar, qent, out, count, cap);
+    case S_FOREACH: // (A query's has rows of its own: stmt_writes_component_outside_qrow)
+        collect_qrow_edits_expr(g, s->value, qloop, qent, out, count, cap);
+        if (!s->query) collect_qrow_edits_stmt(g, s->then_stmt, qloop, qent, out, count, cap);
+        return;
+    case S_ASSIGN:
+        collect_qrow_edits_expr(g, s->target, qloop, qent, out, count, cap);
+        collect_qrow_edits_expr(g, s->property_set, qloop, qent, out, count, cap);
+        collect_qrow_edits_expr(g, s->value, qloop, qent, out, count, cap);
+        return;
+    case S_EXPR: case S_VAR: case S_RETURN: case S_FAIL: // (A call at the row that changes it leaves its value from an Edit)
+        collect_qrow_edits_expr(g, s->value, qloop, qent, out, count, cap);
         return;
     default:
         return;
@@ -23873,6 +25052,26 @@ static void gen_query_foreach(gen *g, const stmt *s)
 {
     if (gen_indexed_query(g, s, NULL) || gen_indexed_rows(g, s)) return;
     gen_query_walk(g, s, NULL);
+}
+
+// How many bodies a loop is written as at most for what it reads by its row (is_qrow_get_expr), if it isn't as many without
+#define ROW_GET_BODIES 4
+
+static int layouts_bodies(const gen *g, const param *selection, const qmut_entry *muts, const int count)
+{
+    const loop_layouts l = loop_layouts_of(g, selection, muts, count, 0);
+    int bodies = 0;
+    for (int a = 0; a < g->prog->archetypes.count; a++) bodies += layouts_body(&l, a);
+    return bodies;
+}
+
+static bool row_gets_fit(const gen *g, const param *selection, const qmut_entry *muts, const int edits, const int count)
+{
+    const int bodies = layouts_bodies(g, selection, muts, count);
+    if (bodies <= ROW_GET_BODIES) return true;
+    bool binds = edits > 0; // A loop that takes nothing of its rows is written once for all of their kinds
+    for (int i = 0; i < selection->query.count; i++) binds |= param_binding(&selection->query.items[i]);
+    return binds && bodies <= layouts_bodies(g, selection, muts, edits);
 }
 
 // A foreach's rows, each through its body, or with `gather` (a parallel loop
@@ -24005,17 +25204,28 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
     qmut_entry qmuts[8];
     int qmut_count = 0;
     if (qrow_direct) {
-        collect_qrow_edits_stmt(g, s->then_stmt, s->name, row->fields.items[0].name, qmuts, &qmut_count, 8);
+        collect_qrow_edits_stmt(g, s->then_stmt, s, row->fields.items[0].name, qmuts, &qmut_count, 8);
         int kept = 0;
         for (int mi = 0; mi < qmut_count; mi++) {
-            if (stmt_writes_component_outside_qrow(s->then_stmt, qmuts[mi].comp, s->name, row->fields.items[0].name)) continue;
+            if (stmt_writes_component_outside_qrow(g, s->then_stmt, qmuts[mi].comp, s, row->fields.items[0].name)) continue;
             qmuts[mi].id = made_up(g, "qm");
-            qmuts[mi].unconditional = qmut_unconditional_in(s->then_stmt, s->name, row->fields.items[0].name, qmuts[mi].comp);
+            qmuts[mi].cols_cached = true;
+            qmuts[mi].unconditional = qmut_unconditional_in(s->then_stmt, s, row->fields.items[0].name, qmuts[mi].comp);
             qmuts[mi].hoisted = false;
-            qmuts[mi].blocks = rows_in_blocks(&qmuts[mi], s->then_stmt);
+            qmuts[mi].blocks = rows_in_blocks(g, &qmuts[mi], s->then_stmt, s, row->fields.items[0].name);
             qmuts[kept++] = qmuts[mi];
         }
         qmut_count = kept;
+        const int edit_count = qmut_count;
+        collect_qrow_gets_stmt(g, s->then_stmt, s, row->fields.items[0].name, qmuts, &qmut_count, 8);
+        for (int mi = edit_count; mi < qmut_count; mi++) {
+            qmuts[mi].id = made_up(g, "qm");
+            qmuts[mi].cols_cached = !stmt_writes_component(s->then_stmt, qmuts[mi].comp);
+            if (!qmuts[mi].cols_cached) qmuts[mi].read_mask = 0;
+        }
+        // Kinds of object that have what is read and kinds that don't are loops of their own then. Where that writes the
+        // loop many times over, as for a tag's hundred kinds, what is only read is looked up
+        if (qmut_count > edit_count && !row_gets_fit(g, selection, qmuts, edit_count, qmut_count)) qmut_count = edit_count;
     }
     line(g, o, "{");
     g->indent++;
@@ -24515,27 +25725,46 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
                 vec_push(g->targets, loop);
                 if (causes) gen_row_cause(g, cause_code, name, field_cname(&row->fields.items[0]));
                 const size_t step_at = o->len;
-                const str saved_qvar = g->qrow_var, saved_qent = g->qrow_entity;
-                const int saved_qarch = g->qrow_arch, saved_qmc = g->qrow_mut_count;
+                const stmt *const saved_qloop = g->qrow_loop;
+                const str saved_qent = g->qrow_entity;
+                const int saved_qarch = g->qrow_arch, saved_qmc = g->qrow_mut_count, saved_qtargets = g->qrow_targets;
+                const unsigned saved_qbl = g->qrow_blocks_live, saved_qbd = g->qrow_blocks_done;
+                uint64_t saved_qknown[8];
+                memcpy(saved_qknown, g->qrow_known, sizeof saved_qknown);
                 const qmut_entry *saved_qm = g->qrow_muts;
                 const loop_layouts *saved_ql = g->qrow_layouts;
+                g->qrow_blocks_live = 0;
+                g->qrow_blocks_done = 0;
+                memset(g->qrow_known, 0, sizeof g->qrow_known);
                 if (qrow_direct && qmut_count > 0) {
-                    g->qrow_var = s->name;
+                    g->qrow_loop = s;
                     g->qrow_entity = row->fields.items[0].name;
                     g->qrow_arch = a;
                     g->qrow_layouts = &layouts;
                     g->qrow_muts = qmuts;
                     g->qrow_mut_count = qmut_count;
+                    g->qrow_targets = g->targets.count;
+                    for (int mi = 0; mi < qmut_count; mi++) {
+                        if (qmuts[mi].hoisted && qmuts[mi].blocks) g->qrow_blocks_live |= 1u << mi;
+                        if (qmuts[mi].has_edit && qmuts[mi].has_get && !(qmuts[mi].hoisted && qmuts[mi].blocks)
+                            && arch_stores(g, a, qmuts[mi].comp->index)) {
+                            line(g, o, "%s purr_qedit_%s; (void)purr_qedit_%s;", type_cname(qmuts[mi].comp), qmuts[mi].id, qmuts[mi].id);
+                        }
+                    }
                 } else {
                     g->qrow_arch = -1;
                 }
                 gen_body_stmt(g, s->then_stmt);
-                g->qrow_var = saved_qvar;
+                g->qrow_loop = saved_qloop;
                 g->qrow_entity = saved_qent;
                 g->qrow_arch = saved_qarch;
                 g->qrow_muts = saved_qm;
                 g->qrow_layouts = saved_ql;
                 g->qrow_mut_count = saved_qmc;
+                g->qrow_targets = saved_qtargets;
+                g->qrow_blocks_live = saved_qbl;
+                g->qrow_blocks_done = saved_qbd;
+                memcpy(g->qrow_known, saved_qknown, sizeof g->qrow_known);
                 if (s->rows_own) g->held_loops.count--;
                 causal_held(g, s, step_at);
                 const gen_target done = g->targets.items[--g->targets.count];
@@ -24904,6 +26133,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         line(g, o, "purr_above_row purr_above_here;");
         line(g, o, "purr_above_here.known = false;");
         line(g, o, "purr_above_here.run = purr_run;");
+        line(g, o, "purr_above_here.turns = %s;", sys->row_turns ? "true" : "false");
         line(g, o, "purr_above_row *const purr_above = &purr_above_here;");
         line(g, o, "(void)purr_above;");
     } else if (system_row_run(sys)) line(g, o, "(void)purr_run;");
@@ -25946,7 +27176,11 @@ static void gen_system_args(gen *g, const decl *sys, const int a)
             break;
         case TY_SINGLETON:
             if (g->blending == sys && view_copies(p)) sb_printf(o, ", &purr_v%d", i);
-            else sb_printf(o, ", &%s->%s", p->type.decl->is_local ? "purr_l" : p->verified ? "purr_verified" : "purr_w",
+            else if (p->fields_alone) { // A local event's handler reads nothing of the match's (check_param_side)
+                sb_printf(o, ", &(%s){0}", type_cname(p->type.decl));
+                if (has_fields_ptr(p)) sb_printf(o, ", &purr_l->%s", type_cname(local_part_of(p->type)));
+                break;
+            } else sb_printf(o, ", &%s->%s", p->type.decl->is_local ? "purr_l" : p->verified ? "purr_verified" : "purr_w",
                            singleton_place(g, sys, p));
             // Its local fields: a local singleton of their own
             if (g->blending == sys && has_fields_ptr(p)) sb_printf(o, ", &purr_l->%s", type_cname(local_part_of(p->type)));
@@ -27104,6 +28338,7 @@ static void gen_routine(gen *g, const decl *m)
         line(g, o, "(void)purr_stores;");
     }
     if (m->preparation_cpu) gen_worker_checkpoint(g);
+    gen_coming_back(g, m);
     // Its list parameters, each in a struct of its own for debuggers (typed_list_param)
     for (int i = 0; i < m->params.count; i++) {
         const param *p = &m->params.items[i];
@@ -27309,6 +28544,12 @@ static void gen_task_resume(gen *g, task_info *ti, const bool local)
         line(g, o, "(void)purr_dice;");
     }
     gen_grid_caches(g); // Before the jump, so a task that goes on has them too
+    if (g->opts->dev) {
+        line(g, o, "uint32_t purr_left = purr_endless_rounds();"); // Its loops' rounds until it waits (watch_rounds)
+        line(g, o, "uint64_t purr_since = 0;");
+        line(g, o, "(void)purr_left; (void)purr_since;");
+        gen_coming_back(g, fn);
+    }
     line(g, o, "goto purr_dispatch;");
     line(g, o, "purr_start:;");
     gen_run(g, fn->body->stmts.items, fn->body->stmts.count);
@@ -27319,7 +28560,7 @@ static void gen_task_resume(gen *g, task_info *ti, const bool local)
     }
     line(g, o, "return PURR_TASK_DONE;");
     line(g, o, "purr_dispatch:");
-    line(g, o, "switch (purr_f->purr_state) {");
+    line(g, o, task.ends_after ? "switch (purr_f->purr_state < 0 ? -purr_f->purr_state : purr_f->purr_state) {" : "switch (purr_f->purr_state) {");
     line(g, o, "case 0: goto purr_start;");
     for (int k = 1; k <= task.points; k++) line(g, o, "case %d: goto purr_resume%d;", k, k);
     line(g, o, "default: return PURR_TASK_DONE; // Nowhere it stops: no code of this build");
@@ -27655,8 +28896,8 @@ static void gen_task_pass(gen *g, const bool local)
             sb_put(o, "        const bool purr_alive = purr_entity_is_null(purr_owner) || purr_entity_alive(&purr_w->entities, purr_owner);\n");
         }
         if (ti->fn->handles_tasks)
-            sb_printf(o, "        const bool purr_cancelled = purr_t->frame.purr_handle_id && purr_task_%s_status(%s, purr_t->frame.purr_handle_id, purr_t->frame.purr_handle_slot) == 3;\n",
-                      local ? "local" : "match", w);
+            sb_printf(o, "        const bool purr_cancelled = purr_t->frame.purr_handle_id && %spurr_task_%s_status(%s, purr_t->frame.purr_handle_id, purr_t->frame.purr_handle_slot) == 3;\n",
+                      task_ends_where_it_waits(g, ti, "purr_t->frame"), local ? "local" : "match", w);
         else sb_put(o, "        const bool purr_cancelled = false;\n");
         sb_put(o, "        if (!purr_alive || purr_cancelled) { // It ends with its owner or cancellation\n");
         sb_printf(o, "            purr_task_%s *purr_gone = purr_table_cell(&%s->purr_tasks_%s, &purr_columns_tasks_%s, purr_i, 0);\n", id, w, id, id);
@@ -27734,24 +28975,24 @@ static void gen_task_pass(gen *g, const bool local)
 
         // A step of a task whose frame holds handles can let one go (task_trace_codegen.inc)
         if (!local && holds_match_task(g, (type){TY_STRUCT, ti->frame})) sb_put(o, "            purr_task_touch();\n");
-        gen_task_running_enter(g, ti->fn, local, "purr_f", "            ");
+        gen_task_running_enter(g, ti, local, "purr_f", "            ");
         if (local) {
             g->indent = 3;
             gen_store_runs(g, o, ti->fn);
             g->indent = 0;
         }
         if (ti->fn->handles_tasks)
-            sb_printf(o, "            int32_t purr_r = purr_f.purr_handle_id && purr_task_%s_status(%s, purr_f.purr_handle_id, purr_f.purr_handle_slot) == 3 ? PURR_TASK_GONE :\n"
+            sb_printf(o, "            int32_t purr_r = purr_f.purr_handle_id && %spurr_task_%s_status(%s, purr_f.purr_handle_id, purr_f.purr_handle_slot) == 3 ? PURR_TASK_GONE :\n"
                          "                %s(%s, &purr_f, purr_task_v.owner, purr_task_v.owner_local != 0, purr_task_v.scene%s);\n",
-                      local ? "local" : "match", w, task_resume_name(ti->fn, local), local ? "purr_w, purr_l" : "purr_w",
+                      task_ends_where_it_waits(g, ti, "purr_f"), local ? "local" : "match", w, task_resume_name(ti->fn, local), local ? "purr_w, purr_l" : "purr_w",
                       task_takes_bindings(ti->fn) && !local ? ", NULL" : "");
         else sb_printf(o, "            int32_t purr_r = %s(%s, &purr_f, purr_task_v.owner, purr_task_v.owner_local != 0, purr_task_v.scene%s);\n",
                        task_resume_name(ti->fn, local), local ? "purr_w, purr_l" : "purr_w",
                        task_takes_bindings(ti->fn) && !local ? ", NULL" : "");
         gen_task_running_leave(g, "            ");
         if (ti->fn->handles_tasks) {
-            sb_printf(o, "            if (purr_f.purr_handle_id && purr_task_%s_status(%s, purr_f.purr_handle_id, purr_f.purr_handle_slot) == 3) purr_r = PURR_TASK_GONE;\n",
-                      local ? "local" : "match", w);
+            sb_printf(o, "            if (purr_f.purr_handle_id && %spurr_task_%s_status(%s, purr_f.purr_handle_id, purr_f.purr_handle_slot) == 3) purr_r = PURR_TASK_GONE;\n",
+                      task_ends_where_it_waits(g, ti, "purr_f"), local ? "local" : "match", w);
             sb_printf(o, "            if (purr_r < 0) purr_task_%s_complete_%s(%s, &purr_f, purr_r%s);\n", local ? "local" : "match", id, w,
                       handles_by_start(g, local) ? ", purr_task_v.owner" : "");
         }
@@ -27938,15 +29179,15 @@ static void gen_tasks(gen *g)
             sb_printf(o, "    if (%s->purr_task_order == UINT32_MAX) purr_out_of_memory();\n"
                          "    const uint32_t purr_order = %s->purr_task_order++;\n", w, w);
             if (g->wait_values && !local) sb_put(o, "    purr_f->purr_born = (int64_t)purr_w->purr_identity_clock;\n");
-            gen_task_running_enter(g, ti->fn, local, "(*purr_f)", "    ");
-            if (!local) gen_task_going_enter(g, i, "purr_this", "PURR_WAIT_NONE", "    ");
+            gen_task_running_enter(g, ti, local, "(*purr_f)", "    ");
+            if (!local) gen_task_going_enter(g, i, "purr_this", "PURR_WAIT_NONE", "(*purr_f)", "    ");
             sb_printf(o, "    int32_t purr_r = %s(%s, purr_f, purr_this, purr_this_local, purr_scene%s);\n",
                       task_resume_name(ti->fn, local), local ? "purr_w, purr_l" : "purr_w", from ? ", purr_from" : "");
             gen_task_running_leave(g, "    ");
-            if (!local) gen_task_going_leave(g, "    ");
+            if (!local) gen_task_going_leave(g, ti, "(*purr_f)", "    ");
             if (ti->fn->handles_tasks) {
-                sb_printf(o, "    if (purr_f->purr_handle_id && purr_task_%s_status(%s, purr_f->purr_handle_id, purr_f->purr_handle_slot) == 3) purr_r = PURR_TASK_GONE;\n",
-                          local ? "local" : "match", w);
+                sb_printf(o, "    if (purr_f->purr_handle_id && %spurr_task_%s_status(%s, purr_f->purr_handle_id, purr_f->purr_handle_slot) == 3) purr_r = PURR_TASK_GONE;\n",
+                          task_ends_where_it_waits(g, ti, "(*purr_f)"), local ? "local" : "match", w);
                 sb_printf(o, "    if (purr_r < 0) purr_task_%s_complete_%s(%s, purr_f, purr_r%s);\n", local ? "local" : "match", id, w,
                           handles_by_start(g, local) ? ", purr_this" : "");
             }
@@ -28100,7 +29341,7 @@ static bool inline_candidate_eligible(const gen *g, const decl *m)
         || m->is_cached || m->borrows_queries || m->takes_action || m->is_mut_method
         || m->is_interpolate || m->puts_off || m->roots || m->uses_this || m->row_above
         || m->view_context || m->rolls || m->reads_seed || m->reads_tweaks
-        || m->preparation_cpu || m->task_cpu || takes_world(m) || takes_local(m)
+        || m->preparation_cpu || takes_world(m) || takes_local(m)
         || takes_world_bindings(m) || takes_scene(g->prog, m) || takes_task(m)
         || task_either(m) || takes_cause(m))
         return false;
@@ -28940,7 +30181,7 @@ static bool needs_repair(const decl *d)
         if (has_floats(f->type) || has_enums(f->type)) return true;
         for (int k = 0; k < f->attributes.count; k++) { // [Absolute] says how the field is guessed, and bounds nothing...
             const str mark = f->attributes.items[k].name;
-            if (!str_eq_c(mark, "Absolute") && !str_eq_c(mark, "Accumulate")) return true; // ...as [Accumulate] says how it's sent
+            if (!str_eq_c(mark, "Absolute") && !str_eq_c(mark, "Accumulate") && !str_eq_c(mark, "Number")) return true; // ...as [Accumulate] says how it's sent
         }
         if (f->type.kind == TY_RECORD) return true; // The devices
         type inner = f->type;
@@ -29096,6 +30337,92 @@ static void gen_movement(gen *g)
               "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
               "        if (!(w->purr_inputs_given[i >> 6] >> (i & 63u) & 1u)) purr_input_spend(&w->inputs[i]);\n    }\n"
               "    memset(w->purr_inputs_given, 0, sizeof w->purr_inputs_given);\n}\n\n");
+}
+
+// Whether an input's field can be pressed, or hold what can: not where it says what is ([Absolute]), nor where it adds up,
+// which a late one is owed as (movements_of)
+static bool field_presses(const field *f)
+{
+    return !f->hidden && !f->last_of && !field_absolute(f) && !field_accumulates(f);
+}
+
+// How many bools a value of `t` in an input holds: its buttons. Inside a T? there are none, as it may have no value when
+// one is pressed again, nor in Purr's own structs
+static int type_presses(const type t)
+{
+    if (t.kind == TY_BOOL) return 1;
+    if (t.kind == TY_ARRAY) return t.decl->array_length * type_presses(t.decl->fields.items[0].type);
+    if (t.kind != TY_STRUCT || t.decl->builtin || t.decl->optional_of) return 0;
+    int n = 0;
+    for (int i = 0; i < t.decl->fields.count; i++) n += type_presses(t.decl->fields.items[i].type);
+    return n;
+}
+
+static int input_presses(const program *prog)
+{
+    int n = 0;
+    const sent_fields sent = sent_fields_of(prog);
+    for (int i = 0; i < sent.count; i++) {
+        if (field_presses(sent.items[i].f)) n += type_presses(sent.items[i].f->type);
+    }
+    for (int i = 0; prog->input && prog->match_devices && i < prog->device_leaves.count; i++) {
+        if ((prog->device_uses[i / 64] & ((uint64_t)1 << (i % 64))) && prog->device_leaves.items[i].field->type.kind == TY_RECORD) n++;
+    }
+    return n;
+}
+
+// The lines that read the buttons at `at` of an input (C, a value of `t`) into bits, or turn them over: the first of them
+// is number `first`, and, in an array, as many more as `more` comes to (C, empty for none)
+static void gen_pressed(sb *o, const bool turn, const type t, const char *at, const int first, const char *more, const char *indent, const int depth)
+{
+    if (t.kind == TY_BOOL && !*more) {
+        if (turn) sb_printf(o, "%sin->%s = in->%s != (bool)(turned[%d] >> %d & 1u);\n", indent, at, at, first / 64, first % 64);
+        else sb_printf(o, "%sdown[%d] |= (uint64_t)in->%s << %d;\n", indent, first / 64, at, first % 64);
+    } else if (t.kind == TY_BOOL) {
+        if (turn) sb_printf(o, "%sin->%s = in->%s != (bool)(turned[(%du%s) >> 6] >> ((%du%s) & 63u) & 1u);\n", indent, at, at, first, more, first, more);
+        else sb_printf(o, "%sdown[(%du%s) >> 6] |= (uint64_t)in->%s << ((%du%s) & 63u);\n", indent, first, more, at, first, more);
+    } else if (t.kind == TY_ARRAY && type_presses(t)) {
+        const type item = t.decl->fields.items[0].type;
+        sb inner = {0}, all = {0}, deeper = {0};
+        sb_printf(&inner, "%s.at[purr_b%d]", at, depth);
+        sb_printf(&all, "%s + %du * (uint32_t)purr_b%d", more, type_presses(item), depth);
+        sb_printf(&deeper, "%s    ", indent);
+        sb_printf(o, "%sfor (int32_t purr_b%d = 0; purr_b%d < %d; purr_b%d++) {\n", indent, depth, depth, t.decl->array_length, depth);
+        gen_pressed(o, turn, item, inner.data, first, all.data, deeper.data, depth + 1);
+        sb_printf(o, "%s}\n", indent);
+    } else if (t.kind == TY_STRUCT && type_presses(t)) {
+        int next = first;
+        for (int i = 0; i < t.decl->fields.count; i++) {
+            const field *f = &t.decl->fields.items[i];
+            sb inner = {0};
+            sb_printf(&inner, "%s.%s", at, field_cname(f));
+            gen_pressed(o, turn, f->type, inner.data, next, more, indent, depth);
+            next += type_presses(f->type);
+        }
+    }
+}
+
+// purr_game.pressed, or with `turn` its press
+static void gen_input_pressed(sb *o, const program *prog, const bool turn)
+{
+    const char *name = type_cname(prog->input);
+    if (turn) sb_printf(o, "static void purr_game_press(void *input, const uint64_t *turned)\n{\n    %s *in = input;\n", name);
+    else sb_printf(o, "static void purr_game_pressed(const void *input, uint64_t *down)\n{\n    const %s *in = input;\n", name);
+    int next = 0;
+    const sent_fields sent = sent_fields_of(prog);
+    for (int i = 0; i < sent.count; i++) {
+        if (!field_presses(sent.items[i].f)) continue;
+        gen_pressed(o, turn, sent.items[i].f->type, sent.items[i].at, next, "", "    ", 0);
+        next += type_presses(sent.items[i].f->type);
+    }
+    for (int i = 0; prog->match_devices && i < prog->device_leaves.count; i++) {
+        const device_leaf *leaf = &prog->device_leaves.items[i];
+        if (!(prog->device_uses[i / 64] & ((uint64_t)1 << (i % 64))) || leaf->field->type.kind != TY_RECORD) continue;
+        sb at = {0};
+        sb_printf(&at, "purr_dev.%s.pressed", leaf->path);
+        gen_pressed(o, turn, (type){.kind = TY_BOOL}, at.data, next++, "", "    ", 0);
+    }
+    sb_put(o, "}\n\n");
 }
 
 // Whether a guess of this input has anything to let go of: a field that isn't
@@ -29978,8 +31305,9 @@ static bool rows_spread(const gen *g, const decl *sys, const int a, const bool a
     for (int k = 0; k <= c; k++) {
         if (!rows_take(g, sys, a, k)) continue;
         // A build for a debugger copies each row whole, so a parameter a lane names nothing its loop could use
-        // apart: a wide component's lanes come as its arrays there, where each call of the rows function and
-        // each of its variants spelled out a parameter for every lane (seconds of a big game's plumbing's compile)
+        // apart: a wide component's lanes come as its arrays there, and in an engine's dev build too, where each call
+        // of the rows function and each of its variants spelled out a parameter for every lane (seconds of a big
+        // game's plumbing's compile)
         if (g->opts->split_plumbing && lanes_looped(comp_lanes(g->prog->components.items[k]))) {
             if (k == c) return false;
             continue;
@@ -30191,6 +31519,7 @@ static void sat_pres_expr(char *buf, const size_t size, const gen *g, const sys_
 }
 
 #include "rows_cache_codegen.inc"
+#include "rest_codegen.inc"
 
 typedef enum rows_selection { ROWS_FILTERED, ROWS_SELECTED, ROWS_MASKED, ROWS_CACHED } rows_selection;
 
@@ -30303,6 +31632,8 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
     gen_rows_columns(g, sys, a, apart, ROWS_PLACES, selection == ROWS_CACHED);
     // What these rows keep of what is above them from one to the next (purr_above_run; check.c, settle_position_walks)
     if (g->row_run) sb_printf(o, "    purr_above_run purr_run_here;\n    purr_above_run_start(&purr_run_here, %s);\n", sys->row_keeps ? "true" : "false");
+    const bool ran = !live && (system_rests(g, sys) & REST_QUIET); // It says whether any row got past the tests
+    if (ran) sb_put(o, "    bool purr_ran = false;\n");
     const int ix_n = !live && sys->per_entity ? system_ix_caches(g, sys) : 0;
     g->row_ix = ix_n > 0;
     if (ix_n > 0) sb_put(o, "    (void)purr_xq_c;\n");
@@ -30393,6 +31724,7 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
             sb_printf(o, "%spurr_live[(purr_live_base + purr_i) >> 6] |= UINT64_C(1) << ((purr_live_base + purr_i) & 63u);\n"
                          "%spurr_any = true;\n", inner.data, inner.data);
         } else {
+        if (ran) sb_printf(o, "%spurr_ran = true;\n", inner.data);
         gen_row_copies_rest(g, sys, inner.data);
         // Its entity's run, whose heap what the row makes goes in (system_heap_runs_scattered)
         if (g->row_runs) sb_printf(o, "%s(void)purr_heap_run_enter(purr_entity_run(purr_ent[purr_i]));\n", inner.data);
@@ -30419,7 +31751,7 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
                   "        }\n        purr_base = purr_end;\n",
                   rows_queue_sorted(g, sys) ? "            purr_row_ran(purr_xo, purr_ent[purr_i]);\n" : "");
     }
-    sb_put(o, live ? "    }\n    return purr_any;\n}\n\n" : "    }\n}\n\n");
+    sb_put(o, live ? "    }\n    return purr_any;\n}\n\n" : ran ? "    }\n    return purr_ran;\n}\n\n" : "    }\n}\n\n");
     g->lanes_in = false;
     g->row_run = false;
     g->row_ix = false;
@@ -30470,7 +31802,7 @@ static bool system_guard_singleton_only(const gen *g, const decl *sys)
 // a `mut` singleton may change once a row passes, so per-row guards stay intact when the entry check passes.
 static bool system_pre_skip_singleton(const gen *g, const decl *sys)
 {
-    if (g->opts->split_plumbing || sys->is_view || sys->is_handler || sys->is_local || sys->entity_local
+    if (for_debugger(g->opts) || sys->is_view || sys->is_handler || sys->is_local || sys->entity_local
         || !sys->body || sys->extern_system || sys->starts_tasks || sys->is_async || sys->is_virtual
         || sys->is_override || sys->replaced_by || sys->preparation_cpu || sys->preparation_owner
         || sharded(g) || batch_event(sys) || batch_destroy(sys)) return false;
@@ -30783,7 +32115,10 @@ static bool rows_live(const gen *g, const decl *sys, const int a)
     }
     for (int i = 0; i < sys->params.count; i++) {
         const param *p = &sys->params.items[i];
-        if (p->type.kind == TY_COMPONENT && (world_sets_component(sys, p->type.decl) || joined(sys, p))) return false;
+        // (Its tests read none of one it takes only `with`, and a Set gives no entity one, nor takes it: whether a row is
+        // the system's stays as it is)
+        const bool copied = p->mode == PARAM_READ || p->mode == PARAM_MUT;
+        if (p->type.kind == TY_COMPONENT && ((copied && world_sets_component(sys, p->type.decl)) || joined(sys, p))) return false;
         if (p->type.kind != TY_QUERY) continue;
         for (int k = 0; k < p->query.count; k++) {
             if (p->query.items[k].mode == PARAM_MUT) return false;
@@ -30840,7 +32175,7 @@ static int live_keys_count(const gen *g)
 // the other build has is asked before the debugger's schedule is worked out (codegen, program.live_keys_plain).
 static bool world_has_live_keys(const gen *g)
 {
-    return g->opts->split_plumbing ? g->prog->live_keys_plain : live_keys_count(g) > 0;
+    return for_debugger(g->opts) ? g->prog->live_keys_plain : live_keys_count(g) > 0;
 }
 
 // purr_live_<System>_<a>: a rows function that runs nothing. For the rows from purr_from to purr_to that the
@@ -30884,7 +32219,7 @@ static int gen_rows(gen *g, const decl *sys, const int a, const char *call, cons
               !changes ? "which it changes no component of"
               : apart ? "each lane it changes read in one place and written in another" : "each lane it changes read and written in one place",
               rows_alone(sys) ? "" : ": its code reaches components beside the loop, so nothing says the lanes are apart");
-    sb_printf(o, "PURR_ROWS void purr_rows_%s_%d", decl_cname(sys), made->count - 1);
+    sb_printf(o, "PURR_ROWS %s purr_rows_%s_%d", system_rests(g, sys) & REST_QUIET ? "bool" : "void", decl_cname(sys), made->count - 1);
     sb_put(o, text.data);
     return made->count - 1;
 }
@@ -30994,7 +32329,8 @@ static void gen_unwritten_lanes(gen *g, const decl *sys, const int a, const int 
 // A call to a system's rows function number `rows` for archetype `a`.
 static void gen_rows_call(gen *g, const decl *sys, const int a, const int rows, const bool apart)
 {
-    sb_printf(&g->c, "purr_rows_%s_%d(purr_w%s, purr_from, purr_to", decl_cname(sys), rows, g->prog->uses_text ? ", purr_mark" : "");
+    sb_printf(&g->c, "%spurr_rows_%s_%d(purr_w%s, purr_from, purr_to", system_rests(g, sys) & REST_QUIET ? "purr_ran |= " : "",
+              decl_cname(sys), rows, g->prog->uses_text ? ", purr_mark" : "");
     gen_rows_columns(g, sys, a, apart, ROWS_ARGS, false);
     sb_put(&g->c, ");\n");
 }
@@ -31016,8 +32352,8 @@ typedef struct rows_set {
 static void gen_rows_in_place(gen *g, const decl *sys, const int a, const rows_set rows, const char *pad)
 {
     if (rows.place_cached >= 0) {
-        sb_printf(&g->c, "if (purr_cache_rare) purr_rows_%s_%d(purr_w%s, purr_selected_from, purr_selected_to",
-                  decl_cname(sys), rows.place_cached, g->prog->uses_text ? ", purr_mark" : "");
+        sb_printf(&g->c, "if (purr_cache_rare) %spurr_rows_%s_%d(purr_w%s, purr_selected_from, purr_selected_to",
+                  system_rests(g, sys) & REST_QUIET ? "purr_ran |= " : "", decl_cname(sys), rows.place_cached, g->prog->uses_text ? ", purr_mark" : "");
         gen_rows_columns(g, sys, a, false, ROWS_ARGS, true);
         sb_printf(&g->c, ");\n%selse ", pad);
     }
@@ -31045,13 +32381,15 @@ static void gen_runs_begin(gen *g, const decl *sys, const int a, const char *pad
     sb *o = &g->c;
     sb_printf(in, "%s    ", pad);
     sb_printf(o, "%sfor (uint32_t purr_at = purr_from, purr_stop; purr_at < purr_to; purr_at = purr_stop) {\n", pad);
-    sb_printf(o, "%spurr_stop = purr_whole ? purr_to : purr_table_run(purr_ent, &purr_at, purr_to);\n", in->data);
+    const bool some = system_rests(g, sys) & REST_STILL; // Of a chunk where only some rows are at rest, the others (gen_rest_before)
+    sb_printf(o, "%spurr_stop = %spurr_whole ? purr_to : purr_table_run(purr_ent, &purr_at, purr_to);\n", in->data,
+              some ? "purr_some ? purr_rest_rows_run(purr_some, &purr_at, purr_to) : " : "");
     sb_printf(o, "%sif (purr_at == purr_stop) break;\n", in->data);
     sb_printf(o, "%sconst uint32_t purr_run_from = purr_at, purr_run_to = purr_stop;\n", in->data);
     sb_printf(o, "%sconst uint32_t purr_from = purr_run_from, purr_to = purr_run_to;\n", in->data);
     if (rows_filtered(g, sys, a)) {
-        sb_printf(o, "%sif (!purr_whole) {\n%s    purr_pass = 0u;\n%s    for (uint32_t purr_i = purr_from; purr_i < purr_to; purr_i++) purr_pass += ",
-                  in->data, in->data, in->data);
+        sb_printf(o, "%sif (!purr_whole%s) {\n%s    purr_pass = 0u;\n%s    for (uint32_t purr_i = purr_from; purr_i < purr_to; purr_i++) purr_pass += ",
+                  in->data, some ? " || purr_some" : "", in->data, in->data);
         gen_rows_pass(g, sys, a, "purr_i", "purr_scenes");
         sb_printf(o, ";\n%s}\n", in->data);
     }
@@ -31177,6 +32515,8 @@ static void gen_system_chunk(gen *g, const decl *sys, const int a, const rows_se
         gen_rows_count(g, sys, a, pad, sat);
         sb_printf(o, "%sif (!purr_pass%s) %s;\n", pad, pieced && part ? " && purr_pieces <= 1u" : "", skip);
     }
+    const unsigned rests = system_rests(g, sys);
+    gen_rest_before(g, sys, a, pad, pieced, skip, sat);
     // The lanes it reads, and those it changes in place
     for (int c = 0; c < prog->components.count; c++) {
         if (!rows_take(g, sys, a, c)) continue;
@@ -31248,6 +32588,7 @@ static void gen_system_chunk(gen *g, const decl *sys, const int a, const rows_se
             else sb_printf(o, "%spurr_kept_%d = purr_c;\n", pad, a);
         }
         gen_chunk_runs(g, sys, a, rows, pad, false, sat);
+        gen_rest_after(g, sys, a, pad, sat);
         return;
     }
     // The lanes it changes: where the table says each is read and written. A
@@ -31302,11 +32643,14 @@ static void gen_system_chunk(gen *g, const decl *sys, const int a, const rows_se
         if (pieced) sb_printf(o, "%sbool purr_apart = false;\n%s(void)purr_apart;\n%sif (__builtin_expect(purr_pieces <= 1u, 1)) {\n", pad, pad, pad);
         else sb_printf(o, "%sconst bool purr_apart = false;\n%s(void)purr_apart;\n", pad, pad);
     } else {
-        if (pieced) sb_printf(o, "%sbool purr_apart = false;\n%sif (__builtin_expect(purr_pieces <= 1u, 1)) {\n%s    purr_apart = purr_whole && (", pad, pad, pad);
-        else sb_printf(o, generating_canonical_range ? "%sconst bool purr_apart = purr_whole && purr_from == 0u && purr_to == purr_n && (" : "%sconst bool purr_apart = purr_whole && (", pad);
+        // (Rows left out of the run aren't written, so the others aren't apart: gen_rest_copies)
+        const char *all = rests & REST_STILL ? "!purr_some && " : "";
+        if (pieced) sb_printf(o, "%sbool purr_apart = false;\n%sif (__builtin_expect(purr_pieces <= 1u, 1)) {\n%s    purr_apart = %spurr_whole && (", pad, pad, pad, all);
+        else sb_printf(o, generating_canonical_range ? "%sconst bool purr_apart = purr_whole && purr_from == 0u && purr_to == purr_n && (" : "%sconst bool purr_apart = %spurr_whole && (", pad, all);
         gen_rows_shared(g, sys, a, sat);
         sb_put(o, ");\n");
     }
+    if (rests) gen_rest_copies(g, sys, in.data);
     for (int c = 0; c < prog->components.count; c++) {
         if (!arch_stores(g, a, c) || !changes_component(sys, c, false)) continue;
         const decl *d = prog->components.items[c];
@@ -31316,6 +32660,10 @@ static void gen_system_chunk(gen *g, const decl *sys, const int a, const rows_se
         for (int r = 0; r < n; r++) {
             char ce[64];
             sat_col_expr(ce, sizeof ce, g, sat, a, c, runs[r].first);
+            if (rests) {
+                sb_printf(o, "%sif (purr_copies) purr_rest_lanes_begin(purr_t, %s, purr_c, %s, %d, &purr_was_%s[%d], &purr_own_%s[%d]);\n%selse\n",
+                          in.data, columns, ce, runs[r].count, type_cname(d), runs[r].first, type_cname(d), runs[r].first, in.data);
+            }
             sb_printf(o, "%spurr_table_lanes_begin(purr_t, %s, purr_c, %s, %d, purr_apart, &purr_was_%s[%d], &purr_own_%s[%d]);\n", in.data,
                       columns, ce, runs[r].count, type_cname(d), runs[r].first, type_cname(d),
                       runs[r].first);
@@ -31358,6 +32706,7 @@ static void gen_system_chunk(gen *g, const decl *sys, const int a, const rows_se
         }
     }
     if (pieced) sb_printf(o, "%s}\n", pad);
+    gen_rest_after(g, sys, a, pad, sat);
 }
 
 // Whether a system that splits its entities changes any of their components:
@@ -31981,6 +33330,14 @@ static void gen_query_fill(gen *g, const decl *sys, const int qi)
 // the table purr_t (archetype `a`), or with `a` < 0, its one call a tick, with
 // no rows: a run (purr/rows.h), then the singletons it takes, each by address.
 // What C asks to write of a page a snapshot shares is settled when the run ends.
+static void gen_extern_singletons(gen *g, const decl *sys)
+{
+    for (int i = 0; i < sys->params.count; i++) {
+        const param *p = &sys->params.items[i];
+        if (p->type.kind == TY_SINGLETON) sb_printf(&g->c, ", &purr_w->%s", type_cname(p->type.decl));
+    }
+}
+
 static void gen_extern_rows_call(gen *g, const decl *sys, const int a, const char *pad, const int components, const int held,
                                  const bool shared)
 {
@@ -32006,11 +33363,24 @@ static void gen_extern_rows_call(gen *g, const decl *sys, const int a, const cha
         sb_printf(o, "%spurr_r.completion = &purr_w->purr_completions[%d];\n", pad, slot);
     }
     sb_printf(o, "%s%s(&purr_r", pad, sys->c_name);
-    for (int i = 0; i < sys->params.count; i++) {
-        const param *p = &sys->params.items[i];
-        if (p->type.kind == TY_SINGLETON) sb_printf(o, ", &purr_w->%s", type_cname(p->type.decl));
-    }
+    gen_extern_singletons(g, sys);
     sb_printf(o, ");\n%spurr_rows_end(&purr_r);\n", pad);
+}
+
+// Whether row purr_scan of a chunk is the system's, as C, after gen_rows_presence
+static void gen_extern_match(gen *g, const decl *sys, const int a, sb *match)
+{
+    for (int c = 0; c < g->prog->components.count; c++) {
+        if (!comp_sparse(g, c) || !arch_stores(g, a, c)) continue;
+        if (!mask_has(sys->need_mask, c) && !mask_has(sys->without_mask, c)) continue;
+        sb_printf(match, "%s(purr_pres_%s[purr_scan] %s 0)", match->len ? " && " : "",
+                  type_cname(g->prog->components.items[c]), mask_has(sys->need_mask, c) ? "!=" : "==");
+    }
+    if (scene_filtered(g, sys, a)) { // ...and in the scenes it takes
+        sb_printf(match, "%s(", match->len ? " && " : "");
+        scene_pass(g, sys, a, "purr_scenes[purr_scan]", match);
+        sb_put(match, ")");
+    }
 }
 
 // Visibility-addressable components have ordinary presence columns. C still
@@ -32025,17 +33395,7 @@ static void gen_extern_filtered_call(gen *g, const decl *sys, const int a, const
     sb *o = &g->c;
     gen_rows_presence(g, sys, a, pad, NULL);
     sb match = {0};
-    for (int c = 0; c < g->prog->components.count; c++) {
-        if (!comp_sparse(g, c) || !arch_stores(g, a, c)) continue;
-        if (!mask_has(sys->need_mask, c) && !mask_has(sys->without_mask, c)) continue;
-        sb_printf(&match, "%s(purr_pres_%s[purr_scan] %s 0)", match.len ? " && " : "",
-                  type_cname(g->prog->components.items[c]), mask_has(sys->need_mask, c) ? "!=" : "==");
-    }
-    if (scene_filtered(g, sys, a)) { // ...and in the scenes it takes
-        sb_printf(&match, "%s(", match.len ? " && " : "");
-        scene_pass(g, sys, a, "purr_scenes[purr_scan]", &match);
-        sb_put(&match, ")");
-    }
+    gen_extern_match(g, sys, a, &match);
     sb_printf(o, "%suint32_t purr_scan = purr_from;\n%swhile (purr_scan < purr_to) {\n", pad, pad);
     sb_printf(o, "%s    while (purr_scan < purr_to && !(%s)) purr_scan++;\n", pad, match.data);
     sb_printf(o, "%s    const uint32_t purr_run = purr_scan;\n", pad);
@@ -32511,6 +33871,62 @@ static void gen_extern_system_spans(gen *g, const decl *sys, const int component
     sb_put(o, "        default: break;\n        }\n    }\n");
 }
 
+// Whether each row of a chunk is the system's, where a sparse component or a scene filter leaves some out, for the
+// walk that asks a system by chunk (purr_rows_place.admits)
+static void gen_extern_admits(gen *g, const decl *sys, const int a)
+{
+    sb *o = &g->c;
+    sb_printf(o, "static void purr_admits_%s_%d(const void *purr_world_v, const uint32_t purr_c, const uint32_t purr_n, uint64_t *purr_bits)\n{\n"
+                 "    const purr_world *purr_w = purr_world_v;\n    const purr_table *purr_t = &purr_w->%s;\n",
+              decl_cname(sys), a, arch_name(g, a));
+    gen_rows_presence(g, sys, a, "    ", NULL);
+    sb match = {0};
+    gen_extern_match(g, sys, a, &match);
+    sb_printf(o, "    for (uint32_t purr_scan = 0; purr_scan < purr_n; purr_scan++) {\n"
+                 "        if (%s) purr_bits[purr_scan >> 6] |= UINT64_C(1) << (purr_scan & 63u);\n    }\n}\n", match.data);
+}
+
+// One that's asked by chunk ([ByChunk]; purr/rows.h, By chunk): the archetypes it runs on, and the walk that asks C
+// what it has to do for each of their chunks and hands it those rows in the entities' order.
+static void gen_extern_system_places(gen *g, const decl *sys, const int components)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const char *name = decl_cname(sys);
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (runs_on(g, sys, a) && rows_filtered(g, sys, a)) gen_extern_admits(g, sys, a);
+    }
+    bool any = false;
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (!runs_on(g, sys, a)) continue;
+        if (!any) sb_printf(o, "static const purr_rows_place purr_places_%s[] = {\n", name);
+        any = true;
+        sb_printf(o, "    {%du, (uint32_t)offsetof(purr_world, %s), %s, ", a, arch_name(g, a), arch_columns(g, a));
+        if (components) sb_printf(o, "purr_rows_%s_%d, ", name, a);
+        else sb_put(o, "NULL, ");
+        if (rows_filtered(g, sys, a)) sb_printf(o, "purr_admits_%s_%d},\n", name, a);
+        else sb_put(o, "NULL},\n");
+    }
+    if (any) sb_put(o, "};\n");
+}
+
+static void gen_extern_system_walk(gen *g, const decl *sys, const int components, const int held)
+{
+    sb *o = &g->c;
+    const char *name = decl_cname(sys);
+    int places = 0;
+    for (int a = 0; a < g->prog->archetypes.count; a++) places += runs_on(g, sys, a);
+    if (!places) return; // Nothing it runs on
+    if (held) sb_printf(o, "    purr_page *purr_held[%d];\n", held);
+    sb_printf(o, "    purr_rows purr_r;\n    purr_rows_walk purr_walk;\n"
+                 "    purr_rows_walk_begin(&purr_walk, purr_w, &purr_w->entities, purr_places_%s, %du, %du, %s, ",
+              name, places, components, held ? "purr_held" : "NULL");
+    gen_c_literal(o, diagnostic_name(g, tool_name(sys), "system", sys->index), false);
+    sb_printf(o, ");\n    while (purr_rows_walk_next(&purr_walk, &purr_r)) %s(&purr_r", sys->c_name);
+    gen_extern_singletons(g, sys);
+    sb_put(o, ");\n");
+}
+
 static void gen_extern_system_run(gen *g, const decl *sys)
 {
     const program *prog = g->prog;
@@ -32544,6 +33960,8 @@ static void gen_extern_system_run(gen *g, const decl *sys)
         sb_printf(o, "}; // %s\n", arch_label(g, a));
     }
 
+    if (sys->by_chunk) gen_extern_system_places(g, sys, components);
+
     sb_printf(o, "static uint32_t purr_tasks_%s(const void *purr_world_v, uint64_t *purr_work)\n{\n", name);
     sb_put(o, "    const purr_world *purr_w = purr_world_v;\n    (void)purr_w;\n    *purr_work = (uint64_t)(");
     int rows = 0;
@@ -32570,6 +33988,8 @@ static void gen_extern_system_run(gen *g, const decl *sys)
     }
     if (!sys->per_entity) {
         gen_extern_rows_call(g, sys, -1, "    ", 0, 0, false);
+    } else if (sys->by_chunk) {
+        gen_extern_system_walk(g, sys, components, held);
     } else {
         gen_extern_system_spans(g, sys, components, held);
     }
@@ -32583,7 +34003,7 @@ static void gen_extern_system_run(gen *g, const decl *sys)
 static bool rows_task_fastable(const gen *g, const decl *sys, const int a)
 {
     return system_splits(sys) && rows_cacheable(g, sys, a) && rows_part(g, sys, a)
-        && gen_rows_cache_prefetchable(g, sys, a);
+        && gen_rows_cache_prefetchable(g, sys, a) && !system_rests(g, sys);
 }
 
 static bool system_has_fast_task(const gen *g, const decl *sys)
@@ -32697,6 +34117,7 @@ static void gen_system_cached_task(gen *g, const decl *sys, const rows_set *rows
                  "    purr_world *purr_w = purr_world_v;\n", name);
     if (system_guard_singleton_only(g, sys)) sb_printf(o, "    if (purr_skip_%s(purr_w)) return;\n", name);
     if (on_step_side(g, sys)) sb_put(o, "    if (!purr_w->Time.stepping) return;\n");
+    gen_ix_caches_local(g, sys);
     sb_put(o, "    if (purr_pieces != 1u) goto purr_fallback;\n"
               "    uint32_t purr_chunk = purr_task;\n");
     if (sat) {
@@ -32962,6 +34383,10 @@ static void gen_system_run(gen *g, const decl *sys)
             const uint32_t id = owner ? owner->heap_id : 0u;
             if (done[id]) continue;
             done[id] = true;
+            if (owner && !owner->heap_runs && system_heap_runs(sys)) { // Threads would take blocks from its one heap at once
+                diag_error(sys->at, "internal error in purrc: system '" STR_FMT "' goes to threads but the text and lists of '"
+                           STR_FMT "' have one heap; report it with this code", STR_ARG(sys->name), STR_ARG(owner->name));
+            }
             // One changed in runs: the run's own heap, which has what its rows let go of
             if (owner && owner->heap_runs) {
                 sb_printf(&flush, " purr_heap_flush(purr_heaps_of(&purr_w->heap, %uu | purr_heap_run_where >> PURR_WHERE_HEAP_SHIFT));", id);
@@ -33093,6 +34518,7 @@ static void gen_system_run(gen *g, const decl *sys)
     sys_arch_table sat_data;
     const bool has_sat = build_sys_arch_table(g, sys, rows, canonical, &sat_data);
     const sys_arch_table *const sat = has_sat ? &sat_data : NULL;
+    if (sys->rests) gen_rest_functions(g, sys, sat);
     int task_arch_count = 0;
     if (!view && sys->per_entity && !has_sat) {
         for (int a = 0; a < prog->archetypes.count; a++) if (runs_on(g, sys, a)) task_arch_count++;
@@ -33267,6 +34693,7 @@ static void gen_system_run(gen *g, const decl *sys)
         }
         gen_log_local(g, sys, "    ");
         gen_ix_caches_local(g, sys);
+        if (sys->rests && rests_ask_above(g, sys)) sb_put(o, "    uint64_t purr_links = 0u; // Which writing the world's links are, once a chunk asks (rest_codegen.inc)\n");
     }
 
     if (prog->uses_text) {
@@ -35432,7 +36859,7 @@ static void gen_projected_box3d(gen *g)
         name += 6;
         if (!strcmp(name, "CheckTopology") || !strcmp(name, "CheckBodies") || !strcmp(name, "Begin")
             || !strcmp(name, "BeginShapes") || !strcmp(name, "Enter") || !strcmp(name, "Own")
-            || !strcmp(name, "PrepareParts") || !strcmp(name, "RegisterShapes")
+            || !strcmp(name, "PrepareParts") || !strcmp(name, "DropParts") || !strcmp(name, "RegisterShapes")
             || (sys->extern_system && !strncmp(sys->c_name, "b3t_live_", 9))
             || !strcmp(name, "RecordParts") || !strcmp(name, "ApplyFilters") || !strcmp(name, "TurnOff"))
             sb_printf(o, "            purr_systems[%d],\n", j);
@@ -35680,7 +37107,7 @@ static void gen_api(gen *g)
             else sb_put(o, "NULL, ");
             int own_waits = 0;
             for (int k = 0; k < sys->waits.count; k++) own_waits += !sys->waits.items[k].through;
-            sb_printf(o, "%s, %d, ", system_splits(sys) || ordered ? "true" : "false", own_waits);
+            sb_printf(o, "%s, %d, ", system_rests(g, sys) ? "PURR_SPLITS_WHOLE" : system_splits(sys) || ordered ? "true" : "false", own_waits);
             if (sys->waits.count) sb_printf(o, "purr_waits_%s", name);
             else sb_put(o, "NULL");
             // Every system that spawns registers its entities once its tasks have joined and the spawner before
@@ -38596,11 +40023,11 @@ static void gen_replay_pose(gen *g)
     sb_printf(o, "    %s t;\n    if (!purr_load_%s(w, e, &t)) return false;\n", t, t);
     if (p->hierarchy[0]) {
         sb_put(o, "    if (!purr_entity_is_null(purr_parent_of(w, e))) {\n"
-                  "        const purr_float4x4 m = purr_world_transform(w, e, rotation);\n"
-                  "        *position = purr_column_xyz(m.c3);\n"
-                  "        const purr_float3 x = purr_column_xyz(m.c0), y = purr_column_xyz(m.c1), z = purr_column_xyz(m.c2);\n"
-                  "        const float sx = purr_length_f3(x);\n"
-                  "        *scale = purr_f3(purr_dot_f3(x, purr_cross_f3(y, z)) < 0 ? -sx : sx, purr_length_f3(y), purr_length_f3(z));\n"
+                  "        purr_float4x4 m;\n        purr_turn turn;\n"
+                  "        (void)purr_transform_chain(w, e, &m, &turn);\n"
+                  "        *position = purr_column_xyz(m.c3);\n        *rotation = turn.rotation;\n"
+                  "        *scale = purr_f3(turn.flips.x * purr_length_f3(purr_column_xyz(m.c0)), turn.flips.y * purr_length_f3(purr_column_xyz(m.c1)),\n"
+                  "                         turn.flips.z * purr_length_f3(purr_column_xyz(m.c2)));\n"
                   "        return true;\n    }\n");
     }
     sb_put(o, "    *position = t.localPosition;\n    *rotation = purr_normalize_q(t.localRotation);\n"
@@ -38753,6 +40180,11 @@ static void gen_game_api(gen *g)
     sb_put(o, "    if (!invite || n == sizeof local->purr_invite || invite[n]) n = 0u;\n");
     sb_put(o, "    memmove(local->purr_invite, n ? invite : \"\", n);\n");
     sb_put(o, "    memset(local->purr_invite + n, 0, sizeof local->purr_invite - n);\n}\n\n");
+    sb_put(o, "void purr_local_set_region(purr_local *local, const char *region)\n{\n");
+    sb_put(o, "    size_t n = region ? strlen(region) : 0u;\n");
+    sb_put(o, "    if (n >= sizeof local->purr_region) n = sizeof local->purr_region - 1u;\n");
+    sb_put(o, "    memcpy(local->purr_region, region ? region : \"\", n);\n");
+    sb_put(o, "    memset(local->purr_region + n, 0, sizeof local->purr_region - n);\n}\n\n");
     const char *connected = type_cname(prog->connected);
     const char *disconnected = type_cname(prog->disconnected);
     sb_printf(o, "void purr_local_connected(purr_local *local)\n{\n    purr_cmd_send_%s(local, (purr_entity){0}, (%s){0});\n}\n\n",
@@ -39003,6 +40435,10 @@ static void gen_game_api(gen *g)
             }
             sb_put(o, "}\n\n");
         }
+        if (input_presses(prog)) {
+            gen_input_pressed(o, prog, false);
+            gen_input_pressed(o, prog, true);
+        }
         const sent_fields sent = sent_fields_of(prog);
         if (input_predicts(prog)) {
             sb_put(o, "static bool purr_game_predict_inputs(void *world, const purr_player_set *keep)\n{\n"
@@ -39166,6 +40602,7 @@ static void gen_game_api(gen *g)
         sb_put(o, "    .client_hashes = purr_game_client_hashes,\n"
                   "    .client_came = purr_game_client_came,\n"
                   "    .client_changes = purr_game_client_changes,\n"
+                  "    .client_rows = purr_game_client_rows,\n"
                   "    .client_changes_base = purr_game_client_changes_base,\n"
                   "    .apply_client_changes = purr_game_apply_client_changes,\n"
                   "    .client_changes_sums = purr_game_client_changes_sums,\n"
@@ -39192,11 +40629,13 @@ static void gen_game_api(gen *g)
             sb_put(o, "    .spend_input = purr_game_spend_input,\n    .owe_input = purr_game_owe_input,\n");
             if (inputs_sanitize(prog)) sb_put(o, "    .clear_movement = purr_game_clear_movement,\n");
         }
+        if (input_presses(prog)) sb_printf(o, "    .presses = %du,\n    .pressed = purr_game_pressed,\n    .press = purr_game_press,\n", input_presses(prog));
         if (input_lets_go(prog)) sb_put(o, "    .let_go_inputs = purr_game_let_go_inputs,\n");
         if (input_predicts(prog)) sb_put(o, "    .predict_inputs = purr_game_predict_inputs,\n");
     }
     if (predicts_near(g)) sb_put(o, "    .predict_far = purr_game_predict_far,\n    .near_same = purr_game_near_same,\n");
     sb_put(o, "    .ended = purr_game_ended,\n");
+    if (g->opts->dev) sb_put(o, "    .endless = purr_endless_why,\n");
     if (prog->result_marks.count) sb_put(o, "    .match_result = purr_game_match_result,\n");
     if (prog->uses_finish) sb_put(o, "    .uses_finish = true,\n");
     if (start_is_pure(prog)) sb_put(o, "    .pure_start = true,\n");
@@ -39301,7 +40740,12 @@ static int layout_index(const layout_decls *list, const decl *d)
 
 // The lists, arrays, maps, sets and grids the types' fields hold, and those these hold: each a type of the layout's
 // own past the game's (purr_layout.types), which says what one of its elements is
-typedef VEC(type) layout_helds;
+typedef struct layout_held {
+    type t;
+    int number; // What its ints stand for, among the layout's numberings (field_numbering), or -1
+} layout_held;
+
+typedef VEC(layout_held) layout_helds;
 
 static bool layout_holds(const type t)
 {
@@ -39309,30 +40753,45 @@ static bool layout_holds(const type t)
     return t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID;
 }
 
-static int layout_held_index(const layout_helds *helds, const type t)
+static int layout_held_index(const layout_helds *helds, const type t, const int number)
 {
     for (int i = 0; i < helds->count; i++) {
-        if (helds->items[i].kind == t.kind && helds->items[i].decl == t.decl) return i;
+        if (helds->items[i].t.kind == t.kind && helds->items[i].t.decl == t.decl && helds->items[i].number == number) return i;
     }
     return -1;
 }
 
-static void layout_hold(layout_helds *helds, const type t)
+static void layout_hold(layout_helds *helds, type t, const int number)
 {
-    if (!layout_holds(t) || layout_held_index(helds, t) >= 0) return;
-    vec_push(*helds, t);
-    for (int i = 0; i < t.decl->fields.count; i++) layout_hold(helds, t.decl->fields.items[i].type);
+    // A collection that's an object, whose ints stand for things: every other of its type is one of the same object's type,
+    // so what they are is said where it's named (purr_layout_numbered_in)
+    if (number >= 0 && t.kind == TY_STRUCT && t.decl->is_box) t = t.decl->fields.items[0].type;
+    if (!layout_holds(t) || layout_held_index(helds, t, number) >= 0) return;
+    vec_push(*helds, ((layout_held){t, number}));
+    for (int i = 0; i < t.decl->fields.count; i++) layout_hold(helds, t.decl->fields.items[i].type, -1);
 }
 
-static layout_helds layout_held_types(const program *prog, const layout_decls *types)
+// What the numbers in the layout's types stand for, and in what the match's objects have
+static numbering_list layout_numberings(const program *prog, const layout_decls *types)
+{
+    layout_decls all = {0};
+    for (int i = 0; i < types->count; i++) vec_push(all, types->items[i]);
+    for (int i = 0; i < prog->shared_structs.count; i++) vec_push(all, prog->shared_structs.items[i]);
+    return numberings_of(prog, (decl *const *)all.items, all.count);
+}
+
+static layout_helds layout_held_types(const program *prog, const layout_decls *types, const numbering_list *numbers)
 {
     layout_helds out = {0};
     for (int i = 0; i < prog->shared_structs.count; i++) { // What the match's objects have
         const decl *d = prog->shared_structs.items[i];
-        for (int k = 0; k < d->fields.count; k++) layout_hold(&out, d->fields.items[k].type);
+        for (int k = 0; k < d->fields.count; k++) layout_hold(&out, d->fields.items[k].type, field_numbering(numbers, &d->fields.items[k]));
     }
     for (int i = 0; i < types->count; i++) {
-        for (int k = 0; k < types->items[i]->fields.count; k++) layout_hold(&out, types->items[i]->fields.items[k].type);
+        for (int k = 0; k < types->items[i]->fields.count; k++) {
+            const field *f = &types->items[i]->fields.items[k];
+            layout_hold(&out, f->type, field_numbering(numbers, f));
+        }
     }
     return out;
 }
@@ -39341,7 +40800,7 @@ static layout_helds layout_held_types(const program *prog, const layout_decls *t
 static bool layout_helds_in_heap(const layout_helds *helds)
 {
     for (int i = 0; i < helds->count; i++) {
-        if (helds->items[i].kind != TY_ARRAY) return true;
+        if (helds->items[i].t.kind != TY_ARRAY) return true;
     }
     return false;
 }
@@ -39542,6 +41001,7 @@ static uint64_t frame_fingerprint(gen *g, const task_info *ti)
 // then what the match's `objects` stores' objects have (0: a layout that says none)
 typedef struct layout_refs {
     layout_decls types, enums, kinds;
+    numbering_list numbers;
     layout_helds helds;
     int objects;
     bool shown; // The one another program is given (gen_plain_layout)
@@ -39736,16 +41196,19 @@ static void gen_layout_world(gen *g, const layout_refs *refs, const bool local)
 
 // A field, `at` its offset and `size` its bytes in C. `named`: the struct whose [Kind] names its kinds, for that field.
 // `always`: where it's an object's place, it always has one
-static void gen_layout_field(sb *o, const layout_refs *r, const str name, const type t, const decl *named, const char *at,
-                             const char *size, const unsigned heap, const bool hidden, const bool always)
+static void gen_layout_field(sb *o, const layout_refs *r, const str name, const type t, const decl *named, const int number,
+                             const char *at, const char *size, const unsigned heap, const bool hidden, const bool always)
 {
     if (r->objects && t.kind == TY_STRUCT && t.decl->is_shared) {
+        const int numbered = number >= 0 && t.decl->is_box ? layout_held_index(&r->helds, t.decl->fields.items[0].type, number) : -1;
         sb_printf(o, "    {\"" STR_FMT "\", \"%s\", PURR_LAYOUT_OBJECT, %d, %d, %s, %s, 0, %s},\n", STR_ARG(name), layout_field_name(t),
-                  always && t.decl->is_object, layout_object(r, t.decl), at, size, hidden ? "true" : "false");
+                  (always && t.decl->is_object) | (numbered >= 0 ? r->types.count + numbered + 1 : 0) << 1, layout_object(r, t.decl), at,
+                  size, hidden ? "true" : "false");
         return;
     }
-    const int held = layout_holds(t) ? layout_held_index(&r->helds, t) : -1; // (None in what another program has: plain.h)
+    const int held = layout_holds(t) ? layout_held_index(&r->helds, t, number) : -1; // (None in what another program has: plain.h)
     const int ref = layout_holds(t)        ? held >= 0 ? r->types.count + held : -1
+                  : t.kind == TY_INT && !named ? number
                   : t.kind == TY_STRUCT    ? (r->shown ? layout_index : layout_row)(&r->types, t.decl)
                   : t.kind == TY_ENUM      ? layout_index(&r->enums, t.decl)
                   : named                  ? r->enums.count + layout_index(&r->kinds, named)
@@ -39778,8 +41241,9 @@ static const char *shared_data_name(const decl *d)
 static void gen_layout_helds(sb *o, const layout_refs *r, const bool heap)
 {
     for (int i = 0; i < r->helds.count; i++) {
-        const type t = r->helds.items[i];
+        const type t = r->helds.items[i].t;
         const bool map = t.kind == TY_MAP || t.kind == TY_SET;
+        int number = r->helds.items[i].number; // The first int's: a map's key, or its value where that isn't one
         sb_printf(o, "static const purr_layout_field purr_layout_held%d[] = {\n", i);
         for (int k = 0; k < t.decl->fields.count && k < (map ? 2 : 1); k++) {
             const type e = t.decl->fields.items[k].type;
@@ -39789,7 +41253,8 @@ static void gen_layout_helds(sb *o, const layout_refs *r, const bool heap)
             else sb_put(&at, "0");
             if (map) sb_printf(&size, "sizeof(((purr_map%d_entry *)0)->%s)", t.decl->index, slot);
             else sb_printf(&size, "sizeof(%s)", elem_ctype(e));
-            gen_layout_field(o, r, str_from(map ? slot : "item"), e, NULL, at.data, size.data, 0u, false, true);
+            gen_layout_field(o, r, str_from(map ? slot : "item"), e, NULL, e.kind == TY_INT ? number : -1, at.data, size.data, 0u, false, true);
+            if (e.kind == TY_INT) number = -1;
         }
         sb_put(o, "};\n\n");
     }
@@ -39798,7 +41263,7 @@ static void gen_layout_helds(sb *o, const layout_refs *r, const bool heap)
     if (!ways) return;
     sb_put(o, "static const void *const purr_layout_ways[] = {\n");
     for (int i = 0; i < r->helds.count; i++) {
-        const type t = r->helds.items[i];
+        const type t = r->helds.items[i].t;
         if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(o, "    &purr_map%d_kind,\n", t.decl->index);
         else if (t.kind == TY_GRID) sb_printf(o, "    &%s,\n", grid_shape_name(t.decl));
         else sb_put(o, "    NULL,\n");
@@ -39820,8 +41285,8 @@ static void gen_layout_fields(sb *o, const layout_refs *refs, const decl *d, con
         // Its handles say which heap its blocks are in (decl.heap_id): in a
         // build where that's another, the field starts again rather than
         // carry handles into a heap that hasn't their blocks
-        gen_layout_field(o, refs, f->kept_said ? f->kept_name : f->name, f->type, d->kinds && k == d->kind_field - 1 ? d : NULL, at.data, size.data,
-                         type_has_text(f->type) ? (unsigned)d->heap_id : 0u, f->hidden, !d->optional_of && !f->kept_said);
+        gen_layout_field(o, refs, f->kept_said ? f->kept_name : f->name, f->type, d->kinds && k == d->kind_field - 1 ? d : NULL,
+                         field_numbering(&refs->numbers, f), at.data, size.data, type_has_text(f->type) ? (unsigned)d->heap_id : 0u, f->hidden, !d->optional_of && !f->kept_said);
     }
     sb_put(o, "};\n\n");
 }
@@ -39837,7 +41302,7 @@ static void gen_plain_layout(gen *g, const layout_refs *of, const int enum_count
 {
     if (!g->prog->plains.count) return;
     sb *o = &g->c;
-    const layout_refs refs = {of->types, of->enums, of->kinds, {0}, 0, true};
+    const layout_refs refs = {.types = of->types, .enums = of->enums, .kinds = of->kinds, .numbers = of->numbers, .shown = true};
     for (int i = 0; i < refs.types.count; i++) {
         if (refs.types.items[i]->plain) gen_layout_fields(o, &refs, refs.types.items[i]->plain, "purr_plain_fields", i);
     }
@@ -39854,8 +41319,9 @@ static void gen_plain_layout(gen *g, const layout_refs *of, const int enum_count
     sb own = {0};
     if (g->prog->local_objects) sb_printf(&own, "PURR_LAYOUT_LOCAL_OF(%d, %s)", parts, parts ? "purr_layout_local_attached" : "NULL");
     sb_printf(o, "};\n\nstatic const purr_layout purr_plain_layout = {.type_count = %d, .types = purr_plain_types, .enum_count = %d, .enums = %s,\n"
-                 "    .match = PURR_LAYOUT_MATCH_OF(0, NULL), .local = %s};\n\n",
-              refs.types.count, enum_count, enum_count ? "purr_layout_enums" : "NULL", own.data ? own.data : "PURR_LAYOUT_LOCAL");
+                 "    .match = PURR_LAYOUT_MATCH_OF(0, NULL), .local = %s, .numbering_count = %d, .numberings = %s};\n\n",
+              refs.types.count, enum_count, enum_count ? "purr_layout_enums" : "NULL", own.data ? own.data : "PURR_LAYOUT_LOCAL",
+              refs.numbers.count, refs.numbers.count ? "purr_layout_numberings_of" : "NULL");
 }
 
 // `purr_layout_defaults<i>`, a value of `d` with its declared defaults (purr_layout_type). Text and lists start empty: their
@@ -39946,13 +41412,76 @@ static void gen_layout_whole(gen *g, const layout_refs *refs)
     sb_printf(o, "static void (*const purr_layout_whole[])(void *value, purr_layout_take take, void *context) = {%s};\n\n", table.data);
 }
 
+// A numbering's key or name in a C string: a line and a tab are what come between those
+static void gen_numbered_text(sb *o, const str text)
+{
+    sb_put(o, "\"");
+    for (int i = 0; i < text.len; i++) {
+        const unsigned char c = (unsigned char)text.ptr[i];
+        const char next = i + 1 < text.len ? text.ptr[i + 1] : '\0';
+        if (c == '\\' && next) {
+            if (next == 'n' || next == 't' || next == 'r') sb_put(o, " ");
+            else sb_putn(o, &text.ptr[i], 2);
+            i++;
+        } else if (c < 0x20 || c == '?' || c >= 0x7F) {
+            sb_printf(o, "\\%03o", c < 0x20 ? ' ' : c);
+        } else {
+            sb_putn(o, &text.ptr[i], 1);
+        }
+    }
+    sb_put(o, "\"");
+}
+
+// A thing's line of keys, or a part's: its key, and what messages call it where that is something else
+static void gen_numbered_line(sb *o, const str key, const str name)
+{
+    gen_numbered_text(o, key);
+    if (str_eq(key, name)) return;
+    sb_put(o, "\"\\t\"");
+    gen_numbered_text(o, name);
+}
+
+// The numberings (numberings.c), as `types` has the scenes' types
+static void gen_numberings(sb *o, const numbering_list *all, const layout_decls *types)
+{
+    for (int i = 0; i < all->count; i++) {
+        const numbering *n = &all->items[i];
+        if (!n->things.count) continue;
+        sb_printf(o, "static const purr_layout_numbered purr_layout_numbered%d[] = {\n", i);
+        for (int k = 0; k < n->things.count; k++) {
+            const numbered_thing *t = &n->things.items[k];
+            sb_printf(o, "    {%d, %d, ", t->number, t->scene ? layout_index(types, t->scene) : -1);
+            gen_numbered_line(o, t->key, t->name);
+            for (int p = 4; t->parts && p + 1 < t->parts->values.count; p += 2) {
+                sb_put(o, "\n        \"\\n\"");
+                gen_numbered_line(o, t->parts->values.items[p]->text, t->parts->values.items[p + 1]->text);
+            }
+            sb_put(o, "},\n");
+        }
+        sb_put(o, "};\n\n");
+    }
+    if (!all->count) return;
+    sb_put(o, "static const purr_layout_numbering purr_layout_numberings_of[] = {\n");
+    for (int i = 0; i < all->count; i++) {
+        const numbering *n = &all->items[i];
+        sb_put(o, "    {");
+        gen_numbered_text(o, n->name);
+        sb_printf(o, ", %d, %d, %s, %d, ", n->of, n->step < 0 ? 0 : (int)n->step, n->kept ? "true" : "false", n->things.count);
+        if (n->things.count) sb_printf(o, "purr_layout_numbered%d},\n", i);
+        else sb_put(o, "NULL},\n");
+    }
+    sb_put(o, "};\n\n");
+}
+
 static void gen_layout(gen *g)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
     const layout_decls types = layout_types(prog);
     const layout_decls enums = layout_enums(prog), kinds = layout_kinds(&types);
-    const layout_refs refs = {types, enums, kinds, layout_held_types(prog, &types), prog->shared_structs.count};
+    const numbering_list numbers = layout_numberings(prog, &types);
+    const layout_refs refs = {.types = types, .enums = enums, .kinds = kinds, .numbers = numbers,
+                              .helds = layout_held_types(prog, &types, &numbers), .objects = prog->shared_structs.count};
     sb_put(o, "// The data layout, for hot reloading (purr/layout.h)\n\n#include \"purr/layout.h\"\n\n");
 
     for (int i = 0; i < types.count; i++) {
@@ -39981,8 +41510,11 @@ static void gen_layout(gen *g)
         else sb_printf(o, "NULL, purr_layout_defaults%d},\n", i);
     }
     for (int i = 0; i < refs.helds.count; i++) { // Past the count the layout says
-        const type t = refs.helds.items[i];
-        sb_printf(o, "    {\"%s\", ", layout_field_name(t));
+        const type t = refs.helds.items[i].t;
+        const int number = refs.helds.items[i].number;
+        sb_printf(o, "    {\"%s", layout_field_name(t));
+        if (number >= 0) sb_printf(o, "#" STR_FMT, STR_ARG(numbers.items[number].name)); // Another type than one of plain ints
+        sb_put(o, "\", ");
         if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(o, "sizeof(purr_map%d_entry), false, %d, ", t.decl->index, t.kind == TY_MAP ? 2 : 1);
         else sb_printf(o, "sizeof(%s), false, 1, ", elem_ctype(t.decl->fields.items[0].type));
         sb_printf(o, "purr_layout_held%d, NULL},\n", i);
@@ -40042,8 +41574,10 @@ static void gen_layout(gen *g)
         }
         sb_put(o, "};\n\n");
     }
-    sb_printf(o, "const purr_layout purr_game_layout = {%d, purr_layout_types, %d, %s, PURR_LAYOUT_MATCH, PURR_LAYOUT_LOCAL, %d, %s};\n",
-              types.count, enum_count, enum_count ? "purr_layout_enums" : "NULL", offered, offered ? "purr_layout_offered_names" : "NULL");
+    gen_numberings(o, &numbers, &types);
+    sb_printf(o, "const purr_layout purr_game_layout = {%d, purr_layout_types, %d, %s, PURR_LAYOUT_MATCH, PURR_LAYOUT_LOCAL, %d, %s, %d, %s};\n",
+              types.count, enum_count, enum_count ? "purr_layout_enums" : "NULL", offered, offered ? "purr_layout_offered_names" : "NULL",
+              numbers.count, numbers.count ? "purr_layout_numberings_of" : "NULL");
     gen_plain_layout(g, &refs, enum_count);
 }
 
@@ -40408,8 +41942,9 @@ bool codegen(program *prog, const codegen_options *opts)
     // arrays. A watcher resets that arena before compiling the next program.
     schedule_bytes_reset(); // (...and the gathering systems' plans, which borrow it too)
     asset_bytes_hash_forget(); // ...and the models' hashes are by bytes this compilation holds
+    if (opts->dev) find_coming_back(prog); // (Once what the passes before made of the code is all there)
     // A build for a debugger copies each row whole (system_rows_plain), so its schedule goes by whole components
-    if (opts->split_plumbing && !prog->rows_whole) {
+    if (for_debugger(opts) && !prog->rows_whole) {
         // (Its world is the other build's member for member all the same, world_has_live_keys: which systems
         // share out the rows their guards let through is asked while the program is as that build has it, the
         // systems that gather among them. A sharded game has none in any build.)
@@ -40611,6 +42146,7 @@ bool codegen(program *prog, const codegen_options *opts)
     gen_header(&g);
     diag_step("program and header");
     if (prog->uses_prepared) sb_put(&g.c, "#include \"purr/preparation.h\"\n\n");
+    if (opts->dev) sb_put(&g.c, "#include \"purr/endless.h\"\n\n"); // (The header is one for both builds: gen.types_hash)
     // The game's hash: its header, but for the first line, which names files.
     const char *types = strchr(g.h.data, '\n');
     g.game_hash = 0xCBF29CE484222325ull;
@@ -40622,6 +42158,11 @@ bool codegen(program *prog, const codegen_options *opts)
         const str of = prog->object_constants->fields.items[i].kept_name;
         for (int k = 0; k < of.len; k++) g.game_hash = (g.game_hash ^ (uint8_t)of.ptr[k]) * 0x100000001B3ull;
     }
+    // ...and what the numbers in its worlds stand for, whether or not this build says it (gen_layout): a build that has
+    // others reads a world of this one by its layout, never as it is
+    const layout_decls laid_out = layout_types(prog);
+    const numbering_list numbers = layout_numberings(prog, &laid_out);
+    g.game_hash = numberings_hash(&numbers, g.game_hash);
     // ...and its types' alone: the same of the header up to its archetypes
     const char *types_end = g.h.data + (g.types_end ? g.types_end : g.h.len);
     g.types_hash = 0xCBF29CE484222325ull;

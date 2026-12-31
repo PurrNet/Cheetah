@@ -1,0 +1,72 @@
+component Blaze
+{
+    int Heat;
+}
+
+[Tick]
+system Blaze_Warm(mut Blaze blaze)
+{
+    if (++blaze.Heat == 5) this.Remove(Blaze, Burning);
+}
+
+component Burning
+{
+    int Ticks;
+    bool High;
+}
+
+[Tick]
+system Burning_Burn(mut Burning burning, mut World world)
+{
+    burning.Ticks++;
+    var ogre = Entity<Ogre>(this);
+    if (world.Has<Ogre>(ogre))
+    {
+        world.Edit<Ogre>(ogre, otherOgre)
+        {
+            otherOgre.Health--;
+        }
+    }
+    burning.High = world.Exists(world.Parent(this));
+    if (burning.Ticks == 10) this.Remove(Burning, Blaze);
+    if (burning.Ticks == 20) this.Destroy();
+}
+
+command() Burning_Spread(PlayerID sender, query (with Burning) everyBurning, with Burning)
+{
+    foreach (var one in everyBurning)
+    {
+        if (one.entity != this && one.entity != this) one.entity.Remove(Burning, Blaze);
+    }
+}
+
+[Tick]
+system Fires_Douse(Burning burning)
+{
+    if (burning.Ticks > 40) this.Remove(Burning, Blaze);
+}
+
+scene Main { }
+
+event(PlayerJoined) Arrivals_Arrive()
+{
+    Spawn(Ogre, Burning);
+    Spawn(Ogre, Blaze, Burning);
+}
+
+component Ogre
+{
+    Entity<Burning> Burning;
+    Entity<Blaze> Blaze;
+    int Health = 100;
+    int Lit;
+}
+
+[Tick]
+system Ogre_Look(mut Ogre ogre, World world)
+{
+    if (world.Has<Burning>(ogre.Burning)) ogre.Lit = world.Get<Burning>(ogre.Burning).Ticks;
+    if (world.Has<Burning>(ogre.Burning) && ogre.Burning == this) ogre.Lit++;
+    if (world.Has<Burning>(ogre.Burning) && ogre.Health < 50) ogre.Burning.Remove(Burning, Blaze);
+    if (world.Has<Blaze>(ogre.Blaze)) ogre.Blaze.Remove(Blaze, Burning);
+}

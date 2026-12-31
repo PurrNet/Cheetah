@@ -78,7 +78,7 @@ namespace PurrNet.Cheetah.Unity
         // that shows it, or null. Asked only as an object is first placed, or comes under another than the last.
         void Reparent(PurrEntity view, Transform moved, uint over, PurrEntity parent, bool placed)
         {
-            var asset = map.Of(view.SourceAsset);
+            var asset = SourceIn(view);
             var above = asset != null ? asset.Above(view.SourceNode) : -1;
             if (above < 0) return;
             var under = parent != null ? parent.transform : null;
@@ -99,6 +99,7 @@ namespace PurrNet.Cheetah.Unity
             }
             else
             {
+                SourceIn(parent);
                 // (The same node of another instance of its prefab, or of its scene, is another parent)
                 var at = view.Strayed ? view.HomeParent : moved;
                 home = parent.SourceAsset == view.SourceAsset && parent.SourceNode == above && at != null && at.IsChildOf(under);

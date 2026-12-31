@@ -38,6 +38,15 @@ struct Empty { }
 
 component Marked { int by; }
 
+/// A blow landed.
+event Struck { int damage; Stance how = Stance.Strike; PlayerID by; }
+
+/// Takes that much of it back.
+command(int amount, Combat.Rules.Mark at, string note = "it's \"fine\"") Rest(mut Marked marked, with ownership) { marked.by -= amount; }
+
+/// Starts over.
+command(int round = 2) Restart(PlayerID sender) { Send(Struck { damage = round, by = sender }); }
+
 /// Fresh ones, of that much health.
 Stats CreateStats(int health, float speed = START, float3 at = float3(1, 2, 3), Stance stance = Stance.Strike, List<int> hits = [])
 {

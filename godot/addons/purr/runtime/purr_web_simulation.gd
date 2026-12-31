@@ -5,7 +5,7 @@ class_name PurrWebSimulation
 extends Object
 
 # <embed_api abi>
-const EMBED_ABI := 71
+const EMBED_ABI := 73
 # </embed_api>
 const TEXT_MAX := 32
 
@@ -40,7 +40,7 @@ class _InputAt: # purr_embed_input
 	const GAMEPAD_PRESSED := 744
 
 class _StatusAt: # purr_embed_status
-	const SIZE := 416
+	const SIZE := 480
 	const STATE := 0
 	const REASON := 4
 	const PLAYER := 8
@@ -57,17 +57,18 @@ class _StatusAt: # purr_embed_status
 	const OPEN := 57
 	const CONSENSUS := 58
 	const ROOM := 60
-	const MESSAGE := 124
-	const QUIT := 380
-	const START_HELD := 381
-	const MATCH := 382
-	const DISCONNECTS := 384
-	const AGAIN_TICKS := 388
-	const SENT_RATE := 392
-	const RECEIVED_RATE := 396
-	const AGAIN_RATE := 400
-	const AHEAD_TICKS := 404
-	const JOIN_PROGRESS := 408
+	const REGION := 124
+	const MESSAGE := 188
+	const QUIT := 444
+	const START_HELD := 445
+	const MATCH := 446
+	const DISCONNECTS := 448
+	const AGAIN_TICKS := 452
+	const SENT_RATE := 456
+	const RECEIVED_RATE := 460
+	const AGAIN_RATE := 464
+	const AHEAD_TICKS := 468
+	const JOIN_PROGRESS := 472
 
 class _SessionEventAt: # purr_embed_session_event
 	const SIZE := 336
@@ -200,6 +201,7 @@ var _schema: PurrSchema = null
 var _bone_names := {}   # an animator's controller: its bones' names, as one Array each frame (the extension's anim_bones_of)
 var _schema_text := ""
 var _watched_names := PackedStringArray()
+var _removed_names := PackedStringArray()   # (_watch_removed)
 var _wanted_names := PackedStringArray()
 var _want_all := true
 var _want_dirty := false
@@ -456,7 +458,8 @@ func status() -> Dictionary:
 		"resyncs": s.decode_u32(_StatusAt.RESYNCS), "world_resends": s.decode_u32(_StatusAt.WORLD_RESENDS), "repairs": s.decode_u32(_StatusAt.REPAIRS),
 		"sent_bytes": s.decode_u64(_StatusAt.SENT_BYTES), "received_bytes": s.decode_u64(_StatusAt.RECEIVED_BYTES),
 		"server": s[_StatusAt.SERVER] != 0, "open": s[_StatusAt.OPEN] != 0, "consensus": s[_StatusAt.CONSENSUS],
-		"room": s.slice(_StatusAt.ROOM, _StatusAt.MESSAGE).get_string_from_utf8(),
+		"room": s.slice(_StatusAt.ROOM, _StatusAt.REGION).get_string_from_utf8(),
+		"region": s.slice(_StatusAt.REGION, _StatusAt.MESSAGE).get_string_from_utf8(),
 		"message": s.slice(_StatusAt.MESSAGE, _StatusAt.QUIT).get_string_from_utf8(),
 		"quit": s[_StatusAt.QUIT] != 0, "disconnects": s.decode_u32(_StatusAt.DISCONNECTS), "again_ticks": s.decode_u32(_StatusAt.AGAIN_TICKS),
 		"sent_rate": s.decode_u32(_StatusAt.SENT_RATE), "received_rate": s.decode_u32(_StatusAt.RECEIVED_RATE),
@@ -476,6 +479,11 @@ func packet() -> PackedByteArray:
 
 func take_log() -> Array:
 	return []
+
+
+## The components that are told of as an entity has none any more (view_step's [29])
+func _watch_removed(names: PackedStringArray) -> void:
+	_removed_names = names
 
 
 func view_want(bits: PackedInt64Array) -> bool:
@@ -648,7 +656,8 @@ func _read_of(use: int, tname: String, own := false, shows := [], parts := [], p
 	for i in parts.size():
 		read.encode_u32(32 + i * 8, int(fields[parts[i]].offset))
 		read.encode_u32(36 + i * 8, int(fields[parts[i]].size))
-	_reads.append([use, StringName(tname) if use == FIELDS else tname, t.get("fields", []), fields.keys(), node - start])
+	_reads.append([use, StringName(tname) if use == FIELDS else tname, t.get("fields", []), fields.keys(), node - start,
+			use == FIELDS and not own and _removed_names.has(tname)])
 	return read
 
 
@@ -698,15 +707,20 @@ func _let_go(slot: int) -> void:
 	_shown_let_go(slot)
 
 
+# A page's game is never built again as it plays
+func _rebuilt() -> bool:
+	return false
+
+
 # A slot's entity has a node: it doesn't stand for a level
 func _node_slot(slot: int) -> int:
 	return -1 if _held.get(slot, true) else slot
 
 
-# As the extension's (its m_view_step says what each of the 29 is): what changed since the last one
+# As the extension's (its m_view_step says what each of the 30 is): what changed since the last one
 func view_step() -> Array:
 	var out: Array = []
-	out.resize(29)
+	out.resize(30)
 	out[0] = _running and not _failed
 	_asked = null
 	_asked_ids.clear()
@@ -777,6 +791,7 @@ func view_step() -> Array:
 	var fields: Array = []
 	var statics: Array = []
 	var poses: Array = []
+	var removed: Array = []
 	for k in step.decode_u32(44):
 		var read := _reads[step.decode_u32(at)]
 		var count := step.decode_u32(at + 4)
@@ -785,7 +800,10 @@ func view_step() -> Array:
 		var slots_at := at + _ROWS
 		var masks := slots_at + count * 4
 		var values := masks + count * words * 4
-		at = values + (count * stride + 3 & ~3) + step.decode_u32(at + 16) * 4
+		var lost_at := values + (count * stride + 3 & ~3)
+		at = lost_at + step.decode_u32(at + 16) * 4
+		if read[5]:
+			removed.append_array([read[1], step.slice(lost_at, at).to_int32_array(), step.slice(slots_at, masks).to_int32_array()])
 		match int(read[0]):
 			SCENE_OF:
 				for i in count:
@@ -855,7 +873,7 @@ func view_step() -> Array:
 	for slot in leaving:
 		_held.erase(slot)
 
-	for said: Array in [[8, gone], [9, spawned], [16, owners], [17, fields], [18, heard], [20, statics], [21, poses], [22, parents]]:
+	for said: Array in [[8, gone], [9, spawned], [16, owners], [17, fields], [18, heard], [20, statics], [21, poses], [22, parents], [29, removed]]:
 		if not said[1].is_empty():
 			out[said[0]] = said[1]
 	return out
@@ -912,6 +930,15 @@ func _shown_field(birth: int, lineage: int, type: int, field: String) -> Array:
 							f, _asked, PurrSchema.WHOLE | PurrSchema.OWN)] if place >= 0 else []
 		at = PurrPacket._align8(rows + bytes.decode_u32(at + 16))
 	return []
+
+
+# As the extension's, for the editor's Inspector on a game its debugger is in: no change of a web game's match is made there
+func _match_fixed() -> String:
+	return "the game plays in a browser."
+
+
+func _change_field(_birth: int, _lineage: int, _type: int, _field: String, _value: Array) -> String:
+	return _match_fixed()
 
 
 # The request's number, 0 for one that does nothing

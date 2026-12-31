@@ -1,0 +1,115 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component Burning
+{
+    int ticks = 0;
+    bool high = false;
+}
+
+[Tick]
+system Burning__burn(mut Burning burning, mut World world)
+{
+    burning.ticks += 1;
+    mut Entity ogre = Ogre_as(world, this);
+    if (world.Exists(ogre))
+    {
+        world.Edit<Ogre>(ogre, edited) { edited.health -= 1; }
+    }
+    burning.high = world.Exists(world.Parent(this));
+    if (burning.ticks == 10)
+    {
+        this.Remove(Burning, Blaze);
+    }
+    if (burning.ticks == 20)
+    {
+        this.Destroy();
+    }
+}
+
+command() Burning_spread(PlayerID sender, with Burning, query (with Burning) everyBurning)
+{
+    foreach (var one in everyBurning)
+    {
+        if (one.entity != this && one.entity != this)
+        {
+            one.entity.Remove(Burning, Blaze);
+        }
+    }
+}
+
+component Ogre
+{
+    Entity burning;
+    Entity blaze;
+    int health = 100;
+    int lit = 0;
+}
+
+[Tick]
+system Ogre__look(mut Ogre ogre, World world)
+{
+    if (world.Has<Burning>(ogre.burning))
+    {
+        ogre.lit = world.Get<Burning>(ogre.burning).ticks;
+    }
+    if (world.Has<Burning>(ogre.burning) && ogre.burning == this)
+    {
+        ogre.lit += 1;
+    }
+    if (world.Has<Burning>(ogre.burning) && ogre.health < 50)
+    {
+        ogre.burning.Remove(Burning, Blaze);
+    }
+    if (!world.Has<Blaze>(ogre.blaze))
+    {
+        return;
+    }
+    ogre.blaze.Remove(Blaze, Burning);
+}
+
+component Blaze
+{
+    int heat = 0;
+}
+
+[Tick]
+system Blaze__heat(mut Blaze blaze)
+{
+    blaze.heat += 1;
+    if (blaze.heat == 5)
+    {
+        this.Remove(Blaze, Burning);
+    }
+}
+
+[Tick]
+system Fires_douse(Burning burning)
+{
+    if (burning.ticks > 40)
+    {
+        this.Remove(Burning, Blaze);
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+Entity Ogre_as(World world, Entity e)
+{
+    return world.Has<Ogre>(e) ? e : default;
+}

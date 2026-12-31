@@ -102,6 +102,8 @@ namespace PurrNet.Cheetah.CSharp
                 return (begun == null ? Compiled.None : Studied(begun, cancel)).Of(project == null ? null : UnityCompile.Key(compilation, project));
             if (!GameCode.Has(compilation, cancel))
                 return Compiled.None;
+            if (Lowerer.DetectHost(compilation) == SimulationHost.Godot)
+                compilation = GodotNames.Beside(compilation, cancel);
             string godotCommands = GodotCommandInterceptors(compilation, cancel);
             bool needShown = compilation.SyntaxTrees.Any(tree => MayHaveParts(tree, cancel));
             bool needScreen = compilation.SyntaxTrees.Any(tree => MayHaveScreen(tree, cancel));
@@ -258,8 +260,9 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             if (type.AllInterfaces.Any(i => (i.Name == "IComponent" || i.Name == "ISingleton" || i.Name == "IInput" || i.Name == "IScene") && Lowerer.NamespaceEquals(i.ContainingNamespace, "PurrNet.Cheetah")))
                 return false;
-            // Purr's own singletons and devices (Time, Session, Devices) aren't sent either.
-            if (Lowerer.IsApiSpace(type.ContainingNamespace) && type.DeclaringSyntaxReferences.Length == 0 && type.IsValueType)
+            // Purr's own singletons and devices (Time, Session, Devices) aren't sent either; where a hand or a headset is
+            // is a value like any other.
+            if (Lowerer.IsApiSpace(type.ContainingNamespace) && type.DeclaringSyntaxReferences.Length == 0 && type.IsValueType && type.Name != "TrackedTransform")
                 return false;
             return true;
         }

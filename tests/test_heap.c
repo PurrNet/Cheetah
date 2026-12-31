@@ -1552,3 +1552,48 @@ PURR_TEST(heap_page_taken_again_says_all_its_lines)
     purr_heaps_free(&hs);
     purr_heaps_free(&snapshot);
 }
+
+// Copying over an existing heap snapshot preserves shared pages, releases replaced ones, and handles growing,
+// shrinking, and multi-place pages without leaking or corrupting references.
+PURR_TEST(heap_copy_over_existing_handles_shared_replaced_and_multi_place_pages)
+{
+    purr_heaps a = {0}, b = {0};
+    purr_heap *ha = first_heap(&a);
+    const uint64_t s0 = purr_heap_alloc(ha, 100);
+    const uint64_t big = purr_heap_alloc(ha, 40000); // Multi-place page (3+ places)
+    const uint64_t s1 = purr_heap_alloc(ha, 200);
+    fill_block(&a, s0, 100, 1);
+    fill_block(&a, big, 40000, 2);
+    fill_block(&a, s1, 200, 3);
+    const uint64_t h0 = purr_heaps_hash(0, &a);
+
+    purr_heaps_copy(&b, &a);
+    PURR_CHECK(purr_heaps_hash(0, &b) == h0);
+    // Copying again when pages are identical leaves refcounts exact (2 per place).
+    purr_heaps_copy(&b, &a);
+    PURR_CHECK(purr_heaps_hash(0, &b) == h0);
+    const uint32_t big_p = (uint32_t)(big >> PURR_HEAP_PAGE_SHIFT);
+    PURR_REQUIRE(ha->page[big_p] && ha->page[big_p] == first_heap(&b)->page[big_p]);
+
+    // Mutate one small page and add more pages so `a` grows past `b`, then copy into `b`.
+    fill_block(&a, s0, 100, 9);
+    const uint64_t extra = purr_heap_alloc(ha, 50000);
+    fill_block(&a, extra, 50000, 4);
+    const uint64_t h1 = purr_heaps_hash(0, &a);
+    purr_heaps_copy(&b, &a);
+    PURR_CHECK(purr_heaps_hash(0, &b) == h1);
+    PURR_CHECK(block_filled(&b, s0, 100, 9) && block_filled(&b, big, 40000, 2) && block_filled(&b, extra, 50000, 4));
+
+    // Shrink `a` back down (releasing `extra` and `big`), then copy into `b` so `b`'s tail pages are released.
+    purr_heap_release(ha, extra);
+    purr_heap_release(ha, big);
+    purr_heaps_flush(&a);
+    purr_heaps_settle(&a);
+    const uint64_t h2 = purr_heaps_hash(0, &a);
+    purr_heaps_copy(&b, &a);
+    PURR_CHECK(purr_heaps_hash(0, &b) == h2);
+    PURR_CHECK(block_filled(&b, s0, 100, 9) && block_filled(&b, s1, 200, 3));
+
+    purr_heaps_free(&a);
+    purr_heaps_free(&b);
+}

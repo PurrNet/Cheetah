@@ -46,8 +46,9 @@ typedef struct codegen_options {
     bool split_plumbing;
     bool split_own_code;           // With split_plumbing and split_code: the game's own code in parts too, as the plumbing is
     // With split_plumbing: the game's own code is the plumbing's too, for a build whose .purr nobody steps through, as an
-    // engine's is (its developers write C# or GDScript). Each of its source files' code is in one of a few files of its own,
-    // <name>_plumbing_code1.c on, so that an edit, which moves the lines after it, compiles that one
+    // engine's and a web page's are (their developers write C#, C++, GDScript or TypeScript). Each of its source files'
+    // code is in one of a few files of its own, <name>_plumbing_code1.c on, so that an edit, which moves the lines
+    // after it, compiles that one. Its rows are copied and shared out as a release build's are (codegen.c, for_debugger)
     bool code_optimized;
     bool split_code; // Stable generated C partitions, listed in <name>_parts.txt.
     size_t split_code_min_bytes; // Smaller files stay whole (CLI only; purrc splits explicitly).

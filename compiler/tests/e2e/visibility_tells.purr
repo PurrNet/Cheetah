@@ -1,0 +1,41 @@
+// Two matches that differ only in how much is hidden from a player send that player the same (visibility_tells_test.c).
+// A den nobody may see changes every dot at times, which a player's machine can't foresee: it is then sent what changed,
+// each dot by as few bytes of its name as tell it from the others, and their number mustn't say how many are hidden
+
+settings { maxPlayers = 2; }
+
+scene Main { }
+
+const int DOTS = 60;
+
+component Dot { int value; }
+
+// What the test asks the den to make, before a tick
+component Den
+{
+    int makes;
+    int beat;
+}
+
+component Crowd { int id; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (mut int i = 0; i < DOTS; i++) Spawn(Dot { value = i });
+    Spawn(Den { }, Visibility { group = Visibility.CreateGroup(Audience.None) });
+}
+
+system Make(mut Den den, Visibility visibility)
+{
+    for (mut int i = 0; i < den.makes; i++) Spawn(Crowd { id = i }, Visibility { group = visibility.group });
+    den.makes = 0;
+    den.beat += 1;
+}
+
+system Move(mut Dot dot, query (Den den) dens)
+{
+    foreach (var row in dens)
+    {
+        if (row.den.beat % 25 == 0) dot.value += row.den.beat;
+    }
+}

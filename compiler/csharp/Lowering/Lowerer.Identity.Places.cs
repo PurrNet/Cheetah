@@ -165,41 +165,93 @@ namespace PurrNet.Cheetah.CSharp
         // of the match), and a function of values is pure, whose
         // equal calls purrc makes one.
 
-        string UnityRotationOf() => Use("UnityRotationOf",
-            "// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation\n" +
-            "// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent\n" +
-            "// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.\n" +
-            "quaternion UnityRotationOf(float4x4 matrix)\n" +
+        // Unity keeps a rotation apart from the scales around it. One below zero (a character turned around by
+        // `localScale = new Vector3(-1, 1, 1)`) mirrors what is under it, which so is turned the other way in the world, and
+        // an uneven one changes nothing of how what is under it is turned. A matrix says neither, so what is above an entity
+        // is its rotation (world.ParentTurn) and the axes its scales flip (world.ParentFlips) too.
+        // Measured in Unity: unity/Identities, UnityFlipsTests.cs.
+        string UnityFlipped() => Use("UnityFlipped",
+            "// A turn of what is under scales that flip these axes, as the world has it, and the other way around.\n" +
+            "quaternion UnityFlipped(float3 flips, quaternion turn)\n" +
             "{\n" +
-            "    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);\n" +
+            "    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);\n" +
+            "}\n");
+
+        string UnityTurn()
+        {
+            UnityFlipped();
+            return Use("UnityTurn",
+                "// Unity's transform.rotation of an entity with this localRotation, by what is above it: its parents' rotation\n" +
+                "// (world.ParentTurn) and the axes their scales flip (world.ParentFlips, 1 or -1 for each).\n" +
+                "quaternion UnityTurn(quaternion parents, float3 flips, quaternion rotation)\n" +
+                "{\n" +
+                "    return Math.Mul(parents, UnityFlipped(flips, rotation));\n" +
+                "}\n");
+        }
+
+        string UnityTurnUnder()
+        {
+            UnityFlipped();
+            return Use("UnityTurnUnder",
+                "// The localRotation that gives an entity this rotation in the world, by what is above it.\n" +
+                "quaternion UnityTurnUnder(quaternion parents, float3 flips, quaternion rotation)\n" +
+                "{\n" +
+                "    return UnityFlipped(flips, Math.Mul(Math.Inverse(parents), rotation));\n" +
+                "}\n");
+        }
+
+        // The axes the scales down to an entity's children flip: those above it, and its own
+        string UnityFlips() => Use("UnityFlips",
+            "// The axes an entity flips for what is under it: those its parents do, and those of its own localScale.\n" +
+            "float3 UnityFlips(float3 flips, float3 scale)\n" +
+            "{\n" +
+            "    return float3(scale.x < 0 ? -flips.x : flips.x, scale.y < 0 ? -flips.y : flips.y, scale.z < 0 ? -flips.z : flips.z);\n" +
+            "}\n");
+
+        string UnityDirection() => Use("UnityDirection",
+            "// Unity's transform.TransformDirection: turned as the entity is in the world (`turn`), and flipped as its parents are.\n" +
+            "float3 UnityDirection(quaternion turn, float3 flips, float3 direction)\n" +
+            "{\n" +
+            "    return Math.Rotate(turn, flips * direction);\n" +
+            "}\n");
+
+        string UnityDirectionUnder() => Use("UnityDirectionUnder",
+            "// Unity's transform.InverseTransformDirection: the direction that UnityDirection makes this one of.\n" +
+            "float3 UnityDirectionUnder(quaternion turn, float3 flips, float3 direction)\n" +
+            "{\n" +
+            "    return flips * Math.Rotate(Math.Inverse(turn), direction);\n" +
+            "}\n");
+
+        string UnityTurnAbout() => Use("UnityTurnAbout",
+            "// The turn of Unity's transform.Rotate(axis, angle) about an axis of the entity's own: the other way where its\n" +
+            "// parents mirror it.\n" +
+            "quaternion UnityTurnAbout(float3 flips, quaternion turn)\n" +
+            "{\n" +
+            "    var way = flips.x * flips.y * flips.z;\n" +
+            "    return quaternion(turn.value.x * way, turn.value.y * way, turn.value.z * way, turn.value.w);\n" +
             "}\n");
 
         string UnityTurned()
         {
-            UnityRotationOf();
+            UnityFlipped();
             return Use("UnityTurned",
                 "// What Unity keeps after turning an entity about the world's axes: `rotation`, its localRotation, with `turn`\n" +
-                "// before it as what is above the entity (`above`, world.ParentToWorld) sees the turn.\n" +
-                "quaternion UnityTurned(float4x4 above, quaternion rotation, quaternion turn)\n" +
+                "// before it as what is above the entity (`parents`, world.ParentTurn, and `flips`, world.ParentFlips) sees the turn.\n" +
+                "quaternion UnityTurned(quaternion parents, float3 flips, quaternion rotation, quaternion turn)\n" +
                 "{\n" +
-                "    var parents = UnityRotationOf(above);\n" +
-                "    return Math.Mul(Math.Mul(Math.Inverse(parents), Math.Mul(turn, parents)), rotation);\n" +
+                "    return Math.Mul(UnityFlipped(flips, Math.Mul(Math.Inverse(parents), Math.Mul(turn, parents))), rotation);\n" +
                 "}\n");
         }
 
-        string UnityLossyScale()
-        {
-            UnityRotationOf();
-            return Use("UnityLossyScale",
-                "// Unity's transform.lossyScale: the entity's matrix in the world with its rotation in the world taken out, of\n" +
-                "// which Unity keeps the three numbers along the axes. `above` is what is above the entity (world.ParentToWorld).\n" +
-                "float3 UnityLossyScale(float4x4 above, quaternion rotation, float3 scale)\n" +
-                "{\n" +
-                "    var matrix = Math.Mul(above, float4x4.TRS(float3(0, 0, 0), rotation, scale));\n" +
-                "    var turned = float3x3(Math.Mul(UnityRotationOf(above), rotation));\n" +
-                "    return float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz));\n" +
-                "}\n");
-        }
+        string UnityLossyScale() => Use("UnityLossyScale",
+            "// Unity's transform.lossyScale: an entity's matrix in the world with its rotation there (`turn`) taken out, of which\n" +
+            "// Unity keeps the three numbers along the axes. `above` is what is above the entity (world.ParentToWorld).\n" +
+            "float3 UnityLossyScale(float4x4 above, quaternion turn, quaternion rotation, float3 scale)\n" +
+            "{\n" +
+            "    var matrix = Math.Mul(above, float4x4.TRS(float3(0, 0, 0), rotation, scale));\n" +
+            "    var turned = float3x3(turn);\n" +
+            "    return float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz));\n" +
+            "}\n");
 
         // ---- A place's values in the world, as Purr ----
 
@@ -207,6 +259,13 @@ namespace PurrNet.Cheetah.CSharp
         // (purrc hands a method that asks it of its own entity the matrix, where it can)
         string PlaceAbove(Spot place, SyntaxNode at) =>
             TheWorld(at) + ".ParentToWorld(" + EntityAt(place, at) + ")";
+
+        // Those parents' rotation in the world, and which axes their scales flip: 1 or -1 for each.
+        string PlaceParents(Spot place, SyntaxNode at) =>
+            TheWorld(at) + ".ParentTurn(" + EntityAt(place, at) + ")";
+
+        string PlaceFlips(Spot place, SyntaxNode at) =>
+            TheWorld(at) + ".ParentFlips(" + EntityAt(place, at) + ")";
 
         // The entity's own Transform: the one the code holds, or another entity's read through the World.
         string PlaceOwn(Spot place, SyntaxNode at) =>
@@ -223,7 +282,14 @@ namespace PurrNet.Cheetah.CSharp
 
         string PlaceRotation(Spot place, SyntaxNode at) => place.Answer2D || place.Answer3D
             ? (place.Answer2D ? UnityRotation2D() : UnityRotation3D()) + "(" + TheWorld(at) + ", " + EntityAt(place, at) + ")"
-            : "Math.Mul(" + UnityRotationOf() + "(" + PlaceAbove(place, at) + "), " + PlaceOwn(place, at) + ".localRotation)";
+            : UnityTurn() + "(" + PlaceParents(place, at) + ", " + PlaceFlips(place, at) + ", " + PlaceOwn(place, at) + ".localRotation)";
+
+        // A direction of the place's own as the world has it, and one of the world's as the place has it.
+        string PlaceDirection(Spot place, SyntaxNode at, string direction) =>
+            UnityDirection() + "(" + PlaceRotation(place, at) + ", " + PlaceFlips(place, at) + ", " + direction + ")";
+
+        string PlaceDirectionUnder(Spot place, SyntaxNode at, string direction) =>
+            UnityDirectionUnder() + "(" + PlaceRotation(place, at) + ", " + PlaceFlips(place, at) + ", " + direction + ")";
 
         string PlaceMatrix(Spot place, SyntaxNode at) => place.Held != null
             ? "Math.Mul(" + PlaceAbove(place, at) + ", float4x4.TRS(" + place.Held + ".localPosition, " + place.Held + ".localRotation, " + place.Held + ".localScale))"
@@ -231,15 +297,15 @@ namespace PurrNet.Cheetah.CSharp
 
         string PlaceScale(Spot place, SyntaxNode at) => place.Answer2D || place.Answer3D
             ? (place.Answer2D ? UnityScale2D() : UnityScale3D()) + "(" + TheWorld(at) + ", " + EntityAt(place, at) + ")"
-            : UnityLossyScale() + "(" + PlaceAbove(place, at) + ", " + PlaceOwn(place, at) + ".localRotation, " + PlaceOwn(place, at) + ".localScale)";
+            : UnityLossyScale() + "(" + PlaceAbove(place, at) + ", " + PlaceRotation(place, at) + ", " + PlaceOwn(place, at) + ".localRotation, " + PlaceOwn(place, at) + ".localScale)";
 
         // The localRotation that gives the place's entity `rotation` in the world.
         string PlaceLocalRotation(Spot place, SyntaxNode at, string rotation) =>
-            "Math.Mul(Math.Inverse(" + UnityRotationOf() + "(" + PlaceAbove(place, at) + ")), " + rotation + ")";
+            UnityTurnUnder() + "(" + PlaceParents(place, at) + ", " + PlaceFlips(place, at) + ", " + rotation + ")";
 
         // The localRotation of the place's entity after `turn` about the world's axes.
         string PlaceTurned(Spot place, SyntaxNode at, string turn) =>
-            UnityTurned() + "(" + PlaceAbove(place, at) + ", " + place.Held + ".localRotation, " + turn + ")";
+            UnityTurned() + "(" + PlaceParents(place, at) + ", " + PlaceFlips(place, at) + ", " + place.Held + ".localRotation, " + turn + ")";
 
         // What the entity's own values give for an entity with no parent, said in a hint: the same, on every thread.
         static readonly Dictionary<string, string> WithNoParent = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -399,6 +465,8 @@ namespace PurrNet.Cheetah.CSharp
                 return controller;
             if (AgentAssignment(a) is string sent)
                 return sent;
+            if (BlockAssignment(a) is string block) // (Unity.Tilemaps)
+                return block;
             if (WheelAssignment(a) is string wheel)
                 return wheel;
             if (Rigidbody2DAssignment(a) is string rigidbody2d)
@@ -420,9 +488,10 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(a, "PCS0515", $"Set the whole value: `{m} = ...;`. Compute the new value first.");
             if (name == "localEulerAngles")
                 return t + ".localRotation = quaternion.Euler(" + Operand(a.Right) + " * 0.017453292)";
-            // A turn after the rotation in the world is the same turn after the entity's own: nothing above it is read
+            // A turn after the rotation in the world is the same turn after the entity's own, but where its parents flip it
+            // (which asks for their scales alone, as Rotate about an axis does)
             if (name == "rotation" && !simple)
-                return t + ".localRotation = Math.Mul(" + t + ".localRotation, " + Expression(a.Right) + ")";
+                return t + ".localRotation = Math.Mul(" + t + ".localRotation, " + UnityFlipped() + "(" + PlaceFlips(place, a) + ", " + Expression(a.Right) + "))";
             string rotation;
             switch (name)
             {
@@ -484,8 +553,8 @@ namespace PurrNet.Cheetah.CSharp
                     case "InverseTransformPoint": return InWorld(place, call, name, () => "Math.Transform(Math.Inverse(" + PlaceMatrix(place, call) + "), " + Vector() + ")");
                     case "TransformVector": return InWorld(place, call, name, () => "Math.Rotate(" + PlaceMatrix(place, call) + ", " + Vector() + ")");
                     case "InverseTransformVector": return InWorld(place, call, name, () => "Math.Rotate(Math.Inverse(" + PlaceMatrix(place, call) + "), " + Vector() + ")");
-                    case "TransformDirection": return InWorld(place, call, name, () => "Math.Rotate(" + PlaceRotation(place, call) + ", " + Vector() + ")");
-                    case "InverseTransformDirection": return InWorld(place, call, name, () => "Math.Rotate(Math.Inverse(" + PlaceRotation(place, call) + "), " + Vector() + ")");
+                    case "TransformDirection": return InWorld(place, call, name, () => PlaceDirection(place, call, Vector()));
+                    case "InverseTransformDirection": return InWorld(place, call, name, () => PlaceDirectionUnder(place, call, Vector()));
                 }
                 return TransformRefusal(call, name);
             }
@@ -542,8 +611,8 @@ namespace PurrNet.Cheetah.CSharp
                             return AsTickStarted(relative, relative, "rotation");
                         if (place.Other == null && along.Held != null)
                             ReadsParents(call, name);
-                        string axes = along.Held == null ? InWorld(along, relative, "rotation", () => PlaceRotation(along, call)) : PlaceRotation(along, call);
-                        return t + ".position += Math.Rotate(" + axes + ", " + Vector() + ")";
+                        string way = along.Held == null ? InWorld(along, relative, "rotation", () => PlaceDirection(along, call, Vector())) : PlaceDirection(along, call, Vector());
+                        return t + ".position += " + way;
                     }
                     string space = last.Name == "Space" ? SpaceArgument(arguments[arguments.Count - 1].Expression) : "Self";
                     if (space == null)
@@ -557,7 +626,7 @@ namespace PurrNet.Cheetah.CSharp
                     // Unity's default: along the entity's own axes as they are in the world
                     if (place.Other == null)
                         ReadsParents(call, name);
-                    return t + ".position += Math.Rotate(" + PlaceRotation(place, call) + ", " + Vector() + ")";
+                    return t + ".position += " + PlaceDirection(place, call, Vector());
                 }
                 case "Rotate":
                 {
@@ -569,7 +638,11 @@ namespace PurrNet.Cheetah.CSharp
                     string turn = !parts && count == 2
                         ? "quaternion.AxisAngle(Math.Normalize(" + Expression(arguments[0].Expression) + "), " + Operand(arguments[1].Expression) + " * 0.017453292)"
                         : "quaternion.Euler(" + (parts ? Vector() : Operand(arguments[0].Expression)) + " * 0.017453292)";
-                    // Unity's Rotate in the entity's own space: localRotation * the turn
+                    // Unity's Rotate in the entity's own space: localRotation * the turn. About an axis Unity goes by the
+                    // world's, where an odd number of flips above turns the angle around: that asks for the scales above
+                    // alone, which the method leaves as they are, so it runs across threads all the same
+                    if (space == "Self" && !parts && count == 2)
+                        turn = UnityTurnAbout() + "(" + PlaceFlips(place, call) + ", " + turn + ")";
                     if (space == "Self")
                         return t + ".localRotation = Math.Mul(" + t + ".localRotation, " + turn + ")";
                     // About the world's axes: the turn after the rotation in the world

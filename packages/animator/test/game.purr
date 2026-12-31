@@ -715,6 +715,46 @@ data Controller Strides
     groups = 1
 }
 
+component Gaiter { }
+
+// A blend space as Unreal's Third Person template has it: Nod stands still and has no marks, Stride has a foot down four
+// times a loop and Dash six, so two loops of Dash are one round, and three of Stride. Loose blends two with no marks by
+// their paces
+data Controller Gaits
+{
+    parameters = [Parameter { kind = ParameterKind.Float, value = 25 }, Parameter { kind = ParameterKind.Bool }],
+    parameterNames = ["Speed", "Loose"],
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [State { motion = 0, transitions = 1 }, State { motion = 1 }],
+    stateNames = ["Gait", "Loose"],
+    transitions = [Transition { destination = 1, conditions = 1 }],
+    conditions = [Condition { mode = ConditionMode.If, parameter = 1 }],
+    motions = [
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 0, children = 3, led = true, paces = true },
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 0, firstChild = 3, children = 2, paces = true },
+        MotionNode { clip = Clip.NodClip },
+        MotionNode { clip = Clip.StrideClip, firstMark = 0, marks = 12 },
+        MotionNode { clip = Clip.DashClip, firstMark = 13, marks = 12 },
+        MotionNode { clip = Clip.StrideClip }
+    ],
+    children = [
+        Child { motion = 2 }, Child { motion = 3, position = float2(100, 0) }, Child { motion = 4, position = float2(200, 0) },
+        Child { motion = 2 }, Child { motion = 5, position = float2(100, 0) }
+    ],
+    marks = [
+        Mark { }, Mark { time = 1.0 / 12, own = 0.25 }, Mark { time = 2.0 / 12, own = 0.5 }, Mark { time = 0.25, own = 0.75 },
+        Mark { time = 4.0 / 12, own = 1 }, Mark { time = 5.0 / 12, own = 1.25 }, Mark { time = 0.5, own = 1.5 }, Mark { time = 7.0 / 12, own = 1.75 },
+        Mark { time = 8.0 / 12, own = 2 }, Mark { time = 0.75, own = 2.25 }, Mark { time = 10.0 / 12, own = 2.5 }, Mark { time = 11.0 / 12, own = 2.75 },
+        Mark { time = 1, own = 3 },
+        Mark { }, Mark { time = 1.0 / 12, own = 1.0 / 6 }, Mark { time = 2.0 / 12, own = 2.0 / 6 }, Mark { time = 0.25, own = 0.5 },
+        Mark { time = 4.0 / 12, own = 4.0 / 6 }, Mark { time = 5.0 / 12, own = 5.0 / 6 }, Mark { time = 0.5, own = 1 }, Mark { time = 7.0 / 12, own = 7.0 / 6 },
+        Mark { time = 8.0 / 12, own = 8.0 / 6 }, Mark { time = 0.75, own = 1.5 }, Mark { time = 10.0 / 12, own = 10.0 / 6 }, Mark { time = 11.0 / 12, own = 11.0 / 6 },
+        Mark { time = 1, own = 2 }
+    ],
+    goesOn = true
+}
+
 component Goer { }
 
 // How Unreal's state machines go on. Stand and Go blend over half a second, and one that's gone back from takes the part
@@ -788,6 +828,15 @@ singleton StrideProbe
     float nod;
     float dashes; // the second's weight
     List<int> fired;
+}
+
+singleton GaitProbe
+{
+    int set = -1;
+    float value;
+    float stride = -1; // how far through each clip it is, with the loops it has done, -1 for one that doesn't show
+    float dash = -1;
+    float nod = -1;
 }
 
 singleton JumpProbe
@@ -943,6 +992,7 @@ event(EarlySpawned) Setup(with Main)
     Spawn(Stacked, Animated { controller = Controller.Stack });
     Spawn(Piled, Animated { controller = Controller.Pile });
     Spawn(Strider, Animated { controller = Controller.Strides });
+    Spawn(Gaiter, Animated { controller = Controller.Gaits });
     Spawn(Goer, Animated { controller = Controller.Going });
 }
 
@@ -1061,6 +1111,30 @@ system WatchStrides(mut StrideProbe p, Animated a, with Strider)
                 p.dashes = leaf.weight;
             }
         }
+    }
+}
+
+[Before(AnimatorStages.Step)]
+system DriveGaits(mut GaitProbe p, mut Animated a, with Gaiter)
+{
+    if (p.set >= 0) SetValue(a, p.set, p.value);
+    p.set = -1;
+}
+
+[After(AnimatorStages.Step)]
+system WatchGaits(mut GaitProbe p, Animated a, with Gaiter)
+{
+    p.stride = -1;
+    p.dash = -1;
+    p.nod = -1;
+    mut var played = Playing { };
+    LayerLeaves(a.controller, a, 0, played);
+    foreach (var leaf in played.leaves)
+    {
+        var at = leaf.time / leaf.clip.length;
+        if (leaf.clip == Clip.StrideClip) p.stride = at;
+        else if (leaf.clip == Clip.DashClip) p.dash = at;
+        else p.nod = at;
     }
 }
 

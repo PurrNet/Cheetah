@@ -1,0 +1,7 @@
+// expect: 'Seek' says [Rests], but a chunk of its entities could never be left alone: it
+scene Main { }
+component Body { float x; Entity goal; }
+[Rests] system Seek(mut Body body, World world)
+{
+    if (world.TryGet<Body>(body.goal, out var other)) body.x = other.x;
+}
