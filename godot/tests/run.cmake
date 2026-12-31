@@ -758,6 +758,7 @@ if(MODE STREQUAL "lower")
     godot("a script's first lines" 30 --script res://tests/headers.gd -- "${OUT}/headers")
     godot("the packages outside simulated code" 30 --script res://tests/plain_calls.gd)
     godot("packets between machines" 30 --script res://tests/packets_cases.gd)
+    godot("Godot's own multiplayer over packets" 120 --script res://tests/peer_cases.gd)
     godot("shared Purr library" 180 --script res://tests/shared_library.gd -- "${BINDINGS_CLI}"
         "${TESTS}/../../compiler/csharp/tests/shared-library/Combat.purr")
     godot("the project's languages" 60 --script res://tests/languages.gd)

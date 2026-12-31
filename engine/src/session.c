@@ -14595,6 +14595,10 @@ purr_packet_result purr_session_send_packet(purr_session *s, const uint32_t type
         consensus_send_packet(c, type, to, count, data, size);
         return PURR_PACKET_SENT;
     }
+    // The host's own: its server is here, and over the loopback would pass it on an update later. A tick that runs beside
+    // the frame meanwhile has the world alone, nothing of the connections (tick_run)
+    connection *here = s->server && !s->shards && (uint32_t)c->player < s->server->players ? &s->server->connections[c->player] : NULL;
+    if (here && !(here->used && here->local && here->greeted)) here = NULL;
     uint32_t next = 0;
     do {
         // Whom it's for, as many as one datagram names: a match of thousands may need another for the rest
@@ -14610,11 +14614,15 @@ purr_packet_result purr_session_send_packet(purr_session *s, const uint32_t type
         uint8_t packet[PURR_NET_MTU];
         purr_writer w = {packet, sizeof packet, 0, false, false};
         authenticated_header(&w, MSG_PACKET, c->cookie, c->nonce);
+        const uint32_t head = w.size;
         purr_write_u32(&w, type);
         purr_write_varint(&w, n);
         purr_write_bytes(&w, names, named.size);
         purr_write_bytes(&w, data, size);
-        send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
+        if (here) {
+            purr_reader r = {packet, w.size, head, false};
+            on_packet(s->server, here, &r);
+        } else send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
     } while (to && next < count);
     return PURR_PACKET_SENT;
 }

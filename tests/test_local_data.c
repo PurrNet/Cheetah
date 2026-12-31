@@ -275,6 +275,26 @@ PURR_TEST(packets_reach_the_other_players_who_hear_their_type)
     data_close(&m);
 }
 
+// ...its own, which no network carries to its server: they go on from there as they're sent, not at the host's next update
+PURR_TEST(packets_of_the_host_do_not_wait_for_its_next_update)
+{
+    data_match m;
+    const bool open = data_open(&m, 5127, 3);
+    PURR_CHECK(open);
+    if (!open) { data_close(&m); return; }
+    static const uint8_t word[3] = {7, 8, 9};
+    PURR_CHECK(purr_session_send_packet(m.session[0], VOICE, NULL, 0, word, sizeof word) == PURR_PACKET_SENT);
+    const purr_player_id first = data_player(&m, 1);
+    PURR_CHECK(purr_session_send_packet(m.session[0], VOICE, &first, 1, word, sizeof word) == PURR_PACKET_SENT);
+    m.now += 0.01;
+    purr_loopback_set_time(m.net, m.now);
+    for (uint32_t i = 1; i < DATA_PLAYERS; i++) purr_session_update(m.session[i], m.now);
+    PURR_CHECK(m.heard[1].packets == 2 && m.heard[2].packets == 1);
+    data_run(&m, 5); // Once each, and never the host its own
+    PURR_CHECK(m.heard[0].packets == 0 && m.heard[1].packets == 2 && m.heard[2].packets == 1 && m.heard[3].packets == 0);
+    data_close(&m);
+}
+
 PURR_TEST(packets_go_to_the_players_they_name)
 {
     data_match m;
