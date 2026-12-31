@@ -25,6 +25,7 @@ singleton Rigs
     List<Entity> breaking; // Joints with a breakTorque or a breakForce, some passed and some not (holds_test.c)
     List<Entity> wheels;   // Two wheels a motor spins up: one that's steered and one that isn't
     List<Entity> stiff;    // The boxes that can't turn after two seconds
+    List<Entity> poles;    // Hinges, each with a thin pole held across its axis
 }
 
 const quaternion LEVEL = quaternion(0, 0, 0, 1);
@@ -143,6 +144,20 @@ void Stiffen(Entity box)
     box.Add(BodySettings { lockRotationX = true, lockRotationY = true, lockRotationZ = true });
 }
 
+// Poles of a kilogram, 2 meters by 8 millimeters, each held at one end and turned a little further than the last. The hinge
+// has the 9.81 newton meters of its weight at most, and breaks past 15
+void Poles(mut Rigs rigs)
+{
+    for (int i = 0; i < 40; i++)
+    {
+        var at = float3(i * 3, 40, 0);
+        var turn = Math.Mul(quaternion.AxisAngle(float3(0, 1, 0), 0.157 * i), quaternion.AxisAngle(float3(1, 0, 0), 0.02 * i - 0.4));
+        var holder = Spawn(Body { type = BodyType.Static, position = at });
+        var pole = Spawn(Body { position = at + Math.Rotate(turn, float3(0, 0, 1)), rotation = turn, mass = 1 }, Box { size = float3(0.008, 0.008, 2) });
+        rigs.poles.Add(Spawn(Joint { a = holder, b = pole, anchorB = float3(0, 0, -1), rotationA = turn }, RevoluteJoint, Measured { breakTorque = 15 }));
+    }
+}
+
 event(EarlySpawned) Setup(with Main, mut Rigs rigs, mut Physics physics)
 {
     physics.gravity = float3(0, -9.81, 0);
@@ -192,4 +207,6 @@ event(EarlySpawned) Setup(with Main, mut Rigs rigs, mut Physics physics)
         Spawn(joint, WheelJoint { suspensionHertz = 5, enableSpinMotor = true, maxSpinTorque = 2, spinSpeed = 1000, enableSteering = i == 1,
             steeringHertz = 5, maxSteeringTorque = 100 });
     }
+
+    Poles(rigs);
 }

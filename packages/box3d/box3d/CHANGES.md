@@ -42,8 +42,14 @@ From the same commit of upstream's:
 - **A joint of bodies that can't turn** begins its step with no torque. It kept saying what it held before their turning was
   locked.
 
-What it must keep: a hinge or a parallel joint within half a turn, and any joint of a body that turns, gives the same bits
-as before.
+And one that upstream doesn't have:
+
+- **`b3CantTurn`** (`joint.h`) tells such bodies by the sum of what turns them. Upstream asks its determinant, which for a pole
+  160 times as long as it's thick rounds to 0 or less in some steps: the joint would let go of it in each of them.
+
+What it must keep: a hinge or a parallel joint whose bodies' rotations have the same sign, as they do within half a turn
+unless one was placed with the other, and any other joint of a body that turns, gives the same bits as before. But for such
+thin poles.
 
 ### The spin that a hard hit gives (2026-12-30)
 
