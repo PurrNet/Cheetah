@@ -28,6 +28,9 @@ export class Stall extends Simulated {
         const all = Array.from(this.items);
         all.push(this.n);
         this.n = all.length;
+        const i = this.n - 4;
+        this.n += this.items.at(-1)! + (this.items.at(i) ?? 0) + (this.more.filter(m => m > 9).at(-1) ?? 1);
+        if (this.word.at(-1) === "w") this.n += Math.floor(Math.hypot(this.n, 4, i));
         for (const item in PRICES) this.said += item;
         if (this.word in PRICES) this.said += Object.keys(PRICES).join();
         for (const [kind, stat] of Object.entries(STATS)) this.said += `${kind} ${stat.name} ${stat.hp}`;

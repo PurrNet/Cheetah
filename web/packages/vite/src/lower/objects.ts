@@ -616,9 +616,9 @@ export function whyNameless(checker: ts.TypeChecker, node: ts.Node): string {
             return `The match can't keep the function ${called} in an object. Call a method instead.`;
         }
         if (ts.isAccessor(p)) return `An object can't have ${ts.isGetAccessor(p) ? "get" : "set"} ${called} here. Write ${called}: value.`;
-        if (ts.isSpreadAssignment(p)) return `Can't spread ${p.expression.getText()} here. Write each field as field: value.`;
+        if (ts.isSpreadAssignment(p)) return `The match can't spread ${p.expression.getText()} here. Write each field as field: value.`;
         if (name && !ts.isIdentifier(name) && !ts.isComputedPropertyName(name) && !/^["']?[A-Za-z_]\w*["']?$/.test(called)) return `The match can't have ${called} as a field. Write the object outside the class, as a const.`;
-        if (name && ts.isComputedPropertyName(name)) return `The match can't tell the name ${called}. Use a Map.`;
+        if (name && ts.isComputedPropertyName(name)) return `The match can't tell which field ${called} is. Use a Map.`;
         const type = value && checker.getTypeAtLocation(value), none = type && (type.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Any) || value && ts.isArrayLiteralExpression(value) && !value.elements.length);
         if (none) return `The match can't tell the type of ${called}. Give the object one: const spot: Spot = { ... }.`;
     }

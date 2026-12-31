@@ -442,7 +442,7 @@ what comes later: `const slot: Slot = { item: null, count: 0 };`.
 
 | Collection | What works |
 |---|---|
-| `T[]` | `length`, `[i]`, `push`, `pop`, `shift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `slice(from, to)`, `join(", ")`, `[...items]`, `[...items, 3, ...more]`, `for...of` |
+| `T[]` | `length`, `[i]`, `at(-1)`, `push`, `pop`, `shift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `slice(from, to)`, `join(", ")`, `[...items]`, `[...items, 3, ...more]`, `for...of` |
 | `Map<K, V>` | `size`, `get(k) ?? d`, `set`, `has`, `delete`, `clear`, `new Map(m)`, `for (const [k, v] of map)`, `keys()` and `values()` in a `for...of`, `[...map.keys()]` and `[...map.values()]` |
 | `Set<T>` | `size`, `add`, `has`, `delete`, `clear`, `new Set(s)`, `new Set(items)`, `for...of`, `[...set]` |
 

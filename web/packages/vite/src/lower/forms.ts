@@ -1,10 +1,11 @@
 /**
  * Forms that say what another does, which the match has already: `do { ... } while (left > 0);`, `Boolean(this.hp)`,
- * `Number(this.isOn)`, `this.bag.concat(more)`, `Array.from(this.bag)`, and what goes over the names of a constant object:
+ * `Number(this.isOn)`, `this.bag.concat(more)`, `this.bag.at(-1)`, `Array.from(this.bag)`, and what goes over the names of a constant object:
  * `for (const kind in STATS)`, `kind in STATS`, `Object.values(STATS)`. What each is read as is written here (rewritten.ts).
  */
 import ts from "@typescript/typescript6";
 import { isAll } from "./literals.js";
+import { isAssignment } from "./lost.js";
 import { isOutside } from "./modules.js";
 
 /** What stands for a name of its own in a form's text. */
@@ -22,7 +23,8 @@ export function isConcat(list: ts.ArrayLiteralExpression): boolean {
 export type Form = readonly (string | ts.Expression)[];
 
 export class Forms {
-    constructor(private readonly checker: ts.TypeChecker) {}
+    /** `stays`: whether an expression is the same each time it's worked out, where nothing runs in between. */
+    constructor(private readonly checker: ts.TypeChecker, private readonly stays: (e: ts.Expression) => boolean) {}
 
     /** What the call `node` is read as, or null. */
     of(node: ts.CallExpression): Form | null {
@@ -33,6 +35,7 @@ export class Forms {
             if (on.text !== "Number") return null;
             return this.isAll(first, ts.TypeFlags.BooleanLike) ? ["((", first, ") ? 1 : 0)"] : this.isAll(first, ts.TypeFlags.NumberLike) ? ["(", first, ")"] : null;
         }
+        if (ts.isPropertyAccessExpression(on) && on.name.text === "at" && first && given.length === 1) return this.at(on, first);
         if (!ts.isPropertyAccessExpression(on) || on.questionDotToken) return null;
         const of = this.objectIn(node, "values"), values = of && this.valuesOf(of);
         if (values) return [values];
@@ -42,6 +45,31 @@ export class Forms {
         }
         if (on.name.text !== "from" || !ts.isIdentifier(on.expression) || on.expression.text !== "Array" || !this.isOwn(on.expression) || !first || given.length > 2 || !this.isListed(first)) return null;
         return given[1] ? ["[...", first, "].map(", given[1], ")"] : ["[...", first, "]"];
+    }
+
+    /** `list.at(-1)` as `list[list.length - 1]`, and that of a list which is made there as `made.slice(-1)[0]`. Of a text too. */
+    private at(on: ts.PropertyAccessExpression, i: ts.Expression): Form | null {
+        const { expression: list, questionDotToken: maybe } = on;
+        const last = ts.isPrefixUnaryExpression(i) && i.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(i.operand) ? i.operand.text : null;
+        if (!this.isList(list, ts.isOptionalChain(on)) && !this.isAll(list, ts.TypeFlags.StringLike)) return null;
+        if (ts.isNumericLiteral(i)) return [list, maybe ? "?.[" : "[", i, "]"];
+        if (!this.stays(list)) return last === "1" ? [list, maybe ? "?.slice(-1)[0]" : ".slice(-1)[0]"] : null;
+        const count: Form = [list, maybe ? "!.length" : ".length"], open: Form = [list, maybe ? "?.[" : "["];
+        if (last) return last === "0" ? [...open, "0]"] : [...open, ...count, ` - ${last}]`];
+        const at: Form = ts.isIdentifier(i) || ts.isPropertyAccessExpression(i) ? [i] : ["(", i, ")"];
+        return this.isSteady(i) ? [...open, ...at, " < 0 ? ", ...count, " + ", ...at, " : ", i, "]"] : null;
+    }
+
+    /** Whether `e` can be worked out twice for the same: `i`, `i - 1`, `Math.floor(this.left / 2)`. */
+    private isSteady(e: ts.Expression): boolean {
+        if (ts.isParenthesizedExpression(e)) return this.isSteady(e.expression);
+        if (ts.isPrefixUnaryExpression(e)) return e.operator !== ts.SyntaxKind.PlusPlusToken && e.operator !== ts.SyntaxKind.MinusMinusToken && this.isSteady(e.operand);
+        if (ts.isBinaryExpression(e)) return !isAssignment(e.operatorToken.kind) && this.isSteady(e.left) && this.isSteady(e.right);
+        if (ts.isConditionalExpression(e)) return this.isSteady(e.condition) && this.isSteady(e.whenTrue) && this.isSteady(e.whenFalse);
+        if (!ts.isCallExpression(e)) return this.stays(e);
+        const { expression: on } = e;
+        if (ts.isPropertyAccessExpression(on) && on.name.text === "at" && e.arguments.length === 1) return this.stays(on.expression) && !!this.at(on, e.arguments[0]!);
+        return ts.isPropertyAccessExpression(on) && ts.isIdentifier(on.expression) && on.expression.text === "Math" && this.isOwn(on.expression) && on.name.text !== "random" && e.arguments.every(a => this.isSteady(a));
     }
 
     /** `kind in STATS` as `Object.keys(STATS).includes(kind)`. */
@@ -95,8 +123,10 @@ export class Forms {
         return isAll(this.checker.getTypeAtLocation(e), flags);
     }
 
-    private isList(e: ts.Expression): boolean {
-        return this.checker.isArrayType(this.checker.getTypeAtLocation(e));
+    /** `orNone`: or nothing. */
+    private isList(e: ts.Expression, orNone = false): boolean {
+        const type = this.checker.getTypeAtLocation(e);
+        return this.checker.isArrayType(orNone ? type.getNonNullableType() : type);
     }
 
     /** Whether `[...e]` is what `Array.from(e)` gives: of a list, a text, a set, a map's keys or values. */

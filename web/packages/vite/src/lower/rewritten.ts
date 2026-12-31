@@ -188,7 +188,7 @@ class Rewriter {
 
     constructor(private readonly checker: ts.TypeChecker, private readonly file: ts.SourceFile, private readonly members: Accessors, private readonly pages = false,
                 private readonly functions: LocalFunctions | null = null, private readonly objects: Objects | null = null, private readonly rests: Rests | null = null) {
-        this.forms = new Forms(checker);
+        this.forms = new Forms(checker, e => this.stays(e));
     }
 
     written(): Written | null {

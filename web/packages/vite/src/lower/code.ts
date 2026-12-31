@@ -4653,6 +4653,12 @@ export class Code {
         return { code: sorted.length ? `[${sorted.map(k => this.textLiteral(k, node).code).join(", ")}]` : "purrNoNames()", type: { k: "list", of: TEXT } };
     }
 
+    /** What to write for the `at` that isn't read as an index (forms.ts). */
+    private notAt(node: ts.CallExpression): Refused {
+        const { expression: from } = node.expression as ts.PropertyAccessExpression, [i] = this.args(node, 1);
+        return this.refuse("PTS0002", node, `at can't take a call here. Put ${(this.steadily(from) ? i! : from).getText()} in a variable first.`);
+    }
+
     /** A place in a list or text: an i32 (a number may be a fraction, which names no place). */
     private index(node: ts.Expression): string {
         return this.coerce(this.expression(node, INT), INT, node);
@@ -4694,6 +4700,8 @@ export class Code {
             const put = by?.includes("$$") ? this.textLiteral(by.replaceAll("$$", () => "$"), node.arguments[1]!).code : of(1);
             return { code: `${text.code}.Replace(${of(0)}, ${put})`, type: TEXT };
         }
+        case "at":
+            throw this.notAt(node);
         case "trim":
             this.args(node, 0);
             return { code: `${text.code}.Trim()`, type: TEXT };
@@ -4734,6 +4742,8 @@ export class Code {
             return this.joinedText(list, node);
         case "filter": case "some": case "every": case "find": case "findIndex": case "map": case "reduce":
             return this.listFunction(list, name, node, want);
+        case "at":
+            throw this.notAt(node);
         case "sort": case "toSorted": {
             const sorted = this.sortOfCopy(node);
             if (!sorted) break;
@@ -5618,7 +5628,7 @@ export class Code {
     }
 
     private cantSpread(node: ts.SpreadAssignment, from: Value): Refused {
-        return this.refuse("PTS0002", node, `Can't spread ${spoken(from.type)} here. Write each field as field: value.`);
+        return this.refuse("PTS0002", node, `The match can't spread ${spoken(from.type)} here. Write each field as field: value.`);
     }
 
     /** `{ r: 1, g: 0, b: 0, a: 1 }` where a shared library has a value the page has no class for, or `{ ...stats.tint }`. */
@@ -7332,6 +7342,12 @@ export class Code {
             }
             this.args(node, 0);
             return { code: "Random.NextFloat()", type: FLOAT };
+        }
+        if (name === "hypot" && node.arguments.length) {
+            const { arguments: sides } = node, letters = sides.map((_, i) => `s${i}`), spread = sides.find(ts.isSpreadElement);
+            if (spread) throw this.refuse("PTS0002", node, `Math.hypot can't take ${spread.getText()}. Name each side: Math.hypot(x, y).`);
+            this.customSupport.set(`purrHypot${sides.length}`, [`float purrHypot${sides.length}(${letters.map(s => `float ${s}`).join(", ")}) { return Math.Sqrt(${letters.map(s => `${s} * ${s}`).join(" + ")}); }`]);
+            return { code: `purrHypot${sides.length}(${sides.map(a => this.operand(this.numeric(a, want), FLOAT, a)).join(", ")})`, type: FLOAT };
         }
         const fn = MATH[name];
         if (!fn) throw this.refuse("PTS0002", node, `Math.${name} isn't supported in simulated code`);
@@ -10499,6 +10515,7 @@ function loopedOver(name: string, node: ts.CallExpression, gathers = false): str
 
 /** Whether `list` has an item at `at`. */
 function inList({ code, count = `${code}.count` }: Pick<Value, "code" | "count">, at: string): string {
+    if (/[?&|^<>=]/.test(at)) at = `(${at})`; // (What is held together less than a comparison is)
     return /^\d+$/.test(at) ? `(${count} > ${at})` : `(${at} >= 0 && ${at} < ${count})`;
 }
 

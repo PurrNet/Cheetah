@@ -1,4 +1,4 @@
-Forms that say what another does: `do { ... } while (...)`, `Boolean(this.hp)`, `Number(this.isOn)`, `this.bag.concat(more)`, `Array.from(this.bag)`.
+Forms that say what another does: `do { ... } while (...)`, `Boolean(this.hp)`, `Number(this.isOn)`, `this.bag.concat(more)`, `Array.from(this.bag)`, `this.bag.at(-1)`, `Math.hypot(x, y)`.
 
 ### DoWhile
 export class It extends Simulated {
@@ -141,4 +141,63 @@ const ItSet: Record<string, number> = { a: 1 };
 export class It extends Simulated {
     out: string[] = [];
     @on(Events.Spawned) run() { ItSet.b = 2; for (const k in ItSet) this.out.push(k); }
+}
+
+### AtTheEnd
+type ItAtRow = { of: i32[] };
+type ItAtSlot = { hp: i32, name: string };
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8, 9]; e: i32[] = []; fs: number[] = [0.5, 1.5]; ts: string[] = ["b", "a"]; name = "abc"; ps: ItAtSlot[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; m = new Map<string, i32[]>(); none: ItAtSlot | null = null; g: ItAtRow[] = [{ of: [1, 2] }, { of: [3, 4] }]; mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    made(): i32[] { this.n += 1; return [this.n, 5]; }
+    @on(Events.Spawned) run() {
+        this.m.set("a", [4, 5]); this.mates.push(this);
+        { this.out.push(`${this.l.at(-1)} ${this.l.at(0)} ${this.l.at(9)} ${this.l.at(-2)} ${this.l.at(-9)} ${this.l.at(-0)}`); }
+        { const v = this.e.at(-1); this.out.push(`${v === undefined} ${v}`); }
+        { const v = this.e.at(-1) ?? 5; this.out.push(`${v} ${this.e.at(0) ?? 6} ${this.l.at(-1) ?? 7}`); }
+        { if (this.e.at(-1)) this.out.push("yes"); else this.out.push("no"); if (this.l.at(-1)) this.out.push("yes"); }
+        { const v = this.l.at(-1)!; this.n = v; this.out.push(`${this.n + this.l.at(0)!}`); }
+        { this.out.push(`${this.name.at(-1)} ${this.name.at(0)} ${this.name.at(7)} ${this.name.at(-7) ?? "z"}`); }
+        { const c = this.name.at(-7); this.out.push(`${c === undefined}`); const d = this.name.at(1); this.out.push(`${d === "b"}`); }
+        { this.ps.at(-1)!.hp = 9; this.out.push(`${this.ps[1]!.hp}`); this.ps.at(0)!.hp += 4; this.ps.at(-2)!.hp++; this.out.push(`${this.ps[0]!.hp}`); }
+        { const p = this.ps.at(-1)!; p.hp = 9; this.out.push(`${this.ps[1]!.hp} ${p.name}`); }
+        { const p = this.ps.at(-3); this.out.push(`${p === undefined} ${p?.hp}`); if (!p) this.out.push("none"); }
+        { this.out.push(`${this.ps.at(-1)?.hp} ${this.ps.at(-4)?.hp ?? 3} ${this.ps.at(-1)?.name}`); }
+        { for (let i: i32 = -5; i < 5; i++) this.out.push(`${this.l.at(i)}`); }
+        { for (let i: i32 = 0; i < 4; i++) { const v = this.l.at(i - 1); this.out.push(`${v} ${this.l.at(Math.floor(i / 2))} ${this.l.at(-i)} ${this.l.at((i + 1) % 3)}`); } }
+        { this.out.push(`${this.l.filter(v => v < 9).at(-1)} ${this.l.filter(v => v > 9).at(-1)} ${this.l.map(v => v * 2).at(-1)} ${this.l.slice(1).at(-1)}`); }
+        { const v = this.l.filter(v => v > 9).at(-1); this.out.push(`${v === undefined}`); this.out.push(`${this.made().at(-1)} ${this.made().at(0)} ${this.n}`); }
+        { const l = this.m.get("a"); this.out.push(`${l?.at(-1)} ${l?.at(0)} ${l!.at(-2)}`); const k = this.m.get("b"); this.out.push(`${k?.at(-1)} ${k?.at(0) ?? 3}`); }
+        { this.out.push(`${this.g.at(-1)!.of.at(-1)} ${this.g.at(0)!.of.at(1)} ${this.g[1]!.of.at(-2)} ${this.g.at(-5)?.of.at(0)}`); }
+        { this.out.push(`${this.mates.at(-1) === this} ${this.mates.at(-1)!.n} ${this.mates.at(-2)?.n} ${this.mates.at(-2) === undefined}`); this.mates.at(-1)!.n = 4; this.out.push(`${this.n}`); }
+        { this.out.push(`${this.fs.at(-1)} ${this.ts.at(-1)} ${this.ts.at(-3) ?? "x"} ${this.ts.at(1)!.length}`); const [a] = this.fs; this.out.push(`${a === this.fs.at(0)}`); }
+        { this.out.push(`${"a,b".trim().at(-1)} ${`${this.n}5`.at(-1)} ${this.name.slice(1).at(-1)}`); const e = this.name.slice(5).at(-1); this.out.push(`${e === undefined}`); }
+        { this.l.push(this.l.at(-1)!); this.l.push(this.l.at(-1)! + 1); this.l[this.l.length - 1] = this.l.at(0)!; this.out.push(this.l.join()); }
+        { const b = [...this.l].sort((a, b) => b - a).at(0); this.out.push(`${b}`); const c = [...this.l].sort((a, b) => b - a).at(-1); this.out.push(`${c}`); }
+        { const p = this.ps.filter(p => p.hp > 0).at(0); this.out.push(`${p?.name}`); }
+        { const q = [...this.ps].sort((a, b) => b.hp - a.hp).at(0); this.out.push(`${q?.name}`); }
+        { const p = this.ps.filter(p => p.hp > 0).at(-1); this.out.push(`${p?.name}`); const q = this.ps.filter(p => p.hp > 99).at(-1); this.out.push(`${q === undefined}`); }
+        { const l = this.m.get("a"); this.out.push(`${this.m.get("a")!.at(-1)} ${l?.at(-1)}`); const k = this.m.get("b"); this.out.push(`${k?.at(-1)}`); }
+        { this.out.push(`${this.made().at(-1)} ${this.n} ${this.l.at(this.n > 0 ? 1 : -1)} ${this.l.at(this.l.length - 1)}`); }
+    }
+}
+
+### Hypot
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; x = 3; y = -4; i: i32 = 6; l: number[] = [1, 2];
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        { this.out.push(`${Math.hypot(3, 4)} ${Math.hypot(this.x, this.y)} ${Math.hypot(-7)} ${Math.hypot(this.i, 8)} ${Math.hypot(0, 0)}`); }
+        { this.out.push(`${Math.hypot(this.next(), this.next(), this.next()).toFixed(3)} ${this.n}`); }
+        { this.out.push(`${Math.hypot(1, 2, 2, 4) } ${Math.hypot(this.x - 1, this.y + 1).toFixed(3)}`); this.x = Math.hypot(this.x, this.y) * 2; this.out.push(`${this.x}`); }
+        { const d = Math.hypot(this.x, this.next(), this.x += 1); this.out.push(`${d.toFixed(3)}`); }
+        { if (Math.hypot(this.x, this.y) < 5.01) this.out.push("near"); this.i = Math.floor(Math.hypot(this.x, this.y)); this.out.push(`${this.i} ${Math.round(Math.hypot(1, 1))}`); }
+    }
+}
+
+### AtOfACall: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8, 9];
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() { this.out.push(`${this.l.at(this.next())}`); }
 }
