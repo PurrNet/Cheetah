@@ -48,7 +48,7 @@ local singleton Ui
     List<int> list;
     Map<int, int> map;
     int[2] two;
-    int[32] sums;
+    int[37] sums;
 }
 
 event(EarlySpawned) Setup(with Main, mut State state)
@@ -397,5 +397,57 @@ int Down(mut int left) { left -= 1; return left; }
         if (ui.go) { indexed foreach (var one in ui.many) { if (one == r.x) ui.sums[31] += 6; } }
     }
 }
+
+// A `try` in what reads it, which can leave before that does
+enum Why { No }
+
+int One(bool go) fails Why { if (!go) fail Why.No; return 1; }
+
+int Times(int a, int b) { return a * b; }
+
+int Tries(Box r, bool go) fails Why
+{
+    mut int sum = 0;
+    for (int i = 0; i < 2; i++) sum += (try One(go)) * r.x;
+    return sum;
+}
+
+int Hands(Box r, bool go) fails Why
+{
+    mut int sum = 0;
+    for (int i = 0; i < 2; i++) sum += Times(try One(go), r.x);
+    return sum;
+}
+
+int Places(Box r, bool go) fails Why
+{
+    mut int[4] at = default;
+    for (int i = 0; i < 2; i++) at[r.x] = try One(go);
+    return at[3] * 6;
+}
+
+int Tests(Box r, bool go) fails Why
+{
+    mut int sum = 0;
+    for (int i = 0; i < 2; i++) { if ((try One(go)) * r.x > 0) sum += 3; }
+    return sum;
+}
+
+int Turns(Box r, bool go) fails Why
+{
+    mut int sum = 0;
+    for (int i = 0; i < (try One(go)) * r.x; i++) sum += 2;
+    return sum;
+}
+
+[After(Keep)] view TryIn(mut Ui ui) { if (ui.kept is Box r) ui.sums[32] = Tries(r, ui.go) ?? 0; }
+
+[After(Keep)] view TryArgument(mut Ui ui) { if (ui.kept is Box r) ui.sums[33] = Hands(r, ui.go) ?? 0; }
+
+[After(Keep)] view TryIndex(mut Ui ui) { if (ui.kept is Box r) ui.sums[34] = Places(r, ui.go) ?? 0; }
+
+[After(Keep)] view TryTest(mut Ui ui) { if (ui.kept is Box r) ui.sums[35] = Tests(r, ui.go) ?? 0; }
+
+[After(Keep)] view TryBound(mut Ui ui) { if (ui.kept is Box r) ui.sums[36] = Turns(r, ui.go) ?? 0; }
 
 scene Main { }
