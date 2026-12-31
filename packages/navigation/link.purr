@@ -1623,9 +1623,10 @@ void WorkOn(NavMesh mesh, SurfaceNear on, WayWork work, int ground, mut WaySearc
         case WayWork.Taut:
             mut List<float> spent = [];
             mut List<int> bends = [];
-            if (s.grounds[ground].priced) mesh.Pull(s.route, s.doors, s.a, s.b, s.line.corners, spent);
+            mut List<int> over = [];
+            if (s.grounds[ground].priced) mesh.Pull(s.route, s.doors, s.a, s.b, s.line.corners, spent, over);
             else mesh.Tighten(s.route, s.a, s.b, s.line.corners, bends);
-            mesh.Straighten(s.line.corners, spent, on.mask);
+            mesh.Straighten(s.line.corners, spent, over, on.mask);
             s.far = CostAlong(mesh, s.line.corners, on.mask);
             break;
         case WayWork.Bend:
@@ -1659,11 +1660,12 @@ float CostAlong(NavMesh mesh, List<float3> corners, int mask)
 {
     bool priced = mesh.Priced(mask, out float least);
     mut float cost = 0;
+    mut int over = -1;
     for (var i = 1; i < corners.count; i++)
     {
         mut float leg = 0;
         mut float3 there = corners[i - 1]; // (up to where a walk stops, which a path doesn't)
-        if (priced) mesh.Walk(corners[i - 1], corners[i], mask, true, out there, out leg);
+        if (priced) mesh.Walk(corners[i - 1], corners[i], mask, true, out there, out leg, -1, over);
         cost += leg + Math.Distance(there, corners[i]) * least;
     }
     return cost;
