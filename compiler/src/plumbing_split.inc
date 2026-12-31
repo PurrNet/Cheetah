@@ -57,6 +57,7 @@ typedef struct split_item {
     bool code;     // ...and the file is a .purr
     bool lines;    // A function with a #line in it or in force where it starts: what follows it has its own again
     bool constant; // A variable whose object is const
+    bool unsized;  // A variable declared with an empty [] bound (extern without size would break sizeof)
     bool is_static;
     bool inline_shared; // SPLIT_FUNCTION: a PURR_INLINE_HELPER or always_inline one, kept static inline in each file that uses it
     bool inline_code;   // SPLIT_FUNCTION: small pure PURR_INLINE_CODE kept static inline in calling split partitions
@@ -401,13 +402,18 @@ static bool split_is_static(const char *c, const size_t before)
 // A variable's declaration c[0, n), its = or ; at n: its name (the identifier before any [..] at the end) and
 // whether the object is const (a const after its last *, or anywhere without one). False if it isn't one this
 // understands.
-static bool split_variable(const char *c, size_t n, size_t *name, size_t *name_len, bool *constant)
+static bool split_variable(const char *c, size_t n, size_t *name, size_t *name_len, bool *constant, bool *unsized)
 {
+    *unsized = false;
     for (;;) {
         while (n > 0 && (c[n - 1] == ' ' || c[n - 1] == '\t' || c[n - 1] == '\n' || c[n - 1] == '\r')) n--;
         if (n > 0 && c[n - 1] == ']') {
+            const size_t close = n - 1;
             while (n > 0 && c[n - 1] != '[') n--;
             if (n == 0) return false;
+            size_t k = n;
+            while (k < close && (c[k] == ' ' || c[k] == '\t' || c[k] == '\n' || c[k] == '\r')) k++;
+            if (k == close) *unsized = true;
             n--;
             continue;
         }
@@ -618,13 +624,13 @@ static bool split_items(const char *t, const size_t n, const char *self, split_i
                                       || split_word_is(c + w, p - w, "enum")))
                             tag = true;
                     }
-                    bool constant = false;
+                    bool constant = false, unsized = false;
                     if (tag) {
                         vec_push(*out, ((split_item){.start = start, .end = end, .number = -1, .kind = SPLIT_BOTH}));
-                    } else if (split_variable(c, len, &name, &name_len, &constant)) {
+                    } else if (split_variable(c, len, &name, &name_len, &constant, &unsized)) {
                         vec_push(*out, ((split_item){.start = start, .end = end, .init = head, .name = start + name,
                                                      .name_len = name_len, .number = -1, .kind = SPLIT_VARIABLE,
-                                                     .constant = constant, .conditional_head = conditional_head,
+                                                     .constant = constant, .unsized = unsized, .conditional_head = conditional_head,
                                                      .is_static = split_is_static(c, name)}));
                     } else {
                         return split_fail("a declaration of no variable this follows", start);
@@ -757,7 +763,10 @@ static void split_put(split_out *o, const char *s)
 }
 
 // Larger static consts than this are the plumbing's alone (tables of rows), not copied.
+// Explicitly sized lookup tables (like purr_comp_col_*[PURR_ARCHETYPE_COUNT]) keep their size
+// in extern declarations and need not be duplicated into every partition that indexes them.
 #define SPLIT_SHARED_CONST 16384
+#define SPLIT_SHARED_SIZED 512
 
 // The most parts each side's code is cut into (codegen_options.split_code_parts), and its source files'
 #define SPLIT_MOST_PARTS 32
@@ -1172,7 +1181,8 @@ static bool split_text(split_cut *cut, const sb *c, const char *self, const code
         } else {
             if (e->function) return split_fail("a variable with a function's name", it->start);
             for (int k = 0; k < code_count; k++) e->pinned = e->pinned || code_at[k] == it->start;
-            const bool small = it->end - it->start <= SPLIT_SHARED_CONST, shared = it->is_static && it->constant && small;
+            const bool small = it->end - it->start <= (it->is_static && !it->unsized ? SPLIT_SHARED_SIZED : SPLIT_SHARED_CONST);
+            const bool shared = it->is_static && it->constant && small;
             e->shared = (e->variable ? e->shared && shared : shared) && !e->pinned; // (The code's stay out of the plumbing)
             e->variable = true;
             e->is_static = e->is_static || it->is_static;
