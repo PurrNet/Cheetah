@@ -806,7 +806,7 @@ system Character3DRides(Box3D.Physics physics, mut Box3D.Body body, mut Characte
 }
 
 // Whether what a character stands on takes it along: one that moves, or a belt
-bool TakesAlong(World world, Entity on, Entity part, Box3D.Body under)
+bool CarriesRider(World world, Entity on, Entity part, Box3D.Body under)
 {
 #if PACKAGE_NAMED_Belt
     if (world.Has<Box3D.Belt>(on) || world.Has<Box3D.Belt>(part)) return true;
@@ -823,7 +823,7 @@ void Ride(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character,
 #else
     Entity part = on;
 #endif
-    if (on == default || !world.TryGet<Box3D.Body>(on, out var under) || !TakesAlong(world, on, part, under))
+    if (on == default || !world.TryGet<Box3D.Body>(on, out var under) || !CarriesRider(world, on, part, under))
     {
         character.floorVelocity = float3(0.0, 0.0, 0.0);
         return;
