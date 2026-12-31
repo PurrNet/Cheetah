@@ -30,6 +30,9 @@
 // its statement, by 3, and the function can't change the component by another way: a `mut World`, a second parameter, a block
 // of its caller's, a look at something just spawned, or by going on after the call, as an `async` one does.
 //
+// Two objects of a class that are compared, `a == b`, and a list that is searched for one, by Contains, IndexOf or Remove, put
+// the class in the store as well: those languages ask whether it's the same object, which only its number says.
+//
 // A `List<Entity<Unit>>` goes where a `List<Entity>` does, so the two are one type here.
 //
 // It is this blunt on purpose. Three passes before it followed objects through the code, to keep more of them inline, and

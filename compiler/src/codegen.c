@@ -2011,6 +2011,7 @@ static bool indirect_value(const decl *fn, const type value, const bool objects)
 
 static void select_indirect_routine(const program *prog, decl *fn)
 {
+    for (int i = 0; i < fn->params.count; i++) if (fn->params.items[i].by_place && fn->params.items[i].mode == PARAM_READ) fn->params.items[i].c_indirect = true;
     const bool objects = prog->of_objects && objects_unit(prog, fn->unit);
     if ((fn->kind != DECL_FUNCTION && fn->kind != DECL_METHOD) || fn->is_extern || fn->is_async || fn->is_worker
         || fn->is_operator || fn->is_interpolate || fn->takes_action || fn->reaches_extern
@@ -2023,7 +2024,7 @@ static void select_indirect_routine(const program *prog, decl *fn)
     }
     for (int i = 0; i < fn->params.count; i++) {
         param *p = &fn->params.items[i];
-        if (p->function_param && p->mode == PARAM_READ) p->c_indirect = indirect_value(fn, p->type, objects);
+        if (p->function_param && p->mode == PARAM_READ && !p->by_place) p->c_indirect = indirect_value(fn, p->type, objects);
     }
 }
 
@@ -3344,8 +3345,8 @@ static void lv_record(lv_scan *s, const expr *e, const lv_use_kind kind, const b
     vec_push(s->uses, u);
 }
 
-// How what's being looked at is used: read, or as a whole (an assignment's target, a method's receiver), or as
-// a call's argument, which can be a `mut` one when it's a place, and is a copy when it's a list's element, or
+// How what's being looked at is used: read, or as a whole (an assignment's target, a method's receiver, a `mut`
+// argument), or as any other argument, which is a copy when it's a list's element, or
 // as the receiver of a method that leaves it as it is, which is a whole use of a place (the method may be the
 // list's own) and a read of a list's element
 typedef enum lv_mode { LVM_READ, LVM_WHOLE, LVM_ARG, LVM_RECEIVER } lv_mode;
@@ -3409,6 +3410,11 @@ static bool lv_receiver_written(const expr *e)
     return writes(e);
 }
 
+static lv_mode lv_arg_mode(const expr *call, const int i)
+{
+    return call->method && i < call->method->params.count && call->method->params.items[i].mode == PARAM_MUT ? LVM_WHOLE : LVM_ARG;
+}
+
 static void lv_expr(lv_scan *s, const expr *e, const lv_mode mode)
 {
     if (!e || s->stop) return;
@@ -3464,9 +3470,7 @@ static void lv_expr(lv_scan *s, const expr *e, const lv_mode mode)
             if (lv_hands_kept(e, i, &writes)) { // Its elements read and written by the callee, as by the loop
                 lv_record(s, e->args.items[i], LV_ELEMENT, writes);
                 s->uses.items[s->uses.count - 1].handed = true;
-            } else {
-                lv_expr(s, e->args.items[i], LVM_ARG);
-            }
+            } else lv_expr(s, e->args.items[i], lv_arg_mode(e, i));
         }
         return;
     case E_METHOD:
@@ -3475,7 +3479,7 @@ static void lv_expr(lv_scan *s, const expr *e, const lv_mode mode)
             return;
         }
         if (e->object) lv_expr(s, e->object, lv_receiver_written(e) ? LVM_WHOLE : LVM_RECEIVER);
-        for (int i = 0; i < e->args.count; i++) lv_expr(s, e->args.items[i], LVM_ARG);
+        for (int i = 0; i < e->args.count; i++) lv_expr(s, e->args.items[i], lv_arg_mode(e, i));
         return;
     case E_BINARY: case E_COALESCE:
         lv_expr(s, e->lhs, LVM_READ);
@@ -5436,12 +5440,19 @@ static void gen_ptr(gen *g, sb *o, const expr *e)
     sb_put(o, "))");
 }
 
+// One number of a vector or a color, by its name in C, or NULL (one_number_of in check.c)
+static const char *slot_number(const expr *e)
+{
+    if (e->property) return NULL;
+    return e->swizzle_len == 1 ? xyzw[e->swizzle[0]] : !e->swizzle_len && e->object->type.kind == TY_COLOR ? str_to_cstr(e->member) : NULL;
+}
+
 // Whether `e` is an element of a list, a map or an array, or a field of one,
 // which is reached by its slot (gen_slot): `rows[i].Add(x)`, `rows[i][j] = v`,
 // `squads[i].men.Add(x)`.
 static bool is_slot(const expr *e)
 {
-    while (e->kind == E_MEMBER && e->field && e->object->type.kind == TY_STRUCT && !e->hoisted && !stored_field(e)) e = e->object;
+    while (e->kind == E_MEMBER && (e->field ? e->object->type.kind == TY_STRUCT && !e->hoisted && !stored_field(e) : slot_number(e) != NULL)) e = e->object;
     return e->kind == E_INDEX && !e->hoisted && (e->object->type.kind == TY_LIST || e->object->type.kind == TY_MAP || e->object->type.kind == TY_ARRAY);
 }
 
@@ -5463,7 +5474,7 @@ static void gen_slot(gen *g, sb *o, const expr *e)
     if (e->kind == E_MEMBER) { // A field of the element: as far into its slot
         sb_put(o, "purr_property_field(");
         gen_slot(g, o, holder);
-        sb_printf(o, ", offsetof(%s, %s))", c_type(holder->type), field_cname(e->field));
+        sb_printf(o, ", offsetof(%s, %s))", c_type(holder->type), e->field ? field_cname(e->field) : slot_number(e));
         return;
     }
     const bool map = holder->type.kind == TY_MAP;
@@ -7072,6 +7083,15 @@ static void gen_kept_value(gen *g, sb *o, expr *e, const type want, const maybe_
     sb_put(o, ")");
 }
 
+// Whether what goes to a front end's other name of a place (refs.h) is no place, or one of another type: a copy does
+static bool takes_copy(const param *p, const expr *arg)
+{
+    const expr *of = arg;
+    while (of->kind == E_MEMBER || of->kind == E_INDEX) of = of->object;
+    return p->ref && p->mode == PARAM_MUT
+        && (of->kind == E_METHOD || of->kind == E_CALL || (!addressable(arg) && !is_slot(arg)) || arg->kept || arg->type.kind != p->type.kind || arg->type.decl != p->type.decl);
+}
+
 static void gen_routine_call(gen *g, sb *o, const expr *e)
 {
     const decl *m = e->method;
@@ -7118,19 +7138,20 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         gen_slot(g, o, e->object);
         sb_put(o, "; if (!purr_at) memset(&purr_none, 0, sizeof purr_none); ");
     }
-    // Shuffle(hands[i].cards): the element's slot, as the receiver's above (arg_in_place in check.c). No other argument
-    // writes once it's taken (in_slot), and the function has nothing to move it by.
-    int slot_arg = -1;
-    for (int i = 0; i < e->args.count && i < m->params.count && !in_place; i++) {
-        const type_kind k = m->params.items[i].type.kind;
-        if (m->params.items[i].mode != PARAM_MUT || m->params.items[i].is_out || (k != TY_LIST && k != TY_MAP && k != TY_SET && k != TY_STRUCT)) continue;
-        if (is_slot(e->args.items[i])) slot_arg = i;
-    }
-    if (slot_arg >= 0) {
-        const char *holds = c_type(m->params.items[slot_arg].type);
-        sb_printf(o, "__extension__({ %s purr_none; %s *purr_at = ", holds, holds);
-        gen_slot(g, o, e->args.items[slot_arg]);
-        sb_put(o, "; if (!purr_at) memset(&purr_none, 0, sizeof purr_none); ");
+    // Shuffle(hands[i].cards), Swap(row[a], row[b]): each element's slot, as the receiver's above (arg_in_place in
+    // check.c). No other argument writes once they're taken (in_slot).
+    int slots = in_place;
+    const char **slot_of = arena_alloc(sizeof *slot_of * ((size_t)e->args.count + 1)); // ...by what its names end with
+    for (int i = 0; i < e->args.count; i++) {
+        slot_of[i] = NULL;
+        if (i >= m->params.count || m->params.items[i].mode != PARAM_MUT || takes_copy(&m->params.items[i], e->args.items[i]) || !is_slot(e->args.items[i])) continue;
+        sb nth = {0};
+        if (slots) sb_printf(&nth, "%d", slots + 1);
+        slot_of[i] = slots ? nth.data : "";
+        const char *holds = elem_ctype(m->params.items[i].type), *n = slot_of[i];
+        sb_printf(o, "%s%s purr_none%s; %s *purr_at%s = ", slots++ ? "" : "__extension__({ ", holds, n, holds, n);
+        gen_slot(g, o, e->args.items[i]);
+        sb_printf(o, "; if (!purr_at%s) memset(&purr_none%s, 0, sizeof purr_none%s); ", n, n, n);
     }
     // Handed its caches from this code's, where they last as long as this code runs
     if (nested_caches(g, o, callee)) args++;
@@ -7243,11 +7264,21 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
                        || maybe.count)) {
             if (copied) gen_value_of(g, o, e->args.items[i], e->arg_want.items[i]);
             else gen_kept_value(g, o, e->args.items[i], e->arg_want.items[i], &maybe);
-        } else if (i == slot_arg) {
-            sb_printf(o, "purr_at ? purr_at : &purr_none, purr_at ? %s : PURR_IN_SCRATCH", place_where(g, e->args.items[i]));
+        } else if (slot_of[i]) {
+            const bool words = m->params.items[i].type.kind == TY_STRING;
+            const char *n = slot_of[i];
+            sb_printf(o, "%spurr_at%s ? purr_at%s : &purr_none%s, %spurr_at%s ? %s : PURR_IN_SCRATCH%s", words ? "((purr_textref){" : "", n, n, n,
+                      words ? "NULL, " : "", n, place_where(g, e->args.items[i]), words ? "})" : "");
+        } else if (takes_copy(&m->params.items[i], e->args.items[i])) { // By another name, where there's no place to name
+            const type want = e->arg_want.items[i];
+            const bool words = want.kind == TY_STRING;
+            sb_printf(o, "%s(%s[1]){", words ? "((purr_textref){NULL, " : "", c_type(want));
+            gen_value_of(g, o, e->args.items[i], want);
+            sb_put(o, words ? "}, PURR_IN_SCRATCH})" : "}, PURR_IN_SCRATCH");
         } else if (m->params.items[i].mode == PARAM_MUT && m->params.items[i].type.kind == TY_STRING) {
             gen_text_ref(g, o, e->args.items[i]);
         } else if (m->params.items[i].mode == PARAM_MUT) {
+            if (m->params.items[i].ref) sb_printf(o, "(%s *)", c_type(m->params.items[i].type)); // (It's only read by it)
             sb_put(o, "&(");
             gen_expr(g, o, e->args.items[i]);
             sb_put(o, ")");
@@ -7282,7 +7313,7 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
             if (m->params.items[i].owner_world) sb_printf(o, ", %s", component_owner_world(g, e->args.items[i]));
         }
     }
-    sb_put(o, in_place || slot_arg >= 0 ? "); })" : ")");
+    sb_put(o, slots ? "); })" : ")");
 }
 
 // input.buttons.jump on last tick's input: purr_prev_input->buttons.jump.
@@ -10239,7 +10270,7 @@ static void call_operands(expr *e, operand_list *ops)
         operand_role role = TAKEN;
         if (m && i < m->params.count) {
             const param *p = &m->params.items[i];
-            if (p->mode == PARAM_MUT) {
+            if (p->mode == PARAM_MUT ? !takes_copy(p, arg) : p->by_place && addressable(arg)) {
                 role = PLACE;
             } else if (p->names_object && e->by_place) {
                 role = use_of(arg); // (`Heal(c.best, Next(c))`: Purr's own code hands over the place, whatever is in it by then)
@@ -11150,7 +11181,8 @@ static bool foreach_in_place(const stmt *s)
     return !s->value->kept && (is_place(s->value) || (s->of_objects && in_store(s->value)));
 }
 
-static const char *foreach_value(gen *g, const stmt *s)
+// `view`: where a list that stays as it is for the whole loop is, found once (purr_list_loop); left as it was for any other
+static const char *foreach_value(gen *g, const stmt *s, const char **view)
 {
     expr *e = s->value;
     // (`bag.nums.Copy()` is the list as it is now, which the list itself stays where the loop changes none of its type)
@@ -11164,6 +11196,12 @@ static const char *foreach_value(gen *g, const stmt *s)
         sb_put(&g->c, ";\n");
         sb through = {0};
         sb_printf(&through, "(*%s)", at);
+        if (view && !s->ref_at && loop_viewed(list_elem(e->type.decl))) {
+            const char *const name = *view = made_up(g, "lv"), *const ec = elem_ctype(list_elem(e->type.decl));
+            line(g, &g->c, "purr_list_loop %s;", name);
+            line(g, &g->c, "purr_list_loop_find(&%s, %s, sizeof(%s));", name, through.data, ec);
+            line(g, &g->c, "const %s *const %s_f = (const %s *)(const void *)%s.flat;", ec, name, ec, name);
+        }
         return through.data;
     }
     // A task's loop over an asset reads it where it is each round, as nothing but a pack loaded again changes one: a
@@ -12722,7 +12760,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             gen_map_foreach(g, s);
             break;
         }
-        if (gen_indexed_list(g, s)) break; // Through an index (index_codegen.inc)
+        if (!s->ref_at && gen_indexed_list(g, s)) break; // Through an index (index_codegen.inc)
         if (listed_row(s->value) && !s->value->kept) { // A data row's list: from the rows' values, with no list made
             gen_data_foreach(g, s);
             break;
@@ -12732,23 +12770,31 @@ static void gen_stmt_now(gen *g, const stmt *s)
         const bool borrows = foreach_borrows(g, s, s->type);
         const int k = s->value->type.decl->index;
         const int mark = task_mark(g);
-        const char *index = made_up(g, "i");
+        const char *index = s->ref_at ? local_cname(g, s->ref_at->name) : made_up(g, "i");
         line(g, o, "{");
         g->indent++;
-        const char *list = foreach_value(g, s);
+        const char *view = NULL;
+        const char *list = foreach_value(g, s, &view);
         const int once_before = g->once.count;
         (void)once_open(g, s, false);
         line(g, o, "int32_t %s = 0;", index);
         task_declare_place(g, index, (type){TY_INT, NULL});
-        line(g, o, "for (; %s < purr_list_count(%s); %s++) {", index, list, index);
+        if (view) line(g, o, "for (; %s < (int32_t)%s.count; %s++) {", index, view, index);
+        else line(g, o, "for (; %s < purr_list_count(%s); %s++) {", index, list, index);
         g->indent++;
         const int round = task_mark(g);
         // Each element is a copy, or borrowed where nothing in the body can change it (foreach_borrows)
         const bool copy = type_has_list(s->type) && !borrows;
-        line(g, o, "%s%s %s = %spurr_list%d_get(%s, %s)%s;", g->task || s->is_mut ? "" : "const ", elem_vtype(s->type), local_cname(g, s->name),
-             copy ? element_copy_open(s->type) : "", k, list, index, copy ? ")" : "");
-        line(g, o, "(void)%s;", local_cname(g, s->name));
-        task_declare_local(g, local_cname(g, s->name), s->type, s);
+        if (view) {
+            line(g, o, "const %s %s = purr_list%d_lget(&%s, %s_f, %s.count, %s, %s);", elem_vtype(s->type), local_cname(g, s->name), k, view, view, view, list, index);
+            line(g, o, "(void)%s;", local_cname(g, s->name));
+            task_declare_local(g, local_cname(g, s->name), s->type, s);
+        } else if (!s->ref_at) { // (Its steps read the list: refs.h)
+            line(g, o, "%s%s %s = %spurr_list%d_get(%s, %s)%s;", g->task || s->is_mut ? "" : "const ", elem_vtype(s->type), local_cname(g, s->name),
+                 copy ? element_copy_open(s->type) : "", k, list, index, copy ? ")" : "");
+            line(g, o, "(void)%s;", local_cname(g, s->name));
+            task_declare_local(g, local_cname(g, s->name), s->type, s);
+        }
         const gen_target loop = {g->frame, g->containers.count, true, true, made_up(g, "loop_end"), false, made_up(g, "next"), false, false};
         vec_push(g->targets, loop);
         gen_body_stmt(g, s->then_stmt);
@@ -22686,6 +22732,10 @@ static void gen_sort_functions(gen *g, const decl *code, const decl *routine)
                           c->name, c->name, c->name);
             }
             g->indent = 1;
+            if (g->prog->uses_shared && ((own_routine(g) && !g->task) || !has_world(g))) { // As in the function it's in (gen_store_ptr)
+                line(g, o, "purr_store *const purr_stores = purr_active_stores;");
+                line(g, o, "(void)purr_stores;");
+            }
             gen_grid_caches(g);
             for (int k = 0; k < (keyed ? 1 : 2); k++) {
                 const char *var = local_cname(g, sort->compare[k]->name);
@@ -24061,7 +24111,7 @@ static void gen_map_foreach(gen *g, const stmt *s)
         task_declare_place(g, order, (type){TY_LONG, NULL});
         task_declare_place(g, next, (type){TY_INT, NULL});
     }
-    const char *map = foreach_value(g, s);
+    const char *map = foreach_value(g, s, NULL);
     const int once_before = g->once.count;
     (void)once_open(g, s, false);
     line(g, o, "for (;;) {");
@@ -31888,6 +31938,7 @@ static bool direct_lanes_stmt_ok(const gen *g, const decl *sys, const stmt *s, b
 static bool direct_lanes_expr_ok(const gen *g, const decl *sys, const expr *e, bool *non_simd)
 {
     if (!e) return true;
+    if (e->kind == E_BLOCK) return direct_lanes_stmt_ok(g, sys, e->block, non_simd) && direct_lanes_expr_ok(g, sys, e->lhs, non_simd);
     if (e->lambda || e->lambda_body || e->block || e->task_start_value || e->kind == E_AWAIT) return false;
     if (e->snapped_field || e->callable_reference || e->callable_receiver) return false;
     if (e->call == CALL_TASK || (e->method && e->method->is_async)) return false;
@@ -32003,6 +32054,12 @@ static bool direct_lanes_stmt_ok(const gen *g, const decl *sys, const stmt *s, b
     return true;
 }
 
+static bool a_loop_in(const expr *e, const void *with)
+{
+    (void)with;
+    return e->kind == E_BLOCK;
+}
+
 static bool system_direct_lanes(const gen *g, const decl *sys)
 {
     if (!sys || !system_rows_plain(g, sys) || sys->entity_local || sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || batch_event(sys) || batch_destroy(sys)) return false;
@@ -32074,6 +32131,7 @@ static bool system_direct_lanes(const gen *g, const decl *sys)
     }
     for (; si < sys->body->stmts.count; si++) {
         const stmt *st = sys->body->stmts.items[si];
+        if (find_in_stmt(st, a_loop_in, NULL)) break;
         if (st->kind == S_ASSIGN && st->op == T_ASSIGN && st->target && st->target->kind == E_MEMBER
             && direct_lanes_comp_param(st->target->object) && st->target->object->param->mode == PARAM_MUT) {
             const param *p = st->target->object->param;

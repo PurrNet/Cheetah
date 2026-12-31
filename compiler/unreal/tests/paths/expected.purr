@@ -210,14 +210,14 @@ void AChaser_Told(EMoveRequestResult Is) given (Entity purrMe)
     {
         All += " part of the way";
     }
-    foreach (var Point in Points)
+    foreach (purr_ref var Point in Points)
     {
         All += $" ({double(Point.x):F0} {double(Point.y):F0} {double(Point.z):F0})";
     }
     AChaser_Say(All);
 }
 
-void AChaser_Say(string What) given (AChaser self, Transform purrPlace, Time purrTime)
+void AChaser_Say(purr_ref string What) given (AChaser self, Transform purrPlace, Time purrTime)
 {
     float3 At = purrPlace.localPosition;
     Debug.Log($"{self.Lane} {What} at {double(At.x):F0} {double(At.y):F0} {double(At.z):F0}, tick {purrTime.tick}");

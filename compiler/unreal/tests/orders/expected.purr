@@ -29,7 +29,7 @@ void purrFn_Twist(mut int A, mut int B)
     B = Was;
 }
 
-string purrFn_AllOf(List<int> All)
+string purrFn_AllOf(purr_ref List<int> All)
 {
     mut string Out = "";
     foreach (var One in All)
@@ -68,57 +68,51 @@ void AClerk_Items() given (mut AClerk self)
 {
     self.Kept = [10, 20, 30, 40, 50, 60, 70, 80];
     int purrAt1 = AClerk_Next();
-    mut int purrText2 = self.Kept[purrAt1];
-    purrFn_Twist(purrText2, self.Count);
-    self.Kept[purrAt1] = purrText2;
+    purrFn_Twist(self.Kept[purrAt1], self.Count);
     AClerk_Say($"{purrFn_AllOf(self.Kept)}at {self.Count}");
     self.Count = 0;
+    int purrAt2 = AClerk_Next();
+    AClerk_Raise(self.Kept[purrAt2], 5);
     int purrAt3 = AClerk_Next();
-    mut int purrText4 = self.Kept[purrAt3];
-    AClerk_Raise(purrText4, 5);
-    self.Kept[purrAt3] = purrText4;
+    int purrWas4 = self.Kept[purrAt3];
+    self.Kept[purrAt3]++;
+    int Old = purrWas4;
     int purrAt5 = AClerk_Next();
-    int purrWas6 = self.Kept[purrAt5];
     self.Kept[purrAt5]++;
-    int Old = purrWas6;
+    int New = self.Kept[purrAt5];
+    int purrAt6 = AClerk_Next();
+    self.Kept[purrAt6] = 7;
+    mut int A = self.Kept[purrAt6];
     int purrAt7 = AClerk_Next();
-    self.Kept[purrAt7]++;
-    int New = self.Kept[purrAt7];
-    int purrAt8 = AClerk_Next();
-    self.Kept[purrAt8] = 7;
-    mut int A = self.Kept[purrAt8];
-    int purrAt9 = AClerk_Next();
-    self.Kept[purrAt9] += 9;
-    A += self.Kept[purrAt9];
+    self.Kept[purrAt7] += 9;
+    A += self.Kept[purrAt7];
     AClerk_Say($"{purrFn_AllOf(self.Kept)}at {self.Count}, {Old} {New} {A}");
     mut int I = 0;
-    int purrAt10 = I;
-    mut int purrText11 = self.Kept[purrAt10];
-    purrFn_Twist(purrText11, I);
-    self.Kept[purrAt10] = purrText11;
+    int purrAt8 = I;
+    purrFn_Twist(self.Kept[purrAt8], I);
     AClerk_Say($"{purrFn_AllOf(self.Kept)}i {I}");
-    int purrAt12 = AClerk_Next() - 6;
-    int purrWas13 = self.Kept[purrAt12];
-    self.Kept[purrAt12] = self.Kept[1];
-    self.Kept[1] = purrWas13;
+    int purrAt9 = AClerk_Next() - 6;
+    int purrWas10 = self.Kept[purrAt9];
+    self.Kept[purrAt9] = self.Kept[1];
+    self.Kept[1] = purrWas10;
     self.Small = [byte(250), byte(1), byte(2)];
     self.Count = 0;
-    int purrAt14 = AClerk_Next() - 1;
-    self.Small[purrAt14] = byte(self.Small[purrAt14] + 10);
-    int purrAt15 = AClerk_Next();
-    self.Kept[purrAt15] = int(self.Kept[purrAt15] + 1.75);
+    int purrAt11 = AClerk_Next() - 1;
+    self.Small[purrAt11] = byte(self.Small[purrAt11] + 10);
+    int purrAt12 = AClerk_Next();
+    self.Kept[purrAt12] = int(self.Kept[purrAt12] + 1.75);
     AClerk_Say($"{purrFn_AllOf(self.Kept)}at {self.Count}, {self.Small[0]} {self.Small[1]}");
-    int purrAt16 = AClerk_Next();
-    int purrWas17 = self.Kept[purrAt16];
-    self.Kept[purrAt16]++;
-    mut bool purrBoth19 = purrWas17 > 3;
-    if (purrBoth19)
+    int purrAt13 = AClerk_Next();
+    int purrWas14 = self.Kept[purrAt13];
+    self.Kept[purrAt13]++;
+    mut bool purrBoth16 = purrWas14 > 3;
+    if (purrBoth16)
     {
-        int purrAt18 = AClerk_Next();
-        self.Kept[purrAt18]--;
-        purrBoth19 = self.Kept[purrAt18] < 100;
+        int purrAt15 = AClerk_Next();
+        self.Kept[purrAt15]--;
+        purrBoth16 = self.Kept[purrAt15] < 100;
     }
-    if (purrBoth19)
+    if (purrBoth16)
     {
         AClerk_Say($"{purrFn_AllOf(self.Kept)}at {self.Count}");
     }
@@ -130,52 +124,35 @@ void AClerk_Structs() given (mut AClerk self)
     for (mut int purrAt1 = self.Piles.count; purrAt1 < 4; purrAt1++) self.Piles.Add(FPile { });
     self.Count = 0;
     int purrAt2 = AClerk_Next();
-    mut FPile purrText3 = self.Piles[purrAt2];
-    int purrSaid4 = FPile_Take(purrText3, 2);
-    self.Piles[purrAt2] = purrText3;
-    int Took = purrSaid4;
-    int purrAt5 = AClerk_Next();
-    mut FPile purrText6 = self.Piles[purrAt5];
-    FPile_Add(purrText6, 1);
-    self.Piles[purrAt5] = purrText6;
-    mut FPile purrText7 = self.Piles[purrAt5];
-    FPile_Add(purrText7, 2);
-    self.Piles[purrAt5] = purrText7;
-    int purrAt8 = AClerk_Next();
-    mut FPile purrText9 = self.Piles[purrAt8];
-    FPile_Add(purrText9, 3);
-    self.Piles[purrAt8] = purrText9;
-    { mut FPile purrItem10 = self.Piles[purrAt8]; purrItem10.Kept[0] += 4; self.Piles[purrAt8] = purrItem10; }
+    int Took = FPile_Take(self.Piles[purrAt2], 2);
+    int purrAt3 = AClerk_Next();
+    FPile_Add(self.Piles[purrAt3], 1);
+    FPile_Add(self.Piles[purrAt3], 2);
+    int purrAt4 = AClerk_Next();
+    FPile_Add(self.Piles[purrAt4], 3);
+    { mut FPile purrItem5 = self.Piles[purrAt4]; purrItem5.Kept[0] += 4; self.Piles[purrAt4] = purrItem5; }
     self.Count = 2;
-    int purrAt11 = AClerk_Next() - 1;
-    mut int purrText12 = self.Piles[purrAt11].Kept[1];
-    AClerk_Raise(purrText12, 10);
-    { mut FPile purrItem13 = self.Piles[purrAt11]; purrItem13.Kept[1] = purrText12; self.Piles[purrAt11] = purrItem13; }
-    int purrAt14 = AClerk_Next() - 4;
-    mut int purrText15 = self.Piles[2].Kept[purrAt14];
-    mut int purrText16 = self.Piles[3].Left;
-    AClerk_Both(purrText15, purrText16);
-    { mut FPile purrItem17 = self.Piles[2]; purrItem17.Kept[purrAt14] = purrText15; self.Piles[2] = purrItem17; }
-    self.Piles[3].Left = purrText16;
-    int purrAt18 = AClerk_Next() - 5;
-    self.Piles[purrAt18].Left += 1;
-    self.Piles[purrAt18].Left += 1;
-    int purrAt19 = AClerk_Next() - 4;
-    for (mut int purrAt20 = 0; purrAt20 < self.Piles[purrAt19].Kept.count; purrAt20++)
+    int purrAt6 = AClerk_Next() - 1;
+    AClerk_Raise(self.Piles[purrAt6].Kept[1], 10);
+    int purrAt7 = AClerk_Next() - 4;
+    AClerk_Both(self.Piles[2].Kept[purrAt7], self.Piles[3].Left);
+    int purrAt8 = AClerk_Next() - 5;
+    self.Piles[purrAt8].Left += 1;
+    self.Piles[purrAt8].Left += 1;
+    int purrAt9 = AClerk_Next() - 4;
+    for (mut int purrAt10 = 0; purrAt10 < self.Piles[purrAt9].Kept.count; purrAt10++)
     {
-        { mut FPile purrItem21 = self.Piles[purrAt19]; purrItem21.Kept[purrAt20] *= 2; self.Piles[purrAt19] = purrItem21; }
+        { mut FPile purrItem11 = self.Piles[purrAt9]; purrItem11.Kept[purrAt10] *= 2; self.Piles[purrAt9] = purrItem11; }
     }
-    int purrAt22 = AClerk_Next() - 7;
-    int purrWas23 = self.Piles[purrAt22].Left;
-    self.Piles[purrAt22].Left = self.Piles[1].Left;
-    self.Piles[1].Left = purrWas23;
-    int purrAt24 = AClerk_Next() - 8;
-    mut int purrText25 = self.Kept[purrAt24];
-    int purrAt26 = self.Kept.IndexOf(80);
-    purrText25 = purrAt26;
-    self.Kept[purrAt24] = purrText25;
+    int purrAt12 = AClerk_Next() - 7;
+    int purrWas13 = self.Piles[purrAt12].Left;
+    self.Piles[purrAt12].Left = self.Piles[1].Left;
+    self.Piles[1].Left = purrWas13;
+    int purrAt14 = AClerk_Next() - 8;
+    int purrAt15 = self.Kept.IndexOf(80);
+    self.Kept[purrAt14] = purrAt15;
     AClerk_Say($"{purrFn_AllOf(self.Kept)}at {self.Count}, took {Took}");
-    foreach (var One in self.Piles)
+    foreach (purr_ref var One in self.Piles)
     {
         AClerk_Say($"left {One.Left} kept {purrFn_AllOf(One.Kept)}");
     }
@@ -186,18 +163,14 @@ void AClerk_Maps() given (mut AClerk self)
     self.Count = 0;
     int purrAt1 = AClerk_Next();
     if (!self.Named.Has(purrAt1)) self.Named[purrAt1] = 0;
-    mut int purrText2 = self.Named[purrAt1];
-    AClerk_Raise(purrText2, 3);
-    self.Named[purrAt1] = purrText2;
+    AClerk_Raise(self.Named[purrAt1], 3);
     self.Named[AClerk_Next()] = 1;
-    int purrAt3 = AClerk_Next() - 1;
-    mut int purrText4 = self.Named[purrAt3];
-    AClerk_Raise(purrText4, 4);
-    self.Named[purrAt3] = purrText4;
-    int purrAt5 = AClerk_Next() - 2;
-    self.Named[purrAt5]++;
-    int purrAt6 = AClerk_Next();
-    self.Named[purrAt6] += 2;
+    int purrAt2 = AClerk_Next() - 1;
+    AClerk_Raise(self.Named[purrAt2], 4);
+    int purrAt3 = AClerk_Next() - 2;
+    self.Named[purrAt3]++;
+    int purrAt4 = AClerk_Next();
+    self.Named[purrAt4] += 2;
     AClerk_Say($"{self.Named.count} of them, {self.Named[1]} {self.Named[2]} {self.Named[5]}, at {self.Count}");
 }
 
@@ -233,11 +206,8 @@ void AClerk_Orders() given (mut AClerk self)
     int purrWas14 = I;
     I++;
     I += purrWas14;
-    mut FPile purrText15 = self.Piles[1];
-    int purrSaid16 = FPile_Take(purrText15, 2);
-    self.Piles[1] = purrText15;
-    int purrRight17 = purrSaid16;
-    self.Piles[1].Left += purrRight17;
+    int purrRight15 = FPile_Take(self.Piles[1], 2);
+    self.Piles[1].Left += purrRight15;
     AClerk_Say($"count {self.Count}, i {I}, left {self.Piles[1].Left}");
 }
 
@@ -259,7 +229,7 @@ void AClerk_Both(mut int A, mut int B)
     B = Was + 1;
 }
 
-void AClerk_Say(string Line) given (mut AClerk self)
+void AClerk_Say(purr_ref string Line) given (mut AClerk self)
 {
     self.Said.Add(Line);
     Debug.Log($"{Line}");

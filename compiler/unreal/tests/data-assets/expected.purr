@@ -61,22 +61,22 @@ component ABuyer
     List<string> Said;
 }
 
-int UArmoryItem_Cost(UArmoryItem self, int Count)
+int UArmoryItem_Cost(purr_ref UArmoryItem self, int Count)
 {
     return self.Price * Count + UArmoryItem_Tax;
 }
 
-void UArmoryItem_Tally(UArmoryItem self, mut int Sum, int More)
+void UArmoryItem_Tally(purr_ref UArmoryItem self, mut int Sum, int More)
 {
     Sum += More;
 }
 
-bool UArmoryItem_Affordable(UArmoryItem self, int Gold)
+bool UArmoryItem_Affordable(purr_ref UArmoryItem self, int Gold)
 {
     return Gold >= (self.purrClass >= 2 && self.purrClass <= 3 ? UArmoryGun_Cost(self, 1) : UArmoryItem_Cost(self, 1));
 }
 
-int UArmoryItem_Upgrades(UArmoryItem self)
+int UArmoryItem_Upgrades(purr_ref UArmoryItem self)
 {
     mut int Count = 0;
     for (mut UArmoryItem At = self.Upgrade; At != default; At = At.Upgrade)
@@ -86,22 +86,22 @@ int UArmoryItem_Upgrades(UArmoryItem self)
     return Count;
 }
 
-int UArmoryGun_Cost(UArmoryItem self, int Count)
+int UArmoryGun_Cost(purr_ref UArmoryItem self, int Count)
 {
     return UArmoryItem_Cost(self, Count) * ((self.UArmoryGun_Grip == EGrip.TwoHands) ? 2 : 1);
 }
 
-void UArmoryGun_Tally(UArmoryItem self, mut int Sum, int More)
+void UArmoryGun_Tally(purr_ref UArmoryItem self, mut int Sum, int More)
 {
     Sum += More * self.UArmoryGun_Charges.count;
 }
 
-string UArmoryGun_Kind(UArmoryItem self)
+string UArmoryGun_Kind(purr_ref UArmoryItem self)
 {
     return "gun";
 }
 
-float UArmoryGun_Damage(UArmoryItem self, int Held)
+float UArmoryGun_Damage(purr_ref UArmoryItem self, int Held)
 {
     mut float Most = 0;
     var purrRow1 = self;
@@ -117,12 +117,12 @@ float UArmoryGun_Damage(UArmoryItem self, int Held)
     return Most;
 }
 
-string UArmoryBow_Kind(UArmoryItem self)
+string UArmoryBow_Kind(purr_ref UArmoryItem self)
 {
     return $"bow of {double(self.UArmoryBow_Draw):F2}";
 }
 
-string UArmoryPotion_Kind(UArmoryItem self)
+string UArmoryPotion_Kind(purr_ref UArmoryItem self)
 {
     return "potion";
 }
@@ -141,13 +141,13 @@ system ABuyer_Think(ABuyer self, Time purrTime)
     }
     ABuyer_Work();
     ABuyer_Fire();
-    foreach (var Line in self.Said)
+    foreach (purr_ref var Line in self.Said)
     {
         Debug.Log($"{Line}");
     }
 }
 
-void ABuyer_Say(string What) given (mut ABuyer self)
+void ABuyer_Say(purr_ref string What) given (mut ABuyer self)
 {
     self.Said.Add(What);
 }
@@ -188,7 +188,7 @@ void ABuyer_Reads() given (ABuyer self)
         UArmoryItem_Tally(Next, Sum, 10);
     }
     ABuyer_Say($"tallied {Sum}, parts {self.Item.Parts.count}");
-    foreach (var Part in self.Item.Parts)
+    foreach (purr_ref var Part in self.Item.Parts)
     {
         ABuyer_Say($"a part {Part.Title} of {Part.Count}");
     }

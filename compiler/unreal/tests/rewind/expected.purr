@@ -63,7 +63,7 @@ system AMarksman_Fire(mut AMarksman self, Box3D.Physics purrPhysics, UnrealInput
     Debug.Log($"keeps {(purrWorld.Get<Box3D.Body>(self.Target).rewind ? 1 : 0)} hits {purrWorld.Get<ARunner>(self.Target).Hits}");
 }
 
-bool AMarksman_Shoot(Box3D.Query Past, float3 From, mut FHitResult Hit) given (Entity purrMe, World purrWorld)
+bool AMarksman_Shoot(purr_ref Box3D.Query Past, purr_ref float3 From, mut FHitResult Hit) given (Entity purrMe, World purrWorld)
 {
     return UnrealTrace(Past, purrWorld, From, From + float3(2000, 0, 0), purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit) && ((purrWorld.Has<ARunner>(Hit.HitActor) ? Hit.HitActor : default) != default);
 }

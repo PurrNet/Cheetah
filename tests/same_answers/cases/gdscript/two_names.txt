@@ -190,7 +190,7 @@ func go() -> void:
 	c[3] = 4
 	print("ch_i ", d, b)
 
-### al_cond: refused PGD0124
+### al_cond
 var a: Array[int] = [1]
 var c: Array[int] = [2]
 func go() -> void:
@@ -198,7 +198,7 @@ func go() -> void:
 	b.append(3)
 	print("x ", c)
 
-### al_field: refused PGD0124
+### al_field
 var a: Array[int] = [1]
 var c: Array[int] = [2]
 func go() -> void:
@@ -206,7 +206,7 @@ func go() -> void:
 	a.append(3)
 	print("x ", c)
 
-### al_keep: refused PGD0124
+### al_keep
 var a: Array[int] = [1]
 func keep(l: Array[int]) -> void:
 	a = l
@@ -216,7 +216,7 @@ func go() -> void:
 	q.append(3)
 	print("x ", a)
 
-### al_given: refused PGD0124
+### al_given
 var a: Array[int] = [1]
 func get_a() -> Array[int]:
 	return a
@@ -224,7 +224,7 @@ func go() -> void:
 	get_a().append(4)
 	print("x ", a)
 
-### al_given_local: refused PGD0124
+### al_given_local
 var a: Array[int] = [1]
 func get_a() -> Array[int]:
 	return a
@@ -233,7 +233,7 @@ func go() -> void:
 	b.append(4)
 	print("x ", a)
 
-### ch_e: refused PGD0124
+### ch_e
 var a: Array[int] = [1]
 var k: Array[int] = [1]
 func keep(l: Array[int]) -> void:
@@ -244,7 +244,7 @@ func go() -> void:
 	a.append(5)
 	print("ch_e ", k, a)
 
-### ch_f: refused PGD0124
+### ch_f
 var a: Array[int] = [1]
 func go() -> void:
 	var b := a
@@ -253,7 +253,7 @@ func go() -> void:
 	c.append(2)
 	print("ch_f ", a, c)
 
-### data_ref2: refused PGD0124
+### data_ref2
 class Slot:
 	var n := 0
 var a: Slot = Slot.new()
@@ -263,7 +263,7 @@ func go() -> void:
 	b.n = 4
 	print("data_ref2 ", a.n)
 
-### sum_kept: refused PGD0124
+### sum_kept
 class Cell:
 	var hp := 3
 var a: Array[Cell] = [Cell.new()]
@@ -274,7 +274,7 @@ func go() -> void:
 	b[0].hp = 9
 	print("sum_kept ", c[1].hp)
 
-### sum_local: refused PGD0124
+### sum_local
 class Cell:
 	var hp := 3
 var a: Array[Cell] = [Cell.new()]
@@ -284,7 +284,7 @@ func go() -> void:
 	l[0].hp = 9
 	print("sum_local ", a[0].hp)
 
-### sum_returned: refused PGD0124
+### sum_returned
 class Cell:
 	var hp := 3
 var a: Array[Cell] = [Cell.new()]
@@ -296,7 +296,7 @@ func go() -> void:
 	b[0].hp = 9
 	print("sum_returned ", a[0].hp)
 
-### sum_given: refused PGD0124
+### sum_given
 class Cell:
 	var hp := 3
 var a: Array[Cell] = [Cell.new()]
@@ -307,7 +307,7 @@ func go() -> void:
 	take(a + b)
 	print("sum_given ", a[0].hp)
 
-### sum_looped: refused PGD0125
+### sum_looped
 class Cell:
 	var hp := 3
 var a: Array[Cell] = [Cell.new()]
@@ -346,3 +346,49 @@ func go() -> void:
 	b = a + b
 	a[0] = 9
 	print("sum_numbers ", b, a)
+
+### fill_in_place
+var l: Array[int] = [2, 5]
+var d: Dictionary[int, int] = {1: 10, 2: 20}
+var more: Dictionary[int, int] = {2: 7, 3: 30}
+func go() -> void:
+	var same := l
+	same.assign([7, 8, 9])
+	print("fill_in_place ", l)
+	l.assign(same)
+	print("fill_in_place ", l)
+	l.assign([1])
+	print("fill_in_place ", same)
+	same.append_array(l)
+	same.append_array(same)
+	print("fill_in_place ", l)
+	var other := d
+	other.assign(more)
+	other[4] = 40
+	print("fill_in_place ", d, more)
+	d.assign(other)
+	print("fill_in_place ", other)
+	d.merge(other, true)
+	var both := d.merged({9: 90})
+	both[2] = 0
+	print("fill_in_place ", d, both)
+	other.merge(more)
+	other.assign({})
+	print("fill_in_place ", d.size(), more)
+
+### param_changed_then_set
+var a: Array[int] = [1]
+var d: Dictionary[int, int] = {1: 1}
+func both(to: Array[int]) -> void:
+	to.append(2)
+	to = []
+	to.append(9)
+	print("in ", to.size(), " ", to[0])
+func set_first(to: Dictionary[int, int]) -> void:
+	to = {5: 5}
+	to[6] = 6
+	print("in ", to.size())
+func go() -> void:
+	both(a)
+	set_first(d)
+	print("param_changed_then_set ", a.size(), " ", d.size())

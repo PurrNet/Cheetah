@@ -26,10 +26,10 @@ component ASweeper
 {
 }
 
-string purrFn_Told(List<FHitResult> Hits) given (World purrWorld)
+string purrFn_Told(purr_ref List<FHitResult> Hits) given (World purrWorld)
 {
     mut string Said = "";
-    foreach (var Hit in Hits)
+    foreach (purr_ref var Hit in Hits)
     {
         Entity Thing = (purrWorld.Has<ASwept>(Hit.HitActor) ? Hit.HitActor : default);
         Said += $" {(purrWorld.Has<ASwept>(Thing) ? purrWorld.Get<ASwept>(Thing).Number : 0)} at {double(Hit.Location.x):F0}";

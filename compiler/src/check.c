@@ -23,6 +23,8 @@
 #include "purr/skinned_data.h" // [BlendShapes] keeps some of an imported model's shapes
 #include "types.h"
 #include "indexing.h"
+#include "lines_first.h"
+#include "refs.h"
 #include "purity.h"
 #include "edits.h"
 #include "find.h"
@@ -3325,6 +3327,12 @@ static bool through_element(const expr *e)
     return false;
 }
 
+// One number of a vector or a color, which is where it says: `points[i].x`
+static bool one_number_of(const expr *e)
+{
+    return e->kind == E_MEMBER && !e->field && !e->property && (e->swizzle_len == 1 || e->object->type.kind == TY_COLOR);
+}
+
 // Whether a place that goes through an element is found by slots alone (gen_slot in codegen.c): through any number
 // of lists', maps' and arrays' indexes, and of fields of the structs they hold. Notes what the generated code needs
 // for it: each list's and map's helpers that find a slot, and a field's place in one.
@@ -3332,7 +3340,7 @@ static bool slots_reach(const checker *c, const expr *e)
 {
     for (const expr *at = e; through_element(at); at = at->object) {
         if (at->skin_operation) return false;
-        if (at->kind == E_MEMBER ? !at->field || at->object->type.kind != TY_STRUCT
+        if (at->kind == E_MEMBER ? !one_number_of(at) && (!at->field || at->object->type.kind != TY_STRUCT)
                                  : at->object->type.kind != TY_LIST && at->object->type.kind != TY_MAP && at->object->type.kind != TY_ARRAY) return false;
     }
     if (!builds(c->prog)) return true;
@@ -3406,32 +3414,13 @@ static bool method_in_place(const checker *c, const expr *receiver, const decl *
     return slots_reach(c, receiver);
 }
 
-// A list, a map or a set in a list's element, a map's value or an array's element, handed to a function that changes
-// it: `Shuffle(hands[i].cards)`, `Pop(byName[key].cards)`. Generated code hands over its slot (gen_routine_call), so
-// nothing the function has may move the element while it runs, or share what the element is in: no World, no Action,
-// nothing else to change, and nothing with lists inside but a plain list, map or set of values. In a language with
-// objects a struct is handed over so too: `Hit(units[i])`.
+// An element of a list, a map or an array, or a part of one, handed to a function that changes it: `Shuffle(hands[i].cards)`,
+// `Heal(units[i].hp)`, `Swap(row[a], row[b])`. Generated code hands over its slot (gen_routine_call). Where the function
+// makes the list grow meanwhile, the slot is where the element was, which nothing else uses until the code is done
+// (purr/heap.h): what C# and C++ say of their own references.
 static bool arg_in_place(const checker *c, const expr *arg, const decl *m)
 {
-    const type_kind kind = arg->type.kind;
-    if (kind != TY_LIST && kind != TY_MAP && kind != TY_SET && (kind != TY_STRUCT || !in_objects(c))) return false;
-    if (c->parallel || m->kind != DECL_FUNCTION || !m->body || m->owner || m->is_extern || m->is_async || m->is_virtual || m->is_override) return false;
-    int changed = 0;
-    for (int i = 0; i < m->params.count; i++) {
-        const param *p = &m->params.items[i];
-        const type_kind k = p->type.kind;
-        if (p->is_out || k == TY_WORLD || k == TY_ACTION || k == TY_QUERY || k == TY_COMPONENT || k == TY_SINGLETON) return false;
-        if (p->mode == PARAM_MUT) {
-            changed++;
-        } else if (k == TY_LIST || k == TY_MAP || k == TY_SET) {
-            for (int f = 0; f < p->type.decl->fields.count; f++) {
-                if (holds_list(p->type.decl->fields.items[f].type)) return false;
-            }
-        } else if (holds_list(p->type)) {
-            return false;
-        }
-    }
-    return changed == 1 && slots_reach(c, arg);
+    return !c->parallel && m->body && !m->is_extern && !m->is_async && slots_reach(c, arg);
 }
 
 // A field of a struct that's a list's element, a map's value or an array's
@@ -3465,11 +3454,18 @@ static bool element_path_in_place(const checker *c, const expr *target)
     return false;
 }
 
+// Whether '==' of two such asks if they are one object, which their numbers in the store say: of a `shared struct`, and of a
+// class of a language with objects
+static bool is_one_object(const program *prog, const type t)
+{
+    return t.kind == TY_STRUCT && t.decl && (t.decl->is_shared || (prog->objects_compared && object_class(prog, t.decl)));
+}
+
 // What a list's Contains, IndexOf and Remove compare with '==': what '==' takes two of. A vector or a Color is
 // equal when every component is.
-static bool equatable(const type t)
+static bool equatable(const program *prog, const type t)
 {
-    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return true;
+    if (is_one_object(prog, t)) return true;
     switch (t.kind) {
     case TY_BYTE: case TY_CHAR: case TY_INT: case TY_LONG: case TY_DOUBLE: case TY_FLOAT: case TY_BOOL: case TY_ENUM: case TY_ENTITY: case TY_LOCAL_ENTITY: case TY_PLAYER:
     case TY_STRING: case TY_INT2: case TY_INT3: case TY_INT4: case TY_FLOAT2: case TY_FLOAT3: case TY_FLOAT4:
@@ -5912,7 +5908,7 @@ static bool check_out_param(checker *c, const decl *m, const param *p, expr *arg
         }
     } else if (arg->out_local) {
         // Its own, made here
-    } else if (through_element(arg)) {
+    } else if (through_element(arg) && !arg_in_place(c, arg, m)) {
         diag_error(arg->at, "an indexed element can't be an 'out' argument to '" STR_FMT "'", STR_ARG(m->name));
         diag_note("write 'out var value', then assign value to the element");
     } else if (through_swizzle(arg)) {
@@ -6680,10 +6676,10 @@ static bool struct_has_operator(const type t, const tok_kind op)
 }
 
 // Whether type `t` is what rule `bit` says.
-static bool rule_met(const type t, const int bit)
+static bool rule_met(const program *prog, const type t, const int bit)
 {
     switch (bit) {
-    case RULE_EQUATABLE: return equatable(t) || struct_has_operator(t, T_EQ);
+    case RULE_EQUATABLE: return equatable(prog, t) || struct_has_operator(t, T_EQ);
     case RULE_COMPARABLE: return is_scalar_number(t) || t.kind == TY_ENUM || t.kind == TY_STRING || struct_has_operator(t, T_LT);
     default:
         return t.kind == TY_BYTE || t.kind == TY_CHAR || t.kind == TY_INT || t.kind == TY_LONG || t.kind == TY_INT2 || t.kind == TY_INT3
@@ -6723,7 +6719,7 @@ static bool type_rules_met(const checker *c, const decl *g, const type *args, co
                 if (loud) vec_push(c->prog->pending_rules, later);
                 continue;
             }
-            if (rule_met(args[k], bit)) continue;
+            if (rule_met(c->prog, args[k], bit)) continue;
             if (loud) rule_unmet(g, args[k], k, bit, at);
             met = false;
         }
@@ -6736,7 +6732,7 @@ static void check_pending_rules(program *prog)
     for (int i = 0; i < prog->pending_rules.count; i++) {
         const pending_rule *r = &prog->pending_rules.items[i];
         for (int bit = 1; bit <= RULE_HASHABLE; bit <<= 1) {
-            if ((r->generic->param_rules.items[r->param] & bit) && !rule_met(r->arg, bit)) {
+            if ((r->generic->param_rules.items[r->param] & bit) && !rule_met(prog, r->arg, bit)) {
                 rule_unmet(r->generic, r->arg, r->param, bit, r->at);
             }
         }
@@ -12138,7 +12134,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
         if (l.kind == TY_LOCAL_ENTITY && r.kind == TY_LOCAL_ENTITY) return T_BOOL_;
         if (l.kind == TY_ENUM && same_type(l, r)) return T_BOOL_;
         if (l.kind == TY_PLAYER && r.kind == TY_PLAYER) return T_BOOL_;
-        if (l.kind == TY_STRUCT && l.decl && l.decl->is_shared && same_type(l, r)) return T_BOOL_;
+        if (is_one_object(prog, l) && same_type(l, r)) return T_BOOL_;
         // Two vectors of a size: one bool, true when every component is equal, false when any differs. An int
         // vector beside a float one widens, as it does for + and -.
         if (type_is_numeric(l) && type_is_numeric(r) && type_dim(l) > 1 && type_dim(l) == type_dim(r)) return T_BOOL_;
@@ -13972,7 +13968,7 @@ static type check_list_method(checker *c, expr *e, const type list)
                        methods[m].form);
         }
     }
-    if (methods[m].compares && element.kind != TY_ERROR && !equatable(element)) {
+    if (methods[m].compares && element.kind != TY_ERROR && !equatable(c->prog, element)) {
         diag_error(e->at, "%s compares elements with '==', which %s doesn't have", methods[m].name, type_name(element));
         diag_note("loop over the list with 'foreach', and compare what matters");
     }
@@ -14735,6 +14731,10 @@ static type check_expr_any_raw(checker *c, expr *e)
     case E_CONDITIONAL: t = check_conditional(c, e, T_VOID_, false); break;
     case E_SWITCH: t = check_switch_value(c, e, T_ERR, false); break;
     case E_BLOCK: // What a list's method became, checked as it was written, or a call at an entity (given.inc)
+        if (!e->lhs) { // A front end's own lines (parser.c)
+            t = check_value_block(c, e);
+            break;
+        }
         if (e->given && e->given->gives) {
             declare_given_outs(c, e->block);
             push_scope(c);
@@ -19655,7 +19655,7 @@ static bool asset_type(checker *c, decl *k, asset_kind *kind, bool *many, bool *
     const loc at = k->return_type_qual_at.line ? k->return_type_qual_at : k->return_type_at;
     const type_ref *const written = type_ref_or_text(k->return_type_ref, k->return_type_name);
     *many = *is_map = false;
-    k->return_type = resolve_type(c, written, PLACE_ASSET, at);
+    k->return_type = valued(c, resolve_type(c, written, PLACE_ASSET, at), at);
     type inner = k->return_type;
     if (inner.kind == TY_ERROR) return false;
     // Classify canonical types, including aliases nested in collections.
@@ -29787,6 +29787,11 @@ bool check(program *prog)
     }
     mark_log_callers(&c);
     if (diag_error_count() == 0) shared_effects(prog);
+    // Which functions are pure, once what each one does through its calls is known, and with that, which of a front end's
+    // own lines are as well before the line they stand in: they're statements from here on (lines_first.h)
+    infer_purity(prog);
+    if (diag_error_count() == 0) settle_refs(prog); // ...and which of its names of places are more than a copy (refs.h)
+    if (diag_error_count() == 0) lines_first(prog);
     for (int i = 0; i < prog->decls.count; i++) { // Once every function's effects are known
         decl *d = prog->decls.items[i];
         if (runs_once_a_tick(d) || rows_function(d)) settle_row_loops(prog, d, d->body);
@@ -29800,11 +29805,6 @@ bool check(program *prog)
     check_workers(&c);
     check_build_code(&c);
     constants_made(&c);
-    // Which functions are pure, once what each one does through its calls is known; then, in code that
-    // builds, repeated calls of one with the same arguments become one (repeats.c). After the loops' indexes
-    // are planned, from the code as written, and before the schedule, which goes by the code as it will run.
-    // An editor reads the tree as written.
-    infer_purity(prog);
     // What can look at an entity its own run has just spawned (made.h): what makes two looks one goes by it, and so does
     // the schedule
     for (int i = 0; i < prog->decls.count; i++) {
@@ -29820,6 +29820,9 @@ bool check(program *prog)
             warn_unused_locals(&c);
         }
     }
+    // In code that builds, repeated calls of a pure function with the same arguments become one (repeats.c). After the
+    // loops' indexes are planned, from the code as written, and before the schedule, which goes by the code as it will
+    // run. An editor reads the tree as written.
     if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {
         merge_edits(prog); // Neighbouring Edits of one entity's component too (edits.c), first: a merged call's local would part them
         order_own_tests(prog); // And a row's own tests come before its reads of other entities (own_tests.c)

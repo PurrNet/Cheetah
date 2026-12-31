@@ -5,9 +5,11 @@ typedef struct walk {
     find_test *test;
     const void *with;
     const each_in *each; // ...or tells of all it goes through
+    bool parts;          // ...and of nothing in them
 } walk;
 
 static const expr *in_stmt(const walk *w, const stmt *s);
+static const expr *in_expr(const walk *w, const expr *e);
 
 bool written_in_args(const expr *e, const int i)
 {
@@ -20,11 +22,8 @@ bool receiver_in_args(const expr *e)
     return e->args.count && e->args.items[0] == e->callable_receiver;
 }
 
-static const expr *in_expr(const walk *w, const expr *e)
+static const expr *in_parts_of_expr(const walk *w, const expr *e)
 {
-    if (!e) return NULL;
-    if (w->test && w->test(e, w->with)) return e;
-    if (w->each) w->each->expr(e, w->each->with);
     const expr *found = NULL;
     if ((found = in_expr(w, e->object)) || (found = in_expr(w, e->lhs)) || (found = in_expr(w, e->rhs)) || (found = in_expr(w, e->cond))) return found;
     for (int i = 0; i < e->args.count; i++) if ((found = in_expr(w, e->args.items[i]))) return found;
@@ -37,10 +36,16 @@ static const expr *in_expr(const walk *w, const expr *e)
     return in_stmt(w, e->binding);
 }
 
-static const expr *in_stmt(const walk *w, const stmt *s)
+static const expr *in_expr(const walk *w, const expr *e)
 {
-    if (!s) return NULL;
-    if (w->each) w->each->stmt(s, w->each->with);
+    if (!e) return NULL;
+    if (w->test && w->test(e, w->with)) return e;
+    if (w->each) w->each->expr(e, w->each->with);
+    return w->parts ? NULL : in_parts_of_expr(w, e);
+}
+
+static const expr *in_parts_of_stmt(const walk *w, const stmt *s)
+{
     const expr *found = NULL;
     for (int i = 0; i < s->stmts.count; i++) if ((found = in_stmt(w, s->stmts.items[i]))) return found;
     for (int i = 0; i < s->cases.count; i++) {
@@ -52,6 +57,13 @@ static const expr *in_stmt(const walk *w, const stmt *s)
         || (found = in_expr(w, s->by)) || (found = in_expr(w, s->offset)) || (found = in_stmt(w, s->init)) || (found = in_stmt(w, s->step))
         || (found = in_stmt(w, s->then_stmt))) return found;
     return in_stmt(w, s->else_stmt);
+}
+
+static const expr *in_stmt(const walk *w, const stmt *s)
+{
+    if (!s) return NULL;
+    if (w->each) w->each->stmt(s, w->each->with);
+    return w->parts ? NULL : in_parts_of_stmt(w, s);
 }
 
 const expr *find_in_expr(const expr *e, find_test *test, const void *with)
@@ -94,4 +106,14 @@ expr *copied_expr(const expr *e)
         vec_push(copy->inits, init);
     }
     return copy;
+}
+
+void each_part_of_expr(const expr *e, const each_in *each)
+{
+    in_parts_of_expr(&(walk){.each = each, .parts = true}, e);
+}
+
+void each_part_of_stmt(const stmt *s, const each_in *each)
+{
+    in_parts_of_stmt(&(walk){.each = each, .parts = true}, s);
 }

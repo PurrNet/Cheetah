@@ -77,3 +77,5 @@ local singleton GodotActions
     // Input.is_action_pressed("ui_accept") (axes_body.gd line 21)
     [Gather] bool action1;
 }
+
+// plain values: 

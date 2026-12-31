@@ -1,0 +1,36 @@
+// A function's sort by what an object in a store says: by one field (the sort's keys), and by two, each of which reads the
+// store. The list's order is the one thing that changes, so each other name of an object still has it.
+struct Row
+{
+    int count;
+    string name;
+}
+
+singleton Bag
+{
+    List<Row> rows;
+    Row best;
+    int first;
+    int last;
+    int tied;
+}
+
+void ByCount(mut List<Row> rows) { rows.Sort(a, b) { return a.count > b.count; } }
+void ByBoth(mut List<Row> rows) { rows.Sort(a, b) { return a.count != b.count ? a.count < b.count : a.name.CompareTo(b.name) < 0; } }
+
+event(EarlySpawned) Fill(mut Bag bag)
+{
+    bag.rows = [Row { count = 3, name = "c" }, Row { count = 9, name = "b" }, Row { count = 3, name = "a" }];
+    bag.best = bag.rows[2];
+    ByCount(bag.rows);
+    bag.first = bag.rows[0].count;
+    bag.best.count = 20;
+    ByCount(bag.rows);
+    bag.last = bag.rows[0].count;
+    bag.best.count = 3;
+    ByBoth(bag.rows);
+    bag.tied = (bag.rows[0].name == "a" ? 100 : 0) + (bag.rows[1].name == "c" ? 10 : 0) + (bag.rows[2].name == "b" ? 1 : 0);
+}
+
+scene Main { }
+// plain values:

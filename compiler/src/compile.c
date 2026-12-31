@@ -644,6 +644,7 @@ static bool compile_program(const compile_input *inputs, const int count, const 
     const bool writes = !opts->declarations_only && !opts->csharp_data && !opts->bindings && !tells; // C, whose lists and classes are places or numbers
     if (prog->objects_said && writes && !opts->objects && !opts->no_objects && !opts->sharing && !opts->again) prog->objects_proved = true;
     prog->of_objects |= prog->objects_said;
+    prog->objects_compared = prog->objects_said && (prog->objects_proved || !writes);
     if (prog->objects) {
         source *src = NEW(source);
         src->path = OBJECTS_PRELUDE_PATH;

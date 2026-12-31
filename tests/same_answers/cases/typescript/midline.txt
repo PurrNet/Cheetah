@@ -1,0 +1,180 @@
+What a line changes while it's being worked out: spreads around calls that change what they spread, queries with side effects, and
+elements changed in a loop.
+
+### SpreadGrowFirst
+export class It extends Simulated {
+    out: string[] = [];
+    all: i32[] = [1, 2];
+    grow(): i32 { this.all.push(99); return 7; }
+    fmt(xs: i32[]): string { let s = ""; for (const x of xs) s += `${x},`; return s; }
+    @on(Events.Spawned) run() {
+        const res = [...this.all, this.grow()];
+        this.out.push(`${this.fmt(res)}|${this.fmt(this.all)}`);
+    }
+}
+
+### SpreadTwoSpreadsGrow
+export class It extends Simulated {
+    out: string[] = [];
+    a: i32[] = [1, 2];
+    b: i32[] = [3, 4];
+    grow(): i32 { this.a.push(88); this.b.push(99); return 7; }
+    fmt(xs: i32[]): string { let s = ""; for (const x of xs) s += `${x},`; return s; }
+    @on(Events.Spawned) run() {
+        const res = [...this.a, ...this.b, this.grow()];
+        this.out.push(`${this.fmt(res)}|${this.fmt(this.a)}|${this.fmt(this.b)}`);
+    }
+}
+
+### SpreadGrowMiddle
+export class It extends Simulated {
+    out: string[] = [];
+    a: i32[] = [1, 2];
+    b: i32[] = [3, 4];
+    grow(): i32 { this.a.push(88); this.b.push(99); return 7; }
+    fmt(xs: i32[]): string { let s = ""; for (const x of xs) s += `${x},`; return s; }
+    @on(Events.Spawned) run() {
+        const res = [...this.a, this.grow(), ...this.b];
+        this.out.push(`${this.fmt(res)}|${this.fmt(this.a)}|${this.fmt(this.b)}`);
+    }
+}
+
+### SpreadSecondMutated
+export class It extends Simulated {
+    out: string[] = [];
+    a: i32[] = [1];
+    b: i32[] = [2, 3];
+    growB(): i32 { this.b.push(99); return 5; }
+    fmt(xs: i32[]): string { let s = ""; for (const x of xs) s += `${x},`; return s; }
+    @on(Events.Spawned) run() {
+        const res = [0, ...this.b, this.growB()];
+        this.out.push(`${this.fmt(res)}|${this.fmt(this.b)}`);
+    }
+}
+
+### SpreadFirstThenSpreadCall
+export class It extends Simulated {
+    out: string[] = [];
+    a: i32[] = [1, 2];
+    more(): i32[] { this.a.push(99); return [7, 8]; }
+    fmt(xs: i32[]): string { let s = ""; for (const x of xs) s += `${x},`; return s; }
+    @on(Events.Spawned) run() {
+        const res = [...this.a, ...this.more()];
+        this.out.push(`${this.fmt(res)}|${this.fmt(this.a)}`);
+    }
+}
+
+### QueryMidLine
+export class It extends Simulated {
+    out: string[] = [];
+    scores: i32[] = [1, 5, 2, 8];
+    hp: i32 = 10;
+    hit(n: i32): i32 { this.hp -= n; return this.hp; }
+    @on(Events.Spawned) run() {
+        const a = this.hit(2) + this.scores.filter(s => s > 3).length * 10 + this.hp;
+        const b = this.scores.some(s => s > 7) ? this.scores.reduce((x, y) => x + y, 0) : -1;
+        this.out.push(`${a} ${b} ${this.hp}`);
+    }
+}
+
+### QueryWithSideEffect
+export class It extends Simulated {
+    out: string[] = [];
+    scores: i32[] = [3, 6, 1, 9];
+    seen: i32 = 0;
+    bump(n: i32): i32 { this.seen += 1; return n + this.seen; }
+    fmt(xs: i32[]): string { let s = ""; for (const x of xs) s += `${x},`; return s; }
+    @on(Events.Spawned) run() {
+        const mapped = this.scores.map(s => this.bump(s));
+        const ok = this.scores.every(s => this.bump(s) > 0);
+        this.out.push(`${this.fmt(mapped)} ${ok} ${this.seen}`);
+    }
+}
+
+### ElemMutateInPlace
+type ItSlot = { id: i32; count: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItSlot[] = [{ id: 1, count: 3 }, { id: 2, count: 5 }];
+    @on(Events.Spawned) run() {
+        const s = this.bag[0]!;
+        s.count += 4;
+        const found = this.bag.find(x => x.id === 2);
+        if (found) found.count *= 2;
+        this.out.push(`${this.bag[0]!.count} ${this.bag[1]!.count}`);
+    }
+}
+
+### MapElemMutate
+type ItRow = { hp: i32; tags: i32[] };
+export class It extends Simulated {
+    out: string[] = [];
+    byId = new Map<i32, ItRow>();
+    fmt(xs: i32[]): string { let s = ""; for (const x of xs) s += `${x},`; return s; }
+    @on(Events.Spawned) run() {
+        let r = this.byId.get(1);
+        if (!r) { r = { hp: 10, tags: [1] }; this.byId.set(1, r); }
+        r.hp += 5;
+        r.tags.push(2);
+        this.out.push(`${this.byId.get(1)!.hp} ${this.fmt(this.byId.get(1)!.tags)}`);
+    }
+}
+
+### QueryInCondAndIndex
+export class It extends Simulated {
+    out: string[] = [];
+    nums: i32[] = [4, 1, 7, 2];
+    @on(Events.Spawned) run() {
+        const idx = this.nums.findIndex(x => x > 5);
+        const v = this.nums[this.nums.findIndex(x => x === 1)]!;
+        const pick = this.nums.some(x => x > 10) ? this.nums.find(x => x > 10)! : this.nums.filter(x => x >= 2).length;
+        this.out.push(`${idx} ${v} ${pick}`);
+    }
+}
+
+### ForOfCopyRemove
+type ItUnit = { id: i32; hp: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    units: ItUnit[] = [{ id: 1, hp: 0 }, { id: 2, hp: 5 }, { id: 3, hp: 0 }];
+    @on(Events.Spawned) run() {
+        for (const u of [...this.units]) {
+            if (u.hp <= 0) this.units.splice(this.units.indexOf(u), 1);
+        }
+        this.out.push(`${this.units.length} ${this.units[0]!.id}`);
+    }
+}
+
+### ElemReadByMethod
+type ItItem = { cost: i32 };
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItItem[] = [{ cost: 3 }, { cost: 8 }];
+    total(x: ItItem, bonus: i32): i32 { return x.cost + bonus; }
+    @on(Events.Spawned) run() {
+        const a = this.total(this.bag[0]!, this.bag.filter(x => x.cost > 5).length);
+        this.out.push(`${a}`);
+    }
+}
+
+### SpreadStepMutate: refused PTS0002
+export class It extends Simulated {
+    out: string[] = [];
+    a: i32[] = [1, 2];
+    fmt(xs: i32[]): string { let s = ""; for (const x of xs) s += `${x},`; return s; }
+    @on(Events.Spawned) run() {
+        const res = [...this.a, this.a[0]!++];
+        this.out.push(`${this.fmt(res)}|${this.fmt(this.a)}`);
+    }
+}
+
+### SpreadAssignMutate: refused PTS0002
+export class It extends Simulated {
+    out: string[] = [];
+    a: i32[] = [1, 2];
+    fmt(xs: i32[]): string { let s = ""; for (const x of xs) s += `${x},`; return s; }
+    @on(Events.Spawned) run() {
+        const res = [...this.a, (this.a[0] = 99)];
+        this.out.push(`${this.fmt(res)}|${this.fmt(this.a)}`);
+    }
+}

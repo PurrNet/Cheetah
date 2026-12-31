@@ -86,3 +86,5 @@ local singleton GodotActions
     // Input.get_axis("ui_left", "ui_right") (character_template2d.gd line 22)
     float action1;
 }
+
+// plain values: 

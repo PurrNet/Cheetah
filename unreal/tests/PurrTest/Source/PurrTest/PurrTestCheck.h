@@ -46,6 +46,9 @@ void CheckPlay(class UGameInstance* Game, class UWorld* World);
 /** An Animation Blueprint the match plays, held to what Unreal's own animation does with it. */
 void CheckAnimators(class UPurrMatch* Match, class UWorld* World);
 
+/** A Blueprint's functions given one variable by two names, or another Actor's, held to Unreal's own run of the same graphs. */
+void CheckTwoNames(class UPurrMatch* Match, class UWorld* World);
+
 /** A Blueprint's timers, held to Unreal's own, and how long an Actor lasts. */
 void CheckTimers(class UPurrMatch* Match, class UWorld* World);
 
@@ -70,6 +73,9 @@ void CheckSizes(class UPurrMatch* Match, class UWorld* World);
 void CheckPlaces(class UPurrMatch* Match, class UWorld* World);
 
 void CheckColumns(class UPurrMatch* Match, class UWorld* World);
+
+/** What is shown between two ticks, and what of an array or a map isn't. */
+void CheckGlides(class UPurrMatch* Match, class UWorld* World);
 
 /** Colors kept, sent, commanded and shown, and Blueprint's nodes of them. */
 void CheckColors(class UPurrMatch* Match, class UWorld* World);

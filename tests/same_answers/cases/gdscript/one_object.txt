@@ -2,7 +2,7 @@ One object that has two names, and what ends that: a local's last use, a call, a
 Godot's own answer or is refused, and never another answer. The same programs are in the other languages' one_object.txt, under
 the same names, where the language can say them.
 
-### obj_fresh: wrong, purr_lower_aliases.gd _apart
+### obj_fresh
 var a: Array[int] = []
 var b: Array[int] = []
 func go() -> void:
@@ -12,7 +12,7 @@ func go() -> void:
 	b.append(2)
 	print("obj_fresh ", a.size())
 
-### obj_fresh_return: wrong, purr_lower_aliases.gd _apart
+### obj_fresh_return
 var a: Array[int] = []
 var b: Array[int] = []
 var once := true
@@ -28,7 +28,7 @@ func go() -> void:
 	b.append(2)
 	print("obj_fresh_return ", a.size())
 
-### obj_fresh_branch: wrong, purr_lower_aliases.gd _apart
+### obj_fresh_branch
 var a: Array[int] = []
 var b: Array[int] = []
 var once := true
@@ -42,7 +42,7 @@ func go() -> void:
 	b.append(2)
 	print("obj_fresh_branch ", a.size())
 
-### obj_fresh_loop: refused PGD0124
+### obj_fresh_loop
 var a: Array[int] = []
 var b: Array[int] = []
 func go() -> void:
@@ -55,7 +55,7 @@ func go() -> void:
 	b.append(2)
 	print("obj_fresh_loop ", a.size())
 
-### obj_fresh_returned: wrong, purr_lower_aliases.gd _apart
+### obj_fresh_returned
 var a: Array[int] = []
 var b: Array[int] = []
 func make() -> Array[int]:
@@ -67,7 +67,7 @@ func go() -> void:
 	b.append(2)
 	print("obj_fresh_returned ", a.size())
 
-### obj_fresh_renamed: wrong, purr_lower_aliases.gd _apart
+### obj_fresh_renamed
 var a: Array[int] = []
 var b: Array[int] = []
 func go() -> void:
@@ -78,7 +78,7 @@ func go() -> void:
 	b.append(2)
 	print("obj_fresh_renamed ", a.size())
 
-### obj_fresh_map: wrong, purr_lower_aliases.gd _apart
+### obj_fresh_map
 var a: Dictionary[int, int] = {}
 var b: Dictionary[int, int] = {}
 func go() -> void:
@@ -88,7 +88,7 @@ func go() -> void:
 	b[1] = 2
 	print("obj_fresh_map ", a.size())
 
-### obj_fresh_holders: refused PGD0124
+### obj_fresh_holders
 class Row:
 	var xs: Array[int] = []
 var rows: Array[Row] = [Row.new(), Row.new()]
@@ -99,7 +99,7 @@ func go() -> void:
 	rows[1].xs.append(2)
 	print("obj_fresh_holders ", rows[0].xs.size())
 
-### obj_fresh_element: refused PGD0124
+### obj_fresh_element
 class Slot:
 	var n := 1
 var bag: Array[Slot] = []
@@ -111,7 +111,7 @@ func go() -> void:
 	chest[0].n = 5
 	print("obj_fresh_element ", bag[0].n)
 
-### obj_fresh_given: wrong, purr_lower_aliases.gd _apart
+### obj_fresh_given
 var a: Array[int] = []
 var b: Array[int] = []
 func keep(x: Array[int]) -> void:
@@ -149,7 +149,7 @@ func go() -> void:
 	var n := f(a)
 	print("obj_call_field ", n, " ", a.size())
 
-### obj_call_element: refused PGD0125
+### obj_call_element
 class Slot:
 	var n := 1
 var bag: Array[Slot] = [Slot.new()]
@@ -160,7 +160,7 @@ func go() -> void:
 	var n := f(bag[0])
 	print("obj_call_element ", n)
 
-### obj_call_rebind: refused PGD0056
+### obj_call_rebind
 var a: Array[int] = [1]
 func f(x: Array[int]) -> void:
 	x.append(2)
@@ -181,7 +181,7 @@ func go() -> void:
 	f(a)
 	print("obj_call_new ", a.size())
 
-### obj_reset: wrong, purr_lower_aliases.gd _gone
+### obj_reset
 var a: Array[int] = [1]
 func reset(x: Array[int]) -> Array[int]:
 	x.append(2)
@@ -191,7 +191,7 @@ func go() -> void:
 	a = reset(a)
 	print("obj_reset ", old.size(), " ", a.size())
 
-### obj_wait_read: wrong, purr_lower_aliases.gd named
+### obj_wait_read
 var a: Array[int] = [1]
 func later() -> void:
 	var x := a
@@ -201,7 +201,7 @@ func go() -> void:
 	later()
 	a.append(2)
 
-### obj_wait_write: wrong, purr_lower_aliases.gd named
+### obj_wait_write
 var a: Array[int] = [1]
 func later() -> void:
 	var x := a
@@ -212,7 +212,7 @@ func go() -> void:
 	later()
 	a = []
 
-### obj_wait_given: refused PGD0124
+### obj_wait_given
 var a: Array[int] = [1]
 func later_given(x: Array[int]) -> void:
 	await get_tree().physics_frame
@@ -221,7 +221,7 @@ func go() -> void:
 	later_given(a)
 	a.append(2)
 
-### obj_wait_given_element: wrong, purr_lower_data.gd, a call that waits
+### obj_wait_given_element
 class Slot:
 	var n := 1
 var bag: Array[Slot] = [Slot.new()]
@@ -232,7 +232,7 @@ func go() -> void:
 	later_element(bag[0])
 	bag[0].n = 5
 
-### obj_wait_element: refused PGD0125
+### obj_wait_element
 class Slot:
 	var count := 1
 var bag: Array[Slot] = [Slot.new(), Slot.new()]
@@ -259,7 +259,7 @@ func go() -> void:
 	d.n += 10
 	print("obj_own_copy ", c.n, " ", d.n)
 
-### obj_slots: refused PGD0124
+### obj_slots
 class Row:
 	var xs: Array[int] = []
 var rows: Array[Row] = [Row.new(), Row.new()]
@@ -268,7 +268,7 @@ func go() -> void:
 	rows[1].xs.append(2)
 	print("obj_slots ", rows[0].xs.size())
 
-### obj_same_field: refused PGD0124
+### obj_same_field
 class Row:
 	var xs: Array[int] = []
 var one := Row.new()
@@ -297,7 +297,7 @@ func go() -> void:
 	x.append(2)
 	print("obj_slot_index_moves ", rows[0].xs.size(), " ", rows[i].xs.size())
 
-### obj_slot_removed: refused PGD0124
+### obj_slot_removed
 class Row:
 	var xs: Array[int] = []
 var rows: Array[Row] = [Row.new(), Row.new()]
@@ -307,7 +307,7 @@ func go() -> void:
 	x.append(2)
 	print("obj_slot_removed ", x.size(), " ", rows[0].xs.size())
 
-### obj_slot_replaced: refused PGD0124
+### obj_slot_replaced
 class Row:
 	var xs: Array[int] = []
 var rows: Array[Row] = [Row.new()]
@@ -317,7 +317,7 @@ func go() -> void:
 	x.append(2)
 	print("obj_slot_replaced ", x.size(), " ", rows[0].xs.size())
 
-### obj_store: refused PGD0124
+### obj_store
 var a: Array[int] = [1]
 var b: Array[int] = []
 func save(x: Array[int]) -> void:
@@ -327,7 +327,7 @@ func go() -> void:
 	a.append(2)
 	print("obj_store ", b.size())
 
-### obj_if_call: refused PGD0124
+### obj_if_call
 var a: Array[int] = [1]
 var b: Array[int] = []
 func save(x: Array[int]) -> bool:
@@ -338,7 +338,7 @@ func go() -> void:
 		a.append(2)
 	print("obj_if_call ", b.size())
 
-### obj_if_bare: refused PGD0124
+### obj_if_bare
 var a: Array[int] = [1]
 var b: Array[int] = []
 var once := true
@@ -347,7 +347,7 @@ func go() -> void:
 	b.append(2)
 	print("obj_if_bare ", a.size())
 
-### obj_for_bare: refused PGD0124
+### obj_for_bare
 var a: Array[int] = [1]
 var b: Array[int] = []
 func go() -> void:
@@ -355,7 +355,7 @@ func go() -> void:
 	b.append(2)
 	print("obj_for_bare ", a.size())
 
-### obj_made_with: refused PGD0124
+### obj_made_with
 class Bag:
 	var items: Array[int]
 	func _init(first: Array[int] = []) -> void:
@@ -367,7 +367,7 @@ func go() -> void:
 	a.append(2)
 	print("obj_made_with ", bag.items.size())
 
-### obj_give_back: refused PGD0124
+### obj_give_back
 var a: Array[int] = [1]
 var b: Array[int] = []
 func give(x: Array[int]) -> Array[int]:
@@ -379,7 +379,7 @@ func go() -> void:
 	b.append(2)
 	print("obj_give_back ", a.size())
 
-### obj_choice: refused PGD0124
+### obj_choice
 var a: Array[int] = []
 var once := true
 func go() -> void:
@@ -388,7 +388,7 @@ func go() -> void:
 	x.append(2)
 	print("obj_choice ", y.size())
 
-### obj_choice_write: refused PGD0124
+### obj_choice_write
 var a: Array[int] = [1]
 var b: Array[int] = []
 var once := true
@@ -397,7 +397,7 @@ func go() -> void:
 	y.append(2)
 	print("obj_choice_write ", a.size(), " ", b.size())
 
-### obj_spare: refused PGD0124
+### obj_spare
 class Bag:
 	var gold := 0
 	var items: Array[int] = [1]
@@ -409,7 +409,7 @@ func go() -> void:
 	spare.items.append(2)
 	print("obj_spare ", bag.gold, " ", bag.items.size())
 
-### obj_rows_copied: refused PGD0124
+### obj_rows_copied
 class Row:
 	var xs: Array[int] = []
 var rows: Array[Row] = [Row.new()]
@@ -419,7 +419,7 @@ func go() -> void:
 	kept[0].xs.append(2)
 	print("obj_rows_copied ", rows[0].xs.size())
 
-### obj_find_or_make: refused PGD0124
+### obj_find_or_make
 class Slot:
 	var item := 0
 	var count := 0
@@ -440,7 +440,7 @@ func go() -> void:
 	add(2, 1)
 	print("obj_find_or_make ", bag.size(), " ", bag[0].count, " ", bag[1].count)
 
-### obj_find_else: refused PGD0124
+### obj_find_else
 class Slot:
 	var item := 1
 	var count := 2
@@ -488,7 +488,7 @@ func go() -> void:
 	add(2, 1)
 	print("obj_get_or_make ", map.size(), " ", map[1].count, " ", map[2].count)
 
-### obj_filter_stale: refused PGD0125
+### obj_filter_stale
 class Foe:
 	var hp := 3
 var foes: Array[Foe] = [Foe.new(), Foe.new()]
@@ -498,7 +498,7 @@ func go() -> void:
 	foes[0].hp = 9
 	print("obj_filter_stale ", hurt.size(), " ", hurt[0].hp)
 
-### obj_filter_heal: refused PGD0124
+### obj_filter_heal
 class Foe:
 	var hp := 3
 var foes: Array[Foe] = [Foe.new(), Foe.new()]
@@ -509,7 +509,7 @@ func go() -> void:
 		f.hp += 10
 	print("obj_filter_heal ", foes[0].hp, " ", foes[1].hp)
 
-### obj_move_edit: refused PGD0124
+### obj_move_edit
 class Card:
 	var cost := 3
 var deck: Array[Card] = [Card.new(), Card.new()]
@@ -521,7 +521,7 @@ func go() -> void:
 	c.cost -= 1
 	print("obj_move_edit ", deck.size(), " ", hand[0].cost)
 
-### obj_biggest: refused PGD0124
+### obj_biggest
 class Foe:
 	var hp := 3
 var foes: Array[Foe] = [Foe.new(), Foe.new(), Foe.new()]
@@ -536,7 +536,7 @@ func go() -> void:
 		best.hp = 1
 	print("obj_biggest ", foes[0].hp, " ", foes[1].hp, " ", foes[2].hp)
 
-### obj_self_replace: refused PGD0125
+### obj_self_replace
 class Mood:
 	var kind := 0
 	var n := 1
@@ -570,7 +570,7 @@ func go() -> void:
 	f.call()
 	print("obj_closure_field ", a.size(), " ", b.size())
 
-### obj_loop_kept: refused PGD0124
+### obj_loop_kept
 class Row:
 	var xs: Array[int] = []
 var rows: Array[Row] = [Row.new(), Row.new()]
@@ -581,7 +581,7 @@ func go() -> void:
 	b.append(2)
 	print("obj_loop_kept ", rows[0].xs.size(), " ", rows[1].xs.size())
 
-### obj_two_of_one: refused PGD0125
+### obj_two_of_one
 class Slot:
 	var count := 4
 var bag: Array[Slot] = [Slot.new(), Slot.new()]

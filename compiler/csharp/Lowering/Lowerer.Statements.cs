@@ -66,9 +66,6 @@ namespace PurrNet.Cheetah.CSharp
             // and put back (Lowerer.Data.Changed.cs)
             if (DataStatement(s, depth))
                 return;
-            // `Add(ref row[i], 5);` (Lowerer.Arrays.Lent.cs)
-            if (LentStatement(s, depth))
-                return;
             if (code != null && IdentityStatement(s, depth))
                 return;
             // A value that may be missing, kept as it is: Purr makes its `T?` with statements (Lowerer.Maybe.cs)
@@ -97,9 +94,6 @@ namespace PurrNet.Cheetah.CSharp
                         Line(depth, read);
                     if (declared != null)
                         Line(depth, declared + ";");
-                    break;
-                // `if (ready && items.Any(...))`: the chain's loop under the test before it (Lowerer.Linq.cs)
-                case IfStatementSyntax i when ChainIf(i, depth):
                     break;
                 case IfStatementSyntax i:
                     var tested = new List<string>();
@@ -248,8 +242,8 @@ namespace PurrNet.Cheetah.CSharp
                         Line(depth, read);
                     Line(depth, returned);
                     break;
-                case BreakStatementSyntax _:
-                    Line(depth, "break;");
+                case BreakStatementSyntax exit:
+                    Line(depth, LeavesSpread(exit) ? OwnBreak : "break;"); // (Lowerer.Linq.Many.cs)
                     break;
                 case ContinueStatementSyntax _:
                     Line(depth, "continue;");
@@ -335,8 +329,8 @@ namespace PurrNet.Cheetah.CSharp
                     return declared == null ? null : declared + ";";
                 case ReturnStatementSyntax r:
                     return r.Expression == null ? "return;" : WithAhead(r.Expression, before, () => Return(r.Expression));
-                case BreakStatementSyntax _:
-                    return "break;";
+                case BreakStatementSyntax exit:
+                    return LeavesSpread(exit) ? null : "break;";
                 case ContinueStatementSyntax _:
                     return "continue;";
                 // A coroutine's wait that is one line: `if (done) yield break;`, `while (busy) yield return null;`

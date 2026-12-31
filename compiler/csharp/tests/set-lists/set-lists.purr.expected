@@ -74,64 +74,72 @@ system Pools_Tick(mut Pools pools)
     foreach (var key in pools.owned) pools.shared = (pools.shared * 7 + key) % 100003;
     int at = Pools_Roll(size + 4) - 2;
     pools.places = (pools.places * 5 + (at >= 0 && at < pools.values.count ? pools.values[at] : default) + (2 < pools.values.count ? pools.values[2] : default) + (at >= 0 && at < pools.fixedValues.count ? pools.fixedValues[at] : default)) % 100003;
-    mut int sum = 0;
-    for (int i2 = at > 0 ? at : 0; i2 < pools.values.count; i2++)
-    {
-        var item = pools.values[i2];
-        sum += item;
-    }
-    mut int count = 0;
-    for (int i3 = 5; i3 < pools.values.count; i3++)
-    {
-        var v = pools.values[i3];
-        if (v > 6) count += 1;
-    }
-    mut int sum2 = 0;
-    mut int taken = 0;
-    for (int i4 = at > 0 ? at : 0; i4 < pools.fixedValues.count; i4++)
-    {
-        var item = pools.fixedValues[i4];
-        if (taken >= 2) break;
-        taken += 1;
-        sum2 += item;
-    }
-    mut int first = default;
-    var skip = pools.ticks % 6;
-    for (int i5 = skip > 0 ? skip : 0; i5 < pools.values.count; i5++)
-    {
-        var v = pools.values[i5];
-        if (v % 2 == 0)
+    pools.past = (pools.past * 5 + purr_value {
+        mut int sum = 0;
+        for (int purrAt = at > 0 ? at : 0; purrAt < pools.values.count; purrAt++)
         {
-            first = v;
-            break;
+            var item = pools.values[purrAt];
+            sum += item;
         }
-    }
-    pools.past = (pools.past * 5 + sum + count + sum2 + first) % 100003;
+        return sum;
+    } + purr_value {
+        mut int count = 0;
+        for (int purrAt2 = 5; purrAt2 < pools.values.count; purrAt2++)
+        {
+            var v = pools.values[purrAt2];
+            if (v > 6) count += 1;
+        }
+        return count;
+    } + purr_value {
+        mut int sum2 = 0;
+        mut int taken = 0;
+        for (int purrAt3 = at > 0 ? at : 0; purrAt3 < pools.fixedValues.count; purrAt3++)
+        {
+            var item = pools.fixedValues[purrAt3];
+            if (taken >= 2) break;
+            taken += 1;
+            sum2 += item;
+        }
+        return sum2;
+    } + purr_value {
+        mut int first = default;
+        var skip = pools.ticks % 6;
+        for (int purrAt4 = skip > 0 ? skip : 0; purrAt4 < pools.values.count; purrAt4++)
+        {
+            var v = pools.values[purrAt4];
+            if (v % 2 == 0)
+            {
+                first = v;
+                break;
+            }
+        }
+        return first;
+    }) % 100003;
     var skip2 = at;
-    for (int i6 = skip2 > 0 ? skip2 : 0; i6 < pools.values.count; i6++)
+    for (int purrAt5 = skip2 > 0 ? skip2 : 0; purrAt5 < pools.values.count; purrAt5++)
     {
-        var v = pools.values[i6];
+        var v = pools.values[purrAt5];
         if (!(v != 4)) continue;
         pools.past = (pools.past * 3 + v) % 100003;
     }
     var skip3 = pools.ticks % 7 - 1;
-    for (int i7 = skip3 > 0 ? skip3 : 0; i7 < pools.fixedValues.count; i7++)
+    for (int purrAt6 = skip3 > 0 ? skip3 : 0; purrAt6 < pools.fixedValues.count; purrAt6++)
     {
-        var v = pools.fixedValues[i7];
+        var v = pools.fixedValues[purrAt6];
         pools.past = (pools.past * 3 + v) % 100003;
     }
     mut List<int> rest = [];
-    for (int i8 = 2; i8 < pools.values.count; i8++)
+    for (int purrAt7 = 2; purrAt7 < pools.values.count; purrAt7++)
     {
-        var v = pools.values[i8];
+        var v = pools.values[purrAt7];
         rest.Add(v * 2);
     }
     pools.past += rest.count;
     mut List<int> vItems = [];
     mut int taken2 = 0;
-    for (int i9 = 1; i9 < pools.values.count; i9++)
+    for (int purrAt8 = 1; purrAt8 < pools.values.count; purrAt8++)
     {
-        var item = pools.values[i9];
+        var item = pools.values[purrAt8];
         if (taken2 >= 3) break;
         taken2 += 1;
         vItems.Add(item);

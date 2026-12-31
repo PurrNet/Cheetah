@@ -77,3 +77,5 @@ namespace Godot
         if (world.Has<Box3D.Body>(e)) world.Edit<Box3D.Body>(e, b) { b.impulse += impulse * Godot.Kept(b.linearDamping, dt); }
     }
 }
+
+// plain values: 

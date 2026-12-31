@@ -512,7 +512,7 @@ static int roundtrip(const char *path, const bool verbose)
         if (!verbose) diag_set_sink(quiet, NULL);
         const program *p = parse_text(path, t, n);
         diag_reset();
-        if (!p) {
+        if (!p || p->from_front_end) {
             diag_set_sink(NULL, NULL);
             return 2;
         }

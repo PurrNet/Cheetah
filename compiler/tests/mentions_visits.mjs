@@ -50,7 +50,7 @@ async function worker() {
         if (/error: .*(scene Main|'Main')/.test(made.said)) made = await compile("scene Main { }\n");
         fs.rmSync(source);
         fs.rmSync(out, { recursive: true, force: true });
-        const left = made.said.split(/\r?\n/).filter((line) => line.includes("never went to it"));
+        const left = made.said.split(/\r?\n/).filter((line) => line.includes("error: unexpected line"));
         if (left.length || (made.code !== 0 && made.code !== 1)) {
             wrong++;
             console.log(`FAILED ${path.relative(root, program)}\n${(left.length ? left.slice(0, 5) : [`purrc ended with ${made.code}`, ...made.said.trim().split("\n").slice(-5)]).join("\n")}`);

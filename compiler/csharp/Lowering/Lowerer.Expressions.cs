@@ -301,12 +301,14 @@ namespace PurrNet.Cheetah.CSharp
                     string target = Expression(a.Left);
                     string assigned = Expression(a.Right);
                     // An assignment is a line of its own in Purr (Lowerer.Forms.Chained.cs)
-                    if (IsAssignmentValue(a) && diagnostics.Count == said)
+                    bool taken = IsAssignmentValue(a) && diagnostics.Count == said;
+                    if (taken && !PlaceIndexes(a.Left).All(Calm))
                         return Refused(a, AssignmentValueRefused(a));
                     // A reference a static keeps is typed (Identity.Statics)
                     if (statics.Count > 0 && a.IsKind(SyntaxKind.SimpleAssignmentExpression))
                         assigned = StaticReferenceValue(a.Left, assigned);
-                    return target + " " + a.OperatorToken.Text + " " + assigned;
+                    string written = target + " " + a.OperatorToken.Text + " " + assigned;
+                    return taken ? ValueOf(new List<string> { written + ";" }, target) : written;
                 }
                 // `ball.radius++;` (Unity.Physics.Sizes)
                 case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && ColliderStep(one) is string grown:
@@ -1046,19 +1048,40 @@ namespace PurrNet.Cheetah.CSharp
                         list.Add((argument.NameColon != null ? Known(original)?.Aliases[declared].EntityName + ": " : "") + entity);
                 }
                 else
-                    list.Add(Argument(argument));
+                    list.Add(declared?.RefKind == RefKind.In && (IsCopy(argument.Expression) || LeftBefore(argument, original)) ? Copied(argument) : Argument(argument));
             }
             return list;
         }
 
+        // What an `in` parameter is handed is a copy where it isn't a variable: `items[0].count` of a List, a property. As
+        // Purr it's a place, which that parameter would go on reading (refs.h in the compiler)
+        bool IsCopy(ExpressionSyntax given)
+        {
+            var type = model.GetTypeInfo(given).Type;
+            if (type == null || !type.IsValueType && type.SpecialType != SpecialType.System_String)
+                return false;
+            for (var at = Strip(given); ; at = Strip(((MemberAccessExpressionSyntax)at).Expression))
+            {
+                var symbol = model.GetSymbolInfo(at).Symbol;
+                if (symbol is IPropertySymbol property)
+                    return !property.IsStatic && !property.ReturnsByRef && !property.ReturnsByRefReadonly;
+                if (!(symbol is IFieldSymbol field) || field.IsStatic || field.ContainingType?.IsValueType != true || !(at is MemberAccessExpressionSyntax))
+                    return false;
+            }
+        }
+
         string Argument(ArgumentSyntax a)
         {
-            if (LentRefused(a) is string lent) // (Lowerer.Arrays.Lent.cs)
-                return lent;
             string name = a.NameColon != null ? a.NameColon.Name.Identifier.ValueText + ": " : "";
             if (a.RefKindKeyword.IsKind(SyntaxKind.OutKeyword))
                 return name + "out " + Expression(a.Expression);
             return name + Expression(a.Expression);
+        }
+
+        string Copied(ArgumentSyntax a)
+        {
+            string value = Expression(a.Expression);
+            return (a.NameColon != null ? a.NameColon.Name.Identifier.ValueText + ": " : "") + (value.EndsWith(")", StringComparison.Ordinal) ? value : ValueOf(new List<string>(), value));
         }
 
         // A call's type arguments name components: `world.Get<Health>(target)`

@@ -466,6 +466,7 @@ typedef struct param {
     bool object_changed; // ...or changes an object in a store that it names, which leaves what's here as it is
     bool heap_written; // A function's: its code can change text, lists or grids through it (check.c, settle_heap_passes)
     bool c_passed;     // A function's: its code hands it, whole or in part, to C, itself or through other functions (settle_c_lends)
+    bool by_place; // What it's given is its caller's own, which another argument can be a part of (refs.h): handed by where it is
     bool c_indirect; // Internal CPU ABI: a proven read-only aggregate can borrow its caller's storage
     bool ownership; // `with ownership`, `without ownership`: by whether this machine's player owns the entity; no type, `type_at` is the word
     bool scene;     // `with scene Arena`, `without scene Arena`: by whether the entity is a loaded Arena's; no type, ...
@@ -541,6 +542,7 @@ typedef struct param {
     // the code runs, as it sees the match (blended, or as its event's tick left it)
     bool query_rows;
     struct param *query_source; // A nested binding or filter's containing query parameter
+    bool ref;    // `purr_ref Item from`, a front end's: another name of what it's handed, to read (refs.h)
     bool itself; // `in Unit from`, a Purr function's: the component itself, to read as it is all through (given_handed.inc)
     bool given; // One purrc made or a `given` clause wrote: every call passes it by itself (given.inc)
     bool given_refused; // ...that its code can't be given, which was said (given.inc)
@@ -1151,7 +1153,6 @@ typedef struct decl {
     bool changes_object;      // ...of an object in a store, by the number it is called on: what has that number stays as it is
     property *accessor;       // A property's ordinary, inlineable getter or setter.
     bool is_operator;         // `Money operator +(Money a, Money b)`: in a struct, with no value of its own
-    bool signed_first;        // An operator whose types are resolved, before the constants and defaults that use it are checked
     bool is_interpolate;      // `Angle Interpolate(Angle from, Angle to, float t)`: how views blend its type, no value of its own
     bool uses_this;           // A component's method that reads `this`, itself or through its other methods: it's given the entity
     struct param *owner_world; // Contextual `world` inside an attached component method.
@@ -1355,6 +1356,8 @@ typedef struct decl {
     // Async functions and handlers: they run as tasks, which can wait
     bool is_async;       // `async`
     bool is_worker;      // `local worker`: owned calculation, awaited by local tasks
+    bool gives_ref;      // `Item Best(Backpack self) purr_ref`, a front end's: what it returns is another name of a place (refs.h)
+    struct resizes *resizes; // Which lists it adds to or removes from, once that's asked
     bool uses_workers;   // Awaits a worker, directly or in an awaited task
     bool native_entry; // A synchronous call on the host's values, with no world (native_codegen.inc)
     bool embed_worker;   // `[Embed] local worker`: another program starts it too (purr/embed.h, purr_embed_work)
@@ -1802,6 +1805,7 @@ typedef struct given_call {
     int put;                    // How many of them, the first, purrc wrote: what the function is given
     struct given_code **may;    // The functions it may be of, where their name and how many arguments it has don't say which
     int may_count;
+    bool apart;                 // ...and they aren't alike in what matters to another entity's component passed to it
     bool sure;                  // `callee` is the very function it means, among those of its name
     bool fine;                  // E_DEFAULT, what a call that can fail gives where it isn't run: it didn't fail
     bool loose;                 // Which one it means wasn't found: it's passed nothing, so it can't be one that is given something
@@ -1863,6 +1867,7 @@ struct expr {
     bool shared_place; // A property compound operation reuses this receiver path.
     bool pure_seen;    // merge_repeats has been here: a node two places hold is gone through once
     bool of_value;     // E_LITERAL of a class's twin: its one value is a whole plain one, whose fields a new object takes
+    bool own_lines;        // E_BLOCK: `purr_value { ... }`, a front end's own lines (lines_first.h)
     bool keeps_outs;   // One of its `out` variables is made as another type first (out_other)
     type out_other;    // An `out` argument's: its parameter's type, which is its own but for what's kept as an object (keep_outs)
     bool taken;        // Out of what nobody else has a name for, once: an object for a place that keeps them (made_again)
@@ -2214,6 +2219,8 @@ struct stmt {
     str called;      // S_VAR: the command's field whose object it is, which is what the code calls it (objects_on_entry)
     bool is_mut;
     bool loop_var; // Declared by a for: only its step changes it, unless it's mut
+    bool ref;      // `purr_ref Item best = items[i];`, a front end's: another name of the place, to read (refs.h)
+    struct stmt *ref_at; // S_FOREACH: where in its list it is, by a name of its own, which its steps read the list at
     bool read;     // Something reads it: its name is somewhere other than where an assignment writes
     bool assigned; // An assignment writes it, after its declaration
     struct entity_given *given; // A local that holds an entity: what it's given after its declaration, the last first
@@ -2560,6 +2567,7 @@ typedef struct program {
     bool made_over[2];    // ...or where it can have taken it from, to put it under what it spawned
     bool sees_added;  // ...or asks for a component it has just added
     bool uses_givens; // Some function has a `given` clause or is a dispatch, or some call has an `at` (given.inc)
+    bool from_front_end; // It has a word only front ends write (`purr_value`), which no graph holds
     const call_picks *picks; // What an earlier check of the same program found its calls to mean, or NULL
     bool finds_picks;        // This check is that one, and says nothing: it stops once every body is checked
     call_picks found;        // ...what it has found so far
@@ -2670,6 +2678,7 @@ typedef struct program {
     bool objects_proved;       // Which types' are is to be found (mentions.h), and the game compiled again where some are
     bool of_objects;           // Some of its files are of a language with objects (objects_unit): what's written there changes one where it is
     bool objects_said;         // ...which those files say themselves (objects_said)
+    bool objects_compared;     // `==` takes two objects of a class, and asks if they're one: that puts the class in a store (mentions.c)
     bool goes_around;          // A call changes an element by a copy put back, so the game is to be compiled again (element_check.inc)
     decl *object_box;          // ...PurrKept<T>, the box a collection is one in
     decl *object_maybe;        // ...PurrRowMaybe<T>, what a row has where its data type says T?, as no list holds one

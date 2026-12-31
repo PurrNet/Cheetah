@@ -38,6 +38,7 @@ namespace Identities
         [System.NonSerialized] public Sighting last;        // What it saw of the launcher last tick (nothing Unity saves: Sighting isn't [Serializable])
         public List<int> counts = new List<int>();          // What its commands put in it and take out
         public List<Launcher> known = new List<Launcher>(); // The launcher, once
+        [System.NonSerialized] public List<Sighting> seen = new List<Sighting>(); // `last` again, in a list
         [System.NonSerialized] public List<string> log = new List<string>();
         [System.NonSerialized] public Dictionary<int, int> stock = new Dictionary<int, int>();
         [System.NonSerialized] public HashSet<int> discovered = new HashSet<int>();
@@ -59,6 +60,8 @@ namespace Identities
             if (watched == null) return;
             last = new Sighting { at = new Vector3(ticks, 0, watched.fired), shots = watched.fired, alarm = watched.fired > 0 ? Alarm.Raised : Alarm.Quiet, of = watched };
             if (known.Count == 0) known.Add(watched);
+            if (seen.Count == 0) seen.Add(last);
+            seen[0] = last;
         }
 
         // The list grows and empties as it is told to, so a frame's own work is the same from one to the next

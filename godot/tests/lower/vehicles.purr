@@ -175,3 +175,5 @@ local singleton GodotActions
     // Input.get_axis("ui_right", "ui_left") (car.gd line 30)
     float action0;
 }
+
+// plain values: 

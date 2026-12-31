@@ -18,6 +18,9 @@ typedef struct each_in {
 } each_in;
 void each_in_expr(const expr *e, const each_in *each);
 void each_in_stmt(const stmt *s, const each_in *each);
+// ...or only what's right in it, for a walk of one's own
+void each_part_of_expr(const expr *e, const each_in *each);
+void each_part_of_stmt(const stmt *s, const each_in *each);
 
 // An expression of its own that says what `e` does. What only a line of code has, a block or a local it declares, is the same one
 expr *copied_expr(const expr *e);

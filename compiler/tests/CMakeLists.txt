@@ -2304,6 +2304,7 @@ add_test(NAME purrc_handed_codegen
         -P "${CMAKE_CURRENT_SOURCE_DIR}/handed_codegen.cmake")
 purr_e2e_test(given_rows) # ...and a call for a row, by what its entity has
 purr_e2e_test(given_others) # ...and one inside a larger expression, in its turn there
+purr_e2e_test(named_places) # Other names of places, which a front end writes: what they read once those changed
 purr_e2e_test(given_tasks) # ...and a task started for another entity, of all it takes
 purr_e2e_test(query_order) # A view's query handed to a function that names its components in another order
 purr_e2e_test(given_overloads) # ...and where only another function of the name needs something
@@ -3087,6 +3088,7 @@ purr_e2e_test(objects_workers) # A worker's objects are in stores of its own, an
 purr_e2e_test(objects_constants) # A constant and a row of data that a component has too: the match has an object of each
 purr_e2e_test(objects_constants_inside) # ...and one with another's object in it
 purr_e2e_test(objects_constants_built) # ...and those that code makes
+purr_e2e_test(objects_assets) # ...and a file the game is built with, which nothing changes: each place has an object of its own
 purr_e2e_test(objects_local)   # ...which this machine's own code reads as they are
 purr_e2e_test(objects_lists)   # A list two places have, whose methods run code that puts another there
 purr_e2e_test(objects_copied SOURCES e2e/objects_copied.purr e2e/objects_copied_values.purr) # ...and Purr's own code, where '=' copies
@@ -3101,6 +3103,8 @@ purr_e2e_test(objects_outside) # ...and what JSON, a function that can fail and 
 purr_e2e_test(objects_fails) # ...and an error that is one, and a plain struct's list through a T?
 purr_e2e_test(objects_prefabs) # ...and a constant a prefab gives to more than one place
 purr_e2e_test(objects_helpers) # The match's functions, called by this machine's own code
+purr_e2e_test(objects_sorted) # A function that sorts by what an object says
+purr_e2e_test(objects_compared) # Which of two objects one is, and a loop through a copy of a list
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_same)    # ...and which of all of them are one
@@ -3146,6 +3150,7 @@ purr_add_game(purrc_e2e_objects_given EMBED SOURCES e2e/objects_given.purr NAME 
 target_include_directories(purrc_e2e_objects_given PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_objects_given COMMAND purrc_e2e_objects_given)
 purr_e2e_test(objects_parallel) # Parallel loops whose steps look at objects, change them and make some
+purr_test_parallel_work(purrc_e2e_objects_parallel 20000000u) # What a desktop takes: the web's is three times that, and its loops would stay on one thread
 purr_add_game(purrc_e2e_objects_parallel_hiding SOURCES e2e/objects_parallel.purr NAME game DEFINES HIDES
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_parallel_test.c") # ...in a game that hides things
 target_include_directories(purrc_e2e_objects_parallel_hiding PRIVATE "${PROJECT_SOURCE_DIR}/tests")
@@ -4106,6 +4111,11 @@ add_test(NAME purrc_given_same
 add_test(NAME purrc_given_twin
     COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/e2e/given_between.purr"
         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/given_twin" -P "${CMAKE_CURRENT_SOURCE_DIR}/given_twin.cmake")
+
+# A front end's own lines are statements before their line, where that can't be told: the same C and schedule as those
+add_test(NAME purrc_lines_first
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DSOURCES=${CMAKE_CURRENT_SOURCE_DIR}/lines_first" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/lines_first"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/lines_first_same.cmake")
 
 # Schedule tests: `purrc --schedule` on schedule/<name>.purr must print
 # schedule/<name>.txt exactly.

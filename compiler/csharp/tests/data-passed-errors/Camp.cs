@@ -28,7 +28,7 @@ public class Camp : SimulatedIdentity
 
     void Roll(Unit unit) { unit.hp = pick(); } // expect: PCS0536 PCS1260
 
-    void From(List<Unit> list) { Mark(list[0]); } // expect: PCS0536
+    void From(List<Unit> list) { Mark(list[0]); }
 
     void Mark(Unit unit) { unit.hp += units[1].hp; } // expect: PCS0536
 
@@ -37,10 +37,10 @@ public class Camp : SimulatedIdentity
     {
         Next(units[at]); // (The number is read before the call, as in C#)
         Next(units[2]);
-        Turn(units[order[0]]); // expect: PCS0536
+        Turn(units[order[0]]);
         Turn(units[1]);
-        Raise(units[2]); // expect: PCS0536
-        Roll(units[2]); // expect: PCS0536
+        Raise(units[2]);
+        Roll(units[2]);
         From(units);
         Raise(own);
         Roll(own);

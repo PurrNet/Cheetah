@@ -128,3 +128,5 @@ local singleton GodotActions
     // Input.is_action_pressed("ui_cancel") (truck.gd line 14)
     [Gather] bool action3;
 }
+
+// plain values: 

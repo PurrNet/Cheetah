@@ -100,3 +100,5 @@ namespace Godot
         world.Edit<Transform>(e, t) { t.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v); }
     }
 }
+
+// plain values: 

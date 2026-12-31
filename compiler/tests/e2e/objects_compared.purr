@@ -1,0 +1,59 @@
+// Which object one is: `==`, and a list's Contains, IndexOf and Remove. The cards and runes are compared and nothing else, so
+// that alone puts them in the store. And a loop through a copy of a list, which has what the list had as the loop began.
+struct Card { int cost; }
+struct Rune { int cost; }
+struct Gem { int cost; }
+
+singleton Hand
+{
+    List<Card> cards;
+    List<Rune> runes;
+    Gem one;
+    Gem two;
+    Gem again;
+    List<int> nums = [4, 3, 5];
+    List<int> kept = [1, 2];
+    int found;
+    int missing;
+    int left;
+    bool same;
+    bool other;
+    int taken;
+    int added;
+    int sum;
+}
+
+void Draw(mut Hand hand) { hand.nums.RemoveAt(0); }
+
+event(EarlySpawned) Deal(mut Hand hand)
+{
+    hand.cards = [Card { cost = 2 }, Card { cost = 2 }, Card { cost = 2 }];
+    hand.found = hand.cards.IndexOf(hand.cards[1]);
+    hand.missing = hand.cards.IndexOf(Card { cost = 2 });
+    hand.cards.Remove(hand.cards[2]);
+    hand.left = hand.cards.count;
+    hand.runes = [Rune { cost = 1 }];
+    hand.other = hand.runes.Contains(Rune { cost = 1 });
+    hand.one = Gem { cost = 5 };
+    hand.two = Gem { cost = 5 };
+    hand.again = hand.one;
+    hand.same = hand.again == hand.one && hand.one != hand.two;
+
+    foreach (var n in hand.nums.Copy()) {
+        hand.nums.Remove(n);
+        hand.taken = hand.taken * 10 + n;
+    }
+    hand.nums = [7, 8];
+    foreach (var n in hand.nums.Copy()) {
+        if (hand.nums.count < 6) hand.nums.Add(9);
+        hand.added = hand.added * 10 + n;
+    }
+    foreach (var n in hand.nums.Copy()) {
+        Draw(hand);
+        hand.added = hand.added * 10 + n;
+    }
+    foreach (var n in hand.kept.Copy()) hand.sum += n; // (Nothing changes a list here: no copy is made)
+}
+
+scene Main { }
+// plain values:

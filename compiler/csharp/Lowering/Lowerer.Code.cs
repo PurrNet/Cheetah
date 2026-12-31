@@ -634,6 +634,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     RefKind.Ref => "mut ",
                     RefKind.Out => "out ",
+                    RefKind.In when !Has(p, "Local") => "purr_ref ", // Another name of what it's handed: purrc sees to it (refs.h)
                     _ => "",
                 };
                 // An identity is a class in C#, which a method changes through any parameter: `mut` where it does, and
@@ -717,8 +718,8 @@ namespace PurrNet.Cheetah.CSharp
                 // (a `set`'s `value` is its own word there, which no local has)
                 // (...nor where the set is a method of its own, which named it already: Property)
                 bool handed = renamed.TryGetValue(p, out var given);
-                string local = ChainName(handed ? "kept" : p.IsImplicitlyDeclared ? "given" : p.Name, syntax);
-                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + (handed ? given : workerBody != null ? Copied(p.Name) : p.Name) + ";");
+                string local = ChainName(handed ? "kept" : p.IsImplicitlyDeclared ? "given" : p.Name, syntax), from = handed ? given : p.Name;
+                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + (workerBody != null ? Copied(from) : from) + ";");
                 renamed[p] = local;
             }
             BodyOf(syntax, depth);

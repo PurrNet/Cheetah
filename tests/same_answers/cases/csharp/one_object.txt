@@ -126,7 +126,7 @@ public class It
     void Run() { F(a, a); Say($"{a.Count}"); }
 }
 
-### ObjCallField: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+### ObjCallField
 public class It
 {
     List<int> a = new List<int> { 1 };
@@ -158,7 +158,7 @@ public class It
     void Run() { var old = a; F(ref a); Say($"{old.Count} {a.Count}"); }
 }
 
-### ObjCallRefNumber: wrong, Lowerer.Code.cs, a plain value read beside the ref of it
+### ObjCallRefNumber
 public class It
 {
     int hp = 1;
@@ -166,7 +166,7 @@ public class It
     void Run() { int n = F(ref hp); Say($"{n} {hp}"); }
 }
 
-### ObjCallRefStruct: wrong, Lowerer.Code.cs, a plain value read beside the ref of it
+### ObjCallRefStruct
 public struct ItStat { public int now, max; }
 public class It
 {
@@ -516,7 +516,7 @@ public class It
     void Run() { var x = a; Action f = () => x.Add(2); x = new List<int>(); f(); Say($"{a.Count} {x.Count}"); }
 }
 
-### ObjClosureField: refused PCS0402
+### ObjClosureField
 public class It
 {
     List<int> a = new List<int> { 1 }, b = new List<int>();

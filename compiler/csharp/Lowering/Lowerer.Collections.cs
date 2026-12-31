@@ -283,8 +283,10 @@ namespace PurrNet.Cheetah.CSharp
             bool Asks(SyntaxNode step) => EachTime(step).Any(Reads);
             // What reads the list a chain is added to reads it as C# does: with what is in it by then, and as it was where
             // the chain is worked out first, by its `.ToList()`, or by its sort for the steps up to that
-            bool first = false;
-            if (ChainOf(other, model) is LinqChain read && ChainLooped(read) && read.Steps.Append(read.End).Any(Asks))
+            // (A `[..]` is worked out first too)
+            var made = ChainOf(other, model);
+            bool first = OfListed(made?.End) && HandedTo(made).Prepend(made.Source).Any(e => !Calm(e) && Reads(e));
+            if (!first && made is LinqChain read && ChainLooped(read) && read.Steps.Append(read.End).Any(Asks))
             {
                 int held = read.Steps.FindLastIndex(step => StepName(step, model) is var name && (IsOrder(name) || IsThen(name) || name is "Reverse" or "GroupBy"));
                 bool late = read.Steps.Skip(held + 1).Any(Asks), early = read.Steps.Take(held + 1).Any(Asks);
@@ -293,22 +295,9 @@ namespace PurrNet.Cheetah.CSharp
                 if (!first && AddRest(read, held, early, on, verb, other, depth))
                     return;
             }
-            // (A chain of more than one loop, and one that groups: Lowerer.Linq.Many.cs)
-            if (!first && SpreadEach(on, verb, other, depth))
+            // A chain's rows go in as its loop finds them, with no list between (Lowerer.Linq.Many.cs)
+            if (!first && ChainEach(on, verb, other, depth))
                 return;
-            // A chain's rows go in as its loop finds them, with no list between
-            if (!first && ChainOf(other, model) is LinqChain chain && ChainLooped(chain) && !(chain.End != null && chain.Steps.Count == 0)
-                && !chain.Steps.Any(step => IsOrder(StepName(step, model)) || StepName(step, model) == "Concat"))
-            {
-                var steps = new LinqChain { Source = chain.Source };
-                steps.Steps.AddRange(chain.Steps);
-                // A chain that reads the list it is added to is made first: the loop would meet what it added
-                if (RangeOf(chain.Source) != null || Expression(chain.Source) != on)
-                {
-                    AddEach(steps, on, verb, other, depth);
-                    return;
-                }
-            }
             string source;
             // A chain that reads the list it is added to, or is sorted, is made into a list first, which is then
             // gone through (`ChainLines` says what the list costs, on the line)

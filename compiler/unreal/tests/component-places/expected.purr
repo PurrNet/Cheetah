@@ -79,7 +79,7 @@ system UnrealResizeWheels(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, Bo
     if (!Box3D.SameScale(now, its.Size)) UnrealSizeWheel(wheel, its, now);
 }
 
-float3 FTransform_GetLocation(FTransform self)
+float3 FTransform_GetLocation(purr_ref FTransform self)
 {
     return self.Translation;
 }

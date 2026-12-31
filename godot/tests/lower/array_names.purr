@@ -17,9 +17,11 @@ system ArrayNames__tick(mut ArrayNames arrayNames)
 {
     List<int> seen = arrayNames.hand;
     arrayNames.total += seen[0];
-    arrayNames.hand.Add(4);
+    mut List<int> kept = arrayNames.hand;
+    kept.Add(4);
     arrayNames.total += arrayNames.hand.count;
-    arrayNames.scores[arrayNames.total] = 1;
+    mut Map<int, int> table = arrayNames.scores;
+    table[arrayNames.total] = 1;
     arrayNames.last = arrayNames.hand;
     arrayNames.hand = [];
     arrayNames.last.Add(9);
@@ -37,10 +39,11 @@ system ArrayNames__tick(mut ArrayNames arrayNames)
 void ArrayNames_grow(mut List<int> cards)
 {
     cards.Add(5);
-    cards.Add(6);
+    mut List<int> more = cards;
+    more.Add(6);
 }
 
-void ArrayNames_drain(mut List<int> cards, int down_to) given (mut ArrayNames arrayNames)
+void ArrayNames_drain(List<int> cards, int down_to) given (mut ArrayNames arrayNames)
 {
     while (cards.count > down_to)
     {
@@ -73,3 +76,5 @@ namespace Godot
         return last;
     }
 }
+
+// plain values: 

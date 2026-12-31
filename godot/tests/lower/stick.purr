@@ -54,3 +54,5 @@ local singleton GodotActions
     // Input.get_vector("move_left", "move_right", "move_forward", "move_back", 0.35) (stick.gd line 14)
     float2 action1;
 }
+
+// plain values: 

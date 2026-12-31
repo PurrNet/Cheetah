@@ -78,3 +78,5 @@ local singleton GodotActions
     // Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") (character_template3d.gd line 22)
     float2 action1;
 }
+
+// plain values: 
