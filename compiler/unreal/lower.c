@@ -52,6 +52,7 @@ typedef struct value {
     char *s;
     const type *type;
     const method *gave; // The function that gives a T&, whose copy this is (functions.inc)
+    bool either; // ?: chose it of two places, which this is a copy of (handed.inc)
     bool simple;  // A name or a member of one: written twice, it is the same
     bool compound; // Needs brackets beside an operator
     // Something that can be written to: what of another entity's component, or of a local or this entity's
@@ -131,12 +132,24 @@ enum {
 };
 
 typedef struct asked asked;
+typedef struct handed handed; // handed.inc
 
 typedef VEC(const char *) level_names;
 
 typedef VEC(method *) methods;
 
-typedef struct lowering {
+typedef struct lowering lowering;
+
+// The call whose function's lines are to be written where it is, and what is done with what it names (handed.inc)
+typedef struct naming {
+    const expr *call;
+    void (*then)(lowering *l, value place, const void *of);
+    const void *of;
+    bool done; // They were
+    bool ends; // After which the code never goes on: it leaves by itself
+} naming;
+
+struct lowering {
     program prog;
     sb held;          // The fields the match holds (unreal_lower)
     sb asks;          // What it asks of the project's Animation Blueprints, with where: not the game's data, as `held` is
@@ -199,6 +212,15 @@ typedef struct lowering {
     loc reading;      // The expression being read
     bool captures;    // What is written is a place that will be used later: what it's reached by is worked out now, once
     struct asked *asked; // The lambda whose lines are written, NULL for none (lambdas.inc)
+    naming *naming;         // The call whose function's lines are to be written there (handed.inc)
+    const handed *handing;  // ...and the one whose lines are
+    bool straight;          // ...which are to have no loop of their own around them
+    int arms;               // How many choices of a place the code is written in, once for each it may be
+    int looks;              // What is written is only looked at (looked_at)
+    const expr *wanted;     // The copy that a call would change, whose place it's to be written with
+    bool part;              // Only a part of a line is looked at, which by itself may be this machine's (part_of)
+    const expr *asked_in;   // The call of which that is asked (changed_in),
+    bool asking;            // ...and whether it's the one being read
     const decl *within; // What a function that is no Actor's is of, whose names it writes bare (functions.inc)
     const decl *written; // ...and where that is a USTRUCT's that derives from another, the one whose code it is, NULL for its own
     int inlined;      // How many calls the lines being written are read through
@@ -213,6 +235,7 @@ typedef struct lowering {
     bool finds_rows, table_names; // tables.inc
     bool runs_own; // What's written is a system, a handler or a command, whose `this` the Actor is, and no function
     bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale, relinks, carries; // places.inc
+    bool level_parents, asks_on, moves_on;
     bool uses_answer, uses_become; // filters.inc
     bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves, uses_simulate, uses_gravity; // forces.inc
     const stmt *block; // The lines the one being written is among
@@ -237,7 +260,7 @@ typedef struct lowering {
     bool resizes; // ...or one in the match is given one: SetActorScale3D, or what it's attached to
     bool plains; // Its code reads a UPROPERTY that may hold an Actor of a class that isn't simulated (plain.inc)
     bool sizes; // ...and one's collision components are asked for their size, or given one (colliders.inc)
-    float gravity;
+    float gravity, top_spin;
     level_names levels; // What OpenLevel names, the 1st level is 1: the level Play opened, `level`, is 0
     const char *level;
     bool levels_open;             // Its code opens one
@@ -276,7 +299,7 @@ typedef struct lowering {
         char *field;   // Tag_Enemy
     }) tags;
     bool tags_whole, tags_given; // finds.inc: every Actor has the whole list, and a line that spawns one adds to it
-} lowering;
+};
 
 #define PLAIN(k, n) {.kind = k, .name = {n, sizeof n - 1}}
 static const type bad = {.kind = K_BAD}, t_void = PLAIN(K_VOID, "void"), t_bool = PLAIN(K_BOOL, "bool"), t_int = PLAIN(K_INT, "int32"),
@@ -2213,6 +2236,8 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
         {"SetSimulatePhysics", "type", "%s", &t_bool, false},
         {"SetEnableRewind", "rewind", "%s", &t_bool, false}, {"WakeAllRigidBodies", "asleep", "false", NULL, false}, {"PutAllRigidBodiesToSleep", "asleep", "true", NULL, false},
     };
+    // How fast it spins at most, its own or else the project's
+    static const char *const spins[] = {"GetMaxAngularVelocityInRadians", "SetPhysicsMaxAngularVelocityInRadians", "SetPhysicsMaxAngularVelocityInDegrees"};
     l->physics = true;
     decl *const whose = (decl *)(uintptr_t)(e ? of : l->m->owner);
     // Whose body it is, asked once where what follows needs it again: Next()->Body->SetEnableGravity(true)
@@ -2224,6 +2249,23 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
     if (str_eq_c(n, "GetMass") && takes(l, call, 0, 0)) {
         reach(l, N_PHYSICS);
         return made(text("purrPhysics.MassOf(%s, true)", e ? text("%s.Get<Box3D.Body>(%s)", world(l, false), e) : body(l, false)), &t_float);
+    }
+    if (str_eq_c(n, spins[0]) && takes(l, call, 0, 0)) {
+        reach(l, N_PHYSICS);
+        return made(text("purrPhysics.SpinLimitOf(%s)", e ? text("%s.Get<Box3D.Body>(%s)", world(l, false), e) : body(l, false)), &t_float);
+    }
+    if (str_eq_c(n, spins[1]) || str_eq_c(n, spins[2])) {
+        if (!takes(l, call, 1, 2)) return lost(l);
+        const char *v = arg(l, call, 0, &t_float), *const also = flag_of(l, call, 1), *const b = e ? "purrOther" : body(l, true);
+        const bool sets = strcmp(also, "false") == 0, adds = strcmp(also, "true") == 0; // bAddToCurrent
+        if (!sets && !adds) v = asked_again(l, v, &t_float, call->at); // It's written either way
+        if (str_eq_c(n, spins[2])) v = text("(%s) * Math.Radians(1.0)", v);
+        const char *const more = text("purrPhysics.SpinLimitOf(%s) + %s", b, str_eq_c(n, spins[2]) ? v : text("(%s)", v));
+        if (!sets) reach(l, N_PHYSICS);
+        const char *const does = text("%s.maxAngularVelocity = Math.Abs(%s);", b, sets ? v : adds ? more : text("%s ? %s : %s", also, more, v));
+        if (e) put_edit(l, call->at, "Box3D.Body", e, does);
+        else put(l, call->at, "%s", does);
+        return made("", &t_void);
     }
     for (size_t i = 0; i < sizeof reads / sizeof *reads; i++) {
         if (!str_eq_c(n, reads[i].name)) continue;
@@ -2265,6 +2307,7 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
     suggestion near = suggest_start(n);
     for (size_t i = 0; i < sizeof reads / sizeof *reads; i++) suggest_consider(&near, str_from(reads[i].name));
     for (size_t i = 0; i < sizeof writes / sizeof *writes; i++) suggest_consider(&near, str_from(writes[i].name));
+    for (size_t i = 0; i < sizeof spins / sizeof *spins; i++) suggest_consider(&near, str_from(spins[i]));
     suggest_consider(&near, str_from("SetMesh"));
     suggest_consider(&near, str_from("ClearMesh"));
     suggest_consider(&near, str_from("SetCollisionResponseToChannel"));
@@ -3512,7 +3555,7 @@ static void say_mixed(method *m)
 static bool shows(lowering *l, const loc at, const str name, const bool bare)
 {
     method *const m = l->m;
-    if (!m || m->mark) return false;
+    if (!m || m->mark || l->part) return false;
     if (!m->shows_at.line) {
         m->shows_at = at;
         m->shows = name;
@@ -3656,10 +3699,13 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
     return call_written(l, call, m, on, seen, all_args.data, &args);
 }
 
+static bool hand_any(lowering *l, const expr *call, method *m, const value *on, const decl *seen); // handed.inc
+
 static value call_method(lowering *l, const expr *call, method *m, const value *on, const decl *seen)
 {
     value gives;
     calls_avoids(l, call, m);
+    if (hand_any(l, call, m, on, seen)) return made("", &t_void);
     if (m->refers && !(seen && overriders(l, m, seen).count) && read_method(l, call, m, on, &gives)) return gives;
     settle_params(m);
     gives = call_reached(l, call, m, on, seen);
@@ -3858,11 +3904,26 @@ static char *in_small(value v);
 static value whole_row(lowering *l, value v, loc at); // tables.inc
 static void put_each(lowering *l, loc at, value v, const char *from, const char *test, bool has);
 static void lower_expr_stmt(lowering *l, const expr *e);
+static void give_place(lowering *l, const expr *e, const handed *h); // handed.inc
+static void hand_back(lowering *l, value place, const void *of);
+static const expr *copied_in(lowering *l, const expr *e);
+static bool may_copy(const expr *e);
+static const method *gave_in(const lowering *l, const expr *e);
+static value read_expr(lowering *l, const expr *e);
+static void lower_local(lowering *l, const stmt *s);
+static bool stmt_changes(const lowering *l, const stmt *s, const stmt *all);
+static bool hand_over(lowering *l, const expr *call, method *m, const value *on);
+static bool can_hand(lowering *l, method *m, bool others);
+static bool base_asked(lowering *l, const decl *of, const expr *e);
+static bool never_past(const stmt *s);
+static char *condition(lowering *l, const expr *e);
+static expr *named_value(lowering *l, value v, loc at);
 #include "lambdas.inc"
 #include "lists.inc"
 #include "maps.inc"
 #include "algo.inc"
 #include "functions.inc"
+#include "handed.inc"
 #include "colors.inc"
 #include "assets.inc"
 #include "tables.inc"
@@ -3942,17 +4003,19 @@ static value static_call(lowering *l, const expr *call, const expr *f)
         if (mode.type->kind != K_BAD) SAY(l, call->at, "PUE0005: UEnum::GetValueAsString names an enum's value, and this is " STR_FMT, STR_ARG(said_name(mode.type)));
         return lost(l);
     }
+    const bool others = l->within && l->within->simulated && find_local(l, this_name); // A line of another Actor's method, written here
     const bool super = str_eq_c(of, "Super") && l->m;
-    decl *d = super ? l->m->owner->parent : cpp_find(&l->prog, of);
+    decl *d = super ? (others ? l->within : l->m->owner)->parent : cpp_find(&l->prog, of);
     if (d && d->simulated && !super) { // A static VIEW_CALL is any simulated code's to call
         use(l, d);
         method *m = method_of(d, n);
         if (m && m->is_static && view_call_of(m)) return view_call(l, call, view_call_of(m), NULL);
         if (m && m->is_static) return call_method(l, call, m, NULL, NULL);
     }
-    if (d && d->simulated && l->m && is_a(l->m->owner, d)) {
+    if (d && d->simulated && l->m && is_a(others ? l->within : l->m->owner, d)) {
         method *m = method_of(d, n);
-        if (m) return call_method(l, call, m, NULL, NULL);
+        const value on = others ? lower_name(l, &(expr){.kind = E_NAME, .at = call->at, .name = this_name}) : (value){0};
+        if (m) return call_method(l, call, m, others ? &on : NULL, NULL);
     }
     value ends;
     if (super && life_span_call(l, call, n, NULL, l->m->owner, &ends)) return ends;
@@ -4990,6 +5053,24 @@ static expr *named_value(lowering *l, const value v, const loc at)
     return name;
 }
 
+// `e`, with what's right of its = worked out before what's left of it
+static const expr *right_first(lowering *l, const expr *e)
+{
+    if (e->kind != E_ASSIGN) return e;
+    l->sets = e->a->kind != E_CALL ? 0 : op(e, "=") ? 2 : 1;
+    const value to = looked_at(l, e->a, NULL);
+    l->sets = 0;
+    if (to.type->kind == K_BAD || looked_at(l, e->b, to.type).type->kind == K_BAD) return e;
+    const value v = lower_for(l, e->b, to.type);
+    if (v.type->kind == K_VOID || v.type->kind == K_NULL || v.type->kind == K_FOUND || v.is_constant || is_literal(v)) return e;
+    char *const name = text("purrRight%d", ++l->made);
+    put(l, e->at, "%s %s = %s;", type_name(l, v.type, e->at), name, v.s);
+    expr *const is = NEW(expr);
+    *is = *e;
+    is->b = named_value(l, (value){.s = name, .type = v.type, .simple = true}, e->b->at);
+    return is;
+}
+
 // The change `e`, its parts in C++'s order and each worked out once: what's right of the = before where it goes
 static const expr *in_order(lowering *l, const expr *e)
 {
@@ -4997,22 +5078,11 @@ static const expr *in_order(lowering *l, const expr *e)
     const bool adds = e->kind == E_ASSIGN && !op(e, "=") && expr_changes(l, e->b) && !(e->a->kind == E_NAME && find_local(l, e->a->name)); // Count += Next()
     const bool right = adds || (e->kind == E_ASSIGN && found_by_more(e->a) && (moves || moves_on(l, e->b)));
     if (!moves && !right) return e;
+    if (right) e = right_first(l, e);
+    if (!moves) return e;
     expr *is = NEW(expr);
     *is = *e;
-    const int sets = e->a->kind != E_CALL ? 0 : op(e, "=") ? 2 : 1;
-    l->sets = sets;
-    const value to = right ? looked_at(l, e->a, NULL) : (value){.type = &bad};
-    l->sets = 0;
-    if (to.type->kind != K_BAD && looked_at(l, e->b, to.type).type->kind != K_BAD) {
-        const value v = lower_for(l, e->b, to.type);
-        if (v.type->kind != K_VOID && v.type->kind != K_NULL && v.type->kind != K_FOUND && !v.is_constant && !is_literal(v)) {
-            char *const name = text("purrRight%d", ++l->made);
-            put(l, e->at, "%s %s = %s;", type_name(l, v.type, e->at), name, v.s);
-            is->b = named_value(l, (value){.s = name, .type = v.type, .simple = true}, e->b->at);
-        }
-    }
-    if (!moves) return is;
-    l->sets = sets;
+    l->sets = e->a->kind != E_CALL ? 0 : op(e, "=") ? 2 : 1;
     const value place = lower_place(l, e->a, NULL);
     l->sets = 0;
     if (place.type->kind != K_BAD) is->a = named_value(l, place, e->a->at);
@@ -5026,6 +5096,8 @@ static value changed_value(lowering *l, const expr *e)
         SAY(l, e->at, "PUE0002: write " STR_FMT " on a line of its own: a default is a value", STR_ARG(e->name));
         return lost(l);
     }
+    const expr *const copy = copy_changed(l, e->a);
+    if (copy) return by_places(l, right_first(l, e), copy);
     e = in_order(l, e);
     value was = {0};
     if (e->kind == E_POSTFIX) {
@@ -5066,8 +5138,8 @@ static const expr *in_turn(lowering *l, const expr *e)
     for (int i = 0; i < e->args.count; i++) {
         expr *const one = is->args.items[i] = e->args.items[i];
         if (i >= last || (one->kind == E_MAKE && !one->type) || one->kind == E_LAMBDA || looked_at(l, one, NULL).type->kind == K_BAD) continue;
-        const value is_now = lower_expr(l, one); // (Before the lines so far are counted: C has no order for arguments)
-        const value v = kept_before(l, is_now, put_so_far(l), one->at);
+        const value now = lower_expr(l, one); // (Not in the call: which argument C works out first is up to its compiler)
+        const value v = kept_before(l, now, put_so_far(l), one->at);
         if (v.simple && !v.is_constant && !is_literal(v)) is->args.items[i] = named_value(l, v, one->at);
     }
     return is;
@@ -5216,6 +5288,13 @@ static void put_side(lowering *l, const loc at, const taken its, const char *int
     put(l, (loc){0}, "}");
 }
 
+// Whether `v`, which `e` gives, is a copy of what's kept somewhere, or that itself. Any other is made there
+static bool is_kept(const value v, const expr *e)
+{
+    while (e->kind == E_PAREN) e = e->a;
+    return v.place || v.entity || v.of || v.local || v.gave || v.either || v.asset || e->kind == E_NAME;
+}
+
 // `c ? a : b`, each side's lines where that side runs
 static value lower_choice(lowering *l, const expr *e)
 {
@@ -5240,15 +5319,16 @@ static value lower_choice(lowering *l, const expr *e)
         NOTE(l, "%s", t->kind == K_FOUND ? "choose the key, and find that: Map.Find(bFirst ? 1 : 2). Or write an if and an else" : "write an if and an else, or choose the Actor: (bFirst ? A : B)->Body");
         return lost(l);
     }
+    const bool either = same(a.type, b.type) && is_kept(a, e->b) && is_kept(b, e->c);
     if (!*first.out && !*second.out && t->kind != K_VOID)
-        return (value){.s = text("%s ? %s : %s", test, as(l, a, t, e->b->at), as(l, b, t, e->c->at)), .type = t, .compound = true};
+        return (value){.s = text("%s ? %s : %s", test, as(l, a, t, e->b->at), as(l, b, t, e->c->at)), .type = t, .compound = true, .either = either};
     char *one = t->kind == K_VOID ? NULL : text("purrOne%d", ++l->made);
     if (one) put(l, e->at, "mut %s %s = %s;", type_name(l, t, e->at), one, default_of(l, t, e->at));
     put(l, e->at, "if (%s)", test);
     put_side(l, e->b->at, first, one, as(l, a, t, e->b->at));
     put(l, (loc){0}, "else");
     put_side(l, e->c->at, second, one, as(l, b, t, e->c->at));
-    return one ? (value){.s = one, .type = t, .simple = true} : made("", &t_void);
+    return one ? (value){.s = one, .type = t, .simple = true, .either = either} : made("", &t_void);
 }
 
 static value read_expr(lowering *l, const expr *e)
@@ -5295,7 +5375,10 @@ static value read_expr(lowering *l, const expr *e)
         if (a.type->kind == K_STRUCT) { // Its own operator[]
             use(l, a.type->of);
             const methods all = methods_named(l, a.type->of, str_from("operator[]"));
-            if (all.count) return function_call(l, &(expr){.kind = E_CALL, .at = e->at, .args.items = (expr *[]){e->b}, .args.count = 1}, &all, &a);
+            expr on = {.kind = E_MEMBER, .at = e->at, .name = str_from("operator[]"), .a = e->a};
+            const expr call = {.kind = E_CALL, .at = e->at, .a = &on, .args.items = (expr *[]){e->b}, .args.count = 1};
+            if (all.count && l->naming && l->naming->call == e) l->naming->call = &call;
+            if (all.count) return function_call(l, &call, &all, &a);
         }
         if (a.type->kind == K_MAP) {
             const value given = lower_for(l, e->b, a.type->key);
@@ -5329,7 +5412,11 @@ static value lower_expr(lowering *l, const expr *e)
     const loc was = l->reading;
     l->reading = e->at;
     const effect had = begin_effect(l);
-    const value v = end_effect(l, e, read_expr(l, e), had);
+    const bool asking = l->asking;
+    l->asking = l->asked_in == e;
+    if (l->asking) l->asked_in = NULL;
+    const value v = end_effect(l, e, e->kind == E_CALL || e->kind == E_INDEX ? read_placed(l, e) : read_expr(l, e), had);
+    l->asking = asking;
     if (v.type->kind == K_BAD) lose(l, e->at); // An error said why, or the statement it's in is marked (end_stmt)
     l->reading = was;
     return v;
@@ -5364,6 +5451,10 @@ static bool can_change(lowering *l, const expr *e, const value v)
         return true;
     }
     if (v.type->kind == K_BAD) return false;
+    if (l->looks && may_copy(e)) { // What it's a copy of is changed instead
+        if (l->asking && !l->wanted) l->wanted = copied_in(l, e);
+        return true;
+    }
     if (v.asset) {
         say_asset(l, e->at);
         return false;
@@ -5376,9 +5467,10 @@ static bool can_change(lowering *l, const expr *e, const value v)
         SAY(l, e->at, "PUE0005: " STR_FMT " is const", STR_ARG(v.local->name));
         return false;
     }
-    if (v.gave) {
-        SAY(l, e->at, "PUE0005: %s gives a copy in the match, so changing it changes nothing", said_function(v.gave));
-        NOTE(l, "one that is a single `return` gives what it names itself: have it return the index, and write Items[Index] here");
+    const method *const gave = v.gave ? v.gave : gave_in(l, e);
+    if (gave) {
+        SAY(l, e->at, "PUE0005: %s gives a copy in the match, so changing it changes nothing", said_function(gave));
+        NOTE(l, "have it return the index, and write Items[Index] here");
         return false;
     }
     if (v.type->kind == K_CHAR && e->kind == E_INDEX) {
@@ -5419,6 +5511,11 @@ static bool can_change(lowering *l, const expr *e, const value v)
 
 static void lower_change(lowering *l, const expr *e)
 {
+    const expr *const copy = copy_changed(l, e->a);
+    if (copy) { // (First ? Mine : More)[0] = Turn();, whose right side C++ works out first
+        name_place(l, right_first(l, e), copy, as_line, NULL, false);
+        return;
+    }
     e = in_order(l, e);
     if (op(e, "+=")) { // Books += More: a TArray's Append
         const bool list = looked_at(l, e->a, NULL).type->kind == K_LIST;
@@ -5674,6 +5771,7 @@ static void lower_local(lowering *l, const stmt *s)
     }
     if (refers && s->e && !v.place && v.gave) {
         can_change(l, s->e, v);
+        add_local(l, s->name, v.type);
         return;
     }
     if (s->e && (v.type->kind == K_OBJECT || v.type->kind == K_ASSET) && s->refers && t->kind == K_BAD && t->of && (t->of->simulated || t->of->face || t->of->asset)) t = pointer_to(t->of); // const AHero& Hero = *Other
@@ -5980,9 +6078,19 @@ static void lower_list(lowering *l, const stmt *block)
 {
     const int had = l->fresh.count, had_chosen = l->chosen.count;
     const stmt *const around = l->block;
-    for (int i = 0; i < block->list.count; i++) {
+    lower_from(l, block, 0);
+    l->block = around;
+    l->fresh.count = had;
+    l->chosen.count = had_chosen;
+}
+
+// ...from the one at `i`
+static void lower_from(lowering *l, const stmt *block, int i)
+{
+    for (; i < block->list.count; i++) {
         const stmt *s = block->list.items[i];
         l->block = block;
+        if (s->kind == S_LOCAL && lower_named(l, s, block, i)) return; // ...and those after it
         const bool sets = s->kind == S_EXPR && s->e->kind == E_ASSIGN && op(s->e, "=") && s->e->a->kind == E_NAME;
         const expr *e = s->kind == S_LOCAL ? s->e : sets ? s->e->b : NULL;
         if (!e || e->kind != E_CALL || e->a->kind != E_SCOPE || !str_eq_c(e->a->scope, "Match") || !str_eq_c(e->a->name, "Spawn")) {
@@ -5993,9 +6101,6 @@ static void lower_list(lowering *l, const stmt *block)
         i = lower_spawned(l, block, i);
         end_stmt(l, s, before);
     }
-    l->block = around;
-    l->fresh.count = had;
-    l->chosen.count = had_chosen;
 }
 
 // Those of a body, which may not have run: what it spawned and waited for says nothing of the lines after it
@@ -6021,13 +6126,38 @@ static void lower_body(lowering *l, const stmt *s)
     put(l, (loc){0}, "}");
 }
 
-// Whether `e` is a list that's kept somewhere, which a loop goes through where it is. Any other is made for the loop
-static bool is_kept(lowering *l, const expr *e)
+static bool declares(const stmt *s, const str name)
 {
-    while (e->kind == E_PAREN) e = e->a;
-    if (e->kind == E_COND) return is_kept(l, e->b) && is_kept(l, e->c);
-    const value v = looked_at(l, e, NULL);
-    return v.type->kind != K_BAD && (v.place || v.entity || v.of || v.local || v.gave || v.asset || e->kind == E_NAME);
+    if (!s) return false;
+    for (int i = 0; i < s->list.count; i++)
+        if (declares(s->list.items[i], name)) return true;
+    return (s->kind == S_LOCAL && (str_eq(s->name, name) || str_eq(s->second, name))) || declares(s->init, name) || declares(s->body, name) || declares(s->other, name);
+}
+
+// Whether `s`, in the loop `all`, changes anything but a local from before that
+static bool stmt_changes(const lowering *l, const stmt *s, const stmt *all)
+{
+    if (!s) return false;
+    for (int i = 0; i < s->list.count; i++)
+        if (stmt_changes(l, s->list.items[i], all)) return true;
+    const expr *e = s->e;
+    const bool sets = e && (e->kind == E_ASSIGN || e->kind == E_POSTFIX || (e->kind == E_UNARY && (op(e, "++") || op(e, "--"))));
+    const local *const to = sets && e->a->kind == E_NAME && !declares(all, e->a->name) ? find_local(l, e->a->name) : NULL;
+    if (to && !to->is) e = e->b;
+    return expr_changes(l, e) || expr_changes(l, s->step) || stmt_changes(l, s->init, all) || stmt_changes(l, s->body, all) || stmt_changes(l, s->other, all);
+}
+
+static void each_over(lowering *l, const stmt *s, value v, bool refers);
+
+static void each_there(lowering *l, const value v, const void *of)
+{
+    const stmt *const s = of;
+    if (v.gave && stmt_changes(l, s->body, s)) { // Its function's lines couldn't be written here (can_hand)
+        SAY(l, s->e->at, "PUE0005: %s gives a copy in the match, so this loop can't see what is changed in it", said_function(v.gave));
+        NOTE(l, "have it return the index, and loop through Items[Index]");
+        return;
+    }
+    each_over(l, s, v, s->init->refers && !s->init->constant && v.place);
 }
 
 static void lower_each(lowering *l, const stmt *s)
@@ -6035,20 +6165,6 @@ static void lower_each(lowering *l, const stmt *s)
     const int had = l->locals.count;
     const type *t = s->init->type;
     const expr *e = s->e;
-    const expr *picks = e;
-    while (picks->kind == E_PAREN) picks = picks->a;
-    if (picks->kind == E_COND && is_kept(l, picks)) { // Of what ?: gives the match has a copy: a loop for each of the two
-        stmt *const first = NEW(stmt), *const second = NEW(stmt);
-        *first = *second = *s;
-        first->e = picks->b;
-        second->e = picks->c;
-        char *const test = condition(l, picks->a);
-        put(l, s->at, "if (%s)", test);
-        lower_body(l, first);
-        put(l, (loc){0}, "else");
-        lower_body(l, second);
-        return;
-    }
     const expr *through = e->kind == E_CALL ? actors_through(l, e->type, e, e->at) : NULL;
     if (through) e = through;
     if (is_find_all(e)) {
@@ -6073,9 +6189,14 @@ static void lower_each(lowering *l, const stmt *s)
         l->locals.count = had;
         return;
     }
+    // A copy in Purr of a list that is somewhere. One that a function gives is as good where the loop changes nothing
+    const expr *const copy = e->kind == E_MAKE ? NULL : copied_in(l, e);
+    if (copy && (copy->kind == E_COND || (s->init->refers && !s->init->constant) || stmt_changes(l, s->body, s))) {
+        at_place(l, e, each_there, s, false);
+        return;
+    }
     const bool kept = l->captures;
     l->captures = s->init->refers && !s->init->constant;
-    const char *const one_of_it = s->init->refers ? "purr_ref " : ""; // The item itself, by another name
     const type *among = NULL; // for (AActor* One : { Left, Right }): a list of what goes through it
     if (e->kind == E_MAKE && !e->type && e->args.count) among = t->kind == K_AUTO ? looked_at(l, e->args.items[0], NULL).type : t;
     value v = among ? lower_for(l, e, list_of(among)) : lower_expr(l, e);
@@ -6088,6 +6209,15 @@ static void lower_each(lowering *l, const stmt *s)
     }
     const bool refers = l->captures && v.place; // Its items are the list's own, which a write changes there
     l->captures = kept;
+    each_over(l, s, v, refers);
+}
+
+// A loop through `v`. `refers`: by a T&, which is the item itself and may change it
+static void each_over(lowering *l, const stmt *s, const value v, const bool refers)
+{
+    const int had = l->locals.count;
+    const expr *e = s->e;
+    const char *const one_of_it = s->init->refers ? "purr_ref " : ""; // The item itself, by another name
     if (v.type->kind == K_MAP) {
         entry *of = NEW(entry);
         *of = (entry){.row = text("purrPair%d", ++l->made), .map = v, .refers = refers};
@@ -6213,6 +6343,34 @@ static void lower_whole(lowering *l, const stmt *s)
     put(l, s->at, "if (%s) break;", l->asked->left);
 }
 
+static void lower_if(lowering *l, const stmt *s)
+{
+    const int had = l->locals.count;
+    if (s->init) {
+        put(l, (loc){0}, "{");
+        l->depth++;
+        lower_local(l, s->init);
+    }
+    char *test;
+    if (s->e) test = condition(l, s->e);
+    else {
+        const local *v = &l->locals.items[l->locals.count - 1];
+        const bool alias = v->is && (v->type->kind == K_BODY || v->type->kind == K_ANIMATOR);
+        test = as(l, alias ? *v->is : (value){.s = v->out, .type = v->type, .simple = true, .asked = v->asked}, &t_bool, s->init->at);
+    }
+    put(l, s->at, "if (%s)", test);
+    lower_body(l, s->body);
+    if (s->other) {
+        put(l, (loc){0}, "else");
+        lower_body(l, s->other);
+    }
+    if (s->init) {
+        l->depth--;
+        put(l, (loc){0}, "}");
+    }
+    l->locals.count = had;
+}
+
 static void lower_stmt(lowering *l, const stmt *s)
 {
     const outcome had = begin_stmt(l, s);
@@ -6267,30 +6425,7 @@ static void lower_one(lowering *l, const stmt *s)
             l->because = true;
             return;
         }
-        const int had = l->locals.count;
-        if (s->init) {
-            put(l, (loc){0}, "{");
-            l->depth++;
-            lower_local(l, s->init);
-        }
-        char *test;
-        if (s->e) test = condition(l, s->e);
-        else {
-            const local *v = &l->locals.items[l->locals.count - 1];
-            const bool alias = v->is && (v->type->kind == K_BODY || v->type->kind == K_ANIMATOR);
-            test = as(l, alias ? *v->is : (value){.s = v->out, .type = v->type, .simple = true, .asked = v->asked}, &t_bool, s->init->at);
-        }
-        put(l, s->at, "if (%s)", test);
-        lower_body(l, s->body);
-        if (s->other) {
-            put(l, (loc){0}, "else");
-            lower_body(l, s->other);
-        }
-        if (s->init) {
-            l->depth--;
-            put(l, (loc){0}, "}");
-        }
-        l->locals.count = had;
+        if (!s->init || !lower_named(l, s, NULL, 0)) lower_if(l, s);
         return;
     }
     case S_WHILE: {
@@ -6376,7 +6511,8 @@ static void lower_one(lowering *l, const stmt *s)
             } else if (p->kind == E_ASSIGN && p->a->kind == E_NAME) {
                 const value counter = lower_expr(l, p->a);
                 write_to(l, counter);
-                step = text("%s " STR_FMT " %s%s", counter.s, STR_ARG(p->name), as(l, lower_expr(l, p->b), t ? t : counter.type, p->at), mark_of(l, p));
+                const char *const by = as(l, lower_expr(l, p->b), t ? t : counter.type, p->at);
+                step = text("%s " STR_FMT " %s%s", counter.s, STR_ARG(p->name), by, mark_of(l, p));
             } else SAY(l, p->at, "PUE0002: a for's step changes its counter: I++, I += 2");
             if (put_any(l, had_put)) {
                 SAY(l, p->at, "PUE0002: this step of a for needs lines of its own");
@@ -7543,6 +7679,7 @@ static void put_physics(lowering *l)
     put(l, (loc){0}, "    physics.contactSpeed = 300;");
     put(l, (loc){0}, "    physics.bounceSpeed = 100;");
     put(l, (loc){0}, "    physics.hitSpeed = 100;");
+    put(l, (loc){0}, "    Box3D.SetSpinLimit(physics, %.9g);", (double)(l->top_spin * (3.14159265f / 180)));
     // An Actor hears of another once, as its own begin overlap does, whatever components of the two touch
     if (said_of_touch(l, "FTouched") || said_of_touch(l, "FParted") || said_of_touch(l, "FHit")) put(l, (loc){0}, "    physics.touchesPerBody = true;");
     put(l, (loc){0}, "    physics.dampOnce = true;"); // ...after what the step adds, as Unreal does
@@ -7724,6 +7861,7 @@ static void put_helpers(lowering *l)
         put(l, (loc){0}, "}");
     }
     put_attached(l);
+    say_level_parents(l);
     put_defaults(l);
     for (int i = 0; unreal_sum_code(&l->sums, i); i++) put_code(l, unreal_sum_code(&l->sums, i));
     put_timers(l);
@@ -8270,6 +8408,7 @@ static void pass(lowering *l, const unreal_game *game)
     put_tags(l);
     put_wheels_rescale(l);
     put_loose(l);
+    put_level_loose(l);
     put_functions(l);
     for (int i = 0; i < l->prog.decls.count; i++) {
         const decl *d = l->prog.decls.items[i];
@@ -9109,8 +9248,8 @@ static void say_marked(const decl *d)
 
 bool unreal_lower(source *sources, const int count, const unreal_game *game, unreal_match *made)
 {
-    lowering l = {.sources = sources, .source_count = count, .physics = game->physics, .animator = game->animator, .lives = game->life_spans, .uses_center = game->centered, .gravity = game->gravity, .objects = game->objects,
-        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .avoids = game->avoids, .obstacles = game->obstacles, .links = game->links};
+    lowering l = {.sources = sources, .source_count = count, .physics = game->physics, .animator = game->animator, .lives = game->life_spans, .uses_center = game->centered, .gravity = game->gravity, .top_spin = game->top_spin, .objects = game->objects,
+        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .level_parents = game->level_parents, .avoids = game->avoids, .obstacles = game->obstacles, .links = game->links};
     const int had = diag_error_count();
     // What every simulated class derives from is a component of each too, so a pointer to it is to any of them
     decl *root = NEW(decl);

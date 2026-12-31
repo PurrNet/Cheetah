@@ -131,7 +131,7 @@ var _tiles := preload("res://addons/purr/runtime/tiles_shown.gd").new(self)
 var _packets := preload("res://addons/purr/runtime/purr_packets.gd").new(self)
 var _guest_frame_us := -1
 var _asked := {}        # Each request made with ask() that isn't over yet, by its number: what hears how it went
-var _asked_early: Array[Array] = []   # ...and those made before the game runs (_too_early): [kind, text, number, told]
+var _asked_early: Array[Array] = []   # ...and those made before the game runs (_too_early): [kind, text, number, told, scene]
 var _finder := PurrLanFinder.new()
 var _monitors: PurrProfile._Monitors   # a debug build's Debugger > Monitors (purr_profile.gd)
 
@@ -261,6 +261,17 @@ func _after_build_frame() -> void:
 	get_tree().process_frame.connect(_open_match, CONNECT_ONE_SHOT)
 
 
+var _menu_paths: Array[String] = []
+var _initial_map: Dictionary = {}   # Read once for startup and consumed by the first _find_nodes
+
+
+func _read_menu_paths(data: Dictionary) -> void:
+	_menu_paths.clear()
+	if data.get("menu", false):
+		for level in data.levels:
+			_menu_paths.append(level.path)
+
+
 func _open_match() -> void:
 	var autoload := get_node_or_null(^"/root/Purr") as PurrRunner
 	# (One with no simulation yet opens it in a moment, after a build in this same process)
@@ -291,8 +302,25 @@ func _open_match() -> void:
 			_fail("Cheetah: stale simulation (%s). Rebuild with tests/build_game.gd as in the Testing guide before running this test." % changed)
 			get_tree().quit(1)
 			return
-	# Project Settings > Cheetah > Testing: the match it starts with, or none until the game calls Session
-	var start := PurrStarts.ask(arguments, HostingMode.PLAYER_HOSTED if godot_network else hosting_of(hosting_mode))
+	# An autoload enters before the scene. A standalone menu owns startup, while Play Scene
+	# in a gameplay level still uses the project's testing flags.
+	var map_file := folder.path_join("godot.json")
+	if FileAccess.file_exists(map_file):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(map_file))
+		if data is Dictionary:
+			_initial_map = data
+			_built_scene_path = str(data.get("scene", ""))
+			_read_menu_paths(data)
+		if not _menu_paths.is_empty():
+			if get_tree().current_scene == null:
+				await get_tree().process_frame
+			if get_tree().current_scene:
+				_level = maxi(0, _menu_paths.find(get_tree().current_scene.scene_file_path))
+			if simulation.has_method("menu_level"):
+				simulation.menu_level(maxi(1, _level))
+	var start := PurrStarts.Start.NONE
+	if _menu_paths.is_empty() or _level > 0:
+		start = PurrStarts.ask(arguments, HostingMode.PLAYER_HOSTED if godot_network else hosting_of(hosting_mode))
 	var words := _words()
 	if not godot_network:   # Else once the extension has it (below)
 		match start:
@@ -483,6 +511,7 @@ var _parents: Array[int] = []
 var _index := {}
 ## The scenes simulated code instantiates, by GodotScene.scene: {path, class, packed, parts (the nodes under its root
 ## the match has, by Godot.ScenePart.node: {path, class, parent}), components ([{path, class, part_node}])}
+var _finds_scenes := false   # The build looked for the scenes code may make (godot.json's `finds`)
 var _scenes: Array = []
 ## Main scene SimulatedComponent children, keyed by parent _nodes index: [{node: Node, class: String}]
 var _node_components := {}
@@ -650,12 +679,16 @@ const CORE_WANTED := ["GodotSource", "GodotScene", "Godot.ScenePart", "GodotPart
 
 func _find_nodes(folder: String, changing_level := false) -> void:
 	var path := folder.path_join("godot.json")
-	if not FileAccess.file_exists(path):
-		return
-	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if typeof(data) != TYPE_DICTIONARY:
-		push_error("Purr: can't read %s. Build the game again (Project > Tools > Cheetah: Build)." % path)
-		return
+	var data: Variant = _initial_map
+	_initial_map = {}
+	if data.is_empty():
+		if not FileAccess.file_exists(path):
+			return
+		data = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if typeof(data) != TYPE_DICTIONARY:
+			push_error("Purr: can't read %s. Build the game again (Project > Tools > Cheetah: Build)." % path)
+			return
+		_read_menu_paths(data)
 	var scene := get_tree().current_scene if get_tree().current_scene else get_parent()
 	var built: String = data.get("scene", "")
 	_built_for = built
@@ -699,14 +732,14 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_index_level(scene, data)
 	if changing_level:
 		_index_survivors(old_classes, old_parents, old_components)
+	_finds_scenes = data.get("finds", false)
 	for s in data.get("scenes", []):
-		var packed := load(s.path) as PackedScene if ResourceLoader.exists(s.path) else null
-		if packed == null:
-			push_error("Purr: can't load %s. Build the game again after moving or renaming a scene." % s.path)
 		_scenes.append({
 			"path": s.path,
 			"class": s["class"],
-			"packed": packed,
+			"packed": null if s.get("found", false) else _load_scene(s.path),
+			"of": s.get("of", []),
+			"late": s.get("scripts", []) if s.get("found", false) else null,
 			"parts": s.get("parts", []),
 			"components": s.get("components", []),
 		})
@@ -1229,6 +1262,9 @@ func _collect_watched_classes() -> void:
 				var ccls: String = str(comp.get("class", ""))
 				if ccls != "":
 					_watched_set[ccls] = true
+		if s.get("late") != null:   # not loaded yet
+			for path: String in s.late:
+				_add_script_chain(load(path) as Script)
 		var packed: PackedScene = s.get("packed")
 		if packed != null:
 			var st := packed.get_state()
@@ -1238,6 +1274,37 @@ func _collect_watched_classes() -> void:
 						var sc = st.get_node_property_value(ni, pi)
 						if sc is Script:
 							_add_script_chain(sc as Script)
+
+
+func _load_scene(path: String) -> PackedScene:
+	var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
+	if packed == null:
+		push_error("Purr: can't load %s. Build the game again after moving or renaming a scene." % path)
+	return packed
+
+
+# What Simulated.scenes, and C#'s Match.Scenes, give this machine's code. `cls` is the class's name in the match
+func _scenes_of(cls: String) -> Array[PackedScene]:
+	var out: Array[PackedScene] = []
+	if not _finds_scenes:
+		push_error("Simulated.scenes (Match.Scenes in C#): the build looks for the project's scenes only where simulated code calls it or loads a scene by a path worked out as the game runs. Call it in simulated code too.")
+		return out
+	var its := range(_scenes.size()).filter(func(i: int) -> bool: return cls in _scenes[i].get("of", []))
+	its.sort_custom(func(a: int, b: int) -> bool: return _scenes[a].path < _scenes[b].path)
+	for i: int in its:
+		var packed := _packed(i)
+		if packed != null:
+			out.append(packed)
+	return out
+
+
+# A scene code makes. One that it names only by a path worked out as the game runs is loaded the first time it's asked for
+func _packed(scene_id: int) -> PackedScene:
+	var s: Dictionary = _scenes[scene_id]
+	if s.get("late") != null:
+		s.late = null
+		s.packed = _load_scene(s.path)
+	return s.packed
 
 
 func _add_script_chain(script: Script) -> void:
@@ -2129,7 +2196,7 @@ func _hide_unbound() -> void:
 # A part of a scene code made, freed alone: from another copy of its scene
 func _make_part(root_slot: int, scene_id: int, part: int) -> Node:
 	var parts: Array = _scenes[scene_id].parts
-	var packed: PackedScene = _scenes[scene_id].packed
+	var packed := _packed(scene_id)
 	var root: Node = _slot_node[root_slot]
 	if packed == null:
 		return null
@@ -2156,7 +2223,7 @@ func _make_part(root_slot: int, scene_id: int, part: int) -> Node:
 # parts under it, which come by themselves
 func _make_alone(scene_id: int, part: int) -> Node:
 	var parts: Array = _scenes[scene_id].parts
-	var packed: PackedScene = _scenes[scene_id].packed
+	var packed := _packed(scene_id)
 	if packed == null or _scene_root == null:
 		return null
 	var path: String = parts[part].path
@@ -2409,8 +2476,8 @@ func _apply_step(step: Array) -> void:
 				var existing = _slot_node[s]
 				if existing != null and is_instance_valid(existing):
 					node = existing
-				elif _scenes[scene_id].packed != null and _scene_root != null:
-					node = _scenes[scene_id].packed.instantiate()
+				elif _scene_root != null and _packed(scene_id) != null:
+					node = _packed(scene_id).instantiate()
 					_drop_parts(node, scene_id, parts_came.get(s, {}), late)
 					_freeze_bodies(node)
 					_scene_root.add_child(node)
@@ -3108,6 +3175,14 @@ func _scene_changed_by_hand() -> void:
 	var path := now.scene_file_path
 	if _levels.size() > 1:
 		_scene_root = now
+	if not _menu_paths.is_empty() and path in _menu_paths and (packet == null or not packet.in_match or path == _built_for):
+		_level = _menu_paths.find(path)
+		_level_key = ""
+		_find_nodes(game_folder(), true)
+		_sync_view_want()
+		if _level > 0 and simulation.has_method("menu_level"):
+			simulation.menu_level(_level)
+		return
 	if _hand_changed.has(path):
 		return
 	var ours := path == _built_for
@@ -4574,9 +4649,9 @@ func _frame_after(delta: float, poll_us: int) -> void:
 		_asked_early = []
 		for one: Array in early:
 			if one[3].is_valid():
-				ask(one[0], one[1], one[2], one[3])
+				ask(one[0], one[1], one[2], one[3], one[4])
 			else:
-				request(one[0], one[1], one[2])
+				request(one[0], one[1], one[2], one[4])
 	if step[23]:
 		_hear_session()
 	_packets.frame()
@@ -4827,21 +4902,29 @@ func match_clock_value(which: String) -> Variant:
 
 ## A request of local code's Session: start, join a room, open the match to others, leave. False where it does nothing,
 ## which the match says itself, as a warning with what to do
-func request(kind: Request, text := "", number := 0) -> bool:
+func request(kind: Request, text := "", number := 0, scene := "") -> bool:
 	if _too_early():
-		_asked_early.append([kind, text, number, Callable()])
+		_asked_early.append([kind, text, number, Callable(), scene])
 		return true
+	var problem := _select_scene(kind, scene)
+	if problem != "":
+		push_error(problem)
+		return false
 	return _request(kind, text, number) != 0
 
 
 ## The same, and `told.call(ok, reason, message, room)` once it's known how it went: what Session.join_async waits for, and
 ## C#'s. A request that does nothing is told at once.
-func ask(kind: Request, text: String, number: int, told: Callable) -> void:
+func ask(kind: Request, text: String, number: int, told: Callable, scene := "") -> void:
 	if kind != Request.OPEN and text.strip_edges() == "":
 		told.call(false, Session.Reason.FAILED, "Enter the match's code." if kind == Request.JOIN else "Enter the match's address.", "")
 		return
 	if _too_early():
-		_asked_early.append([kind, text, number, told])
+		_asked_early.append([kind, text, number, told, scene])
+		return
+	var problem := _select_scene(kind, scene)
+	if problem != "":
+		told.call(false, Session.Reason.FAILED, problem, "")
 		return
 	var asked := _request(kind, text, number)
 	if asked != 0:
@@ -4851,10 +4934,24 @@ func ask(kind: Request, text: String, number: int, told: Callable) -> void:
 	told.call(false, Session.Reason.FAILED, why.trim_prefix("Purr: ") if why != "" else "The game hasn't started yet.", "")
 
 
+func _select_scene(kind: Request, scene: String) -> String:
+	if kind not in [Request.START, Request.OPEN, Request.JOIN, Request.CONNECT]:
+		return ""
+	if _menu_paths.is_empty() and scene == "":
+		return ""
+	var level := _menu_paths.find(scene) if scene != "" else maxi(1, _level)
+	if level < 1:
+		return "Purr: %s isn't a gameplay scene in this build. Save the scene with simulated nodes and rebuild." % scene
+	if simulation == null or not simulation.has_method("menu_level"):
+		return "Purr: update the Cheetah extension to start from a menu."
+	simulation.menu_level(level)
+	return ""
+
+
 # Whether the game is still to run: its autoload isn't ready, as in the _initialize of a script run with --script and in
 # an autoload above it, or it's a page whose program is on its way. What is asked then is done as it runs
 func _too_early() -> bool:
-	return schema == null and error == "" and (simulation == null or simulation.is_running())
+	return schema == null and error == "" and (simulation == null or simulation.is_running() or not _menu_paths.is_empty())
 
 
 # A request's number, which session_next says how it went by: 0 where it does nothing

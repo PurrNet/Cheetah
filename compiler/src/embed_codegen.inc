@@ -2003,6 +2003,16 @@ static void gen_embed_no_writes(gen *g, const bool local, const bool match)
     }
 }
 
+// Plain field kinds handled by the shared table-driven match field editor: 0 = raw bytes, 1 = bool, 2 = char, -1 = specialized.
+static int embed_match_plain_kind(const field *f)
+{
+    if (!embed_match_field(f) || f->places || embed_needs_put(f->type)) return -1;
+    if (!embed_needs_make(f->type)) return 0;
+    if (f->type.kind == TY_BOOL) return 1;
+    if (f->type.kind == TY_CHAR) return 2;
+    return -1;
+}
+
 // A debugger's change of a field of the match (purr_embed_game.write_match_field): the field at `offset` of one of
 // `matched`, a component of the entity birth/lineage or a singleton, made of what's given as write_local_field makes
 // a local one (its text and containers in what follows it), then put in the world's own memory as the game's
@@ -2026,17 +2036,133 @@ static void gen_embed_match_writes(gen *g, const decl_list *matched)
                   "static bool purr_embed_placed(const purr_world *w, const purr_entity e)\n{\n"
                   "    return !purr_entity_alive(&w->entities, e) || purr_has_Transform(w, e);\n}\n\n");
     }
-    // Keep debugger writes in one function per type. Otherwise the debug assignment
-    // tracker has to merge every field's temporaries at the same switch exit.
+    bool *const has_special = arena_alloc((size_t)(matched->count + 1));
+    int plain_types = 0, plain_fields = 0, special_types = 0;
+    bool any_plain_comp = false;
     for (int i = 0; i < matched->count; i++) {
+        const decl *d = matched->items[i];
+        const bool can_plain = d->kind != DECL_COMPONENT || !d->has_preparation_state;
+        int plain = 0, special = 0;
+        for (int k = 0; k < d->fields.count; k++) {
+            const field *f = &d->fields.items[k];
+            if (!embed_match_field(f)) continue;
+            if (can_plain && embed_match_plain_kind(f) >= 0) plain++;
+            else special++;
+        }
+        if (plain > 0) {
+            plain_types++;
+            plain_fields += plain;
+            if (d->kind == DECL_COMPONENT && comp_stored_count(g, d->index) > 0) any_plain_comp = true;
+        }
+        if (special > 0) {
+            has_special[i] = true;
+            special_types++;
+        }
+    }
+    if (plain_types > 0) {
+        sb_put(o, "typedef struct purr_embed_edit_field {\n    uint32_t offset;\n    uint32_t size;\n    uint8_t kind;\n} purr_embed_edit_field;\n"
+                  "typedef struct purr_embed_edit_type {\n    int32_t type;\n    uint32_t first;\n    uint32_t count;\n"
+                  "    uint32_t offset_or_size;\n    const uint16_t *cols;\n    uint16_t lanes;\n    uint16_t width;\n    uint8_t flags;\n} purr_embed_edit_type;\n\n");
+        sb_printf(o, "static const purr_embed_edit_field purr_embed_edit_fields[%d] = {\n", plain_fields);
+        for (int i = 0; i < matched->count; i++) {
+            const decl *d = matched->items[i];
+            if (d->kind == DECL_COMPONENT && d->has_preparation_state) continue;
+            const char *name = type_cname(d);
+            for (int k = 0; k < d->fields.count; k++) {
+                const field *f = &d->fields.items[k];
+                const int kind = embed_match_plain_kind(f);
+                if (kind < 0) continue;
+                sb_printf(o, "    {(uint32_t)offsetof(%s, %s), (uint32_t)sizeof(%s), %uu},\n",
+                          name, field_cname(f), elem_ctype(f->type), (unsigned)kind);
+            }
+        }
+        sb_put(o, "};\n");
+        sb_printf(o, "static const purr_embed_edit_type purr_embed_edit_types[%d] = {\n", plain_types);
+        uint32_t field_at = 0;
+        for (int i = 0; i < matched->count; i++) {
+            const decl *d = matched->items[i];
+            if (d->kind == DECL_COMPONENT && d->has_preparation_state) continue;
+            uint32_t count = 0;
+            for (int k = 0; k < d->fields.count; k++) {
+                if (embed_match_plain_kind(&d->fields.items[k]) >= 0) count++;
+            }
+            if (!count) continue;
+            const char *name = type_cname(d);
+            const bool component = d->kind == DECL_COMPONENT;
+            const bool stored = component && comp_stored_count(g, d->index) > 0;
+            const unsigned flags = (component ? 1u : 0u) | (component && comp_sparse(g, d->index) ? 2u : 0u);
+            if (component) {
+                sb_printf(o, "    {%d, %uu, %uu, (uint32_t)sizeof(%s), %s%s, %du, %du, %uu},\n",
+                          layout_index(&types, d), field_at, count, name,
+                          stored ? "purr_comp_col_" : "NULL", stored ? name : "",
+                          comp_lanes(d), comp_width(d), flags);
+            } else {
+                sb_printf(o, "    {%d, %uu, %uu, (uint32_t)offsetof(purr_world, %s), NULL, 0u, 0u, 0u},\n",
+                          layout_index(&types, d), field_at, count, name);
+            }
+            field_at += count;
+        }
+        sb_put(o, "};\n\n");
+        sb_printf(o, "__attribute__((noinline)) static bool purr_embed_edit_plain(purr_world *w, purr_entity e, int32_t type, uint32_t offset, const void *value, uint32_t size)\n{\n"
+                     "    const purr_embed_edit_type *td = NULL;\n"
+                     "    for (uint32_t i = 0; i < %du; i++) {\n"
+                     "        if (purr_embed_edit_types[i].type == type) { td = &purr_embed_edit_types[i]; break; }\n    }\n"
+                     "    if (!td) return false;\n"
+                     "    const bool component = (td->flags & 1u) != 0u;\n"
+                     "    if (component ? (!e.birth && !e.lineage) : (e.birth || e.lineage)) return false;\n"
+                     "    const purr_embed_edit_field *f = NULL;\n"
+                     "    for (uint32_t i = 0; i < td->count; i++) {\n"
+                     "        if (purr_embed_edit_fields[td->first + i].offset == offset) { f = &purr_embed_edit_fields[td->first + i]; break; }\n    }\n"
+                     "    if (!f || size != f->size) return false;\n"
+                     "    if (!component) {\n"
+                     "        uint8_t *const dst = (uint8_t *)w + td->offset_or_size + offset;\n"
+                     "        memcpy(dst, value, size);\n"
+                     "        if (f->kind == 1u) purr_embed_said_bool(dst);\n"
+                     "        else if (f->kind == 2u) { int32_t ch; memcpy(&ch, dst, sizeof ch); purr_embed_said_char(&ch); memcpy(dst, &ch, sizeof ch); }\n"
+                     "        return true;\n    }\n", plain_types);
+        if (any_plain_comp) {
+            sb_put(o, "    if (!td->cols) return false;\n"
+                      "    const purr_location loc = purr_entity_location(&w->entities, e);\n"
+                      "    if (loc.archetype >= PURR_ARCHETYPE_COUNT) return false;\n"
+                      "    const uint16_t col = td->cols[loc.archetype];\n"
+                      "    if (col == UINT16_MAX) return false;\n"
+                      "    const purr_arch_desc *const ad = &purr_arches[loc.archetype];\n"
+                      "    purr_table *const t = (purr_table *)(void *)((uint8_t *)w + ad->table_offset);\n"
+                      "    if (td->flags & 2u) {\n"
+                      "        const uint32_t shift = ad->shift;\n"
+                      "        if (((const uint8_t *)purr_page_data(t->pages[(loc.row >> shift) * ad->col_count + (col - 1u)]))[loc.row & ((1u << shift) - 1u)] == 0) return false;\n"
+                      "    }\n"
+                      "    if (td->lanes > 0u) {\n"
+                      "        const size_t lane_bytes = (size_t)td->lanes * td->width;\n"
+                      "        const size_t bytes = lane_bytes > td->offset_or_size ? lane_bytes : td->offset_or_size;\n"
+                      "        uint8_t stack_buf[512];\n"
+                      "        uint8_t *const buf = bytes <= sizeof stack_buf ? stack_buf : malloc(bytes);\n"
+                      "        if (!buf) return false;\n"
+                      "        memset(buf, 0, bytes);\n"
+                      "        purr_table_gather(t, ad->columns, loc.row, col, td->lanes, td->width, buf);\n"
+                      "        memcpy(buf + offset, value, size);\n"
+                      "        if (f->kind == 1u) purr_embed_said_bool(buf + offset);\n"
+                      "        else if (f->kind == 2u) { int32_t ch; memcpy(&ch, buf + offset, sizeof ch); purr_embed_said_char(&ch); memcpy(buf + offset, &ch, sizeof ch); }\n"
+                      "        purr_table_scatter(t, ad->columns, loc.row, col, td->lanes, td->width, buf);\n"
+                      "        if (buf != stack_buf) free(buf);\n"
+                      "    }\n"
+                      "    return true;\n}\n\n");
+        } else {
+            sb_put(o, "    return false;\n}\n\n");
+        }
+    }
+    // Keep specialized debugger writes (text/containers/places/prepared) in one function per type.
+    for (int i = 0; i < matched->count; i++) {
+        if (!has_special[i]) continue;
         const decl *d = matched->items[i];
         const char *name = type_cname(d);
         const bool component = d->kind == DECL_COMPONENT;
+        const bool can_plain = !component || !d->has_preparation_state;
         sb_printf(o, "__attribute__((noinline)) static bool purr_embed_edit_%s(purr_world *w, purr_entity e, uint32_t offset, const void *value, uint32_t size)\n{\n"
                      "    (void)e;\n    bool ok = false;\n    switch (offset) {\n", name);
         for (int k = 0; k < d->fields.count; k++) {
             const field *f = &d->fields.items[k];
-            if (!embed_match_field(f)) continue;
+            if (!embed_match_field(f) || (can_plain && embed_match_plain_kind(f) >= 0)) continue;
             const char *fname = field_cname(f);
             const type said = plain_type(f->type);
             const char *ft = elem_ctype(said);
@@ -2079,17 +2205,23 @@ static void gen_embed_match_writes(gen *g, const decl_list *matched)
               "    purr_heaps *const was[2] = {purr_world_heaps[PURR_IN_MATCH], purr_world_heaps[PURR_IN_LOCAL]};\n");
     sb_printf(o, "    purr_text_use(%s, was[1]);\n", world_heap(prog, false) ? "&w->heap" : "was[0]");
     if (prog->plains.count) sb_put(o, "    purr_store *const stores = purr_active_stores;\n    purr_stores_use(w->purr_stores);\n");
-    sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n    bool ok = false;\n    switch (type) {\n");
-    for (int i = 0; i < matched->count; i++) {
-        const decl *d = matched->items[i];
-        const char *name = type_cname(d);
-        const bool component = d->kind == DECL_COMPONENT;
-        sb_printf(o, "    case %d: // " STR_FMT "%s\n"
-                     "        if (%s) ok = purr_embed_edit_%s(w, e, offset, value, size);\n        break;\n",
-                  layout_index(&types, d), STR_ARG(d->qualified), component ? "" : ", the match's",
-                  component ? "birth || lineage" : "!birth && !lineage", name);
+    sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n    bool ok = false;\n");
+    if (special_types > 0) {
+        sb_put(o, "    switch (type) {\n");
+        for (int i = 0; i < matched->count; i++) {
+            if (!has_special[i]) continue;
+            const decl *d = matched->items[i];
+            const char *name = type_cname(d);
+            const bool component = d->kind == DECL_COMPONENT;
+            sb_printf(o, "    case %d: // " STR_FMT "%s\n"
+                         "        if (%s) ok = purr_embed_edit_%s(w, e, offset, value, size);\n        break;\n",
+                      layout_index(&types, d), STR_ARG(d->qualified), component ? "" : ", the match's",
+                      component ? "birth || lineage" : "!birth && !lineage", name);
+        }
+        sb_put(o, "    default:\n        break;\n    }\n");
     }
-    sb_put(o, "    default:\n        break;\n    }\n    purr_scratch_reset(mark);\n");
+    if (plain_types > 0) sb_put(o, "    if (!ok) ok = purr_embed_edit_plain(w, e, type, offset, value, size);\n");
+    sb_put(o, "    purr_scratch_reset(mark);\n");
     // What a tick's end does with what it let go of; and bytes written over that may be a task's handle
     // (task_trace_codegen.inc)
     if (prog->plains.count) sb_put(o, "    if (ok) purr_reclaim_all_stores(w);\n    purr_stores_use(stores);\n");

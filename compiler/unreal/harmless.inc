@@ -1,6 +1,6 @@
 // Included by effects.inc. The calls of Unreal's, and of the plugin's, that do nothing but work a value out from what they're given: by
 // the class that has them and their name, those of no class first. Any other does something: it's kept in its place among
-// what a line does, made once, and lost where nothing is written of it. One that gives by what it's given (GetActorBounds), one
+// what a line does, made once, and lost where nothing is written of it. One that gives by what it's given (GetActorBounds, FindChar), one
 // that takes something out (FindAndRemoveChecked), and what asks the match's random are none of these.
 // compiler/unreal/effects_coverage/run.mjs holds the list to what the members give, and compiler/unreal/lost_lines to the rest
 
@@ -69,7 +69,7 @@ static const struct {
     {"FRotationMatrix",
         "GetScaledAxis GetUnitAxis MakeFromX MakeFromXY MakeFromXZ MakeFromY MakeFromZ Rotator ToQuat "},
     {"FRotator",
-        "Add Clamp ClampAxis Equals Euler GetDenormalized GetInverse GetNormalized GridSnap IsNearlyZero IsZero MakeFromEuler NormalizeAxis Quaternion "
+        "Clamp ClampAxis Equals Euler GetDenormalized GetInverse GetNormalized GridSnap IsNearlyZero IsZero MakeFromEuler NormalizeAxis Quaternion "
         "RotateVector ToString UnrotateVector Vector "},
     {"FRuntimeCurveLinearColor",
         "GetClampedLinearColorValue GetLinearColorValue GetUnadjustedLinearColorValue "},
@@ -78,7 +78,7 @@ static const struct {
     {"FRuntimeVectorCurve",
         "GetValue "},
     {"FString",
-        "ChrN Compare Contains ConvertTabsToSpaces EndsWith Equals Find FindChar FindLastChar FormatAsNumber FromInt IsEmpty IsNumeric IsValidIndex Left "
+        "ChrN Compare Contains ConvertTabsToSpaces EndsWith Equals Find FormatAsNumber FromInt IsEmpty IsNumeric IsValidIndex Left "
         "LeftChop LeftPad Len MatchesWildcard Mid Printf Replace Reverse Right RightChop RightPad SanitizeFloat StartsWith ToBool ToLower ToUpper TrimEnd "
         "TrimStart TrimStartAndEnd "},
     {"FText",
@@ -158,21 +158,22 @@ static const struct {
     {"UObject",
         "GetClass GetName IsA StaticClass "},
     {"UPhysicsConstraintComponent",
-        "Get GetComponentLocation GetConstraintForce GetCurrentSwing1 GetCurrentSwing2 GetCurrentTwist GetOwner IsBroken "},
+        "Get GetComponentLocation GetCurrentSwing1 GetCurrentSwing2 GetCurrentTwist GetOwner IsBroken "},
     {"UPrimitiveComponent",
         "CanEverAffectNavigation ComponentHasTag Get GetAngularDamping GetCenterOfMass GetCollisionEnabled GetComponentLocation GetComponentQuat "
         "GetComponentRotation GetComponentScale GetComponentToWorld GetComponentTransform GetComponentVelocity GetDesiredAreaClass GetForwardVector "
-        "GetLinearDamping GetMass GetOwner GetPhysicsAngularVelocityInDegrees GetPhysicsAngularVelocityInRadians GetPhysicsLinearVelocity "
-        "GetPhysicsLinearVelocityAtPoint GetRelativeLocation GetRelativeRotation GetRelativeTransform GetRightVector GetScaledBoxExtent "
-        "GetScaledCapsuleHalfHeight GetScaledCapsuleHalfHeight_WithoutHemisphere GetScaledCapsuleRadius GetScaledSphereRadius GetSocketLocation "
+        "GetLinearDamping GetMass GetMaxAngularVelocityInRadians GetOwner GetPhysicsAngularVelocityInDegrees GetPhysicsAngularVelocityInRadians "
+        "GetPhysicsLinearVelocity GetPhysicsLinearVelocityAtPoint GetRelativeLocation GetRelativeRotation GetRelativeTransform GetRightVector "
+        "GetScaledBoxExtent GetScaledCapsuleHalfHeight GetScaledCapsuleHalfHeight_WithoutHemisphere GetScaledCapsuleRadius GetScaledSphereRadius GetSocketLocation "
         "GetSocketTransform GetUnscaledBoxExtent GetUnscaledCapsuleHalfHeight GetUnscaledCapsuleRadius GetUnscaledSphereRadius GetUpVector IsAnyRigidBodyAwake "
         "IsCollisionEnabled IsGravityEnabled IsPhysicsCollisionEnabled IsQueryCollisionEnabled IsSimulatingPhysics IsVisible "},
     {"UPurrAnimatorComponent",
         "Get GetAnimatorTransitionInfo GetApplyRootMotion GetBoneLocation GetBool GetCurrentAnimatorStateInfo GetCurrentStateName GetDeltaPosition GetFloat "
         "GetInteger GetLayerIndex GetLayerWeight GetNextAnimatorStateInfo GetPlayRate GetSocketLocation GetSocketTransform HasState IsInTransition "},
     {"UPurrBodyComponent",
-        "Get GetAngularDamping GetCenterOfMass GetLinearDamping GetMass GetPhysicsAngularVelocityInDegrees GetPhysicsAngularVelocityInRadians "
-        "GetPhysicsLinearVelocity GetPhysicsLinearVelocityAtPoint IsAnyRigidBodyAwake IsGravityEnabled IsRewindEnabled IsSimulatingPhysics "},
+        "Get GetAngularDamping GetCenterOfMass GetLinearDamping GetMass GetMaxAngularVelocityInRadians GetPhysicsAngularVelocityInDegrees "
+        "GetPhysicsAngularVelocityInRadians GetPhysicsLinearVelocity GetPhysicsLinearVelocityAtPoint IsAnyRigidBodyAwake IsGravityEnabled IsRewindEnabled "
+        "IsSimulatingPhysics "},
     {"UPurrWheelComponent",
         "Get GetBrakeTorque GetComponentLocation GetComponentRotation GetDriveTorque GetForwardFriction GetForwardSlip GetGroundActor GetGroundForce "
         "GetGroundForwardVector GetGroundNormal GetGroundPoint GetGroundRightVector GetOwner GetRPM GetRestLocation GetSidewaysFriction GetSidewaysSlip "
@@ -214,6 +215,13 @@ static bool listed(const char *of, const char *name)
     return false;
 }
 
+// Whether a listed call writes in what it's given all the same: `Items.Find(Item, Index)`. An FString's second is an ESearchCase
+static bool fills(const expr *e)
+{
+    const str n = e->a->name;
+    return e->args.count == 2 && (str_eq_c(n, "Find") || str_eq_c(n, "FindLast")) && e->args.items[1]->kind != E_SCOPE && !(e->asked_of && e->asked_of->kind == K_STRING);
+}
+
 // Whether `e`, a call, is one of them, or of a method of a .purr file's whose header says it changes nothing: it's const, and
 // none it's given is a T&
 static bool harmless(const lowering *l, const expr *e)
@@ -226,7 +234,7 @@ static bool harmless(const lowering *l, const expr *e)
         for (int i = 0; i < own->params.count; i++) changes |= own->params.items[i].changes;
         return !changes;
     }
-    if (of_the_game(l, f->name)) return false;
+    if (of_the_game(l, f->name) || fills(e)) return false;
     const char *const name = str_to_cstr(f->name);
     if (f->kind == E_NAME) return listed("", name) || listed("AActor", name);
     if (f->kind == E_SCOPE) return listed(strcmp(name, "StaticClass") == 0 ? "UObject" : str_to_cstr(f->scope), name); // Each class has its own

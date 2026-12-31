@@ -125,3 +125,16 @@ int32 All = 0;
 for (int32 X : Mine.Num() > 1 ? Mine : More) All += X;
 for (const int32& X : Mine.Num() > 2 ? Mine : More) All += X * 10;
 Say(All);
+
+### LoopPickedReadsWritten
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+UPROPERTY() int32 Asked = 0;
+bool Ask(bool Is) { Asked++; return Is; }
+// run
+for (const int32& X : Ask(true) ? Mine : More) { Mine[2] = 50; Mine[0]++; Say(X); }
+for (const int32& X : Ask(false) ? Mine : More) { Mine[2]++; Say(X); }
+const int32& Kept = Mine[1];
+for (int32& X : Ask(false) ? More : Mine) X = 70;
+Say(Kept); Say(Asked);

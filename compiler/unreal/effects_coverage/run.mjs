@@ -88,6 +88,10 @@ for (const line of readFileSync(join(here, 'members.txt'), 'utf8').split(/\r?\n/
     }
 }
 
+// What a member writes in what it's given, by the names members.txt has for it
+const LOCALS = [['Hit', 'FHitResult Hit; '], ['Hits', 'TArray<FHitResult> Hits; '], ['Others', 'TArray<AActor*> Others; '], ['Point', 'FVector Point; '], ['Points', 'TArray<FVector> Points; '],
+    ['Where', 'int32 Where = 0; '], ['Torque', 'FVector Torque; ']];
+
 // ---------------------------------------------------------------------------
 // The calls the lowering takes to do nothing (harmless.inc), each by its class and its name, and any other to do something
 
@@ -100,6 +104,11 @@ for (const line of readFileSync(join(here, 'members.txt'), 'utf8').split(/\r?\n/
     const parts = { Box: 'UPrimitiveComponent', Ball: 'UPrimitiveComponent', Pill: 'UPrimitiveComponent', Body: 'UPurrBodyComponent', Hinge: 'UPhysicsConstraintComponent', Rig: 'UPurrAnimatorComponent',
         Tar: 'UNavModifierComponent', Smart: 'UNavLinkCustomComponent', Gate: 'ANavLinkProxy', Ints: 'TArray', Nexts: 'TArray', Places: 'TArray', Texts: 'TArray' };
     const does = new Set(uses.filter(u => u.does).map(({ member }) => /^(\w+)\*?(?:->(\w+))?(?:\.|::)(\w+)/.exec(member)).filter(m => m).map(([, on, part, name]) => `${part ? parts[part] : on === 'AUses' ? 'AActor' : on}::${name}`));
+    // ...and one that writes in what it's given, however it's written (`Find(Item, Index)` is a list's other Find: fills)
+    const named = uses.map(({ member }) => [/^(\w+)\*?(?:->(\w+))?(?:\.|::)(\w+)\(/.exec(member), new RegExp(`=(?:${LOCALS.map(([name]) => name).join('|')})\\b`).test(member)]).filter(([m]) => m)
+        .map(([[, on, part, name], fills]) => [`${part ? parts[part] : on === 'AUses' ? 'AActor' : on}::${name}`, fills]);
+    const reads = new Set(named.filter(([, fills]) => !fills).map(([one]) => one));
+    for (const [one, fills] of named) if (fills && !reads.has(one)) does.add(one);
     const changes = [.../static const char \*const changes\[\] = \{([^}]*)\}/.exec(sources)[1].matchAll(/"(\w+)"/g)].map(m => m[1]);
     for (const one of listed) {
         const [of, name] = one.split('::'), said = new RegExp(`\\b${name}\\b`);
@@ -111,6 +120,13 @@ for (const line of readFileSync(join(here, 'members.txt'), 'utf8').split(/\r?\n/
 
 // ---------------------------------------------------------------------------
 // Lowered, and looked at
+
+// On a level's plain Actor what an Actor is asked of its place, and given, is lines of its own (places.inc): its members once more
+const EACH = 500, left = [];
+for (const all of [[...uses], uses.filter(u => /^(?:AUses|AActor)\*/.test(u.member)).map(u => ({ ...u, plain: true }))]) {
+    if (all[0].plain) uses.push(...all);
+    for (let at = 0; at < all.length; at += EACH) left.push([String(left.length), all.slice(at, at + EACH)]);
+}
 
 const asks = (code, part) => code.split(part).slice(1).some(rest => part.endsWith('(') || !/^\d/.test(rest));
 const without = new Map();
@@ -195,8 +211,7 @@ public:
         if (call) line(`    UPROPERTY() ${held} Held${i};\n    ${type} T${i}(int32 N) { Number += N; return Held${i}; }`, `T${i}(`);
     });
     for (const u of left) {
-        const by = [['Hit', 'FHitResult Hit; '], ['Hits', 'TArray<FHitResult> Hits; '], ['Others', 'TArray<AActor*> Others; '], ['Point', 'FVector Point; '], ['Points', 'TArray<FVector> Points; ']];
-        line(`    SIMULATE() void Case${uses.indexOf(u)}() { ${by.filter(([name]) => new RegExp(`\\b${name}\\b`).test(u.code)).map(([, made]) => made).join('')}${u.code} }`, u);
+        line(`    SIMULATE() void Case${uses.indexOf(u)}() { ${LOCALS.filter(([name]) => new RegExp(`\\b${name}\\b`).test(u.code)).map(([, made]) => made).join('')}${u.code} }`, u);
     }
     line('};');
     rmSync(folder, { recursive: true, force: true });
@@ -205,7 +220,7 @@ public:
     writeFileSync(join(folder, 'in', 'Uses.cpp'), '#include "Uses.h"\n');
     writeFileSync(join(folder, 'classes.purr'), 'prefab Class_AUses { ASimulatedActor; AUses; Transform; }\n' + // What the editor writes of a class, and of Project Settings
         'List<float> UnrealNavCosts() { return [1, 1000000]; }\nList<float> UnrealNavEntering() { return [0, 0]; }\nconst int UnrealNavClass_UNavArea_Obstacle = 2;\nList<string> UnrealNavAgents() { return [""]; }\nint UnrealNavAgentsHere() { return 1; }\n');
-    let problems = (await said(purr, ['unreal', join(folder, 'in'), '-o', join(folder, 'out'), '--title', 'Uses'])).map(e => ({ line: e.line, why: e.text }));
+    let problems = (await said(purr, ['unreal', join(folder, 'in'), '-o', join(folder, 'out'), '--title', 'Uses', ...(some[0].plain ? ['--attached', '--level-parents'] : [])])).map(e => ({ line: e.line, why: e.text }));
     if (!problems.length) {
         // (what nothing asks for but a call that does something, as here, does nothing else)
         problems = (await said(purrc, ['--schedule', join(folder, 'out', 'game.purr'), join(folder, 'classes.purr'), '--packages', resolve(here, '..', '..', '..', 'packages')])).map(e => ({ line: e.line, why: `${e.code ?? 'purrc'} ${e.text}` }));
@@ -222,12 +237,11 @@ public:
     return refused ? null : readFileSync(join(folder, 'out', 'game.purr'), 'utf8').replaceAll('\r', '');
 }
 
-async function look(at) {
-    const some = uses.slice(at, at + EACH);
+async function look([name, some]) {
     let game = null;
     while (game === null) {
         for (const u of some) for (const [part, why] of without) if (!u.refused && asks(u.code, part)) u.refused = `(${part} ${why})`;
-        game = await lowered(some, join(work, String(at / EACH)));
+        game = await lowered(some, join(work, name));
     }
     const bodies = new Map([...game.matchAll(/^system \w*?_Case(\d+)\b[^\n]*\n\{\n([^]*?)^\}/gm)].map(m => [Number(m[1]), m[2]]));
     for (const u of some.filter(u => !u.refused)) {
@@ -238,7 +252,6 @@ async function look(at) {
     }
 }
 
-const EACH = 500, left = Array.from({ length: Math.ceil(uses.length / EACH) }, (_, i) => i * EACH);
 await Promise.all(Array.from({ length: 4 }, async () => { while (left.length) await look(left.shift()); }));
 
 for (const one of wrong) console.error(one);

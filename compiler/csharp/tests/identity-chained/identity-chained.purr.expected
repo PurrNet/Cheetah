@@ -74,10 +74,11 @@ system Lamp_Handing(mut Lamp lamp, mut World world, without Lamp_Disabled)
         next.turns = lamp.half;
     }
     var whose2 = world.Get<Lamp>(lamp.next).next;
+    var turnsWas = world.Get<Lamp>(whose2).turns;
     lamp.half = Lamp_Handed();
     world.Edit<Lamp>(whose2, next)
     {
-        next.turns += lamp.half;
+        next.turns = turnsWas; next.turns += lamp.half;
     }
     var purrWhose = lamp.half > 2 ? lamp.next : lamp.last;
     lamp.half = Lamp_Handed();

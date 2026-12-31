@@ -436,6 +436,20 @@ namespace PurrNet.Cheetah.CSharp
                     model.GetSymbolInfo(call).Symbol is IMethodSymbol { DeclaringSyntaxReferences: { Length: > 0 } } && before(call) && CollectionChangedIn(call, at.Of, new HashSet<ISymbol>(SymbolEqualityComparer.Default)));
         }
 
+        // Whether a loop's lines change what the place has as it begins, and not only what `given` puts there: an array C# goes
+        // on over has the change, and a copy made before it doesn't
+        bool OldChanged(ForEachStatementSyntax fe, ExpressionSyntax place, SyntaxNode given)
+        {
+            var at = KeptAt(place);
+            if (at.Of == null)
+                return false;
+            var line = given is AssignmentExpressionSyntax set && SamePlace(set.Left, place) ? given.FirstAncestorOrSelf<StatementSyntax>() : null;
+            bool before(SyntaxNode node) => line == null || line.Parent != fe.Statement || node.SpanStart < line.Span.End;
+            return ChangedPlaces(fe.Statement).Any(change => ReachOf(change.Place, change.Set, at.Of) >= at.Level && before(change.Node))
+                || IsKeptOutside(at.Of) && ReachAnywhere(at.Of) >= at.Level && fe.Statement.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(call =>
+                    model.GetSymbolInfo(call).Symbol is IMethodSymbol { DeclaringSyntaxReferences: { Length: > 0 } } && before(call) && CollectionChangedIn(call, at.Of, new HashSet<ISymbol>(SymbolEqualityComparer.Default)));
+        }
+
         // The loop, over what `place`, which is as `of` is, has as it begins
         void HeldLoop(CommonForEachStatementSyntax fe, ExpressionSyntax place, ExpressionSyntax of, int depth)
         {

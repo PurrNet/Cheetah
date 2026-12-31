@@ -616,7 +616,7 @@ typedef enum purr_disconnect_reason {
     PURR_DISCONNECT_FAILED,      // It couldn't start: no network, a port in use, an address that isn't one, a room nobody has
     PURR_DISCONNECT_ENDED,       // The match ended: its last scene unloaded (purr_game.ended)
     PURR_DISCONNECT_KICKED,      // The host sent it away (purr_server_kick), with a message
-    PURR_DISCONNECT_BANNED,      // ...and keeps it out for the rest of the match (purr_server_ban), with a message
+    PURR_DISCONNECT_BANNED,      // The host sent it away and keeps it out for the rest of the match (purr_server_ban), with a message
     PURR_DISCONNECT_FULL,        // The match, or the server it's on, has no room left
     PURR_DISCONNECT_CLOSED,      // The match takes no new players (purr_session_close)
     PURR_DISCONNECT_DENIED,      // Who this player is wasn't accepted (purr_hosting_desc.authorize, purr_server_desc.identity)
@@ -1631,6 +1631,19 @@ bool purr_session_next_event(purr_session *s, purr_session_event *event);
 // are kept. What it returns stays until that many more.
 #define PURR_SESSION_GONE 16u
 const char *purr_session_next_gone(const purr_session *s, uint32_t *heard, purr_disconnect_reason *reason);
+// Who joined the match or left it, each time they did, in the ticks confirmed on this machine since it was last asked:
+// true with the next, oldest first. `heard` is how far it has heard, from {0}, which this moves on. The last
+// PURR_SESSION_CAME are kept. Of a match that's new to `heard` nothing is told that came before: who is in it by then is
+// its confirmed world's to say, as for a sharded game, of which this tells nothing.
+#define PURR_SESSION_CAME 64u
+typedef struct purr_session_came {
+    uint64_t match;
+    uint32_t count;
+} purr_session_came;
+bool purr_session_next_player(const purr_session *s, purr_session_came *heard, purr_player_id *player, bool *joined);
+// The world of the last tick confirmed on this machine, NULL outside a match. What's drawn as confirmed
+// (purr_view_worlds.verified) may be a few ticks behind it.
+const void *purr_session_confirmed_world(const purr_session *s);
 // The shards of a sharded match on this machine (purr/shards.h), for tests
 // and tools; NULL for any other session.
 struct purr_shards *purr_session_shards(const purr_session *s);

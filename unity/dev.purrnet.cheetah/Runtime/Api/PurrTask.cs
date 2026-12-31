@@ -36,6 +36,7 @@ namespace PurrNet.Cheetah
     {
         /// <summary>The priority of its calls that say none.</summary>
         public WorkerPriority Priority { get; }
+        /// <inheritdoc cref="WorkerAttribute"/>
         public WorkerAttribute() { }
         /// <summary>Its calls start before, or after, other waiting calls, unless one says its own with <c>.With(...)</c>.</summary>
         public WorkerAttribute(WorkerPriority priority) => Priority = priority;
@@ -333,8 +334,13 @@ namespace PurrNet.Cheetah
     /// <summary>The order in which waiting worker calls get a free thread.</summary>
     public enum WorkerPriority // (Unity's is with purr's other built-ins, PurrNet.Cheetah.Builtins.g.cs)
     {
+        /// <summary>In the order the calls came.</summary>
         Normal = 0,
+
+        /// <summary>Before the others.</summary>
         Urgent = 1,
+
+        /// <summary>Once nothing more urgent waits.</summary>
         Background = 2,
     }
 

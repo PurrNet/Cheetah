@@ -69,9 +69,10 @@ namespace PurrNet.Cheetah.CSharp
         public LoweringResult(string purr, IReadOnlyList<LoweringDiagnostic> diagnostics, IReadOnlyDictionary<int, Location> sources,
             IReadOnlyCollection<string> identityNames = null, Func<Func<string, string>, string> identities = null, bool hasCSharpError = false,
             IReadOnlyDictionary<string, string> classNames = null, IReadOnlyDictionary<string, string> saidNames = null,
-            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null, string godotActions = null,
+            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null, string godotActions = null, string godotPlaces = null,
             IReadOnlyList<KeyValuePair<Location, string>> nothing = null)
         {
+            GodotPlaces = godotPlaces;
             Nothing = nothing ?? Array.Empty<KeyValuePair<Location, string>>();
             GodotScreen = godotScreen;
             GodotActions = godotActions;
@@ -103,6 +104,10 @@ namespace PurrNet.Cheetah.CSharp
         // ...and its "actions": what the runner asks Godot's Input each frame for the code that reads the Input Map's
         // (Lowerer.Godot.InputMap); null where it reads none
         public string GodotActions { get; }
+
+        // The classes whose nodes' places on what they're under the match's code asks for, as JSON keys of the manifest
+        // (Lowerer.Godot.Plain)
+        public string GodotPlaces { get; }
 
         readonly Func<Func<string, string>, string> identities;
 
@@ -217,14 +222,16 @@ namespace PurrNet.Cheetah.CSharp
         // `root` is the project's folder, which the files' order is taken from (Lowerer.Order): with none, the files
         // are ordered by the paths they have. `inputManager` is the text of a folder's ProjectSettings/InputManager.asset,
         // whose names the C# reads (Identity.Axes): with none, Unity's defaults. A Godot project's is its project.godot's
-        // (Godot.InputMap). `keptAngles`: whose angles a Godot game's match keeps (Godot.Angles).
+        // (Godot.InputMap). `plainParents`: a Godot game's classes that have nodes under plain ones (Lowerer.Godot.Plain).
+        // `keptAngles`: whose angles its match keeps (Godot.Angles).
         public static LoweringResult Lower(Compilation compilation, string root = null, bool inProject = false, string inputManager = null,
-            HashSet<string> checkedTreePaths = null, Dictionary<SyntaxTree, SemanticModel> models = null, IEnumerable<string> keptAngles = null) =>
-            Lower(compilation, root, inProject, inputManager, checkedTreePaths, models, null, default, keptAngles: keptAngles);
+            HashSet<string> checkedTreePaths = null, Dictionary<SyntaxTree, SemanticModel> models = null, HashSet<string> plainParents = null, IEnumerable<string> keptAngles = null) =>
+            Lower(compilation, root, inProject, inputManager, checkedTreePaths, models, null, default, plainParents: plainParents, keptAngles: keptAngles);
 
         // `studied` is handed the lowerer once the study is done, and before what is written of it
         internal static LoweringResult Lower(Compilation compilation, string root, bool inProject, string inputManager, HashSet<string> checkedTreePaths,
-            Dictionary<SyntaxTree, SemanticModel> models, Action<Lowerer> studied, System.Threading.CancellationToken cancel, bool porting = false, IEnumerable<string> keptAngles = null)
+            Dictionary<SyntaxTree, SemanticModel> models, Action<Lowerer> studied, System.Threading.CancellationToken cancel, bool porting = false,
+            HashSet<string> plainParents = null, IEnumerable<string> keptAngles = null)
         {
             // The game's messages the simulation calls directly, read as the calls they make (Identity.Sent), every
             // place said again where the game's text has it
@@ -232,7 +239,12 @@ namespace PurrNet.Cheetah.CSharp
             var sent = Read(reading);
             var unsaid = new Dictionary<ISymbol, LoweringDiagnostic>(SymbolEqualityComparer.Default);
             Lowerer lowerer = null;
-            Lowerer make() => lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting, keptAngles = new HashSet<string>(keptAngles ?? Array.Empty<string>(), StringComparer.Ordinal), unsaid = unsaid };
+            Lowerer make() => lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models)
+            {
+                sentMessages = sent, cancel = cancel, porting = porting, plainParents = plainParents,
+                keptAngles = new HashSet<string>(keptAngles ?? Array.Empty<string>(), StringComparer.Ordinal),
+                unsaid = unsaid
+            };
             do
             {
                 try
@@ -264,6 +276,7 @@ namespace PurrNet.Cheetah.CSharp
                 godotPrefabs: failed ? (Func<Func<string, string>, string>)null : lowerer.GodotPrefabsFile,
                 godotScreen: lowerer.IsGodotHost && !failed ? lowerer.GodotScreenSampler() : null,
                 godotActions: lowerer.IsGodotHost && !failed ? lowerer.GodotActionReads() : null,
+                godotPlaces: lowerer.IsGodotHost && !failed ? lowerer.GodotPlacesAsked() : null,
                 nothing: lowerer.nothing.Select(n => sent == null ? n : new KeyValuePair<Location, string>(sent.Back(n.Key), n.Value)).Distinct().ToList());
         }
 

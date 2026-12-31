@@ -221,12 +221,16 @@ use('text', 'string', () => `\`\${${callOf('i32')}} \${${callOf('f32')}} \${${ca
 
 function onlyListedIsHarmless() {
     const there = new Set();
-    const under = (node, names) => ts.forEachChild(node, at => {
+    const under = (node, names, source) => ts.forEachChild(node, at => {
         const name = at.name && !ts.isParameter(at) ? at.name.text : ts.isCallSignatureDeclaration(at) ? '()' : null;
-        if (name) there.add([...names, name].join('.'));
-        if (!ts.isFunctionLike(at)) under(at, name && !ts.isVariableDeclaration(at) ? [...names, name] : names);
+        const full = [...names, name].join('.');
+        if (name) there.add(full);
+        // One that is given a list or an object it may write in: these only read it, and so do Vec3's and the like
+        if (name && ts.isFunctionLike(at) && harmlessNames.includes(full) && !/^(?:Readonly)?Array\.(?:concat|flat)$|^String\.(?:localeCompare|replace|split)$/.test(full))
+            for (const { type, dotDotDotToken: rest } of at.parameters) if (type && !rest && !ts.isFunctionTypeNode(type) && !ts.isConstructorTypeNode(type) && /\[\]|^\{|^(?:Array|Map|Set|Record|Uint8Array)\b|\bobject\b/.test(type.getText(source))) wrong.push(`FAIL harmless.ts lists \`${full}\`, which may write in what it's given`);
+        if (!ts.isFunctionLike(at)) under(at, name && !ts.isVariableDeclaration(at) ? [...names, name] : names, source);
     });
-    for (const source of ts.createProgram([cheetah], ts.parseJsonConfigFileContent({ compilerOptions: { ...options, lib: ['ESNext'] } }, ts.sys, game).options).getSourceFiles()) under(source, []);
+    for (const source of ts.createProgram([cheetah], ts.parseJsonConfigFileContent({ compilerOptions: { ...options, lib: ['ESNext'] } }, ts.sys, game).options).getSourceFiles()) under(source, [], source);
     for (const name of harmlessNames) if (!there.has(name.replace('new ', ''))) wrong.push(`FAIL harmless.ts lists \`${name}\`, which is nowhere`);
 
     // The game's own with a listed name, and members that no list has

@@ -130,6 +130,7 @@ static partial class Program
         {
             int purrcAt = Array.IndexOf(args, "--purrc"), hostAt = Array.IndexOf(args, "--host");
             godotHost = hostAt > 0 && hostAt + 1 < args.Length && args[hostAt + 1] == "godot";
+            plainParents = args.Contains("--on-plain") ? new HashSet<string>(StringComparer.Ordinal) { "Uses" } : null;
             return EffectsCoverage(args[1], purrcAt > 0 && purrcAt + 1 < args.Length ? args[purrcAt + 1] : null, args.Contains("--update"));
         }
         if (args.Length >= 2 && args[0] == "--collections-coverage")
@@ -574,6 +575,7 @@ static partial class Program
         bool expectErrors = false, update = false, applyForms = false;
         godotHost = false;
         godotSharpPath = null;
+        plainParents = null;
         godotApiPath = null;
         godotAngles = null;
         referenced = new List<(string Assembly, string Folder)>();
@@ -596,6 +598,12 @@ static partial class Program
             if (args[i] == "--godot-manifest" && i + 1 < args.Length)
             {
                 godotManifestOut = args[++i];
+                continue;
+            }
+            // The classes of a Godot game that have nodes under plain ones, as its last bake found them (Lowerer.Godot.Plain): "*,Gun,Arena.Door"
+            if (args[i] == "--plain-parents" && i + 1 < args.Length)
+            {
+                plainParents = new HashSet<string>(args[++i].Split(','), StringComparer.Ordinal);
                 continue;
             }
             if (args[i] == "--godot-angles" && i + 1 < args.Length)
@@ -804,6 +812,7 @@ static partial class Program
             string phys = result.GodotUsesPhysics ? (result.GodotIs2D ? "2d" : "3d") : "none";
             manifest = "{\n  \"host\": \"godot-csharp\",\n  \"physics\": \"" + phys + "\",\n  " + (result.GodotPrefabs(shownPath) ?? "\"prefabFields\": [],\n  \"loaded\": [],\n  \"loadedAs\": []")
                 + (identities != null ? ",\n  \"identities\": " + identities : "")
+                + (result.GodotPlaces ?? "")
                 + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "")
                 + (result.GodotActions != null ? ",\n  \"actions\": " + result.GodotActions : "") + "\n}\n";
         }
@@ -1161,7 +1170,7 @@ static partial class Program
         // A folder's Input Manager, whose names the C# reads (Lowerer.Identity.Axes); a Unity project's is the build's
         // ...and a Godot project's Input Map, whose actions it reads
         if (godotHost)
-            return Lowerer.Lower(compilation, root, inProject, GodotProjectFile.Text(sources), keptAngles: godotAngles);
+            return Lowerer.Lower(compilation, root, inProject, GodotProjectFile.Text(sources), plainParents: plainParents, keptAngles: godotAngles);
         string inputManager = !inProject && root != null ? Path.Combine(root, "ProjectSettings", "InputManager.asset") : null;
         return Lowerer.Lower(compilation, root, inProject, inputManager != null && File.Exists(inputManager) ? File.ReadAllText(inputManager) : null);
     }
@@ -1272,6 +1281,7 @@ static partial class Program
     static bool InHiddenFolder(string from, string file) =>
         Path.GetRelativePath(from, Path.GetDirectoryName(Path.GetFullPath(file))).Split('/', '\\').Any(part => part.EndsWith("~", StringComparison.Ordinal));
     static string godotSharpPath;
+    static HashSet<string> plainParents;
     static string godotApiPath;
     static string[] godotAngles;
 
@@ -1318,6 +1328,9 @@ static partial class Program
                 bool unitys = godotHost;
                 godotHost = true;
                 int effects = EffectsCoverage(dir, compiler, update);
+                plainParents = new HashSet<string>(StringComparer.Ordinal) { "Uses" };
+                effects += EffectsCoverage(dir, compiler, false);
+                plainParents = null;
                 godotHost = unitys;
                 run++;
                 Console.WriteLine((effects == 0 ? "ok     " : "FAILED ") + "effects-coverage");
@@ -1328,6 +1341,9 @@ static partial class Program
             var expected = Directory.GetFiles(dir, "*.purr.expected").FirstOrDefault();
             var testArgs = new List<string> { "--host", "godot", dir, "--packages", Path.Combine(folder, "..", "..", "..", "packages") };
             if (update) testArgs.Add("--update");
+            // plain-parents.txt: the classes that have nodes under plain ones, as --plain-parents has them
+            if (File.Exists(Path.Combine(dir, "plain-parents.txt")))
+                testArgs.AddRange(new[] { "--plain-parents", File.ReadAllText(Path.Combine(dir, "plain-parents.txt")).Trim() });
             if (expected != null)
             {
                 testArgs.AddRange(new[] { "--expect", expected });

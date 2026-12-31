@@ -99,6 +99,7 @@ ${places.map(({ name }) => `Restart();\n{ int32 Got = Go${name}(); Tell(TEXT("${
 
 const calls = {
     int: ["Hit(@)", "N", "(R = Hit(@))", "(R += Hit(@))", "N++", "++Age"],
+    plain: ["N"],
     bool: ["Fire(@)", "(N > 1)", "(bB = Fire(@))"],
     text: ["Name(@)", "S"],
     kind: ["Which(@)"],
@@ -111,12 +112,13 @@ const calls = {
 };
 
 // An object that no call gives. (What the calls change has either value here, as C++ gives an expression no order.)
-const reads = { int: ["1"], gate: ["Near"], found: ["Near"] };
+const reads = { int: ["1"], plain: ["this->N", "List[N % 3]", "Near->Age", "Near->Marks[N % 3]", "Pair.A"], gate: ["Near"], found: ["Near"] };
 
 const nothing = { found: "Found(@ * 2)" };
 
 const shows = {
     int: "R = #int;",
+    plain: "R = #plain;",
     bool: "bB = #bool;",
     text: "S = #text;",
     kind: "Kind = #kind;",
@@ -140,7 +142,7 @@ const places = {
     ],
     bool: [
         "(#bool && #bool)", "(#bool || #bool)", "!#bool", "(#bool & #bool)", "(#bool | #bool)", "#int > #int", "#int == #int", "(#bool ? #bool : #bool)", "#bool != #bool", "#found == nullptr", "!#found", "#gate == this", "#gate->Is(#int)", "IsValid(#found)", "(#found && #bool)",
-        "#text == #text", "#text.Contains(#text)", "#text.StartsWith(TEXT(\"n\"))", "#text.IsEmpty()", "#text.Equals(#text)", "#kind == EKind::Two", "List.Contains(#int)", "Map.Contains(#int)", "Set.Contains(#int)", "List.IsValidIndex(#int)", "List.ContainsByPredicate([&](int32 X) { return X == #int; })", "#gate->Marks.Contains(#int)", "FMath::IsNearlyEqual(#float, #float)", "#vector == #vector", "#vector.Equals(#vector)", "(#int && #int)", "Map.Find(#int) != nullptr", "Set.Remove(#int) > 0", "bool(#int)",
+        "#text == #text", "#text.Contains(#text)", "#text.StartsWith(TEXT(\"n\"))", "#text.IsEmpty()", "(#text + #text).IsEmpty()", "(#text + #text).Contains(#text)", "(#text + #text).Len() > #int", "#text.Equals(#text)", "#kind == EKind::Two", "List.Contains(#int)", "Map.Contains(#int)", "Set.Contains(#int)", "List.IsValidIndex(#int)", "List.ContainsByPredicate([&](int32 X) { return X == #int; })", "#gate->Marks.Contains(#int)", "FMath::IsNearlyEqual(#float, #float)", "#vector == #vector", "#vector.Equals(#vector)", "(#int && #int)", "Map.Find(#int) != nullptr", "Set.Remove(#int) > 0", "bool(#int)",
     ],
     text: [
         "#text + #text", "FString::Printf(TEXT(\"%d\"), #int)", "FString::Printf(TEXT(\"%d-%s\"), #int, *#text)", "FString::FromInt(#int)", "#text.Mid(#int % 2)", "#text.Left(#int)", "#text.Right(#int)", "#text.RightChop(#int % 2)", "#text.ToUpper()", "#text.Replace(TEXT(\"n\"), *#text)", "(#bool ? #text : #text)", "FString(TEXT(\"a\")) + #text", "#text.LeftPad(#int)", "#text.TrimStartAndEnd()", "(S = #text)", "(S += #text)",
@@ -163,7 +165,7 @@ const places = {
         "while (N < 4 && #bool) N++;", "while (#bool) { R++; N++; if (R > 1 || N > 20) break; }", "do { N++; } while (N < 3 && #bool);", "do #line while (N++ < 4);", "while (N++ < 3) #line",
         "for (int32 I = #int % 5; I < #int % 4 + 5; I += FMath::Max(1, #int)) R += I;", "for (int32 I = 0; I < 2; I++) R += #int;", "?for (; N < 3; Hit(#int)) R++;", "for (int32 I = 0; I < 3; I++) { if (#bool) continue; #line }", "?for (int32 I = 0, J = #int % 9; I < J; I++, J--) R += J;",
         "for (int32 X : #gate->Marks) R += X;", "for (int32 X : #gate->Marks) { }", "for (int32 X : Marks) R += X * #int;", "for (int32& X : Marks) X += #int;", "for (int32 X : {#int, #int}) R = R * 2 + X;", "for (auto& P : Map) R += P.Key * P.Value + #int;", "for (int32 X : TArray<int32>{#int, #int}) R += X;", "for (int32 X : List.FilterByPredicate([&](int32 Y) { return Y > #int; })) R += X;",
-        "switch (#int) { case 1: R = #int; break; default: R = #int; break; }", "switch (#int) { }", "switch (#int) { default: break; }", "switch (#kind) { case EKind::One: case EKind::Two: #line break; default: break; }", "switch (N) { case 0: #line case 1: #line break; default: R = 9; }", "?switch (int32 V = #int) { case 1: R = V; break; default: R = V + #int; }", "switch (R) { case 1 + 0: R = 2; break; default: #line }", "switch (#int) { case 257: R = 1; break; case static_cast<uint8>(257): R = 2; break; default: R = 3; }", "switch (N) { case 0: #line break; case 1: R = 5; break; default: R = 9; }",
+        "switch (#int) { case 1: R = #int; break; default: R = #int; break; }", "switch (#int) { }", "switch (#int) { default: break; }", "switch (#kind) { case EKind::One: case EKind::Two: #line break; default: break; }", "switch (#plain) { case 0: #line case 1: #line break; default: R = 9; }", "?switch (int32 V = #int) { case 1: R = V; break; default: R = V + #int; }", "switch (#plain) { case 1 + 0: R = 2; break; default: #line }", "switch (#int) { case 257: R = 1; break; case static_cast<uint8>(257): R = 2; break; default: R = 3; }", "switch (#plain) { case 0: #line break; case 1: R = 5; break; default: R = 9; }",
         "return #int;", "if (#bool) return #int; return #int;", "if (#bool) return #int; else return #int;", "for (int32 I = 0; I < 3; I++) if (#bool) return #int;",
         "Take(#int, R);", "int32 X; Take(#int, X); R = X + #int;", "Grow(R, #int);", "Grow(Row[#int % 3], #int);", "Grow(Pair.A, #int);", "Grow(#gate->Age, #int);",
         "List.Add(#int);", "List.Emplace(#int);", "List.Push(#int);", "List.Insert(#int, #int % 3);", "List.RemoveAt(#int % 3);", "List.RemoveAtSwap(#int % 3);", "List.Remove(#int);", "List.RemoveSingle(#int);", "List.Append(#gate->Marks);", "List.Append({#int, #int});", "List.RemoveAll([&](int32 X) { return X > #int + 4; });", "List.Reserve(#int);", "#gate->Marks.Empty();", "#gate->Marks.Shrink();", "List.SetNum(#int);", "List.SetNumZeroed(#int);", "List.Init(#int, #int);", "List.Swap(#int % 3, #int % 3);", "List.Sort([&](int32 X, int32 Y) { return X > Y; });", "#gate->Marks.Sort();", "List.Empty(#int);", "List.Reset(#int);", "List.AddZeroed(#int % 3 + 2);", "List.AddUnique(#int);", "List.Add_GetRef(#int) += #int;", "List.Pop(); R = List.Num() + #int;",
@@ -174,7 +176,7 @@ const places = {
         "auto Do = [&](int32 X) { return X + #int; }; R = Do(#int) + Do(2);", "auto Do = [&]() { return #int; }; R = Do() + Do();", "auto Do = [&]() { return #int; }; List.Reserve(Do());", "auto Do = [&]() { return #int; }; Row[Do() % 3] = Do();", "auto Do = [&]() { Hit(#int); }; Do(); Do();", "auto Do = [this](int32 X) { R += X; #line }; Do(#int);", "auto Do = [&](int32 X) { if (#bool) return #int; return X; }; R = Do(#int);", "?auto Do = [&, X = #int]() { return X; }; R = Do() + Do();", "auto Do = [&](int32 X) { R += X; Hit(#int); }; Do(1); Do(2); Do(3);",
         "List.ContainsByPredicate([&](int32 X) { return #bool; });", "List.FilterByPredicate([&](int32 X) { return #bool; });", "List.RemoveAll([&](int32 X) { return #bool; });", "List.IndexOfByPredicate([&](int32 X) { return #bool; });",
         "if (R > 1) #line", "?R = N, Hit(#int);", "?goto Done; Done: #line",
-        ["?	TArray<int32>& Held~(int32 K) { Hit(K); return List; }", "Held~(#int)[#int % 3] += #int;"], ["?	TArray<int32>& Held~(int32 K) { Hit(K); return List; }", "Held~(#int)[#int % 3] = #int;"], ["?	TArray<int32>& Held~(int32 K) { Hit(K); return List; }", "Held~(#int)[#int % 3]++;"], ["?	TArray<int32>& Held~(int32 K) { Hit(K); return List; }", "Held~(#int).Add(#int);"], ["?	TMap<int32, int32>& Held~(int32 K) { Hit(K); return Map; }", "Held~(#int)[#int % 3 + 1] += #int;"],
+        ["	TArray<int32>& Held~(int32 K) { Hit(K); return List; }", "Held~(#int)[#int % 3] += #int;"], ["	TArray<int32>& Held~(int32 K) { Hit(K); return List; }", "Held~(#int)[#int % 3] = #int;"], ["	TArray<int32>& Held~(int32 K) { Hit(K); return List; }", "Held~(#int)[#int % 3]++;"], ["	TArray<int32>& Held~(int32 K) { Hit(K); return List; }", "Held~(#int).Add(#int);"], ["	TMap<int32, int32>& Held~(int32 K) { Hit(K); return Map; }", "Held~(#int)[#int % 3 + 1] += #int;"],
         ["	FVector Here~() const { return At; }\n	FVector Move~(int32 K) { At = FVector(K, 0, 0); return At; }", "bB = Here~().Equals(Move~(#int));"], ["	FString Said~() const { return S; }\n	FString Name~(int32 K) { S = FString::FromInt(K); return S; }", "bB = Said~().Equals(Name~(#int));"], ["	FPair Both~() const { return Pair; }\n	int32 Put~(int32 K) { Pair.A = K; return K; }", "R = Both~().Sum(Put~(#int));"],
         ["	int32 Half~() const { return Shots; }", "R = Half~() + #int;"], ["	int32 Once~(int32 X) { return X * #int; }", "R = Once~(#int) + Once~(#int);"], ["	void Do~() { if (#bool) return; #line }", "Do~(); Do~();"], ["	void Go~Void() { return Do~(#int); }\n	void Do~(int32 X) { Hit(X); }", "Go~Void();"], ["	bool Ask~() { return #bool && #bool; }", "while (N < 5 && Ask~()) N++;"],
         ["	int32 Opt~(int32 X, int32 Y = 5) { return X - Y; }", "R = Opt~(#int) + Opt~(#int, #int);"], ["	int32 Deep~(int32 X) { if (X == 0) return #int; return Deep~(X - 1) + #int; }", "R = Deep~(2);"], ["	FPair Both~() { return FPair(#int, #int); }", "R = Both~().B;"], ["	FPair Both~() { return {#int, #int}; }", "R = Both~().B;"], ["	static int32 Twice~(int32 X) { return X + X; }", "R = Twice~(#int);"], ["	TArray<int32> Some~() { return {#int, #int}; }", "R = Some~()[1];"], ["	void None~(int32 X) { }", "None~(#int);"], ["	int32 Own~(const TArray<int32>& Of) { return Of.Num(); }", "R = Own~({#int, #int});"], ["	void Say~(const FString& What) { S = What; }", "Say~(FString::Printf(TEXT(\"%d%s\"), #int, *#text));"], ["	int32& Ref~(int32 I) { return Row[I % 3]; }", "Ref~(#int) += #int;"], ["	UPROPERTY() int32 Late~ = 0;\n	void Set~(int32 To = 4) { Late~ = To; }", "Set~(#int); Set~(); R = Late~;"],

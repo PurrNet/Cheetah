@@ -14,6 +14,7 @@
 // carried and acknowledged, the players of the world, and the regions.
 
 #define SPLIT_EVERY 30u          // Updates between looks at whether a region should split or merge
+#define LEAVING_SECONDS 2.0      // How long an empty shard waits for its players' machines to join the one they go on in
 #define BUSY_SMOOTHING 0.05      // How much of a shard's busy share its last report makes
 #define BUSY_SETTLING 120u       // Reports before a shard's busy share is anything to go by
 #define PLAYER_AWAY_SECONDS 20.0 // How long a player of the world on no shard has to come back before PlayerLeft
@@ -34,6 +35,8 @@ typedef struct cshard {
     // A region merged into another's (`into`): it gives up what it owns, then
     // ends, and its id is never another's (receivers know its messages' numbers)
     bool retiring, gone;
+    bool emptied; // ...and it has given up all, at `emptied_at`: its players' machines are on their way to another
+    double emptied_at;
     uint32_t into;
     uint64_t match; // What its host knows it by, for players' routes
 
@@ -1064,13 +1067,19 @@ static bool maybe_merge(purr_shard_coordinator *c)
 }
 
 // A retiring shard ends once it owns nothing, singletons it borrowed among it, nothing it said is
-// unacknowledged, no code of it waits and nothing for it is still to be applied, that it retires first of all
+// unacknowledged, no code of it waits and nothing for it is still to be applied, that it retires first of all. Its
+// players' machines join another first: one that had none to be in would miss what the match is told meanwhile
 static void finish_retiring(purr_shard_coordinator *c)
 {
     for (uint32_t i = 0; i < c->count; i++) {
         cshard *sh = &c->shards[i];
         if (!sh->used || !sh->retiring || c->tell_after) continue;
         if (sh->status.owned || sh->status.waiting || sh->status.lent || sh->status.outbox || sh->injected || sh->inject_count) continue;
+        if (!sh->emptied) {
+            sh->emptied = true;
+            sh->emptied_at = c->now;
+        }
+        if (sh->connected_count && c->now - sh->emptied_at < LEAVING_SECONDS) continue;
         act(c, PURR_SHARD_ACTION_STOP, i);
         free_shard(sh);
         const uint32_t into = sh->into;
@@ -1864,4 +1873,6 @@ void purr_shard_coordinator_set_match(purr_shard_coordinator *c, const uint32_t 
     // The map says where each region's shard is, for machines watching an
     // area: sent again at the next step, once for all that changed
     if (c->shards[shard].used && c->shards[shard].region) c->map_due = true;
+    // A route told before then names it with the match it had: every route told again
+    for (uint32_t p = 0; p < c->player_count; p++) c->players[p].route = 0;
 }

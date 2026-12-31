@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/under/slab2d.gd" id="slab"]
+
+[sub_resource type="RectangleShape2D" id="box"]
+size = Vector2(2, 2)
+
+[node name="Slab" type="StaticBody2D"]
+script = ExtResource("slab")
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+shape = SubResource("box")

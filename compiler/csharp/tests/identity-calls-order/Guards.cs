@@ -90,6 +90,33 @@ public class Guards : SimulatedIdentity
         }
     }
 
+    // The same field by its whole name, another object's, and an element of a list
+    [Simulate]
+    void Whole()
+    {
+        switch (this.age)
+        {
+            case 1 when Raise(2):
+                break;
+            case 1:
+                shots += 10;
+                break;
+        }
+        var mate = GetComponent<Guards>();
+        switch (mate.age)
+        {
+            case 1 when mate.Raise(2):
+                break;
+            case 1:
+                shots += 10;
+                break;
+        }
+        shots = this.age switch { 1 when Raise(2) => 5, 1 => 12, _ => 0 };
+        shots = mate.list[age % 3] switch { 5 when Raise(2) => 5, 5 => 12, _ => 0 };
+        int first = list[0] switch { var it => Next(1) + it };
+        shots = first;
+    }
+
     [Simulate]
     void Arms()
     {

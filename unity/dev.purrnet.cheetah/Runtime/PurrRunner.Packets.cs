@@ -30,8 +30,19 @@ namespace PurrNet.Cheetah.Unity
         // `players` null: everyone else
         internal bool SendPacket(uint type, uint[] players, int count, byte[] bytes, int size)
         {
+            packetsWritten = true;
             fixed (uint* to = players)
             fixed (byte* data = bytes) return library.SendPacket(embed, type, to, (uint)count, data, (uint)size) != 0;
+        }
+
+        bool packetsWritten; // Since the match's frame, whose datagrams went before the game's scripts ran
+
+        void LateUpdate()
+        {
+            if (!packetsWritten) return;
+            packetsWritten = false;
+            if (stepping || embed == IntPtr.Zero) return; // (A step on its way has them until it ends)
+            if (networkNow is IPurrNetworkFlushes flushes && !(networkNow is UnityEngine.Object gone && gone == null)) flushes.Flush(this);
         }
 
         // The next that came into `bytes`, and how many it is: -1 for none

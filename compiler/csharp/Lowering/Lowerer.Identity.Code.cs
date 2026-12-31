@@ -124,7 +124,7 @@ namespace PurrNet.Cheetah.CSharp
                 return enabled;
             if (GodotNodeName(id, symbol) is string godotName)
                 return godotName;
-            if (GodotProcessRead(id, symbol) is string turned)
+            if ((GodotProcessRead(id, symbol) ?? GodotMonitoringRead(id, symbol)) is string turned)
                 return turned;
             if (IsUnityObject(owner))
             {

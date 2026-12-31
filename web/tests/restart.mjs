@@ -44,11 +44,15 @@ export class Counter extends Simulated {
 }
 `;
 
+const rules = join(root, "src/rules.ts"), readsRules = text => `import { RULES } from "./rules";\n${text.replace("+= 1", "+= RULES.step")}`;
+
+/** The files whose modules the plugin had Vite make again. */
+const made = [];
 /** What Vite gives a plugin as its server, with one page: what the page says is `says`, and what it hears `page.heard`. */
 const page = { heard: [], socket: { once() {} }, send(_event, { line }) { page.heard.push(line); } };
 const says = new Map(), nothing = { on() {}, off() {} };
 const server = {
-    middlewares: { use() {} }, watcher: nothing, httpServer: null, config: {}, moduleGraph: { getModulesByFile() {} },
+    middlewares: { use() {} }, watcher: nothing, httpServer: null, config: {}, moduleGraph: { getModulesByFile: file => [file], invalidateModule: file => made.push(file.split("/").at(-1)) },
     ws: { on: (event, heard) => says.set(event, heard), send() {} },
 };
 let last = null;
@@ -77,11 +81,20 @@ try {
     mkdirSync(join(root, "src"));
     copyFileSync(join(tests, "lower/arena/tsconfig.json"), join(root, "tsconfig.json"));
     writeFileSync(file, game(1, "a"));
+    writeFileSync(rules, "export const RULES = { step: 1, name: 'a' };\n");
     const first = await cost(start);
     assert.equal(first.builds, 1, "the first start builds");
 
     const save = await cost(() => first.value(game(1, "b")));
     assert.equal(save.builds, 0, "a save of a @view leaves the game as it was");
+    // The page's bundle locks what the match reads of a constant: its file didn't change, and its module does
+    for (const [text, locked] of [[readsRules(game(1, "b")), '/* @__PURE__ */ __purrLock({ step: 1, name: \'a\' }, [["step"]], "RULES")'], [game(1, "b"), undefined]]) {
+        made.length = 0;
+        await first.value(text);
+        assert.ok(made.includes("rules.ts"), `its module is made again (${made})`);
+        const code = (await last.transform.call({ meta: {} }, readFileSync(rules, "utf8"), rules))?.code;
+        assert.ok(locked ? code.includes(locked) : code === undefined, code);
+    }
     let again = await cost(start);
     assert.deepEqual([again.lowered, again.builds], [0, 0], "a start after a @view's save has nothing to lower or build");
 

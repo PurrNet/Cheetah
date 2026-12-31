@@ -47,6 +47,7 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct Visibility : IComponent
     {
+        /// <summary>The group of players who receive the entity.</summary>
         public VisibilityGroup Group;
 
         /// <summary>Creates a group with these players.</summary>

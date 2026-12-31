@@ -1,0 +1,191 @@
+doubled: 14, opened 100
+sees 14
+fills: 24, opened 401
+doubled: 10 12, opened 2
+sees 10
+sees 12
+fills: 11 12 13, opened 16
+doubled: 2 4 6, opened 1
+sees 2
+sees 4
+sees 6
+fills: 12 14 16, opened 9
+doubled: 2 4 6, opened 1
+sees 2
+sees 4
+sees 6
+fills: 12 14 16, opened 9
+fruit 109, asked 4
+fruit 110, asked 4
+holds 326
+holds 329
+holds 11
+holds 13
+holds 15
+holds 3
+changed: 4 1, opened 701
+mends: 3 1 2, opened 901
+took 2
+changed: 4 12 13 3, opened 25
+mends: 3 12 13 3 4, opened 31
+took 4
+changed: 4 15 3 4, opened 1012
+mends: 3 15 3 4 4, opened 1014
+took 4
+changed: 4 14 16 3, opened 12
+mends: 3 14 16 3 4, opened 14
+took 4
+then 327, asked 35
+then 8, asked 35
+marks -1
+doubled: 6 2, opened 1101
+sees 6
+sees 2
+fills: 16 12, opened 1503
+doubled: 6 24 26 6, opened 37
+sees 6
+sees 24
+sees 26
+sees 6
+fills: 16 10 10 16, opened 59
+doubled: 6 30 6 8, opened 1016
+sees 6
+sees 30
+sees 6
+sees 8
+fills: 16 10 16 18, opened 1026
+doubled: 6 28 32 6 18, opened 17
+sees 6
+sees 28
+sees 32
+sees 6
+sees 18
+fills: 16 10 10 16 28, opened 29
+fruit 435, asked 39
+fruit 116, asked 39
+holds 1304
+holds 347
+holds 15
+holds 9
+holds 15
+holds 17
+marked 2
+changed: 5 12 2, opened 1803
+mends: 4 12 2 3, opened 2003
+took 3
+changed: 5 10 16 4, opened 68
+mends: 4 10 16 4 4, opened 74
+took 4
+changed: 5 15 17 4, opened 2029
+mends: 4 15 17 4 4, opened 2031
+took 4
+changed: 5 10 16 28 5, opened 32
+mends: 4 16 28 5 5, opened 34
+took 5
+then 1305, asked 70
+then 8, asked 70
+marks 48
+doubled: 8 24 4, opened 2203
+sees 8
+sees 24
+sees 4
+fills: 18 10 14, opened 2706
+doubled: 8 20 32 8, opened 80
+sees 8
+sees 20
+sees 32
+sees 8
+fills: 18 30 10 18, opened 102
+doubled: 8 30 34 8, opened 2033
+sees 8
+sees 30
+sees 34
+sees 8
+fills: 18 10 10 18, opened 2043
+doubled: 8 32 56 10 18, opened 37
+sees 8
+sees 32
+sees 56
+sees 10
+sees 18
+fills: 18 10 10 20 28, opened 49
+fruit 1413, asked 74
+fruit 116, asked 74
+holds 4238
+holds 347
+holds 17
+holds 9
+holds 9
+holds 17
+marked 51
+marked 5
+changed: 6 10 14 3, opened 3006
+mends: 5 10 14 3 4, opened 3206
+took 4
+changed: 6 10 18 4, opened 111
+mends: 5 10 18 4 4, opened 117
+took 4
+changed: 6 9 17 4, opened 3046
+mends: 5 9 17 4 4, opened 3048
+took 4
+changed: 6 10 20 28 5, opened 52
+mends: 5 20 28 5 5, opened 54
+took 5
+then 4239, asked 106
+then 8, asked 106
+then 9, asked 106
+marks 48
+doubled: 10 20 28 6, opened 3406
+sees 10
+sees 20
+sees 28
+sees 6
+fills: 20 30 10 16, opened 4010
+doubled: 10 20 36 8, opened 123
+sees 10
+sees 20
+sees 36
+sees 8
+fills: 20 30 10 18, opened 145
+doubled: 10 18 34 8, opened 3050
+sees 10
+sees 18
+sees 34
+sees 8
+fills: 20 28 10 18, opened 3060
+doubled: 10 40 56 10, opened 56
+sees 10
+sees 40
+sees 56
+sees 10
+fills: 20 10 10 20, opened 66
+fruit 4347, asked 110
+fruit 116, asked 110
+fruit 117, asked 110
+holds 13040
+holds 347
+holds 350
+holds 19
+holds 27
+holds 9
+holds 17
+marked 51
+marked 8
+marked 6
+changed: 7 10 16 4, opened 4310
+mends: 6 10 16 4 4, opened 4510
+took 4
+changed: 7 10 18 4, opened 154
+mends: 6 10 18 4 4, opened 160
+took 4
+changed: 7 9 17 4, opened 4063
+mends: 6 9 17 4 4, opened 4065
+took 4
+changed: 7 10 20 4, opened 69
+mends: 6 10 20 4 4, opened 71
+took 4
+then 13041, asked 142
+then 8, asked 142
+then 350, asked 142
+then 9, asked 142
+marks 48

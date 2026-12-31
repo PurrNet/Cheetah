@@ -101,6 +101,7 @@ ${places.map(({ name }) => `\treset()\n\ttell("${name}", go_${name}())`).join("\
 
 const calls = {
     int: ["bump(@)", "n", "trace", "age", "self.shots"],
+    plain: ["n"],
     bool: ["fire(@)", "n > 1", "open"],
     text: ["text(@)", "s"],
     kind: ["which(@)"],
@@ -112,12 +113,13 @@ const calls = {
 };
 
 // What the calls change, and an object that no call gives
-const reads = { int: ["trace", "1"], bool: ["(trace != 1)"], text: ["(\"n%d\" % trace)"], float: ["(trace * 0.5)"], vector: ["Vector3(trace, n, 0)"], gate: ["near", "self.near", "(near if n == 0 else near.other)"], found: ["near"] };
+const reads = { int: ["trace", "1"], plain: ["self.trace", "list[n % 3]", "self.list[n % 3]", "near.age", "self.near.age", "near.marks[n % 3]", "cell.a"], bool: ["(trace != 1)"], text: ["(\"n%d\" % trace)"], float: ["(trace * 0.5)"], vector: ["Vector3(trace, n, 0)"], gate: ["near", "self.near", "(near if n == 0 else near.other)"], found: ["near"] };
 
 const nothing = { found: "found(@ * 2)" };
 
 const shows = {
     int: "r = #int",
+    plain: "r = #plain",
     bool: "b = #bool",
     text: "s = #text",
     kind: "kind = #kind",
@@ -139,7 +141,7 @@ const places = {
     ],
     bool: [
         "#bool and #bool", "#bool or #bool", "not #bool", "#int > #int", "#int == #int", "#bool if #bool else #bool", "#bool == #bool", "#int in list", "#int in [#int, #int]", "#int not in map", "#text in #text", "#found == null", "#found != null", "#found is It", "#gate == self", "is_instance_valid(#found)", "#gate.is_size(#int)",
-        "#text == #text", "#text.contains(#text)", "#text.begins_with(\"n\")", "#text.is_empty()", "#kind == Kind.TWO", "list.has(#int)", "map.has(#int)", "map.erase(#int)", "list.any(func(x: int) -> bool: return x == #int)", "list.all(func(x: int) -> bool: return x > #int)", "#gate.marks.has(#int)", "#vector == #vector", "#vector.is_equal_approx(#vector)", "is_equal_approx(#float, #float)", "bool(#int)", "[#int, #int] == [1, 2]", "#gate.marks.is_empty()",
+        "#text == #text", "#text.contains(#text)", "#text.begins_with(\"n\")", "#text.is_empty()", "(#text + #text).is_empty()", "(#text + str(#int)).contains(#text)", "(#text + #text).length() > #int", "#kind == Kind.TWO", "list.has(#int)", "map.has(#int)", "map.erase(#int)", "list.any(func(x: int) -> bool: return x == #int)", "list.all(func(x: int) -> bool: return x > #int)", "#gate.marks.has(#int)", "#vector == #vector", "#vector.is_equal_approx(#vector)", "is_equal_approx(#float, #float)", "bool(#int)", "[#int, #int] == [1, 2]", "#gate.marks.is_empty()",
     ],
     text: [
         "#text + #text", "#text + str(#int)", "str(#int)", "str(#int, #text)", "\"%d\" % #int", "\"%d-%s\" % [#int, #text]", "\"%03d\" % #int", "?\"{0} {1}\".format([#int, #int])", "#text.substr(#int % 2)", "#text.to_upper()", "#text.replace(\"n\", #text)", "?\",\".join([#text, #text])", "(#text if #bool else #text)", "#text.strip_edges()", "#text[#int % 2]", "?#text.lpad(#int)", "?#text.repeat(#int)", "?#text.left(#int)", "Kind.keys()[#int % 4]", "?String.num_int64(#int)", "?#text.pad_zeros(#int)",
@@ -158,9 +160,9 @@ const places = {
         "if #bool:\n\tr = 1\nelse:\n\tr = 2", "if #bool:\n\tpass", "if #bool:\n\tpass\nelse:\n\tr = #int", "if #bool:\n\tr = 1\nelif #bool:\n\tr = 2\nelse:\n\t#line", "if #bool: #line\nelse: #line", "if #found:\n\tr = 1\nelse:\n\tr = #int", "if not #found:\n\t#line",
         "while n < 4 and #bool:\n\tn += 1", "while #bool:\n\tr += 1\n\tn += 1\n\tif r > 1 or n > 20:\n\t\tbreak", "while n < 3:\n\tn += 1\n\t#line",
         "for i in #int % 5 + 1:\n\tr += i", "for i in range(#int % 5):\n\tr += i", "for i in range(#int % 5, #int % 4 + 5):\n\tr += i", "for i in range(#int % 5, #int % 4 + 5, #int):\n\tr += i", "for i in 2:\n\tr += #int", "for i in 3:\n\tif #bool:\n\t\tcontinue\n\t#line", "for x in #gate.marks:\n\tr += x", "for x in #gate.marks:\n\tpass", "for x in [#int, #int]:\n\tr = r * 2 + x", "for x in marks:\n\tr += x * #int", "for x in list.filter(func(x: int) -> bool: return x > #int):\n\tr += x", "for k in map:\n\tr += k * map[k] + #int", "for c in #text:\n\tr += c.length()", "for i in range(#int % 5):\n\tpass",
-        "match #int:\n\t1:\n\t\tr = #int\n\t_:\n\t\tr = #int", "match #int:\n\t_:\n\t\tpass", "match r:\n\t0 when #bool:\n\t\tr = 5\n\t_:\n\t\tr = 6", "match r:\n\t1 when #bool:\n\t\tr = 4\n\tvar q:\n\t\tr = q + #int", "match r:\n\tvar q when #bool:\n\t\tr = q + 1\n\t0:\n\t\tr = 2", "match #kind:\n\tKind.ONE, Kind.TWO:\n\t\t#line", "match #text:\n\t\"n1\":\n\t\tr = 1\n\t\"n2\":\n\t\tr = 2", "match [#int, #int]:\n\t[1, 2]:\n\t\t#line\n\t_:\n\t\tr = 4", "match n:\n\t0, 1:\n\t\t#line\n\t2:\n\t\tr = 3", "match #int:\n\tvar q:\n\t\tr = q",
-        "match n:\n\t0 when not #bool:\n\t\tr = 5\n\t0:\n\t\tr = #int\n\t_:\n\t\tr = 9", "match n:\n\tvar q when not #bool:\n\t\tr = q\n\tvar q:\n\t\tr = q * 10 + #int", "match n:\n\t_ when not #bool:\n\t\tr = 5\n\t_:\n\t\tr = #int", "match [n, #int]:\n\t[0, 1] when #bool:\n\t\tr = 5\n\t[0, 1]:\n\t\tr = 6\n\t_:\n\t\tr = 7", "match r:\n\t_:\n\t\tr = 5\n\t0 when #bool:\n\t\tr = 6",
-        "match #gate.age:\n\t2 when #gate.raise(#int) > 99:\n\t\tr = 5\n\t2:\n\t\tr = 6\n\tvar q:\n\t\tr = q", "match #gate.age:\n\tvar q when #gate.raise(#int) > 99:\n\t\tr = 5\n\tvar q:\n\t\tr = q * 10 + age", "var call_it := func() -> bool: return #bool\nmatch n:\n\t0 when not call_it.call():\n\t\tr = 5\n\t0:\n\t\tr = 6\n\t_:\n\t\tr = 7",
+        "match #int:\n\t1:\n\t\tr = #int\n\t_:\n\t\tr = #int", "match #int:\n\t_:\n\t\tpass", "match #plain:\n\t0 when #bool:\n\t\tr = 5\n\t_:\n\t\tr = 6", "match #plain:\n\t1 when #bool:\n\t\tr = 4\n\tvar q:\n\t\tr = q + #int", "match #plain:\n\tvar q when #bool:\n\t\tr = q + 1\n\t0:\n\t\tr = 2", "match #kind:\n\tKind.ONE, Kind.TWO:\n\t\t#line", "match #text:\n\t\"n1\":\n\t\tr = 1\n\t\"n2\":\n\t\tr = 2", "match [#int, #int]:\n\t[1, 2]:\n\t\t#line\n\t_:\n\t\tr = 4", "match #plain:\n\t0, 1:\n\t\t#line\n\t2:\n\t\tr = 3", "match #int:\n\tvar q:\n\t\tr = q",
+        "match #plain:\n\t0 when not #bool:\n\t\tr = 5\n\t0:\n\t\tr = #int\n\t_:\n\t\tr = 9", "match #plain:\n\tvar q when not #bool:\n\t\tr = q\n\tvar q:\n\t\tr = q * 10 + #int", "match #plain:\n\t_ when not #bool:\n\t\tr = 5\n\t_:\n\t\tr = #int", "match [#plain, #int]:\n\t[0, 1] when #bool:\n\t\tr = 5\n\t[0, 1]:\n\t\tr = 6\n\t_:\n\t\tr = 7", "match #plain:\n\t_:\n\t\tr = 5\n\t0 when #bool:\n\t\tr = 6",
+        "match #gate.age:\n\t2 when #gate.raise(#int) > 99:\n\t\tr = 5\n\t2:\n\t\tr = 6\n\tvar q:\n\t\tr = q", "var g := #gate\nmatch g.age:\n\t2 when g.raise(#int) > 99:\n\t\tr = 5\n\t2:\n\t\tr = 6\n\tvar q:\n\t\tr = q", "match #gate.age:\n\tvar q when #gate.raise(#int) > 99:\n\t\tr = 5\n\tvar q:\n\t\tr = q * 10 + age", "var call_it := func() -> bool: return #bool\nmatch #plain:\n\t0 when not call_it.call():\n\t\tr = 5\n\t0:\n\t\tr = 6\n\t_:\n\t\tr = 7",
         "return #int", "if #bool:\n\treturn #int\nreturn #int", "for i in 3:\n\tif #bool:\n\t\treturn #int",
         "list.append(#int)", "list.push_back(#int)", "list.push_front(#int)", "list.insert(#int % 3, #int)", "list.remove_at(#int % 3)", "list.erase(#int)", "list.append_array(#gate.marks)", "list.append_array([#int, #int])", "list.resize(#int)", "list.resize(3 + #int)", "list.fill(#int)", "list.sort_custom(func(x: int, y: int) -> bool: return x > y)", "list.reverse()", "#gate.marks.sort()", "#gate.marks.reverse()", "#gate.marks.clear()", "#gate.marks.pop_back()", "list.assign(#gate.marks)", "list.assign([#int])", "list.pop_front()", "list += [#int]", "list = #gate.marks.duplicate()", "list = #gate.marks.slice(#int % 3)", "list.erase(5 if #bool else 6)",
         "map.erase(#int)", "map.merge({#int: #int})", "map.merge({#int: #int}, #bool)", "map.clear()", "map.get_or_add(#int, #int)", "?map.set(#int, #int)", "map.assign({#int: #int})", "?map.sort()", "?list.set(#int % 3, #int)", "?#gate.set(\"age\", #int)", "?r = #gate.get(\"age\")",

@@ -31,6 +31,10 @@ void AGate::Tick()
 	Both(); // lost: refused
 	Both(); // lost: refused
 	Sell(); // lost: refused
+	Name.FindChar(TEXT('a'), Shots); // lost: refused
+	Marks.Find(3, Shots); // lost: refused
+	if (Open > 9 && Name.FindLastChar(TEXT('a'), Shots)) Open = 9; // lost: one_side:18, again:18
+	if (Open > 9 && (Marks.Find(3) > 1 || Name.Find(Name, ESearchCase::CaseSensitive) > 1)) Open = 9; // (which write in nothing)
 }
 
 void AGate::Sell()

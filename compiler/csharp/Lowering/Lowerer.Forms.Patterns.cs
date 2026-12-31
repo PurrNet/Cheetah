@@ -248,9 +248,14 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             foreach (var name in e.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
             {
-                if (name.Parent is MemberAccessExpressionSyntax member && member.Name == name)
-                    continue;
                 var symbol = model.GetSymbolInfo(name).Symbol;
+                if (name.Parent is MemberAccessExpressionSyntax member && member.Name == name)
+                {
+                    // (`this.hp`, `mate.hp`: whoever has the object may set it. A part of a value, and a list's count, are what they're of)
+                    if (symbol is IFieldSymbol { IsConst: false, IsReadOnly: false } or IPropertySymbol && model.GetTypeInfo(member.Expression).Type is { IsReferenceType: true } of && !IsCollection(of) && !IsText(of))
+                        return true;
+                    continue;
+                }
                 if (!(symbol is ILocalSymbol || symbol is IParameterSymbol { RefKind: RefKind.None } given && !IsIdentity(given.Type)))
                     return true;
                 // (a function written in the method may write it wherever it's called)
@@ -286,31 +291,27 @@ namespace PurrNet.Cheetah.CSharp
             bool prefab = IsPrefabValue(e, model), turns = doing != null && MayTurn(e, doing);
             if (IsPlainRead(e) && !turns)
                 return new PatternValue { Text = Expression(e), Type = type, Prefab = prefab };
-            // (an expression has no statement before it to keep a local in: an operator on plain reads is read again)
+            // (an expression has no statement of its own: an operator on plain reads is read again, and what else only
+            // reads is kept before the line)
             if (before == null && IsRepeatable(e) && !turns)
                 return new PatternValue { Text = Expression(e), Type = type, Prefab = prefab };
-            if (before == null && IsRepeatable(e))
+            if (before == null && DoesNothing(e) && CanGoAhead(e))
             {
-                if (!CanGoAhead(e))
-                {
-                    RefuseAt(e, id, $"`{e}` may change while this switch tests it. Write it as a `switch` statement.");
-                    return null;
-                }
                 string kept = FormLocal(e, "value");
                 if (aheadMade.Add(e))
-                    ahead.Add("var " + kept + " = " + Expression(e) + ";");
+                    ahead.Add(KeptIn(kept, e, Expression(e)));
                 return new PatternValue { Text = kept, Type = type, Prefab = prefab };
             }
             if (before == null)
             {
-                RefuseAt(e, id, $"Store `{e}` in a local before this switch: `var value = {e};`");
+                RefuseAt(e, id, IsRepeatable(e) ? $"`{e}` may change while this switch tests it. Write it as a `switch` statement." : $"Store `{e}` in a local before this switch: `var value = {e};`");
                 return null;
             }
             string name = FormLocal(at, "value");
             var reads = new List<string>();
             string text = WithAhead(e, reads, () => Expression(e));
             before.AddRange(reads);
-            before.Add("var " + name + " = " + text + ";");
+            before.Add(KeptIn(name, e, text));
             return new PatternValue { Text = name, Type = type, Prefab = prefab };
         }
 
@@ -325,7 +326,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var node in aheadIn.DescendantNodesAndSelf())
                 if (node.Contains(e) ? node is AnonymousFunctionExpressionSyntax : node is ExpressionSyntax && node.SpanStart < e.SpanStart && !DoesNothing(node))
                     return false;
-            return !e.DescendantNodesAndSelf().Any(n => n is ElementAccessExpressionSyntax || n is BinaryExpressionSyntax sum && (sum.IsKind(SyntaxKind.DivideExpression) || sum.IsKind(SyntaxKind.ModuloExpression)));
+            return !e.AncestorsAndSelf().TakeWhile(at => at != aheadIn).Any(IsBranch) || !e.DescendantNodesAndSelf().Any(n => n is ElementAccessExpressionSyntax || n is BinaryExpressionSyntax sum && (sum.IsKind(SyntaxKind.DivideExpression) || sum.IsKind(SyntaxKind.ModuloExpression)));
         }
 
         // ---- switch expressions ----

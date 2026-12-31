@@ -1,5 +1,5 @@
 # PurrRigidbody2D: 111 of 141 mapped, 30 refused with their reasons
-# Physics2D: 84 of 261 mapped, 177 refused with their reasons
+# Physics2D: 86 of 261 mapped, 175 refused with their reasons
 # RaycastHit2D: 12 of 14 mapped, 2 refused with their reasons
 # Collider2D: 43 of 82 mapped, 39 refused with their reasons
 # BoxCollider2D: 4 of 7 mapped, 3 refused with their reasons
@@ -386,8 +386,8 @@ Physics2D.maxAngularCorrection: refused: PCS0533: `Physics2D.maxAngularCorrectio
 Physics2D.maxAngularCorrection =: refused: PCS0533: `Physics2D.maxAngularCorrection` isn't supported in simulated physics. Remove this line.
 Physics2D.maxLinearCorrection: refused: PCS0533: `Physics2D.maxLinearCorrection` isn't supported in simulated physics. Remove this line.
 Physics2D.maxLinearCorrection =: refused: PCS0533: `Physics2D.maxLinearCorrection` isn't supported in simulated physics. Remove this line.
-Physics2D.maxRotationSpeed: refused: PCS0533: `Physics2D.maxRotationSpeed` isn't supported in simulated physics. Remove this line.
-Physics2D.maxRotationSpeed =: refused: PCS0533: `Physics2D.maxRotationSpeed` isn't supported in simulated physics. Remove this line.
+Physics2D.maxRotationSpeed: mapped
+Physics2D.maxRotationSpeed =: mapped
 Physics2D.maxSubStepCount: refused: PCS0533: `Physics2D.maxSubStepCount` isn't supported in simulated physics. Remove this line.
 Physics2D.maxSubStepCount =: refused: PCS0533: `Physics2D.maxSubStepCount` isn't supported in simulated physics. Remove this line.
 Physics2D.maxTranslationSpeed: refused: PCS0533: `Physics2D.maxTranslationSpeed` isn't supported in simulated physics. Remove this line.

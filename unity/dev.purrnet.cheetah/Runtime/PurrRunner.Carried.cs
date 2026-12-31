@@ -67,18 +67,17 @@ namespace PurrNet.Cheetah.Unity
             // the match's scene, as for a prefab's
             if (sceneRoots.ContainsValue(asset) && !SceneHere(a.path) || FirstSceneComing()) return null;
             var path = a.nodes[node];
-            var top = a.Top(node);
-            var inTop = top == node ? "" : path.Substring(a.nodes[top].Length + 1);
-            if (top != node)
+            // The nearest it is under in its file that left the scene too. What is above that may have stayed behind, and a
+            // plain GameObject with no view has nothing to look in
+            for (var up = a.Above(node); up > 0; up = a.Above(up))
             {
-                var row = RowOfNode(asset, top, true);
-                if (row >= 0)
-                {
-                    var over = ViewOf(row);
-                    if (over == null) return null; // It comes with that one
-                    var there = PurrUnityMap.Find(over.transform, inTop);
-                    if (there != null && !Another(there, path)) return there;
-                }
+                var row = ShownByNone(map, asset, up) ? -1 : RowOfNode(asset, up, true);
+                if (row < 0) continue;
+                var over = ViewOf(row);
+                if (over == null) return null; // It comes with that one
+                var there = PurrUnityMap.Find(over.transform, path.Substring(a.nodes[up].Length + 1));
+                if (there != null && !Another(there, path)) return there;
+                break;
             }
             // Its own copy, or the one of what it is under that has one
             var copied = node;
@@ -125,7 +124,7 @@ namespace PurrNet.Cheetah.Unity
                 }
                 if (here.Contains(i)) continue;
                 var gone = PurrUnityMap.Find(made, a.nodes[i].Substring(under.Length));
-                if (gone != null) gone.gameObject.SetActive(false);
+                if (gone != null) HideNode(a, i, gone.gameObject);
             }
         }
 

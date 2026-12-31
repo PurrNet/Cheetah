@@ -3,77 +3,21 @@
 # no issue is open of it, a line says what differs. "The page says so" is what docs/pages (physics.md, scripts.md, spawning.md,
 # collections.md, limits.md) tells players itself, and "Unreal's own" is what Unreal does that few would call right.
 
-# Transforms under a plain parent, an Actor of the level with no simulated code
-transforms/moved/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
-transforms/turned/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
-transforms/tilted/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
-transforms/scaled/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
-transforms/uneven/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
-transforms/mirrored/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
-transforms/tilted_uneven/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
-transforms/tilted_mirrored/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
-transforms/moved/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/moved/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/moved/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/moved/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/turned/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/turned/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/turned/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/turned/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/tilted/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/tilted/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/tilted/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/tilted/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/scaled/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/scaled/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/scaled/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/scaled/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/uneven/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/uneven/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/uneven/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/uneven/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/mirrored/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/mirrored/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/mirrored/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/mirrored/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/tilted_uneven/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/tilted_uneven/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/tilted_uneven/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/tilted_uneven/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/tilted_mirrored/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/tilted_mirrored/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/tilted_mirrored/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/tilted_mirrored/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
-transforms/scaled/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
-transforms/uneven/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
-transforms/mirrored/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
-transforms/tilted_uneven/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
-transforms/tilted_mirrored/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
-transforms/mirrored/local_turn: differs: AddActorLocalRotation goes the other way under a mirrored parent
-transforms/tilted_mirrored/local_turn: differs: AddActorLocalRotation goes the other way under a mirrored parent
+# Transforms under a plain parent that is flipped and uneven at once: Unreal reads the turn from the axes that bends
+transforms/uneven_mirrored/turned_reads: differs: another turn under a plain parent as large as -1, 2, 3
+transforms/uneven_mirrored/turned_relative_location: differs: another turn under a plain parent as large as -1, 2, 3
 
 # Transforms under a simulated parent
-transforms/on_simulated/scaled/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
-transforms/on_simulated/uneven/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
-transforms/on_simulated/mirrored/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
-transforms/on_simulated/tilted_uneven/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
-transforms/on_simulated/tilted_mirrored/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
+transforms/on_simulated/uneven/local_offset: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/tilted_uneven/local_offset: differs: another turn or size under a parent of an uneven or mirrored scale
 transforms/on_simulated/uneven/reads: differs: another turn or size under a parent of an uneven or mirrored scale
 transforms/on_simulated/uneven/location: differs: another turn or size under a parent of an uneven or mirrored scale
 transforms/on_simulated/uneven/relative_transform: differs: another turn or size under a parent of an uneven or mirrored scale
 transforms/on_simulated/uneven/world_turn: differs: another turn or size under a parent of an uneven or mirrored scale
-transforms/on_simulated/mirrored/reads: differs: another turn or size under a parent of an uneven or mirrored scale
-transforms/on_simulated/mirrored/location: differs: another turn or size under a parent of an uneven or mirrored scale
-transforms/on_simulated/mirrored/relative_transform: differs: another turn or size under a parent of an uneven or mirrored scale
-transforms/on_simulated/mirrored/world_turn: differs: another turn or size under a parent of an uneven or mirrored scale
 transforms/on_simulated/tilted_uneven/reads: differs: another turn or size under a parent of an uneven or mirrored scale
 transforms/on_simulated/tilted_uneven/location: differs: another turn or size under a parent of an uneven or mirrored scale
 transforms/on_simulated/tilted_uneven/relative_transform: differs: another turn or size under a parent of an uneven or mirrored scale
 transforms/on_simulated/tilted_uneven/world_turn: differs: another turn or size under a parent of an uneven or mirrored scale
-transforms/on_simulated/tilted_mirrored/reads: differs: another turn or size under a parent of an uneven or mirrored scale
-transforms/on_simulated/tilted_mirrored/location: differs: another turn or size under a parent of an uneven or mirrored scale
-transforms/on_simulated/tilted_mirrored/relative_transform: differs: another turn or size under a parent of an uneven or mirrored scale
-transforms/on_simulated/tilted_mirrored/world_turn: differs: another turn or size under a parent of an uneven or mirrored scale
 transforms/part/alone/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
 transforms/part/moved/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
 transforms/part/turned/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
@@ -83,23 +27,16 @@ transforms/part/uneven/relative_turn: differs: AddRelativeRotation turns by it, 
 transforms/part/mirrored/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
 transforms/part/tilted_uneven/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
 transforms/part/tilted_mirrored/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
-transforms/attach/keeps_world/mirrored: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
 transforms/attach/keeps_world/tilted_uneven: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
-transforms/attach/keeps_world/tilted_mirrored: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
 transforms/attach/keeps_relative/uneven: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
-transforms/attach/keeps_relative/mirrored: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
 transforms/attach/keeps_relative/tilted_uneven: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
-transforms/attach/keeps_relative/tilted_mirrored: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
 
 # Bodies
 bodies/falls/box_that_bounces: differs: Unreal's own: a box that falls flat bounces off an edge
 games/belt/carries: differs: Unreal's own: a box that falls flat bounces off an edge
 collisions/hits/a_floor: differs: Unreal's own: a box that falls flat bounces off an edge, and so lands once more in the match
 bodies/falls/slowed: differs: damping takes a little less speed away than Unreal's
-bodies/damped/by_0_5: differs: damping takes a little less speed away than Unreal's
 bodies/damped/by_5: differs: damping takes a little less speed away than Unreal's
-bodies/damped/by_100: differs: damping takes a little less speed away than Unreal's
-bodies/pushed/damp: differs: damping takes a little less speed away than Unreal's
 bodies/slides/half: differs: the page is silent of it: the friction of two is the root of their product, and not their average
 bodies/bounces/by_average: differs: the page says so: no Friction or Restitution Combine Mode
 bodies/slides/by_average: differs: the page says so: no Friction or Restitution Combine Mode
@@ -116,7 +53,7 @@ bodies/pushed/tumbles: differs: a long body spins round one axis as it was given
 bodies/pushed/impulse_at_a_long_one: differs: a long body spins round one axis as it was given, and does not wander from it as in Unreal
 bodies/pushed/acceleration: differs: the velocity read right after an impulse or a force that is a change of velocity has it already
 bodies/pushed/kick: differs: the velocity read right after an impulse or a force that is a change of velocity has it already
-bodies/pushed/fast_spin: differs: a body spins 2700 degrees a second at most, and 3600 in Unreal
+bodies/pushed/fast_spin: differs: at 3600 degrees a second a body turns 59.7 degrees a tick, and in Unreal 55.3, as its own steps come short of a fast turn
 bodies/pushed/freeze: differs: a body that stops simulating weighs nothing and is awake: in Unreal it keeps its 10 kg and isn't awake
 bodies/pushed/freeze_and_go: differs: a body that stops simulating weighs nothing and is awake: in Unreal it keeps its 10 kg and isn't awake
 bodies/pushed/sleep: differs: a body put to sleep in the air still says the speed it had
@@ -163,8 +100,6 @@ collisions/changed/actor_off_and_on: differs: the page says so: SetActorEnableCo
 collisions/changed/destroy: differs: the page says so: Other is null for one that's gone, and it's told a tick later
 collisions/zones/is_destroyed: differs: the page says so: Other is null for one that's gone, and it's told a tick later
 collisions/zones/starts_inside: differs: Unreal's own: it says nothing of what is in a trigger as the level begins
-collisions/zones/of_two_shapes: differs: a touch for each shape of the two, and one for each Actor in Unreal
-collisions/zones/a_hammer: differs: a touch for each shape of the two, and one for each Actor in Unreal
 collisions/zones/over_scenery: differs: hears scenery whose Generate Overlap Events is off
 collisions/hits/slides: differs: a sliding box catches on the seam of two floor tiles, and is thrown 16 cm up
 
@@ -196,11 +131,7 @@ traces/way/capsule: differs: at an edge ImpactNormal is the touch's, and Unreal 
 
 # Animation
 animation/spaces/idle_to_walk: differs: #337
-animation/spaces/walk_to_jog: differs: #337
-animation/spaces/three: differs: #337
-animation/spaces/of_two: differs: #337
 animation/spaces/smoothed: differs: #337
-animation/spaces/in_a_state: differs: #337
 animation/placed/uneven: differs: the sockets of a body unevenly scaled are up to 76 cm off
 animation/states/inertialized: differs: inertialized transitions are other than Unreal's, most as one begins in another
 animation/states/long_blends: differs: a transition that begins before the last one is over is mixed otherwise
@@ -209,9 +140,7 @@ animation/notifies/backwards: differs: a notify isn't told of an animation that 
 animation/notifies/several: differs: of an animation at ten times its speed, some notifies are left out
 
 # Blueprints
-blueprints/loops/index_once_over: refused: PUE0007
-blueprints/loops/element_once_over: refused: PUE0007
-blueprints/functions/returns_early: broken: #233
+blueprints/functions/returns_early: differs: #233
 blueprints/children/event_calls_parent: broken: a child's Simulated Tick can't call its parent's
 blueprints/children/event_of_its_own: differs: a child's Simulated Tick doesn't take its parent's place: both run
 

@@ -1,0 +1,4 @@
+namespace Box2D;
+
+// As much of the package as the game here names
+component Body { float2 position; float spin; }

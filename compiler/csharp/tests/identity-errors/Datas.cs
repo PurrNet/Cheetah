@@ -92,7 +92,7 @@ public struct Rack
 
 public class Datas : SimulatedIdentity
 {
-    public List<Crate> crates = new List<Crate>();
+    public List<Crate> crates = new List<Crate>(); Dictionary<string, Crate> tagged = new Dictionary<string, Crate>();
     public List<Crate> spare = new List<Crate>();
     public List<Pallet> pallets = new List<Pallet>();
     public List<Label> labels = new List<Label>();
@@ -273,7 +273,7 @@ public class Datas : SimulatedIdentity
     {
         // An element changed where it is
         Move(crates[0], crates[1]);
-        if (flag && crates[0].TryUnload()) // expect: PCS0536
+        if (flag && tagged["a"].TryUnload()) // expect: PCS0536
             count++;
         crates[Pick()].TryUnload(); // expect: PCS0536
         crates[0].label = "of " + Remade(); // expect: PCS0536

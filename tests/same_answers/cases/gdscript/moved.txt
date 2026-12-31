@@ -5320,3 +5320,89 @@ func run() -> void:
 	slots.append(slots[0])
 	slots.pop_front()
 	slots[2].count += 5
+
+### moved_by_a_moves_field
+class Piece:
+	var n := 0
+class Move:
+	var from := 1
+	var to := 5
+	var at := Vector2i(2, 3)
+var board: Dictionary[int, Piece] = {}
+var map: Dictionary[Vector2i, Piece] = {}
+var hand: Array[Piece] = []
+var next := Move.new()
+func do(m: Move) -> void:
+	var p := board[m.from]
+	p.n += 3
+	board.erase(m.from)
+	if p.n > 2:
+		p.n += 1
+	board[m.to] = p
+func go() -> void:
+	board[1] = Piece.new()
+	do(next)
+	board[7] = board[next.to]
+	board.erase(next.to)
+	print("moved_by_a_moves_field ", board[7].n, " ", board.keys())
+	var step := Vector2i(7, 1)
+	var q := board[step.x]
+	board.erase(step.x)
+	map[next.at] = q
+	var r := map[Vector2i(2, step.y + 2)]
+	map.erase(Vector2i(2, step.y + 2))
+	r.n += 1
+	hand.append(r)
+	print("moved_by_a_moves_field ", hand[0].n, " ", board.size(), map.size())
+
+### moved_by_a_field_set_since: refused PGD0125
+class Piece:
+	var n := 0
+class Move:
+	var from := 1
+var board: Dictionary[int, Piece] = {}
+var next := Move.new()
+func go() -> void:
+	board[1] = Piece.new()
+	board[2] = Piece.new()
+	var p := board[next.from]
+	next.from = 2
+	board.erase(next.from)
+	p.n += 1
+	print("moved_by_a_field_set_since ", p.n, " ", board[1].n)
+
+### moved_by_a_part_set_since: refused PGD0125
+class Piece:
+	var n := 0
+var board: Dictionary[int, Piece] = {}
+func go() -> void:
+	board[1] = Piece.new()
+	board[2] = Piece.new()
+	var at := Vector2i(1, 0)
+	var p := board[at.x]
+	at.x = 2
+	board.erase(at.x)
+	p.n += 1
+	print("moved_by_a_part_set_since ", p.n, " ", board[1].n)
+### moved_by_a_found_moves_field
+class Piece:
+	var n := 0
+class Move:
+	var from := 1
+	var to := 2
+var board: Dictionary[int, Piece] = {}
+var moves: Array[Move] = []
+func pick() -> Move:
+	var top: Move = null
+	for m in moves:
+		top = m
+	return top
+func go() -> void:
+	board[1] = Piece.new()
+	moves.append(Move.new())
+	var m := pick()
+	var p := board[m.from]
+	p.n = 1
+	board.erase(m.from)
+	board[m.to] = p
+	print("moved_by_a_found_moves_field ", board.keys())

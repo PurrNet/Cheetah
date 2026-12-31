@@ -162,7 +162,7 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var x in assigns.Where(x => x.Value != null && !(x.Target.Discard && Calm(x.Value))))
                 {
                     string kept = FormLocal(x.Target.At, (x.Target.Name.ValueText is string n && n.Length > 0 ? n : LastName(x.Target.Place) ?? "value") + "Next");
-                    before.Add("var " + kept + " = " + Expression(x.Value) + ";");
+                    before.Add(KeptIn(kept, x.Value, Expression(x.Value)));
                     x.Text = kept;
                     x.Value = null;
                 }
@@ -234,7 +234,7 @@ namespace PurrNet.Cheetah.CSharp
                 else
                 {
                     text = FormLocal(value, "values");
-                    before.Add("var " + text + " = " + Expression(value) + ";");
+                    before.Add(KeptIn(text, value, Expression(value)));
                 }
             }
             if (type is INamedTypeSymbol tuple && tuple.IsTupleType && tuple.TupleElements.Length == target.Parts.Count)

@@ -358,11 +358,17 @@ static func _library_inputs(inputs: Dictionary) -> void:
 			inputs[path] = FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
 
 
-static func _resource(inputs: Dictionary, reference: String) -> void:
+# The path of what a resource needs, as ResourceLoader.get_dependencies names it
+static func _path_of(reference: String) -> String:
 	var path := reference.get_slice("::", 0)
 	if path.begins_with("uid://"):
 		var uid := ResourceUID.text_to_id(path)
 		path = ResourceUID.get_id_path(uid) if ResourceUID.has_id(uid) else reference.get_slice("::", 2)
+	return path
+
+
+static func _resource(inputs: Dictionary, reference: String) -> void:
+	var path := _path_of(reference)
 	if path == "" or inputs.has(path) or path.get_extension() not in ["tscn", "scn", "tres", "res"]:
 		return
 	inputs[path] = FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
@@ -383,6 +389,11 @@ static func _baked_inputs(inputs: Dictionary) -> void:
 		for key in ["scenes", "levels"]:
 			for entry in data.get(key, []):
 				_resource(inputs, str(entry.get("path", "")))
+		if data.get("finds", false):   # A scene that came or went may be one that code loads by its path
+			var paths := []
+			_scene_files("res://", paths, SCENE_KINDS)
+			paths.sort()
+			inputs["the project's scenes"] = "\n".join(paths).sha256_text()
 
 
 func stale_input() -> String:
@@ -541,11 +552,14 @@ func publish_server(server: String, release := false, system := "") -> bool:
 
 ## Lowers every simulated script and the main scene into res://.godot/purr/src: the lowering, or null after saying
 ## what's wrong
-func lower_project() -> PurrLower:
+## `plain`: the classes whose code asks for a place under a plain node, as the first time found them (PurrLowerPlain)
+func lower_project(plain := {}) -> PurrLower:
 	var errors_before := _errors()
+	var said := diagnostics.size()
 	_navigation = PurrBuildNavigation.new()
 	var scripts := []
 	var lower := PurrLower.new()
+	lower.plain = plain
 	var all := []
 	_find_scripts("res://", scripts, lower.plain_scripts, all)
 	var read := {}
@@ -572,6 +586,7 @@ func lower_project() -> PurrLower:
 	# A scene simulated code changes to: its nodes as the main scene's
 	lower.main_scene = PurrLower.main_scene_path()
 	lower.level_reader = func(path: String): return _scene_nodes(path, simulated)
+	lower.scenes_finder = func(roots: Dictionary) -> Dictionary: return _found_scenes(roots, simulated)
 	var simulated_in := func(_root: Node) -> Dictionary: return simulated
 	lower.levels_finder = func() -> Array: return _level_scenes(simulated_in)
 	lower.pedals_finder = _scenes_have_pedals
@@ -585,6 +600,9 @@ func lower_project() -> PurrLower:
 			_debug_inputs[script.path] = script.text.sha256_text()
 	var refused := ScriptCheck.problems(scripts + lower.events_scripts, all)
 	lower.lower(scripts, scene, actions, title)
+	if plain.is_empty() and not lower.found.is_empty() and lower.errors.is_empty():
+		diagnostics.resize(said)
+		return lower_project(lower.found)
 	if not refused.is_empty():   # What Godot refuses is said in its words, and the project's other problems beside it
 		var others := lower.errors.filter(func(e: Dictionary) -> bool:
 			return e.code != "PGD0138" and not refused.any(func(r: Dictionary) -> bool: return r.file == e.file and r.line == e.line))
@@ -644,6 +662,13 @@ func lower_project() -> PurrLower:
 		"data": shared.shown_with(lower.data.shown(lower.nobody)), "screen": lower.screen_sampler(), "actions": lower.actions_read(), "pixels": PurrLower.pixels(lower.flat_places)}
 	if lower.tiles.used:
 		shown.merge({"tiles": lower.tiles.tiles, "tilemaps": lower.tiles.maps})
+	if lower.menu:
+		shown.menu = true
+	for its: Dictionary in lower.scenes:
+		if its.get("found", false):
+			its.scripts = _scripts_in(load(its.path))
+	if lower.finds_scenes():
+		shown.finds = true
 	shown.removed = removed_in(lower.text, shown)
 	_write(OUT.path_join("godot.json"), JSON.stringify(shown, "  "))
 	return lower
@@ -698,6 +723,7 @@ static func _input_actions() -> Dictionary:
 
 static func _project_settings(lower: PurrLower) -> void:
 	lower.gravity = gravity_3d()
+	lower.top_spin = top_spin_3d()
 	lower.gravity_2d = (ProjectSettings.get_setting("physics/2d/default_gravity_vector", Vector2.DOWN) as Vector2) * \
 		float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0))
 	lower.host_migration = ProjectSettings.get_setting(PurrBuild.HOST_MIGRATION, false)
@@ -1545,6 +1571,78 @@ func _stray_component(root: Node, node: Node) -> void:
 			str(root.get_path_to(node)), cls if cls != "" else node.get_script().resource_path.get_file(), where], "notes": []})
 
 
+const SCENE_KINDS := ["tscn", "scn"]
+var _found := {}   # {path: what _scene_root says} of the scenes _found_scenes looked at, {} for one the match can't have
+
+
+## The project's scenes whose root has one of the scripts `roots`, each as `_scene_root` says it: those that code may load by a
+## path worked out as the game runs. Only scenes that name such a script, or another scene that does, are loaded for it. What is
+## wrong with one is a warning, as nothing may make it yet, and it's left out
+func _found_scenes(roots: Dictionary, simulated: Dictionary) -> Dictionary:
+	var out := {}
+	for path: String in scenes_rooted(roots):
+		if not _found.has(path):
+			var said := diagnostics.size()
+			_found[path] = _scene_root(path, simulated)
+			for problem: Dictionary in diagnostics.slice(said):
+				if problem.severity == "error":
+					problem.severity = "warning"
+					problem.message = "`load` can't give this scene to simulated code until this is mended: " + problem.message
+					_found[path] = {}
+		if not _found[path].is_empty():
+			out[path] = _found[path].duplicate(true)
+	return out
+
+
+## The paths of the project's scenes whose root has one of the scripts `roots`, `{path: true}`, in one order on every machine
+static func scenes_rooted(roots: Dictionary) -> Array:
+	var paths := []
+	_scene_files("res://", paths, SCENE_KINDS)
+	paths.sort()
+	var naming := {}
+	return paths.filter(func(path: String) -> bool:
+		if not _names_script(path, roots, naming):
+			return false
+		var packed := load(path) as PackedScene
+		return packed != null and roots.has(_root_script(packed)))
+
+
+# Whether the scene at `path` names one of `scripts`, or a scene that does. `known`: the answers so far
+static func _names_script(path: String, scripts: Dictionary, known: Dictionary) -> bool:
+	if not known.has(path):
+		known[path] = false
+		for reference in ResourceLoader.get_dependencies(path):
+			var on := _path_of(reference)
+			if scripts.has(on) or on.get_extension() in SCENE_KINDS and _names_script(on, scripts, known):
+				known[path] = true
+				break
+	return known[path]
+
+
+# The path of the script at a scene's root, its own or that of the scene it's made from; "" for none
+static func _root_script(packed: PackedScene) -> String:
+	while packed != null:
+		var state := packed.get_state()
+		for i in state.get_node_property_count(0) if state.get_node_count() > 0 else 0:
+			if state.get_node_property_name(0, i) == &"script":
+				var script := state.get_node_property_value(0, i) as Script
+				return script.resource_path if script != null else ""
+		packed = state.get_node_instance(0) if state.get_node_count() > 0 else null
+	return ""
+
+
+# The scripts of a scene's nodes, which the runner reads before it loads the scene
+static func _scripts_in(packed: PackedScene) -> Array:
+	var out := {}
+	var state := packed.get_state()
+	for n in state.get_node_count():
+		for i in state.get_node_property_count(n):
+			var held: Variant = state.get_node_property_value(n, i)
+			if held is Script and held.resource_path != "" and not held.resource_path.contains("::"):
+				out[held.resource_path] = true
+	return out.keys()
+
+
 # A scene code instantiates: its root, described as a node of the main scene is
 func _scene_root(path: String, simulated: Dictionary) -> Dictionary:
 	var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
@@ -1594,10 +1692,12 @@ static func from_root(root: Node, nodes: Array) -> void:
 		if at.get("flat", false):
 			if root is Node2D:
 				PurrBuild2D.put_from(PurrBuild2D.from_root(root as Node2D), at)
+				PurrLowerPlain.put_from(PurrBuild2D.from_root(root as Node2D), n)
 		elif root is Node3D:
 			var turned := (root as Node3D).transform.basis.get_rotation_quaternion()
 			at.position = turned.inverse() * ((at.position as Vector3) - (root as Node3D).position)
 			at.rotation = turned.inverse() * (at.rotation as Quaternion)
+			PurrLowerPlain.put_from(Transform3D(Basis(turned), (root as Node3D).position).affine_inverse(), n)
 
 
 # A hand-written scene can store a NodePath but omit the node_paths entry Godot needs to resolve it.
@@ -1744,6 +1844,8 @@ static func _describe(root: Node, node: Node, simulated: Dictionary, pointed: Di
 		d["above"] = above_in_match(root, node, simulated, pointed)
 	if carrier == "":
 		d["apart"] = PurrLowerCarried.broken(root, node, parent)
+	if body.is_empty():
+		d["plain"] = PurrLowerPlain.describe(root, node, func(n: Node3D) -> Transform3D: return _world_of(root, n))
 	if not comps.is_empty():
 		d["components"] = comps
 	if spawner:
@@ -1846,10 +1948,9 @@ static func _joint(root: Node, j: Joint3D) -> Dictionary:
 		"position": t.origin, "rotation": t.basis.get_rotation_quaternion(), "collide": not j.exclude_nodes_from_collision}
 	# A joint of one body, whichever slot it's in: GodotPhysics takes it for A, Jolt for B
 	if (d.a == "") != (d.b == ""):
-		var jolt := str(ProjectSettings.get_setting("physics/3d/physics_engine", "")).containsn("jolt")
 		var body: String = d.a + d.b
-		d.a = "" if jolt else body
-		d.b = body if jolt else ""
+		d.a = "" if is_jolt() else body
+		d.b = body if is_jolt() else ""
 	if j is PinJoint3D:
 		d.kind = "Pin"
 	elif j is HingeJoint3D:
@@ -1971,6 +2072,16 @@ static func gravity_3d() -> Vector3:
 		float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 
 
+static func is_jolt() -> bool:
+	return str(ProjectSettings.get_setting("physics/3d/physics_engine", "")).containsn("jolt")
+
+
+## How fast the project lets a 3D body spin, in radians a second (Project Settings > Physics > Jolt Physics 3D > Limits), or
+## -1 with GodotPhysics, which has no limit
+static func top_spin_3d() -> float:
+	return maxf(float(ProjectSettings.get_setting("physics/jolt_physics_3d/limits/max_angular_velocity", deg_to_rad(2700.0))), 0.0) if is_jolt() else -1.0
+
+
 ## A RigidBody2D's or RigidBody3D's damping, linear and angular, as Godot's: the project's default and the body's
 ## together (Combine, the first mode), or the body's alone (Replace). `kind` is "2d" or "3d"; `angular` is Godot's own
 ## first angular default for it.
@@ -2038,7 +2149,7 @@ static func _body(node: Node) -> Dictionary:
 	elif node is StaticBody3D:
 		b = {"type": "Static"}
 	elif node is Area3D:
-		b = {"type": "Area"}
+		b = {"type": "Area", "deaf": not (node as Area3D).monitoring}
 	else:
 		return PurrBuildFloors.body(node)
 	var co := node as CollisionObject3D

@@ -119,6 +119,8 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (method.Name == "Reparent" || adds == "AddChild")
             {
+                if (plainParents != null)
+                    f.World = Access.Write; // (GodotLeft)
                 if (self)
                     f.Entity = true;
                 else if (LetsGo(call, f.Model, out var let) && KeepsAngles(f, let))
@@ -217,7 +219,27 @@ namespace PurrNet.Cheetah.CSharp
                         return RefuseAt(parent, "PGC0003", $"`{parent}` isn't a simulated node. Reparent under one, like a field of its class, `GetParent()` or `this`, or pass `null`.");
                     GodotLocalPlaceLost(call, receiver, parent, keep);
                     string stays = keep == null || Strip(keep).IsKind(SyntaxKind.TrueLiteralExpression) ? "" : ", " + Expression(keep);
-                    return GodotHierarchyEntity(call, receiver, true) + ".SetParent(" + GodotParentEntity(parent) + stays + ")";
+                    string to = GodotParentEntity(parent), its = GodotHierarchyEntity(call, receiver, true);
+                    if (stays != "")
+                        NoteGodotLocal(receiverType);
+                    if (plainParents != null)
+                    {
+                        string once(ExpressionSyntax of, string text, string kind, string wanted)
+                        {
+                            if (of == null || !GodotDoes(of))
+                                return text;
+                            string kept = FormLocal(of, wanted);
+                            ahead.Add(kind + " " + kept + " = " + text + ";");
+                            return kept;
+                        }
+                        if (receiver != null && !self)
+                            its = once(receiver, its, "var", "moved");
+                        to = once(parent, to, "Entity", "parent");
+                        if (stays != "")
+                            stays = ", " + once(keep, stays.Substring(2), "bool", "keeps");
+                        GodotLeft(call, its, to, stays == "" ? "true" : stays.Substring(2));
+                    }
+                    return its + ".SetParent(" + to + stays + ")";
                 }
                 case "AddChild":
                 {
@@ -232,18 +254,18 @@ namespace PurrNet.Cheetah.CSharp
                     if (IsGodotBodyNode(receiverType))
                         return GodotBodyMoved(call, call.ToString(), $"puts `{node}` under a body", receiverType);
                     // C# works out what it's called on first, then the node, then any other argument. SetParent is on the node, so
-                    // each is kept on a line before where one may change what another reads
+                    // each is kept on a line before where one may change what another reads, or where it's named twice (GodotLeft)
                     string under = GodotHierarchyEntity(call, receiver, false);
                     bool own = SelfEntity(node, code), steady = own || IsGodotSteadyName(node);
                     var more = call.ArgumentList.Arguments.Select(one => one.Expression).Where(one => one != node && GodotDoes(one)).ToList();
-                    if (!self && !IsGodotSteadyName(receiver) && (GodotDoes(node) || more.Count > 0 || GodotDoes(receiver) && !steady))
+                    if (!self && !IsGodotSteadyName(receiver) && (GodotDoes(node) || more.Count > 0 || GodotDoes(receiver) && (!steady || plainParents != null)))
                     {
                         string kept = FormLocal(receiver, "parent");
                         ahead.Add("Entity " + kept + " = " + under + ";");
                         under = kept;
                     }
                     string moved = own ? GodotHierarchyEntity(node, null, true) : EntityText(node);
-                    if (!steady && more.Count > 0)
+                    if (!steady && (more.Count > 0 || plainParents != null && GodotDoes(node)))
                     {
                         string kept = FormLocal(node, "child");
                         ahead.Add("var " + kept + " = " + moved + ";");
@@ -251,6 +273,9 @@ namespace PurrNet.Cheetah.CSharp
                     }
                     foreach (var one in more)
                         ahead.Add("_ = " + Expression(one) + ";");
+                    NoteGodotLocal(nodeType);
+                    if (plainParents != null)
+                        GodotLeft(call, moved, under, "false");
                     return moved + ".SetParent(" + under + ", false)";
                 }
             }

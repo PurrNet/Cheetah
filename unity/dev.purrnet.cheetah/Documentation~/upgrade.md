@@ -67,12 +67,27 @@ Players now hear each other's inputs a little before the tick they're for. A cha
 answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where that would be unfair, such as in a game
 decided by what two players do in the same tick.
 
+**In a game with [`shards`](settings.md)**, `[Local]` methods and `PurrEvents.Subscribe` now hear every event sent to the
+match, from any region, where only the players near that region heard it before. If one should stay with the players nearby,
+send it to an object there instead, or check the distance in the handler. What reaches whom, and what it costs, is in
+[Events](events.md#in-a-world-split-between-servers).
+
+**An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
+
 **Linear and Angular Damping** now slow a body as much as in Unity, where they slowed it less before. If you raised them to
 make up for that, lower them again.
+
+**A body spins as fast as your project lets it**, as in Unity: in 3D the **Default Max Angular Speed** (Project Settings >
+Physics), in 2D the **Max Rotation Speed** (Project Settings > Physics 2D). Before, each could turn 45 degrees a tick, whatever
+those said. Many an older project has 7 radians a second there, about one turn, so its fast bodies now spin slower. Raise it for
+all of them, or for one with `rb.maxAngularVelocity = 50;` in simulated code. Where the project's limit is high, as a new
+one's is, a body may now turn up to 90 degrees a tick.
 
 **A kinematic body moved with `MovePosition` or `MoveRotation`** now says how fast it goes (`linearVelocity`,
 `angularVelocity`), as in Unity. Set `isKinematic = false` and it flies on at that speed, where it stopped before. To let it
 go at rest, set both to zero there too.
+
+**Root motion of an object under a scaled one** now goes as far as in Unity. A body's left out the scale of what is above it.
 
 **A 2D collider of several shapes** (a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a
 tilemap's, a composite) now sends one Enter and one Exit, and one Stay a step, as in Unity, where each of its shapes sent its

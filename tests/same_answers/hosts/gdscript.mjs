@@ -113,6 +113,8 @@ export default function gdscript(options) {
         writeFileSync(given, JSON.stringify(list.map(({ name, source }) => ({ name, source: source.replace(/\bIt\b/g, name) }))));
         const run = await godot(seconds, "--script", "res://gdscript.gd", "--", what, given, made);
         if (run.over) return run;
+        // (a list that is emptied while Godot goes through it stops Godot itself, and with it the programs beside)
+        if (what === "run" && run.status !== 0 && run.said.includes("Program crashed")) return { error: "Godot crashes" };
         const said = right(run);
         if (!existsSync(made)) throw Error(`gdscript.gd wrote nothing:\n${said}`);
         // Godot writes a control character of a text as it is, which JSON doesn't have
@@ -174,11 +176,12 @@ export default function gdscript(options) {
         }
     }
 
-    // Run together. Where one takes all there is, each half by itself, down to the one
+    // Run together. Where one takes all there is or Godot crashes, each half by itself, down to the one
     async function host(list) {
         const answers = await ask("run", list);
-        if (!answers.over) return new Map(Object.entries(answers));
-        if (list.length === 1) return new Map([[list[0].name, { over: answers.over }]]);
+        const { over, error } = answers;
+        if (typeof (over ?? error) !== "string") return new Map(Object.entries(answers));
+        if (list.length === 1) return new Map([[list[0].name, over ? { over } : { error }]]);
         const half = list.length >> 1;
         return new Map([...await host(list.slice(0, half)), ...await host(list.slice(half))]);
     }

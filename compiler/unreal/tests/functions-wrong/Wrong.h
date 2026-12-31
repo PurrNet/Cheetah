@@ -27,11 +27,6 @@ struct FPart
 	UPROPERTY() int32 Count = 0;
 	UPROPERTY() TArray<int32> All;
 
-	int32& First()
-	{
-		Count++;
-		return All[0];
-	}
 	void Add(int32 More) { Count += More; }
 	int32 Missing() const;
 };

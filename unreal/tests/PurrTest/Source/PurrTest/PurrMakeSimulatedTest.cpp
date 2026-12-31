@@ -98,6 +98,8 @@ bool FPurrMakeSimulatedTest::RunTest(const FString&)
 	Sphere->SetCollisionProfileName(TEXT("PhysicsActor"));
 	Sphere->BodyInstance.bSimulatePhysics = true;
 	Sphere->BodyInstance.AngularDamping = 3;
+	Sphere->BodyInstance.bOverrideMaxAngularVelocity = true;
+	Sphere->BodyInstance.MaxAngularVelocity = 90;
 	Ball->SimpleConstructionScript->AddNode(Round);
 	FKismetEditorUtilities::CompileBlueprint(Ball);
 	AActor* Rolls = Level->SpawnActor<AActor>(Ball->GeneratedClass, FVector(0, 500, 100), FRotator::ZeroRotator);
@@ -136,6 +138,8 @@ bool FPurrMakeSimulatedTest::RunTest(const FString&)
 	TestTrue(TEXT("what a constraint ties to one came with it"), BodyOf(Level, TEXT("Other")) != nullptr);
 	TestTrue(TEXT("and the constraint holds both"), Hinge->GetConstraintComp()->ConstraintActor1 == Named(Level, TEXT("Heavy")) && Hinge->GetConstraintComp()->ConstraintActor2 == Named(Level, TEXT("Other")));
 	TestTrue(TEXT("a Blueprint's is made in the Blueprint, for each of it"), BodyOf(Level, TEXT("Rolls")) && BodyOf(Level, TEXT("Rolls Too")) && BodyOf(Level, TEXT("Rolls Too"))->AngularDamping == 3);
+	TestTrue(TEXT("which spins no faster than it did, and one with no limit of its own as fast as the project says"), BodyOf(Level, TEXT("Rolls Too")) && BodyOf(Level, TEXT("Rolls Too"))->bOverrideMaxAngularVelocity
+		&& BodyOf(Level, TEXT("Rolls Too"))->MaxAngularVelocity == 90 && !First->bOverrideMaxAngularVelocity);
 	TestTrue(TEXT("a simulated Actor's where it stands, its weight as low"), BodyOf(Level, TEXT("Counts")) && Named(Level, TEXT("Counts"))->GetClass() == ACounter::StaticClass()
 		&& BodyOf(Level, TEXT("Counts"))->CenterOfMassOffset.Equals(FVector(0, 0, -20)));
 	for (const TCHAR* Name : { TEXT("One"), TEXT("Two"), TEXT("Heavy"), TEXT("Other"), TEXT("Rolls"), TEXT("Rolls Too"), TEXT("Counts") })
@@ -144,7 +148,7 @@ bool FPurrMakeSimulatedTest::RunTest(const FString&)
 	}
 	TestTrue(TEXT("one that wasn't asked for is as it was"), Falls(Level, TEXT("Alone")) && Named(Level, TEXT("Alone"))->IsA<AStaticMeshActor>());
 	const FString Purr = FPurrBuild::LevelText(Level, { TEXT("physics") }).Purr;
-	TestTrue(FString::Printf(TEXT("the match has their bodies: %s"), *Purr.Left(3000)), Purr.Contains(TEXT("mass = 40")) && Purr.Contains(TEXT("mass = 90")) && Purr.Contains(TEXT("mass = 7")));
+	TestTrue(FString::Printf(TEXT("the match has their bodies: %s"), *Purr.Left(3000)), Purr.Contains(TEXT("mass = 40")) && Purr.Contains(TEXT("mass = 90")) && Purr.Contains(TEXT("mass = 7")) && Purr.Contains(TEXT("maxAngularVelocity = 1.570796")));
 
 	TestTrue(TEXT("one Undo"), GEditor->UndoTransaction());
 	TestTrue(TEXT("brings back Unreal's own"), Named(Level, TEXT("One")) && Named(Level, TEXT("One"))->IsA<AStaticMeshActor>() && Falls(Level, TEXT("One")) && Falls(Level, TEXT("Counts")) && !BodyOf(Level, TEXT("Counts")));

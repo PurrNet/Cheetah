@@ -20,7 +20,7 @@ public partial class BadScenes : SimulatedIdentity
     [Simulate]
     void Which()
     {
-        AddChild(GD.Load<PackedScene>("res://level_" + Level + ".tscn").Instantiate<BadScenes>()); // expect: PGC0003
+        GetTree().ChangeSceneToPacked(GD.Load<PackedScene>("res://level_" + Level + ".tscn")); // expect: PGC0009
         AddChild(GD.Load<PackedScene>("uid://c5r1kq").Instantiate<BadScenes>()); // expect: PGC0003
         AddChild(Shared.Instantiate<BadScenes>()); // expect: PGC0003
         AddChild(Several[0].Instantiate<BadScenes>()); // expect: PGC0003

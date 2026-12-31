@@ -130,7 +130,8 @@ static func names() -> Dictionary:
 
 ## Whether the call `e` is of a member on the list
 static func has(ctx: PurrLowerCtx, e: Dictionary) -> bool:
-	return names().has(full_name(ctx, e))
+	var named := full_name(ctx, e)
+	return names().has(named) and not (named.ends_with(".test_move") and e.args.size() > 2)   # (which writes what it met in the third)
 
 
 ## The full name of what `e` calls, "" for a function of the game's or one nothing is known of

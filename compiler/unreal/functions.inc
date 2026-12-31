@@ -55,9 +55,13 @@ static value looked_at(lowering *l, const expr *e, const type *to)
     const bool said = l->said, gone = l->lost;
     const int made_before = l->made;
     const since had = put_so_far(l);
-    const int puts = l->puts, effects = l->effects;
+    const int puts = l->puts, effects = l->effects, linked = l->linked.count, waited = l->waited;
     l->said = false;
+    l->looks++;
     const value v = to ? lower_for(l, e, to) : lower_expr(l, e);
+    l->looks--;
+    l->linked.count = linked;
+    l->waited = waited;
     l->puts = puts;
     l->effects = effects;
     l->said = said;
@@ -201,6 +205,50 @@ static bool takes_all(lowering *l, const expr *call, const method *m, const char
     return false;
 }
 
+static stmt *stmt_again(const stmt *s, bool others);
+
+// Another of `e`, for a function's code that is written where it's called. `others`: its `this` is the Actor it's called on, which
+// may be any, and goes by its name there
+static expr *expr_again(const expr *e, const bool others)
+{
+    if (!e) return NULL;
+    expr *const is = NEW(expr);
+    *is = *e;
+    if (others && e->kind == E_THIS) {
+        is->kind = E_NAME;
+        is->name = this_name;
+        return is;
+    }
+    is->a = expr_again(e->a, others);
+    is->b = expr_again(e->b, others);
+    is->c = expr_again(e->c, others);
+    is->args.items = arena_alloc(sizeof(expr *) * (size_t)(is->args.cap = e->args.count + 1));
+    for (int i = 0; i < e->args.count; i++) is->args.items[i] = expr_again(e->args.items[i], others);
+    if (e->code) {
+        is->code = NEW(method);
+        *is->code = *e->code;
+        is->code->body = stmt_again(e->code->body, others);
+    }
+    return is;
+}
+
+// ...of a statement, which each writing of has one of its own of, as it's held to account by itself (lower_lambda): what the
+// function's caller goes on with may call the function again
+static stmt *stmt_again(const stmt *s, const bool others)
+{
+    if (!s) return NULL;
+    stmt *const is = NEW(stmt);
+    *is = *s;
+    is->e = expr_again(s->e, others);
+    is->step = expr_again(s->step, others);
+    is->init = stmt_again(s->init, others);
+    is->body = stmt_again(s->body, others);
+    is->other = stmt_again(s->other, others);
+    is->list.items = arena_alloc(sizeof(stmt *) * (size_t)(is->list.cap = s->list.count + 1));
+    for (int i = 0; i < s->list.count; i++) is->list.items[i] = stmt_again(s->list.items[i], others);
+    return is;
+}
+
 // The one line of a function that gives a T&, whose value is what it names. NULL for any other
 static const expr *names_a_place(lowering *l, method *m)
 {
@@ -275,7 +323,7 @@ static value read_there(lowering *l, const loc at, const method *m, const value 
     l->written = m->root ? m->root->owner : NULL;
     l->line = NULL;
     l->sets = 0;
-    value v = lower_expr(l, gives);
+    value v = lower_expr(l, self && self->type->kind == K_OBJECT ? expr_again(gives, true) : gives);
     if (m->returns->kind != K_BAD && m->returns->kind != K_AUTO && !same(v.type, m->returns)) v = widened(l, v, m->returns, at);
     l->inlined--;
     l->within = within;
@@ -308,7 +356,7 @@ static bool given_values(lowering *l, const expr *call, const method *m, values 
 static bool read_method(lowering *l, const expr *call, method *m, const value *on, value *gives)
 {
     const expr *there = names_a_place(l, m);
-    if (!there) return false;
+    if (!there || (on && on->type->kind == K_OBJECT && base_asked(l, m->owner, there))) return false;
     settle_params(m);
     values given = {0};
     exprs from = {0};
@@ -460,6 +508,9 @@ static value called(lowering *l, const expr *call, const methods *all, const val
         SAY(l, call->at, "PUE0002: %s is called on a " STR_FMT, said_function(m), STR_ARG(m->owner->name));
         return lost(l);
     }
+    if (hand_over(l, call, m, m->is_static ? NULL : self)) return made("", &t_void);
+    const expr *const on = self && !self->place && !self->local && sets_self(m) && call->a && call->a->kind == E_MEMBER ? call->a->a : NULL;
+    if (on && (!l->looks || l->asking) && (gave_in(l, on) || copied_in(l, on)) && !can_change(l, on, *self)) return lost(l); // Row(1).Grow(3), where that names one of Rows
     values given = {0};
     exprs from = {0};
     if (!given_values(l, call, m, &given, &from)) return lost(l);

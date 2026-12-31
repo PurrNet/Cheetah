@@ -37,6 +37,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(args[1]))
 	await process_frame   # (until then nothing is in the tree, so nothing has a global place)
+	set_meta(&"_purr_looked", true)   # (this project has no plugin on purpose, which the first simulated node in the tree would say)
 	OS.add_logger(heard)
 	var out: Dictionary = await _run(list) if args[0] == "run" else _lower(list)
 	OS.remove_logger(heard)

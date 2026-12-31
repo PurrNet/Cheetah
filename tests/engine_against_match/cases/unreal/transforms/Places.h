@@ -69,6 +69,37 @@ public:
 	}
 };
 
+// Goes to and fro on what it's attached to, turning back once it's where it was to go, to the last digit
+UCLASS()
+class AShuttle : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	AShuttle() { SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root"))); }
+
+	UPROPERTY() FVector Home = FVector(0, 0, 0);
+	UPROPERTY() FVector Goal = FVector(0, 0, 0);
+	UPROPERTY() FVector OnAt = FVector(0, 0, 0);
+	UPROPERTY() int32 Turns = 0;
+	UPROPERTY() int32 Sized = 0;
+
+	SIMULATE() void Go()
+	{
+		if (Goal == FVector(0, 0, 0))
+		{
+			Home = GetRootComponent()->GetRelativeLocation();
+			Goal = Home + FVector(3.3f, 7.7f, 1.1f);
+			SetActorRelativeScale3D(FVector(1.1f, 0.7f, 1.3f));
+		}
+		SetActorRelativeLocation(FMath::VInterpConstantTo(GetRootComponent()->GetRelativeLocation(), Goal, Match::DeltaTime(), 30));
+		OnAt = GetRootComponent()->GetRelativeLocation();
+		if (GetRootComponent()->GetRelativeScale3D() == FVector(1.1f, 0.7f, 1.3f)) Sized++;
+		if (OnAt != Goal) return;
+		Turns++;
+		Goal = Goal == Home ? Home + FVector(3.3f, 7.7f, 1.1f) : Home;
+	}
+};
+
 // Goes round, up and wider: what's on it is carried
 UCLASS()
 class ACarrier : public ASimulatedActor

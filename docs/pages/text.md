@@ -231,7 +231,8 @@ writes `5e-8`. `trim` takes off spaces, tabs and line ends, and leaves the rarer
 no-break space, `\u00a0`).
 
 What a `string` can do in the match: `length`, `includes`, `startsWith`, `endsWith`, `indexOf`, `slice`, `charAt`,
-`replaceAll`, `trim`, `+`, and `<`, `<=`, `>`, `>=` (ordinal, by each character's number in Unicode). Another method
+`text[i]`, `for (const c of text)`, `replaceAll`, `trim`, `+`, and `<`, `<=`, `>`, `>=` (ordinal, by each character's
+number in Unicode). `names.join(", ")` makes one text of a list's texts, numbers or booleans. Another method
 (`toUpperCase`, `split`, `padStart`) is refused (`PTS0002`): call it in a `@view`.
 :::
 
@@ -261,7 +262,7 @@ emoji is one, where Unreal counts two.
 
 An `FName` is a name to compare: `UPROPERTY() FName Clan = TEXT("Wild");`, `Clan == TEXT("wild")`, `Clan.ToString()`, `FName(*Text)`,
 `IsNone()`, a `TMap`'s key, a command's argument. The match compares its text, so a field that holds one of a few choices is
-better an enum.
+better an enum. One read back from a map's keys or a set is in small letters: `Wild` comes back as `wild`.
 :::
 
 ## What is refused, and what to write

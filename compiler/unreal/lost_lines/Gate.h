@@ -18,6 +18,12 @@ public:
 	UPROPERTY()
 	float Speed = 0;
 
+	UPROPERTY()
+	FString Name;
+
+	UPROPERTY()
+	TArray<int32> Marks;
+
 	SIMULATE() void Tick();
 
 	void Fire(int32 By);

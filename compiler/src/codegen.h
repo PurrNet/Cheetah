@@ -134,3 +134,6 @@ typedef struct codegen_options {
 
 // Writes <out_dir>/<name>.h and <out_dir>/<name>.c (and <name>_plumbing.c). Returns false on I/O errors.
 bool codegen(program *prog, const codegen_options *opts);
+// Whether a sharded game's shards tell each other what's sent to the match of an event for the local handlers of every
+// machine (shard_codegen.inc)
+bool shard_heard_by_all(const program *prog, const decl *event);

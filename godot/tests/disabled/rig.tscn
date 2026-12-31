@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://tests/disabled/switch.gd" id="switch"]
 [ext_resource type="Script" path="res://tests/disabled/counter.gd" id="counter"]
+[ext_resource type="Script" path="res://tests/disabled/trap.gd" id="trap"]
 [ext_resource type="Script" path="res://tests/disabled/tally.gd" id="tally"]
 [ext_resource type="Script" path="res://tests/disabled/dozer.gd" id="dozer"]
 [ext_resource type="Script" path="res://tests/disabled/door.gd" id="door"]
@@ -26,7 +27,7 @@ radius = 0.5
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
 shape = SubResource("floor")
 
-[node name="Switch" type="Node3D" parent="." node_paths=PackedStringArray("counter", "above", "mover", "saved", "dozer", "door", "ball", "eye", "watch")]
+[node name="Switch" type="Node3D" parent="." node_paths=PackedStringArray("counter", "above", "mover", "saved", "dozer", "door", "ball", "trap", "eye", "watch")]
 script = ExtResource("switch")
 counter = NodePath("../Counter")
 above = NodePath("../Above")
@@ -35,6 +36,7 @@ saved = NodePath("../Saved")
 dozer = NodePath("../Dozer")
 door = NodePath("../Door")
 ball = NodePath("../Ball")
+trap = NodePath("../Trap")
 eye = NodePath("../Above/Eye")
 watch = NodePath("../Watch")
 guard = ExtResource("guard")
@@ -135,4 +137,34 @@ shape = SubResource("panel")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 4.75, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="StaysBall"]
+shape = SubResource("ball")
+
+[node name="Trap" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 9, 0)
+monitoring = false
+script = ExtResource("trap")
+
+[node name="Shape" type="CollisionShape3D" parent="Trap"]
+shape = SubResource("panel")
+
+[node name="TrapBall" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 9, 0)
+gravity_scale = 0.0
+
+[node name="Shape" type="CollisionShape3D" parent="TrapBall"]
+shape = SubResource("ball")
+
+[node name="Snare" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 9, 0)
+script = ExtResource("trap")
+itself = true
+
+[node name="Shape" type="CollisionShape3D" parent="Snare"]
+shape = SubResource("panel")
+
+[node name="SnareBall" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 9, 0)
+gravity_scale = 0.0
+
+[node name="Shape" type="CollisionShape3D" parent="SnareBall"]
 shape = SubResource("ball")

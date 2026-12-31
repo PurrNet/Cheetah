@@ -18,8 +18,13 @@ namespace PurrNet.Cheetah
     /// <summary>Which wheels a <see cref="PurrCar"/>'s throttle drives.</summary>
     public enum CarDrive
     {
+        /// <summary>The rear wheels.</summary>
         Rear,
+
+        /// <summary>The front wheels.</summary>
         Front,
+
+        /// <summary>All the wheels.</summary>
         All,
     }
 

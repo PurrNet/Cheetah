@@ -1,16 +1,16 @@
-Wrong.cpp:15:26: error: PUE0005: Either is another name of what this gives, which in the match is a copy
-   15 | 		int32& Either = Hp > 3 ? Hp : Mp;
-      | 		                       ^
-      = note: choose by an if and an else, with the lines that use Either in each, or choose the index and name the item: Items[bFirst ? 0 : 1]
-Wrong.cpp:17:11: error: PUE0005: what ?: gives is a copy in the match, so changing it changes nothing
-   17 | 		(Hp > 3 ? Hp : Mp) = 4;
+Wrong.cpp:15:11: error: PUE0005: what ?: gives is a copy in the match, so changing it changes nothing
+   15 | 		(Hp > 3 ? Hp : Mp + 1) = 4;
       | 		        ^
       = note: write an if and an else, each with its own line
-Wrong.cpp:18:33: error: PUE0005: Pair is const, or a copy of what the map has: its value can't be changed by it
-   18 | 		for (auto Pair : Scores) Pair.Value = 0;
+Wrong.cpp:16:33: error: PUE0005: Pair is const, or a copy of what the map has: its value can't be changed by it
+   16 | 		for (auto Pair : Scores) Pair.Value = 0;
       | 		                              ^
       = note: write for (auto& Pair : ...) to change the map's own, or keep the value in a local and change that
-Wrong.cpp:19:34: error: PUE0005: a map's key stays as it is
-   19 | 		for (auto& Pair : Scores) Pair.Key = 0;
+Wrong.cpp:17:34: error: PUE0005: a map's key stays as it is
+   17 | 		for (auto& Pair : Scores) Pair.Key = 0;
       | 		                               ^
       = note: remove it, and add the value by its new key, after the loop
+Wrong.cpp:29:23: error: PUE0005: Six is another name of what this gives, which in the match is a copy
+   29 | 		int32& Six = Hp > 6 ? Hp : Mp;
+      | 		                    ^
+      = note: choose by an if and an else, with the lines that use Six in each, or choose the index and name the item: Items[bFirst ? 0 : 1]

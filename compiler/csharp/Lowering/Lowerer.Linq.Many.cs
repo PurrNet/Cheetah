@@ -182,7 +182,7 @@ namespace PurrNet.Cheetah.CSharp
                         RefuseAt(step, "PCS0550", $"A {held.Name} is never a `{to.Name}`, so this finds nothing. Use `objects.Select(o => o.GetComponent<{to.Name}>()).Where(x => x != null)`.");
                         return false;
                     }
-                    RefuseAt(step, "PCS0550", $"{Shown(step)} isn't supported in simulated code. {(held != null && Same(to, held) ? "Remove it." : "Convert each item instead: `.Select(x => (long)x)`.")}");
+                    RefuseAt(step, "PCS0550", $"{Shown(step)} isn't supported in simulated code. {(held != null && Same(to, held) ? "Remove it." : StepName(step, model) == "OfType" && to is INamedTypeSymbol wanted && IsDataClass(wanted) ? $"Keep those that are one: `.Where(x => x is {to.Name})`." : "Convert each item instead: `.Select(x => (long)x)`.")}");
                     return false;
                 }
             }

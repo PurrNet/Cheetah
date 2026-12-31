@@ -90,6 +90,7 @@ ${places.map(({ name }) => `        Reset();\n        Tell("${name}", Go${name}(
 
 const calls = {
     int: ["Bump(@)", "n", "trace", "(r = Bump(@))", "(r += Bump(@))", "n++", "gate.age"],
+    plain: ["n"],
     bool: ["Fire(@)", "n > 1", "(b = Fire(@))"],
     text: ["Name(@)", "s"],
     kind: ["Kind(@)"],
@@ -101,12 +102,13 @@ const calls = {
 };
 
 // What the calls change, and an object that no call gives
-const reads = { int: ["trace", "1"], bool: ["(trace != 1)"], text: ["$\"n{trace}\""], pair: ["new ItPair(trace, n)"], maybe: ["near.may"], gate: ["near", "(n == 0 ? near : near.other)"], found: ["near"] };
+const reads = { int: ["trace", "1"], plain: ["this.trace", "list[n % 3]", "this.array[n % 3]", "near.age", "near.marks[n % 3]", "this.pair.a"], bool: ["(trace != 1)"], text: ["$\"n{trace}\""], pair: ["new ItPair(trace, n)"], maybe: ["near.may"], gate: ["near", "(n == 0 ? near : near.other)"], found: ["near"] };
 
 const nothing = { found: "Found(@ * 2)" };
 
 const shows = {
     int: "r = #int;",
+    plain: "r = #plain;",
     bool: "b = #bool;",
     text: "s = #text;",
     kind: "kind = #kind;",
@@ -134,14 +136,14 @@ const places = {
         "list.IndexOf(#int)", "list.Count(x => x > #int)", "list.Sum(x => x + #int)", "list.Where(x => x > #int).Count()", "list.FirstOrDefault(x => x == #int)", "list.Select(x => x * #int).Sum()", "list.Take(#int).Sum()", "list.Skip(#int).Count()", "list.ElementAt(#int % 3)", "list.Max(x => x - #int)",
         "list.FindIndex(x => x > #int)", "list.Find(x => x > #int)", "Array.IndexOf(array, #int)", "queue.Peek() + #int", "stack.Pop() + #int", "queue.Dequeue()", "map.GetValueOrDefault(#int, #int)",
         "checked(#int + #int)", "unchecked(#int + #int)", "(#int > 3 ? n : r)", "(int)MathF.Round(#int * 1.5f)", "?BitConverter.SingleToInt32Bits(#int)", "?HashCode.Combine(#int) * 0",
-        "n switch { 0 when !#bool => 5, 0 => #int, _ => 9 }", "n switch { var x when !#bool => x, var x => #int * 10 + x }", "?#int switch { 0 when !#bool => 5, 0 => #int, _ => 9 }", "r switch { 0 when !#bool => 5, 0 => #int, _ => 9 }", "?(n, #int) switch { (0, 1) when #bool => 5, (0, 1) => #int, _ => 9 }",
+        "#plain switch { 0 when !#bool => 5, 0 => #int, _ => 9 }", "#plain switch { var x => #int + x }", "#plain switch { var x when !#bool => x, var x => #int * 10 + x }", "?#int switch { 0 when !#bool => 5, 0 => #int, _ => 9 }", "#plain switch { 0 when !#bool => 5, 0 => #int, _ => 9 }", "?(#plain, #int) switch { (0, 1) when #bool => 5, (0, 1) => #int, _ => 9 }",
         "s.IndexOf((s = #text))", "$\"{n}{trace}\".IndexOf(#text)", "(map.Remove(#int) ? 1 : 2)",
         "(n++ + #int)", "(gate.age = gate.shots = #int)", "?(#gate.pair.a += #int)", "?(#bool ? gate.age++ : --gate.shots)",
     ],
     bool: [
         "#bool && #bool", "#bool || #bool", "!#bool", "#bool & #bool", "#bool | #bool", "#bool ^ #bool", "#int > #int", "#int == #int", "#bool ? #bool : #bool", "#bool == #bool",
         "#int is 1", "#int is 1 or 2", "#int is > 1 and < 4", "#int is not 3", "#pair is { a: 1, b: 2 }", "?#gate is { age: > 1 }", "#found is null", "#found is not null", "#found is { } q && q.age == #int", "?#maybe is int v && v == #int", "#maybe is null",
-        "#maybe.HasValue", "?#maybe == #int", "#found == null", "#found?.may == null", "#found?.may is not null", "?((int?)#int).HasValue", "#gate == gate", "#found?.open == true", "#found?.Is(#int) ?? #bool", "#text == #text", "#text.Contains(#text)", "#text.StartsWith(\"n\")", "string.IsNullOrEmpty(#text)",
+        "#maybe.HasValue", "?#maybe == #int", "#found == null", "#found?.may == null", "#found?.may is not null", "?((int?)#int).HasValue", "#gate == gate", "#found?.open == true", "#found?.Is(#int) ?? #bool", "#text == #text", "#text.Contains(#text)", "#text.StartsWith(\"n\")", "string.IsNullOrEmpty(#text)", "string.IsNullOrEmpty(#text + #int)", "string.IsNullOrWhiteSpace(#text + #text)", "string.IsNullOrEmpty(#bool ? #text : s)", "(#text + #int).Contains(#text)", "(#text + #text).Length > #int",
         "#kind == ItKind.Two", "#kind.HasFlag(#kind)", "list.Contains(#int)", "map.ContainsKey(#int)", "set.Contains(#int)", "set.Add(#int)", "set.Remove(#int)", "list.Remove(#int)", "map.Remove(#int)", "map.TryAdd(#int, #int)", "map.TryGetValue(#int, out r)", "map.TryGetValue(#int, out _)", "queue.Contains(#int)",
         "list.Any(x => x == #int)", "list.All(x => x > #int)", "list.Exists(x => x == #int)", "list.Any()", "(#int, #int) == (1, 2)", "queue.TryDequeue(out r) && #bool", "#gate.marks.Contains(#int)", "#gate.Is(#int)", "int.TryParse(\"4\" + #int, out r)", "#int is var w && w > #int",
     ],
@@ -169,11 +171,11 @@ const places = {
         "while (n < 4 && #bool) n++;", "while (#bool) { r++; n++; if (r > 1 || n > 20) break; }", "do { n++; } while (n < 3 && #bool);", "do #line while (n++ < 4);", "while (n++ < 3) #line",
         "for (int i = #int % 5; i < #int % 4 + 5; i += System.Math.Max(1, #int)) r += i;", "for (int i = 0; i < 2; i++) r += #int;", "for (; n < 3; Bump(#int)) r++;", "for (int i = 0; i < 3; i++) { if (#bool) continue; #line }", "for (int i = 0, j = #int % 9; i < j; i++, j--) r += j;",
         "foreach (var x in #gate.marks) r += x;", "foreach (var x in #gate.marks) { }", "foreach (var x in new[] { #int, #int }) r = r * 2 + x;", "foreach (var x in gate.marks) r += x * #int;", "foreach (var x in list.Where(x => x > #int)) r += x;", "foreach (var x in new List<int> { #int }) #line", "foreach (var x in Enumerable.Range(#int, #int % 5)) r += x;", "foreach (var c in #text) r += c;", "foreach (var (k, v) in map) r += k * v + #int;",
-        "switch (#int) { case 1: r = #int; break; default: r = #int; break; }", "switch (#int) { }", "switch (#int) { default: break; }", "switch (r) { case 0 when #bool: r = 5; break; default: r = 6; break; }",
-        "switch (r) { case 1 when #bool: case var _: r = #int; break; }", "switch (r) { case var _ when #bool: r = 1; break; case 0: r = 2; break; }", "switch (r) { case 0 when #bool: case 1 when #bool: r = 3; break; default: #line break; }", "switch (r) { case 1 when #bool: r = 4; break; case var _: r = #int; break; }",
-        "switch (n) { case var _: #line break; default: break; }", "switch (#kind) { case ItKind.One: case ItKind.Two: #line break; }", "switch (#text) { case \"n1\": r = 1; break; case \"n2\": r = 2; break; }", "switch (#pair) { case { a: 1 }: #line break; case var q when q.b > #int: r = 2; break; }", "?switch (#gate) { case { age: 2 } g when #bool: r = g.age; break; case null: r = 1; break; }", "switch (r) { case > 5 when #bool: r = 1; break; case < 0: r = 3; break; }",
-        "switch (n) { case 0 when !#bool: r = 5; break; case 0: r = #int; break; default: r = 9; break; }", "switch (n) { case var x when !#bool: r = x; break; case var y: r = y * 10 + #int; break; }", "switch ((n, #int)) { case (0, 1) when #bool: r = 5; break; case (0, 1): r = 6; break; default: r = 7; break; }", "switch (n) { default: r = 5; break; case 0 when !#bool: r = 6; break; }",
-        "switch (#gate.age) { case 2 when #gate.Raise(#int) > 99: r = 5; break; case 2: r = 6; break; case var x: r = x; break; }", "switch (#gate.age) { case var x when #gate.Raise(#int) > 99: r = 5; break; case var x: r = x * 10 + #gate.age; break; }", "Func<bool> f = () => #bool; switch (n) { case 0 when !f(): r = 5; break; case 0: r = 6; break; default: r = 7; break; }",
+        "switch (#int) { case 1: r = #int; break; default: r = #int; break; }", "switch (#int) { }", "switch (#int) { default: break; }", "switch (#plain) { case 0 when #bool: r = 5; break; default: r = 6; break; }",
+        "switch (#plain) { case 1 when #bool: case var _: r = #int; break; }", "switch (#plain) { case var _ when #bool: r = 1; break; case 0: r = 2; break; }", "switch (#plain) { case 0 when #bool: case 1 when #bool: r = 3; break; default: #line break; }", "switch (#plain) { case 1 when #bool: r = 4; break; case var _: r = #int; break; }",
+        "switch (#plain) { case var _: #line break; default: break; }", "switch (default(ItPair)) { case { a: 1 }: #line break; case var q when q.b >= #int: r = 2; break; }", "r = default(ItPair) switch { var x => x.a + #int };", "(pair, n) = (default(ItPair), #int);", "r = (default(ItPair), #plain) switch { ({ a: 0 }, 1) => 2, _ => 3 };", "switch (#kind) { case ItKind.One: case ItKind.Two: #line break; }", "switch (#text) { case \"n1\": r = 1; break; case \"n2\": r = 2; break; }", "switch (#pair) { case { a: 1 }: #line break; case var q when q.b > #int: r = 2; break; }", "?switch (#gate) { case { age: 2 } g when #bool: r = g.age; break; case null: r = 1; break; }", "switch (#plain) { case > 5 when #bool: r = 1; break; case < 0: r = 3; break; }",
+        "switch (#plain) { case 0 when !#bool: r = 5; break; case 0: r = #int; break; default: r = 9; break; }", "switch (#plain) { case var x when !#bool: r = x; break; case var y: r = y * 10 + #int; break; }", "switch ((#plain, #int)) { case (0, 1) when #bool: r = 5; break; case (0, 1): r = 6; break; default: r = 7; break; }", "switch (#plain) { default: r = 5; break; case 0 when !#bool: r = 6; break; }",
+        "switch (#gate.age) { case 2 when #gate.Raise(#int) > 99: r = 5; break; case 2: r = 6; break; case var x: r = x; break; }", "var g = #gate; switch (g.age) { case 2 when g.Raise(#int) > 99: r = 5; break; case 2: r = 6; break; case var x: r = x; break; }", "var g = #gate; r = g.age switch { 2 when g.Raise(#int) > 99 => 5, 2 => 6, var x => x };", "switch (#gate.age) { case var x when #gate.Raise(#int) > 99: r = 5; break; case var x: r = x * 10 + #gate.age; break; }", "Func<bool> f = () => #bool; switch (#plain) { case 0 when !f(): r = 5; break; case 0: r = 6; break; default: r = 7; break; }",
         "return #int;", "if (#bool) return #int; return #int;", "if (#bool) return #int; else return #int;", "for (int i = 0; i < 3; i++) if (#bool) return #int;",
         "Take(#int, out r);", "Take(#int, out var x); r = x + #int;", "Take(#int, out _);", "Grow(ref r, #int);", "Grow(ref array[#int % 3], #int);", "Grow(ref pair.a, #int);", "?Grow(ref #gate.age, #int);", "Grow(by: #int, what: ref r);",
         "list.Add(#int);", "list.Insert(#int % 3, #int);", "list.RemoveAt(#int % 3);", "list.Remove(#int);", "list.AddRange(#gate.marks);", "list.AddRange(new[] { #int, #int });", "list.RemoveRange(#int % 2, #int % 2);", "list.RemoveAll(x => x > #int + 4);", "list.Capacity = 10 + #int;", "#gate.marks.Capacity = 10;", "#gate.marks.Clear();", "?#gate.marks.TrimExcess();", "list.EnsureCapacity(#int);", "list.TrimExcess();", "list.Sort((x, y) => y - x);", "list.Reverse();", "list.ForEach(x => r += x + #int);", "?#gate.marks.Sort();", "?#gate.marks.Reverse();", "list.InsertRange(#int % 3, #gate.marks);",

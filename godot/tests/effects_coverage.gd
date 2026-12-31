@@ -185,6 +185,8 @@ func _lowered(some: Array) -> PurrLower:
 			line.call("func case_%d(_delta: float) -> void:" % i, some[i])
 			line.call("\t" + some[i].code, some[i])
 	var lower := PurrLower.new()
+	if some[0].has("plain"):
+		lower.plain = {"": true, "Uses": true}
 	lower.lower([{"path": "res://uses.gd", "text": "\n".join(text) + "\n"}], [], {}, "Test")
 	var refused := 0
 	var wrong: Array = lower.errors.map(func(e: Dictionary) -> Array: return [e.line, e.code])
@@ -241,6 +243,14 @@ func _only_listed_is_harmless(api: Dictionary) -> void:
 		if not there.has(name) and not ClassDB.class_has_method(of, name.get_slice(".", 1)) and not ClassDB.class_exists(name.trim_prefix("new ")):
 			unlisted += 1
 			printerr("FAIL purr_lower_harmless.gd lists `%s`, which is nowhere" % name)
+		# One that is given what it may write in: these only read it (and PurrLowerHarmless.has knows of test_move's third)
+		if name.get_slice(".", 1) in ["get_path_to", "is_ancestor_of", "is_greater_than", "overlaps_area", "overlaps_body", "cast_motion", "collide_shape", "get_rest_info", "intersect_point",
+				"intersect_ray", "intersect_shape", "create", "test_move"] or not ClassDB.class_exists(of):
+			continue
+		for method in ClassDB.class_get_method_list(of, true):
+			if method.name == name.get_slice(".", 1) and method.args.any(func(given: Dictionary) -> bool: return given.type in [TYPE_OBJECT, TYPE_ARRAY, TYPE_DICTIONARY] or given.type >= TYPE_PACKED_BYTE_ARRAY):
+				unlisted += 1
+				printerr("FAIL purr_lower_harmless.gd lists `%s`, which may write in what it's given" % name)
 
 	# The game's own with a listed name, and members that no list has
 	var lower := PurrLower.new()
@@ -270,6 +280,7 @@ func listed(_delta: float) -> void:
 	at.dot(at)
 	"a".length()
 	is_on_floor()
+	test_move(global_transform, at)
 	other.get_child_count()
 	agent.is_target_reached()
 	get_viewport().get_camera_3d()
@@ -289,6 +300,7 @@ func others(_delta: float) -> void:
 	give_ownership(1)
 	other.give_ownership(1)
 	move_and_slide()
+	test_move(global_transform, at, met)
 	queue_free()
 	get_parent_node_3d()
 	other.get_parent_node_3d()
@@ -316,15 +328,23 @@ func _initialize() -> void:
 	if args.size() < 2 or args[1].begins_with("1/"):
 		_only_listed_is_harmless(JSON.parse_string(FileAccess.get_file_as_string(args[0])))
 	const EACH := 400
+	# Under a plain node what a node is asked of its place, and given, is lines of its own (purr_lower_plain.gd): its members once more
+	var on_plain: Array[Dictionary] = []
+	for use in uses:
+		if use.member.get_slice(".", 0) in ["Node", "Node2D", "Node3D"] or use.member.begins_with("Simulated"):
+			on_plain.append(use.merged({"plain": true}))
+	var batches := []
+	for all: Array in [uses, on_plain]:
+		for at in range(0, all.size(), EACH):
+			batches.append(all.slice(at, at + EACH))
 	if args.size() > 1:
 		var part := int(args[1].get_slice("/", 0)) - 1
 		var parts := int(args[1].get_slice("/", 1))
-		uses.assign(range(uses.size()).filter(func(i: int) -> bool: return i / EACH % parts == part).map(func(i: int) -> Dictionary: return uses[i]))
+		batches = range(batches.size()).filter(func(i: int) -> bool: return i % parts == part).map(func(i: int) -> Array: return batches[i])
+	uses.clear()
 	var failed := unlisted
-	var at := 0
-	while at < uses.size():
-		var some := uses.slice(at, at + EACH)
-		at += EACH
+	for some: Array in batches:
+		uses.append_array(some)
 		var lower: PurrLower = null
 		while lower == null:
 			for use: Dictionary in some:

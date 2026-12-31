@@ -54,7 +54,7 @@ const SHOWN = {
         events: ["Touched", "Parted", "Hit", "JointBroke"],
         world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed", "dampOnce", "dampFirst", "touchesPerBody"] },
         lacks: ["HeightFieldCollider", "MotorJoint", "ParallelJoint", "JointDrive", "Target", "Off", "PartOff"],
-        own: ["Part", "MadeAt", "FollowsScale", "FiltersAsBody", "ColliderOnly", "WheelOff", "ShapesKept"],
+        own: ["Part", "MadeAt", "FollowsScale", "SizedAbove", "FiltersAsBody", "ColliderOnly", "WheelOff", "ShapesKept"],
     },
     2: {
         components: {

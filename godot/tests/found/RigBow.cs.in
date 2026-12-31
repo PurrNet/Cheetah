@@ -1,0 +1,7 @@
+using Godot;
+
+// bow.gd in C#
+public partial class RigBow : RigItem
+{
+    [Export] public int Arrows;
+}

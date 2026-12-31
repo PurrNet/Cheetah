@@ -74,6 +74,8 @@ export interface Accessor {
     readonly own: string;
     /** The class whose it is, or those that have it in an interface's place. */
     readonly of: readonly ts.ClassLikeDeclaration[];
+    /** The getter itself, where it's no interface's. */
+    readonly getter?: ts.GetAccessorDeclaration | undefined;
     /** Why it can't be set here. */
     readonly mixed?: string;
     /** ...or read: a class under its own has one half of it alone, which in JavaScript hides the other. */
@@ -128,9 +130,34 @@ export class Accessors {
     }
 
     private over(node: ts.ClassLikeDeclaration): ts.ClassLikeDeclaration | undefined {
-        const base = extended(node), above = base && this.symbolOf(base)?.valueDeclaration;
-        return above && ts.isClassLike(above) ? above : undefined;
+        const base = extended(node);
+        if (!base) return undefined;
+        let above = this.aboves.get(node);
+        if (above === undefined) {
+            const found = this.symbolOf(base)?.valueDeclaration;
+            this.aboves.set(node, above = found && ts.isClassLike(found) ? found : null);
+        }
+        return above ?? undefined;
     }
+
+    private readonly aboves = new Map<ts.ClassLikeDeclaration, ts.ClassLikeDeclaration | null>();
+
+    /** The game's classes under `of`, and itself: asked at each line that reads a getter, so not gone through each time. */
+    private under(of: ts.ClassLikeDeclaration): readonly ts.ClassLikeDeclaration[] {
+        if (!this.unders) {
+            this.unders = new Map();
+            for (const node of this.allClasses()) {
+                for (let at: ts.ClassLikeDeclaration | undefined = node; at && this.kindOf(at); at = this.over(at)) {
+                    const those = this.unders.get(at);
+                    if (those) those.push(node);
+                    else this.unders.set(at, [node]);
+                }
+            }
+        }
+        return this.unders.get(of) ?? [];
+    }
+
+    private unders: Map<ts.ClassLikeDeclaration, ts.ClassLikeDeclaration[]> | undefined;
 
     // ---------------------------------------------------------------------------------------------------- names
 
@@ -200,22 +227,16 @@ export class Accessors {
     of(symbol: ts.Symbol | undefined, on?: ts.Type): Accessor | null {
         const all = (symbol?.declarations ?? []).filter((d): d is ts.AccessorDeclaration => ts.isAccessor(d) && ts.isClassLike(d.parent) && !!this.kindOf(d.parent) && !decorated(d));
         if (!all.length) return this.faced(symbol);
-        const its = on?.getSymbol()?.valueDeclaration, declared = all[0]!.parent as ts.ClassLikeDeclaration, of = its && ts.isClassLike(its) && this.isUnder(its, declared) ? its : declared, text = all[0]!.name.getText(), halves = this.halvesOf(text).filter(h => h.of !== of && this.isUnder(h.of, of));
+        const its = on?.getSymbol()?.valueDeclaration, declared = all[0]!.parent as ts.ClassLikeDeclaration, of = its && ts.isClassLike(its) && this.isUnder(its, declared) ? its : declared, text = all[0]!.name.getText(), halves = this.under(of).filter(c => c !== of).flatMap(c => this.halfOf(c, text));
         const [unset, unread] = ["get", "set"].map(has => halves.find(h => h.has === has)?.of.name?.text), lacks = (name: string, has: string, not: string) => `${name} has ${has} ${text} but not ${not} ${text}. Add it there.`;
-        return { ...unset ? { mixed: lacks(unset, "get", "set") } : {}, ...unread ? { unread: lacks(unread, "set", "get") } : {}, get: all.some(ts.isGetAccessor), set: all.some(ts.isSetAccessor), simulated: this.kindOf(all[0]!.parent as ts.ClassLikeDeclaration) === "simulated", name: this.nameOf(all[0]!.name), own: text, of: [of] };
+        return { ...unset ? { mixed: lacks(unset, "get", "set") } : {}, ...unread ? { unread: lacks(unread, "set", "get") } : {}, get: all.some(ts.isGetAccessor), set: all.some(ts.isSetAccessor), simulated: this.kindOf(all[0]!.parent as ts.ClassLikeDeclaration) === "simulated", name: this.nameOf(all[0]!.name), own: text, of: [of], getter: all.find(ts.isGetAccessor) };
     }
 
-    /** The classes that have only a getter, or only a setter, called `name`. */
-    private halvesOf(name: string): readonly { of: ts.ClassDeclaration; has: "get" | "set" }[] {
-        let found = this.halves.get(name);
-        if (!found) this.halves.set(name, found = this.allClasses().flatMap(of => {
-            const own = of.members.filter(m => ts.isAccessor(m) && ts.isIdentifier(m.name) && m.name.text === name);
-            return own.length === 1 ? [{ of, has: ts.isGetAccessor(own[0]!) ? "get" as const : "set" as const }] : [];
-        }));
-        return found;
+    /** A class that has only a getter, or only a setter, called `name`. */
+    private halfOf(of: ts.ClassLikeDeclaration, name: string): readonly { of: ts.ClassLikeDeclaration; has: "get" | "set" }[] {
+        const own = of.members.filter(m => ts.isAccessor(m) && ts.isIdentifier(m.name) && m.name.text === name);
+        return own.length === 1 ? [{ of, has: ts.isGetAccessor(own[0]!) ? "get" : "set" }] : [];
     }
-
-    private readonly halves = new Map<string, readonly { of: ts.ClassDeclaration; has: "get" | "set" }[]>();
 
     private allClasses(): readonly ts.ClassDeclaration[] {
         return this.classes ??= this.sources.flatMap(f => f.statements.filter(ts.isClassDeclaration));
@@ -271,13 +292,56 @@ export class Accessors {
     /** Whether a getter only reads, so that it may be read twice, or later: it, and those the classes under its own have in its place. */
     isCalm({ own: name, of }: Accessor): boolean {
         if (!this.getters) {
-            const all = this.getters = new Map<string, ts.GetAccessorDeclaration[]>(), look = (n: ts.Node): void => {
-                if (ts.isGetAccessor(n)) all.set(n.name.getText(), [...all.get(n.name.getText()) ?? [], n]);
+            const all = this.getters = new Map<ts.Node, Map<string, ts.GetAccessorDeclaration[]>>(), look = (n: ts.Node): void => {
+                const top = ts.isGetAccessor(n) && this.top(n.parent);
+                if (top) {
+                    const its = all.get(top) ?? new Map<string, ts.GetAccessorDeclaration[]>(), name = n.name.getText();
+                    all.set(top, its.set(name, [...its.get(name) ?? [], n]));
+                }
                 ts.forEachChild(n, look);
             };
             for (const file of this.sources) if (/\bget\b/.test(file.text)) look(file);
         }
-        return (this.getters.get(name) ?? []).every(g => !of.some(o => this.isUnder(g.parent, o) || this.isUnder(o, g.parent as ts.ClassLikeDeclaration)) || this.isQuiet(g));
+        return [...new Set(of.map(o => this.top(o)))].flatMap(top => top && this.getters!.get(top)?.get(name) || []).every(g => !of.some(o => this.isUnder(g.parent, o) || this.isUnder(o, g.parent as ts.ClassLikeDeclaration)) || this.isQuiet(g));
+    }
+
+    /**
+     * `_items` for a getter that only gives an object a field keeps, `get items() { return this.#items; }`: the match reads
+     * that field, as what a method gives it is a copy. Null for any other, and for one that a class under its own has too.
+     */
+    fieldOf({ getter, own, of: [on] }: Accessor): string | null {
+        if (!getter || this.under(on!).some(c => c !== on && c.members.some(m => m.name?.getText() === own))) return null;
+        let field = this.fields.get(getter);
+        if (field !== undefined) return field;
+        this.fields.set(getter, null); // (One that gives itself gives no field)
+        const last = getter.body?.statements, line = last?.length === 1 ? last[0]! : undefined, given = line && ts.isReturnStatement(line) ? line.expression : undefined;
+        field = given && !isStaticOne(getter) && this.isObject(this.checker.getTypeAtLocation(getter.name)) ? this.path(given) : null;
+        this.fields.set(getter, field);
+        return field;
+    }
+
+    private readonly fields = new Map<ts.GetAccessorDeclaration, string | null>();
+
+    /** `bag.items` of `this.bag.items`, where each is a field. */
+    private path(node: ts.Expression): string | null {
+        while (ts.isParenthesizedExpression(node)) node = node.expression;
+        if (ts.isNonNullExpression(node)) {
+            const of = this.path(node.expression);
+            return of && `${of}!`;
+        }
+        if (!ts.isPropertyAccessExpression(node) || node.questionDotToken) return null;
+        const field = this.checker.getSymbolAtLocation(node.name)?.valueDeclaration;
+        if (!field || !ts.isPropertyDeclaration(field) && !ts.isGetAccessor(field) && !ts.isParameter(field) && !ts.isPropertySignature(field) || field.getSourceFile().isDeclarationFile || isStaticOne(field as ts.ClassElement)) return null;
+        const got = this.at(node), name = got ? this.fieldOf(got) : this.nameOf(node.name), on = node.expression.kind === ts.SyntaxKind.ThisKeyword ? "" : this.path(node.expression);
+        return on === null || name === null ? null : `${on}${on && "."}${name}`;
+    }
+
+    /** Whether TypeScript has a `type` as an object that is the same one wherever it's put, which the match keeps a copy of at each place. */
+    private isObject(type: ts.Type): boolean {
+        const some = this.checker.getNonNullableType(type), all = some.isUnion() ? some.types : [some];
+        return all.every(t => (t.getSymbol()?.declarations ?? []).some(d => ts.isClassLike(d) ? this.kindOf(d) === "plain"
+            : d.getSourceFile().isDeclarationFile ? /^(Readonly)?(Array|Map|Set)$/.test(t.getSymbol()!.name) && /[\\/]lib\.[^\\/]*$/.test(d.getSourceFile().fileName)
+            : ts.isInterfaceDeclaration(d) || ts.isTypeLiteralNode(d)));
     }
 
     private isUnder(node: ts.Node, of: ts.ClassLikeDeclaration): boolean {
@@ -285,7 +349,15 @@ export class Accessors {
         return false;
     }
 
-    private getters: Map<string, ts.GetAccessorDeclaration[]> | undefined;
+    /** The class above `node` that has none above it: two of which one is under the other have the same. */
+    private top(node: ts.Node): ts.ClassLikeDeclaration | null {
+        let top: ts.ClassLikeDeclaration | null = null;
+        for (let at = ts.isClassLike(node) ? node : undefined; at && this.kindOf(at); at = this.over(at)) top = at;
+        return top;
+    }
+
+    /** By the topmost class, and the getter's name. */
+    private getters: Map<ts.Node, Map<string, ts.GetAccessorDeclaration[]>> | undefined;
 
     private isQuiet(getter: ts.GetAccessorDeclaration): boolean {
         let quiet = this.calm.get(getter);

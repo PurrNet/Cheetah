@@ -77,8 +77,6 @@
 2d/spring_rest_length: differs: a DampedSpringJoint2D's Damping stops it many times sooner in Godot
 
 # Areas and rays
-2d/area_monitoring_off: differs: Monitoring off does nothing
-3d/area_monitoring_off: differs: Monitoring off does nothing
 2d/area_gravity: differs: PGD0092
 3d/area_gravity: differs: PGD0092
 2d/ray_on_the_first_tick: differs: a scene's first tick meets nothing. The page says so
@@ -103,31 +101,8 @@
 3d/anim_no_state_machine: refused: PGD0204
 
 # Nodes under a plain one (with no simulated script) that is turned, scaled or mirrored
-2d/position_under_turned: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
-2d/position_under_scaled: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
-2d/position_under_mirrored: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
-2d/position_under_uneven: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
-3d/position_under_turned: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
-3d/position_under_scaled: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
-3d/position_under_mirrored: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
 3d/position_under_uneven: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
-2d/translate_under_turned: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
-2d/translate_under_scaled: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
-2d/translate_under_mirrored: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
-2d/forward_under_scaled: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
-3d/position_under_tilted: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
-2d/rotate_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
-2d/rotate_under_uneven: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
-2d/turret_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
-3d/rotate_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
 3d/rotate_under_uneven: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
-3d/turret_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
-2d/rotation_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
-3d/rotate_under_tilted: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
-3d/rotate_x_under_turned: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
-3d/rotate_x_under_tilted: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
-3d/rotate_x_under_scaled: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
-3d/rotate_x_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
 2d/look_at_under_uneven: differs: an uneven parent's shear is left out of size and global_transform
 3d/look_at_under_uneven: differs: an uneven parent's shear is left out of size and global_transform
 3d/global_position_under_uneven: differs: an uneven parent's shear is left out of size and global_transform

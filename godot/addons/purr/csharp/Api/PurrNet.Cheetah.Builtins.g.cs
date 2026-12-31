@@ -144,8 +144,19 @@ namespace PurrNet.Cheetah
     /// </summary>
     public enum Prediction
     {
+        /// <summary>
+        /// Little or no input delay: clients guess other players' inputs, and run ticks again when a guess was wrong.
+        /// </summary>
         Rollback = 0,
+
+        /// <summary>
+        /// Never guesses, but delays input until it can reach the server in time.
+        /// </summary>
         Delay = 1,
+
+        /// <summary>
+        /// Predicts only what this machine's player owns. Everything else shows the host's confirmed ticks.
+        /// </summary>
         Owned = 2,
     }
 
@@ -154,8 +165,20 @@ namespace PurrNet.Cheetah
     /// </summary>
     public enum LateJoiners
     {
+        /// <summary>
+        /// Their machine plays every tick since the start itself, so a cheater can't give them a false match. If that
+        /// would take longer than <c>lateJoinLimit</c>, they take a player's copy.
+        /// </summary>
         Checked = 0,
+
+        /// <summary>
+        /// Their machine plays every tick itself, however long it takes.
+        /// </summary>
         AlwaysChecked = 1,
+
+        /// <summary>
+        /// They take a player's copy right away, for the fastest joins.
+        /// </summary>
         NeverChecked = 2,
     }
 
@@ -1211,22 +1234,92 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static global::Godot.Color ToDisplay(global::Godot.Color value) => throw PlainCSharp.Simulated("Math.ToDisplay");
 
+        /// <summary>
+        /// The distance between two points.
+        /// </summary>
         public static float Distance(global::Godot.Vector2 a, global::Godot.Vector2 b) => throw PlainCSharp.Simulated("Math.Distance");
+
+        /// <summary>
+        /// The distance between two points, squared. It is cheaper than <c>Distance</c> when you only compare
+        /// distances.
+        /// </summary>
         public static float DistanceSq(global::Godot.Vector2 a, global::Godot.Vector2 b) => throw PlainCSharp.Simulated("Math.DistanceSq");
+
+        /// <summary>
+        /// The direction after bouncing off a surface. <c>normal</c> is the way the surface faces, with length 1.
+        /// </summary>
         public static global::Godot.Vector2 Reflect(global::Godot.Vector2 direction, global::Godot.Vector2 normal) => throw PlainCSharp.Simulated("Math.Reflect");
+
+        /// <summary>
+        /// The sum of the vector's components.
+        /// </summary>
         public static float Csum(global::Godot.Vector2 vector) => throw PlainCSharp.Simulated("Math.Csum");
+
+        /// <summary>
+        /// The vector's smallest component.
+        /// </summary>
         public static float Cmin(global::Godot.Vector2 vector) => throw PlainCSharp.Simulated("Math.Cmin");
+
+        /// <summary>
+        /// The vector's largest component.
+        /// </summary>
         public static float Cmax(global::Godot.Vector2 vector) => throw PlainCSharp.Simulated("Math.Cmax");
+
+        /// <summary>
+        /// The distance between two points.
+        /// </summary>
         public static float Distance(global::Godot.Vector3 a, global::Godot.Vector3 b) => throw PlainCSharp.Simulated("Math.Distance");
+
+        /// <summary>
+        /// The distance between two points, squared. It is cheaper than <c>Distance</c> when you only compare
+        /// distances.
+        /// </summary>
         public static float DistanceSq(global::Godot.Vector3 a, global::Godot.Vector3 b) => throw PlainCSharp.Simulated("Math.DistanceSq");
+
+        /// <summary>
+        /// The direction after bouncing off a surface. <c>normal</c> is the way the surface faces, with length 1.
+        /// </summary>
         public static global::Godot.Vector3 Reflect(global::Godot.Vector3 direction, global::Godot.Vector3 normal) => throw PlainCSharp.Simulated("Math.Reflect");
+
+        /// <summary>
+        /// The sum of the vector's components.
+        /// </summary>
         public static float Csum(global::Godot.Vector3 vector) => throw PlainCSharp.Simulated("Math.Csum");
+
+        /// <summary>
+        /// The vector's smallest component.
+        /// </summary>
         public static float Cmin(global::Godot.Vector3 vector) => throw PlainCSharp.Simulated("Math.Cmin");
+
+        /// <summary>
+        /// The vector's largest component.
+        /// </summary>
         public static float Cmax(global::Godot.Vector3 vector) => throw PlainCSharp.Simulated("Math.Cmax");
+
+        /// <summary>
+        /// The dot product: above 0 where both point the same way, 0 at a right angle, below 0 where they point apart.
+        /// </summary>
         public static float Dot(global::Godot.Vector4 a, global::Godot.Vector4 b) => throw PlainCSharp.Simulated("Math.Dot");
+
+        /// <summary>
+        /// The vector's length.
+        /// </summary>
         public static float Length(global::Godot.Vector4 vector) => throw PlainCSharp.Simulated("Math.Length");
+
+        /// <summary>
+        /// The vector's length squared. It is cheaper than <c>Length</c> when you only compare lengths.
+        /// </summary>
         public static float LengthSq(global::Godot.Vector4 vector) => throw PlainCSharp.Simulated("Math.LengthSq");
+
+        /// <summary>
+        /// The distance between two points.
+        /// </summary>
         public static float Distance(global::Godot.Vector4 a, global::Godot.Vector4 b) => throw PlainCSharp.Simulated("Math.Distance");
+
+        /// <summary>
+        /// The distance between two points, squared. It is cheaper than <c>Distance</c> when you only compare
+        /// distances.
+        /// </summary>
         public static float DistanceSq(global::Godot.Vector4 a, global::Godot.Vector4 b) => throw PlainCSharp.Simulated("Math.DistanceSq");
 
         /// <summary>
@@ -1234,9 +1327,24 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static global::Godot.Vector4 Normalize(global::Godot.Vector4 vector) => throw PlainCSharp.Simulated("Math.Normalize");
 
+        /// <summary>
+        /// The direction after bouncing off a surface. <c>normal</c> is the way the surface faces, with length 1.
+        /// </summary>
         public static global::Godot.Vector4 Reflect(global::Godot.Vector4 direction, global::Godot.Vector4 normal) => throw PlainCSharp.Simulated("Math.Reflect");
+
+        /// <summary>
+        /// The sum of the vector's components.
+        /// </summary>
         public static float Csum(global::Godot.Vector4 vector) => throw PlainCSharp.Simulated("Math.Csum");
+
+        /// <summary>
+        /// The vector's smallest component.
+        /// </summary>
         public static float Cmin(global::Godot.Vector4 vector) => throw PlainCSharp.Simulated("Math.Cmin");
+
+        /// <summary>
+        /// The vector's largest component.
+        /// </summary>
         public static float Cmax(global::Godot.Vector4 vector) => throw PlainCSharp.Simulated("Math.Cmax");
 
         /// <summary>
@@ -1347,21 +1455,85 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static int Hash(double value) => throw PlainCSharp.Simulated("Math.Hash");
 
+        /// <summary>
+        /// The dot product: above 0 where both point the same way, 0 at a right angle, below 0 where they point apart.
+        /// </summary>
         public static float Dot(global::Godot.Quaternion a, global::Godot.Quaternion b) => throw PlainCSharp.Simulated("Math.Dot");
+
+        /// <summary>
+        /// Combines both: the result applies <c>b</c>, then <c>a</c>.
+        /// </summary>
         public static global::Godot.Quaternion Mul(global::Godot.Quaternion a, global::Godot.Quaternion b) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The vector turned by the rotation.
+        /// </summary>
         public static global::Godot.Vector3 Mul(global::Godot.Quaternion rotation, global::Godot.Vector3 vector) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The vector turned by the rotation.
+        /// </summary>
         public static global::Godot.Vector3 Rotate(global::Godot.Quaternion rotation, global::Godot.Vector3 vector) => throw PlainCSharp.Simulated("Math.Rotate");
+
+        /// <summary>
+        /// The rotation that undoes this one.
+        /// </summary>
         public static global::Godot.Quaternion Inverse(global::Godot.Quaternion rotation) => throw PlainCSharp.Simulated("Math.Inverse");
+
+        /// <summary>
+        /// The rotation that undoes this one, if its length is 1. It is cheaper than <c>Inverse</c>.
+        /// </summary>
         public static global::Godot.Quaternion Conjugate(global::Godot.Quaternion rotation) => throw PlainCSharp.Simulated("Math.Conjugate");
+
+        /// <summary>
+        /// Turns from <c>a</c> to <c>b</c> by <c>t</c>, the shortest way and at an even speed.
+        /// </summary>
         public static global::Godot.Quaternion Slerp(global::Godot.Quaternion a, global::Godot.Quaternion b, float t) => throw PlainCSharp.Simulated("Math.Slerp");
+
+        /// <summary>
+        /// Turns from <c>a</c> to <c>b</c> by <c>t</c>, the shortest way. It is cheaper than <c>Slerp</c>, but its
+        /// speed isn't quite even.
+        /// </summary>
         public static global::Godot.Quaternion Nlerp(global::Godot.Quaternion a, global::Godot.Quaternion b, float t) => throw PlainCSharp.Simulated("Math.Nlerp");
+
+        /// <summary>
+        /// The way +y points after the rotation.
+        /// </summary>
         public static global::Godot.Vector3 Up(global::Godot.Quaternion rotation) => throw PlainCSharp.Simulated("Math.Up");
+
+        /// <summary>
+        /// The way +x points after the rotation.
+        /// </summary>
         public static global::Godot.Vector3 Right(global::Godot.Quaternion rotation) => throw PlainCSharp.Simulated("Math.Right");
+
+        /// <summary>
+        /// The angle between two rotations, in radians.
+        /// </summary>
         public static float Angle(global::Godot.Quaternion a, global::Godot.Quaternion b) => throw PlainCSharp.Simulated("Math.Angle");
+
+        /// <summary>
+        /// Combines both: the result applies <c>b</c>, then <c>a</c>.
+        /// </summary>
         public static global::Godot.Basis Mul(global::Godot.Basis a, global::Godot.Basis b) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The vector multiplied by the matrix.
+        /// </summary>
         public static global::Godot.Vector3 Mul(global::Godot.Basis matrix, global::Godot.Vector3 vector) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The matrix with its rows and columns swapped.
+        /// </summary>
         public static global::Godot.Basis Transpose(global::Godot.Basis matrix) => throw PlainCSharp.Simulated("Math.Transpose");
+
+        /// <summary>
+        /// The matrix that undoes this one. A matrix whose determinant is 0 has none.
+        /// </summary>
         public static global::Godot.Basis Inverse(global::Godot.Basis matrix) => throw PlainCSharp.Simulated("Math.Inverse");
+
+        /// <summary>
+        /// How much the matrix scales area or volume. It can't be inverted if this is 0.
+        /// </summary>
         public static float Determinant(global::Godot.Basis matrix) => throw PlainCSharp.Simulated("Math.Determinant");
 
         /// <summary>
@@ -1441,7 +1613,14 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static float MoveTowardsAngle(float current, float target, float step) => throw PlainCSharp.Simulated("Math.MoveTowardsAngle");
 
+        /// <summary>
+        /// A full turn in radians, about 6.28319.
+        /// </summary>
         public static readonly float TAU;
+
+        /// <summary>
+        /// The base of natural logarithms, about 2.71828.
+        /// </summary>
         public static readonly float E;
     }
 

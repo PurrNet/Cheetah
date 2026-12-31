@@ -25,15 +25,19 @@ namespace PurrNet.Cheetah.Unity
             public string[] nodes;
             // A scene's nodes that the match can have without the scene, kept, moved or taken out of it (PurrCarried)
             public int[] carried = Array.Empty<int>();
+            // Its plain GameObjects that are entities for their place alone, by their nodes, where each is under what its
+            // file has it under (ten numbers each: place, turn and size), and those of them the game's code can name
+            // (compiler/cli/unity_plain.inc). The match has them; their GameObjects are Unity's side's until the match
+            // itself changes one (PurrRunner.Plain.cs)
+            public int[] plain = Array.Empty<int>();
+            public float[] plainPlaces = Array.Empty<float>();
+            public int[] plainReached = Array.Empty<int>();
+
+            // `node` among them, or -1. They are in the nodes' order
+            internal int Plain(int node) => plain.Length == 0 ? -1 : Array.BinarySearch(plain, node) is var at && at >= 0 ? at : -1;
+            internal bool Reached(int node) => Array.BinarySearch(plainReached, node) >= 0;
 
             [NonSerialized] int[] above;
-
-            // The node at the top of the scene that `node` is, or is under
-            internal int Top(int node)
-            {
-                for (var up = Above(node); up > 0; up = Above(node)) node = up;
-                return node;
-            }
 
             // The node an entity of `node` is under as the bake writes it: the nearest above it in its file that is a
             // node too, 0 (the prefab's root, or the scene's own entity) where no other is. -1 for node 0 and for none.

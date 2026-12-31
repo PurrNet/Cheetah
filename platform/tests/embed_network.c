@@ -2728,6 +2728,38 @@ PURR_TEST(embed_network_says_who_comes_and_goes)
     bench_end();
 }
 
+// ...each of them, however many came and went since the program last asked: a slow frame, or none for a while
+PURR_TEST(embed_network_says_who_came_and_went_between_two_askings)
+{
+    char network[] = "--network", bytes[] = "0", host[] = "--host";
+    char *argv[] = {program, network, bytes, host};
+    char want[600] = "";
+    bench_start(4, argv, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    run(0.1);
+    PURR_CHECK(strcmp(told(bench.e), "connected 1\n") == 0);
+    uint32_t last = 0;
+    for (uint32_t end = 1; end <= 3u; end++) {
+        join_as(end, 0u);
+        RUN_UNTIL(3.0, purr_client_status_of(bench.clients[end]).state == PURR_SESSION_CONNECTED);
+        last = purr_client_status_of(bench.clients[end]).player.id;
+        PURR_CHECK(last > 1u);
+        run(0.2);
+        const size_t at = strlen(want);
+        snprintf(want + at, sizeof want - at, end < 3u ? "joined %u\nleft %u\n" : "joined %u\n", (unsigned)last, (unsigned)last);
+        if (end == 3u) break;
+        purr_client_destroy(bench.clients[end]); // It says goodbye
+        bench.clients[end] = NULL;
+        run(0.2);
+    }
+    const char *all = told(bench.e);
+    PURR_CHECK(strcmp(all, want) == 0);
+    if (strcmp(all, want)) printf("told:\n%sand not:\n%s", all, want);
+    snprintf(want, sizeof want, "1 %u", (unsigned)last);
+    PURR_CHECK(strcmp(told_players(bench.e), want) == 0);
+    bench_end();
+}
+
 // What this machine does in the match in the words every engine's window shows, and how fast its counts go: a match
 // alone sends nothing, one with a guest sends and receives, and a new match starts from nothing
 PURR_TEST(embed_network_says_what_it_does_and_how_fast)
