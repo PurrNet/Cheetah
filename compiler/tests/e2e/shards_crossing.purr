@@ -1,0 +1,84 @@
+// A player's walker goes from one region into the next while a crowd drifts to and fro across the same border, for
+// tests/e2e/shards_crossing_test.c: how long it stands still there, on the servers and on each player's screen.
+settings
+{
+    shards = true;
+    reach = 8;
+    maxPlayers = 4;
+}
+
+input Controls { float x; }
+
+component Walker
+{
+    [Position] float2 position;
+    PlayerID player;
+}
+
+component Drifter
+{
+    [Position] float2 position;
+    float way;
+}
+
+// Goes across with more than a tick has room for
+component Barge
+{
+    [Position] float2 position;
+    List<int> cargo;
+}
+
+singleton Crowd { int wanted; int made; int cargo; } // The test sets how many, and what a barge carries
+
+scene Main { }
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(Walker { position = float2(5, 0), player = joined.player }, Owner { player = joined.player });
+}
+
+system Gather(mut Crowd crowd)
+{
+    while (crowd.made < crowd.wanted)
+    {
+        int i = crowd.made;
+        Spawn(Drifter { position = float2(i * 22.0 / crowd.wanted - 11.0, 2 + i % 10), way = i % 2 == 0 ? -1.32 : 1.32 });
+        crowd.made += 1;
+    }
+    if (crowd.cargo == 0) return;
+    mut var barge = Barge { position = float2(-6, 0) };
+    for (int i = 0; i < crowd.cargo; i++) barge.cargo.Add(i * 7919);
+    Spawn(barge);
+    crowd.cargo = 0;
+}
+
+system Haul(mut Barge barge, Time time)
+{
+    if (barge.position.x < 6) barge.position.x += 4.4 * time.dt;
+}
+
+system Walk(mut Walker walker, Controls input, Time time)
+{
+    walker.position.x += input.x * 4.4 * time.dt;
+}
+
+system Drift(mut Drifter drifter, Time time)
+{
+    if (Math.Abs(drifter.position.x) > 12) drifter.way = drifter.position.x > 0 ? -1.32 : 1.32;
+    drifter.position.x += drifter.way * time.dt;
+}
+
+local singleton Screen
+{
+    int drawn; // Walkers of each player this frame, a digit each
+    float a;   // Where the first player's was drawn, and the second's
+    float b;
+}
+
+view Begin(mut Screen screen) { screen.drawn = 0; }
+
+view Draw(Walker walker, mut Screen screen)
+{
+    if (walker.player == PlayerID(0)) { screen.drawn += 1; screen.a = walker.position.x; }
+    if (walker.player == PlayerID(1)) { screen.drawn += 10; screen.b = walker.position.x; }
+}

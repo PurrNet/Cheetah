@@ -354,6 +354,12 @@ enum { WELCOME_REWIND = 4, WELCOME_CUT = 8, WELCOME_EDIT = 16 };
 // Chunks of a big command an update sends, up and down: 16 KB, under the
 // inputs and frames, so about a megabyte a second at 60 updates a second
 #define COMMAND_CHUNKS_PER_UPDATE 16u
+// Bytes of shard messages after which a tick's own frame takes no further big one: what an update sends of a download.
+// So what a split world's border says every tick is with its tick, however far away a player is. Only a message bigger
+// than this is a download that players have before its tick (dispatch_injected)
+#define SHARD_BYTES_PER_TICK (COMMAND_CHUNKS_PER_UPDATE * CHUNK)
+#define SHARD_WAITS_SECONDS 0.5 // How much longer than sending it takes such a download waits for the slowest player
+#define SHARD_MESSAGE_HEAD 10u // Bytes one takes in a frame beside its own, at the most
 #define PUBLISHED_MOST 64u // Players' big commands a server keeps, dispatched or on their way to the players
 #define DOWNLOADS_MOST 64u // ...and a client keeps, whole or coming, for the ticks that name them: as many
 #define PACKETS_PER_UPDATE 8u
@@ -1252,6 +1258,9 @@ static bool unpack_client_state(const purr_game *g, void *world, const void *bas
     return ok;
 }
 
+// What a frame has room for of shard messages
+#define SHARD_MESSAGES_ROOM (PURR_SHARD_MESSAGES_PER_TICK * (SHARD_MESSAGE_HEAD + PURR_COMMAND_BYTES))
+_Static_assert(2u * SHARD_BYTES_PER_TICK + SHARD_MESSAGE_HEAD <= SHARD_MESSAGES_ROOM, "a tick just short of its bytes has room for one more");
 // The most a frame can take: its hash, the events, which inputs changed and
 // were late, and every slot's input, after its size.
 static uint32_t frame_capacity(const purr_game *g)
@@ -1261,13 +1270,14 @@ static uint32_t frame_capacity(const purr_game *g)
         + 2u * ((players + 7u) / 7u)
         + (players + 1ull) * (5ull + g->max_input_bytes)
         + (g->command ? 5u + PURR_COMMANDS_PER_TICK * (15u + PURR_COMMAND_BYTES) : 0u)
-        + (takes_messages(g) ? 5u + PURR_SHARD_MESSAGES_PER_TICK * (10u + PURR_COMMAND_BYTES) : 0u);
+        + (takes_messages(g) ? 5u + SHARD_MESSAGES_ROOM : 0u);
     return size <= UINT32_MAX / 2u ? (uint32_t)size : 0u;
 }
 
 // A shard message handed to the server for a coming tick (purr_server_inject):
-// up to PURR_COMMAND_BYTES goes in the frame, and a bigger one is published
-// first, as a big command is, under `published`.
+// up to PURR_COMMAND_BYTES goes in the frame, in a split world up to
+// SHARD_BYTES_PER_TICK, and a bigger one is published first, as a big command
+// is, under `published`.
 typedef struct injected {
     uint8_t *data;
     uint32_t size;
@@ -1330,6 +1340,20 @@ static uint32_t channel_count(const command_queue *q, const uint32_t channel)
 static bool big_command(const uint32_t size)
 {
     return size > PURR_COMMAND_BYTES;
+}
+
+// Whether a shard message goes in its tick's frame. Without shards they're the store's answers, as commands are
+static bool message_in_frame(const purr_game *g, const uint32_t size)
+{
+    return !big_command(size) || (g->shards && size <= SHARD_BYTES_PER_TICK);
+}
+
+// A frame's shard message of `size` bytes: them, or where they're a download's its `number` (none is 0, which a big one
+// that's in the frame says)
+static const uint8_t *read_message(purr_reader *r, const uint32_t size, uint32_t *number)
+{
+    *number = big_command(size) ? purr_read_varint(r) : 0u;
+    return *number ? NULL : purr_read_bytes(r, size);
 }
 
 // Takes `data` (to free()) as the queue's, in its channel, which has room
@@ -1845,6 +1869,7 @@ typedef struct published {
     // One who sees it only since is told what it did
     bool chosen;
     purr_player_set who;
+    double at; // When it was published
 } published;
 
 // splitmix64
@@ -4795,7 +4820,7 @@ static void publish_command(purr_server *s, const uint32_t player, pending_comma
     memcpy(copy, cmd->data, cmd->size);
     const uint32_t number = ++s->next_published;
     s->published[s->published_count++] = (published){number, player, cmd->channel, cmd->sequence, cmd->size, copy, false, 0, {0}, false,
-                                                     who != NULL, who ? *who : (purr_player_set){0}};
+                                                     who != NULL, who ? *who : (purr_player_set){0}, s->now};
     cmd->published = number;
 }
 
@@ -4812,6 +4837,18 @@ static bool everyone_has(const purr_server *s, const published *p)
         if (!purr_players_has(&p->acked, i)) return false;
     }
     return true;
+}
+
+// Whether a shard message that's a download can go in a tick: every player has it, or has had the time that sending it
+// takes and SHARD_WAITS_SECONDS. Nothing another region sent is applied before it, and what was on its way here is on
+// no region meanwhile, for everyone. One player far away or gone silent holds that up no longer: they run the tick
+// once they have it, late and alone.
+static bool message_had(const purr_server *s, const published *p)
+{
+    if (everyone_has(s, p)) return true;
+    if (!s->game->shards) return false;
+    const double sending = (double)p->size / SHARD_BYTES_PER_TICK / (double)s->desc.tick_rate;
+    return s->now - p->at > sending + SHARD_WAITS_SECONDS;
 }
 
 // Published commands nobody can need any more: in a tick whose frame has
@@ -5034,15 +5071,16 @@ static uint32_t dispatch_commands(purr_server *s, purr_writer *w, private_journa
 }
 
 // Shard messages into this tick, in the order the server was handed them,
-// each applied to the world before the tick runs (purr_shard_game.receive). A
-// big one goes once every player has its bytes, as a big command does, and
-// nothing after it goes before it. Under client_state players are sent none:
+// each applied to the world before the tick runs (purr_shard_game.receive). Those
+// of a split world go in the tick's frame, as many as it has room for. One too
+// big for that goes once players have its bytes (message_had), as a big command
+// does, and nothing after it goes before it. Under client_state players are sent none:
 // what they change reaches them as permitted state.
 static uint32_t dispatch_injected(purr_server *s, purr_writer *w, private_journal *journal)
 {
     const purr_game *g = s->game;
     if (!takes_messages(g) || !s->injected_count) return 0;
-    uint32_t count = 0, answers = 0;
+    uint32_t count = 0, answers = 0, used = 0;
     // What a message asks of the store goes with the coming tick's requests: a match task that came from another
     // shard asks again here what it waits for (shard_world_codegen.inc, purr_shard_take_tasks)
     if (g->stored) purr_engine_of(g)->storage_bind(s->world, &s->storage);
@@ -5052,20 +5090,25 @@ static uint32_t dispatch_injected(purr_server *s, purr_writer *w, private_journa
         // projections are in no frame (PURR_STORED_PER_TICK)
         const bool answer = g->client_state && m->data[0] == PURR_STORED_MESSAGE;
         if (answer ? answers == PURR_STORED_PER_TICK : count - answers == PURR_SHARD_MESSAGES_PER_TICK) break;
+        const uint32_t takes = SHARD_MESSAGE_HEAD + m->size;
+        const bool in_frame = message_in_frame(g, m->size);
+        // Big ones until the tick has its bytes, so several behind one that waited catch up. The rest goes first in the next
+        if (!g->client_state && in_frame
+            && ((big_command(m->size) && used >= SHARD_BYTES_PER_TICK) || used + takes > SHARD_MESSAGES_ROOM)) break;
         answers += answer;
         const published *p = NULL;
-        if (big_command(m->size) && !g->client_state) {
+        if (!in_frame && !g->client_state) {
             if (!m->published && publish_place(s)) {
                 uint8_t *copy = malloc(m->size);
                 if (!copy) break;
                 memcpy(copy, m->data, m->size);
                 const uint32_t number = ++s->next_published;
                 s->published[s->published_count++] =
-                    (published){number, PUBLISHED_SHARD, UINT32_MAX, 0u, m->size, copy, false, 0, {0}, false, false, {0}};
+                    (published){.number = number, .player = PUBLISHED_SHARD, .channel = UINT32_MAX, .size = m->size, .data = copy, .at = s->now};
                 m->published = number;
             }
             p = m->published ? published_by_number(s, m->published) : NULL;
-            if (!p || !everyone_has(s, p)) break;
+            if (!p || !message_had(s, p)) break;
         }
         take_message(g, s->world, m->data, m->size);
         if (journal) {
@@ -5080,7 +5123,9 @@ static uint32_t dispatch_injected(purr_server *s, purr_writer *w, private_journa
                 mine->tick = s->tick;
                 purr_write_varint(w, p->number);
             } else {
+                if (big_command(m->size)) purr_write_varint(w, 0u);
                 purr_write_bytes(w, m->data, m->size);
+                used += takes;
             }
         }
         free(m->data);
@@ -6415,8 +6460,9 @@ static bool frame_names_each(const uint8_t *data, const uint32_t size, const uin
     if (messages > PURR_SHARD_MESSAGES_PER_TICK + PURR_STORED_PER_TICK) return false; // A journal's record has the store's answers too
     for (uint32_t i = 0; i < messages && !r.failed; i++) {
         const uint32_t n = purr_read_varint(&r);
-        if (big_command(n)) each(context, purr_read_varint(&r), n);
-        else purr_read_bytes(&r, n);
+        uint32_t number;
+        (void)read_message(&r, n, &number);
+        if (number) each(context, number, n);
     }
     return !r.failed;
 }
@@ -6605,8 +6651,9 @@ static bool replay_record(const purr_game *g, void *world, const uint8_t *record
     for (uint32_t i = 0; i < messages; i++) {
         const uint32_t n = purr_read_varint(&r);
         if (r.failed || !n || n > PURR_SHARD_MESSAGE_LIMIT) return false;
-        const uint8_t *data = big_command(n) ? record_download(record, size, names_at, purr_read_varint(&r), n)
-                                             : purr_read_bytes(&r, n);
+        uint32_t number;
+        const uint8_t *data = read_message(&r, n, &number);
+        if (number) data = record_download(record, size, names_at, number, n);
         if (!data) return false;
         take_message(g, world, data, n);
     }
@@ -6999,6 +7046,12 @@ static void finish_server_packet(purr_server *s, const server_packet_meta *m, co
     else s->packet[m->pieces_at] = (uint8_t)pieces;
 }
 
+// Datagrams an update sends a player its ticks in, at the most: a split world's have the messages of its border too
+static uint32_t frame_packets(const purr_game *g)
+{
+    return PACKETS_PER_UPDATE + (g->shards ? COMMAND_CHUNKS_PER_UPDATE : 0u);
+}
+
 // The ticks it lacks, in pieces, as many packets as it takes (up to a limit):
 // each in a few datagrams in a row, then only once it's shown lost or nothing
 // is heard of it (frame_goes).
@@ -7040,6 +7093,7 @@ static void send_frames(purr_server *s, connection *c)
     const bool echo_ok = new_said != 0 && !existing;
     purr_writer w;
     server_packet_meta meta;
+    const uint32_t most = frame_packets(s->game);
     uint32_t pieces = 0;
     uint32_t packets = 0;
     start_server_packet(s, c, &w, new_said, echo_ok, &meta);
@@ -7080,7 +7134,7 @@ static void send_frames(purr_server *s, connection *c)
         room -= bytes;
         copying |= 1ull << i;
     }
-    for (uint32_t tick = c->frame_ack; tick < s->tick && packets < PACKETS_PER_UPDATE; tick++) {
+    for (uint32_t tick = c->frame_ack; tick < s->tick && packets < most; tick++) {
         if (frame_said_had(c, tick)) continue;
         sent_mark *mark = &c->frame_sent[tick % s->w.history];
         const stored_frame *f = &frames[tick % s->w.history];
@@ -7099,7 +7153,7 @@ static void send_frames(purr_server *s, connection *c)
         if (brief) fbytes = brief;
         const uint32_t total = whole - FRAME_HASH_KEPT, count = (total + part - 1u) / part;
         uint32_t k = sent ? mark->next : 0u;
-        for (; k < count && packets < PACKETS_PER_UPDATE; k++) {
+        for (; k < count && packets < most; k++) {
             const uint32_t from = k * part;
             const uint32_t size = total - from < part ? total - from : part;
             const uint32_t extra = pieces == 2u ? 1u : 0u;
@@ -7108,7 +7162,7 @@ static void send_frames(purr_server *s, connection *c)
                 send_packet(t, c->address, &w, &s->traffic);
                 c->servers_sent++;
                 packets++;
-                if (packets == PACKETS_PER_UPDATE) break;
+                if (packets == most) break;
                 start_server_packet(s, c, &w, new_said, echo_ok, &meta);
                 pieces = 0;
             }
@@ -7136,7 +7190,7 @@ static void send_frames(purr_server *s, connection *c)
         c->said = said_before; // No datagram says this update's time
         return;
     }
-    if (packets < PACKETS_PER_UPDATE) {
+    if (packets < most) {
         early_tell(s, c, &w);
         send_packet(t, c->address, &w, &s->traffic);
         c->servers_sent++;
@@ -9821,11 +9875,9 @@ static void read_frame_names(const purr_client *c, pending_frame *f)
     }
     for (uint32_t i = 0; i < shard_count && !r.failed; i++) {
         const uint32_t size = purr_read_varint(&r);
-        if (!big_command(size)) {
-            purr_read_bytes(&r, size);
-            continue;
-        }
-        f->names[f->name_count++] = purr_read_varint(&r);
+        uint32_t number;
+        (void)read_message(&r, size, &number);
+        if (number) f->names[f->name_count++] = number;
     }
     if (parts & FRAME_DESTROYED) {
         const uint32_t count_destroyed = purr_read_varint(&r);
@@ -10379,14 +10431,13 @@ static int apply_frame_to(purr_client *c, void *world, const pending_frame *f, c
     for (uint32_t i = 0; i < shard_count; i++) {
         const uint32_t size = purr_read_varint(&r);
         if (r.failed || !size || size > PURR_SHARD_MESSAGE_LIMIT) return -1;
-        const uint8_t *data;
-        if (big_command(size)) {
-            download *d = download_by_number(c, purr_read_varint(&r));
+        uint32_t number;
+        const uint8_t *data = read_message(&r, size, &number);
+        if (number) {
+            download *d = download_by_number(c, number);
             if (!d || !download_whole(d) || d->size != size) return -1;
             data = d->data;
             if (record && d->number > c->download_done) c->download_done = d->number;
-        } else {
-            data = purr_read_bytes(&r, size);
         }
         if (!data) return -1;
         take_message(g, world, data, size);

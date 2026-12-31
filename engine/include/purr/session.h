@@ -545,9 +545,10 @@ static inline const uint8_t *purr_game_simulation(const purr_game *game)
     return game->simulation ? game->simulation : none;
 }
 
-// Shard messages a server takes into one tick (purr_server_inject), and the
-// most bytes one carries in the tick's frame: a bigger one goes to every
-// player first, as a big command does, and into a tick once they all have it.
+// Shard messages a server takes into one tick (purr_server_inject). Those of up
+// to 16 KB go in the tick's frame, and past 16 KB in one tick the rest waits for
+// the next. A bigger one goes to every player first, as a big command does, and
+// into a tick once they all have it, or half a second past what sending it takes.
 #define PURR_SHARD_MESSAGES_PER_TICK 64u
 // What loads and listings of the store found (purr/storage.h) that a server takes into one tick, in a game whose
 // players are sent projections: their frames carry none of it (what an answer changes reaches them as state), so
