@@ -46,6 +46,7 @@ struct Rack
     Gauge[2] two;
     List<Row> rows;
     List<Row> others;
+    List<Row> more;
     Map<int, Table> tables;
 }
 
@@ -62,6 +63,7 @@ Rack Fresh()
     r.pairs = [default, default];
     r.rows = [Row { stored = 1 }, Row { stored = 2 }];
     r.others = [Row { stored = 3 }, Row { stored = 4 }];
+    r.more = [Row { stored = 5 }, Row { stored = 6 }];
     r.tables[3].rows = r.rows;
     return r;
 }
@@ -134,10 +136,10 @@ void TakeOwn(mut Rack r)
 
 void TakeOthers(mut Rack r)
 {
-    for (var i = 0; i < r.rows.count; i++)
+    for (var i = 0; i < r.more.count; i++)
     {
-        r.rows[i].from = r.others;
-        r.rows[i].Take(r.others);
+        r.more[i].from = r.others;
+        r.more[i].Take(r.others);
     }
 }
 
@@ -210,12 +212,12 @@ system PutBack(mut Taken taken, Said said)
     row = taken.r.others[0];
     row.Take(taken.r.others);
     taken.r.others[0] = row;
-    for (var i = 0; i < taken.r.rows.count; i++)
+    for (var i = 0; i < taken.r.more.count; i++)
     {
-        row = taken.r.rows[i];
+        row = taken.r.more[i];
         row.from = taken.r.others;
         row.Take(taken.r.others);
-        taken.r.rows[i] = row;
+        taken.r.more[i] = row;
     }
 }
 

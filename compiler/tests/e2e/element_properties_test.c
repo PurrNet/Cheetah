@@ -18,6 +18,8 @@ PURR_TEST(an_elements_property_is_set_where_it_is)
         PURR_CHECK(world.Kept.r.two.at[1].stored == 8 * tick);
         PURR_CHECK(world.Kept.r.turn == 4 * tick);
         PURR_CHECK(purr_list_count(world.Kept.r.rows) == 2 && ((const Row *)purr_list_at(world.Kept.r.rows, 0, sizeof(Row)))->stored == 1 + 102 * tick);
+        PURR_CHECK(((const Row *)purr_list_at(world.Kept.r.others, 0, sizeof(Row)))->stored == 3 + 304 * tick);
+        PURR_CHECK(((const Row *)purr_list_at(world.Kept.r.more, 1, sizeof(Row)))->stored == 3 + 304 * tick);
         if (tick == 10) purr_world_copy(&copy, &world); // Rolled back halfway, and run again
     }
     for (int tick = 11; tick <= 20; tick++) purr_world_tick(&copy);
