@@ -2133,7 +2133,7 @@ export class Classes {
                 continue;
             }
             if (p.dotDotDotToken) {
-                this.problems.push(problemAt("PTS0002", p, `A constructor can't take ...${p.name.text}. Take a list: ${p.name.text}: ${p.type?.getText() ?? "i32[]"}.`));
+                this.problems.push(problemAt("PTS0002", p, `A constructor can't take ...${p.name.text}. Take a list: ${p.name.text}: ${p.type && listed(p.type) ? p.type.getText() : "i32[]"}.`));
                 continue;
             }
             if (!p.type && !p.initializer) {
@@ -3195,7 +3195,7 @@ export class Classes {
                 return;
             }
             if (p.dotDotDotToken) {
-                this.problems.push(problemAt("PTS0002", p, "Rest parameters aren't supported in simulated code"));
+                this.problems.push(problemAt("PTS0002", p, `${name} can't take ...${p.name.text}. Give it a list.`));
                 return;
             }
             if (!p.type && !(p.initializer && loosens)) {

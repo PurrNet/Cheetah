@@ -32,7 +32,7 @@ export class Whole extends Simulated {
 }
 export class Many extends Simulated {
     count: i32;
-    constructor(...all: i32[]) { super(); this.count = all.length; } // expect: PTS0002 includes: A constructor can't take ...all. Take a list: all: i32[].
+    constructor(...all: [i32, i32]) { super(); this.count = all.length; } // expect: PTS0002 includes: A constructor can't take ...all. Take a list: all: i32[].
 }
 export class Bodied extends Simulated {
     constructor(body: Physics3D.Body) { super(); body.velocity = Vec3.up; } // expect: PTS0001 includes: A constructor can't take a Physics3D.Body. Ask for it in an @on(Events.Spawned) method.

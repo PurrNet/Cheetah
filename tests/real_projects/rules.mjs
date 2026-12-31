@@ -82,7 +82,7 @@ export const LANGUAGE = [
     [/^PTS0002$/, /aren't compared whole/, "two objects compared with `===`", "if (seat !== this.seat) { }"],
     [/^PTS0002$/, /^Expected (?!an? \S+, got)/, "a starting value that is worked out", "speed = BASE * 2;"],
     [/^PTS0002$/, /^Parameters are read-only/, "a parameter that is changed", "dt = Math.min(dt, 0.1);"],
-    [/^PTS0002$/, /^Rest parameters/, "rest parameters", "add(...items: Item[]) { }"],
+    [/^PTS0002$/, /can't take \.\.\.\w/, "rest parameters", "add(...items: Item[]) { }"],
     [/^PTS0002$/, /^switch only/, "`switch` on a number or a text", "switch (name) { case \"idle\": }"],
     [/^PTS0002$/, /^for \.\.\. in/, "`for … in`", "for (const key in table) { }"],
     [/^PTS0002$/, /^undefined isn't/, "`undefined`", "if (target === undefined) return;"],

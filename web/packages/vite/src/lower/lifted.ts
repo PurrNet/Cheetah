@@ -8,6 +8,7 @@ import ts from "@typescript/typescript6";
 import { writes } from "./effects.js";
 import { type ModuleFunctions, type Outer } from "./modules.js";
 import { type Objects } from "./objects.js";
+import { type Rests } from "./rests.js";
 import { saysThis } from "./outside.js";
 import { returnsOf } from "./sharing.js";
 import { Whole, WHOLE, type Given } from "./whole.js";
@@ -79,7 +80,7 @@ export class LocalFunctions {
 
     /** `isTaken`: whether a method can't be named so. `modules`: the functions outside the classes, and `reached` those that simulated code calls. */
     constructor(private readonly checker: ts.TypeChecker, private readonly isTaken: (name: string) => boolean = () => false,
-                readonly modules: ModuleFunctions | null = null, readonly reached: ReadonlySet<Outer> = new Set(), private readonly objects: Objects | null = null) {
+                readonly modules: ModuleFunctions | null = null, readonly reached: ReadonlySet<Outer> = new Set(), private readonly objects: Objects | null = null, private readonly rests: Rests | null = null) {
         this.whole = new Whole(checker, undefined, p => this.givenTo(p), runs => this.givenBack(runs));
     }
 
@@ -121,7 +122,7 @@ export class LocalFunctions {
         const call = use.parent;
         if (!ts.isCallExpression(call) || call.arguments[0] !== use || !ts.isPropertyAccessExpression(call.expression)) return null;
         const { name: { text }, expression } = call.expression, { length } = f.parameters;
-        if (length > (HANDS.get(text) ?? -1)) return null;
+        if (length > (HANDS.get(text) ?? -1) || f.parameters.some(p => p.dotDotDotToken)) return null;
         const of = this.checker.getNonNullableType(this.checker.getTypeAtLocation(expression)), kind = of.getSymbol()?.getName().replace(/^Readonly/, "");
         return this.checker.isArrayType(of) || text === "forEach" && (kind === "Map" || kind === "Set" && length < 2) ? call : null;
     }
@@ -211,7 +212,7 @@ export class LocalFunctions {
         if (f.asteriskToken || f.typeParameters) return say(own, `${name} can't ${f.asteriskToken ? "use yield" : "have type parameters"} here. Make it a method.`);
         if (ts.isVariableDeclaration(made) && !(ts.isVariableStatement(line) && ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const)) return say(own, `${name} may be another function later. Use const ${name}.`);
         for (const p of f.parameters) {
-            if (p.dotDotDotToken) return say(p, `${name} can't take ...${p.name.getText()}. Give it a list.`);
+            if (p.dotDotDotToken && !this.rests?.of(f)) return say(p, `${name} can't take ...${p.name.getText()}. Give it a list.`);
             if (!p.type && !p.initializer) return say(p, `Give ${p.name.getText()} a type, like ${p.name.getText()}: f32.`);
         }
         const inside = this.inside(f, name);
@@ -366,7 +367,7 @@ export class LocalFunctions {
             if (!ts.isCallExpression(call) || !list && (call.expression !== use || call.questionDotToken)) {
                 return { at: use, said: ts.isCallExpression(call) && call.arguments.includes(use) ? `${name} can't be given to another function. Write x => ${name}(x).` : `${name} can only be called here. Make it a method.` };
             }
-            const spread = list ? undefined : call.arguments.find(ts.isSpreadElement);
+            const spread = list ? undefined : call.arguments.slice(0, this.rests?.of(f) ? f.parameters.length - 1 : undefined).find(ts.isSpreadElement);
             if (spread) return { at: spread, said: `${name} can't take ${spread.getText()}. Give it a list.` };
             for (let at: ts.Node = call; at !== member; at = at.parent) {
                 if (ts.isCallExpression(at) && ts.isIdentifier(at.expression) && at.expression.text === "View") return { at: use, said: `A View can't call ${name}. Make it a method.` };

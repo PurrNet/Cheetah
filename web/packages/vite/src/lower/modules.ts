@@ -115,6 +115,11 @@ export class ModuleFunctions {
         return names;
     }
 
+    /** Whether all that calls `f` sees it as it's written, and not by a type that its place says: `const Tools: Record<string, Work> = { ... }`. */
+    isSeen(f: Outer): boolean {
+        return this.uses(f).every(({ parent: by }) => !ts.isCallExpression(by) || this.checker.getResolvedSignature(by)?.declaration === f);
+    }
+
     /** Where any code names `f`, but for what imports it: `Utils.clamp` where that is how. */
     uses(f: Outer): readonly ts.Expression[] {
         if (!this.used) {
