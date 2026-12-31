@@ -13,6 +13,7 @@ import {
     type SimAnimatorController,
 } from "./animator.js";
 import { NAV_PARTS, navNamed } from "./agents.js";
+import { isGiven } from "./gives.js";
 import { isConstant } from "./helpers.js";
 import { Families, isNull, type Declared, type Runs } from "./families.js";
 import { Nones } from "./nones.js";
@@ -3455,6 +3456,7 @@ export class Classes {
             return;
         }
         let returns: PType = VOID;
+        const addType = (): void => void this.problems.push(problemAt("PTS0001", node.name, `Add a return type: ${isAsync ? `async ${name}(...): Promise<f32>` : isGetter(node) ? `get ${name}(): f32` : `${name}(...): f32`}`));
         if (kind === "worker") {
             // What it made is what its Promise gives: a worker with nothing to give has no reason to be awaited
             const made = node.type && ts.isTypeReferenceNode(node.type) && ts.isIdentifier(node.type.typeName)
@@ -3473,22 +3475,28 @@ export class Classes {
             }
             returns = type;
         } else if (node.type) {
+            // (One that only TypeScript has said is quiet where the match has none such)
+            const typeOf = (type: ts.TypeNode): PType | null => {
+                const got = isGiven(node.type!) ? this.typeQuietly(type) : this.typeOfNode(type, node.type!);
+                if (!got && isGiven(node.type!)) addType();
+                return got;
+            };
             if (isAsync) {
                 if (ts.isTypeReferenceNode(node.type) && ts.isIdentifier(node.type.typeName)
                     && node.type.typeName.text === "Promise" && node.type.typeArguments?.length === 1) {
-                    returns = this.typeOfNode(node.type.typeArguments[0]!, node.type) ?? VOID;
+                    returns = typeOf(node.type.typeArguments[0]!) ?? VOID;
                 } else {
                     this.problems.push(problemAt("PTS0001", node.type, "An async method must return Promise<T>. Leave the type out to return nothing."));
                 }
             } else {
-                returns = this.typeOfNode(node.type, node.type) ?? VOID;
+                returns = typeOf(node.type) ?? VOID;
             }
         } else if (kind === "helper" || kind === "native") {
             const signature = this.checker.getSignatureFromDeclaration(node);
             const type = signature && this.checker.getReturnTypeOfSignature(signature);
             const awaited = isAsync && type ? this.checker.getAwaitedType(type) : type;
             if (awaited && !(awaited.flags & ts.TypeFlags.Void)) {
-                this.problems.push(problemAt("PTS0001", node.name, `Add a return type: ${isAsync ? `async ${name}(...): Promise<f32>` : isGetter(node) ? `get ${name}(): f32` : `${name}(...): f32`}`));
+                addType();
             }
         }
         if (kind === "viewCall" && !node.type) {

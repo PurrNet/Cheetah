@@ -1417,8 +1417,14 @@ export class Code {
     /** Whether code asks if the variable `name` has a value, which TypeScript may be sure of and wrong: `const slot = this.slots[i]; if (slot)`. */
     private asksOf(name: ts.Identifier, asks: (node: ts.Expression) => boolean = asksWhether): boolean {
         const symbol = this.checker.getSymbolAtLocation(name);
-        const visit = (n: ts.Node): boolean => ts.isIdentifier(n) && n !== name && this.checker.getSymbolAtLocation(n) === symbol && asks(n) || !!ts.forEachChild(n, visit);
+        const visit = (n: ts.Node): boolean => ts.isIdentifier(n) && n !== name && this.checker.getSymbolAtLocation(n) === symbol && (asks(n) || asks === asksWhether && this.isForNone(n)) || !!ts.forEachChild(n, visit);
         return visit(this.root);
+    }
+
+    /** Whether `node` is given to what may have nothing, and has that too then: `return slot;` of a method that gives `Slot | undefined`. */
+    private isForNone(node: ts.Expression): boolean {
+        const type = this.checker.getContextualType(node);
+        return !!type && type.isUnion() && type.types.some(t => t.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null));
     }
 
     /** Whether a variable is ever changed after it's declared: assigned, or a list/map/set of it changed in place. */
@@ -4195,7 +4201,7 @@ export class Code {
                     if (asyncCall.type.k === "void") {
                         throw this.refuse("PTS0002", node, "This async method returns nothing. Await it on its own line.");
                     }
-                    return this.read(node, { code: `(await ${asyncCall.code})`, type: asyncCall.type });
+                    return this.read(node, { code: `(await ${asyncCall.code})`, type: asyncCall.type, ...(asyncCall.rounded ? { rounded: true } : {}) });
                 }
             }
             throw this.refuse("PTS0002", node, "Simulated code can only await Match.wait(seconds), Match.nextTick() or an async simulated method");

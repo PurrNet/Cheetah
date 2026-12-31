@@ -12,9 +12,11 @@ import ts from "@typescript/typescript6";
 import { Accessors, decorated, marked, unmarked, type Accessor, type Said } from "./accessors.js";
 import { writesIn } from "./effects.js";
 import { Forms, goesOn, hides, NAME, type Form } from "./forms.js";
+import { Gives } from "./gives.js";
 import { functionOf, LocalFunctions, madeText, onOneLine, type Lifted } from "./lifted.js";
 import { functionIn, isOutside, ModuleFunctions, type Outer } from "./modules.js";
 import { Objects } from "./objects.js";
+import { Overrides } from "./overrides.js";
 import { Rests } from "./rests.js";
 import { WHOLE } from "./whole.js";
 
@@ -139,10 +141,11 @@ export function rewritten(program: ts.Program, from: readonly ts.SourceFile[], s
     const taken = new Set<string>(), isTaken = (name: string): boolean => taken.has(name) || sources.some(f => f.text.includes(name)) || !taken.add(name);
     const modules = new ModuleFunctions(checker, sources), reached = modules.reached(asked);
     const objects = new Objects(checker, asked, node => isMatchs(node, reached), isPages, isTaken);
-    const rests = new Rests(checker, asked, f => (ts.isMethodSignature(f) ? ts.isInterfaceDeclaration(f.parent)
+    const overrides = new Overrides(checker, asked), rests = new Rests(checker, asked, overrides, f => (ts.isMethodSignature(f) ? ts.isInterfaceDeclaration(f.parent)
         : isMatchs(f, reached) && (reached.has(f as Outer) ? modules.isSeen(f as Outer) : !ts.isArrowFunction(f) && !ts.isFunctionExpression(f) || isConstant(f))));
+    const gives = new Gives(checker, asked, overrides, f => isMatchs(f, reached)), functions = new LocalFunctions(checker, isTaken, modules, reached, objects, rests, gives);
     for (const file of asked) {
-        const written = new Rewriter(checker, file, members, false, new LocalFunctions(checker, isTaken, modules, reached, objects, rests), objects, rests).written();
+        const written = new Rewriter(checker, file, members, false, functions, objects, rests, gives).written();
         if (written) files.set(file.fileName, written);
     }
     // (The page's other files: only what they read and set of the match's)
@@ -187,7 +190,8 @@ class Rewriter {
     private readonly forms: Forms;
 
     constructor(private readonly checker: ts.TypeChecker, private readonly file: ts.SourceFile, private readonly members: Accessors, private readonly pages = false,
-                private readonly functions: LocalFunctions | null = null, private readonly objects: Objects | null = null, private readonly rests: Rests | null = null) {
+                private readonly functions: LocalFunctions | null = null, private readonly objects: Objects | null = null, private readonly rests: Rests | null = null,
+                private readonly untyped: Gives | null = null) {
         this.forms = new Forms(checker, e => this.stays(e));
     }
 
@@ -220,7 +224,7 @@ class Rewriter {
     private changes(node: ts.Node): boolean {
         let known = this.known.get(node);
         if (known === undefined) {
-            known = !(ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) ? this.isOther(node) || !!ts.forEachChild(node, n => this.changes(n))
+            known = !(ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) ? this.isOther(node) || this.isSure(node) || !!ts.forEachChild(node, n => this.changes(n))
                 : ts.isTypeLiteralNode(node) && !!this.objects?.typed(node) || !!ts.forEachChild(node, n => this.changes(n));
             this.known.set(node, known);
         }
@@ -231,7 +235,12 @@ class Rewriter {
     private typeOfOwn(node: ts.Node): string | null {
         const { objects } = this;
         return !objects ? null : (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isParameter(node)) && ts.isIdentifier(node.name) ? objects.declared(node)
-            : ts.isMethodDeclaration(node) && node.body && !this.functions?.reached.has(node) ? objects.given(node) : null;
+            : (ts.isMethodDeclaration(node) || ts.isGetAccessor(node) && !this.isMember(node)) && node.body && !this.functions?.reached.has(node as Outer) ? objects.given(node) ?? this.untyped!.of(node, this.functions!) : null;
+    }
+
+    /** Whether nothing asks here if what the call or the getter `node` gives is there, and its type says that it may not be: `this.first()!`. */
+    private isSure(node: ts.Node): boolean {
+        return (ts.isCallExpression(node) || ts.isPropertyAccessExpression(node)) && !ts.isExpressionStatement(node.parent) && !!this.functions && this.untyped?.isAskedAt(node, this.functions) === false && isMatchs(node, this.functions.reached);
     }
 
     private isOther(node: ts.Node): boolean {
@@ -309,6 +318,7 @@ class Rewriter {
         if (this.turns.has(node)) return this.turnEnds(node as ts.ReturnStatement);
         const all = this.changed(node) ?? this.within(node), made = ts.isStatement(node) ? this.made.get(node) : undefined;
         for (let i = 0; made && i < made.length; i++) all.push(...this.madeMethod(made[i]!)); // (Which may make more)
+        if (this.isSure(node)) all.push(...this.close("!", node));
         return all;
     }
 
@@ -320,7 +330,7 @@ class Rewriter {
             const outer = this.outerAt(node), type = this.typeOfOwn(node);
             if (outer) return this.outer(node, outer);
             if (type) {
-                this.typed.set(ts.isMethodDeclaration(node) ? node.body! : (node as ts.VariableDeclaration).name, type);
+                this.typed.set(ts.isMethodDeclaration(node) || ts.isGetAccessor(node) ? node.body! : (node as ts.VariableDeclaration).name, type);
                 return this.within(node);
             }
             const said = (ts.isObjectLiteralExpression(node) || ts.isArrayLiteralExpression(node)) && this.objects?.said(node);
@@ -943,7 +953,8 @@ class Rewriter {
             body.push(...this.own(from, p.pos), ...this.of(p));
             // set hp(v) { ... }: TypeScript has the getter's type for it
             const get = !p.type && ts.isClassLike(node.parent) ? node.parent.members.find((m): m is ts.GetAccessorDeclaration => ts.isGetAccessor(m) && this.members.nameOf(m.name) === name) : undefined;
-            if (get?.type) body.push(...this.close(`: ${flat(get.type.getText(this.file))}`, p));
+            const type = get?.type ? flat(get.type.getText(this.file)) : get && this.functions && this.untyped?.of(get, this.functions);
+            if (type) body.push(...this.close(`: ${type}`, p));
             from = p.end;
         }
         if (node.type) {
@@ -952,8 +963,8 @@ class Rewriter {
         }
         if (!node.body) return [...body, ...isGet ? [] : this.nothing(from), ...this.own(isGet ? from : this.after(from), node.end)];
         // (Its parameter may be taken apart: a method's is, as its first line)
-        const apart = node.parameters.filter(p => this.taken.has(p)), open = node.body.getStart(this.file);
-        return [...body, ...this.own(from, open), ...apart.length ? this.block(node.body, apart.flatMap(p => this.starts(p.name as ts.BindingPattern, this.taken.get(p)!, node.body!))) : this.bare(node.body), ...this.own(node.body.end, node.end)];
+        const apart = node.parameters.filter(p => this.taken.has(p)), open = node.body.getStart(this.file), given = isGet && this.functions ? this.untyped?.of(node, this.functions) : null;
+        return [...body, ...this.own(from, open), ...given ? this.put(`: ${given} `, node.name) : [], ...apart.length ? this.block(node.body, apart.flatMap(p => this.starts(p.name as ts.BindingPattern, this.taken.get(p)!, node.body!))) : this.bare(node.body), ...this.own(node.body.end, node.end)];
     }
 
     /** After an abstract setter's `)`: it gives nothing. */

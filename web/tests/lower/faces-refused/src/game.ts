@@ -10,7 +10,7 @@ class Blob implements Shape { area: f32 = 3; corners: i32[] = []; }
 interface Sized { size: f32; deep: i32; name: string | undefined }
 class Hole implements Sized {
     r: i32 = 2;
-    get size() { return this.r / 2; } // expect: PTS0002 includes: size has no type in Hole. Write get size(): number.
+    get size() { return JSON.parse("2"); } // expect: PTS0002 includes: size has no type in Hole. Write get size(): number.
     get deep(): f32 { return this.r; } // expect: PTS0002 includes: deep is a number in Hole and an i32 in Step. Give both the same type.
     get name(): string | undefined { return "hole"; } // expect: PTS0002 includes: name is a string or undefined in Hole and a string in Step. Give both the same type.
 }

@@ -4,6 +4,7 @@
  */
 import ts from "@typescript/typescript6";
 import { listed } from "./literals.js";
+import { type Overridden, type Overrides } from "./overrides.js";
 
 /** What follows a call's own arguments, or is around the last of them, as a list. */
 export interface Rest {
@@ -16,13 +17,8 @@ export interface Rest {
 type Method = ts.MethodDeclaration | ts.MethodSignature;
 
 export class Rests {
-    /** Every method of the files by its name, looked for once. */
-    private named: Map<string, Method[]> | null = null;
-    /** Of each name that was asked for: what each method of it is one of (families). */
-    private readonly families = new Map<string, ReadonlyMap<Method, ReadonlySet<Method>>>();
-
     /** `files`: those written again for the match. `isRead`: whether the function `f` in one is, with all its calls. */
-    constructor(private readonly checker: ts.TypeChecker, private readonly files: ReadonlySet<ts.SourceFile>, private readonly isRead: (f: ts.Node) => boolean) {}
+    constructor(private readonly checker: ts.TypeChecker, private readonly files: ReadonlySet<ts.SourceFile>, private readonly overrides: Overrides, private readonly isRead: (f: ts.Node) => boolean) {}
 
     /** The last parameter of `f`, where it's one that is read as a list. */
     of(f: ts.Node | undefined): ts.ParameterDeclaration | null {
@@ -44,49 +40,8 @@ export class Rests {
 
     /** Whether each method that `f` stands in for, or that stands in for it, has its list from the same place on: a call may run any of them. */
     private isEach(f: Method): boolean {
-        const from = (m: Method): number => m.parameters.at(-1)?.dotDotDotToken ? m.parameters.length : 0, name = f.name.getText();
-        let families = this.families.get(name);
-        if (!families) this.families.set(name, families = this.familiesOf(this.methods(name)));
-        return [...families.get(f) ?? []].every(m => from(m) === from(f));
-    }
-
-    /** Those of `all`, methods of one name, that stand in for each other, in one set each. */
-    private familiesOf(all: readonly Method[]): ReadonlyMap<Method, ReadonlySet<Method>> {
-        const of = new Map<ts.Node, Method[]>(), family = new Map<Method, Set<Method>>();
-        for (const m of all) {
-            of.set(m.parent, [...of.get(m.parent) ?? [], m]);
-            family.set(m, new Set([m]));
-        }
-        for (const m of all) for (const up of this.above(m.parent)) for (const other of of.get(up) ?? []) {
-            const one = family.get(m)!, more = family.get(other)!, [into, from] = one.size < more.size ? [more, one] : [one, more];
-            if (one !== more) for (const each of from) family.set(each, into.add(each));
-        }
-        return family;
-    }
-
-    private methods(name: string): readonly Method[] {
-        if (!this.named) {
-            const named = this.named = new Map<string, Method[]>(), visit = (n: ts.Node): void => {
-                if (ts.isMethodDeclaration(n) || ts.isMethodSignature(n)) {
-                    const own = n.name.getText(), had = named.get(own);
-                    if (had) had.push(n);
-                    else named.set(own, [n]);
-                }
-                ts.forEachChild(n, visit);
-            };
-            for (const file of this.files) visit(file);
-        }
-        return this.named.get(name) ?? [];
-    }
-
-    /** What the class or interface `of` is one of too: all that it extends and implements. */
-    private above(of: ts.Node, found = new Set<ts.Node>()): ReadonlySet<ts.Node> {
-        for (const h of (of as ts.ClassLikeDeclaration | ts.InterfaceDeclaration).heritageClauses ?? []) for (const { expression } of h.types) {
-            let symbol = this.checker.getSymbolAtLocation(expression);
-            if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
-            for (const d of symbol?.declarations ?? []) if (!found.has(d)) this.above(d, found.add(d));
-        }
-        return found;
+        const from = (m: Overridden): number => (ts.isMethodDeclaration(m) || ts.isMethodSignature(m)) && m.parameters.at(-1)?.dotDotDotToken ? m.parameters.length : 0;
+        return [...this.overrides.of(f)].every(m => from(m) === from(f));
     }
 
     private isOverloaded(f: ts.SignatureDeclaration): boolean {

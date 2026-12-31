@@ -365,6 +365,9 @@ A literal whole number beside an `i32` is an `i32`; `/` of two `i32`s gives a fl
 through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`. A constant whose numbers are all whole goes into one as it
 is: `this.gold -= PRICES[this.item]`. `%` works on both, with JavaScript's sign: `-5 % 3` is `-2`, and `5.5 % 2` is `1.5`.
 
+A method or a getter needs no return type: `isDead() { return this.hp <= 0; }` has the one TypeScript works out. A number that
+is whole each time goes into an `i32`.
+
 Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
 
 | You write | JavaScript | The match |

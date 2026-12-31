@@ -1,0 +1,1833 @@
+Methods and getters that say no type: `area() { return this.w * this.h; }`. Each is read with the one TypeScript has for it, and those that stand in for each other with one for all.
+
+### UntypedNumbers
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.out.push(`${this.next()} ${this.half()} ${this.five()} ${this.isUp()} ${this.word()} ${this.title()}`); this.n = this.five(); this.n += this.next(); this.out.push(`${this.n} ${this.word()} ${this.isUp()}`);
+    }
+}
+
+### UntypedTextOrNone
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.out.push(`${this.first(0)} ${this.first(5)}`); this.out.push(`${this.first(5) ?? "none"} ${this.first(5) === undefined}`); if (!this.first(5)) this.out.push("x"); const v = this.first(5); this.out.push(`${v === undefined}`);
+    }
+}
+
+### UntypedIntOrNone
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.out.push(`${this.num(5) ?? 4} ${this.num(1)}`); this.n = this.num(1)!; this.out.push(`${this.n}`);
+    }
+}
+
+### UntypedAskedAndNot
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.n = this.plain(1); this.n += this.plain(0); this.out.push(`${this.n}`); this.f = this.plain(1) / 3; this.out.push(this.f.toFixed(3));
+    }
+}
+
+### UntypedOneOfTheGame
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); const m = this.mate(0); m.n = 4; this.out.push(`${this.n}`); const g = this.mate(5); this.out.push(`${g === undefined} ${g?.n}`); if (this.mate(0) === this) this.out.push("me");
+    }
+}
+
+### UntypedLists
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); const l = this.list(); l.push(3); this.out.push(`${l.join()} ${this.l.join()} ${this.names().join()} ${this.list().length}`);
+    }
+}
+
+### UntypedFound
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.out.push(`${this.slot(0).name} ${this.find("b")!.hp} ${this.find("z") === undefined}`);
+    }
+}
+
+### UntypedVectors
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); const at = this.spot(); this.out.push(`${at.x} ${at.y} ${this.spot().z}`); this.at = this.spot(); this.out.push(`${this.at.x}`);
+    }
+}
+
+### UntypedEnums
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.out.push(`${this.kind() === ItKind.Orc} ${this.wordOf()} ${this.wordOf() === ItWord.B}`); this.k = this.kind(); this.w = this.wordOf();
+    }
+}
+
+### UntypedMayBeNull
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.out.push(`${this.maybe() === null}`); this.best = this; this.out.push(`${this.maybe() === this}`); this.n = 5; this.out.push(`${this.maybe() === null}`);
+    }
+}
+
+### UntypedMayBeUndefined
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.out.push(`${this.maybeNum()} ${this.maybeNum() ?? 9}`); this.n = 5; this.out.push(`${this.maybeNum()} ${this.maybeNum() ?? 9} ${this.maybeNum() === undefined}`);
+    }
+}
+
+### UntypedCounts
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.n = this.count(); this.out.push(`${this.n} ${this.got("a")} ${this.got("z")} ${this.has("a")}`); this.n = this.got("a"); this.out.push(`${this.n}`);
+    }
+}
+
+### UntypedSums
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.n = this.sum(); this.out.push(`${this.n} ${this.avg()} ${this.fact(5)}`); this.f = this.avg(); this.out.push(`${this.f}`);
+    }
+}
+
+### UntypedOfEachOther
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.n = this.deep(); this.out.push(`${this.n} ${this.deepF()}`); this.f = this.deepF(); this.out.push(`${this.f}`);
+    }
+}
+
+### UntypedAskedThroughAnother
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.out.push(`${this.peek() ?? 3} ${this.peek() === undefined}`);
+    }
+}
+
+### UntypedGetters
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.n = this.top; this.out.push(`${this.n} ${this.top} ${this.frac} ${this.label}`); this.mine = 6; this.mine += 2; this.out.push(`${this.mine} ${this.n}`);
+    }
+}
+
+### UntypedStatics
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.n = It.zero() + 3; this.f = It.make(this.n); this.out.push(`${this.n} ${this.f} ${It.make(1.5)}`);
+    }
+}
+
+### UntypedAsync
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.go();
+    }
+}
+
+### UntypedOfAnAbstractClass
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.out.push(`${this.sq.area()} ${this.sq.twice()} ${this.sq.name()} ${this.sq.sides()} ${this.sq.big}`); this.out.push(`${this.ro.area()} ${this.ro.twice()} ${this.ro.name()} ${this.ro.sides()} ${this.ro.big}`); this.n = this.sq.sides(); this.out.push(`${this.n}`);
+    }
+}
+
+### UntypedThroughItsBase
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); const s: ItShape = this.sq; this.out.push(`${s.area()} ${s.name()} ${s.sides()} ${s.big}`);
+    }
+}
+
+### UntypedAskedTwoAway
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.out.push(`${this.chain(7)} ${this.chain(1)}`); const c = this.chain(7); if (c) this.out.push("yes"); else this.out.push("no"); this.out.push(this.chain(0) + "!"); 
+    }
+}
+
+### UntypedEitherOrNone
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.out.push(`${this.either(9)} ${this.either(9) ?? 5} ${this.either(1)}`); this.n = this.either(1); this.n += this.either(0) * 2; this.out.push(`${this.n}`);
+    }
+}
+
+### UntypedKeptThenGiven
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.out.push(`${this.kept(9)} ${this.kept(9) ?? 5}`); this.n = this.kept(1); this.out.push(`${this.n}`);
+    }
+}
+
+### UntypedGetterOrNone
+type ItP = { hp: i32, name: string };
+enum ItKind { Rat, Orc }
+enum ItWord { A = "a", B = "b" }
+abstract class ItShape { w = 2; abstract area(): number; twice() { return this.area() * 2; } name() { return "shape"; } sides() { return 0; } get big() { return this.w > 3; } }
+class ItSquare extends ItShape { area() { return this.w * this.w; } name() { return "square"; } sides() { return 4; } }
+class ItRound extends ItShape { area() { return 3.5; } get big() { return true; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; mates: It[] = []; m = new Map<string, i32>(); s = new Set<i32>([1]); ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; sq = new ItSquare(); ro = new ItRound(); at = new Vec3(1, 2, 3); k = ItKind.Orc; w = ItWord.B; best: It | null = null; fs: number[] = [0.5];
+    next() { this.n += 1; return this.n; }
+    half() { return this.n / 2; }
+    five() { return 5; }
+    isUp() { return this.n > 2; }
+    word() { return this.n > 2 ? "up" : "down"; }
+    title() { return `n${this.n}`; }
+    first(i: i32) { return this.ts[i]; }
+    num(i: i32) { return this.l[i]; }
+    plain(i: i32) { return this.l[i]; }
+    mate(i: i32) { return this.mates[i]; }
+    list() { return this.l.filter(v => v > 7); }
+    names() { return this.ps.map(p => p.name); }
+    slot(i: i32) { return this.ps[i]; }
+    find(name: string) { return this.ps.find(p => p.name === name); }
+    spot() { return this.at.scale(2); }
+    kind() { return this.k; }
+    wordOf() { return this.w; }
+    maybe() { if (this.n > 2) return null; return this.best; }
+    maybeNum() { if (this.n > 2) return undefined; return this.n; }
+    count() { return this.m.size + this.s.size; }
+    got(k: string) { return this.m.get(k) ?? 0; }
+    has(k: string) { return this.m.has(k); }
+    sum() { let s = 0; for (const v of this.l) s += v; return s; }
+    avg() { let s = 0; for (const v of this.fs) s += v; return s / this.fs.length; }
+    fact(n: i32): i32 { return n < 2 ? 1 : n * this.fact(n - 1); }
+    deep() { return this.next() + this.five(); }
+    deepF() { return this.half() + this.five(); }
+    peek() { return this.num(9); }
+    get top() { return this.l[this.l.length - 1]!; }
+    get frac() { return this.f; }
+    get label() { return this.ts.join(); }
+    get mine() { return this.n; }
+    set mine(v) { this.n = v; }
+    static zero() { return 0; }
+    static make(a: number) { return a * 2; }
+    async later() { await Match.nextTick(); return 3; }
+    async laterText() { await Match.nextTick(); return this.title(); }
+    async go() { const a = await this.later(); const t = await this.laterText(); this.out.push(`${a} ${t}`); this.n = a; }
+    chain(i: i32) { return this.first(i); }
+    either(i: i32) { return i > 3 ? this.l[i] : 1; }
+    kept(i: i32) { const v = this.l[i]; return v; }
+    get last() { return this.ts[this.n]; }
+    @on(Events.Spawned) run() { this.m.set("a", 4); this.mates.push(this); this.out.push(`${this.last} ${this.last.length}`); this.n = 7; this.out.push(`${this.last} ${this.last === undefined} ${this.last ?? "gone"}`);
+    }
+}
+
+### KeptThenGivenInt
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5;
+    kept(i: i32): i32 | undefined { const v = this.l[i]; return v; }
+    keptT(i: i32): string | undefined { const v = this.ts[i]; return v; }
+    keptS(i: i32): i32 | undefined { let v = this.l[i]; if (i > 5) v = this.l[i]; return v; }
+    cost(): i32 { return 3; }
+    @on(Events.Spawned) run() { this.out.push(`${this.kept(9)} ${this.kept(9) ?? 5} ${this.kept(0)}`);
+    }
+}
+
+### KeptThenGivenText
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5;
+    kept(i: i32): i32 | undefined { const v = this.l[i]; return v; }
+    keptT(i: i32): string | undefined { const v = this.ts[i]; return v; }
+    keptS(i: i32): i32 | undefined { let v = this.l[i]; if (i > 5) v = this.l[i]; return v; }
+    cost(): i32 { return 3; }
+    @on(Events.Spawned) run() { this.out.push(`${this.keptT(9)} ${this.keptT(9) ?? "z"} ${this.keptT(0)}`);
+    }
+}
+
+### KeptThenGivenTwice
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5;
+    kept(i: i32): i32 | undefined { const v = this.l[i]; return v; }
+    keptT(i: i32): string | undefined { const v = this.ts[i]; return v; }
+    keptS(i: i32): i32 | undefined { let v = this.l[i]; if (i > 5) v = this.l[i]; return v; }
+    cost(): i32 { return 3; }
+    @on(Events.Spawned) run() { this.out.push(`${this.keptS(9)} ${this.keptS(9) ?? 5} ${this.keptS(0)}`);
+    }
+}
+
+### KeptThenSetToAField
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; best: i32 | null = null; word: string | undefined = "x";
+    take(v: i32 | undefined): i32 { return v ?? 77; }
+    @on(Events.Spawned) run() { const v = this.l[4]; this.best = v; this.out.push(`${this.best ?? 5}`);
+    }
+}
+
+### KeptThenSetTextToAField
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; best: i32 | null = null; word: string | undefined = "x";
+    take(v: i32 | undefined): i32 { return v ?? 77; }
+    @on(Events.Spawned) run() { const v = this.ts[4]; this.word = v; this.out.push(`${this.word ?? 5}`);
+    }
+}
+
+### KeptThenSetToAMethod
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; best: i32 | null = null; word: string | undefined = "x";
+    take(v: i32 | undefined): i32 { return v ?? 77; }
+    @on(Events.Spawned) run() { const v = this.l[4]; this.out.push(`${this.take(v)} ${this.take(this.l[4])} ${this.take(this.l[1])}`);
+    }
+}
+
+### UntypedGivesThis
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    me() { return this; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.out.push(`${this.me() === this} ${this.me().n}`);
+    }
+}
+
+### UntypedGivesUnnamed
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    spot() { return { x: this.n, y: 2.5 }; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); const s = this.spot(); this.out.push(`${s.x} ${s.y}`); this.n = this.spot().x;
+    }
+}
+
+### UntypedGivesNamed
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    made() { return { n: this.next(), name: "q" } as ItSlot; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.slots.push(this.made()); this.out.push(`${this.slots.length} ${this.slots[1]!.n} ${this.made().n}`);
+    }
+}
+
+### UntypedGivesAllShared: refused PTS0002
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    all() { return this.slots; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.out.push(`${this.all().length} ${this.all()[0]!.name}`);
+    }
+}
+
+### UntypedGivesMapShared: refused PTS0002
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    map() { return this.m; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.out.push(`${this.map().get("a")} ${this.map().size}`); const m = this.map(); this.n = m.get("a")!; this.out.push(`${this.n}`);
+    }
+}
+
+### UntypedGivesFoundShared: refused PTS0002
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    one() { return this.slots.find(s => s.n === 1); }
+    @on(Events.Spawned) run() { this.m.set("a", 3); const s = this.one(); if (s) s.n = 9; this.out.push(`${this.slots[0]!.n}`);
+    }
+}
+
+### UntypedGivesOneShared: refused PTS0002
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    bag() { return this.slots[0]!; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.bag().n = 7; this.out.push(`${this.slots[0]!.n}`); const b = this.bag(); b.n += 2; this.out.push(`${this.slots[0]!.n} ${this.bag().n}`);
+    }
+}
+
+### UntypedGivesSaidByAnInterface
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    sizes() { return this.hat.size() + this.cap.size(); }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.n = this.sizes(); this.out.push(`${this.n} ${this.hat.big} ${this.cap.big} ${this.hat.label()} ${this.cap.label()}`);
+    }
+}
+
+### UntypedGivesOfAnInterface
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    pick(s: ItSized) { return s.size() * 2; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.n = this.pick(this.hat) + this.pick(this.cap); this.out.push(`${this.n}`);
+    }
+}
+
+### UntypedGivesNothingEarly
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    early(i: i32) { if (i > 3) return; this.n = i; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.early(5); this.out.push(`${this.n}`); this.early(2); this.out.push(`${this.n}`);
+    }
+}
+
+### UntypedGivesSomethingOrNot
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    partly(i: i32) { if (i > 3) return; return i * 2; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.out.push(`${this.partly(5)} ${this.partly(2)} ${this.partly(5) ?? 1}`);
+    }
+}
+
+### UntypedGivesWholeOrNot
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    mixed(i: i32) { if (i > 3) return 0.5; return i; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.out.push(`${this.mixed(5)} ${this.mixed(2)}`); this.f = this.mixed(2) / 4; this.out.push(`${this.f}`);
+    }
+}
+
+### UntypedGivesWordsOrNull
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    word(i: i32) { return i > 3 ? "a" : i > 1 ? "b" : null; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.out.push(`${this.word(5)} ${this.word(2)} ${this.word(0)} ${this.word(0) === null} ${this.word(0) ?? "z"}`);
+    }
+}
+
+### UntypedGivesCalledOnALine
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    calls() { return this.next(); }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.calls(); this.out.push(`${this.n} ${this.calls()} ${this.n}`);
+    }
+}
+
+### UntypedGivesTrueOrFalse
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    odd(i: i32) { return i % 2 === 1; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.out.push(this.l.filter(v => this.odd(v)).join()); if (this.odd(3) && !this.odd(4)) this.out.push("y");
+    }
+}
+
+### UntypedGivesVectorOrAnother
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    up() { return this.at.y > 0 ? this.at : new Vec3(0, 1, 0); }
+    @on(Events.Spawned) run() { this.m.set("a", 3); const u = this.up(); this.out.push(`${u.x} ${u.y}`); this.at = this.up().scale(2); this.out.push(`${this.at.y}`);
+    }
+}
+
+### UntypedGivesFoundOrNull
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    near() { return this.mates.find(m => m !== this) ?? null; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.mates.push(this); this.out.push(`${this.near() === null}`); const o = this.near(); this.out.push(`${o?.n}`);
+    }
+}
+
+### UntypedGivesReduced
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    total() { return this.slots.reduce((a, s) => a + s.n, 0); }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.n = this.total(); this.out.push(`${this.n}`); this.f = this.total() / 2; this.out.push(`${this.f}`);
+    }
+}
+
+### UntypedGivesNewList
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    ways() { return [1, 2, 3]; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); for (const w of this.ways()) this.n += w; this.out.push(`${this.n} ${this.ways().length}`);
+    }
+}
+
+### UntypedGivesNewFractions
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    wants() { return [0.5, 1]; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.out.push(this.wants().join());
+    }
+}
+
+### UntypedGivesOfAPlainOne: refused PTS0002
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    node2() { return this.node.add(2).v; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.out.push(`${this.node2()} ${this.node.v}`);
+    }
+}
+
+### UntypedGivesRounded
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    rnd() { return Math.floor(Math.random() * 1); }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.n = this.rnd(); this.out.push(`${this.n}`);
+    }
+}
+
+### UntypedGivesCounted
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    fib(n: number) { let a = 0, b = 1; for (let i = 0; i < n; i++) { const t = a + b; a = b; b = t; } return a; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.n = this.fib(9); this.out.push(`${this.n}`);
+    }
+}
+
+### UntypedGivesThreeInARow
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    a1() { return this.b1(); }
+    b1() { return this.c1; }
+    get c1() { return this.n * 2; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.n = 4; this.n = this.a1(); this.out.push(`${this.n}`);
+    }
+}
+
+### UntypedGivesEachOther
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    rec(n: i32) { if (n < 1) return 0; return this.rec2(n - 1); }
+    rec2(n: i32): i32 { return this.rec(n) + 1; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.n = this.rec(4); this.out.push(`${this.n}`);
+    }
+}
+
+### UntypedGivesPrivate
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    private hid() { return 3; }
+    protected prot() { return this.hid() + 1; }
+    public pub() { return this.prot() + 1; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.out.push(`${this.pub()}`);
+    }
+}
+
+### UntypedGivesDefaults
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    def(a: i32 = 3, b?: i32) { return a + (b ?? 1); }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.n = this.def() + this.def(1) + this.def(1, 2); this.out.push(`${this.n}`);
+    }
+}
+
+### UntypedGivesRest
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    more(...v: i32[]) { return v.length; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.n = this.more(1, 2, 3); this.out.push(`${this.n} ${this.more()}`);
+    }
+}
+
+### UntypedGivesToSort
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    cmp(a: ItSlot, b: ItSlot) { return b.n - a.n; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.slots.push({ n: 4, name: "z" }); this.slots.sort((a, b) => this.cmp(a, b)); this.out.push(this.slots.map(s => s.name).join());
+    }
+}
+
+### UntypedGivesTextOfParts
+type ItSlot = { n: i32, name: string };
+type ItSlotLike = { at: Vec3, n: i32 };
+interface ItSized { size(): i32; readonly big: boolean; label(): string | undefined }
+class ItHat implements ItSized { n: i32 = 3; size() { return this.n; } get big() { return this.n > 2; } label() { return "hat"; } }
+class ItCap implements ItSized { k: i32 = 1; size() { return 5; } get big() { return false; } label() { return undefined; } }
+class ItNode { v = 1; add(by: number) { this.v += by; return this; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; ts: string[] = ["b", "a"]; f = 1.5; hat = new ItHat(); cap = new ItCap(); node = new ItNode(); slots: ItSlot[] = [{ n: 1, name: "a" }]; m = new Map<string, i32>(); at = new Vec3(1, 0, 0); mates: It[] = [];
+    next(): i32 { this.n += 1; return this.n; }
+    txt() { return this.ts[0]! + this.ts[1]!; }
+    @on(Events.Spawned) run() { this.m.set("a", 3); this.out.push(this.txt()); this.out.push(`${this.txt().length} ${this.txt()[0]}`);
+    }
+}
