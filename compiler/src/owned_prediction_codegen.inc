@@ -175,16 +175,26 @@ static void gen_owned_selection(gen *g)
     }
     sb_put(o, "}\n\n");
 }
-static void gen_owned_singleton_guard(gen *g, const decl *d)
+static void gen_owned_singleton_users(gen *g, const decl *d, bool writers)
 {
     owned_plan *plan = owned_plan_of(g);
-    sb_put(&g->c, "    if (");
     bool first = true;
     for (int i = 0; i < g->prog->systems.count; i++) {
+        const owned_uses *u = &plan->uses[i];
         bool used = false;
-        for (int k = 0; k < plan->uses[i].reads.count; k++) used |= plan->uses[i].reads.items[k] == d;
+        if (writers) {
+            for (int k = 0; k < u->writes.count; k++) used |= u->writes.items[k] == d;
+        } else {
+            for (int k = 0; k < u->reads.count; k++) used |= u->reads.items[k] == d;
+        }
         if (used) { sb_printf(&g->c, "%sp->purr_owned_selected[%d]", first ? "" : " || ", i); first = false; }
     }
     if (first) sb_put(&g->c, "false");
+}
+
+static void gen_owned_singleton_guard(gen *g, const decl *d)
+{
+    sb_put(&g->c, "    if (");
+    gen_owned_singleton_users(g, d, false);
     sb_put(&g->c, ") {\n");
 }

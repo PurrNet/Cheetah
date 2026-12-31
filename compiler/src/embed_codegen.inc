@@ -480,6 +480,7 @@ static void gen_embed_worlds_begin(gen *g)
 static void gen_embed_worlds_end(gen *g)
 {
     if (sharded(g)) sb_put(&g->c, "        }\n        purr_view_switch(-1, (purr_local *)(uintptr_t)l);\n");
+    if (sharded(g) && predicts_near(g)) sb_put(&g->c, "        purr_far_verified = out->far_world; purr_far_vprev = out->far_previous; purr_far_valpha = out->far_alpha;\n");
 }
 
 // A sharded game's packet has a loop for each archetype, and this many archetypes a function: a loop for each, all in one
@@ -1480,6 +1481,7 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
         if (layout_index(&types, d) < 0 || d->is_local) continue;
         const char *name = type_cname(d);
         sb_printf(o, "    if (purr_packet_wants(out, %du)) { // %s\n        %s value = w->%s;\n", layout_index(&types, d), name, name, name);
+        if (far_singleton(g, d)) sb_printf(o, "        %spurr_far_singleton_%s(w, &value)%s\n", decl_blends(d) ? "if (!" : "(void)", name, decl_blends(d) ? ")" : ";");
         if (decl_blends(d)) {
             if (blend_reads_heap(d)) sb_printf(o, "        purr_blend_owned_%s(&value, previous ? &previous->%s : NULL, alpha, previous, w);\n", name, name);
             else sb_printf(o, "        purr_blend_%s(&value, previous ? &previous->%s : NULL, alpha);\n", name, name);

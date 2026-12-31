@@ -383,3 +383,118 @@ static void gen_predict_far(gen *g)
     else sb_put(o, "    return any;\n}\n\n");
     gen_near_same(g);
 }
+
+// What no selected system writes comes from the same clock as far rows.
+// Time itself advances even in a tick with no systems.
+static bool far_singleton(const gen *g, const decl *d)
+{
+    return g->prog->owned_prediction && d != g->prog->time && !d->is_local;
+}
+
+static void gen_far_singletons(gen *g)
+{
+    sb *o = &g->c;
+    for (int i = 0; i < g->prog->singletons.count; i++) {
+        const decl *d = g->prog->singletons.items[i];
+        if (!far_singleton(g, d)) continue;
+        const char *name = type_cname(d);
+        sb_printf(o, "PURR_HELPER bool purr_far_singleton_%s(const purr_world *p, %s *v)\n{\n"
+                     "    if (!purr_far_verified || p == purr_far_verified || ", name, name);
+        gen_owned_singleton_users(g, d, true);
+        sb_printf(o, ") return false;\n    *v = purr_far_verified->%s;\n", name);
+        if (decl_blends(d)) sb_printf(o, "    if (purr_far_vprev && purr_far_valpha < 1.0f) %s(v, &purr_far_vprev->%s, purr_far_valpha%s);\n",
+                                     view_blender(d), name, blend_reads_heap(d) ? ", purr_far_vprev, purr_far_verified" : "");
+        gen_confirmed_copy(o, d, "(*v)", "    ");
+        sb_put(o, "    return true;\n}\n\n");
+    }
+}
+
+// Views may also look through World, outside their parameters and queries.
+// Give those reads a snapshot with the referenced components as confirmed.
+static bool far_lookup(const program *p, const decl *d)
+{
+    if (d->is_local || d == p->predict_far) return false;
+    for (int i = 0; i < p->views.count; i++) {
+        const decl *v = p->views.items[i];
+        for (int k = 0; k < v->world_uses.count; k++) if (v->world_uses.items[k].component == d) return true;
+    }
+    return d == p->transform && p->hierarchy[0];
+}
+
+static bool far_cameras(const program *p)
+{
+    for (int i = 0; p->input && i < p->views.count; i++) if (p->views.items[i]->reads_cameras) return true;
+    return false;
+}
+
+static bool far_reads(const gen *g)
+{
+    if (!predicts_near(g)) return false;
+    if (far_cameras(g->prog)) return true;
+    for (int i = 0; i < g->prog->components.count; i++) if (far_lookup(g->prog, g->prog->components.items[i])) return true;
+    return false;
+}
+
+static void gen_far_reads(gen *g)
+{
+    if (!far_reads(g)) return;
+    const program *p = g->prog;
+    sb *o = &g->c;
+    sb_put(o, "PURR_HELPER purr_world *purr_draw_reads(const purr_world *w, const purr_world *q)\n{\n"
+              "    if (!w || !q || w == q) return NULL;\n"
+              "    purr_world *draw = purr_alloc_zeroed(1, sizeof *draw);\n    purr_world_copy(draw, w);\n");
+    if (far_cameras(p)) {
+        sb_put(o, "    purr_player_set owners = {0};\n    purr_player_set *near = &owners;\n");
+        for (int a = 0; p->owner && p->owner->index >= 0 && a < p->archetypes.count; a++) {
+            if (arch_local(g, a) || !arch_stores(g, a, p->owner->index)) continue;
+            gen_far_rows(g, a, "    ", false);
+            if (arch_stores(g, a, p->predict_far->index))
+                sb_printf(o, "                if (((const uint8_t *)purr_table_column(t, cols, c, %d))[i]) continue;\n", arch_presence(g, a, p->predict_far->index));
+            gen_near_owner(g, a, "                ");
+            sb_put(o, "            }\n        }\n    }\n");
+        }
+        sb_put(o, "    for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) if (!purr_players_has(near, i)) {\n"
+                  "        draw->inputs[i] = q->inputs[i];\n        draw->previous_inputs[i] = q->previous_inputs[i];\n    }\n");
+    }
+    if (comp_stored_count(g, p->predict_far->index)) {
+        sb_put(o, "    for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {\n"
+                  "        const purr_entity e = purr_entity_in_slot(&w->entities, i);\n"
+                  "        if (purr_entity_is_null(e) || !purr_has_purr_far(w, e)) continue;\n");
+        for (int i = 0; i < p->components.count; i++) {
+            const decl *d = p->components.items[i];
+            if (!far_lookup(p, d) || !comp_lanes(d)) continue;
+            const char *n = type_cname(d);
+            sb_printf(o, "        { %s v;\n            if (purr_load_%s(q, e, &v)) {\n", n, n);
+            gen_confirmed_copy(o, d, "v", "                ");
+            sb_printf(o, "                purr_set_%s(draw, e, v);\n            }\n        }\n", n);
+        }
+        sb_put(o, "    }\n");
+    }
+    sb_put(o, "    return draw;\n}\n\n"
+              "PURR_HELPER void purr_drop_reads(purr_world *draw)\n{\n    if (draw) { purr_world_free(draw); free(draw); }\n}\n\n");
+}
+
+static void gen_draw_begin(gen *g, bool more)
+{
+    if (!far_reads(g)) return;
+    sb *o = &g->c;
+    sb_put(o, "    const uint64_t purr_draw_mark = purr_scratch_mark();\n"
+              "    purr_world *draw = purr_draw_reads(w, verified);\n    if (draw) w = draw;\n");
+    if (sharded(g)) sb_put(o, "    purr_view_home.current = w;\n");
+    if (more && sharded(g)) {
+        sb_put(o, "    purr_world *draw_more[PURR_SESSION_VIEWS] = {0};\n"
+                  "    for (uint32_t k = 0; k < purr_view_more_count; k++) {\n"
+                  "        purr_view_switch((int32_t)k, local);\n"
+                  "        purr_view_worlds *v = &purr_view_more[k];\n"
+                  "        draw_more[k] = purr_draw_reads(v->current, v->verified);\n"
+                  "        if (draw_more[k]) v->current = draw_more[k];\n    }\n"
+                  "    if (purr_view_more_count) purr_view_switch(-1, local);\n");
+    }
+}
+
+static void gen_draw_end(gen *g, bool more)
+{
+    if (!far_reads(g)) return;
+    if (more && sharded(g)) sb_put(&g->c, "    for (uint32_t k = 0; k < purr_view_more_count; k++) purr_drop_reads(draw_more[k]);\n");
+    sb_put(&g->c, "    purr_drop_reads(draw);\n    purr_scratch_reset(purr_draw_mark);\n");
+}

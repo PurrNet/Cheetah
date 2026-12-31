@@ -1,0 +1,40 @@
+settings
+{
+    maxPlayers = 4;
+#if owned
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 10;
+#endif
+}
+component Body { [Position] float2 position; int ticks; Entity target; }
+singleton Score { float level; int ticks; }
+singleton Active { float level; }
+input Controls { int step; }
+local singleton Drawn { int other; int mine; int linked; int asked; float lens; float level; int ticks; float active; float x; }
+scene Main { }
+event(EarlySpawned) Setup(with Main)
+{
+    var other = Spawn(Body { position = float2(100, 0) }, Owner { player = PlayerID(1) });
+    Spawn(Body { target = other }, Owner { player = PlayerID(0) });
+}
+system Run(mut Body body, Controls controls, mut Active active) { body.ticks += controls.step; active.level++; }
+system Count(mut Score score) { score.level++; score.ticks++; }
+
+view Show(Body body, World world, mut Drawn drawn)
+{
+    if (body.position.x < 10)
+    {
+        drawn.mine = body.ticks;
+        drawn.linked = world.Get<Body>(body.target).ticks;
+    }
+    else { drawn.other = body.ticks; drawn.x = body.position.x; }
+}
+view Read(Score score, Active active, query (Body body) bodies, mut Drawn drawn)
+{
+    drawn.level = score.level;
+    drawn.ticks = score.ticks;
+    drawn.active = active.level;
+    drawn.lens = PurrPlayerCamera.Of(PlayerID(1)).fieldOfView;
+    foreach (var b in bodies) if (b.body.position.x > 10) drawn.asked = b.body.ticks;
+}

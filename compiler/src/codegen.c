@@ -25564,10 +25564,10 @@ static bool param_blends(const param *p)
 // takes by address, where the match's own is only to read. A `verified` one
 // with text or lists too: they're in the confirmed world's heap, which its
 // copy says (gen_confirmed_copy).
-static bool view_copies(const param *p)
+static bool view_copies(const gen *g, const param *p)
 {
     if (p->type.kind != TY_SINGLETON || p->type.decl->is_local) return false;
-    return param_blends(p) || p->mode == PARAM_MUT || (p->verified && decl_has_text(p->type.decl));
+    return (!p->verified && far_singleton(g, p->type.decl)) || param_blends(p) || p->mode == PARAM_MUT || (p->verified && decl_has_text(p->type.decl));
 }
 
 // Whether a view's component parameter comes from the confirmed world while
@@ -26423,7 +26423,7 @@ static void gen_system_args(gen *g, const decl *sys, const int a)
             } else if (p->query_rows) sb_printf(o, ", purr_q%d, purr_q%dn", i, i);
             break;
         case TY_SINGLETON:
-            if (g->blending == sys && view_copies(p)) sb_printf(o, ", &purr_v%d", i);
+            if (g->blending == sys && view_copies(g, p)) sb_printf(o, ", &purr_v%d", i);
             else if (p->fields_alone) { // A local event's handler reads nothing of the match's (check_param_side)
                 sb_printf(o, ", &(%s){0}", type_cname(p->type.decl));
                 if (has_fields_ptr(p)) sb_printf(o, ", &purr_l->%s", type_cname(local_part_of(p->type)));
@@ -33888,7 +33888,7 @@ static void gen_system_run(gen *g, const decl *sys)
         for (int i = 0; i < sys->params.count && !confirmed_mark; i++) {
             const param *p = &sys->params.items[i];
             const type_kind k = p->type.kind;
-            confirmed_mark = p->verified && (k == TY_COMPONENT || k == TY_SINGLETON) && (p->mode == PARAM_READ || p->mode == PARAM_MUT)
+            confirmed_mark = (p->verified || (k == TY_SINGLETON && far_singleton(g, p->type.decl))) && (k == TY_COMPONENT || k == TY_SINGLETON) && (p->mode == PARAM_READ || p->mode == PARAM_MUT)
                           && confirmed_copies(p->type.decl);
             confirmed_mark |= (k == TY_COMPONENT || k == TY_SINGLETON) && param_blends(p) && blend_reads_heap(p->type.decl);
             confirmed_mark |= k == TY_COMPONENT && far_drawn(g, p->type.decl) && confirmed_copies(p->type.decl);
@@ -33902,9 +33902,11 @@ static void gen_system_run(gen *g, const decl *sys)
         if (confirmed_mark) sb_put(o, "    const uint64_t purr_confirmed_mark = purr_scratch_mark();\n");
         for (int i = 0; i < sys->params.count; i++) {
             const param *p = &sys->params.items[i];
-            if (!view_copies(p)) continue;
+            if (!view_copies(g, p)) continue;
             const char *s = type_cname(p->type.decl);
             sb_printf(o, "    %s purr_v%d = %s->%s;\n", s, i, p->verified ? "purr_verified" : "purr_w", s);
+            if (!p->verified && far_singleton(g, p->type.decl)) sb_printf(o, "    %spurr_far_singleton_%s(purr_w, &purr_v%d)%s\n",
+                param_blends(p) ? "if (!" : "(void)", s, i, param_blends(p) ? ")" : ";");
             if (param_blends(p)) sb_printf(o, "    if (%s) %s(&purr_v%d, &%s->%s, %s%s);\n",
                 p->verified ? "purr_vblend" : "purr_blend", view_blender(p->type.decl), i, p->verified ? "purr_vprev" : "purr_prev", s,
                 p->verified ? "purr_valpha" : "purr_alpha", blend_worlds(p->type.decl, p->verified));
@@ -36606,6 +36608,7 @@ static void gen_api(gen *g)
         if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
         sb_put(o, "    purr_text_use(NULL, &local->heap); // The match holds no text or lists\n");
     }
+    gen_draw_begin(g, true);
     if (g->ix_any) sb_put(o, "    purr_index_cache_prepare(&local->purr_index_cache); // The frame, for the loops' indexes\n");
     // What the match sent since the last frame, first: its local handlers
     // still find the local fields of an entity that's gone since
@@ -36668,6 +36671,7 @@ static void gen_api(gen *g)
         sb_put(o, "    purr_local_run_tasks(w, local);\n    purr_local_apply_commands(local);\n    local->purr_frames++;\n");
     }
     if (prog->task_slots[1]) sb_put(o, "    purr_task_local_collect(local);\n");
+    gen_draw_end(g, true);
     if (sharded(g)) {
         sb_put(o, "    purr_view_more_count = 0u; // ...which were this frame's alone\n    purr_view_home = (purr_view_worlds){0};\n"
                   "    purr_view_drop_grids();\n");
@@ -36719,6 +36723,7 @@ static void gen_api(gen *g)
             sb_put(o, "    purr_text_use(NULL, &local->heap);\n");
         }
         if (g->ix_any) sb_put(o, "    purr_index_cache_prepare(&local->purr_index_cache);\n");
+        gen_draw_begin(g, false);
         if (predicts_near(g)) sb_put(o, far_home);
         if (!is_late) sb_put(o, "    switch (pass) {\n");
         for (int n = is_late ? 0 : 1; n <= (is_late ? 0 : passes); n++) {
@@ -36735,6 +36740,7 @@ static void gen_api(gen *g)
         if (!is_late) sb_put(o, "    default:\n        break;\n    }\n");
         if (predicts_near(g)) sb_put(o, "    purr_far_verified = purr_far_vprev = NULL;\n");
         sb_put(o, "    purr_local_apply_commands(local);\n");
+        gen_draw_end(g, false);
         if (sharded(g)) sb_put(o, "    purr_view_home = (purr_view_worlds){0};\n");
         sb_put(o, "}\n\n");
     }
@@ -41130,6 +41136,8 @@ bool codegen(program *prog, const codegen_options *opts)
     gen_workers(&g);
     gen_correction_math(&g);
     gen_blend_helpers(&g); // After the routines: a type's Interpolate is one
+    gen_far_singletons(&g);
+    gen_far_reads(&g);
     gen_correction_state(&g);
     if (prog->match_devices) gen_keep_devices(&g);
     if (prog->input) gen_samples(&g);
