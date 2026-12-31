@@ -69,7 +69,7 @@ static void say_result_unset(const lowering *l)
 {
     if (!l->result || l->result_set) return;
     const decl *d = l->result;
-    diag_error(d->at, "PUE0022: no simulated code sets " STR_FMT ", so every match would end with the same result", STR_ARG(d->name));
+    diag_error_rule(d->at, "PUE0022: no simulated code sets " STR_FMT ", so every match would end with the same result", STR_ARG(d->name));
     int first = 0;
     while (first < d->fields.count && d->fields.items[first].constant) first++;
     if (first < d->fields.count) diag_note("set it before the match finishes: Match::Result<" STR_FMT ">()." STR_FMT " = ...;", STR_ARG(d->name), STR_ARG(d->fields.items[first].name));

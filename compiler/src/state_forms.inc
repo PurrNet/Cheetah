@@ -241,7 +241,7 @@ static stmt *parse_machine(parser *p)
             if (kind == STATE_CODES) fail_at(p, part, "'enter', 'simulate' or 'exit' and what it runs");
             advance(p);
             if (state.code[kind].to != state.code[kind].from) {
-                diag_error(part->at, "this state has its %s already", kinds[kind]);
+                diag_error_rule(part->at, "this state has its %s already", kinds[kind]);
                 longjmp(p->fail, 1);
             }
             state.code[kind] = form_code(p, "a call or a block");

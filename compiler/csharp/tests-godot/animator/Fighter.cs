@@ -33,7 +33,7 @@ public partial class Fighter : SimulatedIdentity
     {
         var s = a.GetCurrentAnimatorStateInfo(0);
         attacking = s.IsName("Jab") && s.normalizedTime > 0.3f;
-        if (a.IsInTransition(0))
+        if (a.IsInTransition())
         {
             var tr = a.GetAnimatorTransitionInfo(0);
             if (tr.IsUserName("Dodge") || tr.duration > 0.5f)

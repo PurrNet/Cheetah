@@ -34,6 +34,7 @@ public:
 	UPROPERTY() TArray<TObjectPtr<ASorter>> Others;
 	UPROPERTY() int32 Least = 2;
 	UPROPERTY() int32 Hp = 0;
+	UPROPERTY() int32 Shelves = 0;
 	UPROPERTY() bool bLent = false; // One of the others, which write nothing by themselves
 
 	SIMULATE() void Step()
@@ -66,6 +67,7 @@ public:
 	static FStack Stack(const TCHAR* Name, int32 Count, float Weight, ERank Rank);
 	int32 Key(int32 One) const { return (One * 7) % 11 + Least; }
 	bool IsWeak() const { return Hp < 20; }
+	int32 Shelve() { return ++Shelves; }
 	void Say(const FString& What) { Said.Add(What); }
 	void Show(const TCHAR* What, const TArray<int32>& All)
 	{

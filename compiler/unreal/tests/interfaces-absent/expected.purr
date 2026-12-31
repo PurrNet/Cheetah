@@ -36,6 +36,12 @@ void ABP_Soldier_C_Rest(int By) given (mut ABP_Soldier_C self)
     self.Rested = (self.Rested + By);
 }
 
+int ABP_Soldier_C_Taken(int By) given (mut ABP_Soldier_C self)
+{
+    self.Rested += 10;
+    return By;
+}
+
 bool ABP_Soldier_C_IsDown()
 {
     return 0 <= 0;
@@ -44,6 +50,11 @@ bool ABP_Soldier_C_IsDown()
 void ABP_Soldier_C_Finish()
 {
     Debug.Log($"left with {0}");
+}
+
+void ABP_Soldier_C_Heal()
+{
+    _ = ABP_Soldier_C_Taken(-1);
 }
 
 [Tick]
@@ -90,6 +101,21 @@ void AMonster_Finish_ATroll()
     Debug.Log($"left with {ATroll_Health()}");
 }
 
+void AMonster_Heal_AOrc()
+{
+    AOrc_Hit(AMonster_Taken(-1));
+}
+
+void AMonster_Heal_ATroll()
+{
+    ATroll_Hit(AMonster_Taken(-1));
+}
+
+int AMonster_Taken(int By)
+{
+    return By;
+}
+
 int AOrc_Health() given (AOrc self)
 {
     return self.Hp;
@@ -127,6 +153,7 @@ system AWarden_Watch(AWarden self, Time purrTime, World purrWorld)
                 Debug.Log($"{(IHurt_Health_any() at It)}, {((IHurt_IsDown_any() at It) ? "down" : "up")}");
                 IHurt_Finish_any() at It;
                 IHurt_Rest_any(2) at One;
+                IHurt_Heal_any() at It;
             }
         }
         {
@@ -154,6 +181,8 @@ void IHurt_Finish_any() given (Entity purrTarget) = AOrc: AMonster_Finish_AOrc, 
 void IHurt_Rest_any_none(int By) { }
 
 void IHurt_Rest_any(int By) given (Entity purrTarget) = ABP_Soldier_C: ABP_Soldier_C_Rest, IHurt_Rest_any_none;
+
+void IHurt_Heal_any() given (Entity purrTarget) = AOrc: AMonster_Heal_AOrc, ATroll: AMonster_Heal_ATroll, ABP_Soldier_C: ABP_Soldier_C_Heal;
 
 bool UnrealIs_IHurt(World world, Entity e) { return world.Has<ABP_Soldier_C>(e) || world.Has<AMonster>(e); }
 Entity UnrealAs_IHurt(World world, Entity e) { return world.Has<ABP_Soldier_C>(e) || world.Has<AMonster>(e) ? e : default; }

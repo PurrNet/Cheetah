@@ -1,0 +1,33 @@
+component Shelf
+{
+    List<int> books;
+    int asked;
+}
+
+[Tick]
+system Shelf_Fill(mut Shelf shelf)
+{
+    _ = Shelf_Next();
+    _ = shelf.asked++;
+    _ = Shelf_Next();
+    _ = Shelf_Next() + 1;
+    if (shelf.asked > 9)
+    {
+        _ = Shelf_Next();
+    }
+    if (shelf.asked > 99)
+    {
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup_Begin(with Main)
+{
+    Spawn(Shelf);
+}
+
+int Shelf_Next() given (mut Shelf shelf)
+{
+    return ++shelf.asked;
+}

@@ -200,6 +200,8 @@ static value overlap_call(lowering *l, const expr *call, const str n, const char
     bool several;
     const char *ignore = passed_by(l, call, 3 + more, usage, &several);
     if (!ignore) return lost(l);
+    const type passed = {.kind = K_LIST, .item = pointer_to(cpp_find(&l->prog, str_from("ASimulatedActor"))), .name = {"TArray", 6}};
+    ignore = asked_again(l, ignore, several ? &passed : passed.item, call->at);
     const char *its = text("purrFound%d", ++l->made), *one = text("purrOne%d", l->made);
     use(l, found.type->item->of);
     put(l, call->at, "mut List<Entity> %s = [];", its);

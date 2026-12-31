@@ -468,7 +468,7 @@ static void declaration(asset_usage *w, const decl *d)
                 side_digest made = {m->sides[k], {0}};
                 const bool read = asset_file_hash(m->sides[k], made.digest);
                 if (!read) {
-                    diag_error(d->at, "can't read '%s', which this asset needs", m->sides[k]);
+                    diag_error_rule(d->at, "can't read '%s', which this asset needs", m->sides[k]);
                     purr_sha256_of("", 0, made.digest); // As a file that couldn't be opened hashed: nothing
                 }
                 add(w, made.digest, sizeof made.digest);

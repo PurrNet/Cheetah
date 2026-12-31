@@ -525,6 +525,7 @@ namespace PurrNet.Cheetah.Unity
                 body.Mass = shown.Mass;
                 body.AutomaticCenterOfMass = shown.AutomaticCenterOfMass;
                 body.CenterOfMass = shown.CenterOfMass;
+                body.MaxAngularVelocity = shown.MaxAngularVelocity;
                 body.Rewind = shown.Rewind;
                 return true;
             }
@@ -534,6 +535,7 @@ namespace PurrNet.Cheetah.Unity
                 Velocity = shown.Velocity, AngularVelocity = shown.AngularVelocity, Position = shown.Position, Rotation = shown.Rotation,
                 Kinematic = shown.Kinematic, Gravity = shown.Gravity, Asleep = shown.Asleep, LinearDamping = shown.LinearDamping,
                 AngularDamping = shown.AngularDamping, Mass = shown.Mass, AutomaticCenterOfMass = shown.AutomaticCenterOfMass, CenterOfMass = shown.CenterOfMass, Rewind = shown.Rewind,
+                MaxAngularVelocity = shown.MaxAngularVelocity,
             };
 
             static readonly List<global::UnityEngine.MonoBehaviour> jointsOn = new List<global::UnityEngine.MonoBehaviour>();

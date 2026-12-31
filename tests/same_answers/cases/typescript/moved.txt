@@ -1267,3 +1267,112 @@ export class It extends Simulated {
     more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
     @on(Events.Spawned) run() { this.last = this.hand; this.hand.length = 0; this.hand = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
 }
+
+### ShuffledBySwaps
+class ItCard { up = false; constructor(public id: i32 = 0) {} }
+export class It extends Simulated {
+    out: string[] = []; draw: ItCard[] = []; hand: ItCard[] = []; a: ItCard = new ItCard(8); b: ItCard = new ItCard(9);
+    @on(Events.Spawned) run() {
+        for (let i = 0; i < 4; i++) { this.draw.push(new ItCard(i)); this.hand.push(new ItCard(i + 5)); }
+        this.draw[2]!.up = true;
+        for (let i: i32 = 3; i > 0; i--) { const j: i32 = (i * 7) % (i + 1); [this.draw[i], this.draw[j]] = [this.draw[j]!, this.draw[i]!]; }
+        for (let i: i32 = 0; i < 4; i++) [this.draw[i], this.hand[3 - i]] = [this.hand[3 - i]!, this.draw[i]!];
+        this.draw[0]!.up = true; this.hand[1]!.id = 0;
+        [this.a, this.b] = [this.b, this.a]; this.a.id = 5; [this.a, this.draw[3]] = [this.draw[3]!, this.a]; this.a.up = true;
+        let s = ""; for (const c of this.draw) s += c.id + (c.up ? "+" : ""); for (const c of this.hand) s += c.id; this.out.push(`${s} ${this.a.id} ${this.b.id}`);
+    }
+}
+
+### SwappedByTwoNames
+class ItCard { up = false; constructor(public id: i32 = 0) {} }
+export class It extends Simulated {
+    out: string[] = []; draw: ItCard[] = [];
+    @on(Events.Spawned) run() {
+        for (let i = 0; i < 4; i++) this.draw.push(new ItCard(i));
+        this.draw[2]!.up = true;
+        for (let i: i32 = 3; i > 0; i--) { const j: i32 = i - 1; const a = this.draw[j]!, b = this.draw[i]!; this.draw[i] = a; this.draw[j] = b; }
+        let s = ""; for (const c of this.draw) s += c.id + (c.up ? "+" : ""); this.out.push(s);
+    }
+}
+
+### OneInBothOfASwap: refused PTS0002
+class ItCard { up = false; constructor(public id: i32 = 0) {} }
+export class It extends Simulated {
+    out: string[] = []; draw: ItCard[] = [];
+    @on(Events.Spawned) run() {
+        for (let i = 0; i < 4; i++) this.draw.push(new ItCard(i));
+        [this.draw[0], this.draw[1]] = [this.draw[1]!, this.draw[1]!]; this.draw[1]!.id = 9;
+        let s = ""; for (const c of this.draw) s += c.id + (c.up ? "+" : ""); this.out.push(s);
+    }
+}
+
+### OneByTwoNames: refused PTS0002
+class ItCard { up = false; constructor(public id: i32 = 0) {} }
+export class It extends Simulated {
+    out: string[] = []; draw: ItCard[] = []; held: ItCard = new ItCard(8);
+    @on(Events.Spawned) run() {
+        for (let i = 0; i < 4; i++) this.draw.push(new ItCard(i));
+        const a = this.draw[0]!; this.held = a; const b = this.held; this.held = a; this.draw[1] = b; b.id = 7;
+        let s = ""; for (const c of this.draw) s += c.id + (c.up ? "+" : ""); this.out.push(`${s} ${this.held.id}`);
+    }
+}
+
+### SharedAndNeverChanged
+class ItAt { constructor(readonly x: f32 = 0, readonly y: f32 = 0) {} plus(o: ItAt): ItAt { return new ItAt(this.x + o.x, this.y + o.y); } best(o: ItAt): ItAt { return o.x > this.x ? o : this; } }
+class ItSide { constructor(readonly a: ItAt, readonly b: ItAt) {} ends(far: boolean): ItAt { return far ? this.b : this.a; } hit(at: ItAt): ItAt | null { return at.x < 0 ? this.a : null; } }
+interface ItRule { name: string; gain: i32 }
+interface ItBall { at: ItAt; hits: i32 }
+export class It extends Simulated {
+    out: string[] = []; sides: ItSide[] = []; at = new ItAt(); last: ItAt | null = null; balls: ItBall[] = []; rules: ItRule[] = [{ name: "a", gain: 2 }, { name: "b", gain: 5 }]; now: ItRule = { name: "", gain: 0 };
+    pick(n: i32): ItRule { return this.rules[n % 2]!; }
+    @on(Events.Spawned) run() {
+        const p = new ItAt(1, 2); this.sides.push(new ItSide(p, p.plus(p)), new ItSide(p, p));
+        this.at = this.sides[0]!.ends(true); this.last = this.at; this.at = this.at.plus(p); this.at = this.at.best(this.last);
+        let total: i32 = 0; for (let i: i32 = 0; i < 5; i++) { const r = this.pick(i); this.now = r; total += this.now.gain; }
+        this.out.push(`${this.at.x},${this.at.y} ${this.last?.x} ${this.sides[1]!.b.y} ${total} ${this.now.name}`);
+        this.balls.push({ at: new ItAt(-3, 1), hits: 0 });
+        for (let i: i32 = 0; i < 5; i++) for (const b of this.balls) for (const s of this.sides) { const n = s.hit(b.at); if (n === null) continue; b.at = b.at.plus(n); b.hits++; }
+        this.out.push(`${this.balls[0]!.at.x} ${this.balls[0]!.at.y} ${this.balls[0]!.hits}`);
+    }
+}
+
+### SharedOfAFamily
+abstract class ItShape { constructor(readonly name: string) {} abstract area(): i32; }
+class ItSquare extends ItShape { constructor(readonly side: i32) { super("square"); } area(): i32 { return this.side * this.side; } }
+class ItOblong extends ItShape { readonly w: i32; readonly h: i32; constructor(w: i32, h: i32) { super("oblong"); this.w = w; this.h = h; } area(): i32 { return this.w * this.h; } }
+class ItShelf { constructor(readonly has: ItShape) {} top(): ItShape { return this.has; } }
+export class It extends Simulated {
+    out: string[] = []; shelves: ItShelf[] = []; big: ItShape | null = null;
+    first(): ItShape | null { return this.big; }
+    @on(Events.Spawned) run() {
+        const s = new ItSquare(3); this.shelves.push(new ItShelf(s), new ItShelf(new ItOblong(2, 7)), new ItShelf(s));
+        for (const h of this.shelves) { const t = h.top(); if (!this.big || t.area() > this.big.area()) this.big = t; }
+        const f = this.first(); this.out.push(`${this.big!.name} ${this.big!.area()} ${f?.name}`);
+    }
+}
+
+### SharedAndChangedByAMethod: refused PTS0002
+class ItAt { constructor(public x: f32 = 0) {} move(d: f32): void { this.x += d; } }
+class ItSide { constructor(readonly a: ItAt) {} start(): ItAt { return this.a; } }
+export class It extends Simulated {
+    out: string[] = []; side = new ItSide(new ItAt(1)); at = new ItAt(2);
+    @on(Events.Spawned) run() { this.at = this.side.start(); this.at.move(2); this.out.push(`${this.at.x} ${this.side.a.x}`); }
+}
+
+### SharedOfAFamilyOneChanges: refused PTS0002
+abstract class ItShape { abstract area(): i32; }
+class ItSquare extends ItShape { constructor(public side: i32) { super(); } area(): i32 { return this.side * this.side; } grow(): void { this.side++; } }
+class ItOblong extends ItShape { constructor(readonly w: i32) { super(); } area(): i32 { return this.w; } }
+class ItShelf { constructor(readonly has: ItShape) {} top(): ItShape { return this.has; } }
+export class It extends Simulated {
+    out: string[] = []; shelf = new ItShelf(new ItSquare(2)); big: ItShape = new ItOblong(1);
+    @on(Events.Spawned) run() { this.big = this.shelf.top(); if (this.big instanceof ItSquare) this.big.grow(); this.out.push(`${this.big.area()} ${this.shelf.has.area()}`); }
+}
+
+### SharedAndSwappedByAPattern: refused PTS0002
+class ItAt { constructor(public x: i32, public y: i32) {} }
+export class It extends Simulated {
+    out: string[] = []; all: ItAt[] = [new ItAt(1, 2), new ItAt(3, 4)]; at = new ItAt(0, 0);
+    one(): ItAt { return this.all[1]!; }
+    @on(Events.Spawned) run() { this.at = this.one(); for (const a of this.all) [a.x, a.y] = [a.y, a.x]; this.out.push(`${this.at.x} ${this.all[1]!.x}`); }
+}

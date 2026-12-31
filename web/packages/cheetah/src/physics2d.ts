@@ -24,6 +24,8 @@ export namespace Physics2D {
     export let bounceSpeed: f32 = 1;
     /** Whether resting bodies fall asleep (default `true`). Read or write in simulated code. */
     export let sleeping = true;
+    /** The fastest any body spins, in radians/second. Below 0 for no limit (default `-1`). Read or write in simulated code. */
+    export let maxSpin: f32 = -1;
 
     /** What `new Physics2D.Body()` takes. */
     export interface BodyOptions {

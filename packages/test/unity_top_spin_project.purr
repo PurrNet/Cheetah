@@ -1,0 +1,10 @@
+// What a build writes of a Unity project's settings that says how fast bodies spin at most (unity_top_spin_test.c): Project Settings
+// > Physics > Default Max Angular Speed and Physics 2D > Max Rotation Speed, both as Unity has them in a new project
+event(EarlySpawned) ProjectPhysics(with Main, mut Box3D.Physics physics)
+{
+    Box3D.SetSpinLimit(physics, 50);
+}
+event(EarlySpawned) ProjectPhysics2D(with Main, mut Box2D.Physics physics)
+{
+    physics.engineTurnLimit = 360;
+}
