@@ -285,6 +285,16 @@ func _unplayed_settings() -> void:
 			made.append(rigid)
 		_lower(_root(made, flat), [])
 		_says("a %s body's Custom Integrator" % ("2D" if flat else "3D"), ["PGD0092 Moon has Custom Integrator on, which does nothing in the match: gravity and damping move it all the same. Turn it off, and if its script does those, set its Gravity Scale to 0 and its Damp Modes to Replace."])
+	# A mesh that's solid from behind too: once a scene, with how many there are
+	var deck := func(name: String, both: bool) -> Node:
+		var mesh := ConcavePolygonShape3D.new()
+		mesh.set_faces(PackedVector3Array([Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1)]))
+		mesh.backface_collision = both
+		return _node(StaticBody3D.new(), name, {}, [_shape("Shape", mesh)])
+	_lower(_root([deck.call("Floor", false), deck.call("Wall", true)]), [])
+	_says("a mesh's Backface Collision", ["PGD0092 Wall's mesh has Backface Collision on, which does nothing in the match. Turn it off."])
+	_lower(_root([deck.call("Wall", true), deck.call("Roof", true), deck.call("Floor", false), deck.call("Deck", true)]), [])
+	_says("...of three", ["PGD0092 The meshes of Wall and 2 more have Backface Collision on, which does nothing in the match. Turn it off."])
 	var pin := func(name: String, softness: float) -> Node:
 		var joint := PinJoint2D.new()
 		joint.node_a = ^"../Hook"

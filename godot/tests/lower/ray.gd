@@ -53,5 +53,6 @@ func _step(_delta: float) -> void:
 	elif ground > 1.0:
 		var here := PhysicsRayQueryParameters3D.create(position, position + Vector3.UP)
 		here.hit_from_inside = true
+		here.hit_back_faces = false
 		var up := space.intersect_ray(here)
 		blocked = not up.is_empty()

@@ -183,6 +183,7 @@ func import_libraries() -> bool:
 	if exe == "" or not FileAccess.file_exists(exe):
 		return true # The normal build waits for the toolchain.
 	diagnostics.clear()
+	_backed.clear()
 	# A C# project's lowering, said as the addon starts rather than after its first `dotnet build`
 	if not PurrBuildCSharp.find_scripts("res://").is_empty() and PurrBuildCSharp.find_purr_cs(exe) == "":
 		_general(PurrBuildCSharp.missing_purr_cs(exe))
@@ -247,6 +248,7 @@ func begin(full: bool) -> bool:
 	_full = full
 	_debug_inputs.clear()
 	diagnostics.clear()
+	_backed.clear()
 	hints.clear()
 	texts.clear()
 	output = ""
@@ -1333,6 +1335,7 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 	if node is TileMapLayer and not d.get("body", {}).is_empty() and node.tile_set != null and PurrBuildTiles.spins(node.tile_set):
 		_warn(root, "Tiles of %s have an Angular Velocity, which does nothing in the match. Set it to 0." % PurrBuildTiles.called(node.tile_set))
 	_unplayed_top_level(root, node, d)
+	_unplayed_backs(root, node, d)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
 	var path := _named(root, node)
@@ -1367,6 +1370,25 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 		if at == root or at.get("top_level"):
 			return
 		at = at.get_parent()
+
+
+var _backed := {}   # a scene: [what was said of its meshes, how many bodies it's of]
+
+
+# A mesh that's solid from behind too, in Godot. A scene's are said once, with how many there are
+func _unplayed_backs(root: Node, node: Node, d: Dictionary) -> void:
+	var body: Dictionary = d.get("body", {})
+	if not (body.get("shapes", []) + body.get("shapes_off", [])).any(func(s: Dictionary) -> bool: return s.has("backs")):
+		return
+	const SAID := "Backface Collision on, which does nothing in the match. Turn it off."
+	var scene := root.get_instance_id()
+	if not _backed.has(scene):
+		_warn(root, "%s's mesh has %s" % [_named(root, node), SAID])
+		_backed[scene] = [diagnostics.back(), _named(root, node), 0]
+		return
+	var said: Array = _backed[scene]
+	said[2] += 1
+	said[0].message = "The meshes of %s and %d more have %s" % [said[1], said[2], SAID]
 
 
 # A body that a script moves which isn't simulated, its own or that of a node it goes along with: the match has the body, and

@@ -1841,10 +1841,10 @@ func _query_assign(s: Dictionary) -> bool:
 			else:
 				err(s.value, "PGD0078", "Set `hit_from_inside` to `true` or `false` directly.")
 		"hit_back_faces":
-			# Godot's default; a concave shape's or a height map's faces are met from either side in the match
+			# (in Godot it's about meshes with Backface Collision and height maps, whose backs no ray meets in the match)
 			because(ALWAYS_SO)
-			if not (s.value.k == "bool" and s.value.value):
-				err(s.value, "PGD0078", "A simulated ray always hits back faces. Remove the `hit_back_faces` line.")
+			if s.value.k != "bool":
+				err(s.value, "PGD0078", "Set `hit_back_faces` to `true` or `false` directly.")
 		_:
 			err(t, "PGD0078", "A ray's `%s` isn't supported. Use `exclude = [self]`, `collide_with_areas`, `collision_mask` or `hit_from_inside`." % t.name)
 	return true
