@@ -60,7 +60,7 @@ func _run(list: Array) -> Dictionary:
 	var out := {}
 	for program: Dictionary in list:
 		var script := GDScript.new()
-		script.source_code = _script(program, 1).replace("class_name %s\n" % program.name, "\n")
+		script.source_code = _script(program, 1)
 		heard.take()
 		if script.reload() == OK:
 			var node: Node = script.new()

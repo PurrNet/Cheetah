@@ -30,10 +30,13 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../../generate.mjs";
 import * as handed from "./handed.mjs";
+import * as loops from "../../loops.mjs";
 import * as objects from "../../named.mjs";
 
 const compiler = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../compiler/csharp");
 const USINGS = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n";
+// .NET stops a loop over a List whose items changed, and over a Dictionary or a HashSet that got a new one
+const LOOPS = { over: ["all", "few", "three", "by", "tags"], sized: "stops", mapSized: "stops", setStops: true, given: "another", ordered: false, dropsGoOn: true, arrays: ["few"], apart: true };
 const GAME = 300; // Programs a game has: its kinds of component are 1024 at most (MAX_COMPONENTS)
 
 // C#'s own strengths
@@ -339,5 +342,6 @@ export function csharp(options, { engine, print }) {
 
     return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp",
         also: [{ made: handed.handed, source: handed.source, smaller: handed.smaller },
-            { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 }] };
+            { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 },
+            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.csharp, smaller: body => loops.smaller(body, LOOPS) }] };
 }

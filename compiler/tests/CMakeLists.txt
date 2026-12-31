@@ -2453,6 +2453,7 @@ add_test(NAME purrc_looked_lists_codegen
     COMMAND "${CMAKE_COMMAND}" "-DMERGED_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_looked_lists/game.c"
         "-DPLAIN_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_looked_lists_plain/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/looked_lists_codegen.cmake")
+purr_e2e_test(looked_loops) # A foreach over one whose body changes it, or a wait in it: each round has what's there then
 purr_e2e_test(world_local) # ...in views and local handlers
 purr_e2e_test(debug)
 # Expected(entity, "message"): a use the C# lowering found untested says its message once where it misses

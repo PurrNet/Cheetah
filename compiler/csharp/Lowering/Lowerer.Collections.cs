@@ -409,13 +409,28 @@ namespace PurrNet.Cheetah.CSharp
             if (dataTaken.ContainsKey(place) || GivenOther(fe, place) is not SyntaxNode given)
                 return false;
             // (The old one's own elements, changed: once the place has another, they are nowhere)
-            if (model.GetDeclaredSymbol(fe) is ILocalSymbol each && (IsShared(each.Type) && RowChanged(fe, place, each) || MapValue(place) is ITypeSymbol value && DataEvents(fe.Statement).Any(e => MayChangeValue(e, value, each))))
+            if (model.GetDeclaredSymbol(fe) is ILocalSymbol each && (IsShared(each.Type) && RowChanged(fe, place, each) || MapValue(place) is ITypeSymbol value && DataEvents(fe.Statement).Any(e => MayChangeValue(e, value, each)) || OldChanged(fe, place, given)))
             {
-                RefuseAt(given, HoldsChanged(each.Type) ? "PCS0536" : "PCS0403", $"`{Brief(given)}` gives `{place}` another {(IsCollection(model.GetTypeInfo(place).Type, "Dictionary") ? "dictionary" : "list")} while `foreach` is looping over it and changing what is in it. Do that after the loop.");
+                var kind = model.GetTypeInfo(place).Type;
+                RefuseAt(given, HoldsChanged(each.Type) ? "PCS0536" : "PCS0403", $"`{Brief(given)}` gives `{place}` another {(IsCollection(kind, "Dictionary") ? "dictionary" : kind is IArrayTypeSymbol ? "array" : "list")} while `foreach` is looping over it and changing what is in it. Do that after the loop.");
                 return true;
             }
             HeldLoop(fe, place, place, depth);
             return true;
+        }
+
+        // Whether a loop's lines change what the place has as it begins, and not only what `given` puts there: an array C# goes
+        // on over has the change, and a copy made before it doesn't
+        bool OldChanged(ForEachStatementSyntax fe, ExpressionSyntax place, SyntaxNode given)
+        {
+            var at = KeptAt(place);
+            if (at.Of == null)
+                return false;
+            var line = given is AssignmentExpressionSyntax set && SamePlace(set.Left, place) ? given.FirstAncestorOrSelf<StatementSyntax>() : null;
+            bool before(SyntaxNode node) => line == null || line.Parent != fe.Statement || node.SpanStart < line.Span.End;
+            return ChangedPlaces(fe.Statement).Any(change => ReachOf(change.Place, change.Set, at.Of) >= at.Level && before(change.Node))
+                || IsKeptOutside(at.Of) && ReachAnywhere(at.Of) >= at.Level && fe.Statement.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(call =>
+                    model.GetSymbolInfo(call).Symbol is IMethodSymbol { DeclaringSyntaxReferences: { Length: > 0 } } && before(call) && CollectionChangedIn(call, at.Of, new HashSet<ISymbol>(SymbolEqualityComparer.Default)));
         }
 
         // The loop, over what `place`, which is as `of` is, has as it begins
@@ -423,6 +438,9 @@ namespace PurrNet.Cheetah.CSharp
         {
             string local = LoopLocal(fe);
             Line(depth, "{");
+            var type = model.GetTypeInfo(of).Type;
+            if (place != of && !(type is IArrayTypeSymbol || IsCollection(type, "List")))
+                of = place; // (`pile.ToArray()`: the array it makes, which is no Stack)
             Line(depth + 1, TypeName(model.GetTypeInfo(of).Type, of) + " " + local + " = " + Expression(place) + ";");
             dataTaken[place] = local;
             Statement(fe, depth + 1);
@@ -456,7 +474,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // The line in a loop's body that gives the place it goes over another list, where the loop goes on after it. Null for none.
         SyntaxNode GivenOther(CommonForEachStatementSyntax loop, ExpressionSyntax place) =>
-            !IsPlace(place) || !IsShared(model.GetTypeInfo(place).Type) ? null : GivenAnother(place, DataEvents(loop.Statement)).FirstOrDefault(e => LoopEnds(e.Node, loop) == null)?.Node;
+            !IsPlace(place) || !IsShared(model.GetTypeInfo(place).Type) ? null : GivenAnother(place, DataEvents(loop.Statement), ofIdentity: true).FirstOrDefault(e => LoopEnds(e.Node, loop) == null)?.Node;
 
         // ---- Loops over a queue, a stack, a dictionary's keys and its values ----
 

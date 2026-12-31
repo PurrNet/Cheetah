@@ -87,6 +87,7 @@ template <class T> struct TArray
 	std::vector<std::conditional_t<std::is_same_v<T, bool>, char, T>> Of;
 	TArray() {}
 	TArray(std::initializer_list<T> In) : Of(In.begin(), In.end()) {}
+	TArray& operator=(std::initializer_list<T> In) { Of.assign(In.begin(), In.end()); return *this; } // Into the memory it has
 	int32 Num() const { return (int32)Of.size(); }
 	bool IsValidIndex(int32 I) const { return I >= 0 && I < Num(); }
 	T& operator[](int32 I) { Check(IsValidIndex(I), "past the end of a TArray"); return (T&)Of[I]; }
@@ -154,8 +155,23 @@ template <class K, class V> struct TMap
 		Of.push_back({Key, Value});
 		return Of.back().Value;
 	}
+	int32 Remove(const K& Key) { return (int32)std::erase_if(Of, [&](const TPair<K, V>& One) { return One.Key == Key; }); }
+	void Empty() { Of.clear(); }
 	auto begin() { return Of.begin(); }
 	auto end() { return Of.end(); }
+};
+
+// In the order they were added
+template <class T> struct TSet
+{
+	std::vector<T> Of;
+	int32 Num() const { return (int32)Of.size(); }
+	bool Contains(const T& One) const { return std::find(Of.begin(), Of.end(), One) != Of.end(); }
+	void Add(const T& One) { if (!Contains(One)) Of.push_back(One); }
+	int32 Remove(const T& Key) { return (int32)std::erase_if(Of, [&](const T& One) { return One == Key; }); }
+	void Empty() { Of.clear(); }
+	auto begin() const { return Of.begin(); }
+	auto end() const { return Of.end(); }
 };
 
 template <class T> void Swap(T& A, T& B) { std::swap(A, B); }
