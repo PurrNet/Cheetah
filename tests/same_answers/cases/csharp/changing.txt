@@ -1,0 +1,339 @@
+### ChangingListed
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5, 8, 1 };
+    public int[] ys = { 4, 2, 9 };
+    public int seen, calls, limit = 3;
+    int Note(int tag, int v) { seen = (seen * 7 + tag * 3 + v) % 99991; calls++; return v; }
+    bool Hit(int v) { limit--; return Note(1, v) > 2; }
+    void Run()
+    {
+        var hit = xs.Where(x => Hit(x)).ToList();
+        Say($"{hit.Count} {hit[0]} {limit} {seen}");
+        var twice = ys.Select(y => { return Note(2, y) * 2; }).ToArray();
+        Say($"{twice.Length} {twice[2]} {seen}");
+        var both = xs.Where(x => ++calls > 4 && x > 1).Select(x => x + Note(3, x)).Where(x => Note(4, x) < 12).ToList();
+        Say($"{both.Count} {both[0]} {calls} {seen}");
+        var some = xs.Select(x => Note(5, x)).Take(2).ToList();
+        Say($"{some.Count} {some[1]} {calls} {seen}");
+        var least = xs.Where(x => Note(6, x) > 3).Take(limit + 4).Select(x => x + limit--).ToList();
+        Say($"{least.Count} {limit} {seen}");
+        var none = xs.Select(x => Note(7, x)).Take(0).ToList();
+        Say($"{none.Count} {calls} {seen}");
+        var early = xs.TakeWhile(x => Note(8, x) != 5).ToList();
+        Say($"{early.Count} {calls} {seen}");
+        var late = xs.SkipWhile(x => Note(9, x) != 5).Select(x => x + ++calls).ToList();
+        Say($"{late.Count} {late[1]} {calls} {seen}");
+        var named = (from x in xs let y = Note(10, x) where Hit(y) select y + calls).ToList();
+        Say($"{named.Count} {named[1]} {calls} {seen}");
+        var unique = xs.Select(x => Note(11, x)).ToHashSet();
+        Say($"{unique.Count} {calls} {seen}");
+        var by = ys.ToDictionary(y => Note(12, y), y => Note(13, y) + calls);
+        Say($"{by.Count} {by[2]} {by[9]} {seen}");
+        var made = new List<int> { limit };
+        made.AddRange(xs.Where(x => Hit(x)));
+        made.AddRange(ys.Select(y => Note(14, y)));
+        Say($"{made.Count} {made[3]} {calls} {seen}");
+    }
+}
+
+### ChangingOne
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5, 8, 1 };
+    public int[] ys = { 4, 2, 9 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int seen, calls;
+    int Note(int tag, int v) { seen = (seen * 7 + tag * 3 + v) % 99991; calls++; return v; }
+    void Run()
+    {
+        Say($"{xs.Count(x => Note(1, x) > 3)} {calls} {seen}");
+        Say($"{xs.Where(x => Note(2, x) > 3).Count()} {calls} {seen}");
+        Say($"{xs.Select(x => Note(3, x)).Count()} {calls} {seen}");
+        Say($"{xs.Select(x => Note(4, x)).Sum()} {ys.Sum(y => ++calls)} {calls} {seen}");
+        Say($"{xs.Min(x => Note(5, x))} {xs.Select(x => Note(6, x)).Max()} {calls} {seen}");
+        Say($"{zs.Max(z => { return z + Note(7, 1); })} {(ys.Average(y => Note(8, y)) > 4 ? 1 : 0)} {calls} {seen}");
+        Say($"{(xs.Any(x => Note(9, x) == 8) ? 1 : 0)} {(xs.All(x => Note(10, x) != 5) ? 1 : 0)} {calls} {seen}");
+        Say($"{(xs.Where(x => Note(11, x) == 5).Any() ? 1 : 0)} {(xs.Select(x => Note(12, x)).Where(x => x > 3).Any() ? 1 : 0)} {calls} {seen}");
+        Say($"{(xs.Select(x => Note(13, x)).Any(x => x > 3) ? 1 : 0)} {(xs.Select(x => Note(14, x)).Contains(5) ? 1 : 0)} {calls} {seen}");
+        Say($"{xs.First(x => Note(15, x) > 3)} {xs.FirstOrDefault(x => Note(16, x) > 90)} {calls} {seen}");
+        Say($"{xs.Where(x => Note(17, x) > 3).First()} {xs.Select(x => Note(18, x)).First()} {xs.Select(x => Note(19, x)).FirstOrDefault()} {calls} {seen}");
+        Say($"{xs.Aggregate((a, b) => a + Note(20, b))} {ys.Aggregate(calls, (a, b) => a + Note(21, b))} {calls} {seen}");
+        Say($"{ys.MinBy(y => Note(22, y))} {ys.MaxBy(y => Note(23, -y))} {calls} {seen}");
+        Say($"{Enumerable.Range(2, 4).Where(i => Note(24, i) != 3).Sum()} {(Enumerable.Range(0, 3).All(i => Note(25, i) < 1) ? 1 : 0)} {calls} {seen}");
+        Say($"{(from x in xs where Note(26, x) > 2 select Note(27, x)).First()} {calls} {seen}");
+    }
+}
+
+### ChangingLoop
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5, 8, 1 };
+    public Dictionary<int, int> stock = new Dictionary<int, int> { { 4, 2 }, { 7, 1 } };
+    public int seen, calls;
+    int Note(int tag, int v) { seen = (seen * 7 + tag * 3 + v) % 99991; calls++; return v; }
+    void Run()
+    {
+        int sum = 0;
+        foreach (var x in xs.Where(x => Note(1, x) > calls)) { sum = sum * 3 + x + calls; if (calls > 3) break; }
+        Say($"{sum} {calls} {seen}");
+        foreach (var x in xs.Select(x => Note(2, x) + sum).Take(3)) { sum = (sum * 3 + x + calls) % 9973; Note(3, x); }
+        Say($"{sum} {calls} {seen}");
+        foreach (var x in xs.Select(x => Note(4, x)).ToList()) sum = (sum * 3 + x + calls) % 9973;
+        Say($"{sum} {calls} {seen}");
+        foreach (var x in from k in stock.Keys where Note(5, k) > 0 select k * ++calls) sum = (sum * 3 + x + calls) % 9973;
+        Say($"{sum} {calls} {seen}");
+        foreach (var x in xs.TakeWhile(x => Note(6, x) != 5).Where(x => Note(7, x) != 3)) sum = (sum * 3 + x + calls) % 9973;
+        Say($"{sum} {calls} {seen}");
+    }
+}
+
+### ChangingSorted
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5, 8, 1 };
+    public int[] ys = { 4, 2, 9 };
+    public int seen, calls;
+    int Note(int tag, int v) { seen = (seen * 7 + tag * 3 + v) % 99991; calls++; return v; }
+    void Run()
+    {
+        var sorted = xs.OrderBy(x => Note(1, x) * calls % 7).ToList();
+        Say($"{sorted.Count} {sorted[0]} {sorted[1]} {sorted[4]} {calls} {seen}");
+        var turned = ys.Where(y => Note(2, y) > 2).OrderByDescending(y => y - Note(3, y) * calls).ToArray();
+        Say($"{turned.Length} {turned[0]} {turned[1]} {calls} {seen}");
+        int sum = 0;
+        foreach (var x in xs.Select(x => Note(4, x) + 1).Take(3).OrderBy(x => Note(5, -x))) { sum = sum * 10 + x; if (Note(6, x) == 6) break; }
+        Say($"{sum} {calls} {seen}");
+        foreach (var x in from x in xs where Note(7, x) > 3 orderby Note(8, x) descending select x) sum = (sum * 3 + x) % 9973;
+        Say($"{sum} {calls} {seen}");
+    }
+}
+
+### ChangingOwnSearches
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5, 8, 1 };
+    public HashSet<int> keys = new HashSet<int> { 4, 7, 9 };
+    public int seen, calls;
+    int Note(int tag, int v) { seen = (seen * 7 + tag * 3 + v) % 99991; calls++; return v; }
+    void Run()
+    {
+        Say($"{xs.Find(x => Note(1, x) == 5)} {xs.FindLast(x => Note(2, x) == 5)} {calls} {seen}");
+        Say($"{(xs.Exists(x => Note(3, x) == 5) ? 1 : 0)} {(xs.TrueForAll(x => Note(4, x) > 3) ? 1 : 0)} {calls} {seen}");
+        Say($"{xs.FindAll(x => Note(5, x) > 3).Count} {xs.ConvertAll(x => Note(6, x) + calls)[1]} {calls} {seen}");
+        Say($"{xs.FindIndex(x => Note(7, x) == 8)} {xs.FindLastIndex(x => Note(8, x) == 8)} {calls} {seen}");
+        Say($"{xs.RemoveAll(x => Note(9, x) == 8)} {xs.Count} {calls} {seen}");
+        Say($"{keys.RemoveWhere(k => Note(10, k) == 7)} {keys.Count} {calls} {seen}");
+    }
+}
+
+### ChangingBehindReverse
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5, 8, 1 };
+    public int[] ys = { 4, 2, 9 };
+    public int by = 1, floor = 2;
+    void Set(int at, int v) { ys[at] = v; }
+    void Raise() { floor += 3; }
+    void Run()
+    {
+        int sum = 0;
+        foreach (var y in ys.Reverse()) { Set(0, 7); sum = sum * 10 + y; }
+        Say($"{sum} {ys[0]}");
+        var same = ys;
+        sum = 0;
+        foreach (var y in same.Reverse()) { ys[1] = 6; sum = sum * 10 + y; }
+        Say($"{sum} {ys[1]}");
+        sum = 0;
+        foreach (var x in xs.Select(x => x + by).Reverse()) { by += 1; sum = sum * 10 + x; }
+        Say($"{sum} {by}");
+        sum = 0;
+        foreach (var x in xs.Where(x => x > floor).Reverse()) { Raise(); sum = sum * 10 + x; }
+        Say($"{sum} {floor}");
+        sum = 0;
+        foreach (var x in xs.Where(x => x > 2).Reverse().Take(2)) { by += x; sum = sum * 10 + x; }
+        Say($"{sum} {by}");
+    }
+}
+
+### ChangingRefusedSelectAny: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        Say($"{(xs.Select(x => Note(x)).Any() ? 1 : 0)} {calls}");
+    }
+}
+
+### ChangingRefusedSelectSkip: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        foreach (var x in xs.Select(x => Note(x)).Skip(1)) Say($"{x} {calls}");
+    }
+}
+
+### ChangingRefusedSelectReverse: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        foreach (var x in xs.Select(x => ++calls).Reverse()) Say($"{x}");
+    }
+}
+
+### ChangingRefusedReverseSelect: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        foreach (var x in xs.AsEnumerable().Reverse().Select(x => x + ++calls)) Say($"{x}");
+    }
+}
+
+### ChangingRefusedLast: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        Say($"{xs.Last(x => Note(x) > 2)} {calls}");
+    }
+}
+
+### ChangingRefusedWhereLast: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        Say($"{xs.Where(x => Note(x) > 2).LastOrDefault()} {calls}");
+    }
+}
+
+### ChangingRefusedElementAt: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        Say($"{xs.Select(x => Note(x)).ElementAt(1)} {calls}");
+    }
+}
+
+### ChangingRefusedSortFirst: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        Say($"{xs.OrderBy(x => Note(-x)).First()} {calls}");
+    }
+}
+
+### ChangingRefusedSortWhere: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        Say($"{xs.OrderBy(x => -x).Where(x => Note(x) > 2).First()} {calls}");
+    }
+}
+
+### ChangingRefusedDistinct: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        Say($"{xs.Distinct().Count(x => Note(x) > 2)} {calls}");
+    }
+}
+
+### ChangingRefusedGrouped: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        foreach (var g in xs.GroupBy(x => Note(x) % 2)) Say($"{g.Key} {calls}");
+    }
+}
+
+### ChangingRefusedSpread: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        Say($"{xs.SelectMany(x => new List<int> { Note(x), x }).Sum()} {calls}");
+    }
+}
+
+### ChangingRefusedClause: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        Say($"{(from x in xs orderby Note(x) select x).First()} {calls}");
+    }
+}
+
+### ChangingRefusedLeast: refused PCS0550
+public class It
+{
+    public List<int> xs = new List<int> { 3, 8, 5 };
+    public float[] zs = { 1.5f, 0.5f };
+    public int calls;
+    int Note(int v) { calls++; return v; }
+    void Run()
+    {
+        Say($"{zs.Min(z => z + Note(1))} {calls}");
+    }
+}
