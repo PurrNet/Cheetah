@@ -829,7 +829,7 @@ void program_build_key(const program *prog, const decl *root, uint8_t out[32], c
     purr_sha256_init(&hash);
     uint8_t buffer[GRAPH_BUFFER];
     asset_usage w = {.prog = prog, .hash = &hash, .buffer = buffer};
-    ctext(&w, "Purr build code 3");
+    ctext(&w, "Purr build code 4");
     ctext(&w, purr_version_text());
     ctext(&w, purr_simulation_runtime());
     queue(&w, USAGE_DECL, root);

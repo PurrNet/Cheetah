@@ -181,8 +181,10 @@ namespace PurrNet.Cheetah.Unity
         }
 
 #if UNITY_EDITOR
+        internal static Action<PurrRunner> StepEnded; // separateThread: between a step and the next (Editor/PurrMatchEdits.cs)
+
         // Edits shared with everyone in its match (purr/embed.h), for the editor's tool (Editor/PurrMatchEdits.cs): a
-        // line the match says, null for nothing more this frame...
+        // line the match says, null for nothing more this frame, and while a step runs (separateThread)...
         internal string EditsNext()
         {
             var line = library == null || embed == IntPtr.Zero ? null : library.EditsNext(embed);
@@ -1981,6 +1983,9 @@ namespace PurrNet.Cheetah.Unity
             if (embed != IntPtr.Zero && networkNow is IConsensusNetwork consensus) consensus.Applied(this, in statusNow);
             HearSession();
             if (enabled && embed != IntPtr.Zero) PacketsFrame?.Invoke();
+#if UNITY_EDITOR
+            if (enabled && embed != IntPtr.Zero && separateThread) StepEnded?.Invoke(this);
+#endif
             if (!enabled || embed == IntPtr.Zero) return; // A handler may have ended the runner
             if (dedicatedConnect && state != PurrSessionState.Offline) dedicatedSeenActive = true;
             // The network the game started with ended, and the match with it: the game ends too, and the runner
