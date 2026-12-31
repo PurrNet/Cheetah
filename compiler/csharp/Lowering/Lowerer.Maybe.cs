@@ -435,6 +435,13 @@ namespace PurrNet.Cheetah.CSharp
                     return Expression(left);
                 return RefuseAt(b, "PCS0103", $"Text is never `null` in simulated code: with no value it is empty. {(Calm(left) && IsPlace(left) ? $"Use `{left}.Length > 0 ? {left} : {Short(b.Right)}`" : $"Store `{Short(left)}` in a local, then use its `Length`: `found.Length > 0 ? found : {Short(b.Right)}`")}.");
             }
+            // Nor is a list, a map, a set or an array, which starts empty
+            if (model.GetTypeInfo(left).Type is ITypeSymbol kept && IsShared(kept))
+            {
+                string kind = CollectionKind(kept), size = kept is IArrayTypeSymbol ? "Length" : "Count";
+                return RefuseAt(b, "PCS0103", $"{(kind == "array" ? "An" : "A")} {kind} is never `null` in simulated code: it starts empty. "
+                    + (Calm(left) && IsPlace(left) ? $"Use `{left}.{size} > 0 ? {left} : {Short(b.Right)}`." : $"Store `{Short(left)}` in a local, then use its `{size}`: `found.{size} > 0 ? found : {Short(b.Right)}`."));
+            }
             // An asset, or another where it's none
             if (IsAsset(model.GetTypeInfo(left).Type))
             {

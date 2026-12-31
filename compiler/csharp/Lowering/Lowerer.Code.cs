@@ -845,6 +845,7 @@ namespace PurrNet.Cheetah.CSharp
             ChangedCopies(body);
             CopiedRows(body);
             PartsRefused(body);
+            LoopsOverCopies(body); // (Lowerer.Collections.Given.cs)
             HandedStructs(body);
             HandedToWaiting(body); // (Lowerer.Collections.Waiting.cs)
             foreach (var target in Writes(body))

@@ -461,9 +461,11 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The list or dictionary a loop goes over, or a chain on: `foes` of `foes.Where(...)`, `byId` of `byId.Values`.
-        ExpressionSyntax LoopStart(ForEachStatementSyntax fe)
+        ExpressionSyntax LoopStart(ForEachStatementSyntax fe) => LoopStart(fe.Expression);
+
+        ExpressionSyntax LoopStart(ExpressionSyntax over)
         {
-            var place = Strip(fe.Expression);
+            var place = Strip(over);
             while (place is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && IsLinq(method) && method.ReducedFrom != null)
                 place = Strip(on.Expression);
             return place is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Keys" or "Values" } } } part && model.GetSymbolInfo(part).Symbol is IPropertySymbol view && IsCollection(view.ContainingType, "Dictionary")
