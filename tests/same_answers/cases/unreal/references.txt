@@ -388,3 +388,53 @@ for (int32 N = 0; N < 4; N++)
     Say(Total(Kept));
     Say(Total(N < 2 ? TArray<int32>{} : TArray<int32>{ 4 }));
 }
+
+### NamesOfNames
+// class
+UPROPERTY() int32 A = 10;
+UPROPERTY() int32 B = 20;
+UPROPERTY() int32 Turns = 0;
+UPROPERTY() TArray<int32> Row = {1, 2, 3};
+int32 Turn() { return ++Turns; }
+const int32& Same(const int32& X) { return X; }
+const int32& Via() { return Same(A); }
+const int32& Pick(int32 At) { return At > 1 ? Row[At] : A; }
+const int32& Far(int32 At) { return At > 1 ? Pick(At) : Same(B); }
+const int32& Last() { return Row.Last(); }
+// run
+{ const int32& R = Same(A); A = 11; Say(R); }
+{ const int32& R = Via(); A = 12; Say(R); }
+{ const int32& R = Pick(2); Row[2] = 13; Say(R); }
+{ const int32& R = Pick(1); A = 14; Say(R); }
+{ const int32& R = Far(1); B = 15; Say(R); }
+{ const int32& R = Far(2); Row[2] = 16; Say(R); }
+{ const int32& R = Last(); Row[2] = 17; Say(R); }
+{ const int32& R = Row.Last(); Row[2] = 30; Say(R); }
+{ int32 C = 5; const int32& R = Same(C); C = 31; Say(R); }
+{ int32 C = 5; const int32& R = Turn() > 1 ? C : A; C = 32; Say(R); }
+
+### NamesHanded
+// class
+UPROPERTY() int32 A = 10;
+UPROPERTY() int32 B = 20;
+UPROPERTY() int32 Turns = 0;
+UPROPERTY() TArray<int32> Row = {1, 2, 3};
+int32 Turn() { return ++Turns; }
+int32& Up(int32& X) { return X; }
+int32& Either(int32& X, int32& Y) { return Turn() % 2 == 1 ? X : Y; }
+// run
+{ const int32& R = Turn() > 0 ? A : B; Up(A) = 40; Say(R); }
+{ const int32& R = Turn() > 0 ? A : B; Up(Up(A)) += 40; Say(R); }
+{ const int32& R = Turn() > 0 ? Row[1] : B; Either(Row[1], Row[2]) = 41; Say(R); Either(Row[1], Row[2]) = 42; Say(R); }
+{ const int32& R = Either(A, B); Either(B, A) = 43; Say(R); Say(A); Say(B); }
+{ const int32& R = Either(A, B); A = 44; B = 45; Say(R); }
+Say(Turns);
+
+### NamesOfEitherHandedOn: refused PUE0005
+// class
+UPROPERTY() int32 Mp = 4;
+const int32& Same(const int32& X) { return X; }
+// run
+const int32& R = Same(Hp > 3 ? Hp : Mp);
+Hp = 19;
+Say(R);

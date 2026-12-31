@@ -72,6 +72,12 @@ static bool is_of(const watch *w, const expr *e)
             for (const method *m = next_named(w->l, e, &d, &k); m; m = next_named(w->l, e, &d, &k)) {
                 watch in = {.l = w->l, .fields = w->fields, .others = w->others && e->a->kind != E_MEMBER, .deep = w->deep + 1};
                 if (m->refers && in.deep < 6 && gives_it(&in, m->body)) return true;
+                for (int i = 0; m->refers && in.deep < 6 && i < e->args.count && i < m->params.count; i++) { // Up(Hp) = 3
+                    if (!m->params.items[i].refers || !is_of(w, e->args.items[i])) continue;
+                    watch its = {.l = w->l, .deep = in.deep};
+                    vec_push(its.locals, m->params.items[i].name);
+                    if (gives_it(&its, m->body)) return true;
+                }
             }
             e = e->a->kind == E_MEMBER ? e->a->a : NULL;
             continue;
@@ -338,16 +344,73 @@ static void add_names(watch *w, const value v)
     }
 }
 
-// What a function that gives a copy of a T& has it of: the fields its lines return
-static void add_given(watch *w, const stmt *s)
+static void add_given(watch *w, const stmt *s, int deep);
+
+// Whether a method that `call` may be of takes its argument `i` by a T&, which what it gives can be
+static bool takes_place(const lowering *l, const expr *call, const int i)
+{
+    int d = 0, k = 0;
+    for (const method *m = next_named(l, call, &d, &k); m; m = next_named(l, call, &d, &k))
+        if (i < m->params.count && m->params.items[i].refers) return true;
+    return false;
+}
+
+static const expr *part_named(const expr *e)
+{
+    while (e && (e->kind == E_MEMBER || e->kind == E_INDEX || e->kind == E_PAREN || (e->kind == E_UNARY && op(e, "*"))) && !(e->kind == E_MEMBER && (e->points || e->a->kind == E_THIS))) e = e->a;
+    return e;
+}
+
+// The fields that `e`, which a function gives, is of: either side of a ?:, and what the functions it calls give
+static void add_fields(watch *w, const expr *e, const int deep)
+{
+    e = part_named(e);
+    if (!e) return;
+    if (e->kind == E_NAME || e->kind == E_MEMBER) vec_push(w->fields, e->name);
+    if (e->kind == E_COND) {
+        add_fields(w, e->b, deep);
+        add_fields(w, e->c, deep);
+    }
+    if (e->kind != E_CALL || deep > 6) return;
+    int d = 0, k = 0;
+    for (const method *m = next_named(w->l, e, &d, &k); m; m = next_named(w->l, e, &d, &k))
+        if (m->refers) add_given(w, m->body, deep + 1);
+    for (int i = 0; i < e->args.count; i++)
+        if (takes_place(w->l, e, i)) add_fields(w, e->args.items[i], deep);
+    if (e->a->kind == E_MEMBER) add_fields(w, e->a->a, deep); // Items.Last()
+}
+
+// What a function that gives a copy of a T& has it of
+static void add_given(watch *w, const stmt *s, const int deep)
 {
     if (!s) return;
-    const expr *e = s->kind == S_RETURN ? s->e : NULL;
-    while (e && (e->kind == E_MEMBER || e->kind == E_INDEX || e->kind == E_PAREN) && !(e->kind == E_MEMBER && (e->points || e->a->kind == E_THIS))) e = e->a;
-    if (e && (e->kind == E_NAME || e->kind == E_MEMBER)) vec_push(w->fields, e->name);
-    for (int i = 0; i < s->list.count; i++) add_given(w, s->list.items[i]);
-    add_given(w, s->body);
-    add_given(w, s->other);
+    if (s->kind == S_RETURN) add_fields(w, s->e, deep);
+    for (int i = 0; i < s->list.count; i++) add_given(w, s->list.items[i], deep);
+    add_given(w, s->body, deep);
+    add_given(w, s->other, deep);
+}
+
+// What the calls that `from` is of give, by this code's names for what they're handed
+static void add_called(watch *w, const expr *from)
+{
+    from = part_named(from);
+    if (from && from->kind == E_COND) {
+        add_called(w, from->b);
+        add_called(w, from->c);
+    }
+    if (!from || from->kind != E_CALL) return;
+    int d = 0, k = 0;
+    for (const method *m = next_named(w->l, from, &d, &k); m; m = next_named(w->l, from, &d, &k)) {
+        if (!m->refers) continue;
+        add_given(w, m->body, 1);
+        w->others = false; // (Its fields are of whichever it's called on)
+    }
+    for (int i = 0; i < from->args.count; i++) {
+        if (!takes_place(w->l, from, i)) continue;
+        add_roots(w, looked_at(w->l, from->args.items[i], NULL), from->args.items[i]);
+        add_called(w, from->args.items[i]);
+        w->others = false;
+    }
 }
 
 static bool any_roots(const watch *w) { return w->locals.count || w->fields.count || w->own; }
@@ -358,7 +421,7 @@ static bool told_apart(lowering *l, const value v, const expr *from, const stmt 
     watch w = {.l = l, .alias = name};
     add_roots(&w, v, from);
     add_names(&w, v);
-    if (v.gave) add_given(&w, v.gave->body);
+    add_called(&w, from);
     if (!any_roots(&w)) return false;
     for (int i = 0; i < w.fields.count; i++) // A local that hides the field
         if (find_local(l, w.fields.items[i])) vec_push(w.hides, w.fields.items[i]);
@@ -401,6 +464,7 @@ static bool may_bind(lowering *l, const method *code, const value *given, const 
         if (!p->refers || p->changes || (given[i].simple && !given[i].gave)) continue;
         watch w = {.l = l, .alias = p->name};
         add_roots(&w, given[i], call->args.items[i]);
+        add_called(&w, call->args.items[i]);
         add_names(&w, given[i]);
         if (!any_roots(&w)) continue;
         for (int k = 0; k < code->params.count; k++) vec_push(w.hides, code->params.items[k].name);
@@ -424,7 +488,7 @@ static bool may_alias(lowering *l, method *m, const value *on, const expr *on_fr
         if (!p->refers || !same(given[i].type, p->type)) continue;
         watch of = {.l = l};
         add_roots(&of, given[i], from[i]);
-        if (given[i].gave && !p->changes) add_given(&of, given[i].gave->body);
+        if (!p->changes) add_called(&of, from[i]);
         if (!any_roots(&of)) continue;
         bool runs_there = on && given[i].entity && on->s && strcmp(on->s, given[i].entity) == 0; // Other->Heal(Other->Hp)
         for (const expr *e = on ? from[i] : NULL; e && !runs_there; e = e->a) runs_there = same_written(e, on_from);

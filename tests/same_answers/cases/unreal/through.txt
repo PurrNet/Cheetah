@@ -429,3 +429,19 @@ Row(0).Me().Me().Few.Add(3); Say(Rows[0].Few.Num()); All();
 { FThroughHand& R = Same(Same(Row(0)).Me()); R.Id = 1; for (int32& X : Same(R).Few) X = 77; Say(R.Few[0]); } All();
 if (Up(Turn() > 3 ? A : B) > 5 && Same(Row(1)).Me().Id > 5) Say(1);
 All();
+
+### ThroughConstNames
+// class
+UPROPERTY() int32 A = 10;
+UPROPERTY() int32 B = 20;
+UPROPERTY() int32 Turns = 0;
+UPROPERTY() TArray<int32> Row = {1, 2, 3};
+int32 Turn() { return ++Turns; }
+const int32& Pick(int32 At) { Turns += 10; if (At > 1) return Row[At]; return A; }
+// run
+{ const double& Wide = Turn() == 1 ? A : B; A = 11; Say(Wide); }
+{ const auto& R = Turn() == 1 ? A : B; B = 21; Say(R); for (int32 I = 0; I < 2; I++) { B++; Say(R); } }
+{ const int32& R = Turn() == 3 ? Row[Turn() - 3] : B; Row[1] = 40; Say(R); Row[1]++; Say(R); }
+{ const int32& R = Pick(2); Row[2] = 50; Say(R); if (R == 50) { Row[2] = 60; } Say(R); }
+{ const int32& R = Turn() > 0 ? Pick(1) : B; A = 70; Say(R); A++; Say(R + Turns); }
+Say(A + B + Turns); for (int32 X : Row) Say(X);
