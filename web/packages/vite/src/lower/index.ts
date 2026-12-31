@@ -14,7 +14,7 @@ import {
     type SupportLines,
 } from "./code.js";
 import {
-    heardByEach, navSlot, problemAt, purrLocal, purrType, purrTypeName, purrWord, schemaName, viewCallEvent, viewCallRoot,
+    heardByEach, isNavKind, isNavSlot, navSlot, problemAt, purrLocal, purrType, purrTypeName, purrWord, schemaName, viewCallEvent, viewCallRoot,
     type NavKind, type Problem, type PType, type Shown, type SimClass, type SimEntity, type SimField, type SimMethod, type SimParam,
     type SimPlain, type SimStruct, type SimTreeNode,
 } from "./model.js";
@@ -400,9 +400,10 @@ export class Frontend {
             const lay = "Give the object that is the ground its NavMesh when it spawns, like @on(Events.Spawned) lay() { " +
                 "Navigation.setGround(this, Navigation.NavMesh.fromMesh(floor)); }";
             for (const ent of classes.entities) {
-                const agent = navSlot(ent.slots, "agent"), obstacle = navSlot(ent.slots, "obstacle");
+                const agent = navSlot(ent.slots, "agent"), obstacle = navSlot(ent.slots, "obstacle"), link = navSlot(ent.slots, "link");
                 if (agent) problems.push(problemAt("PTS0004", agent.node, `${ent.name}'s PurrNavMeshAgent goes nowhere: the match has no ground to walk. ${lay}`));
                 if (obstacle) problems.push(problemAt("PTS0004", obstacle.node, `${ent.name}'s PurrNavMeshObstacle is in nobody's way: the match has no ground to walk. ${lay}`));
+                if (link) problems.push(problemAt("PTS0004", link.node, `${ent.name}'s PurrNavMeshLink leads nowhere: the match has no ground to walk. ${lay}`));
             }
             for (const [node, what] of classes.groundAsks) problems.push(problemAt("PTS0004", node, `${what}: the match has no ground to walk. ${lay}`));
         }
@@ -411,6 +412,15 @@ export class Frontend {
                 problems.push(problemAt("PTS0004", node, "Navigation.removeObstacle takes nothing away: nothing in the match has an obstacle. Give something one with " +
                     "Navigation.setObstacle or a PurrNavMeshObstacle in its defineEntity, or remove this line."));
             }
+        }
+        if (!classes.givesLinks) {
+            for (const node of classes.removesLinks) {
+                problems.push(problemAt("PTS0004", node, "Navigation.setLinks takes nothing away here: an empty list takes away the links that setLinks gave, and it gives none anywhere. " +
+                    "Remove this line. For a PurrNavMeshLink, set its enabled to false."));
+            }
+        }
+        for (const [node, { why, unless }] of classes.linkAsks) {
+            if (!unless.some(name => classes.setsLink.has(name))) problems.push(problemAt("PTS0004", node, why));
         }
         // One that has no hole goes by nothing that's said of it. (With carving: false it's there to be turned on again)
         if (!classes.setsCarving) {
@@ -565,9 +575,9 @@ function flatten(text: string | ts.DiagnosticMessageChain): string {
     return ts.flattenDiagnosticMessageText(text, "\n");
 }
 
-/** The component of its entity that a parameter asks for: a class, a body, a collider, an agent, an obstacle, or the one that keeps a part of it. */
+/** The component of its entity that a parameter asks for: a class, a body, a collider, an agent, an obstacle, a link, or the one that keeps a part of it. */
 function asked(p: SimParam): string {
-    if (p.component === "agent" || p.component === "obstacle") return NAV_PARTS[p.component].component;
+    if (isNavKind(p.component)) return NAV_PARTS[p.component].component;
     return p.part ?? (p.type.k === "entity" && p.type.of ? p.type.of.name : purrType(p.type));
 }
 
@@ -1322,7 +1332,7 @@ class Writer {
         }
     }
 
-    /** The member of a wheel, an agent or an obstacle that `expr` is or is in (`car.frontLeft.steerAngle`, `wheel.suspensionSpring.spring`). */
+    /** The member of a wheel, an agent, an obstacle or a link that `expr` is or is in (`car.frontLeft.steerAngle`, `wheel.suspensionSpring.spring`). */
     private partMemberIn(expr: ts.Expression): { name: string; of: "wheel" | NavKind } | null {
         if (this.classes.physics !== 3 && !this.classes.usesNav.size) return null;
         for (let at = expr; ts.isPropertyAccessExpression(at); at = at.expression) {
@@ -1364,7 +1374,7 @@ class Writer {
             }
             const part = expr && this.partMemberIn(expr);
             if (part) {
-                // Reached from a parameter, an object of the page's or a variable: a wheel, an agent or an obstacle is the match's wherever it is
+                // Reached from a parameter, an object of the page's or a variable: a wheel, an agent, an obstacle or a link is the match's wherever it is
                 if (write) {
                     this.problems.push(problemAt("PTS0009", node,
                         `${part.name} is read-only here. Change it in @simulate or store a @local value.`));
@@ -1498,7 +1508,7 @@ function entityBindingOf(ent: SimEntity): Binding {
         ? { key: s.key, kind: "simulated" as const, simulated: s.cls.name }
         : s.kind === "animator"
             ? { key: s.key, kind: "component" as const, componentName: "Animator.Animated" }
-        : s.kind === "agent" || s.kind === "obstacle"
+        : isNavSlot(s)
             ? { key: s.key, kind: "component" as const, componentName: NAV_PARTS[s.kind].component }
             : {
                 key: s.key, kind: "component" as const, componentName: s.part && s.tsName === "TilemapCollider" ? s.purr : s.schemaName, ...(s.part ? { part: s.part.kept } : {}),

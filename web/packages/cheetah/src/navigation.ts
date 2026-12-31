@@ -1,12 +1,14 @@
 // Deterministic navigation meshes (`Navigation.NavMesh`, `PathStatus`) in simulated TypeScript, and the ground of the match,
-// which entities are given (`Navigation.setGround`), agents walk (nav-agent.ts) and obstacles are in the way on (nav-obstacle.ts).
-// Lowers to packages/navigation (`Navigation.NavMesh`, `Navigation.SetGround`, `Navigation.SetObstacle`).
+// which entities are given (`Navigation.setGround`), agents walk (nav-agent.ts), obstacles are in the way on (nav-obstacle.ts) and
+// links lead over (nav-link.ts).
+// Lowers to packages/navigation (`Navigation.NavMesh`, `Navigation.SetGround`, `Navigation.SetObstacle`, `Navigation.SetLinks`).
 
 import type { EntityHandle, Simulated } from "./authoring.js";
 import { ObstacleAvoidanceType as AvoidanceType } from "./avoidance.js";
 import type { Geometry } from "./geometry.js";
 import type { f32, i32 } from "./math.js";
 import { Vec3 } from "./math.js";
+import type { PurrNavMeshLinkOptions } from "./nav-link.js";
 import type { PurrNavMeshObstacleOptions } from "./nav-obstacle.js";
 import { simulatedOnly } from "./simulated-only.js";
 
@@ -59,9 +61,11 @@ export namespace Navigation {
      * Gives an entity the ground that's walked on it, from the next tick on: `navMesh`, in the entity's own space. It moves
      * and turns with the entity and goes when the entity does. Agents (`PurrNavMeshAgent`) and the queries below walk it. A new
      * one replaces it, and an empty one (`new Navigation.NavMesh()`) takes it away. `radius` is that of those who walk it
-     * (default `0.5`): by so much the hole of an obstacle is wider than the obstacle. Only in simulated code.
+     * (default `0.5`): by so much the hole of an obstacle is wider than the obstacle, and so far beside the ground a link may
+     * end. `step` is how high they step up (default `0.4`), and how far above or below the ground a link may end. Only in
+     * simulated code.
      */
-    export function setGround(_entity: Simulated | EntityHandle, _navMesh: NavMesh, _radius?: f32): void {
+    export function setGround(_entity: Simulated | EntityHandle, _navMesh: NavMesh, _radius?: f32, _step?: f32): void {
         throw simulatedOnly("Navigation.setGround(...)");
     }
 
@@ -79,7 +83,16 @@ export namespace Navigation {
         throw simulatedOnly("Navigation.removeObstacle(...)");
     }
 
-    /** Shortest path over the ground of the match, from the ground nearest `from`. Only in simulated code. */
+    /**
+     * Gives an entity its links: `Navigation.setLinks(this, [{ startPoint, endPoint }, ...])`, each with the settings of a
+     * `PurrNavMeshLink`. They replace those it was given before, so an empty list takes them away, and they leave a
+     * `PurrNavMeshLink` it has as it is. They move and turn with the entity and go when the entity does. Only in simulated code.
+     */
+    export function setLinks(_entity: Simulated | EntityHandle, _links: readonly PurrNavMeshLinkOptions[]): void {
+        throw simulatedOnly("Navigation.setLinks(...)");
+    }
+
+    /** Shortest path over the ground of the match and its links, from the ground nearest `from`. Only in simulated code. */
     export function findPath(_from: Vec3, _to: Vec3, _mask?: i32): Path {
         throw simulatedOnly("Navigation.findPath(...)");
     }

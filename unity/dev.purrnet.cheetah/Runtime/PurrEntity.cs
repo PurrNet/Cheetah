@@ -119,6 +119,7 @@ namespace PurrNet.Cheetah.Unity
         internal PurrMirrored Mirrored, Mirrored2D;
 #if PURR_UNITY_AI
         [NonSerialized] internal PurrObstacleShown Obstacle; // Its NavMeshObstacle, where its entity has one; null until it's looked for (PurrRunner.Obstacles.cs)
+        [NonSerialized] internal PurrLinkShown[] Links; // ...and its NavMesh Links, in the Inspector's order (PurrRunner.Links.cs)
 #endif
 #if PURR_UNITY_TILEMAP
         [NonSerialized] internal PurrTilesShown Tiles; // ...and its Tilemap (PurrRunner.Tiles.cs)

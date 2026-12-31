@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/agents/span.gd" id="1_ob2i1"]
+[ext_resource type="Script" path="res://tests/agents/ferry.gd" id="2_f3rry"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_d3djr"]
+size = Vector3(1, 0.5, 1)
+
+[node name="Span" type="Node3D" node_paths=PackedStringArray("plank")]
+transform = Transform3D(2, 0, 0, 0, 1, 0, 0, 0, 1.25, 0, 0, 0)
+script = ExtResource("1_ob2i1")
+plank = NodePath("Ferry/Plank")
+
+[node name="Way" type="NavigationLink3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+start_position = Vector3(0, 0, -2)
+end_position = Vector3(0, 0, 2)
+
+[node name="Arm" type="Node3D" parent="."]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -2, 0, 0)
+
+[node name="Over" type="NavigationLink3D" parent="Arm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 0)
+enabled = false
+start_position = Vector3(-2.5, 0, 0)
+end_position = Vector3(1.5, 0, 0)
+
+[node name="Block" type="NavigationObstacle3D" parent="Arm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.4, 0, -2.4)
+vertices = PackedVector3Array(-0.6, 0, -0.7, 0.6, 0, -0.7, 0.6, 0, 0.7, -0.6, 0, 0.7)
+affect_navigation_mesh = true
+
+[node name="Ferry" type="AnimatableBody3D" parent="."]
+sync_to_physics = false
+script = ExtResource("2_f3rry")
+
+[node name="Shape" type="CollisionShape3D" parent="Ferry"]
+shape = SubResource("BoxShape3D_d3djr")
+
+[node name="Plank" type="NavigationLink3D" parent="Ferry"]
+enabled = false
+start_position = Vector3(0, 0, -2)
+end_position = Vector3(0, 0, 2)

@@ -4,6 +4,8 @@
 #include "Algo/Find.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
+#include "NavLinkComponent.h"
+#include "NavLinkCustomComponent.h"
 #include "NavRelevantComponent.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PurrBody.h"
@@ -234,6 +236,10 @@ bool FPurrMirror::CanEdit(const UObject& Of, const FProperty& Property, bool bCh
 	if (Part && bObstacles && (Owner->IsChildOf(UNavRelevantComponent::StaticClass()) || MakeArrayView(Cuts).Contains(Name)))
 	{
 		return false; // ...and these
+	}
+	if (Part && bLinks && (Owner->IsChildOf(UNavLinkCustomComponent::StaticClass()) || Owner == UNavLinkComponent::StaticClass()))
+	{
+		return false;
 	}
 	static const FName Shapes[] = { TEXT("BoxExtent"), TEXT("SphereRadius"), TEXT("CapsuleRadius"), TEXT("CapsuleHalfHeight"), TEXT("BodyInstance") };
 	if (Part && Part->IsA<UPrimitiveComponent>() && MakeArrayView(Shapes).Contains(Name))

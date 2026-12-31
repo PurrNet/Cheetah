@@ -583,6 +583,15 @@ static int rows_cache_count(const gen *g);
 static int live_keys_count(const gen *g);
 static bool world_has_live_keys(const gen *g);
 
+// Whether a build is for a debugger that steps through the game's Purr: each row is copied whole, so that a breakpoint
+// on a system's first line stops for every entity and every field it shows is the entity's (system_rows_plain). Not an
+// engine's or a web page's dev build (code_optimized), whose Purr is made of its developers' C#, C++, GDScript or
+// TypeScript and is compiled optimized: Play runs as fast as their players' game, and an edit compiles the same files.
+static bool for_debugger(const codegen_options *opts)
+{
+    return opts->split_plumbing && !opts->code_optimized;
+}
+
 // A task's locals are written again as it goes on after a wait, so none is const.
 static bool mutable_locals;
 
@@ -1566,9 +1575,9 @@ static bool lanes_looped(const int lanes)
     return lanes >= LANES_LOOPED;
 }
 
-// A row's value of a wide component, copied a lane at a time by a loop: in a build for a debugger alone
-// (codegen_options.split_plumbing), where rows are copied whole. Another build's row loops name each lane's copy,
-// so one that reads a few fields has those copies and no others.
+// A row's value of a wide component, copied a lane at a time by a loop: in a build an edit starts again
+// (codegen_options.split_plumbing), which it compiles sooner. Another build's row loops name each lane's copy, so one
+// that reads a few fields has those copies and no others.
 static bool rows_lanes_looped(const gen *g, const int lanes)
 {
     return g->opts->split_plumbing && lanes_looped(lanes);
@@ -5766,10 +5775,11 @@ static const char *source_named(const gen *g, const int file)
 
 // Whether the lines the C names of the game's Purr are in a file of their own, <name>_lines.c (write_lines): in an
 // engine's dev build. An edit moves every line after it, and with the lines in the code that says them, or in the
-// tables of it, that compiled most of a big game again.
+// tables of it, that compiled most of a big game again. Not in its players' dedicated server's (embed_players), a
+// program of its own: no package looks up what it says in the map, so it says the developer's lines itself.
 static bool lines_apart(const gen *g)
 {
-    return g->opts->split_plumbing && g->opts->split_code && g->opts->code_optimized;
+    return g->opts->split_plumbing && g->opts->split_code && g->opts->code_optimized && !g->opts->embed_players;
 }
 
 static int said_from_order(const void *a, const void *b)
@@ -8619,7 +8629,7 @@ static void gen_await(gen *g, expr *e, const char *name)
     sb child = {0};
     sb_printf(&child, "purr_f->purr_await_%s", task_id(callee));
     line(g, o, "memset(&%s, 0, sizeof %s);", child.data, child.data);
-    if (!g->task->local) line(g, o, "%s.purr_cause_path = (int64_t)purr_causal_next(&purr_causal, %uu);", child.data, causal_at(g, call->causal_site));
+    if (!g->task->local) line(g, o, "%s.purr_cause_path = (int64_t)purr_causal_mix(purr_causal_next(&purr_causal, %uu), purr_w->purr_identity_clock);", child.data, causal_at(g, call->causal_site));
     if (callee->rolls) line(g, o, "%s.purr_dice = purr_random_fork(purr_dice);", child.data);
     if (!t->local) gen_task_start_side(g, call, callee, child.data);
     for (int i = 0; i < call->args.count; i++) {
@@ -8751,7 +8761,7 @@ static void gen_task_start_in(gen *g, const expr *call, const bool local, const 
     line(g, o, "{ // " STR_FMT, STR_ARG(fn->qualified));
     g->indent++;
     line(g, o, "%s purr_start = {0};", type_cname(task_of(g, fn)->frame));
-    if (!local) line(g, o, "purr_start.purr_cause_path = (int64_t)purr_causal_next(&purr_causal, %uu);", causal_at(g, call->causal_site));
+    if (!local) line(g, o, "purr_start.purr_cause_path = (int64_t)purr_causal_mix(purr_causal_next(&purr_causal, %uu), purr_w->purr_identity_clock);", causal_at(g, call->causal_site));
     if (fn->rolls) line(g, o, "purr_start.purr_dice = purr_random_fork(purr_dice);"); // A sequence of its own, from the code that starts it
     if (!local) gen_task_start_side(g, call, fn, "purr_start");
     const char *where = world_where(local);
@@ -12353,6 +12363,10 @@ static size_t source_offset(const source *src, const loc at)
 // again), its value, and the frames of the async functions it awaits. Its
 // fingerprint covers its source text and theirs: a waiting task only carries
 // over to a build where its code is the same (see purr/migrate.h).
+//
+// Its cause (`purr_cause_path`) is where in the code it was started and the tick it was started at. What it makes as it starts is
+// of that, and what it makes each time it goes on is of that and the tick it goes on in, which happens once a tick at most: so
+// it keeps no count of what it made before, which would tell a player who is told of its wait what is hidden from them.
 static void add_task(gen *g, decl *fn)
 {
     task_info ti = {0};
@@ -12365,10 +12379,6 @@ static void add_task(gen *g, decl *fn)
     frame->gen_name = make_cname(frame);
     const type int_t = {TY_INT, NULL};
     frame_field(frame, "purr_cause_path", (type){TY_LONG, NULL});
-    for (uint32_t i = 0; i < causal_room(fn); i++) {
-        sb count = {0}; sb_printf(&count, "purr_cause_count%u", i);
-        frame_field(frame, count.data, (type){TY_LONG, NULL});
-    }
     frame_field(frame, "purr_state", int_t); // Where it stopped: 0 before it starts
     frame_field(frame, "purr_until", int_t); // The tick or frame it waits for
     frame_field(frame, "purr_left", (type){TY_FLOAT, NULL}); // Or the seconds it has left to wait, on this machine
@@ -26090,6 +26100,7 @@ static void gen_dispatch_handlers(gen *g, const decl *event, const bool local, s
             const task_info *ti = task_of(g, h);
             sb start = {0};
             sb_printf(&start, "{ %s purr_f = {0}; purr_f.purr_event = *purr_event; purr_f.purr_cause_path = (int64_t)purr_causal_entity(purr_causal_mix(UINT64_C(%llu), purr_event_cause), purr_target); ", type_cname(ti->frame), (unsigned long long)causal_code(h));
+            if (!local) sb_put(&start, "purr_f.purr_cause_path = (int64_t)purr_causal_mix((uint64_t)purr_f.purr_cause_path, purr_w->purr_identity_clock); ");
             // What it rolls with: the match's as a handler's is, from this run's turn; a local one from this machine's
             if (h->rolls && local) sb_put(&start, "purr_f.purr_dice = purr_random_fork(&purr_l->purr_dice); ");
             else if (h->rolls) {
@@ -27045,8 +27056,7 @@ static void gen_task_resume(gen *g, task_info *ti, const bool local)
     g->indent = 1;
     gen_world_bindings(g, fn, from ? "purr_from" : "NULL");
     gen_made_run(g, fn, local);
-    line(g, o, "purr_causal_context purr_causal = {(uint64_t)purr_f->purr_cause_path, (uint8_t *)purr_f + offsetof(%s, purr_cause_count0), %uu, 0u, {0}, NULL};", type_cname(ti->frame), causal_room(fn));
-    line(g, o, "(void)purr_causal;");
+    gen_causal_local(g, fn, local ? "(uint64_t)purr_f->purr_cause_path" : "purr_f->purr_state ? purr_causal_mix((uint64_t)purr_f->purr_cause_path, purr_w->purr_identity_clock) : (uint64_t)purr_f->purr_cause_path");
     line(g, o, "(void)purr_w;");
     if (local) line(g, o, "(void)purr_l;");
     line(g, o, "(void)purr_this;");
@@ -29754,8 +29764,9 @@ static bool rows_spread(const gen *g, const decl *sys, const int a, const bool a
     for (int k = 0; k <= c; k++) {
         if (!rows_take(g, sys, a, k)) continue;
         // A build for a debugger copies each row whole, so a parameter a lane names nothing its loop could use
-        // apart: a wide component's lanes come as its arrays there, where each call of the rows function and
-        // each of its variants spelled out a parameter for every lane (seconds of a big game's plumbing's compile)
+        // apart: a wide component's lanes come as its arrays there, and in an engine's dev build too, where each call
+        // of the rows function and each of its variants spelled out a parameter for every lane (seconds of a big
+        // game's plumbing's compile)
         if (g->opts->split_plumbing && lanes_looped(comp_lanes(g->prog->components.items[k]))) {
             if (k == c) return false;
             continue;
@@ -30250,7 +30261,7 @@ static bool system_guard_singleton_only(const gen *g, const decl *sys)
 // a `mut` singleton may change once a row passes, so per-row guards stay intact when the entry check passes.
 static bool system_pre_skip_singleton(const gen *g, const decl *sys)
 {
-    if (g->opts->split_plumbing || sys->is_view || sys->is_handler || sys->is_local || sys->entity_local
+    if (for_debugger(g->opts) || sys->is_view || sys->is_handler || sys->is_local || sys->entity_local
         || !sys->body || sys->extern_system || sys->starts_tasks || sys->is_async || sys->is_virtual
         || sys->is_override || sys->replaced_by || sys->preparation_cpu || sys->preparation_owner
         || sharded(g) || batch_event(sys) || batch_destroy(sys)) return false;
@@ -30623,7 +30634,7 @@ static int live_keys_count(const gen *g)
 // the other build has is asked before the debugger's schedule is worked out (codegen, program.live_keys_plain).
 static bool world_has_live_keys(const gen *g)
 {
-    return g->opts->split_plumbing ? g->prog->live_keys_plain : live_keys_count(g) > 0;
+    return for_debugger(g->opts) ? g->prog->live_keys_plain : live_keys_count(g) > 0;
 }
 
 // purr_live_<System>_<a>: a rows function that runs nothing. For the rows from purr_from to purr_to that the
@@ -39778,7 +39789,7 @@ bool codegen(program *prog, const codegen_options *opts)
     asset_bytes_hash_forget(); // ...and the models' hashes are by bytes this compilation holds
     if (opts->dev) find_coming_back(prog); // (Once what the passes before made of the code is all there)
     // A build for a debugger copies each row whole (system_rows_plain), so its schedule goes by whole components
-    if (opts->split_plumbing && !prog->rows_whole) {
+    if (for_debugger(opts) && !prog->rows_whole) {
         // (Its world is the other build's member for member all the same, world_has_live_keys: which systems
         // share out the rows their guards let through is asked while the program is as that build has it, the
         // systems that gather among them. A sharded game has none in any build.)

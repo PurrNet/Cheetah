@@ -1367,6 +1367,7 @@ namespace PurrNet.Cheetah.Unity
             ActiveBound(); // Whether its objects can be off (PurrRunner.Active.cs)
             LayerBound(); // Whether its entities have layers (PurrRunner.Layers.cs)
             ObstacleBound(); // ...obstacles (PurrRunner.Obstacles.cs)
+            LinkBound(); // ...links (PurrRunner.Links.cs)
             TilesBound(); // ...and tilemaps (PurrRunner.Tiles.cs)
             LoadMap();
             // A page's program is still loading as its runner starts (the web): it has no schema until its first
@@ -2419,6 +2420,7 @@ namespace PurrNet.Cheetah.Unity
             // Each GameObject on its entity's layer, before Awake and Unity's queries see it
             LayerPlaced(count, same && !found);
             ObstaclesPlaced(count, same && !found); // Unity's obstacles as the match has its own (PurrRunner.Obstacles.cs)
+            LinksPlaced(count, same && !found); // ...and its links (PurrRunner.Links.cs)
             TilesPlaced(count, same && !found); // ...its Tilemaps with the match's tiles (PurrRunner.Tiles.cs)
             PhysicsPlaced(); // Unity's colliders where the simulation put them (PurrRunner.Physics.cs)
             Physics2DPlaced(); // ...and its 2D colliders (PurrRunner.Physics2D.cs)
@@ -3727,6 +3729,7 @@ namespace PurrNet.Cheetah.Unity
             MirrorHome(view); // Its colliders the game's code switched (PurrRunner.Colliders.cs)
             LayerHome(view); // ...its layer (PurrRunner.Layers.cs)
             ObstacleHome(view); // ...its obstacle (PurrRunner.Obstacles.cs)
+            LinkHome(view); // ...its links (PurrRunner.Links.cs)
             TilesHome(view); // ...and its tiles (PurrRunner.Tiles.cs)
             if (!view.Moved) return;
             view.Moved = false;
@@ -4975,6 +4978,12 @@ namespace PurrNet.Cheetah.Unity
         {
             Ask(type);
             return Row(type, entity);
+        }
+
+        // ...and a singleton's value this frame, null for one the packet hasn't
+        internal byte* SingletonOf(int type)
+        {
+            return Ask(type) && packet.InMatch ? packet.Singleton((uint)type, out _) : null;
         }
 
         // FindAll<T>() in plain C# (PurrFound): type `type`'s rows in the packet in hand, which asking reads from the

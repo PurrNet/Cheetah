@@ -166,7 +166,7 @@ static func may_name(script: Script, node: Node) -> bool:
 
 
 ## What code names by where its node is: what the build has a node of it as, by the types of a field that holds one
-const KINDS := {"ray": ["RayCast3D", "RayCast2D", "RayCast"], "obstacle": ["NavigationObstacle3D"], "region": ["NavigationRegion3D"], "tilemap": ["TileMapLayer"]}
+const KINDS := {"ray": ["RayCast3D", "RayCast2D", "RayCast"], "obstacle": ["NavigationObstacle3D"], "region": ["NavigationRegion3D"], "link": ["NavigationLink3D"], "tilemap": ["TileMapLayer"]}
 
 
 ## Which of those a node of a scene is; "" for any other
@@ -177,7 +177,7 @@ static func kind_of(n: Dictionary) -> String:
 	return ""
 
 
-## Fills each field that names its ray, its obstacle or its region by where the node is (the parser's `rays` and `navs`), and
+## Fills each field that names its ray, its obstacle, its region or its link by where the node is (the parser's `rays` and `navs`), and
 ## leaves out of `nodes`, a scene's, those that no field names. `root`: what they're under, where it isn't one of them
 static func link(lower: RefCounted, nodes: Array, file: String, root := {}) -> void:
 	var at := {}   # its kind: {its path: its node}
@@ -202,8 +202,8 @@ static func link(lower: RefCounted, nodes: Array, file: String, root := {}) -> v
 
 
 ## Leaves out of a scene's nodes the rays and the regions that are there only as code might name them, where it doesn't, and the
-## obstacles that are in nobody's way in this match (PurrBuildNavigation.takes) either: what was under one is under what that
-## was. `say`: takes each thing the build has to say of one, of those that stay. `path`: the scene's
+## obstacles that are in nobody's way in this match and the links that nobody goes over (PurrBuildNavigation.takes) either: what was
+## under one is under what that was. `say`: takes each thing the build has to say of one, of those that stay. `path`: the scene's
 static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: RefCounted, path: String) -> void:
 	for n: Dictionary in nodes.duplicate():
 		var kind := kind_of(n)
@@ -215,7 +215,7 @@ static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: R
 			continue
 		if named.has(n.path) and n[kind].has("moved"):
 			say.call(n[kind].moved)
-		if named.has(n.path) or kind == "obstacle" and navigation.takes(n):
+		if named.has(n.path) or navigation.takes(n):
 			for one: Dictionary in n[kind].get("said", []):
 				say.call(one)
 			continue
@@ -232,6 +232,9 @@ static func _fill(lower: RefCounted, at: Dictionary, holder: Dictionary, field: 
 	var kind: String = KINDS.keys().filter(func(one: String) -> bool: return type in KINDS[one])[0]
 	for path: String in field.get("rays", field.get("navs", [])):
 		var to := find(at[kind], holder.get("path", "."), path)
+		if to == "" and field.get("maybe", false):   # `get_node_or_null("Ladder")`: null in this scene, if another has it
+			lower.unmet.get_or_add([cls, name], [field, not_found(at[kind].keys(), holder.get("path", "."), "get_node_or_null(\"%s\")" % path, file, type)])
+			continue
 		if to == "":
 			var was: String = lower._file
 			lower._file = lower._classes[cls].file
@@ -240,6 +243,9 @@ static func _fill(lower: RefCounted, at: Dictionary, holder: Dictionary, field: 
 			lower._file = was
 			return
 		found.append(to)
+	if found.is_empty():
+		return
+	lower.unmet[[cls, name]] = []
 	if not holder.has("links"):
 		holder["links"] = {}
 	holder.links[name] = found if field.type.begins_with("Array") else found[0]

@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "obstacles.h"
@@ -190,6 +191,32 @@ PURR_TEST(obstacle_from_code)
     PURR_CHECK(parts() == 2 && around());
     order(Orders_Lose);
     PURR_CHECK(w.Log.entities == 0 && through());
+    purr_world_free(&w);
+}
+
+// Given and taken away in one tick, the last word counts, and no part is left of one that's gone
+PURR_TEST(obstacle_given_and_taken_in_one_tick)
+{
+    for (int had = 0; had < 2; had++)
+        for (int of = 0; of < 14; of++) {
+            start(false);
+            w.Setup.shape.radius = 0.5f;
+            corners(WALL, 4);
+            ticks(2);
+            if (had) order(Orders_Give);
+            PURR_CHECK(parts() == (had ? 2 : 0));
+            w.Setup.shape.radius = 2.5f;
+            w.Setup.shape.affect_navigation_mesh = true;
+            const int count = of < 2 ? 1 : of < 6 ? 2 : 3, first = of < 2 ? 0 : of < 6 ? 2 : 6;
+            Orders last = Orders_None;
+            for (int i = 0; i < count; i++) *(Orders *)purr_list_add(&w.Setup.also, sizeof(Orders), 0) = last = ((of - first) >> i) & 1 ? Orders_Give : Orders_Take;
+            ticks(1);
+            purr_list_clear(&w.Setup.also, sizeof(Orders));
+            ticks(4);
+            const bool there = last == Orders_Give;
+            if (w.Log.has != there || w.Log.entities != (there ? 2 : 0) || !(there ? around() : through())) printf("    %s, %d said, no. %d: %d, %d parts\n", had ? "one there" : "none there", count, of - first, w.Log.has, w.Log.entities);
+            PURR_CHECK(w.Log.has == there && w.Log.entities == (there ? 2 : 0) && (there ? around() : through()));
+        }
     purr_world_free(&w);
 }
 

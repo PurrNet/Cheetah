@@ -1898,7 +1898,7 @@ func _bind_script(s: int, node: Node) -> void:
 func _register_views(s: int, node: Node, birth: int, lineage: int) -> void:
 	var script := node.get_script() as Script
 	# A collision shape code can reach has no script, and its `disabled` comes with the C# nodes' fields. So does the
-	# `process_mode` of any node, where the match turns them, and what it has of an obstacle and a region
+	# `process_mode` of any node, where the match turns them, and what it has of an obstacle, a region and a link
 	var has_cs := _is_cs_script(script) or (_of_csharp and script == null and (_turns or node is CollisionShape3D or node is CollisionShape2D or node is CollisionPolygon2D or _is_ground(node)))
 	var has_gd := script != null and not has_cs
 	var has_views := node.has_method(&"_PurrDispatchViews")
@@ -3317,6 +3317,19 @@ static func wheel_frame(b: Basis) -> Basis:
 	return Basis(axle, up, axle.cross(up))
 
 
+# The `details` of waypoint_reached and link_reached, as Godot has them. Its regions aren't told of: their `owner` is null
+func _details(fields: Dictionary) -> Dictionary:
+	var over: Dictionary = fields.get("overLink", {})
+	var link: bool = over.get("any", false)
+	var owner := _node_of(over.link) if link else null
+	var its := {"position": _convert_val(fields.position), "type": NavigationPathQueryResult3D.PATH_SEGMENT_TYPE_LINK if link else NavigationPathQueryResult3D.PATH_SEGMENT_TYPE_REGION,
+		"rid": owner.get_rid() if owner is NavigationLink3D else RID(), "owner": owner}
+	if link:
+		its["link_entry_position"] = over.entry
+		its["link_exit_position"] = over.exit
+	return its
+
+
 ## The match's events that Godot's signals stand for: a script's own signal (Godot.Signals.<name>), and a body's
 const SIGNALS := "Godot.Signals."
 const VIEWS := "Godot.Views."
@@ -3326,9 +3339,9 @@ const BODY_SIGNALS := {"Box3D.Touched": "body_entered", "Box3D.Parted": "body_ex
 const CSHARP_CONTACTS := {"Box2D.Touched": "Touched2D", "Box2D.Parted": "Parted2D", "Box2D.Hit": "Hit2D",
 	"Box3D.Touched": "Touched", "Box3D.Parted": "Parted", "Box3D.Hit": "Hit"}
 # What the match tells a node's PurrNavigationAgent3D, in GDScript or C#, as its signals
-const AGENT_SIGNALS := {"Navigation.PathChanged": "path_changed", "Navigation.WaypointReached": "waypoint_reached",
+const AGENT_SIGNALS := {"Navigation.PathChanged": "path_changed", "Navigation.WaypointReached": "waypoint_reached", "Navigation.LinkReached": "link_reached",
 	"Navigation.TargetReached": "target_reached", "Navigation.PathFinished": "navigation_finished"}
-const CSHARP_AGENT := {"Navigation.PathChanged": "PathChanged", "Navigation.WaypointReached": "WaypointReached",
+const CSHARP_AGENT := {"Navigation.PathChanged": "PathChanged", "Navigation.WaypointReached": "WaypointReached", "Navigation.LinkReached": "LinkReached",
 	"Navigation.TargetReached": "TargetReached", "Navigation.PathFinished": "NavigationFinished"}
 # ...and the one of its signals that is no event: what hears it in the match runs as a tick does (_hear_safe)
 const AGENT_SAFE := "Navigation.VelocityComputed"
@@ -3457,7 +3470,11 @@ func _raise_step(events: Array) -> void:
 				cs_fields = {"Other": _node_of(fields.get("other", {})), "Point": fields.get("point"), "Normal": fields.get("normal"), "Speed": fields.get("speed")}
 		elif CSHARP_AGENT.has(ename):
 			cs_name = CSHARP_AGENT[ename]
-			cs_fields = {"Position": _convert_val(fields.position)} if fields.has("position") else {}
+			cs_fields = {}
+			if fields.has("position"):
+				var said := _details(fields)
+				for key: String in said:
+					cs_fields[key.to_pascal_case()] = said[key]
 		if dispatch:
 			node.call(&"_PurrDispatchEvent", cs_name, cs_fields, predicted, verified)
 		# ...and on its C# SimulatedComponent children, whose entity it is
@@ -3482,8 +3499,8 @@ func _raise_step(events: Array) -> void:
 		var args := []
 		if AGENT_SIGNALS.has(ename):   # Its agent sends it, and a static function hears it by its node
 			sig = AGENT_SIGNALS[ename]
-			if fields.has("position"):   # (waypoint_reached's `details`, as Godot has them)
-				args.append({"position": _convert_val(fields.position)})
+			if fields.has("position"):
+				args.append(_details(fields))
 			if _system_signals.has("PurrNavigationAgent3D." + sig):
 				_hear_systems("PurrNavigationAgent3D." + sig, node, args, predicted, verified)
 			var agent := _agent_of(node)
@@ -3842,10 +3859,18 @@ func _show_shape(node: Node, fname: StringName, v) -> void:
 		node.shape.set(fname, v)
 
 
-# What the match has of an obstacle (Godot.NavigationObstacle), a region that code switches (Godot.NavigationRegion) or a
-# TileMapLayer (Godot.TileMapLayer), on the node's own members. C#'s come here too (PurrGodotBridge.Ground)
+## What the match has of a link (Navigation.LinkInfo) by a NavigationLink3D's own names
+const LINK_MEMBERS := {"enabled": "enabled", "bothWays": "bidirectional", "mask": "navigation_layers", "start": "start_position", "end": "end_position",
+	"entering": "enter_cost", "cost": "travel_cost"}
+
+
+# What the match has of an obstacle (Godot.NavigationObstacle), a region that code switches (Godot.NavigationRegion), a link
+# (Navigation.Link) or a TileMapLayer (Godot.TileMapLayer), on the node's own members. C#'s come here too (PurrGodotBridge.Ground)
 func _show_ground(node: Node, fname: StringName, v) -> void:
 	var its: Dictionary = _convert_val(v) if fname == &"shape" else {fname: v} if fname in [&"enabled", &"collision_enabled", &"navigation_layers", &"process_mode"] else {}
+	if fname == &"info":
+		for name: String in LINK_MEMBERS:
+			its[LINK_MEMBERS[name]] = v[name]
 	for name in its:
 		var value = PackedVector3Array(its[name]) if name == "vertices" else its[name] & 0xFFFFFFFF if its[name] is int else its[name]
 		if node.get(name) != value:
@@ -3853,7 +3878,7 @@ func _show_ground(node: Node, fname: StringName, v) -> void:
 
 
 static func _is_ground(node: Object) -> bool:
-	return node is NavigationObstacle3D or node is NavigationRegion3D or node is TileMapLayer
+	return node is NavigationObstacle3D or node is NavigationRegion3D or node is NavigationLink3D or node is TileMapLayer
 
 
 func _write_field(node: Object, fname: StringName, v) -> void:

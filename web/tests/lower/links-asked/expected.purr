@@ -1,0 +1,49 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "links-asked";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Floor
+{
+}
+
+component Dog
+{
+    bool crossing;
+    bool next;
+}
+
+component DogEntity { }
+
+event(PlayerJoined) Floor_joined()
+{
+    Spawn(Floor, Transform);
+    Spawn(DogEntity, Dog, Transform, Navigation.Agent);
+}
+
+event(Spawned) Floor_lay(with Floor)
+{
+    mut Geometry.Mesh mesh = Geometry.Mesh { };
+    mesh.AddGrid(float3(0, 0, 0), float2(4.0, 4.0), int2(2, 2), default);
+    Navigation.SetGround(this, Navigation.FromMesh(mesh), false, 0.5, 2.0, 0.3);
+}
+
+[Tick]
+system Dog_look(mut Dog purrSelf, mut Navigation.Agent agent)
+{
+    purrSelf.crossing = Navigation.OnLink(agent);
+    purrSelf.next = purrLinkData(Navigation.NextLink(agent)).valid;
+    Navigation.CompleteLink(agent, this);
+    agent.crossesLinks = false;
+}
+
+struct PurrLinkData { bool valid; bool activated; float3 startPos; float3 endPos; Entity owner; }
+PurrLinkData purrLinkData(Navigation.LinkCrossing by)
+{
+    return PurrLinkData { valid = by.any, activated = Navigation.LinkOpen(by), startPos = by.entry, endPos = by.exit, owner = by.link };
+}
