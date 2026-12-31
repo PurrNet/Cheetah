@@ -68,6 +68,7 @@ typedef struct codegen_options {
     bool no_call_merging;    // Every call as written, a pure function's repeated ones too: for comparisons.
     bool no_cached;          // `cached` functions run every time they're called, remembering nothing: for comparisons.
     bool keep_transforms;    // Every Transform a prefab offers is kept, reached or not (transform_kept.inc): for comparisons.
+    bool test_near_same_parity; // Also emit written-out purr_test_near_same_written alongside the table form: for parity tests.
     bool server; // Preserve the client compatibility identity; emit server build metadata.
     bool strip_server_assets; // Explicit closed-world promise for the simulation asset closure.
     sb *externs;             // If set, gets the C function of each extern function, a line each (for purr's checks).

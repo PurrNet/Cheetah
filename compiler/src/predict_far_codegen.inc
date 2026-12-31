@@ -858,84 +858,20 @@ static void gen_near_input_same(gen *g)
     } else sb_put(o, "    return false;\n}\n\n");
 }
 
-static void gen_near_same(gen *g)
+typedef struct near_range_item { uint16_t first, count; } near_range_item;
+typedef struct near_arch_item {
+    int16_t plan_id;
+    uint32_t range_first, tag_first, spec_first;
+    uint16_t range_count, tag_count, spec_count;
+    uint8_t flags; // bit 0: has_text, bit 1: has_scene
+} near_arch_item;
+
+static void gen_near_same_prelude(gen *g, const client_codec *types, const bool stored_far, const bool waits)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
-    const int far = prog->predict_far->index;
-    const bool stored_far = comp_stored_count(g, far) > 0;
-    client_codec types = {0};
-    for (int i = 0; i < prog->components.count; i++) {
-        const decl *d = prog->components.items[i];
-        if (!d->is_local && comp_stored_count(g, i)) near_types(&types, d);
-    }
-    for (int i = 0; i < prog->singletons.count; i++) {
-        const decl *d = prog->singletons.items[i];
-        if (!d->is_local) near_types(&types, d);
-    }
-    for (int i = 0; i < g->tasks.count; i++) {
-        if (task_table_in(g->tasks.items[i].fn, false)) near_types(&types, g->tasks.items[i].frame);
-    }
-    gen_near_values(g, &types);
-    gen_near_input_same(g);
-    const bool waits = edge_waits(g);
     const char *edge = waits ? ", &edge" : "";
-    gen_row_waits(g);
-    if (stored_far) gen_same_live(g, &types);
-    if (carries_shard(g)) gen_near_shard(g, &types);
-    // Emit per-component row comparator for Owner (which also checks far rows given to player
-    // and near rows owned outside `near`), and for components that cannot be compared raw
-    // lane-by-lane (sparse components, heap-bearing types, [Native] fields, or struct padding).
-    const int owner = prog->owner ? prog->owner->index : -1;
-    for (int k = 0; k < prog->components.count; k++) {
-        const decl *d = prog->components.items[k];
-        if (k == far || d->is_local || comp_lanes(d) == 0) continue;
-        if (k != owner && !comp_sparse(g, k) && comp_near_plain(d)) continue;
-        bool stored = false;
-        for (int a = 0; a < prog->archetypes.count && !stored; a++) stored = !arch_local(g, a) && arch_stores(g, a, k);
-        if (!stored) continue;
-        if (waits && k != owner) {
-            sb_printf(o, "PURR_HELPER bool purr_near_same_%s(const purr_world *p, const purr_world *q, const %s *u, const %s *v)\n{\n    (void)p; (void)q; (void)u; (void)v;\n",
-                      type_cname(d), type_cname(d), type_cname(d));
-            gen_near_same_value(g, &types, d, "(*u)", "(*v)", "    ");
-            sb_put(o, "    return true;\n}\n\n");
-        }
-        if (k == owner) {
-            sb_printf(o, "static __attribute__((noinline)) bool purr_near_same_rows_%s(const purr_world *p, const purr_world *q, const uint8_t *const *const x, const uint8_t *const *const y, const purr_entity *const ent,\n"
-                         "                                    const uint8_t *const tags, const uint8_t *const here, const uint8_t *const there, const uint32_t n, const purr_player_set *const near, const purr_player_id player)\n{\n"
-                         "    (void)p; (void)q;\n"
-                         "    for (uint32_t i = 0u; i < n; i++) {\n"
-                         "        if (purr_row_gone(&ent[i])) continue;\n"
-                         "        if (tags && tags[i]) {\n            if (there && !there[i]) continue;\n"
-                         "            %s v;\n            purr_gather_%s(&v, y, i);\n"
-                         "            if (purr_player_equal(v.%s, player)) return false;\n            continue;\n        }\n"
-                         "        if (here) {\n            if (here[i] != there[i]) return false;\n            if (!here[i]) continue;\n        }\n"
-                         "        %s u, v;\n        purr_gather_%s(&u, x, i);\n        purr_gather_%s(&v, y, i);\n",
-                      type_cname(d), type_cname(d), type_cname(d), field_cname(&d->fields.items[0]),
-                      type_cname(d), type_cname(d), type_cname(d));
-            gen_near_same_value(g, &types, d, "u", "v", "        ");
-            sb_printf(o, "        const int32_t who = purr_player_index(u.%s);\n"
-                         "        if (near && who >= 0 && !purr_players_has(near, (uint32_t)who)) return false;\n"
-                         "    }\n    return true;\n}\n\n",
-                      field_cname(&d->fields.items[0]));
-            continue;
-        }
-        sb_printf(o, "static __attribute__((noinline)) bool purr_near_same_rows_%s(const purr_world *p, const purr_world *q, const uint8_t *const *const x, const uint8_t *const *const y, const purr_entity *const ent,\n"
-                     "                                    const uint8_t *const tags, const uint8_t *const here, const uint8_t *const there, const uint16_t *const idx, const uint32_t count, const bool whole%s)\n{\n"
-                     "    (void)p; (void)q;\n"
-                     "    for (uint32_t k = 0u; k < count; k++) {\n"
-                     "        const uint32_t i = idx ? (uint32_t)idx[k] : k;\n"
-                     "        if (!whole && purr_row_gone(&ent[i])) continue;\n"
-                     "        if (!idx && tags && tags[i]) continue;\n"
-                     "        if (here) {\n            if (here[i] != there[i]) return false;\n            if (!here[i]) continue;\n        }\n"
-                     "        %s u, v;\n        purr_gather_%s(&u, x, i);\n        purr_gather_%s(&v, y, i);\n",
-                  type_cname(d), waits ? ", purr_far_edge *const edge" : "", type_cname(d), type_cname(d), type_cname(d));
-        if (waits) sb_printf(o, "        if (!purr_near_same_%s(p, q, &u, &v) && !purr_row_waits(edge, ent[i])) return false;\n", type_cname(d));
-        else gen_near_same_value(g, &types, d, "u", "v", "        ");
-        sb_put(o, "    }\n    return true;\n}\n\n");
-    }
-    if (waits) gen_near_frames(g, &types);
-    sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n    (void)near; (void)player;\n"
+    sb_put(o, "    (void)near; (void)player;\n"
               "    const purr_world *p = predicted_world, *q = confirmed_world;\n");
     if (waits) sb_put(o, "    purr_far_edge edge = {.p = p, .q = q, .player = player};\n    (void)edge;\n");
     if (prog->input) { // What a player with nothing near presses changes nothing near
@@ -954,11 +890,11 @@ static void gen_near_same(gen *g)
         char a[256], b[256];
         snprintf(a, sizeof a, "p->%s", type_cname(d));
         snprintf(b, sizeof b, "q->%s", type_cname(d));
-        gen_near_same_value(g, &types, d, a, b, "    ");
+        gen_near_same_value(g, types, d, a, b, "    ");
         if (selected) sb_put(o, "    }\n");
     }
     sb_put(o, "    if (purr_queue_hash(PURR_HASH_START, &p->commands) != purr_queue_hash(PURR_HASH_START, &q->commands)) return false;\n");
-    gen_near_tasks(g, &types, stored_far, waits);
+    gen_near_tasks(g, types, stored_far, waits);
     if (stored_far) {
         sb_put(o, "    if (p->entities.unkeyed_next != q->entities.unkeyed_next) return false;\n");
         if (prog->command_types.count) {
@@ -971,6 +907,16 @@ static void gen_near_same(gen *g)
     }
     sb_printf(o, "    if (purr_entities_hash(PURR_HASH_START, &p->entities) != purr_entities_hash(PURR_HASH_START, &q->entities)) return %s%s%s;\n",
               stored_far ? "purr_same_live(p, q, near, player, false" : "false", stored_far ? edge : "", stored_far ? ")" : "");
+}
+
+// Written-out per-archetype comparison body (kept for differential parity tests and small-kind fallback if needed).
+static void gen_near_same_arches_written(gen *g, const bool waits)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const int far = prog->predict_far->index;
+    const int owner = prog->owner ? prog->owner->index : -1;
+    const char *edge = waits ? ", &edge" : "";
     sb_put(o, "    uint16_t purr_near_buf[2048];\n    (void)purr_near_buf;\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
@@ -1124,7 +1070,354 @@ static void gen_near_same(gen *g)
         }
         sb_put(o, "        }\n    }\n");
     }
+}
+
+// Table-driven comparison body: one loop over PURR_MATCH_ARCHETYPES, with plain column runs,
+// sparse tag columns, and per-component comparators described as compact static data.
+static void gen_near_same_arches_table(gen *g, const bool stored_far, const bool waits)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const int match_n = arch_side_count(g, false);
+    if (!match_n) return;
+    const int far = prog->predict_far->index;
+    const int owner = prog->owner ? prog->owner->index : -1;
+    const char *edge = waits ? ", &edge" : "";
+    bool owner_stored_match = false;
+    if (owner >= 0) {
+        const decl *od = prog->components.items[owner];
+        if (!od->is_local && comp_lanes(od) > 0) {
+            for (int a = 0; a < prog->archetypes.count && !owner_stored_match; a++)
+                owner_stored_match = !arch_local(g, a) && arch_stores(g, a, owner);
+        }
+    }
+    VEC(near_range_item) ranges = {0};
+    VEC(uint16_t) tag_cols = {0};
+    VEC(uint16_t) spec_ids = {0};
+    VEC(int) spec_comps = {0};
+    int *comp_to_spec = arena_alloc((size_t)(prog->components.count + 1) * sizeof *comp_to_spec);
+    for (int k = 0; k < prog->components.count; k++) comp_to_spec[k] = -1;
+    near_arch_item *arches = arena_alloc((size_t)match_n * sizeof *arches);
+    bool any_scene = false;
+    int ai = 0;
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (arch_local(g, a)) continue;
+        const bool tagged = arch_stores(g, a, far);
+        const int plan_id = tagged ? rows_cache_far_plan(g, a) : -1;
+        bool arch_has_text = false;
+        for (int k = 0; k < prog->components.count; k++) {
+            if (k == far || !arch_stores(g, a, k)) continue;
+            const decl *d = prog->components.items[k];
+            if (!d->is_local && decl_has_text(d)) { arch_has_text = true; break; }
+        }
+        const bool has_scene = arch_scene_column(g, a);
+        any_scene |= has_scene;
+        near_arch_item item = {
+            .plan_id = (int16_t)plan_id,
+            .range_first = (uint32_t)ranges.count,
+            .tag_first = (uint32_t)tag_cols.count,
+            .spec_first = (uint32_t)spec_ids.count,
+            .flags = (uint8_t)((arch_has_text ? 1u : 0u) | (has_scene ? 2u : 0u)),
+        };
+        int run_first = -1, run_count = 0;
+        for (int k = 0; k <= prog->components.count; k++) {
+            bool is_plain = false;
+            int col_start = -1, col_len = 0;
+            if (k < prog->components.count && k != far && k != owner && arch_stores(g, a, k)) {
+                const decl *d = prog->components.items[k];
+                if (!d->is_local && !comp_sparse(g, k) && comp_near_plain(d)) {
+                    is_plain = true;
+                    col_start = arch_column(g, a, k);
+                    col_len = comp_lanes(d);
+                }
+            }
+            if (is_plain && run_first >= 0 && col_start == run_first + run_count) {
+                run_count += col_len;
+                continue;
+            }
+            if (run_first >= 0) {
+                near_range_item rg = {(uint16_t)run_first, (uint16_t)run_count};
+                vec_push(ranges, rg);
+                run_first = -1;
+                run_count = 0;
+            }
+            if (is_plain) {
+                run_first = col_start;
+                run_count = col_len;
+            }
+        }
+        item.range_count = (uint16_t)((uint32_t)ranges.count - item.range_first);
+        for (int k = 0; k < prog->components.count; k++) {
+            if (k == far || k == owner || !arch_stores(g, a, k)) continue;
+            const decl *d = prog->components.items[k];
+            if (d->is_local) continue;
+            const bool sparse = comp_sparse(g, k);
+            if (!sparse && comp_near_plain(d)) continue;
+            const int lanes = comp_lanes(d);
+            if (lanes > 0) {
+                if (comp_to_spec[k] < 0) {
+                    comp_to_spec[k] = spec_comps.count;
+                    vec_push(spec_comps, k);
+                }
+                const uint16_t sid = (uint16_t)comp_to_spec[k];
+                vec_push(spec_ids, sid);
+            } else if (sparse) {
+                const uint16_t tcol = (uint16_t)arch_presence(g, a, k);
+                vec_push(tag_cols, tcol);
+            }
+        }
+        item.tag_count = (uint16_t)((uint32_t)tag_cols.count - item.tag_first);
+        item.spec_count = (uint16_t)((uint32_t)spec_ids.count - item.spec_first);
+        arches[ai++] = item;
+    }
+    sb_put(o, "    typedef struct { int16_t plan_id; uint32_t range_first, tag_first, spec_first; uint16_t range_count, tag_count, spec_count; uint8_t flags; } purr_near_arch;\n"
+              "    static const purr_near_arch purr_near_arches[PURR_MATCH_ARCHETYPES] = {\n");
+    for (int i = 0; i < match_n; i++) {
+        const near_arch_item *it = &arches[i];
+        sb_printf(o, "%s{%d, %uu, %uu, %uu, %uu, %uu, %uu, %uu},%s",
+                  i % 4 ? " " : "        ", it->plan_id, it->range_first, it->tag_first, it->spec_first,
+                  it->range_count, it->tag_count, it->spec_count, it->flags, i % 4 == 3 ? "\n" : "");
+    }
+    sb_put(o, "\n    };\n");
+    if (ranges.count) {
+        sb_put(o, "    typedef struct { uint16_t first, count; } purr_near_range;\n"
+                  "    static const purr_near_range purr_near_ranges[] = {\n");
+        for (int i = 0; i < ranges.count; i++) {
+            sb_printf(o, "%s{%uu, %uu},%s", i % 12 ? " " : "        ", ranges.items[i].first, ranges.items[i].count, i % 12 == 11 ? "\n" : "");
+        }
+        sb_put(o, "\n    };\n");
+    }
+    if (tag_cols.count) {
+        sb_put(o, "    static const uint16_t purr_near_tags[] = {\n");
+        for (int i = 0; i < tag_cols.count; i++) {
+            sb_printf(o, "%s%uu,%s", i % 16 ? " " : "        ", tag_cols.items[i], i % 16 == 15 ? "\n" : "");
+        }
+        sb_put(o, "\n    };\n");
+    }
+    if (spec_ids.count) {
+        sb_put(o, "    static const uint16_t purr_near_specs[] = {\n");
+        for (int i = 0; i < spec_ids.count; i++) {
+            sb_printf(o, "%s%uu,%s", i % 16 ? " " : "        ", spec_ids.items[i], i % 16 == 15 ? "\n" : "");
+        }
+        sb_put(o, "\n    };\n");
+    }
+    if (stored_far) sb_put(o, "    uint16_t purr_near_buf[2048];\n    (void)purr_near_buf;\n");
+    sb_put(o, "    for (uint32_t ai = 0u; ai < PURR_MATCH_ARCHETYPES; ai++) {\n"
+              "        const uint32_t a = purr_match_arches[ai];\n"
+              "        const purr_table *const s = purr_arch_table_c(p, a), *const t = purr_arch_table_c(q, a);\n"
+              "        if (s->chunks != t->chunks) return false;\n"
+              "        if (!s->chunks) continue;\n"
+              "        const purr_columns *const cols = purr_arches[a].columns;\n"
+              "        const uint8_t shift = purr_arches[a].shift;\n"
+              "        const purr_near_arch *const ad = &purr_near_arches[ai];\n        (void)ad;\n");
+    if (stored_far) {
+        sb_put(o, "        const uint16_t far_c1 = purr_comp_col_purr_far[a];\n"
+                  "        const uint32_t far_col = far_c1 != UINT16_MAX ? (uint32_t)(far_c1 - 1u) : UINT32_MAX;\n");
+    }
+    if (owner_stored_match) {
+        sb_printf(o, "        const uint16_t owner_col = purr_comp_col_%s[a];\n", type_cname(prog->components.items[owner]));
+    }
+    sb_put(o, "        for (uint32_t c = 0u; c < s->chunks; c++) {\n"
+              "            const uint32_t n = purr_table_rows(s, shift, c);\n"
+              "            if (n != purr_table_rows(t, shift, c)) return false;\n"
+              "            const purr_entity *const ent = purr_table_column(s, cols, c, 0u);\n"
+              "            const purr_entity *const ent2 = purr_table_column(t, cols, c, 0u);\n"
+              "            if (ent != ent2 && memcmp(ent, ent2, (size_t)n * sizeof *ent) != 0) return false;\n"
+              "            const bool whole = purr_table_whole(s, c);\n            (void)whole;\n");
+    if (owner_stored_match) {
+        const decl *od = prog->components.items[owner];
+        const bool osparse = comp_sparse(g, owner);
+        const int olanes = comp_lanes(od);
+        sb_put(o, "            if (owner_col != UINT16_MAX) {\n");
+        if (osparse) {
+            sb_put(o, "                const uint8_t *const here = purr_table_column(s, cols, c, (uint32_t)owner_col - 1u);\n"
+                      "                const uint8_t *const there = purr_table_column(t, cols, c, (uint32_t)owner_col - 1u);\n");
+        }
+        sb_printf(o, "                const uint8_t *x[%d], *y[%d];\n"
+                     "                bool shared = %s;\n"
+                     "                for (uint32_t l = 0u; l < %du; l++) {\n"
+                     "                    x[l] = purr_table_column(s, cols, c, (uint32_t)owner_col + l);\n"
+                     "                    y[l] = purr_table_column(t, cols, c, (uint32_t)owner_col + l);\n"
+                     "                    shared &= x[l] == y[l];\n                }\n"
+                     "                if (!shared) {\n",
+                  olanes, olanes, osparse ? "here == there" : "true", olanes);
+        if (stored_far) {
+            sb_put(o, "                    const uint8_t *const otags = far_col != UINT32_MAX ? purr_table_column(s, cols, c, far_col) : NULL;\n");
+        }
+        sb_printf(o, "                    if (!purr_near_same_rows_%s(p, q, x, y, ent, %s, %s, %s, n, near, player)) return false;\n"
+                     "                }\n            }\n",
+                  type_cname(od), stored_far ? "otags" : "NULL", osparse ? "here" : "NULL", osparse ? "there" : "NULL");
+    }
+    if (stored_far) {
+        sb_put(o, "            const uint8_t *const tags = far_col != UINT32_MAX ? purr_table_column(s, cols, c, far_col) : NULL;\n"
+                  "            const uint16_t *near_idx = NULL;\n            uint32_t near_n = n;\n"
+                  "            if (tags) {\n");
+        if (rows_cache_count(g)) {
+            sb_put(o, "                if (ad->plan_id >= 0) {\n"
+                      "                    const purr_rows_chunk *const rc = purr_rows_cache_find(p->purr_rows_cache, (uint32_t)ad->plan_id, a, s, cols, c, (const purr_rows_filter[]){{far_col, 0u}}, 1u);\n"
+                      "                    if (rc) {\n"
+                      "                        if (!rc->pass) continue;\n"
+                      "                        if (rc->pass <= PURR_ROWS_CACHE_CAP) { near_idx = rc->selected; near_n = rc->pass; }\n"
+                      "                    }\n                }\n");
+        }
+        sb_put(o, "                if (!near_idx) {\n"
+                  "                    if (!(ad->flags & 1u) && !purr_table_chunk_diff(s, t, cols, c, far_col)) continue;\n"
+                  "                    if (n <= 2048u) {\n"
+                  "                        near_n = purr_near_collect(ent, tags, n, whole, purr_near_buf, 2048u);\n"
+                  "                        if (!near_n) continue;\n"
+                  "                        near_idx = purr_near_buf;\n"
+                  "                    }\n                }\n            }\n");
+    } else {
+        sb_put(o, "            const uint8_t *const tags = NULL;\n            const uint16_t *const near_idx = NULL;\n            const uint32_t near_n = n;\n");
+    }
+    sb_put(o, "            (void)tags; (void)near_idx; (void)near_n;\n");
+    if (any_scene) {
+        sb_put(o, "            if ((ad->flags & 2u) && !purr_near_same_range(s, t, cols, c, 1u, 1u, ent, tags, near_idx, near_n, whole)) return false;\n");
+    }
+    if (ranges.count) {
+        sb_printf(o, "            for (uint32_t ri = 0u; ri < ad->range_count; ri++) {\n"
+                     "                const purr_near_range *const rg = &purr_near_ranges[ad->range_first + ri];\n"
+                     "                if (!purr_near_same_range%s(s, t, cols, c, rg->first, rg->count, ent, tags, near_idx, near_n, whole%s)) return false;\n"
+                     "            }\n",
+                  waits ? "_but" : "", waits ? ", purr_row_waits, &edge" : "");
+    }
+    if (tag_cols.count) {
+        sb_put(o, "            for (uint32_t ti = 0u; ti < ad->tag_count; ti++) {\n"
+                  "                const uint32_t tcol = purr_near_tags[ad->tag_first + ti];\n"
+                  "                const uint8_t *const here = purr_table_column(s, cols, c, tcol);\n"
+                  "                const uint8_t *const there = purr_table_column(t, cols, c, tcol);\n"
+                  "                if (!purr_near_same_presence(here, there, ent, tags, near_idx, near_n, whole)) return false;\n"
+                  "            }\n");
+    }
+    if (spec_ids.count) {
+        sb_put(o, "            for (uint32_t si = 0u; si < ad->spec_count; si++) {\n"
+                  "                switch (purr_near_specs[ad->spec_first + si]) {\n");
+        for (int sid = 0; sid < spec_comps.count; sid++) {
+            const int k = spec_comps.items[sid];
+            const decl *d = prog->components.items[k];
+            const bool sparse = comp_sparse(g, k);
+            const int lanes = comp_lanes(d);
+            sb_printf(o, "                case %du: {\n"
+                         "                    const uint32_t scol = purr_comp_col_%s[a];\n",
+                      sid, type_cname(d));
+            if (sparse) {
+                sb_put(o, "                    const uint8_t *const here = purr_table_column(s, cols, c, scol - 1u);\n"
+                          "                    const uint8_t *const there = purr_table_column(t, cols, c, scol - 1u);\n");
+            }
+            sb_printf(o, "                    const uint8_t *x[%d], *y[%d];\n", lanes, lanes);
+            if (!decl_has_text(d)) {
+                sb_printf(o, "                    bool shared = %s;\n"
+                             "                    for (uint32_t l = 0u; l < %du; l++) {\n"
+                             "                        x[l] = purr_table_column(s, cols, c, scol + l);\n"
+                             "                        y[l] = purr_table_column(t, cols, c, scol + l);\n"
+                             "                        shared &= x[l] == y[l];\n                    }\n"
+                             "                    if (!shared)\n"
+                             "                        if (!purr_near_same_rows_%s(p, q, x, y, ent, tags, %s, %s, near_idx, near_n, whole%s)) return false;\n"
+                             "                    break;\n                }\n",
+                          sparse ? "here == there" : "true", lanes, type_cname(d),
+                          sparse ? "here" : "NULL", sparse ? "there" : "NULL", edge);
+            } else {
+                sb_printf(o, "                    for (uint32_t l = 0u; l < %du; l++) {\n"
+                             "                        x[l] = purr_table_column(s, cols, c, scol + l);\n"
+                             "                        y[l] = purr_table_column(t, cols, c, scol + l);\n                    }\n"
+                             "                    if (!purr_near_same_rows_%s(p, q, x, y, ent, tags, %s, %s, near_idx, near_n, whole%s)) return false;\n"
+                             "                    break;\n                }\n",
+                          lanes, type_cname(d), sparse ? "here" : "NULL", sparse ? "there" : "NULL", edge);
+            }
+        }
+        sb_put(o, "                }\n            }\n");
+    }
+    sb_put(o, "        }\n    }\n");
+}
+
+static void gen_near_same(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const int far = prog->predict_far->index;
+    const bool stored_far = comp_stored_count(g, far) > 0;
+    client_codec types = {0};
+    for (int i = 0; i < prog->components.count; i++) {
+        const decl *d = prog->components.items[i];
+        if (!d->is_local && comp_stored_count(g, i)) near_types(&types, d);
+    }
+    for (int i = 0; i < prog->singletons.count; i++) {
+        const decl *d = prog->singletons.items[i];
+        if (!d->is_local) near_types(&types, d);
+    }
+    for (int i = 0; i < g->tasks.count; i++) {
+        if (task_table_in(g->tasks.items[i].fn, false)) near_types(&types, g->tasks.items[i].frame);
+    }
+    gen_near_values(g, &types);
+    gen_near_input_same(g);
+    const bool waits = edge_waits(g);
+    gen_row_waits(g);
+    if (stored_far) gen_same_live(g, &types);
+    if (carries_shard(g)) gen_near_shard(g, &types);
+    // Emit per-component row comparator for Owner (which also checks far rows given to player
+    // and near rows owned outside `near`), and for components that cannot be compared raw
+    // lane-by-lane (sparse components, heap-bearing types, [Native] fields, or struct padding).
+    const int owner = prog->owner ? prog->owner->index : -1;
+    for (int k = 0; k < prog->components.count; k++) {
+        const decl *d = prog->components.items[k];
+        if (k == far || d->is_local || comp_lanes(d) == 0) continue;
+        if (k != owner && !comp_sparse(g, k) && comp_near_plain(d)) continue;
+        bool stored = false;
+        for (int a = 0; a < prog->archetypes.count && !stored; a++) stored = !arch_local(g, a) && arch_stores(g, a, k);
+        if (!stored) continue;
+        if (waits && k != owner) {
+            sb_printf(o, "PURR_HELPER bool purr_near_same_%s(const purr_world *p, const purr_world *q, const %s *u, const %s *v)\n{\n    (void)p; (void)q; (void)u; (void)v;\n",
+                      type_cname(d), type_cname(d), type_cname(d));
+            gen_near_same_value(g, &types, d, "(*u)", "(*v)", "    ");
+            sb_put(o, "    return true;\n}\n\n");
+        }
+        if (k == owner) {
+            sb_printf(o, "static __attribute__((noinline)) bool purr_near_same_rows_%s(const purr_world *p, const purr_world *q, const uint8_t *const *const x, const uint8_t *const *const y, const purr_entity *const ent,\n"
+                         "                                    const uint8_t *const tags, const uint8_t *const here, const uint8_t *const there, const uint32_t n, const purr_player_set *const near, const purr_player_id player)\n{\n"
+                         "    (void)p; (void)q;\n"
+                         "    for (uint32_t i = 0u; i < n; i++) {\n"
+                         "        if (purr_row_gone(&ent[i])) continue;\n"
+                         "        if (tags && tags[i]) {\n            if (there && !there[i]) continue;\n"
+                         "            %s v;\n            purr_gather_%s(&v, y, i);\n"
+                         "            if (purr_player_equal(v.%s, player)) return false;\n            continue;\n        }\n"
+                         "        if (here) {\n            if (here[i] != there[i]) return false;\n            if (!here[i]) continue;\n        }\n"
+                         "        %s u, v;\n        purr_gather_%s(&u, x, i);\n        purr_gather_%s(&v, y, i);\n",
+                      type_cname(d), type_cname(d), type_cname(d), field_cname(&d->fields.items[0]),
+                      type_cname(d), type_cname(d), type_cname(d));
+            gen_near_same_value(g, &types, d, "u", "v", "        ");
+            sb_printf(o, "        const int32_t who = purr_player_index(u.%s);\n"
+                         "        if (near && who >= 0 && !purr_players_has(near, (uint32_t)who)) return false;\n"
+                         "    }\n    return true;\n}\n\n",
+                      field_cname(&d->fields.items[0]));
+            continue;
+        }
+        sb_printf(o, "static __attribute__((noinline)) bool purr_near_same_rows_%s(const purr_world *p, const purr_world *q, const uint8_t *const *const x, const uint8_t *const *const y, const purr_entity *const ent,\n"
+                     "                                    const uint8_t *const tags, const uint8_t *const here, const uint8_t *const there, const uint16_t *const idx, const uint32_t count, const bool whole%s)\n{\n"
+                     "    (void)p; (void)q;\n"
+                     "    for (uint32_t k = 0u; k < count; k++) {\n"
+                     "        const uint32_t i = idx ? (uint32_t)idx[k] : k;\n"
+                     "        if (!whole && purr_row_gone(&ent[i])) continue;\n"
+                     "        if (!idx && tags && tags[i]) continue;\n"
+                     "        if (here) {\n            if (here[i] != there[i]) return false;\n            if (!here[i]) continue;\n        }\n"
+                     "        %s u, v;\n        purr_gather_%s(&u, x, i);\n        purr_gather_%s(&v, y, i);\n",
+                  type_cname(d), waits ? ", purr_far_edge *const edge" : "", type_cname(d), type_cname(d), type_cname(d));
+        if (waits) sb_printf(o, "        if (!purr_near_same_%s(p, q, &u, &v) && !purr_row_waits(edge, ent[i])) return false;\n", type_cname(d));
+        else gen_near_same_value(g, &types, d, "u", "v", "        ");
+        sb_put(o, "    }\n    return true;\n}\n\n");
+    }
+    if (waits) gen_near_frames(g, &types);
+    sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n");
+    gen_near_same_prelude(g, &types, stored_far, waits);
+    gen_near_same_arches_table(g, stored_far, waits);
     sb_put(o, "    return true;\n}\n\n");
+    if (g->opts->test_near_same_parity) {
+        sb_put(o, "bool purr_test_near_same_table(const purr_world *p, const purr_world *q, const purr_player_set *near, purr_player_id player)\n{\n"
+                  "    return purr_game_near_same(p, q, near, player);\n}\n\n"
+                  "bool purr_test_near_same_written(const purr_world *predicted_world, const purr_world *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n");
+        gen_near_same_prelude(g, &types, stored_far, waits);
+        gen_near_same_arches_written(g, waits);
+        sb_put(o, "    return true;\n}\n\n");
+    }
     gen_near_carry(g, &types);
 }
 
