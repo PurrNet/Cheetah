@@ -22,6 +22,7 @@ const varint = n => {
     return Buffer.from(out);
 };
 const TICKS = 216000;
+const COMMANDS = 16; // That one tick takes, as the relay's: a player refuses a tick with more (PURR_COMMANDS_PER_TICK)
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Allow-Headers': '*' };
 
 // projects: the public keys there are. unlinked: whether an editor with no project gets rooms, apart from theirs (a room's
@@ -167,7 +168,7 @@ export async function createConsensus(options = {}) {
             if (input) inputs.push(Buffer.from([input.length]), input);
             else late[c.slot >> 3] |= 1 << (c.slot & 7);
         }
-        const commands = room.commands.splice(0, 64);
+        const commands = room.commands.splice(0, COMMANDS);
         const row = Buffer.concat([varint(room.tick), Buffer.from([room.events.length / 2, ...room.events]), late, ...inputs,
             Buffer.from([commands.length]),
             ...commands.flatMap(c => [Buffer.from([c.slot]), varint(c.sequence), Buffer.from([c.data.length]), c.data])]);
@@ -182,7 +183,7 @@ export async function createConsensus(options = {}) {
 
     // The same where inputs are told early: only what changed is in the row, and those who were told an input aren't sent it again
     function closeCompact(room, active) {
-        const tick = room.tick++, events = room.events, commands = room.commands.splice(0, 64), changed = [];
+        const tick = room.tick++, events = room.events, commands = room.commands.splice(0, COMMANDS), changed = [];
         const mask = seats => {
             const bits = Buffer.alloc(Math.ceil(room.capacity / 8));
             for (const c of seats) bits[c.slot >> 3] |= 1 << (c.slot & 7);
