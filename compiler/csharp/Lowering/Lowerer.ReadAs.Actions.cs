@@ -336,7 +336,7 @@ namespace PurrNet.Cheetah.CSharp
             var handed = Strip(set.Right);
             if (handed is AnonymousFunctionExpressionSyntax lambda)
             {
-                var captured = lambda.Body.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().FirstOrDefault(id => m.GetSymbolInfo(id).Symbol is ISymbol held && (held is ILocalSymbol || held is IParameterSymbol { IsThis: false })
+                var captured = lambda.Body.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().FirstOrDefault(id => !NamesArgument(id) && m.GetSymbolInfo(id).Symbol is ISymbol held && (held is ILocalSymbol || held is IParameterSymbol { IsThis: false })
                     && !held.DeclaringSyntaxReferences.Any(r => r.SyntaxTree == lambda.SyntaxTree && lambda.Span.Contains(r.Span)));
                 if (captured != null)
                     return $"A callback runs in later ticks, so it can't use the local `{captured}`. Keep it in a field.";

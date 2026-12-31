@@ -84,6 +84,19 @@ async int BarGet(int by) given (Bar purrSelf) { await Wait.Ticks(2); return purr
 Task GoAny(int by) given (Entity<Foo> purrTarget) = Bar: BarGo, Go;
 Task<int> GetAny(int by) given (Entity<Foo> purrTarget) = Bar: BarGet, Get;
 
+// Each says it ran
+Entity<Foo> Which(int said, Entity<Foo> one) { Say(said); return one; }
+int Told(int said) { Say(said); return said; }
+Entity<Foo> Raised(int by) given (mut Foo purrSelf, Entity<Foo> purrEntity) { purrSelf.v += by; return purrEntity; }
+
+// An `i++` among what's passed to the call that says whose another call is
+void Counted(Entity<Foo> next) given (mut Bank purrBank)
+{
+    Say(Take(purrBank.gold) at (Raised((purrBank.gold++) + Math.Max(purrBank.gold, Told(64))) at Which(65, next)));
+    Set(7) at next;
+    purrBank.gold = 3;
+}
+
 event(EarlySpawned) Start(with Main)
 {
     Entity<Foo> a = Entity<Foo>(Spawn(Foo { v = 1 }, Bar { b = 3 }));
@@ -127,6 +140,10 @@ event(EarlySpawned) Start(with Main)
     Entity<Foo> nobody = default;
     Say(Take(1) at nobody);                 // 0
     Hit(1) at nobody;
+    // Whose it is comes first where both do something, whatever the call's value is for
+    Say(Take(Told(62)) at Which(61, purrSelf.next));   // 61, 62; b: -55
+    Hit(Told(-62)) at Which(63, purrSelf.next);        // 63, -62; b: 7 again
+    Counted(purrSelf.next);                            // 65, 64; b: 7 + 3 + 64, less the 4 the bank has then
 }
 
 // Generic functions, each instance given what the function is, for this entity and another, named or worked out

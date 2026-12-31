@@ -243,6 +243,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (value is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol called)
             {
+                Came(call);
                 // Another coroutine, run to its end here: awaited, in this task's own frame
                 if (IsEnumerator(called.ReturnType) && called.DeclaringSyntaxReferences.Length > 0)
                 {

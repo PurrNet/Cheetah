@@ -101,9 +101,9 @@ for (const name of only ? [only] : readdirSync(cases).sort().filter((_, i) => i 
         console.log(`ok: ${name} lowers to expected.purr`);
         // Every line knows the TypeScript it came from, past the settings and what is the lowering's own
         const lines = lowered.purr.split('\n');
-        let own = false; // In a declaration the lowering wrote by itself, whose name says so (purrChunkKey, PurrPageCamera)
+        let own = false; // In a declaration the lowering wrote by itself, whose name says so (purrChunkKey, PurrPageCamera), or what it's asked of does (Gate_raise_on)
         const unplaced = lines.findIndex((line, i) => {
-            if (/^[^\s{}/]/.test(line)) own = /\bpurr\w*/i.test(line.split('(')[0]);
+            if (/^[^\s{}/]/.test(line)) own = /\bpurr\w*/i.test(line.split('(')[0]) || /^\S+ \w+_on\(\S+ purrOn\b/.test(line);
             return !own && line.trim() && !originAt(lowered.map, i + 1) && !/^(\/\/|settings|scene|\{|\}|title|tickRate|maxPlayers|rightHanded)/.test(line.trim());
         });
         if (unplaced >= 0) fail(`${name}'s Purr lines know their TypeScript`, `line ${unplaced + 1}: ${lines[unplaced]}`);

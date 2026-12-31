@@ -65,6 +65,35 @@ system Lamp_Others(mut Transform transform, mut Lamp lamp, mut World world, mut 
 }
 
 [Tick]
+system Lamp_Handing(mut Lamp lamp, mut World world, without Lamp_Disabled)
+{
+    var whose = lamp.next;
+    lamp.half = Lamp_Handed();
+    world.Edit<Lamp>(whose, next)
+    {
+        next.turns = lamp.half;
+    }
+    var whose2 = world.Get<Lamp>(lamp.next).next;
+    var turnsWas = world.Get<Lamp>(whose2).turns;
+    lamp.half = Lamp_Handed();
+    world.Edit<Lamp>(whose2, next)
+    {
+        next.turns = turnsWas; next.turns += lamp.half;
+    }
+    var purrWhose = lamp.half > 2 ? lamp.next : lamp.last;
+    lamp.half = Lamp_Handed();
+    world.Edit<Lamp>(purrWhose, otherLamp)
+    {
+        otherLamp.turns = lamp.half;
+    }
+    lamp.half = 0;
+    world.Edit<Lamp>(lamp.next, next)
+    {
+        next.turns = lamp.half;
+    }
+}
+
+[Tick]
 system Lamp_Halves(mut Lamp lamp, without Lamp_Disabled)
 {
     int HalfNext = Lamp_Turn() * 2;
@@ -81,6 +110,12 @@ int Lamp_Turn() given (mut Lamp lamp)
 {
     lamp.turns++;
     return lamp.turns;
+}
+
+int Lamp_Handed() given (mut Lamp lamp)
+{
+    lamp.next = lamp.last;
+    return Lamp_Turn();
 }
 
 // Unity's Rigidbody.useGravity as the body's gravity scale: the match's gravity, or none.

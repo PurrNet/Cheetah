@@ -432,7 +432,7 @@ namespace PurrNet.Cheetah.CSharp
             var run = eitherRuns[s];
             var either = eitherLines[(StatementSyntax)run.Once[0].Node];
             if (either.Statements[0] != s)
-                return true;
+                return Nothing("it's written with the line before it", true);
             string field = Expression(either.Call.ArgumentList.Arguments[0].Expression);
             Line(depth, "if (" + field + " == " + EffectPrefab + ")");
             Line(depth, "{");

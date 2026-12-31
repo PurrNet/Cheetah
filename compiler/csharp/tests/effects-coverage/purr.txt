@@ -1,0 +1,6 @@
+../../../../packages/animator/animator.purr
+../../../../packages/box2d/box2d.purr
+../../../../packages/box3d/box3d.purr
+../../../../packages/geometry
+../../../../packages/navigation
+../identity-controller/glue.purr

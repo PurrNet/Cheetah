@@ -24,7 +24,7 @@ static void task_takes_world(decl *fn, param *p)
     const loc at = p->type_at.line ? p->type_at : p->at;
     if (fn->task_world) return; // (A second World parameter is said where a function's parameters are checked)
     if (fn->task_side == TASK_LOCAL) {
-        diag_error(at, "'" STR_FMT "' uses local state on line %d, so it's a local task, and a local task can't take a "
+        diag_error_rule(at, "'" STR_FMT "' uses local state on line %d, so it's a local task, and a local task can't take a "
                    "World yet", STR_ARG(fn->name), fn->task_side_at.line);
         diag_note("read what it needs from the match in the view or handler that starts it, and pass the values");
         p->type = T_ERR;
@@ -46,7 +46,7 @@ static void task_takes_world(decl *fn, param *p)
 static void task_takes_query(decl *fn, param *p)
 {
     if (fn->task_side == TASK_LOCAL) {
-        diag_error(p->at, "'" STR_FMT "' uses local state on line %d, so it's a local task, and a local task can't "
+        diag_error_rule(p->at, "'" STR_FMT "' uses local state on line %d, so it's a local task, and a local task can't "
                    "take a query yet", STR_ARG(fn->name), fn->task_side_at.line);
         diag_note("pass it what it needs from other entities when you start it");
         return;
@@ -69,7 +69,7 @@ static bool task_query_arg(const decl *m, const param *want, const expr *arg)
         && same_scenes(&want->query_scenes, &given->query_scenes) && !given->query_local && !given->query_rows && !mask_any(given->query_verified_need) && !mask_any(given->query_verified_without)) {
         return false;
     }
-    diag_error(arg->at, "'" STR_FMT "' can't take '" STR_FMT "' as its '" STR_FMT "', because they select different "
+    diag_error_rule(arg->at, "'" STR_FMT "' can't take '" STR_FMT "' as its '" STR_FMT "', because they select different "
                "entities", STR_ARG(m->name), STR_ARG(arg->name), STR_ARG(want->name));
     diag_note("pass a query with the same components and the same 'with' and 'without' filters");
     return true;
@@ -99,7 +99,7 @@ static bool task_forgets(const checker *c, const expr *e, const int depth)
 static bool task_waits_in_query(const checker *c, const expr *e)
 {
     if (c->query_loops <= 0) return false;
-    diag_error(e->at, "a task can't wait inside a foreach over a query, because its rows change each tick");
+    diag_error_rule(e->at, "a task can't wait inside a foreach over a query, because its rows change each tick");
     diag_note("keep the entities in a list first, with 'entities.Add(row.entity)', and wait in a loop over that list");
     return true;
 }
@@ -110,7 +110,7 @@ static bool task_waits_in_query(const checker *c, const expr *e)
 static bool task_world_local(const checker *c, const decl *component, const loc at)
 {
     if (!in_async_function(c) || !c->method->task_world || !component->is_local) return false;
-    diag_error(at, "a task's World is the match's, so it can't read a local entity's '" STR_FMT "'",
+    diag_error_rule(at, "a task's World is the match's, so it can't read a local entity's '" STR_FMT "'",
                STR_ARG(component->name));
     diag_note("read local entities in a view or a local handler");
     return true;
@@ -514,7 +514,7 @@ static void task_query_checks(const checker *c)
             const expr *arg = call->args.items[k];
             const param *p = &to->params.items[k];
             if (!arg || !arg->own_query || !p->task_early_at.line) continue;
-            diag_error(call->at, "'" STR_FMT "' may use its '" STR_FMT "' in its first step (line %d), so this call "
+            diag_error_rule(call->at, "'" STR_FMT "' may use its '" STR_FMT "' in its first step (line %d), so this call "
                        "must pass the query", STR_ARG(to->name), STR_ARG(p->name), p->task_early_at.line);
             diag_note("pass a query with the same components and filters, or wait at least a tick before line %d, like "
                       "'await Wait.Ticks(1)'", p->task_early_at.line);
@@ -600,7 +600,7 @@ static void task_edit_start(checker *c, expr *call, const decl *fn, const int wh
     // a task can't wait, and that is said where the await is checked.)
     if (awaited) return;
     if (p->type.decl->is_local) {
-        diag_error(arg->at, "'" STR_FMT "' takes its '" STR_FMT "' from a match entity, and '" STR_FMT "' in this Edit "
+        diag_error_rule(arg->at, "'" STR_FMT "' takes its '" STR_FMT "' from a match entity, and '" STR_FMT "' in this Edit "
                    "is local", STR_ARG(fn->name), STR_ARG(p->name), STR_ARG(arg->name));
         diag_note("pass the task the values it needs, or start it from code that runs for that entity");
         return;
@@ -610,7 +610,7 @@ static void task_edit_start(checker *c, expr *call, const decl *fn, const int wh
         if (k == which || !q->task_ref || q->type.kind != TY_COMPONENT) continue;
         if (k < call->args.count && task_edits_one(arg, call->args.items[k])) continue;
         const loc at = k < call->args.count && call->args.items[k] ? call->args.items[k]->at : call->at;
-        diag_error(at, "'" STR_FMT "' also takes its '" STR_FMT "' from the entity, and the Edit of '" STR_FMT "' only "
+        diag_error_rule(at, "'" STR_FMT "' also takes its '" STR_FMT "' from the entity, and the Edit of '" STR_FMT "' only "
                    "gives one component", STR_ARG(fn->name), STR_ARG(q->name), STR_ARG(arg->name));
         // (An async function has no 'this': the entity is a value it is handed.)
         diag_note("pass the entity too, as 'Entity target', and read the rest in the task with "
@@ -671,12 +671,12 @@ static void task_param_passed(const decl *to, const expr *call, const int k)
     if (held && held->edit) {
         // An Edit's: the task is the edited entity's, with the limits a start in the block has (task_edit_start)
         if (q->type.decl->is_local) {
-            diag_error(arg->at, "'" STR_FMT "' starts a task with its '" STR_FMT "' from a match entity, and "
+            diag_error_rule(arg->at, "'" STR_FMT "' starts a task with its '" STR_FMT "' from a match entity, and "
                        "'" STR_FMT "' in this Edit is local", STR_ARG(to->name), STR_ARG(q->name), STR_ARG(arg->name));
             diag_note_at(q->task_own_at, "it starts the task on line %d", q->task_own_at.line);
             diag_note("pass the task the values it needs, or start it from code that runs for that entity");
         } else if (task_param_others(to, call, k)) {
-            diag_error(arg->at, "'" STR_FMT "' starts tasks with more than its '" STR_FMT "', and the Edit of "
+            diag_error_rule(arg->at, "'" STR_FMT "' starts tasks with more than its '" STR_FMT "', and the Edit of "
                        "'" STR_FMT "' only gives one component", STR_ARG(to->name), STR_ARG(q->name),
                        STR_ARG(arg->name));
             diag_note_at(q->task_own_at, "it starts a task on line %d", q->task_own_at.line);
@@ -687,7 +687,7 @@ static void task_param_passed(const decl *to, const expr *call, const int k)
     }
     // The calling code's own: a system's, a view's, a handler's, a task's, or a function's passed the same way
     if (held && !held->is_out && !held->query_source && (!held->function_param || held->task_ref || held->task_own)) return;
-    diag_error(arg->at, "'" STR_FMT "' starts a task with its '" STR_FMT "', so it needs an entity's component, not a "
+    diag_error_rule(arg->at, "'" STR_FMT "' starts a task with its '" STR_FMT "', so it needs an entity's component, not a "
                "copy", STR_ARG(to->name), STR_ARG(q->name));
     diag_note_at(q->task_own_at, "it starts the task on line %d", q->task_own_at.line);
     diag_note("pass this code's own parameter, or call '" STR_FMT "' in 'world.Edit<" STR_FMT ">(entity, " STR_FMT ") "
@@ -770,7 +770,7 @@ static void task_world_checks(const checker *c)
         if (!site->from->task_world || (!world_param(to) && !to->borrows_owner_world)) continue;
         const loc at = site->call->at;
         if (to->previous_read_at.line) {
-            diag_error(at, "'" STR_FMT "' uses GetPrevious, which a task can't, because it goes on after the tick's "
+            diag_error_rule(at, "'" STR_FMT "' uses GetPrevious, which a task can't, because it goes on after the tick's "
                        "changes are done", STR_ARG(to->name));
             diag_note("call it from a system or a match handler");
             continue;
@@ -778,7 +778,7 @@ static void task_world_checks(const checker *c)
         for (int k = 0; k < to->world_uses.count; k++) {
             const world_use *u = &to->world_uses.items[k];
             if (!u->through_world || !u->component->is_local) continue;
-            diag_error(at, "'" STR_FMT "' reads a local entity's '" STR_FMT "' through its World, and a task's World "
+            diag_error_rule(at, "'" STR_FMT "' reads a local entity's '" STR_FMT "' through its World, and a task's World "
                        "is the match's", STR_ARG(to->name), STR_ARG(u->component->name));
             diag_note("read local entities in a view or a local handler");
             break;

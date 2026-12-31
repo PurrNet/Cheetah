@@ -1,0 +1,21 @@
+component Ball
+{
+    int x;
+    int y;
+}
+
+system Ball_Tick(mut Ball ball)
+{
+    ball.x = 1;
+    //purr:lost
+    if (ball.x > 2) {
+        //purr:lost
+        ball.z = 3;
+    }
+    //purr:lost and found: a comment, no mark
+    ball.y = 2;
+    //purr:lost
+    //purr:lost
+}
+
+scene Main { }

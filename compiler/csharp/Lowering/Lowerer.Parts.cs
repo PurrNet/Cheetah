@@ -172,6 +172,26 @@ namespace PurrNet.Cheetah.CSharp
 
         bool IsLeftOut(ExpressionSyntax call) => CallsLeftOut().Contains(call);
 
+        // ...which is said of it where it would have been written: nothing in it is lost (Lowerer.Lost.cs)
+        void SayLeftOut(ExpressionSyntax call)
+        {
+            const string why = "C# leaves out a call of a `partial` method with no body, and what it's handed";
+            if (telling == call || call.Parent is ExpressionStatementSyntax line && telling == line)
+                Because(why, whole: true);
+            else
+                LeftOut(call, why);
+        }
+
+        // Of a loop's starts or its steps, those that C# runs
+        IEnumerable<ExpressionSyntax> WithoutLeftOut(IEnumerable<ExpressionSyntax> steps)
+        {
+            foreach (var step in steps)
+                if (IsLeftOut(step))
+                    SayLeftOut(step);
+                else
+                    yield return step;
+        }
+
         // Whether a name is only there for such a call
         bool InCallLeftOut(SyntaxNode name) => CallsLeftOut().Count > 0 && name.Ancestors().Any(CallsLeftOut().Contains);
 
@@ -180,7 +200,7 @@ namespace PurrNet.Cheetah.CSharp
         void ReadLeftOut(ILocalSymbol local, int depth)
         {
             if (CallsLeftOut().Count > 0 && namedLeftOut.Contains(local))
-                Line(depth, "_ = " + local.Name + ";");
+                Beside(depth, "_ = " + local.Name + ";");
         }
 
         // ...of a statement whose lines are those written since `from`, where one of them declares it with a value: a component
@@ -196,7 +216,7 @@ namespace PurrNet.Cheetah.CSharp
                     : output.ToString(from, output.Length - from).Split('\n').Where(line => line.Length > depth * 4 && line[depth * 4] != ' ').Select(line => line.Substring(depth * 4))).ToList();
                 foreach (var name in lines.Select(line => Regex.Match(line, @"^(?!(?:else|return)\b)\w[\w.<>\[\],? ]* (" + Regex.Escape(local.Name) + @"(?:At|_\w+)?) = ")).Where(its => its.Success).Select(its => its.Groups[1].Value).Distinct())
                     if (!lines.Contains("_ = " + name + ";"))
-                        Line(depth, "_ = " + name + ";");
+                        Beside(depth, "_ = " + name + ";");
             }
         }
 
@@ -205,11 +225,12 @@ namespace PurrNet.Cheetah.CSharp
 
         // What is written of such a call: a line that reads each local it names which another line declares in its middle, where that
         // has a value by then. And those it declares itself, which C# has, with no value: `Got(Next(out int left)); left = 3;`
-        void LeftOut(ExpressionStatementSyntax call, int depth)
+        void WithoutCall(ExpressionStatementSyntax call, int depth)
         {
+            SayLeftOut(call.Expression);
             foreach (var made in call.DescendantNodes().OfType<SingleVariableDesignationSyntax>())
                 if (model.GetDeclaredSymbol(made) is ILocalSymbol own && !NeverNamed(own))
-                    Line(depth, (mutableLocals.Contains(own) ? "mut " : "") + TypeOf(own, own.Type, made) + " " + own.Name + ";");
+                    Beside(depth, (mutableLocals.Contains(own) ? "mut " : "") + TypeOf(own, own.Type, made) + " " + own.Name + ";");
             ImmutableArray<ISymbol> assigned = default;
             foreach (var name in call.Under<IdentifierNameSyntax>().GroupBy(name => name.Identifier.ValueText).Select(same => same.First()))
             {
@@ -218,7 +239,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (assigned.IsDefault)
                     assigned = ((SemanticModel)model).AnalyzeDataFlow(call).DefinitelyAssignedOnEntry;
                 if (assigned.Contains(local, SymbolEqualityComparer.Default) && Expression(name) == RowName(local))
-                    Line(depth, "_ = " + RowName(local) + ";");
+                    Beside(depth, "_ = " + RowName(local) + ";");
             }
         }
 

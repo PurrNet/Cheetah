@@ -335,8 +335,6 @@ PCS0551 A Queue can't be made from `seen`, which is a HashSet<int>. Create it em
 PCS0551 Copying a Stack this way reverses it. Push each item instead: `var copy = new Stack<...>(); foreach (var item in undo) copy.Push(item);`
 PCS0551 `CopyTo` isn't supported for a Queue. Use `queue.ToArray()`.
 PCS0551 Store this Queue in a local before looping over it.
-PCS0551 Store the key in a local before calling `TryAdd`.
-PCS0551 Store `Next()` in a local before calling `GetValueOrDefault`.
 PCS0551 `TryAdd` must come first in its line, on a dictionary in a field or local. Write `bool added = map.TryAdd(key, value);` on the line before, then use `added`.
 PCS0551 `ContainsValue` can't compare `List<int>` values. Loop and compare a field: `foreach (var entry in map) if (entry.Value.id == wanted.id) ...`
 # Text: the same characters on every machine

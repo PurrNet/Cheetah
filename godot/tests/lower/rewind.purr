@@ -29,7 +29,9 @@ system Marksman__step(mut Marksman marksman, mut Box3D.Body body, Box3D.Physics 
     }
     mut float hull_radius = 0.5;
     hull_radius = 1.5;
-    space.Overlap(Box3D.Sphere { radius = hull_radius }, body.position, body.rotation, out mut var crowd, false);
+    float3 around__at = body.position;
+    quaternion around__rot = body.rotation;
+    space.Overlap(Box3D.Sphere { radius = hull_radius }, around__at, around__rot, out mut var crowd, false);
     crowd.Remove(this);
     if ((crowd.count > 0))
     {
@@ -38,7 +40,8 @@ system Marksman__step(mut Marksman marksman, mut Box3D.Body body, Box3D.Physics 
             marksman.near += 1;
         }
     }
-    bool moved_hit = space.Cast(Box3D.Box { size = float3(1.0, 1.0, 1.0) }, body.position, quaternion.identity, body.position + float3(0, -1, 0) * 4.0, out var moved_cast, body, false, true);
+    float3 fall__at = body.position;
+    bool moved_hit = space.Cast(Box3D.Box { size = float3(1.0, 1.0, 1.0) }, fall__at, quaternion.identity, fall__at + float3(0, -1, 0) * 4.0, out var moved_cast, body, false, true);
     float moved_fraction = moved_hit ? moved_cast.fraction : 1.0;
     marksman.drop = moved_fraction * 4.0;
 }

@@ -95,7 +95,7 @@ static void gen_native_entries(gen *g)
         if (!d->native_entry) continue;
         for (int k = 0; k < entries.count; k++) {
             if (native_id(entries.items[k]) == native_id(d))
-                diag_error(d->at, "[Native] name collision with '" STR_FMT "'. Rename one of them", STR_ARG(entries.items[k]->qualified));
+                diag_error_rule(d->at, "[Native] name collision with '" STR_FMT "'. Rename one of them", STR_ARG(entries.items[k]->qualified));
         }
         vec_push(entries, d);
     }

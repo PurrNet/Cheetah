@@ -174,17 +174,41 @@ static func seen_twice(ctx: PurrLowerCtx, e: Dictionary, f: Dictionary) -> void:
 			f.name, place, name, name, place])
 
 
-## A call that changes the array another call gives, `get_tags().append(3)`: the match would change a copy
-static func changes_given(ctx: PurrLowerCtx, e: Dictionary, on: Dictionary, name: String) -> bool:
+## A call that changes the array another call gives, `get_tags().append(3)`: the match would change a copy. `handed`: it's
+## one the call is given, `Navigation.find_path(from, to, corners())`
+static func changes_given(ctx: PurrLowerCtx, e: Dictionary, on: Dictionary, name: String, handed := false) -> bool:
 	on = PurrLowerLists.written(on)
 	if on.k != "call" and on.k != "ternary":
 		return false
 	var sources := ctx.lower.order.sources(on, {}, ctx.fname)
 	if sources.is_empty() and on.k == "call" and not ctx._runs_code(on):
 		return false
+	if name == "":
+		ctx.err(e, "PGD0124", "This changes a copy of what %s gives. Change %s." % ["`%s()`" % ctx._gd_text(on.callee) if on.k == "call" else "this",
+			"`%s` itself" % sources.keys()[0] if sources.size() == 1 else "it where it is kept"])
+		return true
 	ctx.err(e, "PGD0124", "`%s` changes what %s gives, and the match hands that out as a copy. %s" % [name, "`%s()`" % ctx._gd_text(on.callee) if on.k == "call" else "this",
-		"Change `%s` itself: `%s.%s(...)`." % [sources.keys()[0], sources.keys()[0], name] if sources.size() == 1 else "Change the array itself where it is kept, or a local that holds a copy: `var mine := ....duplicate()`."])
+		("Hand it `%s` itself." % sources.keys()[0] if handed else "Change `%s` itself: `%s.%s(...)`." % [sources.keys()[0], sources.keys()[0], name]) if sources.size() == 1 else "Change the array itself where it is kept, or a local that holds a copy: `var mine := ....duplicate()`."])
 	return true
+
+
+## An element of what a call gives, put there or changed: `get_tags()[0] = 3`. (`get_enemies()[0].hp = 3` is a node's)
+static func puts_in_given(ctx: PurrLowerCtx, target: Dictionary) -> bool:
+	var place := target
+	while place.k in ["attr", "index", "paren"]:
+		if place.k == "index" and changes_given(ctx, target, place.obj, ""):
+			return true
+		var of: Dictionary = place.e if place.k == "paren" else place.obj
+		if place.k == "attr" and of.k in ["index", "call", "ternary", "paren"] and _is_object(ctx, of):
+			return false
+		place = of
+	return false
+
+
+# Whether `e` is a node or an object of a class, which is one wherever it's named
+static func _is_object(ctx: PurrLowerCtx, e: Dictionary) -> bool:
+	var type: String = ctx._quietly(e)[1].trim_suffix("?")
+	return type.begins_with("Entity") or ctx.lower.data != null and ctx.lower.data.types.has(type)
 
 
 static func _one(ctx: PurrLowerCtx, at: Dictionary, name: String, value: Dictionary) -> void:

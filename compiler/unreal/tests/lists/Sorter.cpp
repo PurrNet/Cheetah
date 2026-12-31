@@ -76,6 +76,13 @@ void ASorter::Plain()
 	Show(TEXT("no 9"), Books);
 	Books.Reserve(100);
 	Books.Shrink();
+	// How much room it has is nothing to the match. What working that out changes is done
+	int32 Room = 2;
+	Books.Reserve(Room++);
+	Books.Reserve(Shelve());
+	Scores.Reserve(Shelve() + Room);
+	Seen.Empty(Shelve());
+	Say(FString::Printf(TEXT("room %d, shelves %d"), Room, Shelves));
 	Books.Reset(8);
 	Say(FString::FromInt(Books.AddDefaulted(3)));
 	Books.SetNumZeroed(4);

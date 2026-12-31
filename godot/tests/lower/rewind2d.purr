@@ -29,13 +29,16 @@ system Archer__step(mut Archer archer, mut Box2D.Body body, Box2D.Physics physic
     }
     mut float ball_radius = 10.0;
     ball_radius = 48.0;
-    space.Overlap(Box2D.Circle { radius = ball_radius }, body.position, body.angle, out mut var crowd, false);
+    float2 around__at = body.position;
+    float around__rot = body.angle;
+    space.Overlap(Box2D.Circle { radius = ball_radius }, around__at, around__rot, out mut var crowd, false);
     crowd.Remove(this);
     foreach (var other in crowd)
     {
         archer.near += 1;
     }
-    bool moved_hit = space.Cast(Box2D.Box { size = float2(20.0, 20.0) }, body.position, 0.0, body.position + float2(0, 1) * 100.0, out var moved_cast, body, false);
+    float2 fall__at = body.position;
+    bool moved_hit = space.Cast(Box2D.Box { size = float2(20.0, 20.0) }, fall__at, 0.0, fall__at + float2(0, 1) * 100.0, out var moved_cast, body, false);
     float moved_fraction = moved_hit ? moved_cast.fraction : 1.0;
     archer.drop = moved_fraction * 100.0;
 }
