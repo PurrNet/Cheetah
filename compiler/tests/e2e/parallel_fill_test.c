@@ -45,7 +45,7 @@ PURR_TEST(parallel_list_filled_in_its_tick_uses_the_pool)
     start(&one);
     start(&many);
     uint32_t rounds = 0;
-    const purr_jobs two = {&rounds, 2u, second_first, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL};
+    const purr_jobs two = {&rounds, 2u, second_first, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL, NULL};
 
     // The first tick finds both lists empty: one thread, and a round for each loop
     purr_world_tick(&one);

@@ -79,11 +79,26 @@ typedef struct purr_jobs {
     // thread alone, which every work allows.
     bool (*lead)(void *self, void (*work)(void *context), void *context);
     void (*led)(void *self);
+    // For a pool whose threads can sleep, or NULL: how many callers want them
+    // to stay awake for a while between rounds. An update of many short rounds
+    // counts itself in for as long as it lasts (purr_jobs_awake): waking a
+    // thread takes longer than such a round does. The pool's other callers
+    // find its threads asleep as ever once it's over.
+    uint32_t *awake;
 } purr_jobs;
 
 // purr_system_tasks.splits of a system that may leave a chunk alone (purr/rest.h): its chunks are never cut in pieces,
 // as it asks that of a chunk, and a piece can't tell of the others
 #define PURR_SPLITS_WHOLE 2u
+
+// Counts the caller in or out of those that want the pool's threads awake. In
+// and out come in pairs. Nothing for a pool that has no such count, or none.
+static inline void purr_jobs_awake(const purr_jobs *jobs, const bool on)
+{
+    if (!jobs || !jobs->awake) return;
+    if (on) __atomic_fetch_add(jobs->awake, 1u, __ATOMIC_RELAXED);
+    else __atomic_fetch_sub(jobs->awake, 1u, __ATOMIC_RELAXED);
+}
 
 // A system, as the tick runs it: generated code has a table of them, in the
 // tick's order.

@@ -13093,7 +13093,12 @@ static void follow_join(purr_client *c)
 
 static void update_client(purr_client *c, const double now)
 {
+    // Of what's near its player alone, the ticks between two confirmed ones are short and many: the pool's threads
+    // stay awake from one to the next. Ticks of the whole world are long, and wait for threads that slept just as well
+    const purr_jobs *const jobs = c->game->predict_far ? c->desc.jobs : NULL;
+    purr_jobs_awake(jobs, true);
     run_client(c, now);
+    purr_jobs_awake(jobs, false);
     follow_join(c);
 }
 

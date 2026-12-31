@@ -84,7 +84,7 @@ PURR_TEST(events_batches_keep_order_filters_calls_and_snapshots)
     PURR_REQUIRE(purr_world_pack(&one, bytes, size) == size);
     PURR_REQUIRE(purr_world_unpack(&back, bytes, size));
     free(bytes);
-    const purr_jobs jobs = {NULL, 4u, work, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL};
+    const purr_jobs jobs = {NULL, 4u, work, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL, NULL};
     purr_world *worlds[] = {&one, &many, &back};
     for (uint32_t i = 0; i < 3u; i++) {
         observed = worlds[i];

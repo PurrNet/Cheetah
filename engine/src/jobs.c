@@ -28,6 +28,17 @@
 #define PARALLEL_WORK 20000000u
 #endif
 
+// What a tick and a loop outside one need instead while the pool's threads
+// stay awake between rounds (purr_jobs.awake), as they do in the update of a
+// client that predicts what's near it: a tick of that is 25 to 60 us, which
+// pays for threads that need no waking.
+#define AWAKE_WORK (PARALLEL_WORK / 20u)
+
+static bool threads_awake(const purr_jobs *jobs)
+{
+    return jobs && jobs->timed && jobs->awake && __atomic_load_n(jobs->awake, __ATOMIC_RELAXED);
+}
+
 // A parallel loop's steps go to the other threads past this much work: they're
 // awake already, running the tick's tasks, so only a loop with next to nothing
 // to do stays on its thread. purrc can't tell how long the loops inside a
@@ -46,6 +57,7 @@
 // loop costs less than waking them for a tick, which then runs every system
 // on them, so it's a tenth of PARALLEL_WORK.
 #define ROUND_WORK (PARALLEL_WORK / 10u)
+#define AWAKE_ROUND_WORK (ROUND_WORK / 8u) // ...while they stay awake
 
 // A system with fewer chunks than there are threads runs each chunk in pieces
 // (purr_system_tasks.run): about two tasks a thread, each worth at least this
@@ -964,7 +976,7 @@ static bool frame_loop(const uint32_t count, void (*work_fn)(void *context, uint
     if (!jobs) return false;
     // (A loop that says it has no work to share stays here, whatever it took: purrc's par_stays)
     system_cost *measured = jobs->timed && cost ? frame_cost_of(work_fn) : NULL;
-    if (count < 2u || work_of(measured, cost) < ROUND_WORK || !cost) {
+    if (count < 2u || work_of(measured, cost) < (threads_awake(jobs) ? AWAKE_ROUND_WORK : ROUND_WORK) || !cost) {
         const uint64_t began = measured ? purr_time_now_ns() : 0u;
         for (uint32_t task = 0; task < count; task++) work_fn(context, task);
         if (measured && count) note_cost(measured, purr_time_now_ns() - began, cost);
@@ -1862,8 +1874,14 @@ void purr_run_systems(void *world, const purr_tick_systems *tick, const purr_job
     cost_table *table = costs_of(tick, jobs);
     system_cost *costs = table ? table->costs : NULL;
     serial_state *const st = &serial;
-    uint64_t work_in_all = st->tasks_wanted ? PARALLEL_WORK : 0;
-    for (uint32_t s = 0; s < tick->count && jobs && jobs->threads > 1 && work_in_all < PARALLEL_WORK; s++) {
+    // With the threads awake, ticks of what's near take turns with whole ones,
+    // many times as heavy: those take all the threads and are in no trial, or
+    // one would run on a single thread for a short tick's sake
+    const bool awake = threads_awake(jobs);
+    const uint64_t worth = awake ? AWAKE_WORK : PARALLEL_WORK;
+    const uint64_t most = awake ? 2u * (uint64_t)PARALLEL_WORK : PARALLEL_WORK; // No need to count past it
+    uint64_t work_in_all = st->tasks_wanted ? most : 0;
+    for (uint32_t s = 0; s < tick->count && jobs && jobs->threads > 1 && work_in_all < most; s++) {
         uint64_t work = 0;
         tick->systems[s].count(world, &work);
         work_in_all += work_of(costs ? &costs[s] : NULL, work);
@@ -1871,8 +1889,8 @@ void purr_run_systems(void *world, const purr_tick_systems *tick, const purr_job
     tick_ways *ways = NULL; // Those this tick is timed for
     uint32_t way = 0u;
     uint64_t reckoned = 0u, way_began = 0u;
-    if (jobs && jobs->threads > 1 && work_in_all >= PARALLEL_WORK) {
-        if (table && !st->tasks_wanted) { // C's tasks are asked for as it runs: they have all the threads
+    if (jobs && jobs->threads > 1 && work_in_all >= worth) {
+        if (table && !st->tasks_wanted && !(awake && work_in_all >= most)) { // C's tasks are asked for as it runs: they have all the threads
             for (uint32_t s = 0; s < tick->count; s++) {
                 uint64_t work = 0;
                 tick->systems[s].count(world, &work);

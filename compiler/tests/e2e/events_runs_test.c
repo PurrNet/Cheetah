@@ -175,7 +175,7 @@ PURR_TEST(events_runs_take_each_event_as_its_turn_finds_its_target)
     purr_world_copy(&many, &one);
     purr_world_copy(&heard, &one);
     // A pool that says it has four threads: each system's chunks record into queues of their own
-    const purr_jobs jobs = {NULL, 4u, work, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL};
+    const purr_jobs jobs = {NULL, 4u, work, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL, NULL};
     purr_event_log log = {0};
     uint32_t back_from = 0;
     entity_order_value *shooters = malloc(SHOOTERS * sizeof *shooters);
