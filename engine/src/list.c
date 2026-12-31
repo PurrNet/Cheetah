@@ -382,8 +382,11 @@ static void *add_in_place(const purr_list l, const uint32_t size, const uint32_t
 
 void *purr_list_add(purr_list *l, const uint32_t size, const uint32_t where)
 {
-    void *at = add_in_place(*l, size, where);
-    return at ? at : purr_list_insert(l, purr_list_count(*l), size, where);
+    if (where != PURR_IN_SCRATCH) { // (Those come here to grow)
+        void *at = add_in_place(*l, size, where);
+        if (at) return at;
+    }
+    return purr_list_insert(l, purr_list_count(*l), size, where);
 }
 
 void *purr_list_cache_add(purr_list_cache *c, purr_list *l, const uint32_t size, const uint32_t where)
