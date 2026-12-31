@@ -1,0 +1,151 @@
+// The build that match goes on in (objects.purr has the game): fields moved, gone and new, and other objects shared.
+
+enum Mood { Bored, Cross, Calm }
+
+struct Item
+{
+    Mood mood;
+    float count;
+    string label;
+}
+
+struct Row
+{
+    List<Row> near;
+    Item extra = Item { count = 4 }; // (An object of each row's own)
+    Item item;
+    float count;
+    string name;
+    Mood mood;
+    List<string> notes;
+    int more = 5;
+}
+
+struct Coin
+{
+    List<string> marks;
+    Item item;
+    string name;
+    float count;
+}
+
+struct Gem
+{
+    float count;
+    Item item;
+    int more = 3;
+    List<string> marks;
+    string name;
+}
+
+struct Knot
+{
+    List<Knot> ends;
+    float number;
+}
+
+struct Slot
+{
+    Row row;
+    Row other = Row { count = 7 };
+    int at;
+}
+
+component Shop
+{
+    Row spare = Row { count = 9 };
+    Row best;
+    List<Row> rows;
+    Row? found;
+    Row[2] pair;
+    Map<string, Row> byName;
+    List<Slot> slots;
+    List<List<Row>> shelves;
+    Map<string, Coin> byCoin;
+    List<Coin> coins;
+    Coin lucky;
+    Knot tied;
+    Knot knot;
+    Gem gem;
+    List<Gem> gems;
+    List<int> left;
+    List<int> right;
+    List<int> owned;
+    List<int> lent;
+    int number;
+    local List<Row> seen;
+    local int fresh = 3;
+    local Row? noted;
+}
+
+const List<int> STEPS = [1, 2, 3, 4];
+
+local singleton Mine
+{
+    List<int> steps;
+    List<int> counted;
+    List<Gem> gems;
+    Gem gem;
+    List<Coin> purse;
+    Coin? lent;
+    Coin twin;
+    Coin coin;
+    Map<string, Row> named;
+    List<Row> rows;
+    Row? nobody;
+    Row? left;
+    Row? theirs;
+    Row same;
+    Row own;
+    Row fresh = Row { count = 8 }; // (An object of its own, which no place of the last build's had)
+    float turns;
+}
+
+string Named(Mood m)
+{
+    return m == Mood.Cross ? "cross" : m == Mood.Calm ? "calm" : "bored";
+}
+
+Row RowOf(int n, Mood mood)
+{
+    return Row { name = $"row {n}", count = n, mood = mood, item = Item { count = n * 2, mood = mood } };
+}
+
+// The same gem, and a list of numbers, in two places, and changed there; the coins each in one
+void Share(mut Shop s)
+{
+    s.gem = s.gems[1];
+    s.gem.count = 1;
+    s.gem.marks.Add("c");
+    s.left = s.right;
+    s.left.Add(4);
+    s.spare = s.rows[0];
+    s.spare.count += 1;
+    s.knot.number = 4;
+    s.knot.ends.Add(Knot { });
+    s.tied = s.knot;
+    s.rows[0].extra = s.rows[1].extra;
+    s.rows[0].extra.count += 1;
+    s.lucky = Coin { name = "coin 1", count = 1, marks = ["x", "y"], item = Item { count = 10 } };
+}
+
+void Pay(mut Mine m, Shop s)
+{
+    m.gem = Gem { name = "a gem of its own", count = 7, marks = ["a", "gem"], item = Item { count = 70 } };
+    m.gems = [m.gem, s.gems[2]];
+    m.left = RowOf(1000, Mood.Calm);
+    m.fresh = m.own;
+}
+
+string Steps()
+{
+    return $"{STEPS.count == 4}";
+}
+
+string Added(Shop s)
+{
+    var r = s.rows[0];
+    return $"{int(s.spare.count)} {r.more} {int(r.extra.count)} {int(s.best.extra.count)} {int(s.slots[0].other.count)}";
+}
+
+// plain values: Slot,Coin,List<Coin>

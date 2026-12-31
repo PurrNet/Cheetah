@@ -1,0 +1,256 @@
+// Parallel loops and objects more than one place has (objects_parallel_test.c): steps that only look at them go on the
+// threads, and steps that make some or change them go one after another, so each change counts whatever the machine.
+
+struct Row { int hp; List<int> log; }
+struct Page { List<int> nums; }
+struct Dot { int hp; }
+
+singleton Bag
+{
+    List<Row> rows;
+    List<Row> all;    // The same list as `rows`
+    Row? best;        // Its first row
+    Page first;
+    Page second;      // The same page as `first`
+    List<Dot> dots;
+    Dot? dot;         // Its first one
+    Grid2<int> cells;
+    List<int> read;   // What the steps that only look saw
+    List<int> got;
+    int filled;
+    int ticks;
+}
+
+// What the lists have, as the test reads them
+singleton Said { string rows; string read; string got; string dots; string nums; string cells; }
+
+component Unit { Row row; int id; }
+
+scene Main { }
+
+int Work(int seed)
+{
+    mut int sum = seed;
+    for (int i = 0; i < 2000; i++) sum = (sum * 31 + i) % 1009;
+    return sum;
+}
+
+void Hurt(mut Row row, int by) { row.hp += by; row.log.Add(by); }
+Row Make(int hp) { return Row { hp = hp }; }
+
+// Handed an object's list, it makes objects while it adds to it, and the store they're in grows
+void Fill(mut List<int> log, int count)
+{
+    for (int i = 0; i < count; i++)
+    {
+        mut Row made = Make(i);
+        made.hp += 1;
+        log.Add(made.hp);
+    }
+}
+
+[Tick]
+system Play(mut Bag bag, query (Unit unit) units)
+{
+    bag.ticks += 1;
+    if (bag.rows.count == 0)
+    {
+        mut Row filled = Make(0);
+        bag.best = filled;
+        Fill(filled.log, 300);
+        for (int i = 0; i < 300; i++) Debug.Assert(filled.log[i] == i + 1);
+        bag.filled = filled.log.count;
+        for (int i = 0; i < 100; i++)
+        {
+            bag.rows.Add(Row { hp = i });
+            bag.read.Add(0);
+            bag.got.Add(0);
+            bag.first.nums.Add(i);
+            bag.dots.Add(Dot { hp = i });
+        }
+        bag.cells = Grid2(4, 4);
+        bag.cells[3, 3] = 1;
+        bag.all = bag.rows;
+        bag.best = bag.rows[0];
+        bag.second = bag.first;
+        bag.dot = bag.dots[0];
+        for (int i = 0; i < 100; i++) Spawn(Unit { row = bag.rows[i % 10], id = i });
+        return;
+    }
+    List<Row> rows = bag.rows;
+    // Only looks: on the threads
+    parallel (var i in bag.read) { bag.read[i] = rows[i].hp + Work(i) - Work(i); }
+    // Changes the one at its place, and one that all of them change
+    parallel (var i in bag.got)
+    {
+        mut Row one = rows[i];
+        one.hp += 1;
+        mut Row best = bag.best!;
+        best.hp += i;
+        Hurt(one, 2);
+        bag.got[i] = one.hp;
+    }
+    // Makes some
+    parallel (var i in bag.got)
+    {
+        mut Row made = Make(i);
+        made.log.Add(i);
+        bag.got[i] += made.hp + made.log[0];
+    }
+    // Each row's unit has an object the units share
+    parallel (var u in units)
+    {
+        mut Row row = u.unit.row;
+        row.hp += 1;
+    }
+}
+
+[After(Play)]
+system Turn(mut Bag bag)
+{
+    // The third one of each ten is made anew, and the fourth takes the one the third was as the loop started
+    if (bag.ticks == 3)
+    {
+        parallel (var i in bag.dots)
+        {
+            if (i % 10 == 3) bag.dots[i] = Dot { hp = 1000 + i };
+            else if (i % 10 == 4) bag.dots[i] = bag.dots[i - 1];
+            else if (i == 5) bag.dots[i] = bag.dot!;
+        }
+        mut Dot dot = bag.dot!;
+        dot.hp = 77;
+    }
+    // The page's numbers get one more by the page's other name while the loop goes through them
+    if (bag.ticks == 4)
+    {
+        parallel (var i in bag.first.nums)
+        {
+            mut Page page = bag.second;
+            if (i % 40 == 5) page.nums.Add(-i);
+            bag.first.nums[i] = i * 2;
+        }
+    }
+    // ...and are cut short
+    if (bag.ticks == 5)
+    {
+        parallel (var i in bag.first.nums)
+        {
+            mut Page page = bag.second;
+            if (i == 60) page.nums.Resize(50);
+            bag.first.nums[i] = i * 3;
+        }
+    }
+    foreach (var at in bag.cells)
+    {
+        mut Row best = bag.best!;
+        best.hp += 1;
+        bag.cells[at] += 1;
+    }
+}
+
+[After(Turn)]
+system Say(Bag bag, mut Said said)
+{
+    said.rows = "";
+    foreach (var row in bag.all) said.rows += $"{row.hp}:{row.log.count} ";
+    said.read = "";
+    foreach (var one in bag.read) said.read += $"{one} ";
+    said.got = "";
+    foreach (var one in bag.got) said.got += $"{one} ";
+    said.dots = "";
+    foreach (var dot in bag.dots) said.dots += $"{dot.hp} ";
+    said.nums = "";
+    foreach (var one in bag.second.nums) said.nums += $"{one} ";
+    said.cells = "";
+    foreach (var at in bag.cells) said.cells += $"{bag.cells[at]} ";
+}
+
+local singleton Seen
+{
+    List<int> saw;
+    List<Row> mine;
+    Row? last;
+    List<int> built;
+    int builtAt;      // What the first of `mine` had as the worker started
+    int frames;
+    bool started;
+    bool finished;
+    string saidSaw;
+    string saidMine;
+    string saidBuilt;
+}
+
+// Its steps look at the match's objects, then make and change this machine's own
+view Show(Bag bag, mut Seen seen)
+{
+    if (bag.rows.count == 0) return;
+    seen.frames += 1;
+    if (seen.saw.count == 0) for (int i = 0; i < 100; i++) seen.saw.Add(0);
+    parallel (var i in seen.saw) { seen.saw[i] = bag.rows[i].hp + Work(i) - Work(i); }
+    if (seen.mine.count == 0)
+    {
+        for (int i = 0; i < 100; i++) seen.mine.Add(Row { hp = i });
+        seen.last = seen.mine[99];
+    }
+    parallel (var i in seen.saw)
+    {
+        mut Row one = seen.mine[i];
+        one.hp += 1;
+        mut Row last = seen.last!;
+        last.hp += 1;
+        if (i % 50 == 0) seen.saw[i] += Make(1).hp;
+    }
+}
+
+// A worker's rows are its own: steps that look at them go on the threads, ones that change them stay
+local worker List<int> Build(List<Row> given)
+{
+    mut List<Row> rows = given;
+    Row first = rows[0];
+    mut List<int> result = [0, 0, 0, 0, 0, 0, 0, 0];
+    parallel (var i in result)
+    {
+        mut int sum = 0;
+        for (var n = 0; n < 5000; n++) sum += rows[i].hp + first.hp;
+        result[i] = sum / 5000;
+    }
+    parallel (var i in result)
+    {
+        mut Row one = rows[0];
+        one.hp += 1;
+        mut Row made = Row { hp = i };
+        made.hp += one.hp;
+        result[i] = result[i] * 1000 + made.hp;
+    }
+    return result;
+}
+
+async void BuildAll(mut Seen seen)
+{
+    seen.built = await Build(seen.mine);
+    seen.finished = true;
+}
+
+view Start(mut Seen seen)
+{
+    if (seen.started || seen.mine.count == 0) return;
+    seen.started = true;
+    seen.builtAt = seen.mine[0].hp;
+    BuildAll(seen);
+}
+
+view Tell(mut Seen seen)
+{
+    seen.saidSaw = "";
+    foreach (var one in seen.saw) seen.saidSaw += $"{one} ";
+    seen.saidMine = "";
+    foreach (var row in seen.mine) seen.saidMine += $"{row.hp} ";
+    seen.saidBuilt = "";
+    foreach (var one in seen.built) seen.saidBuilt += $"{one} ";
+}
+
+#if HIDES
+// In a game that hides things from players each object says which one it is, and a worker's own say so to nobody
+Audience Everyone() { return Audience.All; }
+#endif
+// plain values:

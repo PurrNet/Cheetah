@@ -1,0 +1,66 @@
+// Rings of one kind that hold rings of another: once nothing has the first, both go at once, whatever is between them and in
+// whichever order the types are written. What the match still has of either stays as it was.
+
+struct Bone { int hp; List<Bone> near; List<Cell> cells; }
+struct Pouch { List<Bone> bones; }
+struct Body { int hp; List<Body> near; Pouch pouch; }
+struct Cell { int hp; List<Cell> near; }
+
+singleton Saw
+{
+    Body body;  // One of a ring, whose bones are one, whose cells are one
+    Bone bone;  // The same, of a body that is gone
+    Cell cell;  // The same, of bones that are gone
+    int sum;
+}
+
+Cell Cells(int hp)
+{
+    mut var a = Cell { hp = hp };
+    mut var b = Cell { hp = hp + 1 };
+    a.near.Add(b);
+    b.near.Add(a);
+    return a;
+}
+
+Bone Bones(int hp)
+{
+    mut var a = Bone { hp = hp };
+    mut var b = Bone { hp = hp + 1 };
+    a.near.Add(b);
+    b.near.Add(a);
+    a.cells.Add(Cells(hp + 10));
+    b.cells.Add(a.cells[0].near[0]);
+    return a;
+}
+
+Body Bodies(int hp)
+{
+    mut var a = Body { hp = hp };
+    mut var b = Body { hp = hp + 1 };
+    a.near.Add(b);
+    b.near.Add(a);
+    a.pouch.bones.Add(Bones(hp + 100));
+    b.pouch.bones.Add(a.pouch.bones[0].near[0]);
+    return a;
+}
+
+[Tick]
+system Make(mut Saw saw, Time time)
+{
+    if (time.tick == 0)
+    {
+        saw.body = Bodies(1000);
+        saw.bone = Bodies(2000).near[0].pouch.bones[0];
+        saw.cell = Bodies(3000).pouch.bones[0].near[0].cells[0];
+    }
+    for (int i = 0; i < 60; i++) _ = Bodies(i);
+    var body = saw.body.near[0];
+    var bone = body.pouch.bones[0];
+    saw.sum = body.hp + bone.hp + bone.near[0].hp + bone.cells[0].near[0].hp;
+    saw.sum += saw.bone.hp + saw.bone.near[0].cells[0].hp + saw.cell.hp + saw.cell.near[0].hp;
+}
+
+scene Main { }
+event(EarlySpawned) Setup(with Main) { }
+// plain values:

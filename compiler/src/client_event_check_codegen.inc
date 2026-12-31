@@ -4,7 +4,7 @@
 static bool client_event_value_checked(const program *prog, const type t)
 {
     if (t.kind == TY_BOOL || t.kind == TY_STRING || t.kind == TY_LIST || t.kind == TY_MAP
-        || t.kind == TY_SET || t.kind == TY_GRID || t.kind == TY_RESIDENT) return true;
+        || t.kind == TY_SET || t.kind == TY_GRID || t.kind == TY_RESIDENT || (t.kind == TY_STRUCT && t.decl->is_shared)) return true;
     if (t.kind == TY_ARRAY) return client_event_value_checked(prog, t.decl->fields.items[0].type);
     if (t.kind == TY_RECORD && t.decl->array_of)
         return client_event_value_checked(prog, (type){TY_RECORD, t.decl->array_of});
@@ -26,7 +26,7 @@ static void gen_client_event_value_check(gen *g, const type t, const char *bytes
     if (t.kind == TY_BOOL) {
         sb_printf(o, "                if (*(%s) > 1u) return false;\n", bytes);
     } else if (t.kind == TY_STRING || t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET
-               || t.kind == TY_GRID || t.kind == TY_RESIDENT) {
+               || t.kind == TY_GRID || t.kind == TY_RESIDENT || (t.kind == TY_STRUCT && t.decl->is_shared)) {
         sb_printf(o, "                if (!purr_client_event_zero(%s, sizeof(%s))) return false;\n", bytes, elem_ctype(t));
     } else if (t.kind == TY_ARRAY || (t.kind == TY_RECORD && t.decl->array_of)) {
         const type et = t.kind == TY_ARRAY ? t.decl->fields.items[0].type : (type){TY_RECORD, t.decl->array_of};

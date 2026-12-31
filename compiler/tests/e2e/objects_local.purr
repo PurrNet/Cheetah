@@ -1,0 +1,85 @@
+// This machine's own code reads the objects the match has in several places, and makes and keeps some of its own
+struct Row
+{
+    int count;
+    List<int> marks;
+
+    int Total()
+    {
+        mut int all = count;
+        foreach (var one in marks) all += one;
+        return all;
+    }
+}
+
+singleton Bag
+{
+    List<Row> rows;
+    Row? best;
+    List<int> spare;
+}
+
+local singleton Seen
+{
+    Row last;
+    List<Row> kept;
+    int frames;
+    int best;
+    int total;
+    int own;
+    int listed;
+    int waited;
+    int waiting;
+    int kept_count;
+}
+
+[Tick]
+system Fill(mut Bag bag)
+{
+    if (bag.rows.count > 0) return;
+    Row first = Row { count = 1 };
+    bag.rows.Add(first);
+    bag.rows.Add(Row { count = 2, marks = [5] });
+    bag.best = first;
+    bag.spare = first.marks;
+}
+
+[Tick]
+system Grow(mut Bag bag)
+{
+    mut Row best = bag.best!;
+    best.count += 10;
+    bag.spare.Add(1);
+}
+
+async void Wait(mut Seen seen, Bag bag)
+{
+    Row was = Row { count = 7, marks = [1, 2] };
+    await Wait.Frames(1);
+    seen.waited = was.count + was.marks.count;
+}
+
+view Look(mut Seen seen, Bag bag)
+{
+    seen.frames += 1;
+    if (bag.rows.count < 2) return;
+    Row read = bag.rows[0];
+    seen.best = read.count * 100 + read.marks.count;
+    seen.total = bag.rows[1].Total();
+    Row own = Row { count = 3, marks = [4] };
+    seen.own = own.count * 10 + own.marks[0];
+    seen.last = Row { count = read.count, marks = read.marks.Copy() };
+    seen.kept_count = seen.last.count;
+    List<Row> all = [Row { count = 2, marks = bag.rows[1].marks.Copy() }, Row { count = 9 }];
+    seen.kept = all;
+    seen.kept.Add(own);
+    seen.listed = seen.kept.count * 1000 + seen.kept[0].marks[0] * 100 + seen.kept[1].count * 10 + seen.kept[2].count;
+    if (seen.waiting == 0)
+    {
+        seen.waiting = 1;
+        Wait(seen, bag);
+    }
+}
+
+scene Main;
+// plain values: 

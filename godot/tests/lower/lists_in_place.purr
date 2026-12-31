@@ -422,20 +422,22 @@ void ListsInPlace_inside() given (mut ListsInPlace listsInPlace, Entity me)
     mut List<int> handed__259_43 = ListsInPlace_popped();
     mut List<int> first__259_36 = ListsInPlace_sorted(handed__259_43);
     listsInPlace.said.Add(ListsInPlace_sizes(listsInPlace.hands[0].cards, first__259_36));
+    List<int> before__260_35 = (listsInPlace.hp > 0 ? listsInPlace.hands[0].cards : listsInPlace.tags);
     mut List<int> handed__260_63 = ListsInPlace_popped();
-    listsInPlace.said.Add(ListsInPlace_sizes((listsInPlace.hp > 0 ? listsInPlace.hands[0].cards : listsInPlace.tags), ListsInPlace_sorted(handed__260_63)));
-    for (mut int one__at261 = 0; one__at261 < listsInPlace.hands.count; one__at261++)
+    listsInPlace.said.Add(ListsInPlace_sizes(before__260_35, ListsInPlace_sorted(handed__260_63)));
+    foreach (var one in listsInPlace.hands)
     {
         mut List<int> handed__262_39 = ListsInPlace_popped();
         mut List<int> first__262_32 = ListsInPlace_sorted(handed__262_39);
-        listsInPlace.said.Add(ListsInPlace_sizes(listsInPlace.hands[one__at261].cards, first__262_32));
+        listsInPlace.said.Add(ListsInPlace_sizes(one.cards, first__262_32));
     }
+    List<int> before__263_20 = ListsInPlace_held();
     mut List<int> handed__263_35 = ListsInPlace_dropped();
-    listsInPlace.said.Add(ListsInPlace_sizes(ListsInPlace_held(), ListsInPlace_sorted(handed__263_35)));
+    listsInPlace.said.Add(ListsInPlace_sizes(before__263_20, ListsInPlace_sorted(handed__263_35)));
     List<int> before__264_21 = ListsInPlace_drawn(listsInPlace.tags);
     mut List<int> handed__264_41 = ListsInPlace_drawn(listsInPlace.tags);
     listsInPlace.said.Add(ListsInPlace_firsts(before__264_21, ListsInPlace_sorted(handed__264_41)));
-    List<int> before__265_25 = listsInPlace.tags;
+    List<int> before__265_25 = listsInPlace.tags.Copy();
     mut List<int> handed__265_45 = ListsInPlace_drawn(listsInPlace.tags);
     listsInPlace.said.Add(ListsInPlace_sizes(before__265_25, ListsInPlace_sorted(handed__265_45)));
     mut Map<int, Entity> near = [];
@@ -486,15 +488,17 @@ void ListsInPlace_piled() given (mut ListsInPlace listsInPlace)
     listsInPlace.said.Add(ListsInPlace_Pile__left(listsInPlace.pile));
     mut List<int> handed__340_37 = ListsInPlace_cut();
     listsInPlace.said.Add(ListsInPlace_packed(listsInPlace.rows[1], ListsInPlace_sorted(handed__340_37)));
+    List<int> before__341_26 = (listsInPlace.rows.Get(1)!);
     mut List<int> handed__341_41 = ListsInPlace_cut();
-    listsInPlace.said.Add(ListsInPlace_packed((listsInPlace.rows.Get(1)!), ListsInPlace_sorted(handed__341_41)));
+    listsInPlace.said.Add(ListsInPlace_packed(before__341_26, ListsInPlace_sorted(handed__341_41)));
     listsInPlace.hand.cards = [1, 2, 3];
     int before__343_28 = listsInPlace.hp * 2;
     mut List<int> handed__343_41 = ListsInPlace_dropped();
     listsInPlace.said.Add(ListsInPlace_floats([1, before__343_28], ListsInPlace_sorted(handed__343_41)));
     listsInPlace.said.Add(ListsInPlace_Pile__named(listsInPlace.pile));
+    List<int> before__345_20 = ListsInPlace_hand_of(0);
     mut List<int> handed__345_39 = ListsInPlace_draw();
-    listsInPlace.said.Add(ListsInPlace_sizes(ListsInPlace_hand_of(0), ListsInPlace_sorted(handed__345_39)));
+    listsInPlace.said.Add(ListsInPlace_sizes(before__345_20, ListsInPlace_sorted(handed__345_39)));
     mut List<int> handed__346_23 = ListsInPlace_draw();
     mut int first__346_30 = ListsInPlace_sorted(handed__346_23)[0];
     listsInPlace.last = [listsInPlace.turn, first__346_30];
@@ -556,7 +560,8 @@ int ListsInPlace_Pile__left(mut ListsInPlace_Pile self__)
 
 int ListsInPlace_Pile__named(mut ListsInPlace_Pile self__)
 {
-    int before__314_18 = self__.count;
+    ListsInPlace_Pile me = self__;
+    int before__314_18 = me.count;
     mut List<int> handed__314_30 = ListsInPlace_Pile__more(self__);
     return ListsInPlace_Pile__pair(before__314_18, ListsInPlace_Pile__tidy(handed__314_30));
 }
@@ -659,3 +664,5 @@ namespace Godot
         foreach (var entry in more) if (overwrite || !map.Has(entry.key)) map[entry.key] = entry.value;
     }
 }
+
+// plain values: 

@@ -51,7 +51,7 @@ void EverydayLists_changes() given (mut EverydayLists everydayLists)
     everydayLists.tags.Resize(4);
     Godot.Fill_int(everydayLists.tags, 6);
     Godot.AppendAll_int(everydayLists.said, everydayLists.tags);
-    everydayLists.tags = [9, 2];
+    Godot.Assign_int(everydayLists.tags, [9, 2]);
     everydayLists.tags[everydayLists.tags.count - 1] = 5;
     everydayLists.said.Add(everydayLists.tags[everydayLists.tags.count - 1] * 10 + everydayLists.tags[everydayLists.tags.count - 2]);
     mut List<int> list__51_20 = EverydayLists_made();
@@ -163,7 +163,7 @@ void EverydayLists_maps() given (mut EverydayLists everydayLists)
     everydayLists.said.Add((Godot.HasAll_int_int(everydayLists.names, [1, 6]) ? 1 : 0));
     mut Map<int, int> entries__140_15 = [];
     entries__140_15[8] = 80;
-    everydayLists.names = entries__140_15;
+    Godot.Refill_int_int(everydayLists.names, entries__140_15);
     everydayLists.said.Add(everydayLists.names.count * 100 + everydayLists.names[8]);
 }
 
@@ -194,7 +194,7 @@ void EverydayLists_constants() given (mut EverydayLists everydayLists)
     everydayLists.said.Add((EverydayLists_STEPS.Contains(8) ? 1 : 0));
     everydayLists.said.Add(int(EverydayLists_SPEEDS[0] * 2.0));
     everydayLists.said.Add(EverydayLists_CELLS[1].x * 10 + EverydayLists_CELLS[1].y);
-    everydayLists.tags = EverydayLists_STEPS;
+    Godot.Assign_int(everydayLists.tags, EverydayLists_STEPS);
     everydayLists.tags.Add(1);
     everydayLists.said.Add(everydayLists.tags.count * 10 + EverydayLists_STEPS.count);
 }
@@ -251,7 +251,8 @@ namespace Godot
 {
     void AppendAll_int(mut List<int> list, List<int> more)
     {
-        foreach (var one in more) list.Add(one);
+        int count = more.count;
+        for (mut int i = 0; i < count; i++) list.Add(more[i]);
     }
     int PopFront_int(mut List<int> list)
     {
@@ -272,6 +273,12 @@ namespace Godot
     {
         for (mut int i = 0; i < list.count; i++) list[i] = value;
     }
+    void Assign_int(mut List<int> list, List<int> from)
+    {
+        while (list.count > from.count) list.RemoveAt(list.count - 1);
+        for (mut int i = 0; i < list.count; i++) list[i] = from[i];
+        while (list.count < from.count) list.Add(from[list.count]);
+    }
     int CountOf_int(List<int> list, int what)
     {
         mut int n = 0;
@@ -286,7 +293,9 @@ namespace Godot
     }
     int FindLast_int(List<int> list, int what, int from)
     {
-        for (mut int i = Math.Min(from < 0 ? from + list.count : from, list.count - 1); i >= 0; i--) if (list[i] == what) return i;
+        mut int at = from < 0 ? from + list.count : from;
+        if (at < 0 || at >= list.count) at = list.count - 1;   // (as Godot has it: one before the first is the last)
+        for (mut int i = at; i >= 0; i--) if (list[i] == what) return i;
         return -1;
     }
     int Most_int(List<int> list)
@@ -368,7 +377,7 @@ namespace Godot
     }
     Map<int, int> Merged_int_int(Map<int, int> map, Map<int, int> more, bool overwrite)
     {
-        mut Map<int, int> both = map;
+        mut Map<int, int> both = map.Copy();
         foreach (var entry in more) if (overwrite || !both.Has(entry.key)) both[entry.key] = entry.value;
         return both;
     }
@@ -382,4 +391,12 @@ namespace Godot
         foreach (var key in keys) if (!map.Has(key)) return false;
         return true;
     }
+    void Refill_int_int(mut Map<int, int> map, Map<int, int> from)
+    {
+        Map<int, int> all = from.Copy();
+        map.Clear();
+        foreach (var entry in all) map[entry.key] = entry.value;
+    }
 }
+
+// plain values: 

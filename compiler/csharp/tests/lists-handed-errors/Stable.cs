@@ -43,18 +43,6 @@ public class Stable : SimulatedIdentity
         Tire(fast); // expect: PCS0536
     }
 
-    // (The list would be copied twice: written where it is paid for)
-    [Simulate]
-    void Inside()
-    {
-        Tire(barns[0].inside); // expect: PCS0015
-        foreach (var barn in barns) Tire(barn.inside); // expect: PCS0015
-        var first = barns[1];
-        Tire(first.inside); // expect: PCS0015
-        var found = barns.Find(b => b.id == 3);
-        if (found != null) Tire(found.inside); // expect: PCS0015
-    }
-
     [Simulate]
     void Both()
     {

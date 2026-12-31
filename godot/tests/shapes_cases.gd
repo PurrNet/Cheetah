@@ -147,7 +147,7 @@ func _picked() -> void:
 	var s := _script("extends SimulatedAnimatableBody3D\n\n@onready var both: Array[CollisionShape3D] = [$Door, $Lid]\nvar n := 0" + TICKS + "\tboth[next()].disabled = step() > 0.2\n\tboth[next()].position = Vector3(step(), 0, 0)\n"
 		+ "\n\nfunc next() -> int:\n\tn += 1\n\treturn n % 2\n\n\nfunc step() -> float:\n\tn += 1\n\treturn n * 0.1\n")
 	_case("a shape that code picks is set by what more code works out", _lower(_root([_node(AnimatableBody3D.new(), "Gate", s, [_shape("Door", BoxShape3D.new()), _shape("Lid", SphereShape3D.new())])]), [s]),
-		["Godot.DisableShape(world, node__", "Godot.SetShapePosition(world, node__"], [], ["Godot.SetLocalPositionOf"])
+		["Godot.DisableShape(world, into__", "Godot.SetShapePosition(world, into__"], [], ["Godot.SetLocalPositionOf"])
 
 
 func _others() -> void:

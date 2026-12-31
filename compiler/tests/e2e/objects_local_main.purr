@@ -1,0 +1,31 @@
+// A Main of this machine's own that starts with objects, each time it loads (objects_local_main_test.c)
+
+struct Item { int hp; }
+
+local scene Main { Item item = Item { hp = 3 }; Item same; List<Item> all; }
+component Lid { Item item; }
+local singleton Seen { int hp; int frame; int loads; }
+
+local event(EarlySpawned) Setup(mut Main main, mut Seen seen)
+{
+    main.same = main.item;
+    main.all.Add(main.item);
+    main.item.hp += 1;                                     // The one that all of them have
+    local Spawn(Lid { item = main.item });
+    seen.loads += 1;
+}
+
+view Look(mut Seen seen, local Main main, query (local Lid lid) lids)
+{
+    seen.hp = main.same.hp * 100 + main.all[0].hp * 10;
+    foreach (var row in lids) seen.hp += row.lid.item.hp;
+}
+
+// With no scene left, the machine loads Main again
+view Leave(mut Seen seen, with local Main)
+{
+    seen.frame += 1;
+    if (seen.frame == 3) this.Destroy();
+}
+
+// plain values:

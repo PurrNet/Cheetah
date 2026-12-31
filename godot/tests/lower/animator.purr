@@ -118,10 +118,7 @@ system Fighter__clamp(mut Fighter fighter)
 #endif
 system Fighter__tire(mut Fighter fighter, mut Animator.Animated anim)
 {
-    mut List<int> out__98_43_0 = fighter.moves[0].hits;
-    mut int gave__98_28 = Fighter_drawn(out__98_43_0);
-    fighter.moves[0].hits = out__98_43_0;
-    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, 1895636814), float(gave__98_28));
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, 1895636814), float(Fighter_drawn(fighter.moves[0].hits)));
 }
 
 void Fighter_set_speed() given (Fighter fighter, mut Animator.Animated anim)
@@ -169,3 +166,5 @@ namespace Godot
         return last;
     }
 }
+
+// plain values: 

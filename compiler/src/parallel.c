@@ -422,6 +422,8 @@ static bool rows_independent(const decl *sys)
     // thread: nothing of its rows' own is in a heap)
     if (sys->writes_text && !sys->gathers && (sys->starts_tasks || heap_keeps_order(sys))) return false;
     if ((sys->task_access[0] | sys->task_access[1]) & 2u) return false;
+    if ((mask_any(sys->shared_allocs) || mask_any(sys->shared_rcs)) && !sys->gathers_shared_alloc) return false;
+    if (mask_any(sys->shared_writes) && !sys->gathers_shared_store && !sys->objects_alone) return false;
     for (int i = 0; i < sys->params.count; i++) {
         const param *p = &sys->params.items[i];
         if (p->type.kind == TY_SINGLETON && p->mode == PARAM_MUT && !sys->gathers) return false;
@@ -438,12 +440,12 @@ static bool rows_independent(const decl *sys)
 
 static bool queues(const decl *sys)
 {
-    return sys->acts[0] || sys->spawns || sys->gathers || queued_stmt(sys->body);
+    return sys->acts[0] || sys->spawns || sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || queued_stmt(sys->body);
 }
 
 bool system_splits(const decl *sys)
 {
-    return rows_independent(sys) && !queues(sys) && !sys->writes_text;
+    return rows_independent(sys) && !queues(sys) && !sys->writes_text && !sys->objects_alone;
 }
 
 // A system whose rows are independent but queue changes (a Send, a Spawn, a
@@ -453,10 +455,18 @@ bool system_splits(const decl *sys)
 // spawn's identity is its row's entity and the place in the code, whatever
 // ran before it. One that changes its rows' text or lists goes the same way,
 // in runs that are the same however many threads there are, each run's blocks
-// in a heap of its own (system_heap_runs).
+// in a heap of its own (system_heap_runs). And so does one that changes its
+// entities' own objects, whose rows have to go in that order as soon as two of
+// them have the same one (objects_alone.inc).
 bool system_splits_in_order(const decl *sys)
 {
-    return rows_independent(sys) && (queues(sys) || sys->writes_text);
+    return rows_independent(sys) && (queues(sys) || sys->writes_text || sys->objects_alone);
+}
+
+// ...as its entities' own objects are changed on threads
+bool system_objects_alone(const decl *sys)
+{
+    return sys->objects_alone && system_splits_in_order(sys);
 }
 
 bool system_heap_runs(const decl *sys)
@@ -774,6 +784,25 @@ static bool find_conflicts(const decl *earlier, const decl *later, const access_
             if (!said) vec_push(w->conflicts, c);
         }
     }
+    if (earlier_uses->prog->uses_shared) {
+        const comp_mask a_mut = mask_or(earlier->shared_writes, mask_or(earlier->shared_allocs, earlier->shared_rcs));
+        const comp_mask b_mut = mask_or(later->shared_writes, mask_or(later->shared_allocs, later->shared_rcs));
+        const comp_mask a_any = mask_or(a_mut, earlier->shared_reads);
+        const comp_mask b_any = mask_or(b_mut, later->shared_reads);
+        const comp_mask hit = mask_or(mask_and(a_mut, b_any), mask_and(b_mut, a_any));
+        if (mask_any(hit)) {
+            if (!w) return true;
+            any = true;
+            for (int k = 0; k < earlier_uses->prog->shared_structs.count; k++) {
+                if (!mask_has(hit, k)) continue;
+                const bool both = mask_has(a_mut, k) && mask_has(b_mut, k);
+                const conflict_kind ck = both ? CONFLICT_BOTH_WRITE
+                                       : mask_has(a_mut, k) ? CONFLICT_EARLIER_WRITES : CONFLICT_EARLIER_READS;
+                const conflict c = {earlier_uses->prog->shared_structs.items[k], ck, NULL, 0, NULL};
+                vec_push(w->conflicts, c);
+            }
+        }
+    }
     return any;
 }
 
@@ -907,9 +936,9 @@ static void analyze(program *prog, decl *const *items, const int n)
 // gathers. An owner left out would have one heap that every thread of such a system changes at once.
 static void settle_heap_runs(program *prog)
 {
-    decl **const lists[] = {prog->components.items, prog->singletons.items, prog->events.items};
-    const int counts[] = {prog->components.count, prog->singletons.count, prog->events.count};
-    for (int l = 0; l < 3; l++) {
+    decl **const lists[] = {prog->components.items, prog->singletons.items, prog->events.items, prog->shared_structs.items};
+    const int counts[] = {prog->components.count, prog->singletons.count, prog->events.count, prog->shared_structs.count};
+    for (int l = 0; l < 4; l++) {
         for (int i = 0; i < counts[l]; i++) lists[l][i]->heap_runs = false;
     }
     for (int i = 0; i < prog->systems.count; i++) {
@@ -1586,6 +1615,10 @@ bool system_one_thread(const decl *sys, const char *quote, const decl *from, sb 
             schedule_put_purr(out, sys->at, instead.data);
         }
         *at = own->at;
+    } else if (sys->objects_kept) { // (objects_alone.inc)
+        sb_put(out, sys->objects_kept);
+        if (sys->objects_kept_of) put_decl_name(out, sys->objects_kept_of, quote, from);
+        *at = sys->objects_kept_at;
     } else {
         sb_put(out, "its entities go in order");
     }
@@ -1862,7 +1895,7 @@ void print_schedule(const program *prog, const char *game, sb *facts, sb *out)
     // what makes systems that change different owners' wait for each other
     int shared = 0;
     for (int pass = 0; pass < 2; pass++) {
-        const decl **said = arena_alloc(sizeof(*said) * (size_t)(prog->components.count + prog->singletons.count + prog->events.count + 1));
+        const decl **said = arena_alloc(sizeof(*said) * (size_t)(prog->components.count + prog->singletons.count + prog->events.count + prog->shared_structs.count + 1));
         int count = 0;
         for (int i = 0; i < prog->systems.count; i++) {
             const decl *sys = prog->systems.items[i];

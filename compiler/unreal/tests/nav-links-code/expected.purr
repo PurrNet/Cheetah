@@ -47,15 +47,15 @@ component AHarbour
 // World Settings > World > Kill Z, which each level says as it opens
 singleton UnrealWorldBounds { float killZ = -1048575; }
 
-bool UnrealFell(World world, Entity e, Transform at, UnrealWorldBounds bounds)
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
 {
-    if (!(at.position.z < bounds.killZ)) return false;
-    return world.TryGet<Box3D.Body>(e, out var body) && body.type == Box3D.BodyType.Dynamic && !body.asleep;
+    if (body.type != Box3D.BodyType.Dynamic || body.asleep) return false;
+    return at.position.z < bounds.killZ;
 }
 
 component PurrPlainActor { long Which; int stream; } // An Actor of the level whose class isn't simulated
 
-float3 FTransform_TransformPosition(FTransform self, float3 At)
+float3 FTransform_TransformPosition(purr_ref FTransform self, purr_ref float3 At)
 {
     return Math.Rotate(self.Rotation, self.Scale3D * At) + self.Translation;
 }
@@ -68,12 +68,12 @@ void FNavigationLink_SetAreaClass(mut FNavigationLink self, int InAreaClass)
     }
 }
 
-int FNavigationLink_GetAreaClass(FNavigationLink self)
+int FNavigationLink_GetAreaClass(purr_ref FNavigationLink self)
 {
     return self.AreaClass != 0 ? self.AreaClass : UnrealNavClass_UNavArea_Default;
 }
 
-FNavigationLink FNavigationLink_Transform(FNavigationLink self, FTransform By)
+FNavigationLink FNavigationLink_Transform(purr_ref FNavigationLink self, purr_ref FTransform By)
 {
     mut FNavigationLink To = self;
     To.Left = FTransform_TransformPosition(By, self.Left);
@@ -81,7 +81,7 @@ FNavigationLink FNavigationLink_Transform(FNavigationLink self, FTransform By)
     return To;
 }
 
-FNavigationLink FNavigationLink_Translate(FNavigationLink self, float3 By)
+FNavigationLink FNavigationLink_Translate(purr_ref FNavigationLink self, purr_ref float3 By)
 {
     mut FNavigationLink To = self;
     To.Left += By;
@@ -89,7 +89,7 @@ FNavigationLink FNavigationLink_Translate(FNavigationLink self, float3 By)
     return To;
 }
 
-FNavigationLink FNavigationLink_Rotate(FNavigationLink self, float3 By)
+FNavigationLink FNavigationLink_Rotate(purr_ref FNavigationLink self, purr_ref float3 By)
 {
     mut FNavigationLink To = self;
     To.Left = Math.Rotate(UnrealRotator(By), self.Left);
@@ -208,7 +208,7 @@ command(List<FNavigationLink> Links, int Of) AHarbour_Order(PlayerID Sender, mut
     Entity purrMe = this;
     self.Laid = Links;
     UnrealSetLinks(purrMe, self.Laid);
-    foreach (var One in self.Laid)
+    foreach (purr_ref var One in self.Laid)
     {
         Debug.Log($"ordered ({double(One.Left.x):F0}, {double(One.Left.y):F0}, {double(One.Left.z):F0}) to ({double(One.Right.x):F0}, {double(One.Right.y):F0}, {double(One.Right.z):F0}), way {int(One.Direction)}, falls {double(One.LeftProjectHeight):F0} and {double(One.MaxFallDownLength):F0}, reaches {double(One.SnapRadius):F0} and {double(One.SnapHeight):F0} {(One.bUseSnapHeight ? 1 : 0)}, for {(UnrealHasAgent(One.SupportedAgents, 0) ? 1 : 0)} {(UnrealHasAgent(One.SupportedAgents, 1) ? 1 : 0)}, of the area {((FNavigationLink_GetAreaClass(One) == Of) ? 1 : 0)}");
     }
@@ -390,9 +390,9 @@ quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw an
     return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
 }
 [After(Box3D.PhysicsStages.Step)]
-system UnrealKillZ(Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
 {
-    if (UnrealFell(world, this, at, bounds)) this.Destroy();
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
 }
 
 bool UnrealHasAgent(int agents, int which) { return which >= 0 && which < 31 && (agents & (1 << which)) != 0; }

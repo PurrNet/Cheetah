@@ -5,6 +5,8 @@ var hand: Array[int] = [3, 1, 2]
 var last: Array[int] = []
 var scores: Dictionary[int, int] = {}
 var total := 0
+var held := Box.new()
+var boxes: Array[Box] = [Box.new(), Box.new()]
 
 
 #@simulate
@@ -24,6 +26,7 @@ func _tick(_delta: float) -> void:
 	for card in last:   # changed as it goes
 		if card == 9:
 			last.append(total)
+	total += held.top_up_own() + boxes[0].top_up(boxes[0].cards)   # an object that is handed its own array
 
 
 func grow(cards: Array[int]) -> void:
@@ -36,3 +39,19 @@ func grow(cards: Array[int]) -> void:
 func drain(cards: Array[int], down_to: int) -> void:
 	while cards.size() > down_to:
 		last.pop_back()
+
+
+# ...which its function changes by its parameter, and what else it holds by its own names
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	var count := 0
+
+	func top_up(list: Array[int]) -> int:
+		list.append(7)
+		count += 1
+		return list.size()
+
+	func top_up_own() -> int:
+		var mine := cards
+		mine.append(8)
+		return top_up(cards) + cards.size()

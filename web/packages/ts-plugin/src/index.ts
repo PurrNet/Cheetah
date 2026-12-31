@@ -117,12 +117,26 @@ function toDiagnostic(
     };
 }
 
+/** The one code that has fixes: a type that the match can't hold. */
+const FIXED = String(diagnosticCode("PTS0001"));
+
+/** What brings i32 into a file that has none, where `type` names it. */
+function imported(modules: typeof ts, file: ts.SourceFile, type: string): ts.TextChange[] {
+    if (!/\bi32\b/.test(type)) return [];
+    const lists = file.statements.flatMap(s => modules.isImportDeclaration(s) && modules.isStringLiteral(s.moduleSpecifier) && s.moduleSpecifier.text === "@purrnet/cheetah"
+        && s.importClause?.namedBindings && modules.isNamedImports(s.importClause.namedBindings) ? [s.importClause.namedBindings.elements] : []);
+    const last = lists[0]?.at(-1);
+    return !last || lists.some(all => all.some(e => e.name.text === "i32")) ? [] : [{ span: { start: last.end, length: 0 }, newText: ", type i32" }];
+}
+
 function init(modules: { typescript: typeof ts }): ts.server.PluginModule {
     const tsModule = modules.typescript;
 
     return {
         create(info: ts.server.PluginCreateInfo): ts.LanguageService {
             const cache = new Map<string, CachedProject>();
+            /** Each file's problems as it was last asked for them, those that an editor can fix alone. */
+            const fixable = new Map<string, { readonly start: number; readonly fix: NonNullable<Problem["fix"]> }[]>();
 
             const proxy: ts.LanguageService = Object.create(null);
             for (const key in info.languageService) {
@@ -171,12 +185,15 @@ function init(modules: { typescript: typeof ts }): ts.server.PluginModule {
                     }
 
                     const targetFile = normalizePath(fileName);
-                    const purrDiagnostics: ts.Diagnostic[] = [];
+                    const purrDiagnostics: ts.Diagnostic[] = [], fixes: { start: number; fix: NonNullable<Problem["fix"]> }[] = [];
+                    fixable.set(targetFile, fixes);
                     for (const problem of entry.lowered.problems) {
                         // TypeScript already reports its own syntactic/semantic diagnostics.
                         if (problem.code === "PTS0010") continue;
                         if (normalizePath(problem.file) !== targetFile) continue;
-                        purrDiagnostics.push(toDiagnostic(sourceFile, problem, tsModule.DiagnosticCategory.Error));
+                        const said = toDiagnostic(sourceFile, problem, tsModule.DiagnosticCategory.Error);
+                        purrDiagnostics.push(said);
+                        if (problem.fix) fixes.push({ start: said.start!, fix: problem.fix });
                     }
 
                     if (purrDiagnostics.length === 0) return prior;
@@ -184,6 +201,18 @@ function init(modules: { typescript: typeof ts }): ts.server.PluginModule {
                 } catch {
                     return prior;
                 }
+            };
+
+            // (An editor asks for the fixes of those codes alone that are said to have one)
+            proxy.getSupportedCodeFixes = fileName => [...info.languageService.getSupportedCodeFixes(fileName), FIXED];
+            proxy.getCodeFixesAtPosition = (fileName, start, end, codes, format, preferences) => {
+                const own = codes.filter(code => String(code) !== FIXED), file = info.languageService.getProgram()?.getSourceFile(fileName);
+                const prior = own.length ? info.languageService.getCodeFixesAtPosition(fileName, start, end, own, format, preferences) : [];
+                if (own.length === codes.length || !file) return prior;
+                return [...prior, ...(fixable.get(normalizePath(fileName)) ?? [])
+                    .filter(p => p.start >= start && p.start <= end && file.text.startsWith(p.fix.from, p.start))
+                    .map(p => ({ fixName: "purrType", description: `Write ${p.fix.to}`, changes: [{ fileName, textChanges: [
+                        { span: { start: p.start, length: p.fix.from.length }, newText: p.fix.to }, ...imported(tsModule, file, p.fix.to)] }] }))];
             };
 
             return proxy;

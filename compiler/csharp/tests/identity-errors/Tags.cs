@@ -75,15 +75,15 @@ public class Tags : SimulatedIdentity
     }
 
     // A method that asks about an object it's handed, or sets its tag, is the simulation's, also through what it calls: none
-    // of plain C#'s, and none in a query's test
+    // of plain C#'s. A query's test may call one, as its loop is run where it stands
     static bool Fell(Tags one) { one.tag = "Dead"; return true; }
     static bool Falls(Tags one) => Fell(one);
     [Simulate] void Felled() => Falls(other.GetComponent<Tags>());
     void Update() => Falls(other.GetComponent<Tags>()); // expect: PCS0506
-    [Simulate] void Counted() => seen = FindAll<Tags>().Count(each => Falls(each)); // expect: PCS0550
+    [Simulate] void Counted() => seen = FindAll<Tags>().Count(each => Falls(each));
 
     static bool Ends(Tags one) { if (one.CompareTag("Dead")) return false; Destroy(one.gameObject); return true; }
     [Simulate] void Ended() => Ends(other.GetComponent<Tags>());
     void LateUpdate() => Ends(other.GetComponent<Tags>()); // expect: PCS0506
-    [Simulate] void Cleared() => seen = FindAll<Tags>().Count(each => Ends(each)); // expect: PCS0550
+    [Simulate] void Cleared() => seen = FindAll<Tags>().Count(each => Ends(each));
 }

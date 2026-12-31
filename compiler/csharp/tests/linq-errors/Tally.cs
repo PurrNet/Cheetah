@@ -4,7 +4,7 @@
 // alone, and text compared for order where it is handed what the simulation can't hand on, or a culture; GroupBy, Zip,
 // Except, Append, Join, GroupJoin, SelectMany over a query's rows, Cast, OfType and SequenceEqual where they are handed
 // what the simulation can't keep. ../linq-run and ../linq-more have what the simulation writes, run tick by tick against C# itself; ../identity-errors
-// (Chaining.cs) has where a chain's loop may stand.
+// (Chaining.cs) has more of them.
 
 using System;
 using System.Collections.Generic;
@@ -73,8 +73,8 @@ public class Tally : SimulatedIdentity
         total = scores.OrderBy(s => s % 3).MinBy(s => s); // expect: PCS0550
         // How many, worked out once before the loop
         total = scores.Take(1..3).Count(); // expect: PCS0550
-        total = scores.Take(Roll()).Count(); // expect: PCS0550
-        foreach (var s in scores.Take(Roll())) // expect: PCS0550
+        total = scores.Take(Roll()).Count();
+        foreach (var s in scores.Take(Roll()))
             total += s;
         // What Distinct keeps in a set
         total = scores.Distinct(EqualityComparer<int>.Default).Count(); // expect: PCS0550
@@ -83,12 +83,12 @@ public class Tally : SimulatedIdentity
         total = scores.Take(3).Reverse().First(); // expect: PCS0550
         total = scores.AsEnumerable().Reverse().Reverse().First(); // expect: PCS0550
         total = seen.Reverse().First(); // expect: PCS0550
-        total = scores.ToList().AsEnumerable().Reverse().First(); // expect: PCS0550
+        total = scores.ToList().AsEnumerable().Reverse().First();
         // Concat: first, of two sources the loop is written over
         total = scores.Where(s => s > 1).Concat(more).Count(); // expect: PCS0550
         total = scores.Concat(more.Where(m => m > 1)).Count(); // expect: PCS0550
         total = prices.Keys.Concat(scores).Count(); // expect: PCS0550
-        int joined = scores.Concat(Made()).Count(); // expect: PCS0550
+        int joined = scores.Concat(Made()).Count();
     }
 
     [Simulate]
@@ -105,9 +105,9 @@ public class Tally : SimulatedIdentity
         // Aggregate's lambdas, written into the loop
         total = scores.Aggregate(Add);
         total = scores.Aggregate((a, b) => { var c = a + b; return c; }); // expect: PCS0550
-        total = scores.Aggregate((a, b) => a + more.Count(m => m == b)); // expect: PCS0550
-        total = scores.Aggregate((a, b) => a + Roll()); // expect: PCS0550
-        total = scores.Aggregate(Roll(), (a, b) => a + b); // expect: PCS0550
+        total = scores.Aggregate((a, b) => a + more.Count(m => m == b));
+        total = scores.Aggregate((a, b) => a + Roll());
+        total = scores.Aggregate(Roll(), (a, b) => a + b);
         total = scores.Aggregate(0, (a, b) => a + b, Twice);
         // Averages of numbers
         double mean = scores.Average(s => (int?)s) ?? 0; // expect: PCS0550
@@ -144,9 +144,9 @@ public class Tally : SimulatedIdentity
         // A query is its calls: a clause is the step it is, whose expression is written into the loop
         foreach (var n in from s in scores from m in more orderby m select s + m) // expect: PCS0550
             total += n;
-        foreach (var s in from s in scores where more.Any(m => m == s) select s) // expect: PCS0550
+        foreach (var s in from s in scores where more.Any(m => m == s) select s)
             total += s;
-        foreach (var s in from s in scores let r = Roll() select s + r) // expect: PCS0550
+        foreach (var s in from s in scores let r = Roll() select s + r)
             total += s;
         var asked = from s in scores where s > 2 select s; // expect: PCS0102
     }
@@ -209,7 +209,62 @@ public class Tally : SimulatedIdentity
         total = pieces.OrderBy(p => p, new ByHp()).First().hp; // expect: PCS0550
         // A sort by a roll is a shuffle
         total = pieces.Where(p => p.alive).OrderBy(p => UnityEngine.Random.value).First().hp; // expect: PCS0550
-        total = scores.Select(s => new Halved { Whole = s }).Sum(h => h.half); // expect: PCS0550
+        total = scores.Select(s => new Halved { Whole = s }).Sum(h => h.half);
+        // A lambda that changes something, taken where every element goes through in turn and in no other query, as .NET
+        // leaves some of them out or runs them all first there
+        total = scores.Where(s => s > Roll()).Select(s => s + Roll()).Take(3).Sum();
+        total = scores.Select(s => s + Roll()).Last(); // expect: PCS0550
+        total = scores.Distinct().Aggregate((a, b) => a + Roll()); // expect: PCS0550
+        total = (from s in scores let r = Roll() select s + r).Last(); // expect: PCS0550
+        // ...and in none that goes through what it changes, by that list's own name or another. Another list is fine
+        total = scores.Select(s => Grown(s)).Sum(); // expect: PCS0550
+        total = seen.Where(s => Emptied(s)).Count(); // expect: PCS0550
+        if (scores.Exists(s => Grown(s) > 3)) total += 1; // expect: PCS0550
+        var near = more;
+        total = near.Sum(s => Kept(s)); // expect: PCS0550
+        total = scores.Sum(s => Kept(s));
+        total = scores.ToList().Sum(s => Grown(s));
+        scores.RemoveAll(s => Grown(s) > 3); // expect: PCS0550
+        seen.RemoveWhere(s => Emptied(s)); // expect: PCS0550
+        // ...and one that only reads it, or hands it to code that only reads it, changes nothing
+        total = scores.Sum(s => Above(scores, s)) + scores.Where(s => Above(scores, s) > 1).Count() + seen.Count(s => Held(seen, s));
+        if (scores.Exists(s => Above(scores, s) > 3 && scores.Contains(s + 1))) total += 1;
+        scores.ForEach(s => total += Above(scores, s));
+        var found = new List<int>();
+        scores.ForEach(s => found.Add(s));
+        // A comparison .NET runs as often as its sort likes
+        scores.Sort((a, b) => a - b + Roll()); // expect: PCS0550
+        System.Array.Sort(lines, (a, b) => { total += 1; return a - b; }); // expect: PCS0550
+        scores.Sort((a, b) => { int by = a % 3 - b % 3; if (by == 0) by = a - b; return by; });
+    }
+
+    public int[] lines = new int[0];
+
+    static int Above(List<int> all, int s)
+    {
+        int above = 0;
+        foreach (int one in all) if (one > s) above++;
+        return above;
+    }
+
+    static bool Held(HashSet<int> all, int s) => all.Contains(s + 1);
+
+    int Grown(int s)
+    {
+        scores.Add(s);
+        return s;
+    }
+
+    int Kept(int s)
+    {
+        more.Add(s);
+        return s;
+    }
+
+    bool Emptied(int s)
+    {
+        seen = new HashSet<int>();
+        return s > 1;
     }
 }
 

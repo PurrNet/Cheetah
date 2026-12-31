@@ -76,12 +76,13 @@ export function addConstructors(classes: Classes): void {
     for (const cls of [...classes.all].sort((a, b) => depth(a) - depth(b))) {
         if (cls.kind !== "simulated" || cls.nativeOnly) continue;
         const above = makerOf(cls.base);
-        const own = cls.fields.filter(f => ts.isPropertyDeclaration(f.node) && !(ts.getCombinedModifierFlags(f.node) & ts.ModifierFlags.Ambient));
-        for (const field of own) if (field.node.initializer && worked(field)) field.worked = true;
+        const own = [...cls.fields.map(field => ({ field, owner: cls })), ...cls.again ?? []].sort((a, b) => a.field.node.pos - b.field.node.pos)
+            .filter(({ field: { node } }) => ts.isPropertyDeclaration(node) && !(ts.getCombinedModifierFlags(node) & (ts.ModifierFlags.Ambient | ts.ModifierFlags.Abstract)));
+        for (const { field } of own) if (field.node.initializer && worked(field)) field.worked = true;
         // The first that is worked out may read the ones after it, which have nothing yet
-        const from = above ? 0 : own.findIndex(f => f.worked);
-        const starts = (from < 0 ? [] : own.slice(from)).filter(f => f.node.initializer || defines)
-            .map(field => ({ field, value: field.node.initializer && !field.worked ? constants.constant(field.node.initializer, field.type) : null }));
+        const from = above ? 0 : own.findIndex(f => f.field.worked);
+        const starts = own.filter(({ field, owner }, i) => (from >= 0 && i >= from || owner !== cls) && (field.node.initializer || defines))
+            .map(({ field, owner }) => ({ field, owner, value: field.node.initializer && !field.worked ? constants.constant(field.node.initializer, field.type) : null }));
         const written = cls.methods.find(m => m.begins);
         if (written) {
             written.begins!.starts.push(...starts);
@@ -135,5 +136,5 @@ export function setsPose(n: ts.Node): boolean {
 
 /** The fields of `cls` alone that its constructor sets, and that are nothing until it does: a constant in its component otherwise. */
 export function emptyUntilMade(cls: SimClass): SimField[] {
-    return cls.methods.find(m => m.begins)?.begins!.starts.filter(s => s.value !== null).map(s => s.field) ?? [];
+    return cls.methods.find(m => m.begins)?.begins!.starts.filter(s => s.value !== null && s.owner === cls).map(s => s.field) ?? [];
 }

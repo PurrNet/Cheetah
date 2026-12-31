@@ -506,3 +506,5 @@ namespace Godot
         }
     }
 }
+
+// plain values: 

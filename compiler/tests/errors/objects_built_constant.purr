@@ -1,0 +1,17 @@
+// expect: 'Twins' runs only as the game builds, but what it makes belongs to the match
+// expect: remove 'build'
+struct Gem { int power; }
+
+build List<Gem> Twins(int power)
+{
+    var one = Gem { power = power };
+    return [one, one];
+}
+const List<Gem> TWINS = Twins(5);
+
+component Holder { Gem gem; }
+
+system Go(mut Holder holder) { holder.gem = TWINS[0]; }
+
+scene Main { }
+// plain values:

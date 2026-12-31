@@ -27,7 +27,7 @@ system AScribe_Step(AScribe self)
         return;
     }
     AScribe_Work();
-    foreach (var One in self.Said)
+    foreach (purr_ref var One in self.Said)
     {
         Debug.Log($"{One}");
     }
@@ -261,7 +261,7 @@ void AScribe_Names(string Side) given (mut AScribe self)
     bool Has = self.Held.Has(purrAt2);
     AScribe_Say($"{self.Held.count} {self.Held["scribekey"]} {(Has ? self.Held[purrAt2] : 0)} {(self.Held.Has(Seven.ToLower()) ? 1 : 0)}");
     mut Set<string> Seen = default;
-    foreach (var One in self.Marks)
+    foreach (purr_ref var One in self.Marks)
     {
         Seen.Add(One.ToLower());
     }
@@ -275,7 +275,7 @@ void AScribe_Names(string Side) given (mut AScribe self)
     AScribe_Say($"{Seen.count} {(Seen.Has("scribegreen") ? 1 : 0)} {There}");
 }
 
-void AScribe_Say(string What) given (mut AScribe self)
+void AScribe_Say(purr_ref string What) given (mut AScribe self)
 {
     self.Said.Add(What);
 }

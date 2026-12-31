@@ -1,0 +1,86 @@
+objects_threads: 9 systems each tick, 9 stages deep; none can run at the same time.
+A system starts once everything it runs after is done.
+
+stage 1  OwnOnly  (per entity)
+         reads Unit
+         alongside nothing
+
+stage 2  Makes  (per entity)
+         writes Unit
+         on one thread: it makes objects of Kit (objects_threads.purr:22)
+         after OwnOnly: both change the text, lists or grids of List<int>; both write Stats and List<int>; it reads Unit.kit and Kit, which this writes
+         alongside nothing
+
+stage 3  Swaps  (per entity)
+         writes Unit
+         on one thread: it changes which places have an object of Kit (objects_threads.purr:24)
+         after OwnOnly: both change the text, lists or grids of List<int>; both write Stats and List<int>; it reads Kit, which this writes (and through Makes)
+         after Makes: both change the text, lists or grids of List<int>; both write Stats, List<int> and Kit; it writes Unit.kit, which this reads
+         alongside nothing
+
+stage 4  FromSingleton  (per entity)
+         reads Unit
+         writes Match
+         on one thread: it changes the singleton Match (objects_threads.purr:26)
+         after OwnOnly: both write Stats (and through Makes)
+         after Makes: both write Stats (and through Swaps)
+         after Swaps: both write Stats
+         alongside nothing
+
+stage 5  OfAnother  (per entity)
+         writes Unit
+         reads any entity's Unit, through World
+         on one thread: it changes Unit and reads other entities' through its World or a query (objects_threads.purr:30)
+         after OwnOnly: both write Stats (and through Makes)
+         after Makes: both write Stats; it writes Unit.kit and Kit, which this reads (and through Swaps)
+         after Swaps: both write Stats; it writes Unit.spare and Kit, which this reads (and through FromSingleton)
+         after FromSingleton: both write Stats
+         alongside nothing
+
+stage 6  NamedFromSingleton  (per entity)
+         reads Unit, Match
+         on one thread: it changes objects, and gets one that isn't its entity's own (objects_threads.purr:35)
+         after OwnOnly: both write Stats (and through Makes)
+         after Makes: both write Stats (and through Swaps)
+         after Swaps: both write Stats (and through FromSingleton)
+         after FromSingleton: both write Stats (and through OfAnother)
+         after OfAnother: both write Stats
+         alongside nothing
+
+stage 7  Adds  (per entity)
+         reads Unit, Match
+         after OwnOnly: both write Stats (and through Makes)
+         after Makes: both write Stats (and through Swaps)
+         after Swaps: both write Stats (and through FromSingleton)
+         after FromSingleton: both write Stats (and through OfAnother)
+         after OfAnother: both write Stats (and through NamedFromSingleton)
+         after NamedFromSingleton: both write Stats
+         alongside nothing
+
+stage 8  NamedOfAnother  (per entity)
+         reads Unit
+         reads any entity's Unit, through World
+         on one thread: it changes objects, and reaches through its World Unit (objects_threads.purr:47)
+         after OwnOnly: both write Stats (and through Makes)
+         after Makes: both write Stats; it writes Unit.kit and Kit, which this reads (and through Swaps)
+         after Swaps: both write Stats; it writes Unit.spare and Kit, which this reads (and through FromSingleton)
+         after FromSingleton: both write Stats (and through OfAnother)
+         after OfAnother: both write Stats (and through NamedFromSingleton)
+         after NamedFromSingleton: both write Stats (and through Adds)
+         after Adds: both write Stats
+         alongside nothing
+
+stage 9  OnlyReads  (per entity)
+         writes Unit
+         after OwnOnly: it reads Unit.id, which this writes; it writes Stats, which this reads (and through Makes)
+         after Makes: it writes Unit.kit, Stats and Kit, which this reads (and through Swaps)
+         after Swaps: it writes Stats and Kit, which this reads (and through FromSingleton)
+         after FromSingleton: it reads Unit.id, which this writes; it writes Stats, which this reads (and through OfAnother)
+         after OfAnother: it reads Unit.id, which this writes; it writes Stats, which this reads (and through NamedFromSingleton)
+         after NamedFromSingleton: it reads Unit.id, which this writes; it writes Stats, which this reads (and through Adds)
+         after Adds: it reads Unit.id, which this writes; it writes Stats, which this reads (and through NamedOfAnother)
+         after NamedOfAnother: it reads Unit.id, which this writes; it writes Stats, which this reads
+         alongside nothing
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

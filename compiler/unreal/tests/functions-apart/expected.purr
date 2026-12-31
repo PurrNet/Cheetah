@@ -62,7 +62,7 @@ int purrFn_Kept__2(int Value)
     return Value + 100;
 }
 
-int purrFn_Swung(FSwing__2 Swing)
+int purrFn_Swung(purr_ref FSwing__2 Swing)
 {
     return Swing.Times;
 }

@@ -373,6 +373,8 @@ namespace PurrNet.Cheetah.CSharp
 
         void ListDeclared(Subscribers h)
         {
+            PlainValue(h.Struct ?? HeardStruct);
+            PlainValue("List<" + (h.Struct ?? HeardStruct) + ">"); // (An event with one more subscriber is another one)
             if (h.Struct != null)
                 HeardStructDeclared(h);
             else

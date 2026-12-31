@@ -18,10 +18,10 @@ component ACrate
 // World Settings > World > Kill Z, which each level says as it opens
 singleton UnrealWorldBounds { float killZ = -1048575; }
 
-bool UnrealFell(World world, Entity e, Transform at, UnrealWorldBounds bounds)
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
 {
-    if (!(at.position.z < bounds.killZ)) return false;
-    return world.TryGet<Box3D.Body>(e, out var body) && body.type == Box3D.BodyType.Dynamic && !body.asleep;
+    if (body.type != Box3D.BodyType.Dynamic || body.asleep) return false;
+    return at.position.z < bounds.killZ;
 }
 
 int ACrate_Half() given (ACrate self)
@@ -34,7 +34,7 @@ void ACrate_Hurt(int By) given (mut ACrate self)
     self.Hp -= By;
 }
 
-void ACrate_Put(float3 At, float Damping) given (mut Transform purrPlace, mut Box3D.Body purrBody)
+void ACrate_Put(purr_ref float3 At, float Damping) given (mut Transform purrPlace, mut Box3D.Body purrBody)
 {
     purrPlace.position = At;
     purrBody.linearDamping = Damping;
@@ -128,8 +128,8 @@ component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identit
 float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
 
 [After(Box3D.PhysicsStages.Step)]
-system UnrealKillZ(Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
 {
-    if (UnrealFell(world, this, at, bounds)) this.Destroy();
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
 }
 

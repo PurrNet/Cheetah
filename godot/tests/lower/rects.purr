@@ -154,3 +154,5 @@ namespace Godot
         return -1;
     }
 }
+
+// plain values: 

@@ -252,21 +252,25 @@ system Words_Tick(mut Words words)
     words.joined = Words_Hash(TextJoin(", ", words.names));
     words.joinedOf = Words_Hash(TextJoinOf("-", words.scores));
     words.joinedMixed = Words_Hash(TextJoin("/", [$"{words.ticks}", "a", $"{Suit.Hearts}", "c"]));
-    mut List<int> list = [];
-    foreach (var s in words.scores)
-    {
-        if (!(s > 1)) continue;
-        list.Add(s * 2);
-    }
-    words.joinedChain = Words_Hash(TextJoinOf(";", list));
+    words.joinedChain = Words_Hash(TextJoinOf(";", purr_value {
+        mut List<int> list = [];
+        foreach (var s in words.scores)
+        {
+            if (!(s > 1)) continue;
+            list.Add(s * 2);
+        }
+        return list;
+    }));
     words.joinedKept = Words_Hash(TextJoin(" ", QueueItems(words.line))) + Words_Hash(TextJoinOf("+", SetItems(words.seen))) + Words_Hash(TextJoinOf("|", words.costs));
     words.joinedNone = Words_Hash(TextJoin(",", []));
-    mut List<string> list2 = [];
-    foreach (var n in words.names)
-    {
-        list2.Add(n.ToUpper());
-    }
-    words.joinedLetters = Words_Hash(TextJoin(".", list2));
+    words.joinedLetters = Words_Hash(TextJoin(".", purr_value {
+        mut List<string> list2 = [];
+        foreach (var n in words.names)
+        {
+            list2.Add(n.ToUpper());
+        }
+        return list2;
+    }));
     words.concat = Words_Hash(TextJoin("", ["a", $"{words.ticks}", "b"])) + Words_Hash(TextJoin("", words.names));
     words.padded = Words_Hash($"{words.ticks}".PadLeft(5, '0'));
     words.paddedWide = Words_Hash(("n" + words.ticks).PadRight(4) + "|" + "wider".PadLeft(3));

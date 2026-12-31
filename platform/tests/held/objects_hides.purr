@@ -1,0 +1,19 @@
+// ...and in a build that hides some of the match from players (with objects_after.purr), where each object has to say
+// which one it is to every machine: the build before had nothing that did.
+
+settings { maxPlayers = 3; }
+
+singleton Hides
+{
+    VisibilityGroup first;
+    int seen;
+}
+
+// (The match had started before there was anything to hide)
+system Hide(Shop shop, mut Hides hides, without Visibility)
+{
+    if (hides.seen == 0) hides.first = Visibility.CreateGroup(Audience.Only(PlayerID(0)));
+    hides.seen += 1;
+    if (shop.number % 3 == 0) this.Add(Visibility { });
+    else this.Add(Visibility { group = hides.first });
+}

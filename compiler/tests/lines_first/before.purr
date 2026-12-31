@@ -1,0 +1,57 @@
+component Unit { int hp; int team; float reach; }
+component Squad { int alive; int total; float reaches; bool any; List<int> scores; }
+
+int Twice(int n) { return n * 2; }
+
+int Above(int least, query (Unit unit) units)
+{
+    mut int above = 0;
+    foreach (var u in units) { if (u.unit.hp > least) above += 1; }
+    return above;
+}
+
+system Rows(mut Squad squad, query (Unit unit) units)
+{
+    mut int alive = 0;
+    foreach (var u in units) { if (u.unit.hp > 0) alive += 1; }
+    squad.alive = alive;
+    mut float reaches = 0;
+    foreach (var u in units) { reaches += u.unit.reach; }
+    squad.reaches += reaches;
+    squad.total = Above(squad.alive, units) + 1;
+}
+
+system Lines(mut Squad squad)
+{
+    mut int sum = 0;
+    foreach (var s in squad.scores) { sum += s; }
+    mut int most = 0;
+    foreach (var s in squad.scores) { if (s > most) most = s; }
+    squad.total = squad.alive * 3 + Twice(squad.alive) + sum * most;
+    mut bool any = false;
+    foreach (var s in squad.scores) { if (s > 7) { any = true; break; } }
+    if (any && squad.alive > 0) squad.any = true;
+    else {
+        mut int small = 0;
+        foreach (var s in squad.scores) { if (s < 3) small += 1; }
+        if (squad.alive > small) squad.any = false;
+    }
+    if (squad.alive == 2) {
+        mut int odd = 0;
+        foreach (var s in squad.scores) { if (s % 2 == 1) odd += 1; }
+        squad.scores[squad.alive % 8] = Math.Max(squad.total, odd);
+    }
+    mut int even = 0;
+    foreach (var s in squad.scores) { if (s % 2 == 0) even += 1; }
+    for (mut int i = even; i < 8; i++) squad.total += i;
+    mut int near = 0;
+    foreach (var s in squad.scores) {
+        mut int same = 0;
+        foreach (var t in squad.scores) { if (t == s) same += 1; }
+        if (same > 1) near += 1;
+    }
+    squad.total -= near;
+}
+
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Squad { scores = [3, 9, 4, 3] }); Spawn(Unit { hp = 2, reach = 1.5 }); }

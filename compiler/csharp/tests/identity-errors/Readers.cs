@@ -14,8 +14,8 @@ public partial class Readers : SimulatedIdentity
 
     [Simulate] void Sorted() => scores.Sort((a, b) => Input.GetKey(KeyCode.R) ? b.CompareTo(a) : a.CompareTo(b));
     [Simulate] void Each() => scores.ForEach(s => { if (Input.GetKey(KeyCode.E)) n += s; });
-    [Simulate] void Chained() => n = scores.Where(s => Input.GetKey(KeyCode.W) && s > 2).Count(); // expect: PCS0550
-    [Simulate] void Found() => n = scores.Find(s => Input.GetKey(KeyCode.F) && s > 1); // expect: PCS0550
+    [Simulate] void Chained() => n = scores.Where(s => Input.GetKey(KeyCode.W) && s > 2).Count();
+    [Simulate] void Found() => n = scores.Find(s => Input.GetKey(KeyCode.F) && s > 1);
 
     [Simulate]
     void Local()

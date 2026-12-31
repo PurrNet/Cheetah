@@ -15,10 +15,10 @@ component ABall
 // World Settings > World > Kill Z, which each level says as it opens
 singleton UnrealWorldBounds { float killZ = -1048575; }
 
-bool UnrealFell(World world, Entity e, Transform at, UnrealWorldBounds bounds)
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
 {
-    if (!(at.position.z < bounds.killZ)) return false;
-    return world.TryGet<Box3D.Body>(e, out var body) && body.type == Box3D.BodyType.Dynamic && !body.asleep;
+    if (body.type != Box3D.BodyType.Dynamic || body.asleep) return false;
+    return at.position.z < bounds.killZ;
 }
 
 void ABall_Stop() given (mut Box3D.Body purrBody)
@@ -164,8 +164,8 @@ quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw an
     return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
 }
 [After(Box3D.PhysicsStages.Step)]
-system UnrealKillZ(Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
 {
-    if (UnrealFell(world, this, at, bounds)) this.Destroy();
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
 }
 

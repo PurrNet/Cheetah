@@ -102,7 +102,7 @@ static const void *whose(const decl *m)
 // ---------------------------------------------------------------------------
 // The values
 
-static bool can_hold(const type t, const int depth)
+static bool can_hold_in(const type t, type_walk *been)
 {
     if (t.kind == TY_ENTITY || t.kind == TY_LOCAL_ENTITY) return true;
     switch (t.kind) {
@@ -111,9 +111,15 @@ static bool can_hold(const type t, const int depth)
     default:
         return false;
     }
-    if (depth > 8) return true;
-    for (int i = 0; t.decl && i < t.decl->fields.count; i++) if (can_hold(t.decl->fields.items[i].type, depth + 1)) return true;
+    if (!t.decl || !type_walk_new(been, t.decl)) return false;
+    for (int i = 0; t.decl && i < t.decl->fields.count; i++) if (can_hold_in(t.decl->fields.items[i].type, been)) return true;
     return false;
+}
+
+static bool can_hold(const type t)
+{
+    type_walk been = {0};
+    return can_hold_in(t, &been);
 }
 
 static bool is_component(const expr *e)
@@ -186,7 +192,7 @@ static bool any_made(const flow *f, const expr *const *items, const int count)
 
 static bool made(const flow *f, const expr *e)
 {
-    if (!e || !can_hold(e->type, 0)) return false;
+    if (!e || !can_hold(e->type)) return false;
     switch (e->kind) {
     case E_THIS:
         return held(f, whose(f->code));
@@ -323,7 +329,7 @@ static void flow_expr(const expr *e, void *with)
     }
     const bool given = any_made(f, (const expr *const *)e->args.items, e->args.count);
     if (given && e->call == CALL_WORLD && !e->world_previous && e->args.count > 1 && e->args.items[1]->is_out) put(f, e->args.items[1]); // world.TryGet<Hand>(made, out var hand)
-    if (given && e->object && can_hold(e->object->type, 0)) put(f, e->object); // list.Add(made)
+    if (given && e->object && can_hold(e->object->type)) put(f, e->object); // list.Add(made)
     if (!made(f, e->object)) return;
     for (int i = 0; i < e->args.count; i++) if (e->args.items[i]->is_out) put(f, e->args.items[i]); // map.TryGet(key, out var made)
     for (int i = 0; i < e->lambda_params.count; i++) hold(f, &e->lambda_params.items[i]);

@@ -369,7 +369,7 @@ static bool changes_own_only(const program *prog, const code_calls *calls, decl 
     for (int k = 0; own && k < all.count; k++) {
         const decl *code = all.items[k];
         own = (!k || (code->kind == DECL_FUNCTION && !code->is_async)) && !code->changes.count && !code->makes.count && !code->sent_events.count
-            && !code->changes_visibility && !code->loads_scenes;
+            && !code->changes_visibility && !code->loads_scenes && !mask_any(code->shared_writes); // (An object can be another's too)
         for (int i = 0; own && i < code->params.count; i++) own = code->params.items[i].type.kind != TY_SINGLETON || code->params.items[i].mode != PARAM_MUT;
         if (own) code_leads(prog, calls, code, &all);
     }

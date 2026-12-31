@@ -1,0 +1,71 @@
+// The match's objects that this machine's own maps have as keys, taken over by a new build of the game:
+// objects_carried_local_test.c
+shared struct Box { int v; }
+shared struct Mid { int v; }
+shared struct Tag { int v; }
+
+struct Note
+{
+    int worth;
+    int more;
+}
+
+singleton State
+{
+    int tick;
+    Box? box;
+    Mid? mid;
+    Tag? tag;
+    Tag? going; // Gone by the fifth tick
+}
+
+local singleton Ui
+{
+    Tag? gone;
+    Map<Box, Note> boxes;
+    Map<Tag, Note> tags;
+}
+
+local singleton Seen
+{
+    int box;
+    int tag;
+    int gone;
+    int count;
+}
+
+scene Main { }
+
+event(EarlySpawned) Begin(with Main, mut State state)
+{
+    state.box = Box { v = 1 };
+    state.mid = Mid { v = 2 };
+    state.tag = Tag { v = 3 };
+    state.going = Tag { v = 4 };
+}
+
+system Go(mut State state)
+{
+    state.tick += 1;
+    if (state.tick == 5) state.going = null;
+}
+
+view Keep(State state, mut Ui ui)
+{
+    if (ui.gone != null || state.going == null) return;
+    ui.gone = state.going;
+    ui.boxes[state.box!] = Note { worth = 100 };
+    ui.tags[state.tag!] = Note { worth = 200 };
+    ui.tags[state.going!] = Note { worth = 300 };
+}
+
+[After(Keep)] view Look(State state, Ui ui, mut Seen seen)
+{
+    seen.count = ui.boxes.count + ui.tags.count;
+    seen.box = 0;
+    seen.tag = 0;
+    seen.gone = 0;
+    if (ui.boxes.TryGet(state.box!, out var a)) seen.box = a.worth;
+    if (ui.tags.TryGet(state.tag!, out var b)) seen.tag = b.worth;
+    if (ui.gone is Tag gone && ui.tags.TryGet(gone, out var c)) seen.gone = c.worth;
+}

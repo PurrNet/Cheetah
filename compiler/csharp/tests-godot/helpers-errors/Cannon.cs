@@ -82,10 +82,10 @@ public partial class Cannon : SimulatedIdentity
     void Refill() => Ammo = 5;
     void Jump() => Position += Vector3.Up;
 
-    // What's done to another node's entity changes the match too, also further down: none of it in a query's test
+    // What's done to another node's entity changes the match too, also further down. A query's test may, as its loop is run where it stands
     static bool Struck(Cannon cannon) { cannon.Entity.Send(new Hit()); return true; }
     static bool Strikes(Cannon cannon) => Struck(cannon);
-    [Simulate] void Counts() => Ammo = All.Count(each => Strikes(each)); // expect: PCS0550
+    [Simulate] void Counts() => Ammo = All.Count(each => Strikes(each));
 
     [On<Events.Spawned>]
     void Begin(Events.Spawned e)

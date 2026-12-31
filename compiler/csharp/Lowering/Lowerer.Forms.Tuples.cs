@@ -37,6 +37,7 @@ namespace PurrNet.Cheetah.CSharp
             helpers[name] = "// C#'s tuple of " + count + " values: its values in order, Item1 on\nstruct " + name + "<" + string.Join(", ", parameters) + ">\n{\n"
                 + string.Concat(parameters.Select((p, i) => "    " + p + " Item" + (i + 1) + ";\n")) + "}\n";
             tupleNames[count] = name;
+            PlainValue(name);
             return name;
         }
 

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "purr/page.h"
+#include "purr/store.h"
 #include "purr/text.h"
 #include "purr/time.h"
 
@@ -508,6 +509,7 @@ typedef struct parallel_work {
     uint64_t next;
     purr_heaps *match;
     purr_heaps *local;
+    purr_store *stores;
     const worker_item *owner;
 } parallel_work;
 
@@ -518,6 +520,8 @@ static void parallel_take(void *context)
     const uint64_t mark = purr_scratch_mark();
     purr_heaps *match = purr_world_heaps[PURR_IN_MATCH], *local = purr_world_heaps[PURR_IN_LOCAL];
     purr_text_use(p->match, p->local);
+    purr_store *const stores = purr_active_stores;
+    purr_stores_use(p->stores);
     const worker_item *previous = current_worker;
     current_worker = p->owner;
     for (;;) {
@@ -527,6 +531,7 @@ static void parallel_take(void *context)
         p->work(p->context, (uint32_t)i);
     }
     current_worker = previous;
+    purr_stores_use(stores);
     purr_text_use(match, local);
     if (!mark) purr_scratch_free();
     else purr_scratch_reset(mark);
@@ -540,7 +545,7 @@ bool purr_worker_parallel(const uint32_t count, void (*work)(void *, uint32_t), 
         for (uint32_t i = 0; i < count && !purr_worker_cancelled(); i++) work(context, i);
         return true;
     }
-    parallel_work p = {work, context, count, 0, purr_world_heaps[PURR_IN_MATCH], purr_world_heaps[PURR_IN_LOCAL], current_worker};
+    parallel_work p = {work, context, count, 0, purr_world_heaps[PURR_IN_MATCH], purr_world_heaps[PURR_IN_LOCAL], purr_active_stores, current_worker};
     purr_background tasks[31] = {{0}};
     uint32_t others = jobs->threads - 1u;
     if (others > 31u) others = 31u;

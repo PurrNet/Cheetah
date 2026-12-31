@@ -365,7 +365,7 @@ static bool same_decl(rt *r, const decl *a, const decl *b)
     SAME(same_str(a->override_name, b->override_name), a->at, "what an override replaces");
     SAME(a->is_local == b->is_local && a->is_dev == b->is_dev && a->is_async == b->is_async && a->is_worker == b->is_worker
              && a->is_build == b->is_build && a->is_cached == b->is_cached && a->is_virtual == b->is_virtual
-             && a->is_override == b->is_override && a->is_tweak == b->is_tweak && a->is_flags == b->is_flags
+             && a->is_override == b->is_override && a->is_tweak == b->is_tweak && a->is_flags == b->is_flags && a->is_shared == b->is_shared
              && a->is_extern == b->is_extern
              && a->extern_system == b->extern_system && a->is_mut_method == b->is_mut_method,
          a->at, "a word before the declaration");
@@ -512,7 +512,7 @@ static int roundtrip(const char *path, const bool verbose)
         if (!verbose) diag_set_sink(quiet, NULL);
         const program *p = parse_text(path, t, n);
         diag_reset();
-        if (!p) {
+        if (!p || p->from_front_end) {
             diag_set_sink(NULL, NULL);
             return 2;
         }

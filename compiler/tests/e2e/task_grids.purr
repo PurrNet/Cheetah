@@ -220,3 +220,8 @@ system Scribble(mut Junk junk)
     for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) j[x, y] = 99;
     junk.seen += j[63, 63] > 0 ? 1 : 0;
 }
+
+#if HIDES
+// In a game that hides things from players, a task's grids are among what they are told, and no component has one
+Audience Everyone() { return Audience.All; }
+#endif

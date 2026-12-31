@@ -1,7 +1,8 @@
 // The numbers a build gives its assets, what is in them and its scenes, in a match that goes on in a build that numbers them
 // otherwise (purr/layout.h, purr_layout_numbering). One game built twice, as two programs: numbered_before keeps a match
 // and its layout in a file (and in a recording), and numbered_after goes on with it, where each number has to be the one that build gives the
-// same thing (numbered.purr says so of each).
+// same thing (numbered.purr says so of each). NUMBERED_OBJECTS: a build that keeps every class's value as an object in the
+// match's store, going on with a match of one that does or of one that doesn't
 
 #include <stddef.h>
 #include <stdio.h>
@@ -18,7 +19,9 @@
 
 extern const purr_layout purr_game_layout;
 
+#ifndef KEPT
 #define KEPT "numbered.kept"
+#endif
 
 static purr_world world;
 static purr_local local;
@@ -38,7 +41,8 @@ static bool all_right(const purr_world *at)
     said[0] = 0;
     purr_views_begin(&views, &devices);
     purr_frame(at, at, 1.0f, at, at, 1.0f, &local, &views);
-    const bool right = strstr(said, "ball seam: ") && strstr(said, "scenes: ") && !strstr(said, "WRONG");
+    const bool right = strstr(said, "ball seam: ") && strstr(said, "worn ball seam: ") && strstr(said, "look: ") && strstr(said, "scenes: ")
+                    && !strstr(said, "WRONG");
     if (!right) printf("%s", said);
     return right;
 }
@@ -101,6 +105,16 @@ static bool goes_on(const purr_layout *from, const uint8_t *bytes, const uint32_
     if (!ok) printf("refused: %s\n", m->failed);
     free(to);
     return ok;
+}
+
+// Whether `said` is `before` and the names of the two things that are gone, in either order (a build goes through its objects first)
+static bool both_gone(const char *said, const char *before)
+{
+    const size_t n = strlen(before);
+    const bool right = strncmp(said, before, n) == 0 && (strcmp(said + n, "Crate.prefab, Skin of Ball.prefab") == 0
+                                                         || strcmp(said + n, "Skin of Ball.prefab, Crate.prefab") == 0);
+    if (!right) printf("gone: %s\n", said);
+    return right;
 }
 
 // What the schema says of how a build numbers its things: 0 where it says nothing
@@ -173,11 +187,11 @@ PURR_TEST(numbered_goes_on_in_a_build_that_numbers_otherwise)
     PURR_REQUIRE(goes_on(from, bytes, size, &m));
     PURR_CHECK(all_right(&world));
     // What was shown and is no more, by the name it had, each once
-    PURR_CHECK(strcmp(m.gone_named, "Crate.prefab, Skin of Ball.prefab") == 0 || (printf("gone: %s\n", m.gone_named), false));
+    PURR_CHECK(both_gone(m.gone_named, ""));
     purr_checkpoint_loaded loaded = {.carried = m};
     char lost[600];
     purr_checkpoint_lost(&loaded, lost, sizeof lost);
-    PURR_CHECK(strcmp(lost, "gone from this build, so not shown: Crate.prefab, Skin of Ball.prefab") == 0);
+    PURR_CHECK(both_gone(lost, "gone from this build, so not shown: "));
     // The scenes loaded beside are the same two, whatever the builds name them, and the match goes on
     PURR_CHECK(m.entities_dropped == 0);
     for (int i = 0; i < 3; i++) purr_world_tick(&world);
@@ -205,7 +219,7 @@ PURR_TEST(numbered_replays_in_a_build_that_numbers_otherwise)
     purr_local_init(&local);
     const purr_world *first = purr_timeline_world(replay, purr_timeline_first(replay));
     PURR_CHECK(first != NULL && all_right(first));
-    PURR_CHECK(about.other_layout && strcmp(about.gone_named, "Crate.prefab, Skin of Ball.prefab") == 0);
+    PURR_CHECK(about.other_layout && both_gone(about.gone_named, ""));
     purr_timeline_destroy(replay);
     purr_local_free(&local);
 }
@@ -268,7 +282,9 @@ PURR_TEST(numbered_reads_a_save_that_says_nothing_of_its_numbers)
     PURR_REQUIRE(goes_on(&old, bytes, size, &m));
     PURR_CHECK(!m.gone_named[0] && m.entities_dropped == 0);
     PURR_CHECK(world.Kept.asked == 1 && world.Kept.count == 2);
+#ifndef NUMBERED_OBJECTS
     PURR_CHECK(world.Kept.pair.at[0] == 2 && world.Kept.pair.at[1] == 1);
+#endif
     purr_world_free(&world);
     for (uint32_t i = 0; i < purr_layout_types_all(from); i++) free((void *)types[i].fields);
     free(types);

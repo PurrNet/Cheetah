@@ -63,7 +63,7 @@ input FAimInput
     }
 }
 
-float FAimInput_Sideways(FAimInput self)
+float FAimInput_Sideways(purr_ref FAimInput self)
 {
     return self.Move.x + self.Lean.Left;
 }

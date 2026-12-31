@@ -4,7 +4,7 @@
 # of one of its files). `// expect: <text>` lines right after the first are
 # checked too, somewhere in what purrc says: the error's note, say. A
 # `// define: <S>` line among them builds with `--define <S>` (S or S=value),
-# and a `// build: dev` line builds a dev build (`--dev`).
+# a `// build: dev` line builds a dev build (`--dev`), and `// build: embed` one for an engine (`--embed`).
 # The folders in a folder are packages the program builds with, each named as
 # its package is: errors/<name>/Mod/*.purr are package Mod's files.
 # Files are read as one string: file(STRINGS) would split the line on ';'. The
@@ -59,6 +59,8 @@ while(lines MATCHES "^// (expect|define|build): ([^\n]*)\n(.*)$")
         list(APPEND define_args --define "${CMAKE_MATCH_2}")
     elseif(CMAKE_MATCH_1 STREQUAL "build" AND CMAKE_MATCH_2 STREQUAL "dev") # `// build: dev`: a dev build (--dev)
         list(APPEND define_args --dev)
+    elseif(CMAKE_MATCH_1 STREQUAL "build" AND CMAKE_MATCH_2 STREQUAL "embed")
+        list(APPEND define_args --embed)
     endif()
 endwhile()
 file(MAKE_DIRECTORY "${OUT}")

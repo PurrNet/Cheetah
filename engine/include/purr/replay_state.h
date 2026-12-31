@@ -18,6 +18,7 @@
 
 #define PURR_REPLAY_ITEMS 64        // A list's elements that are said, before "936 more"
 #define PURR_REPLAY_VALUE 8192u     // The bytes a tagged value has at most: one past them says so instead
+#define PURR_REPLAY_DEEP 32u        // ...and the objects in objects: one past them isn't said
 #define PURR_REPLAY_STATE_MOST (256u << 20)
 
 typedef enum purr_replay_state_kind {
@@ -40,6 +41,8 @@ typedef struct purr_replay_writer {
     uint32_t size, capacity;
     uint32_t entry;      // Where the entry being written begins
     uint32_t value;      // ...and its tagged value
+    uint64_t in[PURR_REPLAY_DEEP]; // The objects the value being written is in, of the match's stores
+    uint32_t deep;
     bool full;           // The value is past PURR_REPLAY_VALUE: nothing more of it is written
     bool failed;         // No room: nothing of the tick counts
 } purr_replay_writer;
@@ -101,6 +104,19 @@ static inline void purr_replay_tag(purr_replay_writer *o, const uint8_t tag, con
     purr_replay_put(o, &tag, 1u);
     purr_replay_put(o, bytes, size);
 }
+
+// Before an object of the match's stores is said, and after: false, with nothing to be written of it, where the value is in
+// it already, as a ring's is
+static inline bool purr_replay_into(purr_replay_writer *o, const uint32_t store, const uint32_t id)
+{
+    const uint64_t object = (uint64_t)store << 32 | id;
+    bool in = o->deep >= PURR_REPLAY_DEEP;
+    for (uint32_t i = 0; id && i < o->deep; i++) in |= o->in[i] == object;
+    if (in) purr_replay_tag(o, 12u, NULL, 0u);
+    else o->in[o->deep++] = object;
+    return !in;
+}
+static inline void purr_replay_out(purr_replay_writer *o) { o->deep--; }
 
 static inline uint32_t purr_replay_varint(uint8_t out[10], uint64_t n)
 {

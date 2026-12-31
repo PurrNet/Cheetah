@@ -44,7 +44,7 @@ input Controls
 {
     float2 move;
 
-    Sample(Devices devices)
+    Sample(purr_ref Devices devices)
     {
         var keys = devices.keyboard;
         if (keys.d.pressed) move.x += 1;

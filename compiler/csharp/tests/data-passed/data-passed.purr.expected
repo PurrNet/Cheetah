@@ -46,34 +46,12 @@ system Squads_Tick(mut Squads squads)
 {
     squads.ticks++;
     if (squads.units.count < 6) squads.units.Add(Unit { id = squads.ticks });
-    {
-        mut var taken = squads.units[0];
-        Squads_Hit(taken, 3);
-        squads.units[0] = taken;
-    }
-    {
-        mut var taken = squads.units[squads.ticks % squads.units.count];
-        Squads_Hit(taken, squads.ticks % 4);
-        squads.units[squads.ticks % squads.units.count] = taken;
-    }
-    {
-        mut var taken = squads.guards[squads.ticks % 2];
-        Squads_Hit(taken, 2);
-        squads.guards[squads.ticks % 2] = taken;
-    }
+    Squads_Hit(squads.units[0], 3);
+    Squads_Hit(squads.units[squads.ticks % squads.units.count], squads.ticks % 4);
+    Squads_Hit(squads.guards[squads.ticks % 2], 2);
     Squads_Hit(squads.boss, 5);
-    for (int unitAt = 0; unitAt < squads.units.count; unitAt++)
-    {
-        mut var unit = squads.units[unitAt];
-        Squads_Hurt(unit, unit.id % 3);
-        squads.units[unitAt] = unit;
-    }
-    for (int i = 0; i < squads.guards.count; i++)
-    {
-        mut var taken = squads.guards[i];
-        Squads_Pass(taken);
-        squads.guards[i] = taken;
-    }
+    for (int unitAt = 0; unitAt < squads.units.count; unitAt++) Squads_Hurt(squads.units[unitAt], squads.units[unitAt].id % 3);
+    for (int i = 0; i < squads.guards.count; i++) Squads_Pass(squads.guards[i]);
     mut int weakAt = -1;
     for (int uAt = 0; uAt < squads.units.count; uAt++)
     {
@@ -81,17 +59,8 @@ system Squads_Tick(mut Squads squads)
         weakAt = uAt;
         break;
     }
-    if (weakAt >= 0)
-    {
-        mut var weak = squads.units[weakAt];
-        Squads_Hit(weak, 1);
-        squads.units[weakAt] = weak;
-    }
-    {
-        mut var taken = squads.units[squads.units.count - 1];
-        Squads_Pass(taken);
-        squads.units[squads.units.count - 1] = taken;
-    }
+    if (weakAt >= 0) Squads_Hit(squads.units[weakAt], 1);
+    Squads_Pass(squads.units[squads.units.count - 1]);
     squads.seen = (squads.seen * 5 + squads.units[0].hits.count + squads.units[0].hits[0]) % 10007;
     squads.sum = squads.boss.hp + squads.boss.rage;
     foreach (var unit in squads.units) squads.sum = (squads.sum * 7 + unit.hp * 3 + unit.rage + unit.hits.count) % 100003;

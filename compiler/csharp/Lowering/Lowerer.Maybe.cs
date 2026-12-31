@@ -814,7 +814,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether working `e` out changes nothing and rolls nothing, so that it is the same worked out or not.
-        bool Calm(ExpressionSyntax e)
+        bool Calm(SyntaxNode e)
         {
             // (what the line before a `??=` has worked out is a local's name here)
             foreach (var node in e.DescendantNodesAndSelf(at => foundOnce.Count == 0 || !(at is ExpressionSyntax one && foundOnce.Contains(one))))

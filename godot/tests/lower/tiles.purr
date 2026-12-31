@@ -79,8 +79,8 @@ system Digger__step(mut Digger digger, mut Box2D.Body body, mut Godot.Character2
 [Each]
 event(PlayerJoined e) Digger__opened(Digger digger, mut World world)
 {
-    mut Entity node__59_8 = digger.floors[Godot.At(Digger_next(), digger.floors.count)];
-    world.Edit<Godot.TileMapLayer>(node__59_8, edited) { edited.enabled = Digger_next() > 0; }
+    mut Entity into__59_8 = digger.floors[Godot.At(Digger_next(), digger.floors.count)];
+    world.Edit<Godot.TileMapLayer>(into__59_8, edited) { edited.enabled = Digger_next() > 0; }
 }
 
 int Digger_next() given (mut Digger digger)
@@ -154,3 +154,5 @@ namespace Godot
         return index < 0 ? index + count : index;
     }
 }
+
+// plain values: 

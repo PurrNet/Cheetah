@@ -3852,6 +3852,21 @@ bool purr_embed_local_object(purr_embed *e, const uint32_t type, const uint32_t 
     return took();
 }
 
+// Says which match `local`, about to be written or read, is beside: the one the frames that run on it show, whose objects it
+// can have (purr_embed_game.beside)
+static void beside_match(const purr_embed_game *embed, const void *local)
+{
+    if (!embed->beside) return;
+    if (local != travel.local) {
+        const purr_view_worlds view = purr_session_view(purr_run_session);
+        embed->beside(view.current, view.verified);
+        return;
+    }
+    purr_timeline *const kept = last_view == VIEW_REPLAYED ? travel.replay : last_view == VIEW_SHOWN ? travel.live : NULL;
+    const void *const world = kept ? purr_timeline_world(kept, last_view_tick) : NULL;
+    embed->beside(world, world);
+}
+
 bool purr_embed_local_value(purr_embed *e, const uint32_t type, const uint64_t birth, const uint64_t lineage, const void *value,
                             const uint32_t size)
 {
@@ -3860,15 +3875,20 @@ bool purr_embed_local_value(purr_embed *e, const uint32_t type, const uint64_t b
     if (!embed || !embed->write_local || !value || type > INT32_MAX) return refuse_local(birth);
     if (local_entity_type(embed, type)) {
         void *local = packet_local();
+        beside_match(embed, local);
         return local && embed->write_local(local, (int32_t)type, birth, lineage, value, size) ? took() : refuse_local(birth);
     }
+    beside_match(embed, purr_run_local);
     if (!embed->write_local(purr_run_local, (int32_t)type, birth, lineage, value, size)) return refuse_local(birth);
     if (input_place(type) >= 0) {
         input_again((int32_t)type); // Its others, which a new local state hasn't yet
         remember_input(type, value);
     }
     // ...and to the frames showing another tick now, whose views run on their own local state
-    if (travel.local) embed->write_local(travel.local, (int32_t)type, birth, lineage, value, size);
+    if (travel.local) {
+        beside_match(embed, travel.local);
+        embed->write_local(travel.local, (int32_t)type, birth, lineage, value, size);
+    }
     return took();
 }
 
@@ -3880,10 +3900,15 @@ bool purr_embed_local_field(purr_embed *e, const uint32_t type, const uint32_t o
     if (!embed || !embed->write_local_field || !value || type > INT32_MAX) return refuse_local(birth);
     if (local_entity_type(embed, type)) {
         void *local = packet_local();
+        beside_match(embed, local);
         return local && embed->write_local_field(local, (int32_t)type, offset, birth, lineage, value, size) ? took() : refuse_local(birth);
     }
+    beside_match(embed, purr_run_local);
     if (!embed->write_local_field(purr_run_local, (int32_t)type, offset, birth, lineage, value, size)) return refuse_local(birth);
-    if (travel.local) embed->write_local_field(travel.local, (int32_t)type, offset, birth, lineage, value, size);
+    if (travel.local) {
+        beside_match(embed, travel.local);
+        embed->write_local_field(travel.local, (int32_t)type, offset, birth, lineage, value, size);
+    }
     return took();
 }
 
@@ -3895,6 +3920,7 @@ const uint8_t *purr_embed_read_local_field(purr_embed *e, const uint32_t type, c
     const purr_embed_game *embed = purr_run_game->embed;
     const void *local = packet_local();
     if (!embed || !embed->read_local_field || !local) return NULL;
+    beside_match(embed, local);
     if (!embed->read_local_field(local, (int32_t)type, offset, birth, lineage, &local_read)) return NULL;
     if (size) *size = local_read.size;
     static const uint8_t empty = 0;

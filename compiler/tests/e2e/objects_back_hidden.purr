@@ -1,0 +1,141 @@
+// What a player's machine keeps of an object the match hides from it for a while (objects_back_hidden_test.c), and of one
+// that's seen in a tick that was guessed wrong
+
+settings { maxPlayers = 2; }
+
+shared struct Unit { int hp; string name; }
+
+component Held { int kind; Unit unit; }     // 1 is the one that's hidden and shown
+component Maker { int of; Unit? unit; }
+singleton State { int tick; Unit? boss; Unit? live; }
+
+event Told { Unit unit; }
+
+input Cmd { bool hide; bool kill; bool more; bool tell; int makes; bool first; bool second; }
+
+local singleton Ui
+{
+    Unit? selected;
+    Unit? heard;
+    List<Unit> group;
+    Map<Unit, int> scores;
+    int hp;
+    int heardHp;
+    int groupHp;
+    int score;
+    int walked;
+    bool same;
+    bool sees;
+    Unit? live;
+    int liveHp;
+    bool liveSame;
+    Unit? second;     // What the second of the two asked for, taken as it's made
+    int asked;
+    bool askedSame;
+}
+
+event(EarlySpawned) Setup(with Main, mut State state)
+{
+    for (int i = 0; i < 12; i++) Spawn(Held { kind = 2 + i, unit = Unit { hp = i, name = "other" } }, Visibility { });
+    Unit one = Unit { hp = 100, name = "one" };
+    Spawn(Held { kind = 1, unit = one }, Visibility { });
+    state.boss = Unit { hp = 500, name = "boss" };
+    Spawn(Maker { of = 1 });
+    Spawn(Maker { of = 2 });
+}
+
+system Play(mut State state, Cmd cmd)
+{
+    state.tick += 1;
+    if (state.tick == 1) return;
+    if (cmd.kill) state.boss = null;
+    else if (state.boss is Unit)
+    {
+        mut Unit boss = state.boss!;
+        boss.hp -= 10;
+    }
+
+    // Which line makes it, or what it's made with, is what the input says
+    if (cmd.makes == 1) state.live = Unit { hp = 1, name = "one" };
+    else if (cmd.makes == 2) state.live = Unit { hp = 2, name = "two" };
+    else if (cmd.makes > 2) state.live = Unit { hp = cmd.makes, name = "many" };
+}
+
+[After(Play)]
+system Turn(mut Held held, mut Visibility visibility, Cmd cmd)
+{
+    if (held.kind == 1) held.unit.hp += 1;
+    if (held.kind == 1 && cmd.tell) Send(Told { unit = held.unit });
+    bool hide = held.kind == 1 ? cmd.hide : cmd.more;
+    if (hide) visibility.Set<Held>(Audience.None);
+    else visibility.Reset<Held>();
+}
+
+local event(Told told) Hear(mut Ui ui) { ui.heard = told.unit; }
+
+view Look(mut Ui ui) { ui.sees = false; }
+
+[After(Look)]
+view Pick(Held held, State state, mut Ui ui)
+{
+    if (held.kind != 1) return;
+    ui.sees = true;
+    if (ui.group.count > 0) return;
+    ui.selected = held.unit;
+    ui.group.Add(held.unit);
+    if (state.boss is Unit boss) ui.group.Add(boss);
+    ui.scores[held.unit] = 42;
+    ui.scores[ui.group[1]] = 7;
+}
+
+[After(Pick)]
+view Show(mut Ui ui)
+{
+    if (ui.selected is Unit unit) ui.hp = unit.hp;
+    if (ui.heard is Unit heard) ui.heardHp = heard.hp;
+    ui.groupHp = 0;
+    foreach (var at in ui.group) ui.groupHp = ui.groupHp * 1000 + at.hp;
+    ui.score = 0;
+    if (ui.selected is Unit key && ui.scores.TryGet(key, out var score)) ui.score = score;
+    ui.walked = 0;
+    foreach (var entry in ui.scores) ui.walked += entry.value * 1000 + entry.key.hp;
+    ui.same = false;
+}
+
+[After(Show)]
+view Same(Held held, mut Ui ui)
+{
+    if (held.kind == 1 && ui.selected is Unit mine) ui.same = mine == held.unit && ui.scores.Has(held.unit) && ui.group.IndexOf(held.unit) == 0;
+}
+
+// Each of two asks for one of its own in the same tick, and the same line makes them
+[After(Play)]
+system Ask(mut Maker maker, Cmd cmd)
+{
+    if (maker.of == 1 ? cmd.first : cmd.second) maker.unit = Unit { hp = 1000 + maker.of, name = "asked" };
+}
+
+view Second(Maker maker, mut Ui ui)
+{
+    if (maker.of != 2) return;
+    ui.asked = 0;
+    ui.askedSame = false;
+    if (maker.unit is Unit now)
+    {
+        if (ui.second == null) ui.second = now;
+        ui.askedSame = ui.second! == now;
+    }
+    if (ui.second is Unit second) ui.asked = second.hp;
+}
+
+view Live(State state, mut Ui ui)
+{
+    if (state.live is Unit now)
+    {
+        if (ui.live == null) ui.live = now;
+        ui.liveSame = ui.live! == now;
+    }
+    if (ui.live is Unit live) ui.liveHp = live.hp;
+}
+
+scene Main { }

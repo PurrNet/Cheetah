@@ -265,7 +265,6 @@ var _function_names := {}   # every simulated script's functions, by name (has_f
 var nobody: PurrLowerNobody   # the number each place that holds a player has for nobody
 var _written := {}       # "<first class of the chain>.<fn>": {i: true}, the parameters it changes in place (_find_written)
 var _written_names := {} # the same by the function's name alone
-var _shared_names := {}  # ...and those it is handed where they are because it changes the caller's by another name
 var _player_types := {}    # "<kind>:<scope>": promoted ctx type holding PlayerID (field, static, local, param, ret, signal, view_call)
 var _match_result := {}    # `#@match_result`: {file, line, names: [[class, name, line, col]]}
 var statics_set := {}      # "<class>.<name>": a static variable simulated code sets or changes
@@ -608,6 +607,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_find_written(parsed)
 	if not data.prepare(self, parsed.filter(func(c): return not c in stateless), stateless):
 		return false
+	if texts.values().any(func(text: String) -> bool: return "Packed" in text):
+		PurrLowerPacked.new().prepare(self, parsed, texts.values())
 	var ordered := []
 	var system_scripts := []
 	var waiting := parsed.duplicate()
@@ -648,7 +649,6 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_check_joined_names(ordered + system_scripts)
 	_find_written(ordered + system_scripts)
 	order = PurrLowerOrder.new(self)
-	_find_shared(ordered + system_scripts)
 	_input_taken(ordered + system_scripts)
 	_declare_world_signals()
 	_discover_behavior_trees(ordered)
@@ -817,6 +817,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		_from.insert(scenes_at + i, {"file": "", "line": 0})
 	text = PurrLowerLayers.resolve(self, "\n".join(_out) + "\n", {"kept": _helpers_used.has("Layers"), "masked": rays_masked, "tagged": layers_of_others})
 	text = PurrLowerOff.resolve(self, text)
+	text += "\n// plain values: \n"   # a script's classes and containers are objects, each of them
 	lines = _from
 	_check_local_methods(ordered)
 	nobody.objects = data.object_of
@@ -881,7 +882,7 @@ func _dimensions(scene: Array, system_scripts: Array = [], scripts: Array = []) 
 # `local`: what of this machine's the line uses, where that is what's wrong (PurrLowerSides)
 func _error(line: int, col: int, code: String, message: String, local := "") -> void:
 	message = _word_marks().sub(message, "", true)   # an escaped local is said as the script has it
-	var e := {"file": _file, "line": line, "col": col, "code": code, "message": gd_words(message)}
+	var e := {"file": _file, "line": line, "col": col, "code": code, "message": gd_words(data.as_written(message) if data != null else message)}
 	if local != "":
 		e.local = _word_marks().sub(local, "", true)
 	if not errors.has(e):   # an ancestor's function copied for a child is lowered twice: each problem said once
@@ -892,7 +893,7 @@ func _error(line: int, col: int, code: String, message: String, local := "") -> 
 func say(e: Dictionary) -> void:
 	e = e.duplicate()
 	e.erase("local")
-	e.message = gd_words(_word_marks().sub(e.message, "", true))
+	e.message = gd_words(data.as_written(_word_marks().sub(e.message, "", true)))
 	if not errors.has(e):
 		errors.append(e)
 
@@ -1842,9 +1843,9 @@ func _find_written(classes: Array) -> void:
 					continue
 				var key := _written_key(c.name, f.name)
 				for pi in f.params.size():
-					if not (by_reference(f.params[pi].type) or data.by_reference(c.name, f.name, pi, f.params[pi].type)) or _written.get(key, {}).has(pi):
+					if not (by_reference(f.params[pi].type) or data.types.has(f.params[pi].type)) or _written.get(key, {}).has(pi):
 						continue
-					var at := _written_at(f.body, f.params[pi].name)
+					var at := _changed_at(f.body, f.params[pi].name)
 					if at < 0:
 						continue
 					var set_at := _set_at(f.body, f.params[pi].name)
@@ -1859,80 +1860,7 @@ func _find_written(classes: Array) -> void:
 					more = true
 
 
-# `draw(hand)`, where `draw` changes the field `hand` as it runs, or `mix(a, a)` where `mix` changes one of the two: in
-# Godot the parameter and the field are one array, so it's handed over where it is, as one the function changes is
-func _find_shared(classes: Array) -> void:
-	_shared_names = {}
-	for c in classes:
-		for f in c.funcs:
-			if f.read:
-				var other_names := {}   # `var mine := hand`: `mine` is `hand` too
-				for pair in _ctx_script._all_stmts(f.body):
-					if pair[0].k == "var" and pair[0].value != null:
-						var of := PurrLowerOrder.own_name(pair[0].value)
-						if of != "":
-							other_names[pair[0].name] = other_names.get(of, of)
-				_share_in(f.body, classes, other_names)
-
-
-func _share_in(node, classes: Array, other_names: Dictionary) -> void:
-	if node is Array:
-		for part in node:
-			_share_in(part, classes, other_names)
-		return
-	if not node is Dictionary:
-		return
-	if node.get("k", "") == "call" and node.callee.k in ["name", "attr"] and not node.args.is_empty():
-		var fn: String = node.callee.id if node.callee.k == "name" else node.callee.name
-		if has_function(fn):
-			var names: Array = node.args.map(func(a: Dictionary) -> String: return other_names.get(PurrLowerOrder.own_name(a), PurrLowerOrder.own_name(a)))
-			for i in names.size():
-				if names[i] == "":
-					continue
-				var twice := false
-				for other in written_by_name(fn):
-					twice = twice or other != i and other < names.size() and names[other] == names[i]
-				if twice or order.of(fn).get(names[i], 0) & PurrLowerOrder.EDITED != 0:
-					_share(classes, fn, i, names[i], twice)
-	for key in node:
-		if node[key] is Array or node[key] is Dictionary:
-			_share_in(node[key], classes, other_names)
-
-
-func _share(classes: Array, fn: String, pi: int, name: String, twice: bool) -> void:
-	for c in classes:
-		for f in c.funcs:
-			if f.name != fn or not f.read or pi >= f.params.size() or not by_reference(f.params[pi].type) or _set_at(f.body, f.params[pi].name) >= 0:
-				continue
-			if not twice and order.sets_first(f, name):   # the parameter is the old array by then, and only it is
-				continue
-			var key := _written_key(c.name, fn)
-			_written[key] = _written.get(key, {}).merged({pi: true})
-			_shared_names[fn] = _shared_names.get(fn, {}).merged({pi: true})
-
-
 # The first line that changes what `name` holds in place, -1 for none
-func _written_at(node, name: String) -> int:
-	var at := _changed_at(node, name)
-	for other in _named_again(node, name):   # `var mine := list`, and `mine` changed
-		var found := _changed_at(node, other)
-		if found >= 0 and (at < 0 or found < at):
-			at = found
-	return at
-
-
-# The locals given an array another name holds, `var mine := list`: the same one
-func _named_again(node, name: String) -> Array:
-	var out := []
-	for pair in _ctx_script._all_stmts(node):
-		var s: Dictionary = pair[0]
-		if s.k == "var" and s.value != null and not out.has(s.name):
-			var from := PurrLowerLists.written(s.value)
-			if from.k == "name" and (from.id == name or out.has(from.id)):
-				out.append(s.name)
-	return out
-
-
 func _changed_at(node, name: String) -> int:
 	var at := -1
 	if node is Dictionary:
@@ -1980,13 +1908,13 @@ func handed_written(node) -> Dictionary:
 	if node is Dictionary:
 		if node.get("k", "") == "call" and node.callee.k in ["name", "attr"]:
 			var fn: String = node.callee.id if node.callee.k == "name" else node.callee.name
-			var taken: Dictionary = _written_names.get(fn, {}).merged(_shared_names.get(fn, {}))
+			var taken: Dictionary = written_by_name(fn)
 			for i in taken:
 				if i < node.args.size() and _place_root(node.args[i]) != "":
 					out[_place_root(node.args[i])] = true
 	elif not node is Array:
 		return out
-	if _written_names.is_empty() and _shared_names.is_empty():
+	if _written_names.is_empty():
 		return out
 	for part in (node.values() if node is Dictionary else node):
 		if part is Dictionary or part is Array:
@@ -2001,8 +1929,9 @@ func _param_text(cls: String, f: Dictionary, pi: int, purr: String, pre: Array) 
 	if is_input(p.type):
 		return "%s %s" % [purr, p.name]
 	if written_params(cls, f.name).has(pi):
-		if _set_at(f.body, p.name) >= 0:
-			_error(p.get("line", f.line), p.get("col", 1), "PGD0056", "`%s` changes the `%s` it is handed, then sets `%s` to another. Give the other a name of its own: `var next_%s := ...`." % [f.name, p.name, p.name, p.name])
+		if _set_at(f.body, p.name) >= 0:   # changed, then set to another: the caller has the first
+			pre.append("mut %s %s = %s__given;" % [purr, p.name, p.name])
+			return "mut %s %s__given" % [purr, p.name]
 		return "mut %s %s" % [purr, p.name]
 	# A node's fields set (`wheel.brake = 3.0`) are the node's: the parameter still names it
 	var changed: bool = _set_at(f.body, p.name) >= 0 if param_ctx_type(cls, f.name, pi, p.type).begins_with("Entity") \
@@ -3574,10 +3503,10 @@ static func _assigned(stmts: Array, declared = null) -> Dictionary:
 					out.merge(_assigned(b[1], declared))
 				if s.else_body != null:
 					out.merge(_assigned(s.else_body, declared))
-			"while", "for", "for_place":
+			"while", "for":
 				if declared != null and s.k != "while":
 					declared[s.name] = true
-				_assigned_expr(s.cond if s.k == "while" else (s.iter if s.k == "for" else s.list), out)
+				_assigned_expr(s.cond if s.k == "while" else s.iter, out)
 				out.merge(_assigned(s.body, declared))
 			"return":
 				if s.value != null:
@@ -3770,7 +3699,8 @@ static func _withouts(info: Dictionary, name: String) -> Array:
 func _handler(info: Dictionary, f: Dictionary, event: String, var_name: String, fields: Array, binding: Dictionary) -> void:
 	var declared := {}
 	var ctx := _new_ctx(info, f, "event", declared)
-	var_name = _event_name(var_name, declared)
+	var_name = _event_name(var_name, declared.merged(ctx.assigned))
+	var own := []
 	if f.params.size() != fields.size():
 		_error(f.line, 1, "PGD0053", "`%s` must take %d parameter%s to match its signal: %s." % [f.name, fields.size(), "" if fields.size() == 1 else "s", ", ".join(fields) if not fields.is_empty() else "none"])
 		return
@@ -3797,14 +3727,25 @@ func _handler(info: Dictionary, f: Dictionary, event: String, var_name: String, 
 			var sp_t := _ctx_type(sp.type)
 			if t == "" or t == p.type or has_player_type(sp_t):
 				t = sp_t
-		ctx.locals[p.name] = t
-		ctx.renamed[p.name] = "%s.%s" % [var_name, fields[i]]
+		_event_value(ctx, p.name, t, var_name, fields[i], own)
 	ctx.run(f.body)
 	if event == "EarlySpawned":
 		_early.append([info.name, f.name, _file])
 	var attrs := _order_attrs(info, binding)
 	var head := "%sevent(%s%s)" % ["async " if ctx.awaits else "", event, (" " + var_name) if var_name != "" else ""]
-	_emit_body(ctx, f, info.file, "\n%s%s %s(%s)" % [attrs, head, binding.sys_name, ", ".join(_params(info, ctx.needs, "event") + _withouts(info, f.name))], [])
+	_emit_body(ctx, f, info.file, "\n%s%s %s(%s)" % [attrs, head, binding.sys_name, ", ".join(_params(info, ctx.needs, "event") + _withouts(info, f.name))], own)
+
+
+# A value an event brings, `amount`: `e.amount`, or a variable of its own where the handler changes it, as an event can't be.
+# An array or a dictionary is the same one there
+func _event_value(ctx: RefCounted, name: String, type: String, event: String, field: String, own: Array) -> void:
+	var purr := purr_of_ctx(type) if ctx.assigned.has(name) else ""
+	ctx.locals[name] = type
+	ctx.event = event
+	if purr != "":
+		own.append("mut %s %s = %s.%s;" % [purr, name, event, field])
+	else:
+		ctx.renamed[name] = "%s.%s" % [event, field]
 
 
 # A handler of early_spawned that uses a wheel or a collision shape, itself or in a helper it calls: the scene's links
@@ -7627,7 +7568,8 @@ func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: St
 	ctx.assigned = _assigned_too(f.body, declared)
 	for p in f.params.slice(fields.size()):
 		declared[p.name] = true
-	var_name = _event_name(var_name, declared)
+	var_name = _event_name(var_name, declared.merged(ctx.assigned))
+	var own := []
 	var filter_cls: String = binding.get("filter_cls", "")
 	if filter_cls != "" and _classes.has(filter_cls) and BASES[_classes[filter_cls].base] != "":
 		ctx.sys_body_base = _classes[filter_cls].base
@@ -7642,8 +7584,7 @@ func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: St
 			var pt := _ctx_type(p.type)
 			if pt != "" and not has_player_type(t):
 				t = pt
-		ctx.locals[p.name] = t
-		ctx.renamed[p.name] = "%s.%s" % [var_name, fields[i]]
+		_event_value(ctx, p.name, t, var_name, fields[i], own)
 	_name_input(ctx, f)
 	if not _bind_system_params(ctx, sys, f, fields.size()):
 		return
@@ -7656,7 +7597,7 @@ func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: St
 	# A match's event has no target: every entity with the components it takes hears it
 	var attrs := _order_attrs(sys, binding) + ("[Each]\n" if per_row else "")
 	var head := "event(%s%s)" % [event, (" " + var_name) if var_name != "" else ""]
-	_emit_body(ctx, f, sys.file, "\n%s%s %s(%s)" % [attrs, head, binding.sys_name, ", ".join(_system_params(ctx, filter_cls))], [])
+	_emit_body(ctx, f, sys.file, "\n%s%s %s(%s)" % [attrs, head, binding.sys_name, ", ".join(_system_params(ctx, filter_cls))], own)
 
 
 # A context for a SimulatedSystem's static function that isn't bound: its parameters are its locals
@@ -7881,7 +7822,7 @@ func _worker(owner: String, ctx: RefCounted, f: Dictionary, file: String) -> voi
 		_error(f.line, 1, "PGD0109", "%s, so it has to return what it made. Give it a return type, for example `func %s(...) -> PackedFloat32Array:`." % [start, f.name])
 		return
 	if not is_worker_type(f.ret, owner):
-		_error(f.line, 1, "PGD0109", "%s, and a worker can't return `%s`. Return %s." % [start, data.written(f.ret), takes])
+		_error(f.line, 1, "PGD0109", "%s, and a worker can't return `%s`. Return %s." % [start, f.ret.trim_suffix("?"), takes])
 		return
 	if f.params.size() > WORKER_VALUES:
 		_error(f.line, 1, "PGD0109", "%s, and a worker takes %d values at most (`%s` has %d parameters). Pass some of them together, in an Array or a Dictionary." % [start, WORKER_VALUES, f.name, f.params.size()])
@@ -7893,12 +7834,12 @@ func _worker(owner: String, ctx: RefCounted, f: Dictionary, file: String) -> voi
 			_error(p.get("line", f.line), p.get("col", 1), "PGD0109", "%s, and a worker is passed every value: `%s` can't have a default. Remove `= ...`, and pass it in `Simulated.%s(%s, ...)`." % [start, p.name, starter, f.name])
 			return
 		if not is_worker_type(p.type, owner):
-			var written: String = p.name if p.type == "" else "%s: %s" % [p.name, data.written(p.type)]
+			var written: String = p.name if p.type == "" else "%s: %s" % [p.name, p.type.trim_suffix("?")]
 			_error(p.get("line", f.line), p.get("col", 1), "PGD0109", "%s, and a worker can't take `%s`. Give it %s: what a node or the match holds is passed as its values." % [start, written, takes])
 			return
 		# What it changes of what it's passed is its own: a worker has copies
 		if _assigned(f.body).has(p.name) or handed_written(f.body).has(p.name):
-			pre.append("mut %s %s = %s__given;" % [_purr_type(p.type, owner), p.name, p.name])
+			pre.append("mut %s %s = %s__given%s;" % [_purr_type(p.type, owner), p.name, p.name, ".Copy()" if by_reference(p.type) or data.holds(p.type) else ""])
 			params.append("%s %s__given" % [_purr_type(p.type, owner), p.name])
 		else:
 			params.append("%s %s" % [_purr_type(p.type, owner), p.name])

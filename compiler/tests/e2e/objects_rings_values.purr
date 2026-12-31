@@ -1,0 +1,46 @@
+// Purr's own code, where `=` copies: every copy here is of all an object leads to
+int Around(Cell cell)
+{
+    mut var copy = cell;
+    copy.hp = 77;
+    copy.near[0].hp = 88;
+    return copy.near[0].near[0].near[0].hp * 100 + copy.near[0].near[0].hp; // (The last is what it was: `copy` is a value, no object)
+}
+
+Cell Changed(Cell cell)
+{
+    mut var copy = cell;
+    copy.near[0].hp = 99;
+    return copy;
+}
+
+int Second(List<Cell> cells)
+{
+    mut var copy = cells;
+    copy[0].hp = 9;
+    return copy[1].hp * 10 + cells[1].hp;
+}
+
+int Sum(List<Cell> cells)
+{
+    mut var copy = cells;
+    mut int sum = 0;
+    for (mut int i = 0; i < copy.count; i++)
+    {
+        copy[i].hp += 1;
+        foreach (var next in copy[i].near) sum += next.hp;
+    }
+    return sum;
+}
+
+int Length(Chain first)
+{
+    mut var copy = first;
+    copy.n = 1;
+    mut int n = 0;
+    mut Chain at = Chain { n = copy.n, next = copy.next };
+    n = at.next.count + Deep(copy);
+    return n;
+}
+
+int Deep(Chain at) { return at.next.count > 0 ? at.next[0].n + at.next[0].next[0].next[0].n : 0; }

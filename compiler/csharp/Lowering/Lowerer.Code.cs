@@ -636,6 +636,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     RefKind.Ref => "mut ",
                     RefKind.Out => "out ",
+                    RefKind.In when !Has(p, "Local") => "purr_ref ", // Another name of what it's handed: purrc sees to it (refs.h)
                     _ => "",
                 };
                 // An identity is a class in C#, which a method changes through any parameter: `mut` where it does, and
@@ -719,8 +720,8 @@ namespace PurrNet.Cheetah.CSharp
                 // (a `set`'s `value` is its own word there, which no local has)
                 // (...nor where the set is a method of its own, which named it already: Property)
                 bool handed = renamed.TryGetValue(p, out var given);
-                string local = ChainName(handed ? "kept" : p.IsImplicitlyDeclared ? "given" : p.Name, syntax);
-                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + (handed ? given : p.Name) + ";");
+                string local = ChainName(handed ? "kept" : p.IsImplicitlyDeclared ? "given" : p.Name, syntax), from = handed ? given : p.Name;
+                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + (workerBody != null ? Copied(from) : from) + ";");
                 renamed[p] = local;
             }
             WholeBody(syntax, depth + 1, () => BodyOf(syntax, depth));
@@ -845,9 +846,12 @@ namespace PurrNet.Cheetah.CSharp
             ChangedCopies(body);
             CopiedRows(body);
             PartsRefused(body);
-            LoopsOverCopies(body); // (Lowerer.Collections.Given.cs)
-            HandedStructs(body);
-            HandedToWaiting(body); // (Lowerer.Collections.Waiting.cs)
+            if (!SayCopies) // (What a method is handed is its caller's own then: Lowerer.Sharing.cs)
+            {
+                LoopsOverCopies(body); // (Lowerer.Collections.Given.cs)
+                HandedStructs(body);
+                HandedToWaiting(body); // (Lowerer.Collections.Waiting.cs)
+            }
             foreach (var target in Writes(body))
             {
                 // A field of an identity is the entity's, wherever the reference to it is kept: the name it is
@@ -877,7 +881,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (target.Parent is ArgumentSyntax arg && (arg.RefKindKeyword.IsKind(SyntaxKind.RefKeyword) || arg.RefKindKeyword.IsKind(SyntaxKind.OutKeyword))
                         && IsKeptBody(p.Type) && HeldOf(target, code) is Held held && (held.Kind == Hold.Own || held.Kind == Hold.Lookup))
                         continue;
-                    if (CopiedParameter(p, body))
+                    if (SayCopies || CopiedParameter(p, body))
                     {
                         if (!copiedParameters.Any(known => Same(known, p)))
                             copiedParameters.Add(p);
@@ -918,6 +922,12 @@ namespace PurrNet.Cheetah.CSharp
                         Report(access.Expression, "PCS0015", $"`{Short(call)}` changes a copy of `{handed.Name}`, so the change is lost. Use a local (`var {handed.Name}Copy = {handed.Name};`), or take it as `ref` to change the caller's.");
                     else if (!copiedParameters.Any(known => Same(known, handed)))
                         copiedParameters.Add(handed);
+                }
+                // ...and what a list in it is given: the struct is a copy, whose list is the caller's
+                else if (SayCopies && root is IParameterSymbol { RefKind: RefKind.None, Type: { IsValueType: true } } holds && !Same(holds, entityParameter) && Strip(access.Expression) is MemberAccessExpressionSyntax)
+                {
+                    if (!copiedParameters.Any(known => Same(known, holds)))
+                        copiedParameters.Add(holds);
                 }
                 else if (call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol grows && IsBuilder(grows.ContainingType) && Changes(grows)
                     && Strip(on.Expression) is IdentifierNameSyntax given && model.GetSymbolInfo(given).Symbol is IParameterSymbol { RefKind: RefKind.None } text && Same(text.ContainingSymbol, model.GetDeclaredSymbol(body)))
@@ -1023,7 +1033,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 switch (node)
                 {
-                    case AssignmentExpressionSyntax a when a.Parent is not InitializerExpressionSyntax:
+                    case AssignmentExpressionSyntax a when !SetsMember(a):
                         foreach (var place in Written(a.Left)) yield return place;
                         break;
                     case PrefixUnaryExpressionSyntax u when u.IsKind(SyntaxKind.PreIncrementExpression) || u.IsKind(SyntaxKind.PreDecrementExpression):

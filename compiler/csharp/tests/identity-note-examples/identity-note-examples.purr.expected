@@ -150,7 +150,7 @@ input Controls
 {
     float2 move;
 
-    Sample(Devices devices)
+    Sample(purr_ref Devices devices)
     {
         if (devices.keyboard.d.pressed) move.x += 1;
         if (devices.keyboard.a.pressed) move.x -= 1;

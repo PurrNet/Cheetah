@@ -1,0 +1,75 @@
+component Unit { int hp; int team; float reach; }
+component Squad { int alive; int total; float reaches; bool any; List<int> scores; }
+
+int Twice(int n) { return n * 2; }
+
+int Above(int least, query (Unit unit) units)
+{
+    return purr_value {
+        mut int above = 0;
+        foreach (var u in units) { if (u.unit.hp > least) above += 1; }
+        return above;
+    };
+}
+
+system Rows(mut Squad squad, query (Unit unit) units)
+{
+    squad.alive = purr_value {
+        mut int alive = 0;
+        foreach (var u in units) { if (u.unit.hp > 0) alive += 1; }
+        return alive;
+    };
+    squad.reaches += purr_value {
+        mut float reaches = 0;
+        foreach (var u in units) { reaches += u.unit.reach; }
+        return reaches;
+    };
+    squad.total = Above(squad.alive, units) + 1;
+}
+
+system Lines(mut Squad squad)
+{
+    squad.total = squad.alive * 3 + Twice(squad.alive) + purr_value {
+        mut int sum = 0;
+        foreach (var s in squad.scores) { sum += s; }
+        return sum;
+    } * purr_value {
+        mut int most = 0;
+        foreach (var s in squad.scores) { if (s > most) most = s; }
+        return most;
+    };
+    if (purr_value {
+        mut bool any = false;
+        foreach (var s in squad.scores) { if (s > 7) { any = true; break; } }
+        return any;
+    } && squad.alive > 0) squad.any = true;
+    else if (squad.alive > purr_value {
+        mut int small = 0;
+        foreach (var s in squad.scores) { if (s < 3) small += 1; }
+        return small;
+    }) squad.any = false;
+    if (squad.alive == 2) squad.scores[squad.alive % 8] = Math.Max(squad.total, purr_value {
+        mut int odd = 0;
+        foreach (var s in squad.scores) { if (s % 2 == 1) odd += 1; }
+        return odd;
+    });
+    for (mut int i = purr_value {
+        mut int even = 0;
+        foreach (var s in squad.scores) { if (s % 2 == 0) even += 1; }
+        return even;
+    }; i < 8; i++) squad.total += i;
+    squad.total -= purr_value {
+        mut int near = 0;
+        foreach (var s in squad.scores) {
+            if (purr_value {
+                mut int same = 0;
+                foreach (var t in squad.scores) { if (t == s) same += 1; }
+                return same;
+            } > 1) near += 1;
+        }
+        return near;
+    };
+}
+
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Squad { scores = [3, 9, 4, 3] }); Spawn(Unit { hp = 2, reach = 1.5 }); }

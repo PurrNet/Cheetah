@@ -2,7 +2,7 @@ Lines that take an object, or a number, out of the array a loop goes over, or ou
 loop over an array sees what its lines do to it, one over a copy (`slots.duplicate()`) sees nothing of it, and an object taken out
 by name (`slots.erase(s)`) is nobody's until it's put somewhere. Where the match can't say the same, the line is refused.
 
-### MovedInACondition: refused PGD0125
+### MovedInACondition
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -35,7 +35,7 @@ func run() -> void:
 		s.count += 1
 		low.append(s)
 
-### MovedInAConditionByName: refused PGD0126
+### MovedInAConditionByName
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -68,7 +68,7 @@ func run() -> void:
 		s.count += 1
 		low.append(s)
 
-### PutInAConditionThenTaken: refused PGD0125
+### PutInAConditionThenTaken
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -170,7 +170,7 @@ func run() -> void:
 		low.append(s)
 	low[0].count = 9
 
-### IndexAskedTheWrongWay: refused PGD0125
+### IndexAskedTheWrongWay
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -239,7 +239,7 @@ func run() -> void:
 		slots.remove_at(at)
 	low[0].count = 9
 
-### PutChangedThenTakenByName: refused PGD0124
+### PutChangedThenTakenByName
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -307,7 +307,7 @@ func run() -> void:
 	slots.erase(s)
 	low[0].count += 9
 
-### PutTwiceThenTakenByName: refused PGD0124
+### PutTwiceThenTakenByName
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -373,7 +373,7 @@ func run() -> void:
 		slots.erase(s)
 	low[0].count = 9
 
-### TakenByItsOtherName: refused PGD0125
+### TakenByItsOtherName
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -406,7 +406,7 @@ func run() -> void:
 	low.append(a)
 	low[0].count = 9
 
-### TakenByTheOtherName: refused PGD0125
+### TakenByTheOtherName
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -439,7 +439,7 @@ func run() -> void:
 	low.append(a)
 	low[0].count = 9
 
-### TakenByNamePutThenChanged: refused PGD0124
+### TakenByNamePutThenChanged
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -607,7 +607,7 @@ func run() -> void:
 	low.append(s)
 	low[0].count = 9
 
-### TakenByNameTwice: refused PGD0126
+### TakenByNameTwice
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -639,7 +639,7 @@ func run() -> void:
 	slots.erase(s)
 	low.append(s)
 
-### HasAskedAfterAFilter: refused PGD0126
+### HasAskedAfterAFilter
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -671,7 +671,7 @@ func run() -> void:
 	if slots.has(s):
 		rolls = 3
 
-### PutAndTakenButForABreak: refused PGD0124
+### PutAndTakenButForABreak
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -708,7 +708,7 @@ func run() -> void:
 			slots.remove_at(at)
 	low[1].count = 9
 
-### SetInACondition: refused PGD0125
+### SetInACondition
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -774,7 +774,7 @@ func run() -> void:
 		low.append(s)
 	rolls = 3
 
-### MovedInAnotherVariable: refused PGD0125
+### MovedInAnotherVariable
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -874,7 +874,7 @@ func run() -> void:
 			low.append(s)
 	low[0].count = 9
 
-### MovedInALoopTest: refused PGD0125
+### MovedInALoopTest
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -909,7 +909,7 @@ func run() -> void:
 		low.append(s)
 		i += 1
 
-### MovedInAConditionBefore: refused PGD0125
+### MovedInAConditionBefore
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -1113,7 +1113,7 @@ func run() -> void:
 			slots.erase(s)
 			low.append(s)
 
-### TakenPutThenChangedThenBreak: refused PGD0124
+### TakenPutThenChangedThenBreak
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -1215,7 +1215,7 @@ func run() -> void:
 		s.count += 1
 		low.append(s)
 
-### TakenInAnIfThenChangedAfterIt: refused PGD0125
+### TakenInAnIfThenChangedAfterIt
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -1248,7 +1248,7 @@ func run() -> void:
 		slots.remove_at(1)
 	s.count += 1
 
-### TwoNamesOneTakenOneChanged: refused PGD0125
+### TwoNamesOneTakenOneChanged
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -1350,7 +1350,7 @@ func run() -> void:
 	slots[1] = Slot.new(70)
 	low.append(s)
 
-### FoundAllChangedThenFiltered: refused PGD0125
+### FoundAllChangedThenFiltered
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -1474,7 +1474,7 @@ func run() -> void:
 		rolls += s.count
 		at = 1
 
-### LoopedPlaceShifts: refused PGD0125
+### LoopedPlaceShifts
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -1564,7 +1564,7 @@ func run() -> void:
 		if rows.size() > 1:
 			rows.remove_at(0)
 
-### NumberChangesThenLoopTakes: refused PGD0126
+### NumberChangesThenLoopTakes
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -1658,7 +1658,7 @@ func run() -> void:
 		at = 1
 		s.count += 1
 
-### CopyLoopOfAnInnerList: refused PGD0126
+### CopyLoopOfAnInnerList
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -1703,7 +1703,7 @@ func run() -> void:
 			rows[at].items.erase(s)
 			low.append(s)
 
-### CopyLoopOfAnInnerListMovesOn: refused PGD0124
+### CopyLoopOfAnInnerListMovesOn
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -1749,7 +1749,7 @@ func run() -> void:
 			rows[at].items.remove_at(0)
 			low.append(s)
 
-### SortedInALoopRead: refused PGD0125
+### SortedInALoopRead
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -1837,7 +1837,7 @@ func run() -> void:
 		s.count += 1
 		slots.sort_custom(func(a: Slot, b: Slot) -> bool: return a.count > b.count)
 
-### CopyLoopsInALoop: refused PGD0126
+### CopyLoopsInALoop
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -2081,7 +2081,7 @@ func run() -> void:
 			s.count += 5
 			low.append(s)
 
-### CopyLoopTakesThenReads: refused PGD0126
+### CopyLoopTakesThenReads
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -2131,7 +2131,7 @@ func run() -> void:
 			slots.erase(s)
 		rolls += s.count
 
-### CopyLoopTakesAnother: refused PGD0126
+### CopyLoopTakesAnother
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -2182,7 +2182,7 @@ func run() -> void:
 		else:
 			s.count += 1
 
-### CopyLoopAddsAndChanges: refused PGD0124
+### CopyLoopAddsAndChanges
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -2330,7 +2330,7 @@ func run() -> void:
 			if t.count == s.count + 1:
 				slots.erase(t)
 
-### CopyLoopSetsAnother: refused PGD0124
+### CopyLoopSetsAnother
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -2732,7 +2732,7 @@ func run() -> void:
 		rolls = rolls * 10 + s.count
 		drop()
 
-### LoopedPlaceShiftsByCallChanged: refused PGD0125
+### LoopedPlaceShiftsByCallChanged
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -2830,7 +2830,7 @@ func run() -> void:
 		rolls = rolls * 10 + s.count
 		rows[0].items = [Slot.new(9), Slot.new(8), Slot.new(6)]
 
-### LoopedPlaceShiftsAndGrows: refused PGD0125
+### LoopedPlaceShiftsAndGrows
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -2883,7 +2883,7 @@ func run() -> void:
 		if rolls > 90000:
 			break
 
-### LoopedPlaceShiftsAndChanges: refused PGD0125
+### LoopedPlaceShiftsAndChanges
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -2985,7 +2985,7 @@ func run() -> void:
 		if rows.size() > 1:
 			rows.remove_at(0)
 
-### CopyLoopTakesOrChanges: refused PGD0126
+### CopyLoopTakesOrChanges
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -3140,7 +3140,7 @@ func run() -> void:
 		else:
 			r.items[0].count += 1
 
-### CopyLoopPutsItBack: refused PGD0126
+### CopyLoopPutsItBack
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -3190,7 +3190,7 @@ func run() -> void:
 			slots.erase(s)
 			slots.append(s)
 
-### CopyLoopMayTakeTwice: refused PGD0126
+### CopyLoopMayTakeTwice
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -3242,7 +3242,7 @@ func run() -> void:
 			slots.erase(s)
 			low.append(s)
 
-### CopyLoopTakesInALoop: refused PGD0126
+### CopyLoopTakesInALoop
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -3487,7 +3487,7 @@ func run() -> void:
 		slots.sort_custom(func(a: Slot, b: Slot) -> bool: return a.count > b.count)
 		rolls = rolls * 10 + s.count
 
-### CopyKeptThenLooped: refused PGD0126
+### CopyKeptThenLooped
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -3591,7 +3591,7 @@ func run() -> void:
 			slots.erase(s)
 			low.push_front(s)
 
-### CopyLoopPutsNewOnes: refused PGD0126
+### CopyLoopPutsNewOnes
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4098,7 +4098,7 @@ func run() -> void:
 		ticks[0] = 9.5
 		total += int(t)
 
-### GrownThenGivenUp: refused PGD0124
+### GrownThenGivenUp
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4128,7 +4128,7 @@ func run() -> void:
 	hand.append(9)
 	hand = []
 
-### SetThenGivenUp: refused PGD0124
+### SetThenGivenUp
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4158,7 +4158,7 @@ func run() -> void:
 	hand[0] = 9
 	hand = []
 
-### GrownByCallThenGivenUp: refused PGD0124
+### GrownByCallThenGivenUp
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4188,7 +4188,7 @@ func run() -> void:
 	grow()
 	hand = []
 
-### TheOtherGrownThenGivenUp: refused PGD0124
+### TheOtherGrownThenGivenUp
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4218,7 +4218,7 @@ func run() -> void:
 	last.append(3)
 	hand = []
 
-### PutInThenGivenUp: refused PGD0124
+### PutInThenGivenUp
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4279,7 +4279,7 @@ func run() -> void:
 	slots = []
 	low[0].count += 4
 
-### TakenOutOfThenGivenUp: refused PGD0124
+### TakenOutOfThenGivenUp
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4309,7 +4309,7 @@ func run() -> void:
 	slots.remove_at(0)
 	slots = []
 
-### PutInAnIfThenGivenUp: refused PGD0124
+### PutInAnIfThenGivenUp
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4339,7 +4339,7 @@ func run() -> void:
 	if turns == 0: slots.append(Slot.new(8))
 	slots = []
 
-### GivenThenBothReplaced: refused PGD0124
+### GivenThenBothReplaced
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4369,7 +4369,7 @@ func run() -> void:
 	low = []
 	slots = [Slot.new(3)]
 
-### SortedThenGivenUp: refused PGD0124
+### SortedThenGivenUp
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4429,7 +4429,7 @@ func run() -> void:
 	turns += hand.size() + last.size()
 	hand = []
 
-### GrownInALoopThenGivenUp: refused PGD0124
+### GrownInALoopThenGivenUp
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4459,7 +4459,7 @@ func run() -> void:
 	for i in 2: hand.append(i)
 	hand = []
 
-### NamedGrownThenGivenUp: refused PGD0124
+### NamedGrownThenGivenUp
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4490,7 +4490,7 @@ func run() -> void:
 	last = h
 	hand = []
 
-### NamedGivenThenGrown: refused PGD0124
+### NamedGivenThenGrown
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4521,7 +4521,7 @@ func run() -> void:
 	h.append(9)
 	hand = []
 
-### NamedGivenThenGrownByCall: refused PGD0124
+### NamedGivenThenGrownByCall
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4552,7 +4552,7 @@ func run() -> void:
 	grow()
 	hand = []
 
-### NamedGivenUpThenGrown: refused PGD0124
+### NamedGivenUpThenGrown
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4583,7 +4583,7 @@ func run() -> void:
 	hand = []
 	h.append(7)
 
-### EmptiedThenGivenUp: refused PGD0124
+### EmptiedThenGivenUp
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4660,7 +4660,7 @@ func run() -> void:
 	slots.remove_at(0)
 	slots[2].count += 5
 
-### RotatedButChangedFirst: refused PGD0124
+### RotatedButChangedFirst
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4707,7 +4707,7 @@ func run() -> void:
 	slots[0].count += 1
 	slots.remove_at(0)
 
-### RotatedButTheNewOneChanged: refused PGD0124
+### RotatedButTheNewOneChanged
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4754,7 +4754,7 @@ func run() -> void:
 	slots[3].count += 1
 	slots.remove_at(0)
 
-### RotatedButTheNextTaken: refused PGD0124
+### RotatedButTheNextTaken
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4896,7 +4896,7 @@ func run() -> void:
 	slots.remove_at(0)
 	slots[2].count += rolls
 
-### RotatedByAName: refused PGD0125
+### RotatedByAName
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -4993,7 +4993,7 @@ func run() -> void:
 	slots.erase(s)
 	slots[2].count += 5
 
-### PutTwiceInOneArray: refused PGD0124
+### PutTwiceInOneArray
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -5132,7 +5132,7 @@ func run() -> void:
 	rows[1].items.remove_at(0)
 	rows[0].items[2].count += 2
 
-### FromRowToRowTheOtherTaken: refused PGD0124
+### FromRowToRowTheOtherTaken
 class Slot:
 	var count := 0
 	func _init(first: int) -> void:
@@ -5355,7 +5355,7 @@ func go() -> void:
 	hand.append(r)
 	print("moved_by_a_moves_field ", hand[0].n, " ", board.size(), map.size())
 
-### moved_by_a_field_set_since: refused PGD0125
+### moved_by_a_field_set_since
 class Piece:
 	var n := 0
 class Move:
@@ -5371,7 +5371,7 @@ func go() -> void:
 	p.n += 1
 	print("moved_by_a_field_set_since ", p.n, " ", board[1].n)
 
-### moved_by_a_part_set_since: refused PGD0125
+### moved_by_a_part_set_since
 class Piece:
 	var n := 0
 var board: Dictionary[int, Piece] = {}

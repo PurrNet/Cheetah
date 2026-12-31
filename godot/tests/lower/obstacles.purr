@@ -118,10 +118,10 @@ event(Box3D.Touched t) Keeper__met(with Keeper, mut World world)
 [Each]
 event(PlayerJoined e) Keeper__let_in(Keeper keeper, mut World world)
 {
-    mut Entity node__55_7 = keeper.walls[Godot.At(Keeper_next(), keeper.walls.count)];
-    world.Edit<Godot.NavigationObstacle>(node__55_7, edited) { edited.shape.radius = Keeper_wider(); }
-    mut Entity node__56_7 = keeper.walls[Godot.At(Keeper_next(), keeper.walls.count)];
-    world.Edit<Godot.NavigationObstacle>(node__56_7, edited) { edited.shape.velocity.y += Keeper_wider(); }
+    mut Entity into__55_7 = keeper.walls[Godot.At(Keeper_next(), keeper.walls.count)];
+    world.Edit<Godot.NavigationObstacle>(into__55_7, edited) { edited.shape.radius = Keeper_wider(); }
+    mut Entity into__56_7 = keeper.walls[Godot.At(Keeper_next(), keeper.walls.count)];
+    world.Edit<Godot.NavigationObstacle>(into__56_7, edited) { edited.shape.velocity.y += Keeper_wider(); }
 }
 
 int Keeper_next() given (mut Keeper keeper)
@@ -240,3 +240,5 @@ namespace Godot
         return index < 0 ? index + count : index;
     }
 }
+
+// plain values: 

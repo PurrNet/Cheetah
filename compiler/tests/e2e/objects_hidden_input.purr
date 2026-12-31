@@ -1,0 +1,69 @@
+// An input with objects in it, in a match that hides things (objects_hidden_input_test.c). What a player sends is the values
+// of those; the match has an object of each, and what makes some as it's filled in or put right is no part of the match.
+
+settings { maxPlayers = 3; }
+
+struct Item { int hp; int power; }
+struct Pair { Item left; Item right; }
+
+input Aim
+{
+    Item at = Item { hp = 1, power = 5 };
+    Item[2] both;
+    Pair pair;
+
+    Sample(Devices devices)
+    {
+        mut Item before = at;
+        at = Item { hp = before.hp + 1, power = 2 };
+        if (devices.keyboard.a.pressed) at.power = 9;
+        pair.left = at;
+        both[1] = Item { hp = 4 };
+    }
+
+    Sanitize()
+    {
+        if (at.hp > 50) at = Item { hp = 50, power = at.power };
+        if (pair.right.hp < 0) pair.right = Item { hp = 0 };
+        both[0].hp = Math.Min(both[0].hp, 20);
+    }
+
+    Extrapolate()
+    {
+        at = Item { hp = at.hp, power = at.power - 1 };
+    }
+}
+
+scene Main { }
+
+component Den { Item last; List<Item> kept; }
+component Open { Item last; List<Item> kept; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var second = Visibility.CreateGroup(Audience.Only(PlayerID(1)));
+    Spawn(Den { }, Owner { player = PlayerID(1) }, Visibility { group = second });
+    Spawn(Open { }, Owner { player = PlayerID(0) });
+}
+
+// The hidden player's is kept first, and as many as they send
+system Hides(mut Den den, Aim aim)
+{
+    den.last = aim.at;
+    for (int i = 0; i < aim.at.power; i++) den.kept.Add(Item { hp = i });
+    if (aim.at.hp > 9) { den.kept.Add(aim.pair.right); den.kept.Add(aim.both[1]); }
+    if (den.kept.count > 20) den.kept.Clear();
+}
+
+[After(Hides)]
+system Shows(mut Open open, Aim aim)
+{
+    open.last = aim.at;
+    open.kept.Add(aim.at);
+    open.kept.Add(aim.pair.left);
+    open.kept.Add(aim.pair.right);
+    open.kept.Add(aim.both[0]);
+    if (open.kept.count > 12) open.kept.Clear();
+}
+
+// plain values: Pair

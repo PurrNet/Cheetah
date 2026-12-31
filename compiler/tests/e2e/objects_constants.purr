@@ -1,0 +1,89 @@
+// Constants and rows of data that the match has in another place too. A match has objects of its own of them, which it makes
+// as it starts: what one place adds to such a list, the constant has as well, and rolls back with the match.
+
+struct Row
+{
+    int count;
+    List<int> parts = [1, 2];
+}
+
+struct Spot { int count; }
+
+const List<int> STEPS = [3, 5, 8];
+const List<int> SAME = STEPS; // One list by two names
+const List<int> ALONE = [1, 2, 3]; // Nobody else has it: the build's
+const Spot FIRST = Spot { count = 4 };
+const int LAST = STEPS[STEPS.count - 1]; // The build's, which no line of the game changes
+
+data Item
+{
+    int price = 1;
+    List<int> drops = [7];
+    Row row;
+}
+
+data Item Sword { price = 30, drops = [10, 20], row = Row { count = 9 } }
+data Item Shield { price = 40 }
+
+singleton Bag
+{
+    List<int> steps;
+    List<int> drops;
+    List<int> other;
+    Spot first;
+    Row sword;
+    Item item = Item.Sword;
+    bool filled;
+}
+
+singleton Seen { int steps; int same; int alone; int first; int parts; int sword; int shield; int none; int row; int total; int last; }
+
+int Total(List<int> of)
+{
+    mut int total = 0;
+    foreach (var one in of) total += one;
+    return total;
+}
+
+[Tick]
+system Fill(mut Bag bag)
+{
+    if (bag.filled) return;
+    bag.filled = true;
+    bag.steps = STEPS;
+    bag.drops = bag.item.drops;
+    bag.other = Item.Shield.drops;
+    bag.first = FIRST;
+    bag.sword = Item.Sword.row;
+}
+
+[Tick]
+system Change(mut Bag bag, Time time)
+{
+    if (time.tick != 3) return;
+    bag.steps.Add(13);
+    bag.drops[0] = 11;
+    bag.first.count += 1;
+    bag.sword.parts.Add(3);
+    bag.sword.count = 100;
+}
+
+[Tick]
+system See(Bag bag, mut Seen seen)
+{
+    Item no = default;
+    seen.steps = STEPS.count;
+    seen.same = SAME[SAME.count - 1];
+    seen.alone = ALONE.count;
+    seen.first = FIRST.count;
+    seen.parts = Item.Sword.row.parts.count;
+    seen.sword = Item.Sword.drops[0];
+    seen.shield = bag.other.count + Item.Shield.drops[0];
+    seen.none = no.drops.count;
+    seen.row = bag.item.row.count;
+    seen.total = Total(STEPS);
+    seen.last = LAST;
+}
+
+scene Main;
+// plain values:

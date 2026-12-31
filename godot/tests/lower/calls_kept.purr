@@ -68,13 +68,10 @@ system Gate_turns(mut Gate gate, mut World world)
     Gate_bump(before__63_15) at Gate_pick(1);
     mut int given__64_23 = Gate_bump(4);
     gate.marks[Godot.At(Gate_bump(3) % 3, gate.marks.count)] = given__64_23;
-    mut Entity node__65_2 = Gate_pick(5);
+    mut List<int> into__65_10 = world.Get<Gate>(Gate_pick(5)).marks;
     mut int given__65_32 = Gate_bump(7);
     mut int at__65_24 = Gate_bump(6) % 3;
-    world.Edit<Gate>(node__65_2, edited)
-    {
-        edited.marks[Godot.At(at__65_24, edited.marks.count)] += given__65_32;
-    }
+    into__65_10[Godot.At(at__65_24, into__65_10.count)] += given__65_32;
     int before__66_23 = Gate_bump(9);
     mut Entity node__66_2 = Gate_pick(8);
     world.Edit<Gate>(node__66_2, edited)
@@ -152,14 +149,15 @@ system Gate_either(mut Gate gate, mut World world)
 [Tick]
 system Gate_whose(mut Gate gate, mut World world)
 {
-    mut Entity node__115_2 = ((gate.age > 1 ? this : gate.other));
+    mut Entity into__115_8 = (gate.age > 1 ? this : gate.other);
     mut int given__115_38 = Gate_turned();
-    world.Edit<Gate>(node__115_2, edited) { edited.age += given__115_38; }
-    mut Entity node__116_10 = world.Get<Gate>(Gate_pick(1)).other;
+    world.Edit<Gate>(into__115_8, edited) { edited.age += given__115_38; }
+    mut Entity into__116_10 = world.Get<Gate>(Gate_pick(1)).other;
     mut int given__116_23 = Gate_turned();
-    world.Edit<Gate>(node__116_10, edited) { edited.age += given__116_23; }
+    world.Edit<Gate>(into__116_10, edited) { edited.age += given__116_23; }
+    mut Entity into__117_7 = gate.other;
     mut int given__117_19 = Gate_turned();
-    world.Edit<Gate>(gate.other, edited) { edited.age = given__117_19; }
+    world.Edit<Gate>(into__117_7, edited) { edited.age = given__117_19; }
     mut int given__118_15 = Gate_turned();
     world.Edit<Gate>(gate.other, edited) { edited.age += given__118_15; }
     mut int first__119_71 = gate.marks.Where(one__119_22) { return Gate_bump(one__119_22) > 1; }.count;
@@ -204,9 +202,10 @@ system Gate_ways(mut Gate gate, mut World world)
     float3 before__143_34 = float3(0, 1, 0) * Gate_bump(1);
     float3 before__143_56 = float3(0, 1, 0) * Gate_bump(2);
     mut Entity node__143_67 = Gate_pick(3);
-    mut List<float3> out__143_75_1 = world.Get<Gate>(node__143_67).corners;
-    Navigation.BakedPath("", before__143_34, before__143_56, Gate_bump(4), out__143_75_1);
-    world.Edit<Gate>(node__143_67, edited) { edited.corners = out__143_75_1; }
+    mut List<float3> at__143_75 = world.Get<Gate>(node__143_67).corners;
+    Navigation.BakedPath("", before__143_34, before__143_56, Gate_bump(4), at__143_75);
+    mut List<float3> given__144_50 = Gate_way();
+    Navigation.BakedPath("", float3(0, 0, 0), float3(1, 1, 1), 1, given__144_50);
     gate.turn = Godot.LookingAt(float3(0, 1, 0) * Gate_bump(1), float3(1, 0, 0) * Gate_bump(2), Gate_bump(3) > 2);
     gate.turn = Godot.LookingAt(float3(0, 0, -1), float3(0, 1, 0), true);
 }
@@ -219,7 +218,7 @@ system Gate_leaves(Gate gate, World world)
     _ = gate.made.Has(Gate_bump(3));
     _ = Math.Normalize(float3(Gate_bump(4), 1, 2));
     _ = world.Get<Gate>(Gate_pick(5)).marks.Contains(6);
-    _ = gate.marks.Where(one__156_8) { return Gate_bump(one__156_8) > 1; };
+    _ = gate.marks.Where(one__162_8) { return Gate_bump(one__162_8) > 1; };
     _ = gate.marks.count;
     _ = Random.NextInt();
 }
@@ -233,9 +232,9 @@ system Gate_marked(mut Gate gate)
 [Tick]
 system Gate_along(mut Gate gate)
 {
-    int before__170_25 = Gate_bump(1) % 5;
-    mut int given__170_40 = gate.shots % 4 + 5;
-    for (mut int i = before__170_25; i < given__170_40; i++)
+    int before__176_25 = Gate_bump(1) % 5;
+    mut int given__176_40 = gate.shots % 4 + 5;
+    for (mut int i = before__176_25; i < given__176_40; i++)
     {
         gate.age += i;
     }
@@ -258,6 +257,12 @@ int Gate_turned() given (mut Gate gate, Entity me)
     gate.other = (gate.other != me ? me : default);
     gate.age += 100;
     return gate.age;
+}
+
+List<float3> Gate_way() given (Gate gate)
+{
+    Gate_bump(5);
+    return gate.corners;
 }
 
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
@@ -339,3 +344,5 @@ namespace Godot
         return letters;
     }
 }
+
+// plain values: 

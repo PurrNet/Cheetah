@@ -1,0 +1,95 @@
+Parameters that take all that is left: `(...words: string[])`, called with any number of them, a list's own among them.
+
+### RestOfMethods
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8];
+    next(): i32 { this.n += 1; return this.n; }
+    add(first: i32, ...more: i32[]): i32 { this.out.push(`a${first}:${more.join()}`); return first + more.length; }
+    say(...words: string[]) { this.out.push(words.join(" ")); }
+    maybe(a?: i32, ...more: i32[]): string { return `${a}/${more.length}/${more.join()}`; }
+    first(...more: readonly i32[]): string { return `${more[0]} ${more[0] === undefined}`; }
+    copied(...more: Array<i32>): i32 { const own = [...more]; own.push(9); own[0] = 5; return own.length; }
+    static total(...n: number[]): number { let sum = 0; for (const v of n) sum += v; return sum; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.add(1, 2, 3)} ${this.add(1)} ${this.add(1, 2)}`);
+        this.say("a", "b"); this.say(); this.say(...["x", "y"], "z",);
+        this.out.push(`${this.maybe()} ${this.maybe(3)} ${this.maybe(3, 4)} ${this.maybe(undefined, 4, 5)}`);
+        this.out.push(`${this.maybe(this.next(), this.next())} ${this.maybe( )} ${this.n}`);
+        this.out.push(`${this.first(4)} ${this.first()} ${this.copied(...this.l)} ${this.l.join()} ${this.copied(1)}`);
+        this.out.push(`${It.total(1, 2.5)} ${It.total()} ${It.total(3, 4)}`);
+    }
+}
+
+### RestInOrder
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8];
+    next(): i32 { this.n += 1; this.l.push(this.n); return this.n; }
+    add(first: i32, ...more: i32[]): i32 { this.out.push(`a${first}:${more.join()}`); return first + more.length; }
+    @on(Events.Spawned) run() {
+        this.add(this.next(), this.next(), this.next()); this.out.push(`${this.n}`);
+        this.add(this.next(), ...this.l, this.next(), ...this.l); this.out.push(`${this.l.join()}`);
+        this.add(1, ...this.l.filter(v => v > 3), this.next()); this.out.push(`${this.n}`);
+        this.add(this.add(1, this.next()), this.add(this.next()), this.next()); this.out.push(`${this.n} ${this.l.length}`);
+        for (let i = 0; i < 3; i++) this.add(i, ...this.l.slice(0, i), this.next());
+        if (this.add(this.next()) > 2 && this.add(0, this.next(), this.next()) > 1) this.out.push(`${this.n}`);
+    }
+}
+
+### RestOfClasses
+class ItBag { items: i32[]; left = 0; constructor(first: i32, ...more: i32[]) { this.items = [first, ...more]; this.left = more.length; } add(...more: i32[]): i32 { this.items.push(...more); return this.items.length; } }
+class ItSack extends ItBag { size: i32; constructor(...all: i32[]) { super(3, ...all, 4); this.size = all.length; } add(...more: i32[]): i32 { return super.add(0, ...more) * 10; } }
+abstract class ItShape { name = "s"; abstract say(...words: string[]): string; all(...n: number[]): number { return n.reduce((a, b) => a + b, 0); } }
+class ItDot extends ItShape { say(...words: string[]): string { return `dot ${words.join("+")}`; } }
+class ItBox extends ItShape { w = 2; say(...words: string[]): string { return `box ${words.length}`; } all(...n: number[]): number { return super.all(...n, this.w) * 2; } }
+interface ItHeard { hear(at: i32, ...words: string[]): string }
+class ItEar implements ItHeard { n = 1; hear(at: i32, ...words: string[]): string { return `${at}${words.join("")}`; } }
+class ItWall implements ItHeard { m = 1; hear(at: i32, ...words: string[]): string { return `wall ${at + words.length}`; } }
+export class It extends Simulated {
+    out: string[] = []; shapes: ItShape[] = [new ItDot(), new ItBox()]; heard: ItHeard[] = [new ItEar(), new ItWall()]; bag = new ItBag(5); bags: ItBag[] = [new ItBag(1, 2), new ItSack(6, 7), new ItSack()];
+    @on(Events.Spawned) run() {
+        const b = new ItBag(1, 2, 3); this.out.push(`${b.items.join()} ${b.left} ${b.add(4, 5)} ${b.add()} ${b.items.join()}`);
+        this.out.push(`${this.bag.add(6)} ${this.bag.add(...this.bag.items)} ${this.bag.items.join()} ${this.bag.left}`);
+        for (const s of this.shapes) this.out.push(`${s.say("a", "b")} ${s.say()} ${s.all(1, 2)} ${s.all()}`);
+        for (const s of this.heard) this.out.push(`${s.hear(1, "a", "b")} ${s.hear(2)}`);
+        for (const s of this.bags) { const was = s.items.join(); const n = s.add(8, 9); this.out.push(`${was} ${n} ${s.items.join()}`); }
+    }
+}
+
+### RestOfOthers
+function itSum(...n: i32[]) { return n.reduce((a, b) => a + b, 0); }
+const itMost = (least: number, ...n: number[]): number => Math.max(least, ...n);
+const itSaid = (...words: string[]) => words.map(w => w + "!").join(" ");
+const ItTools = { count: (...n: string[]) => n.length, last(first: i32, ...n: i32[]): i32 { return n[n.length - 1] ?? first; } };
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 2; l: i32[] = [7, 8]; w: string[] = ["p", "q"];
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${itSum(1, 2, 3)} ${itSum()} ${itSum(...this.l)} ${itSum(...this.l, this.next()) / 2} ${this.l.map(v => itSum(v, 1)).join()}`);
+        this.out.push(`${itMost(1.5, 2, 3)} ${itMost(4)} ${itSaid("a", ...this.w)} ${itSaid()}.`);
+        this.out.push(`${ItTools.count("a", "b")} ${ItTools.count()} ${ItTools.last(1)} ${ItTools.last(1, 2, 3)}`);
+        const own = (...n: i32[]) => n.length + this.n; this.out.push(`${own(1, 2)} ${own()} ${own(...this.l, this.next())}`);
+        const w = 3; const by = (times: i32, ...n: i32[]): i32 => n.reduce((a, b) => a + b * times, w); this.out.push(`${by(2, 1, 2)} ${by(1)} ${by(1, ...this.l)}`);
+        function loud(...n: string[]): string { return n.map(s => s + "!").join(""); } this.out.push(loud("a", "b") + loud());
+    }
+}
+
+### RestOfObjects
+export class It extends Simulated {
+    out: string[] = []; cells: { x: i32; far: number }[] = [];
+    put(...cells: { x: i32; far: number }[]): i32 { this.cells.push(...cells); return cells.length; }
+    #hid(...on: boolean[]): i32 { return on.filter(o => o).length; }
+    async later(...n: i32[]): Promise<i32> { await Match.nextTick(); return n.length; }
+    @on(Events.Spawned) async run() {
+        this.out.push(`${this.put({ x: 1, far: 0.5 }, { far: 2, x: 3 })} ${this.put()} ${this.cells.map(c => c.x + c.far).join()}`);
+        this.out.push(`${this.#hid(true, false, true)} ${this.#hid()}`);
+        const n = await this.later(4, 5); this.out.push(`${n}`);
+    }
+}
+
+### RestUnlikeItsBase: refused PTS0002
+class ItShape { n = 1; say(...words: string[]): i32 { return words.length; } }
+class ItDot extends ItShape { say(first?: string, ...words: string[]): i32 { return first === undefined ? -1 : words.length; } }
+export class It extends Simulated {
+    out: string[] = []; all: ItShape[] = [new ItDot()];
+    @on(Events.Spawned) run() { this.out.push(`${this.all[0]!.say("a", "b")}`); }
+}

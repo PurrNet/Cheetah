@@ -32,7 +32,7 @@ static void put_fall_order(lowering *l)
 static void put_fall_guard(lowering *l, const method *m)
 {
     reach(l, N_BOUNDS);
-    put(l, m->at, "if (!UnrealFell(%s, this, %s, purrBounds)) return;", world(l, false), place(l, false));
+    put(l, m->at, "if (!%s.TryGet<Box3D.Body>(this, out var purrFalls) || !UnrealFell(%s, this, purrFalls, %s, purrBounds)) return;", world(l, false), world(l, false), place(l, false));
 }
 
 static void put_kill_z(lowering *l)
@@ -41,12 +41,11 @@ static void put_kill_z(lowering *l)
     put(l, (loc){0}, "// World Settings > World > Kill Z, which each level says as it opens");
     put(l, (loc){0}, "singleton UnrealWorldBounds { float killZ = -1048575; }");
     put(l, (loc){0}, "");
-    put(l, (loc){0}, "bool UnrealFell(World world, Entity e, Transform at, UnrealWorldBounds bounds)");
+    put(l, (loc){0}, "bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)");
     put(l, (loc){0}, "{");
-    put(l, (loc){0}, "    if (!(%s < bounds.killZ)) return false;", l->attaches ? "world.LocalToWorld(e).c3.z" : "at.position.z");
     const decl *walks = cpp_find(&l->prog, str_from("UPurrCharacterMovement"));
-    if (walks && walks->used) put(l, (loc){0}, "    if (world.Has<UPurrCharacterMovement>(e)) return true;");
-    put(l, (loc){0}, "    return world.TryGet<Box3D.Body>(e, out var body) && body.type == Box3D.BodyType.Dynamic && !body.asleep;");
+    put(l, (loc){0}, "    if (%s) return false;", walks && walks->used ? "(body.type != Box3D.BodyType.Dynamic || body.asleep) && !world.Has<UPurrCharacterMovement>(e)" : "body.type != Box3D.BodyType.Dynamic || body.asleep");
+    put(l, (loc){0}, "    return %s < bounds.killZ;", l->attaches ? "world.LocalToWorld(e).c3.z" : "at.position.z");
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
 }
@@ -55,9 +54,9 @@ static void put_kill_z_end(lowering *l)
 {
     if (!l->physics) return;
     put_fall_order(l);
-    put(l, (loc){0}, "system UnrealKillZ(Transform at, UnrealWorldBounds bounds, %sWorld world, with ASimulatedActor%s)", l->attaches && l->level_parents ? "mut " : "", without_own(l, ENDS_FALL));
+    put(l, (loc){0}, "system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, %sWorld world, with ASimulatedActor%s)", l->attaches && l->level_parents ? "mut " : "", without_own(l, ENDS_FALL));
     put(l, (loc){0}, "{");
-    put_end_where(l, "UnrealFell(world, this, at, bounds)");
+    put_end_where(l, "UnrealFell(world, this, body, at, bounds)");
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
 }
