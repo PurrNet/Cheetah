@@ -1146,7 +1146,14 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     purr_client *const ck = kept->clients[c], *const ca = again->clients[c];
     const purr_client_status k = purr_client_status_of(ck), a = purr_client_status_of(ca);
     // Also where the two are apart now: what is far may be of that tick once they no longer are
-    for (uint32_t i = 0; k.state == PURR_SESSION_CONNECTED && i < began->count; i++) note_sure(w, began->worlds[i], began->ticks[i], k.player);
+    for (uint32_t i = 0; k.state == PURR_SESSION_CONNECTED && i < began->count; i++) {
+#if KEPT_SHARDS
+        // Home can change during the update. The old shard also had a world at this tick.
+        const purr_world *home = purr_client_verified_world(ck), *start = began->worlds[i];
+        if (!home || start->purr_shard_state.shard != home->purr_shard_state.shard) continue;
+#endif
+        note_sure(w, began->worlds[i], began->ticks[i], k.player);
+    }
     if (k.state == a.state && k.player.id == a.player.id && (k.verified_tick != a.verified_tick || k.predicted_tick != a.predicted_tick)
         && ++w->apart < 60u) {
         all.apart++;
