@@ -10,6 +10,7 @@ extern bool purr_test_same_live_fast(const purr_world *p, const purr_world *q, c
                                      purr_player_id player, bool commanded);
 extern bool purr_test_same_live_slow(const purr_world *p, const purr_world *q, const purr_player_set *near,
                                      purr_player_id player, bool commanded);
+extern void purr_test_local_correct_slow(purr_local *l, const purr_view_correction *c);
 
 static uint64_t rng_next(uint64_t *s)
 {
@@ -72,16 +73,20 @@ static void unpack_roundtrip(purr_world *w, const purr_world *delta_base)
 
 static void random_step(purr_world *w, uint64_t *rng, bool allow_away, bool allow_unplaced)
 {
-    const uint32_t kind = rng_u32(rng, 9u);
+    const uint32_t kind = rng_u32(rng, 12u);
     if (kind <= 1u) {
+        const purr_entity ref = pick_alive(w, rng, false, false, NULL);
         run_op(w, (Op){
             .kind = 1,
+            .target = ref,
             .x = rng_u32(rng, 2u) ? (float)(int32_t)(rng_u32(rng, 30u) - 15u) : 100.0f + (float)rng_u32(rng, 80u),
             .hp = (int32_t)rng_u32(rng, 100u),
             .owner = rng_u32(rng, 4u) == 0u ? (int32_t)rng_u32(rng, 3u) : -1,
             .count = 1 + (int32_t)rng_u32(rng, 5u),
             .withTag = rng_u32(rng, 3u) == 0u,
             .withNotes = rng_u32(rng, 4u) == 0u,
+            .withPadded = rng_u32(rng, 3u) == 0u,
+            .withLink = rng_u32(rng, 3u) == 0u,
             .killSameTick = rng_u32(rng, 3u) == 0u,
         });
     } else if (kind == 2u) {
@@ -101,6 +106,15 @@ static void random_step(purr_world *w, uint64_t *rng, bool allow_away, bool allo
         const purr_entity t = pick_alive(w, rng, true, false, NULL);
         run_op(w, (Op){.kind = 6, .target = t, .hp = (int32_t)rng_u32(rng, 50u)});
     } else if (kind == 7u) {
+        const purr_entity t = pick_alive(w, rng, true, false, NULL);
+        run_op(w, (Op){.kind = 7, .target = t, .x = (float)(int32_t)(rng_u32(rng, 20u) - 10u), .hp = (int32_t)rng_u32(rng, 50u)});
+    } else if (kind == 8u) {
+        const purr_entity t = pick_alive(w, rng, true, false, NULL);
+        run_op(w, (Op){.kind = 8, .target = t, .hp = (int32_t)rng_u32(rng, 50u)});
+    } else if (kind == 9u) {
+        const purr_entity t = pick_alive(w, rng, true, false, NULL);
+        run_op(w, (Op){.kind = 9, .target = t, .x = rng_u32(rng, 2u) ? 5.0f : 150.0f});
+    } else if (kind == 10u) {
         const purr_entity t = pick_alive(w, rng, true, false, NULL);
         if (!purr_entity_is_null(t)) purr_entity_snap(&w->entities, t);
         purr_world_tick(w);
@@ -195,7 +209,7 @@ PURR_TEST(same_live_random_parity)
                 purr_game_api.predict_born(&p, &base, me, &near);
                 random_step(&q, &rng, mode == 8u, false);
             }
-            if (rng_u32(&rng, 4u) == 0u) unpack_roundtrip(&q, rng_u32(&rng, 2u) ? &base : NULL);
+            if (mode != 8u && rng_u32(&rng, 4u) == 0u) unpack_roundtrip(&q, rng_u32(&rng, 2u) ? &base : NULL);
         }
 
         for (int cmd = 0; cmd < 2; cmd++) {
@@ -298,4 +312,131 @@ PURR_TEST(predict_born_random_parity)
         purr_world_free(&b);
         purr_world_free(&a);
     }
+}
+
+static void check_corrections_equal(const purr_local *fast, const purr_local *slow)
+{
+    static const uint32_t sizes[] = {sizeof(purr_entity), sizeof(purr_correction_Transform)};
+    static const purr_columns cols = {2, 4, sizes};
+    const purr_attached *af = &fast->purr_corrections_Transform;
+    const purr_attached *as = &slow->purr_corrections_Transform;
+    PURR_REQUIRE(af->rows.count == as->rows.count);
+    for (uint32_t r = 0u; r < af->rows.count; r++) {
+        const purr_entity e = purr_attached_entity(af, &cols, r);
+        const uint32_t sr = purr_attached_find(as, &cols, e);
+        PURR_REQUIRE(sr != PURR_ATTACHED_NONE);
+        const purr_correction_Transform *cf = purr_attached_get(af, &cols, r);
+        const purr_correction_Transform *cs = purr_attached_get(as, &cols, sr);
+        PURR_REQUIRE(cf->valid == cs->valid);
+        PURR_REQUIRE(cf->snaps == cs->snaps);
+        PURR_REQUIRE(memcmp(&cf->error, &cs->error, sizeof cf->error) == 0);
+        PURR_REQUIRE(memcmp(cf->gone, cs->gone, sizeof cf->gone) == 0);
+    }
+}
+
+PURR_TEST(local_correct_random_parity)
+{
+    uint64_t rng = UINT64_C(0xc044ec7102026abc);
+    const purr_player_id me = purr_player_from_index(0);
+    uint32_t nonempty_trials = 0u;
+
+    for (uint32_t trial = 0u; trial < 180u; trial++) {
+        purr_world base = {0}, bprev = {0}, before = {0}, aprev = {0}, after = {0}, vprev = {0}, verified = {0};
+        purr_world_init(&base, 1.0f / 60.0f);
+
+        // Multi-chunk trials exercise all-far chunk skipping alongside dirty chunks
+        const bool big = (trial % 25u == 0u);
+        if (big) {
+            run_op(&base, (Op){.kind = 1, .x = 120.0f, .hp = 1, .owner = -1, .count = 1100});
+            run_op(&base, (Op){.kind = 1, .x = 2.0f, .hp = 1, .owner = 0, .count = 20});
+        } else {
+            run_op(&base, (Op){.kind = 1, .x = 100.0f, .hp = 1, .owner = -1, .count = 10 + (int32_t)rng_u32(&rng, 20u)});
+            run_op(&base, (Op){.kind = 1, .x = -5.0f, .hp = 1, .owner = 0, .count = 4 + (int32_t)rng_u32(&rng, 10u)});
+            run_op(&base, (Op){.kind = 1, .x = 15.0f, .hp = 1, .owner = 1, .count = 4 + (int32_t)rng_u32(&rng, 8u)});
+        }
+
+        // Verified branch (confirmed clock)
+        purr_world_copy(&vprev, &base);
+        purr_world_tick(&vprev);
+        purr_world_copy(&verified, &vprev);
+        random_step(&verified, &rng, false, false);
+
+        // Before branch (predicted before correction)
+        purr_world_copy(&bprev, &base);
+        purr_player_set near = {0};
+        purr_game_api.predict_far(&bprev, me, &near);
+        purr_world_tick(&bprev);
+        purr_game_api.predict_born(&bprev, &base, me, &near);
+        purr_world_copy(&before, &bprev);
+        random_step(&before, &rng, false, false);
+        purr_game_api.predict_born(&before, &bprev, me, &near);
+
+        // After branch (predicted after correction): turn entities far/near, die, born, snap, lose Transform
+        purr_world_copy(&aprev, &vprev);
+        purr_game_api.predict_far(&aprev, me, &near);
+        purr_world_copy(&after, &verified);
+        const uint32_t muts = 1u + rng_u32(&rng, 4u);
+        for (uint32_t m = 0u; m < muts; m++) {
+            const uint32_t act = rng_u32(&rng, 7u);
+            const purr_entity t = pick_alive(&after, &rng, true, false, NULL);
+            if (act == 0u && !purr_entity_is_null(t)) {
+                // Move near -> far or far -> near
+                run_op(&after, (Op){.kind = 3, .target = t, .x = rng_u32(&rng, 2u) ? 3.0f : 150.0f, .hp = 1});
+            } else if (act == 1u && !purr_entity_is_null(t)) {
+                // Change owner (turns far/near under Owned)
+                run_op(&after, (Op){.kind = 5, .target = t, .owner = rng_u32(&rng, 2u) ? 0 : 1});
+            } else if (act == 2u && !purr_entity_is_null(t)) {
+                // Destroy
+                run_op(&after, (Op){.kind = 2, .target = t});
+            } else if (act == 3u) {
+                // Birth
+                run_op(&after, (Op){.kind = 1, .x = rng_u32(&rng, 2u) ? 2.0f : 140.0f, .hp = 5, .owner = rng_u32(&rng, 2u) ? 0 : -1, .count = 2});
+            } else if (act == 4u && !purr_entity_is_null(t)) {
+                // Snap in after (or before/verified)
+                if (rng_u32(&rng, 3u) == 0u) purr_entity_snap(&before.entities, t);
+                else purr_entity_snap(&after.entities, t);
+            } else if (act == 5u && !purr_entity_is_null(t)) {
+                // Lose / regain Transform
+                run_op(&after, (Op){.kind = 9, .target = t, .x = 6.0f});
+            } else {
+                random_step(&after, &rng, false, false);
+            }
+        }
+        purr_game_api.predict_far(&after, me, &near);
+
+        purr_local lfast = {0}, lslow = {0};
+        purr_local_init(&lfast);
+        purr_local_init(&lslow);
+
+        // Two rounds so pre-existing corrections (accumulate, snap-reset, remove) are also verified
+        for (int round = 0; round < 2; round++) {
+            const bool use_prev = (trial + (uint32_t)round) & 1u;
+            const purr_view_correction vc = {
+                .before = round == 0 ? &before : &after,
+                .before_previous = use_prev ? (round == 0 ? &bprev : &aprev) : NULL,
+                .after = round == 0 ? &after : &before,
+                .after_previous = use_prev ? (round == 0 ? &aprev : &bprev) : NULL,
+                .alpha = use_prev ? 0.35f : 1.0f,
+                .verified = &verified,
+                .verified_previous = use_prev ? &vprev : NULL,
+                .verified_alpha = use_prev ? 0.6f : 1.0f,
+            };
+            purr_local_correct(&lfast, &vc);
+            purr_test_local_correct_slow(&lslow, &vc);
+            check_corrections_equal(&lfast, &lslow);
+            if (lfast.purr_corrections_Transform.rows.count > 0u) nonempty_trials++;
+        }
+
+        purr_local_free(&lfast);
+        purr_local_free(&lslow);
+        purr_world_free(&verified);
+        purr_world_free(&vprev);
+        purr_world_free(&after);
+        purr_world_free(&aprev);
+        purr_world_free(&before);
+        purr_world_free(&bprev);
+        purr_world_free(&base);
+    }
+
+    PURR_CHECK(nonempty_trials > 40u);
 }

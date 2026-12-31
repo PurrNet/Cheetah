@@ -12,8 +12,10 @@ settings
 component Unit { int hp; }
 component Tag { int mark; }
 component Notes { List<int> items; }
+component Padded { byte flag; float x; bool ok; double d; }
+component Link { Entity target; int code; }
 input Controls { int step; }
-singleton Op { int kind; Entity target; float x; int hp; int owner; int count; bool withTag; bool withNotes; bool killSameTick; }
+singleton Op { int kind; Entity target; float x; int hp; int owner; int count; bool withTag; bool withNotes; bool withPadded; bool withLink; bool killSameTick; }
 scene Main { }
 
 event(Spawned) Boot(with Main)
@@ -30,7 +32,22 @@ system ApplyOp(mut Op op, mut World world)
         for (var i = 0; i < op.count; i++)
         {
             var x = op.x + i * 0.5;
-            if (op.withTag && op.withNotes)
+            if (op.withPadded && op.withLink)
+            {
+                if (op.owner >= 0) Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Padded { flag = byte(i & 7), x = x, ok = (i & 1) == 0, d = x * 0.5 }, Link { target = op.target, code = i }, Owner { player = PlayerID(op.owner) });
+                else Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Padded { flag = byte(i & 7), x = x, ok = (i & 1) == 0, d = x * 0.5 }, Link { target = op.target, code = i });
+            }
+            else if (op.withPadded)
+            {
+                if (op.owner >= 0) Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Padded { flag = byte(i & 7), x = x, ok = (i & 1) == 0, d = x * 0.5 }, Owner { player = PlayerID(op.owner) });
+                else Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Padded { flag = byte(i & 7), x = x, ok = (i & 1) == 0, d = x * 0.5 });
+            }
+            else if (op.withLink)
+            {
+                if (op.owner >= 0) Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Link { target = op.target, code = i }, Owner { player = PlayerID(op.owner) });
+                else Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Link { target = op.target, code = i });
+            }
+            else if (op.withTag && op.withNotes)
             {
                 if (op.owner >= 0) Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Tag { mark = i }, Notes { }, Owner { player = PlayerID(op.owner) });
                 else Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Tag { mark = i }, Notes { });
@@ -63,7 +80,7 @@ system ApplyOp(mut Op op, mut World world)
     }
     else if (op.kind == 3 && world.Exists(op.target))
     {
-        world.Edit<Transform>(op.target, t) { t.localPosition.x = op.x; }
+        if (world.Has<Transform>(op.target)) world.Edit<Transform>(op.target, t) { t.localPosition.x = op.x; }
         world.Edit<Unit>(op.target, u) { u.hp += op.hp; }
     }
     else if (op.kind == 4 && world.Exists(op.target))
@@ -97,6 +114,39 @@ system ApplyOp(mut Op op, mut World world)
             op.target.Add(Notes { });
         }
     }
+    else if (op.kind == 7 && world.Exists(op.target))
+    {
+        if (world.Has<Padded>(op.target))
+        {
+            world.Edit<Padded>(op.target, p)
+            {
+                p.flag = byte(op.hp & 255);
+                p.x = op.x;
+                p.ok = (op.hp & 1) != 0;
+                p.d = double(op.x) + double(op.hp) * 0.25;
+            }
+        }
+        else
+        {
+            op.target.Add(Padded { flag = byte(op.hp & 255), x = op.x, ok = (op.hp & 1) != 0, d = double(op.x) });
+        }
+    }
+    else if (op.kind == 8 && world.Exists(op.target))
+    {
+        if (world.Has<Link>(op.target))
+        {
+            world.Edit<Link>(op.target, l) { l.target = op.target; l.code = op.hp; }
+        }
+        else
+        {
+            op.target.Add(Link { target = op.target, code = op.hp });
+        }
+    }
+    else if (op.kind == 9 && world.Exists(op.target))
+    {
+        if (world.Has<Transform>(op.target)) op.target.Remove(Transform);
+        else op.target.Add(Transform { localPosition = float3(op.x, 0, 0) });
+    }
     op.kind = 0;
 }
 
@@ -109,6 +159,11 @@ system Move(mut Transform transform, mut Unit unit)
 system CheckTag(mut Unit unit, Tag tag, Notes notes, with Owner)
 {
     unit.hp += tag.mark + notes.items.count;
+}
+
+system CheckExtra(mut Unit unit, Padded pad, Link link)
+{
+    if (pad.ok && link.code >= 0) unit.hp += int(pad.flag);
 }
 
 command(int kind, Entity target, float x) Act(mut Op op, mut World world, PlayerID sender)
