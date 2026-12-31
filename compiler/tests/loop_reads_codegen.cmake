@@ -16,7 +16,7 @@ if(NOT cheer MATCHES "purr_float3 l0_r" OR NOT cheer MATCHES " Score l0_r" OR NO
     message(FATAL_ERROR "Cheer doesn't read where each runner is, its Score and its Runner once: '${cheer}'")
 endif()
 kept(Find find)
-if(NOT find MATCHES " Cart l0_r" OR NOT find MATCHES "purr_float3 l1_r")
+if(NOT find MATCHES " Cart l0_r" OR NOT find MATCHES "purr_float3 l0_r" OR NOT find MATCHES "purr_float3 l1_r")
     message(FATAL_ERROR "Find doesn't go through both of its lists once: '${find}'")
 endif()
 kept(Trade trade)
