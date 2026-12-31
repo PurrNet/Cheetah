@@ -130,12 +130,23 @@ static void gen_far_rows(gen *g, const int a, const char *pad, const bool places
 static int near_plain_bytes(const type t)
 {
     switch (t.kind) {
-    case TY_BOOL: case TY_BYTE: case TY_INT: case TY_FLOAT: case TY_DOUBLE: case TY_CHAR:
+    case TY_BOOL: case TY_BYTE: case TY_INT: case TY_LONG: case TY_FLOAT: case TY_DOUBLE: case TY_CHAR:
     case TY_ENUM: case TY_PLAYER: case TY_ENTITY: case TY_LOCAL_ENTITY:
     case TY_FLOAT2: case TY_FLOAT3: case TY_FLOAT4:
     case TY_DOUBLE2: case TY_DOUBLE3: case TY_DOUBLE4:
-    case TY_INT2: case TY_INT3: case TY_QUATERNION: case TY_FLOAT4X4:
+    case TY_INT2: case TY_INT3: case TY_INT4: case TY_QUATERNION:
+    case TY_COLOR: case TY_RECT:
+    case TY_FLOAT2X2: case TY_FLOAT3X3: case TY_FLOAT4X4:
+    case TY_DOUBLE2X2: case TY_DOUBLE3X3: case TY_DOUBLE4X4:
         return type_layout(t).size;
+    case TY_ARRAY: {
+        if (!t.decl) return -1;
+        const int b = near_plain_bytes(t.decl->fields.items[0].type);
+        if (b < 0) return -1;
+        const int64_t total = (int64_t)b * t.decl->array_length;
+        const int sz = type_layout(t).size;
+        return total == sz && sz < LAYOUT_MOST ? sz : -1;
+    }
     case TY_STRUCT: case TY_COMPONENT: {
         if (!t.decl) return -1;
         int sum = 0;
@@ -146,7 +157,8 @@ static int near_plain_bytes(const type t)
             if (b < 0) return -1;
             sum += b;
         }
-        return sum == type_layout(t).size ? sum : -1;
+        const int sz = type_layout(t).size;
+        return t.decl->fields.count && sum == sz && sz < LAYOUT_MOST ? sum : -1;
     }
     default:
         return -1;

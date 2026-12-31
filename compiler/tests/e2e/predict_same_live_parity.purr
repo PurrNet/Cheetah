@@ -9,14 +9,22 @@ settings
 #endif
 }
 
+struct Gap { byte kind; int id; }
 component Unit { int hp; }
 component Tag { int mark; }
 component Notes { List<int> items; }
 component Padded { byte flag; float x; bool ok; double d; }
 component Link { Entity target; int code; }
 input Controls { int step; }
+singleton GapBox { List<Gap> items; }
 singleton Op { int kind; Entity target; float x; int hp; int owner; int count; bool withTag; bool withNotes; bool withPadded; bool withLink; bool killSameTick; }
 scene Main { }
+
+async void HoldGap(Gap g, mut GapBox box)
+{
+    await Wait.Ticks(5);
+    box.items.Add(g);
+}
 
 event(Spawned) Boot(with Main)
 {
@@ -24,7 +32,7 @@ event(Spawned) Boot(with Main)
     Spawn(Transform { localPosition = float3(200, 0, 0) }, Unit { hp = 2 }, Owner { player = PlayerID(1) });
 }
 
-system ApplyOp(mut Op op, mut World world)
+system ApplyOp(mut Op op, mut GapBox box, mut World world)
 {
     if (op.kind == 0) return;
     if (op.kind == 1)
@@ -146,6 +154,12 @@ system ApplyOp(mut Op op, mut World world)
     {
         if (world.Has<Transform>(op.target)) op.target.Remove(Transform);
         else op.target.Add(Transform { localPosition = float3(op.x, 0, 0) });
+    }
+    else if (op.kind == 10)
+    {
+        var g = Gap { kind = byte(op.hp & 255), id = op.count };
+        box.items.Add(g);
+        HoldGap(g, box);
     }
     op.kind = 0;
 }

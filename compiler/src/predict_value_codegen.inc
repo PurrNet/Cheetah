@@ -1,16 +1,25 @@
+// Types that need a field-by-field or heap-walking comparator instead of memcmp:
+// heap-bearing types, and structs/arrays with padding, empty layout, or [Native] fields.
+static bool near_value_needs_fn(const type t)
+{
+    if (type_has_text(t)) return true;
+    if (t.kind == TY_STRUCT || t.kind == TY_ARRAY) return near_plain_bytes(t) <= 0;
+    return false;
+}
+
 // Heap offsets are private to a snapshot. Walk values from near fields,
 // including shared handles whose blocks changed in only one of the worlds.
 static void near_types(client_codec *types, const decl *d)
 {
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (!f->native && type_has_text(f->type)) client_codec_type(types, f->type);
+        if (!f->native && near_value_needs_fn(f->type)) client_codec_type(types, f->type);
     }
 }
 
 static void gen_near_field(sb *o, const client_codec *types, type t, const char *x, const char *y, const char *pad)
 {
-    if (type_has_text(t)) sb_printf(o, "%sif (!purr_near_value%d(p, q, &%s, &%s)) return false;\n", pad, client_codec_id(types, t), x, y);
+    if (near_value_needs_fn(t)) sb_printf(o, "%sif (!purr_near_value%d(p, q, &%s, &%s)) return false;\n", pad, client_codec_id(types, t), x, y);
     else sb_printf(o, "%sif (memcmp(&%s, &%s, sizeof %s)) return false;\n", pad, x, y, x);
 }
 
@@ -56,24 +65,28 @@ static void gen_near_values(gen *g, const client_codec *types)
     }
     for (int i = 0; i < types->count; i++) {
         const type t = types->items[i];
-        if (!type_has_text(t)) continue;
+        if (!near_value_needs_fn(t)) continue;
         const char *ct = elem_ctype(t);
         sb_printf(o, "PURR_HELPER bool purr_near_value%d(const purr_world *, const purr_world *, const %s *, const %s *);\n", i, ct, ct);
     }
     for (int i = 0; i < types->count; i++) {
         const type t = types->items[i];
-        if (!type_has_text(t)) continue;
+        if (!near_value_needs_fn(t)) continue;
         const char *ct = elem_ctype(t);
-        sb_printf(o, "PURR_HELPER bool purr_near_value%d(const purr_world *p, const purr_world *q, const %s *a, const %s *b)\n{\n", i, ct, ct);
+        sb_printf(o, "PURR_HELPER bool purr_near_value%d(const purr_world *p, const purr_world *q, const %s *a, const %s *b)\n{\n"
+                     "    (void)p; (void)q; (void)a; (void)b;\n", i, ct, ct);
         if (t.kind == TY_STRING) {
             sb_put(o, "    const purr_str x = purr_text_read(&p->heap, *a), y = purr_text_read(&q->heap, *b);\n"
                       "    return x.bytes == y.bytes && (!x.bytes || !memcmp(x.ptr, y.ptr, x.bytes));\n}\n\n");
             continue;
         }
-        const type et = t.decl->fields.items[0].type;
         if (t.kind == TY_STRUCT) {
             gen_near_same_value(g, types, t.decl, "(*a)", "(*b)", "    ");
-        } else if (t.kind == TY_ARRAY) {
+            sb_put(o, "    return true;\n}\n\n");
+            continue;
+        }
+        const type et = t.decl->fields.items[0].type;
+        if (t.kind == TY_ARRAY) {
             sb_printf(o, "    for (uint32_t i = 0; i < %du; i++) {\n", t.decl->array_length);
             gen_near_field(o, types, et, "a->at[i]", "b->at[i]", "        ");
             sb_put(o, "    }\n");
