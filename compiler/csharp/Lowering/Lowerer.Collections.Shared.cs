@@ -694,15 +694,17 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (!(call.Expression is MemberAccessExpressionSyntax on) || !(model.GetSymbolInfo(call).Symbol is IMethodSymbol method) || !Changes(method, on.Expression))
                     continue;
-                // (`Rows().Reverse();` has its own words: Lowerer.Collections.Methods.cs)
-                if (IsShared(method.ContainingType) && !RunsInPlace(method))
-                    continue;
-                // `(open ? rows : others).Add(1);`
-                if (IsShared(method.ContainingType) && MadeWith(on.Expression, element: true) is ExpressionSyntax there && IsMadeThere(there))
+                // `(open ? rows : others).Add(1);`, and `(open ? slots : others)[1].Fill(5);` of an array's own struct
+                bool shared = IsShared(method.ContainingType);
+                if ((shared || Chain(on.Expression).OfType<ElementAccessExpressionSyntax>().All(element => IsArray(element.Expression)))
+                    && MadeWith(on.Expression, element: shared) is ExpressionSyntax there && IsMadeThere(there))
                 {
                     CopyChangedAt(call, there);
                     continue;
                 }
+                // (`Rows().Reverse();` has its own words: Lowerer.Collections.Methods.cs)
+                if (shared && !RunsInPlace(method))
+                    continue;
                 // `Rows()[0].Add(1);`
                 if (Strip(on.Expression) is ElementAccessExpressionSyntax && Chain(on.Expression).Last() is InvocationExpressionSyntax gives && Chain(on.Expression).All(part => part == gives || part is ElementAccessExpressionSyntax)
                     && model.GetSymbolInfo(gives).Symbol is IMethodSymbol { DeclaringSyntaxReferences: { Length: > 0 } })

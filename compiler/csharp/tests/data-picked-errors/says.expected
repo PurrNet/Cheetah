@@ -7,3 +7,4 @@ PCS0536 Store the list in a local first: `var found = items.Where(i => i.count >
 PCS0536 can move the items of `items` this list was picked from. Finish using it before that line, or pick again after it.
 PCS0536 Only `top[i]`, `foreach`, `top.Count` and queries that give a value can be used on it here.
 PCS0536 `all` holds copies of the `Item` objects in simulated code, so this change would be lost.
+PCS0536 `Next() > 1 ? one : two` gives a copy, so this change is lost. Change each `Crate` in an `if` of its own.

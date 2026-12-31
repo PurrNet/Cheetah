@@ -170,6 +170,7 @@ var _inbox := []               # [player, mode, channel, bytes]
 var _loose := []               # [bytes, players, what was given, mode, when, the message's ID, its parts, _states]
 var _said := 0                 # The last unreliable message's ID
 var _gives := false            # Something came that Godot is to be given
+var _giving := false           # It's being given that
 var _goes := false             # Something was said this frame
 var _target := 0
 var _channel := 0
@@ -582,11 +583,15 @@ func _once_heard(what: Callable) -> void:
 # that to the tree. Not at the frame's end, between calls Godot put off (an animation's, to a node an RPC then frees)
 func _give() -> void:
 	_gives = false
+	_giving = true
 	var tree := Engine.get_main_loop() as SceneTree
 	var runner := Session._runner()
 	if tree and tree.multiplayer_poll and not _inbox.is_empty() and tree.get_multiplayer().multiplayer_peer == self \
 			and not (runner and runner.separate_thread):   # (its frame ends after every other node's)
 		tree.get_multiplayer().poll()
+	_giving = false
+	if not _loose.is_empty():
+		_goes_soon()
 
 
 # What goes -------------------------------------------------------------------------------------------------------------------
@@ -807,10 +812,17 @@ func _poll() -> void:
 		return
 	_say()
 	_send_pieces()
-	_send_loose()
+	if not _giving:   # Godot says its synchronizers' state again as it's given what came: the newer one goes, at the frame's end
+		_send_loose()
 
 
 # What was said in a frame goes at its end, not as the next one begins
+func _goes_soon() -> void:
+	if not _goes:
+		_goes = true
+		_go.call_deferred()
+
+
 func _go() -> void:
 	_goes = false
 	if not _closed and _me != 0:
@@ -840,9 +852,7 @@ func _put_packet_script(buffer: PackedByteArray) -> Error:
 			to.append(player)
 	if to.is_empty():
 		return OK if _target <= 0 else ERR_INVALID_PARAMETER
-	if not _goes:
-		_goes = true
-		_go.call_deferred()
+	_goes_soon()
 	if _mode != MultiplayerPeer.TRANSFER_MODE_RELIABLE and buffer.size() <= MOST_PARTS * (PACKET - LOOSE_HEAD - PART_HEAD):
 		_put_loose(buffer, to)
 		return OK
