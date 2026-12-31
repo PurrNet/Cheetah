@@ -77,9 +77,17 @@ namespace PurrNet.Cheetah.CSharp
             method != null && (IsText(method.ContainingType) ? method.Name is "Format" or "Concat" or "Join" : IsBuilder(method.ContainingType)
                 || IsUnity(method.ContainingType) && (method.ContainingType.Name == "Debug" || method.Name == "print") || IsGodot(method.ContainingType) && method.ContainingType.Name == "GD");
 
-        // `.ToString()` after a value that becomes text, `text` being the value
-        string AsText(ExpressionSyntax e, string text) =>
-            SaidBy(e, model, written: true) is IMethodSymbol says && Same(says.ContainingType, model.GetTypeInfo(e).Type?.OriginalDefinition) ? (Loosest(text) == Binds.Primary ? text : "(" + text + ")") + ItsText(says, e) : text;
+        // `.ToString()` after a value that becomes text, `text` being the value. What a field starts with is a constant, which
+        // runs no method
+        string AsText(ExpressionSyntax e, string text)
+        {
+            if (!(SaidBy(e, model, written: true) is IMethodSymbol says) || !Same(says.ContainingType, model.GetTypeInfo(e).Type?.OriginalDefinition))
+                return text;
+            if (!inDefault)
+                return (Loosest(text) == Binds.Primary ? text : "(" + text + ")") + ItsText(says, e);
+            Report(e, "PCS0946", $"Simulated code can't run the `ToString` of `{says.ContainingType.Name}` for a value that a field starts with, so this text has the fields of `{says.ContainingType.Name}` instead. Make the text in a method.");
+            return text;
+        }
 
         string ItsText(IMethodSymbol says, SyntaxNode at)
         {
@@ -212,7 +220,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!shared.IsReadOnly || Has(shared, "Asset"))
                 return null;
             if (IsPlainTable(shared) || IsStaticCandidate(shared) && (IsMatchStatic(shared) || BufferOf(shared) != null))
-                return StartsWrittenOut(shared) ? null : $"A `ToString` in simulated code can only read a `static readonly` that starts as a plain value, written out, and `{shared.Name}` doesn't.";
+                return HoldsNullable(shared.Type) ? $"Simulated code can't keep the nullable values in `{shared.Name}`." : StartsWrittenOut(shared) ? null : $"A `ToString` in simulated code can only read a `static readonly` that starts as a plain value, written out, and `{shared.Name}` doesn't.";
             if (!ConstantHolds(shared.Type))
                 return shared.ContainingType.TypeKind == TypeKind.Class ? $"Simulated code can't keep `{shared.Name}` in a generic class. Move it to a static class without type parameters."
                     : $"Simulated code can't keep `{shared.Name}` in {(shared.ContainingType.TypeKind == TypeKind.Interface ? "an interface" : "a struct")}. Move it to a static class.";
@@ -234,9 +242,13 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether purrc surely takes what a `static readonly` starts as: a number, text, a vector, a struct of those or a list of
-        // them, written out. It takes more, and some of that by running it as the game is built, but one it refuses would stop
-        // a game that builds without the text
+        // them, written out, also by a constructor that only sets its fields, joins text or adds numbers. It takes more, and some
+        // of that by running it as the game is built, but one it refuses would stop a game that builds without the text
         bool StartsWrittenOut(IFieldSymbol field) => !(InitializerOf(field) is ExpressionSyntax value) || IsWrittenOut(value, ModelOf(value.SyntaxTree));
+
+        // Whether a list, a dictionary or a tuple has an `int?` in it, which none of Purr's can
+        static bool HoldsNullable(ITypeSymbol type) => type is IArrayTypeSymbol array ? IsNullable(array.ElementType) || HoldsNullable(array.ElementType)
+            : type is INamedTypeSymbol named && !IsNullable(named) && named.TypeArguments.Any(part => IsNullable(part) || HoldsNullable(part));
 
         // The types a constant can have
         static bool IsPlainConstant(ITypeSymbol type, bool listed = false, bool within = false)
@@ -258,19 +270,31 @@ namespace PurrNet.Cheetah.CSharp
                 && named.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic).All(f => IsPlainConstant(f.Type, listed, true));
         }
 
-        // Whether a constructor only sets its fields: one that calls more of the game's code, or makes text, is no plain value
-        static bool OnlySets(SyntaxNode constructor, CachedModel m) => !constructor.DescendantNodes().OfType<ExpressionSyntax>().Any(e =>
-            e is InvocationExpressionSyntax && m.GetSymbolInfo(e).Symbol is IMethodSymbol { DeclaringSyntaxReferences: { Length: > 0 } }
-            || e is InterpolatedStringExpressionSyntax or BinaryExpressionSyntax or InvocationExpressionSyntax && IsText(m.GetTypeInfo(e).Type) && !m.GetConstantValue(e).HasValue);
+        // Whether each field of a value that is written out is too, as `constructor` sets it (null for `new Card()`). One of
+        // classes under one another is made by a call
+        bool OnlySets(ITypeSymbol type, IMethodSymbol constructor)
+        {
+            if (type.DeclaringSyntaxReferences.Length == 0)
+                return true;
+            if (IsDataClass(type) && FamilyOf(type) != null)
+                return false;
+            var values = type.OriginalDefinition.GetMembers().Where(member => !member.IsStatic).Select(InitializerOf).Where(value => value != null).ToList();
+            if (constructor?.DeclaringSyntaxReferences.Length > 0)
+                values.AddRange(MakerOf(constructor).Sets.Select(set => set.Value));
+            return values.All(value => IsWrittenOut(value, ModelOf(value.SyntaxTree)));
+        }
 
-        bool IsWrittenOut(ExpressionSyntax e, CachedModel m)
+        // (what a constructor is handed is asked about where it is made. `joined`: a side of a `+`, whose text C# makes)
+        bool IsWrittenOut(ExpressionSyntax e, CachedModel m, bool joined = false)
         {
             e = Strip(e);
             if (e is TupleExpressionSyntax parts)
                 return parts.Arguments.All(part => IsWrittenOut(part.Expression, m));
             // (a conversion of the game's or the engine's is a method that runs. A tuple is the same one with other names)
             var given = m.GetTypeInfo(e);
-            if (given.Type != null && given.ConvertedType is ITypeSymbol to && !Same(given.Type, to) && !m.GetConversion(e).IsIdentity && !IsNumber(to) && to.TypeKind != TypeKind.Enum)
+            if (joined && !(given.Type?.SpecialType is SpecialType.System_String or SpecialType.System_Boolean or SpecialType.System_Char || given.Type?.TypeKind == TypeKind.Enum || IsNumber(given.Type)))
+                return false;
+            if (!joined && given.Type != null && given.ConvertedType is ITypeSymbol to && !Same(given.Type, to) && !m.GetConversion(e).IsIdentity && !IsNumber(to) && to.TypeKind != TypeKind.Enum)
                 return false;
             if (e is DefaultExpressionSyntax || e.IsKind(SyntaxKind.DefaultLiteralExpression))
                 return true;
@@ -282,10 +306,15 @@ namespace PurrNet.Cheetah.CSharp
                 case IdentifierNameSyntax _:
                 case MemberAccessExpressionSyntax _:
                     var named = m.GetSymbolInfo(e).Symbol;
-                    return named is IFieldSymbol { IsStatic: true } || named is IPropertySymbol { IsStatic: true } its && its.DeclaringSyntaxReferences.Length == 0 && Same(its.Type, its.ContainingType);
-                case BaseObjectCreationExpressionSyntax made when given.Type?.SpecialType == SpecialType.None:
+                    return named is IParameterSymbol || named is IFieldSymbol { IsStatic: true } && !IsPlainTable(named)
+                        || named is IPropertySymbol { IsStatic: true } its && its.DeclaringSyntaxReferences.Length == 0 && Same(its.Type, its.ContainingType);
+                // `"Icons/" + id`, `count * 2`
+                case BinaryExpressionSyntax sum when (sum.IsKind(SyntaxKind.AddExpression) || sum.IsKind(SyntaxKind.SubtractExpression) || sum.IsKind(SyntaxKind.MultiplyExpression))
+                    && m.GetSymbolInfo(sum).Symbol is IMethodSymbol { MethodKind: MethodKind.BuiltinOperator }:
+                    return IsWrittenOut(sum.Left, m, joined: true) && IsWrittenOut(sum.Right, m, joined: true);
+                case BaseObjectCreationExpressionSyntax made when given.Type?.SpecialType == SpecialType.None && !IsNullable(given.Type):
                     return (made.ArgumentList == null || made.ArgumentList.Arguments.All(a => IsWrittenOut(a.Expression, m))) && (made.Initializer == null || IsWrittenOut(made.Initializer, m))
-                        && (m.GetSymbolInfo(made).Symbol == null || m.GetSymbolInfo(made).Symbol.DeclaringSyntaxReferences.All(r => OnlySets(r.GetSyntax(), ModelOf(r.SyntaxTree))));
+                        && OnlySets(given.Type, m.GetSymbolInfo(made).Symbol as IMethodSymbol);
                 case ArrayCreationExpressionSyntax array:
                     return array.Initializer != null ? IsWrittenOut(array.Initializer, m) : array.Type.RankSpecifiers[0].Sizes.All(size => m.GetConstantValue(size).HasValue);
                 case ImplicitArrayCreationExpressionSyntax array:
@@ -336,15 +365,17 @@ namespace PurrNet.Cheetah.CSharp
             return seen.Add(symbol) && NamesOf(symbol).SelectMany(UsesOf).Select(use => (SyntaxNode)use.Key).Concat(textsAsked.Where(asked => Same(asked.Says, symbol)).Select(asked => asked.At).ToList()).Any(use => MatchRuns(use, seen));
         }
 
-        // What code may name to run a method or a property: itself, what it overrides, or an interface's that it stands for
-        static IEnumerable<ISymbol> NamesOf(ISymbol member)
+        // What code may name to run a method or a property: itself, what it overrides, or an interface's that it stands for, in
+        // its class or in one below
+        IEnumerable<ISymbol> NamesOf(ISymbol member)
         {
             for (var at = member; at != null; at = (at as IMethodSymbol)?.OverriddenMethod ?? (ISymbol)(at as IPropertySymbol)?.OverriddenProperty)
             {
                 yield return at.OriginalDefinition;
-                foreach (var asked in at.ContainingType.AllInterfaces.SelectMany(type => type.GetMembers(at.Name)))
-                    if (Same(at.ContainingType.FindImplementationForInterfaceMember(asked), at))
-                        yield return asked.OriginalDefinition;
+                foreach (var type in Subtree(at.ContainingType))
+                    foreach (var asked in type.AllInterfaces.SelectMany(has => has.GetMembers(at.Name)))
+                        if (Same(type.FindImplementationForInterfaceMember(asked), at))
+                            yield return asked.OriginalDefinition;
             }
         }
     }

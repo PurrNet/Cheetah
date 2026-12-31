@@ -167,6 +167,35 @@ public class It
     void Run() { wares.Add(new ItWare { left = 3 }); Say($"{wares[0]}"); string a = "a " + wares[0]; Say($"{a} {wares[0].ToString()}"); foreach (var ware in wares) Say($"{ware}"); }
 }
 
+### SaysOfMade
+public enum ItMetal { Tin, Gold }
+public struct ItWare
+{
+    public string name, icon, sign; public int cost; public float heavy;
+    public ItWare(string name, int cost, float heavy, ItMetal metal, char mark) { this.name = name; this.cost = cost * 2 + 1; this.heavy = heavy; icon = "Icons/" + name; sign = cost + " " + metal + mark + " at " + heavy; }
+}
+public static class ItShop { public static readonly ItWare[] Wares = { new ItWare("sword", 5, 2.5f, ItMetal.Gold, '!'), new ItWare("bow", -1, 0.1f, ItMetal.Tin, '?') }; }
+public struct ItBag
+{
+    static readonly ItWare Best = new ItWare("axe", 9, 1, ItMetal.Gold, '.'); public int at;
+    public override string ToString() => $"{ItShop.Wares[at].icon} {ItShop.Wares[at].cost} {ItShop.Wares[at].sign} under {Best.icon}, {Best.sign}";
+}
+public class It { ItBag bag; void Run() { Say($"{bag}"); bag.at = 1; Say($"{bag} {new ItBag()}"); } }
+
+### SaysAtFirst
+public struct ItPrice { public int coins; public ItPrice(int coins) { this.coins = coins; } public override string ToString() => coins + " gold"; }
+public struct ItWare { public string name, label; public ItPrice price; public ItWare(string name, ItPrice price) { this.name = name; this.price = price; label = name + ": " + price; } }
+public static class ItShop
+{
+    public static readonly ItPrice Low = new ItPrice(3); public static readonly string Sign = "From " + Low; public static readonly string[] Signs = { "For " + Low, "Sold" };
+    public static readonly ItWare[] Wares = { new ItWare("Sword", new ItPrice(10)), new ItWare("Bow", new ItPrice(7)) };
+}
+public class It
+{
+    static readonly ItWare Best = new ItWare("Axe", new ItPrice(12)); public string label = "Costs " + new ItPrice(10);
+    void Run() { Say($"{ItShop.Sign.Substring(0, 4)} {ItShop.Signs[1]} {label.Substring(0, 5)}"); Say($"{ItShop.Wares[1].name} {ItShop.Wares[1].price} {Best.name} {Best.price} {new ItWare("Hat", ItShop.Low).label}"); }
+}
+
 ### NoneInText
 public class It
 {

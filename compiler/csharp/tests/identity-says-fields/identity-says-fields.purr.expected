@@ -53,6 +53,8 @@ component Dealer
     Swing swing;
     Entity<Booth> booth;
     Entity labelled;
+    Room room;
+    string costs = "Costs " + Cost { coins = 10 };
     int dealt;
     local float glow;
 
@@ -74,13 +76,14 @@ component Dealer
 }
 
 [Tick]
-system Dealer_Run(mut Dealer dealer, Time time, World world, RanksStatics ranksStatics)
+system Dealer_Run(mut Dealer dealer, Time time, World world, OffersStatics offersStatics, RanksStatics ranksStatics)
 {
     dealer.dealt++;
     dealer.shift.seconds += time.delta;
     if (time.tick == 2) Debug.Log($"{dealer.card} {dealer.suit} {dealer.pile} {dealer.trick} {dealer.season} {dealer.prize} {dealer.badge} {dealer.chip} {dealer.hand.Now} {dealer.deal.ToString()} {dealer.Since} {dealer.seat} {dealer.Sighted} {dealer.place.ToString(ranksStatics)}");
     if (time.tick == 2 && world.Has<Booth>(dealer.booth)) Debug.Log(Dealer_Charged() + (Booth_Sign_any() at dealer.booth));
     if (time.tick == 2 && ILabelled_has(dealer.labelled, world)) Debug.Log((ILabelled_Label_any() at dealer.labelled));
+    if (time.tick == 2) Debug.Log($"{dealer.room} {dealer.costs}, {Dealer_Best.label} at {Dealer_Best.cost.ToString()}, {offersStatics.All[0].label} at {offersStatics.All[0].cost.ToString()}, {offersStatics.Signs[0]}, {Offers_Sign}, {Offer_New("Cap", Offers_Low).label}");
     if (time.tick == 3) Send(Dealt { note = dealer.note });
 }
 
@@ -114,6 +117,7 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Teller);
     Spawn(Dealer);
     Spawn(Kiosk, Booth);
+    Spawn(Stall, Shelf);
     Spawn(Shop);
 }
 
@@ -157,6 +161,21 @@ system Runner_Run(mut Runner runner, Pad pad, Time time)
     if (time.tick == 2) Debug.Log($"{runner.clock} {runner.lap.ToString()} {pad}");
     if (time.tick == 3) Send(Struck { damage = 2 });
 }
+
+component Shelf
+{
+    Stub stub;
+
+    string Label
+    {
+        get
+        {
+            return $"{stub}";
+        }
+    }
+}
+
+component Stall { }
 
 component Teller
 {
@@ -313,6 +332,21 @@ struct Sight
     int shots;
 }
 
+struct Room
+{
+    int at;
+}
+
+struct Cost
+{
+    int coins;
+
+    string ToString()
+    {
+        return $"{coins} coins";
+    }
+}
+
 string Table_Since(Shift shift)
 {
     return $"since {shift}";
@@ -327,6 +361,24 @@ string Kiosk_Sign() given (Booth booth)
 {
     return $"{booth.toll}";
 }
+
+const Offer Dealer_Best = Offer { name = "Crown", cost = Cost { coins = 9 }, label = "Crown" + " for " + Cost { coins = 9 } };
+
+const string Offers_Sign = "From " + Offers_Low;
+
+struct Offer
+{
+    string name;
+    string label;
+    Cost cost;
+}
+
+Offer Offer_New(string name, Cost cost)
+{
+    return Offer { name = name, cost = cost, label = name + " for " + cost.ToString() };
+}
+
+const Cost Offers_Low = Cost { coins = 3 };
 
 string Dealer_Swung(Dealt dealt) given (RanksStatics ranksStatics)
 {
@@ -372,6 +424,11 @@ struct Record
     {
         return Times_At(best);
     }
+}
+
+struct Stub
+{
+    float seconds;
 }
 
 struct Split
@@ -454,13 +511,21 @@ string Booth_Words_any() given (Entity<Booth> self) = Kiosk: Kiosk_Words, Booth_
 // `ILabelled.Label` read of an entity: the property of its class
 string ILabelled_Label_any() given (Entity self, World world)
 {
-    return world.Get<Kiosk>(Entity<Kiosk>(self)).Label;
+    if (world.Has<Kiosk>(self)) return world.Get<Kiosk>(Entity<Kiosk>(self)).Label;
+    return world.Get<Shelf>(Entity<Shelf>(self)).Label;
 }
 
-// Whether the entity is an `ILabelled`: whether it has the class that implements it
+// Whether the entity is an `ILabelled`: whether it has a class that implements it
 bool ILabelled_has(Entity self, World world)
 {
-    return world.Has<Kiosk>(self);
+    return world.Has<Kiosk>(self) || world.Has<Stall>(self);
+}
+
+// The statics of `Offers` that the simulation's code reads or writes: one value each for the match
+singleton OffersStatics
+{
+    List<string> Signs = ["Only " + Offers_Low, "Sold"];
+    List<Offer> All = [Offer { name = "Hat", cost = Cost { coins = 4 }, label = "Hat" + " for " + Cost { coins = 4 } }];
 }
 
 // The statics of `Ranks` that the simulation's code reads or writes: one value each for the match

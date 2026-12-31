@@ -21,6 +21,9 @@ public class Dealer : SimulatedIdentity
     public Swing swing;
     public Booth booth;
     public ILabelled labelled;
+    public Room room;
+    public string costs = "Costs " + new Cost(10);   // expect: PCS0946
+    static readonly Offer Best = new Offer("Crown", new Cost(9));
     public int dealt;
     [Local] public float glow;
 
@@ -39,6 +42,8 @@ public class Dealer : SimulatedIdentity
             Debug.Log(Charged + booth.Sign);
         if (Match.tick == 2 && labelled != null)
             Debug.Log(labelled.Label);
+        if (Match.tick == 2)
+            Debug.Log($"{room} {costs}, {Best.label} at {Best.cost}, {Offers.All[0].label} at {Offers.All[0].cost}, {Offers.Signs[0]}, {Offers.Sign}, {new Offer("Cap", Offers.Low).label}");
         if (Match.tick == 3)
             Match.Send(new Dealt { note = note });
     }

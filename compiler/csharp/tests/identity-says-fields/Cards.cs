@@ -74,10 +74,10 @@ public static class Prizes
     static int First() => 1;
 }
 
-// ...nor a value whose constructor makes text
+// ...nor a value whose constructor works something out
 public struct Badge
 {
-    static readonly Ribbon Plain = new Ribbon(3);
+    static readonly Ribbon Plain = new Ribbon("plain", new Vector3(0, 0, 3));
     public int worn;
     public override string ToString() => $"{Plain.text}, worn {worn}";   // expect: PCS0946
 }
@@ -85,7 +85,43 @@ public struct Badge
 public struct Ribbon
 {
     public string text;
-    public Ribbon(int stars) { text = stars + " stars"; }
+    public Vector3 hangs;
+    public Ribbon(string text, Vector3 hangs) { this.text = text; this.hangs = hangs.normalized; }
+}
+
+// ...nor a table with numbers that may be missing
+public struct Room
+{
+    public int at;
+    public override string ToString() => Rooms.All[at].name;   // expect: PCS0946
+}
+
+public static class Rooms
+{
+    public static readonly (string name, int? beds)[] All = { ("hall", null), ("loft", null) };
+}
+
+// Its own words where code asks for them. What a field starts with is a constant, which can't run them
+public struct Cost
+{
+    public int coins;
+    public Cost(int coins) { this.coins = coins; }
+    public override string ToString() => $"{coins} coins";
+}
+
+public struct Offer
+{
+    public string name, label;
+    public Cost cost;
+    public Offer(string name, Cost cost) { this.name = name; this.cost = cost; label = name + " for " + cost; }   // expect: PCS0946
+}
+
+public static class Offers
+{
+    public static readonly Cost Low = new Cost(3);
+    public static readonly string Sign = "From " + Low;   // expect: PCS0946
+    public static readonly string[] Signs = { "Only " + Low, "Sold" };   // expect: PCS0946
+    public static readonly Offer[] All = { new Offer("Hat", new Cost(4)) };
 }
 
 // Names in a static class are the match's to ask, which a property can't do, nor a method it calls
@@ -197,6 +233,13 @@ public struct Toll
 
 // ...or by an interface of it
 public struct Ticket
+{
+    public float seconds;
+    public override string ToString() => TimeSpan.FromSeconds(seconds).ToString(@"m\:ss");   // expect: PCS0946
+}
+
+// ...or by one that only a class below the property's has
+public struct Stub
 {
     public float seconds;
     public override string ToString() => TimeSpan.FromSeconds(seconds).ToString(@"m\:ss");   // expect: PCS0946

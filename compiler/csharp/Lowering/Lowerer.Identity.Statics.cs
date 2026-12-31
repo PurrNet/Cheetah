@@ -623,7 +623,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!seen.Add(property.OriginalDefinition))
                 return;
             var m = ModelOf(value.SyntaxTree);
-            // What it calls of a value, `it.Words()`, the method that reads it calls: also a `ToString`, unless that is left out
+            // The method that reads it also runs what it calls, `it.Words()`, and each `ToString` that isn't left out
             var called = value.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Select(call => m.GetSymbolInfo(call).Symbol?.OriginalDefinition).OfType<IMethodSymbol>()
                 .Where(method => IsMember(method) && (!Same(ItsToString(method.ContainingType), method) || OwnToString(method.ContainingType) != null));
             foreach (var callee in SaidIn(value.Parent, m).Concat(called))
