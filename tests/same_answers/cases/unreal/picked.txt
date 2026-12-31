@@ -1,0 +1,127 @@
+A list that ?: picks, First ? Mine : More: a loop goes through the one that's there, reads what its body writes, and changes it by its T&
+
+### LoopPickedChanges
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+UPROPERTY() int32 Turns = 0;
+int32 Turn() { Turns++; return Turns; }
+// run
+for (int32& X : Turn() > 1 ? Mine : More) X += 10;
+Say(Turns); Say(Mine[0]); Say(More[0]); Say(More[2]);
+for (int32& X : Turn() > 1 ? Mine : More) { X *= 2; Say(X); Say(Mine[2]); }
+Say(Turns); Say(Mine[1]); Say(More[1]);
+for (auto& X : (Turn() > 9 ? (Mine) : (More))) ++X;
+Say(Turns); Say(Mine[0]); Say(More[0]);
+
+### LoopPickedReads
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+void Last(int32 To) { Mine[2] = To; More[2] = To + 1; }
+// run
+bool First = true;
+for (int32 X : First ? Mine : More) { Mine[2] = 50; Say(X); }
+for (const int32& X : First ? Mine : More) { Say(X); First = false; Mine[1] = 60; More[1] = 70; Last(80); }
+for (const int32& X : First ? Mine : More) { More[0] += 5; More[1] = 7; Say(X); }
+for (int32 X : First ? Mine : More) { X += 1; Last(X); Say(X); }
+Say(Mine[2]); Say(More[2]);
+
+### LoopPickedNested
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2};
+UPROPERTY() TArray<int32> More = {3, 4};
+UPROPERTY() TArray<int32> Most = {5, 6};
+UPROPERTY() int32 Turns = 0;
+int32 Turn() { Turns++; return Turns; }
+// run
+for (int32 N = 0; N < 3; N++)
+    for (int32& X : N == 0 ? Mine : Turn() == 1 ? More : Most) { X += 10; Say(X); if (N == 1) break; }
+Say(Turns);
+Say(Mine[0]); Say(Mine[1]); Say(More[0]); Say(More[1]); Say(Most[0]); Say(Most[1]);
+for (int32& X : Turns == 2 ? Mine : More) for (int32& Y : X > 11 ? More : Most) { Y += X; X++; }
+Say(Mine[0]); Say(Mine[1]); Say(More[0]); Say(More[1]); Say(Most[0]); Say(Most[1]);
+
+### LoopPickedMap
+// class
+UPROPERTY() TMap<int32, int32> By;
+UPROPERTY() TMap<int32, int32> To;
+// run
+By.Add(1, 10); By.Add(2, 20); To.Add(3, 30);
+bool First = true;
+for (auto& P : First ? By : To) { P.Value += 1; Say(P.Key); Say(By[1]); }
+for (auto& [Key, Value] : First ? By : To) { Value += Key; Say(Value); Say(By[Key]); }
+for (const auto& P : First ? By : To) { By[2] = 60; Say(P.Value); }
+for (auto& P : First ? To : By) P.Value = 9;
+Say(By[1]); Say(By[2]); Say(To[3]);
+
+### LoopPickedItems
+// file
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() int32 Count = 0; UPROPERTY() TArray<int32> All; };
+// class
+UPROPERTY() TArray<FRow> Rows;
+UPROPERTY() int32 Turns = 0;
+int32 Turn() { return Turns++; }
+void Grow(FRow& Row) { Row.Count += 100; Row.All.Add(Row.Count); }
+// run
+FRow One; One.Count = 1; One.All = {1, 2}; Rows.Add(One); One.Count = 2; One.All = {3, 4}; Rows.Add(One);
+int32 At = 0;
+for (int32& X : Rows[Turn()].Count == 1 ? Rows[Turn()].All : Rows[0].All) { X += 10; Say(X); }
+Say(Turns); Say(Rows[1].All[0]); Say(Rows[1].All[1]);
+for (int32& X : At == 0 ? Rows[At].All : Rows[1].All) { At = 1; X += 1; Say(X); }
+Say(Rows[0].All[1]); Say(Rows[1].All[1]);
+for (FRow& Row : At == 1 ? Rows : Rows) { Grow(Row); Row.Count++; Say(Rows[0].Count); }
+Say(Rows[1].Count); Say(Rows[1].All.Num());
+
+### LoopPickedOthers
+// class
+UPROPERTY() AIt* Other = nullptr;
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+// run
+Other = this;
+bool First = false;
+for (int32& X : First ? Mine : Other->More) { X += 1; Say(X); Say(More[0]); }
+for (int32 X : First ? Other->Mine : Other->More) { More[2] = 50; Say(X); }
+for (int32 X : First ? Mine : Other->More) { Other->More[1] = 60; Mine[1] = 5; Say(X); }
+for (int32 X : !First ? Mine : Other->More) { Other->Mine[2] = 70; Say(X); }
+
+### LoopPickedMade
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+// run
+bool First = true;
+for (int32 X : First ? Mine : TArray<int32>{ 7, 8 }) { Mine[2] = 50; Say(X); }
+for (int32 X : First ? TArray<int32>(Mine) : Mine) { Mine[2] = 60; Say(X); }
+Say(Mine[2]);
+
+### LoopPickedLocals
+TArray<int32> Mine = {1, 2, 3}, More = {4, 5, 6};
+for (int32 N = 0; N < 2; N++)
+    for (int32& X : N == 0 ? Mine : More) { if (X == 2 || X == 5) continue; X += Mine[0]; Mine[2]++; Say(X); }
+for (const int32 X : Mine) Say(X);
+for (const int32 X : More) Say(X);
+
+### LoopPickedAndKept
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+// run
+bool First = true;
+const int32& Kept = Mine[0];
+for (int32& X : First ? Mine : More) X += 1;
+Say(Kept);
+for (int32& X : First ? More : Mine) X += 1;
+Say(Kept); Say(More[0]);
+
+### LoopPickedSet
+// class
+UPROPERTY() TSet<int32> Mine;
+UPROPERTY() TSet<int32> More;
+// run
+Mine.Add(1); Mine.Add(2); More.Add(3);
+int32 All = 0;
+for (int32 X : Mine.Num() > 1 ? Mine : More) All += X;
+for (const int32& X : Mine.Num() > 2 ? Mine : More) All += X * 10;
+Say(All);

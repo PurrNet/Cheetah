@@ -6021,11 +6021,31 @@ static void lower_body(lowering *l, const stmt *s)
     put(l, (loc){0}, "}");
 }
 
+// Whether `e` is a list that's kept somewhere, which a loop goes through where it is. Any other is made for the loop
+static bool is_kept(lowering *l, const expr *e)
+{
+    while (e->kind == E_PAREN) e = e->a;
+    if (e->kind == E_COND) return is_kept(l, e->b) && is_kept(l, e->c);
+    const value v = looked_at(l, e, NULL);
+    return v.type->kind != K_BAD && (v.place || v.entity || v.of || v.local || v.gave || v.asset || e->kind == E_NAME);
+}
+
 static void lower_each(lowering *l, const stmt *s)
 {
     const int had = l->locals.count;
     const type *t = s->init->type;
     const expr *e = s->e;
+    const expr *picks = e;
+    while (picks->kind == E_PAREN) picks = picks->a;
+    if (picks->kind == E_COND && is_kept(l, picks)) { // Of what ?: gives the match has a copy: a loop for each of the two
+        stmt *const first = NEW(stmt), *const second = NEW(stmt), *const either = NEW(stmt);
+        *first = *second = *s;
+        first->e = picks->b;
+        second->e = picks->c;
+        *either = (stmt){.kind = S_IF, .at = s->at, .e = picks->a, .body = first, .other = second};
+        lower_stmt(l, either);
+        return;
+    }
     const expr *through = e->kind == E_CALL ? actors_through(l, e->type, e, e->at) : NULL;
     if (through) e = through;
     if (is_find_all(e)) {
