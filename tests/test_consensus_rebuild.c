@@ -301,7 +301,7 @@ typedef struct peer {
     uint8_t inputs[TICKS][8], sizes[TICKS];
     uint64_t hashes[TICKS];
     bool said[TICKS];
-    uint32_t commands, changed_at, notes;
+    uint32_t commands, changed_at, notes, says_here;
     uint64_t sent;
     char why[256];
 } peer;
@@ -492,6 +492,9 @@ static void hear(peer *p, const uint8_t *m, uint32_t size)
     } else if (m[0] == 0x03) {
         PURR_CHECK(size == 33u && !memcmp(m + 1, purr_game_simulation(p->game), 32));
         p->notes++;
+    } else if (m[0] == 0x21) {
+        MUST(size == 1u);
+        p->says_here++;
     } else if (m[0] == 0x1b) {
         MUST(size > 2u && size <= 1199u && m[1] < SEATS && m[1] != p->slot && p->tool);
         if (!room.peers[m[1]].here || !room.peers[m[1]].tool || (room.losing && ++room.whispers % room.losing == 0)) return;
@@ -833,6 +836,8 @@ PURR_TEST(consensus_rebuild_everyone_agreed_on_ends_the_match_of_a_machine_that_
     room.peers[1].stubborn = true;
     steps(500);
     PURR_CHECK(connected(&room.peers[0]) && room.peers[0].game == &same);
+    // It runs no tick meanwhile, and says every second that it's here: a room drops who says nothing
+    PURR_CHECK(room.peers[1].says_here >= 7 && room.peers[1].says_here <= 9 && room.peers[0].says_here <= 1);
     steps(200);
     PURR_CHECK(!connected(&room.peers[1]) && strstr(room.peers[1].why, "couldn't take the change in"));
     PURR_CHECK(connected(&room.peers[0]));

@@ -344,11 +344,13 @@ static inline uint32_t purr_run_refused_builds(void)
 #define PURR_RUN_STOOD_BYTES 400
 static float purr_run_stood; // Seconds, 0 for nothing to say
 static uint32_t purr_run_stood_most; // ...and those the others wait for it: 0 in a Consensus room and on a network that says who it lost
+static bool purr_run_stood_room; // ...in a Consensus room, which goes by the timeout of whoever opened it
 static inline bool purr_run_stood_still(char *said, const size_t size)
 {
     if (purr_run_stood == 0.0f) return false;
-    char dropped[96] = "";
+    char dropped[128] = "";
     if (purr_run_stood_most) snprintf(dropped, sizeof dropped, "In a match one of them hosts, a machine silent for %u seconds is dropped. ", (unsigned)purr_run_stood_most);
+    if (purr_run_stood_room) snprintf(dropped, sizeof dropped, "An online room can take a machine this silent out of the match until it hears from it again. ");
     snprintf(said, size, "purr: this machine stood still for %.1f seconds during the match, and heard nothing from the "
              "other players. %sLoad levels, models and shaders before opening or joining a match. A paused debugger or "
              "editor does this too.", (double)purr_run_stood,
@@ -768,6 +770,12 @@ static inline int32_t purr_run_late_join(void)
     return purr_run_settings.late_join ? purr_run_settings.late_join : purr_run_game->game->late_join;
 }
 
+// ...and how long it waits for one it hears nothing of
+static inline uint32_t purr_run_timeout(void)
+{
+    return purr_run_settings.timeout ? purr_run_settings.timeout : purr_run_game->game->timeout;
+}
+
 // Asks for a room: `code`, or one of its own with NULL. Where `opens`, its match opens with what was held for it
 static inline bool purr_run_consensus_begin(const char *code, const bool opens)
 {
@@ -778,7 +786,7 @@ static inline bool purr_run_consensus_begin(const char *code, const bool opens)
     if (opening) memcpy(&opening_bytes, opening, sizeof opening_bytes);
     purr_consensus_room want = {.code = code, .opens = purr_run_room_asked, .players = purr_game_players(game),
                                 .region = purr_run_region, .tick_rate = purr_run_rate(), .early = purr_game_hears_early(game),
-                                .registers = purr_run_registers, .late_join = purr_run_late_join(),
+                                .registers = purr_run_registers, .late_join = purr_run_late_join(), .timeout = purr_run_timeout(),
                                 .opening = opening ? opening + 2u * sizeof opening_bytes : NULL, .opening_bytes = opening_bytes};
     memcpy(want.simulation, purr_game_simulation(game), 32);
     return purr_platform_consensus_begin(&want, &purr_run_consensus_network, &purr_run_consensus_relay);
@@ -3272,7 +3280,8 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
         const purr_session_status was = purr_session_status_of(s);
         if (was.server ? purr_session_remote_players(s) > 0 : was.client.state == PURR_SESSION_CONNECTED) {
             purr_run_stood = update_seconds;
-            purr_run_stood_most = purr_run_consensus_room == CONSENSUS_IN ? 0u : timeout;
+            purr_run_stood_room = purr_session_hostless(s);
+            purr_run_stood_most = purr_run_stood_room ? 0u : timeout;
         }
     }
     // Existing visual errors age before this update adds fresh corrections.

@@ -343,10 +343,12 @@ func _plain_between() -> void:
 	alone.top_level = true
 	var path := "res://tests/case_rig.tscn"
 	_saved(_node(Node3D.new(), "CaseRig", rig, [_node(Node.new(), "Folder", {}, [_node(Node3D.new(), "One", part, []), _wall("Two")]), alone,
-		_node(Node3D.new(), "Arm", part, [_node(Node3D.new(), "Hand", part, [])])]), path)
+		_node(Node3D.new(), "Arm", part, [_node(Node3D.new(), "Hand", part, [])]),
+		_node(Node.new(), "Shelf", {}, [_node(NavigationObstacle3D.new(), "Fence", {}, [_node(Node3D.new(), "Three", part, [])])])]), path)   # (an obstacle in nobody's way, so it isn't there)
 	var by := _makes("CaseRig", [path])
 	_warned("a scene code makes with a plain Node in it", _lower(_root([by[0]]), [rig, part, by[1]]), [
-		"In Godot, what's under Folder doesn't move with the scene's root, as Folder is a plain Node. In the match it does. Make Folder a Node3D."])   # (Alone's Top Level is said as the scene is read: pointed_cases.gd)
+		"In Godot, what's under Folder doesn't move with the scene's root, as Folder is a plain Node. In the match it does. Make Folder a Node3D.",
+		"In Godot, what's under Shelf doesn't move with the scene's root, as Shelf is a plain Node. In the match it does. Make Shelf a Node3D."])   # (Alone's Top Level is said as the scene is read: pointed_cases.gd)
 	var goes := _script(MOVES)
 	var stays := _script(STAYS)
 	var under := func(script: Dictionary, name: String) -> Node:

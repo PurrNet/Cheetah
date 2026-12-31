@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The fixture of objects of the game's own classes, `Weaver.Objects`: a state of a family of classes, an item, what
+       holds them, and a handler that hears one change. Its facts are beside it, by hand. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <AssemblyName>Weaver.Objects</AssemblyName>
+    <RootNamespace>Objects</RootNamespace>
+    <NoWarn>$(NoWarn);CS0649;CS0414;CS0169</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <ProjectReference Include="../Api/Api.csproj" />
+    <ProjectReference Include="../Stubs/Stubs.csproj" />
+    <ProjectReference Include="../Mathematics/Mathematics.csproj" />
+  </ItemGroup>
+</Project>

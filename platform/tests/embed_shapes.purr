@@ -58,6 +58,13 @@ struct Plain
     Point? place;
 }
 
+// What it is one of, by a number whose names the schema has
+struct Mood
+{
+    int since;
+    [Kind("Calm", "Game.Angry")] int kind;
+}
+
 struct Held
 {
     string text;

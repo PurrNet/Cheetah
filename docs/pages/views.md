@@ -772,6 +772,8 @@ now. It hears a number, a `bool`, an enum, a vector, a rotation, a color, an `FP
 :::
 
 :::unity godot-csharp
+The field can also be an object of your own class, such as a [state](state-machines.md#showing-the-state).
+
 The analyzer checks the field's name and the handler's signature as you type.
 
 ### Watching a static field

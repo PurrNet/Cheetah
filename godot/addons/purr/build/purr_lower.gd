@@ -54,6 +54,7 @@ var uses_chunks := false
 var uses_vehicles := false
 var shapes_sized := false   # Whether code moves or resizes a collision shape, or reads where or how large one is (PurrLowerShape)
 var layers_of_others := false   # Whether code sets another body's layer or mask (PurrLowerCtx._other_layer_set)
+var rays_asked := false    # Whether code asks or sets a RayCast (PurrLowerRay)
 var rays_masked := false   # Whether code sets a RayCast's `collision_mask`, which may leave layer 1 out (PurrLowerRay)
 var turns := false          # Whether a node of the match is ever disabled, by code or as its scene is saved (PurrLowerOff)
 var sharded := false        # Whether the world is split between servers by place (a C# game's `shards = true`)
@@ -205,7 +206,8 @@ var _autoloads := {}     # an events autoload's name: true
 var _carries := false    # a body has a simulated node nested under it
 var carried := false     # a body goes with the node it's under (PurrLowerCarried)
 var parts_hold := false  # a node under a made root has others go with it (Godot.SceneHolds)
-var moves := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false}   # what the game's own code moves (PurrLowerCarried.moves)
+var moves := PurrLowerCarried.moves("")   # what the game's own code moves (PurrLowerCarried.moves)
+var typed := {}   # the types of the nodes it moves or frees, by the words the Purr names each by (PurrLowerWho)
 var _placing := ""       # the scene code instantiates whose nodes are being placed, "" for the match's own scenes
 var _parted := false     # a spawned scene creates a Godot.ScenePart, including bodies and joints the runner doesn't show
 var _ids := {}           # the main scene's nodes' numbers (_node_id) given so far
@@ -298,7 +300,7 @@ func _lower_whole(scripts: Array, scene: Array, actions: Dictionary, title: Stri
 	for p in get_property_list():
 		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			given[p.name] = _kept(get(p.name))
-	var ok := _lower(scripts, scene, actions, title)
+	var ok := _lower(scripts, scene.duplicate(true), actions, title)
 	_let_go()
 	# An `int` slot (field, static, local, parameter, return, signal, or container key/value/element) that's given a
 	# player holds one: the game is lowered again with it a PlayerID (or container of PlayerID), which views read as the
@@ -321,7 +323,7 @@ func _lower_whole(scripts: Array, scene: Array, actions: Dictionary, title: Stri
 			set(name, _kept(given[name]))
 		_tokens = tokens
 		_player_types = next
-		ok = _lower(scripts, scene, actions, title)
+		ok = _lower(scripts, scene.duplicate(true), actions, title)
 		_let_go()
 		if again == 7 and _player_found.keys().any(func(k: String) -> bool: return has_player_type(_player_found[k]) and merge_player_type(_player_types.get(k, ""), _player_found[k]) != _player_types.get(k, "")):
 			_stopped(doing, "which fields hold a player didn't settle")
@@ -630,7 +632,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 			for p in f.params:
 				if SYSTEM_BODY_BASES.has(p.type):
 					physics = true
-	_dimensions(everywhere, system_scripts)
+	_dimensions(everywhere, system_scripts, scripts)
 	for c in ordered:
 		_file = c.file
 		_cur_class = c.name
@@ -697,7 +699,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_emit_behavior_trees()
 	_settle_sides()
 	_emit_by_class()
-	moves = PurrLowerCarried.moves("\n".join(_out))
+	moves = PurrLowerCarried.moves("\n".join(_out), typed)
 	var made := _scene_info.map(func(info: Dictionary) -> Array: return [info] + info.get("nested", []))
 	turns = turns or PurrLowerOff.any(everywhere) or made.any(PurrLowerOff.any)
 	navigation.asked = not navigation_asks.is_empty() or navigation.walks
@@ -766,8 +768,9 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 
 
 # Whether the game's physics is 2D or 3D: its scripts' bases and the main scene's bodies and joints. Both is said
-# (PGD0091): Box2D's world and Box3D's are apart, and a 2D body can't meet a 3D one, as in Godot.
-func _dimensions(scene: Array, system_scripts: Array = []) -> void:
+# (PGD0091): Box2D's world and Box3D's are apart, and a 2D body can't meet a 3D one, as in Godot. With no body yet, the rays
+# that a 2D game's `scripts` ask look into a 2D world all the same.
+func _dimensions(scene: Array, system_scripts: Array = [], scripts: Array = []) -> void:
 	var flat_at := ""
 	var deep_at := ""
 	for name in _classes:
@@ -805,6 +808,9 @@ func _dimensions(scene: Array, system_scripts: Array = []) -> void:
 	var placed := scene.filter(func(n: Dictionary) -> bool: return n.has("position"))
 	flat_places = flat or (deep_at == "" and not "SimulatedIdentity" in bases and ("SimulatedIdentity2D" in bases
 		or placed.any(func(n: Dictionary) -> bool: return n.get("flat", false)) and placed.all(func(n: Dictionary) -> bool: return n.get("flat", false))))
+	if flat_places and not scene.any(func(n: Dictionary) -> bool: return n.has("ray") and not n.get("flat", false)):
+		flat = (flat or _classes.values().any(func(c: Dictionary) -> bool: return c.fields.values().any(func(f: Dictionary) -> bool: return PurrLowerRay.holds(f.type) and not "3D" in f.type))
+			or scripts.any(func(s: Dictionary) -> bool: return PurrGDParser.new().read(s.text, _tokens).any(func(t: Dictionary) -> bool: return t.k == "ident" and t.text == "RayCast2D")))
 	if flat_at != "" and deep_at != "":
 		_file = _scene_file()
 		_error(0, 0, "PGD0091", "Choose one physics dimension per match. Found 2D at %s and 3D at %s." % [flat_at, deep_at])
@@ -4729,7 +4735,7 @@ func _scene(scene: Array, level := 0) -> void:
 	PurrLowerShape.link(self, scene, scene_file, true)
 	PurrLowerRay.link(self, scene, scene_file)
 	tiles.settle(scene, scene_file)
-	_unlike_godot(PurrLowerCarried.settle(scene, {}, moves, _classes_on, _linked), scene_file)
+	_unlike_godot(PurrLowerCarried.settle(scene, {}, moves, _classes_on, _links_on), scene_file)
 	navigation.settle(scene_file, scene)
 	for n in scene:
 		_keeps_nested(n, scene_file)
@@ -4819,14 +4825,15 @@ func _classes_on(n: Dictionary) -> Array:
 	return out
 
 
-# What the fields of a node's classes are set to: {"<Class>.<field>": the paths of the nodes}
+# What the fields of a node's classes are set to: {"<Class>.<field>": the paths of the nodes}. Those the match has, as a `_`
+# field's is this machine's
 func _links_on(n: Dictionary) -> Dictionary:
 	var out := {}
 	for holder: Dictionary in [n] + n.get("components", []):
-		for name: String in holder.get("links", {}):
-			for c: String in _classes.get(holder.get("class", ""), {}).get("chain", []):
-				if _classes[c].fields.has(name):
-					out["%s.%s" % [c, name]] = holder.links[name] if holder.links[name] is Array else [holder.links[name]]
+		var links: Dictionary = holder.get("links", {})
+		for name: String in links:
+			for c: String in _classes.get(holder.get("class", ""), {}).get("chain", []).filter(func(c: String) -> bool: return _links_in(c, name)):
+				out.get_or_add("%s.%s" % [c, name], []).append_array((links[name] if links[name] is Array else [links[name]]).filter(func(p: String) -> bool: return p != ""))
 	return out
 
 
@@ -4867,15 +4874,11 @@ func _check_unresolved_links(n: Dictionary, scene_file: String) -> void:
 			_file = was
 
 
-# The paths of the nodes in a node's slots, and in its components': those of its fields the match has, as a `_` field's is
-# this machine's
+# The paths of them all
 func _linked(n: Dictionary) -> Array:
 	var out := []
-	for holder in [n] + n.get("components", []):
-		var links: Dictionary = holder.get("links", {})
-		for name in links:
-			if _classes.get(holder.get("class", ""), {}).get("chain", []).any(func(c: String) -> bool: return _links_in(c, name)):
-				out.append_array((links[name] if links[name] is Array else [links[name]]).filter(func(p): return p != ""))
+	for paths: Array in _links_on(n).values():
+		out.append_array(paths)
 	return out
 
 
@@ -6086,7 +6089,7 @@ func _link_scene(i: int, info: Dictionary) -> void:
 	PurrLowerShape.link(self, [info] + nested, path)
 	PurrLowerRay.link(self, nested, path, info)
 	tiles.settle(nested, path, info)
-	_unlike_godot(PurrLowerCarried.settle(nested, info.merged({"path": "."}, true), moves, _classes_on, _linked), path)
+	_unlike_godot(PurrLowerCarried.settle(nested, info.merged({"path": "."}, true), moves, _classes_on, _links_on), path)
 	navigation.settle(path, nested, info)
 	_on_a_body(info, path)
 	_check_unresolved_links(info, path)
@@ -6176,6 +6179,8 @@ func _of_root(i: int, info: Dictionary, at: String, turn: String, given := {}) -
 	if not comps.is_empty():
 		scenes[i]["components"] = comps + scenes[i].get("components", []).filter(func(comp: Dictionary) -> bool: return comp.part_node != -1)
 	parts.append_array(navigation.of_made_root(scenes[i].path))
+	if info.has("ray"):
+		parts.append(PurrLowerRay.component(self, info.ray, {}))
 	parts.append_array(tiles.components(self, info))
 	parts.append("GodotScene { scene = %d }" % i)
 	if not info.get("body", {}).is_empty() and BASES.get(_classes[root].base, "") == "":
