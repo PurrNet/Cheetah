@@ -456,6 +456,18 @@ static expr *lb_held(expr *list, stmts_of *before, const int depth, const bool w
     return held;
 }
 
+// Whether working `e` out runs nothing: a number, a name, a field of one, a sum of those
+static bool lb_runs_nothing(const expr *e)
+{
+    switch (e->kind) {
+    case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_NAME: case E_THIS: case E_DEFAULT: case E_NULL: return true;
+    case E_MEMBER: return !e->property && lb_runs_nothing(e->object);
+    case E_UNARY: return lb_runs_nothing(e->lhs);
+    case E_BINARY: return lb_runs_nothing(e->lhs) && lb_runs_nothing(e->rhs);
+    default: return false;
+    }
+}
+
 static type check_list_block(checker *c, expr *e, const type list, const int which)
 {
     const list_form form = list_forms[which].form;
@@ -529,7 +541,9 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
     const expr *index = e->args.count > least ? e->args.items[least] : NULL;
     const bool places = form == LIST_REDUCE || form == LIST_REMOVE_ALL || form == LIST_FIND_INDEX || form == LIST_FIND_LAST || from;
     const bool counts = places || index;
-    expr *over = places ? lb_held(e->object, &all, depth, form == LIST_REMOVE_ALL) : e->object;
+    // (Next().Fold(More(), ...) runs Next first, as its loop, which is below what it starts from, wouldn't)
+    const bool begins = form == LIST_FOLD && !lb_runs_nothing(e->args.items[0]);
+    expr *over = places || begins ? lb_held(e->object, &all, depth, form == LIST_REMOVE_ALL) : e->object;
 
     // The answer, before the first element
     type said = T_BOOL_;

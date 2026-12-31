@@ -30,6 +30,8 @@ List<int> Numbers(int count, int seed)
 
 int Asked(mut Seen seen, int value) { seen.ran++; return value; }
 
+List<int> Ran(mut Seen seen) { seen.ran++; return [seen.ran, 1]; }
+
 system Plain(mut Seen seen)
 {
     for (var count = 0; count <= 12; count++)
@@ -147,6 +149,11 @@ system Places(mut Seen seen)
         rounds++;
     }
     Is(seen, rounds == Numbers(9, 1).Count(n) { return n > 0; });
+
+    // The list first, and then what a Fold starts from
+    int had = seen.ran;
+    Is(seen, Ran(seen).Fold(Asked(seen, seen.ran * 10), sum, n) { return sum * 10 + n; } == (had + 1) * 1010 + 1);
+    Is(seen, seen.ran == had + 2);
 
     List<int> all = Numbers(6, 2);
     seen.ran = 0;
