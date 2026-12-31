@@ -112,7 +112,7 @@ const calls = {
 };
 
 // What the calls change, and an object that no call gives
-const reads = { int: ["trace", "1"], bool: ["(trace != 1)"], text: ["(\"n%d\" % trace)"], float: ["(trace * 0.5)"], vector: ["Vector3(trace, n, 0)"], gate: ["near"], found: ["near"] };
+const reads = { int: ["trace", "1"], bool: ["(trace != 1)"], text: ["(\"n%d\" % trace)"], float: ["(trace * 0.5)"], vector: ["Vector3(trace, n, 0)"], gate: ["near", "(near if n == 0 else near.other)"], found: ["near"] };
 
 const nothing = { found: "found(@ * 2)" };
 
