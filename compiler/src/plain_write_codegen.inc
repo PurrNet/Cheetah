@@ -358,7 +358,7 @@ static void gen_plain_object_puts(gen *g, const decl *d)
     const int s = d->shared_index;
     // A place that has one of the match's that isn't there any more has an empty one
     sb id = {0};
-    if (g->prog->local_objects) sb_printf(&id, "purr_store_shown(purr_store_active(%du), v.id)", s);
+    if (g->prog->local_objects) sb_printf(&id, "purr_objects_shown(purr_objects_active(%du), v.id)", s);
     else sb_put(&id, "v.id");
     for (int i = 0; i < d->fields.count; i++) { // Whether one of its fields is as said; and what puts another value in it
         const field *f = &d->fields.items[i];
@@ -367,10 +367,10 @@ static void gen_plain_object_puts(gen *g, const decl *d)
         sb had = {0};
         sb_printf(&had, "(*purr_sref_%s_%s(st, had))", name, fn);
         sb_printf(o, "PURR_HELPER bool purr_embed_same_%s_%s(const %s had, const %s *made, const %s *said)\n{\n"
-                     "    const purr_store *const st = purr_store_active(%du);\n    (void)said;\n", name, fn, name, said, said, s);
+                     "    const purr_store *const st = purr_objects_active(%du);\n    (void)said;\n", name, fn, name, said, said, s);
         gen_plain_same(o, f->type, had.data, d->is_box ? "(*made)" : plain_field("(*made)", f), d->is_box ? "(*said)" : plain_field("(*said)", f), "said", "    ", 0);
         sb_printf(o, "    return true;\n}\n\nPURR_HELPER void purr_embed_late_%s_%s(const uint32_t id, const void *value)\n{\n"
-                     "    %s next;\n    memcpy(&next, value, sizeof next);\n    purr_sset_%s_%s(purr_store_active(%du), (%s){id}, %s);\n}\n\n",
+                     "    %s next;\n    memcpy(&next, value, sizeof next);\n    purr_sset_%s_%s(purr_objects_active(%du), (%s){id}, %s);\n}\n\n",
                   name, fn, c, name, fn, s, name, f->type.kind == TY_STRING ? "purr_text_view(next)" : "next");
     }
     sb_printf(o, "PURR_HELPER bool purr_embed_same_%s(const %s v, const %s *made, const %s *said)\n{\n    const %s had = {%s};\n"
@@ -381,8 +381,8 @@ static void gen_plain_object_puts(gen *g, const decl *d)
     }
     sb_printf(o, ";\n}\n\n"
                  "PURR_HELPER %s purr_embed_into_%s(const %s v, const %s *made, const %s *said%s)\n{\n"
-                 "    purr_store *const st = purr_store_active(%du);\n    const %s had = {%s};\n    (void)made;\n    (void)said;\n"
-                 "    if (purr_store_writes(st, &purr_store_desc_%s, had.id)) {\n",
+                 "    purr_store *const st = purr_objects_active(%du);\n    const %s had = {%s};\n    (void)made;\n    (void)said;\n"
+                 "    if (purr_objects_writes(st, &purr_objects_desc_%s, had.id)) {\n",
               name, name, name, said, said, by_param(true), s, name, id.data, name);
     for (int pass = 0; pass < 2; pass++) { // Its object's fields, then a new one's
         for (int i = 0; i < d->fields.count; i++) {

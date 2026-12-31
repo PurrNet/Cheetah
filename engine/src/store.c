@@ -11,7 +11,7 @@
 PURR_THREAD_LOCAL purr_store *purr_active_stores;
 PURR_THREAD_LOCAL const purr_store *purr_confirmed_stores;
 PURR_THREAD_LOCAL purr_gliding *purr_glides;
-PURR_THREAD_LOCAL const purr_store_code *purr_store_runs;
+PURR_THREAD_LOCAL const purr_objects_code *purr_objects_runs;
 
 void purr_object_refs_add(purr_object_refs *refs, const uint32_t store, const uint32_t id)
 {
@@ -27,7 +27,7 @@ void purr_object_refs_add(purr_object_refs *refs, const uint32_t store, const ui
 
 static uint32_t ref_place(const uint32_t store, const uint32_t id)
 {
-    const uint64_t n = ((uint64_t)store << 32 | purr_store_itself(id)) * UINT64_C(0x9E3779B97F4A7C15);
+    const uint64_t n = ((uint64_t)store << 32 | purr_objects_itself(id)) * UINT64_C(0x9E3779B97F4A7C15);
     return (uint32_t)(n >> 32);
 }
 
@@ -48,7 +48,7 @@ uint32_t purr_object_refs_number(purr_object_refs *refs, const uint32_t store, c
     uint32_t at = ref_place(store, id) & refs->mask;
     for (; refs->places[at]; at = (at + 1u) & refs->mask) {
         const purr_object_ref had = refs->items[refs->places[at] - 1u];
-        if (had.store == store && purr_store_itself(had.id) == purr_store_itself(id)) return refs->places[at];
+        if (had.store == store && purr_objects_itself(had.id) == purr_objects_itself(id)) return refs->places[at];
     }
     purr_object_refs_add(refs, store, id);
     refs->places[at] = refs->count;
@@ -94,21 +94,21 @@ static uint32_t room_for(const uint32_t count)
     return room;
 }
 
-static uint32_t col_page_bytes(const purr_store_desc *desc, const uint32_t col, const uint32_t cap)
+static uint32_t col_page_bytes(const purr_objects_desc *desc, const uint32_t col, const uint32_t cap)
 {
     if (col < desc->data_cols) return bytes_of((uint64_t)cap * desc->col_sizes[col]);
-    if (col == desc->data_cols) return purr_store_bitmap_bytes(cap);
+    if (col == desc->data_cols) return purr_objects_bitmap_bytes(cap);
     return bytes_of((uint64_t)cap * 4u);
 }
 
-static uint32_t col_used_bytes(const purr_store_desc *desc, const uint32_t col, const uint32_t rows)
+static uint32_t col_used_bytes(const purr_objects_desc *desc, const uint32_t col, const uint32_t rows)
 {
     if (col < desc->data_cols) return bytes_of((uint64_t)rows * desc->col_sizes[col]);
-    if (col == desc->data_cols) return purr_store_bitmap_bytes(rows);
+    if (col == desc->data_cols) return purr_objects_bitmap_bytes(rows);
     return bytes_of((uint64_t)rows * 4u);
 }
 
-static void make_room(purr_store *st, const purr_store_desc *desc, const uint32_t chunks)
+static void make_room(purr_store *st, const purr_objects_desc *desc, const uint32_t chunks)
 {
     if (chunks <= st->room) return;
     const uint32_t old_room = st->room;
@@ -156,7 +156,7 @@ static void make_room(purr_store *st, const purr_store_desc *desc, const uint32_
     st->room = room;
 }
 
-static void rebuild_free_index(purr_store *st, const purr_store_desc *desc)
+static void rebuild_free_index(purr_store *st, const purr_objects_desc *desc)
 {
     const uint32_t groups = (st->room + 63u) >> 6;
     if (groups) memset(st->has_free, 0, groups * sizeof *st->has_free);
@@ -164,7 +164,7 @@ static void rebuild_free_index(purr_store *st, const purr_store_desc *desc)
     st->live_count = 0u;
     const uint32_t alive_col = desc->data_cols;
     for (uint32_t c = 0; c < st->chunks; c++) {
-        const uint32_t cap = purr_store_chunk_cap(st, c);
+        const uint32_t cap = purr_objects_chunk_cap(st, c);
         const uint32_t words = (cap + 63u) >> 6;
         const uint64_t *bits = (const uint64_t *)(const void *)st->rcols[alive_col][c];
         uint16_t mask = 0u;
@@ -183,7 +183,7 @@ static void rebuild_free_index(purr_store *st, const purr_store_desc *desc)
     }
 }
 
-uint8_t *purr_store_own_page(purr_page **page_slot, uint8_t **rcol_slot, uint8_t **wcol_slot)
+uint8_t *purr_objects_own_page(purr_page **page_slot, uint8_t **rcol_slot, uint8_t **wcol_slot)
 {
     purr_page *p = *page_slot;
     purr_page *own = purr_page_own(p, 1u, p->size);
@@ -194,7 +194,7 @@ uint8_t *purr_store_own_page(purr_page **page_slot, uint8_t **rcol_slot, uint8_t
     return data;
 }
 
-void purr_store_zct_push_slow(purr_store *st, const uint32_t slot)
+void purr_objects_zct_push_slow(purr_store *st, const uint32_t slot)
 {
     const uint32_t old_room = st->zct_room;
     const uint32_t room = old_room ? old_room * 2u : 64u;
@@ -204,7 +204,7 @@ void purr_store_zct_push_slow(purr_store *st, const uint32_t slot)
 }
 
 // Room for `new_cap` objects in the store's only chunk, in pages of that size: every column's address changes
-static void grow_first(purr_store *st, const purr_store_desc *desc, const uint32_t new_cap)
+static void grow_first(purr_store *st, const purr_objects_desc *desc, const uint32_t new_cap)
 {
     const uint32_t tc = desc->total_cols, old_cap = st->last_room;
     for (uint32_t k = 0; k < tc; k++) {
@@ -233,12 +233,12 @@ static void grow_first(purr_store *st, const purr_store_desc *desc, const uint32
     st->first_free_chunk = 0u;
 }
 
-void purr_store_settle_slow(purr_store *st, const purr_store_desc *desc)
+void purr_objects_settle_slow(purr_store *st, const purr_objects_desc *desc)
 {
     grow_first(st, desc, PURR_STORE_CHUNK);
 }
 
-static void grow_store(purr_store *st, const purr_store_desc *desc)
+static void grow_store(purr_store *st, const purr_objects_desc *desc)
 {
     const uint32_t tc = desc->total_cols;
     // Grow the sole small chunk before adding a second chunk.
@@ -265,17 +265,17 @@ static void grow_store(purr_store *st, const purr_store_desc *desc)
     if (st->first_free_chunk > c) st->first_free_chunk = c;
 }
 
-uint32_t purr_store_alloc_slow(purr_store *st, const purr_store_desc *desc, const bool push_zct)
+uint32_t purr_objects_alloc_slow(purr_store *st, const purr_objects_desc *desc, const bool push_zct)
 {
     if (st->first_free_chunk >= st->chunks) {
         grow_store(st, desc);
     } else {
-        (void)purr_store_own_col(st, desc, desc->data_cols, st->first_free_chunk);
+        (void)purr_objects_own_col(st, desc, desc->data_cols, st->first_free_chunk);
     }
-    return purr_store_alloc_raw(st, desc, push_zct);
+    return purr_objects_alloc_raw(st, desc, push_zct);
 }
 
-void purr_store_trim_slow(purr_store *st, const purr_store_desc *desc)
+void purr_objects_trim_slow(purr_store *st, const purr_objects_desc *desc)
 {
     const uint32_t alive_col = desc->data_cols;
     const uint32_t tc = desc->total_cols;
@@ -327,7 +327,7 @@ void purr_store_trim_slow(purr_store *st, const purr_store_desc *desc)
     if (st->first_free_chunk > st->chunks) st->first_free_chunk = st->chunks;
 }
 
-void purr_store_reclaim_slow(purr_store *st, const purr_store_desc *desc,
+void purr_objects_reclaim_slow(purr_store *st, const purr_objects_desc *desc,
                              void (*drop_fields)(void *ctx, uint32_t id), void *ctx)
 {
     const uint32_t alive_col = desc->data_cols;
@@ -347,7 +347,7 @@ void purr_store_reclaim_slow(purr_store *st, const purr_store_desc *desc,
 
         // Mark dead first so recursive drops cannot double-free.
         uint8_t *abase = st->wcols[alive_col][c];
-        if (!abase) abase = purr_store_own_col(st, desc, alive_col, c);
+        if (!abase) abase = purr_objects_own_col(st, desc, alive_col, c);
         ((uint64_t *)(void *)abase)[w] &= ~bit;
         st->live_count--;
         st->chunk_free_mask[c] |= (uint16_t)(1u << w);
@@ -361,16 +361,16 @@ void purr_store_reclaim_slow(purr_store *st, const purr_store_desc *desc,
         for (uint32_t k = 0; k < desc->data_cols; k++) {
             const uint32_t sz = desc->col_sizes[k];
             uint8_t *dbase = st->wcols[k][c];
-            if (!dbase) dbase = purr_store_own_col(st, desc, k, c);
+            if (!dbase) dbase = purr_objects_own_col(st, desc, k, c);
             if (sz == 4u) memset(dbase + (size_t)in * 4u, 0, 4u);
             else memset(dbase + (size_t)in * sz, 0, sz);
         }
     }
     st->zct_count = 0u;
-    if (freed_any) purr_store_trim_slow(st, desc);
+    if (freed_any) purr_objects_trim_slow(st, desc);
 }
 
-void purr_stores_reclaim(purr_store *stores, const purr_store_cycle_hooks *hooks, const uint16_t *which, const uint32_t count, void *ctx)
+void purr_stores_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hooks, const uint16_t *which, const uint32_t count, void *ctx)
 {
     for (bool again = true; again;) {
         again = false;
@@ -378,16 +378,16 @@ void purr_stores_reclaim(purr_store *stores, const purr_store_cycle_hooks *hooks
             const uint32_t s = which ? which[i] : i;
             if (!stores[s].zct_count) continue;
             again = true;
-            purr_store_reclaim_slow(&stores[s], hooks[s].desc, hooks[s].drop_fields, ctx);
+            purr_objects_reclaim_slow(&stores[s], hooks[s].desc, hooks[s].drop_fields, ctx);
         }
     }
 }
 
-void purr_stores_apart(purr_store *stores, const purr_store_desc *const *descs, const purr_store_lane *lanes, const uint32_t count)
+void purr_stores_apart(purr_store *stores, const purr_objects_desc *const *descs, const purr_objects_lane *lanes, const uint32_t count)
 {
     for (uint32_t i = 0; i < count; i++) {
         const uint32_t k = lanes[i].col;
-        const purr_store_desc *const desc = descs[lanes[i].store];
+        const purr_objects_desc *const desc = descs[lanes[i].store];
         purr_store *const st = &stores[lanes[i].store];
         purr_page **const was = purr_alloc((size_t)st->chunks * sizeof *was);
         if (st->was_room <= k) {
@@ -404,16 +404,16 @@ void purr_stores_apart(purr_store *stores, const purr_store_desc *const *descs, 
                 purr_page_retain(p); // The one that others have: kept until it's known whether this one is any other
                 was[c] = p;
             }
-            (void)purr_store_own_col(st, desc, k, c);
+            (void)purr_objects_own_col(st, desc, k, c);
         }
     }
 }
 
-void purr_stores_together(purr_store *stores, const purr_store_desc *const *descs, const purr_store_lane *lanes, const uint32_t count)
+void purr_stores_together(purr_store *stores, const purr_objects_desc *const *descs, const purr_objects_lane *lanes, const uint32_t count)
 {
     for (uint32_t i = 0; i < count; i++) {
         const uint32_t k = lanes[i].col;
-        const purr_store_desc *const desc = descs[lanes[i].store];
+        const purr_objects_desc *const desc = descs[lanes[i].store];
         purr_store *const st = &stores[lanes[i].store];
         purr_page **const was = st->was[k];
         st->was[k] = NULL;
@@ -421,7 +421,7 @@ void purr_stores_together(purr_store *stores, const purr_store_desc *const *desc
             purr_page *const p = was[c];
             if (!p) continue;
             purr_page **const at = &st->pages[(size_t)c * desc->total_cols + k];
-            if (memcmp(purr_page_data(p), purr_page_data(*at), col_used_bytes(desc, k, purr_store_chunk_rows(st, c))) != 0) {
+            if (memcmp(purr_page_data(p), purr_page_data(*at), col_used_bytes(desc, k, purr_objects_chunk_rows(st, c))) != 0) {
                 purr_page_release(p, 1u);
                 continue;
             }
@@ -435,13 +435,13 @@ void purr_stores_together(purr_store *stores, const purr_store_desc *const *desc
 }
 
 // Columns with no chunk of its own to write, for a store nothing changes: `cols` of them, all of one row of `chunks`
-typedef struct purr_store_blank {
-    struct purr_store_blank *before; // Smaller ones, which stores in use may still have
+typedef struct purr_objects_blank {
+    struct purr_objects_blank *before; // Smaller ones, which stores in use may still have
     uint32_t cols, chunks;
     uint8_t **rows[];
-} purr_store_blank;
+} purr_objects_blank;
 
-void purr_store_free(purr_store *st, const purr_store_desc *desc)
+void purr_objects_free(purr_store *st, const purr_objects_desc *desc)
 {
     const uint32_t tc = desc->total_cols;
     for (uint32_t c = 0; c < st->chunks; c++) {
@@ -461,14 +461,14 @@ void purr_store_free(purr_store *st, const purr_store_desc *desc)
     free(st->lent);
     free(st->origins);
     while (st->blank) {
-        purr_store_blank *const before = st->blank->before;
+        purr_objects_blank *const before = st->blank->before;
         free(st->blank);
         st->blank = before;
     }
     memset(st, 0, sizeof *st);
 }
 
-void purr_store_copy(purr_store *to, const purr_store *from, const purr_store_desc *desc)
+void purr_objects_copy(purr_store *to, const purr_store *from, const purr_objects_desc *desc)
 {
     if (to == from) return;
     const uint32_t tc = desc->total_cols;
@@ -539,14 +539,14 @@ void purr_store_copy(purr_store *to, const purr_store *from, const purr_store_de
     }
 }
 
-uint64_t purr_store_hash(uint64_t h, const purr_store *st, const purr_store_desc *desc)
+uint64_t purr_objects_hash(uint64_t h, const purr_store *st, const purr_objects_desc *desc)
 {
     h = purr_hash_u64(h, st->count);
     h = purr_hash_u64(h, st->collect_at);
     const uint32_t hashed_cols = desc->data_cols + 1u; // data columns + alive bitmap (refs rebuilt on unpack)
     const uint32_t tc = desc->total_cols;
     for (uint32_t c = 0; c < st->chunks; c++) {
-        const uint32_t rows = purr_store_chunk_rows(st, c);
+        const uint32_t rows = purr_objects_chunk_rows(st, c);
         for (uint32_t k = 0; k < hashed_cols; k++) {
             purr_page *p = st->pages[(size_t)c * tc + k];
             const uint32_t used = col_used_bytes(desc, k, rows);
@@ -557,12 +557,12 @@ uint64_t purr_store_hash(uint64_t h, const purr_store *st, const purr_store_desc
     return h;
 }
 
-void purr_store_stale(const purr_store *st, const purr_store_desc *desc, purr_stale_pages *s)
+void purr_objects_stale(const purr_store *st, const purr_objects_desc *desc, purr_stale_pages *s)
 {
     const uint32_t hashed_cols = desc->data_cols + 1u;
     const uint32_t tc = desc->total_cols;
     for (uint32_t c = 0; c < st->chunks; c++) {
-        const uint32_t rows = purr_store_chunk_rows(st, c);
+        const uint32_t rows = purr_objects_chunk_rows(st, c);
         for (uint32_t k = 0; k < hashed_cols; k++) {
             purr_page *p = st->pages[(size_t)c * tc + k];
             const uint32_t used = col_used_bytes(desc, k, rows);
@@ -572,21 +572,21 @@ void purr_store_stale(const purr_store *st, const purr_store_desc *desc, purr_st
     }
 }
 
-void purr_store_unnamed(purr_store *st, const purr_store_desc *desc)
+void purr_objects_unnamed(purr_store *st, const purr_objects_desc *desc)
 {
     for (uint32_t id = 1; id <= st->count; id++) {
         const uint32_t c = (id - 1u) >> PURR_STORE_SHIFT, in = (id - 1u) & PURR_STORE_MASK;
         const uint32_t *counts = (const uint32_t *)(const void *)st->rcols[desc->data_cols + 1u][c];
-        if (purr_store_is_alive(st, desc, id) && counts[in] == 0u) purr_store_zct_push(st, id - 1u);
+        if (purr_objects_is_alive(st, desc, id) && counts[in] == 0u) purr_objects_zct_push(st, id - 1u);
     }
 }
 
-uint32_t purr_store_packed_size(const purr_store *st, const purr_store_desc *desc)
+uint32_t purr_objects_packed_size(const purr_store *st, const purr_objects_desc *desc)
 {
     uint64_t total = 8u; // count, collect_at
     for (uint32_t c = 0; c < st->chunks; c++) {
-        const uint32_t rows = purr_store_chunk_rows(st, c);
-        total += purr_store_bitmap_bytes(rows);
+        const uint32_t rows = purr_objects_chunk_rows(st, c);
+        total += purr_objects_bitmap_bytes(rows);
         for (uint32_t k = 0; k < desc->data_cols; k++) {
             total += (uint64_t)rows * desc->col_sizes[k];
         }
@@ -596,29 +596,29 @@ uint32_t purr_store_packed_size(const purr_store *st, const purr_store_desc *des
 
 // What a chunk of `cap` rows takes beside what's read of it: its references, and its marks. An object with no fields is
 // a bit in what's read
-static uint64_t made_bytes(const purr_store_desc *desc, const uint32_t cap)
+static uint64_t made_bytes(const purr_objects_desc *desc, const uint32_t cap)
 {
     return (uint64_t)(desc->total_cols - desc->data_cols - 1u) * (sizeof(purr_page) + col_page_bytes(desc, desc->data_cols + 1u, cap));
 }
 
-void purr_store_pack(const purr_store *st, const purr_store_desc *desc, purr_writer *w)
+void purr_objects_pack(const purr_store *st, const purr_objects_desc *desc, purr_writer *w)
 {
     purr_write_u32(w, st->count);
     purr_write_u32(w, st->collect_at);
     const uint32_t alive_col = desc->data_cols;
     for (uint32_t c = 0; c < st->chunks; c++) {
-        const uint32_t rows = purr_store_chunk_rows(st, c);
-        purr_write_bytes(w, st->rcols[alive_col][c], purr_store_bitmap_bytes(rows));
+        const uint32_t rows = purr_objects_chunk_rows(st, c);
+        purr_write_bytes(w, st->rcols[alive_col][c], purr_objects_bitmap_bytes(rows));
     }
     for (uint32_t k = 0; k < desc->data_cols; k++) {
         for (uint32_t c = 0; c < st->chunks; c++) {
-            const uint32_t rows = purr_store_chunk_rows(st, c);
+            const uint32_t rows = purr_objects_chunk_rows(st, c);
             purr_write_bytes(w, st->rcols[k][c], rows * desc->col_sizes[k]);
         }
     }
 }
 
-bool purr_store_unpack(purr_store *st, const purr_store_desc *desc, purr_reader *r)
+bool purr_objects_unpack(purr_store *st, const purr_objects_desc *desc, purr_reader *r)
 {
     const uint32_t count = purr_read_u32(r);
     const uint32_t collect_at = purr_read_u32(r);
@@ -628,7 +628,7 @@ bool purr_store_unpack(purr_store *st, const purr_store_desc *desc, purr_reader 
     for (uint32_t c = 0; c < chunks; c++) {
         const uint32_t base = c << PURR_STORE_SHIFT;
         const uint32_t rows = count - base < PURR_STORE_CHUNK ? count - base : PURR_STORE_CHUNK;
-        need += purr_store_bitmap_bytes(rows);
+        need += purr_objects_bitmap_bytes(rows);
         for (uint32_t k = 0; k < desc->data_cols; k++) need += (uint64_t)rows * desc->col_sizes[k];
     }
     if (need > r->size - r->at) return false;
@@ -651,13 +651,13 @@ bool purr_store_unpack(purr_store *st, const purr_store_desc *desc, purr_reader 
     st->last_room = room;
     const uint32_t alive_col = desc->data_cols;
     for (uint32_t c = 0; c < chunks; c++) {
-        const uint32_t rows = purr_store_chunk_rows(st, c);
-        const uint32_t bytes = purr_store_bitmap_bytes(rows);
+        const uint32_t rows = purr_objects_chunk_rows(st, c);
+        const uint32_t bytes = purr_objects_bitmap_bytes(rows);
         memcpy(st->rcols[alive_col][c], purr_read_bytes(r, bytes), bytes);
     }
     for (uint32_t k = 0; k < desc->data_cols; k++) {
         for (uint32_t c = 0; c < chunks; c++) {
-            const uint32_t rows = purr_store_chunk_rows(st, c);
+            const uint32_t rows = purr_objects_chunk_rows(st, c);
             const uint32_t bytes = rows * desc->col_sizes[k];
             memcpy(st->rcols[k][c], purr_read_bytes(r, bytes), bytes);
         }
@@ -667,7 +667,7 @@ bool purr_store_unpack(purr_store *st, const purr_store_desc *desc, purr_reader 
     return true;
 }
 
-void purr_store_pack_delta(const purr_store *st, const purr_store *base, const purr_store_desc *desc,
+void purr_objects_pack_delta(const purr_store *st, const purr_store *base, const purr_objects_desc *desc,
                            purr_delta_writer *d)
 {
     purr_delta_number(d, st->count);
@@ -676,8 +676,8 @@ void purr_store_pack_delta(const purr_store *st, const purr_store *base, const p
     const uint32_t tc = desc->total_cols;
     for (uint32_t c = 0; c < st->chunks; c++) {
         const bool based = base && c < base->chunks;
-        const uint32_t rows = purr_store_chunk_rows(st, c);
-        const uint32_t brows = based ? purr_store_chunk_rows(base, c) : 0u;
+        const uint32_t rows = purr_objects_chunk_rows(st, c);
+        const uint32_t brows = based ? purr_objects_chunk_rows(base, c) : 0u;
         for (uint32_t k = 0; k < hashed_cols; k++) {
             const purr_page *p = st->pages[(size_t)c * tc + k];
             const purr_page *b = based ? base->pages[(size_t)c * tc + k] : NULL;
@@ -690,7 +690,7 @@ void purr_store_pack_delta(const purr_store *st, const purr_store *base, const p
     purr_delta_close(d);
 }
 
-bool purr_store_unpack_delta(purr_store *st, const purr_store *base, const purr_store_desc *desc,
+bool purr_objects_unpack_delta(purr_store *st, const purr_store *base, const purr_objects_desc *desc,
                              purr_delta_reader *d)
 {
     const uint32_t count = purr_delta_get_number(d);
@@ -710,8 +710,8 @@ bool purr_store_unpack_delta(purr_store *st, const purr_store *base, const purr_
     for (uint32_t c = 0; c < chunks; c++) {
         const bool based = base && c < base->chunks;
         const uint32_t cap = c + 1u == chunks ? room : PURR_STORE_CHUNK;
-        const uint32_t rows = purr_store_chunk_rows(st, c);
-        const uint32_t brows = based ? purr_store_chunk_rows(base, c) : 0u;
+        const uint32_t rows = purr_objects_chunk_rows(st, c);
+        const uint32_t brows = based ? purr_objects_chunk_rows(base, c) : 0u;
         if (!purr_budget_take(made_bytes(desc, cap))) return false;
         for (uint32_t k = 0; k < hashed_cols; k++) {
             purr_page *b = based ? base->pages[(size_t)c * tc + k] : NULL;
@@ -742,13 +742,13 @@ bool purr_store_unpack_delta(purr_store *st, const purr_store *base, const purr_
     return true;
 }
 
-void purr_store_hash_pages(const purr_store *st, const purr_store_desc *desc, purr_writer *w)
+void purr_objects_hash_pages(const purr_store *st, const purr_objects_desc *desc, purr_writer *w)
 {
     const uint32_t hashed_cols = desc->data_cols + 1u;
     const uint32_t tc = desc->total_cols;
     purr_write_varint(w, st->chunks * hashed_cols);
     for (uint32_t c = 0; c < st->chunks; c++) {
-        const uint32_t rows = purr_store_chunk_rows(st, c);
+        const uint32_t rows = purr_objects_chunk_rows(st, c);
         for (uint32_t k = 0; k < hashed_cols; k++) {
             purr_page *p = st->pages[(size_t)c * tc + k];
             if (st->wcols[k][c]) st->wcols[k][c] = NULL;
@@ -757,7 +757,7 @@ void purr_store_hash_pages(const purr_store *st, const purr_store_desc *desc, pu
     }
 }
 
-void purr_store_need_pages(const purr_store *base, const purr_store_desc *desc, purr_needs *n)
+void purr_objects_need_pages(const purr_store *base, const purr_objects_desc *desc, purr_needs *n)
 {
     const uint32_t hashed_cols = desc->data_cols + 1u;
     const uint32_t tc = desc->total_cols;
@@ -766,18 +766,18 @@ void purr_store_need_pages(const purr_store *base, const purr_store_desc *desc, 
         const uint32_t c = i / hashed_cols;
         const uint32_t k = i % hashed_cols;
         const bool have = c < base->chunks;
-        const uint32_t used = have ? col_used_bytes(desc, k, purr_store_chunk_rows(base, c)) : 0u;
+        const uint32_t used = have ? col_used_bytes(desc, k, purr_objects_chunk_rows(base, c)) : 0u;
         if (have) base->wcols[k][c] = NULL; // Its hash is kept with the page until the next write asks for the page again
         purr_needs_put(n, have, have ? purr_page_hash(base->pages[(size_t)c * tc + k], used) : 0u);
     }
 }
 
-bool purr_store_rows_between(purr_store_rows *rows, const purr_store *before, const purr_store *now, const purr_store_desc *desc,
+bool purr_objects_rows_between(purr_objects_rows *rows, const purr_store *before, const purr_store *now, const purr_objects_desc *desc,
                              const uint32_t c)
 {
     memset(rows, 0, sizeof *rows);
     const uint32_t alive = desc->data_cols;
-    const uint32_t are = purr_store_chunk_rows(now, c), were = c < before->chunks ? purr_store_chunk_rows(before, c) : 0u;
+    const uint32_t are = purr_objects_chunk_rows(now, c), were = c < before->chunks ? purr_objects_chunk_rows(before, c) : 0u;
     if (!were) return false;
     const uint64_t *const had = (const uint64_t *)(const void *)before->rcols[alive][c];
     const uint64_t *const has = (const uint64_t *)(const void *)now->rcols[alive][c];
@@ -786,7 +786,7 @@ bool purr_store_rows_between(purr_store_rows *rows, const purr_store *before, co
     return any != 0u;
 }
 
-uint8_t *purr_store_between_col(purr_store *to, const purr_store *now, const purr_store_desc *desc, const uint32_t col,
+uint8_t *purr_objects_between_col(purr_store *to, const purr_store *now, const purr_objects_desc *desc, const uint32_t col,
                                 const uint32_t c)
 {
     if (to->rcols == now->rcols) {
@@ -800,14 +800,14 @@ uint8_t *purr_store_between_col(purr_store *to, const purr_store *now, const pur
         to->rcols[col] = chunks;
     }
     if (to->rcols[col][c] != now->rcols[col][c]) return to->rcols[col][c];
-    const uint32_t bytes = col_used_bytes(desc, col, purr_store_chunk_rows(now, c));
+    const uint32_t bytes = col_used_bytes(desc, col, purr_objects_chunk_rows(now, c));
     uint8_t *own = purr_scratch_memory(bytes);
     memcpy(own, now->rcols[col][c], bytes);
     to->rcols[col][c] = own;
     return own;
 }
 
-// A field that has another object than the tick before (purr_store_glide): both, or 0 for none. Each is told of once, by
+// A field that has another object than the tick before (purr_objects_glide): both, or 0 for none. Each is told of once, by
 // whichever of the frame's threads comes first, and what it shows is made when some code first reads it, as an object's own
 // fields can lead to more of them, in a ring even.
 typedef struct store_swap {
@@ -816,12 +816,12 @@ typedef struct store_swap {
 } store_swap;
 
 #define SWAP_PAGE 64u
-struct purr_store_swaps {
+struct purr_objects_swaps {
     store_swap *pages[27]; // Page n has SWAP_PAGE << n of them. None moves, so one that's told of is read without the lock
     uint32_t count, mask, *places;
 };
 
-static store_swap *swap_at(const struct purr_store_swaps *all, const uint32_t i)
+static store_swap *swap_at(const struct purr_objects_swaps *all, const uint32_t i)
 {
     const uint32_t page = 31u - (uint32_t)__builtin_clz(i / SWAP_PAGE + 1u);
     return &all->pages[page][i - SWAP_PAGE * ((1u << page) - 1u)];
@@ -832,7 +832,7 @@ static const store_swap *swap_of(const uint32_t id)
     return purr_glides && purr_glides->swaps ? swap_at(purr_glides->swaps, (id & (PURR_STORE_SWAPPED - 1u)) - 1u) : NULL;
 }
 
-static uint32_t swap_place(const struct purr_store_swaps *all, const uint32_t was, const uint32_t now, const uint32_t store)
+static uint32_t swap_place(const struct purr_objects_swaps *all, const uint32_t was, const uint32_t now, const uint32_t store)
 {
     const uint64_t n = (((uint64_t)was << 32 | now) + store) * UINT64_C(0x9E3779B97F4A7C15);
     uint32_t at = (uint32_t)(n >> 32) & all->mask;
@@ -843,13 +843,13 @@ static uint32_t swap_place(const struct purr_store_swaps *all, const uint32_t wa
     return at;
 }
 
-uint32_t purr_store_swap(const uint32_t was, const uint32_t now, const uint32_t store)
+uint32_t purr_objects_swap(const uint32_t was, const uint32_t now, const uint32_t store)
 {
     purr_gliding *const g = purr_glides;
     if (!g) return now;
     while (__atomic_exchange_n(&g->lock, 1u, __ATOMIC_ACQUIRE)) while (__atomic_load_n(&g->lock, __ATOMIC_RELAXED)) {}
     if (!g->swaps) g->swaps = purr_alloc_zeroed(1, sizeof *g->swaps);
-    struct purr_store_swaps *const all = g->swaps;
+    struct purr_objects_swaps *const all = g->swaps;
     if ((all->count + 1u) * 2u > all->mask) {
         free(all->places);
         all->mask = all->mask ? all->mask * 2u + 1u : SWAP_PAGE * 2u - 1u;
@@ -871,7 +871,7 @@ uint32_t purr_store_swap(const uint32_t was, const uint32_t now, const uint32_t 
     return number | PURR_STORE_SWAPPED | PURR_STORE_GLIDES;
 }
 
-uint32_t purr_store_swapped_to(const uint32_t id)
+uint32_t purr_objects_swapped_to(const uint32_t id)
 {
     const store_swap *const swap = swap_of(id);
     return swap && swap->now ? swap->now | (id & PURR_STORE_CONFIRMED) : 0u;
@@ -879,12 +879,12 @@ uint32_t purr_store_swapped_to(const uint32_t id)
 
 static size_t up_to_16(const size_t bytes) { return (bytes + 15u) & ~(size_t)15u; }
 
-static size_t row_head(const purr_store_desc *desc)
+static size_t row_head(const purr_objects_desc *desc)
 {
     return up_to_16(3u * (sizeof(purr_store) + desc->total_cols * (sizeof(uint8_t **) + sizeof(uint8_t *))));
 }
 
-static size_t row_bytes(const purr_store_desc *desc)
+static size_t row_bytes(const purr_objects_desc *desc)
 {
     size_t bytes = 0u, widest = 8u;
     for (uint32_t k = 0; k < desc->data_cols; k++) {
@@ -900,7 +900,7 @@ static const purr_store *row_between(const purr_gliding *g, const purr_gliding_w
                                      const uint32_t now, void *memory, const bool texts)
 {
     static const uint64_t alive = 1u;
-    const purr_store_desc *const desc = g->descs[store];
+    const purr_objects_desc *const desc = g->descs[store];
     const uint32_t cols = desc->total_cols, data = desc->data_cols;
     memset(memory, 0, row_bytes(desc));
     purr_store *const rows = memory; // As it was, as it is, and as it's shown
@@ -916,7 +916,7 @@ static const purr_store *row_between(const purr_gliding *g, const purr_gliding_w
     }
     for (uint32_t k = 0; k < data; k++) {
         const uint32_t size = desc->col_sizes[k];
-        const uint8_t *const old = purr_store_read_at(&world->before[store], k, size, was), *const new = purr_store_read_at(&world->now[store], k, size, now);
+        const uint8_t *const old = purr_objects_read_at(&world->before[store], k, size, was), *const new = purr_objects_read_at(&world->now[store], k, size, now);
         if (old) at[k] = (uint8_t *)(uintptr_t)old;
         if (new) memcpy(own, at[cols + k] = (uint8_t *)(uintptr_t)new, size);
         at[2u * cols + k] = own;
@@ -928,7 +928,7 @@ static const purr_store *row_between(const purr_gliding *g, const purr_gliding_w
     return &rows[2];
 }
 
-const purr_store *purr_store_swapped(uint32_t *id, const uint32_t store)
+const purr_store *purr_objects_swapped(uint32_t *id, const uint32_t store)
 {
     store_swap *const swap = (store_swap *)(uintptr_t)swap_of(*id);
     const bool confirmed = (*id & PURR_STORE_CONFIRMED) != 0u;
@@ -947,19 +947,19 @@ const purr_store *purr_store_swapped(uint32_t *id, const uint32_t store)
     return shown;
 }
 
-const void *purr_store_text_between(const uint32_t said, const uint32_t store, const uint32_t col)
+const void *purr_objects_text_between(const uint32_t said, const uint32_t store, const uint32_t col)
 {
     if (!(said & PURR_STORE_GLIDES) || !purr_glides) return NULL;
     const purr_gliding_world *const world = &purr_glides->worlds[(said & PURR_STORE_CONFIRMED) != 0u];
     if (!world->before) return NULL;
-    const purr_store_desc *const desc = purr_glides->descs[store];
+    const purr_objects_desc *const desc = purr_glides->descs[store];
     const store_swap *const swap = said & PURR_STORE_SWAPPED ? swap_of(said) : NULL;
     const uint32_t now = swap ? swap->now : said & ~(PURR_STORE_CONFIRMED | PURR_STORE_GLIDES), was = swap ? swap->was : now;
-    if (!swap && !(purr_store_is_alive(&world->before[store], desc, was) && purr_store_is_alive(&world->now[store], desc, now))) return NULL;
+    if (!swap && !(purr_objects_is_alive(&world->before[store], desc, was) && purr_objects_is_alive(&world->now[store], desc, now))) return NULL;
     return row_between(purr_glides, world, store, was, now, purr_scratch_memory(row_bytes(desc)), true)->rcols[col][0];
 }
 
-void purr_gliding_begin(purr_gliding *g, const purr_store_desc *const *descs, const purr_between_fn *between)
+void purr_gliding_begin(purr_gliding *g, const purr_objects_desc *const *descs, const purr_between_fn *between)
 {
     *g = (purr_gliding){.descs = descs, .between = between, .was = purr_glides};
     purr_glides = g;
@@ -967,7 +967,7 @@ void purr_gliding_begin(purr_gliding *g, const purr_store_desc *const *descs, co
 
 void purr_gliding_end(purr_gliding *g)
 {
-    struct purr_store_swaps *const all = g->swaps;
+    struct purr_objects_swaps *const all = g->swaps;
     purr_glides = g->was;
     g->swaps = NULL;
     if (!all) return;
@@ -985,7 +985,7 @@ static uint8_t ***blank_columns(purr_store *local, const uint32_t cols, const ui
     if (!local->blank || local->blank->cols < cols || local->blank->chunks < chunks) {
         uint32_t room = local->blank ? local->blank->chunks * 2u : 16u;
         while (room < chunks) room *= 2u;
-        purr_store_blank *const made = purr_alloc_zeroed(1, sizeof *made + cols * sizeof *made->rows + room * sizeof(uint8_t *));
+        purr_objects_blank *const made = purr_alloc_zeroed(1, sizeof *made + cols * sizeof *made->rows + room * sizeof(uint8_t *));
         uint8_t **const none = (uint8_t **)(made->rows + cols);
         for (uint32_t k = 0; k < cols; k++) made->rows[k] = none;
         made->cols = cols;
@@ -996,7 +996,7 @@ static uint8_t ***blank_columns(purr_store *local, const uint32_t cols, const ui
     return local->blank->rows;
 }
 
-void purr_stores_beside(purr_store *to, const purr_store *from, purr_store *local, const purr_store_desc *const *descs, const uint32_t count)
+void purr_stores_beside(purr_store *to, const purr_store *from, purr_store *local, const purr_objects_desc *const *descs, const uint32_t count)
 {
     if (from) memcpy(to, from, count * sizeof *to);
     else memset(to, 0, count * sizeof *to);
@@ -1011,9 +1011,9 @@ void purr_stores_beside(purr_store *to, const purr_store *from, purr_store *loca
 typedef enum { WRONG_GONE, WRONG_NOWHERE, WRONG_CHANGE } wrong_use;
 
 // What this machine's own code did with an object of the match's that it can't, once for each code and type
-static void said_wrong(const wrong_use what, const purr_store_desc *desc)
+static void said_wrong(const wrong_use what, const purr_objects_desc *desc)
 {
-    const purr_store_code *const code = purr_store_runs;
+    const purr_objects_code *const code = purr_objects_runs;
     const char *who = code ? code->what : "this machine's own code", *name = desc->name ? desc->name : "a class";
     char text[640];
     if (what == WRONG_GONE) {
@@ -1029,9 +1029,9 @@ static void said_wrong(const wrong_use what, const purr_store_desc *desc)
     purr_debug_error_at(text, code ? code->file : NULL, code ? code->line + (code->from ? *code->from : 0) : 0);
 }
 
-void purr_store_refused(const purr_store_desc *desc) { said_wrong(WRONG_CHANGE, desc); }
+void purr_objects_refused(const purr_objects_desc *desc) { said_wrong(WRONG_CHANGE, desc); }
 
-purr_store *purr_store_elsewhere(const purr_store *st, uint32_t *idx, const purr_store_desc *desc, const bool change)
+purr_store *purr_objects_elsewhere(const purr_store *st, uint32_t *idx, const purr_objects_desc *desc, const bool change)
 {
     const uint32_t id = *idx + 1u;
     if (id & PURR_STORE_PAST) {
@@ -1042,7 +1042,7 @@ purr_store *purr_store_elsewhere(const purr_store *st, uint32_t *idx, const purr
         said_wrong(WRONG_CHANGE, desc);
         return NULL;
     }
-    if (id & (PURR_STORE_CONFIRMED | PURR_STORE_GLIDES)) return NULL; // (What asks goes to purr_store_far next)
+    if (id & (PURR_STORE_CONFIRMED | PURR_STORE_GLIDES)) return NULL; // (What asks goes to purr_objects_far next)
     if (!(id & PURR_STORE_HEARD)) {
         said_wrong(WRONG_NOWHERE, desc);
         return NULL;
@@ -1063,7 +1063,7 @@ static uint32_t lent_at(const purr_store *own, const uint32_t id)
 // place does and put it back in one, so none goes until it's done.)
 static void lent_again(purr_store *own, const uint32_t more, const bool all)
 {
-    purr_store_lent *const had = own->lent;
+    purr_objects_lent *const had = own->lent;
     const uint32_t had_room = own->lent_room;
     uint32_t live = more;
     for (uint32_t i = 0; i < had_room; i++) live += had[i].id && (all || (had[i].refs && !had[i].gone));
@@ -1082,29 +1082,29 @@ static void lent_again(purr_store *own, const uint32_t more, const bool all)
 
 static bool lent_full(const purr_store *own, const uint32_t more) { return !own->lent_room || (own->lent_count + more) * 2u > own->lent_room; }
 
-static purr_store_lent *lent_one(purr_store *own, const uint32_t id)
+static purr_objects_lent *lent_one(purr_store *own, const uint32_t id)
 {
     if (lent_full(own, 1u)) lent_again(own, 1u, true);
-    purr_store_lent *const one = &own->lent[lent_at(own, id)];
+    purr_objects_lent *const one = &own->lent[lent_at(own, id)];
     if (!one->id) {
-        *one = (purr_store_lent){.id = id};
+        *one = (purr_objects_lent){.id = id};
         own->lent_count++;
     }
     return one;
 }
 
-static uint64_t key_of(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+static uint64_t key_of(const purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
-    const uint8_t *const at = purr_store_read_at(st, desc->key - 1u, 8u, id);
+    const uint8_t *const at = purr_objects_read_at(st, desc->key - 1u, 8u, id);
     uint64_t key = 0u;
     if (at) memcpy(&key, at, sizeof key);
     return key;
 }
 
-static uint64_t made_when(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+static uint64_t made_when(const purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
     if (desc->key) return key_of(st, desc, id & ~PURR_STORE_ELSEWHERE);
-    const uint8_t *const at = desc->made ? purr_store_read_at(st, desc->made - 1u, 4u, id & ~PURR_STORE_ELSEWHERE) : NULL;
+    const uint8_t *const at = desc->made ? purr_objects_read_at(st, desc->made - 1u, 4u, id & ~PURR_STORE_ELSEWHERE) : NULL;
     uint32_t made = 0u;
     if (at) memcpy(&made, at, sizeof made);
     return made;
@@ -1112,14 +1112,14 @@ static uint64_t made_when(const purr_store *st, const purr_store_desc *desc, con
 
 // The object of `st` made then, where it was `id` in another world of the match or before: that one, or, where they have keys,
 // the one with this. 0 where it's gone
-static uint32_t made_then(const purr_store *st, const purr_store_desc *desc, const uint32_t id, const uint64_t made)
+static uint32_t made_then(const purr_store *st, const purr_objects_desc *desc, const uint32_t id, const uint64_t made)
 {
     if (!made) return 0u;
-    if (purr_store_is_alive(st, desc, id) && made_when(st, desc, id) == made) return id;
+    if (purr_objects_is_alive(st, desc, id) && made_when(st, desc, id) == made) return id;
     for (uint32_t c = 0; desc->key && c < st->chunks; c++) {
         const uint64_t *const alive = (const uint64_t *)(const void *)st->rcols[desc->data_cols][c];
         const uint8_t *const keys = st->rcols[desc->key - 1u][c];
-        for (uint32_t row = 0, rows = purr_store_chunk_rows(st, c); row < rows; row++) {
+        for (uint32_t row = 0, rows = purr_objects_chunk_rows(st, c); row < rows; row++) {
             if ((alive[row >> 6] >> (row & 63u) & 1u) && !memcmp(keys + (size_t)row * 8u, &made, 8u)) return (c << PURR_STORE_SHIFT | row) + 1u;
         }
     }
@@ -1155,11 +1155,11 @@ void purr_object_keys_add(purr_object_keys *k, const uint64_t key, const uint32_
     k->refs[at] = (purr_object_ref){store, id};
 }
 
-void purr_object_keys_of(purr_object_keys *k, const purr_store *stores, const purr_store_desc *const *descs, const uint32_t count)
+void purr_object_keys_of(purr_object_keys *k, const purr_store *stores, const purr_objects_desc *const *descs, const uint32_t count)
 {
     for (uint32_t s = 0; s < count; s++) {
         for (uint32_t id = 1; id <= stores[s].count; id++) {
-            if (purr_store_is_alive(&stores[s], descs[s], id)) purr_object_keys_add(k, key_of(&stores[s], descs[s], id), s, id);
+            if (purr_objects_is_alive(&stores[s], descs[s], id)) purr_object_keys_add(k, key_of(&stores[s], descs[s], id), s, id);
         }
     }
 }
@@ -1184,28 +1184,28 @@ static const purr_store *confirmed_beside(const purr_store *st)
     return purr_confirmed_stores ? &purr_confirmed_stores[st - purr_active_stores] : NULL;
 }
 
-void purr_store_lend(purr_store *st, const purr_store_desc *desc, const uint32_t id)
+void purr_objects_lend(purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
     if (!st || !st->local) return;
-    purr_store_lent *const one = lent_one(st->local, id);
+    purr_objects_lent *const one = lent_one(st->local, id);
     if (one->refs++ || id & (PURR_STORE_HEARD | PURR_STORE_PAST)) return;
     const purr_store *const from = id & PURR_STORE_CONFIRMED ? confirmed_beside(st) : st;
     one->made = from ? made_when(from, desc, id) : 0u;
     one->unread = !one->made; // (Code that has no match can move one from place to place)
 }
 
-void purr_store_lend_again(purr_store *own, const uint32_t id)
+void purr_objects_lend_again(purr_store *own, const uint32_t id)
 {
-    purr_store_lent *const one = lent_one(own, id);
+    purr_objects_lent *const one = lent_one(own, id);
     if (one->refs++) return;
     if (!(id & PURR_STORE_PAST)) one->unread = true;
     else if (own->past < (id & ~PURR_STORE_PAST)) own->past = id & ~PURR_STORE_PAST;
 }
 
-void purr_store_give_back(purr_store *st, const uint32_t id)
+void purr_objects_give_back(purr_store *st, const uint32_t id)
 {
     if (!st || !st->local || !st->local->lent_count) return;
-    purr_store_lent *const one = &st->local->lent[lent_at(st->local, id)];
+    purr_objects_lent *const one = &st->local->lent[lent_at(st->local, id)];
     if (one->id && one->refs) one->refs--;
 }
 
@@ -1215,10 +1215,10 @@ static bool lent_move(purr_store *own, const uint32_t gone)
     if (!gone) return false;
     if (lent_full(own, gone)) lent_again(own, gone, true); // (What's added below moves none)
     for (uint32_t i = 0; i < own->lent_room; i++) {
-        purr_store_lent *const one = &own->lent[i];
+        purr_objects_lent *const one = &own->lent[i];
         if (!one->gone) continue;
         if (!one->to) one->to = PURR_STORE_PAST | ++own->past;
-        purr_store_lent *const to = lent_one(own, one->to); // (Which can be gone itself: two that have each other's places)
+        purr_objects_lent *const to = lent_one(own, one->to); // (Which can be gone itself: two that have each other's places)
         to->come += one->refs;
         to->come_made = one->made;
         if (one->to & PURR_STORE_PAST) to->was = one->was;
@@ -1226,18 +1226,18 @@ static bool lent_move(purr_store *own, const uint32_t gone)
     return true;
 }
 
-bool purr_store_lent_check(purr_store *own, const purr_store *match, const purr_store *confirmed, const purr_store_desc *desc)
+bool purr_objects_lent_check(purr_store *own, const purr_store *match, const purr_store *confirmed, const purr_objects_desc *desc)
 {
     if (!own->lent_count) return false;
     uint32_t gone = 0u, idle = 0u;
     for (uint32_t i = 0; i < own->lent_room; i++) {
-        purr_store_lent *const one = &own->lent[i];
+        purr_objects_lent *const one = &own->lent[i];
         if (!one->id) continue;
         idle += !one->refs;
         if (!one->refs || one->id & PURR_STORE_PAST) continue;
         const purr_store *const from = one->id & PURR_STORE_CONFIRMED ? confirmed : match;
         const uint32_t id = one->id & ~PURR_STORE_ELSEWHERE;
-        const uint64_t made = from && purr_store_is_alive(from, desc, id) ? made_when(from, desc, id) : 0u;
+        const uint64_t made = from && purr_objects_is_alive(from, desc, id) ? made_when(from, desc, id) : 0u;
         if (one->unread) one->made = made;
         one->unread = false;
         if (made && made == one->made) continue;
@@ -1251,42 +1251,42 @@ bool purr_store_lent_check(purr_store *own, const purr_store *match, const purr_
     return lent_move(own, gone);
 }
 
-void purr_stores_between(purr_store *stores, const purr_store_desc *const *descs, const uint32_t count)
+void purr_stores_between(purr_store *stores, const purr_objects_desc *const *descs, const uint32_t count)
 {
     for (uint32_t s = 0; s < count; s++) stores[s].between = descs[s];
 }
 
-uint32_t purr_store_shown_elsewhere(const purr_store *st, const uint32_t id)
+uint32_t purr_objects_shown_elsewhere(const purr_store *st, const uint32_t id)
 {
     if (id & PURR_STORE_PAST) return 0u;
     if (id & PURR_STORE_LOCAL) return st->local ? id : 0u;
     if (id & PURR_STORE_HEARD) return st->heard ? id : 0u;
-    const purr_store_desc *const desc = st->between;
+    const purr_objects_desc *const desc = st->between;
     if (!desc) return !(id & PURR_STORE_CONFIRMED) || purr_confirmed_stores ? id : 0u;
     const purr_store *const from = id & PURR_STORE_CONFIRMED ? confirmed_beside(st) : st;
-    const uint32_t at = purr_store_itself(id) & ~PURR_STORE_ELSEWHERE;
-    if (!from || !purr_store_is_alive(from, desc, at)) return 0u;
+    const uint32_t at = purr_objects_itself(id) & ~PURR_STORE_ELSEWHERE;
+    if (!from || !purr_objects_is_alive(from, desc, at)) return 0u;
     if (!st->local || !st->local->lent_count) return id;
-    const purr_store_lent *const one = &st->local->lent[lent_at(st->local, id)]; // (Its place may have another by now)
+    const purr_objects_lent *const one = &st->local->lent[lent_at(st->local, id)]; // (Its place may have another by now)
     return !one->id || one->unread || one->made == made_when(from, desc, at) ? id : 0u;
 }
 
-bool purr_store_writes(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+bool purr_objects_writes(const purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
     if (!st->local) return id && !(id & PURR_STORE_ELSEWHERE);
     return id & PURR_STORE_LOCAL && made_when(st->local, desc, id) != PURR_STORE_FIXED;
 }
 
-bool purr_store_lent_heard(purr_store *st, const purr_store_desc *desc)
+bool purr_objects_lent_heard(purr_store *st, const purr_objects_desc *desc)
 {
     purr_store *const own = st->local;
     if (!own->lent_count) return false;
     uint32_t gone = 0u;
     for (uint32_t i = 0; i < own->lent_room; i++) {
-        purr_store_lent *const one = &own->lent[i];
+        purr_objects_lent *const one = &own->lent[i];
         if (!(one->id & PURR_STORE_HEARD)) continue;
         const uint32_t at = (one->id & ~PURR_STORE_ELSEWHERE) - 1u;
-        const purr_store_origin of = at < st->heard->origin_room ? st->heard->origins[at] : (purr_store_origin){0};
+        const purr_objects_origin of = at < st->heard->origin_room ? st->heard->origins[at] : (purr_objects_origin){0};
         one->gone = true;
         one->was = of.id;
         one->made = of.made;
@@ -1296,17 +1296,17 @@ bool purr_store_lent_heard(purr_store *st, const purr_store_desc *desc)
     return lent_move(own, gone);
 }
 
-uint32_t purr_store_lent_to(const purr_store *own, const uint32_t id)
+uint32_t purr_objects_lent_to(const purr_store *own, const uint32_t id)
 {
-    const purr_store_lent *const one = own->lent_count ? &own->lent[lent_at(own, id)] : NULL;
+    const purr_objects_lent *const one = own->lent_count ? &own->lent[lent_at(own, id)] : NULL;
     return one && one->gone ? one->to : 0u;
 }
 
-void purr_store_lent_end(purr_store *own)
+void purr_objects_lent_end(purr_store *own)
 {
     if (!own->lent_count) return;
     for (uint32_t i = 0; i < own->lent_room; i++) {
-        purr_store_lent *const one = &own->lent[i];
+        purr_objects_lent *const one = &own->lent[i];
         if (one->gone) one->refs = 0u;
         one->gone = false;
         if (!one->come) continue;
@@ -1318,48 +1318,48 @@ void purr_store_lent_end(purr_store *own)
     lent_again(own, 1u, false);
 }
 
-void purr_store_copy_of(purr_store *st, const uint32_t id, const uint32_t of, const uint64_t made)
+void purr_objects_copy_of(purr_store *st, const uint32_t id, const uint32_t of, const uint64_t made)
 {
     if (id > st->origin_room) {
         uint32_t room = st->origin_room ? st->origin_room * 2u : 16u;
         while (room < id) room *= 2u;
-        purr_store_origin *const more = purr_alloc_zeroed(room, sizeof *more);
+        purr_objects_origin *const more = purr_alloc_zeroed(room, sizeof *more);
         if (st->origins) memcpy(more, st->origins, st->origin_room * sizeof *more);
         free(st->origins);
         st->origins = more;
         st->origin_room = room;
     }
-    st->origins[id - 1u] = (purr_store_origin){of, made};
+    st->origins[id - 1u] = (purr_objects_origin){of, made};
 }
 
 // Which of the match's objects `id` is or was, and when that was made
-static purr_store_origin origin_of(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+static purr_objects_origin origin_of(const purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
-    const uint32_t in = purr_store_itself(id) & ~PURR_STORE_ELSEWHERE;
+    const uint32_t in = purr_objects_itself(id) & ~PURR_STORE_ELSEWHERE;
     if (id & PURR_STORE_PAST) {
-        const purr_store_lent *const one = st->local && st->local->lent_count ? &st->local->lent[lent_at(st->local, id)] : NULL;
-        return one && one->id ? (purr_store_origin){one->was, one->made} : (purr_store_origin){0};
+        const purr_objects_lent *const one = st->local && st->local->lent_count ? &st->local->lent[lent_at(st->local, id)] : NULL;
+        return one && one->id ? (purr_objects_origin){one->was, one->made} : (purr_objects_origin){0};
     }
-    if (id & PURR_STORE_HEARD) return st->heard && in <= st->heard->origin_room ? st->heard->origins[in - 1u] : (purr_store_origin){0};
+    if (id & PURR_STORE_HEARD) return st->heard && in <= st->heard->origin_room ? st->heard->origins[in - 1u] : (purr_objects_origin){0};
     const purr_store *const from = id & PURR_STORE_CONFIRMED ? confirmed_beside(st) : st;
-    return (purr_store_origin){in, from ? made_when(from, desc, in) : 0u};
+    return (purr_objects_origin){in, from ? made_when(from, desc, in) : 0u};
 }
 
-bool purr_store_alike_slow(const purr_store *st, const purr_store_desc *desc, const uint32_t a, const uint32_t b)
+bool purr_objects_alike_slow(const purr_store *st, const purr_objects_desc *desc, const uint32_t a, const uint32_t b)
 {
     if (!st || !a || !b || (a | b) & PURR_STORE_LOCAL) return false;
-    const purr_store_origin one = origin_of(st, desc, a), other = origin_of(st, desc, b);
+    const purr_objects_origin one = origin_of(st, desc, a), other = origin_of(st, desc, b);
     return one.id && (desc->key ? one.made != 0u : one.id == other.id) && one.made == other.made;
 }
 
-uint32_t purr_store_key_slow(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+uint32_t purr_objects_key_slow(const purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
     if (!st || !id || id & PURR_STORE_LOCAL) return id;
-    const purr_store_origin of = origin_of(st, desc, id);
+    const purr_objects_origin of = origin_of(st, desc, id);
     return desc->key ? (uint32_t)(of.made ^ of.made >> 32) : of.id;
 }
 
-void purr_stores_alone_begin(purr_stores_alone *alone, const uint32_t count, const purr_store_desc *const *descs, const bool beside)
+void purr_stores_alone_begin(purr_stores_alone *alone, const uint32_t count, const purr_objects_desc *const *descs, const bool beside)
 {
     purr_store *const stores = purr_alloc_zeroed((size_t)count * 2u, sizeof *stores);
     *alone = (purr_stores_alone){.stores = stores, .local = stores + count, .was = purr_active_stores,
@@ -1373,19 +1373,19 @@ void purr_stores_alone_end(purr_stores_alone *alone)
 {
     purr_stores_use(alone->was);
     purr_text_use(alone->was_heaps[0], alone->was_heaps[1]);
-    for (uint32_t s = 0; s < alone->count; s++) purr_store_free(&alone->local[s], alone->descs[s]);
+    for (uint32_t s = 0; s < alone->count; s++) purr_objects_free(&alone->local[s], alone->descs[s]);
     free(alone->stores);
     purr_heaps_free(&alone->heap);
     *alone = (purr_stores_alone){0};
 }
 
-void purr_store_reset_refs(purr_store *st, const purr_store_desc *desc)
+void purr_objects_reset_refs(purr_store *st, const purr_objects_desc *desc)
 {
     const uint32_t rc_col = desc->data_cols + 1u;
     const uint32_t tc = desc->total_cols;
     st->twice = 0u;
     for (uint32_t c = 0; c < st->chunks; c++) {
-        const uint32_t cap = purr_store_chunk_cap(st, c);
+        const uint32_t cap = purr_objects_chunk_cap(st, c);
         const uint32_t bytes = col_page_bytes(desc, rc_col, cap);
         purr_page *p = st->pages[(size_t)c * tc + rc_col];
         if (purr_page_refs(p) != 1u) {
@@ -1401,7 +1401,7 @@ void purr_store_reset_refs(purr_store *st, const purr_store_desc *desc)
     }
 }
 
-bool purr_store_add_ref_checked(purr_store *st, const purr_store_desc *desc, const uint32_t id)
+bool purr_objects_add_ref_checked(purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
     if (!id) return true;
     const uint32_t idx = id - 1u;
@@ -1412,7 +1412,7 @@ bool purr_store_add_ref_checked(purr_store *st, const purr_store_desc *desc, con
     if (!((bits[in >> 6] >> (in & 63u)) & 1u)) return false;
     const uint32_t rc_col = desc->data_cols + 1u;
     uint8_t *base = st->wcols[rc_col][c];
-    if (!base) base = purr_store_own_col(st, desc, rc_col, c);
+    if (!base) base = purr_objects_own_col(st, desc, rc_col, c);
     if (((uint32_t *)(void *)base)[in]++ == 1u) st->twice++;
     return true;
 }
@@ -1454,12 +1454,12 @@ static void ring_use(void *pass, const uint32_t child_store, const uint32_t chil
     p->stack[p->top++] = ((uint64_t)child_store << 32) | child_id;
 }
 
-static uint64_t alive_word(const purr_store *st, const purr_store_desc *desc, const uint32_t c, const uint32_t word)
+static uint64_t alive_word(const purr_store *st, const purr_objects_desc *desc, const uint32_t c, const uint32_t word)
 {
     return ((const uint64_t *)(const void *)st->rcols[desc->data_cols][c])[word];
 }
 
-uint32_t purr_store_collect_limit(const uint32_t live)
+uint32_t purr_objects_collect_limit(const uint32_t live)
 {
     const uint64_t limit = (uint64_t)live + live / 2u;
     if (limit < PURR_STORE_COLLECT_FIRST) return PURR_STORE_COLLECT_FIRST;
@@ -1467,7 +1467,7 @@ uint32_t purr_store_collect_limit(const uint32_t live)
 }
 
 // One kind of ring: its dead ones go. Whether there were any
-static bool collect_kind(purr_store *stores, const uint32_t store_count, const purr_store_cycle_hooks *hooks, const int32_t kind,
+static bool collect_kind(purr_store *stores, const uint32_t store_count, const purr_objects_cycle_hooks *hooks, const int32_t kind,
                          ring_pass *pass, void *ctx)
 {
     uint32_t live = 0u;
@@ -1480,7 +1480,7 @@ static bool collect_kind(purr_store *stores, const uint32_t store_count, const p
     for (uint32_t s = 0; s < store_count; s++)                                                                         \
         if (hooks[s].scc == kind)                                                                                      \
             for (uint32_t c = 0; c < stores[s].chunks; c++)                                                            \
-                for (uint32_t word = 0; word << 6 < purr_store_chunk_rows(&stores[s], c); word++)                      \
+                for (uint32_t word = 0; word << 6 < purr_objects_chunk_rows(&stores[s], c); word++)                      \
                     for (uint64_t left = alive_word(&stores[s], hooks[s].desc, c, word); left; left &= left - 1u)      \
                         for (uint32_t ID = (c << PURR_STORE_SHIFT | word << 6 | (uint32_t)__builtin_ctzll(left)) + 1u; \
                              ID; ID = 0u)
@@ -1489,7 +1489,7 @@ static bool collect_kind(purr_store *stores, const uint32_t store_count, const p
         if (hooks[s].scc != kind) continue;
         for (uint32_t c = 0; c < stores[s].chunks; c++) {
             memcpy(&pass->held[pass->base[s] + (c << PURR_STORE_SHIFT)], stores[s].rcols[hooks[s].desc->data_cols + 1u][c],
-                   (size_t)purr_store_chunk_rows(&stores[s], c) * sizeof *pass->held);
+                   (size_t)purr_objects_chunk_rows(&stores[s], c) * sizeof *pass->held);
         }
     }
     EACH_LIVE(id) hooks[s].visit_same_scc(ctx, id, ring_take_off, pass);
@@ -1518,45 +1518,45 @@ static bool collect_kind(purr_store *stores, const uint32_t store_count, const p
     for (uint32_t i = 0; i < n; i++) {
         const uint32_t s = (uint32_t)(dead[i] >> 32), idx = (uint32_t)dead[i] - 1u;
         purr_store *st = &stores[s];
-        const purr_store_desc *desc = hooks[s].desc;
+        const purr_objects_desc *desc = hooks[s].desc;
         const uint32_t c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK, w = in >> 6;
         uint8_t *alive = st->wcols[desc->data_cols][c];
-        if (!alive) alive = purr_store_own_col(st, desc, desc->data_cols, c);
+        if (!alive) alive = purr_objects_own_col(st, desc, desc->data_cols, c);
         ((uint64_t *)(void *)alive)[w] &= ~(UINT64_C(1) << (in & 63u));
         st->live_count--;
         st->chunk_free_mask[c] |= (uint16_t)(1u << w);
         st->has_free[c >> 6] |= UINT64_C(1) << (c & 63u);
         if (c < st->first_free_chunk) st->first_free_chunk = c;
         uint8_t *refs = st->wcols[desc->data_cols + 1u][c];
-        if (!refs) refs = purr_store_own_col(st, desc, desc->data_cols + 1u, c);
+        if (!refs) refs = purr_objects_own_col(st, desc, desc->data_cols + 1u, c);
         if (((uint32_t *)(void *)refs)[in] > 1u) st->twice--;
         ((uint32_t *)(void *)refs)[in] = 0u;
     }
     for (uint32_t i = 0; i < n; i++) {
-        const purr_store_cycle_hooks *h = &hooks[dead[i] >> 32];
+        const purr_objects_cycle_hooks *h = &hooks[dead[i] >> 32];
         if (h->drop_fields) h->drop_fields(ctx, (uint32_t)dead[i]);
     }
     // A free slot is all zeros, so states hash the same whatever was in it
     for (uint32_t i = 0; i < n; i++) {
         const uint32_t s = (uint32_t)(dead[i] >> 32), idx = (uint32_t)dead[i] - 1u;
         purr_store *st = &stores[s];
-        const purr_store_desc *desc = hooks[s].desc;
+        const purr_objects_desc *desc = hooks[s].desc;
         const uint32_t c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;
         for (uint32_t k = 0; k < desc->data_cols; k++) {
             const uint32_t size = desc->col_sizes[k];
             uint8_t *data = st->wcols[k][c];
-            if (!data) data = purr_store_own_col(st, desc, k, c);
+            if (!data) data = purr_objects_own_col(st, desc, k, c);
             memset(data + (size_t)in * size, 0, size);
         }
     }
     for (uint32_t s = 0; s < store_count; s++) {
-        if (hooks[s].scc == kind) purr_store_trim_slow(&stores[s], hooks[s].desc);
+        if (hooks[s].scc == kind) purr_objects_trim_slow(&stores[s], hooks[s].desc);
     }
     return true;
 }
 
-bool purr_store_collect_cycles(purr_store *stores, const uint32_t store_count,
-                               const purr_store_cycle_hooks *hooks, void *ctx)
+bool purr_objects_collect_cycles(purr_store *stores, const uint32_t store_count,
+                               const purr_objects_cycle_hooks *hooks, void *ctx)
 {
     uint32_t *base = purr_alloc((size_t)store_count * sizeof *base);
     uint32_t slots = 0u, live = 0u, first = store_count;
@@ -1583,6 +1583,6 @@ bool purr_store_collect_cycles(purr_store *stores, const uint32_t store_count,
         free(pass.stack);
     }
     free(base);
-    if (first < store_count) stores[first].collect_at = purr_store_collect_limit(pass.used);
+    if (first < store_count) stores[first].collect_at = purr_objects_collect_limit(pass.used);
     return freed;
 }

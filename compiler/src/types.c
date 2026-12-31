@@ -342,7 +342,7 @@ bool type_blends(const type t)
     if (type_dim(t) >= 2) return type_is_float_based(t);
     if (matrix_dim(t) > 0) return true;
     if (t.kind != TY_STRUCT) return false;
-    if (t.decl && t.decl->is_shared) return t.decl->leads_to_gliding; // The object there is, as it says (purr_store_gliding)
+    if (t.decl && t.decl->is_shared) return t.decl->leads_to_gliding; // The object there is, as it says (purr_objects_gliding)
     if (t.decl->optional_of) return false; // A T? field: a value or nothing, which nothing is between
     if (t.decl->interpolate) return true; // Its own way
     for (int i = 0; i < t.decl->fields.count; i++) {

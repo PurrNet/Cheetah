@@ -9,13 +9,13 @@ static bool in_own_code(const gen *g)
 }
 
 // Whether two references to objects of `d` are to one is asked of the store, where this machine keeps some of the match's, or
-// a frame has some of the confirmed world's or some that glide: `purr_store_alike(..., ` and the like, before the two and a `)`. NULL where the
+// a frame has some of the confirmed world's or some that glide: `purr_objects_alike(..., ` and the like, before the two and a `)`. NULL where the
 // same number says it
 static const char *same_objects(const gen *g, const decl *d)
 {
     sb b = {0};
-    if (d->made_field) sb_printf(&b, "purr_store_alike(purr_store_active(%du), &purr_store_desc_%s, ", d->shared_index, type_cname(d));
-    else if (confirms_objects(g) || d->leads_to_gliding) sb_put(&b, "purr_store_same(");
+    if (d->made_field) sb_printf(&b, "purr_objects_alike(purr_objects_active(%du), &purr_objects_desc_%s, ", d->shared_index, type_cname(d));
+    else if (confirms_objects(g) || d->leads_to_gliding) sb_put(&b, "purr_objects_same(");
     return b.data;
 }
 
@@ -25,7 +25,7 @@ static const char *same_objects(const gen *g, const decl *d)
 static void gen_store_ptr(const gen *g, sb *o, const int sidx)
 {
     stores_named = true;
-    if (g->stores_active) sb_printf(o, "purr_store_active(%du)", sidx);
+    if (g->stores_active) sb_printf(o, "purr_objects_active(%du)", sidx);
     else if (g->in_input || (g->prog->local_objects && has_world(g) && in_own_code(g))) sb_printf(o, "&purr_active_stores[%du]", sidx);
     else if ((own_routine(g) && !g->task) || !has_world(g)) sb_printf(o, "&purr_stores[%du]", sidx); // (A function's code copied into a system's is the system's)
     else sb_printf(o, "&purr_w->purr_stores[%du]", sidx);
@@ -64,28 +64,28 @@ static void gen_store_keeps(sb *o, const decl *d)
     const char *name = type_cname(d);
     const int s = d->shared_index;
     sb_printf(o, "PURR_INLINE_HELPER void purr_own_%s(%s *v, const uint32_t where)\n{\n"
-                 "    if (where != PURR_IN_SCRATCH && v->id) purr_store_retain(purr_store_active(%du), &purr_store_desc_%s, v->id);\n}\n\n",
+                 "    if (where != PURR_IN_SCRATCH && v->id) purr_objects_retain(purr_objects_active(%du), &purr_objects_desc_%s, v->id);\n}\n\n",
               name, name, s, name);
     sb_printf(o, "PURR_INLINE_HELPER void purr_release_%s(%s *v, const uint32_t where)\n{\n"
-                 "    if (where != PURR_IN_SCRATCH && v->id) { purr_store_release(purr_store_active(%du), &purr_store_desc_%s, v->id); v->id = 0u; }\n}\n\n",
+                 "    if (where != PURR_IN_SCRATCH && v->id) { purr_objects_release(purr_objects_active(%du), &purr_objects_desc_%s, v->id); v->id = 0u; }\n}\n\n",
               name, name, s, name);
     sb_printf(o, "PURR_INLINE_HELPER void purr_assign_%s(%s *to, const %s value, const uint32_t where)\n{\n"
                  "    if (where == PURR_IN_SCRATCH) { *to = value; return; }\n"
-                 "    purr_store_assign(purr_store_active(%du), &purr_store_desc_%s, &to->id, value.id);\n}\n\n",
+                 "    purr_objects_assign(purr_objects_active(%du), &purr_objects_desc_%s, &to->id, value.id);\n}\n\n",
               name, name, name, s, name);
     if (decl_needs_own(d)) return;
     sb_printf(o, "PURR_INLINE_HELPER void purr_assign_now_%s(purr_store *st, %s *to, const %s value, const uint32_t where)\n{\n"
                  "    if (where == PURR_IN_SCRATCH) { *to = value; return; }\n"
-                 "    purr_store_assign_now(st, &purr_store_desc_%s, &to->id, value.id);\n}\n\n",
+                 "    purr_objects_assign_now(st, &purr_objects_desc_%s, &to->id, value.id);\n}\n\n",
               name, name, name, name);
     sb_printf(o, "PURR_INLINE_HELPER void purr_take_owned_%s(purr_store *st, %s *to, const %s value, const uint32_t where, const bool immediate)\n{\n"
                  "    if (where == PURR_IN_SCRATCH) { *to = value; return; }\n"
-                 "    purr_store_take_owned(st, &purr_store_desc_%s, &to->id, value.id, immediate);\n}\n\n",
+                 "    purr_objects_take_owned(st, &purr_objects_desc_%s, &to->id, value.id, immediate);\n}\n\n",
               name, name, name, name);
 }
 
-// ...and where it has: a place counts the objects of its own world, which is where each is counted (purr_store_holds). Those
-// of the match's in this machine's state are told of too, where some may last there (purr_store_lent)
+// ...and where it has: a place counts the objects of its own world, which is where each is counted (purr_objects_holds). Those
+// of the match's in this machine's state are told of too, where some may last there (purr_objects_lent)
 static void gen_store_holds(sb *o, const decl *d)
 {
     const char *name = type_cname(d);
@@ -95,8 +95,8 @@ static void gen_store_holds(sb *o, const decl *d)
         static const char *const of[] = {"v->id", "v->id", "value.id", "was"};
         sb_put(&lent[i], "");
         if (!d->made_field) continue;
-        sb_printf(&lent[i], "    else if (purr_store_borrows(where, %s)) purr_store_%s(purr_store_active(%du), ", of[i], i % 2 ? "give_back" : "lend", s);
-        if (i % 2 == 0) sb_printf(&lent[i], "&purr_store_desc_%s, ", name);
+        sb_printf(&lent[i], "    else if (purr_objects_borrows(where, %s)) purr_objects_%s(purr_objects_active(%du), ", of[i], i % 2 ? "give_back" : "lend", s);
+        if (i % 2 == 0) sb_printf(&lent[i], "&purr_objects_desc_%s, ", name);
         sb_printf(&lent[i], "%s);\n", of[i]);
     }
     // (One that lasts longer than the frame says which object it has, and not on its way from which)
@@ -104,29 +104,29 @@ static void gen_store_holds(sb *o, const decl *d)
     for (int k = 0; k < (decl_needs_own(d) ? 2 : 3); k++) {
         static const char *const ops[] = {"retain", "release", "release_now"};
         sb_printf(o, "PURR_INLINE_HELPER void purr_id_%s_%s(uint32_t id)\n{\n"
-                     "    purr_store *const st = purr_store_of(purr_store_active(%du), &id);\n"
-                     "    purr_store_%s(st, &purr_store_desc_%s, id);\n}\n\n",
+                     "    purr_store *const st = purr_objects_of(purr_objects_active(%du), &id);\n"
+                     "    purr_objects_%s(st, &purr_objects_desc_%s, id);\n}\n\n",
                   ops[k], name, s, ops[k], name);
     }
     sb_printf(o, "PURR_INLINE_HELPER void purr_own_%s(%s *v, const uint32_t where)\n{\n%s"
-                 "    if (purr_store_holds(where, v->id)) purr_id_retain_%s(v->id);\n%s}\n\n", name, name,
-              glides ? "    if (where != PURR_IN_SCRATCH) v->id = purr_store_kept(v->id);\n" : "", name, lent[0].data);
+                 "    if (purr_objects_holds(where, v->id)) purr_id_retain_%s(v->id);\n%s}\n\n", name, name,
+              glides ? "    if (where != PURR_IN_SCRATCH) v->id = purr_objects_kept(v->id);\n" : "", name, lent[0].data);
     sb_printf(o, "PURR_INLINE_HELPER void purr_release_%s(%s *v, const uint32_t where)\n{\n"
                  "    if (where == PURR_IN_SCRATCH) return;\n"
-                 "    if (purr_store_holds(where, v->id)) purr_id_release_%s(v->id);\n%s    v->id = 0u;\n}\n\n", name, name, name, lent[1].data);
+                 "    if (purr_objects_holds(where, v->id)) purr_id_release_%s(v->id);\n%s    v->id = 0u;\n}\n\n", name, name, name, lent[1].data);
     for (int now = 0; now < (decl_needs_own(d) ? 1 : 2); now++) {
         sb_printf(o, "PURR_INLINE_HELPER void purr_assign_%s%s(%s%s *to, %s%s value, const uint32_t where)\n{\n%s"
                      "    const uint32_t was = to->id;\n    to->id = value.id;\n    if (was == value.id) return;\n"
-                     "    if (purr_store_holds(where, value.id)) purr_id_retain_%s(value.id);\n%s"
-                     "    if (purr_store_holds(where, was)) purr_id_release_%s%s(was);\n%s%s}\n\n",
+                     "    if (purr_objects_holds(where, value.id)) purr_id_retain_%s(value.id);\n%s"
+                     "    if (purr_objects_holds(where, was)) purr_id_release_%s%s(was);\n%s%s}\n\n",
                   now ? "now_" : "", name, now ? "purr_store *st, " : "", name, glides ? "" : "const ", name,
-                  glides ? "    if (where != PURR_IN_SCRATCH) value.id = purr_store_kept(value.id);\n" : "", name, lent[2].data, now ? "now_" : "", name, lent[3].data,
+                  glides ? "    if (where != PURR_IN_SCRATCH) value.id = purr_objects_kept(value.id);\n" : "", name, lent[2].data, now ? "now_" : "", name, lent[3].data,
                   now ? "    (void)st;\n" : "");
     }
     if (decl_needs_own(d)) return;
     sb_printf(o, "PURR_INLINE_HELPER void purr_take_owned_%s(purr_store *st, %s *to, const %s value, const uint32_t where, const bool immediate)\n{\n"
                  "    const uint32_t was = to->id;\n    to->id = value.id;\n    (void)st;\n"
-                 "    if (purr_store_holds(where, was)) {\n"
+                 "    if (purr_objects_holds(where, was)) {\n"
                  "        if (immediate) purr_id_release_now_%s(was);\n        else purr_id_release_%s(was);\n    }\n%s}\n\n",
               name, name, name, name, name, lent[3].data);
 }
@@ -144,10 +144,10 @@ static void gen_shared_store_helpers(gen *g)
         const decl *d = prog->shared_structs.items[s];
         const char *name = type_cname(d);
         const int cols = shared_columns(d);
-        sb_printf(o, "static const uint32_t purr_store_sizes_%s[%d] = {", name, cols ? cols : 1);
+        sb_printf(o, "static const uint32_t purr_objects_sizes_%s[%d] = {", name, cols ? cols : 1);
         for (int k = 0; k < cols; k++) sb_printf(o, "%s%du", k ? ", " : "", type_layout(d->fields.items[k].type).size);
         if (!cols) sb_put(o, "0u"); // (C has no array of none)
-        sb_printf(o, "};\nstatic const purr_store_desc purr_store_desc_%s = {%du, purr_store_sizes_%s, %du, %du, ",
+        sb_printf(o, "};\nstatic const purr_objects_desc purr_objects_desc_%s = {%du, purr_objects_sizes_%s, %du, %du, ",
                   name, cols, name, cols + 2, d->made_field);
         if (prog->local_objects && !g->opts->strip_names) gen_c_raw_literal(o, str_from(type_name((type){TY_STRUCT, (decl *)(uintptr_t)d})));
         else sb_put(o, "NULL");
@@ -166,9 +166,9 @@ static void gen_shared_store_helpers(gen *g)
         const char *name = type_cname(prog->shared_structs.items[i]);
         sb_printf(o, "PURR_INLINE_HELPER %s purr_snew_%s(purr_store *st, purr_shared_data_%s init%s);\n", name, name, name, by_param(true));
     }
-    sb_printf(o, "static const purr_store_desc *const purr_store_descs[%d] = {", prog->shared_structs.count);
+    sb_printf(o, "static const purr_objects_desc *const purr_objects_descs[%d] = {", prog->shared_structs.count);
     for (int s = 0; s < prog->shared_structs.count; s++) {
-        sb_printf(o, "%s&purr_store_desc_%s", s ? ", " : "", type_cname(prog->shared_structs.items[s]));
+        sb_printf(o, "%s&purr_objects_desc_%s", s ? ", " : "", type_cname(prog->shared_structs.items[s]));
     }
     sb_put(o, "};\n\n");
 }
@@ -320,7 +320,7 @@ static void gen_visit_functions(gen *g)
                 for (int n = 0; n < k; n++) before |= prog->shared_structs.items[n]->can_cycle && prog->shared_structs.items[n]->cycle_scc == scc;
                 if (before) continue;
                 for (int local = 0; local < (prog->local_objects ? 2 : 1); local++) {
-                    sb_printf(o, "static __attribute__((unused)) void %s(const %s *v, purr_store_edge_fn edge, void *cc)%s\n", visit_name(d, scc, local),
+                    sb_printf(o, "static __attribute__((unused)) void %s(const %s *v, purr_objects_edge_fn edge, void *cc)%s\n", visit_name(d, scc, local),
                               type_cname(d), pass ? "\n{" : ";");
                     if (!pass) continue;
                     gen_visit_fields(o, d, "*v", scc, local, "    ", 0);
@@ -339,7 +339,7 @@ static bool confirms_objects(const gen *g)
     return predicts_near(g);
 }
 
-// Whether a reference can say that its object is to read elsewhere than in the match's stores (purr_store_far): this machine's
+// Whether a reference can say that its object is to read elsewhere than in the match's stores (purr_objects_far): this machine's
 // state keeps those that say so, too
 static bool far_objects(const gen *g)
 {
@@ -374,7 +374,7 @@ static void gen_stores_with(gen *g)
     if (prog->object_constants) sb_put(&g->c, "PURR_HELPER void purr_local_constants_start(purr_local *l);\n");
     if (keeps_theirs(prog)) sb_put(&g->c, "static void purr_local_let_go(purr_local *l);\n");
     sb_printf(&g->c, "PURR_HELPER void purr_stores_with(purr_store *to, const purr_store *from, purr_local *l)\n{\n"
-                     "    purr_stores_beside(to, from, l->purr_stores, purr_store_descs, %du);\n", prog->shared_structs.count);
+                     "    purr_stores_beside(to, from, l->purr_stores, purr_objects_descs, %du);\n", prog->shared_structs.count);
     if (prog->object_constants) {
         const int s = prog->object_constants->shared_index;
         sb_printf(&g->c, "    if (!from) to[%d] = l->purr_stores[%d]; // The game's constants: its own, as no match has them\n", s, s);
@@ -382,7 +382,7 @@ static void gen_stores_with(gen *g)
     sb_put(&g->c, "    purr_stores_use(to);\n}\n\n");
 }
 
-// This machine's own code `d` starts, which has objects: what the engine says of one it can't use is said of it (purr_store_runs)
+// This machine's own code `d` starts, which has objects: what the engine says of one it can't use is said of it (purr_objects_runs)
 static void gen_store_runs(gen *g, sb *o, const decl *d)
 {
     if (!g->prog->local_objects || !local_side(d) || !mask_any(mask_or(d->shared_reads, mask_or(d->shared_writes, mask_or(d->shared_allocs, d->shared_rcs))))) return;
@@ -406,9 +406,9 @@ static void gen_store_runs(gen *g, sb *o, const decl *d)
         sb_printf(o, "extern const int32_t %s; ", said_name(at->code));
         from = d->at.line - at->at.line;
     }
-    sb_put(o, "static const purr_store_code purr_runs = {");
+    sb_put(o, "static const purr_objects_code purr_runs = {");
     gen_c_raw_literal(o, str_from(what.data));
-    sb_printf(o, ", %s, %d, %s%s}; purr_store_runs = &purr_runs; }\n", file.data ? file.data : "NULL", from, at ? "&" : "NULL", at ? said_name(at->code) : "");
+    sb_printf(o, ", %s, %d, %s%s}; purr_objects_runs = &purr_runs; }\n", file.data ? file.data : "NULL", from, at ? "&" : "NULL", at ? said_name(at->code) : "");
 }
 
 // Around what runs an input's code (`sample`, its Sample, which can have the local state), where that has objects: what it
@@ -424,7 +424,7 @@ static void gen_input_stores(gen *g, const decl *input, const bool sample, const
         if (sample) sb_printf(o, "    purr_store *const purr_stores_were = purr_active_stores;\n    purr_store purr_beside[%d];\n"
                                  "    if (purr_l) purr_stores_with(purr_beside, NULL, (purr_local *)(uintptr_t)purr_l);\n    else ", stores);
         else sb_put(o, "    ");
-        sb_printf(o, "purr_stores_alone_begin(&purr_alone, %du, purr_store_descs, true);\n", stores);
+        sb_printf(o, "purr_stores_alone_begin(&purr_alone, %du, purr_objects_descs, true);\n", stores);
         if (fixed) sb_printf(o, "    %spurr_constants_alone(&purr_alone);\n", sample ? "if (!purr_l) " : "");
         const int indent = g->indent;
         g->indent = 1;
@@ -473,19 +473,19 @@ static void gen_between_helpers(gen *g)
         const bool text = between_reads_heap(d);
         sb_printf(o, "PURR_HELPER void purr_between_%s(purr_store *to, const purr_store *before, const purr_store *now, const float t, "
                      "purr_heaps *had, purr_heaps *has, const bool texts)\n{\n    (void)t;\n%s"
-                     "    for (uint32_t c = 0; c < now->chunks; c++) {\n        purr_store_rows rows;\n", name,
+                     "    for (uint32_t c = 0; c < now->chunks; c++) {\n        purr_objects_rows rows;\n", name,
                   text ? "" : "    (void)had;\n    (void)has;\n    (void)texts;\n");
         sb any = {0};
         for (int i = 0; i < d->fields.count; i++) {
             const field *f = &d->fields.items[i];
             if (!field_between(f)) continue;
-            sb_printf(o, "        const bool go%d = %spurr_store_col_changed(before, now, %du, c)", i, !own && text_between(d, f) ? "texts && " : "", i);
+            sb_printf(o, "        const bool go%d = %spurr_objects_col_changed(before, now, %du, c)", i, !own && text_between(d, f) ? "texts && " : "", i);
             // (One of another kind than it was has its objects as they are, the same ones too)
-            if (d->kind_field && type_leads_to_gliding(f->type)) sb_printf(o, " || purr_store_col_changed(before, now, %du, c)", d->kind_field - 1);
+            if (d->kind_field && type_leads_to_gliding(f->type)) sb_printf(o, " || purr_objects_col_changed(before, now, %du, c)", d->kind_field - 1);
             sb_put(o, ";\n");
             sb_printf(&any, "%sgo%d", any.len ? " || " : "", i);
         }
-        sb_printf(o, "        if (!(%s) || !purr_store_rows_between(&rows, before, now, &purr_store_desc_%s, c)) continue;\n", any.data, name);
+        sb_printf(o, "        if (!(%s) || !purr_objects_rows_between(&rows, before, now, &purr_objects_desc_%s, c)) continue;\n", any.data, name);
         const field *kind = d->kind_field && !own ? &d->fields.items[d->kind_field - 1] : NULL;
         if (kind) { // Of another kind than it was: what it has is of something else
             const char *ct = shared_column_type(kind->type);
@@ -503,7 +503,7 @@ static void gen_between_helpers(gen *g)
                 sb_put(&as_is, "");
                 if (text_between(d, &d->fields.items[i])) sb_printf(&as_is, "!texts ? now->rcols[%d][c] : ", i);
                 sb_printf(o, "        const %s *const was%d = (const %s *)(const void *)before->rcols[%d][c];\n"
-                             "        %s *const is%d = (%s *)(void *)(%spurr_store_between_col(to, now, &purr_store_desc_%s, %du, c));\n",
+                             "        %s *const is%d = (%s *)(void *)(%spurr_objects_between_col(to, now, &purr_objects_desc_%s, %du, c));\n",
                           ct, i, ct, i, ct, i, ct, as_is.data, name, i);
             }
             sb_printf(o, "        PURR_STORE_EACH_ROW(rows, i) {\n            %s old = {0}, v = {0};\n", value);
@@ -530,7 +530,7 @@ static void gen_between_helpers(gen *g)
                 if (!field_between(f)) continue;
                 const char *ct = shared_column_type(f->type);
                 sb_printf(o, "        if (go%d) { // " STR_FMT "\n            const %s *const was = (const %s *)(const void *)before->rcols[%d][c];\n"
-                             "            %s *const is = (%s *)(void *)purr_store_between_col(to, now, &purr_store_desc_%s, %du, c);\n"
+                             "            %s *const is = (%s *)(void *)purr_objects_between_col(to, now, &purr_objects_desc_%s, %du, c);\n"
                              "            PURR_STORE_EACH_ROW(rows, i) {\n",
                           i, STR_ARG(f->name), ct, ct, i, ct, ct, name, i);
                 if (kind) sb_put(o, "                if (was_kind[i] != is_kind[i]) continue;\n");
@@ -572,7 +572,7 @@ static void gen_between_helpers(gen *g)
     sb_printf(o, "PURR_HELPER void purr_gliding_worlds(purr_gliding *g, const purr_world *w, const purr_world *previous, const float t,\n"
                  "                                     const purr_world *verified, const purr_world *before, const float at)\n{\n"
                  "    static const purr_between_fn between[%d] = {%s};\n"
-                 "    purr_gliding_begin(g, purr_store_descs, between);\n    if (!w) return;\n"
+                 "    purr_gliding_begin(g, purr_objects_descs, between);\n    if (!w) return;\n"
                  "    g->worlds[0] = purr_between_ticks(w, previous, t);\n"
                  "    g->worlds[1] = verified ? purr_between_ticks(verified, before, at) : g->worlds[0];\n}\n\n",
               prog->shared_structs.count, table.data);
@@ -639,8 +639,8 @@ static void gen_glide_value(sb *o, const type t, const char *place, const bool g
 {
     if (!type_leads_to_gliding(t)) return;
     if (!t.decl->is_shared) gen_glide_fields(o, t.decl, place, glide, pad);
-    else if (glide) sb_printf(o, "%s%s.id = purr_store_gliding(%s.id);\n", pad, place, place);
-    else sb_printf(o, "%s%s.id = purr_store_itself(%s.id);\n", pad, place, place);
+    else if (glide) sb_printf(o, "%s%s.id = purr_objects_gliding(%s.id);\n", pad, place, place);
+    else sb_printf(o, "%s%s.id = purr_objects_itself(%s.id);\n", pad, place, place);
 }
 
 // purr_sfar_<Type>_<field>: where the field of an object no place of the shown world has is to read, one of the confirmed
@@ -654,11 +654,11 @@ static void gen_far_field(const gen *g, sb *o, const decl *d, const int fi)
     const bool made = d->leads_to_gliding && field_between(f) && text_between(d, f);
     sb_printf(o, "PURR_STORE_COLD static const %s *purr_sfar_%s_%s(%s h)\n{\n", ct, name, fn, name);
     if (confirms || glides || made) sb_put(o, "    const uint32_t said = h.id;\n");
-    sb_printf(o, "    const purr_store *const st = purr_store_far(&h.id, %du);\n    const uint32_t idx = h.id - 1u;\n"
+    sb_printf(o, "    const purr_store *const st = purr_objects_far(&h.id, %du);\n    const uint32_t idx = h.id - 1u;\n"
                  "    if (!st || idx >= st->count) return &purr_snone_%s_%s;\n"
                  "    const %s *%sat = &((const %s *)(const void *)st->rcols[%du][idx >> PURR_STORE_SHIFT])[idx & PURR_STORE_MASK];\n",
               d->shared_index, name, fn, ct, made ? "" : "const ", ct, fi);
-    if (made) sb_printf(o, "    const void *const own = purr_store_text_between(said, %du, %du);\n    if (own) at = own;\n", d->shared_index, fi);
+    if (made) sb_printf(o, "    const void *const own = purr_objects_text_between(said, %du, %du);\n    if (own) at = own;\n", d->shared_index, fi);
     if (confirms || glides) {
         sb_printf(o, "    if (!(said & %s)) return at;\n    %s *const v = purr_scratch_memory(sizeof *v);\n    *v = *at;\n",
                   !glides ? "PURR_STORE_CONFIRMED" : !confirms ? "PURR_STORE_GLIDES" : "(PURR_STORE_CONFIRMED | PURR_STORE_GLIDES)", ct);
@@ -668,7 +668,7 @@ static void gen_far_field(const gen *g, sb *o, const decl *d, const int fi)
             sb_put(o, "    }\n");
         }
         if (glides) {
-            sb_printf(o, "    if (said & PURR_STORE_GLIDES && purr_store_still(st, said, %du, %du, idx >> PURR_STORE_SHIFT)) {\n", d->shared_index, fi);
+            sb_printf(o, "    if (said & PURR_STORE_GLIDES && purr_objects_still(st, said, %du, %du, idx >> PURR_STORE_SHIFT)) {\n", d->shared_index, fi);
             gen_glide_value(o, f->type, "(*v)", true, "        ");
             sb_put(o, "    }\n");
         }
@@ -699,7 +699,7 @@ static void gen_store_drop(gen *g, const decl *d, const bool local)
 // purr_svisit_<Type>: the objects one of `d`, which can be in a ring, holds that can be in it too
 static void gen_store_visit(sb *o, const decl *d, const bool local)
 {
-    sb_printf(o, "static void purr_svisit_%s%s(void *ctx, const uint32_t id, const purr_store_edge_fn edge, void *cc)\n{\n"
+    sb_printf(o, "static void purr_svisit_%s%s(void *ctx, const uint32_t id, const purr_objects_edge_fn edge, void *cc)\n{\n"
                  "    const purr_store *st = &((const %s *)ctx)->purr_stores[%du];\n"
                  "    const uint32_t idx = id - 1u, c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;\n",
               local ? "local_" : "", type_cname(d), local ? "purr_local" : "purr_world", d->shared_index);
@@ -732,7 +732,7 @@ static void gen_objects_go(gen *g, const decl *sys, const char *pad)
     for (int s = 0; s < g->prog->shared_structs.count; s++) {
         if (mask_has(goes, s)) sb_printf(&which, "%s%du", count++ ? ", " : "", s);
     }
-    sb_printf(o, "%spurr_stores_reclaim(purr_w->purr_stores, purr_store_cycles, (const uint16_t[]){%s}, %du, purr_w);\n", pad, which.data, count);
+    sb_printf(o, "%spurr_stores_reclaim(purr_w->purr_stores, purr_objects_cycles, (const uint16_t[]){%s}, %du, purr_w);\n", pad, which.data, count);
 }
 
 // Whether two places have one of the objects that have to be system `sys`'s entities' own, for it to go to threads
@@ -766,7 +766,7 @@ static void gen_objects_lanes(gen *g, const decl *sys, const bool done)
             if (!had) vec_push(code, to);
         }
     }
-    sb_put(o, "    static const purr_store_lane purr_lanes[] = {");
+    sb_put(o, "    static const purr_objects_lane purr_lanes[] = {");
     int count = 0;
     for (int s = 0; s < prog->shared_structs.count; s++) {
         const decl *const d = prog->shared_structs.items[s];
@@ -781,7 +781,7 @@ static void gen_objects_lanes(gen *g, const decl *sys, const bool done)
             if (writes) sb_printf(o, "%s{%d, %d}", count++ ? ", " : "", s, fi);
         }
     }
-    sb_printf(o, "};\n    purr_stores_%s(purr_w->purr_stores, purr_store_descs, purr_lanes, %du);\n", done ? "together" : "apart", count);
+    sb_printf(o, "};\n    purr_stores_%s(purr_w->purr_stores, purr_objects_descs, purr_lanes, %du);\n", done ? "together" : "apart", count);
 }
 
 // purr_reclaim_all_stores(w): the match's objects nothing has any more go, with what only they had, and rings of them once
@@ -792,7 +792,7 @@ static void gen_store_reclaim(gen *g, const bool local)
     sb *o = &g->c;
     const char *side = local ? "local_" : "", *w = local ? "purr_l" : "purr_w";
     if (prog->uses_cycles || !local) {
-        sb_printf(o, "static const purr_store_cycle_hooks purr_%sstore_cycles[%d] __attribute__((unused)) = {\n", side, prog->shared_structs.count);
+        sb_printf(o, "static const purr_objects_cycle_hooks purr_%sobjects_cycles[%d] __attribute__((unused)) = {\n", side, prog->shared_structs.count);
         for (int s = 0; s < prog->shared_structs.count; s++) {
             const decl *d = prog->shared_structs.items[s];
             const char *name = type_cname(d);
@@ -801,7 +801,7 @@ static void gen_store_reclaim(gen *g, const bool local)
             else sb_put(&drop_fn, "NULL");
             if (d->can_cycle) sb_printf(&visit_fn, "purr_svisit_%s%s", side, name);
             else sb_put(&visit_fn, "NULL");
-            sb_printf(o, "    {&purr_store_desc_%s, %s, %s, %d},\n", name, visit_fn.data, drop_fn.data, d->cycle_scc);
+            sb_printf(o, "    {&purr_objects_desc_%s, %s, %s, %d},\n", name, visit_fn.data, drop_fn.data, d->cycle_scc);
         }
         sb_put(o, "};\n\n");
     }
@@ -810,7 +810,7 @@ static void gen_store_reclaim(gen *g, const bool local)
         sb_printf(o, "PURR_HELPER void purr_reclaim_local_stores(purr_local *purr_l)\n{\n    bool again = false;\n"
                      "    for (uint32_t i = 0; i < %du; i++) again |= purr_l->purr_stores[i].zct_count != 0u;\n    if (!again) return;\n"
                      "    purr_store *const stores = purr_active_stores;\n    purr_store own[%d];\n"
-                     "    purr_stores_beside(own, NULL, purr_l->purr_stores, purr_store_descs, %du);\n    purr_stores_use(own);\n",
+                     "    purr_stores_beside(own, NULL, purr_l->purr_stores, purr_objects_descs, %du);\n    purr_stores_use(own);\n",
                   prog->shared_structs.count, prog->shared_structs.count, prog->shared_structs.count);
         if (prog->uses_heap) sb_put(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const local = purr_world_heaps[PURR_IN_LOCAL];\n"
                                        "    purr_text_use(match, &purr_l->heap);\n");
@@ -822,7 +822,7 @@ static void gen_store_reclaim(gen *g, const bool local)
         sb drop_fn = {0};
         if (shared_drops(g, d)) sb_printf(&drop_fn, "purr_sdrop_%s%s", side, name);
         else sb_put(&drop_fn, "NULL");
-        sb_printf(o, "        if (%s->purr_stores[%du].zct_count) { again = true; purr_store_reclaim_slow(&%s->purr_stores[%du], &purr_store_desc_%s, %s, %s); }\n",
+        sb_printf(o, "        if (%s->purr_stores[%du].zct_count) { again = true; purr_objects_reclaim_slow(&%s->purr_stores[%du], &purr_objects_desc_%s, %s, %s); }\n",
                   w, s, w, s, name, drop_fn.data, w);
     }
     if (prog->uses_cycles) {
@@ -835,8 +835,8 @@ static void gen_store_reclaim(gen *g, const bool local)
             if (first < 0) first = s;
             sb_printf(&cond, "%s%s->purr_stores[%du].live_count", cond.len ? " + " : "", w, s);
         }
-        sb_printf(o, "            if (purr_store_collect_due(&%s->purr_stores[%du].collect_at, %s)) {\n"
-                     "                if (purr_store_collect_cycles(%s->purr_stores, %du, purr_%sstore_cycles, %s)) again = true;\n"
+        sb_printf(o, "            if (purr_objects_collect_due(&%s->purr_stores[%du].collect_at, %s)) {\n"
+                     "                if (purr_objects_collect_cycles(%s->purr_stores, %du, purr_%sobjects_cycles, %s)) again = true;\n"
                      "            }\n"
                      "        }\n"
                      "#endif\n",
@@ -880,7 +880,7 @@ static void gen_shared_store_accessors(gen *g)
             }
             sb outside[2] = {{0}, {0}}; // To read, and to change
             for (int k = 0; k < 2; k++) {
-                if (prog->local_objects) sb_printf(&outside[k], "    uint32_t idx = h.id - 1u;\n    if (__builtin_expect(idx >= st->count, 0) && !(st = purr_store_beside(st, &idx, &purr_store_desc_%s, %s))) return ",
+                if (prog->local_objects) sb_printf(&outside[k], "    uint32_t idx = h.id - 1u;\n    if (__builtin_expect(idx >= st->count, 0) && !(st = purr_objects_beside(st, &idx, &purr_objects_desc_%s, %s))) return ",
                                                    name, k ? "true" : "false");
                 else sb_put(&outside[k], "    const uint32_t idx = h.id - 1u;\n    if (__builtin_expect(idx >= st->count, 0)) return ");
             }
@@ -892,12 +892,12 @@ static void gen_shared_store_accessors(gen *g)
                          "    return %s(*purr_sref_%s_%s(st, h));\n}\n\n",
                       vt, name, fn, name, ft.kind == TY_STRING ? "purr_text_view" : "", name, fn);
             sb refused = {0}; // One of the match's, in this machine's own code
-            if (prog->local_objects) sb_printf(&refused, "        if (st->local) {\n            purr_store_refused(&purr_store_desc_%s);\n            return NULL;\n        }\n", name);
+            if (prog->local_objects) sb_printf(&refused, "        if (st->local) {\n            purr_objects_refused(&purr_objects_desc_%s);\n            return NULL;\n        }\n", name);
             sb_printf(o, "PURR_INLINE_HELPER %s *purr_smut_%s_%s(purr_store *st, const %s h)\n{\n"
                          "%sNULL;\n"
                          "    const uint32_t c = idx >> PURR_STORE_SHIFT;\n"
                          "    uint8_t *base = st->wcols[%du][c];\n"
-                         "    if (__builtin_expect(!base, 0)) {\n%s        base = purr_store_own_col(st, &purr_store_desc_%s, %du, c);\n    }\n"
+                         "    if (__builtin_expect(!base, 0)) {\n%s        base = purr_objects_own_col(st, &purr_objects_desc_%s, %du, c);\n    }\n"
                          "    return &((%s *)(void *)base)[idx & PURR_STORE_MASK];\n}\n\n",
                       ct, name, fn, name, outside[1].data, fi, refused.data ? refused.data : "", name, fi, ct);
             sb_printf(o, "PURR_INLINE_HELPER void purr_sset_%s_%s(purr_store *st, const %s h, const %s v)\n{\n"
@@ -912,7 +912,7 @@ static void gen_shared_store_accessors(gen *g)
         // makes one its maker holds
         for (int owned = 0; owned < (decl_needs_own(d) ? 1 : 2); owned++) {
             sb_printf(o, "PURR_INLINE_HELPER %s purr_snew_%s%s(purr_store *st, purr_shared_data_%s init%s)\n{\n%s"
-                         "    const uint32_t id = purr_store_alloc%s(st, &purr_store_desc_%s);\n",
+                         "    const uint32_t id = purr_objects_alloc%s(st, &purr_objects_desc_%s);\n",
                       name, owned ? "owned_" : "", name, name, by_param(true), prog->local_objects ? "    const uint32_t own = st->local ? PURR_STORE_LOCAL : 0u;\n    if (own) st = st->local;\n" : "",
                       owned ? "_owned" : "", name);
             for (int fi = 0; fi < d->fields.count; fi++) {
@@ -973,13 +973,13 @@ static void gen_rebuild_refs_type(sb *o, const type t, const char *val, const bo
         if (local) { // One of the match's, where some may be kept, is looked for as the next frame starts
             const int s = t.decl->shared_index;
             if (t.decl->made_field) {
-                sb_printf(o, "%sif (purr_store_borrows(PURR_IN_LOCAL, (%s).id)) purr_store_lend_again(&w->purr_stores[%du], (%s).id);\n%selse if (", pad, val, s, val, pad);
+                sb_printf(o, "%sif (purr_objects_borrows(PURR_IN_LOCAL, (%s).id)) purr_objects_lend_again(&w->purr_stores[%du], (%s).id);\n%selse if (", pad, val, s, val, pad);
             } else sb_printf(o, "%sif (", pad);
-            sb_printf(o, "(%s).id && (!((%s).id & PURR_STORE_LOCAL) || !purr_store_add_ref_checked(&w->purr_stores[%du], &purr_store_desc_%s, (%s).id & ~PURR_STORE_LOCAL))) return false;\n",
+            sb_printf(o, "(%s).id && (!((%s).id & PURR_STORE_LOCAL) || !purr_objects_add_ref_checked(&w->purr_stores[%du], &purr_objects_desc_%s, (%s).id & ~PURR_STORE_LOCAL))) return false;\n",
                       val, val, s, type_cname(t.decl), val);
             return;
         }
-        sb_printf(o, "%sif (!purr_store_add_ref_checked(&w->purr_stores[%du], &purr_store_desc_%s, (%s).id)) return false;\n",
+        sb_printf(o, "%sif (!purr_objects_add_ref_checked(&w->purr_stores[%du], &purr_objects_desc_%s, (%s).id)) return false;\n",
                   pad, t.decl->shared_index, type_cname(t.decl), val);
         return;
     }
@@ -1037,7 +1037,7 @@ static void gen_rebuild_refs_type(sb *o, const type t, const char *val, const bo
 }
 
 // The places in `val`, a value of the type `t` that can be changed where it is, let go of those of the match's objects that
-// are gone (purr_store_let_go): `any` is set where one did
+// are gone (purr_objects_let_go): `any` is set where one did
 static void gen_let_go_type(sb *o, const type t, const char *val, const char *any, const char *pad, const int depth)
 {
     if (!type_has_scc(t, SCC_KEPT)) return;
@@ -1045,7 +1045,7 @@ static void gen_let_go_type(sb *o, const type t, const char *val, const char *an
     sb_printf(&deeper, "%s    ", pad);
     sb_printf(&changed, "purr_go%d", depth);
     if (t.kind == TY_STRUCT && t.decl->is_shared) {
-        sb_printf(o, "%s%s |= purr_store_let_go(&l->purr_stores[%du], &(%s).id);\n", pad, any, t.decl->shared_index, val);
+        sb_printf(o, "%s%s |= purr_objects_let_go(&l->purr_stores[%du], &(%s).id);\n", pad, any, t.decl->shared_index, val);
         return;
     }
     if (t.kind == TY_LIST) { // Its elements as values, put back where one changed: other lists can share its pages
@@ -1060,7 +1060,7 @@ static void gen_let_go_type(sb *o, const type t, const char *val, const char *an
                   pad, changed.data, pad, val, ec, pad, ec, val, depth, ec, depth, pad, any, pad, pad);
         return;
     }
-    if (t.kind == TY_MAP || t.kind == TY_SET) { // (A key stays where it is: purr_store_key)
+    if (t.kind == TY_MAP || t.kind == TY_SET) { // (A key stays where it is: purr_objects_key)
         const int k = t.decl->index;
         sb_printf(o, "%sfor (int32_t purr_ri%d = purr_map_entries(%s); purr_ri%d-- > 0;) {\n"
                      "%s    purr_map%d_entry purr_re%d = *(const purr_map%d_entry *)purr_list_at((%s).entries, purr_ri%d, sizeof(purr_map%d_entry));\n"
@@ -1235,7 +1235,7 @@ static void gen_let_go(gen *g)
             sb_printf(&each, "            if (changed) *purr_smut_%s_%s(&l->purr_stores[%du], (%s){id}) = v;\n        }\n", name, fn, s, name);
         }
         if (!each.data) continue;
-        sb_printf(o, "    for (uint32_t id = 1u; id <= l->purr_stores[%du].count; id++) {\n        if (!purr_store_is_alive(&l->purr_stores[%du], &purr_store_desc_%s, id)) continue;\n%s    }\n",
+        sb_printf(o, "    for (uint32_t id = 1u; id <= l->purr_stores[%du].count; id++) {\n        if (!purr_objects_is_alive(&l->purr_stores[%du], &purr_objects_desc_%s, id)) continue;\n%s    }\n",
                   s, s, name, each.data);
     }
     sb_put(o, "    (void)any;\n}\n\n");
@@ -1251,9 +1251,9 @@ static void gen_let_go_check(const gen *g, sb *o, const bool heard, const char *
         for (int s = 0; s < g->prog->shared_structs.count; s++) {
             const decl *d = g->prog->shared_structs.items[s];
             if (!d->made_field) continue;
-            if (pass) sb_printf(o, "%s        purr_store_lent_end(&%s->purr_stores[%d]);\n", pad, l, s);
-            else if (heard) sb_printf(o, "%s    gone |= purr_store_lent_heard(&saved_stores[%d], &purr_store_desc_%s);\n", pad, s, type_cname(d));
-            else sb_printf(o, "%s    gone |= purr_store_lent_check(&%s->purr_stores[%d], w ? &w->purr_stores[%d] : NULL, verified ? &verified->purr_stores[%d] : w ? &w->purr_stores[%d] : NULL, &purr_store_desc_%s);\n",
+            if (pass) sb_printf(o, "%s        purr_objects_lent_end(&%s->purr_stores[%d]);\n", pad, l, s);
+            else if (heard) sb_printf(o, "%s    gone |= purr_objects_lent_heard(&saved_stores[%d], &purr_objects_desc_%s);\n", pad, s, type_cname(d));
+            else sb_printf(o, "%s    gone |= purr_objects_lent_check(&%s->purr_stores[%d], w ? &w->purr_stores[%d] : NULL, verified ? &verified->purr_stores[%d] : w ? &w->purr_stores[%d] : NULL, &purr_objects_desc_%s);\n",
                            pad, l, s, s, s, s, type_cname(d));
         }
         if (!pass) sb_printf(o, "%s    if (gone) {\n%s        purr_local_let_go(%s);\n", pad, pad, l);
@@ -1335,7 +1335,7 @@ static void gen_constants_fill(gen *g, const bool own)
     g->constants_own = own && prog->local_objects;
     sb_put(o, "    const uint64_t purr_mark = purr_scratch_mark();\n    purr_store *const purr_constants = ");
     gen_store_ptr(g, o, d->shared_index);
-    sb_printf(o, "%s;\n    if (!purr_store_is_alive(purr_constants, &purr_store_desc_%s, 1u)) {\n        %s purr_made = purr_snew_%s(",
+    sb_printf(o, "%s;\n    if (!purr_objects_is_alive(purr_constants, &purr_objects_desc_%s, 1u)) {\n        %s purr_made = purr_snew_%s(",
               g->constants_own ? "->local" : "", name, name, name);
     gen_store_ptr(g, o, d->shared_index);
     sb_printf(o, ", (purr_shared_data_%s){0}", name);
@@ -1404,7 +1404,7 @@ static void gen_constant_objects(gen *g)
     gen_constants_fill(g, true);
     sb_put(o, "}\n\n");
     if (g->prog->local_objects) sb_printf(o, "PURR_HELPER void purr_local_constants_start(purr_local *l)\n{\n    purr_store *const stores = purr_active_stores;\n"
-                 "    purr_store beside[%d];\n    purr_stores_beside(beside, NULL, l->purr_stores, purr_store_descs, %du);\n    purr_stores_use(beside);\n"
+                 "    purr_store beside[%d];\n    purr_stores_beside(beside, NULL, l->purr_stores, purr_objects_descs, %du);\n    purr_stores_use(beside);\n"
                  "    for (uint32_t i = 0; i < %du; i++) l->purr_stores[i].now = PURR_STORE_FIXED;\n"
                  "    purr_constants_beside();\n"
                  "    for (uint32_t i = 0; i < %du; i++) l->purr_stores[i].now = 0u;\n    purr_stores_use(stores);\n}\n\n", stores, stores, stores, stores);
@@ -1435,12 +1435,12 @@ static void gen_shared_rebuild_refs(gen *g, const bool local)
     }
     sb_printf(o, "static bool purr_count_%srefs(%s *w)\n{\n", local ? "local_" : "store_", world);
     for (int s = 0; s < prog->shared_structs.count; s++) {
-        sb_printf(o, "    purr_store_reset_refs(&w->purr_stores[%du], &purr_store_desc_%s);\n",
+        sb_printf(o, "    purr_objects_reset_refs(&w->purr_stores[%du], &purr_objects_desc_%s);\n",
                   s, type_cname(prog->shared_structs.items[s]));
     }
     const decl *const fixed = prog->object_constants;
     if (fixed) {
-        sb_printf(o, "    if (purr_store_is_alive(&w->purr_stores[%du], &purr_store_desc_%s, 1u)\n        && !purr_store_add_ref_checked(&w->purr_stores[%du], &purr_store_desc_%s, 1u)) return false;\n",
+        sb_printf(o, "    if (purr_objects_is_alive(&w->purr_stores[%du], &purr_objects_desc_%s, 1u)\n        && !purr_objects_add_ref_checked(&w->purr_stores[%du], &purr_objects_desc_%s, 1u)) return false;\n",
                   fixed->shared_index, type_cname(fixed), fixed->shared_index, type_cname(fixed));
     }
     // Singletons
@@ -1559,7 +1559,7 @@ static void gen_shared_rebuild_refs(gen *g, const bool local)
         const char *name = type_cname(d);
         sb_printf(o, "    { const purr_store *st = &w->purr_stores[%du];\n"
                      "      for (uint32_t purr_id = 1u; purr_id <= st->count; purr_id++) {\n"
-                     "          if (!purr_store_is_alive(st, &purr_store_desc_%s, purr_id)) continue;\n"
+                     "          if (!purr_objects_is_alive(st, &purr_objects_desc_%s, purr_id)) continue;\n"
                      "          const uint32_t idx = purr_id - 1u, c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;\n",
                   s, name);
         for (int fi = 0; fi < d->fields.count; fi++) {
@@ -1575,7 +1575,7 @@ static void gen_shared_rebuild_refs(gen *g, const bool local)
     // Another world can be the one in use: what a scene is prepared in, whose copies are unpacked beside it as it goes. And
     // its constants, for one that comes from a build that had none, or others (platform's migrate.c)
     for (int again = 0; again < (fixed ? 2 : 1); again++) {
-        if (again) sb_printf(o, "static bool purr_%sconstants_again(%s *w)\n{\n    bool all = purr_store_is_alive(&w->purr_stores[%du], &purr_store_desc_%s, 1u);\n"
+        if (again) sb_printf(o, "static bool purr_%sconstants_again(%s *w)\n{\n    bool all = purr_objects_is_alive(&w->purr_stores[%du], &purr_objects_desc_%s, 1u);\n"
                                 "    for (uint32_t i = 0; all && i < %du; i++) all = purr_constant_is(&w->purr_stores[%du], i);\n    if (all) return true;\n",
                              side, world, fixed->shared_index, type_cname(fixed), fixed->fields.count, fixed->shared_index);
         else sb_printf(o, "static bool purr_rebuild_%srefs(%s *w)\n{\n", local ? "local_" : "store_", world);
@@ -1604,7 +1604,7 @@ static void gen_shared_intake_walk(gen *g, const bool local)
         const char *name = type_cname(d);
         sb_printf(o, "    { const purr_store *st = &w->purr_stores[%du];\n"
                      "      for (uint32_t purr_id = 1u; purr_id <= st->count && in->ok; purr_id++) {\n"
-                     "          if (!purr_store_is_alive(st, &purr_store_desc_%s, purr_id)) continue;\n"
+                     "          if (!purr_objects_is_alive(st, &purr_objects_desc_%s, purr_id)) continue;\n"
                      "          const uint32_t idx = purr_id - 1u, c = idx >> PURR_STORE_SHIFT, in_row = idx & PURR_STORE_MASK;\n",
                   s, name);
         for (int fi = 0; fi < d->fields.count; fi++) {
@@ -1688,9 +1688,9 @@ static bool stored_place(gen *g, sb *o, const expr *place, stored_places *out, c
     if (!sm) return false;
     const decl *d = stored_owner(g, sm);
     if (makes && mask_has(*makes, d->shared_index)) {
-        sb_put(o, "purr_store_settle(");
+        sb_put(o, "purr_objects_settle(");
         gen_store_ptr(g, o, d->shared_index);
-        sb_printf(o, ", &purr_store_desc_%s); ", type_cname(d));
+        sb_printf(o, ", &purr_objects_desc_%s); ", type_cname(d));
     }
     const once_place *const found = once_at(g, sm); // (The loop around it makes none of its type)
     const char *at = made_up(g, "sp"), *none = made_up(g, "sn"), *where = made_up(g, "sw");
@@ -1917,7 +1917,7 @@ static bool gen_shared_gather_stmt(gen *g, const stmt *s)
     }
     sb_put(o, "};\n");
     indent(g, o);
-    sb_printf(o, "purr_gather_push_to(purr_log, %du, &purr_ge, (uint32_t)sizeof purr_ge, purr_store_gather_share(purr_sh.id));\n",
+    sb_printf(o, "purr_gather_push_to(purr_log, %du, &purr_ge, (uint32_t)sizeof purr_ge, purr_objects_gather_share(purr_sh.id));\n",
               grp->tag);
     g->indent--;
     indent(g, o);
@@ -2055,8 +2055,8 @@ static void gen_shared_alloc_replay_fn(gen *g, const decl *sys)
             for (int now = 0; now < 2; now++) {
                 sb_printf(o, "            case %du: {\n"
                              "                purr_sa_%s_asg purr_e; memcpy(&purr_e, purr_gv, sizeof purr_e);\n", 1 + s * 4 + now, name);
-                sb_printf(o, "                if (purr_e.new_id) purr_store_retain(&purr_w->purr_stores[%du], &purr_store_desc_%s, purr_e.new_id);\n"
-                             "                if (purr_e.old_id) purr_store_release%s(&purr_w->purr_stores[%du], &purr_store_desc_%s, purr_e.old_id);\n"
+                sb_printf(o, "                if (purr_e.new_id) purr_objects_retain(&purr_w->purr_stores[%du], &purr_objects_desc_%s, purr_e.new_id);\n"
+                             "                if (purr_e.old_id) purr_objects_release%s(&purr_w->purr_stores[%du], &purr_objects_desc_%s, purr_e.old_id);\n"
                              "                break;\n            }\n",
                           s, sn, now ? "_now" : "", s, sn);
             }
@@ -2066,14 +2066,14 @@ static void gen_shared_alloc_replay_fn(gen *g, const decl *sys)
                          "                purr_sa_%s_new_%d purr_e; memcpy(&purr_e, purr_gv, sizeof purr_e);\n"
                          "                const %s purr_ns = purr_snew_owned_%s(&purr_w->purr_stores[%du], purr_e.data%s);\n"
                          "                purr_e.dst->id = purr_ns.id;\n"
-                         "                if (purr_e.old_id) purr_store_release(&purr_w->purr_stores[%du], &purr_store_desc_%s, purr_e.old_id);\n"
+                         "                if (purr_e.old_id) purr_objects_release(&purr_w->purr_stores[%du], &purr_objects_desc_%s, purr_e.old_id);\n"
                          "                break;\n            }\n",
                       1 + s * 4 + 2, name, s, sn, sn, s, sd->key_field ? ", purr_e.by" : "", s, sn);
             sb_printf(o, "            case %du: {\n"
                          "                purr_sa_%s_new_%d purr_e; memcpy(&purr_e, purr_gv, sizeof purr_e);\n"
                          "                const %s purr_ns = purr_snew_owned_%s(&purr_w->purr_stores[%du], purr_e.data%s);\n"
                          "                purr_e.dst->id = purr_ns.id;\n"
-                         "                if (purr_e.old_id) purr_store_release_now(&purr_w->purr_stores[%du], &purr_store_desc_%s, purr_e.old_id);\n"
+                         "                if (purr_e.old_id) purr_objects_release_now(&purr_w->purr_stores[%du], &purr_objects_desc_%s, purr_e.old_id);\n"
                          "                break;\n            }\n",
                       1 + s * 4 + 3, name, s, sn, sn, s, sd->key_field ? ", purr_e.by" : "", s, sn);
         }

@@ -2,11 +2,11 @@
 //
 // A view reads the match's objects where they are, and makes and changes objects of its own beside them (purr/store.h,
 // PURR_STORE_LOCAL). It can keep one of the match's, or of an event it's told of, in a place of this machine's: that reads it
-// as the match has it, for as long as the match does (purr_store_lent), which costs a field in every object of its type that
+// as the match has it, for as long as the match does (purr_objects_lent), which costs a field in every object of its type that
 // says when it was made (whose_keeps). It can't change one, which would leave this machine with a match of its own. Where a
 // line of the code can only do what can't be done, it's an error here, at the line. Where it's either, by what runs, nothing
-// is said here: running it leaves the object as it is, or finds none, and says so there (purr_store_refused,
-// purr_store_elsewhere).
+// is said here: running it leaves the object as it is, or finds none, and says so there (purr_objects_refused,
+// purr_objects_elsewhere).
 //
 // So this follows each value from where it comes from: what of it is the match's, what is this machine's. Locals are
 // followed line by line, functions once for each kind of argument they're given, and an object's fields as one for all of
@@ -739,7 +739,7 @@ static void whose_code_of(const decl *d)
 
 // The types whose objects this machine's state may keep one of the match's of, or of a constant's: those in a place that lasts,
 // and those in an object of this machine's own that one has. Each of the match's says when it was made, so another in its place later is told
-// from it (purr_store_lent)
+// from it (purr_objects_lent)
 static void whose_keeps(program *prog)
 {
     bool hears = false; // One of an event's is another only where both were made then

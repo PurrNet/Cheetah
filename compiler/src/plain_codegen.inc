@@ -45,9 +45,9 @@ static void gen_plain_value(sb *o, const type t, const char *from, const char *t
         sb held = {0};
         sb_printf(&held, "(*purr_held%d)", depth);
         sb id = {0};
-        if (plain_shown_beside) sb_printf(&id, "(%s){purr_store_shown(purr_store_active(%du), %s.id)}", type_cname(t.decl), t.decl->shared_index, from);
+        if (plain_shown_beside) sb_printf(&id, "(%s){purr_objects_shown(purr_objects_active(%du), %s.id)}", type_cname(t.decl), t.decl->shared_index, from);
         else sb_put(&id, from);
-        sb_printf(o, "%s{\n%s    const %s *const purr_held%d = purr_sref_%s_%s(purr_store_active(%du), %s);\n", indent, indent,
+        sb_printf(o, "%s{\n%s    const %s *const purr_held%d = purr_sref_%s_%s(purr_objects_active(%du), %s);\n", indent, indent,
                   shared_column_type(f->type), depth, type_cname(t.decl), field_cname(f), t.decl->shared_index, id.data);
         gen_plain_value(o, f->type, held.data, to, deeper.data, depth + 1);
         sb_printf(o, "%s}\n", indent);
@@ -102,9 +102,9 @@ static void gen_plain_show(gen *g, const decl *d)
     sb *o = &g->c;
     gen_plain_show_head(o, d);
     sb_put(o, "\n{\n    (void)v;\n    (void)out;\n    memset(to, 0, sizeof *to);\n");
-    if (d->is_object) sb_printf(o, "    const purr_store *const purr_st = purr_store_active(%du);\n    (void)purr_st;\n", d->shared_index);
+    if (d->is_object) sb_printf(o, "    const purr_store *const purr_st = purr_objects_active(%du);\n    (void)purr_st;\n", d->shared_index);
     const char *const v = d->is_object && g->prog->local_objects ? "shown" : "v";
-    if (v[0] == 's') sb_printf(o, "    const %s shown = {purr_store_shown(purr_st, v.id)};\n    (void)shown;\n", type_cname(d));
+    if (v[0] == 's') sb_printf(o, "    const %s shown = {purr_objects_shown(purr_st, v.id)};\n    (void)shown;\n", type_cname(d));
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         if (plain_leaves(d, i)) continue;
@@ -148,7 +148,7 @@ static void gen_plain_at(sb *o, const decl *d)
     const char *name = type_cname(d), *pname = type_cname(plain);
     gen_plain_at_head(o, d);
     sb_put(o, "\n{\n    (void)stores;\n    (void)v;\n    (void)offset;\n");
-    if (d->is_object) sb_printf(o, "    if (!purr_store_writes(&stores[%du], &purr_store_desc_%s, v.id)) return NULL;\n", d->shared_index, name);
+    if (d->is_object) sb_printf(o, "    if (!purr_objects_writes(&stores[%du], &purr_objects_desc_%s, v.id)) return NULL;\n", d->shared_index, name);
     for (int i = 0; i < d->fields.count; i++) {
         const type t = d->fields.items[i].type;
         const char *f = field_cname(&d->fields.items[i]);

@@ -259,7 +259,7 @@ static void gen_client_objects(gen *g)
     sb_put(o, "PURR_HELPER uint32_t purr_client_new_object(purr_world *w, const uint32_t store, const uint64_t key)\n{\n    uint32_t id = 0;\n    switch (store) {\n");
     for (int s = 0; s < stores; s++) {
         const decl *d = prog->shared_structs.items[s];
-        sb_printf(o, "    case %du:\n        id = purr_store_alloc(&w->purr_stores[%d], &purr_store_desc_%s);\n"
+        sb_printf(o, "    case %du:\n        id = purr_objects_alloc(&w->purr_stores[%d], &purr_objects_desc_%s);\n"
                      "        *purr_smut_%s_%s(&w->purr_stores[%d], (%s){id}) = (int64_t)key;\n        break;\n",
                   s, s, type_cname(d), type_cname(d), field_cname(&d->fields.items[d->key_field - 1]), s, type_cname(d));
     }
@@ -269,7 +269,7 @@ static void gen_client_objects(gen *g)
               "    scratch->size = 0;\n    purr_client_put_object(scratch, w, store, id);\n    if (scratch->overflow) purr_out_of_memory();\n"
               "    return purr_causal_mix(purr_causal_mix(purr_hash(scratch->data, scratch->size), key), store);\n}\n\n"
               "PURR_HELPER uint64_t purr_client_object_key(const purr_world *w, const uint32_t store, const uint32_t id)\n{\n    uint64_t key;\n"
-              "    memcpy(&key, purr_store_read_at(&w->purr_stores[store], purr_store_descs[store]->key - 1u, 8u, id), sizeof key);\n    return key;\n}\n\n");
+              "    memcpy(&key, purr_objects_read_at(&w->purr_stores[store], purr_objects_descs[store]->key - 1u, 8u, id), sizeof key);\n    return key;\n}\n\n");
 
     // For one player: the places of the entities they may have, for a whole projection
     sb_put(o, "PURR_HELPER void purr_client_objects_rows(purr_client_objects *objects, const purr_player_id recipient)\n{\n"
@@ -323,7 +323,7 @@ static void gen_client_objects(gen *g)
               "            purr_object_keys_add(keys, key, s, purr_client_new_object(next, s, key));\n        }\n    }\n"
               "    for (uint32_t s = 0; s < PURR_CLIENT_OBJECT_TYPES; s++) {\n"
               "        for (uint32_t id = 1; id <= next->purr_stores[s].count; id++) if (!purr_client_take_object(next, s, id, in, budget)) return false;\n    }\n");
-    if (fixed) sb_printf(o, "    if (next->purr_stores[%d].count != 1u) return false;\n    purr_store_retain(&next->purr_stores[%d], &purr_store_desc_%s, 1u);\n",
+    if (fixed) sb_printf(o, "    if (next->purr_stores[%d].count != 1u) return false;\n    purr_objects_retain(&next->purr_stores[%d], &purr_objects_desc_%s, 1u);\n",
                          fixed->shared_index, fixed->shared_index, type_cname(fixed));
     sb_put(o, "    return !in->failed;\n}\n\n");
 }

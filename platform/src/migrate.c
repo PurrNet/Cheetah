@@ -15,7 +15,7 @@
 
 // See purr/migrate.h.
 
-// A store of objects (purr/store.h), the match's or the local state's own, as its packed bytes have it (purr_store_pack)
+// A store of objects (purr/store.h), the match's or the local state's own, as its packed bytes have it (purr_objects_pack)
 typedef struct old_store {
     const purr_layout_type *type; // What an object of it has: a column for each field
     uint32_t count, collect_at;
@@ -684,7 +684,7 @@ static bool lends(const purr_layout_type *object)
     return find_field(object, "purrMade") != NULL || find_field(object, "purrMadeKey") != NULL;
 }
 
-// What says which each object is on every machine, in a match that hides things (purr_store_desc.key), or NULL
+// What says which each object is on every machine, in a match that hides things (purr_objects_desc.key), or NULL
 static const purr_layout_field *key_of(const purr_layout_type *object)
 {
     const purr_layout_field *key = find_field(object, "purrKey");
@@ -1716,7 +1716,7 @@ static int32_t old_resident(const purr_layout_world *fw, const char *name)
     return -1;
 }
 
-// A store of objects, as purr_store_pack wrote it
+// A store of objects, as purr_objects_pack wrote it
 static bool read_store(purr_reader *r, old_store *s)
 {
     s->count = purr_read_u32(r);
@@ -2203,7 +2203,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     else if (!c.failed) snprintf(m->failed, sizeof m->failed, "there wasn't enough memory");
     if (grown) memset(to + w.size, 0, (size_t)all - w.size);
     w = (purr_writer){to, grown ? (uint32_t)all : w.size, w.size, false, false};
-    for (uint32_t k = 0; grown && k < c.store_count; k++) { // As purr_store_pack writes one
+    for (uint32_t k = 0; grown && k < c.store_count; k++) { // As purr_objects_pack writes one
         const new_store *s = &c.stores[k];
         purr_write_u32(&w, s->count);
         purr_write_u32(&w, s->was ? s->was->collect_at : 0u);

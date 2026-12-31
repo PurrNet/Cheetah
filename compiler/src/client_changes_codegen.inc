@@ -635,7 +635,7 @@ static void gen_client_changes(gen *g)
     if (keyed) {
         sb_put(o, "    for (uint32_t s = 0; s < PURR_CLIENT_OBJECT_TYPES; s++) {\n"
                   "        for (uint32_t id = 1; ok && id <= w->purr_stores[s].count; id++) {\n"
-                  "            if (!purr_store_is_alive(&w->purr_stores[s], purr_store_descs[s], id)) continue;\n"
+                  "            if (!purr_objects_is_alive(&w->purr_stores[s], purr_objects_descs[s], id)) continue;\n"
                   "            const purr_entity e = {.birth = 0, .lineage = purr_client_object_key(w, s, id)};\n"
                   "            const uint64_t name = purr_client_name(e) & mask;\n"
                   "            for (uint64_t at = name & (slots - 1u); table[at]; at = (at + 1u) & (slots - 1u)) {\n"
@@ -745,7 +745,7 @@ static void gen_client_changes(gen *g)
               "    uint32_t records = 0, gone = 0;\n"
               "    purr_client_planned *planned = purr_client_read_plan(next, plan, plan_size, &records, &gone);\n    if (!planned) return false;\n");
     gen_client_values_by(g, o, "next", "PURR_VALUE_KEYS", "    ");
-    if (keyed) sb_put(o, "    purr_object_keys keys = {0};\n    purr_value_keys = &keys;\n    purr_object_keys_of(&keys, next->purr_stores, purr_store_descs, PURR_CLIENT_OBJECT_TYPES);\n");
+    if (keyed) sb_put(o, "    purr_object_keys keys = {0};\n    purr_value_keys = &keys;\n    purr_object_keys_of(&keys, next->purr_stores, purr_objects_descs, PURR_CLIENT_OBJECT_TYPES);\n");
     sb_put(o, "    purr_reader in = {now, now_size, 0, false}, old = {was, was_size, 0, false};\n"
               "    if (purr_read_u32(&in) != (uint32_t)next->purr_visibility_state.client || purr_read_u32(&old) != (uint32_t)next->purr_visibility_state.client) goto invalid;\n"
               "    const uint64_t clock = purr_read_u64(&in);\n    if (!clock || purr_read_u64(&old) != next->purr_identity_clock) goto invalid;\n"

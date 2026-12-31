@@ -29,7 +29,7 @@
 // deterministic from `alive` alone with no free-list order to serialize.
 //
 // Deferred reclamation (DRC): newly allocated slots and slots whose refcount
-// reaches 0 are recorded in `zct` and only reclaimed in `purr_store_reclaim`
+// reaches 0 are recorded in `zct` and only reclaimed in `purr_objects_reclaim`
 // at system/handler end, after all local references are gone. Therefore local
 // variables never need refcount traffic and can never observe a reused slot.
 
@@ -44,32 +44,32 @@
 #define PURR_STORE_COLD
 #endif
 
-typedef struct purr_store_desc {
+typedef struct purr_objects_desc {
     uint32_t data_cols;
     const uint32_t *col_sizes;
     uint32_t total_cols; // data_cols + 2 (alive bitmap, refcounts)
     uint32_t made;       // 1 + the lane that says when each was made (purr_store.now), where this machine keeps some; or 0
     const char *name;    // The type's, as the game calls it: for what's said of one
     uint32_t key;        // 1 + the lane that says which each is on every machine, in a match that hides things (8 bytes); or 0
-} purr_store_desc;
+} purr_objects_desc;
 
 // An object of the match's that places of this machine's own refer to: how many, and when the match had made it
-typedef struct purr_store_lent {
+typedef struct purr_objects_lent {
     uint32_t id, refs;
-    uint64_t made; // (Its key, where they have those: purr_store_desc.key)
+    uint64_t made; // (Its key, where they have those: purr_objects_desc.key)
     uint32_t to;  // What its places are to say instead, once `gone`
     uint32_t was; // What it was in the match, for one that has none of it any more (PURR_STORE_PAST)
     bool unread;  // `made` isn't known yet: the places came from bytes
-    bool gone;    // The places that say `id` are to say something else (purr_store_let_go)
-    uint32_t come;      // ...and how many that said another are to say this one, which was made then (purr_store_lent_end)
+    bool gone;    // The places that say `id` are to say something else (purr_objects_let_go)
+    uint32_t come;      // ...and how many that said another are to say this one, which was made then (purr_objects_lent_end)
     uint64_t come_made;
-} purr_store_lent;
+} purr_objects_lent;
 
 // Which of the match's objects one of an event's is a copy of: the number it had, and when it was made, or its key
-typedef struct purr_store_origin {
+typedef struct purr_objects_origin {
     uint32_t id;
     uint64_t made;
-} purr_store_origin;
+} purr_objects_origin;
 
 typedef struct purr_store {
     uint32_t count;            // 1 + highest alive slot (0 when empty)
@@ -90,19 +90,19 @@ typedef struct purr_store {
     uint32_t zct_count;
     uint32_t zct_room;
     uint32_t collect_at;       // Live objects past which rings are looked for again (store.c). Hashed, packed, delta'd
-    uint32_t now;              // What the objects made now say of when they were (purr_store_desc.made): the match's clock
+    uint32_t now;              // What the objects made now say of when they were (purr_objects_desc.made): the match's clock
     purr_page ***was;          // [col][chunk] The pages a system's tasks on several threads write copies of (purr_stores_apart)
     uint32_t was_room;
     struct purr_store *local;  // In what this machine's own code is given for the match's (purr_stores_beside): its own store
     const struct purr_store *heard; // ...and the one with the objects of the events being delivered
-    const purr_store_desc *between; // ...and in what's read between two frames, the type: some it keeps may be gone since the last
+    const purr_objects_desc *between; // ...and in what's read between two frames, the type: some it keeps may be gone since the last
     // In this machine's own: the match's objects its places refer to, by their hash, and how many there are
-    purr_store_lent *lent;
+    purr_objects_lent *lent;
     uint32_t lent_count, lent_room;
     uint32_t past;             // ...and the last number given to one the match has no more
-    purr_store_origin *origins; // In one with an event's objects: what each is a copy of
+    purr_objects_origin *origins; // In one with an event's objects: what each is a copy of
     uint32_t origin_room;
-    struct purr_store_blank *blank; // ...and what the one beside it has for `wcols`, as it changes none
+    struct purr_objects_blank *blank; // ...and what the one beside it has for `wcols`, as it changes none
 } purr_store;
 
 // Thread-local active world's stores array, for generated own/release/list helpers that don't take `purr_world *`.
@@ -113,7 +113,7 @@ static inline void purr_stores_use(purr_store *stores)
     purr_active_stores = stores;
 }
 
-static inline purr_store *purr_store_active(const uint32_t index)
+static inline purr_store *purr_objects_active(const uint32_t index)
 {
     return purr_active_stores ? &purr_active_stores[index] : NULL;
 }
@@ -130,7 +130,7 @@ static inline void purr_stores_use_confirmed(const purr_store *stores)
     purr_confirmed_stores = stores;
 }
 
-static inline uint32_t purr_store_confirmed(const uint32_t id)
+static inline uint32_t purr_objects_confirmed(const uint32_t id)
 {
     return id ? id | PURR_STORE_CONFIRMED : 0u;
 }
@@ -142,11 +142,11 @@ static inline uint32_t purr_store_confirmed(const uint32_t id)
 // had another, or none, of the two together (PURR_STORE_SWAPPED: the rest is which of the frame's `swaps`). What's read out of
 // a list, an array, a map or a set says neither, so it is as the last tick left it, whatever else has the same object.
 #define PURR_STORE_GLIDES 0x08000000u
-#define PURR_STORE_SWAPPED 0x04000000u // Only ever with the one above, and in no place that lasts longer than a frame (purr_store_kept)
+#define PURR_STORE_SWAPPED 0x04000000u // Only ever with the one above, and in no place that lasts longer than a frame (purr_objects_kept)
 
 // purr_between_<Type>: the values objects of a type have `t` of the way from one tick to the next, in `to`, each tick's text
 // being in `had` and `has`. Text that's made on the way is the thread's that makes it, so only one that's reading it asks for
-// it (`texts`, purr_store_text_between).
+// it (`texts`, purr_objects_text_between).
 typedef void (*purr_between_fn)(struct purr_store *to, const purr_store *before, const purr_store *now, float t, purr_heaps *had,
                                 purr_heaps *has, bool texts);
 
@@ -161,75 +161,75 @@ typedef struct purr_gliding_world {
 // What a frame reads the objects that glide in, for as long as it runs, on all of its threads
 typedef struct purr_gliding {
     purr_gliding_world worlds[2]; // The shown world and the confirmed one
-    const purr_store_desc *const *descs;
+    const purr_objects_desc *const *descs;
     const purr_between_fn *between; // By type; NULL for one that doesn't glide
-    struct purr_store_swaps *swaps;
+    struct purr_objects_swaps *swaps;
     struct purr_gliding *was;       // What was in use before
     uint32_t lock;
 } purr_gliding;
 
 extern PURR_THREAD_LOCAL purr_gliding *purr_glides; // The one in use, or NULL
 
-void purr_gliding_begin(purr_gliding *g, const purr_store_desc *const *descs, const purr_between_fn *between);
+void purr_gliding_begin(purr_gliding *g, const purr_objects_desc *const *descs, const purr_between_fn *between);
 void purr_gliding_end(purr_gliding *g);
 
 // (The rest of what's below, for a field that has another object than it had)
-PURR_STORE_COLD uint32_t purr_store_swap(uint32_t was, uint32_t now, uint32_t store);
-PURR_STORE_COLD uint32_t purr_store_swapped_to(uint32_t id);
-PURR_STORE_COLD const purr_store *purr_store_swapped(uint32_t *id, uint32_t store);
+PURR_STORE_COLD uint32_t purr_objects_swap(uint32_t was, uint32_t now, uint32_t store);
+PURR_STORE_COLD uint32_t purr_objects_swapped_to(uint32_t id);
+PURR_STORE_COLD const purr_store *purr_objects_swapped(uint32_t *id, uint32_t store);
 
-static inline uint32_t purr_store_gliding(const uint32_t id)
+static inline uint32_t purr_objects_gliding(const uint32_t id)
 {
     return id ? id | PURR_STORE_GLIDES : 0u;
 }
 
 // What a field of store `store`'s says of the object it has, `now`, where it had `was` the tick before.
-static inline uint32_t purr_store_glide(const uint32_t was, const uint32_t now, const uint32_t store)
+static inline uint32_t purr_objects_glide(const uint32_t was, const uint32_t now, const uint32_t store)
 {
-    return __builtin_expect(was == now, 1) ? purr_store_gliding(now) : purr_store_swap(was, now, store);
+    return __builtin_expect(was == now, 1) ? purr_objects_gliding(now) : purr_objects_swap(was, now, store);
 }
 
 // The object itself, without how a frame shows it; and as a place that lasts longer than the frame has it.
-static inline uint32_t purr_store_itself(const uint32_t id)
+static inline uint32_t purr_objects_itself(const uint32_t id)
 {
     if (__builtin_expect(!(id & PURR_STORE_GLIDES), 1)) return id;
-    return id & PURR_STORE_SWAPPED ? purr_store_swapped_to(id) : id & ~PURR_STORE_GLIDES;
+    return id & PURR_STORE_SWAPPED ? purr_objects_swapped_to(id) : id & ~PURR_STORE_GLIDES;
 }
 
-static inline uint32_t purr_store_kept(const uint32_t id)
+static inline uint32_t purr_objects_kept(const uint32_t id)
 {
     return __builtin_expect((id & (PURR_STORE_GLIDES | PURR_STORE_SWAPPED)) != (PURR_STORE_GLIDES | PURR_STORE_SWAPPED), 1)
-               ? id : purr_store_gliding(purr_store_swapped_to(id));
+               ? id : purr_objects_gliding(purr_objects_swapped_to(id));
 }
 
 // Where a frame reads object `*id` of store `s` that says either: `*id` is its number there from here on. NULL: in none.
 // One that glides is as it is where no frame runs, for this machine's own code that kept it.
-static inline const purr_store *purr_store_far(uint32_t *id, const uint32_t s)
+static inline const purr_store *purr_objects_far(uint32_t *id, const uint32_t s)
 {
     const bool confirmed = (*id & PURR_STORE_CONFIRMED) != 0u, glides = (*id & PURR_STORE_GLIDES) != 0u;
     if (!confirmed && !glides) return NULL;
-    if (glides && *id & PURR_STORE_SWAPPED) return purr_store_swapped(id, s);
+    if (glides && *id & PURR_STORE_SWAPPED) return purr_objects_swapped(id, s);
     const purr_store *stores = glides && purr_glides ? purr_glides->worlds[confirmed].stores : NULL;
     if (!stores) stores = confirmed ? purr_confirmed_stores : purr_active_stores;
     *id &= ~(PURR_STORE_CONFIRMED | PURR_STORE_GLIDES);
     return stores ? &stores[s] : NULL;
 }
 
-// Whether what an object that says it glides, `said`, has in column `col` of chunk `c` of `st` (purr_store_far) is what it had
+// Whether what an object that says it glides, `said`, has in column `col` of chunk `c` of `st` (purr_objects_far) is what it had
 // the tick before, so the objects there glide by their numbers. Otherwise they say what they do.
-static inline bool purr_store_still(const purr_store *st, const uint32_t said, const uint32_t s, const uint32_t col, const uint32_t c)
+static inline bool purr_objects_still(const purr_store *st, const uint32_t said, const uint32_t s, const uint32_t col, const uint32_t c)
 {
     const purr_store *const now = purr_glides ? purr_glides->worlds[(said & PURR_STORE_CONFIRMED) != 0u].now : NULL;
     return !now || st->rcols[col][c] == now[s].rcols[col][c];
 }
 
 // ...and what it has there with the text made on its way, in the scratch area. NULL: as it is.
-PURR_STORE_COLD const void *purr_store_text_between(uint32_t said, uint32_t s, uint32_t col);
+PURR_STORE_COLD const void *purr_objects_text_between(uint32_t said, uint32_t s, uint32_t col);
 
 // Whether two references are to one object, whichever of the worlds and ways each reads it in.
-static inline bool purr_store_same(const uint32_t a, const uint32_t b)
+static inline bool purr_objects_same(const uint32_t a, const uint32_t b)
 {
-    return ((purr_store_itself(a) ^ purr_store_itself(b)) & ~PURR_STORE_CONFIRMED) == 0u;
+    return ((purr_objects_itself(a) ^ purr_objects_itself(b)) & ~PURR_STORE_CONFIRMED) == 0u;
 }
 
 // An object of this machine's own, which the match knows nothing of, is in the stores of the local state, and a reference to
@@ -249,20 +249,20 @@ static inline bool purr_store_same(const uint32_t a, const uint32_t b)
 #define PURR_STORE_ELSEWHERE (PURR_STORE_CONFIRMED | PURR_STORE_LOCAL | PURR_STORE_HEARD | PURR_STORE_PAST | PURR_STORE_GLIDES)
 
 // The code of this machine's own that runs, for what's said of it
-typedef struct purr_store_code {
+typedef struct purr_objects_code {
     const char *what, *file;
     int line;
     const int32_t *from; // What `line` is counted from, where the build has that apart; or NULL
-} purr_store_code;
+} purr_objects_code;
 
-extern PURR_THREAD_LOCAL const purr_store_code *purr_store_runs;
+extern PURR_THREAD_LOCAL const purr_objects_code *purr_objects_runs;
 
 // `count` stores for that code: `from`, the match's or a frame's, or none where it's NULL, beside `local`. `local` keeps
 // something for them for as long as it lasts.
-void purr_stores_beside(purr_store *to, const purr_store *from, purr_store *local, const purr_store_desc *const *descs, uint32_t count);
+void purr_stores_beside(purr_store *to, const purr_store *from, purr_store *local, const purr_objects_desc *const *descs, uint32_t count);
 
 // The store object `*id` is in, where `st` is the one in use: `*id` is its number there from here on.
-static inline purr_store *purr_store_of(purr_store *st, uint32_t *id)
+static inline purr_store *purr_objects_of(purr_store *st, uint32_t *id)
 {
     if (__builtin_expect(!(*id & PURR_STORE_LOCAL), 1)) return st;
     if (!st->local) {
@@ -273,57 +273,57 @@ static inline purr_store *purr_store_of(purr_store *st, uint32_t *id)
     return st->local;
 }
 
-// (The rest of purr_store_beside, and what's said where this machine's own code can't do what it does)
-PURR_STORE_COLD purr_store *purr_store_elsewhere(const purr_store *st, uint32_t *idx, const purr_store_desc *desc, bool change);
-PURR_STORE_COLD void purr_store_refused(const purr_store_desc *desc);
+// (The rest of purr_objects_beside, and what's said where this machine's own code can't do what it does)
+PURR_STORE_COLD purr_store *purr_objects_elsewhere(const purr_store *st, uint32_t *idx, const purr_objects_desc *desc, bool change);
+PURR_STORE_COLD void purr_objects_refused(const purr_objects_desc *desc);
 
 // ...for one the store in use has no place for: the store beside it, `*idx`, the number less one, being its place there from
 // here on. NULL where it's in none, or where `change` and it's not this machine's to change.
-static inline purr_store *purr_store_beside(const purr_store *st, uint32_t *idx, const purr_store_desc *desc, const bool change)
+static inline purr_store *purr_objects_beside(const purr_store *st, uint32_t *idx, const purr_objects_desc *desc, const bool change)
 {
     const uint32_t id = *idx + 1u;
     if (!st->local || !id) return NULL;
-    if (!(id & PURR_STORE_LOCAL)) return purr_store_elsewhere(st, idx, desc, change);
+    if (!(id & PURR_STORE_LOCAL)) return purr_objects_elsewhere(st, idx, desc, change);
     *idx = (id & ~PURR_STORE_LOCAL) - 1u;
     return *idx < st->local->count ? st->local : NULL;
 }
 
 // Where an object keeps its text and lists (purr/text.h).
-static inline uint32_t purr_store_where(const uint32_t id)
+static inline uint32_t purr_objects_where(const uint32_t id)
 {
     return id & PURR_STORE_LOCAL ? PURR_IN_LOCAL : PURR_IN_MATCH;
 }
 
 // Whether a place in `where` counts as one that holds `id`: the match's do of the match's, and this machine's of its own.
-static inline bool purr_store_holds(const uint32_t where, const uint32_t id)
+static inline bool purr_objects_holds(const uint32_t where, const uint32_t id)
 {
     return id && where != PURR_IN_SCRATCH && ((where & PURR_WHERE_WORLD) == PURR_IN_LOCAL) == ((id & PURR_STORE_LOCAL) != 0u);
 }
 
 // ...and whether it's this machine's with one of the match's.
-static inline bool purr_store_borrows(const uint32_t where, const uint32_t id)
+static inline bool purr_objects_borrows(const uint32_t where, const uint32_t id)
 {
     return id && (where & PURR_WHERE_WORLD) == PURR_IN_LOCAL && where != PURR_IN_SCRATCH && !(id & PURR_STORE_LOCAL);
 }
 
 // A place of this machine's has object `id` of the match's from here on, or has it no more. `st` is the store in use; and
 // `own`, this machine's, for places that came from bytes.
-void purr_store_lend(purr_store *st, const purr_store_desc *desc, uint32_t id);
-void purr_store_lend_again(purr_store *own, uint32_t id);
-void purr_store_give_back(purr_store *st, uint32_t id);
+void purr_objects_lend(purr_store *st, const purr_objects_desc *desc, uint32_t id);
+void purr_objects_lend_again(purr_store *own, uint32_t id);
+void purr_objects_give_back(purr_store *st, uint32_t id);
 
 // Which of the objects `own`'s places have of the match's are gone: as a frame starts, those `match` hasn't, or `confirmed`,
 // for one of the world the server has confirmed. And once events are delivered, with the stores their handlers had, theirs,
-// which are the match's own from then on. Whether there are any: every place that has one says so then (purr_store_let_go),
-// before purr_store_lent_end.
-bool purr_store_lent_check(purr_store *own, const purr_store *match, const purr_store *confirmed, const purr_store_desc *desc);
-bool purr_store_lent_heard(purr_store *st, const purr_store_desc *desc);
-uint32_t purr_store_lent_to(const purr_store *own, uint32_t id);
-void purr_store_lent_end(purr_store *own);
+// which are the match's own from then on. Whether there are any: every place that has one says so then (purr_objects_let_go),
+// before purr_objects_lent_end.
+bool purr_objects_lent_check(purr_store *own, const purr_store *match, const purr_store *confirmed, const purr_objects_desc *desc);
+bool purr_objects_lent_heard(purr_store *st, const purr_objects_desc *desc);
+uint32_t purr_objects_lent_to(const purr_store *own, uint32_t id);
+void purr_objects_lent_end(purr_store *own);
 
-static inline bool purr_store_let_go(const purr_store *own, uint32_t *id)
+static inline bool purr_objects_let_go(const purr_store *own, uint32_t *id)
 {
-    const uint32_t to = !*id || *id & (PURR_STORE_LOCAL | PURR_STORE_PAST) ? 0u : purr_store_lent_to(own, *id);
+    const uint32_t to = !*id || *id & (PURR_STORE_LOCAL | PURR_STORE_PAST) ? 0u : purr_objects_lent_to(own, *id);
     if (to) *id = to;
     return to != 0u;
 }
@@ -331,43 +331,43 @@ static inline bool purr_store_let_go(const purr_store *own, uint32_t *id)
 // Another program that's given values where the game has objects (purrc's plain.h). What a place that says `id` shows it: 0,
 // an empty object, for one of the match's that isn't there to read. A frame's places were checked as it started; for what
 // that program reads or writes between two frames, purr_stores_between says so of the stores in use.
-uint32_t purr_store_shown_elsewhere(const purr_store *st, uint32_t id);
-void purr_stores_between(purr_store *stores, const purr_store_desc *const *descs, uint32_t count);
+uint32_t purr_objects_shown_elsewhere(const purr_store *st, uint32_t id);
+void purr_stores_between(purr_store *stores, const purr_objects_desc *const *descs, uint32_t count);
 
-static inline uint32_t purr_store_shown(const purr_store *st, const uint32_t id)
+static inline uint32_t purr_objects_shown(const purr_store *st, const uint32_t id)
 {
     if (__builtin_expect(!(id & PURR_STORE_ELSEWHERE) && !st->between, 1)) return id <= st->count ? id : 0u;
-    return purr_store_shown_elsewhere(st, id);
+    return purr_objects_shown_elsewhere(st, id);
 }
 
 // Whether what that program says of the object is put in the object itself: in the match, any; in this machine's own state,
 // those of its own that aren't its copies of the game's constants, which say they were made at PURR_STORE_FIXED. Another
 // place's is another object from then on.
 #define PURR_STORE_FIXED 0xFFFFFFFFu
-bool purr_store_writes(const purr_store *st, const purr_store_desc *desc, uint32_t id);
+bool purr_objects_writes(const purr_store *st, const purr_objects_desc *desc, uint32_t id);
 
 // Object `id` of a store with an event's is a copy of the match's `of`, made then, or with that key.
-void purr_store_copy_of(purr_store *st, uint32_t id, uint32_t of, uint64_t made);
+void purr_objects_copy_of(purr_store *st, uint32_t id, uint32_t of, uint64_t made);
 
 // Whether two references are to one object, whatever each says it is in: for the types this machine keeps some of
-// (purr_store_desc.made). `st` is the store in use, or NULL.
-PURR_STORE_COLD bool purr_store_alike_slow(const purr_store *st, const purr_store_desc *desc, uint32_t a, uint32_t b);
-PURR_STORE_COLD uint32_t purr_store_key_slow(const purr_store *st, const purr_store_desc *desc, uint32_t id);
+// (purr_objects_desc.made). `st` is the store in use, or NULL.
+PURR_STORE_COLD bool purr_objects_alike_slow(const purr_store *st, const purr_objects_desc *desc, uint32_t a, uint32_t b);
+PURR_STORE_COLD uint32_t purr_objects_key_slow(const purr_store *st, const purr_objects_desc *desc, uint32_t id);
 
-static inline bool purr_store_alike(const purr_store *st, const purr_store_desc *desc, const uint32_t a, const uint32_t b)
+static inline bool purr_objects_alike(const purr_store *st, const purr_objects_desc *desc, const uint32_t a, const uint32_t b)
 {
-    return a == b || (__builtin_expect(((a | b) & PURR_STORE_ELSEWHERE) != 0u, 0) && purr_store_alike_slow(st, desc, a, b));
+    return a == b || (__builtin_expect(((a | b) & PURR_STORE_ELSEWHERE) != 0u, 0) && purr_objects_alike_slow(st, desc, a, b));
 }
 
 // What a map's or a set's key that is `id` is hashed by: the same for all that are alike, and as a place comes to say one
 // some other way.
-static inline uint32_t purr_store_key(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+static inline uint32_t purr_objects_key(const purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
-    return __builtin_expect((id & PURR_STORE_ELSEWHERE) != 0u || desc->key, 0) ? purr_store_key_slow(st, desc, id) : id;
+    return __builtin_expect((id & PURR_STORE_ELSEWHERE) != 0u || desc->key, 0) ? purr_objects_key_slow(st, desc, id) : id;
 }
 
 // In a match that hides things, a player's machine has the objects its player may have alone, at places of its own, so a
-// number there says nothing of the server's: each has a key (purr_store_desc.key), which every machine gives it alike, as it's
+// number there says nothing of the server's: each has a key (purr_objects_desc.key), which every machine gives it alike, as it's
 // of what made it. Which object goes by each: of `count` stores, by its store and its number there.
 typedef struct purr_object_keys {
     uint64_t *keys;
@@ -376,7 +376,7 @@ typedef struct purr_object_keys {
 } purr_object_keys;
 
 void purr_object_keys_add(purr_object_keys *k, uint64_t key, uint32_t store, uint32_t id);
-void purr_object_keys_of(purr_object_keys *k, const purr_store *stores, const purr_store_desc *const *descs, uint32_t count);
+void purr_object_keys_of(purr_object_keys *k, const purr_store *stores, const purr_objects_desc *const *descs, uint32_t count);
 uint32_t purr_object_keys_find(const purr_object_keys *k, uint64_t key, uint32_t store); // 0: none
 void purr_object_keys_free(purr_object_keys *k);
 
@@ -386,11 +386,11 @@ void purr_object_keys_free(purr_object_keys *k);
 typedef struct purr_stores_alone {
     purr_store *stores, *local, *was;
     purr_heaps heap, *was_heaps[2];
-    const purr_store_desc *const *descs;
+    const purr_objects_desc *const *descs;
     uint32_t count;
 } purr_stores_alone;
 
-void purr_stores_alone_begin(purr_stores_alone *alone, uint32_t count, const purr_store_desc *const *descs, bool beside);
+void purr_stores_alone_begin(purr_stores_alone *alone, uint32_t count, const purr_objects_desc *const *descs, bool beside);
 void purr_stores_alone_end(purr_stores_alone *alone);
 
 // The objects a value going into bytes refers to, or one read back from them: each once, in the order it's first met, so
@@ -449,7 +449,7 @@ static inline bool purr_object_again(purr_object_notes *notes, const uint32_t n)
 PURR_STORE_COLD void purr_object_endless(const char *name, const char *file, int line);
 
 // Active rows in chunk `c`.
-static inline uint32_t purr_store_chunk_rows(const purr_store *st, const uint32_t chunk)
+static inline uint32_t purr_objects_chunk_rows(const purr_store *st, const uint32_t chunk)
 {
     const uint32_t base = chunk << PURR_STORE_SHIFT;
     if (base >= st->count) return 0u;
@@ -458,59 +458,59 @@ static inline uint32_t purr_store_chunk_rows(const purr_store *st, const uint32_
 }
 
 // Alive bitmap bytes in use for `rows` rows.
-static inline uint32_t purr_store_bitmap_bytes(const uint32_t rows)
+static inline uint32_t purr_objects_bitmap_bytes(const uint32_t rows)
 {
     return ((rows + 63u) >> 6) * 8u;
 }
 
 // Capacity of chunk `chunk` in slots.
-static inline uint32_t purr_store_chunk_cap(const purr_store *st, const uint32_t chunk)
+static inline uint32_t purr_objects_chunk_cap(const purr_store *st, const uint32_t chunk)
 {
     return chunk + 1u == st->chunks ? st->last_room : PURR_STORE_CHUNK;
 }
 
-PURR_STORE_COLD void purr_store_settle_slow(purr_store *st, const purr_store_desc *desc);
+PURR_STORE_COLD void purr_objects_settle_slow(purr_store *st, const purr_objects_desc *desc);
 
 // From here on the addresses of an object's fields stay as the store grows: its first chunk, which starts small and moves as
 // it grows, is made as large as all others. For code that holds one while it runs what makes objects.
-static inline void purr_store_settle(purr_store *st, const purr_store_desc *desc)
+static inline void purr_objects_settle(purr_store *st, const purr_objects_desc *desc)
 {
     if (st && st->local) st = st->local; // This machine's own code makes and changes only its own
-    if (st && st->chunks == 1u && st->last_room < PURR_STORE_CHUNK) purr_store_settle_slow(st, desc);
+    if (st && st->chunks == 1u && st->last_room < PURR_STORE_CHUNK) purr_objects_settle_slow(st, desc);
 }
 
 // Makes chunk `chunk`'s column `col` owned by this store (COW if shared) and dirty, returning its data pointer.
 // Safe to call concurrently from multiple threads as long as each thread owns a disjoint set of chunks!
 // Taking only the three per-chunk pointers lets the compiler keep `st->count`, `st->rcols`, and `st->wcols`
 // loop-invariant in registers across hot loops.
-PURR_STORE_COLD uint8_t *purr_store_own_page(purr_page **page_slot, uint8_t **rcol_slot, uint8_t **wcol_slot);
+PURR_STORE_COLD uint8_t *purr_objects_own_page(purr_page **page_slot, uint8_t **rcol_slot, uint8_t **wcol_slot);
 
-static inline uint8_t *purr_store_own_col(purr_store *st, const purr_store_desc *desc, const uint32_t col,
+static inline uint8_t *purr_objects_own_col(purr_store *st, const purr_objects_desc *desc, const uint32_t col,
                                           const uint32_t chunk)
 {
-    return purr_store_own_page(&st->pages[(size_t)chunk * desc->total_cols + col],
+    return purr_objects_own_page(&st->pages[(size_t)chunk * desc->total_cols + col],
                                &st->rcols[col][chunk], &st->wcols[col][chunk]);
 }
 
 // Slow paths for allocation, ZCT push, trim, and reclamation.
-PURR_STORE_COLD uint32_t purr_store_alloc_slow(purr_store *st, const purr_store_desc *desc, bool push_zct);
-PURR_STORE_COLD void purr_store_zct_push_slow(purr_store *st, uint32_t slot);
-PURR_STORE_COLD void purr_store_trim_slow(purr_store *st, const purr_store_desc *desc);
-PURR_STORE_COLD void purr_store_reclaim_slow(purr_store *st, const purr_store_desc *desc,
+PURR_STORE_COLD uint32_t purr_objects_alloc_slow(purr_store *st, const purr_objects_desc *desc, bool push_zct);
+PURR_STORE_COLD void purr_objects_zct_push_slow(purr_store *st, uint32_t slot);
+PURR_STORE_COLD void purr_objects_trim_slow(purr_store *st, const purr_objects_desc *desc);
+PURR_STORE_COLD void purr_objects_reclaim_slow(purr_store *st, const purr_objects_desc *desc,
                                              void (*drop_fields)(void *ctx, uint32_t id), void *ctx);
 
 // Fast inline ZCT push.
-static inline void purr_store_zct_push(purr_store *st, const uint32_t slot)
+static inline void purr_objects_zct_push(purr_store *st, const uint32_t slot)
 {
     if (__builtin_expect(st->zct_count < st->zct_room, 1)) {
         st->zct[st->zct_count++] = slot;
         return;
     }
-    purr_store_zct_push_slow(st, slot);
+    purr_objects_zct_push_slow(st, slot);
 }
 
 // Fast inline check whether `id` is currently alive.
-static inline bool purr_store_is_alive(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+static inline bool purr_objects_is_alive(const purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
     const uint32_t idx = id - 1u;
     if (idx >= st->count) return false;
@@ -521,7 +521,7 @@ static inline bool purr_store_is_alive(const purr_store *st, const purr_store_de
 }
 
 // Fast inline column read pointer (NULL if id == 0 or out of bounds).
-static inline const uint8_t *purr_store_read_at(const purr_store *st, const uint32_t col, const uint32_t size,
+static inline const uint8_t *purr_objects_read_at(const purr_store *st, const uint32_t col, const uint32_t size,
                                                 const uint32_t id)
 {
     const uint32_t idx = id - 1u;
@@ -530,43 +530,43 @@ static inline const uint8_t *purr_store_read_at(const purr_store *st, const uint
 }
 
 // Fast inline column write pointer (NULL if id == 0 or out of bounds).
-static inline uint8_t *purr_store_write_at(purr_store *st, const purr_store_desc *desc, const uint32_t col,
+static inline uint8_t *purr_objects_write_at(purr_store *st, const purr_objects_desc *desc, const uint32_t col,
                                            const uint32_t size, const uint32_t id)
 {
     const uint32_t idx = id - 1u;
     if (__builtin_expect(idx >= st->count, 0)) return NULL;
     const uint32_t c = idx >> PURR_STORE_SHIFT;
     uint8_t *base = st->wcols[col][c];
-    if (__builtin_expect(!base, 0)) base = purr_store_own_col(st, desc, col, c);
+    if (__builtin_expect(!base, 0)) base = purr_objects_own_col(st, desc, col, c);
     return base + (size_t)(idx & PURR_STORE_MASK) * size;
 }
 
 // Fast inline refcount retain/release/assign.
-static inline void purr_store_retain(purr_store *st, const purr_store_desc *desc, const uint32_t id)
+static inline void purr_objects_retain(purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
     const uint32_t idx = id - 1u;
     if (__builtin_expect(idx >= st->count, 0)) return;
     const uint32_t c = idx >> PURR_STORE_SHIFT;
     const uint32_t rc_col = desc->data_cols + 1u;
     uint8_t *base = st->wcols[rc_col][c];
-    if (__builtin_expect(!base, 0)) base = purr_store_own_col(st, desc, rc_col, c);
+    if (__builtin_expect(!base, 0)) base = purr_objects_own_col(st, desc, rc_col, c);
     if (((uint32_t *)(void *)base)[idx & PURR_STORE_MASK]++ == 1u) st->twice++;
 }
 
-static inline void purr_store_release(purr_store *st, const purr_store_desc *desc, const uint32_t id)
+static inline void purr_objects_release(purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
     const uint32_t idx = id - 1u;
     if (__builtin_expect(idx >= st->count, 0)) return;
     const uint32_t c = idx >> PURR_STORE_SHIFT;
     const uint32_t rc_col = desc->data_cols + 1u;
     uint8_t *base = st->wcols[rc_col][c];
-    if (__builtin_expect(!base, 0)) base = purr_store_own_col(st, desc, rc_col, c);
+    if (__builtin_expect(!base, 0)) base = purr_objects_own_col(st, desc, rc_col, c);
     uint32_t *r = &((uint32_t *)(void *)base)[idx & PURR_STORE_MASK];
     if (*r == 2u) st->twice--;
-    if (__builtin_expect(*r > 0u && --(*r) == 0u, 0)) purr_store_zct_push(st, idx);
+    if (__builtin_expect(*r > 0u && --(*r) == 0u, 0)) purr_objects_zct_push(st, idx);
 }
 
-static inline void purr_store_free_now(purr_store *st, const purr_store_desc *desc, const uint32_t idx)
+static inline void purr_objects_free_now(purr_store *st, const purr_objects_desc *desc, const uint32_t idx)
 {
     const uint32_t c = idx >> PURR_STORE_SHIFT;
     const uint32_t in = idx & PURR_STORE_MASK;
@@ -574,7 +574,7 @@ static inline void purr_store_free_now(purr_store *st, const purr_store_desc *de
     const uint32_t w = in >> 6;
     const uint64_t bit = UINT64_C(1) << (in & 63u);
     uint8_t *abase = st->wcols[alive_col][c];
-    if (__builtin_expect(!abase, 0)) abase = purr_store_own_col(st, desc, alive_col, c);
+    if (__builtin_expect(!abase, 0)) abase = purr_objects_own_col(st, desc, alive_col, c);
     uint64_t *bits = (uint64_t *)(void *)abase;
     if (__builtin_expect(!(bits[w] & bit), 0)) return;
     bits[w] &= ~bit;
@@ -585,66 +585,66 @@ static inline void purr_store_free_now(purr_store *st, const purr_store_desc *de
     for (uint32_t k = 0; k < desc->data_cols; k++) {
         const uint32_t sz = desc->col_sizes[k];
         uint8_t *dbase = st->wcols[k][c];
-        if (__builtin_expect(!dbase, 0)) dbase = purr_store_own_col(st, desc, k, c);
+        if (__builtin_expect(!dbase, 0)) dbase = purr_objects_own_col(st, desc, k, c);
         if (sz == 4u) ((uint32_t *)(void *)dbase)[in] = 0u;
         else memset(dbase + (size_t)in * sz, 0, sz);
     }
-    if (__builtin_expect(idx + 1u == st->count, 0)) purr_store_trim_slow(st, desc);
+    if (__builtin_expect(idx + 1u == st->count, 0)) purr_objects_trim_slow(st, desc);
 }
 
-static inline void purr_store_release_now(purr_store *st, const purr_store_desc *desc, const uint32_t id)
+static inline void purr_objects_release_now(purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
     const uint32_t idx = id - 1u;
     if (__builtin_expect(idx >= st->count, 0)) return;
     const uint32_t c = idx >> PURR_STORE_SHIFT;
     const uint32_t rc_col = desc->data_cols + 1u;
     uint8_t *base = st->wcols[rc_col][c];
-    if (__builtin_expect(!base, 0)) base = purr_store_own_col(st, desc, rc_col, c);
+    if (__builtin_expect(!base, 0)) base = purr_objects_own_col(st, desc, rc_col, c);
     uint32_t *r = &((uint32_t *)(void *)base)[idx & PURR_STORE_MASK];
     if (*r == 2u) st->twice--;
-    if (__builtin_expect(*r > 0u && --(*r) == 0u, 0)) purr_store_free_now(st, desc, idx);
+    if (__builtin_expect(*r > 0u && --(*r) == 0u, 0)) purr_objects_free_now(st, desc, idx);
 }
 
-static inline void purr_store_assign(purr_store *st, const purr_store_desc *desc, uint32_t *slot_id,
+static inline void purr_objects_assign(purr_store *st, const purr_objects_desc *desc, uint32_t *slot_id,
                                      const uint32_t new_id)
 {
     const uint32_t old_id = *slot_id;
     if (old_id == new_id) return;
     *slot_id = new_id;
-    if (new_id) purr_store_retain(st, desc, new_id);
-    if (old_id) purr_store_release(st, desc, old_id);
+    if (new_id) purr_objects_retain(st, desc, new_id);
+    if (old_id) purr_objects_release(st, desc, old_id);
 }
 
-static inline void purr_store_assign_now(purr_store *st, const purr_store_desc *desc, uint32_t *slot_id,
+static inline void purr_objects_assign_now(purr_store *st, const purr_objects_desc *desc, uint32_t *slot_id,
                                          const uint32_t new_id)
 {
     const uint32_t old_id = *slot_id;
     if (old_id == new_id) return;
     *slot_id = new_id;
-    if (new_id) purr_store_retain(st, desc, new_id);
-    if (old_id) purr_store_release_now(st, desc, old_id);
+    if (new_id) purr_objects_retain(st, desc, new_id);
+    if (old_id) purr_objects_release_now(st, desc, old_id);
 }
 
 // Takes ownership of a freshly allocated object (which already has refs == 1), replacing `*slot_id`.
-static inline void purr_store_take_owned(purr_store *st, const purr_store_desc *desc, uint32_t *slot_id,
+static inline void purr_objects_take_owned(purr_store *st, const purr_objects_desc *desc, uint32_t *slot_id,
                                          const uint32_t new_id, const bool immediate)
 {
     const uint32_t old_id = *slot_id;
     *slot_id = new_id;
     if (old_id) {
-        if (immediate) purr_store_release_now(st, desc, old_id);
-        else purr_store_release(st, desc, old_id);
+        if (immediate) purr_objects_release_now(st, desc, old_id);
+        else purr_objects_release(st, desc, old_id);
     }
 }
 
 // Fast inline allocation of the lowest free slot (returns 1-based id).
-static inline uint32_t purr_store_alloc_raw(purr_store *st, const purr_store_desc *desc, const bool push_zct)
+static inline uint32_t purr_objects_alloc_raw(purr_store *st, const purr_objects_desc *desc, const bool push_zct)
 {
     const uint32_t c = st->first_free_chunk;
     if (__builtin_expect(c < st->chunks, 1)) {
         uint8_t *alive_base = st->wcols[desc->data_cols][c];
         if (__builtin_expect(alive_base != NULL, 1)) {
-            const uint32_t cap = purr_store_chunk_cap(st, c);
+            const uint32_t cap = purr_objects_chunk_cap(st, c);
             const uint32_t w = (uint32_t)__builtin_ctz((unsigned)st->chunk_free_mask[c]);
             uint64_t *bits = (uint64_t *)(void *)alive_base;
             const uint64_t word = bits[w];
@@ -673,80 +673,80 @@ static inline uint32_t purr_store_alloc_raw(purr_store *st, const purr_store_des
             const uint32_t slot = (c << PURR_STORE_SHIFT) | (w << 6) | bit;
             if (slot >= st->count) st->count = slot + 1u;
             st->live_count++;
-            if (push_zct) purr_store_zct_push(st, slot);
+            if (push_zct) purr_objects_zct_push(st, slot);
             return slot + 1u;
         }
     }
-    return purr_store_alloc_slow(st, desc, push_zct);
+    return purr_objects_alloc_slow(st, desc, push_zct);
 }
 
-static inline uint32_t purr_store_alloc(purr_store *st, const purr_store_desc *desc)
+static inline uint32_t purr_objects_alloc(purr_store *st, const purr_objects_desc *desc)
 {
-    return purr_store_alloc_raw(st, desc, true);
+    return purr_objects_alloc_raw(st, desc, true);
 }
 
-static inline uint32_t purr_store_alloc_owned(purr_store *st, const purr_store_desc *desc)
+static inline uint32_t purr_objects_alloc_owned(purr_store *st, const purr_objects_desc *desc)
 {
-    const uint32_t id = purr_store_alloc_raw(st, desc, false);
+    const uint32_t id = purr_objects_alloc_raw(st, desc, false);
     const uint32_t idx = id - 1u;
     const uint32_t c = idx >> PURR_STORE_SHIFT;
     const uint32_t rc_col = desc->data_cols + 1u;
     uint8_t *base = st->wcols[rc_col][c];
-    if (__builtin_expect(!base, 0)) base = purr_store_own_col(st, desc, rc_col, c);
+    if (__builtin_expect(!base, 0)) base = purr_objects_own_col(st, desc, rc_col, c);
     ((uint32_t *)(void *)base)[idx & PURR_STORE_MASK] = 1u;
     return id;
 }
 
 // Reclaims all dead slots in `zct`. Fast inline check when nothing is pending.
-static inline void purr_store_reclaim(purr_store *st, const purr_store_desc *desc,
+static inline void purr_objects_reclaim(purr_store *st, const purr_objects_desc *desc,
                                       void (*drop_fields)(void *ctx, uint32_t id), void *ctx)
 {
-    if (__builtin_expect(st->zct_count != 0u, 0)) purr_store_reclaim_slow(st, desc, drop_fields, ctx);
+    if (__builtin_expect(st->zct_count != 0u, 0)) purr_objects_reclaim_slow(st, desc, drop_fields, ctx);
 }
 
 // A per-entity system that changes objects only its own entity has can go through its entities on several threads, as long as
 // no two places have one of them (purr_store.twice): each entity's are then its own. What it writes is made this world's
 // before its tasks start, on one thread, so that no page is copied while others read it: `lanes` are the columns, each a
 // store's. Once they're done, a page that came out as it was is the one the world's snapshots have again.
-typedef struct purr_store_lane {
+typedef struct purr_objects_lane {
     uint16_t store, col;
-} purr_store_lane;
+} purr_objects_lane;
 
-void purr_stores_apart(purr_store *stores, const purr_store_desc *const *descs, const purr_store_lane *lanes, uint32_t count);
-void purr_stores_together(purr_store *stores, const purr_store_desc *const *descs, const purr_store_lane *lanes, uint32_t count);
+void purr_stores_apart(purr_store *stores, const purr_objects_desc *const *descs, const purr_objects_lane *lanes, uint32_t count);
+void purr_stores_together(purr_store *stores, const purr_objects_desc *const *descs, const purr_objects_lane *lanes, uint32_t count);
 
 // Gather share for a shared object handle: chunks map 1-to-1 to shares mod 64,
 // so two threads processing different shares never touch the same chunk or page.
-static inline uint32_t purr_store_gather_share(const uint32_t id)
+static inline uint32_t purr_objects_gather_share(const uint32_t id)
 {
     if (!id) return PURR_GATHER_NOWHERE;
     return ((id - 1u) >> PURR_STORE_SHIFT) & (PURR_GATHER_SHARES - 1u);
 }
 
 // World lifecycle operations.
-void purr_store_free(purr_store *st, const purr_store_desc *desc);
-void purr_store_copy(purr_store *to, const purr_store *from, const purr_store_desc *desc);
-uint64_t purr_store_hash(uint64_t h, const purr_store *st, const purr_store_desc *desc);
-void purr_store_stale(const purr_store *st, const purr_store_desc *desc, purr_stale_pages *s);
+void purr_objects_free(purr_store *st, const purr_objects_desc *desc);
+void purr_objects_copy(purr_store *to, const purr_store *from, const purr_objects_desc *desc);
+uint64_t purr_objects_hash(uint64_t h, const purr_store *st, const purr_objects_desc *desc);
+void purr_objects_stale(const purr_store *st, const purr_objects_desc *desc, purr_stale_pages *s);
 
 // Every object nothing refers to is up for reclaim, for a world made from bytes that can have some (platform's
 // purr/migrate.h): in a match's own each is told as its last reference goes.
-void purr_store_unnamed(purr_store *st, const purr_store_desc *desc);
-uint32_t purr_store_packed_size(const purr_store *st, const purr_store_desc *desc);
-void purr_store_pack(const purr_store *st, const purr_store_desc *desc, purr_writer *w);
-bool purr_store_unpack(purr_store *st, const purr_store_desc *desc, purr_reader *r);
+void purr_objects_unnamed(purr_store *st, const purr_objects_desc *desc);
+uint32_t purr_objects_packed_size(const purr_store *st, const purr_objects_desc *desc);
+void purr_objects_pack(const purr_store *st, const purr_objects_desc *desc, purr_writer *w);
+bool purr_objects_unpack(purr_store *st, const purr_objects_desc *desc, purr_reader *r);
 
-void purr_store_pack_delta(const purr_store *st, const purr_store *base, const purr_store_desc *desc,
+void purr_objects_pack_delta(const purr_store *st, const purr_store *base, const purr_objects_desc *desc,
                            purr_delta_writer *d);
-bool purr_store_unpack_delta(purr_store *st, const purr_store *base, const purr_store_desc *desc,
+bool purr_objects_unpack_delta(purr_store *st, const purr_store *base, const purr_objects_desc *desc,
                              purr_delta_reader *d);
-void purr_store_hash_pages(const purr_store *st, const purr_store_desc *desc, purr_writer *w);
-void purr_store_need_pages(const purr_store *base, const purr_store_desc *desc, purr_needs *n);
+void purr_objects_hash_pages(const purr_store *st, const purr_objects_desc *desc, purr_writer *w);
+void purr_objects_need_pages(const purr_store *base, const purr_objects_desc *desc, purr_needs *n);
 
 // Unpack helper: resets all refcounts to 0 (fresh owned pages) before rebuilding, and
 // validates that a referenced `id` is alive while incrementing its refcount.
-void purr_store_reset_refs(purr_store *st, const purr_store_desc *desc);
-bool purr_store_add_ref_checked(purr_store *st, const purr_store_desc *desc, uint32_t id);
+void purr_objects_reset_refs(purr_store *st, const purr_objects_desc *desc);
+bool purr_objects_add_ref_checked(purr_store *st, const purr_objects_desc *desc, uint32_t id);
 
 // What a frame reads objects in while it shows the match between its last two ticks: a store that is `now`'s, but for the
 // columns of a chunk that changed since `before` and that blend, which are the frame's own, in the scratch area. It's a
@@ -754,18 +754,18 @@ bool purr_store_add_ref_checked(purr_store *st, const purr_store_desc *desc, uin
 //
 // The rows of a chunk to blend, a bit each: those that are an object's in both. (Where it's another's now, what a field that
 // had the one and has the other shows is on its way between them all the same.)
-typedef struct purr_store_rows {
+typedef struct purr_objects_rows {
     uint64_t at[PURR_STORE_BITMAP_WORDS];
-} purr_store_rows;
+} purr_objects_rows;
 
 // ...of chunk `c`; false when there's none.
-bool purr_store_rows_between(purr_store_rows *rows, const purr_store *before, const purr_store *now, const purr_store_desc *desc,
+bool purr_objects_rows_between(purr_objects_rows *rows, const purr_store *before, const purr_store *now, const purr_objects_desc *desc,
                              uint32_t c);
 // Column `col` of chunk `c` of `to` as the frame's own, with what `now` has there where it wasn't yet.
-uint8_t *purr_store_between_col(purr_store *to, const purr_store *now, const purr_store_desc *desc, uint32_t col, uint32_t c);
+uint8_t *purr_objects_between_col(purr_store *to, const purr_store *now, const purr_objects_desc *desc, uint32_t col, uint32_t c);
 
 // Whether column `col` of chunk `c` may have other values in it than before.
-static inline bool purr_store_col_changed(const purr_store *before, const purr_store *now, const uint32_t col, const uint32_t c)
+static inline bool purr_objects_col_changed(const purr_store *before, const purr_store *now, const uint32_t col, const uint32_t c)
 {
     return c >= before->chunks || before->rcols[col][c] != now->rcols[col][c];
 }
@@ -781,33 +781,33 @@ static inline bool purr_store_col_changed(const purr_store *before, const purr_s
 #define PURR_STORE_COLLECT_FIRST 256u // Live objects no game with fewer is ever looked through for
 
 // How many objects may live before rings are looked for again, with `live` of them in use now
-uint32_t purr_store_collect_limit(uint32_t live);
+uint32_t purr_objects_collect_limit(uint32_t live);
 
 // Whether `live` objects are enough to look for rings. Also brings the limit down once most of them were freed by their
 // counts, so a match that shrank doesn't keep rings up to its old size.
-static inline bool purr_store_collect_due(uint32_t *collect_at, const uint32_t live)
+static inline bool purr_objects_collect_due(uint32_t *collect_at, const uint32_t live)
 {
     if (__builtin_expect(live < *collect_at / 3u && *collect_at > PURR_STORE_COLLECT_FIRST, 0)) {
-        *collect_at = purr_store_collect_limit(live);
+        *collect_at = purr_objects_collect_limit(live);
     }
     return live > (*collect_at ? *collect_at : PURR_STORE_COLLECT_FIRST);
 }
 
-typedef void (*purr_store_edge_fn)(void *cc, uint32_t child_store, uint32_t child_id);
-typedef void (*purr_store_visit_fn)(void *ctx, uint32_t id, purr_store_edge_fn edge, void *cc);
-typedef void (*purr_store_drop_fn)(void *ctx, uint32_t id);
+typedef void (*purr_objects_edge_fn)(void *cc, uint32_t child_store, uint32_t child_id);
+typedef void (*purr_objects_visit_fn)(void *ctx, uint32_t id, purr_objects_edge_fn edge, void *cc);
+typedef void (*purr_objects_drop_fn)(void *ctx, uint32_t id);
 
-typedef struct purr_store_cycle_hooks {
-    const purr_store_desc *desc;
-    purr_store_visit_fn visit_same_scc; // Visits outgoing references within the same SCC (NULL if !can_cycle)
-    purr_store_drop_fn drop_fields;     // Releases all owned fields of object `id`
+typedef struct purr_objects_cycle_hooks {
+    const purr_objects_desc *desc;
+    purr_objects_visit_fn visit_same_scc; // Visits outgoing references within the same SCC (NULL if !can_cycle)
+    purr_objects_drop_fn drop_fields;     // Releases all owned fields of object `id`
     int32_t scc;                        // SCC id from 0 up, lower than that of any other it can hold. -1 if !can_cycle
-} purr_store_cycle_hooks;
+} purr_objects_cycle_hooks;
 
 // Every object that nothing has any more goes, of the stores `which` has (NULL: the first `count`), with what only those
 // had, which is in them too. A system does it as it ends, for the ones it can have let go of: others can be running on
 // other threads, with their own.
-void purr_stores_reclaim(purr_store *stores, const purr_store_cycle_hooks *hooks, const uint16_t *which, uint32_t count, void *ctx);
+void purr_stores_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hooks, const uint16_t *which, uint32_t count, void *ctx);
 
-bool purr_store_collect_cycles(purr_store *stores, uint32_t store_count,
-                               const purr_store_cycle_hooks *hooks, void *ctx);
+bool purr_objects_collect_cycles(purr_store *stores, uint32_t store_count,
+                               const purr_objects_cycle_hooks *hooks, void *ctx);

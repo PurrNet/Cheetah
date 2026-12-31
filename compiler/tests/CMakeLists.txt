@@ -3151,6 +3151,7 @@ target_include_directories(purrc_e2e_objects_parallel_hiding PRIVATE "${PROJECT_
 add_test(NAME purrc_e2e_objects_parallel_hiding COMMAND purrc_e2e_objects_parallel_hiding)
 purr_e2e_test(objects_once)    # What a loop finds once before it runs, where another name, a call or a longer list could move it
 purr_e2e_test(objects_sides)   # ...and one made where code runs only at times or more than once: `?:`, `&&`, `||`, `??`, a loop's condition
+purr_e2e_test(objects_named)   # Components named as the store's own functions are
 # Systems that change their entities' own objects on threads, and one after another where two entities have one
 purr_e2e_test(objects_threads)
 purr_test_parallel_work(purrc_e2e_objects_threads 100000u)

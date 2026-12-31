@@ -2128,7 +2128,7 @@ static void gen_embed_local_uses(gen *g, const bool begin, const bool reads)
     sb_printf(o, "    purr_text_use(%s, %s);\n", world_heap(prog, false) ? "purr_embed_match ? (purr_heaps *)(uintptr_t)&purr_embed_match->heap : was[0]" : "was[0]", local);
     sb_printf(o, "    purr_store *const stores = purr_active_stores;\n    purr_store beside[%d];\n"
                  "    purr_stores_with(beside, purr_embed_match ? purr_embed_match->purr_stores : NULL, (purr_local *)(uintptr_t)l);\n"
-                 "    purr_stores_between(beside, purr_store_descs, %du);\n", prog->shared_structs.count, prog->shared_structs.count);
+                 "    purr_stores_between(beside, purr_objects_descs, %du);\n", prog->shared_structs.count, prog->shared_structs.count);
     if (confirms) sb_put(o, "    const purr_store *const confirmed = purr_confirmed_stores;\n"
                             "    purr_stores_use_confirmed(purr_embed_confirmed ? purr_embed_confirmed->purr_stores : NULL);\n");
 }
@@ -2151,9 +2151,9 @@ static void gen_embed_flat(sb *o, const decl *d, const field *f)
         held = f->type.decl->fields.items[0].type;
         const char *const box = type_cname(f->type.decl);
         sb id = {0};
-        if (plain_shown_beside) sb_printf(&id, "(%s){purr_store_shown(purr_store_active(%du), cell->%s.id)}", box, f->type.decl->shared_index, field_cname(f));
+        if (plain_shown_beside) sb_printf(&id, "(%s){purr_objects_shown(purr_objects_active(%du), cell->%s.id)}", box, f->type.decl->shared_index, field_cname(f));
         else sb_printf(&id, "cell->%s", field_cname(f));
-        sb_printf(o, "            const purr_list list = *purr_sref_%s_%s(purr_store_active(%du), %s);\n", box,
+        sb_printf(o, "            const purr_list list = *purr_sref_%s_%s(purr_objects_active(%du), %s);\n", box,
                   field_cname(&f->type.decl->fields.items[0]), f->type.decl->shared_index, id.data);
     } else if (plain.kind == TY_LIST) sb_printf(o, "            const purr_list list = cell->%s;\n", field_cname(f));
     if (plain.kind == TY_LIST && !plain_differs(held)) {

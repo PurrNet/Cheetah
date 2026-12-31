@@ -78,7 +78,7 @@ static void replay_reach(decl_list *out, const type t)
 static void replay_part(sb *o, const decl *d, const field *f, const char *v)
 {
     if (!d->is_shared) sb_printf(o, "%s.%s", v, field_cname(f));
-    else sb_printf(o, "(*purr_sref_%s_%s(purr_store_active(%du), %s))", type_cname(d), field_cname(f), d->shared_index, v);
+    else sb_printf(o, "(*purr_sref_%s_%s(purr_objects_active(%du), %s))", type_cname(d), field_cname(f), d->shared_index, v);
 }
 
 // The tagged value of `lv`, a value of `t` in C as it's kept

@@ -126,7 +126,7 @@ static void gen_inspect(gen *g)
     if (world_heap(prog, true)) sb_printf(o, "    purr_text_use(%s, (purr_heaps *)(uintptr_t)&l->heap);\n",
                                           prog->local_objects && world_heap(prog, false) ? "w ? (purr_heaps *)(uintptr_t)&w->heap : NULL" : "NULL");
     if (prog->local_objects) sb_printf(o, "    purr_store beside[%d];\n    purr_stores_with(beside, w ? w->purr_stores : NULL, (purr_local *)(uintptr_t)l);\n"
-                                          "    purr_stores_between(beside, purr_store_descs, %du);\n", prog->shared_structs.count, prog->shared_structs.count);
+                                          "    purr_stores_between(beside, purr_objects_descs, %du);\n", prog->shared_structs.count, prog->shared_structs.count);
     const bool confirms = prog->local_objects && confirms_objects(g); // It's shown one world, for what a view kept of the confirmed one too
     if (confirms) sb_put(o, "    purr_stores_use_confirmed(w ? w->purr_stores : NULL);\n");
     if (confirms && world_heap(prog, false)) sb_put(o, "    purr_text_use_verified(w ? &w->heap : NULL);\n");
@@ -200,7 +200,7 @@ static void gen_inspect(gen *g)
               "    if (!purr_inspect_writable(&");
     sb_put(o, plain_layout(prog));
     sb_put(o, ", &purr_game_shapes, type, offset, bytes, size)) return false;\n");
-    if (prog->local_objects) sb_printf(o, "    purr_store beside[%d];\n    purr_stores_beside(beside, NULL, l->purr_stores, purr_store_descs, %du);\n    (void)beside;\n",
+    if (prog->local_objects) sb_printf(o, "    purr_store beside[%d];\n    purr_stores_beside(beside, NULL, l->purr_stores, purr_objects_descs, %du);\n    (void)beside;\n",
                                        prog->shared_structs.count, prog->shared_structs.count);
     sb_put(o, "    switch (type) {\n");
     for (int c = 0; c < prog->components.count; c++) {

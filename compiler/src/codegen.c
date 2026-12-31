@@ -1963,7 +1963,7 @@ static const char *shared_where(const program *prog, const decl *d, const char *
     if (!prog->local_objects) return decl_where(d);
     sb b = {0};
     if (d->heap_id) sb_printf(&b, "((%s) & PURR_STORE_LOCAL ? PURR_IN_LOCAL : %s)", id, decl_where(d));
-    else sb_printf(&b, "purr_store_where(%s)", id);
+    else sb_printf(&b, "purr_objects_where(%s)", id);
     return b.data;
 }
 
@@ -4760,7 +4760,7 @@ static void gen_filled(gen *g, sb *o, const type t, const char *place, const int
     }
     if (!d->is_object) return;
     sb_printf(o, "%s = ", place);
-    sb_printf(o, "purr_snew_%s(purr_store_active(%du), purr_new%d", type_cname(d), d->shared_index, depth);
+    sb_printf(o, "purr_snew_%s(purr_objects_active(%du), purr_new%d", type_cname(d), d->shared_index, depth);
     gen_by_arg(g, o, true);
     sb_put(o, "); } ");
 }
@@ -4942,7 +4942,7 @@ static void gen_alone(const gen *g, sb *o, const bool begin, const char *pad)
         sb_printf(o, "%spurr_stores_alone_end(&purr_alone);\n", pad);
         return;
     }
-    sb_printf(o, "%spurr_stores_alone purr_alone;\n%spurr_stores_alone_begin(&purr_alone, %du, purr_store_descs, %s);\n", pad, pad, g->prog->shared_structs.count,
+    sb_printf(o, "%spurr_stores_alone purr_alone;\n%spurr_stores_alone_begin(&purr_alone, %du, purr_objects_descs, %s);\n", pad, pad, g->prog->shared_structs.count,
               g->prog->local_objects ? "true" : "false");
     if (g->prog->object_constants) sb_printf(o, "%spurr_constants_alone(&purr_alone);\n", pad);
 }
@@ -5250,7 +5250,7 @@ static bool task_grid_local(const gen *g, const expr *e)
     return g->task && e->kind == E_NAME && e->bind == BIND_LOCAL && e->type.kind == TY_GRID;
 }
 
-// Where the object whose field `e` is keeps its text and lists: in the match, or with this machine's own (purr_store_where)
+// Where the object whose field `e` is keeps its text and lists: in the match, or with this machine's own (purr_objects_where)
 static const char *object_where(gen *g, const expr *e)
 {
     const decl *const d = e->kind == E_NAME ? g->routine->owner : e->object->type.decl;
@@ -15344,8 +15344,8 @@ static void gen_map_helpers(gen *g, const bool bodies)
         sb_printf(o, "static uint32_t purr_map%d_hash(const void *key)\n{\n", k);
         if (objects) {
             sb of = {0};
-            if (key.decl->made_field) sb_printf(&of, "purr_store_key(purr_store_active(%du), &purr_store_desc_%s, *(const uint32_t *)", key.decl->shared_index, type_cname(key.decl));
-            else sb_put(&of, "~PURR_STORE_CONFIRMED & purr_store_itself(*(const uint32_t *)");
+            if (key.decl->made_field) sb_printf(&of, "purr_objects_key(purr_objects_active(%du), &purr_objects_desc_%s, *(const uint32_t *)", key.decl->shared_index, type_cname(key.decl));
+            else sb_put(&of, "~PURR_STORE_CONFIRMED & purr_objects_itself(*(const uint32_t *)");
             sb_printf(o, "    const uint32_t id = %skey);\n    return purr_map_hash_bytes(&id, sizeof id);\n}\n\n", of.data);
             sb_printf(o, "static uint32_t purr_map%d_hash_probe(const void *probe)\n{\n    return purr_map%d_hash(probe);\n}\n\n", k, k);
             sb_printf(o, "static bool purr_map%d_equal(const void *key, const void *probe)\n{\n    return %s*(const uint32_t *)key, *(const uint32_t *)probe);\n}\n\n",
@@ -16308,7 +16308,7 @@ static void gen_show_helpers(gen *g)
         }
         if (d->is_box) { // As what's in it shows
             sb value = {0};
-            sb_printf(&value, "purr_sget_%s_%s(purr_store_active(%du), v)", name, field_cname(&d->fields.items[0]), d->shared_index);
+            sb_printf(&value, "purr_sget_%s_%s(purr_objects_active(%du), v)", name, field_cname(&d->fields.items[0]), d->shared_index);
             gen_show_part(g, o, d->fields.items[0].type, value.data);
             sb_printf(o, "%s    return a;\n}\n\n", d->can_cycle ? "    purr_showing_count--;\n" : "");
             continue;
@@ -16331,7 +16331,7 @@ static void gen_show_helpers(gen *g)
             if (f->hidden) continue;
             sb_printf(o, "    a = purr_str_add_cstr(a, \"%s" STR_FMT " = \");\n", comma, STR_ARG(f->name));
             sb value = {0};
-            if (d->is_shared) sb_printf(&value, "purr_sget_%s_%s(purr_store_active(%du), v)", name, field_cname(f), d->shared_index);
+            if (d->is_shared) sb_printf(&value, "purr_sget_%s_%s(purr_objects_active(%du), v)", name, field_cname(f), d->shared_index);
             else sb_printf(&value, f->type.kind == TY_STRING ? "purr_text_view(v.%s)" : "v.%s", field_cname(f));
             gen_show_part(g, o, f->type, value.data);
             comma = ", ";
@@ -16949,7 +16949,7 @@ static void gen_blend_value(gen *g, const char *v, const char *before, const typ
             gen_blend_value(g, a, b, (type){TY_FLOAT, NULL});
         }
     } else if (t.kind == TY_STRUCT && t.decl->is_shared) { // What's read of its object is on its way as well
-        line(g, o, "%s.id = purr_store_glide(%s.id, %s.id, %du);", v, before, v, t.decl->shared_index);
+        line(g, o, "%s.id = purr_objects_glide(%s.id, %s.id, %du);", v, before, v, t.decl->shared_index);
     } else if (t.kind == TY_STRUCT) {
         line(g, o, "purr_blend_%s(&%s, &%s, t);", type_cname(t.decl), v, before);
     }
@@ -26372,7 +26372,7 @@ static void gen_confirm_value(sb *o, const type t, const char *place, const char
         return;
     }
     if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) { // An object, read in that world's stores (purr_sfar_*)
-        sb_printf(o, "%s%s.id = purr_store_confirmed(%s.id);\n", pad, place, place);
+        sb_printf(o, "%s%s.id = purr_objects_confirmed(%s.id);\n", pad, place, place);
         return;
     }
     if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) {
@@ -27857,7 +27857,7 @@ static void gen_heard_places(gen *g, const char *mark, const bool begin)
         return;
     }
     if (g->heard_objects) sb_printf(o, "    purr_stores_use(saved_stores);\n"
-                                       "    for (uint32_t i = 0; i < %du; i++) purr_store_free(&captured_stores[i], purr_store_descs[i]);\n", stores);
+                                       "    for (uint32_t i = 0; i < %du; i++) purr_objects_free(&captured_stores[i], purr_objects_descs[i]);\n", stores);
     if (!g->prog->local_objects) sb_put(o, "    purr_heaps_free(&captured);\n");
     sb_printf(o, "    purr_scratch_reset(%s);\n", mark);
     if (!g->prog->local_objects) sb_put(o, "    purr_text_use(saved_match, saved_local);\n");
@@ -38661,7 +38661,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (local && local_prefab_roots(g)) sb_put(o, "    purr_attached_free(&w->purr_prefabs, &purr_columns_prefabs);\n");
     if (world_heap(prog, local)) sb_put(o, "    purr_heaps_free(&w->heap);\n");
     if (world_stores(prog, local)) {
-        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_free(&w->purr_stores[purr_si], purr_store_descs[purr_si]);\n",
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_objects_free(&w->purr_stores[purr_si], purr_objects_descs[purr_si]);\n",
                   prog->shared_structs.count);
     }
     if (local && program_hears(prog)) sb_put(o, "    purr_event_log_free(&w->purr_heard);\n");
@@ -38694,7 +38694,7 @@ static void gen_world_bytes(gen *g, const bool local)
     }
     if (world_heap(prog, local)) sb_put(o, "    size += purr_heaps_packed_size(&w->heap);\n");
     if (world_stores(prog, local)) {
-        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) size += purr_store_packed_size(&w->purr_stores[purr_si], purr_store_descs[purr_si]);\n",
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) size += purr_objects_packed_size(&w->purr_stores[purr_si], purr_objects_descs[purr_si]);\n",
                   prog->shared_structs.count);
     }
     if (local && prog->command_types.count) { // The commands waiting: each its channel, size and bytes
@@ -38783,7 +38783,7 @@ static void gen_world_bytes(gen *g, const bool local)
         sb_printf(o, "    purr_resident_pack(&w->%s.%s, &bytes);\n", type_cname(residents[i].singleton), field_cname(residents[i].f));
     }
     if (world_stores(prog, local)) {
-        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_pack(&w->purr_stores[purr_si], purr_store_descs[purr_si], &bytes);\n",
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_objects_pack(&w->purr_stores[purr_si], purr_objects_descs[purr_si], &bytes);\n",
                   prog->shared_structs.count);
     }
     if (world_heap(prog, local)) sb_put(o, "    purr_heaps_pack(&w->heap, &bytes);\n");
@@ -38915,7 +38915,7 @@ static void gen_world_bytes(gen *g, const bool local)
         sb_printf(o, "    ok = ok && purr_resident_unpack(&w->%s.%s, &bytes);\n", type_cname(residents[i].singleton), field_cname(residents[i].f));
     }
     if (world_stores(prog, local)) {
-        sb_printf(o, "    for (uint32_t purr_si = 0u; ok && purr_si < %du; purr_si++) ok = purr_store_unpack(&w->purr_stores[purr_si], purr_store_descs[purr_si], &bytes);\n",
+        sb_printf(o, "    for (uint32_t purr_si = 0u; ok && purr_si < %du; purr_si++) ok = purr_objects_unpack(&w->purr_stores[purr_si], purr_objects_descs[purr_si], &bytes);\n",
                   prog->shared_structs.count);
     }
     if (world_heap(prog, local)) sb_put(o, "    ok = ok && purr_heaps_unpack(&w->heap, &bytes);\n");
@@ -39031,7 +39031,7 @@ static void gen_world_delta(gen *g)
     }
     if (prog->uses_heap) sb_put(o, "    purr_heaps_pack_delta(&w->heap, base ? &base->heap : NULL, &d);\n");
     if (prog->uses_shared) {
-        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_pack_delta(&w->purr_stores[purr_si], base ? &base->purr_stores[purr_si] : NULL, purr_store_descs[purr_si], &d);\n",
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_objects_pack_delta(&w->purr_stores[purr_si], base ? &base->purr_stores[purr_si] : NULL, purr_objects_descs[purr_si], &d);\n",
                   prog->shared_structs.count);
     }
     sb_put(o, "    return purr_delta_end(&d, size);\n}\n\n");
@@ -39072,7 +39072,7 @@ static void gen_world_delta(gen *g)
     }
     if (prog->uses_heap) sb_put(o, "    ok = ok && purr_heaps_unpack_delta(&w->heap, base ? &base->heap : NULL, &d);\n");
     if (prog->uses_shared) {
-        sb_printf(o, "    for (uint32_t purr_si = 0u; ok && purr_si < %du; purr_si++) ok = purr_store_unpack_delta(&w->purr_stores[purr_si], base ? &base->purr_stores[purr_si] : NULL, purr_store_descs[purr_si], &d);\n",
+        sb_printf(o, "    for (uint32_t purr_si = 0u; ok && purr_si < %du; purr_si++) ok = purr_objects_unpack_delta(&w->purr_stores[purr_si], base ? &base->purr_stores[purr_si] : NULL, purr_objects_descs[purr_si], &d);\n",
                   prog->shared_structs.count);
     }
     if (sharded(g)) sb_put(o, "    ok = ok && purr_shard_words_valid(w);\n");
@@ -39105,7 +39105,7 @@ static void gen_world_delta(gen *g)
     }
     if (prog->uses_heap) sb_put(o, "    purr_heaps_hash_pages(&w->heap, &out);\n");
     if (prog->uses_shared) {
-        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_hash_pages(&w->purr_stores[purr_si], purr_store_descs[purr_si], &out);\n",
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_objects_hash_pages(&w->purr_stores[purr_si], purr_objects_descs[purr_si], &out);\n",
                   prog->shared_structs.count);
     }
     sb_put(o, "    if (out.overflow) purr_out_of_memory();\n    *size = out.size;\n    return out.data;\n}\n\n");
@@ -39129,7 +39129,7 @@ static void gen_world_delta(gen *g)
     }
     if (prog->uses_heap) sb_put(o, "    purr_heaps_need_pages(&base->heap, &n);\n");
     if (prog->uses_shared) {
-        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_need_pages(&base->purr_stores[purr_si], purr_store_descs[purr_si], &n);\n",
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_objects_need_pages(&base->purr_stores[purr_si], purr_objects_descs[purr_si], &n);\n",
                   prog->shared_structs.count);
     }
     sb_put(o, "    return purr_needs_end(&n);\n}\n\n");
@@ -39180,7 +39180,7 @@ static void gen_world_copy(gen *g)
     }
     if (prog->uses_heap) sb_put(o, "    purr_heaps_copy(&to->heap, &from->heap);\n");
     if (prog->uses_shared) {
-        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_copy(&to->purr_stores[purr_si], &from->purr_stores[purr_si], purr_store_descs[purr_si]);\n",
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_objects_copy(&to->purr_stores[purr_si], &from->purr_stores[purr_si], purr_objects_descs[purr_si]);\n",
                   prog->shared_structs.count);
     }
     // The loops' indexes: the copy takes its source's when it next runs (index_codegen.inc)
@@ -39253,7 +39253,7 @@ static void gen_world_copy(gen *g)
     }
     if (prog->uses_heap) sb_put(o, "    h = purr_heaps_hash(h, &w->heap);\n");
     if (prog->uses_shared) {
-        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) h = purr_store_hash(h, &w->purr_stores[purr_si], purr_store_descs[purr_si]);\n",
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) h = purr_objects_hash(h, &w->purr_stores[purr_si], purr_objects_descs[purr_si]);\n",
                   prog->shared_structs.count);
     }
     sb_put(o, "    return purr_hash_end(h);\n}\n\n");
@@ -40324,7 +40324,7 @@ static void gen_game_api(gen *g)
     }
     if (prog->uses_heap) sb_put(o, "    purr_heaps_stale(&w->heap, &stale);\n");
     if (prog->uses_shared) {
-        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_store_stale(&w->purr_stores[purr_si], purr_store_descs[purr_si], &stale);\n",
+        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_objects_stale(&w->purr_stores[purr_si], purr_objects_descs[purr_si], &stale);\n",
                   prog->shared_structs.count);
     }
     sb_put(o, "    purr_pages_hash(&stale, jobs);\n");
@@ -41123,7 +41123,7 @@ static void gen_layout_world(gen *g, const layout_refs *refs, const bool local)
             sb_printf(o, "    ok = ok && %s_intake(w, NULL) && purr_rebuild_%s_refs(w);\n"
                          "    if (ok) {\n", world, local ? "local" : "store");
             for (int i = 0; i < prog->shared_structs.count; i++) {
-                sb_printf(o, "        purr_store_unnamed(&w->purr_stores[%du], &purr_store_desc_%s);\n", i, type_cname(prog->shared_structs.items[i]));
+                sb_printf(o, "        purr_objects_unnamed(&w->purr_stores[%du], &purr_objects_desc_%s);\n", i, type_cname(prog->shared_structs.items[i]));
             }
             if (local) {
                 sb_put(o, "        purr_reclaim_local_stores(w);\n");
@@ -41399,8 +41399,8 @@ static void gen_layout_whole(gen *g, const layout_refs *refs)
         if (has) {
             if (!any) {
                 sb_put(o, "static const void *purr_layout_object_field(const uint32_t store, uint32_t id, const uint32_t field)\n{\n"
-                          "    const purr_store *const st = purr_store_of(purr_store_active(store), &id);\n"
-                          "    return purr_store_read_at(st, field, purr_store_descs[store]->col_sizes[field], id);\n}\n\n");
+                          "    const purr_store *const st = purr_objects_of(purr_objects_active(store), &id);\n"
+                          "    return purr_objects_read_at(st, field, purr_objects_descs[store]->col_sizes[field], id);\n}\n\n");
             }
             any = true;
             gen_layout_objects(g, d, i);

@@ -135,7 +135,7 @@ typedef struct purr_layout_binding {
 // table, its archetypes' tables in this order, its queue, its tables of tasks
 // in this order, its tables of local fields in this order, its residents'
 // canonical bytes in this order, its stores of objects in this order
-// (purr_store_pack), and its heap.
+// (purr_objects_pack), and its heap.
 typedef struct purr_layout_world {
     uint32_t size; // Of its struct
     uint32_t singleton_count;

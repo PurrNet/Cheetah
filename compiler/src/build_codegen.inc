@@ -105,7 +105,7 @@ static void gen_build_main(gen *g)
     if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
     sb_put(o, "    purr_build_out = fopen(argv[2], \"wb\");\n    if (!purr_build_out) return 2;\n");
     if (prog->uses_shared) { // What its code makes objects in, and the game's constants' ones, each root's once it's made
-        sb_printf(o, "    static purr_stores_alone purr_alone;\n    purr_stores_alone_begin(&purr_alone, %du, purr_store_descs, %s);\n"
+        sb_printf(o, "    static purr_stores_alone purr_alone;\n    purr_stores_alone_begin(&purr_alone, %du, purr_objects_descs, %s);\n"
                      "    purr_store *const purr_stores = purr_active_stores;\n    (void)purr_stores;\n", prog->shared_structs.count, prog->local_objects ? "true" : "false");
         if (prog->object_constants) sb_put(o, "    purr_constants_alone(&purr_alone);\n");
     }

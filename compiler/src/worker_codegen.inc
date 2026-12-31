@@ -236,7 +236,7 @@ static void gen_workers(gen *g)
             gen_worker_capture(g, fn->result, "v->result", "&v->output_heap", "PURR_IN_LOCAL");
             sb_put(o, "    }\n");
         }
-        if (objects) sb_printf(o, "    for (uint32_t i = 0; i < %du; i++) purr_store_free(&own_stores[i], purr_store_descs[i]);\n"
+        if (objects) sb_printf(o, "    for (uint32_t i = 0; i < %du; i++) purr_objects_free(&own_stores[i], purr_objects_descs[i]);\n"
                                   "    purr_stores_use(saved_stores);\n", stores);
         sb_put(o, "    purr_worker_leave(previous);\n    purr_scratch_reset(mark);\n    purr_text_use(saved_match, saved_local);\n}\n\n");
         sb_printf(o, "PURR_HELPER void purr_worker_begin_%s(purr_local *local, uint32_t ticket", id);

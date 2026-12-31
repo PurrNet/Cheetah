@@ -316,7 +316,7 @@ static void gen_task_trace(gen *g)
             for (int k = 0; k < d->fields.count; k++) any |= task_trace_live(&types, d->fields.items[k].type) >= 0;
             if (!any) continue;
             sb_printf(o, "    for (uint32_t id = 1; id <= w->purr_stores[%du].count; id++) {\n"
-                         "        if (!purr_store_is_alive(&w->purr_stores[%du], &purr_store_desc_%s, id)) continue;\n", i, i, name);
+                         "        if (!purr_objects_is_alive(&w->purr_stores[%du], &purr_objects_desc_%s, id)) continue;\n", i, i, name);
             for (int k = 0; k < d->fields.count; k++) {
                 sb address = {0};
                 sb_printf(&address, "purr_sref_%s_%s(&w->purr_stores[%du], (%s){id})", name, field_cname(&d->fields.items[k]), i, name);
