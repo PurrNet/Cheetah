@@ -223,7 +223,10 @@ namespace PurrNet.Cheetah.Unity
         {
             var found = Named(cs.Assembly, name);
             if (found != null && cs.IsAssignableFrom(found)) return found;
+            // (Unity warns that assemblies a reload of the scripts unloaded can be among them: their classes aren't of this `cs`, which was reloaded with them)
+#pragma warning disable UAC0005
             foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+#pragma warning restore UAC0005
             {
                 found = assembly == cs.Assembly ? null : Named(assembly, name);
                 if (found != null && cs.IsAssignableFrom(found)) return found;
