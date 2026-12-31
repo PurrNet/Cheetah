@@ -71,7 +71,8 @@ bool purr_migrate_world(const purr_layout *from_layout, const purr_layout_world 
                         uint32_t *to_size, purr_migration *m);
 
 // The local state's, where its places can have objects of the match's (purr_layout_local_objects): `match`, the bytes of the
-// match it was shown with, which the old build packed too. A place the new build has a plain value in gets what the object
+// match it was shown with, which the old build packed too, once its places said what they have by that one, those of the
+// confirmed world too (purr_local_lent, given it and no other). A place the new build has a plain value in gets what the object
 // had there. NULL: it gets its default.
 bool purr_migrate_local(const purr_layout *from_layout, const void *from, uint32_t from_size, const void *match,
                         uint32_t match_size, const purr_layout *to_layout, void **to, uint32_t *to_size, purr_migration *m);

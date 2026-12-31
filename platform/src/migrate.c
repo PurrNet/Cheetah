@@ -1134,9 +1134,13 @@ static uint32_t carry_lent(const carry *c, const new_store *s, purr_writer *w)
     return 4u + (count + s->more_count) * PURR_LENT_BYTES;
 }
 
+// Which of the match's one is that a place of this machine's says, without how a frame shows it and whether it's the confirmed
+// world's: the old build has them all by their numbers in the match that's given (purr_migrate_local)
+static uint32_t in_match(const uint32_t id) { return purr_objects_itself(id) & ~PURR_STORE_CONFIRMED; }
+
 static uint32_t own_of_match(carry *c, const int32_t to_type, const int32_t from_type, const uint32_t id)
 {
-    if (id & PURR_STORE_ELSEWHERE) return 0u; // It's gone, or another world's than the one given
+    if (id & PURR_STORE_ELSEWHERE) return 0u; // It's gone
     const old_store *s = store_with(c->match_stores, c->match_store_count, &c->from->types[from_type]);
     new_store *n = store_of(c, to_type);
     if (!s || !n || !had_object(s, id)) return 0u;
@@ -1187,7 +1191,7 @@ static bool carry_object(carry *c, const purr_layout_field *tf, uint8_t *to, con
         memcpy(&id, from, sizeof id);
         if (c->own && id && !(id & c->own)) {
             if (stays_lent(c, tf->decl, id)) lend_now(c, store_of(c, tf->decl), id);
-            else id = own_of_match(c, tf->decl, ff->decl, purr_objects_itself(id));
+            else id = own_of_match(c, tf->decl, ff->decl, in_match(id));
         }
         if (!c->own || id & c->own) note_place(c, tf, ff, purr_objects_itself(id) & ~c->own);
         memcpy(to, &id, sizeof id);
@@ -1218,9 +1222,9 @@ static bool carry_object(carry *c, const purr_layout_field *tf, uint8_t *to, con
     }
     uint32_t id;
     memcpy(&id, from, sizeof id);
-    id = purr_objects_itself(id); // (How a frame shows it. The next one says that again)
     const bool match = c->own && !(id & c->own);
-    if (match && id & PURR_STORE_ELSEWHERE) return true; // One that's gone, or of another world than the one given: empty
+    id = match ? in_match(id) : purr_objects_itself(id);
+    if (match && id & PURR_STORE_ELSEWHERE) return true; // One that's gone: empty
     const old_store *s = store_with(match ? c->match_stores : c->old_stores, match ? c->match_store_count : c->old_store_count,
                                     &c->from->types[ff->decl]);
     if (!id || (match && !s)) return true; // (No match was given)

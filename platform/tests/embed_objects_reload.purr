@@ -92,6 +92,9 @@ local singleton Sure
     Box? kept;
     List<Box> list;
     Map<Box, int> scores;
+#if !LESS
+    Gem? gem;
+#endif
 }
 
 local singleton Seen // What the last frame found
@@ -199,6 +202,7 @@ view Confirm(verified State state, mut Sure sure)
     sure.kept = state.top;
     sure.list.Add(state.boxes[2]);
     sure.scores[state.top!] = 300;
+    sure.gem = state.gem;
 }
 #endif
 
@@ -251,6 +255,9 @@ view Confirm(verified State state, mut Sure sure)
     seen.sure = 0;
     if (sure.kept is Box sured && sured == state.top! && sure.list[0] == state.boxes[2] && sure.scores.TryGet(state.top!, out var three))
         seen.sure = three + sured.hp - state.top!.hp + sure.list[0].hp;
+#if !LESS
+    if (sure.gem is Gem known && state.gem is Gem now && Same(known, now) && known.on! == state.top!) seen.sure += 1000;
+#endif
     seen.crate = 0;
     if (ui.crate is Crate crate)
     {
