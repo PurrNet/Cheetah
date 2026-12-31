@@ -436,8 +436,8 @@ export interface Begins {
     readonly written: ts.ConstructorDeclaration | null;
     /** Whether one of its parameters is refused, which is said there and at none of its uses. */
     readonly refused?: true;
-    /** The fields of the class that it gives their starts, in the order they're written: a constant in Purr (`value`), nothing, or what is worked out (SimField.worked). */
-    readonly starts: { readonly field: SimField; readonly value: string | null }[];
+    /** The fields that it gives their starts, the class's own and those of a class above that it declares again, in the order they're written: a constant in Purr (`value`), nothing, or what is worked out (SimField.worked). */
+    readonly starts: { readonly field: SimField; readonly owner: SimClass; readonly value: string | null }[];
     /** The parameters that are fields too, and the class that has each: its own, or one above it that declares it already. */
     readonly kept: readonly { readonly param: SimParam; readonly field: SimField; readonly owner: SimClass }[];
     /** Whether those are set before the starts: what TypeScript did before JavaScript had fields. */
@@ -660,6 +660,8 @@ export interface SimClass {
     readonly statics: SimField[];
     readonly behaviorTrees: SimBehaviorTree[];
     readonly locals: string[];
+    /** The fields that a class above it has and it declares again (again.ts): each as it says it, and the class that holds it. */
+    readonly again?: { readonly field: SimField; readonly owner: SimClass }[];
     /** Those of `locals` that are this machine's by their type (page-types.ts), and what one holds. */
     readonly pageTyped: Map<string, Holds>;
     readonly methods: SimMethod[];

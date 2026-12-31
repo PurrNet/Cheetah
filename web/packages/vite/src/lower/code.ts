@@ -7601,10 +7601,10 @@ export class Code {
     }
 
     /** `shots = this.barrels * 2;`: the line of the constructor that gives the field its start, which sees none of its parameters. */
-    private startField({ field, value }: Begins["starts"][number], indent: number): void {
+    private startField({ field, owner, value }: Begins["starts"][number], indent: number): void {
         const { node, type, purr } = field, start = field.worked ? node.initializer : undefined;
-        this.need(this.owner, 2);
-        const place = `${this.componentName(this.owner)}.${purr}`;
+        this.need(owner, 2);
+        const place = `${this.componentName(owner)}.${purr}`;
         if (!start) {
             this.out.line(indent, `${place} = ${value ?? zeroOf(type)};`, node);
             return;

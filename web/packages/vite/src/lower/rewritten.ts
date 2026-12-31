@@ -10,6 +10,7 @@
  */
 import ts from "@typescript/typescript6";
 import { Accessors, decorated, marked, unmarked, type Accessor, type Said } from "./accessors.js";
+import { oneField } from "./again.js";
 import { writesIn } from "./effects.js";
 import { Forms, goesOn, hides, NAME, type Form } from "./forms.js";
 import { Gives } from "./gives.js";
@@ -125,7 +126,7 @@ export interface Rewritten {
 
 /** What `from` and the files of `sources` they import are read as, by their names: only those that are read otherwise. */
 export function rewritten(program: ts.Program, from: readonly ts.SourceFile[], sources: readonly ts.SourceFile[]): Rewritten {
-    const checker = program.getTypeChecker(), files = new Map<string, Written>(), all = new Set(sources), asked = new Set(from), members = new Accessors(checker, sources);
+    const checker = oneField(program.getTypeChecker()), files = new Map<string, Written>(), all = new Set(sources), asked = new Set(from), members = new Accessors(checker, sources);
     for (let before = 0; before < asked.size;) { // (Which grows as it goes)
         before = asked.size;
         for (const file of asked) for (const s of file.statements) {

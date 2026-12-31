@@ -4,6 +4,7 @@
 import type { Shared } from "../shared.js";
 import ts from "@typescript/typescript6";
 import { extended, wasWritten } from "./accessors.js";
+import { fieldAbove, isNarrower, typeAbove } from "./again.js";
 import { skipOuter } from "./lost.js";
 import {
     animatedClasses,
@@ -653,6 +654,12 @@ export class Classes {
             }
             // Two classes of a family with a field of one name and type share its place
             const other = struct.fields.find(f => f.name === field);
+            if (other && !sameKept(other.type, type) && typeAbove(plain, field)) {
+                let owner = plain.above!;
+                while (owner.above?.has.has(field)) owner = owner.above;
+                refuse("PTS0001", named, twoTypes(field, type, other.type, owner.cls.name));
+                return;
+            }
             if (other && !sameKept(other.type, type)) {
                 const theirs = (other.node.parent as ts.ClassDeclaration).name?.text ?? (other.node.parent.parent as ts.ClassDeclaration).name!.text;
                 refuse("PTS0001", named, `${name}.${field} is ${spoken(type)} and ${theirs}.${field} is ${spoken(other.type)}, and the match keeps both classes' fields in one ` +
@@ -705,7 +712,9 @@ export class Classes {
                     continue;
                 }
                 if (start) starts.set(field, start);
-                add(member.name, member, () => member.questionToken ? this.mayBeLeftOut(this.fieldType(member), member.name) : this.fieldType(member));
+                // (One that a class above has and that says no type is what it is there)
+                const had = member.type ? undefined : typeAbove(plain, field);
+                add(member.name, member, () => had ?? (member.questionToken ? this.mayBeLeftOut(this.fieldType(member), member.name) : this.fieldType(member)));
 
             } else if (ts.isClassStaticBlockDeclaration(member)) {
                 refuse("PTS0002", member, "The match's classes can't have static blocks.");
@@ -2014,7 +2023,7 @@ export class Classes {
         const name = node.name.text;
         const cls: SimClass = {
             name, kind: BASES[base], node, file, doc: docOf(node), ...(!extended ? { nativeOnly: true } : {}),
-            fields: [], statics: [], behaviorTrees: [], locals: [], pageTyped: new Map(), methods: [], staticsName: `${name}Statics`,
+            fields: [], statics: [], behaviorTrees: [], locals: [], again: [], pageTyped: new Map(), methods: [], staticsName: `${name}Statics`,
             base: null, isAbstract: (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Abstract) !== 0,
         };
         this.all.push(cls);
@@ -2194,7 +2203,7 @@ export class Classes {
             const field = owner.fields.find(f => f.name === name);
             if (field && sameType(field.type, type)) return { field, owner };
             if (!field && !owner.statics.some(f => f.name === name) && !owner.locals.includes(name)) continue;
-            this.problems.push(problemAt("PTS0008", at, field ? `${name} is ${spoken(type)} here and ${spoken(field.type)} in ${owner.name}. Use one type.`
+            this.problems.push(problemAt("PTS0008", at, field ? twoTypes(name, type, field.type, owner.name)
                 : `${owner.name} already has ${name}. Rename one.`));
             return null;
         }
@@ -2246,9 +2255,15 @@ export class Classes {
         const name = node.name.text;
         const isStatic = !!ts.getCombinedModifierFlags(node) && (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static) !== 0;
         const marks = this.decorators(node);
-        for (let at = cls.base; at; at = at.base) {
-            if (![...at.fields, ...at.statics].some(f => f.name === name) && !at.locals.includes(name)) continue;
-            this.problems.push(problemAt("PTS0008", node.name, `${at.name} already declares ${name}. Rename it in ${cls.name}.`));
+        const had = fieldAbove(cls, name);
+        if (had && (isStatic || marks.some(m => m.name !== "local") || had.isLocal !== marks.some(m => m.name === "local") || !had.isLocal && !had.field)) {
+            this.problems.push(problemAt("PTS0008", node.name, `${had.owner.name} already declares ${name}. Rename it in ${cls.name}.`));
+            return;
+        }
+        if (had?.field) {
+            const { field, owner } = had, { worked: _, ...held } = field, own = !node.type ? field.type : node.questionToken ? this.mayBeLeftOut(this.fieldType(node), node.name) : this.fieldType(node);
+            if (own && isNarrower(own, field.type)) cls.again!.push({ field: { ...held, node }, owner });
+            else if (own) this.problems.push(problemAt("PTS0008", node.name, twoTypes(name, own, field.type, owner.name)));
             return;
         }
         const pose = marks.find(m => m.name === "position" || m.name === "rotation");
@@ -3638,6 +3653,11 @@ export function copyOf(e: ts.Expression): ts.Expression | null {
     const [first, more] = ts.isArrayLiteralExpression(e) ? e.elements : [];
     if (first) return !more && ts.isSpreadElement(first) ? first.expression : null;
     return ts.isCallExpression(e) && !e.arguments.length && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "slice" ? e.expression.expression : null;
+}
+
+/** What to say where two classes of one object say other types of its field `name`. */
+function twoTypes(name: string, here: PType, there: PType, owner: string): string {
+    return `${name} is ${spoken(here)} here and ${spoken(there)} in ${owner}. Use one type.`;
 }
 
 /** The page has a struct as an object, which has these two names itself. */

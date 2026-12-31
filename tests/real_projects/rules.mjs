@@ -96,7 +96,7 @@ export const LANGUAGE = [
     [/^PTS000[37]$/, /is worked out on the page|(?:^|uses )(?!THREE|CANNON|Phaser|Object3D|Vector\d|Body)[A-Z_]\w*(?: \(\S+\))?,? (?:which )?belongs to the page/, "a value the page works out, or a module outside the class", "const WIDTH = window.innerWidth;"],
     [/^PTS0003$/, /part of JavaScript/, "JavaScript's own library", "list.fill(0);"],
     [/^PTS0006$/, /./, "a class with a name the match keeps", "class Path { }"],
-    [/^PTS0008$/, /already declares/, "a field declared again in a derived class", "class Goomba extends Enemy { body: Body; }"],
+    [/^PTS000[18]$/, /already declares|in \w+\. Use one type/, "a field declared again as another type's in a derived class", "class Goomba extends Enemy { declare body: Rigid | Soft; }"],
 ];
 
 /** Of the language too, but what it is said of may be UI or sound, so these come after that is asked. */

@@ -3,6 +3,7 @@
 // and the match a copy in each. Both are the same until one of them is changed: that is found here, and refused.
 
 import ts from "@typescript/typescript6";
+import { isWorked } from "./again.js";
 import type { Classes } from "./classes.js";
 import { runsAfter } from "./flow.js";
 import { inside, onlyAsked, type Helpers } from "./helpers.js";
@@ -412,7 +413,7 @@ export class Sharing {
             return [{ value: n.right, to: name && ts.isIdentifier(left) ? [{ name, path: [], texts: [left.text], exact: left.text }] : this.places(n.left) }];
         }
         // A field that a constructor starts: `path: Vec3[] = Route.points;`
-        if (ts.isPropertyDeclaration(n) && n.initializer && ts.isIdentifier(n.name) && this.classes.byNode.get(n.parent as ts.ClassDeclaration)?.fields.some(f => f.node === n && f.worked)) {
+        if (ts.isPropertyDeclaration(n) && n.initializer && ts.isIdentifier(n.name) && isWorked(this.classes.byNode.get(n.parent as ts.ClassDeclaration), n)) {
             const name = this.checker.getSymbolAtLocation(n.name)!, text = `this.${n.name.text}`;
             return [{ value: n.initializer, to: [{ name, path: [], texts: [text], exact: text }] }];
         }
