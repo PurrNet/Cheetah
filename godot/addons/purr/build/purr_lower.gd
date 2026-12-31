@@ -240,6 +240,7 @@ var _scene_index := {}   # res:// path: its index in scenes
 var _scenes_read := {}   # res:// path: what scene_reader said of it
 var _scene_info: Array = []   # scenes' root descriptions, by index
 var _paths_asked := {}   # whose code loads a scene by a path worked out as the game runs (scene_by_path): true
+var _listed_scenes := {}   # each class whose scenes code asks for (scenes_of): true
 var _finding := false    # Those scenes are being read (_find_scenes)
 var _spawned := {}       # class: {file, line, col} of the first instantiate() of it
 var _by_class := {}      # "<Class>.<helper>": the function that picks the one of a node's class (by_class): {fn, variants}
@@ -6121,7 +6122,7 @@ func scene_in_code(path: String, by: String) -> int:
 	return scene_of(path)
 
 
-## Whether code loads a scene by a path worked out as the game runs
+## Whether code loads a scene by a path worked out as the game runs, or asks for every scene of a class
 func finds_scenes() -> bool:
 	return not _paths_asked.is_empty()
 
@@ -6132,14 +6133,22 @@ func scene_by_path(path: String, by: String) -> String:
 	return "GodotScenes.Named(%s)" % path
 
 
-# The scenes such a path may name: each of the project's whose root is of a class that code instantiates. The runner loads one
+## The numbers of every scene of the project with a `cls` at its root (Simulated.scenes). `by` as in `scene_in_code`
+func scenes_of(cls: String, by: String) -> String:
+	_paths_asked[by] = true
+	_listed_scenes[cls] = true
+	return "GodotScenes.Every%s()" % cls
+
+
+# The scenes such a path may name, and those of the classes whose scenes code asks for: each of the project's whose root is of
+# a class that code instantiates, or of one asked for. The runner loads one
 # as it's first made (`found`), as a game may have hundreds and make a few
 func _find_scenes() -> void:
 	if _paths_asked.is_empty() or not scenes_finder.is_valid():
 		return
 	var roots := {}
 	for cls: String in _classes:
-		if _classes[cls].chain.any(func(c: String) -> bool: return _spawned.has(c)):
+		if _classes[cls].chain.any(func(c: String) -> bool: return _spawned.has(c) or _listed_scenes.has(c)):
 			roots[_classes[cls].file] = true
 	var found: Dictionary = scenes_finder.call(roots)
 	var paths := found.keys()
@@ -6332,6 +6341,14 @@ func _scenes_code() -> void:
 			cls, place, cls, (", Godot.KeptAngles angles" if turned else "") + (", int given = 0" if _given_nodes.has(cls) else ""), "\n".join(spawns), cls], "", 0)
 	if not _paths_asked.is_empty():
 		_emit(_named_scenes(), "", 0)
+	for i in scenes.size():
+		var root: String = _scene_info[i].get("class", "")
+		if finds_scenes() and _classes.has(root) and not scenes[i].get("unfit", false):
+			scenes[i]["of"] = _classes[root].chain   # (Simulated.scenes on this machine)
+	for cls: String in _listed_scenes:
+		var its := range(scenes.size()).filter(func(i: int) -> bool: return cls in scenes[i].get("of", []))
+		its.sort_custom(func(a: int, b: int) -> bool: return scenes[a].path < scenes[b].path)
+		_emit("    List<int> Every%s()\n    {\n        return [%s];\n    }" % [cls, ", ".join(its)], "", 0)
 	_emit("}", "", 0)
 
 

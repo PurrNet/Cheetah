@@ -37,6 +37,13 @@ func _initialize() -> void:
 		["sword", "deep/bow", "great_sword"], ["if (path == \"res://tests/found_case/sword.tscn\") return 0;"], [], [], ["deep/bow", "great_sword"])
 	_case("kept in a variable, and none there", "\tvar scene: PackedScene = load(\"res://tests/found_case/%s.tscn\" % id)\n\tif scene == null:\n\t\treturn\n\tvar made := scene.instantiate() as FoundCaseItem\n\tmade.damage = 2\n\tadd_child(made)\n",
 		["deep/bow", "great_sword", "sword"], ["GodotScenes.Named("])
+	_case("every scene of a class, by their paths", "\tfor scene in Simulated.scenes(FoundCaseItem):\n\t\tadd_child(scene.instantiate() as FoundCaseItem)\n",
+		["deep/bow", "great_sword", "sword"], ["return [0, 1, 2];"])
+	_case("...in that order whichever code names first", "\tif id == \"\":\n\t\tadd_child(preload(\"res://tests/found_case/sword.tscn\").instantiate() as FoundCaseItem)\n\tvar one := Simulated.scenes(FoundCaseItem).pick_random()\n\tadd_child(one.instantiate() as FoundCaseItem)\n",
+		["sword", "deep/bow", "great_sword"], ["return [1, 2, 0];"], [], [], ["deep/bow", "great_sword"])
+	_case("...of one that others extend, alone", "\tvar one := Simulated.scenes(FoundCaseBow)[0]\n\tadd_child(one.instantiate() as FoundCaseBow)\n",
+		["deep/bow"], ["return [0];"])
+	_case("the scenes of what is no class", "\tvar one := Simulated.scenes(id)\n\tprint(one.size())\n", [], [], ["PGD0068 "])
 	_case("a path that is no text", "\tadd_child(load(3).instantiate() as FoundCaseItem)\n", [], [], ["PGD0070 "])
 	_case("a preload, whose path Godot reads as it compiles", "\tadd_child(preload(id).instantiate() as FoundCaseItem)\n", [], [], ["PGD0070 "])
 	_case("a scene to change to is one by its path", "\tget_tree().change_scene_to_packed(load(id))\n", [], [], ["PGD0112 "])
@@ -46,6 +53,8 @@ func _initialize() -> void:
 	_case("one the match can't have is a warning, and left out", MAKES, ["deep/bow", "great_sword", "sword"], [], ["PGD0129 "], ["wrong.tscn"])
 	DirAccess.remove_absolute(DIR + "wrong.tscn")
 	_write(DIR + "wrong.tscn", "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"%sitem.gd\" id=\"1\"]\n[sub_resource type=\"WorldBoundaryShape3D\" id=\"2\"]\n\n[node name=\"Wrong\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Body\" type=\"RigidBody3D\" parent=\".\"]\n\n[node name=\"Shape\" type=\"CollisionShape3D\" parent=\"Body\"]\nshape = SubResource(\"2\")\n" % DIR)
+	_case("...and out of the list", "\tfor scene in Simulated.scenes(FoundCaseItem):\n\t\tadd_child(scene.instantiate() as FoundCaseItem)\n",
+		["deep/bow", "great_sword", "sword", "wrong"], ["return [0, 1, 2];"], ["PGD0087 "])
 	_case("...as is one whose shapes the match hasn't", MAKES, ["deep/bow", "great_sword", "sword", "wrong"], ["damage = 9"], ["PGD0087 "], ["(path == \"res://tests/found_case/wrong.tscn\")"])
 
 	var scenes := ["res://a/sword.tscn", "res://b/bow.tscn"]

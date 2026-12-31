@@ -8,6 +8,9 @@ var made: Array[FoundItem]
 var hurt := 0
 var none := false
 var more := false
+var listed := 0
+var bows := 0
+var last := ""
 
 
 #@simulate
@@ -19,6 +22,12 @@ func _step(_delta: float) -> void:
 	if ticks == 10:
 		var gone: PackedScene = load("res://tests/found/items/%s.tscn" % "nothing")
 		none = gone == null
+		listed = Simulated.scenes(FoundItem).size()
+		for scene in Simulated.scenes(FoundBow):
+			bows += 1
+		var every := Simulated.scenes(FoundItem)
+		var picked := every[every.size() - 1]
+		last = "sword" if picked == load("res://tests/found/items/%s.tscn" % "sword") else "another"
 	if not more and ticks % 30 == 0:   # an item that only a build made as the match plays has (play_found.gd)
 		var added: PackedScene = load("res://tests/found/items/%s.tscn" % "added")
 		if added != null:
