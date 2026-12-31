@@ -297,7 +297,7 @@ export function csharp(options, { engine, print, nodes }) {
         for (const name of readdirSync(game)) if (name !== ".purr") rmSync(join(game, name), { recursive: true, force: true });
         const makers = list.filter(makes).map(c => c.name);
         if (makers.length) writeFileSync(join(game, "objects.tprefab"), nodes.prefabs(makers));
-        return start(dotnet, [lowerer, src, ...(engine === "godot" ? ["--host", "godot"] : []), "-o", join(game, "game.purr"), "--line-map", join(game, "game.purr.map")], { env: { DOTNET_GCHeapHardLimit: MOST_MEMORY.toString(16) } });
+        return start(dotnet, [lowerer, src, ...(engine === "godot" ? ["--host", "godot"] : []), ...(options.shared ? ["--say-copies"] : []), "-o", join(game, "game.purr"), "--line-map", join(game, "game.purr.map")], { env: { DOTNET_GCHeapHardLimit: MOST_MEMORY.toString(16) } });
     }
 
     // Those purr-cs itself stops at: each half, down to one

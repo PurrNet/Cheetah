@@ -212,7 +212,7 @@ public class It
     }
 }
 
-### ElemResizeLeftBehind: wrong, refs.c in_function
+### ElemResizeLeftBehind: wrong in both, refs.c in_function
 public class It
 {
     public int[] row = { 1, 2, 3 };

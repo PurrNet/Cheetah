@@ -7,7 +7,7 @@ import { effects } from "./effects.mjs";
 import { FIELDS, generate, smaller, writer } from "./generate.mjs";
 import { limited } from "./limited.mjs";
 import { purrcSaid } from "./purrc_said.mjs";
-import { judge, readCases } from "./run.mjs";
+import { inShared, judge, readCases } from "./run.mjs";
 import { sometimes } from "./sometimes.mjs";
 
 const binary = { "*": 12, "/": 12, "%": 12, "+": 11, "-": 11, "<<": 10, ">>": 10, "<": 9, ">": 9, "<=": 9, ">=": 9,
@@ -109,6 +109,16 @@ test("what is judged", () => {
     assert.equal(judge(wrong, ["1"], { leak: "bad" }), null);
     assert.match(judge(wrong, ["1"], ["1"]), /right now/);
     assert.match(judge(wrong, ["1"], { refused: [{ code: "PCS1", message: "m" }] }), /refused now/);
+    // Where two names are one object, a case marked wrong is right, and one marked refused is right or refused
+    const [both] = readCases("### E: wrong in both, refs.c\nx\n", "f.txt"), no = { refused: [{ code: "PCS1", message: "m" }] };
+    assert.equal(judge(inShared(wrong), ["1"], ["1"]), null);
+    assert.match(judge(inShared(wrong), ["1"], ["2"]), /another answer/);
+    assert.equal(judge(inShared(both), ["1"], ["2"]), null);
+    assert.match(judge(inShared(both), ["1"], ["1"]), /right now/);
+    assert.equal(judge(inShared(refused), ["1"], ["1"]), null);
+    assert.equal(judge(inShared(refused), ["1"], no), null);
+    assert.match(judge(inShared(refused), ["1"], ["2"]), /another answer/);
+    assert.match(judge(inShared(plain), ["1"], no), /it is refused/);
     assert.throws(() => readCases("### A: maybe\nx", "f.txt"), /f\.txt/);
 });
 
