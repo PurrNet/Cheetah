@@ -2,11 +2,139 @@
 // events to other shards' entities and deliveries that wait, and what a shard
 // takes from the others. Included by codegen.c after shard_codegen.inc.
 
+// What was sent to the match and told every shard (PURR_SHARD_TOLD), as each keeps it: a record's size, the shard that
+// told it and that message's number (its own, on the shard it was sent on), its marks (1: the coming tick is to take it,
+// 2: ...and is the last to need it) and what the message says. An entity on its way may leave before its shard is told
+// and come after this one was: it comes with the messages its shard had taken by then (purr_shard_take_heard), and hears
+// what it missed here. A record is kept until nothing can be on its way that long (PURR_SHARD_SETTLED).
+static void gen_shard_told_log(sb *o)
+{
+    sb_put(o, "#define PURR_SHARD_TOLD_AT 13u // A record's bytes before what its message says\n\n"
+              "PURR_HELPER void purr_shard_keep_told(purr_world *w, const uint32_t from, const uint32_t number, const bool coming,\n"
+              "                                      const uint8_t *data, const uint32_t size)\n{\n"
+              "    purr_writer r = {.grows = true};\n"
+              "    purr_write_u32(&r, size + PURR_SHARD_TOLD_AT);\n    purr_write_u32(&r, from);\n    purr_write_u32(&r, number);\n"
+              "    purr_write_u8(&r, coming ? 1u : 0u);\n    purr_write_bytes(&r, data, size);\n"
+              "    if (r.overflow) purr_out_of_memory();\n"
+              "    purr_shard_bytes_append(&w->purr_shard_state.told, r.data, r.size, PURR_IN_MATCH);\n    free(r.data);\n}\n\n"
+              // Its bytes to free(), as what it takes from them changes the world
+              "PURR_HELPER uint8_t *purr_shard_told_copy(const purr_world *w, uint32_t *size)\n{\n"
+              "    bool copied;\n    const uint8_t *flat = purr_shard_bytes_flat(w->purr_shard_state.told, size, &copied);\n"
+              "    uint8_t *all = malloc(*size ? *size : 1u);\n    if (!all) purr_out_of_memory();\n"
+              "    if (*size) memcpy(all, flat, *size);\n"
+              "    purr_shard_bytes_done(w->purr_shard_state.told, flat, copied);\n    return all;\n}\n\n"
+              // What `from` told through `through` goes, or once the coming tick took it where that still needs it: whether there was any
+              "PURR_HELPER bool purr_shard_told_settled(purr_world *w, const uint32_t from, const uint32_t through)\n{\n"
+              "    if (!purr_list_count(w->purr_shard_state.told)) return false;\n"
+              "    uint32_t size;\n    uint8_t *all = purr_shard_told_copy(w, &size);\n"
+              "    uint32_t kept = 0;\n    bool any = false;\n"
+              "    for (uint32_t at = 0; at + PURR_SHARD_TOLD_AT <= size;) {\n"
+              "        purr_reader r = {all + at, size - at, 0, false};\n"
+              "        const uint32_t record = purr_read_u32(&r), teller = purr_read_u32(&r), number = purr_read_u32(&r);\n"
+              "        if (record < PURR_SHARD_TOLD_AT || record > size - at) break;\n"
+              "        const bool settled = teller == from && number <= through, needed = purr_read_u8(&r) || purr_list_count(w->purr_shard_state.late);\n"
+              "        any |= settled;\n"
+              "        if (!settled || needed) {\n"
+              "            if (settled) all[at + PURR_SHARD_TOLD_AT - 1u] |= 2u;\n"
+              "            memmove(all + kept, all + at, record);\n            kept += record;\n        }\n"
+              "        at += record;\n    }\n"
+              "    if (any) purr_shard_bytes_set(&w->purr_shard_state.told, all, kept, PURR_IN_MATCH);\n"
+              "    free(all);\n    return any;\n}\n\n"
+              "PURR_HELPER bool purr_shard_heard_early(const purr_world *w, const purr_entity e, const uint32_t from, const uint32_t number)\n{\n"
+              "    const purr_list early = w->purr_shard_state.early;\n    const purr_shard_ref key = purr_shard_key(e);\n"
+              "    for (int32_t i = 0; i + 3 <= purr_list_count(early); i += 3) {\n"
+              "        if (!purr_shard_ref_compare(purr_shard_ref_at(early, i), key) && purr_shard_long(early, i + 1) == (int64_t)from\n"
+              "            && purr_shard_long(early, i + 2) >= (int64_t)number) return true;\n    }\n"
+              "    return false;\n}\n\n");
+}
+
+// What an entity that moves had heard of what the match was told: the messages its shard has taken of each other and the
+// last of them that told something still kept, those it told itself being the ones before the message it goes in. Then
+// what it heard early or missed, where it comes. A shard that restarted is given again what came to it since, and what
+// told it something may come after an entity that heard that already: so early says through which, until it came.
+static void gen_shard_told_moves(gen *g)
+{
+    sb *o = &g->c;
+    sb_put(o, "PURR_HELPER uint32_t purr_shard_last_told(const uint8_t *all, const uint32_t size, const uint32_t from)\n{\n"
+              "    uint32_t last = 0;\n"
+              "    for (uint32_t at = 0; at + PURR_SHARD_TOLD_AT <= size;) {\n"
+              "        purr_reader r = {all + at, size - at, 0, false};\n"
+              "        const uint32_t record = purr_read_u32(&r), teller = purr_read_u32(&r), number = purr_read_u32(&r);\n"
+              "        if (record < PURR_SHARD_TOLD_AT || record > size - at) break;\n"
+              "        if (teller == from && number > last) last = number;\n        at += record;\n    }\n"
+              "    return last;\n}\n\n"
+              "PURR_HELPER void purr_shard_put_heard(purr_writer *out, const purr_world *w, const purr_entity root)\n{\n"
+              "    const purr_list heard = w->purr_shard_state.heard, early = w->purr_shard_state.early;\n"
+              "    const purr_shard_ref key = purr_shard_key(root);\n"
+              "    const int32_t n = purr_list_count(heard) / 2;\n    uint32_t before = 0;\n"
+              "    for (int32_t i = 0; i + 3 <= purr_list_count(early); i += 3) before += !purr_shard_ref_compare(purr_shard_ref_at(early, i), key);\n"
+              "    uint32_t size;\n    uint8_t *all = purr_shard_told_copy(w, &size);\n"
+              "    purr_write_varint(out, (uint32_t)n + before);\n"
+              "    for (int32_t i = 0; i < n; i++) {\n"
+              "        const uint32_t from = (uint32_t)purr_shard_long(heard, i * 2);\n"
+              "        purr_write_varint(out, from);\n        purr_write_varint(out, (uint32_t)purr_shard_long(heard, i * 2 + 1));\n"
+              "        purr_write_varint(out, purr_shard_last_told(all, size, from));\n    }\n"
+              "    for (int32_t i = 0; i + 3 <= purr_list_count(early); i += 3) { // What hasn't come here yet\n"
+              "        if (purr_shard_ref_compare(purr_shard_ref_at(early, i), key)) continue;\n"
+              "        purr_write_varint(out, (uint32_t)purr_shard_long(early, i + 1));\n        purr_write_varint(out, 0u);\n"
+              "        purr_write_varint(out, (uint32_t)purr_shard_long(early, i + 2));\n    }\n"
+              "    free(all);\n}\n\n"
+              // Through which of a shard's messages it had heard
+              "PURR_HELPER uint32_t purr_shard_heard_through(purr_reader in, const uint32_t n, const uint32_t from)\n{\n"
+              "    uint32_t through = 0;\n"
+              "    for (uint32_t i = 0; i < n; i++) {\n"
+              "        const uint32_t shard = purr_read_varint(&in), taken = purr_read_varint(&in), last = purr_read_varint(&in);\n"
+              "        if (shard != from) continue;\n"
+              "        if (taken > through) through = taken;\n        if (last > through) through = last;\n    }\n"
+              "    return through;\n}\n\n"
+              "PURR_HELPER void purr_shard_note_told(purr_world *w, const purr_entity e, const uint32_t from, const uint32_t number, const bool early)\n{\n"
+              "    purr_list *l = early ? &w->purr_shard_state.early : &w->purr_shard_state.late;\n"
+              "    purr_shard_push_ref(l, purr_shard_key(e));\n    purr_shard_push(l, (int64_t)from);\n    purr_shard_push(l, (int64_t)number);\n}\n\n"
+              "PURR_HELPER void purr_shard_note_tree(purr_world *w, const purr_entity root, const uint32_t from, const uint32_t number, const bool early)\n{\n");
+    if (g->prog->hierarchy[0]) {
+        sb_put(o, "    purr_entity e = root;\n    uint64_t left = (uint64_t)purr_entity_slots_used(&w->entities) + 1u;\n"
+                  "    while (!purr_entity_is_null(e) && left--) {\n"
+                  "        purr_shard_note_told(w, e, from, number, early);\n"
+                  "        purr_hierarchy_node node = purr_hierarchy_get(w, e);\n"
+                  "        if (!purr_entity_is_null(node.first)) { e = node.first; continue; }\n"
+                  "        while (!purr_entity_equal(e, root) && purr_entity_is_null(node.next)) {\n"
+                  "            e = node.parent;\n            node = purr_hierarchy_get(w, e);\n        }\n"
+                  "        e = purr_entity_equal(e, root) ? (purr_entity){0} : node.next;\n    }\n}\n\n");
+    } else {
+        sb_put(o, "    purr_shard_note_told(w, root, from, number, early);\n}\n\n");
+    }
+    sb_put(o, "PURR_HELPER int64_t purr_shard_taken(const purr_world *w, const uint32_t from)\n{\n"
+              "    const int32_t at = purr_shard_find_long(w->purr_shard_state.heard, (int64_t)from, 2);\n"
+              "    return at >= 0 ? purr_shard_long(w->purr_shard_state.heard, at + 1) : 0;\n}\n\n"
+              "PURR_HELPER bool purr_shard_take_heard(purr_world *w, purr_reader *in, const uint32_t from, const uint32_t message, const purr_entity root)\n{\n"
+              "    const uint32_t n = purr_read_varint(in);\n    if (in->failed || n > (in->size - in->at) / 3u) return false;\n"
+              "    const purr_reader heard = *in;\n"
+              "    for (uint32_t i = 0; i < n * 3u; i++) (void)purr_read_varint(in);\n    if (in->failed) return false;\n"
+              "    purr_reader each = heard;\n"
+              "    for (uint32_t i = 0; i < n; i++) {\n"
+              "        const uint32_t shard = purr_read_varint(&each);\n        (void)purr_read_varint(&each);\n        const uint32_t told = purr_read_varint(&each);\n"
+              "        if ((int32_t)shard != purr_shard_self(w) && (int64_t)told > purr_shard_taken(w, shard)) purr_shard_note_tree(w, root, shard, told, true);\n    }\n"
+              "    if (!purr_list_count(w->purr_shard_state.told)) return true;\n"
+              "    uint32_t size;\n    uint8_t *all = purr_shard_told_copy(w, &size);\n"
+              "    for (uint32_t at = 0; at + PURR_SHARD_TOLD_AT <= size;) {\n"
+              "        purr_reader r = {all + at, size - at, 0, false};\n"
+              "        const uint32_t record = purr_read_u32(&r), teller = purr_read_u32(&r), number = purr_read_u32(&r);\n"
+              "        const bool coming = (purr_read_u8(&r) & 1u) != 0;\n"
+              "        if (record < PURR_SHARD_TOLD_AT || record > size - at) break;\n"
+              "        at += record;\n"
+              "        const uint32_t through = teller == from ? message - (message != 0u) : purr_shard_heard_through(heard, n, teller);\n"
+              // Otherwise it hears it with the others here, or heard it as they did
+              "        if ((through >= number) == coming) purr_shard_note_tree(w, root, teller, number, coming);\n"
+              "    }\n    free(all);\n    return true;\n}\n\n");
+}
+
 // The outbox, and messages into it: a record of where each goes (route,
 // target, entity), its number and size, then the message.
 static void gen_shard_outbox(gen *g)
 {
     sb *o = &g->c;
+    const bool tells = shard_tells_any(g->prog);
+    if (tells) gen_shard_told_log(o);
     sb_put(o, "PURR_HELPER purr_writer purr_shard_begin(purr_world *w, const uint8_t kind, const bool numbered)\n{\n"
               "    purr_writer out = {.grows = true};\n"
               "    purr_shard_header(&out, (purr_shard_kind)kind, (uint32_t)purr_shard_self(w),\n"
@@ -42,7 +170,15 @@ static void gen_shard_outbox(gen *g)
               "    if (keep.overflow) purr_out_of_memory();\n"
               "    purr_shard_bytes_set(&s->outbox, keep.data, keep.size, PURR_IN_MATCH);\n"
               "    free(keep.data);\n"
-              "    if ((int32_t)through > s->acked) s->acked = (int32_t)through;\n}\n\n"
+              "    if ((int32_t)through > s->acked) s->acked = (int32_t)through;\n");
+    // Every shard has what this one told them, and what they had sent before they did is ahead of this: nobody needs it kept
+    if (tells) {
+        sb_put(o, "    if (purr_shard_told_settled(w, (uint32_t)purr_shard_self(w), through)) {\n"
+                  "        purr_writer m = purr_shard_begin(w, PURR_SHARD_SETTLED, true);\n"
+                  "        purr_write_u32(&m, through);\n"
+                  "        purr_shard_post(w, PURR_SHARD_TO_ALL, 0u, (purr_entity){0}, &m);\n    }\n");
+    }
+    sb_put(o, "}\n\n"
               "PURR_SHARD_FN uint8_t *purr_shard_outbox(const void *world, uint32_t *size)\n{\n"
               "    const purr_world *w = world;\n    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, NULL);\n"
               "    bool copied;\n    uint32_t n;\n"
@@ -263,11 +399,14 @@ static void gen_shard_moves(gen *g)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
-    sb_put(o, "PURR_HELPER void purr_shard_send_tree(purr_world *w, const purr_entity root, const int32_t to, const uint8_t flags)\n{\n"
+    const char *heard = shard_tells_any(prog) ? "    purr_shard_put_heard(&m, w, root); // ...and what it heard of what the match was told\n" : "";
+    if (heard[0]) gen_shard_told_moves(g);
+    sb_printf(o, "PURR_HELPER void purr_shard_send_tree(purr_world *w, const purr_entity root, const int32_t to, const uint8_t flags)\n{\n"
               "    purr_writer m = purr_shard_begin(w, PURR_SHARD_ARRIVE, true);\n"
               "    purr_write_u8(&m, flags);\n    purr_write_u32(&m, (uint32_t)purr_shard_self(w));\n"
               "    purr_shard_put_tree(&m, w, root);\n"
               "    purr_shard_send_tasks(&m, w, root); // Its tasks go on where it goes\n"
+              "%s"
               "    purr_shard_post(w, PURR_SHARD_TO_SHARD, (uint32_t)to, root, &m);\n"
               "    w->purr_shard_state.moves++; // It left\n"
               "    if (w->purr_shard_state.role == PURR_SHARD_ROOT_ROLE && !purr_shard_regional(w)) purr_shard_remove_tree(w, root, true);\n"
@@ -288,10 +427,11 @@ static void gen_shard_moves(gen *g)
               "    purr_write_u8(&m, 0u);\n    purr_write_u32(&m, (uint32_t)purr_shard_self(w));\n"
               "    purr_shard_put_tree(&m, w, root);\n"
               "    purr_shard_send_tasks(&m, w, root);\n"
+              "%s"
               "    purr_shard_post(w, PURR_SHARD_TO_OWNER, 0u, anchor, &m);\n"
               "    w->purr_shard_state.moves++;\n"
               "    purr_shard_remove_tree(w, root, true);\n}\n\n"
-              "\n");
+              "\n", heard, heard);
     // Entities kept together: each [Together] field joins the entity that has
     // it and the one it names, and an entity with no position joins the first
     // entity it names. Each group goes where its lead is: the member with a
@@ -495,6 +635,8 @@ static void gen_shard_moves(gen *g)
               "    }\n    free(going);\n    free(with);\n    free(to);\n}\n\n");
 }
 
+static void gen_shard_tells(gen *g);
+
 // An event to another shard's entity goes there; a delivery that waits is
 // kept with its event and what it touched, and runs when this shard owns all of it
 static void gen_shard_events(gen *g)
@@ -512,11 +654,15 @@ static void gen_shard_events(gen *g)
                          "    purr_writer m = purr_shard_begin(w, PURR_SHARD_EVENT, true);\n"
                          "    purr_write_u64(&m, target.birth);\n    purr_write_u64(&m, target.lineage);\n"
                          "    purr_write_u32(&m, %du);\n    purr_write_u32(&m, sender ? sender->id : 0u);\n"
+                         "    purr_write_u64(&m, purr_event_cause);\n"
                          "    purr_client_put%d(&m, value, 0);\n"
                          "    purr_shard_post(w, PURR_SHARD_TO_OWNER, 0u, target, &m);\n}\n\n",
                       name, name, d->index, client_codec_id(codec, (type){TY_EVENT, (decl *)d}));
         }
         if (!shard_parks(prog, d)) continue;
+        // An [Each] handler's, for one entity: that waits to be here too, as it may be lent meanwhile
+        const bool each = shard_has_each(prog, d);
+        const char *itself = each ? "itself" : "0u";
         sb_printf(o, "PURR_SHARD_FN void purr_shard_park_%s(purr_world *w, const purr_entity target, const %s *value, const purr_player_id *sender)\n{\n"
                      "    (void)value;\n"
                      "    purr_writer r = {.grows = true};\n    purr_write_u32(&r, 0u); // Its size, once written\n"
@@ -526,11 +672,13 @@ static void gen_shard_events(gen *g)
                      "    const uint32_t needs = purr_shard_touched(w->purr_shard_now, purr_shard_code, target, purr_shard_occurrence, NULL, 0u);\n"
                      "    purr_shard_ref *touched = needs ? malloc(needs * sizeof *touched) : NULL;\n"
                      "    if (needs && !touched) purr_out_of_memory();\n"
-                     "    purr_shard_touched(w->purr_shard_now, purr_shard_code, target, purr_shard_occurrence, touched, needs);\n"
-                     "    purr_write_u32(&r, needs);\n"
+                     "    purr_shard_touched(w->purr_shard_now, purr_shard_code, target, purr_shard_occurrence, touched, needs);\n", name, name);
+        if (each) sb_printf(o, "    const uint32_t itself = purr_shard_code != %du;\n", shard_code_event(prog, d));
+        sb_printf(o, "    purr_write_u32(&r, needs + %s);\n"
                      "    for (uint32_t k = 0; k < needs; k++) {\n"
-                     "        purr_shard_write_ref(&r, touched[k]);\n    }\n"
-                     "    free(touched);\n", name, name);
+                     "        purr_shard_write_ref(&r, touched[k]);\n    }\n", itself);
+        if (each) sb_put(o, "    if (itself) purr_shard_write_ref(&r, purr_shard_key(target));\n");
+        sb_put(o, "    free(touched);\n    purr_write_u64(&r, purr_event_cause);\n");
         if (queued) sb_printf(o, "    purr_client_put%d(&r, value, 0);\n", client_codec_id(codec, (type){TY_EVENT, (decl *)d}));
         sb_put(o, "    if (r.overflow) purr_out_of_memory();\n    purr_shard_patch(&r, 0u, r.size);\n"
                   "    purr_shard_bytes_append(&w->purr_shard_state.waits, r.data, r.size, PURR_IN_MATCH);\n    free(r.data);\n}\n\n");
@@ -577,7 +725,7 @@ static void gen_shard_events(gen *g)
                  "    purr_write_u32(&r, needs + 1u);\n"
                  "    for (uint32_t k = 0; k <= needs; k++) {\n"
                  "        purr_shard_write_ref(&r, touched[k]);\n    }\n"
-                 "    free(touched);\n"
+                 "    free(touched);\n    purr_write_u64(&r, purr_event_cause);\n"
                  "    if (r.overflow) purr_out_of_memory();\n    purr_shard_patch(&r, 0u, r.size);\n"
                  "    purr_shard_bytes_append(&w->purr_shard_state.waits, r.data, r.size, PURR_IN_MATCH);\n    free(r.data);\n"
                  "    purr_shard_dying_tree(w, e, true);\n"
@@ -615,6 +763,7 @@ static void gen_shard_events(gen *g)
               "    if (keep.overflow) purr_out_of_memory();\n"
               "    if (count) purr_shard_bytes_set(&s->waits, keep.data, keep.size, PURR_IN_MATCH);\n"
               "    free(keep.data);\n"
+              "    const uint64_t cause = purr_event_cause;\n"
               "    for (uint32_t i = 0; i < count; i++) {\n"
               "        purr_reader r = {all + ready[i], size - ready[i], 0, false};\n"
               "        r.size = purr_read_u32(&r);\n"
@@ -624,7 +773,9 @@ static void gen_shard_events(gen *g)
               "        const purr_player_id sender = {purr_read_u32(&r)};\n        (void)sender;\n"
               "        const uint32_t needs = purr_read_u32(&r);\n"
               "        for (uint32_t k = 0; k < needs; k++) (void)purr_shard_read_ref(&r);\n"
+              "        purr_event_cause = purr_read_u64(&r);\n"
               "        if (r.failed) continue;\n"
+              "        purr_shard_resuming = true;\n"
               "        purr_shard_since = since;\n        purr_shard_delay_now = purr_sub_i(w->Time.tick, since);\n"
               "        uint64_t budget = SIZE_MAX;\n        (void)budget;\n"
               "        switch (code) {\n");
@@ -642,6 +793,15 @@ static void gen_shard_events(gen *g)
             sb_printf(o, "            purr_dispatch_%s(w, target, &(%s){0});\n", name, name);
         }
         sb_put(o, "            break;\n        }\n");
+        for (int k = 0; k < d->handlers.count; k++) { // ...and an [Each] handler's, for the entity it waited for
+            const decl *h = d->handlers.items[k];
+            if (!shard_each(prog, h)) continue;
+            sb_printf(o, "        case %du: {\n            %s value;\n            memset(&value, 0, sizeof value);\n"
+                         "            if (purr_client_get%d(&r, &value, PURR_IN_MATCH, 0, &budget)) purr_shard_each_%s(w, target, &value, 0u, 0u);\n",
+                      shard_code_each(prog, h), name, client_codec_id(codec, (type){TY_EVENT, (decl *)d}), decl_cname(h));
+            if (decl_has_text(d)) sb_printf(o, "            purr_release_%s(&value, PURR_IN_MATCH);\n", name);
+            sb_put(o, "            break;\n        }\n");
+        }
     }
     // A destroy that waited: its entity isn't dying any more, and goes as any destroyed does
     sb_printf(o, "        case %du:\n"
@@ -650,6 +810,85 @@ static void gen_shard_events(gen *g)
                  "            break;\n",
               shard_code_event(prog, prog->destroyed));
     sb_put(o, "        default: break;\n        }\n"
-              "        purr_shard_since = 0;\n        purr_shard_delay_now = 0;\n    }\n"
+              "        purr_shard_resuming = false;\n        purr_shard_since = 0;\n        purr_shard_delay_now = 0;\n    }\n"
+              "    purr_event_cause = cause;\n"
               "    free(ready);\n    free(all);\n}\n\n");
+    gen_shard_tells(g);
+}
+
+// Telling every other shard what was sent to the match, after this one's own handlers took it, and what this shard was
+// told, as its tick's changes start: for each entity here but those that heard it before they came, and what came here
+// without having heard it
+static void gen_shard_tells(gen *g)
+{
+    const program *prog = g->prog;
+    if (!shard_tells_any(prog)) return;
+    sb *o = &g->c;
+    const client_codec *codec = &g->value_codec;
+    for (int i = 0; i < prog->events.count; i++) {
+        const decl *d = prog->events.items[i];
+        if (!shard_tells(prog, d)) continue;
+        const char *name = type_cname(d);
+        sb_printf(o, "PURR_SHARD_FN void purr_shard_tell_%s(purr_world *w, const %s *value)\n{\n"
+                     "    if (!w->purr_shard_state.shard) return;\n", name, name);
+        sb_printf(o, "    const bool heard = %s; // By every machine's local handlers\n", shard_heard_here(prog, d));
+        if (!shard_has_each(prog, d)) sb_put(o, "    if (!heard) return;\n");
+        sb_printf(o, "    purr_writer m = purr_shard_begin(w, PURR_SHARD_TOLD, true);\n"
+                     "    purr_write_u32(&m, %du);\n    purr_write_u64(&m, purr_event_cause);\n    purr_write_u32(&m, (uint32_t)w->Time.tick);\n    purr_write_u8(&m, heard ? 1u : 0u);\n"
+                     "    purr_client_put%d(&m, value, 0);\n    if (m.overflow) purr_out_of_memory();\n"
+                     "    purr_shard_keep_told(w, (uint32_t)purr_shard_self(w), (uint32_t)w->purr_shard_state.sent, false, m.data + 9u, m.size - 9u);\n"
+                     "    purr_shard_post(w, PURR_SHARD_TO_ALL, 0u, (purr_entity){0}, &m);\n}\n\n",
+                  d->index, client_codec_id(codec, (type){TY_EVENT, (decl *)d}));
+    }
+    sb_put(o, "PURR_SHARD_FN void purr_shard_hear_told(purr_world *w)\n{\n"
+              "    purr_shard_state *s = &w->purr_shard_state;\n"
+              "    if (!s->shard || !purr_list_count(s->told)) return;\n"
+              "    uint32_t size;\n    uint8_t *all = purr_shard_told_copy(w, &size);\n"
+              "    const uint64_t cause = purr_event_cause;\n    bool any = false;\n"
+              "    for (uint32_t at = 0, record; at + PURR_SHARD_TOLD_AT <= size; at += record) {\n"
+              "        purr_reader r = {all + at, size - at, 0, false};\n"
+              "        record = purr_read_u32(&r);\n"
+              "        if (record < PURR_SHARD_TOLD_AT || record > size - at) break;\n"
+              "        r.size = record;\n"
+              "        const uint32_t from = purr_read_u32(&r), number = purr_read_u32(&r);\n"
+              "        const bool coming = (purr_read_u8(&r) & 1u) != 0;\n"
+              "        if (!coming && !purr_list_count(s->late)) continue;\n"
+              "        const uint32_t event = purr_read_u32(&r);\n        purr_event_cause = purr_read_u64(&r);\n"
+              "        const uint32_t tick = purr_read_u32(&r);\n        const bool heard = purr_read_u8(&r) != 0;\n        uint64_t budget = SIZE_MAX;\n        (void)budget;\n"
+              "        if (r.failed) break;\n"
+              "        any = true;\n"
+              "        switch (event) {\n");
+    for (int i = 0; i < prog->events.count; i++) {
+        const decl *d = prog->events.items[i];
+        if (!shard_tells(prog, d)) continue;
+        const char *name = type_cname(d);
+        sb_printf(o, "        case %du: {\n            %s value;\n            memset(&value, 0, sizeof value);\n"
+                     "            if (purr_client_get%d(&r, &value, PURR_IN_MATCH, 0, &budget)) {\n"
+                     "                if (coming) purr_shard_told_%s(w, (purr_entity){0}, &value, from, number, tick, heard);\n"
+                     "                for (int32_t k = 0; !coming && k + 3 <= purr_list_count(s->late); k += 3) {\n"
+                     "                    if (purr_shard_long(s->late, k + 1) != (int64_t)from || purr_shard_long(s->late, k + 2) != (int64_t)number) continue;\n"
+                     "                    purr_shard_told_%s(w, purr_shard_unkey(purr_shard_ref_at(s->late, k)), &value, 0u, 0u, 0u, false);\n"
+                     "                }\n            }\n",
+                  d->index, name, client_codec_id(codec, (type){TY_EVENT, (decl *)d}), name, name);
+        if (decl_has_text(d)) sb_printf(o, "            purr_release_%s(&value, PURR_IN_MATCH);\n", name);
+        sb_put(o, "            break;\n        }\n");
+    }
+    sb_put(o, "        default: break;\n        }\n    }\n"
+              "    purr_event_cause = cause;\n"
+              "    uint32_t kept = 0;\n"
+              "    for (uint32_t at = 0, record; any && at + PURR_SHARD_TOLD_AT <= size; at += record) {\n"
+              "        purr_reader r = {all + at, size - at, 0, false};\n"
+              "        record = purr_read_u32(&r);\n"
+              "        if (record < PURR_SHARD_TOLD_AT || record > size - at) break;\n"
+              "        uint8_t *const state = &all[at + PURR_SHARD_TOLD_AT - 1u];\n"
+              "        if (*state & 2u) continue;\n"
+              "        *state = 0u; // Taken, from now on\n"
+              "        memmove(all + kept, all + at, record);\n        kept += record;\n    }\n"
+              "    if (any) purr_shard_bytes_set(&s->told, all, kept, PURR_IN_MATCH);\n"
+              "    free(all);\n"
+              "    for (int32_t i = purr_list_count(s->early) - 3; i >= 0; i -= 3) { // Those still to come stay known\n"
+              "        const bool here = purr_shard_owned_ref(w, purr_shard_ref_at(s->early, i));\n"
+              "        if (!here || purr_shard_long(s->early, i + 2) <= purr_shard_taken(w, (uint32_t)purr_shard_long(s->early, i + 1)))\n"
+              "            purr_shard_drop(&s->early, i, 3);\n    }\n"
+              "    purr_list_clear(&s->late, 24u);\n}\n\n");
 }

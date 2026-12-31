@@ -2195,6 +2195,7 @@ purr_add_game(purrc_e2e_shards_split SPLIT_PLUMBING SPLIT_CODE SOURCES e2e/shard
 target_include_directories(purrc_e2e_shards_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_shards_split COMMAND purrc_e2e_shards_split)
 purr_e2e_test(shards_players SOURCES e2e/shards_players.purr e2e/shards_players_walk.purr) # A player's machine following their avatar from shard to shard
+purr_e2e_test(shards_events) # What's told to the match, heard by every region's entities and every machine once
 purr_e2e_test(shards_visibility) # A visibility group the root keeps, read on every shard and changed from a region
 purr_e2e_test(prefabs SOURCES e2e/prefabs.purr e2e/prefabs.tprefab)
 purr_e2e_test(prefab_loose SOURCES e2e/prefab_loose.purr e2e/prefab_loose.tprefab) # Made with the tree, under nothing
