@@ -21,6 +21,18 @@ PURR_TEST(remainder_of_floats)
     PURR_CHECK(world.Sums.order == 1.5f && world.Sums.calls == 2);
 }
 
+PURR_TEST(remainder_of_doubles)
+{
+    purr_world_init(&world, 1.0f);
+    PURR_CHECK(world.Sums.turned == 5.25);
+    purr_world_tick(&world);
+    PURR_CHECK(world.Sums.wide == 1.25);
+    PURR_CHECK(world.Sums.far == fmod(1e300, 7.0));
+    PURR_CHECK(world.Sums.beside == -2.0);
+    PURR_CHECK(world.Sums.parts.x == 1.5 && world.Sums.parts.y == -1.5 && world.Sums.parts.z == 1.0);
+    PURR_CHECK(isnan(world.Sums.unsaid));
+}
+
 PURR_TEST(conditional_of_what_may_be_nothing)
 {
     purr_world_init(&world, 1.0f);

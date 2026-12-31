@@ -12,6 +12,34 @@ public class It
     }
 }
 
+### Remainders
+public class It
+{
+    static float Same(float a) => a;
+    static double Wide(double a) => a;
+    static int calls;
+    static float Next(float a) { calls++; return calls == 1 ? a : a * 2; }
+    void Run()
+    {
+        Say($"{Same(725.25f) % 360} {Same(-7.5f) % 2f} {Same(7.5f) % -2f} {-Same(7.5f) % 2f}");
+        Say($"{Same(1099511627776f) % (8388609f / 8388608f) * 8388608f} {Same(3e38f) % 0.75f}");
+        float endless = Same(3e38f) * 10f, none = Same(5.5f) % Same(0f), left = endless % 2f;
+        Say($"{Same(5.5f) % endless} {(1f / (Same(-4f) % 2f) < 0f ? 1 : 0)} {(float.IsNaN(none) ? 1 : 0)} {(float.IsNaN(left) ? 1 : 0)}");
+        Say($"{Wide(725.25) % 360} {Wide(-7.5) % 2} {7 % Wide(2.5)} {Same(5.5f) % Wide(1.5)} {Wide(1e300) % 7}");
+        Say($"{Same(7.5f) % 4 % 1.5f} {2 * Same(7.5f) % 4} {Same(7.5f) % (2 * 1.5f)}");
+        float angle = 725.25f;
+        angle %= 360;
+        angle %= Same(2f);
+        double wide = 100.5;
+        wide %= 7;
+        Say($"{angle} {wide}");
+        float once = Next(7.5f) % Next(1.25f);
+        Say($"{once} {calls}");
+        const float Left = 7.5f % 2f;
+        Say($"{Left}");
+    }
+}
+
 ### UnsignedMasks
 public class It
 {
