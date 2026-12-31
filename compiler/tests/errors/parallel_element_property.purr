@@ -1,0 +1,8 @@
+// expect: a parallel loop's steps run at once, so each can only change its own place and the variables it declares
+struct Row { int n; int twice { get { return n * 2; } set { n = value / 2; } } }
+singleton Field { List<Row> rows; }
+system Step(mut Field field)
+{
+    parallel (var i in field.rows) { field.rows[i].twice = 6; }
+}
+scene Main { }

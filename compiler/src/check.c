@@ -3224,6 +3224,13 @@ static bool slots_reach(const checker *c, const expr *e)
     return true;
 }
 
+static bool refuse_cell(const expr *target)
+{
+    diag_error(target->at, "a grid's cell is a copy, so it can't be changed in place");
+    diag_note("copy it, change it, and put it back: 'mut var c = cells[p]; c.x = 5; cells[p] = c;'");
+    return false;
+}
+
 // A container that's an element of another, or in one, changed where it is:
 // `rows[i].Add(x)`, `rows[i][j] = v`, `squads[i].men[j] = v`,
 // `buckets[key].Add(e)` (which adds the key, as `buckets[key] = ...` does).
@@ -3232,6 +3239,8 @@ static bool slots_reach(const checker *c, const expr *e)
 static bool element_in_place(const checker *c, const expr *receiver)
 {
     if (slots_reach(c, receiver)) return true;
+    for (const expr *e = receiver; through_element(e); e = e->object)
+        if (e->kind == E_INDEX && e->object->type.kind == TY_GRID) return refuse_cell(receiver);
     diag_error(receiver->at, "an indexed element is a copy, so what it holds can't be changed in place");
     diag_note("copy it, change it, and put it back: 'mut var e = items[i]; e.parts.Add(x); items[i] = e;'");
     return false;
@@ -3242,10 +3251,12 @@ static const attribute *attribute_named(const decl *d, const char *name);
 // A `mut` method of an `[InPlace]` struct called on a list's element or a map's value, which it changes where it is:
 // `pools[key].Dequeue()`, `rooms[i].queue.Enqueue(x)`, as a container's own methods do (element_in_place). Generated
 // code hands the method the element's slot (gen_routine_call). A method that's handed a world, something else to change
-// or an Action could move the element while it runs, so the element is a copy to it as to any other struct's.
+// or an Action could move the element while it runs, so the element is a copy to it as to any other struct's. A parallel
+// loop's own element is one too: a step writes it whole, beside the list it reads.
 static bool method_in_place(const checker *c, const expr *receiver, const decl *m)
 {
     if (!m->owner || !attribute_named(m->owner, "InPlace") || m->is_extern || m->is_async) return false;
+    if (c->parallel && c->parallel->value && receiver->kind == E_INDEX && same_place(receiver->object, c->parallel->value)) return false;
     for (int i = 0; i < m->params.count; i++) {
         const param *p = &m->params.items[i];
         if (p->mode == PARAM_MUT || p->type.kind == TY_WORLD || p->type.kind == TY_ACTION || p->type.kind == TY_QUERY) return false;
@@ -3300,11 +3311,7 @@ static bool element_path_in_place(const checker *c, const expr *target)
             why = "it's in a list or a map inside the element";
         }
     }
-    if (cell) {
-        diag_error(target->at, "a grid's cell is a copy, so it can't be changed in place");
-        diag_note("copy it, change it, and put it back: 'mut var c = cells[p]; c.x = 5; cells[p] = c;'");
-        return false;
-    }
+    if (cell) return refuse_cell(target);
     if (!why) return true;
     diag_error(target->at, "an indexed element is a copy, so it can't be changed in place: %s", why);
     diag_note("copy it, change it, and put it back: 'mut var e = items[i]; e.x = 5; items[i] = e;'");
@@ -17303,8 +17310,12 @@ static void check_assign(checker *c, const stmt *s)
         set->at = s->target->at;
         set->end = s->target->end;
         set->object = s->target->object;
-        for (const expr *part = set->object; part && (part->kind == E_MEMBER || part->kind == E_INDEX); part = part->object)
-            if (part->kind == E_INDEX && part->object->type.kind == TY_ARRAY) c->prog->property_slots = true;
+        // rows[i].half = v: the setter is handed the element's slot, or none past the end, which it does nothing for
+        if (through_element(set->object)) {
+            if (!element_in_place(c, set->object)) return;
+            if (c->parallel && !check_step_write(c, s->target, NULL)) return; // As a field of it: a step writes its element whole
+            c->prog->property_slots = true;
+        }
         set->property = prop;
         set->name = prop->name;
         decl *method = prop->set;

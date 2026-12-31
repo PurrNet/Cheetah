@@ -1,0 +1,169 @@
+// A property of a list's, a map's or an array's element, set where it is, through any number of indexes: the same as
+// the element taken out, set and put back, which the second system does. Past the end of a list nothing happens, and a
+// map's key is added. element_properties_test.c
+scene Main { }
+
+struct Gauge
+{
+    int stored;
+    int doubled { get { return stored * 2; } set { stored = value / 2; } }
+}
+
+struct Label
+{
+    string name;
+    int times;
+    string title { get { return name + "."; } set { name = value; times += 1; } }
+}
+
+struct Shelf
+{
+    int before;
+    Gauge top;
+    List<Gauge> gauges;
+    List<Gauge> all { get { return gauges; } set { gauges = value; } }
+    int second { set { gauges[1].doubled = value; } } // An element of its own list
+}
+
+struct Rack
+{
+    int turn;
+    List<Gauge> gauges;
+    Map<int, Label> labels;
+    List<Shelf> shelves;
+    List<Map<string, Gauge>> maps;
+    List<Gauge[2]> pairs;
+    Gauge[2] two;
+}
+
+singleton Kept { Rack r; }
+singleton Taken { Rack r; }
+singleton Said { int ticks; int wrong; int past; int own; }
+
+Rack Fresh()
+{
+    mut Rack r = default;
+    r.gauges = [Gauge { stored = 1 }, Gauge { stored = 2 }, Gauge { stored = 3 }];
+    r.shelves = [Shelf { before = 4 }, Shelf { before = 5, gauges = [Gauge { stored = 6 }, Gauge { stored = 7 }] }];
+    r.maps = [default, default];
+    r.pairs = [default, default];
+    return r;
+}
+
+int Next(mut int turn)
+{
+    turn += 1;
+    return turn;
+}
+
+// Moves the list as it grows
+int Grown(mut List<Gauge> gauges, int by)
+{
+    for (var i = 0; i < 20; i++) gauges.Add(Gauge { stored = by + i });
+    return gauges.count;
+}
+
+system InPlace(mut Kept kept, mut Said said)
+{
+    said.ticks += 1;
+    var t = said.ticks;
+    if (t == 1) kept.r = Fresh();
+    kept.r.gauges[t % 3].doubled = t * 4;
+    kept.r.gauges[1].doubled += kept.r.gauges[0].doubled;
+    kept.r.gauges[2].doubled++;
+    // The index, then the value: what they change is over before the element is found
+    kept.r.gauges[Next(kept.r.turn) % 3].doubled = Next(kept.r.turn) * 2;
+    kept.r.gauges[Next(kept.r.turn) % 3].doubled += Next(kept.r.turn) * 2;
+    kept.r.gauges[1].doubled = Grown(kept.r.gauges, t);
+    for (var i = 3; i < kept.r.gauges.count; i++) kept.r.gauges[i].doubled += i + kept.r.gauges[0].stored;
+    // Texts, which the world keeps
+    kept.r.labels[t % 7].title = $"label {t} {kept.r.labels[t % 5].title}";
+    kept.r.labels[t % 3].title += kept.r.labels[t % 7].name;
+    // Lists, and elements of elements
+    kept.r.shelves[0].all = kept.r.gauges;
+    kept.r.shelves[1].top.doubled = t * 6;
+    kept.r.shelves[1].gauges[0].doubled += 8;
+    kept.r.shelves[t % 2].second = t * 10;
+    kept.r.maps[1][$"key {t % 4}"].doubled += 12;
+    kept.r.pairs[1][t % 2].doubled = t * 14;
+    kept.r.two[1].doubled += 16;
+    // Past the end, and before it, nothing is there to change
+    kept.r.gauges[kept.r.gauges.count].doubled = 5;
+    kept.r.gauges[-1].doubled += 5;
+    kept.r.shelves[2].second = 5;
+    kept.r.shelves[1].gauges[2].doubled = 5;
+    kept.r.pairs[1][2].doubled = 5;
+    kept.r.two[2].doubled = 5;
+    said.past = kept.r.shelves.count * 100 + kept.r.pairs.count * 10 + kept.r.shelves[1].gauges.count;
+    // Code's own list, and one handed to a function
+    mut var own = kept.r.gauges;
+    own[0].doubled = 18;
+    SetAll(own, 3);
+    said.own = own[0].stored * 100 + own[1].stored * 10 + own[2].stored;
+}
+
+void SetAll(mut List<Gauge> gauges, int count)
+{
+    for (var i = 1; i < count; i++) gauges[i].doubled = gauges[i - 1].stored - 2;
+}
+
+system PutBack(mut Taken taken, Said said)
+{
+    var t = said.ticks;
+    if (t == 1) taken.r = Fresh();
+    Set(taken.r.gauges, t % 3, t * 4);
+    Set(taken.r.gauges, 1, taken.r.gauges[1].doubled + taken.r.gauges[0].doubled);
+    Set(taken.r.gauges, 2, taken.r.gauges[2].doubled + 1);
+    var first = Next(taken.r.turn) % 3;
+    Set(taken.r.gauges, first, Next(taken.r.turn) * 2);
+    var second = Next(taken.r.turn) % 3;
+    Set(taken.r.gauges, second, taken.r.gauges[second].doubled + Next(taken.r.turn) * 2);
+    var grown = Grown(taken.r.gauges, t);
+    Set(taken.r.gauges, 1, grown);
+    for (var i = 3; i < taken.r.gauges.count; i++) Set(taken.r.gauges, i, taken.r.gauges[i].doubled + i + taken.r.gauges[0].stored);
+
+    mut var label = taken.r.labels[t % 7];
+    label.title = $"label {t} {taken.r.labels[t % 5].title}";
+    taken.r.labels[t % 7] = label;
+    label = taken.r.labels[t % 3];
+    label.title += taken.r.labels[t % 7].name;
+    taken.r.labels[t % 3] = label;
+
+    mut var shelf = taken.r.shelves[0];
+    shelf.all = taken.r.gauges;
+    taken.r.shelves[0] = shelf;
+    shelf = taken.r.shelves[1];
+    shelf.top.doubled = t * 6;
+    Set(shelf.gauges, 0, shelf.gauges[0].doubled + 8);
+    taken.r.shelves[1] = shelf;
+    shelf = taken.r.shelves[t % 2];
+    Set(shelf.gauges, 1, t * 10);
+    taken.r.shelves[t % 2] = shelf;
+
+    mut var map = taken.r.maps[1];
+    mut var one = map[$"key {t % 4}"];
+    one.doubled += 12;
+    map[$"key {t % 4}"] = one;
+    taken.r.maps[1] = map;
+    mut var pair = taken.r.pairs[1];
+    one = pair[t % 2];
+    one.doubled = t * 14;
+    pair[t % 2] = one;
+    taken.r.pairs[1] = pair;
+    one = taken.r.two[1];
+    one.doubled += 16;
+    taken.r.two[1] = one;
+}
+
+void Set(mut List<Gauge> gauges, int i, int to)
+{
+    mut var gauge = gauges[i];
+    gauge.doubled = to;
+    gauges[i] = gauge;
+}
+
+// At the end of each tick: whether both hold the same
+system Compare(Kept kept, Taken taken, mut Said said)
+{
+    if ($"{kept.r}" != $"{taken.r}") said.wrong += 1;
+}

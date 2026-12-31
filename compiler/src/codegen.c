@@ -4903,23 +4903,6 @@ static bool via_element_member(const expr *e)
     return false;
 }
 
-// Only compiler-checked array slots and field offsets become addresses. NULL
-// flows through the path and a setter ignores it; no writable zero sentinel.
-static void gen_property_address(gen *g, sb *o, const expr *e)
-{
-    if (e->kind == E_INDEX && e->object->type.kind == TY_ARRAY) {
-        sb_printf(o, "purr_array%d_slot(", e->object->type.decl->index);
-        gen_property_address(g, o, e->object);
-        sb_put(o, ", "); gen_expr(g, o, e->lhs); sb_put(o, ")");
-    } else if (e->kind == E_MEMBER && e->field) {
-        sb_put(o, "purr_property_field(");
-        gen_property_address(g, o, e->object);
-        sb_printf(o, ", offsetof(%s, %s))", c_type(e->object->type), field_cname(e->field));
-    } else {
-        sb_put(o, "&("); gen_expr(g, o, e); sb_put(o, ")");
-    }
-}
-
 static void gen_binary(gen *g, sb *o, tok_kind op, expr *l, expr *r, type result, const decl *overload);
 
 
@@ -6482,8 +6465,8 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         if (copy_self) sb_put(o, ")");
         args++;
     } else if (m->owner) {
-        if (m->accessor && m->is_mut_method && under_element(e->object)) {
-            gen_property_address(g, o, e->object);
+        if (m->accessor && m->is_mut_method && is_slot(e->object)) {
+            gen_slot(g, o, e->object); // NULL past the end, which a setter does nothing for: no value of its own to change
             sb_printf(o, ", %s", place_where(g, e->object));
         } else if (in_place) {
             sb_printf(o, "purr_at ? purr_at : &purr_none, purr_at ? %s : PURR_IN_SCRATCH", place_where(g, e->object));

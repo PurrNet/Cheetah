@@ -2548,7 +2548,7 @@ typedef struct program {
     VEC(decl *) optional_fields; // What each T? a field has is kept as: a struct of the value and whether there is one (decl.optional_of)
     decl *owner;         // The built-in Owner component.
     decl *transform;     // Shared Transform component; placement determines its world
-    bool property_slots; // Property writes through checked array element paths.
+    bool property_slots; // A property of an element is set: `rows[i].half = v`. Its setter may be handed no slot (check_assign in check.c)
     bool element_fields; // What an element's field holds is changed where it is: `squads[i].men.Add(x)` (slots_reach in check.c)
     decl *hierarchy[2];  // Private per-world hierarchy state, present only when hierarchy operations are used
     decl *hierarchy_node;

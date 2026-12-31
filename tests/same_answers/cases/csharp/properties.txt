@@ -30,3 +30,30 @@ public class It
     int Capped { get => value; set { value = value > 10 ? 10 : value; if (value != this.value) this.value = value; } }
     void Run() { Capped = 40; Say($"{Capped}"); Capped = -4; Say($"{Capped}"); meter.Level = 5; Say($"{meter.Level}"); meter.Level = -5; Say($"{meter.Level}"); }
 }
+
+### PropertyOfAnElement
+public struct ItCard
+{
+    public int worth, times; public string name;
+    public int Half { get => worth / 2; set { worth = value * 2; times++; } }
+    public string Title { get => name + "."; set => name = value + "!"; }
+}
+public struct ItSuit { public ItCard top; public ItCard[] cards; }
+public class It
+{
+    ItCard[] cards = { new ItCard { worth = 4, name = "one" }, new ItCard { worth = 6, name = "two" }, new ItCard { worth = 8, name = "three" } };
+    ItSuit[] suits = { new ItSuit { cards = new ItCard[2] }, new ItSuit { cards = new[] { new ItCard { worth = 3 }, new ItCard { worth = 5 } } } };
+    int turn;
+    int Next() => turn++;
+    void Show() { foreach (var card in cards) Say($"{card.worth} {card.times} {card.name}"); }
+    void Run()
+    {
+        cards[1].Half = 5; cards[0].Half += 2; cards[0].Half++; Show();
+        cards[Next()].Half = Next() * 10; cards[Next()].Half -= Next(); Show();
+        for (int i = 0; i < cards.Length; i++) { cards[i].Title += i; cards[i].Half = cards[^1].Half + i; }
+        cards[2].Title = cards[0].Title + cards[1].name; Show();
+        suits[1].top.Half = 7; suits[1].cards[0].Half = 9; suits[Next() - 4].cards[1].Half += suits[1].cards[0].Half;
+        Say($"{suits[0].cards[1].worth} {suits[0].cards[1].times} {suits[1].top.worth} {suits[1].cards[0].worth} {suits[1].cards[1].worth}");
+        var own = new[] { new ItCard { worth = 1 }, default }; own[1].Half = 4; own[1].Title = "own"; Say($"{own[0].worth} {own[1].worth} {own[1].name} {turn}");
+    }
+}

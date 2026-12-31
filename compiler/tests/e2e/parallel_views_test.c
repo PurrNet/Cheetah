@@ -81,6 +81,7 @@ PURR_TEST(parallel_view_loops_call_the_pool_in)
     }
     PURR_CHECK(one.local.Jobs.total != 0.0f);
     PURR_CHECK(one.local.Jobs.frames == 4 && two.local.Jobs.frames == 4);
+    PURR_CHECK(one.local.Jobs.wrong == 0 && two.local.Jobs.wrong == 0); // Every element a step changed kept it
     PURR_CHECK(purr_scratch_mark() == 0);
     stop(&two);
     stop(&one);
