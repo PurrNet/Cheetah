@@ -174,6 +174,9 @@ static func _need(ctx: PurrLowerCtx, name: String, purr: String) -> String:
 	var text: bool = purr == "string"
 	ctx.lower._extra_helpers[fn] = WRITTEN[name].replace("\r", "").format({"T": "int" if scenes else purr, "N": of, "none": "-1" if scenes else "default",
 		"less": "a.CompareTo(b) < 0" if text else "a < b", "more": "a.CompareTo(b) > 0" if text else "a > b"})
+	if purr.begins_with("List<") and " == what" in WRITTEN[name]:   # (an array of packed arrays, which `==` doesn't compare)
+		var same := ctx._same_lists(purr.trim_prefix("List<").trim_suffix(">"))
+		ctx.lower._extra_helpers[fn] = ctx.lower._extra_helpers[fn].replace("list[i] == what", same + "(list[i], what)").replace("one == what", same + "(one, what)")
 	return "Godot." + fn
 
 
@@ -366,7 +369,7 @@ static func _is_written(e: Dictionary) -> bool:
 
 ## An expression without the brackets around it
 static func written(e: Dictionary) -> Dictionary:
-	return written(e.e) if e.k == "paren" else e
+	return written(e.e) if e.k in ["paren", "number"] else e
 
 
 static func is_range(e: Dictionary) -> bool:

@@ -109,7 +109,12 @@ system Leaper_Run(mut Box3D.Body body, mut Godot.Character3D character, mut Leap
 {
     if (leaper.Leaping) character.velocity += physics.gravity * time.delta;
     else if (Navigation.Finished(agent, this)) return;
-    else character.velocity = Math.Normalize(Navigation.NextPlace(agent, this) - body.position) * leaper.Speed;
+    else
+    {
+        float3 whose = body.position;
+        float3 given = Navigation.NextPlace(agent, this);
+        character.velocity = Math.Normalize(given - whose) * leaper.Speed;
+    }
     Godot.MoveAndSlide(physics, body, character, time.dt);
     leaper.Leaping = leaper.Leaping && !character.onFloor;
 }

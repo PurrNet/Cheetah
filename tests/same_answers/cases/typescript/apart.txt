@@ -143,12 +143,17 @@ export class It extends Simulated {
     }
 }
 
-### PlaceMoved: refused PTS0002
+### PlaceMoved
 export class It extends Simulated {
     l: i32[] = [1, 2]; to: It | null = null; other: It | null = null; out: string[] = [];
     turn(): i32 { this.to = this.other; return 0; }
-    next(): i32 { return 2; }
-    @simulate run(): void { if (this.to) this.to.l[this.turn()]! += this.next(); }
+    next(): i32 { this.l[1]! += 10; return 2; }
+    @simulate run(): void {
+        if (this.out.length) return;
+        this.to = this;
+        if (this.to) this.to.l[this.turn()]! += this.next();
+        this.out.push(`${this.l[0]!} ${this.l[1]!} ${this.to === null}`);
+    }
 }
 
 ### ReadBeforeItsValue

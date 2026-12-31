@@ -1,0 +1,7 @@
+15:3 `pick` gives `int`, but doesn't say so. Write `func pick(...) -> int:`
+25:2 This gives `String` where `int` goes. Write a value of that type
+30:2 This gives `Vector3` where `int` goes
+33:14 `abs` takes numbers and vectors, not `String`. Convert it first
+34:18 `lerp` takes values of one type, not `Vector3` and `int`. Convert one of them
+35:21 This gives `Vector3` or `int`. Give one type both ways
+36:14 This array has `int` and `String` in it. Keep one type in an array

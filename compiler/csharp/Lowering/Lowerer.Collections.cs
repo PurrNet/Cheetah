@@ -123,7 +123,7 @@ namespace PurrNet.Cheetah.CSharp
             var from = model.GetTypeInfo(args[0].Expression).Type;
             // A capacity means nothing to the simulation
             if (args.Count == 1 && from?.SpecialType == SpecialType.System_Int32)
-                return name + " { }";
+                return WithRoom(creation, type, args[0].Expression, name + " { }");
             if (args.Count == 1 && (IsCollection(from, "List") || from is IArrayTypeSymbol))
                 return name + " { items = " + Expression(args[0].Expression) + " }";
             // A queue's copy holds the other's elements in its order. A stack's holds them upside down in C#, which
@@ -196,9 +196,14 @@ namespace PurrNet.Cheetah.CSharp
             var method = (IMethodSymbol)model.GetSymbolInfo(call).Symbol;
             var receiver = ((MemberAccessExpressionSyntax)call.Expression).Expression;
             var args = call.ArgumentList.Arguments;
-            // .NET's own memory, which the simulation's collections keep themselves
-            if (method.Name is "TrimExcess" or "EnsureCapacity")
-                return true;
+            // .NET's own memory, which the simulation's collections keep themselves. What it is called on and handed is
+            // worked out where that may do something
+            if (method.Name is "TrimExcess" or "EnsureCapacity" && Calm(receiver))
+            {
+                foreach (var argument in args)
+                    RoomAsked(argument.Expression, depth);
+                return Nothing(KeepsRoom);
+            }
             if (!IsPlace(receiver) || !Calm(receiver))
             {
                 RefuseAt(receiver, "PCS0551", $"`{method.Name}` can't run on `{Short(receiver)}` directly. Store it in a local first.");
@@ -250,15 +255,8 @@ namespace PurrNet.Cheetah.CSharp
                     return true;
                 case "TryAdd" when args.Count == 2:
                 {
-                    if (!Calm(args[0].Expression))
-                    {
-                        // (Read, so that what it calls is known to be called)
-                        Expression(args[0].Expression);
-                        RefuseAt(args[0].Expression, "PCS0551", "Store the key in a local before calling `TryAdd`.");
-                        return true;
-                    }
-                    string key = Expression(args[0].Expression);
-                    Line(depth, "if (!" + on + ".Has(" + key + ")) " + on + "[" + key + "] = " + Expression(args[1].Expression) + ";");
+                    var (key, value) = KeptToAdd(call, line => Line(depth, line));
+                    Line(depth, "if (!" + on + ".Has(" + key + ")) " + on + "[" + key + "] = " + value + ";");
                     return true;
                 }
             }

@@ -133,7 +133,7 @@ func _in_body(node, inside: String, held: Dictionary, out: Dictionary, ask: Arra
 		for part in node:
 			_in_body(part, inside, held, out, ask)
 		return
-	if not node is Dictionary or node.get("k", "") == "lambda":
+	if not node is Dictionary:
 		return
 	match node.get("k", ""):
 		"var", "for":
@@ -221,7 +221,7 @@ static func _merge(out: Dictionary, more: Dictionary) -> void:
 
 
 static func _plain(e: Dictionary) -> Dictionary:
-	while e.k == "paren":
+	while e.k in ["paren", "number"]:   # (a value kept as a number: PurrLowerCtx._numbers_in)
 		e = e.e
 	return e
 

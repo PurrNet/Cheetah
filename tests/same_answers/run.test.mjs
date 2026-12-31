@@ -3,8 +3,12 @@
 //   node --test tests/same_answers/run.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { effects } from "./effects.mjs";
 import { FIELDS, generate, smaller, writer } from "./generate.mjs";
+import { limited } from "./limited.mjs";
+import { purrcSaid } from "./purrc_said.mjs";
 import { judge, readCases } from "./run.mjs";
+import { sometimes } from "./sometimes.mjs";
 
 const binary = { "*": 12, "/": 12, "%": 12, "+": 11, "-": 11, "<<": 10, ">>": 10, "<": 9, ">": 9, "<=": 9, ">=": 9,
     "==": 8, "!=": 8, "&": 7, "^": 6, "|": 5, "&&": 4, "||": 3 };
@@ -92,9 +96,70 @@ test("what is judged", () => {
     assert.match(judge(plain, ["1"], { refused: [{ code: "PCS1", message: "m" }] }), /is refused/);
     assert.match(judge(plain, ["1"], { leak: "bad" }), /purrc/);
     assert.match(judge(plain, [], []), /neither/);
+    assert.match(judge(plain, { over: "20 seconds" }, ["1"]), /its own language.*20 seconds/);
+    assert.match(judge({ ...plain, mixed: true }, ["1"], { over: "1 GB of memory" }), /the match goes over 1 GB/);
+    assert.equal(judge({ ...plain, mixed: true }, { error: "no" }, ["1"]), null);
+    assert.equal(judge({ ...plain, mixed: true }, { error: "no" }, { leak: "PUR0002" }), null);
     assert.equal(judge(refused, ["1"], { refused: [{ code: "PCS0300", message: "" }] }), null);
     assert.match(judge(refused, ["1"], ["1"]), /accepted/);
     assert.equal(judge(differs, ["1"], ["2"]), null);
     assert.match(judge(differs, ["1"], ["1"]), /no longer/);
     assert.throws(() => readCases("### A: maybe\nx", "f.txt"), /f\.txt/);
+});
+
+test("a program that takes more and more memory, or never ends, is stopped with what it started", async () => {
+    const node = (code, more) => limited(process.execPath, ["-e", code], more);
+    const eats = "const all = []; for (;;) all.push(Buffer.alloc(1 << 24, 1));";
+    const [right, late, big] = await Promise.all([node("console.log('hi')"), node("console.log('a'); for (;;);", { begins: "a", seconds: 1 }),
+        node(`require("node:child_process").spawnSync(process.execPath, ["-e", ${JSON.stringify(eats)}])`)]);
+    assert.deepEqual(right, { status: 0, said: "hi\n", over: null });
+    assert.equal(late.over, "1 seconds");
+    assert.equal(big.over, "1 GB of memory");
+});
+
+test("what builds a program may take more memory than the program", async () => {
+    // (a process of its own takes it, as a compiler does)
+    const takes = `require("node:child_process").spawnSync(process.execPath, ["-e", "const all = []; for (let i = 0; i < 77; i++) all.push(Buffer.alloc(1 << 24, 1)); setTimeout(() => {}, 1000)"]);`; // 1.2 GB
+    const node = code => limited(process.execPath, ["-e", code], { begins: "begun" });
+    // (...or purr itself, which stays while its game runs)
+    const itself = "let all = []; for (let i = 0; i < 77; i++) all.push(Buffer.alloc(1 << 24, 1)); all = null;";
+    const [built, alone, ran] = await Promise.all([node(`${takes} console.log("begun");`), node(`${itself} console.log("begun"); setTimeout(() => {}, 1000);`), node(`console.log("begun"); setTimeout(() => { ${takes} }, 500);`)]);
+    for (const right of [built, alone]) assert.deepEqual(right, { status: 0, said: "begun\n", over: null });
+    assert.equal(ran.over, "1 GB of memory");
+});
+
+test("a place whose program throws has no answer, and those after it have theirs", async () => {
+    const table = effects({ places: { line: ["Set(#int);", "Stop(#int);", "Go(#int);"], int: [] }, calls: { int: ["Bump(@)"] }, shows: { int: "Show(#int);" }, source: list => list.map(c => c.name).join(" ") });
+    const list = table.made(1, 0).map(c => ({ ...c, source: table.source(c.body) }));
+    assert.equal(list.length, 3);
+    // Each program says two lines, and the second throws after its first
+    const run = stops => async some => new Map(some.map(({ name, source }) => {
+        const said = [];
+        for (const at of source.split(" ")) {
+            said.push(`${at} 1`);
+            if (stops && at === list[1].name) { said.push("throws Exception"); break; }
+            said.push(`${at} 2`);
+        }
+        return [name, said];
+    }));
+    const answers = await table.both({ host: run(true), match: run(false) }, list);
+    assert.deepEqual(answers.map(c => c.answers), [["1", "2"], [], ["1", "2"]]);
+    assert.deepEqual(answers.map(c => judge({ ...c, mixed: true }, c.answers, c.plays)), [null, null, null]);
+    assert.equal(judge({ generated: true }, ["1", "throws Exception"], ["1", "2"]), null);
+    assert.equal(judge({}, ["1", "throws Exception"], ["1", "2"]), "the match gives another answer");
+});
+
+test("a call that is made only for some values of what is beside it is told from one that always is", () => {
+    const told = code => sometimes(code, code.indexOf("Next()"));
+    for (const code of ["r = map.Has(1) ? map[1] : Next();", "r = a && Next();", "r = f(a || (Next() > 1));", "r = may ?? Next();", "if (a) Next();", "if (a) { b(); Next(); }",
+        "if (a) b(); else Next();", "if (a) { b(); } else { Next(); }", "while (Next()) { }", "for (int i = 0; i < Next(); i++) { }", "foreach (var x in list) { if (x != Next()) b(); }",
+        "world.Edit<Gate>(e, it) { it.age = a ? f(1, Next()) : 0; }"]) assert.ok(told(code), code);
+    for (const code of ["r = f(a ? 1 : 2, Next());", "r = [a && b, Next()];", "r = Next() ? 1 : 2;", "if (Next()) { b(); }", "if (a) b(); Next();", "if (a) { b(); } Next();", "if (a) { b(); } else { c(); } r = Next();",
+        "foreach (var x in f(Next())) { b(); }", "r = f(a ?? 1)[Next()];", "world.Edit<Gate>(e, it) { it.age = Next(); }", "int? may = Next();"]) assert.ok(!told(code), code);
+});
+
+test("what purrc says of Purr written wrong is the error's own words", () => {
+    const said = "gate.gd(7,2): error: PUR0002: Unexpected line. Write it another way, and please report it with the text below.\r\n    7 | \tspeed = absf(speed)\r\n      | \t^\r\n"
+        + "      = note: game.purr:35:23: Math has no function 'Abz'\r\n      = note: its Purr: a = Math.Abz(a);\r\ngate.gd(9,1): error: this can't change\r\n   9 | x\r\n";
+    assert.equal(purrcSaid(said), "gate.gd(7,2): error: PUR0002: game.purr:35:23: Math has no function 'Abz' | its Purr: a = Math.Abz(a);\ngate.gd(9,1): error: this can't change\n   9 | x\n");
 });
