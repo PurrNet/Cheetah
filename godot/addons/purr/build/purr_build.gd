@@ -1282,6 +1282,8 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 		_warn(root, said)
 	if node is PinJoint2D and node.softness != 0.0 and not d.is_empty():
 		_warn(root, "%s's Softness does nothing in the match, where a pin is stiff. Set it to 0, or use a DampedSpringJoint2D." % _named(root, node))
+	if node is TileMapLayer and not d.get("body", {}).is_empty() and node.tile_set != null and PurrBuildTiles.spins(node.tile_set):
+		_warn(root, "Tiles of %s have an Angular Velocity, which does nothing in the match. Set it to 0." % PurrBuildTiles.called(node.tile_set))
 	_unplayed_top_level(root, node, d)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
@@ -1289,9 +1291,6 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 	var dim := "2D" if node is Node2D else "3D"
 	if (node is RigidBody3D or node is RigidBody2D) and node.custom_integrator and d.get("body", {}).get("type", "") == "Dynamic":
 		_warn(root, "%s has Custom Integrator on, which does nothing in the match: gravity and damping move it all the same. Turn it off, and if its script does those, set its Gravity Scale to 0 and its Damp Modes to Replace." % path)
-	if node is StaticBody3D and (node.constant_linear_velocity != Vector3.ZERO or node.constant_angular_velocity != Vector3.ZERO) \
-			or node is StaticBody2D and (node.constant_linear_velocity != Vector2.ZERO or node.constant_angular_velocity != 0.0):
-		_warn(root, "%s has a Constant Linear or Angular Velocity, which the match doesn't apply: what's on it stays put. Set it to 0 and put a SimulatedArea%s over it: keep what enters and leaves that in a list, and push each from its tick." % [path, dim])
 	if (node is Area3D or node is Area2D) and (node.gravity_space_override != Area3D.SPACE_OVERRIDE_DISABLED
 			or node.linear_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED or node.angular_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED):
 		_warn(root, "%s has a Gravity or Damp Space Override, which the match doesn't apply: what's inside falls as it does everywhere. Set it to Disabled and make it a SimulatedArea%s: keep what enters and leaves it in a list, and push each from its tick." % [path, dim])
@@ -2145,9 +2144,9 @@ static func _body(node: Node) -> Dictionary:
 			}
 		}
 	elif node is AnimatableBody3D:
-		b = {"type": "Kinematic", "synced": (node as AnimatableBody3D).sync_to_physics}
+		b = {"type": "Kinematic", "synced": (node as AnimatableBody3D).sync_to_physics, "belt": PurrLowerBelt.of(node)}
 	elif node is StaticBody3D:
-		b = {"type": "Static"}
+		b = {"type": "Static", "belt": PurrLowerBelt.of(node)}
 	elif node is Area3D:
 		b = {"type": "Area", "deaf": not (node as Area3D).monitoring}
 	else:

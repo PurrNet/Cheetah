@@ -51,6 +51,9 @@ component Character3D
     float3 floorNormal;
     float3 wallNormal;
     Entity floor; // What its move in this tick left it standing on, until Character3DRides has read it
+#if PACKAGE_NAMED_Belt
+    Entity floorPart; // ...and which of its shapes: that entity for a shape on it, a part's for a part
+#endif
     float3 floorVelocity; // How fast that goes, which it keeps as it leaves it
 #if PACKAGE_NAMED_meets || PACKAGE_NAMED_SetMask
     long meets = -1; // The layers it meets
@@ -641,6 +644,9 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
             character.onFloor = true;
             character.floorNormal = n;
             character.floor = hit.entity;
+#if PACKAGE_NAMED_Belt
+            character.floorPart = hit.part;
+#endif
             float whole = -Math.Dot(motion, character.up);
             float down = Math.Min(off / upDot - skin, whole);
             float3 travel = down > 0.0 ? character.up * -down : Back(physics, body, character, at, character.up * -down, hit.entity);
@@ -663,6 +669,9 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
             character.onFloor = true;
             character.floorNormal = n;
             character.floor = hit.entity;
+#if PACKAGE_NAMED_Belt
+            character.floorPart = hit.part;
+#endif
             // What pulls it straight down doesn't slide it down a floor. Where it goes across too, that's part of its way, as in Godot
             float3 walks = character.velocity - character.up * Math.Dot(character.velocity, character.up);
             if (character.stopOnSlope && Math.Dot(rest, character.up) < 0.0 && Math.LengthSq(walks) <= Math.LengthSq(character.velocity) * 0.0001)
@@ -731,6 +740,9 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
             character.onFloor = true;
             character.floorNormal = under.normal;
             character.floor = under.entity;
+#if PACKAGE_NAMED_Belt
+            character.floorPart = under.part;
+#endif
         }
         else if (sliding && met && character.shape != 0 && Math.LengthSq(under.normal) >= 0.5)
         {
@@ -793,11 +805,25 @@ system Character3DRides(Box3D.Physics physics, mut Box3D.Body body, mut Characte
     }
 }
 
+// Whether what a character stands on takes it along: one that moves, or a belt
+bool TakesAlong(World world, Entity on, Entity part, Box3D.Body under)
+{
+#if PACKAGE_NAMED_Belt
+    if (world.Has<Box3D.Belt>(on) || world.Has<Box3D.Belt>(part)) return true;
+#endif
+    return under.type != Box3D.BodyType.Static;
+}
+
 void Ride(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character, World world, Time time)
 {
     Entity on = character.floor;
     character.floor = default;
-    if (on == default || !world.TryGet<Box3D.Body>(on, out var under) || under.type == Box3D.BodyType.Static)
+#if PACKAGE_NAMED_Belt
+    Entity part = character.floorPart;
+#else
+    Entity part = on;
+#endif
+    if (on == default || !world.TryGet<Box3D.Body>(on, out var under) || !TakesAlong(world, on, part, under))
     {
         character.floorVelocity = float3(0.0, 0.0, 0.0);
         return;
@@ -809,6 +835,10 @@ void Ride(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character,
     mut float3 ride = (Box3D.OwnVelocity(under) + Math.Cross(Box3D.OwnAngularVelocity(under), arm)) * time.dt;
     if (under.position != under.stepPosition || under.rotation.value != under.stepRotation.value)
         ride = under.position + Math.Rotate(under.rotation, Math.Rotate(Math.Inverse(under.stepRotation), arm)) - at;
+#if PACKAGE_NAMED_Belt
+    if (under.type == Box3D.BodyType.Static) ride = float3(0.0, 0.0, 0.0);
+    if (world.TryGet<Box3D.Belt>(world.Has<Box3D.Belt>(part) ? part : on, out var belt)) ride += (belt.velocity + Math.Cross(belt.spin, arm)) * time.dt;
+#endif
     character.floorVelocity = ride / time.dt;
     if (Math.LengthSq(ride) < 0.00000001) return;
     ride *= Travel(physics, body, character, at, ride, on);

@@ -1,0 +1,48 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component Roller
+{
+    float speed = 2.0;
+}
+
+[Tick]
+system RollerLine_run(Roller roller, mut World world)
+{
+    world.Edit<Box3D.Belt>(this, edited) { edited.velocity = float3(roller.speed, 0, 0); }
+    if (world.Get<Box3D.Belt>(this).spin.y == 0.0)
+    {
+        world.Edit<Box3D.Belt>(this, edited) { edited.spin.y += 1.0; }
+    }
+}
+
+[Tick]
+system RollerLine_stop(with Box3D.Body, mut World world)
+{
+    if (world.Get<Box3D.Belt>(this).velocity.x > 9.0)
+    {
+        world.Edit<Box3D.Belt>(this, edited) { edited.velocity = float3(0, 0, 0); }
+    }
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
+    physics.frictionMix = Box3D.Mix.Minimum;
+    physics.bounceMix = Box3D.Mix.Added;
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

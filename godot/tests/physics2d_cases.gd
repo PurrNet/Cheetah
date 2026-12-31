@@ -821,7 +821,7 @@ func _outlines() -> void:
 			for x in one[1][y].length():
 				if one[1][y][x] == "#":
 					cells[Vector2i(x - 1, y - 1)] = true   # (over the origin: cells left of it and above count too)
-		var got := PurrBuild2D.outline_cells(cells).map(func(loop: Array) -> Array: return loop.map(func(p: Vector2i) -> Vector2i: return p + Vector2i.ONE))
+		var got := PurrBuild2D.outline_runs(cells).map(func(run: Dictionary) -> Array: return run.points.map(func(p: Vector2i) -> Vector2i: return p + Vector2i.ONE))
 		cases += 1
 		if got != one[2]:
 			failed += 1

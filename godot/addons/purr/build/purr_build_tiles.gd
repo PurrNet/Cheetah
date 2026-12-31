@@ -158,13 +158,15 @@ func components(lower: RefCounted, n: Dictionary) -> Array:
 	return ["Tiles.Tilemap { %s }" % ", ".join(PackedStringArray(["layout = " + _layout(lower, its.places)]) + _baked(its, set, n.path)), "Godot.TileMapLayer { %s }" % ", ".join(layer)]
 
 
-## ...and what it collides by, a group for each physics layer of its TileSet and one for what's solid from above alone: the
-## first is its own, and each of the others a part of its body. As PurrLower._shapes
+## ...and what it collides by, a group for each physics layer of its TileSet, one for what's solid from above alone, and one for
+## each Linear Velocity of its tiles: the first is its own, and each of the others a part of its body. As PurrLower._shapes
 func shapes(lower: RefCounted, n: Dictionary) -> Array:
 	var its: Dictionary = n.tilemap
 	var out := []
 	for group: Dictionary in _sets[its.set].groups:
 		var from := PackedStringArray(["layer = %d" % group.number])
+		if group.speed != 0:
+			from.append("speed = %d" % group.speed)
 		if not out.is_empty():
 			from.append("map = " + ITS)
 		if _turned(its.local):
@@ -176,7 +178,7 @@ func shapes(lower: RefCounted, n: Dictionary) -> Array:
 			pieces.append("off = true")
 		var parts := ["Box2D.Pieces { %s }" % ", ".join(pieces), "Tiles.TileColliders { all = [Tiles.TileSource { %s }], join = Tiles.TileJoin.%s, margin = 2.56 }" % [
 			", ".join(from), "Rows" if group.one_way else "Solid"]]
-		parts.append_array(PurrBuildFloors.mixing(group, "Box2D"))
+		parts.append_array(PurrBuildFloors.mixing(group, "Box2D") + PurrLowerBelt.components(group, "Box2D"))
 		if group.one_way:
 			parts.append("Box2D.OneWay { angle = %s, arc = 3.1 }" % lower._float(PurrBuild2D._up_of(its.local)))
 		if not out.is_empty():
@@ -265,13 +267,13 @@ static func _tiles_of(set: TileSet) -> Array:
 
 
 # What the match has of a TileSet: {row (its name), number, tiles, at ({source, atlas, alternative: the tile's row}), groups (what its
-# tiles collide as: {number, layer, mask, friction, bounce, one_way}), places}. The first layer that has it says how its cells lie
+# tiles collide as: {number, speed, layer, mask, friction, bounce, one_way, belt}), places}. The first layer that has it says how its cells lie
 func _set_of(set: TileSet, places: Dictionary, file: String) -> Dictionary:
 	if _sets.has(set):
 		return _sets[set]
 	var its := {"row": "Godot.TileSet.Set%d" % _sets.size(), "name": "Set%d" % _sets.size(), "size": set.tile_size, "tiles": [], "at": {}, "groups": [], "places": places, "set": set, "file": file}
 	_sets[set] = its
-	var had := {}   # The physics layers that something is in, and twice that and one for what's solid from above alone
+	var had := {}   # The physics layers that something is in, twice that and one for what's solid from above alone: how fast its tiles carry what's on them, no speed first
 	for one: Dictionary in _tiles_of(set):
 		var row := PackedStringArray(["source = %d" % one.source, "atlas = int2(%d, %d)" % [one.atlas.x, one.atlas.y]])
 		if one.alternative != 0:
@@ -291,18 +293,21 @@ func _set_of(set: TileSet, places: Dictionary, file: String) -> Dictionary:
 		its.tiles.append(one)
 	for number: int in range(set.get_physics_layers_count() * 2).filter(func(i: int) -> bool: return had.has(i)):
 		var l := number >> 1
-		its.groups.append({"number": number, "one_way": number & 1 == 1, "layer": set.get_physics_layer_collision_layer(l), "mask": set.get_physics_layer_collision_mask(l),
-			"type": "Static"})
-		PurrBuildFloors.rubs(its.groups[-1], set.get_physics_layer_physics_material(l))
-	for l in set.get_physics_layers_count():
-		if its.tiles.any(func(one: Dictionary) -> bool: return one.data != null and (one.data.get_constant_linear_velocity(l) != Vector2.ZERO or one.data.get_constant_angular_velocity(l) != 0.0)):
-			_say(file, "warning", "", "Tiles of %s have a Linear or Angular Velocity, which the match doesn't apply: what's on them stays put. Set it to 0 and put a SimulatedArea2D over them: keep what enters and leaves that in a list, and push each from its tick." % _called(set))
-			break
+		for speed in had[number].size():
+			its.groups.append({"number": number, "speed": speed, "one_way": number & 1 == 1, "layer": set.get_physics_layer_collision_layer(l), "mask": set.get_physics_layer_collision_mask(l),
+				"type": "Static", "belt": {"velocity": had[number][speed], "spin": 0.0}})
+			PurrBuildFloors.rubs(its.groups[-1], set.get_physics_layer_physics_material(l))
 	return its
 
 
-# A TileSet as its owner knows it
-static func _called(set: TileSet) -> String:
+## Whether a tile of a TileSet has an Angular Velocity, which goes about a middle that Godot picks: said where the scene has it
+static func spins(set: TileSet) -> bool:
+	return range(set.get_physics_layers_count()).any(func(l: int) -> bool:
+		return _tiles_of(set).any(func(one: Dictionary) -> bool: return one.data != null and one.data.get_constant_angular_velocity(l) != 0.0))
+
+
+## A TileSet as its owner knows it
+static func called(set: TileSet) -> String:
 	return "the TileSet " + set.resource_path.get_file() if set.resource_path != "" and not set.resource_path.contains("::") else "the TileSet in " + set.resource_path.get_slice("::", 0).get_file() if set.resource_path != "" else "a TileSet"
 
 
@@ -321,7 +326,7 @@ func _scene_tile(one: Dictionary, set: TileSet, file: String) -> void:
 	for i in state.get_node_count():
 		if ClassDB.is_parent_class(state.get_node_type(i), "CollisionObject2D"):
 			_say(file, "warning", "", "%s has the scene %s as a tile, and what's in it collides on no other machine: a tile that's a scene isn't part of the match. Have simulated code make the scene where the tile is: `add_child(%s.instantiate())`." % [
-				_called(set), scene.resource_path.get_file(), scene.resource_path.get_file().get_basename().to_snake_case()])
+				called(set), scene.resource_path.get_file(), scene.resource_path.get_file().get_basename().to_snake_case()])
 			return
 
 
@@ -340,10 +345,13 @@ func _shape(data: TileData, layers: int, had: Dictionary) -> String:
 				polygons.append(polygon)
 		if polygons.is_empty():
 			continue
-		had[number] = true
+		var speeds: Array = had.get_or_add(number, [Vector2.ZERO])
+		if not speeds.has(data.get_constant_linear_velocity(number >> 1)):
+			speeds.append(data.get_constant_linear_velocity(number >> 1))
+		var speed := speeds.find(data.get_constant_linear_velocity(number >> 1))
 		var outlines := _joined(polygons)
 		var put := func(ring: Array, into: PackedStringArray) -> PackedStringArray:
-			into.append("Tiles.Ring { from = %d, count = %d, layer = %d }" % [points.size(), ring.size(), number])
+			into.append("Tiles.Ring { from = %d, count = %d, layer = %d%s }" % [points.size(), ring.size(), number, ", speed = %d" % speed if speed != 0 else ""])
 			for p: Vector2 in ring:
 				points.append("float2(%s, %s)" % [PurrLower._float(p.x), PurrLower._float(p.y)])
 			return into
@@ -432,7 +440,7 @@ func _baked(its: Dictionary, set: Dictionary, path: String) -> PackedStringArray
 		most = most.max(cell + Vector2i.ONE)
 	if lost > 0:
 		_say(set.file, "warning", "", "%s has %d cell%s with a tile that its TileSet no longer has, so the match has nothing in %s. Paint over %s, or give the tile back to %s." % [
-			path, lost, "" if lost == 1 else "s", "it" if lost == 1 else "them", "it" if lost == 1 else "them", _called(its.set)])
+			path, lost, "" if lost == 1 else "s", "it" if lost == 1 else "them", "it" if lost == 1 else "them", called(its.set)])
 	if chunks.is_empty():
 		return []
 	var order := chunks.keys()
@@ -496,8 +504,8 @@ static func data_layer(sets: Array, name: Variant) -> Dictionary:
 			var type := set.get_custom_data_layer_type(i)
 			if found.has("type") and found.type != type:
 				return {"said": "Custom data layer `%s` of %s is %s, and that of %s is %s. Give them the same type%s." % [
-					name, found.where, PurrLowerLists._a(type_string(found.type)), _called(set), PurrLowerLists._a(type_string(type)), ", or ask by name" if name is int else ", or other names"]}
-			found = {"type": type, "where": _called(set)}
+					name, found.where, PurrLowerLists._a(type_string(found.type)), called(set), PurrLowerLists._a(type_string(type)), ", or ask by name" if name is int else ", or other names"]}
+			found = {"type": type, "where": called(set)}
 	if found.is_empty():
 		return {"said": "No TileSet of the game's has a custom data layer %s`%s`. %s" % ["" if name is int else "named ", name,
 			"Add one under Custom Data Layers in a TileSet's Inspector, and paint the tiles with it in the TileSet panel." if names.is_empty() else "They have `%s`." % "`, `".join(PackedStringArray(names.keys()))]}

@@ -519,7 +519,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				s = _in_place(s)
 				if s.is_empty():
 					continue
-				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerMonitoring.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or PurrLowerObstacle.assign(self, s, pad, out) or PurrLowerTiles.assign(self, s, pad, out) or PurrLowerAgent.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
+				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerMonitoring.assign(self, s, pad, out) or PurrLowerBelt.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or PurrLowerObstacle.assign(self, s, pad, out) or PurrLowerTiles.assign(self, s, pad, out) or PurrLowerAgent.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
 					continue
 				var spawned := _spawn_assign(s, pad, out)
 				if spawned or _pixel_kept(s):
@@ -576,7 +576,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				if s.e.k == "str":
 					because("it's text on its own, which Godot has for a comment")
 					continue
-				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerMonitoring.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out) or PurrLowerObstacle.stated(self, s, pad, out) or _part_edited(s, pad, depth, out):
+				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerMonitoring.stated(self, s, pad, out) or PurrLowerBelt.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out) or PurrLowerObstacle.stated(self, s, pad, out) or _part_edited(s, pad, depth, out):
 					continue
 				_unread = s.e.k == "call"
 				var r := expr(s.e)
@@ -4640,7 +4640,7 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		if l[1] == "Instance" or l[1].begins_with("Instance:"):
 			return [l[0], "Instance:" + cls]
 		if l[1].begins_with("Entity"):
-			return [_as_one(e, l, cls), "Entity:" + cls if lower._classes.has(cls) or cls == "VehicleWheel3D" or PurrLower.moving_body(cls) != "" or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES or cls in PurrLowerObstacle.TYPES or cls == PurrLowerTiles.LAYER else "Entity"]
+			return [_as_one(e, l, cls), "Entity:" + cls if lower._classes.has(cls) or cls == "VehicleWheel3D" or PurrLower.native_body(cls) or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES or cls in PurrLowerObstacle.TYPES or cls == PurrLowerTiles.LAYER else "Entity"]
 		return l
 	if not l[1].begins_with("Entity"):
 		if l[1] != "":
@@ -4837,6 +4837,9 @@ func _name(e: Dictionary, target: bool) -> Array:
 	var hears := PurrLowerMonitoring.read_own(self, e, id, target)
 	if not hears.is_empty():
 		return hears
+	var carries := PurrLowerBelt.read_own(self, e, id, target)
+	if not carries.is_empty():
+		return carries
 	var mode := PurrLowerOff.constant(self, e)
 	if not mode.is_empty():
 		return mode
@@ -5691,6 +5694,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var row_hears := PurrLowerMonitoring.read(self, e, [obj.id + ".entity", "Entity:" + cls], name, target)
 		if not row_hears.is_empty():
 			return row_hears
+		var row_carries := PurrLowerBelt.read(self, e, [obj.id + ".entity", "Entity:" + cls], name, target)
+		if not row_carries.is_empty():
+			return row_carries
 		var row_place := _other_place(e, obj.id + ".entity", name, target, "Entity:" + cls)
 		if not row_place.is_empty():
 			return row_place
@@ -5810,6 +5816,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var hears := PurrLowerMonitoring.read(self, e, o, name, target)
 		if not hears.is_empty():
 			return hears
+		var carries := PurrLowerBelt.read(self, e, o, name, target)
+		if not carries.is_empty():
+			return carries
 		var sent := lower.shared_signal(o[1].substr(7), name) if o[1].begins_with("Entity:") else ""
 		if sent != "":
 			return [o[0], "Signal:" + sent]
@@ -5838,7 +5847,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			lower._helpers_used["Layers"] = true
 			return ["int(world.Get<Godot.Layers>(%s).%s)" % [o[0], of_layers], "int"]
 		# Another node of a simulated class: its field as the match has it (its class's default when it's gone)
-		var other: String = o[1].substr(7) if o[1].begins_with("Entity:") and PurrLower.moving_body(o[1].substr(7)) == "" else ""
+		var other: String = o[1].substr(7) if o[1].begins_with("Entity:") and not PurrLower.native_body(o[1].substr(7)) else ""
 		var owner := lower.declaring(other, "fields", name)   # its class or the ancestor that declares it
 		if owner != "":
 			var its := lower.field_ctx_type(lower._classes[owner].fields[name], owner)
@@ -6619,7 +6628,7 @@ func _called(e: Dictionary) -> Array:
 			"get_multiplayer_authority":
 				err(e, "PGD0100", "Read `owner_id` instead of `get_multiplayer_authority()` on a simulated node.")
 				return ["", ""]
-		if o[1].begins_with("Entity:") and PurrLower.moving_body(o[1].substr(7)) == "":
+		if o[1].begins_with("Entity:") and not PurrLower.native_body(o[1].substr(7)):
 			var target: String = o[1].substr(7)
 			var call := _other_call(e, o[0], target, name, texts, args)
 			if not call.is_empty():
@@ -7475,7 +7484,7 @@ func _keep_call(e: Dictionary, target_expr: String, target_type: String, is_self
 		if k[1] != "bool":
 			err(e.args[1], "PGD0104", "`keep_global_transform`, the second argument of `reparent`, must be a bool. This is a %s." % k[1])
 			return ["", ""]
-	var cls := target_type.substr(7) if target_type.begins_with("Entity:") and PurrLower.moving_body(target_type.substr(7)) == "" else ""
+	var cls := target_type.substr(7) if target_type.begins_with("Entity:") and not PurrLower.native_body(target_type.substr(7)) else ""
 	if _component_class(target_type) != "":
 		err(e, "PGD0114", "A SimulatedComponent can't be kept when the scene changes: it is part of its node. Keep the node, `get_parent().reparent(get_tree().root)` in its script.")
 		return ["", ""]
@@ -8248,6 +8257,8 @@ func _is_sim_member(id: String) -> bool:
 		return true
 	if info.get("base", "") in PurrLower.FLAT_BASES and id in ["rotation", "global_rotation", "velocity"]:
 		return true
+	if PurrLowerBelt.FIELDS.has(id) and PurrLowerBelt.is_belt(self, "Entity:" + info.name):
+		return true
 	if ANGLES.has(id) and not info.get("base", "") in PurrLower.FLAT_BASES and info.get("base", "") != "SimulatedComponent":
 		return true
 	if not body_class and id == "scale":
@@ -8406,7 +8417,8 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 				var sp: Dictionary = sys_params[t.text]
 				var is_sim_m: bool = not mname.begins_with("_") and (
 					(sp.kind == "comp" and (lower._classes[sp.cls].fields.has(mname) or lower.declaring(sp.cls, "fields", mname) != ""))
-					or mname in ["owner_id", "position", "global_position", "quaternion", "linear_velocity", "angular_velocity", "rotation", "global_rotation", "rotation_degrees", "global_rotation_degrees", "velocity", "scale"])
+					or mname in ["owner_id", "position", "global_position", "quaternion", "linear_velocity", "angular_velocity", "rotation", "global_rotation", "rotation_degrees", "global_rotation_degrees", "velocity", "scale"]
+					or PurrLowerBelt.FIELDS.has(mname))
 				if is_sim_m:
 					if i + 3 < n and toks[i + 3].k == "op" and toks[i + 3].text in _VIEW_ASSIGN_OPS:
 						err(t, "PGD0099", "`Simulated.%s` cannot change `%s.%s`. Make the change before the view." % [fn_label, t.text, mname])
@@ -8444,6 +8456,23 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 		if lam_locals.has(id):
 			i += 1
 			continue
+		# ...but a speed of another node's, which this machine's copy of it hasn't: the value it has here
+		if i + 2 < n and toks[i + 1].text == "." and toks[i + 2].k == "ident" and not (i + 3 < n and toks[i + 3].text == "(") and (locals.has(id) or _is_sim_member(id)):
+			var speed: String = toks[i + 2].text
+			var of_type: String = _quietly({"k": "name", "id": id, "line": t.line, "col": t.col})[1]
+			if PurrLowerBelt.FIELDS.has(speed) and PurrLowerBelt.is_belt(self, of_type) or "velocity" in speed and not _other_body(of_type, speed).is_empty():
+				if i + 3 < n and toks[i + 3].k == "op" and toks[i + 3].text in _VIEW_ASSIGN_OPS:
+					err(t, "PGD0099", "`Simulated.%s` can't change `%s.%s`. Make the change before the view." % [fn_label, id, speed])
+					return ["", ""]
+				var r := expr({"k": "attr", "obj": {"k": "name", "id": id, "line": t.line, "col": t.col}, "name": speed, "line": t.line, "col": t.col})
+				if r[0] == "":
+					return ["", ""]
+				var pname := _add_view_capture(captures, cap_by_key, "of:%s.%s" % [id, speed], r, t)
+				if pname == "":
+					return ["", ""]
+				replacements.append({"start": t.pos - body_start, "end": toks[i + 2].end - body_start, "text": pname})
+				i += 3
+				continue
 		var is_call: bool = i + 1 < n and toks[i + 1].text == "("
 		if is_call:
 			var upper: bool = id.length() > 0 and id[0] >= "A" and id[0] <= "Z"
@@ -8533,7 +8562,7 @@ func _view_call_target(e: Dictionary) -> Array:
 	if not lower._classes.values().any(func(c): return c.view_calls.has(name)):
 		return []
 	var o := expr(callee.obj)
-	var other: String = "" if PurrLower.moving_body(o[1].trim_prefix("Entity:")) != "" else o[1].substr(7) if o[1].begins_with("Entity:") else o[1].substr(4) if o[1].begins_with("Row:") else ""
+	var other: String = "" if PurrLower.native_body(o[1].trim_prefix("Entity:")) else o[1].substr(7) if o[1].begins_with("Entity:") else o[1].substr(4) if o[1].begins_with("Row:") else ""
 	var theirs: Dictionary = lower.view_call_of(other, name) if other != "" else {}
 	if theirs.is_empty():
 		if other != "":
@@ -9168,6 +9197,9 @@ func _sys_param_attr(e: Dictionary, pid: String, name: String, target: bool) -> 
 		return PurrLowerAgent.read(self, e, pid, name, target)
 	if name == "process_mode":
 		return PurrLowerOff.read(self, e, [me(), "Entity:" + sp.cls if sp.cls != "" else "Entity"], target)
+	var carries := PurrLowerBelt.read(self, e, PurrLowerBelt.of_system(self, pid), name, target)
+	if not carries.is_empty():
+		return carries
 	if name == "owner_id":
 		if target:
 			err(e, "PGD0100", "`owner_id` is read-only. Call `give_ownership(player)` or `remove_ownership()`.")

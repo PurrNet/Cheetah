@@ -214,6 +214,21 @@ func _player(track: String, kind := Animation.TYPE_VALUE) -> AnimationPlayer:
 
 # What of a body Godot does and the match doesn't: said as a warning, once a node, in 3D and in 2D
 func _unplayed() -> void:
+	var tiles := TileMapLayer.new()
+	tiles.tile_set = TileSet.new()
+	tiles.tile_set.add_physics_layer()
+	var atlas := TileSetAtlasSource.new()
+	atlas.texture = PlaceholderTexture2D.new()
+	atlas.texture.size = Vector2(16, 16)
+	atlas.create_tile(Vector2i.ZERO)
+	tiles.tile_set.add_source(atlas)
+	var tile := atlas.get_tile_data(Vector2i.ZERO, 0)
+	tile.add_collision_polygon(0)
+	tile.set_collision_polygon_points(0, 0, [Vector2(-8, -8), Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8)])
+	tile.set_constant_angular_velocity(0, 1)
+	tiles.set_cell(Vector2i.ZERO, 0, Vector2i.ZERO)
+	_lower(_root([tiles]), [])
+	_says("tiles with an Angular Velocity", ["PGD0092 Tiles of a TileSet have an Angular Velocity, which does nothing in the match. Set it to 0."])
 	for flat: bool in [false, true]:
 		var d := "2D" if flat else "3D"
 		var made := func(kind: String, name: String, set := {}, children := []) -> Node:
@@ -226,9 +241,13 @@ func _unplayed() -> void:
 		var along: Variant = Vector2(100, 0) if flat else Vector3(1, 0, 0)
 		var lower := _lower(_root([made.call("StaticBody", "Belt", {"constant_linear_velocity": along}), made.call("StaticBody", "Floor"),
 			made.call("AnimatableBody", "Disc", {"constant_angular_velocity": 2.0 if flat else Vector3(0, 2, 0)})]), [])
-		_says("%s: a body with a Constant Linear or Angular Velocity, and not one without" % d, [
-			"PGD0092 Belt has a Constant Linear or Angular Velocity, which the match doesn't apply",
-			"PGD0092 Disc has a Constant Linear or Angular Velocity, which the match doesn't apply"])
+		_says("%s: a body with a Constant Linear or Angular Velocity" % d, [])   # (each is written once more, for a match begun before it was there)
+		var belts := Array(lower.text.split("\n")).filter(func(l: String) -> bool: return ".Belt" in l).map(func(l: String) -> String: return l.substr(l.find("Box%s.Belt" % d)).get_slice("}", 0))
+		cases += 1
+		var as_said := belts.slice(0, belts.size() / 2) == (["Box2D.Belt { velocity = float2(100.0, 0.0), spin = 0.0 ", "Box2D.Belt { velocity = float2(0.0, 0.0), spin = 2.0 "] if flat
+			else ["Box3D.Belt { velocity = float3(1.0, 0.0, 0.0), spin = float3(0.0, 0.0, 0.0) ", "Box3D.Belt { velocity = float3(0.0, 0.0, 0.0), spin = float3(0.0, 2.0, 0.0) "])
+		failed += int(not as_said)
+		print("%s   %s: ...is a belt, and one without isn't%s" % ["ok" if as_said else "FAIL", d, "" if as_said else ": " + str(belts)])
 		lower = _lower(_root([made.call("Area", "Moon", {"gravity_space_override": 3}), made.call("Area", "Mud", {"linear_damp_space_override": 1}),
 			made.call("Area", "Door")]), [])
 		_says("%s: an area's Space Override" % d, ["PGD0092 Moon has a Gravity or Damp Space Override, which the match doesn't apply", "PGD0092 Mud has "])
