@@ -67,6 +67,11 @@ Players now hear each other's inputs a little before the tick they're for. A cha
 answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where that would be unfair, such as in a game
 decided by what two players do in the same tick.
 
+**In a game with [`shards`](settings.md)**, `[Local]` methods and `PurrEvents.Subscribe` now hear every event sent to the
+match, from any region, where only the players near that region heard it before. If one should stay with the players nearby,
+send it to an object there instead, or check the distance in the handler. What reaches whom, and what it costs, is in
+[Events](events.md#in-a-world-split-between-servers).
+
 **Linear and Angular Damping** now slow a body as much as in Unity, where they slowed it less before. If you raised them to
 make up for that, lower them again.
 

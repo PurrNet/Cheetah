@@ -432,6 +432,27 @@ An individual object's `Subscribe<RoundOver>` only hears events sent directly to
 
 Use separate event types for broadcasts and targeted sends when a handler needs an entity. For example, send
 `RoundOver` to the match and `Hit` to one player. To wait inside a handler, send a separate event to that entity.
+
+### In a world split between servers
+
+With [`shards`](settings.md), an event sent to the whole match goes to the whole world, whichever region's code sent it:
+
+- An object's `[On<RoundOver>]` method runs once for each object, in every region.
+- A `static` one runs once for the match, in the region that sent it.
+- `[Local]` methods and `PurrEvents.Subscribe` run on every player's machine, wherever the player is. An event from a
+  region the player isn't near comes once the server confirmed it, a few ticks later.
+
+An event sent to one object still reaches only the players who are near it.
+
+**An object in the event may be `null`** on a machine whose player isn't near it. Send what a banner needs along with it,
+such as the boss's name.
+
+**In order:** what one region sends is heard in the order it was sent. Events of two regions can change places by a few
+ticks. A player who joins later hears what's sent from then on.
+
+**What it costs:** each event is a small message to every player, if some code on their machine listens for it. Eight
+regions that each send 50 a second cost a player about 13 KB a second. A region takes in 64 messages a tick from the
+others, and the rest waits for the next tick, so send what a whole world should know, not every shot.
 :::
 
 :::web
