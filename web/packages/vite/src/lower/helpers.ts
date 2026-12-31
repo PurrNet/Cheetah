@@ -1205,11 +1205,11 @@ export class Helpers {
         const visit = (n: ts.Node): void => {
             const made = ts.isIdentifier(n) ? this.checker.getSymbolAtLocation(n)?.valueDeclaration : undefined;
             if (n.kind === ts.SyntaxKind.ThisKeyword || made && (ts.isParameter(made) || ts.isVariableDeclaration(made) && !ts.isSourceFile(made.parent.parent.parent))) needs = true;
-            if (made && this.classes.pageTypes.holds(this.checker.getTypeAtLocation(n)) === "scene") scene = true;
+            if (made && this.classes.pageTypes.holds(this.checker.getTypeAtLocation(n)).kind === "scene") scene = true;
             ts.forEachChild(n, visit);
         };
         if (value) visit(value);
-        return { holds: scene ? "scene" : holds, declared: !!value && !needs && (holds !== "scene" || !!nothing(value)) }; // clock = new THREE.Clock()
+        return { holds: scene ? { ...holds, kind: "scene" } : holds, declared: !!value && !needs && (holds.kind !== "scene" || !!nothing(value)) }; // clock = new THREE.Clock()
     }
 
     /** What `n` itself uses of the page. */
@@ -1221,7 +1221,7 @@ export class Helpers {
             if (cls?.locals.includes(name)) {
                 const typed = cls.pageTyped.get(name) ?? null, sets = ts.isBinaryExpression(n.parent) && n.parent.left === n && n.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
                 return { node: n, said: `uses ${name}${typed === null ? ", a @local field" : ""}`,
-                         local: { name, sets, ...this.howSet(sets ? (n.parent as ts.BinaryExpression).right : null, typed ?? this.classes.pageTypes.holds(this.checker.getTypeAtLocation(n))) } };
+                         local: { name, sets, ...this.howSet(sets ? (n.parent as ts.BinaryExpression).right : null, typed ?? { ...this.classes.pageTypes.holds(this.checker.getTypeAtLocation(n)), own: null }) } };
             }
             if (n.name.text === "isOwner" && FRAMEWORK.test(declared?.getSourceFile().fileName ?? "")) return { node: n, said: "reads isOwner" };
             const called = this.named(n.name);

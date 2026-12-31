@@ -29,7 +29,7 @@ import {
 } from "./physics.js";
 import { leaves, runsAfter } from "./flow.js";
 import { isConstant, type Helpers, type Use } from "./helpers.js";
-import { madeIn, notInMatch } from "./page-types.js";
+import { instead, madeIn, notInMatch } from "./page-types.js";
 import { classOfField, emptyUntilMade, makerOf, makersOf, setsPose, writerOf, writtenOf } from "./making.js";
 import { CARVING_OPTIONS, OBSTACLE_SIZES, OBSTACLE_SUPPORT } from "./obstacles.js";
 import { returnsOf, type Halved, type Sharing } from "./sharing.js";
@@ -7190,7 +7190,7 @@ export class Code {
                     const found = this.tree.field(name, cls);
                     if (!found) {
                         const holds = this.tree.pageTyped(name, cls);
-                        throw this.refuse("PTS0002", p.name, holds ? `spawn can't set ${name}, it's this machine's. Set it in ${madeIn(holds, cls.name)}.` : this.tree.isLocal(name, cls)
+                        throw this.refuse("PTS0002", p.name, holds ? `spawn can't set ${name}, it's this machine's. ${instead(holds, `Set it in ${madeIn(holds, cls.name)}.`)}` : this.tree.isLocal(name, cls)
                             ? `${name} is @local, so spawn can't set it`
                             : `${cls.name} has no field ${name}. spawn takes its fields, position, rotation and owner.`);
                     }
@@ -9717,7 +9717,7 @@ export class Code {
             const use = also ? this.ctx.helpers.pageUse(this.method, node) : null;
             if (use && !use.plain) {
                 code = "PTS0003";
-                message = this.method.begins ? constructorCant(use, this.method.owner.name) : use.local?.holds === "device" && !use.local.sets ? notInMatch(this.method.name, use.local.name, "device")
+                message = this.method.begins ? constructorCant(use, this.method.owner.name) : use.local && !use.local.sets && (use.local.holds.kind === "device" || use.local.holds.own) ? notInMatch(this.method.name, use.local.name, use.local.holds)
                     : `${this.method.name} ${use.said}, which belongs to the page, and it also ${also}. Put the page's part in View(() => ...), or in a method of its own.`;
             }
         }
@@ -9757,7 +9757,8 @@ function asksWhether(node: ts.Expression): boolean {
 function constructorCant({ said, local }: Use, cls: string): string {
     const [, does, what] = /^(\w+?)s (.*)$/s.exec(said.replace(/ \([^()]*:\d+\)$/, "").replace(/, a @local field$/, "")) ?? ["", "use", said];
     const where = !local ? "in a @view" : local.declared ? "where it's declared" : `in ${madeIn(local.holds, cls)}`;
-    if (local && what === local.name) return `A constructor can't ${local.sets ? "set" : "use"} ${what}, it's this machine's. ${local.sets ? "Set" : "Use"} it ${where}.`;
+    if (local?.sets && what === local.name) return `A constructor can't set ${what}, it's this machine's. Set it ${where}.`;
+    if (local && what === local.name) return `A constructor can't use ${what}, it's this machine's. ${instead(local.holds, `Use it ${where}.`)}`;
     return `A constructor can't ${does} ${what}. ${does![0]!.toUpperCase()}${does!.slice(1)} it ${where}.`;
 }
 

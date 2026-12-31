@@ -23,6 +23,10 @@ export class Keys extends Input {
     mesh?: THREE.Mesh; // expect: PTS0001 includes: The match can't hold mesh, it's this machine's. Remove it from Keys.
 }
 
+/** The game's own object, still a page's: the match knows it once it's simulated too. */
+export class Foe extends THREE.Mesh { hp = 3; }
+class Seen { foe?: Foe; } // expect: PTS0001 includes: The match can't hold foe, it's this machine's. Make Foe extend Simulated.
+
 export class Base extends Simulated {
     hp: i32 = 1;
     mesh = new THREE.Mesh();
@@ -39,6 +43,10 @@ export class Ship extends Base {
     slots: Slot[] = [];
     worn: Worn | null = null;
     dressed: Dressed | null = null;
+    seenLast: Seen | null = null;
+    foe: Foe | null = null;
+    foes: Foe[] = [];
+    @local shownFoe: Foe | null = null;
 
     // By its name
     @simulate reads() { this.n = this.mesh.visible ? 1 : 0; } // expect: PTS0002 includes: reads can't use mesh, it's this machine's. Use it in a @view.
@@ -53,6 +61,16 @@ export class Ship extends Base {
     @simulate takesApart() { const { mesh, hp } = this; this.n = hp; } // expect: PTS0002 includes: takesApart can't use mesh, it's this machine's. Use it in a @view.
     @simulate takesApartUnder() { const { mesh: { visible } } = this; this.n = 1; } // expect: PTS0002 includes: takesApartUnder can't use mesh, it's this machine's. Use it in a @view.
     @simulate lists() { const all = [this.mesh]; this.n = all.length; } // expect: PTS0001 includes: Give this list a type, like const scores: i32[] = [1, 2]
+
+    // One of the game's own
+    @simulate chases() { if (this.foe && this.foe.hp > 1) this.n = 1; } // expect: PTS0002 includes: chases can't use foe, it's this machine's. Make Foe extend Simulated.
+    @simulate chasesMore() {
+        this.n = 2;
+        if (this.foe !== null) this.n = this.foe.hp; // expect: PTS0002 includes: chasesMore can't use foe, it's this machine's. Make Foe extend Simulated.
+    }
+    @simulate chasesAll() { for (const foe of this.foes) this.n += 1; } // expect: PTS0002 includes: chasesAll can't use foes, it's this machine's. Make Foe extend Simulated.
+    @simulate chasesShown() { if (this.shownFoe) this.n = 1; } // expect: PTS0002 includes: Ship.shownFoe is @local. Read it in a @view method.
+    @simulate givenFoe() { Ship.spawn({ foe: new Foe() }); } // expect: PTS0002 includes: spawn can't set foe, it's this machine's. Make Foe extend Simulated.
 
     // With the whole object
     @simulate spreads() { this.tally = { ...this }; } // expect: PTS0001 includes: Expected a Tally, got a Ship

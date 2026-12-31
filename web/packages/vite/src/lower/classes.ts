@@ -24,7 +24,7 @@ import {
     PHYSICS2D_EVENTS, PHYSICS3D_EVENTS, physicsComponentFromOwn, physicsComponentSpec, type PhysicsDim,
 } from "./physics.js";
 import { fieldsOf, onlyHas } from "./joined.js";
-import { madeIn, PageTypes } from "./page-types.js";
+import { instead, madeIn, PageTypes } from "./page-types.js";
 import { isWheel, trackedStruct, WHEEL_STRUCTS, wheelsOf, wheelStruct, type PhysicsSlot } from "./wheels.js";
 import { leftOut, noneIn, noneWritten, nothing, orNone, valueOf, type None } from "./maybe.js";
 import { BUILTIN, ENGINE, WORDS } from "./words.g.js";
@@ -2009,7 +2009,8 @@ export class Classes {
             const given = this.checker.getTypeAtLocation(p);
             if (this.pageTypes.has(given)) {
                 if (ts.getModifiers(p)?.length) this.isPages(cls, p, p.name.text);
-                this.problems.push(problemAt("PTS0001", p.name, `A constructor can't take ${p.name.text}, it's this machine's. Use it in ${madeIn(this.pageTypes.holds(given), cls.name)}.`));
+                const holds = this.pageTypes.holds(given);
+                this.problems.push(problemAt("PTS0001", p.name, `A constructor can't take ${p.name.text}, it's this machine's. ${instead(holds, `Use it in ${madeIn(holds, cls.name)}.`)}`));
                 continue;
             }
             const type = this.typeOfParam(p, p.name), param = type && this.mayLeaveOut(p, p.name, type);
@@ -2035,8 +2036,9 @@ export class Classes {
 
     /** Whether the field `node` of `name`, which the match has whole, is refused for its type: one of the page's objects. */
     private cantHoldPages(node: ts.PropertyDeclaration | ts.PropertySignature | ts.ParameterDeclaration, name: string): boolean {
-        if (!this.pageTypes.has(this.checker.getTypeAtLocation(node))) return false;
-        this.problems.push(problemAt("PTS0001", node.name, `The match can't hold ${node.name.getText()}, it's this machine's. Remove it from ${name}.`));
+        const type = this.checker.getTypeAtLocation(node);
+        if (!this.pageTypes.has(type)) return false;
+        this.problems.push(problemAt("PTS0001", node.name, `The match can't hold ${node.name.getText()}, it's this machine's. ${instead(this.pageTypes.holds(type), `Remove it from ${name}.`)}`));
         return true;
     }
 

@@ -36,12 +36,14 @@ export class PageTypes {
         return this.whose(type) === "page";
     }
 
-    /** What a field of `type` holds: a model, a list of them or the scene itself, or what a player presses. */
+    /** What a field of `type` holds, or each of a list of them. */
     holds(type: ts.Type): Holds {
-        const each = this.checker.getNonNullableType(type), of = each.isUnion() ? each.types[0]! : this.checker.isArrayType(each) ? this.checker.getTypeArguments(each as ts.TypeReference)[0]! : each;
+        const each = this.checker.getNonNullableType(type), first = each.isUnion() ? each.types[0]! : each, args = () => this.checker.getTypeArguments(first as ts.TypeReference);
+        const of = this.checker.isArrayType(first) || /^(Readonly|Weak)?(Map|Set)$/.test(first.symbol?.name ?? "") ? args().at(-1) ?? first : first;
         const has = (name: string) => !!this.checker.getPropertyOfType(of, name), name = of.symbol?.name ?? "";
-        return (has("position") && has("parent") || has("setPosition") && has("parentContainer")) && !/(Camera|Light)$/.test(name) || /Scene$/.test(name) ? "scene"
+        const kind = (has("position") && has("parent") || has("setPosition") && has("parentContainer")) && !/(Camera|Light)$/.test(name) || /Scene$/.test(name) ? "scene"
             : /^(Key|CursorKeys|Pointer|Gamepad|(Keyboard|Mouse|Touch|Gamepad)(Plugin|Manager)|(Keyboard|Mouse|Pointer|Touch)Event)$/.test(type.aliasSymbol?.name ?? name) ? "device" : "other";
+        return { kind, own: !/Scene$/.test(name) && of.symbol?.declarations?.some(d => ts.isClassDeclaration(d) && this.own(d)) ? name : null };
     }
 
     private whose(type: ts.Type, within: readonly ts.Type[] = []): Whose {
@@ -92,17 +94,27 @@ export class PageTypes {
     }
 }
 
-/** What this machine's field holds: what a scene has, a player's key or pointer, or anything else. */
-export type Holds = "scene" | "device" | "other";
+/** What this machine's field holds. */
+export interface Holds {
+    /** What a scene has or the scene itself, a player's key or pointer, or anything else. */
+    readonly kind: "scene" | "device" | "other";
+    /** The game's own class that it's one of, `Player` where that extends a sprite: the match knows it once it is simulated. */
+    readonly own: string | null;
+}
 
 /** Where the page makes what a field of an object of the class `cls` holds: a model where the scene is, and anything else as the object is shown. */
-export function madeIn(holds: Holds, cls: string): string {
-    return holds === "scene" ? `sim.models(${cls}, ...)` : "an @on(Events.Shown) @local method";
+export function madeIn({ kind }: Holds, cls: string): string {
+    return kind === "scene" ? `sim.models(${cls}, ...)` : "an @on(Events.Shown) @local method";
+}
+
+/** What to do where the match is to have or to use what `holds` says: `otherwise`, but for an object of the game's own. */
+export function instead({ own }: Holds, otherwise: string): string {
+    return own ? `Make ${own} extend Simulated.` : otherwise;
 }
 
 /** What is wrong with the use of this machine's field `name` in `by`, simulated code. */
 export function notInMatch(by: string, name: string, holds: Holds): string {
-    return `${by} can't use ${name}, it's this machine's. ${holds === "device" ? "Send it in the player's Input" : "Use it in a @view"}.`;
+    return `${by} can't use ${name}, it's this machine's. ${instead(holds, holds.kind === "device" ? "Send it in the player's Input." : "Use it in a @view.")}`;
 }
 
 /** Whether `declared` is JavaScript's own, as `Map` and `Date` are, and not the browser's. */
