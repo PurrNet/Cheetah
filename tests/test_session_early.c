@@ -567,6 +567,34 @@ static void heard_news(heard_room *room, const uint32_t p, const uint32_t tick, 
     heard_tell_now(room, room->step);
 }
 
+// A tick was predicted with an input that another then came for, and closed with none: it runs again without either, also
+// where the two only differ in what no tick reads, or the tick closes in the very update the second comes in
+PURR_TEST(early_inputs_replaced_and_then_not_had_run_again)
+{
+    for (uint32_t i = 0; i < 8; i++) {
+        static heard_room room;
+        heard_open(&room, i + 3u, (heard_way){.kind = i % 2 ? HEARD_UNREAD : HEARD_PLAIN});
+        heard_run(&room, 50);
+        const uint32_t tick = purr_session_status_of(room.s).client.predicted_tick - 1u;
+        PURR_REQUIRE(tick > room.closed);
+        heard_news(&room, 1, tick, (const uint8_t[HEARD_INPUT]){1, 0, 10});
+        for (uint32_t step = 50; step <= tick; step++) {
+            if (step + (i / 4 ? 0u : 1u) == tick) {
+                PURR_CHECK(((const heard_world *)purr_session_world(room.s))->inputs[1][0] == 1);
+                room.once[tick % HEARD_KEPT] = 0;
+                room.step = step;
+                heard_news(&room, 1, tick, (const uint8_t[HEARD_INPUT]){i / 2 % 2 ? 2 : 1, 0, 20});
+            }
+            for (uint32_t p = 1; p < HEARD_PLAYERS; p++) if (p != 1 || step != tick) heard_play(&room, p, step, room.now[p]);
+            heard_close_tick(&room, step, step == tick ? 1u << 1 : 0u, 0, false);
+            room.step = step;
+            purr_session_update(room.s, heard_at(step));
+        }
+        heard_run(&room, 20);
+        purr_session_destroy(room.s);
+    }
+}
+
 // It shows at once, stays through the ticks after it, and the closed tick that has it runs nothing again
 PURR_TEST(early_inputs_are_predicted_with_until_their_ticks_close)
 {

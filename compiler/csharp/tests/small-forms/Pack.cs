@@ -279,6 +279,11 @@ public partial class Pack : SimulatedIdentity
         var same = full;
         same.Fill(2);
         Held(full);
+        int first = 0, tall = over;
+        var top = rows[first++];
+        Heard(top.Count + Next());
+        int Twice() => tall * 2;
+        Heard(Twice() + Next());
     }
 
     void Hushed(int by) => Heard(by--);

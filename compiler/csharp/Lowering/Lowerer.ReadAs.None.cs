@@ -608,6 +608,8 @@ namespace PurrNet.Cheetah.CSharp
         // statement only comes to it after a condition, the `if` is made two.
         bool Kept(ExpressionSyntax e, StatementSyntax s, string named, List<Rewrite> changes, IsPatternExpressionSyntax asked = null, bool not = false, Rewrite test = null, string type = "var")
         {
+            if (InCallLeftOut(e))
+                return false;
             // `while (items.Find(...) is { } it) ...`: asked each time round
             if (s is WhileStatementSyntax round && round.Condition.Span.Contains(e.Span) && asked != null && Strip(round.Condition) == asked)
             {

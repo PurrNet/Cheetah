@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -254,7 +255,7 @@ namespace PurrNet.Cheetah.CSharp
                     yield return step;
         }
 
-        // Whether a name is only there for such a call
+        // Whether what is written there is only there for such a call: nothing of it is worked out, ahead of the line neither
         bool InCallLeftOut(SyntaxNode name) => CallsLeftOut().Count > 0 && name.Ancestors().Any(CallsLeftOut().Contains);
 
         // What a line begins with that says which locals such a call reads (DIAG_READ, compiler/src/common.h)
@@ -263,27 +264,29 @@ namespace PurrNet.Cheetah.CSharp
         // What is written of such a call. The names it declares, with no value, where the code around it has them too:
         // `Got(Next(out int left)); left = 3;`. And a line that says which locals it reads, as for C# it does, or purrc would warn
         // of one that nothing else reads: `int was = hp; hp = value; Changed(was);` ends with `//purr:read was`. A local that is
-        // only another name in the match has no line there, `var also = list;`, so what each is declared with is said too. To say
-        // it of a name that is no local does nothing
+        // only another name in the match has no line there, `var also = list;`, so what each is declared with is said too, and the
+        // names of the place it stands for: `rowIndex` of `rows[rowIndex]`, after `var row = rows[Pick()];`. To say it of a name
+        // that is no local does nothing
         void WithoutCall(ExpressionSyntax call, int depth)
         {
             SayLeftOut(call);
             var names = call.DescendantNodes().OfType<IdentifierNameSyntax>().ToList();
+            var met = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             var read = new List<string>();
             for (int i = 0; i < names.Count; i++)
             {
                 var symbol = model.GetSymbolInfo(names[i]).Symbol;
-                if (!(symbol is ILocalSymbol or IParameterSymbol) || read.Contains(RowName(symbol)))
+                if (!(symbol is ILocalSymbol or IParameterSymbol or IMethodSymbol { MethodKind: MethodKind.LocalFunction }) || !met.Add(symbol))
                     continue;
-                read.Add(RowName(symbol));
-                if (symbol is ILocalSymbol local && BoundTo(local) is ExpressionSyntax with)
+                if ((symbol is ILocalSymbol local ? BoundTo(local) : symbol is IMethodSymbol ? symbol.DeclaringSyntaxReferences[0].GetSyntax() : null) is SyntaxNode with)
                     names.AddRange(with.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>());
+                read.AddRange(Regex.Matches(borrows.TryGetValue(symbol, out var place) ? place : RowName(symbol), @"[A-Za-z_]\w*").Cast<Match>().Select(name => name.Value));
             }
             if (read.Count > 0)
-                Beside(depth, SaidRead + string.Join(" ", read));
+                Beside(depth, SaidRead + string.Join(" ", read.Distinct()));
             foreach (var made in call.DescendantNodes().OfType<SingleVariableDesignationSyntax>())
                 if (model.GetDeclaredSymbol(made) is ILocalSymbol own && ScopeOf(own).Under<IdentifierNameSyntax>().Any(name => !call.Span.Contains(name.Span) && name.Identifier.ValueText == own.Name && Same(model.GetSymbolInfo(name).Symbol, own)))
-                    Beside(depth, (mutableLocals.Contains(own) ? "mut " : "") + TypeOf(own, own.Type, made) + " " + own.Name + ";");
+                    Beside(depth, (mutableLocals.Contains(own) ? "mut " : "") + TypeOf(own, own.Type, call) + " " + own.Name + ";");
         }
     }
 }
