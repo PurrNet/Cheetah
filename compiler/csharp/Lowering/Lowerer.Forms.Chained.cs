@@ -183,7 +183,7 @@ namespace PurrNet.Cheetah.CSharp
         // The numbers and vectors `e` is made of, as written: itself, where it is one
         IEnumerable<ExpressionSyntax> ValuesIn(SyntaxNode e)
         {
-            if (e is AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax _ } set)
+            if (e is AssignmentExpressionSyntax set && SetsMember(set))
                 return ValuesIn(set.Right);
             if (e is ExpressionSyntax value && model.GetTypeInfo(value).Type is ITypeSymbol { IsValueType: true } type
                 && (type.SpecialType != SpecialType.None || GodotValueTypes.ContainsKey(type.Name) && IsGodot(type as INamedTypeSymbol) && !IsGodotTransform(type) && type.Name != "Basis"))
@@ -285,7 +285,7 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             var at = Unwrapped(a);
             if (at.Parent is AssignmentExpressionSyntax outer)
-                return outer.Right == at && ChainedIn(outer) == a && outer.Parent is not InitializerExpressionSyntax && (IsChainLine(outer) || !IsAssignmentValue(outer));
+                return outer.Right == at && ChainedIn(outer) == a && !SetsMember(outer) && (IsChainLine(outer) || !IsAssignmentValue(outer));
             return at.Parent is EqualsValueClauseSyntax given && given.Parent is VariableDeclaratorSyntax one && one.Parent is VariableDeclarationSyntax declared
                 && declared.Variables.Count == 1 && declared.Parent is LocalDeclarationStatementSyntax;
         }
@@ -298,6 +298,11 @@ namespace PurrNet.Cheetah.CSharp
             return at;
         }
 
+        // `new Row { score = s }`, `row with { score = s }`: a member of what is made. In `new[] { a = 1 }` and in a map's
+        // `{ 1, a = 2 }` an assignment is one of the values, as anywhere else
+        static bool SetsMember(SyntaxNode set) => set is AssignmentExpressionSyntax && set.Parent is InitializerExpressionSyntax made
+            && (made.IsKind(SyntaxKind.ObjectInitializerExpression) || made.IsKind(SyntaxKind.WithInitializerExpression));
+
         // An assignment whose value something takes in the middle of a line: `while ((n = Next()) > 0)`, `F(x = 3)`. That's
         // anywhere but where it is a line of its own, or gives a new object its members
         bool IsAssignmentValue(AssignmentExpressionSyntax a)
@@ -307,7 +312,7 @@ namespace PurrNet.Cheetah.CSharp
             var at = Unwrapped(a);
             return at.Parent switch
             {
-                InitializerExpressionSyntax _ => at != a,
+                InitializerExpressionSyntax _ => at != a || !SetsMember(a),
                 // (A chain's lambda, in its loop: Lowerer.Linq.cs)
                 AnonymousFunctionExpressionSyntax lambda => lambda.Parent is ArgumentSyntax && ModelOf(lambda).GetSymbolInfo(lambda).Symbol is IMethodSymbol { ReturnsVoid: false },
                 ExpressionStatementSyntax _ => false,

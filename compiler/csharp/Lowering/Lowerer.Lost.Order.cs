@@ -165,7 +165,7 @@ namespace PurrNet.Cheetah.CSharp
                 return new[] { both.Left, both.Right }.SelectMany(side => Strip(side) is TupleExpressionSyntax made ? made.Arguments.Select(part => part.Expression) : new[] { side }).ToList();
             if (!(e is InvocationExpressionSyntax || e is MemberAccessExpressionSyntax || e is BaseObjectCreationExpressionSyntax { Initializer: null })
                 || !(model.GetSymbolInfo(e).Symbol is ISymbol member) || member.DeclaringSyntaxReferences.Length > 0 || IsGenerated(member)
-                || member is IMethodSymbol step && IsLinq(step)) // (a chain is one loop, which has an order of its own: Lowerer.Linq.cs)
+                || member is IMethodSymbol step && (IsLinq(step) || step.Name == "TryAdd")) // (in C#'s order as they are: a chain's one loop, and KeptToAdd)
                 return null;
             var all = new List<ExpressionSyntax>();
             var on = e is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax called } ? called.Expression : (e as MemberAccessExpressionSyntax)?.Expression;
@@ -300,7 +300,8 @@ namespace PurrNet.Cheetah.CSharp
                 return true;
             bool gives = OnlyAsks(call)
                 || line.StartsWith("Math.", StringComparison.Ordinal) || line[0] == '!' || line[line.Length - 1] != ')';
-            return gives && GivenTo(call)?.Any(value => !DoesNothing(value)) == true;
+            // (one of LINQ's, or a list's with a lambda, in C#'s order as it is: what the lambda does counts)
+            return gives && (GivenTo(call)?.Any(value => !DoesNothing(value)) ?? OnlyAsks(call) && !DoesNothing(call));
         }
 
         // `Pick().Translate(way);`, `Pick().GetParent<Node3D>().Rotation = way;`: whose member the statement is, where a call
@@ -373,7 +374,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var node in e.DescendantNodesAndSelf())
                 switch (node)
                 {
-                    case AssignmentExpressionSyntax set when !(set.Parent is InitializerExpressionSyntax) && !IsOwnLocal(set.Left, e):
+                    case AssignmentExpressionSyntax set when !SetsMember(set) && !IsOwnLocal(set.Left, e):
                     case AwaitExpressionSyntax _:
                     case PrefixUnaryExpressionSyntax up when (up.IsKind(SyntaxKind.PreIncrementExpression) || up.IsKind(SyntaxKind.PreDecrementExpression)) && !IsOwnLocal(up.Operand, e):
                     case PostfixUnaryExpressionSyntax down when (down.IsKind(SyntaxKind.PostIncrementExpression) || down.IsKind(SyntaxKind.PostDecrementExpression)) && !IsOwnLocal(down.Operand, e):

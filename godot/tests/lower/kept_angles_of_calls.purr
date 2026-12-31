@@ -43,24 +43,24 @@ system Roller__spin(mut Roller roller, Time time, mut World world)
 [Tick]
 system Roller__move(Roller roller, mut World world)
 {
-    mut Entity node__51_2 = Roller_pick(1);
-    Godot.SetPositionOf(world, node__51_2, Roller_at(2));
-    Godot.Forget(world, node__51_2);
+    mut Entity into__51_2 = Roller_pick(1);
+    Godot.SetPositionOf(world, into__51_2, Roller_at(2));
+    Godot.Forget(world, into__51_2);
     if (Roller_is_so(3))
     {
-        mut Entity node__53_3 = Roller_pick(4);
-        Godot.SetPositionOf(world, node__53_3, Godot.PositionOf(world, node__53_3) + (Roller_at(5)));
-        Godot.Forget(world, node__53_3);
+        mut Entity into__53_3 = Roller_pick(4);
+        Godot.SetPositionOf(world, into__53_3, Godot.PositionOf(world, into__53_3) + (Roller_at(5)));
+        Godot.Forget(world, into__53_3);
     }
     mut Entity node__54_11 = (Roller_is_so(2) ? Roller_pick(1) : Roller_pick(3));
     Godot.SetPositionOf(world, node__54_11, Roller_at(4));
     Godot.Forget(world, node__54_11);
-    mut Entity node__55_2 = Roller_pick(5);
-    { mut var placed_55_10 = Godot.PositionOf(world, node__55_2); placed_55_10.y = Roller_amount(6); Godot.SetPositionOf(world, node__55_2, placed_55_10); }
-    Godot.Forget(world, node__55_2);
-    mut int at__56_14 = world.Get<Arm>(Roller_pick(7)).shots;
-    Godot.SetPositionOf(world, roller.all[Godot.At(at__56_14, roller.all.count)], Roller_at(8));
-    Godot.Forget(world, roller.all[Godot.At(at__56_14, roller.all.count)]);
+    mut Entity into__55_2 = Roller_pick(5);
+    { mut var placed_55_10 = Godot.PositionOf(world, into__55_2); placed_55_10.y = Roller_amount(6); Godot.SetPositionOf(world, into__55_2, placed_55_10); }
+    Godot.Forget(world, into__55_2);
+    mut Entity into__56_5 = roller.all[Godot.At(world.Get<Arm>(Roller_pick(7)).shots, roller.all.count)];
+    Godot.SetPositionOf(world, into__56_5, Roller_at(8));
+    Godot.Forget(world, into__56_5);
     mut float first__57_19 = Roller_amount(2);
     mut Entity node__57_2 = Roller_pick(1);
     Godot.SetRotationOf(world, node__57_2, Math.Normalize(quaternion.AxisAngle(float3(0.0, 1.0, 0.0), first__57_19) * Godot.RotationOf(world, node__57_2)));
@@ -186,3 +186,5 @@ namespace Godot
     }
 }
 // No node of the scenes has a Godot.KeptAngles
+
+// plain values: 

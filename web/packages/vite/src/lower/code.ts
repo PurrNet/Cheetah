@@ -5419,7 +5419,7 @@ export class Code {
         const alone = node.properties.length === 1 ? node.properties[0]! : null;
         if (!type && alone && ts.isSpreadAssignment(alone)) { // const mine = { ...slot }
             const copied = this.expression(alone.expression);
-            if (copied.type.k === "struct" && !copied.type.of.plain && !copied.optional) return { code: this.coerce(copied, copied.type, alone.expression), type: copied.type };
+            if (copied.type.k === "struct" && !copied.type.of.plain && !copied.optional) return { code: this.coerce(copied, copied.type, alone.expression) + saidCopy, type: copied.type };
         } else if (!type) {
             const of = this.classes.structSpread(node); // const mine = { ...slot, count: 1 }
             if (of && !of.plain) type = { k: "struct", of };

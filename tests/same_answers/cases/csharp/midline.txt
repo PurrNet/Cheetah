@@ -303,3 +303,64 @@ public class It
         Say($"{Inside(in unit.parts[0], 1)} {Inside(in units[0].hp, 1)} {Inside(in unit.hp, 1)}");
     }
 }
+
+### AssignedInAValue
+public class It
+{
+    public int n, r, log;
+    public int[] row = { 1, 2, 3 };
+    int Next(int k) { log = log * 10 + k; n++; return k; }
+    void Run()
+    {
+        var made = new List<int> { (r = Next(1)), Next(2), (r += Next(3)) };
+        Say($"{made[0]} {made[1]} {made[2]} {r} {log}");
+        var by = new Dictionary<int, int> { { 1, r = Next(4) }, { 2, row[1] = Next(5) } };
+        Say($"{by[1]} {by[2]} {r} {row[1]} {log}");
+        log = 0;
+        int got = Next(2) switch { 1 => r = Next(6), 2 => r = Next(7), _ => r = Next(8) };
+        Say($"{got} {r} {log}");
+        Say($"{new[] { n = 5, n + 1, n += 2 }.Sum()} {n}");
+    }
+}
+
+### AskedForWhatItDoes
+public class It
+{
+    public List<int> list = new List<int> { 1, 2, 3 };
+    public int n;
+    bool Fire(int k) { n = n * 10 + k; return k == 2; }
+    void Run()
+    {
+        list.Exists(x => Fire(x));
+        Say($"{n}");
+        list.FindAll(x => Fire(x));
+        Say($"{n}");
+        list.TrueForAll(x => !Fire(x));
+        list.Find(x => Fire(x + 5));
+        Say($"{n} {list.Count}");
+    }
+}
+
+### AskedOnceOfAnother
+public class ItOther
+{
+    public int hp = 1;
+    public int Hit(int by, int more = 2) { hp += by; return hp + more; }
+}
+public class It
+{
+    public ItOther other;
+    public int n, r, log;
+    ItOther Found(int k) { log = log * 10 + k; return k == 1 ? other : null; }
+    int Next(int k) { log = log * 10 + k; return k; }
+    void Run()
+    {
+        other = Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        Found(1)?.Hit((r += Next(2)));
+        Say($"{log} {r} {other.hp}");
+        Found(3)?.Hit((r += Next(4)));
+        Say($"{log} {r} {other.hp}");
+        n = Found(1)?.Hit(r = Next(5), r += 1) ?? 0;
+        Say($"{log} {r} {n} {other.hp}");
+    }
+}

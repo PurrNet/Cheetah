@@ -855,9 +855,11 @@ func _args_first(e: Dictionary) -> Dictionary:
 	# (`Vector3(hp, 0, 0).dot(heal())` too, which reads what the call changed)
 	if not _runs_code(whose) and not e.args.slice(on).any(func(a: Dictionary) -> bool: return _runs_code(a) and _changed_by(whose, a)):
 		return e
+	# (...and what one after it changes: `bag[at].hit(bag[at].id, turn())`)
 	var ahead: Array = range(e.args.size()).map(func(i: int) -> bool:
 		var a: Dictionary = e.args[i]
-		return i >= on and a.k != "lambda" and not _stays(a) and _late(a) == "" and (_runs_code(a) or _changed_by(a, whose)))
+		return i >= on and a.k != "lambda" and not _stays(a) and _late(a) == "" and (_runs_code(a) or _changed_by(a, whose)
+			or e.args.slice(i + 1).any(func(b: Dictionary) -> bool: return _runs_code(b) and _changed_by(a, b))))
 	if not ahead.has(true):
 		return e
 	var args := []
@@ -3418,7 +3420,7 @@ func _expr(e: Dictionary, target := false) -> Array:
 					err(e.index, "PGD0014", "A player isn't an array index. Use a `Dictionary[int, ...]` keyed by player instead of indexing an `Array` with one.")
 					return ["", ""]
 				o[0] = _under(o[0], _ALONE)
-				if not target and _has_call(e.obj) and not _above_zero(e.index, e.obj):
+				if _has_call(e.obj) and not _above_zero(e.index, e.obj):   # (it's named again for its count)
 					o[0] = _once(e, o[0], o[1], "list")
 				var g := PurrLower.parse_generic(o[1])
 				return ["%s[%s]" % [o[0], _at_index(e.index, idx, o[0] + ".count", e.obj)], g[1]]

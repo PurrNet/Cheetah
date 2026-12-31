@@ -1028,7 +1028,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 switch (node)
                 {
-                    case AssignmentExpressionSyntax a when a.Parent is not InitializerExpressionSyntax:
+                    case AssignmentExpressionSyntax a when !SetsMember(a):
                         foreach (var place in Written(a.Left)) yield return place;
                         break;
                     case PrefixUnaryExpressionSyntax u when u.IsKind(SyntaxKind.PreIncrementExpression) || u.IsKind(SyntaxKind.PreDecrementExpression):

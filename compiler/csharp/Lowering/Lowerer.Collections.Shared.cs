@@ -307,12 +307,12 @@ namespace PurrNet.Cheetah.CSharp
             }
             foreach (var set in body.Under<AssignmentExpressionSyntax>())
                 if (set.IsKind(SyntaxKind.SimpleAssignmentExpression) && Shares(model.GetTypeInfo(set.Right).Type))
-                    yield return (set.Right, set, set.Parent is InitializerExpressionSyntax ? null : set.Left,
-                        set.Parent is InitializerExpressionSyntax made ? set.Left is ImplicitElementAccessSyntax ? Deeper(GoesTo(made)) : (model.GetSymbolInfo(set.Left).Symbol, 0) : KeptAt(set.Left), 0);
+                    yield return (set.Right, set, SetsMember(set) ? null : set.Left,
+                        set.Parent is InitializerExpressionSyntax made && SetsMember(set) ? set.Left is ImplicitElementAccessSyntax ? Deeper(GoesTo(made)) : (model.GetSymbolInfo(set.Left).Symbol, 0) : KeptAt(set.Left), 0);
             foreach (var list in body.Under<InitializerExpressionSyntax>())
                 if (!list.IsKind(SyntaxKind.ObjectInitializerExpression))
                     foreach (var value in list.Expressions)
-                        if (!(value is AssignmentExpressionSyntax) && !(value is InitializerExpressionSyntax) && Shares(model.GetTypeInfo(value).Type))
+                        if (!SetsMember(value) && !(value is InitializerExpressionSyntax) && Shares(model.GetTypeInfo(value).Type))
                             yield return (value, value, null, Deeper(GoesTo(list.IsKind(SyntaxKind.ComplexElementInitializerExpression) && list.Parent is InitializerExpressionSyntax whole ? whole : list)), 0);
             // (A local of a list that is a place is another name for it, no copy: BorrowOf)
             foreach (var v in body.Under<VariableDeclaratorSyntax>())
@@ -332,7 +332,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax v }:
                     return (model.GetDeclaredSymbol(v), 0);
-                case AssignmentExpressionSyntax set when set.Right == made && set.Parent is InitializerExpressionSyntax outer:
+                case AssignmentExpressionSyntax set when set.Right == made && set.Parent is InitializerExpressionSyntax outer && SetsMember(set):
                     return set.Left is ImplicitElementAccessSyntax ? Deeper(GoesTo(outer)) : (model.GetSymbolInfo(set.Left).Symbol, 0);
                 case AssignmentExpressionSyntax set when set.Right == made:
                     return KeptAt(set.Left);

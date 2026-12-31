@@ -835,3 +835,48 @@ func go() -> void:
 	var f := flat.duplicate(true)
 	f.append(4)
 	print("nm_deep2 ", rows[0].n.size(), " ", rows.size(), " ", flat.size())
+
+### handed_back_and_changed
+class Pair2:
+	var x := 0
+	var names: Array[int] = []
+	func _init(x_ := 0) -> void:
+		x = x_
+var log := 0
+var row: Array[int] = [1, 2, 3]
+var by: Dictionary[int, int] = {1: 10, 2: 20}
+var pairs: Array[Pair2] = []
+func bump(k: int) -> int:
+	log = log * 10 + k
+	return k
+func given(k: int) -> Array[int]:
+	bump(k)
+	return row
+func table(k: int) -> Dictionary[int, int]:
+	bump(k)
+	return by
+func all_pairs(k: int) -> Array[Pair2]:
+	bump(k)
+	return pairs
+func go() -> void:
+	given(1)[bump(2)] = bump(3)
+	given(4)[0] += bump(5)
+	print(row, " ", log)
+	log = 0
+	table(1)[2] += bump(2)
+	table(3)[bump(4)] = bump(5)
+	print(by[2], " ", by[4], " ", by.size(), " ", log)
+	log = 0
+	pairs = [Pair2.new(1), Pair2.new(2)]
+	all_pairs(1)[0].x += bump(2)
+	all_pairs(3)[bump(1)].names.append(bump(4))
+	all_pairs(5)[1].names[0] *= 3
+	print(pairs[0].x, " ", pairs[1].names, " ", log)
+	log = 0
+	given(6).insert(bump(1), bump(7))
+	given(8).remove_at(bump(2))
+	print(row, " ", log)
+	log = 0
+	given(9)[bump(-1)] -= bump(3)
+	var last := given(4)[bump(-1)] + all_pairs(3)[bump(1)].names[bump(-1)]
+	print(row, " ", last, " ", log)

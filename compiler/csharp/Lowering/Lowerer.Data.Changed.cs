@@ -1770,7 +1770,7 @@ namespace PurrNet.Cheetah.CSharp
                     case SingleVariableDesignationSyntax named0 when said.Contains(model.GetDeclaredSymbol(named0)):
                         break;
                     case AssignmentExpressionSyntax a when a.IsKind(SyntaxKind.SimpleAssignmentExpression):
-                        if (a.Parent is InitializerExpressionSyntax made)
+                        if (a.Parent is InitializerExpressionSyntax made && SetsMember(a))
                             DataStored(a.Right, "the new `" + (model.GetTypeInfo(made.Parent).Type?.Name ?? "value") + "`");
                         else
                             DataAssigned(a);
