@@ -2,9 +2,11 @@
 settings
 {
     shards = true;
-    reach = 6;
 #if RANGE
-    predictionRange = 5;
+    reach = 4;
+    predictionRange = 7;
+#else
+    reach = 6;
 #endif
 #if OWNED
     prediction = Prediction.Owned;
@@ -32,6 +34,9 @@ system Move(mut Block block, mut Sign sign)
     sign.word = block.walked % 2 == 0 ? "even" : "odd";
     sign.number = block.walked;
     block.at.x += block.walked % 40 < 20 ? 0.04 : -0.04;
+#if RANGE
+    if (block.at.y == 1) block.at.x = block.walked % 40 < 20 ? 3.8 : 4.2;
+#endif
 }
 
 system Walk(mut Walker walker, query (Block b) wall)

@@ -238,6 +238,10 @@ PURR_TEST(predicted_wall)
         .reach = reach, .user = net}, 0);
     purr_client_status before = {0};
     int checked = 0, right = 0;
+#ifdef GHOST_RANGE
+    int entered = 0, left = 0;
+    purr_entity crossing = {0};
+#endif
     for (int i = 1; i <= 420; i++) {
         const double now = (double)i / 60.0;
         purr_loopback_set_time(net, now);
@@ -264,6 +268,9 @@ PURR_TEST(predicted_wall)
             if (i == 120 && (purr_get_Block(w, e).at.y == 8 || purr_get_Block(w, e).at.y == 0))
                 check_border(q, purr_shards_world(server, 2), e);
 #endif
+#ifdef GHOST_RANGE
+            if (purr_get_Block(w, e).at.y == 1) crossing = e;
+#endif
             if (purr_get_Block(w, e).at.y != 0) continue;
             if (i == 120) check_source(q, purr_shards_world(server, 2), e);
             const int ahead = purr_get_Block(w, e).walked - purr_get_Block(q, e).walked;
@@ -275,12 +282,24 @@ PURR_TEST(predicted_wall)
             right += ahead == w->Time.tick - q->Time.tick;
 #endif
         }
+#ifdef GHOST_RANGE
+        if (!purr_entity_is_null(crossing)) {
+            const bool now_here = purr_has_Block(w, crossing);
+            const bool was_here = purr_has_Block(q, crossing);
+            entered += now_here && !was_here;
+            left += was_here && !now_here;
+            if (now_here) PURR_CHECK(purr_get_Block(w, crossing).walked % 40 < 20 && purr_has_Sign(w, crossing));
+        }
+#endif
         if (i == 120) check_worker(q);
     }
     const purr_client_status end = purr_client_status_of(purr_shard_client_home(client));
     printf("wall: %d/%d, kept %u, correction %.8f per frame\n", right, checked, (unsigned)(end.near_kept - before.near_kept), correction / 300);
 #ifdef GHOST_ALL
     PURR_CHECK(delayed && !wrong_clock);
+#elif defined(GHOST_RANGE)
+    PURR_CHECK(entered > 10);
+    PURR_CHECK(left > 10);
 #endif
     PURR_CHECK(!end.resyncs && checked == 301 && right == checked);
 #ifdef GHOST_OWNED
