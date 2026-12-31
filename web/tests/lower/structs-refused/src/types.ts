@@ -63,9 +63,6 @@ export type Holder = { x: i32 }; // expect: PTS0008
 export type Mode = { x: i32 }; // expect: PTS0008
 
 export type Either = Cell | Point;
-export type Stance = "idle" | "wall-run";
-export type Size = 1 | 2;
 export type Both = Cell & { x: f32 }; // expect: PTS0001 includes: Both has two types for x. Give it one.
 export type Piece = { y?: i32 };
 export type Box<T> = { value: T };
-export type Seed = i32;

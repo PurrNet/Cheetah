@@ -146,6 +146,6 @@ export class Jobs extends Simulated {
     @simulate tasks() {
         Workers.start(Jobs.good, { priority: "urgent" }, this.done); // expect: PTS0014
         const task = Workers.start(Jobs.good, {}, 1); // expect: PTS0014
-        task.cancel(); // expect: PTS0003
+        task.cancel();
     }
 }

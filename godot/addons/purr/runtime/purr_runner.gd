@@ -1283,13 +1283,13 @@ func _load_scene(path: String) -> PackedScene:
 	return packed
 
 
-# What Simulated.scenes gives this machine's code
-func _scenes_of(type: Script) -> Array[PackedScene]:
+# What Simulated.scenes, and C#'s Match.Scenes, give this machine's code. `cls` is the class's name in the match
+func _scenes_of(cls: String) -> Array[PackedScene]:
 	var out: Array[PackedScene] = []
 	if not _finds_scenes:
-		push_error("Simulated.scenes: the build looks for the project's scenes only where simulated code calls Simulated.scenes(...) or loads a scene by a path worked out as the game runs. Call it in simulated code too.")
+		push_error("Simulated.scenes (Match.Scenes in C#): the build looks for the project's scenes only where simulated code calls it or loads a scene by a path worked out as the game runs. Call it in simulated code too.")
 		return out
-	var its := range(_scenes.size()).filter(func(i: int) -> bool: return String(type.get_global_name()) in _scenes[i].of)
+	var its := range(_scenes.size()).filter(func(i: int) -> bool: return cls in _scenes[i].get("of", []))
 	its.sort_custom(func(a: int, b: int) -> bool: return _scenes[a].path < _scenes[b].path)
 	for i: int in its:
 		var packed := _packed(i)

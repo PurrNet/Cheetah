@@ -5234,6 +5234,42 @@ PURR_TEST(unity_material_indexes_only_its_group)
     sys_remove_tree(root);
 }
 
+// Unity 2022 names a Physics Material's values otherwise than Unity 6, which reads both
+PURR_TEST(unity_material_of_unity_2022)
+{
+    static const unity_package packages[] = {{PURR_BOX3D_PACKAGE, "Box3D"}};
+    static const char *const saved[] = {
+        "PhysicMaterial:\n  m_Name: Ball\n  dynamicFriction: 0.25\n  staticFriction: 0.25\n  bounciness: 0.85\n  frictionCombine: 0\n  bounceCombine: 3\n",
+        "PhysicsMaterial:\n  m_Name: Ball\n  m_DynamicFriction: 0.25\n  m_StaticFriction: 0.25\n  m_Bounciness: 0.85\n  m_FrictionCombine: 0\n  m_BounceCombine: 3\n",
+    };
+    const char *root = PURR_UNITY_SCRATCH "_material_2022";
+    sys_remove_tree(root);
+    char path[1024], text[1024];
+    snprintf(path, sizeof path, "%s/Assets", root);
+    PURR_REQUIRE(sys_mkdirs(path));
+    snprintf(path, sizeof path, "%s/Assets/Floor.prefab", root);
+    write_text(path, YAML_HEAD PREFAB_OBJECT(1, "Floor", " []", "0",
+        "--- !u!65 &102\nBoxCollider:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n"
+        "  m_Size: {x: 1, y: 1, z: 1}\n  m_Material: {fileID: 13400000, guid: " GUID_WOLF ", type: 2}\n"));
+    snprintf(path, sizeof path, "%s/Assets/Floor.prefab.meta", root);
+    write_text(path, META(GUID_NEST));
+    snprintf(path, sizeof path, "%s/Assets/Ball.physicMaterial.meta", root);
+    write_text(path, META(GUID_WOLF));
+    for (size_t i = 0; i < sizeof saved / sizeof saved[0]; i++) {
+        snprintf(path, sizeof path, "%s/Assets/Ball.physicMaterial", root);
+        snprintf(text, sizeof text, "%s%s", YAML_HEAD "--- !u!134 &13400000\n", saved[i]);
+        write_text(path, text);
+        snprintf(path, sizeof path, "%s/Assets", root);
+        unity_sources sources;
+        PURR_REQUIRE(unity_assets_read(path, packages, 1, &sources));
+        const char *floor = text_of(&sources, "Assets/Floor.prefab");
+        PURR_CHECK(has(floor, "friction = 0.25"));
+        PURR_CHECK(has(floor, "bounce = 0.85"));
+        unity_sources_free(&sources);
+    }
+    sys_remove_tree(root);
+}
+
 // Deferred non-prefab .meta files load lazily when referenced (preserving exact asset-name diagnostics),
 // a .meta whose guid appears after > 512 bytes still resolves via the fallback read, and duplicate
 // Purr prefab names in one folder are still caught with the exact diagnostic.

@@ -1,0 +1,84 @@
+An interface that has fields alone, and classes that are one: what is a field in a class may be a getter in another, and each is read by the interface's name.
+
+### FaceGetters
+interface ItShape { readonly area: f32 }
+class ItSquare implements ItShape { constructor(public side: f32) {} get area(): f32 { return this.side * this.side; } }
+class ItWide implements ItShape { constructor(public w: f32, public h: f32) {} get area(): f32 { return this.w * this.h; } }
+export class It extends Simulated {
+    out: string[] = []; shapes: ItShape[] = [];
+    sum(all: ItShape[]): f32 { let s = 0; for (const a of all) s += a.area; return s; }
+    @on(Events.Spawned) run() {
+        const sq = new ItSquare(3); sq.side = 4;
+        this.shapes.push(new ItSquare(2), new ItWide(2, 5), sq);
+        this.out.push(`${this.sum(this.shapes)} ${this.shapes.map(s => s.area).join(",")}`);
+        this.shapes.sort((a, b) => b.area - a.area); this.out.push(this.shapes.map(s => `${s.area}`).join(","));
+    }
+}
+
+### FaceMixed
+interface ItNamed { readonly name: string }
+interface ItBox extends ItNamed { w: f32 }
+class ItCrate implements ItBox { constructor(public name: string, public w: f32) {} }
+class ItTall implements ItBox { w: f32 = 1; h: f32 = 9; get name(): string { return `tall${this.h}`; } grow() { this.h += 1; } }
+export class It extends Simulated {
+    out: string[] = []; boxes: ItBox[] = []; one: ItBox | null = null; byName: Map<string, ItBox> = new Map<string, ItBox>(); n: i32 = 0;
+    count(): i32 { this.n += 1; return this.n; }
+    say(b: ItBox): string { return `${b.name}${b.w}`; }
+    @on(Events.Spawned) run() {
+        this.boxes.push(new ItCrate("c", 2), new ItTall()); this.out.push(this.boxes.map(b => this.say(b)).join(","));
+        const b = this.boxes[1]!; if (b instanceof ItTall) b.grow(); this.boxes[0]!.w += 2; this.out.push(`${this.boxes[1]!.name} ${this.boxes[0]!.w}`);
+        this.out.push(`${this.boxes[this.count()]!.name} ${this.n}`); const c = this.boxes.find(b => b.name === "c"); this.out.push(`${c?.w ?? -1} ${c?.name ?? "none"}`);
+        this.out.push(`${this.one?.name ?? "none"}`); this.one = new ItTall(); this.out.push(`${this.one?.name ?? "none"} ${this.one instanceof ItCrate}`);
+        this.byName.set("a", new ItCrate("x", 3)); this.byName.set("b", new ItTall()); for (const [k, v] of this.byName) this.out.push(`${k} ${v.name}`);
+        const { name, w } = this.boxes[1]!; this.out.push(`${name} ${w}`);
+    }
+}
+
+### FaceAbstract
+interface ItShape { area: f32; readonly tag: string }
+abstract class ItBase implements ItShape { abstract get area(): f32; tag = "b"; get half(): f32 { return this.area / 2; } twice(): f32 { return this.area * 2; } }
+class ItSquare extends ItBase { constructor(public side: f32) { super(); } get area(): f32 { return this.side * this.side; } }
+class ItFlat extends ItBase { area: f32 = 5; }
+class ItRound implements ItShape { area: f32 = 3; get tag(): string { return `r${this.area}`; } }
+export class It extends Simulated {
+    out: string[] = []; shapes: ItShape[] = []; bases: ItBase[] = [];
+    @on(Events.Spawned) run() {
+        this.bases.push(new ItFlat(), new ItSquare(3)); for (const b of this.bases) this.out.push(`${b.half} ${b.twice()} ${b.area}`);
+        const r = new ItRound(); r.area = 8; r.area += 1; this.shapes.push(r, new ItFlat(), new ItSquare(2)); this.out.push(this.shapes.map(s => `${s.tag}${s.area}`).join(","));
+        const s = this.shapes[0]!; if (s instanceof ItRound) s.area = 7; this.out.push(`${this.shapes[0]!.area} ${this.shapes[0]!.tag}`);
+    }
+}
+
+### FaceWritten
+interface ItStats { hp: i32; name: string }
+class ItFoe implements ItStats { hp: i32 = 3; name = "foe"; }
+export class It extends Simulated {
+    out: string[] = []; stats: ItStats = { hp: 1, name: "d" }; foe = new ItFoe();
+    @on(Events.Spawned) run() { this.stats = { hp: this.foe.hp, name: "z" }; this.foe.hp = 9; this.out.push(`${this.stats.hp} ${this.foe.hp} ${this.stats.name}`); }
+}
+
+### FaceSetOfGetter: refused PTS0002
+interface ItShape { area: f32 }
+class ItSquare implements ItShape { constructor(public side: f32) {} get area(): f32 { return this.side * this.side; } }
+class ItRound implements ItShape { area: f32 = 3; }
+export class It extends Simulated {
+    out: string[] = []; shapes: ItShape[] = [];
+    @on(Events.Spawned) run() { this.shapes.push(new ItSquare(1), new ItRound()); [this.shapes[1]!.area] = [4]; this.out.push(`${this.shapes[1]!.area}`); }
+}
+
+### FaceFound
+interface ItStep { n: i32; go(): i32 }
+class ItA implements ItStep { n: i32 = 1; go(): i32 { return this.n; } }
+class ItB implements ItStep { n: i32 = 2; go(): i32 { return this.n * 3; } get tw(): i32 { return 4; } }
+export class It extends Simulated {
+    out: string[] = []; all: ItStep[] = []; by: Map<string, ItStep> = new Map<string, ItStep>();
+    say(c: ItStep | undefined) { this.out.push(`${c?.n ?? -1} ${c instanceof ItB} ${c instanceof ItA} ${c === undefined}`); }
+    @on(Events.Spawned) run() {
+        this.all.push(new ItA(), new ItB()); this.by.set("a", new ItA());
+        const c = this.all.find(b => b.n === 2), none = this.all.find(b => b.n === 9), a = this.by.get("a"), z = this.by.get("z");
+        this.out.push(`${c?.n ?? -1} ${none?.n ?? -1} ${a?.n ?? -1} ${z?.n ?? -1} ${a?.go() ?? -1} ${z?.go() ?? -1}`);
+        this.out.push(`${c instanceof ItB} ${none instanceof ItB} ${a instanceof ItB} ${z instanceof ItA} ${!(none instanceof ItA)}`);
+        if (c instanceof ItB && c.tw > 3) this.out.push(`${c.tw}`); if (none?.n === 9) this.out.push("nine"); if (a?.n) this.out.push("some"); if (z?.n) this.out.push("none");
+        a?.go(); z?.go(); this.out.push(c ? `${c.n}` : "no"); this.out.push(z ? `${z.n}` : "no");
+    }
+}

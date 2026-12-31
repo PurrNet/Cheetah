@@ -582,7 +582,7 @@ static func scenes(type: Script) -> Array[PackedScene]:
 	var runner := _runner()
 	if runner == null or type == null:
 		return []
-	return runner._scenes_of(type)
+	return runner._scenes_of(PurrSchema.class_of(type))
 
 
 static func _find(node: Node, type: Script, alive: StringName, out: Array) -> void:
