@@ -17,6 +17,8 @@ func _tick(_delta: float) -> void:
 	best = scores
 	best[1] = 2
 	keep(hand)
+	given()[given().size() - 1] = 3
+	pairs(4)[0].x += 2
 
 
 func given() -> Array[int]:
@@ -38,3 +40,7 @@ func _walk(_delta: float) -> void:
 
 func corners() -> PackedVector3Array:
 	return way
+
+
+func pairs(x: int) -> Array[Vector2i]:
+	return [Vector2i(x, x)]

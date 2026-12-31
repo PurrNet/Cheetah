@@ -501,6 +501,8 @@ func _block(stmts: Array, depth: int) -> Array:
 				if _through(s.target):
 					_assign_through(s, pad, depth, out)
 					continue
+				if PurrLowerAliases.puts_in_given(self, s.target):
+					continue
 				s = _in_place(s)
 				if s.is_empty():
 					continue
