@@ -29,6 +29,9 @@ void Through(purr_ref Item it, mut Board board) given (mut Hero self) { Use(it, 
 int Before(purr_ref Item it) given (mut Hero self) { int was = it.count; self.items[0].count = 1; return was; }
 int Give(purr_ref Item it, int more) given (mut Hero self) { self.items[0].count += 5; return it.count + more; }
 void Merge(mut Item self, purr_ref Item from) { self.count += from.count; self.id += from.count; }
+int Total(purr_ref Item it, int more) { return it.count + more; }
+void Spend(int by) given (mut Hero self) { self.mp -= by; }
+int Paid(int by) given (mut Hero self) { Spend(by); self.slot = 0; return by; }
 int Tags(purr_ref Item it) given (mut Hero self) { self.items[1].tags.Add(9); return it.tags.count; }
 
 // Two that are one place, both changed
@@ -135,6 +138,7 @@ system Go(mut Hero self, mut Board board, mut World world)
     Say(world.Get<Hero>(self.other).hp, board);
     Use(world.Get<Hero>(self.other).items[0], board) at self.other;
     Say(world.Get<Hero>(self.other).items[0].count, board);
+    Say(Total(world.Get<Hero>(self.other).items[0], Paid(3)), board); // (What's paid is no item of any Hero's)
 }
 
 // Elements handed to change in a loop, whose lists are looked up once before it

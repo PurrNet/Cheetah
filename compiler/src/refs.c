@@ -239,6 +239,7 @@ typedef struct telling {
     uint64_t left;    // ...on some way out of the loop this is in
     uint64_t told;    // It was read after
     loc at, change;   // What's being gone through, and where the place first may have changed
+    decl *by;         // The function that is a call of
 } telling;
 
 static void tell_expr(const expr *e, void *with);
@@ -255,8 +256,63 @@ static bool named(const telling *t, const expr *e)
     return false;
 }
 
+// Which fields of components a function changes, with what it calls
+struct fields_written {
+    VEC(change) all;
+    bool more; // ...and others, which aren't known
+};
+
+typedef struct following {
+    struct fields_written *out;
+    VEC(const decl *) been;
+    bool of_call; // What's told is of a call that's gone into: of a component it has whole, its code says which fields
+} following;
+
+static void field_written(const change *c, void *with)
+{
+    const following *f = with;
+    if (c->local || (c->anything && c->param) || (f->of_call && c->of && !c->in)) return; // (What a caller hands over is told where it does)
+    f->out->more |= c->anything || c->object;
+    if (c->of) vec_push(f->out->all, *c);
+}
+
+static void fields_in_expr(const expr *e, void *with)
+{
+    following *f = with;
+    const decl *const m = called(e);
+    f->of_call = m != NULL;
+    changes_of_expr(e, field_written, f);
+    if (!m || f->out->more) return;
+    for (int i = 0; i < f->been.count; i++) if (f->been.items[i] == m) return;
+    vec_push(f->been, m);
+    f->out->more |= f->been.count > LOOKS;
+}
+
+static void fields_in_stmt(const stmt *s, void *with)
+{
+    following *f = with;
+    f->of_call = false;
+    changes_of_stmt(s, field_written, f);
+}
+
+// Whether `m` can change the field `in` of the component `of`
+static bool writes_field(decl *m, const decl *of, const field *in)
+{
+    if (!m->fields_written) {
+        m->fields_written = NEW(struct fields_written);
+        following f = {.out = m->fields_written};
+        vec_push(f.been, m);
+        for (int i = 0; i < f.been.count && !f.out->more; i++) each_in_stmt(f.been.items[i]->body, &(each_in){fields_in_expr, fields_in_stmt, &f});
+    }
+    const struct fields_written *const w = m->fields_written;
+    for (int i = 0; i < w->all.count; i++) if (w->all.items[i].of == of && (!w->all.items[i].in || w->all.items[i].in == in)) return true;
+    return w->more;
+}
+
 static bool can_be_in(const telling *t, const change *c, const where *w)
 {
+    // A call is told to change the whole of what it's given
+    if (t->by && c->of && !c->in && c->of == w->held && w->depth && w->in[0] && !writes_field(t->by, c->of, w->in[0])) return false;
     if (c->local) return !t->call && !w->held && !w->any && w->name->kind == E_NAME && w->name->bind == BIND_LOCAL && w->name->local == c->local;
     if (!(t->call && c->param)) return !is_own(w) && (!c->of || !w->held || (w->held == c->of && (!c->in || !w->depth || c->in == w->in[0])));
     for (int i = 0; i < t->call->method->params.count && i < t->call->args.count; i++) {
@@ -294,13 +350,14 @@ static void tell_expr(const expr *e, void *with)
     each_part_of_expr(e, &(each_in){tell_expr, tell_stmt, t});
     if (e->block) tell_stmt(e->block, t); // What it's handed to can run it twice
     if (named(t, e) || (e->object && named(t, e->object))) t->told |= t->changed;
-    const decl *const m = called(e);
+    decl *const m = called(e);
     if (t->lists) {
         for (int i = 0; m && m->resizes && i < m->params.count && i < e->args.count; i++) if (named(t, e->args.items[i])) t->told |= bits_of(t->lists, e, m->resizes, m->resizes->after[i]);
         t->changed |= resized(t->lists, e);
         return;
     }
     t->at = e->at;
+    t->by = m;
     changes_of_expr(e, meets, t); // Handed on, it's read by that one's own name of it
     for (int i = 0; m && i < m->params.count && i < e->args.count; i++) if (m->params.items[i].ref && named(t, e->args.items[i])) t->told |= t->changed;
 }
@@ -364,6 +421,7 @@ static void tell_stmt(const stmt *s, void *with)
         if (t->lists) t->changed |= resized_by(t->lists, s);
         else {
             t->at = s->at;
+            t->by = NULL;
             changes_of_stmt(s, meets, t);
         }
     }
@@ -550,10 +608,11 @@ static void in_call(const expr *e, void *with)
         if (p->given) beside_part(c, e, p, arg);
         if (!p->ref || !same_type(arg->type, p->type) || !find_all(arg, &of, 0)) continue;
         const bool picked = root_of(arg)->kind == E_CONDITIONAL;
-        bool copy = of.gave || (picked && find_in_expr(e, only_once, NULL));
-        for (int k = 0; k < of.all.count; k++) copy |= of.all.items[k].name && is_got(of.all.items[k].name); // (Another entity's is a place in an Edit alone: given_read_edit)
+        bool others = false; // Another entity's is a place in an Edit alone (given_read_edit)
+        for (int k = 0; k < of.all.count; k++) others |= of.all.items[k].name && is_got(of.all.items[k].name);
+        const bool copy = others || of.gave || (picked && find_in_expr(e, only_once, NULL));
         if (p->mode != PARAM_READ) reaches(c->prog, arg);
-        if (p->mode != PARAM_READ && !of.gave && !picked) continue;
+        if (p->mode != PARAM_READ && !of.gave && !picked && !others) continue;
         telling late = {.of = &of}; // By the arguments after it, before the function starts
         for (int k = i + 1; k < e->args.count; k++) tell_expr(e->args.items[k], &late);
         telling t = {.of = &of, .param = p, .call = e, .changed = late.changed};
@@ -562,8 +621,15 @@ static void in_call(const expr *e, void *with)
         c->more |= p->mode == PARAM_READ;
         p->mode = PARAM_MUT;
         if (copy) {
-            diag_error_rule(arg->at, "'" STR_FMT "' changes this while '" STR_FMT "' is another name of it", STR_ARG(m->name), STR_ARG(p->name));
-            diag_note("take '" STR_FMT "' by value", STR_ARG(p->name));
+            telling itself = {.of = &of, .param = p, .call = e};
+            tell_stmt(m->body, &itself);
+            if (itself.told) {
+                diag_error_rule(arg->at, "'" STR_FMT "' changes this while '" STR_FMT "' is another name of it", STR_ARG(m->name), STR_ARG(p->name));
+                diag_note("take '" STR_FMT "' by value", STR_ARG(p->name));
+            } else {
+                diag_error_rule(late.change, "this changes what '" STR_FMT "' is handed before it", STR_ARG(m->name));
+                diag_note("work it out on a line before");
+            }
         } else if (picked) {
             expr *both_calls = made_expr(E_CONDITIONAL, e->type, e->at);
             both_calls->cond = (expr *)root_of(arg)->cond;

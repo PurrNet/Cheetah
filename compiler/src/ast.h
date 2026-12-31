@@ -1362,6 +1362,7 @@ typedef struct decl {
     bool is_worker;      // `local worker`: owned calculation, awaited by local tasks
     bool gives_ref;      // `Item Best(Backpack self) purr_ref`, a front end's: what it returns is another name of a place (refs.h)
     struct resizes *resizes; // Which lists it adds to or removes from, once that's asked
+    struct fields_written *fields_written; // refs.c's: which fields of components it and what it calls change
     bool uses_workers;   // Awaits a worker, directly or in an awaited task
     bool native_entry; // A synchronous call on the host's values, with no world (native_codegen.inc)
     bool embed_worker;   // `[Embed] local worker`: another program starts it too (purr/embed.h, purr_embed_work)

@@ -10,7 +10,7 @@
 PURR_TEST(a_name_of_a_place_reads_what_the_place_has)
 {
     static const int32_t cpp[] = {5, 21, 7, 3, 20, 77, 0, 50, 30, 44, 7, 7, 90, 80, 95, 100, 1100, 7, 105, 8, 16, 2, 2, 315, 17, 182,
-                                  35, 92, 1, 8, 17, 8, 36, 75, 75};
+                                  35, 92, 1, 8, 17, 8, 36, 75, 75, 78};
     static purr_world w;
     purr_world_init(&w, 0.1f);
     for (int i = 0; i < 3; i++) purr_world_tick(&w);
