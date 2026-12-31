@@ -33,6 +33,8 @@
 // - What a predicted tick makes too far away to be predicted is tagged as far at once, and drawn once it is confirmed. A
 //   confirmed tick may then have it, or not, with the predicted ticks kept.
 // - Where a drawn thing's row or slot is, and in what order: each of the worlds has its own, kept ones others than made anew.
+// - For some seconds, how far behind the confirmed ticks the two draw what is far: the clock for that goes by how many
+//   stood ready in each frame, and one of the two may have run fewer in one. Each is still held against its own worlds.
 //
 // Left out, each counted and told at the end:
 // - An entity far in one and near in the other, or ended there. It crossed the edge since the tick `kept` has what's far
@@ -41,7 +43,8 @@
 //   Each is still held against the worlds it is drawn from.
 // - A near row marked `tainted` (base.purr): something far was close enough to change it. That it may differ is a
 //   finding of its own (`--strict` has it fail). So with what is gone in one of the two, where something far was close
-//   enough to end it (far_close), and what was given or taken in one alone, by code that chooses among all there are.
+//   enough to end it (far_close), and what was given or taken in one alone, by code that chooses among all there are: the
+//   player's own is never far in a kept tick but where a predicted one took it from them.
 // - In the predicted worlds, a singleton that predicted ticks don't write in either (purr_predicts_<Singleton> in the game's
 //   C says which): it must be as the last confirmed tick has it, and drawn just as confirmed.
 // - What a predicted tick gave the player while it was far, until that is confirmed: it goes on from as old as it was, or
@@ -558,7 +561,9 @@ static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const see
             else if (!k->far[i]) (k->marked[i] || far_close(k, i, now ? now[1] : a) || far_close(k, i, ab) ? marked_off : wrong)(what, k->tick, "an entity only kept", name);
             continue;
         }
-        const bool mine = sure && purr_has_Owner(sure, e) && purr_player_equal(purr_get_Owner(sure, e).player, me);
+        // The player's, unless a predicted tick took it from them, and may have given it back: the next one finds it near.
+        // What the confirmed tick gave them has no such mark in the kept ones
+        const bool mine = sure && purr_has_Owner(sure, e) && purr_player_equal(purr_get_Owner(sure, e).player, me) && !k->touched[i];
         const bool given = !strict_given && ((k->touched[i] && purr_player_equal(whose(k, i, guessed), me))
                                              || (a->touched[j] && purr_player_equal(whose(a, j, guessed2), me)));
         all.given += given;
@@ -644,7 +649,8 @@ typedef struct sure_tick { // A confirmed tick, with what is far from the player
 
 typedef struct watched {
     sure_tick ring[RING];
-    uint32_t apart;  // Frames in a row the two were at other ticks, or drew another moment
+    uint32_t apart;  // Frames in a row the two were at other ticks
+    uint32_t same_moment; // The confirmed tick of the last frame the two drew the same moment of the confirmed ones
     seen now[2], before[2];
     purr_entity *odd; // Far or marked in either's predicted world of the frame before: an event heard now may be of that one
     uint32_t odds, odd_room;
@@ -1075,12 +1081,17 @@ static void check_drawn(const seen *d, const purr_view_worlds *v, const purr_pla
 }
 
 // What the last predicted tick made is tagged as far where it is too far away to be predicted, and only there
-// (purr_game.predict_born)
+// (purr_game.predict_born). While nothing is far the next tick tags it (run_predicted_in), and check_drawn has it not drawn yet
 static void check_born(const void *world, const uint32_t tick, const purr_player_id me)
 {
     const purr_world *w = world;
     const uint64_t born = w->purr_identity_clock - 1u;
     void *asked = NULL;
+    bool any = false;
+    for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {
+        const purr_entity e = purr_entity_in_slot(&w->entities, i);
+        any |= purr_entity_alive(&w->entities, e) && purr_has_purr_far(w, e);
+    }
     for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {
         const purr_entity e = purr_entity_in_slot(&w->entities, i);
         if (e.birth != born || !purr_entity_alive(&w->entities, e)) continue;
@@ -1091,7 +1102,7 @@ static void check_born(const void *world, const uint32_t tick, const purr_player
         all.births++;
         const bool far = purr_has_purr_far(asked, e);
         all.births_out += far;
-        if (far == purr_has_purr_far(w, e)) continue;
+        if (far == purr_has_purr_far(w, e) || (far && !any)) continue;
         char name[64];
         snprintf(name, sizeof name, "entity %llu/%llu", (unsigned long long)e.birth, (unsigned long long)e.lineage);
         wrong("predicted", tick, far ? "made far away, and not tagged" : "made near, and tagged as far", name);
@@ -1240,17 +1251,21 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     }
 
     // What a view shows
-    if (vk.alpha != va.alpha || vk.verified_alpha != va.verified_alpha || vk.verified_tick != va.verified_tick) {
-        all.apart++;
-        if (++w->apart >= 60u) wrong("drawn", nk->tick, "at another moment", "");
-        return;
-    }
+    const bool another = vk.alpha != va.alpha || vk.verified_alpha != va.verified_alpha || vk.verified_tick != va.verified_tick;
+    if (!another || !w->same_moment) w->same_moment = k.verified_tick;
+    // What stands ready of the confirmed ticks is made up by the least of three seconds, less where one of the two ran fewer in
+    // a frame of those, and the rest after three more (advance_verified_view in session.c)
+    else if ((double)(k.verified_tick - w->same_moment) * tick_seconds > 8.0) wrong("drawn", nk->tick, "at another moment", "");
     w->apart = 0;
     seen *const dk = &kept->drawn[c], *const da = &again->drawn[c];
     draw(kept, c, &vk, k.player, draws);
     draw(again, c, &va, k.player, DRAWS_RIGHT);
     check_drawn(dk, &vk, k.player, "drawn, kept");
     check_drawn(da, &va, k.player, "drawn, run again");
+    if (another) { // Each is right by itself, and they aren't of one moment
+        all.apart++;
+        return;
+    }
     // ...and the two against each other: a row is marked where any of the worlds it was drawn from has it marked
     for (int n = 0; n < 2; n++) {
         const seen *of = n ? na : nk;
@@ -1442,6 +1457,7 @@ static void play(const uint64_t seed)
         }
         for (uint32_t i = 0; i < players; i++) {
             now_client = (int)i;
+            if ((uint32_t)f == back[i] || (uint32_t)f == joins[i]) watching[i].same_moment = 0;
             if ((uint32_t)f == back[i] || (uint32_t)f == joins[i]) for (uint32_t t = 0; t < RING; t++) watching[i].ring[t].there = false;
             if (sides[0].clients[i]) watch(&watching[i], &began[i], &sides[0], &sides[1], i, sides[0].game.early_inputs && step < 1.0 / 60.0 - 1e-9);
             for (uint32_t k = 0; k < began[i].count; k++) {
@@ -1466,7 +1482,7 @@ static void play(const uint64_t seed)
             all.kept += s.near_kept;
             if (s.resyncs) wrong("confirmed", s.verified_tick, "worlds were not the server's", "");
         }
-        watching[i].apart = 0;
+        watching[i].apart = watching[i].same_moment = 0;
         watching[i].now[0].there = watching[i].now[1].there = false;
         for (uint32_t t = 0; t < RING; t++) watching[i].ring[t].there = false;
     }
