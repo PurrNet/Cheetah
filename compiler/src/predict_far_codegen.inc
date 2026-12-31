@@ -1356,14 +1356,17 @@ static void gen_predict_far(gen *g)
                       "                const uint32_t a = s->archetype;\n"
                       "                if (a < PURR_ARCHETYPE_COUNT) {\n"
                       "                    const uint32_t col = purr_comp_col_purr_far[a];\n"
-                      "                    if (col != UINT16_MAX && purr_beyond(w, s->entity, &box)) {\n"
+                      "                    if (col != UINT16_MAX && purr_beyond_slot(w, s, &box)) {\n"
                       "                        *(uint8_t *)purr_table_cell(purr_arch_table(w, a), purr_arches[a].columns, s->row, col - 1u) = 1u;\n"
                       "                    }");
             if (prog->input && prog->owner && prog->owner->index >= 0) {
                 const char *name = type_cname(prog->owner);
-                sb_printf(o, " else if (near && purr_has_%s(w, s->entity)) {\n"
-                             "                        const int32_t who = purr_player_index(purr_get_%s(w, s->entity).%s);\n"
-                             "                        if (who >= 0) purr_players_add(near, (uint32_t)who);\n                    }",
+                sb_printf(o, " else if (near) {\n"
+                             "                        %s of;\n"
+                             "                        if (purr_load_%s_at(w, (purr_location){a, s->row}, &of)) {\n"
+                             "                            const int32_t who = purr_player_index(of.%s);\n"
+                             "                            if (who >= 0) purr_players_add(near, (uint32_t)who);\n"
+                             "                        }\n                    }",
                           name, name, field_cname(&prog->owner->fields.items[0]));
             }
             sb_put(o, "\n                }\n                i = purr_entities_born_next(&it);\n"
